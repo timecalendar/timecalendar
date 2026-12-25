@@ -120,8 +120,9 @@ export const RESTORED_VALUES: readonly Case[] = [
   ),
   define(
     "restored value: the download of the one in between had not ended",
-    devices([...killedAt(6), sync(0), sync(1)], { page: 1 }, 2),
-    { check: holds("personalEvent", { title: "A" }, {}) },
+    // Four events: a page of the real server holds more than one of them.
+    devices([...killedAt(6), sync(0), sync(1)], { page: 1 }, 4),
+    { check: holds("personalEvent", { title: "A" }, {}, {}, {}) },
   ),
   define(
     "restored value: only a download that was never shown has the last one",

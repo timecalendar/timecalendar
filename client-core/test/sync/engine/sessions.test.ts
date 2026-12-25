@@ -717,7 +717,10 @@ describe("signing out with a text that a deletion threw away", () => {
     device.answer(deletedThere(EVENT))
     await device.openTab().syncNow()
     expect(await device.client.signOut("remove", shown.revision)).toMatchObject(
-      { step: "ask", list: OFFERED },
+      {
+        step: "ask",
+        list: OFFERED,
+      },
     )
   })
 

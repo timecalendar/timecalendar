@@ -545,6 +545,8 @@ const BESIDE: readonly Case[] = [
       tickTask,
       step(1),
       step(1),
+      step(1),
+      step(1),
       { a: "signOut", mode: "keep", d: 1 },
     ),
     { accepts: ["notSentYet"], check: offersNothing(1) },
@@ -622,11 +624,19 @@ export const erase = (d: number): Action => ({
 /**
  * Device 1 brought the event back, and has not sent its task yet. Device 0 has
  * the event only. It deletes the first one, whose task got another text on
- * device 2, so this task joins the event that is back. The deletion of the task
- * comes on a page of its own, with the answer about `other`.
+ * device 2, so this task joins the event that is back. The deletion of the event,
+ * that of its task and the answer about `other` come on pages of their own.
  */
 export const joinsEventWith = (
-  { before = [], other }: { before?: readonly Action[]; other: Action },
+  {
+    before = [],
+    other,
+    steps = [step(0), step(0), step(0), step(0)],
+  }: {
+    before?: readonly Action[]
+    other: Action
+    steps?: readonly Action[]
+  },
   ...last: readonly Action[]
 ) =>
   script(
@@ -655,8 +665,7 @@ export const joinsEventWith = (
       erase(2),
       remove(0, 0, 1),
       other,
-      step(0),
-      step(0),
+      ...steps,
       ...last,
     ],
     { page: 1 },
@@ -670,7 +679,7 @@ export const joinsEvent = (...last: readonly Action[]) =>
 const JOINS: readonly Case[] = [
   define(
     "line: the task that was brought back keeps its text, and the session ends before the answer",
-    restoredTwice(step(1), step(1), signOut(1)),
+    restoredTwice(step(1), step(1), step(1), step(1), signOut(1)),
     {
       check: all(offers(1, "task", 0, "v2"), ({ devices }) => {
         const tasks = (devices[1]?.records ?? [])
@@ -700,6 +709,19 @@ const JOINS: readonly Case[] = [
     { check: offers(0, "task", 0, "v2") },
   ),
   define(
+    "line: a task joins the event that is back, and the account has another text there after 31 days",
+    joinsEvent(
+      sync(1),
+      erase(1),
+      wait(31 * 24),
+      { a: "closeMessage", d: 0 },
+      sync(0),
+    ),
+    {
+      check: offers(0, "task", 0, "v2"),
+    },
+  ),
+  define(
     "line: a task joins the event that is back, and the account takes it",
     joinsEvent(sync(0), sync(1), sync(0)),
     { check: offersNothing(0) },
@@ -721,7 +743,9 @@ const WAITING: readonly Case[] = [
   define(
     "line: the 30 days of a text that is sent begin when it leaves the screen",
     joinsEvent(sync(1), erase(1), ...opensLate, sync(0)),
-    { check: offers(0, "task", 0, "v2") },
+    {
+      check: offers(0, "task", 0, "v2"),
+    },
   ),
   define(
     "line: the student closes the line of a text that is sent, and the text loses",

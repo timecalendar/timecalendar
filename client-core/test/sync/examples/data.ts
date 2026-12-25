@@ -153,7 +153,11 @@ export const field = (
   value: Fields[string],
   version: number,
   typed = MONDAY,
-): StoredField => ({ value, version, typed })
+): StoredField => ({
+  value,
+  version,
+  typed,
+})
 
 /** A record whose fields were all accepted at once, then `later` ones. */
 export function stored(

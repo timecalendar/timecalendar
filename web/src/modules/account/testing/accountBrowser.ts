@@ -37,11 +37,13 @@ import type { Account } from "../data/accountSource"
 type Route = "sync" | "readAccount" | "startAccount" | "matchCalendars"
 type Refusal = Extract<NetworkAnswer<never>, { status: "error" | "none" }>
 
-const newModel = () =>
+/** With `isSpread`, a change is accepted before the page with its item (`Script`). */
+export const newModel = ({ isSpread = false } = {}) =>
   createModel({
     now: Date.now,
     newId: () => crypto.randomUUID(),
     pageSize: 50,
+    isSpread,
   })
 
 /** Our API, and what the web server says of the session. */

@@ -1,16 +1,19 @@
 import { BETWEEN_PAGES } from "./betweenPagesCases"
 import { BLIND_SPOT_CASES } from "./blindSpotCases"
 import { CASES } from "./cases"
+import { CUT_CREATIONS } from "./cutCreationCases"
 import { CLOSED_LINE_CASES } from "./closedLineCases"
 import { RESTORED_LINE_CASES } from "./restoredLineCases"
 import { JOINING_CASES } from "./joiningCases"
 import { LATE_PAGES, PARTS_OF_CREATIONS } from "./latePageCases"
 import { JOINING_RULE_CASES } from "./joiningRuleCases"
 import { LINE_CASES } from "./lineCases"
+import { LOST_ANSWERS } from "./lostAnswerCases"
 import { LINE_END_CASES } from "./lineEndCases"
 import { MERGED_CALENDARS } from "./mergedCalendarCases"
 import { NOT_KEPT_CASES } from "./notKeptCases"
 import { OFFER_CASES } from "./offerCases"
+import { PAGE_CUT_CASES } from "./pageCutCases"
 import { REFUSED_CALENDARS } from "./refusedCalendarCases"
 import { REMOVED_CALENDARS } from "./removedCalendarCases"
 import { RESTORED_CALENDARS } from "./restoredCalendarCases"
@@ -32,6 +35,7 @@ export const ALL_CASES = [
   ...LINE_END_CASES,
   ...NOT_KEPT_CASES,
   ...OFFER_CASES,
+  ...PAGE_CUT_CASES,
   ...REFUSED_CALENDARS,
   ...MERGED_CALENDARS,
   ...REMOVED_CALENDARS,
@@ -42,4 +46,6 @@ export const ALL_CASES = [
   ...SERIES_REPAIR_CASES,
   ...LATE_PAGES,
   ...PARTS_OF_CREATIONS,
+  ...CUT_CREATIONS,
+  ...LOST_ANSWERS,
 ]

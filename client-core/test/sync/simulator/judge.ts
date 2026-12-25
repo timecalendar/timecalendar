@@ -1,5 +1,6 @@
 import type {
   AnyChange,
+  ChangeResult,
   Fields,
   LocalRecord,
   JoinResult,
@@ -17,9 +18,9 @@ import { toText } from "./toText"
 /** Each exception, with the case of D02 or D04 that allows it. */
 export const EXCEPTIONS = {
   clock:
-    "D02, 2: the earlier change stays when a clock was changed between typing and sending, from its creation for a new item or a calendar added again, or when a copy of the phone with another clock sends it",
+    "D02, 2: the earlier change stays when a clock was changed between typing and sending, from its creation for a new item or a calendar added again, or when a copy of the phone with another clock sends it, also after a creation that had its value (b)",
   delay:
-    "D02, 2: the earlier change stays when the two are closer than the delay of the network",
+    "D02, 2: the earlier change stays when the two are closer than the delay of the network, also after a creation that had its value (b)",
   restore:
     "D02, 3: after a restore of the server, devices that hold different values: a change that still waits wins, else the first one to sync decides",
   oldApp:
@@ -31,7 +32,7 @@ export const EXCEPTIONS = {
   restoredItem:
     "D02, items that come back: deleted after the backup that the server was restored from",
   lostDevice:
-    "D02, 4: not sent yet when the device was lost, or when its data was erased or damaged",
+    "D02, 4: not sent yet when the device was lost, or when its data was erased or damaged, also when the account had the value only inside the creation of the item",
   joined:
     "D02, 5, 11 and D04: not sent, or still offered, when the device joined another account or took the data of the account",
   overtaken:
@@ -82,6 +83,10 @@ type Write = {
   value: string
   previous: string | null
   device: number
+  /** That device, and each copy made of it while it showed this value. */
+  holders: ReadonlySet<number>
+  /** What the device had received of the account when this was typed. */
+  heard: Heard | null
   account: number | null
   /** It goes with a new item, or with the new link of a calendar. */
   isCreation: boolean
@@ -91,6 +96,8 @@ type Write = {
   broughtAt: number | null
   /** An earlier one of the same device, that it never sent. */
   replaced: Write | null
+  /** That one, or the creation that still waited for its answer. */
+  under: Write | null
   /** A clock was changed before it was sent. */
   isUncertain: boolean
   /**
@@ -100,10 +107,12 @@ type Write = {
   goesWith: Write | null
   /** Sent with the right time. After a restore it is sent again, with another. */
   isClockChanged: boolean
+  /** The changes that brought it to the account, the first ones first. */
+  carriers: readonly Carrier[]
   /** The account had it. */
   isSent: boolean
   /** A device waited for its answer when the server forgot its id. */
-  isIdForgotten: boolean
+  idForgottenAt: number | null
   /** The server compared it with the value it had. */
   isCompared: boolean
   /** When its id arrived, even if the student had typed something else since. */
@@ -140,8 +149,55 @@ type Write = {
   /** The link came with a creation that the account refused for another value. */
   isTurnedAway?: boolean
 }
+/** A change that arrived with a value, each time that it did. */
+type Carrier = {
+  readonly id: string
+  readonly at: number
+  readonly device: number
+  /** How long its request was on its way. */
+  readonly delay: number
+  /** The account from then on: a device that is as far has received it. */
+  readonly course: Heard | null
+  /** A new item, or a calendar added again: it has what the screen showed. */
+  readonly isCreation: boolean
+  /** Sent again by the device itself: it has no time, and only fills. */
+  readonly isRepair: boolean
+  /** The account had the value after it, or the one that replaced it at once. */
+  readonly isWritten: boolean
+}
+type Arrival = { readonly write: Write; readonly carrier: Carrier }
+/** A text that a line offers. */
+type Text = {
+  readonly kind: string
+  readonly name: string
+  readonly value: string
+}
+/** The changes that one answer settled, once the device has written it. */
+type Told = { readonly at: number; readonly ids: readonly string[] }
+/** When a clock was changed, and by how much: more than 0 is forward. */
+type ClockChange = { readonly at: number; readonly by: number }
 /** How far a device, or the account itself, was at some moment. */
 export type Heard = { readonly epoch: string; readonly position: number }
+/** A change that a page answers, and its result. None: the page holds the deletion. */
+export type Answered = {
+  readonly change: AnyChange
+  readonly result: ChangeResult | null
+}
+/**
+ * The account took this field. "An edit answered `older`, a field that lost in a
+ * creation, and an id known only because another change replaced it wrote nothing:
+ * they do not count" (D02, 2).
+ */
+const isFieldTaken = ({ change, result }: Answered, field: string): boolean => {
+  if (result === null) return true
+  // An edit of a calendar that was merged is sent again for the other one.
+  if (result.status === "merged") return change.link !== undefined
+  return (
+    result.status === "ok" &&
+    !result.older?.includes(field) &&
+    !result.refused?.some((one) => one.field === field)
+  )
+}
 /** A calendar that went into another one of the same timetable. */
 type Merge = {
   readonly into: string
@@ -159,6 +215,8 @@ type Served = {
   readonly sent: Sent
   /** All that the request asked for, also what its page does not answer yet. */
   readonly asked: readonly AnyChange[]
+  /** Those that its page answers. */
+  readonly settled: readonly Answered[]
   /** How long the request was on its way. */
   readonly delay: number
   /** The calendars that the request added, new ones or again. */
@@ -180,6 +238,8 @@ type Deletion = {
   missing: ReadonlySet<string>
   /** Every item on that screen, and what the device had heard of the account. */
   screen: ReadonlySet<string>
+  /** The items whose creation waited on that device. */
+  waiting: ReadonlySet<string>
   heard: Heard | null
   /** When the account had it from a device that did not know yet that it was gone. */
   reachedAt: readonly number[]
@@ -244,6 +304,17 @@ const canSay = (
   write: Pick<Write, "key" | "what">,
 ) => knows(kindOf(write.key), fieldOf(write))
 
+/** The device before a write: what it showed, and what waits for an answer. */
+export type Before = {
+  readonly dump: Dump
+  readonly waiting: ReadonlySet<string>
+  readonly isStudent: boolean
+}
+const NOWHERE: Before = {
+  dump: new Map(),
+  waiting: new Set(),
+  isStudent: true,
+}
 type Holding = {
   readonly dump: Dump
   readonly offers: readonly OfferedText[]
@@ -304,7 +375,7 @@ export type Waiting = {
   readonly isCreation: boolean
 }
 /** What a device offers after joining, and what its last screen says. */
-type Told = {
+type LastScreen = {
   readonly offers: readonly OfferedText[]
   /** The fields whose two values are on it. Null: the app was killed before it. */
   readonly told: JoinResult["differences"] | null
@@ -322,6 +393,8 @@ type Asked = {
 type Remembered = Pending & {
   readonly isDamaged: boolean
   readonly lastTyped: ReadonlyMap<string, string>
+  readonly clocks: readonly ClockChange[]
+  readonly told: readonly Told[]
   /** The last restore that it had compared its data with. */
   readonly heard: Restored | undefined
 }
@@ -496,6 +569,15 @@ export class Judge {
   readonly #copies = new Map<number, number>()
   /** Of the calendars that the server lost: a restore brings none of them back. */
   readonly #lostLinks = new Set<string>()
+  /** When the clock of each device was changed. A copy has the one it came with. */
+  readonly #clocks = new Map<number, readonly ClockChange[]>()
+  /** Each time that 180 days went by. */
+  readonly #forgottenAt: number[] = []
+  readonly #told = new Map<number, readonly Told[]>()
+  /** The texts of a line that are also in an item which waits for its answer. */
+  readonly #onScreen = new Map<number, readonly Text[]>()
+  /** The devices that stopped holding their data, with what they had by then. */
+  readonly #left = new Map<number, { holding: Holding; reason: Exception }>()
   /** The devices at the end, signed in to the account that is judged. */
   #witnesses: readonly Witness[] = []
   readonly #sides = [0, 1].map((): Side => ({
@@ -708,7 +790,7 @@ export class Judge {
         // The server ignores it then, and this edit goes with its own time.
         const isKnown =
           creation?.isSent === true &&
-          !creation.isIdForgotten &&
+          creation.idForgottenAt === null &&
           !this.#isForgotten(creation)
         const write: Write = {
           what,
@@ -717,17 +799,21 @@ export class Judge {
           value,
           previous,
           device,
+          holders: new Set([device]),
+          heard,
           account,
           isCreation: !old || isLinked,
           // The school names a calendar. One that the account has keeps its name.
           isFill: isFill || (!old && record.kind === "calendar"),
           broughtAt: null,
           replaced,
+          under,
           isUncertain: creation !== null && !isKnown,
           goesWith: isKnown ? creation : null,
           isClockChanged: false,
+          carriers: [],
           isSent: false,
-          isIdForgotten: false,
+          idForgottenAt: null,
           isCompared: false,
           arrivedAt: [],
           delay: 0,
@@ -780,6 +866,9 @@ export class Judge {
             ? this.#tasksMissing(account, key, before)
             : new Set(),
           screen: new Set(before.keys()),
+          waiting: new Set(
+            [...creations].map((one) => one.slice(0, one.lastIndexOf("."))),
+          ),
           heard,
           reachedAt: [],
           own,
@@ -854,6 +943,7 @@ export class Judge {
     before: Dump,
     after: Holding,
   ): void {
+    if (account !== null) this.#side(account).givenBack += toText(offer)
     this.stillOffers([offer])
     const isSameItem = (one: LocalRecord) => (other: LocalRecord) =>
       one.kind === other.kind && toText(one.fields) === toText(other.fields)
@@ -983,12 +1073,16 @@ export class Judge {
    * item comes back with it, or 30 days pass. A newer text of the same item does
    * not take its place.
    * A text comes in an open line: a closed one gives no notice.
+   * The 30 days run from the day that the text leaves the screen. Until then it may
+   * be in an item that waits for its answer: "a task that joins an event that is
+   * back keeps its line until the account answers" (`design.md`).
    */
   keepsOffering(
     device: number,
     before: readonly OfferedText[],
     { dump, offers }: Holding,
     knows: App["knows"],
+    was: Before = NOWHERE,
   ): void {
     const itemsOf = (one: readonly OfferedText[]) =>
       one.flatMap((offer) => [offer, ...offer.tasks])
@@ -998,8 +1092,46 @@ export class Judge {
     ]
     const isOver = ({ offeredAt }: OfferedText) =>
       this.#now() - Date.parse(offeredAt) > 30 * DAY
+    const textsOf = (line: OfferedText) =>
+      itemsOf([line]).flatMap(({ kind, fields }) =>
+        (isKnownKind(kind) ? KINDS[kind].offeredBack : []).map((name) => ({
+          kind,
+          name: String(name),
+          value: encode(fields[name]),
+        })),
+      )
+    const isWaiting = ({ kind, name, value }: Text) =>
+      value !== NOTHING &&
+      [...was.dump].some(
+        ([key, one]) =>
+          one.kind === kind &&
+          encode(one.fields[name]) === value &&
+          was.waiting.has(`${key}.${name}`),
+      )
+    const waiting = [
+      ...(this.#onScreen.get(device) ?? []),
+      ...before.filter(({ closed }) => !closed).flatMap(textsOf),
+    ].filter(isWaiting)
+    if (was !== NOWHERE) this.#onScreen.set(device, waiting)
+    const isIn = (all: readonly Omit<LocalRecord, "record">[], text: Text) =>
+      all.some(
+        ({ kind, fields }) =>
+          kind === text.kind && encode(fields[text.name]) === text.value,
+      )
+    const left = waiting.find(
+      (text) =>
+        !isIn([...dump.values()], text) &&
+        !isIn(itemsOf(offers.filter((one) => !isOver(one))), text),
+    )
+    if (left && !was.isStudent)
+      throw new Violation(
+        "OFFER",
+        `device ${device} showed ${left.value}, which waited for its answer, and has no line of 30 days for it now`,
+      )
     // Closed or not, a line has its 30 days.
-    const over = before.filter(isOver)
+    const over = before
+      .filter(isOver)
+      .filter((line) => !textsOf(line).some(isWaiting))
     const open = before.filter((one) => !one.closed && !isOver(one))
     // Like `stillOffers`, they may be about another account.
     if (over.length > 0)
@@ -1041,7 +1173,14 @@ export class Judge {
   }
 
   /** `waiting`: the fields that this device has not finished sending. */
-  clockChanged(device: number, dump: Dump, waiting: ReadonlySet<string>): void {
+  clockChanged(
+    device: number,
+    dump: Dump,
+    waiting: ReadonlySet<string>,
+    by: number,
+  ): void {
+    const earlier = this.#clocks.get(device) ?? []
+    this.#clocks.set(device, [...earlier, { at: this.#now(), by }])
     for (const waiting of this.#pendingOf(device).writes.values()) {
       waiting.isUncertain = true
       // Those that it replaced before it was sent never travel alone.
@@ -1053,18 +1192,17 @@ export class Judge {
     }
     const origins = this.#originsOf(device)
     for (const write of [...this.#writes.values()].flat()) {
-      if (!origins.has(write.device)) continue
-      write.isClockChanged = true
-      // The account may have the value by an earlier request, which read it from
-      // the screen. The edit itself still goes, with the new clock.
-      if (
+      // Once a device has the answer, it only gives the value back after a
+      // restore, without a time (D02, 3). A copy may still wait for its own.
+      const isWaiting =
+        write.holders.has(device) &&
         waiting.has(`${write.key}.${fieldOf(write)}`) &&
         this.#valueIn(dump, write.what) === write.value
-      )
-        write.isUncertain = true
-      // Given back by one device, and a copy of it may still send it.
-      if (this.#isForgotten(write) || write.isTakenAway)
-        write.isUncertain = true
+      if (!origins.has(write.device) || !isWaiting) continue
+      // The account may have the value by an earlier request, which read it from
+      // the screen. The edit itself still goes, with the new clock.
+      write.isClockChanged = true
+      write.isUncertain = true
     }
   }
 
@@ -1101,7 +1239,7 @@ export class Judge {
    * it got. The edits between the two were not sent either.
    */
   #findWrongTime(under: Write | null): Write | null {
-    for (let one = under; one; one = one.isSent ? null : one.replaced) {
+    for (let one = under; one; one = one.isSent ? null : one.under) {
       if (one.isCreation && one.isUncertain) return one
     }
     return null
@@ -1161,16 +1299,22 @@ export class Judge {
     ]
   }
 
+  /** The server no longer knows the ids of the changes: 180 days went by. */
+  idsForgotten(): void {
+    this.#forgottenAt.push(this.#now())
+  }
+
   /**
-   * The server no longer knows the ids of the changes: 180 days went by. These
-   * fields wait on a device, for an answer or for a request.
+   * These fields wait on a device, for an answer or for a request. A backup that
+   * comes back later tells it once more: the server forgets nothing then.
    */
   forgot(waiting: readonly Waiting[]): void {
+    const forgottenAt = this.#forgottenAt.at(-1) ?? this.#now()
     // One that it never had is no id that it forgets. The later change named the
     // ones that it had replaced before they were sent.
     const known = new Set<Write>()
     for (const write of [...this.#writes.values()].flat())
-      if (write.arrivedAt.length > 0)
+      if (write.arrivedAt.some((at) => at <= forgottenAt))
         for (let one: Write | null = write; one; one = one.replaced)
           known.add(one)
     for (const write of known)
@@ -1181,7 +1325,7 @@ export class Judge {
             (!isAlone || encode(value) === write.value),
         )
       )
-        write.isIdForgotten = true
+        write.idForgottenAt = forgottenAt
     this.#goAgain((write) =>
       waiting.some(
         ({ field, value, isCreation }) =>
@@ -1275,9 +1419,13 @@ export class Judge {
     before: Dump,
     { dump: after, offers }: Holding,
     heard: Heard | null,
+    ids: readonly string[],
   ): void {
     this.#see(after)
     if (account === null) return
+    const told = this.#told.get(device) ?? []
+    if (ids.length > 0)
+      this.#told.set(device, [...told, { at: this.#now(), ids }])
     const { writes, deletions, unheard, fills } = this.#pendingOf(device)
     const side = this.#side(account)
     for (const deletion of unheard) {
@@ -1364,8 +1512,9 @@ export class Judge {
         (other) =>
           other.value === is &&
           (other.isUncertain ||
-            (other.isIdForgotten && other.isClockChanged) ||
-            this.#isByDelay(other, write)),
+            this.#isByDelay(other, write) ||
+            this.#whyTimedLater(other, write) !== null ||
+            this.#isAfterForgotten(other, write)),
       )
       const isFill = write.isFill || fills.has(what)
       if (isFill && is === NOTHING && !this.#isCleared(what) && !write.excuse)
@@ -1439,26 +1588,99 @@ export class Judge {
   }
 
   /** Also one that the student had replaced while it was on its way. */
-  #arrived(account: number, device: number, sent: Sent, delay: number): void {
+  #arrived(
+    account: number,
+    device: number,
+    dump: Dump,
+    {
+      sent,
+      settled,
+      course,
+      delay,
+    }: Pick<Served, "sent" | "settled" | "course" | "delay">,
+  ): void {
     const origins = this.#originsOf(device)
-    for (const [what, value] of sent) {
-      const write = (this.#writes.get(what) ?? []).findLast(
+    const findOne = ([what, value]: readonly [string, string]) =>
+      (this.#writes.get(what) ?? []).findLast(
         (one) =>
           one.account === account &&
           one.value === value &&
           origins.has(one.device),
       )
+    for (const one of sent) {
+      const write = findOne(one)
       if (!write) continue
       write.arrivedAt = [...write.arrivedAt, this.#now()]
-      write.delay = Math.max(write.delay, delay)
     }
+    const { live } = this.#side(account)
+    const isIn = (one: Write) => this.#holds(dump, one)
+    for (const [index, answered] of settled.entries()) {
+      const { change, result } = answered
+      const { id, kind, record, link, at } = change
+      const isRepair = at === null
+      // An edit that comes behind its creation in the same request is no creation.
+      const isFirstOfItem = !settled
+        .slice(0, index)
+        .some((one) => one.change.kind === kind && one.change.record === record)
+      const isCreation =
+        link !== undefined || (!live.has(`${kind}/${record}`) && isFirstOfItem)
+      for (const one of this.toSent([change])) {
+        const write = findOne(one)
+        if (!write) continue
+        const isApplied = isFieldTaken(answered, fieldOf(write))
+        // The server estimates no time for what a device gives back, and none for
+        // a change that it knows already.
+        const isNew = this.#isNew(write, { id, at: this.#now() })
+        if (!isRepair && isApplied && isNew)
+          write.delay = Math.max(write.delay, delay)
+        // Its device may not wait for it any more: the item was deleted meanwhile.
+        // Taken before, it came back only because another change carried it.
+        const isFirst =
+          write.acceptedAt.length === 0 &&
+          !this.#isReplacedBefore(write, device, this.#now() - delay)
+        if (!isRepair && isFirst && isIn(write) && !this.#holds(live, write))
+          write.acceptedAt = [...write.acceptedAt, this.#now()]
+        const next = settled
+          .slice(index + 1)
+          .flatMap((later) => [...this.toSent([later.change])])
+          .filter(([what]) => what === write.what)
+          .flatMap((later) => findOne(later) ?? [])
+        write.carriers = [
+          ...write.carriers,
+          {
+            id,
+            at: this.#now(),
+            device,
+            delay,
+            course: course && {
+              ...course,
+              position:
+                result && "version" in result
+                  ? result.version
+                  : course.position,
+            },
+            isCreation,
+            isRepair,
+            isWritten: isApplied && (isIn(write) || next.some(isIn)),
+          },
+        ]
+      }
+    }
+  }
+
+  /** The student had typed something else there: this one never left the device. */
+  #isReplacedBefore(write: Write, device: number, sentAt: number): boolean {
+    return (this.#writes.get(write.what) ?? []).some(
+      (one) =>
+        one.replaced === write && one.device === device && one.at < sentAt,
+    )
   }
 
   /** The account after a request, and the changes that it settled. */
   served(
     account: number,
     dump: Dump,
-    { device, sent, asked, added, course, delay }: Served,
+    { device, sent, asked, settled: answered, added, course, delay }: Served,
   ): void {
     this.#see(dump)
     const side = this.#side(account)
@@ -1497,7 +1719,13 @@ export class Judge {
         !this.#holds(side.live, write)
       )
         write.enteredAt = [...write.enteredAt, this.#now()]
-    if (device !== null) this.#arrived(account, device, sent, delay)
+    if (device !== null)
+      this.#arrived(account, device, dump, {
+        sent,
+        settled: answered,
+        course,
+        delay,
+      })
     const own = device === null ? emptyPending() : this.#pendingOf(device)
     const settled = [...own.writes.values()].filter(
       (write) =>
@@ -1508,16 +1736,31 @@ export class Judge {
       const record = one.get(key)
       return record ? linkOf(record) : null
     }
+    const isWithRefused = ({ key }: Write) =>
+      asked.some(
+        ({ kind, record, set }) =>
+          `${kind}/${record}` === key &&
+          Object.values(set ?? {}).some((value) => isRefused(encode(value))),
+      )
+    const isStillRefused = ({ device: from, what }: Write) => {
+      const item = what.slice(0, what.lastIndexOf(".") + 1)
+      return [...(this.#lastTyped.get(from) ?? [])].some(
+        ([field, value]) => field.startsWith(item) && isRefused(value),
+      )
+    }
     for (const write of settled) {
       write.isCompared ||= dump.has(write.key) || isLink(write)
       const [had, has] = [side.live, dump].map((one) => linkIn(one, write))
       if (isLink(write) && has && has === had && encode(has) !== write.value)
         write.isIgnored = true
-      if (isLink(write) && !dump.has(write.key)) write.isTurnedAway = true
+      if (isLink(write) && !dump.has(write.key) && isWithRefused(write))
+        write.isTurnedAway = true
     }
     // Another device gave the calendar since then, and the first to arrive stays.
     for (const write of [...this.#writes.values()].flat()) {
       if (!write.isTurnedAway || write.account !== account) continue
+      // Once the student has corrected it, the creation goes again.
+      if (!isStillRefused(write)) continue
       const has = side.live.has(write.key) ? null : linkIn(dump, write)
       if (has && encode(has) !== write.value) write.isIgnored = true
     }
@@ -1528,7 +1771,9 @@ export class Judge {
     )
     for (const write of accepted) {
       write.isSent = true
-      write.acceptedAt = [...write.acceptedAt, this.#now()]
+      write.isTurnedAway = false
+      if (write.acceptedAt.at(-1) !== this.#now())
+        write.acceptedAt = [...write.acceptedAt, this.#now()]
     }
     for (const deletion of own.unheard)
       if (deletion.account === account && sent.has(deletion.key))
@@ -1638,7 +1883,11 @@ export class Judge {
           // Typed before the student started the account again: it only fills too.
           if (own.isFill && own.broughtAt === null)
             // The calendar of the account may be another one, for the same address.
-            Object.assign(own, { key, broughtAt: this.#now() })
+            Object.assign(own, {
+              key,
+              broughtAt: this.#now(),
+              isCreation: false,
+            })
           continue
         }
         const same = writes.filter(
@@ -1648,9 +1897,9 @@ export class Judge {
         )
         // Yes and no come again: this device cannot have the one that another
         // device typed since and never sent.
-        const known =
-          same.findLast((write) => !this.#isOnlyElsewhere(device, write)) ??
-          same.at(-1)
+        const known = same.findLast(
+          (write) => !this.#isOnlyElsewhere(device, write),
+        )
         const write: Write = known ?? {
           what,
           key,
@@ -1658,16 +1907,21 @@ export class Judge {
           value,
           previous: null,
           device,
+          holders: new Set([device]),
+          heard: null,
           account,
-          isCreation: true,
+          // It goes without a time, so a clock changes nothing (D02, 5).
+          isCreation: false,
           isFill: true,
           broughtAt: null,
           replaced: null,
+          under: null,
           isUncertain: false,
           goesWith: null,
           isClockChanged: false,
+          carriers: [],
           isSent: false,
-          isIdForgotten: false,
+          idForgottenAt: null,
           isCompared: false,
           arrivedAt: [],
           delay: 0,
@@ -1683,7 +1937,13 @@ export class Judge {
         if (write.account === null || !known) {
           // Typed in a calendar that the one of the account took the place of.
           const broughtAt = this.#now()
-          Object.assign(write, { key, account, isFill: true, broughtAt })
+          Object.assign(write, {
+            key,
+            account,
+            isCreation: false,
+            isFill: true,
+            broughtAt,
+          })
         }
         pending.writes.set(what, write)
         pending.fills.add(what)
@@ -1691,14 +1951,18 @@ export class Judge {
     }
   }
 
-  /** It waits on another device, which never sent it, and not on this one. */
+  /**
+   * Another device never sent it, and this one does not have it: it waits there,
+   * or that device let it go before the account had it.
+   */
   #isOnlyElsewhere(device: number, write: Write): boolean {
     const isWaitingOn = (id: number) =>
       this.#pending.get(id)?.writes.get(write.what) === write
     return (
       !write.isSent &&
       !isWaitingOn(device) &&
-      [...this.#pending.keys()].some(isWaitingOn)
+      ([...this.#pending.keys()].some(isWaitingOn) ||
+        (!write.holders.has(device) && write.enteredAt.length === 0))
     )
   }
 
@@ -1712,7 +1976,7 @@ export class Judge {
     before: Dump,
     after: Dump,
     others: readonly { dump: Dump }[],
-    { offers, told }: Told,
+    { offers, told }: LastScreen,
   ): void {
     const { writes, deletions, unheard } = this.#pendingOf(device)
     const { dead, live, givenUp } = this.#side(account)
@@ -1802,6 +2066,8 @@ export class Judge {
       ...copyOf(this.#pendingOf(device)),
       isDamaged: this.#damaged.has(device),
       lastTyped: this.#lastTyped.get(device) ?? new Map(),
+      clocks: this.#clocks.get(device) ?? [],
+      told: this.#told.get(device) ?? [],
       heard:
         account === null
           ? undefined
@@ -1825,6 +2091,11 @@ export class Judge {
         heard: pending.heard,
       })
     this.#copies.set(to, from)
+    this.#clocks.set(to, pending.clocks)
+    this.#told.set(to, pending.told)
+    for (const write of [...this.#writes.values()].flat())
+      if (write.holders.has(from) && this.#holds(dump, write))
+        write.holders = new Set([...write.holders, to])
     this.#pending.set(to, copyOf(pending))
     this.#lastTyped.set(to, pending.lastTyped)
     if (pending.isDamaged) this.#damaged.add(to)
@@ -1885,10 +2156,10 @@ export class Judge {
     write.met = [...write.met, ...met]
   }
 
-  /** It still waits on its device, and the last backup has this later value. */
-  #savedAfter({ what, at, account, arrivedAt }: Write): Write | null {
+  /** The account never took it, and the last backup has this later value. */
+  #savedAfter({ what, at, account, isSent }: Write): Write | null {
     const last = account === null ? null : this.#side(account).restores.at(-1)
-    if (!last || arrivedAt.length > 0) return null
+    if (!last || isSent) return null
     const saved = (this.#writes.get(what) ?? []).findLast((one) =>
       this.#holds(last.backUp.live, one),
     )
@@ -1904,7 +2175,6 @@ export class Judge {
         // place of that value, unless its time was wrong (D02, 2 and 3).
         (saved === null ||
           write.isUncertain ||
-          write.isClockChanged ||
           this.#isByDelay(write, saved)) &&
         // Sent by the device that typed it, or given back by another one.
         [...write.arrivedAt, ...write.enteredAt].some((one) => one > at),
@@ -1950,6 +2220,7 @@ export class Judge {
     // It answered for the texts of this account only.
     this.#asked = this.#asked.filter((one) => one.device !== device)
     const { writes, deletions } = this.#pendingOf(device)
+    this.#left.set(device, { holding: { dump, offers }, reason })
     // Two phones may hold one school link under two ids.
     const told = new Set(
       [...(said?.told ?? [])].map((key) => this.#names.get(key) ?? key),
@@ -2195,13 +2466,14 @@ export class Judge {
     const backUp = side.backUps.at(-1 - (back % (side.backUps.length || 1)))
     if (!backUp) throw new Error("A restore needs a backup")
     this.#checkRestored(account, dump, backUp)
-    side.restores.push({ at: this.#now(), backUp, before: side.live, holders })
+    // Before this restore counts: it explains nothing that was lost by then.
     for (const write of [...this.#writes.values()].flat())
       if (write.account === account && side.live.has(write.key))
         write.hadLost ??= this.#whyLost(
           write,
           this.#valueIn(side.live, write.what),
         )
+    side.restores.push({ at: this.#now(), backUp, before: side.live, holders })
     const waiting = new Set(
       [...this.#pending.values()].flatMap((one) => [...one.writes.values()]),
     )
@@ -2331,9 +2603,22 @@ export class Judge {
         everybody.some((held) => held.has(key))
       )
         this.#merged.delete(key)
-    for (const write of [...this.#writes.values()].flat())
-      if (write.isClockChanged && this.#isForgotten(write))
+    for (const write of [...this.#writes.values()].flat()) {
+      // Given back without a time, it has no wrong one any more.
+      if (
+        write.account === account &&
+        write.isTakenAway &&
+        !waiting.has(write) &&
+        !isSentAgain(write)
+      )
+        write.isUncertain = false
+      if (
+        write.isClockChanged &&
+        this.#isForgotten(write) &&
+        isSentAgain(write)
+      )
         write.isUncertain = true
+    }
     this.#goAgain(
       (write) =>
         write.goesWith !== null &&
@@ -2360,8 +2645,10 @@ export class Judge {
   }
 
   /** A device that is signed out at the end still holds its own changes. */
-  stillOut(device: number, account: number | null, { dump }: Holding): void {
+  stillOut(device: number, account: number | null, holding: Holding): void {
+    const { dump } = holding
     if (account === null) return
+    this.#left.set(device, { holding, reason: "notSentYet" })
     for (const name of this.#itemsOf(dump))
       this.#side(account).givenUp.add(name)
     const { writes, deletions } = this.#pendingOf(device)
@@ -2754,11 +3041,7 @@ export class Judge {
           one.at >= at &&
           this.#isWrongOrder(account, what, source, one),
       )
-    const isForgotten = (later: Write) =>
-      source.isIdForgotten &&
-      (source.isClockChanged ||
-        later.isClockChanged ||
-        this.#isByDelay(source, later))
+    const isForgotten = (later: Write) => this.#isAfterForgotten(source, later)
     const isOfRemovedCopy = (later: Write) =>
       this.#isOfRemovedCopy(account, later)
     const replacing = isByClock
@@ -2766,7 +3049,11 @@ export class Judge {
       : this.#findReplacing(
           writes,
           source,
-          (write) => counts(write) && !isOfRemovedCopy(write),
+          (write) =>
+            counts(write) &&
+            !isOfRemovedCopy(write) &&
+            !this.#isSentInTwo(source, write) &&
+            !this.#whyOnlyInCreation(source, write),
         )
     if (
       replacing &&
@@ -2807,6 +3094,10 @@ export class Judge {
       else if (isForgotten(later)) used.push("forgotten")
       else if (later.isUncertain || source.isUncertain) used.push("clock")
       else if (this.#isByDelay(source, later)) used.push("delay")
+      else if (this.#whyOnlyInCreation(source, later))
+        used.push(this.#whyOnlyInCreation(source, later) as Exception)
+      else if (this.#whyTimedLater(source, later))
+        used.push(this.#whyTimedLater(source, later) as Exception)
       else if (isWrongOrder(later)) used.push("wrongOrder")
       // The first device to sync decides (D02, 3).
       else if (this.#isPassed(later, final)) used.push("restore")
@@ -2861,7 +3152,8 @@ export class Judge {
       )
     if (isTaken) return "restore"
     // The device had compared with an older backup, which did not have this value.
-    // A newer one has it, and "the value of the newer backup stays" (D02, 3).
+    // A newer one has it, and "the value of the newer backup stays" (D02, 3). It
+    // was made before that restore: one made later has what the account had since.
     const { restores } = this.#side(account)
     const known = restores.findLast(({ at }) => at <= broughtAt)
     const newest = restores.at(-1)
@@ -2870,6 +3162,8 @@ export class Judge {
       newest !== undefined &&
       newest.at > broughtAt &&
       newest.backUp.at > known.backUp.at &&
+      newest.backUp.at < known.at &&
+      this.#itemOf(source.key) === this.#itemOf(key) &&
       this.#holds(newest.backUp.live, source) &&
       !this.#holds(known.backUp.live, source)
     return isOfNewer ? "wrongOrder" : null
@@ -2928,6 +3222,276 @@ export class Judge {
               encode(one.shown[fieldOf({ what })]) === value,
           ),
       )
+    )
+  }
+
+  /**
+   * When the server thinks that a value was typed, from the request that brought
+   * it. A slow request makes it look typed later, and so does a clock put back.
+   */
+  #typedForServer({ at }: Write, carrier: Carrier): number {
+    if (carrier.isRepair) return -Infinity
+    const moved = (this.#clocks.get(carrier.device) ?? [])
+      .filter((one) => one.at >= at && one.at <= carrier.at)
+      .reduce((sum, { by }) => sum + by, 0)
+    return Math.min(carrier.at, at + carrier.delay - moved)
+  }
+
+  /**
+   * D02, 2 (b). A new item, or a calendar added again, was edited before the
+   * account had it. The creation arrived with this value, and the edit itself in a
+   * later request. "Another device read the value from the creation, and changed it
+   * before it had received the edit itself", and one of the three reasons explains
+   * that the first value looks like the later one.
+   */
+  #isSentInTwo(first: Write, later: Write): boolean {
+    // Typed in the new item itself: no edit of it waits for a later request.
+    if (first.isCreation) return false
+    const creation = first.carriers.find(({ isCreation }) => isCreation)
+    // Its first arrival: with the creation, the account knew the edit at once.
+    const itself = first.carriers.find(({ id }) => id !== creation?.id)
+    if (!creation || !itself || itself.at <= creation.at) return false
+    if (later.device === first.device) return false
+    const { heard } = later
+    const hasReceived =
+      heard === null ||
+      heard.epoch !== itself.course?.epoch ||
+      heard.position >= itself.course.position
+    if (later.at <= creation.at || hasReceived) return false
+    const sent = later.carriers.find(({ isRepair }) => !isRepair)
+    return (
+      sent !== undefined &&
+      this.#latestTime(first, itself.at).time >=
+        this.#typedForServer(later, sent)
+    )
+  }
+
+  /**
+   * The latest time that the account may have for a value by then, and the value
+   * whose own time it is. A creation brings what the screen shows with the time of
+   * the item, and "a change never gets an earlier time than the value it replaces,
+   * so it can also take over a wrong time from that value" (D02, 2).
+   */
+  #latestTime(
+    write: Write,
+    by = Infinity,
+  ): { readonly time: number; readonly from: Write } {
+    let latest = { time: -Infinity, from: write }
+    const restores =
+      write.account === null ? [] : this.#side(write.account).restores
+    const spans = getSpans(restores, by)
+    // The server refused the others, or a restore made it forget them: nothing
+    // takes their time over.
+    const written = write.carriers.filter(
+      (one) => isIn(spans, one.at) && one.isWritten && this.#isNew(write, one),
+    )
+    for (const carrier of written) {
+      const { time, from } = this.#timeOf(write, carrier)
+      if (time > latest.time) latest = { time, from }
+    }
+    const under = (this.#writes.get(write.what) ?? []).findLast(
+      ({ value, at, account }) =>
+        value === write.previous && at < write.at && account === write.account,
+    )
+    if (!under || written.every(({ isRepair }) => isRepair)) return latest
+    // It takes the time over when it arrives, and not what comes later.
+    const { time, from } = this.#latestTime(under, written.at(-1)?.at ?? by)
+    return time + 1 > latest.time ? { time: time + 1, from } : latest
+  }
+
+  /** An id that the server still knows does nothing when it arrives once more. */
+  #isNew({ key }: Write, { id, at }: Pick<Carrier, "id" | "at">): boolean {
+    return ![...this.#writes.values()]
+      .flat()
+      .filter((one) => one.key === key)
+      .flatMap(({ carriers }) => carriers)
+      .some(
+        (one) =>
+          one.id === id &&
+          one.at < at &&
+          !this.#forgottenAt.some((then) => then > one.at && then <= at),
+      )
+  }
+
+  /** The time of a value that arrives, before the account looks at its own. */
+  #timeOf(write: Write, carrier: Carrier) {
+    const time = this.#typedForServer(write, carrier)
+    const creation = carrier.isCreation ? this.#creationOf(write) : null
+    if (!creation) return { time, from: write }
+    const first = this.#typedForServer(creation, carrier)
+    return first > time
+      ? { time: first, from: creation }
+      : { time, from: write }
+  }
+
+  /** The item as it was new, or the calendar as it was added again. */
+  #creationOf({ key, at }: Write): Write | null {
+    const all = [...this.#writes.values()].flat()
+    const isEarlier = (one: Write) =>
+      one.isCreation && one.key === key && one.at <= at
+    return (
+      all
+        .filter(isEarlier)
+        .toSorted((one, other) => one.at - other.at)
+        .at(-1) ?? null
+    )
+  }
+
+  /**
+   * The arrivals of this value, and of those that took its place on its device
+   * before it had arrived itself. After that, its own time was compared. One that
+   * the device gave back has no time, so any other value would look later.
+   */
+  #arrivalsOf(later: Write): readonly Arrival[] {
+    const own = later.carriers.find(({ isRepair }) => !isRepair)?.at ?? Infinity
+    const isOfChain = (one: Write | null): boolean =>
+      one !== null && (one === later || isOfChain(one.replaced))
+    return (this.#writes.get(later.what) ?? [])
+      .filter(isOfChain)
+      .flatMap((write) => write.carriers.map((carrier) => ({ write, carrier })))
+      .filter(({ carrier }) => !carrier.isRepair)
+      .filter(({ write, carrier }) => write === later || carrier.at <= own)
+  }
+
+  /** The earlier value took over a wrong time, and looks typed after this one. */
+  #whyTimedLater(earlier: Write, later: Write): Exception | null {
+    const { time, from } = this.#latestTime(earlier)
+    const isLater = this.#arrivalsOf(later).some(
+      ({ write, carrier }) => this.#typedForServer(write, carrier) <= time,
+    )
+    if (from === earlier || !isLater) return null
+    return from.isUncertain ? "clock" : "delay"
+  }
+
+  /**
+   * D02, 2 (a). The server had forgotten the id of the earlier value when a device
+   * sent it once more, or sent the later one, which names that id. The device had
+   * never got the answer, and the times say that the earlier value is the later one.
+   */
+  #isAfterForgotten(earlier: Write, later: Write): boolean {
+    const { idForgottenAt, carriers } = earlier
+    if (idForgottenAt === null) return false
+    const arrivals = this.#arrivalsOf(later)
+    // Refused before that, the later value was lost for another reason.
+    const isLater = (sent: Carrier, { write, carrier }: Arrival) =>
+      (carrier.isWritten || carrier.at >= sent.at) &&
+      this.#timeOf(earlier, sent).time >= this.#typedForServer(write, carrier)
+    const isSentAgain = carriers.some(
+      (one) =>
+        one.at > idForgottenAt &&
+        one.isWritten &&
+        !this.#isTold(one.device, one.id, { by: one.at }) &&
+        arrivals.some((other) => isLater(one, other)),
+    )
+    if (isSentAgain) return true
+    const { time } = this.#latestTime(earlier, idForgottenAt)
+    return arrivals.some(
+      ({ write, carrier }) =>
+        carrier.at > idForgottenAt &&
+        this.#isOfFamily(write.device, earlier.device) &&
+        !this.#hasReceived(write, earlier, carrier) &&
+        time >= this.#typedForServer(write, carrier),
+    )
+  }
+
+  /** One is a copy of the other, or both are copies of a third one. */
+  #isOfFamily(device: number, other: number): boolean {
+    const family = this.#originsOf(other)
+    return [...this.#originsOf(device)].some((one) => family.has(one))
+  }
+
+  /**
+   * The student had this value on the screen when the later one was typed, or the
+   * device had the answer about it before it sent the later one. A page that comes
+   * between the two does not count: a change tells "up to which the device had read
+   * everything at that moment" (D02, `seen`).
+   */
+  #hasReceived({ heard }: Write, earlier: Write, sent: Carrier): boolean {
+    // One that arrives again before the 180 days does nothing.
+    const last = earlier.carriers.findLast(
+      (one) => one.at < sent.at && this.#isNew(earlier, one),
+    )
+    if (!last) return false
+    const { course } = last
+    if (
+      heard &&
+      course?.epoch === heard.epoch &&
+      heard.position >= course.position
+    )
+      return true
+    return this.#isTold(sent.device, last.id, { since: last.at, by: sent.at })
+  }
+
+  /** The device had an answer about this change, and had written it. */
+  #isTold(
+    device: number,
+    id: string,
+    { since = 0, by }: { since?: number; by: number },
+  ): boolean {
+    return (this.#told.get(device) ?? []).some(
+      ({ at, ids }) => at >= since && at < by && ids.includes(id),
+    )
+  }
+
+  /**
+   * The account had this value "only inside the creation of the item" (D02, 4): the
+   * edit itself had not arrived by then, not even with an answer that was lost.
+   */
+  #isOnlyInCreation({ carriers }: Write, before = Infinity): boolean {
+    const [creation, ...others] = carriers
+    return (
+      creation?.isCreation === true &&
+      others.every(({ id, at }) => id === creation.id || at >= before)
+    )
+  }
+
+  /** Each device that held this edit went away with it: D02, 4 or D04. */
+  #whyHoldersLeft({ holders, what, value }: Write): Exception | null {
+    const reasons = [...holders].map((device) => {
+      const { holding, reason } = this.#left.get(device) ?? {}
+      const hadIt =
+        holding &&
+        (this.#valueIn(holding.dump, what) === value ||
+          toText(holding.offers).includes(value))
+      return hadIt ? (reason ?? null) : null
+    })
+    return reasons.includes(null) ? null : (reasons.at(-1) ?? null)
+  }
+
+  /**
+   * D02, "One rare case remains": a new item waits on a phone and on its copy. The
+   * account takes the creation with the new value, and the device that made the
+   * change is lost before it sends the edit. "The other one" then sends an older
+   * value: an edit that waited there, or "the creation itself, sent again more than
+   * 180 days later, when the server has forgotten its id".
+   */
+  #whyOnlyInCreation(older: Write, lost: Write): Exception | null {
+    const [creation] = lost.carriers
+    if (!creation || lost.isCreation || older.at >= lost.at) return null
+    if (!this.#isOnlyInCreation(lost)) return null
+    const isSentSince = older.carriers.some(
+      ({ id, at, isRepair }) =>
+        !isRepair &&
+        at > creation.at &&
+        (id !== creation.id ||
+          (older.idForgottenAt !== null && older.idForgottenAt < at)),
+    )
+    return this.#isOfFamily(older.device, lost.device) && isSentSince
+      ? this.#whyHoldersLeft(lost)
+      : null
+  }
+
+  /**
+   * D02, "One rare case remains". The phone or its copy deletes the item, whose
+   * creation still waits there, and names it as replaced. So the account does not
+   * offer the text of the other one, which it had only inside that creation.
+   */
+  #isOfCreator({ device, waiting, key }: Deletion, text: Write): boolean {
+    const death = this.#side(text.account ?? 0).deaths.get(key)
+    return (
+      waiting.has(text.key) &&
+      !text.holders.has(device) &&
+      this.#isOnlyInCreation(text, death?.at)
     )
   }
 
@@ -3045,6 +3609,11 @@ export class Judge {
     if (winners.some((one) => one.isUncertain || last.isUncertain))
       return "clock"
     if (winners.some((one) => this.#isByDelay(one, last))) return "delay"
+    if (winners.some((one) => this.#isAfterForgotten(one, last)))
+      return "forgotten"
+    const taken = winners.map((one) => this.#whyTimedLater(one, last))
+    const why = taken.find((one) => one !== null)
+    if (why) return why
     // A joining brought it, and the account never took it.
     if (last.enteredAt.length + since > 0) return null
     const own = (this.#writes.get(last.what) ?? []).filter(
@@ -3108,7 +3677,11 @@ export class Judge {
       }
       const first = Math.min(...itsDeletions.map(({ at }) => at))
       if (last.isSent && this.#now() - first > 30 * DAY) {
-        this.#use("lateDevice")
+        // A line that waited for the account has its 30 days after them.
+        const isShown = devices.some(({ offers }) =>
+          toText(offers).includes(value),
+        )
+        if (!isShown) this.#use("lateDevice")
         continue
       }
       // The last text typed there, that no other device knows, stays in its offer.
@@ -3144,11 +3717,24 @@ export class Judge {
         last.isSent &&
         isThrownAway &&
         !itsDeletions.some(({ excuse }) => excuse === "restoredItem")
+      const isOfCreator = itsDeletions.every((one) =>
+        this.#isOfCreator(one, last),
+      )
+      // "Only the device that made the change can still offer" it (D02).
+      const isOffered =
+        offeredOut.includes(value) ||
+        devices.some((one) => last.holders.has(one.id) && hasIt(one))
+      if (isTold && isOfCreator && isOffered) continue
       const silent = isTold
         ? devices.find((one) => one.joinedAt < first && !holds(one))
         : offeredOut.includes(value) || devices.some(hasIt)
           ? undefined
           : devices[0]
+      const whyLeft = silent && isOfCreator ? this.#whyHoldersLeft(last) : null
+      if (whyLeft) {
+        this.#use(whyLeft)
+        continue
+      }
       if (silent)
         throw new Violation(
           "TEXT",
