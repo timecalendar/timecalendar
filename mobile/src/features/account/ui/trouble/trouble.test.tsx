@@ -18,6 +18,7 @@ import { AccessibilityInfo, Alert } from "react-native"
 
 import { type AccountSession, AccountProvider } from "@/features/account/data"
 import { readTexts } from "@/test-support/read-texts"
+import { setSignInHere } from "@/test-support/sign-in-here"
 
 import { HomeAccountLines, useHomeAccountLines } from "./home-lines"
 import { AccountItemNotice } from "./item-notice"
@@ -63,6 +64,7 @@ const press = async (testID: string) => {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  setSignInHere(null)
   signIn.mockResolvedValue("signedIn")
 })
 // No state may use a pop-up.
@@ -426,6 +428,22 @@ describe("the line of Home about a deleted text", () => {
     expect(client.calls).toEqual([["restoreOffer", EVENT_REF]])
     expect(line()).toBeNull()
     expect(announce).toHaveBeenCalledWith("“Dentiste” was restored.")
+  })
+
+  it("says nothing of it to a student who signed in meanwhile", async () => {
+    setSignInHere("lea")
+    const client = homeWith(STATES.upToDate, [EVENT])
+    let finish = () => {}
+    jest
+      .spyOn(client, "restoreOffer")
+      .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    await open(<Home />, client)
+    await press("home-offered-text-restore")
+    setSignInHere("tom")
+    await act(() => client.show({ state: STATES.upToDate, offers: [] }))
+    finish()
+    await settle()
+    expect(announce).not.toHaveBeenCalled()
   })
 
   it("closes for good, also after the app is opened again", async () => {

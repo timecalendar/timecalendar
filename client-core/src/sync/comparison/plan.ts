@@ -13,7 +13,7 @@ import type {
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
 import { getDerivedId } from "../engine/derivedIds"
-import { sendRefused } from "../engine/rows"
+import { sendRefused, splitCreation } from "../engine/rows"
 import {
   getEventOf,
   has,
@@ -113,6 +113,11 @@ export class Plan {
   sendRefused(key: string) {
     const rows = sendRefused(this.rowsOf(key), this.#newId)
     if (rows) this.rows.set(key, rows)
+  }
+
+  /** Another creation comes: each value of this one is an edit of its own. */
+  splitCreation(rows: readonly QueueRow[], creation: QueueRow) {
+    return splitCreation(rows, creation, this.#newId)
   }
 
   put(record: LocalRecord) {

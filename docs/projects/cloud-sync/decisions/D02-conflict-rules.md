@@ -123,21 +123,25 @@ all. A task deleted for itself is offered alone.
 
 1. The same field of the same item is changed on two devices before they sync: the earlier change is replaced
    without a message.
-2. In that same case, the earlier one can stay instead, when a clock is changed between typing and sending, or when
-   the two changes are so close that the delay of the network is longer than the gap between them. Two rare cases do the
-   same to a later change that had seen the earlier one. (a) The account accepted the earlier change, but the device
-   never got the answer. That device, or a copy of it, sends the change again more than 180 days later, when the server
-   has forgotten its id. A clock was also changed, or the two changes are closer than the delay of the network. (b) A new
-   item was edited before the account had it. The account received the creation with the edited value in one request, and
-   the edit itself in a later one. Another device replaced the value in between, and the clock of the first device was
-   changed before it sent the edit.
-3. After a restore of the server, two devices hold different values of one field. A device that holds the value of the backup, or
-   one from before it, sends nothing. Among the others, the first one to sync decides, even when its value is not the last one
-   typed. So when the student had changed a value and then put the old one back, the value in between can return, for example on
-   a task ticked by mistake. If the restore command was forgotten, a value written since the restore can also be replaced. When
-   the server is restored again, from a newer backup than at the last restore that a device heard of, this device gives back only
-   what did not change between the two backups. For the rest, the value of the newer backup stays, even when this device had a
-   later one. A restore that this device had not heard of does not count.
+2. In that same case, the earlier one can stay instead, when a clock is changed between typing and sending, when a copy
+   of the phone sends the change with another clock, or when the two changes are so close that the delay of the network
+   is longer than the gap between them. For a new item or a calendar added again, the time of typing is that of its
+   creation, because it is sent with that time and with what the screen shows by then. Two rare cases do the same to a
+   later change that had seen the earlier one. (a) The account knew the earlier change: it had accepted it, or the later
+   one had replaced it before it was sent. A device that never got that answer, such as a copy of the phone, sends the
+   earlier change more than 180 days later, when the server has forgotten its id. One of the three reasons above is also
+   there. (b) A new item, or a calendar added again, was edited before the account had it. The account received the
+   creation with the edited value in one request, and the edit itself in a later one. Another device replaced the value
+   in between, and the clock of the first device was changed before it sent the edit.
+3. After a restore of the server, two devices hold different values of one field. A device that holds the value of the
+   backup, or one from before it, sends nothing. Among the others, a change that still waits on a device wins over a
+   value that another device gives back, even one typed later, unless the backup held a value typed after that change.
+   Between two values given back, the first one to sync decides, even when its value is not the last one typed. So when
+   the student had changed a value and then put the old one back, the value in between can return, for example on a task
+   ticked by mistake. If the restore command was forgotten, a value written since the restore can also be replaced. When
+   the server is restored again, from a newer backup than at the last restore that a device heard of, this device gives
+   back only what did not change between the two backups. For the rest, the value of the newer backup stays, even when
+   this device had a later one. A restore that this device had not heard of does not count.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
    told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there. This
@@ -150,8 +154,11 @@ all. A task deleted for itself is offered alone.
    and calendars. If the account was empty at the joining, there is no copy either. What the student types after joining
    is not concerned.
 6. A text already in the account and thrown away by a deletion, for a device that comes back more than 30 days later.
-7. A calendar that the server no longer had is added again on two devices before they sync: the first one to arrive
-   stays. If the two links were different, the second is lost.
+7. A calendar that the server no longer had is added again, or one that stopped gets a new link, and the account already has
+   a calendar that works there when the change arrives. Another device did it first, the same phone did before it was put
+   back from its own backup, or a restore of the server brought one back. The calendar of the account stays. If the two links
+   were different, the second is lost, and the student is not told. The name, the colour and the visibility sent with it are
+   kept.
 8. The texts of the tasks of an event, when the event is deleted on a device whose tables were emptied by accident and
    not repaired yet. The tasks were not on its screen, and their texts are not offered back.
 9. After a restore, a change made after the backup that no device holds any more, for example because a phone signed out
@@ -260,3 +267,10 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (only the same person keeps the offers at a joining): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-empty-phone-offers-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8e9f19e7f`
+- D02, amendment (a second link for a calendar that the account has back): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-second-link-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `bf99b9832`
+- D02, amendment (the words of the second and third losses: what the account knew, a creation sent with its own time, and a
+  change that still waits after a restore): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-second-loss-words-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `e99c9d156`

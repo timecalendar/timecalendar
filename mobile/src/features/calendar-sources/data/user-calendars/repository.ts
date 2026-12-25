@@ -12,8 +12,14 @@ import {
   writeDeviceData,
   writeStudentEdits,
 } from "@/db"
+import { saveReplacedCalendar } from "@/features/event-checklists/data/replaced-calendars"
 import { recordUnknownError } from "@/firebase"
 
+import {
+  forgetRefreshProblem,
+  hasRecentClasses,
+  hasRefreshProblem,
+} from "./refresh-problems"
 import { calendarOnServer, rowToCalendar, type UserCalendar } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
@@ -93,7 +99,7 @@ type CalendarRow = typeof userCalendars.$inferSelect
 function edit(
   id: string,
   toEdit: (subscription: string) => StudentEdit,
-  toFacts?: (row: CalendarRow) => Partial<CalendarOnServer> | undefined,
+  facts?: Partial<CalendarOnServer>,
 ): void {
   db.transaction((tx) => {
     const row = tx
@@ -102,7 +108,6 @@ function edit(
       .where(eq(userCalendars.id, id))
       .get()
     if (!row) return
-    const facts = toFacts?.(row)
     const subscriptionId = row.subscriptionId ?? newId()
     if (row.subscriptionId === null || facts)
       writeDeviceData(
@@ -174,10 +179,18 @@ function addCalendar(
   )
 }
 
-/** Whether the server has it again, or it was added again already. */
+/**
+ * Whether the server has it and can refresh it, or it was added again already. A refresh
+ * can say nothing of a dead link, so its date must be recent too.
+ */
 const isAvailable = (
-  row: { unavailableSince: string | null } | undefined,
-): boolean => row?.unavailableSince === null
+  row:
+    | Pick<CalendarRow, "id" | "unavailableSince" | "lastUpdatedAt">
+    | undefined,
+): boolean =>
+  row?.unavailableSince === null &&
+  !hasRefreshProblem(row.id) &&
+  hasRecentClasses(new Date(row.lastUpdatedAt))
 
 /** Read before the import: then the server does not make a calendar for nothing. */
 export async function isAvailableAgain(
@@ -214,10 +227,11 @@ const readSubscription = (tx: Transaction, subscriptionId: string) =>
 
 /**
  * Puts a calendar that was imported again in the place of the one the server no longer
- * has. The subscription, its colour and the student's own name stay, and the old classes
- * too until the new ones come. It is added as a new one when the student removed the
- * missing one meanwhile. A calendar that is no longer missing (the server has it again,
- * or it was added again already) is never replaced: the answer is "availableAgain".
+ * has, or can no longer refresh. The subscription, its colour and the student's own name
+ * stay, and the old classes too until the new ones come. It is added as a new one when
+ * the student removed the first one meanwhile. A calendar that works again (the server
+ * has it and its link gives classes, or it was added again already) is never replaced:
+ * the answer is "availableAgain".
  */
 export async function addAgain(
   subscriptionId: string,
@@ -252,6 +266,8 @@ export async function addAgain(
     // The server can answer another name than the one it was sent.
     if (!isOwnName(missing, hasOwnNames(tx)))
       writeDeviceData([describe(calendar.id, { name: calendar.name })], { tx })
+    forgetRefreshProblem(missing.id)
+    saveReplacedCalendar(missing.id, calendar.id)
     return "added"
   })
 }
@@ -272,15 +288,12 @@ export async function setVisible(id: string, visible: boolean): Promise<void> {
 
 /** The student's own name. The one everybody reads on the server stays. */
 export async function setOwnName(id: string, name: string): Promise<void> {
-  edit(
-    id,
-    (record) => ({ do: "change", kind: "calendar", record, fields: { name } }),
-    // The shared name of an older version, kept before the own one takes its place.
-    (row) =>
-      row.serverName === null && row.token !== ""
-        ? { name: row.name }
-        : undefined,
-  )
+  edit(id, (record) => ({
+    do: "change",
+    kind: "calendar",
+    record,
+    fields: { name },
+  }))
 }
 
 /** The name the student gave, as the server answered it. */
@@ -288,7 +301,7 @@ export async function updateName(id: string, name: string): Promise<void> {
   edit(
     id,
     (record) => ({ do: "change", kind: "calendar", record, fields: { name } }),
-    () => ({ name }),
+    { name },
   )
 }
 

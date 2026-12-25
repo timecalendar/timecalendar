@@ -40,6 +40,9 @@ vi.mock("@/modules/account/data/accountSource", () => ({
   openAccount: () => Promise.resolve(null),
 }))
 
+// They open the complete page, which is slow on a busy computer.
+vi.setConfig({ testTimeout: 60_000 })
+
 const TOKEN = "token-one-abc"
 const user = userEvent.setup()
 const state = () => useWorkspaceStore.getState()

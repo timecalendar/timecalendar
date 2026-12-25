@@ -7,8 +7,23 @@ const remove = () => {
   delete (Array.prototype as { toSorted?: unknown }).toSorted
 }
 
-/** For a test file, from its import on: no `toSorted`, as in Hermes. */
-export const missAsHermes = remove
+/**
+ * For a test file, from its import on: no `toSorted`, and a `finally` that calls what it
+ * is given without a look, as in Hermes. Node lets `finally(undefined)` through.
+ */
+export function missAsHermes(): void {
+  remove()
+  // eslint-disable-next-line no-extend-native -- it takes away what only Node allows
+  Promise.prototype.finally = function (work) {
+    return this.then(
+      (value: unknown) => Promise.resolve(work!()).then(() => value),
+      (error: unknown) =>
+        Promise.resolve(work!()).then(() => {
+          throw error
+        }),
+    )
+  }
+}
 
 /** The same functions, run by Node: a server is no phone. All of them end at once. */
 export function withNode<T extends object>(server: T): T {

@@ -15,6 +15,8 @@ import {
   userCalendars,
 } from "@/db"
 
+import { readReplacedCalendars } from "./replaced-calendars"
+
 export type Reader = Pick<Transaction, "select" | "selectDistinct">
 
 export type StudentClass = TimetableClass & { end: string }
@@ -25,6 +27,25 @@ export interface StudentTimetable {
   index: Timetable<StudentClass>
   /** The list the student manages, whole. */
   calendars: readonly { id: string }[]
+}
+
+/** Finds the classes of these calendars, and those of the ones they replaced. */
+export function indexStudentClasses(
+  events: readonly StudentClass[],
+  calendars: readonly { id: string }[],
+): Timetable<StudentClass> {
+  const index = indexTimetable(events, calendars)
+  const replaced = readReplacedCalendars()
+  if (replaced.size === 0) return index
+  const own = new Set(calendars.map(({ id }) => id))
+  return {
+    ...index,
+    shelfOf: (id) => {
+      let current = id
+      while (current && !own.has(current)) current = replaced.get(current)
+      return index.shelfOf(current)
+    },
+  }
 }
 
 /**
@@ -50,7 +71,7 @@ export function loadTimetable(reader: Reader = db): StudentTimetable {
     .all()
   return {
     classes: new Map(events.map((event) => [event.uid.trim(), event])),
-    index: indexTimetable(events, calendars),
+    index: indexStudentClasses(events, calendars),
     calendars,
   }
 }
