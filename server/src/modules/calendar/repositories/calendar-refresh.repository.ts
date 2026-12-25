@@ -13,10 +13,11 @@ import { Repository } from "typeorm"
 
 /**
  * The newest successes of a host that are read to find other links. A busy host has
- * thousands a day, and a few different links are enough. All are read only when these
- * are copies of the same links.
+ * thousands a day, and a few different links are enough. More are read only when these
+ * are copies of the same links, and never all: this runs at every refresh.
  */
 const HOST_SAMPLE = 200
+const HOST_SAMPLE_OF_COPIES = 5_000
 
 const linkColumns = (url: string) => {
   const link = url.trim()
@@ -61,10 +62,11 @@ export class CalendarRefreshRepository {
   /**
    * A calendar that nobody refreshed since the table exists can have failed for months,
    * and `calendar.lastUpdatedAt` was then the date of the last try. Its classes hold the
-   * date they were read: both dates start from it.
+   * date they were read: `workedAt` starts from it. The calendar keeps its own date,
+   * which installed apps read.
    *
-   * A success after the series began ends it, also when it was not written here: a
-   * server of the version before does not know this table.
+   * A success that was not written here still counts, and ends the series: a server of
+   * the version before does not know this table.
    */
   async recordFailure(
     { id: calendarId, url, lastUpdatedAt }: RefreshedCalendar,
@@ -72,9 +74,8 @@ export class CalendarRefreshRepository {
   ): Promise<void> {
     const now = new Date()
     const { host, linkHash } = linkColumns(url)
-    const [{ workedAt, isNew }]: { workedAt: Date | null; isNew: boolean }[] =
-      await this.repository.query(
-        `INSERT INTO "calendar_refresh" AS r
+    await this.repository.query(
+      `INSERT INTO "calendar_refresh" AS r
            ("calendarId", "host", "linkHash", "workedAt", "failingSince",
             "failedDays", "lastFailedOn", "lastFailure")
          SELECT $1, $2, $3,
@@ -90,6 +91,7 @@ export class CalendarRefreshRepository {
            "host" = excluded."host",
            "linkHash" = excluded."linkHash",
            "workedAt" = CASE WHEN r."failingSince" < $7 THEN $7
+                             WHEN r."failingSince" IS NULL THEN GREATEST(r."workedAt", $7)
                              ELSE r."workedAt" END,
            "failingSince" = CASE WHEN r."failingSince" < $7
                                  THEN excluded."failingSince"
@@ -98,25 +100,17 @@ export class CalendarRefreshRepository {
                                ELSE r."failedDays" +
              (r."lastFailedOn" IS DISTINCT FROM excluded."lastFailedOn")::int END,
            "lastFailedOn" = excluded."lastFailedOn",
-           "lastFailure" = excluded."lastFailure"
-         RETURNING "workedAt", (xmax = 0) AS "isNew"`,
-        [
-          calendarId,
-          host,
-          linkHash,
-          now.toISOString(),
-          now.toISOString().slice(0, 10),
-          failure,
-          lastUpdatedAt?.toISOString() ?? null,
-        ],
-      )
-    if (isNew && workedAt)
-      await this.repository.query(
-        `UPDATE "calendar"
-         SET "lastUpdatedAt" = LEAST("lastUpdatedAt", CAST($2 AS timestamp))
-         WHERE "id" = $1`,
-        [calendarId, workedAt],
-      )
+           "lastFailure" = excluded."lastFailure"`,
+      [
+        calendarId,
+        host,
+        linkHash,
+        now.toISOString(),
+        now.toISOString().slice(0, 10),
+        failure,
+        lastUpdatedAt?.toISOString() ?? null,
+      ],
+    )
   }
 
   /** What is known of the calendars that fail for long enough, by calendar id. */
@@ -132,9 +126,11 @@ export class CalendarRefreshRepository {
       `SELECT r."calendarId", r."failingSince", r."failedDays", r."lastFailure",
                 r."workedAt", c."lastUpdatedAt",
                 CASE WHEN newest."isFull" AND newest."links" < $5 THEN
-                  (SELECT count(DISTINCT "linkHash")::int FROM "calendar_refresh"
-                   WHERE "host" = r."host" AND "workedAt" > $3
-                     AND "linkHash" <> r."linkHash")
+                  (SELECT count(DISTINCT s."linkHash")::int
+                   FROM (SELECT "linkHash" FROM "calendar_refresh"
+                         WHERE "host" = r."host" AND "workedAt" > $3
+                         ORDER BY "workedAt" DESC LIMIT ${HOST_SAMPLE_OF_COPIES}) s
+                   WHERE s."linkHash" <> r."linkHash")
                 ELSE newest."links" END AS "workingLinks",
                 (SELECT max("workedAt") FROM "calendar_refresh"
                  WHERE "host" = r."host") AS "hostWorkedAt"

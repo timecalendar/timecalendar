@@ -392,6 +392,10 @@ describe("IcalFetcher", () => {
         .catch((error) => error)
 
       expect(failure).toMatchObject({ classification: "authentication" })
+      // The school was not asked.
+      expect(
+        answerOf({ classification: "authentication", error: failure }),
+      ).toBe("refused")
       expect(attempts).toBe(1)
       expect(loginPageHits).toBe(0)
     })

@@ -297,6 +297,24 @@ describe("a calendar that no longer refreshes", () => {
     })
   })
 
+  it("counts from a success that only the calendar knows, before any failure", async () => {
+    const mine = await createCalendar(linkOf("mine"))
+    await openOnDays([mine], [0.1])
+    await dataSource
+      .getRepository(Calendar)
+      .update(mine.id, { lastUpdatedAt: addDays(START, 39) })
+    failures.set(mine.url, "http_client")
+
+    await openOnDays([mine], [40, 42])
+    goToDay(45)
+    expect(await open(mine)).toEqual({
+      state: "school_silent",
+      since: isoDay(39),
+      isEmpty: false,
+      needsNewLink: false,
+    })
+  })
+
   describe("when the failures cannot be read or written", () => {
     const fail = () => Promise.reject(new Error("no table"))
 
@@ -336,7 +354,7 @@ describe("a calendar that no longer refreshes", () => {
     })
   })
 
-  it("keeps the true date of classes that stopped before the table existed", async () => {
+  it("finds the true date of classes that stopped before the table existed", async () => {
     const mine = await createCalendar(linkOf("mine"))
     failures.set(mine.url, "http_client")
     goToDay(1)
@@ -354,7 +372,7 @@ describe("a calendar that no longer refreshes", () => {
     })
     expect(
       await dataSource.getRepository(Calendar).findOneByOrFail({ id: mine.id }),
-    ).toMatchObject({ lastUpdatedAt: read })
+    ).toMatchObject({ lastUpdatedAt: START })
   })
 
   it("adds nothing to the answer of the installed Flutter app", async () => {
