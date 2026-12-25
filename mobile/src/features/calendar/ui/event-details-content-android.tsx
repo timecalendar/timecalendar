@@ -102,6 +102,7 @@ export function EventDetailsContentAndroid({
       </View>
       <EventChecklist
         eventUid={event.id}
+        day={event.day}
         eventColor={event.color}
         onReorderActiveChange={onChecklistReorderActiveChange}
       />

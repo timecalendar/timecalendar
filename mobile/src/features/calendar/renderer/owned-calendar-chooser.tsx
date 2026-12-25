@@ -18,7 +18,11 @@ import {
   useListPalette,
 } from "@/components/chrome"
 import { haptics, Icon, ThemedText } from "@/design"
-import type { PageAllDayTileV1, PageTileV1 } from "@/features/calendar/data"
+import type {
+  EventDate,
+  PageAllDayTileV1,
+  PageTileV1,
+} from "@/features/calendar/data"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { MinTouchTarget, Spacing, StateOpacity, useTheme } from "@/theme"
 
@@ -88,7 +92,7 @@ export function EventChooser({
   onClose,
 }: {
   tiles: readonly ChooserTile[] | null
-  onChoose: (uid: string) => void
+  onChoose: (date: EventDate) => void
   onClose: () => void
 }) {
   const reduceMotion = useReducedMotion()
@@ -128,7 +132,7 @@ function ChooserSheet({
 }: {
   tiles: readonly ChooserTile[]
   reduceMotion: boolean
-  onChoose: (uid: string) => void
+  onChoose: (date: EventDate) => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -137,9 +141,9 @@ function ChooserSheet({
   const ios = Platform.OS === "ios"
   // iOS grouped canvas (#F2F2F7 / #000); M3 sheets sit on surfaceContainerLow.
   const canvas = ios ? theme.backgroundGrouped : palette.canvas
-  const choose = (uid: string) => {
+  const choose = (date: EventDate) => {
     haptics.selection()
-    onChoose(uid)
+    onChoose(date)
   }
 
   return (
@@ -253,7 +257,7 @@ function ChooserSheet({
                     canceledLabel={t("home.agenda.canceled")}
                     chevronColor={theme.textTertiary}
                     secondaryColor={palette.textSecondary}
-                    onPress={() => choose(tile.identity.uid)}
+                    onPress={() => choose(tile.identity)}
                   />
                 </Fragment>
               ))}

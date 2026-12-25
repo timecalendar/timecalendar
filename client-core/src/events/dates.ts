@@ -1,7 +1,8 @@
-import { DAY_MS } from "./days"
+import { type Day, DAY_MS, isDay, numberOfDay } from "./days"
 import {
   type DatedContent,
   type DatedEvent,
+  familyOf,
   nameOf,
   openContent,
   type Series,
@@ -98,6 +99,67 @@ export function nextDate<E extends DatedEvent>(
     if (date) found.set(one.event.id, date)
   }
   return found
+}
+
+/**
+ * Each event at its first date that still shows, by its id: the date that `findDate` gives
+ * without a day. One pass for them all. An event is missing when no date is left to it.
+ */
+export function firstDate<E extends DatedEvent>(
+  content: DatedContent<E>,
+  clock: ZoneClock,
+): Map<string, ShownDate<E>> {
+  const { series, alone } = openContent(content, clock)
+  const found = new Map(alone.map((date) => [date.event.id, date]))
+  for (const one of series) {
+    const date = firstOf(one)
+    if (date) found.set(one.event.id, date)
+  }
+  return found
+}
+
+/**
+ * The date that a link names, by the id of its event and its day. An event that shows once
+ * is found whatever the day says: a link made before it left its series still opens it. A
+ * date that the student changed since, or that is after a cut, is found where it is now.
+ * Without a day, a series answers with its first date that still shows, a changed one
+ * included. When two events replaced the same date, it is the first in the order of
+ * `datesBetween`. Nothing when that date is not shown any more.
+ */
+export function findDate<E extends DatedEvent>(
+  content: DatedContent<E>,
+  { event, day }: { event: string; day?: Day | null | undefined },
+  clock: ZoneClock,
+): ShownDate<E> | undefined {
+  const { series, alone } = openContent(content, clock)
+  const itself = alone.find((date) => date.event.id === event)
+  if (itself) return itself
+  const named = series.find((one) => one.event.id === event)
+  if (day === undefined || day === null) return named && firstOf(named)
+  if (!isDay(day)) return undefined
+  const name = named ? familyOf(named.event) : event
+  const family = series.filter((one) => familyOf(one.event) === name)
+  const changed = family.flatMap((one) =>
+    one.changed.filter((date) => date.day === day),
+  )
+  if (changed.length > 0) return changed.sort(byStart)[0]
+  const dates = family.flatMap((one) => {
+    const number = numberOfDay(day) + one.repeat.shift
+    return [...datesOf(one, number, number)]
+  })
+  // Two series can both show a day: the one that the link names comes first.
+  return dates.find((date) => date.event.id === event) ?? dates.sort(byStart)[0]
+}
+
+function firstOf<E extends DatedEvent>(
+  series: Series<E>,
+): ShownDate<E> | undefined {
+  const [first] = datesOf(
+    series,
+    Number.NEGATIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+  )
+  return [...series.changed, ...(first ? [first] : [])].sort(byStart)[0]
 }
 
 function nextOf<E extends DatedEvent>(

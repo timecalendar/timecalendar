@@ -608,7 +608,7 @@ describe("EventDetailsScreen", () => {
   it("reads the already-decoded uid param without decoding it again", async () => {
     mockUseLocalSearchParams.mockReturnValue({ uid: "50%/a?b#c" })
     await render(<EventDetailsScreen />)
-    expect(mockUseEventDetails).toHaveBeenCalledWith("50%/a?b#c")
+    expect(mockUseEventDetails).toHaveBeenCalledWith("50%/a?b#c", undefined)
   })
 
   it("preserves two identical tag occurrences", async () => {
@@ -766,7 +766,7 @@ describe("EventDetailsScreen", () => {
     async (param, uid) => {
       mockUseLocalSearchParams.mockReturnValue({ uid: param })
       await render(<EventDetailsScreen />)
-      expect(mockUseEventDetails).toHaveBeenCalledWith(uid)
+      expect(mockUseEventDetails).toHaveBeenCalledWith(uid, undefined)
     },
   )
 
@@ -1122,6 +1122,40 @@ describe.each(["ios", "android"] as const)(
       )
     })
 
+    it("opens the form at the date of the link, and deletes that date", async () => {
+      const push = jest.fn()
+      mockUseRouter.mockReturnValue({ back: jest.fn(), push })
+      mockUseLocalSearchParams.mockReturnValue({
+        uid: "pers-1",
+        day: "2026-10-29",
+      })
+      mockUseEventDetails.mockReturnValue({
+        event: eventDetails({
+          kind: "personal",
+          id: "pers-1",
+          day: "2026-10-29",
+          userCalendarId: "",
+        }),
+        loading: false,
+      })
+      jest
+        .spyOn(Alert, "alert")
+        .mockImplementation((_title, _message, buttons) => {
+          void buttons?.[1]?.onPress?.()
+        })
+      await render(<EventDetailsScreen />)
+      expect(mockUseEventDetails).toHaveBeenCalledWith("pers-1", "2026-10-29")
+      await pressEdit()
+      expect(push).toHaveBeenCalledWith(
+        "/personal-event-form?uid=pers-1&day=2026-10-29&origin=event-details",
+      )
+      await pressMenuItem("delete", "Delete Event")
+      expect(deletion.remove).toHaveBeenCalledWith({
+        uid: "pers-1",
+        day: "2026-10-29",
+      })
+    })
+
     it("offers Share and Delete, never hide", async () => {
       await render(<EventDetailsScreen />)
       expect(await menuItems()).toEqual([
@@ -1145,7 +1179,10 @@ describe.each(["ios", "android"] as const)(
       await pressMenuItem("delete", "Delete Event")
       expect(alert.mock.calls[0]?.[0]).toBe("Delete event?")
       expect(warning).toHaveBeenCalledTimes(1)
-      expect(deletion.remove).toHaveBeenCalledWith("pers-1")
+      expect(deletion.remove).toHaveBeenCalledWith({
+        uid: "pers-1",
+        day: undefined,
+      })
       await Promise.resolve()
       expect(success).toHaveBeenCalledTimes(1)
       expect(back).toHaveBeenCalled()
@@ -1182,7 +1219,7 @@ describe.each(["ios", "android"] as const)(
       await pressMenuItem("delete", "Delete Event")
       await Promise.resolve()
       await Promise.resolve()
-      expect(remove).toHaveBeenCalledWith("pers-1")
+      expect(remove).toHaveBeenCalledWith({ uid: "pers-1", day: undefined })
       expect(error).toHaveBeenCalledTimes(1)
       expect(back).not.toHaveBeenCalled()
     })

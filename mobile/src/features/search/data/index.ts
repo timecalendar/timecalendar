@@ -7,7 +7,6 @@ export {
   type ChecklistRow,
   type HiddenEventsInput,
   isSearchable,
-  type PersonalEventRow,
   type SearchChecklistItem,
   type SearchDocument,
   type SearchField,

@@ -57,9 +57,7 @@ describe("readChecklistProgress", () => {
     insertOldTask("d", "C-2")
     setTaskDone("a", true)
     setTaskDone("c", true)
-    expect([
-      ...readChecklistProgress([" C-1 ", "C-1", "pers-1", "C-3", ""]),
-    ]).toEqual([
+    expect([...readChecklistProgress(["C-1", "pers-1", "C-3", ""])]).toEqual([
       ["C-1", { completed: 1, total: 2, isComplete: false }],
       ["pers-1", { completed: 1, total: 1, isComplete: true }],
     ])

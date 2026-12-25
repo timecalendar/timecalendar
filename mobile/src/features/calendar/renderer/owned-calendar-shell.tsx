@@ -19,6 +19,7 @@ import {
   type AppLocale,
   type CalendarTimelineMode,
   dayKey,
+  type EventDate,
   type FirstWeekday,
   formatClockTime,
   FULL_DAY_END_MINUTE,
@@ -103,13 +104,20 @@ type OwnedCalendarShellProps = {
    * current minute, measured against the real viewport and zoom.
    */
   onTimelineAwayFromNowChange?: (away: boolean) => void
-  onEventPress?: (uid: string) => void
+  onEventPress?: (date: EventDate) => void
   onProbeDiagnostic?:
     | ((diagnostic: OwnedCalendarProbeDiagnostic) => void)
     | undefined
 }
 
 const ignore = () => undefined
+
+/** The same object, unless the accessibility probe of a development build listens. */
+const withProbe = (
+  handlers: PageEventHandlers,
+  onProbeDiagnostic: PageEventHandlers["onProbeDiagnostic"],
+): PageEventHandlers =>
+  onProbeDiagnostic ? { ...handlers, onProbeDiagnostic } : handlers
 
 // Props and the pager are destructured, never spread: the compiler treats a
 // rest object as mutable, which would rebuild every page's handlers each render.
@@ -255,18 +263,20 @@ export function OwnedCalendarShell({
 
   const { isVerticalMovementOwned } = coordinator
   const isEventActivationBlocked = () => isVerticalMovementOwned() || isMoving()
-  const onEventPress = (uid: string) => {
+  const onEventPress = (date: EventDate) => {
     if (isEventActivationBlocked()) return
     const eventPress = onEventActivated ?? ignore
-    eventPress(uid)
+    eventPress(date)
   }
   // Every page shares one stable handlers object that reaches the latest
   // closures through a ref: a pan start or a settle must not re-render the
-  // five mounted pages and every tile in them.
+  // five mounted pages and every tile in them. The state holds it, not the React
+  // Compiler, so it is the same object on code that is not compiled too.
   const latestHandlers = useRef({
     onEventPress,
     isEventActivationBlocked,
     rememberTarget,
+    registerTarget,
     isMoving,
   })
   useLayoutEffect(() => {
@@ -274,25 +284,23 @@ export function OwnedCalendarShell({
       onEventPress,
       isEventActivationBlocked,
       rememberTarget,
+      registerTarget,
       isMoving,
     }
   })
-  const handlers = useMemo<PageEventHandlers>(
-    () => ({
-      onEventPress: (uid) => latestHandlers.current.onEventPress(uid),
-      onEventFocused: (key, dateKey, targetPageKey) => {
-        const latest = latestHandlers.current
-        if (!latest.isMoving())
-          latest.rememberTarget(key, dateKey, targetPageKey)
-      },
-      onChooseConflict: setChooser,
-      registerTarget,
-      isEventActivationBlocked: () =>
-        latestHandlers.current.isEventActivationBlocked(),
-      onProbeDiagnostic,
-    }),
-    [onProbeDiagnostic, registerTarget],
-  )
+  const [stableHandlers] = useState<PageEventHandlers>(() => ({
+    onEventPress: (date) => latestHandlers.current.onEventPress(date),
+    onEventFocused: (key, dateKey, targetPageKey) => {
+      const latest = latestHandlers.current
+      if (!latest.isMoving()) latest.rememberTarget(key, dateKey, targetPageKey)
+    },
+    onChooseConflict: setChooser,
+    registerTarget: (key, dateKey, minute, node) =>
+      latestHandlers.current.registerTarget(key, dateKey, minute, node),
+    isEventActivationBlocked: () =>
+      latestHandlers.current.isEventActivationBlocked(),
+  }))
+  const handlers = withProbe(stableHandlers, onProbeDiagnostic)
   useImperativeHandle(ref, () => ({
     requestZoom: coordinator.requestZoom,
     scrollToNow: coordinator.scrollToNow,
@@ -411,10 +419,10 @@ export function OwnedCalendarShell({
         slotSource={slotSource}
         // The lane sits outside the canvas: the same movement guard as the
         // tiles, and a fresh activation owns focus restoration from here.
-        onAllDayPress={(uid) => {
+        onAllDayPress={(date) => {
           if (isEventActivationBlocked()) return
           forgetFocus()
-          onEventPress(uid)
+          onEventPress(date)
         }}
         onAllDayOverflow={(tiles) => {
           if (isEventActivationBlocked()) return
@@ -446,9 +454,9 @@ export function OwnedCalendarShell({
       </PagerSlotsContext>
       <EventChooser
         tiles={chooser}
-        onChoose={(uid) => {
+        onChoose={(date) => {
           setChooser(null)
-          onEventPress(uid)
+          onEventPress(date)
         }}
         onClose={() => setChooser(null)}
       />

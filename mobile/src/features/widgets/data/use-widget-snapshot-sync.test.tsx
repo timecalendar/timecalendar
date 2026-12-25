@@ -62,6 +62,7 @@ const source = (
   ready = true,
 ): CalendarEventsSnapshot => ({
   events,
+  stored: { rows: [], marks: [] },
   ready,
   error: undefined,
   revision: "r",

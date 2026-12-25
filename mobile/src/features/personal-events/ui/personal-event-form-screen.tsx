@@ -4,7 +4,12 @@ import { StyleSheet, View } from "react-native"
 
 import { SheetHeader } from "@/components/chrome"
 import { RootPage, StatusView } from "@/design"
-import { eventUidFromParam, resolveLocale } from "@/features/calendar/data"
+import {
+  eventDayFromParam,
+  eventKey,
+  eventUidFromParam,
+  resolveLocale,
+} from "@/features/calendar/data"
 import {
   type EventToEdit,
   useEventToEdit,
@@ -16,6 +21,7 @@ import { PersonalEventEditor } from "./personal-event-editor"
 
 type FormParams = {
   uid?: string | string[]
+  day?: string | string[]
   origin?: string | string[]
   prefillTitle?: string | string[]
   prefillDay?: string | string[]
@@ -34,6 +40,7 @@ export default function PersonalEventFormScreen() {
   // The uid travels encoded (G3-C4 — RFC 5545 UIDs hold `/`, `?`, `#`, `%`);
   // `origin=event-details` marks an edit opened from event details (G3-M10).
   const uid = eventUidFromParam(params.uid)
+  const day = eventDayFromParam(params.day)
   const origin = firstParam(params.origin)
   const rawPrefillTitle = firstParam(params.prefillTitle)?.trim()
   const prefillTitle =
@@ -50,9 +57,9 @@ export default function PersonalEventFormScreen() {
       : undefined
   const editorKey =
     uid !== undefined
-      ? `edit:${uid}`
+      ? `edit:${eventKey({ uid, day })}`
       : `create:${prefillTitle ?? ""}:${prefillDay ?? ""}`
-  const toEdit = useEventToEdit(uid)
+  const toEdit = useEventToEdit(uid, day)
   // The editor mounts only with what it edits (G3-M11): create mode, or the
   // resolved event. Mounted while loading — or for a deleted uid — its Save
   // would mint a NEW event (a silent duplicate) and the prefill would remount it.
@@ -91,7 +98,6 @@ export default function PersonalEventFormScreen() {
           blocked === undefined ? (
             <PersonalEventEditor
               key={editorKey}
-              uid={uid}
               existing={toEdit.event}
               prefill={prefill}
               openedFromEventDetails={origin === "event-details"}

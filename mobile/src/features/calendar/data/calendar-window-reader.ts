@@ -3,7 +3,7 @@ import {
   type ChecklistProgress,
   readChecklistProgress,
 } from "@/features/event-checklists"
-import { selectPersonalEventRowsInRange } from "@/features/personal-events"
+import { readPersonalEventRowsInRange } from "@/features/personal-events"
 
 import type {
   CalendarWindowRead,
@@ -11,6 +11,7 @@ import type {
   ChunkRead,
 } from "./calendar-window-store"
 import { epochDayKey } from "./epoch-day"
+import { eventKey } from "./event-date"
 import {
   CALENDAR_EVENT_REJECTION_REASONS,
   type CalendarEventRejectionCounts,
@@ -66,12 +67,12 @@ function readRun(run: readonly ChunkRange[]) {
       fromDay: epochDayKey(first.start),
       toDay: epochDayKey(last.start + CHUNK_DAYS),
     }).all(),
-    personalRows: selectPersonalEventRowsInRange(range).all(),
+    personalRows: readPersonalEventRowsInRange(range),
   }
 }
 
 // An event spanning the gap between two runs is returned by both scans: keep
-// one row per uid via the shared trimmed-uid `uniqueByUid` (see ./events).
+// one row per date, under its trimmed uid, via the shared `uniqueByUid` (see ./events).
 
 /**
  * One batched read for every requested chunk: a single range scan per table
@@ -92,7 +93,7 @@ export const readCalendarWindow = ({
   const personal = decodePersonalEventRows(personalRows)
   const events = [...synced.accepted, ...personal.accepted]
   const progress = readChecklistProgress(
-    events.map((event) => event.identity.uid),
+    events.map(({ identity }) => eventKey(identity)),
   )
 
   const reads = new Map<ChunkStart, ChunkRead>()
@@ -106,8 +107,9 @@ export const readCalendarWindow = ({
     )
     const checklist = new Map<string, ChecklistProgress>()
     for (const event of chunkEvents) {
-      const entry = progress.get(event.identity.uid)
-      if (entry !== undefined) checklist.set(event.identity.uid, entry)
+      const key = eventKey(event.identity)
+      const entry = progress.get(key)
+      if (entry !== undefined) checklist.set(key, entry)
     }
     reads.set(chunk.start, {
       events: Object.freeze(chunkEvents),

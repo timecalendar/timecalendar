@@ -11,6 +11,8 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated"
 
 import { ThemedText } from "@/design"
 import {
+  type EventDate,
+  eventKey,
   HOURS_COLUMN_WIDTH,
   type PageAllDayTileV1,
   type PageColumnV1,
@@ -83,7 +85,7 @@ export function layoutAllDayLane(columns: readonly PageColumnV1[]): {
     const column = columns[col]!
     const seenInCol = new Set<string>()
     for (const tile of column.allDayTiles) {
-      const id = `${tile.identity.source}:${tile.identity.uid}`
+      const id = `${tile.identity.source}:${eventKey(tile.identity)}`
       seenInCol.add(id)
       const existing = activeById.get(id)
       if (existing !== undefined && existing.endColumn === col - 1) {
@@ -187,7 +189,7 @@ function packAllDaySpans(
         placedInColumn[col]! += 1
       }
       spans.push({
-        key: `${span.startDayKey}:${span.tile.identity.source}:${span.tile.identity.uid}`,
+        key: `${span.startDayKey}:${span.tile.identity.source}:${eventKey(span.tile.identity)}`,
         tile: span.tile,
         startColumn: span.startColumn,
         endColumn: span.endColumn,
@@ -436,7 +438,7 @@ export function OwnedCalendarAllDayOverlay({
 }: {
   pages: readonly HeaderPage[]
   slotSource: PagerSlotSource
-  onAllDayPress: (uid: string) => void
+  onAllDayPress: (date: EventDate) => void
   onAllDayOverflow: (tiles: readonly PageAllDayTileV1[]) => void
   /**
    * The settled page's all-day rows, known even when that page is no longer
@@ -651,7 +653,7 @@ function AllDayLane({
   committed: boolean
   laneHeight: number
   rowHeight: number
-  onAllDayPress: (uid: string) => void
+  onAllDayPress: (date: EventDate) => void
   onAllDayOverflow: (tiles: readonly PageAllDayTileV1[]) => void
 }) {
   const { t } = useTranslation()
@@ -715,7 +717,7 @@ function AllDayLane({
           return (
             <View key={span.key} style={style}>
               <Pressable
-                testID={`owned-calendar-all-day-${span.startDayKey}-${span.tile.identity.uid}`}
+                testID={`owned-calendar-all-day-${span.startDayKey}-${eventKey(span.tile.identity)}`}
                 // Only the settled page is interactive and announced; the others
                 // only paint, as the timed tiles do.
                 disabled={!committed}
@@ -728,7 +730,7 @@ function AllDayLane({
                   committed ? t("calendar.event.hint") : undefined
                 }
                 hitSlop={hitSlop}
-                onPress={() => onAllDayPress(span.tile.identity.uid)}
+                onPress={() => onAllDayPress(span.tile.identity)}
                 android_ripple={
                   ios ? undefined : { color: theme.ripple, foreground: true }
                 }
@@ -750,7 +752,7 @@ function AllDayLane({
               >
                 {!span.tile.appearance.increasedContrast && (
                   <View
-                    testID={`owned-calendar-all-day-${span.startDayKey}-${span.tile.identity.uid}-border`}
+                    testID={`owned-calendar-all-day-${span.startDayKey}-${eventKey(span.tile.identity)}-border`}
                     pointerEvents="none"
                     style={[
                       styles.allDayBorder,

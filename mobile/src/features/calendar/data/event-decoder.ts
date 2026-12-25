@@ -1,4 +1,5 @@
-import { calendarEvents, personalEvents } from "@/db"
+import { calendarEvents } from "@/db"
+import type { PersonalEventRow } from "@/features/personal-events/data"
 import { parseJsonArray } from "@/storage"
 import { EventFallbackColor } from "@/theme"
 
@@ -6,7 +7,6 @@ import { utcDayKey } from "./day-key"
 import type { CalendarEvent } from "./types"
 
 type SyncedRow = typeof calendarEvents.$inferSelect
-type PersonalRow = typeof personalEvents.$inferSelect
 
 export const CALENDAR_EVENT_REJECTION_REASONS = [
   "invalid-identity",
@@ -164,7 +164,7 @@ export function decodeSyncedEventRows(
 }
 
 export function decodePersonalEventRows(
-  rows: readonly PersonalRow[],
+  rows: readonly PersonalEventRow[],
 ): CalendarEventDecodeResult {
   return decodeRows(rows, (row) => {
     const uid = optionalString(row.uid)
@@ -179,7 +179,11 @@ export function decodePersonalEventRows(
       version: 1,
       kind: "timed",
       allDay: false,
-      identity: { source: "personal", uid },
+      identity: {
+        source: "personal",
+        uid,
+        ...(row.day !== undefined && { day: row.day }),
+      },
       id: uid,
       title: optionalString(row.title),
       color: color(row.color),

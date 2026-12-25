@@ -438,11 +438,13 @@ and a `position`, a text that sorts it among the tasks of that owner.
 
 An event that repeats is stored once, with its rule in `repeat`. Its dates are
 computed each time they are shown, and never stored. The reasons are in
-[design.md](../docs/projects/repeating-events/design.md). No app uses this yet.
+[design.md](../docs/projects/repeating-events/design.md). The phone app reads its
+personal events with it, and no event of a student has a rule yet.
 
 ```ts
 import {
   datesBetween,
+  findDate,
   intlClock,
   nextDate,
 } from "@timecalendar/client-core/events"
@@ -453,6 +455,9 @@ const dates = datesBetween({ events, marks }, { from, to }, intlClock)
 
 // Where each event stands in a list that shows it once.
 const date = nextDate({ events, marks }, now, intlClock).get(event.id)
+
+// The date that a link, a reminder or a widget names. Nothing once it is not shown.
+const linked = findDate({ events, marks }, { event: id, day }, intlClock)
 ```
 
 - **Give every event that has a `repeat` or a `partOf`, and every mark**, whatever the
@@ -464,6 +469,10 @@ const date = nextDate({ events, marks }, now, intlClock).get(event.id)
   null for an event that belongs to no series.
 - `nextDate` gives the next date, the one going on included, or the last one when all
   are over. An event has no line when the student removed all its dates.
+- `findDate` finds a date where it is now: in the event that replaced it, or in the
+  series that goes on after a cut. An event that shows once is found whatever the day.
+  A link without a day opens the first date of a series that still shows, a changed one
+  included. `firstDate` gives that date for every event at once: use it for a list.
 - A changed date has its own line in `nextDate`, and counts for every series that gives
   its name. A list that shows it apart says when it does not count, for each series:
 

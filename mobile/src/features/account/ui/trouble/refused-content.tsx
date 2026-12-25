@@ -16,7 +16,7 @@ import { subjectEditorRoute } from "@/features/subject-customization/ui/routes"
 
 /** Where the item is edited. A long key was replaced by a print of it. */
 function getEditor({ kind, record }: RefusedItem): Href | null {
-  if (kind === "personalEvent") return personalEventFormRoute(record)
+  if (kind === "personalEvent") return personalEventFormRoute({ uid: record })
   if (kind === "subject" && !record.startsWith("sha256:"))
     return subjectEditorRoute(record)
   return kind === "task" ? "/tasks" : null

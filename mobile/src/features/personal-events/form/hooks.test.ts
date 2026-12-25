@@ -67,7 +67,7 @@ describe("useSaveEvent", () => {
 
     let ok = false
     await act(async () => {
-      ok = await result.current.change("u1", { title: "Dinner" })
+      ok = await result.current.change({ uid: "u1" }, { title: "Dinner" })
     })
 
     expect(ok).toBe(true)
@@ -90,7 +90,7 @@ describe("useSaveEvent", () => {
         ok =
           action === "create"
             ? await result.current.create(sampleEvent)
-            : await result.current.change("u1", { title: "Dinner" })
+            : await result.current.change({ uid: "u1" }, { title: "Dinner" })
       })
 
       expect(ok).toBe(false)
@@ -120,7 +120,7 @@ describe("useDeleteEvent", () => {
 
     let ok = false
     await act(async () => {
-      ok = await result.current.remove("u1")
+      ok = await result.current.remove({ uid: "u1" })
     })
 
     expect(ok).toBe(true)
@@ -135,7 +135,7 @@ describe("useDeleteEvent", () => {
 
     let ok = true
     await act(async () => {
-      ok = await result.current.remove("u1")
+      ok = await result.current.remove({ uid: "u1" })
     })
 
     expect(ok).toBe(false)
@@ -148,7 +148,7 @@ describe("useDeleteEvent", () => {
     const { result } = await renderHook(() => useDeleteEvent())
 
     await act(async () => {
-      await result.current.remove("u1")
+      await result.current.remove({ uid: "u1" })
     })
 
     expect(mockRecordError).toHaveBeenCalledWith(
@@ -158,12 +158,48 @@ describe("useDeleteEvent", () => {
   })
 })
 
+describe("one date of an event that repeats", () => {
+  const date = { uid: "u1", day: "2026-10-29" }
+
+  // Nothing can write one date yet: the other ones must stay as they are.
+  it("is refused rather than changing or deleting the whole event", async () => {
+    const { result } = await renderHook(() => ({
+      save: useSaveEvent(),
+      deletion: useDeleteEvent(),
+    }))
+    await act(async () => {
+      expect(await result.current.save.change(date, { title: "Gym" })).toBe(
+        false,
+      )
+      expect(await result.current.deletion.remove(date)).toBe(false)
+    })
+    expect(mockChange).not.toHaveBeenCalled()
+    expect(mockRemove).not.toHaveBeenCalled()
+    expect(result.current.save.failed).toBe(true)
+    expect(result.current.deletion.failed).toBe(true)
+  })
+
+  it("is read again when the day changes", async () => {
+    mockGetById.mockResolvedValueOnce({ ...sampleEvent, day: date.day })
+    const { result, rerender } = await renderHook(
+      ({ day }: { day: string }) => useEventToEdit("u1", day),
+      { initialProps: { day: date.day } },
+    )
+    expect(mockGetById).toHaveBeenCalledWith("u1", date.day)
+    expect(result.current.status).toBe("found")
+
+    mockGetById.mockReturnValueOnce(new Promise(() => {}))
+    await rerender({ day: "2026-11-12" })
+    expect(result.current.status).toBe("loading")
+  })
+})
+
 describe("useEventToEdit", () => {
   it("is loading until getById resolves, then found", async () => {
     mockGetById.mockResolvedValueOnce(sampleEvent)
     const { result } = await renderHook(() => useEventToEdit("u1"))
 
-    expect(mockGetById).toHaveBeenCalledWith("u1")
+    expect(mockGetById).toHaveBeenCalledWith("u1", undefined)
     await act(async () => {
       await Promise.resolve()
     })
