@@ -164,6 +164,8 @@ export type Script = {
   readonly shared: number
   /** Records in one page of an answer. */
   readonly page: number
+  /** A message always ends between the creation of an item and its first edit. */
+  readonly isCut?: boolean
   readonly actions: readonly Action[]
 }
 
@@ -447,6 +449,8 @@ export function drawScript(
     shared: random.upTo(3),
     page: random.pick([2, 4, 1000]),
     actions: isErased ? [...drawErased(random, draw), ...actions] : actions,
+    // Drawn last. Chance alone almost never ends a message there.
+    isCut: random.isTrue(0.25),
   }
 }
 

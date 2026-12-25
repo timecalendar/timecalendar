@@ -661,7 +661,7 @@ export class World {
           (person) => {
             this.#sent.push({ person, request })
             this.#requested.push({ device: device.id, request })
-            return this.server.sync(person, request)
+            return this.#serve(person, request)
           },
           request,
           { changes: request.changes, toPage: (answer) => answer },
@@ -673,6 +673,33 @@ export class World {
       matchCalendars: (request) =>
         send((person) => this.server.matchCalendars(person, request), request),
     }
+  }
+
+  /** With `isCut`, the message ends between a creation and an edit of its item. */
+  #serve(
+    person: string,
+    request: Request,
+  ): ReturnType<SimulatedServer["sync"]> {
+    const live = this.#script.isCut
+      ? this.#readAccount(Number(person))
+      : new Map()
+    const end = request.changes.findIndex(
+      (change, at) =>
+        this.#script.isCut &&
+        change.set !== undefined &&
+        request.changes
+          .slice(0, at)
+          .some(
+            (one) =>
+              keyOf(one) === keyOf(change) &&
+              (one.link !== undefined || !live.has(keyOf(one))),
+          ),
+    )
+    if (end === -1) return this.server.sync(person, request)
+    const changes = request.changes.slice(0, end)
+    const served = this.server.sync(person, { ...request, changes })
+    if (!("answer" in served) || served.answer.restart) return served
+    return { answer: { ...served.answer, more: true, count: null } }
   }
 
   #readAccount(account: number): Dump {
