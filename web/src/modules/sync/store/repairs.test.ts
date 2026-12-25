@@ -14,6 +14,7 @@ import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 import { describe, expect, it } from "vitest"
 import { createModel } from "../../../../../client-core/test/sync/simulator/server"
 import type { WorkspaceBackend } from "../../calendar/store/workspaceBackend"
+import { removePersonalEvent } from "../../calendar/store/workspaceEdits"
 import type { PersonalEventRow } from "../../calendar/store/workspaceRows"
 import {
   undoWork,
@@ -52,6 +53,9 @@ function read<T>(given: { answer: T } | { error: string }) {
   return { status: "ok", answer: given.answer } as const
 }
 
+const byRecord = (a: { record: string }, b: { record: string }) =>
+  a.record < b.record ? -1 : 1
+
 function openServer() {
   let now = Date.parse("2027-01-10T08:00:00Z")
   const model = createModel({
@@ -60,10 +64,14 @@ function openServer() {
     pageSize: 50,
   })
   const sent: AnyChange[] = []
+  let isAnswerLost = false
   const network: SyncNetwork = {
     sync: (request) => {
       sent.push(...request.changes)
-      return Promise.resolve(read(model.sync(person, request)))
+      const answer = read(model.sync(person, request))
+      return Promise.resolve(
+        isAnswerLost ? ({ status: "none", isOffline: true } as const) : answer,
+      )
     },
     readAccount: () => Promise.resolve(read(model.readAccount(person))),
     startAccount: (request) =>
@@ -126,14 +134,21 @@ function openServer() {
   return {
     openBrowser,
     sent,
+    /** The account takes what waits there, and the browser does not hear of it. */
+    loseAnswer: async (browser: Browser) => {
+      isAnswerLost = true
+      await browser.client.syncNow()
+      isAnswerLost = false
+    },
     /** What each one shows in the end, which is what the account has. */
     settle: async (browsers: readonly Browser[]) => {
       for (const browser of browsers) await browser.client.syncNow()
       const shown = model
         .read(person)
         .map(({ record, fields }) => ({ record, fields }))
+        .toSorted(byRecord)
       for (const browser of browsers)
-        expect(await browser.readFields()).toEqual(shown)
+        expect((await browser.readFields()).toSorted(byRecord)).toEqual(shown)
       return shown
     },
   }
@@ -281,6 +296,89 @@ describe("an event that was deleted", () => {
     ).rejects.toThrow("deleted")
     expect(await browser.readFields()).toEqual([])
     expect(await settle([browser])).toEqual([])
+  })
+})
+
+describe("a task that moved to another event before the browser sent anything", () => {
+  const TASK = { id: "task-1", text: "Shoes", done: false, position: "A" }
+  const moveTo =
+    (event: string, id = TASK.id): WorkspaceWork<void> =>
+    (tx) =>
+      tx.set("tasks", id, { owner: event })
+  const removeEvent =
+    (event: string): WorkspaceWork<void> =>
+    async (tx) => {
+      await removePersonalEvent(event)(tx)
+    }
+
+  async function begin() {
+    const { openBrowser, loseAnswer, settle } = openServer()
+    const browser = await openBrowser()
+    await browser.write(async (tx) => {
+      for (const id of ["basket", "match", "party"])
+        await tx.add(TABLE, { ...COPY, id, title: id })
+      await tx.add("tasks", { ...TASK, owner: "basket" })
+    })
+    await browser.client.syncNow()
+    return {
+      browser,
+      loseAnswer: () => loseAnswer(browser),
+      /** Each task of the account in the end, with the title of its event. */
+      settle: async () => {
+        const shown = await settle([browser])
+        return shown
+          .filter(({ fields }) => fields?.text !== undefined)
+          .map(({ fields }) => {
+            const { personalEvent } = (fields?.owner ?? {}) as Fields
+            const event = shown.find(({ record }) => record === personalEvent)
+            return [fields?.text, event?.fields?.title]
+          })
+      },
+    }
+  }
+
+  it("goes with the event where it is now, also in the account", async () => {
+    const { browser, settle } = await begin()
+    await browser.write(moveTo("match"))
+    await browser.write(removeEvent("match"))
+    expect(await settle()).toEqual([])
+  })
+
+  it("comes back once when the student takes this deletion back", async () => {
+    const { browser, settle } = await begin()
+    await browser.write(moveTo("match"))
+    const { changes } = await browser.write(removeEvent("match"))
+    await browser.write(undoWork(changes))
+    expect(await settle()).toEqual([["Shoes", "match"]])
+  })
+
+  it("goes with the event too when the answer to its creation was lost", async () => {
+    const { browser, loseAnswer, settle } = await begin()
+    await browser.write((tx) =>
+      tx.add("tasks", { ...TASK, id: "task-2", text: "Ball", owner: "basket" }),
+    )
+    await loseAnswer()
+    await browser.write(moveTo("match", "task-2"))
+    await browser.write(removeEvent("match"))
+    expect(await settle()).toEqual([["Shoes", "basket"]])
+  })
+
+  it("stays on the last event when the one that it left is deleted in between", async () => {
+    const { browser, settle } = await begin()
+    await browser.write(moveTo("match"))
+    await browser.write(removeEvent("basket"))
+    await browser.write(moveTo("party"))
+    await browser.write(removeEvent("match"))
+    expect(await settle()).toEqual([["Shoes", "party"]])
+  })
+
+  it("stays when its move is undone after another tab deleted its event", async () => {
+    const { browser, settle } = await begin()
+    const { changes } = await browser.write(moveTo("match"))
+    await browser.client.syncNow()
+    await browser.write(removeEvent("basket"))
+    await browser.write(undoWork(changes))
+    expect(await settle()).toEqual([["Shoes", undefined]])
   })
 })
 

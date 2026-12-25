@@ -81,6 +81,12 @@ function device() {
     ])
     rows = [...rows.filter((one) => !replaced.includes(one)), row]
   }
+  /** The engine makes this row, and no app saves an edit. */
+  const makes = (id: string, action: "create" | "set" = "create") => {
+    const nothing = { at: null, seen: 0, replaces: [], refused: [] }
+    const row = { ...item, id, action, fields: ["title"], accepted: null }
+    rows = [...rows, { ...row, ...nothing }]
+  }
   /** All that waits is sent at minute 30, and the account goes from one to the other. */
   const sends =
     (
@@ -91,10 +97,12 @@ function device() {
       })),
     ) =>
     () => {
-      const changes = rows.map(({ id, replaces }) => ({
+      const changes = rows.map(({ id, replaces, at, seen }) => ({
         ...item,
         id,
         replaces,
+        at,
+        seen,
         set: { title: id },
       }))
       const request = { epoch: "one", sentAt: clock(30), changes }
@@ -120,7 +128,7 @@ function device() {
   const forgets = () => {
     rows = rows.filter((row) => row.accepted === null)
   }
-  return { writes, sends, accepted, forgets }
+  return { writes, makes, sends, accepted, forgets }
 }
 const breaks = (test: () => void) => {
   expect(test).toThrow(Violation)
@@ -221,6 +229,40 @@ describe("an edit and the creation of its item", () => {
     forgets()
     const before = { title: at(10), known: new Map([["created", wrote(6)]]) }
     sends(before, { title: { version: 7, typed: minute(10) + 1 } })()
+    breaks(sends(before, before))
+  })
+})
+
+describe("an item that another device brought back too, or changed meanwhile", () => {
+  const typedElsewhere = { title: at(12, 7) }
+  const isReplaced = { title: at(15, 8) }
+
+  it("keeps what was typed there when its creation goes again with a repair", () => {
+    const { writes, sends } = device()
+    writes("created", 10, { ...byRepair, isCreation: true })
+    writes("then", 15, byRepair)
+    const known = new Map([["created", wrote(6)]])
+    sends({ ...typedElsewhere, known }, typedElsewhere)()
+    breaks(sends({ ...typedElsewhere, known }, isReplaced))
+  })
+
+  it("keeps what was typed there when the item was brought back here, and repaired", () => {
+    const { writes, makes, sends } = device()
+    makes("back")
+    writes("then", 15, byRepair)
+    sends(typedElsewhere, typedElsewhere)()
+    breaks(sends(typedElsewhere, isReplaced))
+    sends({}, { title: { version: 7, typed: 1 } })()
+    breaks(sends({}, { title: at(15, 7) }))
+  })
+
+  it("takes the repair that follows a creation of this device that goes again", () => {
+    const { makes, sends } = device()
+    makes("back")
+    makes("then", "set")
+    const title = { version: 6, typed: 0 }
+    const before = { title, known: new Map([["back", wrote(6)]]) }
+    sends(before, { title: { version: 7, typed: 1 } })()
     breaks(sends(before, before))
   })
 })
