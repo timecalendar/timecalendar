@@ -11,6 +11,7 @@ import { LINE_CASES } from "./lineCases"
 import { LOST_ANSWERS } from "./lostAnswerCases"
 import { LINE_END_CASES } from "./lineEndCases"
 import { MERGED_CALENDARS } from "./mergedCalendarCases"
+import { MOVED_TASKS } from "./movedTaskCases"
 import { NOT_KEPT_CASES } from "./notKeptCases"
 import { OFFER_CASES } from "./offerCases"
 import { PAGE_CUT_CASES } from "./pageCutCases"
@@ -39,6 +40,7 @@ export const ALL_CASES = [
   ...PAGE_CUT_CASES,
   ...REFUSED_CALENDARS,
   ...MERGED_CALENDARS,
+  ...MOVED_TASKS,
   ...REMOVED_CALENDARS,
   ...RESTORED_CALENDARS,
   ...RESTORED_VALUES,

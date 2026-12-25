@@ -62,6 +62,8 @@ export type Action =
   | { a: "delete"; d: number; kind: number; n: number }
   | { a: "undo"; d: number }
   | { a: "move"; d: number; n: number; to: number }
+  /** Puts a task on another event, by its number. No script is drawn with it. */
+  | { a: "changeOwner"; d: number; n: number; to: number }
   | { a: "openForm"; d: number; kind: number; n: number }
   | { a: "saveForm"; d: number; field: number; mode: "all" | "changed" }
   /** From the line, or from the account screen once the line is closed. */
@@ -368,6 +370,7 @@ const DRAWS: {
     ],
     loseCalendar: [2, (random) => ({ n: random.upTo(5) })],
     addAgain: [3, some],
+    changeOwner: [0, (random) => ({ ...some(random), to: random.upTo(5) })],
     fillAccounts: [0, () => ({ isFull: false })],
     forget: [1, nothing],
   }
