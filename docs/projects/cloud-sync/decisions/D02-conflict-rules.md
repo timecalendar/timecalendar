@@ -87,7 +87,7 @@ An item that is offered can live again, after a restore of the server or because
 be deleted with another text. A restore can also take a text that a device still shows. Nothing says which text was typed
 last, so the device offers each of them, in a line of its own with its own 30 days, and never the same text of one item in
 two lines. [Restaurer] on an earlier line creates an item of its own. Two devices that restore the same earlier text write
-the same item.
+the same item. A text that was brought back and lost to another one is offered again.
 
 A phone or tablet that keeps its data keeps its offers for the rest of their 30 days: after signing out with "keep",
 after the account was deleted, and when the same student joins an account again, whatever the answer on the sheet. When
@@ -290,3 +290,6 @@ rehearsal does (`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops
 - D02, amendment (a restore whose command was forgotten, loss 14): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-restore-forgotten-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `92b7923f7`, #923 at `79b3cef36`
+- D02, amendment (a text that was brought back and lost to another one is offered again, and the line remembers that it was
+  restored): approved by advisor (Claude Opus 5.6 xhigh, task advisor-restored-marker-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence #926 at `d9c6a87b3`

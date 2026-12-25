@@ -48,6 +48,7 @@ const offer = (
   deletedHere: false,
   offeredAt: NOW,
   closed: false,
+  restored: false,
   ...rest,
 })
 

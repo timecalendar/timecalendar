@@ -9,7 +9,7 @@
     "items": {
       "content": "Votre compte et tout ce qu’il contient sont effacés de nos serveurs : votre liste de calendriers, vos matières, événements, tâches et examens.",
       "backups": "Les copies de sauvegarde disparaissent en 30 jours au plus.",
-      "timetable": "Notre copie de l’emploi du temps (lien, nom et cours) n’est pas effacée avec le compte : elle est supprimée après 1 an sans utilisation, si aucun autre compte ne la garde. Pour l’effacer plus tôt, écrivez-nous avec l’adresse e-mail du compte, et attendez notre réponse avant de supprimer le compte. Ensuite, seule une application qui a encore ce calendrier nous permet de retrouver cette copie.",
+      "timetable": "Notre copie de l’emploi du temps (lien, nom et cours) n’est pas effacée avec le compte : elle est supprimée après 1 an sans utilisation, si aucun autre compte ne la garde. Pour l’effacer plus tôt, écrivez-nous avec l’adresse e-mail du compte, et attendez notre réponse avant de supprimer le compte. Ensuite, seul un appareil qui a encore ce calendrier nous permet de retrouver cette copie.",
       "devices": "Vos téléphones et tablettes gardent leurs données. Les navigateurs retirent leur copie quand votre calendrier y est ouvert, avec une connexion à Internet.",
       "proof": "Nous gardons une preuve de la suppression pendant 40 jours, et un identifiant aléatoire avec la date pendant 400 jours, pour que vos appareils sachent que le compte n’existe plus."
     }
