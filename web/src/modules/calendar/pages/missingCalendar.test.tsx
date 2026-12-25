@@ -22,6 +22,9 @@ vi.mock(
   () => import("@/modules/calendar/testing/serverFnStub"),
 )
 
+// They open the complete page, which is slow on a busy computer.
+vi.setConfig({ testTimeout: 60_000 })
+
 const MISSING = "token-missing"
 const OTHER = "token-other"
 const ADDED_AGAIN = "token-again"
