@@ -182,11 +182,7 @@ export const BETWEEN_PAGES: readonly Case[] = [
   define(
     "between two pages: another device deletes the item, and never saw this text",
     isDeletedThere(SPREAD),
-    {
-      // In pages of one, the account has not answered about "v2" yet.
-      onServer: isDeletedThere({ page: 2 }),
-      check: lines(0, "typed on device 1", "v2"),
-    },
+    { check: lines(0, "typed on device 1", "v2") },
   ),
   define(
     "between two pages: another device reads the item, and deletes it",

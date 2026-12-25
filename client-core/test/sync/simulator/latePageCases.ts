@@ -29,7 +29,10 @@ const removeData = (d: number): Action => ({ a: "signOut", mode: "remove", d })
 const VISIBLE = 1
 const COLOR = 2
 const PAGES = { devices: 2, page: 1 }
-/** On the real server the link waits for the next request instead. */
+/**
+ * For the model only: a change is accepted while a page is still to come. The real
+ * server leaves it for the next request, as `isBetweenPages` says of `isSpread`.
+ */
 const SPREAD = { ...PAGES, isSpread: true }
 /** On the real server too, no other calendar fits in its page. */
 const LONG_NAME = "A long name ".repeat(40)
@@ -139,11 +142,10 @@ export const LATE_PAGES: readonly Case[] = [
         type(1, "the last text"),
         step(1),
         step(1),
-        step(1),
         restoreServer,
         sync(1),
       ],
-      PAGES,
+      SPREAD,
     ),
     {
       check: holds(
@@ -172,11 +174,10 @@ export const LATE_PAGES: readonly Case[] = [
         addAgain(1),
         step(1),
         step(1),
-        step(1),
         restoreServer,
         sync(1),
       ],
-      PAGES,
+      SPREAD,
     ),
     { check: hasCalendars(2) },
   ),
