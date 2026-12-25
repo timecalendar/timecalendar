@@ -67,7 +67,7 @@ const READERS: Record<
 }
 
 /** What is in no table here is never edited here either: it has nothing to copy. */
-const isRead = (kind: string): kind is StoredKind =>
+export const isRead = (kind: string): kind is StoredKind =>
   Object.hasOwn(READERS, kind)
 
 /** The workspace has it no more: the offer itself holds an event or a task. */
