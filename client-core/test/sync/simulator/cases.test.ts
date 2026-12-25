@@ -1,11 +1,35 @@
 import { describe, expect, it } from "vitest"
 import { ALL_CASES } from "./allCases"
+import type { Case } from "./cases"
+import { JOINING_CASES } from "./joiningCases"
+import { LINE_CASES } from "./lineCases"
+import { OFFER_CASES } from "./offerCases"
 import { runCase } from "./runCase"
 
+async function play(one: Case): Promise<void> {
+  const { failure, used } = await runCase(one)
+  expect(failure).toBeNull()
+  expect(used).toEqual(one.accepts)
+}
+
 describe("the scripts written by hand", () => {
-  it.each(ALL_CASES)("$name", async (one) => {
-    const { failure, used } = await runCase(one)
-    expect(failure).toBeNull()
-    expect(used).toEqual(one.accepts)
-  })
+  it.each(ALL_CASES)("$name", play)
+})
+
+/** They stop after some pages, so the size of a page is a part of the script. */
+const STOP_BETWEEN_PAGES = [
+  "line: the other text was restored before, and a second restore deletes it again",
+  "offer: a comparison closes the line of an event that came back, without a second request",
+]
+
+// The deletions of an event and of its tasks nearly always come in one page: that
+// of the server is large. A page that is full ends between them.
+describe.each([1, 1000])("the same scripts, in pages of %i", (page) => {
+  const cases = [...LINE_CASES, ...OFFER_CASES, ...JOINING_CASES].filter(
+    ({ name, script }) =>
+      script.page !== page && !STOP_BETWEEN_PAGES.includes(name),
+  )
+  it.each(cases)("$name", (one) =>
+    play({ ...one, script: { ...one.script, page } }),
+  )
 })

@@ -3,7 +3,6 @@ import {
   type Fields,
   type Instant,
   isKnownKind,
-  type Json,
   KINDS,
   type LocalRecord,
   type OfferedText,
@@ -270,19 +269,6 @@ function offerTask(deletions: Deletions, task: Lost): void {
     const next = { ...line, offeredAt: now, closed: false }
     offerOver(draft, { offers: draft.offers, next, held: earlier, now })
   }
-  // The task is back with another text, so the line of the task would close at
-  // once. The student never read this one: it has a line of its own, in the event
-  // that is back.
-  const offerNotShown = (texts: readonly LocalRecord[], owner: Json) => {
-    const present = draft.offers.find((offer) => keyOf(offer) === keyOf(ref))
-    for (const one of texts) {
-      const beside = find(besideRef(one))
-      const shown = [find(restoredRef(ref)), present?.fields, beside]
-      if (!shown.every((other) => isOtherText(one, other ?? {}))) continue
-      const line = { ...one, fields: { ...one.fields, owner } }
-      offerAlone({ ...line, record: getEarlierId(one) }, [])
-    }
-  }
   const event = getOwnerEvent(fields)
   if (event !== null && !find(eventRef(event))) {
     const present = draft.offers.find(
@@ -303,7 +289,12 @@ function offerTask(deletions: Deletions, task: Lost): void {
       const owner = { personalEvent: restoredEvent.record }
       if (!find(restored))
         restoreItem(deletions, restored, { ...fields, owner })
-      if (isMissed) offerNotShown([{ ...ref, fields }, ...held], owner)
+      const heldThere = held.map((item) => ({
+        ...item,
+        fields: { ...item.fields, owner },
+      }))
+      // `closeRestored` ends this line, or keeps a text that is not shown there.
+      if (isMissed) offerAlone({ ...ref, fields }, heldThere)
       return
     }
   }
@@ -353,19 +344,74 @@ export function applyDeletions(deletions: Deletions): void {
       offerTask(deletions, item)
 }
 
+type Find = (ref: RecordRef) => Fields | undefined
+
+const isShown = (item: LocalRecord, find: Find): boolean =>
+  [restoredRef(item), besideRef(item)].some(
+    (ref) => !isOtherText(item, find(ref) ?? {}),
+  )
+
 /** Nothing is left to bring back. A text that is not shown stays readable. */
 function endOffer(
   draft: Pick<Draft, "offer" | "dropOffer">,
   offer: OfferedText,
-  find: (ref: RecordRef) => Fields | undefined,
+  find: Find,
 ): void {
-  const isShown = getItems(offer).every((item) =>
-    [restoredRef(item), besideRef(item)].some(
-      (ref) => !isOtherText(item, find(ref) ?? {}),
-    ),
-  )
-  if (isShown) draft.dropOffer(offer)
+  if (getItems(offer).every((item) => isShown(item, find)))
+    draft.dropOffer(offer)
   else if (!offer.closed) draft.offer({ ...offer, closed: true })
+}
+
+/** The lines before this page or download, which the student could read. */
+type Before = { readonly offers: readonly OfferedText[]; readonly now: Instant }
+
+/**
+ * The item was brought back before another text of it was thrown away. Its
+ * line closes now, and nobody has read this text: it has a line of its own, in
+ * the event that is back. Returns what is left of the line.
+ */
+function moveUnread(
+  draft: Pick<Draft, "offers" | "offer" | "dropOffer">,
+  offer: OfferedText,
+  find: Find,
+  { offers, now }: Before,
+): OfferedText {
+  const read = offers.flatMap(getItems)
+  const unread = getItems(offer).filter(
+    (item) =>
+      !isShown(item, find) &&
+      !read.some(
+        (one) => keyOf(one) === keyOf(item) && !isOtherText(item, one.fields),
+      ),
+  )
+  if (unread.length === 0) return offer
+  const moves = new Set(unread.map(keyOf))
+  const left: OfferedText = {
+    ...offer,
+    fields: moves.has(keyOf(offer))
+      ? (find(restoredRef(offer)) ?? offer.fields)
+      : offer.fields,
+    tasks: offer.tasks.filter((task) => !moves.has(keyOf(task))),
+    closed: false,
+  }
+  draft.dropOffer(offer)
+  for (const item of unread) {
+    const event = getOwnerEvent(item.fields)
+    const restored = event === null ? null : restoredRef(eventRef(event))
+    const owner = restored &&
+      find(restored) && { personalEvent: restored.record }
+    const next: OfferedText = {
+      kind: item.kind,
+      record: getEarlierId(item),
+      fields: { ...item.fields, ...(owner && { owner }) },
+      tasks: [],
+      deletedHere: offer.deletedHere,
+      offeredAt: now,
+      closed: false,
+    }
+    offerOver(draft, { offers: draft.offers, next, now })
+  }
+  return left
 }
 
 /**
@@ -375,11 +421,12 @@ function endOffer(
  */
 export function closeRestored(
   draft: Pick<Draft, "offers" | "offer" | "dropOffer">,
-  find: (ref: RecordRef) => Fields | undefined,
+  find: Find,
+  before: Before,
 ): void {
   for (const offer of draft.offers)
     if (getItemRefs([offer]).every((ref) => find(ref) !== undefined))
-      endOffer(draft, offer, find)
+      endOffer(draft, moveUnread(draft, offer, find, before), find)
 }
 
 /**

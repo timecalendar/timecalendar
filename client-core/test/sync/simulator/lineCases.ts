@@ -554,6 +554,69 @@ const BESIDE: readonly Case[] = [
   ),
 ]
 
+/**
+ * Devices 1 and 2 have read "v1" in a line. Device 0 brings the event back and
+ * types another text, so both lines close by themselves.
+ */
+const CLOSED_TWICE = define(
+  "line: two devices restore the text of a line that closed by itself",
+  script(
+    [EVENT, TASK],
+    2,
+    [
+      typeTask(0, "v1"),
+      sync(0),
+      remove(1),
+      sync(1),
+      ...everybody,
+      bringBack(0),
+      typeTask(0, "v2"),
+      ...everybody,
+      { a: "restoreOffer", d: 1, n: 0, closed: true },
+      { a: "restoreOffer", d: 2, n: 0, closed: true },
+      ...everybody,
+      ...everybody,
+    ],
+    { devices: 3 },
+  ),
+  { check: hasBoth },
+)
+
+/** The title of the event that was brought back has another text too. */
+const renamedTwice = (...more: readonly Action[]) =>
+  broughtBack(
+    sync(1),
+    ...more,
+    type(0, "Renamed"),
+    sync(0),
+    ...deletesAgain,
+    sync(1),
+  )
+const RENAMED: readonly Case[] = [
+  define(
+    "line: the event that was brought back has another title, which nobody read",
+    renamedTwice(),
+    { check: shows(1, { title: "Renamed" }) },
+  ),
+  define(
+    "line: the event that was brought back has another title, and its task another text",
+    renamedTwice(...typesOther),
+    {
+      check: (end) => {
+        const texts = (end.devices[1]?.offers ?? [])
+          .filter(({ closed }) => !closed)
+          .flatMap((one) => [one, ...one.tasks])
+          .map(({ fields }) => fields.title ?? fields.text)
+        demand(
+          texts.includes("Renamed") && texts.includes("v2"),
+          "both texts in open lines on device 1",
+          texts,
+        )
+      },
+    },
+  ),
+]
+
 /** Typed on device 0 once the event is deleted, which device 0 learns after. */
 const closedFor = (hours: number) =>
   script([EVENT], 1, [
@@ -685,6 +748,8 @@ export const LINE_CASES: readonly Case[] = [
   ...REFUSED,
   ...AGAIN,
   ...BESIDE,
+  CLOSED_TWICE,
+  ...RENAMED,
   ...OVER,
   ...CLOCK,
   ...TWICE,

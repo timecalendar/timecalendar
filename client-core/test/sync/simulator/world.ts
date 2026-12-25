@@ -533,7 +533,7 @@ export class World {
 
   /** Joining another account ends the offers of the first: see `leaves`. */
   async #checkOffering(device: Device, before: readonly OfferedText[]) {
-    if (before.length > 0 && device.account !== null)
+    if (device.account !== null)
       this.judge.keepsOffering(device.id, before, await this.#holdingOf(device))
   }
 

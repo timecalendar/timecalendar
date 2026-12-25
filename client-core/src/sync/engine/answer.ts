@@ -389,7 +389,10 @@ export function applyPage(
     newId,
   })
   for (const record of live) receive(context, record)
-  closeRestored(draft, (ref) => draft.record(ref)?.fields)
+  closeRestored(draft, (ref) => draft.record(ref)?.fields, {
+    offers: snapshot.offers,
+    now,
+  })
   draft.unqueue(
     draft.queue.filter(
       ({ accepted }) => accepted !== null && accepted <= position,
