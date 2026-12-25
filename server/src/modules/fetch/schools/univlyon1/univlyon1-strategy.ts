@@ -1,3 +1,4 @@
+import { univlyon1Reader } from "modules/fetch/schools/univlyon1/univlyon1-reader"
 import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
 
 /**
@@ -14,6 +15,7 @@ const univlyon1Strategy = new SchoolStrategy({
   school: "univlyon1",
   match: ["univ-lyon1.fr"],
   minSyncIntervalMinutes: 60,
+  reader: univlyon1Reader,
 })
 
 export default univlyon1Strategy

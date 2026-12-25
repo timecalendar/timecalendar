@@ -6,8 +6,6 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **type** | [**EventTypeEnum**](EventTypeEnum.md) |  | [default to undefined]
-**color** | **string** |  | [default to undefined]
-**groupColor** | **string** |  | [default to undefined]
 **uid** | **string** |  | [default to undefined]
 **title** | **string** |  | [default to undefined]
 **startsAt** | **string** |  | [default to undefined]
@@ -19,6 +17,8 @@ Name | Type | Description | Notes
 **tags** | [**Array&lt;EventTag&gt;**](EventTag.md) |  | [default to undefined]
 **fields** | [**CalendarEventCustomFields**](CalendarEventCustomFields.md) |  | [default to undefined]
 **exportedAt** | **string** |  | [default to undefined]
+**color** | **string** |  | [default to undefined]
+**groupColor** | **string** |  | [default to undefined]
 
 ## Example
 
@@ -27,8 +27,6 @@ import { CalendarEventForPublic } from './api';
 
 const instance: CalendarEventForPublic = {
     type,
-    color,
-    groupColor,
     uid,
     title,
     startsAt,
@@ -40,6 +38,8 @@ const instance: CalendarEventForPublic = {
     tags,
     fields,
     exportedAt,
+    color,
+    groupColor,
 };
 ```
 

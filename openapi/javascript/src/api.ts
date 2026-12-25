@@ -78,8 +78,6 @@ export interface CalendarEventCustomFields {
 }
 export interface CalendarEventForPublic {
     'type': EventTypeEnum;
-    'color': string;
-    'groupColor': string;
     'uid': string;
     'title': string;
     'startsAt': string;
@@ -91,6 +89,8 @@ export interface CalendarEventForPublic {
     'tags': Array<EventTag>;
     'fields': CalendarEventCustomFields | null;
     'exportedAt': string;
+    'color': string;
+    'groupColor': string;
 }
 
 

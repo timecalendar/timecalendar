@@ -2968,12 +2968,6 @@
               }
             ]
           },
-          "color": {
-            "type": "string"
-          },
-          "groupColor": {
-            "type": "string"
-          },
           "uid": {
             "type": "string"
           },
@@ -3023,12 +3017,16 @@
           "exportedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "groupColor": {
+            "type": "string"
           }
         },
         "required": [
           "type",
-          "color",
-          "groupColor",
           "uid",
           "title",
           "startsAt",
@@ -3039,7 +3037,9 @@
           "teachers",
           "tags",
           "fields",
-          "exportedAt"
+          "exportedAt",
+          "color",
+          "groupColor"
         ]
       },
       "CalendarWithContent": {

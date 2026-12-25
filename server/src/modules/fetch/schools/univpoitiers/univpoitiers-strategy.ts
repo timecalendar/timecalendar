@@ -1,3 +1,4 @@
+import { univpoitiersReader } from "modules/fetch/schools/univpoitiers/univpoitiers-reader"
 import {
   EGRESS_RELAY_CLIENT_ID,
   EGRESS_RELAY_CLIENT_SECRET,
@@ -28,7 +29,7 @@ const univpoitiersStrategy = new SchoolStrategy({
       clientSecret: EGRESS_RELAY_CLIENT_SECRET,
     },
   }),
-  eventPipes: [],
+  reader: univpoitiersReader,
 })
 
 export default univpoitiersStrategy

@@ -435,8 +435,6 @@ export interface CalendarEventCustomFields {
 
 export interface CalendarEventForPublic {
   type: EventTypeEnum
-  color: string
-  groupColor: string
   uid: string
   title: string
   startsAt: string
@@ -451,6 +449,8 @@ export interface CalendarEventForPublic {
   /** @nullable */
   fields: CalendarEventCustomFields | null
   exportedAt: string
+  color: string
+  groupColor: string
 }
 
 export interface CalendarWithContent {
