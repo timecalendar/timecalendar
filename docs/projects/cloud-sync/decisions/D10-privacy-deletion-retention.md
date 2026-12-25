@@ -32,7 +32,7 @@ notification. A test sends marked text through every route and searches the outp
 
 | Data | Kept |
 | --- | --- |
-| Account and content | Until deletion, or 24 months after the last use, with an email 30 days before |
+| Account and content | Until deletion, or 24 months after the last use, with an email at least 30 days before |
 | Text of a deleted item | 30 days, so that a mistake can be repaired. Its id stays while the account exists |
 | Memory of accepted requests | 180 days |
 | Logs | 15 days, without content |
@@ -105,3 +105,5 @@ file. The delay is one month at most, as the law requires.
   2026-12-25; mandate: "auto until the end"; evidence `a859b9011`
 - T40 texts, erasing our copy of a timetable: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
   12c223ac-979c-4a2e-9f5d-60bc6d2b2533, round 1), 2026-12-25; mandate: "auto until the end"; evidence `2d326ee65`
+- T40 published texts, round 2: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-T40C-r2,
+  round 2), 2026-12-25; mandate: "auto until the end"; evidence `7193c1446`

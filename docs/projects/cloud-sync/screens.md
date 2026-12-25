@@ -499,19 +499,20 @@ its first line is the address that was just used.
 > **Supprimer votre compte ?**
 > Votre compte et tout ce qu'il contient seront effacés de nos serveurs. Les copies de sauvegarde
 > disparaissent en 30 jours au plus. Vos données restent sur ce téléphone, et vos autres téléphones et
-> tablettes gardent les leurs. Les navigateurs retirent leur copie.
+> tablettes gardent les leurs. Les navigateurs retirent leur copie quand votre calendrier y est ouvert,
+> avec une connexion à Internet.
 > [Supprimer mon compte] [Annuler]
 
 > **Delete your account?**
 > Your account and everything in it will be erased from our servers. Backup copies disappear within 30
 > days at most. Your data stays on this phone, and your other phones and tablets keep theirs. Browsers
-> remove their copy.
+> remove their copy when your calendar is opened there, with an internet connection.
 > [Delete my account] [Cancel]
 
 | Moment | FR | EN |
 | --- | --- | --- |
 | Done | Compte supprimé. Vos données restent sur ce téléphone. | Account deleted. Your data stays on this phone. |
-| Done, Apple step skipped or failed | Also: Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple. | Also: To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple. |
+| Done, Apple step skipped or failed | Also: Pour retirer TimeCalendar de votre identifiant Apple, sur un iPhone ou un iPad, ouvrez Réglages, votre nom, puis Se connecter avec Apple. | Also: To remove TimeCalendar from your Apple Account, on an iPhone or iPad, open Settings, your name, then Sign in with Apple. |
 | Apple used, before deleting | Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple. [Continuer avec Apple] [Supprimer sans cette étape] | Confirm with Apple so that TimeCalendar is also removed from your Apple Account. [Continue with Apple] [Delete without this step] |
 | Apple confirmed, on the website | Apple a confirmé. Votre compte n'est pas encore supprimé. | Apple confirmed. Your account is not deleted yet. |
 | Apple answered for another account, on the website | Apple a répondu pour un autre compte. Rien n'a été supprimé. Réessayez avec l'identifiant Apple de ce compte, ou supprimez sans cette étape. | Apple answered for another account. Nothing was deleted. Try again with the Apple Account of this account, or delete without this step. |

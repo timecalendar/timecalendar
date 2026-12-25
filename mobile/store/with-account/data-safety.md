@@ -8,7 +8,7 @@ Answers for Play Console → App content → Data safety, from the day `ACCOUNT_
 - Is all of the user data collected by your app encrypted in transit: Yes. The app talks to the TimeCalendar API and to Firebase over HTTPS only (the production build has no cleartext exception).
 - Which of the following methods of account creation does your app support: the account is optional. It is created with an email address and a password, with Google, or with Apple. Tick the console's answers for a username and password, and for OAuth.
 - Account deletion URL: https://timecalendar.app/account-deletion. The page works without the app. In the app: Settings → Account and sync → Delete my account.
-- Do you provide a way for users to request that their data is deleted: Yes. With an account, the student deletes it, with everything in it, in the app or on the page above. Our copy of the timetable (link, name and classes) is deleted after a year without use, or sooner when the student writes to us before deleting the account, or from the contact form of an app that still has the calendar. Without an account, they write to us from the contact form about a calendar they added, and to hello@timecalendar.app about a message they sent. They can also turn notifications off, which deletes the token from both server and device, the next time the app is open and online. Uninstalling the app removes what is stored on the device; it does not delete the account.
+- Do you provide a way for users to request that their data is deleted: Yes. With an account, the student deletes it, with everything in it, in the app or on the page above. Our copy of the timetable (link, name and classes) is deleted after a year without use if no other account holds it, or sooner when the student writes to us before deleting the account, or from the contact form of an app that still has the calendar. Without an account, they write to us from the contact form about a calendar they added, and to hello@timecalendar.app about a message they sent. They can also turn notifications off, which deletes the token from both server and device, the next time the app is open and online. Uninstalling the app removes what is stored on the device; it does not delete the account.
 
 ## Sharing
 
@@ -30,7 +30,7 @@ The identifier of the sign-in method, collected from the sign-in on, before the 
 
 ### Messages → Other in-app messages
 
-The contact form message, sent with the calendar identifiers and a device description. For a failed import, also the calendar link, the school and the programme. That link stays on our server; the feedback tool receives only the site name. The tool receives the message, so also a link pasted in it, with the address and a name made from it. The tool has an AI analyse the text. Shared: see "Sharing". Optional. Purpose: Developer communications and App functionality.
+The contact form message, sent with the calendar identifiers and a device description. For a failed import, also the calendar link, and the school and the programme if they are known. That link stays on our server; the feedback tool receives only the site name and a reference, where possible. The tool receives the message, so also a link pasted in it, with the address and a name made from it. The tool has an AI analyse the text. Shared: see "Sharing". Optional. Purpose: Developer communications and App functionality.
 
 ### Calendar → Calendar events
 

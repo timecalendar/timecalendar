@@ -198,7 +198,7 @@
     "open": "Supprimer mon compte",
     "title": "Supprimer votre compte ?",
     "servers": "Votre compte et tout ce qu’il contient seront effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus.",
-    "devices": "Vos données seront aussi retirées de ce navigateur. Vos téléphones et tablettes gardent les leurs. Les autres navigateurs retirent leur copie.",
+    "devices": "Vos données seront aussi retirées de ce navigateur. Vos téléphones et tablettes gardent les leurs. Les autres navigateurs retirent leur copie quand votre calendrier y est ouvert, avec une connexion à Internet.",
     "apple": "Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple.",
     "withoutApple": "Supprimer sans cette étape",
     "failed": "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez.",
@@ -206,7 +206,7 @@
     "done": "Compte supprimé. Vos données ont été retirées de ce navigateur.",
     "removing": "Compte supprimé. Nous retirons vos données de ce navigateur.",
     "removalFailed": "Compte supprimé. Des données sont peut-être encore dans ce navigateur. Réessayez.",
-    "appleByHand": "Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
+    "appleByHand": "Pour retirer TimeCalendar de votre identifiant Apple, sur un iPhone ou un iPad, ouvrez Réglages, votre nom, puis Se connecter avec Apple.",
     "elsewhere": "Ce compte a été supprimé. Ses données ont été retirées de ce navigateur."
   }
 }

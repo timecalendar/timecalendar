@@ -183,8 +183,8 @@ const PERIODS: Period[] = [
   {
     items: ["account"],
     says: {
-      fr: "nous vous écrivons {period} avant",
-      en: "we write to you {period} before",
+      fr: "nous vous écrivons au moins {period} avant",
+      en: "we write to you at least {period} before",
     },
     amount: 30,
     unit: "day",
@@ -368,6 +368,7 @@ const SET_ASIDE = periodOf("setAside", "day")
 const DELETED_ITEM = periodOf("deletedItems", "day")
 const DELETION_PROOF = periodOf("deletionProof", "day")
 const CLOSED_ACCOUNT = periodOf("closedAccount", "day")
+const UNUSED_SIGN_IN = periodOf("unusedSignIn", "day")
 const SHORT_BROWSER_SESSION = periodOf("sessions", "hour")
 
 /** In the unit of the constant: a month has no fixed number of days. */
@@ -541,6 +542,7 @@ describe("the retention periods of the privacy policy", () => {
           name: "deletion page",
           texts: deletionPages[lang],
           expected: {
+            "account.none": [UNUSED_SIGN_IN],
             "effect.items.backups": [BACKUPS],
             "effect.items.timetable": [TIMETABLE],
             "effect.items.proof": [DELETION_PROOF, CLOSED_ACCOUNT],

@@ -58,7 +58,7 @@ for (const { key, sentence } of rows)
   quoted.set(key, [quoted.get(key), sentence].filter(Boolean).join(" "))
 
 /** The last number of each section: a line that disappears fails here. */
-const LINES = { RE: 23, PP: 122, SU: 41, AD: 43, WE: 5, ST: 17 }
+const LINES = { RE: 23, PP: 125, SU: 42, AD: 47, WE: 5, ST: 17 }
 
 describe("published-texts.md", () => {
   it("quotes each text exactly, all its sentences included", () => {
