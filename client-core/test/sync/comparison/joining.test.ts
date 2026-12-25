@@ -151,7 +151,6 @@ describe("the question", () => {
       ]),
     )
     expect(result.sheet).toBeNull()
-    expect(result.doNotAdd).toEqual([])
     expect(does(result.add)).toEqual(["put"])
     expect(after.queue).toEqual([])
     expect(after.records).toHaveLength(2)
@@ -657,6 +656,19 @@ describe("[Do not add]", () => {
     expect(after.records).toEqual([item("personalEvent", EVENT, DENTIST)])
     expect(after.queue).toEqual([])
     expect(sent.count).toBe(1)
+  })
+
+  it("is known without a sheet too, for a refusal given on an earlier one", async () => {
+    const emptied = item("subject", "emptied", { rawTitle: "Chimie" })
+    const { result, after } = await compareWith(
+      { records: [emptied] },
+      account(50, records),
+      { choice: "doNotAdd" },
+    )
+    expect(result.sheet).toBeNull()
+    expect(after.records).toEqual([item("personalEvent", EVENT, DENTIST)])
+    expect(after.setAside).toEqual({ savedAt: NOW })
+    expect(after.queue).toEqual([])
   })
 
   it("leaves an empty phone before a new account", async () => {

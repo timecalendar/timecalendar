@@ -1,0 +1,12 @@
+import { CASES } from "./cases"
+import { JOINING_CASES } from "./joiningCases"
+import { LINE_CASES } from "./lineCases"
+import { OFFER_CASES } from "./offerCases"
+
+/** Every script written by hand. */
+export const ALL_CASES = [
+  ...CASES,
+  ...JOINING_CASES,
+  ...OFFER_CASES,
+  ...LINE_CASES,
+]
