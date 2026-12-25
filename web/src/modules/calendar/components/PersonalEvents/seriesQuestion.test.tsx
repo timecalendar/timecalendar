@@ -1,6 +1,5 @@
 import { act, configure, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { Day } from "@timecalendar/client-core/events"
 import { toast } from "sonner"
 import {
   afterAll,
@@ -11,12 +10,18 @@ import {
   it,
   vi,
 } from "vitest"
-import { renderWithProviders } from "@/test/render"
-import { datesInRange, splitEvents } from "../../business/eventDates"
 import { useWorkspaceStore } from "../../store/calendarStore"
 import type { WorkspaceBackend } from "../../store/workspaceBackend"
 import { writeWorkspace } from "../../store/workspaceWriter"
-import { SeriesPage, tileOn } from "../../testing/SeriesPage"
+import { tileOn } from "../../testing/SeriesPage"
+import {
+  ALL_DATES as ALL,
+  button,
+  click,
+  openDate as open,
+  openThe29th,
+  shownDates as dates,
+} from "../../testing/seriesScreen"
 import {
   BASKET,
   hideDate,
@@ -34,35 +39,9 @@ configure({ asyncUtilTimeout: 10_000 })
 let otherTab: WorkspaceBackend
 const state = () => useWorkspaceStore.getState()
 
-/** The dates that show, as "10-15 18:30 Basket". */
-const dates = () => {
-  const { personalEvents: rows, dateMarks: marks } = state()
-  const events = { ...splitEvents({ rows, marks }, ""), tasksOf: () => [] }
-  const range = { start: new Date("2026-01-01"), end: new Date("2027-12-31") }
-  return datesInRange(events, range).map(({ start, title }) => {
-    const [day, hour] = new Date(start)
-      .toLocaleString("sv-SE", { timeZone: "Europe/Paris" })
-      .split(" ")
-    return `${day!.slice(5)} ${hour!.slice(0, 5)} ${title}`
-  })
-}
-const ALL = [
-  "10-15 18:30 Basket",
-  "10-23 18:30 Basket",
-  "10-29 18:30 Basket",
-  "11-12 18:30 Basket",
-  "11-19 18:30 Basket",
-  "11-26 18:30 Basket",
-  "12-03 18:30 Basket",
-  "12-10 18:30 Basket",
-  "12-17 18:30 Basket",
-]
 const without = (...days: string[]) =>
   ALL.filter((date) => !days.some((day) => date.startsWith(day)))
 
-const button = (name: string | RegExp) => screen.findByRole("button", { name })
-const click = async (name: string | RegExp) =>
-  userEvent.click(await button(name))
 const answers = () =>
   screen.getAllByRole("radio").map((radio) => {
     const hint = document.getElementById(
@@ -75,12 +54,6 @@ const pick = (name: string) =>
 const isClosed = () =>
   waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
-const open = async (day: Day, tile: string) => {
-  renderWithProviders(<SeriesPage day={day} />)
-  await userEvent.click(tileOn(tile))
-  return screen.findByRole("dialog")
-}
-const openThe29th = () => open("2026-10-26", "Jeudi 29 octobre")
 const undo = async (message: string) => {
   const notice = (await screen.findByText(message)).closest("li")
   if (!notice) throw new Error("The message has no button")
@@ -384,6 +357,10 @@ describe("a question that is too old", () => {
       screen.getByRole("radio", { name: "Tous les événements" }),
     ).toHaveFocus()
     expect(answers()[2]).toContain("8 événements, dont 1 passé")
+    const confirm = await button("Supprimer 8 événements")
+    await waitFor(() =>
+      expect(confirm).toHaveAttribute("aria-disabled", "false"),
+    )
     await click("Supprimer 8 événements")
     await isClosed()
     expect(dates()).toEqual([])

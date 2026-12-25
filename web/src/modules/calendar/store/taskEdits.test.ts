@@ -498,11 +498,16 @@ describe("a task typed for a date of an event that repeats", () => {
       rows: [BASKET],
       marks: [hideDate("2026-10-29")],
     })
+    const reported = vi.spyOn(console, "error").mockReturnValue()
     const added = await workspaceActions.addTask(
       practice("2026-10-29"),
       "Balle",
     )
-    expect(added?.value).toBe(false)
+    reported.mockRestore()
+    expect(added).toBeNull()
+    expect(useWorkspaceStore.getState().failure).toEqual({
+      reason: "eventChanged",
+    })
     expect(await savedRows()).toEqual([])
     expect(changedDates()).toEqual([])
   })

@@ -17,7 +17,13 @@ export {
   roundUpToHalfHour,
   withStart,
 } from "./defaults"
-export type { DatedContent, DatedEvent, DateMark, ShownDate } from "./families"
+export {
+  type DatedContent,
+  type DatedEvent,
+  type DateMark,
+  familyOf,
+  type ShownDate,
+} from "./families"
 export {
   changedEventFields,
   type EventFields,

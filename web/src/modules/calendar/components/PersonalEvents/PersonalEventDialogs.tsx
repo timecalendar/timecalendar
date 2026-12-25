@@ -1,5 +1,5 @@
 import Box from "@mui/material/Box"
-import { useState, type RefObject } from "react"
+import { useState, type MouseEvent, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
 import type { EventSelection } from "../../business/useEventSelection"
@@ -29,6 +29,12 @@ export type PersonalEventDialogsProps = {
   taskEditing: TaskEditing
 }
 
+/** What is pressed there does nothing. The focus stays, which `inert` would take away. */
+const ignorePress = (event: MouseEvent) => {
+  event.preventDefault()
+  event.stopPropagation()
+}
+
 /** The details and the form of the student's own events. */
 export function PersonalEventDialogs({
   selection,
@@ -45,7 +51,7 @@ export function PersonalEventDialogs({
   const event = selection.selectedEvent?.personalId
     ? selection.selectedEvent
     : null
-  const { open, closeEvent } = selection
+  const { open, isGone, closeEvent } = selection
 
   useFocusFallback(mainRef, open || form.form?.open === true)
 
@@ -74,11 +80,12 @@ export function PersonalEventDialogs({
         shownAt: eventInterval(shown).start,
         edit: { do: "delete" },
       })
-    const saved = await workspaceActions.removePersonalEvent(id)
+    const { start } = eventInterval(shown)
+    const saved = await workspaceActions.removePersonalEvent(id, start)
     if (saved) finishRemoval(t("personalEvents.removed"), saved.undo)
   }
   const remove = async () => {
-    if (!event?.personalId || isRemoving) return
+    if (!event?.personalId || isRemoving || isGone) return
     setRemoving(true)
     await removeWithTasks(event, event.personalId)
     setRemoving(false)
@@ -90,7 +97,7 @@ export function PersonalEventDialogs({
         event={event}
         open={open}
         onClose={closeEvent}
-        onEdit={() => event && form.openEdit(event)}
+        onEdit={() => event && !isGone && form.openEdit(event)}
         onRemove={() => void remove()}
         isNarrow={isNarrow}
         question={series.page}
@@ -98,7 +105,10 @@ export function PersonalEventDialogs({
         tasks={
           event && (
             // Nothing is typed in tasks that are on their way out.
-            <Box inert={isRemoving}>
+            <Box
+              inert={isRemoving}
+              onClickCapture={isGone ? ignorePress : undefined}
+            >
               <EventTasks
                 // Not its own key: a date gets another one with its first task.
                 key={selection.session}

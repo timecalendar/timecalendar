@@ -31,9 +31,12 @@ export class NotJoinedError extends Error {
   override name = "NotJoinedError"
 }
 
-/** The event became one of a series: this edit would write one date for all of them. */
-export class RepeatingEventError extends Error {
-  override name = "RepeatingEventError"
+/**
+ * The event is no longer what the student saw: it repeats now, it left the day of the
+ * screen, or it is gone. The edit would be of something else.
+ */
+export class EventChangedError extends Error {
+  override name = "EventChangedError"
 }
 
 /** What the undo would take back changed since, and all of it is left as it is. */
@@ -63,7 +66,7 @@ export const failureOf = (error: unknown): SaveFailure => {
     names.includes("ClosedCalendarError")
   )
     return "outdated"
-  if (names.includes("RepeatingEventError")) return "eventChanged"
+  if (names.includes("EventChangedError")) return "eventChanged"
   if (names.includes("UndoRefusedError")) return "undoRefused"
   return "failed"
 }

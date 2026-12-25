@@ -161,6 +161,8 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
           </AppButton>
         ) : hasField ? (
           <TaskTextForm
+            // Its text was saved without it, before a removal: the field is empty again.
+            key={editing.savedAlone}
             autoFocus={newField === "asked" && tasks.length === 0}
             label={t("tasks.new")}
             submitLabel={t("tasks.add")}

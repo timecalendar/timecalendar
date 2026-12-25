@@ -150,6 +150,28 @@ describe("an event that repeats", () => {
     expect(rows()).toEqual(before)
   })
 
+  it("stays when what is left of it is not on the day of the screen", async () => {
+    await store(BASKET)
+    // "Jamais", on another device: the first date keeps the id.
+    await writeWorkspace(otherTab, (tx) =>
+      tx.set("personalEvents", BASKET.id, { repeat: null }),
+    )
+    const reported = vi.spyOn(console, "error").mockReturnValue()
+    const remove = (day: string) =>
+      workspaceActions.removePersonalEvent(
+        BASKET.id,
+        new Date(`${day}T18:30:00`),
+      )
+    expect(await remove("2026-10-29")).toBeNull()
+    reported.mockRestore()
+    expect(useWorkspaceStore.getState().failure).toEqual({
+      reason: "eventChanged",
+    })
+    expect(rows()).toHaveLength(1)
+    expect((await remove("2026-10-15"))?.value).toBe(true)
+    expect(rows()).toEqual([])
+  })
+
   it("is an ordinary one once no series gives its day", async () => {
     await store(ON_FRIDAY)
     await workspaceActions.changePersonalEvent(ON_FRIDAY.id, { title })

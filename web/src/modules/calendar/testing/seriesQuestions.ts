@@ -33,6 +33,11 @@ export const datesFrom = (
   past,
 })
 
+const ASKED_ON = {
+  at: new Date("2026-10-21T10:00"),
+  date: new Date("2026-10-29T18:30"),
+}
+
 type Scope = { dates: number | null; tasks?: number; about: AnswerDates }
 
 /** The usual question, with its answers in the order of the screen. */
@@ -44,6 +49,7 @@ export function askWhich(
     return scope ? [{ answer, ...scope }] : []
   })
   return {
+    ...ASKED_ON,
     question: {
       ask: "choose",
       hasDatesThatStay: false,
@@ -64,6 +70,7 @@ export const askToConfirm = (
   sentence: Extract<SeriesQuestion, { ask: "confirm" }>["sentence"],
   hasDatesThatStay = false,
 ): AskedQuestion => ({
+  ...ASKED_ON,
   question: {
     ask: "confirm",
     sentence,

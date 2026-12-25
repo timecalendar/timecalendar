@@ -16,6 +16,8 @@ export type SeriesAnswersUIProps = Pick<
   question: AskedQuestion["question"]
   deed: SeriesDeed
   onCancel: () => void
+  /** The question just changed: it takes no answer for a moment. */
+  isClosed?: boolean
 }
 
 /** The buttons of the question: the one that acts says how many events go. */
@@ -25,6 +27,7 @@ export function SeriesAnswersUI({
   answer,
   onCancel,
   onConfirm,
+  isClosed = false,
 }: SeriesAnswersUIProps) {
   const { t } = useTranslation("calendar")
   return (
@@ -38,7 +41,13 @@ export function SeriesAnswersUI({
       <AppButton
         // Without rows to pick from, this is where the keyboard starts.
         autoFocus={question.ask === "confirm"}
+        // It keeps the focus, which a disabled button loses.
+        aria-disabled={isClosed}
         onClick={onConfirm}
+        onKeyDown={(event) => {
+          // A key held down since the page before is not an answer.
+          if (event.key === "Enter" && event.repeat) event.preventDefault()
+        }}
         {...(isRemoval(question, deed) && {
           color: "error",
           startIcon: <DeleteOutlineRounded />,

@@ -18,7 +18,7 @@ export type ChoiceRowsProps<Value extends string> = {
   labelledBy: string
   /** Puts the focus on the answer that is picked. */
   autoFocus?: boolean
-  /** Radios do not submit their form on Enter in every browser. */
+  /** Radios do not submit their form on Enter in every browser. Not for a key held down. */
   onEnter: () => void
 }
 
@@ -46,7 +46,7 @@ export const ChoiceRows = <Value extends string>({
       onKeyDown={(event) => {
         if (event.key !== "Enter") return
         event.preventDefault()
-        onEnter()
+        if (!event.repeat) onEnter()
       }}
       // Room for the focus ring of the first row, where the parent cuts it.
       sx={{ gap: 2, pt: 1 }}

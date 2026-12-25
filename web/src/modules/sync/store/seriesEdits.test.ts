@@ -151,7 +151,7 @@ async function renameAll({ write }: Browser, example: Example) {
   if (!asked) return
   const { question } = asked
   const answer = question.ask === "choose" ? "all" : question.answer
-  await write(editSeries(request, question, answer))
+  await write(editSeries(request, asked, answer))
 }
 
 /** Each step, then a sync. */
@@ -172,8 +172,18 @@ async function play(example: Example, until = example.steps.length) {
     // The date of one example is hidden: it showed at midnight, for all that it matters.
     const shownAt = date?.startsAt ?? new Date(`${open.day}T00:00`)
     const request: SeriesRequest = { open, shownAt, edit }
+    const { value: asked } = await browser.write(askSeries(request))
+    const at = new Date()
     const { value: result } = await browser.write(
-      editSeries(request, askedIn(step), step.answer),
+      editSeries(
+        request,
+        // The dates of now, with the question of the example, which can be too old.
+        {
+          ...(asked ?? { at, date: shownAt, dates: {} }),
+          question: askedIn(step),
+        },
+        step.answer,
+      ),
     )
     results.push({
       step,

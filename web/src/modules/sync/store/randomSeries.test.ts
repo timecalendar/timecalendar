@@ -19,6 +19,7 @@ import {
 } from "../../../../../client-core/test/seriesEdits"
 import { createRandom } from "../../../../../client-core/test/sync/simulator/script"
 import {
+  type AskedQuestion,
   askSeries,
   editSeries,
   type SeriesRequest,
@@ -115,6 +116,25 @@ const wholeOf = (content: SeriesContent) =>
 const linesOf = (content: SeriesContent) =>
   rowsOf(content).map(textOf).toSorted()
 
+/** When each date is. The titles can be of another edit. */
+const datesOf = (content: SeriesContent) =>
+  rowsOf(content)
+    .map(({ date }) => `${date.startsAt.toISOString()} ${date.day}`)
+    .toSorted()
+
+/** The date on which each of these tasks shows. */
+const tasksOf = (
+  content: SeriesContent,
+  isWanted: (task: { text: string }) => boolean,
+) =>
+  rowsOf(content)
+    .flatMap(({ date, tasks }) =>
+      tasks
+        .filter(isWanted)
+        .map(({ text }) => `${text} ${date.startsAt.toISOString()}`),
+    )
+    .toSorted()
+
 const pickAnswer = (random: Random, question: SeriesQuestion) =>
   question.ask === "choose"
     ? random.pick(question.answers).answer
@@ -143,7 +163,13 @@ async function play(seed: number) {
   await settle()
 
   const seen = { saved: 0, changed: 0, undone: 0, refused: 0, tasks: 0 }
-  const undos: { browser: Browser; undo: WorkspaceWork<void> }[] = []
+  const undos: {
+    browser: Browser
+    undo: WorkspaceWork<void>
+    /** Around the edit. */
+    before: SeriesContent
+    after: SeriesContent
+  }[] = []
 
   const pickRow = async (browser: Browser) => {
     const rows = rowsOf(await readContent(browser))
@@ -154,12 +180,13 @@ async function play(seed: number) {
   const answer = async (
     browser: Browser,
     request: SeriesRequest,
-    question: SeriesQuestion,
+    asked: AskedQuestion,
   ) => {
+    const { question } = asked
     const picked = pickAnswer(random, question)
     const before = await readContent(browser)
     const { value: result } = await browser.write(
-      editSeries(request, question, picked),
+      editSeries(request, asked, picked),
     )
     const after = await readContent(browser)
     if (result.status === "changed") {
@@ -183,7 +210,7 @@ async function play(seed: number) {
       await browser.write(result.undo)
       expect(wholeOf(await readContent(browser))).toEqual(wholeOf(before))
       seen.undone += 1
-    } else undos.push({ browser, undo: result.undo })
+    } else undos.push({ browser, undo: result.undo, before, after })
   }
 
   const edit = async (browser: Browser, meanwhile?: () => Promise<void>) => {
@@ -193,7 +220,7 @@ async function play(seed: number) {
     const { value: asked } = await browser.write(askSeries(request))
     if (!asked) return
     await meanwhile?.()
-    await answer(browser, request, asked.question)
+    await answer(browser, request, asked)
   }
 
   /** A task typed on a date, then taken back or not. */
@@ -220,9 +247,9 @@ async function play(seed: number) {
     )
     expect(others).toEqual([])
     expect(holder?.date.startsAt).toEqual(startsAt)
-    const datesOf = (content: SeriesContent) =>
+    const linesWithoutTasks = (content: SeriesContent) =>
       linesOf({ ...content, tasks: [] })
-    expect(datesOf(after)).toEqual(datesOf(before))
+    expect(linesWithoutTasks(after)).toEqual(linesWithoutTasks(before))
     seen.tasks += 1
     if (random.isTrue()) return
     const added = after.tasks.find((task) => task.text === text)!
@@ -234,15 +261,34 @@ async function play(seed: number) {
     const given = undos.pop()
     if (!given) return
     const { browser, undo } = given
-    const before = await readContent(browser)
+    const now = await readContent(browser)
     try {
       await browser.write(undo)
-      seen.undone += 1
     } catch (error) {
       if (!(error instanceof UndoRefusedError)) throw error
       seen.refused += 1
-      expect(await readContent(browser)).toEqual(before)
+      expect(await readContent(browser)).toEqual(now)
+      return
     }
+    seen.undone += 1
+    const undone = await readContent(browser)
+    expect(datesOf(undone)).toEqual(datesOf(given.before))
+    // Those of before the edit, with what was done to them since.
+    const isOf = (content: SeriesContent) => {
+      const texts = new Set(content.tasks.map(({ text }) => text))
+      return ({ text }: { text: string }) => texts.has(text)
+    }
+    const [wasLeft, isThere] = [isOf(given.after), isOf(now)]
+    const isRemovedSince = (task: { text: string }) =>
+      wasLeft(task) && !isThere(task)
+    const added = now.tasks.filter((task) => !wasLeft(task))
+    const names = new Set(added.map(({ text }) => text))
+    expect(tasksOf(undone, ({ text }) => !names.has(text))).toEqual(
+      tasksOf(given.before, (task) => !isRemovedSince(task)),
+    )
+    expect(tasksOf(undone, ({ text }) => names.has(text))).toHaveLength(
+      added.length,
+    )
   }
 
   for (let step = 0; step < EDITS; step += 1) {

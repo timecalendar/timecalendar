@@ -26,7 +26,7 @@ import {
   type Verdicts,
 } from "./missingAt"
 import { ClosedCalendarError, UndoRefusedError } from "./storeErrors"
-import { newId, repeatOf } from "./workspaceEdits"
+import { hasOwner, newId, repeatOf } from "./workspaceEdits"
 import {
   type CalendarRow,
   keyOf,
@@ -512,6 +512,7 @@ export async function writeWorkspace<R>(
  *
  * Refused when an event that it would change is in a series now, made elsewhere since:
  * the undo is of one date, and would write them all. A deleted event still comes back.
+ * Refused too when it would give a task to an event that is gone.
  */
 export const undoWork = (
   changes: readonly ItemChange[],
@@ -542,16 +543,22 @@ export const undoWork = (
         throw new UndoRefusedError()
       const row: Fields | undefined = await tx.get(table, key)
       if (change.type === "remove") {
-        const removed: object = renamed(change.key, change.row)
-        await tx.add(table, removed as WorkspaceRows[typeof table])
+        const removed = renamed(change.key, change.row)
+        if (table === "tasks" && !(await hasOwner(tx, removed)))
+          throw new UndoRefusedError()
+        await tx.add(table, removed as object as WorkspaceRows[typeof table])
       } else if (change.type === "add") {
         if (isSameRow(row, renamed(change.key, change.row)))
           await tx.remove(table, key)
       } else if (row) {
-        const restored = Object.entries(change.before).filter(([name]) =>
-          same(row[name], change.after[name]),
+        const restored: Fields = Object.fromEntries(
+          Object.entries(change.before).filter(([name]) =>
+            same(row[name], change.after[name]),
+          ),
         )
-        await tx.set(table, key, Object.fromEntries(restored))
+        if (table === "tasks" && !(await hasOwner(tx, restored)))
+          throw new UndoRefusedError()
+        await tx.set(table, key, restored)
       }
     }
   }

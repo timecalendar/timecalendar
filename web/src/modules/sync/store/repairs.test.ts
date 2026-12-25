@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto"
 import { type Fields } from "@timecalendar/client-core/sync"
 import { describe, expect, it } from "vitest"
+import { UndoRefusedError } from "../../calendar/store/storeErrors"
 import { removePersonalEvent } from "../../calendar/store/workspaceEdits"
 import type { PersonalEventRow } from "../../calendar/store/workspaceRows"
 import {
@@ -250,13 +251,15 @@ describe("a task that moved to another event before the browser sent anything", 
     expect(await settle()).toEqual([["Shoes", "party"]])
   })
 
-  it("stays when its move is undone after another tab deleted its event", async () => {
+  it("stays where it is when its move is undone after another tab deleted its first event", async () => {
     const { browser, settle } = await begin()
     const { changes } = await browser.write(moveTo("match"))
     await browser.client.syncNow()
     await browser.write(removeEvent("basket"))
-    await browser.write(undoWork(changes))
-    expect(await settle()).toEqual([["Shoes", undefined]])
+    await expect(browser.write(undoWork(changes))).rejects.toThrow(
+      UndoRefusedError,
+    )
+    expect(await settle()).toEqual([["Shoes", "match"]])
   })
 })
 

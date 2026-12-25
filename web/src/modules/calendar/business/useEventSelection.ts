@@ -142,6 +142,8 @@ export function useEventSelection(
     selectedEvent,
     open: selected.open,
     session: selected.session,
+    /** The date is not there, and its details are about to close. */
+    isGone,
     /** After an edit of the open date: where it is now. Null closes its details. */
     follow,
     openEvent,

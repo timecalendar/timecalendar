@@ -50,7 +50,12 @@ type Pending = {
   session: number
   /** How many times it was asked: other numbers are a new question. */
   times: number
+  /** Asked again a moment ago: a second press was for the question before. */
+  isNew: boolean
 }
+
+/** How long a question that changed takes no answer. */
+const NEW_FOR_MS = 500
 
 /** The answer stays picked when it is still offered. */
 const pickIn = (question: SeriesQuestion, picked?: SeriesAnswer) =>
@@ -86,6 +91,17 @@ export function useSeriesQuestion({
     if (backs > 0) openerRef.current?.focus()
   }, [backs])
 
+  const isNew = pending?.isNew === true
+  const times = pending?.times
+  useEffect(() => {
+    if (!isNew) return
+    const timer = setTimeout(
+      () => setPending((current) => current && { ...current, isNew: false }),
+      NEW_FOR_MS,
+    )
+    return () => clearTimeout(timer)
+  }, [isNew, times])
+
   const goBack = () => {
     setPending(null)
     setBacks((count) => count + 1)
@@ -113,6 +129,7 @@ export function useSeriesQuestion({
         answer: pickIn(again.question, answer),
         session,
         times: times + 1,
+        isNew: true,
       })
     // Never written without a word: it is not the date that the student saw.
     toast.error(t("storage.notSaved.eventChanged"))
@@ -127,11 +144,11 @@ export function useSeriesQuestion({
     const answer = pickIn(asked.question)
     if (asked.question.ask === "nothing")
       return write(request, asked, answer, 0)
-    setPending({ request, asked, answer, session, times: 0 })
+    setPending({ request, asked, answer, session, times: 0, isNew: false })
   }
 
-  const confirm = async ({ request, asked, answer, times }: Pending) => {
-    if (isWriting.current) return
+  const confirm = async ({ request, asked, answer, times, isNew }: Pending) => {
+    if (isWriting.current || isNew) return
     isWriting.current = true
     await write(request, asked, answer, times)
     isWriting.current = false
@@ -163,6 +180,7 @@ export function useSeriesQuestion({
           answer={answer}
           onCancel={goBack}
           onConfirm={onConfirm}
+          isClosed={shown.isNew}
         />
       ),
       onBack: goBack,

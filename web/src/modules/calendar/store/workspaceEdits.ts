@@ -5,6 +5,7 @@ import {
 } from "@timecalendar/client-core/exams"
 import type { EventFields } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
+import { isSameDay } from "date-fns"
 import type { MarkableClass } from "../business/classMarks"
 import { subjectKeyOf } from "../business/longTitles"
 import { repeatsOf } from "../business/repeats"
@@ -23,7 +24,7 @@ import type {
   SyncedCalendar,
 } from "../types"
 import { markClass } from "./classMarkEdits"
-import { RepeatingEventError } from "./storeErrors"
+import { EventChangedError } from "./storeErrors"
 import {
   DEFAULT_CALENDAR_NAME,
   MAX_CALENDARS,
@@ -318,6 +319,14 @@ export const addPersonalEvent =
     return id
   }
 
+/** Whether the event of a task is there. A class is known by the copy that its task keeps. */
+export const hasOwner = async (
+  tx: WorkspaceTransaction,
+  { owner }: { owner?: unknown },
+) =>
+  typeof owner !== "string" ||
+  (await tx.get("personalEvents", owner)) !== undefined
+
 /** The series of an event as it is saved now: the screen can be older. */
 export async function repeatOf(
   tx: WorkspaceTransaction,
@@ -334,7 +343,7 @@ export async function repeatOf(
  * it, the series would show that date.
  */
 async function refuseSeries(tx: WorkspaceTransaction, id: string) {
-  if (await repeatOf(tx, id)) throw new RepeatingEventError()
+  if (await repeatOf(tx, id)) throw new EventChangedError()
 }
 
 /** Whether the event is there to be changed on its own. Throws for one of a series. */
@@ -360,12 +369,16 @@ export const changePersonalEvent =
 
 /**
  * Removes an event with its tasks, in one edit: one undo brings back all of them.
- * False when it no longer exists.
+ * False when it no longer exists. Throws when it left the day where the student saw it:
+ * the only event left of a series has the id of all its dates.
  */
 export const removePersonalEvent =
-  (id: string): WorkspaceWork<boolean> =>
+  (id: string, shownAt?: Date): WorkspaceWork<boolean> =>
   async (tx) => {
     if (!(await isThere(tx, id))) return false
+    const { time } = (await tx.get("personalEvents", id))!
+    if (shownAt && !isSameDay(time.start, shownAt))
+      throw new EventChangedError()
     for (const task of await tx.all("tasks"))
       if (task.owner === id) await tx.remove("tasks", task.id)
     await tx.remove("personalEvents", id)

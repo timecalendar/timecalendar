@@ -2,6 +2,7 @@ import {
   type AnswerDates,
   datesBetween,
   datesOfAnswer,
+  familyOf,
   findDate,
   intlClock,
   isSameValue,
@@ -14,6 +15,7 @@ import {
   type SeriesEvent,
   type SeriesEventFields,
   type SeriesIds,
+  type SeriesPlan,
   type SeriesQuestion,
   type SeriesWrite,
   type ShownDate,
@@ -77,9 +79,15 @@ export type SeriesRequest = {
 /** A question and all that it says, from the same rows. */
 export type AskedQuestion = {
   question: SeriesQuestion
+  /** When it was asked: what is over is counted at that moment. */
+  at: Date
+  /** The start of the open date. */
+  date: Date
   /** What each answer is about. */
   dates: Partial<Record<SeriesAnswer, AnswerDates>>
 }
+
+const ANSWERS = ["this", "following", "all"] as const
 
 const answersOf = (question: SeriesQuestion): readonly SeriesAnswer[] =>
   question.ask === "choose"
@@ -113,6 +121,7 @@ const followDate = (
 export function askAbout(
   content: SeriesContent,
   request: SeriesRequest,
+  at = new Date(),
 ): AskedQuestion | null {
   const shown = findShown(content, request)
   if (!shown) return null
@@ -120,11 +129,33 @@ export function askAbout(
   const input = { open, edit: request.edit, content, clock: intlClock }
   const question = questionOfSeriesEdit(input)
   if (!question) return null
-  const now = new Date()
+  const date = shown.startsAt
+  // Deleted without a word, it must be on the day that the student saw.
+  const isUnseen = request.edit.do === "delete" && question.ask === "nothing"
+  if (isUnseen && !isSameDay(date, request.shownAt)) return null
   const dates: AskedQuestion["dates"] = {}
   for (const answer of answersOf(question))
-    dates[answer] = datesOfAnswer({ ...input, now }, answer) ?? undefined
-  return { question, dates }
+    dates[answer] = datesOfAnswer({ ...input, now: at }, answer) ?? undefined
+  return { question, at, date, dates }
+}
+
+/** Whether both name the same days. `planSeriesEdit` compares the questions themselves. */
+function saysSameDates(a: AskedQuestion, b: AskedQuestion) {
+  const isSameAnswer = (one?: AnswerDates, other?: AnswerDates) => {
+    if (!one || !other) return one === other
+    const [last, otherLast] = [one.last, other.last]
+    return (
+      isSameDay(one.first.startsAt, other.first.startsAt) &&
+      (last && otherLast
+        ? isSameDay(last.startsAt, otherLast.startsAt)
+        : last === otherLast) &&
+      one.past === other.past
+    )
+  }
+  return (
+    isSameDay(a.date, b.date) &&
+    ANSWERS.every((answer) => isSameAnswer(a.dates[answer], b.dates[answer]))
+  )
 }
 
 /** What to ask before an edit is written. */
@@ -200,58 +231,77 @@ const isSameField = (a: Row, b: Row, name: string) =>
 const isSameRow = (a: Row, b: Row) =>
   Object.keys({ ...a, ...b }).every((name) => isSameField(a, b, name))
 
-/** The rows that an undo is about, as the edit left them. */
+/** What says which dates these families show, by event and by mark. */
+function placesOf(
+  { events, marks }: SeriesContent,
+  families: ReadonlySet<string>,
+): ReadonlyMap<string, Row> {
+  const places = new Map<string, Row>()
+  for (const event of events) {
+    const { id, time, repeat, partOf } = event
+    if (families.has(familyOf(event))) places.set(id, { time, repeat, partOf })
+  }
+  for (const { date, hidden } of marks)
+    if (families.has(date.event))
+      places.set(`${date.event} ${date.day}`, { hidden })
+  return places
+}
+
+/** What an undo needs to know of the edit. */
+type Left = {
+  families: ReadonlySet<string>
+  places: ReadonlyMap<string, Row>
+  /** The rows that the undo writes, as the edit left them. */
+  rows: ReadonlyMap<string, Row>
+}
+
 async function readLeft(
   tx: WorkspaceTransaction,
-  undo: readonly SeriesWrite[],
-): Promise<ReadonlyMap<string, Row>> {
-  const left = new Map<string, Row>()
+  edited: SeriesEvent,
+  { writes, undo }: SeriesPlan,
+): Promise<Left> {
+  const content = await readContent(tx)
+  const written = new Set(writes.map(({ record }) => record))
+  // A part can leave its family with the edit.
+  const others = content.events.filter(({ id }) => written.has(id))
+  const families = new Set([edited, ...others].map(familyOf))
+  const rows = new Map<string, Row>()
   for (const { kind, record } of undo) {
     const row = await tx.get(TABLES[kind], record)
-    if (row) left.set(record, row)
+    if (row) rows.set(record, row)
   }
-  return left
+  return { families, places: placesOf(content, families), rows }
 }
 
 /**
  * All of the edit is taken back, or nothing is: half of an undo would leave a date twice or
- * none. So it is refused once another device or tab changed what it is about. What only
- * followed the series is let go instead, and so is a task that has another place since.
+ * none. What its writes give depends on the whole family, so it is refused once an event or
+ * a mark of the family is gone, new or elsewhere. A title or a note that changed since is
+ * left as it is, and so is a task that has another place. But an event that the undo would
+ * delete holds them: with one of its own since, it stays, and the undo is refused.
  */
 const undoSeries =
-  (
-    undo: readonly SeriesWrite[],
-    left: ReadonlyMap<string, Row>,
-  ): WorkspaceWork<void> =>
+  (undo: readonly SeriesWrite[], left: Left): WorkspaceWork<void> =>
   async (tx) => {
-    const events = new Set((await tx.all("personalEvents")).map(({ id }) => id))
-    for (const { do: action, kind, record } of undo)
-      if (action === "create" && kind === "personalEvent") events.add(record)
+    const places = placesOf(await readContent(tx), left.families)
+    const isInPlace =
+      places.size === left.places.size &&
+      [...places].every(([name, place]) => {
+        const was = left.places.get(name)
+        return was !== undefined && isSameRow(place, was)
+      })
+    if (!isInPlace) throw new UndoRefusedError()
     const tasks = await tx.all("tasks")
     const undone = new Set(undo.map(({ record }) => record))
 
-    const isHere = (owner: SeriesOwner) =>
-      "personalEvent" in owner && events.has(owner.personalEvent)
     const prepare = (write: SeriesWrite, row?: Row): SeriesWrite | null => {
-      const { kind } = write
-      const was = left.get(write.record)
-      if (write.do === "create") {
-        if (kind !== "task" || isHere(write.fields.owner)) return write
-        throw new UndoRefusedError()
-      }
-      if (kind === "task" && write.do === "change") {
-        if (!row || !was || !isSameField(row, was, "owner")) return null
-        if (isHere(write.fields.owner)) return write
-        throw new UndoRefusedError()
-      }
-      const isRepair = "by" in write && write.by === "repair"
-      if (!row || !was) {
-        if (isRepair) return null
-        throw new UndoRefusedError()
-      }
+      const was = left.rows.get(write.record)
+      if (write.do === "create") return write
+      // Only a task can be gone.
+      if (!row || !was) return null
       if (write.do === "delete") {
         const hasOthers =
-          kind === "personalEvent" &&
+          write.kind === "personalEvent" &&
           tasks.some(
             ({ id, owner }) =>
               owner === write.record &&
@@ -261,12 +311,14 @@ const undoSeries =
         if (isSameRow(row, was) && !hasOthers) return write
         throw new UndoRefusedError()
       }
+      if (write.kind === "task")
+        return isSameField(row, was, "owner") ? write : null
+      if (write.kind === "dateMark") return write
       const kept = Object.entries(write.fields).filter(([name]) =>
         isSameField(row, was, name),
       )
-      if (isRepair) return { ...write, fields: Object.fromEntries(kept) }
-      if (kept.length === Object.keys(write.fields).length) return write
-      throw new UndoRefusedError()
+      const fields = Object.fromEntries(kept) as Partial<SeriesEventFields>
+      return { ...write, fields }
     }
 
     const ready: SeriesWrite[] = []
@@ -277,8 +329,6 @@ const undoSeries =
     }
     await applyWrites(tx, ready)
   }
-
-type SeriesOwner = SeriesContent["tasks"][number]["owner"]
 
 export type SeriesResult =
   | {
@@ -317,27 +367,30 @@ function shownAfter(
 export const editSeries =
   (
     request: SeriesRequest,
-    asked: SeriesQuestion,
+    asked: AskedQuestion,
     answer: SeriesAnswer,
   ): WorkspaceWork<SeriesResult> =>
   async (tx) => {
     const content = await readContent(tx)
     const date = findShown(content, request)
     const { edit } = request
+    const now = askAbout(content, request, asked.at)
     const plan =
       date &&
+      now &&
+      saysSameDates(asked, now) &&
       planSeriesEdit({
         open: followDate(request.open, date),
         edit,
         content,
         clock: intlClock,
-        question: asked,
+        question: asked.question,
         answer,
         ids: createIds(),
       })
     if (!plan) return { status: "changed", asked: askAbout(content, request) }
     await applyWrites(tx, plan.writes)
-    const left = await readLeft(tx, plan.undo)
+    const left = await readLeft(tx, date.event, plan)
     const shown =
       plan.event === null
         ? null

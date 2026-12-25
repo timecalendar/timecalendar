@@ -20,7 +20,8 @@ import {
   type TaskTarget,
 } from "../business/tasks"
 import { findDateOn, holdDate } from "./seriesEdits"
-import { newId, repeatOf } from "./workspaceEdits"
+import { EventChangedError } from "./storeErrors"
+import { hasOwner, newId, repeatOf } from "./workspaceEdits"
 import { type EventCache, mergeTimetables } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
@@ -52,12 +53,13 @@ const savePositions = async (
 
 /**
  * The event of the student that a task is for, at the date of the screen. A date that a
- * series gives becomes one. Null when the event left that date.
+ * series gives becomes one. Throws when the event is gone, or left that date: a task never
+ * goes to an event that is not there.
  */
 async function findEvent(
   tx: WorkspaceTransaction,
   { personalId: id, day, start }: TaskTarget & { personalId: string },
-): Promise<string | null> {
+): Promise<string> {
   const repeat = await repeatOf(tx, id)
   if (repeat?.isOwn) return id
   if (repeat) {
@@ -66,17 +68,20 @@ async function findEvent(
       day === undefined
         ? await findDateOn(tx, id, { from, to: addDays(from, 1) })
         : { event: id, day }
-    return open && holdDate(tx, open)
+    const own = open && (await holdDate(tx, open))
+    if (own) return own
+    throw new EventChangedError()
   }
   // The series repeats no more, and what is left of it can be on another day.
   const row = await tx.get("personalEvents", id)
-  const isMoved = day !== undefined && row && !isSameDay(row.time.start, start)
-  return isMoved ? null : id
+  const isHere = row && (day === undefined || isSameDay(row.time.start, start))
+  if (!isHere) throw new EventChangedError()
+  return id
 }
 
 /**
  * The end of the list of a class or an event, and what makes a task belong to it. Null
- * when no copy can be made of the class, or when the event left the date on screen.
+ * when no copy can be made of the class.
  */
 async function findPlace(
   tx: WorkspaceTransaction,
@@ -89,7 +94,6 @@ async function findPlace(
     personalId === undefined
       ? null
       : await findEvent(tx, { ...shown, personalId })
-  if (personalId !== undefined && !event) return null
   const target = event ? { ...shown, personalId: event } : shown
   const { tasksOf, timetable } = await readTasks(tx, held)
   const others = tasksOf(target).filter((task) => task.id !== id)
@@ -130,7 +134,8 @@ export const addTask =
 
 /**
  * Changes the text of a task, as the screen shows it. One that was removed while
- * the student typed is added again, as `again`: what is typed is never lost.
+ * the student typed is added again, as `again`: what is typed is never lost. Not when its
+ * event is gone too: the text then stays in its field.
  */
 export const saveTaskText =
   (shown: Task, typed: string, again = newId()): WorkspaceWork<boolean> =>
@@ -142,7 +147,9 @@ export const saveTaskText =
         await tx.set("tasks", id, { text })
         return true
       }
-    await tx.add("tasks", { ...rowOfTask(shown), id: again, text })
+    const row = { ...rowOfTask(shown), id: again, text }
+    if (!(await hasOwner(tx, row))) throw new EventChangedError()
+    await tx.add("tasks", row)
     return true
   }
 

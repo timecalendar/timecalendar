@@ -658,12 +658,10 @@ async function replaceMissingCalendar(
  */
 async function editSeries(
   request: SeriesRequest,
-  { question }: AskedQuestion,
+  asked: AskedQuestion,
   answer: SeriesAnswer,
 ) {
-  const saved = await saveEdit(
-    seriesEdits.editSeries(request, question, answer),
-  )
+  const saved = await saveEdit(seriesEdits.editSeries(request, asked, answer))
   if (!saved) return null
   const result = saved.value
   if (result.status === "changed") return result
@@ -716,7 +714,9 @@ export const workspaceActions = {
     saveEdit(edits.addPersonalEvent(fields)),
   changePersonalEvent: (id: string, changes: Partial<EventFields>) =>
     saveEdit(edits.changePersonalEvent(id, changes)),
-  removePersonalEvent: (id: string) => saveEdit(edits.removePersonalEvent(id)),
+  /** `shownAt` is where the student saw it: it stays when it is no longer on that day. */
+  removePersonalEvent: (id: string, shownAt?: Date) =>
+    saveEdit(edits.removePersonalEvent(id, shownAt)),
   /** Its value is null when the edit cannot be written. */
   askSeries: (request: SeriesRequest) =>
     saveEdit(seriesEdits.askSeries(request)),

@@ -44,6 +44,31 @@ const isOfEvent = ({ place, task: { owner } }: Draft, event: WorkspaceEvent) =>
   place === event.key ||
   ("personalEvent" in owner && owner.personalEvent === event.personalId)
 
+/**
+ * The text for this event, and where it is kept. A series has one for each date. An
+ * event that shows once has only one field: it also shows the text of a date that is
+ * gone, which is then not `isSure`. Only the student can save it on another day.
+ */
+function findNewText(
+  newTexts: ReadonlyMap<string, NewText>,
+  event: WorkspaceEvent,
+) {
+  const key = newTextKeyOf(event)
+  const here = newTexts.get(key)
+  if (here) {
+    // From now on it is the text of this date.
+    if (event.day !== undefined) here.follows = false
+    return { key, kept: here, isSure: true }
+  }
+  if (event.personalId === undefined || event.day !== undefined) return null
+  const [other] = [...newTexts]
+    .filter(([, kept]) => kept.event === event.personalId)
+    .sort(([, a], [, b]) => Number(b.follows) - Number(a.follows))
+  return other
+    ? { key: other[0], kept: other[1], isSure: other[1].follows }
+    : null
+}
+
 /** What a list that closes has saved, and what it could not. */
 export type LeftTexts = {
   added: SavedEdit<boolean> | null
@@ -62,6 +87,8 @@ export function useTaskEditing() {
   const newTexts = useRef(new Map<string, NewText>())
   /** The tasks being edited, as they were when the edit began. */
   const [edited, setEdited] = useState<readonly Task[]>([])
+  /** How many new texts were saved while their field still shows them. */
+  const [savedAlone, setSavedAlone] = useState(0)
 
   const actions = useMemo(() => {
     const publish = () =>
@@ -105,27 +132,8 @@ export function useTaskEditing() {
       return draft.saving.done
     }
 
-    /**
-     * The text for this event, and where it is kept. A series has one for each date. An
-     * event that shows once has only one field: it also shows the text of a date that is
-     * gone, which is then not `isSure`. Only the student can save it on another day.
-     */
-    const findNew = (event: WorkspaceEvent) => {
-      const key = newTextKeyOf(event)
-      const here = newTexts.current.get(key)
-      if (here) {
-        // From now on it is the text of this date.
-        if (event.day !== undefined) here.follows = false
-        return { key, kept: here, isSure: true }
-      }
-      if (event.personalId === undefined || event.day !== undefined) return null
-      const [other] = [...newTexts.current]
-        .filter(([, kept]) => kept.event === event.personalId)
-        .sort(([, a], [, b]) => Number(b.follows) - Number(a.follows))
-      return other
-        ? { key: other[0], kept: other[1], isSure: other[1].follows }
-        : null
-    }
+    const findNew = (event: WorkspaceEvent) =>
+      findNewText(newTexts.current, event)
 
     /** What is saved without a word of the student. */
     const sureTextOf = (event: WorkspaceEvent) => {
@@ -207,8 +215,10 @@ export function useTaskEditing() {
           if (validateTaskText(text)) cancel(id)
           else if (!(await save(id))) return "notSaved"
         }
-        const isAdded = validateTaskText(typed) || (await add(event))
-        return isAdded ? null : "notSaved"
+        if (validateTaskText(typed)) return null
+        if (!(await add(event))) return "notSaved"
+        setSavedAlone((count) => count + 1)
+        return null
       },
       /** Saves what was being typed in a list that closes. */
       leave: async (place: TaskPlace): Promise<LeftTexts> => {
@@ -232,7 +242,10 @@ export function useTaskEditing() {
     }
   }, [])
 
-  return useMemo(() => ({ ...actions, edited }), [actions, edited])
+  return useMemo(
+    () => ({ ...actions, edited, savedAlone }),
+    [actions, edited, savedAlone],
+  )
 }
 
 export type TaskEditing = ReturnType<typeof useTaskEditing>
