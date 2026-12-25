@@ -28,6 +28,7 @@ A student who signs in with series already on the device, or asks us to bring on
 
 - The format of the request reaches the deletion on the server. A series deleted with format 1, or by a deletion that had seen nothing, keeps its content and that of its tasks for 30 days.
 - The update of the phone marks the deletions still waiting as having seen nothing.
+- After a deletion undone on 4.0.0, the account does not offer the old series next to the one that came back, so the student does not get it twice. One script of the simulator.
 - Each row of the table of D04 is a script of the simulator, with the frozen device of 4.0.0.
 
 ## Definition of done

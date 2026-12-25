@@ -45,6 +45,7 @@ An account stores a series, its changed dates and its hidden days, and gives the
 - A device in format 1 that keeps a series and its marks as unknown finds no difference in a full download and queues nothing. After a restore of the server it gives them back whole.
 - A script of the simulator updates a device to this ticket, goes back to the code from before, and updates it again, with a repair that names `repeat`, `partOf` or a `dateMark` waiting in the
   queue: all devices end identical, and nothing blocks the queue. An update over the air can be taken back within one runtime version.
+- `client-core/test/sync/format.test.ts` holds the names, the types and the required fields of format 2 next to those of format 1, which do not change.
 - `sync-limits.test.ts` of the server still wants exactly the fields and kinds of `client-core`.
 - Every value outside the rule of [design.md](../../design.md#data-and-contracts) is refused, and each valid one is stored as sent.
 
