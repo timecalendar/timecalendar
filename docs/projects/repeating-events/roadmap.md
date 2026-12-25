@@ -73,8 +73,8 @@ Three agents at most: one on what is shared, then one on the phone and one on th
 - [ ] The two switches exist in each environment of the server, both off, and the lowest version of the phone is written before its switch opens.
 - [ ] The owner opens the value of the phone in the switch, with its lowest version, when the QA of the epic is green and the server and website of that commit are in
   production. The review notes of that version name "Répéter".
-- [ ] Before the value of either app opens, an event that is deleted offers back each task that another device had moved to it since. It is a rule of the
-  server, proposed to Cloud sync: a change of a series moves tasks by itself, so this becomes ordinary.
+- [x] Before the value of either app opens, an event that is deleted offers back each task that another device had moved to it since. It is a rule of the
+  server, done by Cloud sync (#975): a change of a series moves tasks by itself, so this becomes ordinary.
 - [ ] If the details on Android are still behind Google Calendar on the built app, the owner has decided before the value of the phone opens.
 - [ ] The owner opens the value of the website, once a phone version with T05 and T10 is available to everyone in both stores.
 - [ ] After the first of the two, the simulator of the sync has passed 14 nights in a row with series.
