@@ -1,0 +1,49 @@
+== prepare
+    OK  an event, and three tasks
+    ['one V0V', 'two W0V', 'three X0V']
+    1
+    62 s
+== no_positions
+    OK  no task has a position, the check at the start failed
+    OK  still no room, 87 s left
+                                           Close   Your account                  There is not enough room left on this phone.  Nothing changed: your data is still here. Free up some space, then try again.   Try again Try again   Close Close 
+    OK  no request about the account or its data
+    OK  [Try again] gives the positions first
+    ['one V0V', 'two V1V', 'three V2V']
+    requests: ['/v1/account']
+    138 s
+== first_joining
+    OK  no older copy: the sheet names none
+    OK  the phone shows the account, which is empty
+    set aside: calendar_events|120
+checklist_items|3
+personal_events|1
+user_calendars|1
+user_version|1
+    OK  the mark is with the copy
+    13 s
+== sign_out
+    OK  [Remove the data] says that the copy goes too
+    OK  signed out: the account screen has the row
+    31 s
+== question
+    OK  the question is asked with nothing to lose
+    OK  and warns of nothing
+    OK  [Cancel] changes nothing
+    OK  it counts the item that would be lost
+    OK  [Cancel] changes nothing
+    39 s
+== second_joining
+    OK  the sheet has the date of the older copy
+    OK  [Cancel] changes nothing
+    40 s
+== put_back
+    OK  the data from before is back, in place of the other
+    ['one V0V', 'two V1V', 'three V2V']
+    OK  its tasks got their positions, before a new start
+    OK  the row is gone
+    OK  and the copy with it
+    OK  the screen shows the tasks
+    OK  the same after a new start
+    51 s
+FAILED: nothing
