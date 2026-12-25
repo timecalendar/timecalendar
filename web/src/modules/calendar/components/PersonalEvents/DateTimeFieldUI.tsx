@@ -1,7 +1,7 @@
 import Box from "@mui/material/Box"
 import FormHelperText from "@mui/material/FormHelperText"
-import TextField from "@mui/material/TextField"
 import { useId, useState, type Ref } from "react"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import {
   fromDateTimeText,
   toDateTimeText,
@@ -61,7 +61,7 @@ export function DateTimeFieldUI({
           gap: 3,
         }}
       >
-        <TextField
+        <CalendarTextFieldUI
           {...field}
           type="date"
           label={dateLabel}
@@ -77,7 +77,7 @@ export function DateTimeFieldUI({
             },
           }}
         />
-        <TextField
+        <CalendarTextFieldUI
           {...field}
           type="time"
           label={timeLabel}

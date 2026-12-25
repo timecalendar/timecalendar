@@ -356,6 +356,7 @@
   },
   "viewport": {
     "loading": "Chargement du calendrier",
+    "timed": "Horaires",
     "emptyDay": "Aucun cours ce jour-là",
     "emptyWeek": "Aucun cours cette semaine"
   },
@@ -444,7 +445,7 @@
     "tomorrow": "Dem.",
     "inDays": "J-{days}",
     "notAnExam": "Ce n’est pas un examen",
-    "removeLabel": "Retirer {title} des examens",
+    "removeLabel": "Retirer {title}, {date}, des examens",
     "removed": "Retiré des examens",
     "undo": "Annuler",
     "restoredOccurrence": "Examen rétabli pour cette séance",
@@ -452,6 +453,7 @@
     "restore": "Rétablir",
     "restoreLabel": "Rétablir {title} dans les examens",
     "gone": "Absents de votre emploi du temps",
+    "goneHint": "Le cours n’est plus dans votre calendrier. L’examen a peut-être été déplacé ou annulé : vérifiez auprès de votre établissement.",
     "scope": {
       "label": "Portée du retrait d’examen",
       "title": "Retirer des examens ?",

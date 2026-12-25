@@ -13,9 +13,9 @@ export function ToolbarTitleUI({ title }: { title: string }) {
         fontSize: { xs: "1rem", md: "1.125rem" },
         fontWeight: 750,
         letterSpacing: "-0.01em",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
+        // Two lines rather than a date that is cut.
+        lineHeight: 1.2,
+        textWrap: "balance",
       }}
     >
       {title}
