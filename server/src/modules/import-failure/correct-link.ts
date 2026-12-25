@@ -89,14 +89,29 @@ const linksOf = (text: string) => {
     .filter((link) => link.length > 12)
 }
 
+/**
+ * Words after a link that is whole: "https://... merci". What follows may only
+ * be words, since a digit or a sign can be the rest of a link cut by a space.
+ */
+const WORDS_AFTER =
+  /(\S\.ics|_cal\.jsp\?data=(?:[\da-f]{32}){2,},1|_cal\.jsp\?(?!\S*data=)\S*=(?:[iv]cal|\d+))[.,;!)]*\s(?=[^]*\p{L}{2})(?![^]*(?:[\d=&/?%_]|\.\p{L}))[^]*$/iu
+
+/**
+ * What comes before an address without "https://" is a sentence. A dot, a slash
+ * or a dash in the last word can be the start of the same address: "ade. univ.fr".
+ */
+const SENTENCE_BEFORE = /(?:^|\s)[^\s./]*[^\s./-][\s([<]+$/
+
 /** Keeps the link in a text, or one of two copies. Two links are left alone. */
 const takeOutOfText: Rule = (pasted) => {
   if (/^begin:vcal/i.test(pasted)) return pasted
   // The mail of some schools writes each link inside one of its own.
-  const text = pasted.replace(
-    /https?:\/\/urldefense\.com\/v\d\/__(https?:\/\/.+?)__;\S*/gi,
-    "$1",
-  )
+  const text = pasted
+    .replace(
+      /https?:\/\/urldefense\.com\/v\d\/__(https?:\/\/.+?)__;\S*/gi,
+      "$1",
+    )
+    .replace(WORDS_AFTER, "$1")
   const all = linksOf(text)
   if (!all.length) return text
   const links = all.filter((link) => !isHomePage(link))
@@ -108,15 +123,19 @@ const takeOutOfText: Rule = (pasted) => {
     (/_cal\.jsp\?data=[\da-f]+$/i.test(link) && `${link},1` === full) ||
     (isCutLink(link) && full.startsWith(link))
   if (!clean.every(isCopy)) return pasted
-  return all.length > 1 || text.search(START) > 0
-    ? kept[clean.indexOf(full)]
-    : text
+  const at = text.search(START)
+  const isInText =
+    at < 0 ? SENTENCE_BEFORE.test(text.slice(0, text.indexOf(all[0]))) : at > 0
+  return all.length > 1 || isInText ? kept[clean.indexOf(full)] : text
 }
 
 /** "https" missing, written twice or misspelled. */
 const repairScheme: Rule = (link) => {
   const fixed = link
-    .replace(/^https?[:;]?\/{0,3}\s*(?=https?:\/\/)/i, "")
+    .replace(
+      /^(?:https?|webcals?)[:;]?\/{0,3}\s*(?=(?:https?|webcal):\/\/)/i,
+      "",
+    )
     .replace(/^webcals:\/\//i, "https://")
     .replace(
       /^h{1,2}t{1,3}p{1,2}s?\s*[:;.]?\s*\/{1,3}\s*(?=[\w-]+\.)/i,
@@ -421,7 +440,11 @@ export const correctLink = (
   if (pasted.length > LINK_MAX_LENGTH || isLoginCode(pasted))
     return { link: pasted, rules: [], page: null }
   const rules: string[] = []
-  let link = pasted
+  // Thousands of spaces in a row would keep the patterns busy for seconds.
+  const text = pasted.replace(/\s{2,}/g, (run) =>
+    run.includes("\n") ? "\n" : " ",
+  )
+  let link = text
   let page: string | null = null
   for (const [name, rule] of Object.entries(RULES)) {
     if (name === "host" && siteExists) continue
@@ -435,5 +458,5 @@ export const correctLink = (
     if (name === "text" && linksOf(link).length > 1)
       return { link: pasted, rules: [], page: null }
   }
-  return { link, rules, page }
+  return { link: link === text ? pasted : link, rules, page }
 }

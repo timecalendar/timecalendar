@@ -24,6 +24,11 @@ describe("correctLink", () => {
       `https://https://ade.example.fr/a.ics`,
       "https://ade.example.fr/a.ics",
     ],
+    [
+      "scheme",
+      "https://webcal://ade.example.fr/a.ics",
+      "webcal://ade.example.fr/a.ics",
+    ],
     ["scheme", "htps://ade.example.fr/a.ics", "https://ade.example.fr/a.ics"],
     [
       "scheme",
@@ -31,6 +36,27 @@ describe("correctLink", () => {
       "https://ade.example.fr/a.ics",
     ],
     ["text", `Voici ${ADE}?data=${TOKEN},1`, `${ADE}?data=${TOKEN},1`],
+    ["text", `${ADE}?data=${TOKEN},1 | Emploi temps`, `${ADE}?data=${TOKEN},1`],
+    [
+      "text",
+      `Bonjour,\n${ADE}?resources=12&calType=ical.\nMerci à vous !`,
+      `${ADE}?resources=12&calType=ical`,
+    ],
+    [
+      "text",
+      "Mon lien : ade.example.fr/a.ics merci",
+      "https://ade.example.fr/a.ics",
+    ],
+    [
+      "spaces",
+      "https.//ade. example.fr/invented/a.ics",
+      "https://ade.example.fr/invented/a.ics",
+    ],
+    [
+      "spaces",
+      `${ADE}?resources=1&calType= ical&project Id=2`,
+      `${ADE}?resources=1&calType=ical&projectId=2`,
+    ],
     [
       "text",
       `${ADE}?data=${TOKEN},1${ADE}?data=${TOKEN},1`,
@@ -196,6 +222,12 @@ describe("correctLink", () => {
     expect(correct(pasted, false)).toBe(pasted)
   })
 
+  it("does not take a second group for words after the link", () => {
+    expect(correct(`${ADE}?resources=12, puis 34`)).not.toBe(
+      `${ADE}?resources=12`,
+    )
+  })
+
   it("answers fast on a long hostile text", () => {
     const start = Date.now()
     for (const text of [
@@ -204,6 +236,11 @@ describe("correctLink", () => {
       "https://".repeat(500),
       "htp:// ".repeat(570),
       "a.".repeat(2_000),
+      `https://a.fr/a.ics${" ".repeat(3_900)}1`,
+      `a${"\n".repeat(3_900)}b`,
+      `https://a.fr/direct${" \t".repeat(1_900)}x`,
+      `${"https://a.fr/a.ics ".padEnd(3_999, "ab ")}/`,
+      `${"a ".repeat(1_900)}ab.fr/a.ics`,
     ])
       correct(text, false)
     expect(Date.now() - start).toBeLessThan(1_000)
