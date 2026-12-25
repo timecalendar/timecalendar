@@ -61,6 +61,7 @@ export function DeleteSteps({
           />
           <Choice
             variant="text"
+            losesData
             label={t("account.leaving.remove", names)}
             onPress={actions.removeData}
             testID="delete-remove-data"

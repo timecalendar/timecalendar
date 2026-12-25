@@ -181,7 +181,7 @@ async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
     await draft.load(table)
   const { waiting, refused } = getUnsent({
     memory: stateOf(draft, "memory"),
-    queue: queueOf(draft).map((row) => ({ ...row, accepted: null })),
+    queue: queueOf(draft),
     records: RECORD_TABLES.flatMap((table) => draft.rowsOf(table))
       .filter((row) => !isOfThisBrowser(row))
       .map(toRecord),

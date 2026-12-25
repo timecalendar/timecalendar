@@ -718,7 +718,7 @@ describe("PersonalEventFormScreen", () => {
         within(view.getByTestId("personal-event-delete")).getByText(
           "Delete Event",
         ),
-      ).toHaveStyle({ color: Colors.light.destructive })
+      ).toHaveStyle({ color: Colors.light.destructiveAction })
       await fireEvent.press(view.getByTestId("personal-event-delete"))
 
       expect(mockAlert).toHaveBeenCalledWith(

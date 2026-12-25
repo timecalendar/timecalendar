@@ -412,6 +412,7 @@
   "gallery.listSection.title": "List section",
   "gallery.listSection.story.titled": "Titled",
   "gallery.listSection.story.single": "Single row",
+  "gallery.listSection.story.loneAction": "Action alone in its card",
   "gallery.listSection.story.seamComparison": "Seam comparison",
   "gallery.listSection.story.longStrings": "Long strings",
   "gallery.listSection.header": "Calendars",

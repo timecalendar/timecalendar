@@ -570,24 +570,46 @@ function moveUnread(
  * A text that was brought back, and that this page or download replaced: the
  * account had another one first. One text is enough, because the student may have
  * rewritten the others. An item that is gone has a line already, as any other
- * that is deleted.
+ * that is deleted. But the account may have accepted the item without this text:
+ * then its row no longer names it, and the deletion says nothing of it. A value that
+ * an older app held is such a row too, so its text may be offered once too often.
  */
 function getIsLost(
   { records, queue }: Before,
   find: Find,
+  offers: readonly OfferedText[],
 ): (item: LocalRecord) => boolean {
   const sent = getFieldsOf(records, getSending(queue))
   if (sent.size === 0) return () => false
+  const isLeftOut = (ref: RecordRef, name: string) =>
+    queue.some(
+      (row) =>
+        keyOf(row) === keyOf(ref) &&
+        row.at === null &&
+        row.accepted !== null &&
+        !row.fields.includes(name),
+    )
+  // After a restore of the server, the line of the item has it.
+  const isOffered = (item: LocalRecord, ref: RecordRef) =>
+    offers
+      .flatMap(getItems)
+      .some(
+        (one) => keyOf(one) === keyOf(ref) && !isOtherText(item, one.fields),
+      )
   return (item) => {
     const refs = [restoredRef(item), besideRef(item)]
     const now = refs.map(find)
     return refs.some((ref, index) => {
       const before = sent.get(keyOf(ref))
-      if (!before || !now[index]) return false
+      if (!before) return false
       return getTexts(item).some(([name, value]) => {
         const isIn = (fields: Fields | undefined) =>
           fields !== undefined && isSame(name, value, fields[name] ?? null)
-        return isIn(before) && !now.some(isIn)
+        if (!isIn(before) || now.some(isIn)) return false
+        return (
+          now[index] !== undefined ||
+          (isLeftOut(ref, name) && !isOffered(item, ref))
+        )
       })
     })
   }
@@ -616,7 +638,7 @@ export function closeRestored(
   for (const offer of offers) {
     const items = getItems(offer)
     if (offer.restored) {
-      isLost ??= getIsLost(before, find)
+      isLost ??= getIsLost(before, find, offers)
       const lost = items.filter(isLost)
       const left = moveUnread(draft, offer, lost, find, before.now)
       if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)
