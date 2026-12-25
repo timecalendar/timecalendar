@@ -78,33 +78,37 @@ an edit made offline waits on the phone until the app is opened again.
 | `sync_record` | Account, kind, record id, version, fields as JSON, version and typing time of each field, `deleted_at` | Primary key on account, kind and id. Index on account and version. Also holds the marker of a deleted id, even one the server never knew, and of a calendar id that was merged into another. Erased with the account |
 | `account_calendar` | Account, subscription id, `calendar_id`, address key | Foreign keys to both. One live row per account and address key ([D05](decisions/D05-calendars.md)) |
 | `sync_accepted` | Account, change id, result without any text, date, and what the change really wrote: `kind`, `record`, and the version of each field | Lets a repeated change return its first result, and says what the change that replaces it had seen. The record is the one written: for a merged calendar, the one that stays. Also holds the ids a change replaced, which wrote nothing. Kept 180 days |
-| `client_version_limit` | One row for sync and one for sign-in: the lowest version of the phone app allowed | Read with the switches, so a change applies within a minute. No row means no limit. `feature_flag` holds only yes or no |
+| `client_version_limit` | One row for sync, one for sign-in and one for events that repeat: the lowest version of the phone app allowed | Read with the switches, so a change applies within a minute. No row means no limit. `feature_flag` holds only yes or no |
 
 `version` on `account` is the counter. The address key is a hash of the cleaned address, the school and
 the import settings, so no copy of a school address enters an account table.
 
-### The five kinds
+### The six kinds
 
 | Kind | Record id | Fields, those needed at creation in bold |
 | --- | --- | --- |
 | `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has, or that stopped, gets a new one with `link` too |
 | `subject` | Title key, or its fingerprint when it is long | **`rawTitle`**, `title`, `color`, `emoji`, `note`, `exam`, `hidden` |
 | `classMark` | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once, absent only when the mark is known by an id alone), `hidden`, `exam` |
-| `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam` |
+| `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam`, `repeat`, `partOf` |
 | `task` | Existing id | **`owner`**, **`text`**, `done`, `position` |
+| `dateMark` | Made from the name of the date | **`date`** (set once), **`hidden`** |
 
 Exam marks are not a kind: they are the `exam` field of a subject, of a class or of a personal event.
-Subjects and class marks are emptied, never deleted. A subject with a blank title has no record.
+Subjects and class marks are emptied, never deleted, and so is the mark of a date. A subject with a blank title has no record.
+`repeat`, `partOf` and `dateMark` came with format 2. [Repeating events](../repeating-events/design.md) says what they mean.
 
 | Value | Form |
 | --- | --- |
 | `exam` | `"yes"`, `"no"`, or null for automatic |
-| `hidden` | true, false or null |
+| `hidden` | true, false or null. Never null on the mark of a date |
 | `visible`, `done` | true or false |
 | `color` | `#RRGGBB`. Null on a calendar and a subject only |
 | `time` | `{ "startsAt", "endsAt" }`, ISO instants in UTC |
 | `class` | The copy of the class: `uid`, `title`, `titleKey`, `start`, `end`, `location`, `calendarId`, `hadTwin` |
 | `owner` | `{ "class": … }` with the same copy, `{ "personalEvent": "<id>" }`, or `{ "classId": "<id>" }` for a task from before copies existed, whose class was already gone. That id is cleaned as for the mark of such a class, and has 1 to 512 bytes. It never finds a class. The task is listed without a name, and attaching it replaces the whole `owner` |
+| `repeat` | The rule of an event that repeats: `from`, `shift`, `every`, `unit`, `weekdays`, `until`, `zone`, all of them and nothing else, or null |
+| `partOf`, `date` | The name of a date: `{ "event": "<id>", "day": "2026-10-15" }`, and nothing else. `partOf` can be null |
 | `position` | 1 to 128 characters among `0-9A-Za-z`, compared byte by byte, then by record id |
 | `title`, `emoji`, `note` of a subject, `location`, `description` | Text or null |
 | Every other text | Never null. Empty is a value |
@@ -159,7 +163,7 @@ All are in the OpenAPI document, and both apps call them through the generated c
 
 | Route | Request | Answer |
 | --- | --- | --- |
-| `GET /v1/client-configuration` | Header `TimeCalendar-Client` | `{ "sync": { "enabled", "minimumVersion" }, "signIn": { "offered", "minimumVersion" }, "newAccounts": { "enabled" } }`, kept for 60 seconds at most. A minimum version is null without a limit |
+| `GET /v1/client-configuration` | Header `TimeCalendar-Client` | `{ "sync": { "enabled", "minimumVersion" }, "signIn": { "offered", "minimumVersion" }, "newAccounts": { "enabled" }, "repeat": { "offered", "minimumVersion" } }`, kept for 60 seconds at most. A minimum version is null without a limit |
 | `GET /v1/account` | | `{ "person", "status": "none", "open" or "closed", "account": { "id", "createdAt" } }`. `account` is null unless open |
 | `POST /v1/account` | `{ "person" }`. Without it: `400` | The same, `open`. Repeating it gives the same account |
 | `POST /v1/account/calendar-matches` | `{ "account", "tokens" }` | `{ "matches": [{ "token", "subscription" }] }`. A calendar the account does not have has no line |
@@ -413,9 +417,18 @@ work as follows.
   its own: the student sees it twice, and loses nothing.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
   is created there. When the line is closed, the task joins it, and a text that was never offered opens it.
+- An event or a task that was brought back already may be thrown away again with another text, which nobody has read. The line
+  would close at once, so this text has a line of its own, open. [Restaurer] puts a task in its own event, or in the one that
+  is back when its own is gone.
+- A task that joins an event that is back keeps its line until the account answers. Another device may have sent another text of
+  it first, and that one stays: the text that lost then has a line of its own. A refusal is an answer too: the text is still
+  on the screen, and the line ends. A line that the student closed stays closed, whatever the account answers.
+- A line that was brought back may stay until the account answers, marked `restored`. Such a line is `closed` too, and is in no
+  list and no count: its item is what waits, and counts once. Nothing writes the mark yet.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
-  without an account. [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
+  without an account. Only a line that waits for the account stays longer: when its text loses, it starts its 30 days then.
+  [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
   account like any other item.
 - At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join
   drops them, whatever the answer. The engine decides this before it calls the comparison, which receives
@@ -425,8 +438,10 @@ work as follows.
 present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase
 uses the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue and
 the offers too, and follows the same rule. `JoiningSheet.replaces` is the copy that [Ne pas ajouter] would replace. It is
-null when there is none, or when the device holds nothing. When something is saved under a sheet that named no copy, and
-nothing is left to ask, a refusal still adds nothing: the older copy stays, and the last screen says the values that differ.
+null when there is none, or when the device holds nothing. `JoiningSheet.notKept` lists the values typed
+here that differ from the account when an older copy is already there. It is empty when a copy will hold them. It is never
+stored. When it changes under the sheet, the engine asks again. When only an emptied item is left under a sheet that named
+no copy, a refusal adds nothing and the older copy stays.
 `signedOut` and `accountDeleted` say whether a copy is there.
 
 "Not in the account" is what the queue holds, and every text thrown away that the device still offers. A closed line counts
@@ -468,6 +483,9 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
   changes the old field alone. The way an id is computed never changes either.
 - A device that brings back a deleted item in the same account gives the new one everything it had received, also what
   it does not know. So a new field must stay right on a copy of its item under another id.
+- A new field or kind that names another item by its id says what happens when an older version gave that item
+  another id: after an undo, a text brought back, or a joining. The older version cannot change the name. Each
+  new format also adds the version before it, with its frozen lists, to the simulator (`apps.ts`).
 - `POST /v1/sync` has its own validation. The server's global rule refuses unknown fields and would reject
   a newer app.
 - After an update that knows a new field or kind, the device downloads the account again, once.
@@ -533,7 +551,7 @@ Google and Apple. Agents need no real credential.
 | Keycloak down | No new sign-in. Signed-in devices work, and sync stops at the next token renewal | By itself. Nobody is signed out |
 | Redis lost | Web students sign in again | No data lost |
 | Database restored | Every device downloads and compares, field by field | [D11](decisions/D11-restore-pause-versions.md) |
-| Keycloak restored to an earlier day | Some students may have an account with no login | Their devices keep the data. No job ever deletes an account because its Keycloak user is missing |
+| Keycloak restored to an earlier day | Some students may have an account with no login | Their devices keep the data. Such an account ends after 24 months without use, like any other. No job deletes it sooner because its Keycloak user is missing |
 | Account deletion interrupted | Content is already gone. Keycloak user remains | The job repeats, and an alert fires after an hour |
 | One bad record | Refused alone | Support sees the count and the reason, never the text |
 
@@ -699,3 +717,9 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (deleted is said only of the account named, never of another one): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-deleted-answer-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `69b9f6be2`
+- Design, amendment (a new field or kind that names another item by its id): approved by advisor (Claude Opus 5.6 xhigh,
+  task repeat-gate-oldApp-r1, round 1), 2026-12-25, verdict `approve_with_edits`, required edits applied; mandate: "hey
+  can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`
+- Design, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`

@@ -60,6 +60,14 @@ describe("PrivacyPolicyPage", () => {
         name: "hello@timecalendar.app",
       }),
     ).toHaveAttribute("href", "mailto:hello@timecalendar.app")
+    const retention = screen
+      .getByRole("heading", { level: 2, name: "Retention" })
+      .closest("section")
+    expect(
+      within(retention as HTMLElement).getByRole("link", {
+        name: "hello@timecalendar.app",
+      }),
+    ).toHaveAttribute("href", "mailto:hello@timecalendar.app")
     expect(
       screen.getByRole("link", { name: "Lire en français" }),
     ).toHaveAttribute("href", "/privacy-policy")

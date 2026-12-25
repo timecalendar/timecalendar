@@ -1,7 +1,12 @@
 import { CalendarChange } from "modules/calendar-log/models/calendar-change"
 import {
+  CalendarEventCustomFields,
+  EventSource,
+} from "modules/fetch/models/event.model"
+import {
   eventComparisonKey,
   eventContentEquals,
+  isShownTheSame,
 } from "./event-comparison-utils"
 
 /**
@@ -14,6 +19,9 @@ export interface EventForChangeDetection {
   location: string | null
   startsAt: Date
   endsAt: Date
+  /** What the school wrote, when `title` and `location` are cleaned. */
+  source?: EventSource
+  fields?: CalendarEventCustomFields | null
 }
 
 /** An event with its content (title, location, start, end) as a key. */
@@ -199,7 +207,11 @@ export const findEventChanges = <T extends EventForChangeDetection>(
   const changedItems: [T, T][] = []
   for (const { event: before } of oldRest) {
     const after = pairs.get(before)
-    if (after && (isUpcoming(before) || isUpcoming(after))) {
+    if (
+      after &&
+      (isUpcoming(before) || isUpcoming(after)) &&
+      !isShownTheSame(before, after)
+    ) {
       changedItems.push([before, after])
     }
   }

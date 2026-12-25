@@ -325,6 +325,7 @@ describe("with an account", () => {
           deletedHere: false,
           offeredAt: "2026-12-20T10:00:00.000Z",
           closed: false,
+          restored: false,
         },
       },
       { do: "remove", kind: "task", record: "lost" },
@@ -534,6 +535,7 @@ describe("an undo", () => {
       deletedHere: false,
       offeredAt: "2026-12-20T10:00:00.000Z",
       closed: false,
+      restored: false,
     }
     await applyToPhone(
       { do: "offer", offer },

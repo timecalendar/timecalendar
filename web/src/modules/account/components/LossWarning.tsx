@@ -4,11 +4,10 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { type Ref, useId, useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import { isKnownKind } from "@timecalendar/client-core/sync"
 import { AppButton } from "@timecalendar/design/components"
 import { useCopy } from "@/lib/useCopy"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
-import { readUnsentItems, toCopy } from "../business/unsentItems"
+import { isRead, readUnsentItems, toCopy } from "../business/unsentItems"
 import type { Loss } from "../business/useLosing"
 
 export type LossWarningProps = {
@@ -57,20 +56,17 @@ export function LossWarning({ ref, loss }: LossWarningProps) {
                   sx={{ overflowWrap: "anywhere", whiteSpace: "pre-line" }}
                 >
                   <strong>
-                    {isKnownKind(kind)
-                      ? t(`signOut.item.${kind}`, { name })
-                      : name}
+                    {isRead(kind) ? t(`signOut.item.${kind}`, { name }) : name}
                   </strong>
                   {text && `\n${text}`}
                 </Typography>
               ))}
-              {others > 0 && (
-                <Typography component="li">
-                  {t("signOut.others", { count: others })}
-                </Typography>
-              )}
             </Stack>
           </Box>
+          {/* Never under the end of the list, where nobody would look for it. */}
+          {others > 0 && (
+            <Typography>{t("signOut.others", { count: others })}</Typography>
+          )}
           <AppButton
             variant="text"
             onClick={() =>

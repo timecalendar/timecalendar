@@ -4,10 +4,10 @@ import FormControlLabel from "@mui/material/FormControlLabel"
 import Link from "@mui/material/Link"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { useId, useState } from "react"
+import { useId } from "react"
 import { useTranslation } from "react-i18next"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
-import { useAccount } from "../data/accountContext"
+import { useAccount, useAccountSheet } from "../data/accountContext"
 import { SignInButtonsUI } from "./SignInButtonsUI"
 
 export type SignInPanelProps = {
@@ -35,7 +35,7 @@ const useHasData = () =>
 export function SignInPanel({ problem, hasAccount = false }: SignInPanelProps) {
   const { t } = useTranslation("account")
   const { session } = useAccount()
-  const [stay, setStay] = useState(false)
+  const { stay, setStay } = useAccountSheet()
   const hintId = useId()
   const hasHint = useHasData() && !hasAccount && !stay
   return (

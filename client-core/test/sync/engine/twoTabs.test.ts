@@ -11,6 +11,7 @@ import type {
   SyncOperation,
   SyncStorage,
 } from "../../../src/sync/contract"
+import { SYNC_FORMAT } from "../../../src/sync/contract"
 import { createSyncClient, queueEdit } from "../../../src/sync/engine"
 import { createMemoryStorage } from "../../../src/sync/testing"
 import {
@@ -59,6 +60,7 @@ type Tab = {
   readonly items?: readonly LocalRecord[]
   /** The first pages, before the one with all the items. */
   readonly pages?: readonly (() => Promise<Reply> | Reply)[]
+  readonly beforeAccount?: () => Promise<unknown>
   readonly beforeMatch?: () => Promise<unknown>
   readonly isOffline?: () => boolean
   /** Who is signed in now, when that changes. */
@@ -137,6 +139,7 @@ async function openBrowser(...stored: readonly SyncOperation[]) {
       status = "open",
       items = [],
       pages = [],
+      beforeAccount,
       beforeMatch,
       isOffline,
       getName = () => name,
@@ -175,6 +178,7 @@ async function openBrowser(...stored: readonly SyncOperation[]) {
       },
       compare,
       server: SERVER,
+      format: SYNC_FORMAT,
       whenDeleted: "removeData",
       platform: { now: () => NOW, newId, random: () => 0.5 },
       network: {
@@ -185,10 +189,11 @@ async function openBrowser(...stored: readonly SyncOperation[]) {
             return { status: "error", code: "OTHER_ACCOUNT", retryAfter: null }
           return (await left.shift()?.()) ?? pageOf(getName(), items)
         },
-        readAccount: () => {
-          if (isOffline?.()) return Promise.resolve(OFFLINE)
+        readAccount: async () => {
+          if (isOffline?.()) return OFFLINE
+          await beforeAccount?.()
           const isOpen = status === "open" || started.includes(name)
-          return Promise.resolve(ok(isOpen ? getOpen() : getNone()))
+          return ok(isOpen ? getOpen() : getNone())
         },
         startAccount: () => {
           started.push(name)
@@ -236,6 +241,19 @@ const CALENDAR: LocalRecord = {
     lastUpdatedAt: "2026-09-01T08:00:00Z",
     createdAt: "2026-09-01T08:00:00Z",
   },
+}
+
+/** Of a download that is not over. */
+const FIRST_PAGE: SyncOperation = {
+  do: "hold",
+  download: {
+    account: accountOf("a"),
+    epoch: epochOf("a"),
+    position: 1,
+    restores: [],
+    count: null,
+  },
+  records: [live(event({ title: "Old page" }, "ev-page"), 1)],
 }
 
 describe("a tab that joins while somebody else joins in another tab", () => {
@@ -742,6 +760,71 @@ describe("a joining that is given up", () => {
     },
   )
 
+  it.each(ALONE.filter(([way]) => way !== "left by a deletion"))(
+    "keeps the pages of the account that another tab uses since: %s",
+    async (_, leave) => {
+      const { browser, tab, goOffline } = await openLea([{ do: "put", ...OLD }])
+      expect(await tab.beginJoin(identityOf("a"))).toMatchObject({
+        step: "ask",
+      })
+      await browser.write(
+        { do: "remember", memory: memoryOf("a") },
+        { do: "erase", parts: ["download"] },
+        FIRST_PAGE,
+      )
+      goOffline()
+      await leave(tab)
+      expect(await browser.holds()).toMatchObject({ download: accountOf("a") })
+    },
+  )
+
+  const MOMENTS = ["account", "page", "write", "calendars", "sheet"] as const
+  it.each(
+    MOMENTS.flatMap((moment) =>
+      WAYS.flatMap(([first, leave]) =>
+        WAYS.map(([second, leaveAgain]) => ({
+          moment,
+          first,
+          second,
+          leave,
+          leaveAgain,
+        })),
+      ),
+    ),
+  )(
+    "keeps no page, at its $moment: $first, and at once $second",
+    async ({ moment, leave, leaveAgain }) => {
+      const door = createDoor()
+      const waitAt = (one: (typeof MOMENTS)[number]) =>
+        one === moment ? door.pass() : Promise.resolve()
+      const { browser, tab, goOffline, checkLeft } = await openLea(
+        [
+          { do: "remember", memory: memoryOf("c") },
+          { do: "put", ...CALENDAR },
+        ],
+        {
+          beforeAccount: () => waitAt("account"),
+          beforeMatch: () => waitAt("calendars"),
+          pages: [
+            async () => {
+              await waitAt("page")
+              return pageOf("a", [secretOf("a")])
+            },
+          ],
+        },
+      )
+      browser.holdPages(() => waitAt("write"))
+      const joining = tab.beginJoin(identityOf("a"))
+      await (moment === "sheet" ? joining : door.arrived)
+      goOffline()
+      const left = [leave(tab), leaveAgain(tab)]
+      door.open()
+      await Promise.all([joining, ...left])
+      await checkLeft()
+      expect((await browser.read()).memory?.account).toBe(accountOf("c"))
+    },
+  )
+
   it("keeps no page when a sign-out asks again, with a list that is good", async () => {
     const { browser, tab } = await openLea([])
     const unsent = row({ record: "ev-old", action: "create" })
@@ -783,18 +866,100 @@ describe("a joining that is given up", () => {
   })
 })
 
-describe("the pages of an app that was killed while it joined", () => {
-  const PAGES: SyncOperation = {
+describe("a joining that begins while the session before is still ending", () => {
+  const WAYS: readonly (readonly [
+    string,
+    (tab: SyncClient) => Promise<unknown>,
+  ])[] = [
+    ["its session ended", (tab) => tab.sessionEnded()],
+    ["its account was deleted", (tab) => tab.accountDeleted()],
+    ["its student signed out", (tab) => tab.signOut("keep")],
+  ]
+  it.each(
+    WAYS.flatMap(([way, leave]) =>
+      ["a", "b"].map((name) => ({ way, leave, name })),
+    ),
+  )("goes on for `$name` when $way", async ({ leave, name }) => {
+    const browser = await openBrowser(
+      { do: "remember", memory: memoryOf("a") },
+      { do: "put", ...OLD },
+    )
+    const tab = browser.openTab(name, { items: [secretOf(name)] })
+    await tab.start()
+    const left = leave(tab)
+    const step = await tab.beginJoin(identityOf(name))
+    await left
+    expect(step.step).not.toBe("failed")
+    if (step.step === "ask") await tab.answerJoin("doNotAdd")
+    expect(await browser.holds()).toMatchObject({
+      person: personOf(name),
+      download: null,
+    })
+    expect((await browser.read()).memory).toMatchObject({
+      status: "on",
+      stopped: null,
+    })
+  })
+})
+
+describe("a joining while the student types in another tab", () => {
+  it("asks for the calendars once, and shows its question", async () => {
+    const browser = await openBrowser({ do: "put", ...CALENDAR })
+    let asked = 0
+    const tab = browser.openTab("a", {
+      items: [secretOf("a")],
+      beforeMatch: async () => {
+        asked += 1
+        if (asked > 10) throw new Error("It never ends")
+        await browser.write({
+          do: "put",
+          ...event({ title: `Typed ${asked}` }),
+        })
+      },
+    })
+    expect(await tab.beginJoin(identityOf("a"))).toMatchObject({
+      step: "ask",
+      sheet: { added: { personalEvents: 1 } },
+    })
+    expect(asked).toBe(1)
+  })
+})
+
+describe("the news of a restore that was kept at a sign-out", () => {
+  const NEWS: SyncOperation = {
     do: "hold",
     download: {
       account: accountOf("a"),
-      epoch: epochOf("a"),
-      position: 1,
-      restores: [],
+      epoch: EPOCH_B,
+      position: 0,
+      restores: [{ epoch: EPOCH_A, position: 1 }],
       count: null,
     },
-    records: [live(event({ title: "Old page" }, "ev-page"), 1)],
+    records: [],
   }
+  it.each<
+    [
+      string,
+      (tab: SyncClient, revision: Snapshot["revision"]) => Promise<unknown>,
+    ]
+  >([
+    ["signs out", (tab, revision) => tab.signOut("remove", revision)],
+    ["puts the copy back", (tab, revision) => tab.putBack(revision)],
+  ])("is not written again by a start: %s", async (_, answer) => {
+    const browser = await openBrowser(
+      ...keptBy("a", OLD),
+      { do: "setAside", savedAt: iso(NOW) },
+      NEWS,
+    )
+    const tab = browser.openTab("a")
+    const list = await tab.prepareSignOut()
+    await browser.openTab("a").start()
+    expect(await answer(tab, list.revision)).toEqual({ step: "done" })
+  })
+})
+
+describe("the pages of an app that was killed while it joined", () => {
+  const PAGES = FIRST_PAGE
 
   it.each(["a", "b"])("are replaced when `%s` joins next", async (name) => {
     const browser = await openBrowser(PAGES)

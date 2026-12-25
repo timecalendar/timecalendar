@@ -13,6 +13,7 @@ import {
   hasTyped,
   isSame,
   isTyped,
+  isWrittenOnce,
   keyOf,
   knownFieldsOf,
   requiredFieldsOf,
@@ -55,6 +56,21 @@ function keepLastCreation(plan: Plan, key: string): readonly QueueRow[] {
   return [last, ...left.filter((row) => row !== last)]
 }
 
+/**
+ * The link of a calendar travels with a value, and the server takes the link even
+ * when that value loses. As a value seen in no version, it always loses to the one
+ * that the account has, so an old value of a backup replaces nothing. The account
+ * has `visible` for every calendar, and no text can make it be refused.
+ */
+function sendLink(plan: Plan, here: LocalRecord, rows: readonly QueueRow[]) {
+  const isRefused = getHeldFields(rows.filter((row) => row.refused.length > 0))
+  const carrier = ["visible", "color", "name"].find(
+    (name) => has(here.fields, name) && !isRefused.has(name),
+  )
+  if (carrier)
+    plan.addRow({ ...plan.makeRepair(here, "create", [carrier]), seen: 0 })
+}
+
 /** The fields left to a row that waits or was refused. */
 const getHeldFields = (rows: readonly QueueRow[]): ReadonlySet<string> =>
   rows.length === 0 ? NONE : new Set(rows.flatMap(({ fields }) => fields))
@@ -89,9 +105,9 @@ function mergeItem(
     const own = here.fields[name]
     const isDecided = own === undefined || isSame(name, own, value)
     if (own !== undefined && held.has(name)) continue
-    // The copy of a class is written once, and the account never replaces it.
+    // Written once, so the account never replaces it.
     const isSentBack =
-      rule.isValueSentBack && known.includes(name) && name !== "class"
+      rule.isValueSentBack && known.includes(name) && !isWrittenOnce(name)
     if (!isDecided && isSentBack) {
       plan.addRow(plan.makeRepair(here, "set", [name]))
       continue
@@ -106,9 +122,7 @@ function mergeItem(
     plan.addRow(plan.makeRepair(here, "set", [name]))
     isSomethingAdded ||= isTyped(name, here.fields[name])
   }
-  // It leaves with a value that only fills, so it replaces nothing.
-  const carrier = isLinkAlone && known.find((name) => has(here.fields, name))
-  if (carrier) plan.addRow(plan.makeRepair(here, "create", [carrier]))
+  if (isLinkAlone) sendLink(plan, here, rows)
   // Most items are the same on both sides: nothing is copied for them.
   if (Object.keys(taken).length > 0 || taking !== undefined)
     plan.put({
@@ -214,4 +228,4 @@ export function sendMissing(plan: Plan, account: InAccount): Missing[] {
  * marks say nothing.
  */
 export const isWorthAsking = ({ kind, fields }: LocalRecord) =>
-  (kind !== "subject" && kind !== "classMark") || hasTyped(fields)
+  !["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)

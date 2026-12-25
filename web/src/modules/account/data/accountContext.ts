@@ -7,6 +7,12 @@ export type AccountSheetState = {
   isOpen: boolean
   /** What joining gave, until the student has read it. */
   joined: JoinResult | null
+  /**
+   * The box "Stay signed in", while the sheet is open. The content of the sheet is
+   * built again when a phone is turned.
+   */
+  stay: boolean
+  setStay: (stay: boolean) => void
   open: () => void
   close: () => void
   endJoining: (result: JoinResult) => void

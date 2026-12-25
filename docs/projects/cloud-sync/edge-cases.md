@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**110 cases:** 13 impossible, 71 covered, 23 accepted, 1 later, 2 out.
+**113 cases:** 13 impossible, 71 covered, 26 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -165,5 +165,7 @@ design. Tickets refer to these numbers.
 | 107 | A calendar the server no longer has is added again | Covered | Same name, same colour and same place on every device | D05 |
 | 108 | It is added again on two devices with two different links | Accepted | The first to arrive stays | D02, D05 |
 | 110 | It is added again with another link, on a device that has not heard that the account has it back after a restore of the server or of the phone | Accepted | The calendar of the account stays, even when its link is the older one. The student is not told | D02, D05 |
+| 112 | The account refuses a new name of a calendar, and merges this calendar into another one before the student corrects it | Accepted | The account keeps its own name. A device that reads the merge in a page still shows the refused name, marked as refused. A device that downloads everything shows the name of the account, and lists the other one | D02, D05 |
+| 113 | A text that was brought back beside another one is changed. Then two devices bring the first text back again | Accepted | The account may have this text twice. The student removes one, and loses nothing | D02 |
 | 109 | A device joins, and another one sends a value for the same field without having read it | Accepted | The value of the other device stays, and the student is not told | D02, D04 |
 | 111 | A restore erases an account. Its student starts again on another device, then deletes the new account. A device that still holds the erased one comes back | Accepted | The server knows nothing of the erased account, so it never says "deleted". The device keeps its data and its edits, and its session ends. A browser keeps them only if the box was ticked, until the student signs out | D08, D10, D11 |

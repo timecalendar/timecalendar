@@ -20,7 +20,7 @@ The routes a signed-in student uses. An account can be read, started and deleted
 | `sync/report`                     | The metrics and the log line of a request                                                                          |
 | `sync/cleanup`                    | The daily job, off while `SYNC_CLEANUP_CRON` is absent                                                             |
 | `sync/calendars`                  | The link between an account and the calendars of the server                                                        |
-| `client-configuration`            | What an app may offer: `AccountSwitches`                                                                           |
+| `client-configuration`            | What an app may offer: `AccountSwitches`, and `RepeatSwitches` for the events that repeat                          |
 | `support`                         | The commands of support: see [Support](#support)                                                                   |
 
 ## Writing a route
@@ -103,9 +103,18 @@ Two jobs, off without their cron. Both work at any rhythm, and what is due waits
 monthly one can be two months late. Each counts first, writes the count in the log, and treats a limited number.
 
 - `unused_accounts` writes one email after 23 months without use. It deletes after 24 months **and** 30 days after the email left. An
-  email that fails starts nothing. It reads `account.lastUsedAt`: a route that uses an account must move it. An account without a login or
-  without an address is never deleted. While `account-sync` is off nobody can show that they still come: the job deletes nobody, and forgets
-  the emails already sent, so the 30 days start again with a new one.
+  email that fails starts nothing. It reads `account.lastUsedAt`: a route that uses an account must move it. While `account-sync` is off
+  nobody can show that they still come: the job deletes nobody, and forgets the 30 days that started, so they start again with a new email.
+- **When nobody can be written to**, the same 30 days start without an email. This is clear in three cases only: Keycloak itself says that it
+  does not know the login, the login has no address, or the mail server refuses the recipient for good. Any other failure is one of ours.
+  These accounts get their date at the end of the run, all or none, with a warning in the log. None, and the run fails, when there are more
+  than 10 (the run stops there), when the run stopped after 10 failures in a row, or when the login of the account used last or of the one
+  created last cannot be read. These accounts and the kept logins are left out of the two. When a login has no address, one of the two must
+  have one. A wrong or restored login server looks like this.
+  [What to do then](../../../README.md#when-the-job-of-the-unused-accounts-fails). None either when sync was paused during the run.
+- **A mailbox that the mail server reports as full or disabled** is about that person alone, and can end. It starts nothing: the run reports
+  it and tries again at the next one. It does not count in the 10 failures in a row. When the account is unused for 24 months and the
+  mailbox is still full or disabled, it counts as closed, and the 30 days start.
 - `unused_logins` erases the logins older than 30 days that never started an account. It looks again under `lockLogin()` before each
   one. It stops at any error, when the login server lists nobody, and when the database has no account at all. It leaves a row of
   `closed_account` with a random id for a day, so that a recent token cannot start an account whose login is gone.
@@ -133,6 +142,7 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
 | `bring-back`       | Brings items back, named by their references. Every device receives them as a normal change                |
 | `copy-data`        | Writes everything we hold about an account in a new JSON file, for the person                              |
 | `new-epoch`        | After a restore: a new epoch for every account. See [the restore](../../../README.md)                      |
+| `forget-warnings`  | Forgets when the last 30 days of unused accounts started, so that they start again. Stop both jobs first   |
 | `unused-logins`    | Counts the logins without an account, and those the job `unused_logins` would erase now. Erases none       |
 
 - **A command that changes something** first says what it would do and changes nothing. It does it with `--confirm` and the id of the
@@ -173,6 +183,8 @@ them, and `setAccountSwitches()` of the same folder, because every switch is off
 | `account-creation`      | Existing accounts work, and nobody can start one                                              |
 | `account-sign-in-phone` | A phone that is signed out does not show the account                                          |
 | `account-sign-in-web`   | The same on the website                                                                       |
+
+The two switches of events that repeat (`repeat-phone`, `repeat-web`) are not about an account: see [the flags](../feature-flag/README.md).
 
 Without a row, `ACCOUNT_SWITCHES_DEFAULT` decides. `client_version_limit` holds the lowest version of the phone app that may sync (`sync`)
 and offer sign-in (`signIn`), like `4.1.0`. When a row is not a version, sync pauses and sign-in is hidden on the phones, and the log
@@ -235,7 +247,7 @@ The names of the metrics are in `config/observability/account-metrics.ts`.
 | `sync_record`          | The items of an account, and the markers of deleted ids                                                 |
 | `account_calendar`     | The link between a `calendar` item and the calendar of the server                                       |
 | `sync_accepted`        | The changes already applied, with their result                                                          |
-| `client_version_limit` | The lowest app versions, one row for `sync` and one for `signIn`                                        |
+| `client_version_limit` | The lowest app versions, one row for `sync`, one for `signIn` and one for `repeat`                      |
 
 **A new table that belongs to an account needs a foreign key to `account` with `ON DELETE CASCADE`.** `account/account-tables.test.ts`
 reads the schema after every migration, and fails without it. A column that names an account and must outlive it goes in the list of

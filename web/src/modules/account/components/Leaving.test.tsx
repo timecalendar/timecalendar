@@ -198,6 +198,27 @@ describe("signing out", () => {
     )
   })
 
+  it.each([
+    [IDENTITIES.google, ["#google-again"]],
+    // Nobody knows the last way in.
+    [null, ["#google-again", "#apple-again", "#email-again"]],
+  ] as const)(
+    "signs in again instead when the session has ended",
+    async (identity, hrefs) => {
+      open(
+        { state: STATES.sessionEnded, notInAccount: tooMany(2) },
+        { identity },
+      )
+      const question = within(await askToSignOut())
+      await question.findByText(/^3 modifications/)
+      const links = question.getAllByRole("link")
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(hrefs)
+      expect(question.queryByRole("button", { name: "Réessayer" })).toBeNull()
+      question.getByRole("button", { name: "Retirer quand même" })
+      question.getByRole("button", { name: "Annuler" })
+    },
+  )
+
   it("says once each time that it could not send what waits", async () => {
     open({ state: STATES.offline, notInAccount: NOT_IN_ACCOUNT })
     const question = within(await askToSignOut())
@@ -404,7 +425,7 @@ describe("the list of what would be lost", () => {
     ["a copy set aside", { aside: 3 }, [], 3],
     ["all of it", { unsent: 2, aside: 3 }, [deleted], 6],
   ] as const)(
-    "makes the number with its last line, and %s",
+    "makes the number with the line under it, and %s",
     async (_, rest, more, missing) => {
       const close = await openUnsentItems()
       const notInAccount = {
@@ -422,8 +443,13 @@ describe("the list of what would be lost", () => {
         expect.stringMatching(/^Matière : Anglais\nOral le 12 mai/),
         "Tâche : Apporter la carte Vitale",
         expect.stringMatching(/^Événement personnel : Dentiste\n/),
-        ...(missing ? [others(missing)] : []),
       ])
+      // Outside of the part that scrolls, which hides the end of a long list.
+      const list = question.getByRole("region")
+      expect(within(list).queryByText(/^Et \d/)).toBeNull()
+      expect(question.queryByText(/^Et \d/)?.textContent).toBe(
+        missing ? others(missing) : undefined,
+      )
       question.getByText(new RegExp(`^${3 + missing} modifications ne`))
       await close()
     },

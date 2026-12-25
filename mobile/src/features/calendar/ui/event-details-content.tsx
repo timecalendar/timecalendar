@@ -3,11 +3,7 @@ import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
 import { Icon, ListCell, ListSection, ThemedText } from "@/design"
-import {
-  type AppLocale,
-  displayEventTitle,
-  type EventDetails,
-} from "@/features/calendar/data"
+import type { AppLocale, EventDetails } from "@/features/calendar/data"
 import { EventChecklist } from "@/features/event-checklists"
 import { EventSubjectNoteSection } from "@/features/subject-customization"
 import { IconSize, ListGeometry, Radii, Spacing, useTheme } from "@/theme"
@@ -15,6 +11,7 @@ import { IconSize, ListGeometry, Radii, Spacing, useTheme } from "@/theme"
 import {
   type EventDetailsContentProps,
   EventLabels,
+  EventName,
   EventWhen,
   LinkedText,
   UpdatedLine,
@@ -120,7 +117,6 @@ function Hero({
   locale: AppLocale
   zone: string
 }) {
-  const { t } = useTranslation()
   const accentColor = useEventAccentColor(event)
 
   return (
@@ -133,11 +129,13 @@ function Hero({
         style={[styles.accent, { backgroundColor: accentColor }]}
       />
       <View style={styles.heroText}>
-        <ThemedText type="detailTitle" selectable>
-          {displayEventTitle(event.title, t("calendar.event.noTitle"))}
-        </ThemedText>
+        <EventName event={event} />
         <EventWhen event={event} locale={locale} zone={zone} />
-        <EventLabels isExam={isExam} tags={event.tags} />
+        <EventLabels
+          isCanceled={event.canceled}
+          isExam={isExam}
+          tags={event.tags}
+        />
       </View>
     </View>
   )

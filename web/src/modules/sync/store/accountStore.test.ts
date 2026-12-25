@@ -212,6 +212,7 @@ describe("an event deleted with its tasks", () => {
       deletedHere: false,
       offeredAt: "2026-10-04T08:55:02.000Z",
       closed: false,
+      restored: false,
     }
     await apply(put(event), put(mine), put(others), { do: "offer", offer })
     spy.mockClear()
@@ -236,6 +237,40 @@ describe("an event deleted with its tasks", () => {
   })
 })
 
+describe("a line written by a page that did not know `restored`", () => {
+  it.each(["device", "nothing"] as const)(
+    "is not restored, in %s",
+    async (keeps) => {
+      const rows =
+        keeps === "device"
+          ? await openAccountDatabase(`test-${crypto.randomUUID()}`, fail, fail)
+          : createMemoryBackend<AccountRows>()
+      const spy = vi.fn<QueueEdit>(queueEdit)
+      const store = createAccountStore(rows, { keeps, queueEdit: spy })
+      await store.begin(new Map())
+      await join(store.storage)
+      await store.storage.apply(
+        [put(event)],
+        (await store.storage.read([])).revision,
+      )
+      const { restored: _, ...old } = offerOf(EVENT, {
+        kind: "personalEvent",
+      }).offer
+      const row = { key: JSON.stringify(["personalEvent", EVENT]), offer: old }
+      await rows.transaction(({ save }) =>
+        save(new Map([["offers", new Map([[row.key, row]])]])),
+      )
+
+      const { offers } = await store.storage.read([])
+      expect(offers).toEqual([{ ...old, restored: false }])
+      await writeWorkspace(screen(store), (tx) =>
+        tx.set("personalEvents", EVENT, { title: "Médecin" }),
+      )
+      expect(spy.mock.calls[0]?.[1].offers).toEqual(offers)
+    },
+  )
+})
+
 describe("how many items are not in the account", () => {
   it("has the texts still offered, closed ones too, and each item once", async () => {
     const { one, apply } = await openTabs()
@@ -258,6 +293,48 @@ describe("how many items are not in the account", () => {
     await apply({ do: "dropOffer", offer: { kind: "task", record: "closed" } })
     expect(await unsent()).toBe(1)
   })
+
+  // The next page can still say that another device won.
+  it.each([
+    ["alone", []],
+    [
+      "with its text brought back",
+      [offerOf(EVENT, { kind: "personalEvent", closed: true, restored: true })],
+    ],
+  ])(
+    "has an edit accepted before the last page came, %s",
+    async (_, offers) => {
+      const { one, apply } = await openTabs()
+      await apply(put(event))
+      const before = await one.readState()
+      await apply(
+        {
+          do: "queue",
+          row: {
+            id: "accepted-row",
+            kind: "personalEvent",
+            record: EVENT,
+            action: "create",
+            fields: ["description"],
+            at: null,
+            seen: 0,
+            replaces: [],
+            accepted: JOINED.position + 1,
+            refused: [],
+          },
+        },
+        ...offers,
+      )
+      const state = await one.readState()
+      expect(state.unsent).toBe(1)
+      // A question that was open must ask again.
+      expect(state.losing).not.toBe(before.losing)
+      expect(state.losing).toContain("accepted-row")
+
+      await apply({ do: "unqueue", ids: ["accepted-row"] })
+      expect((await one.readState()).losing).not.toContain("accepted-row")
+    },
+  )
 })
 
 describe.each(["device", "nothing"] as const)(

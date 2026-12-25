@@ -1,7 +1,11 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { act, renderHook } from "@testing-library/react-native"
-import type { SyncAnswer, SyncRequest } from "@timecalendar/client-core/sync"
+import {
+  PHONE_SYNC_FORMAT,
+  type SyncAnswer,
+  type SyncRequest,
+} from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { STATES } from "@timecalendar/client-core/sync/testing"
@@ -212,6 +216,7 @@ describe("signed in", () => {
         compare,
         server: SIGNED_IN.server,
         whenDeleted: "keepData",
+        format: PHONE_SYNC_FORMAT,
         platform: {
           now: Date.now,
           newId: () => globalThis.crypto.randomUUID(),

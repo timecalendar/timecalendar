@@ -13,6 +13,7 @@ const line = (fields: Fields): OfferedText => ({
   deletedHere: false,
   offeredAt: "2026-10-04T08:00:00.000Z",
   closed: false,
+  restored: false,
 })
 
 /** The lines after a deletion with this text, by the ids of their items. */
@@ -90,6 +91,26 @@ describe("two texts for one item", () => {
     expect(idOf(offerNext([line(TEXT)], other))).toBe(
       "bd02c4f3-6088-8a7f-93fd-51b7dcc96701",
     )
+  })
+
+  // A device has the rule as it wrote it, or as the database of the server gives it.
+  it("gives one id to a rule, whatever the order of its parts", () => {
+    const repeat = {
+      from: "2026-10-04",
+      shift: 0,
+      every: 1,
+      unit: "week",
+      weekdays: null,
+      until: null,
+      zone: "Europe/Paris",
+    }
+    const [first, second] = [
+      repeat,
+      Object.fromEntries(Object.entries(repeat).toReversed()),
+    ].map((one) => idOf(offerNext([line({ ...TEXT, repeat: one })], other)))
+    expect(first).toBeDefined()
+    expect(second).toBe(first)
+    expect(first).not.toBe(idOf(offerNext([line(TEXT)], other)))
   })
 
   it("has one line when one text is the other one and a note", () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import type { ErrorCode, OfferedText } from "../../../src/sync/contract"
+import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import {
   ACCOUNT,
   createDevice,
@@ -93,32 +94,32 @@ describe("one sync", () => {
   // An app that undoes a deletion gives the new item all that it had received. Each
   // app relies on this for the fields of a version newer than itself.
   it("sends a field it does not know in a creation, with the value of the item", async () => {
-    const repeat = { every: "week" }
+    const reminder = { minutes: 10 }
     const other = "30000000-0000-4000-8000-000000000003"
-    const device = await createDevice(joined({}, [event({ repeat })]))
+    const device = await createDevice(joined({}, [event({ reminder })]))
     await device.save([
       {
         do: "create",
         kind: "personalEvent",
         record: other,
-        fields: { ...FIELDS, repeat },
+        fields: { ...FIELDS, reminder },
       },
       {
         do: "change",
         kind: "personalEvent",
         record: EVENT,
-        fields: { repeat: { every: "month" } },
+        fields: { reminder: { minutes: 60 } },
       },
     ])
     const { queue } = await device.read()
     expect(queue.map(({ action, fields }) => [action, fields])).toEqual([
-      ["create", [...Object.keys(FIELDS), "repeat"]],
-      ["set", ["repeat"]],
+      ["create", [...Object.keys(FIELDS), "reminder"]],
+      ["set", ["reminder"]],
     ])
     // It changed since: the row of the creation holds names, not values.
     await device.write({
       do: "put",
-      ...event({ repeat: { every: "day" } }, other),
+      ...event({ reminder: { minutes: 30 } }, other),
     })
     device.answer(page())
     await device.client.syncNow()
@@ -126,7 +127,7 @@ describe("one sync", () => {
     expect(device.requests[0]?.changes).toEqual([
       expect.objectContaining({
         record: other,
-        set: { ...FIELDS, repeat: { every: "day" } },
+        set: { ...FIELDS, reminder: { minutes: 30 } },
       }),
     ])
   })
@@ -526,6 +527,7 @@ describe("the texts offered back", () => {
     deletedHere: false,
     offeredAt: iso(NOW),
     closed: false,
+    restored: false,
     ...more,
   })
   const withOffer = (one: OfferedText) =>
@@ -598,6 +600,32 @@ describe("the texts offered back", () => {
     await device.client.start()
     const { offers, setAside } = await device.read()
     expect([offers, setAside]).toEqual([[], null])
+  })
+
+  it.each([
+    ["stay while their text waits for its answer", [], 1],
+    [
+      "are forgotten when their text was refused",
+      [{ field: null, reason: "account_full" } as const],
+      0,
+    ],
+  ])("%s, 31 days later", async (_, refused, left) => {
+    const line = { ...offer(), ...task("sent"), tasks: [] }
+    const sent = task("sent", getRestoredId(line))
+    const creation = row({
+      ...sent,
+      action: "create",
+      fields: ["owner", "text"],
+      at: null,
+      refused,
+    })
+    const device = await createDevice([
+      ...joined({}, [sent], [creation]),
+      { do: "offer", offer: line },
+    ])
+    device.setNow(NOW + 31 * DAY)
+    await device.client.start()
+    expect((await device.read()).offers).toHaveLength(left)
   })
 })
 
