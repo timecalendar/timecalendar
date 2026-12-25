@@ -159,6 +159,25 @@ export const classifyCalendarFailure = ({
   return "unknown"
 }
 
+/**
+ * What came back from the school. `ui_link` is read in the link, so it also covers a
+ * school that did not answer: the cause tells.
+ */
+export const answerOf = ({
+  classification,
+  error,
+}: {
+  classification: CalendarFetchClassification
+  error: unknown
+}): CalendarFetchClassification => {
+  if (classification !== "ui_link") return classification
+  const cause =
+    error instanceof CalendarFetchFailure ? error.originalCause : error
+  return cause instanceof AxiosError
+    ? classifyCalendarFailure({ error: cause })
+    : classification
+}
+
 export const retryAfterDelayMs = (header: unknown, now: number): number => {
   if (typeof header !== "string") return 0
   const value = header.trim()

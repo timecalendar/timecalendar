@@ -35,6 +35,7 @@ import { CalendarSyncFailure } from "modules/calendar-sync/models/calendar-sync-
 import {
   CalendarFetchFailure,
   CalendarFetchClassification,
+  answerOf,
   classifyCalendarFailure,
   finalDispositionOf,
   NoCalendarEventsError,
@@ -358,9 +359,8 @@ export class CalendarSyncService {
           { succeeded: false },
         ),
         this.calendarRefreshService.recordFailure(
-          calendarId!,
-          calendar.url,
-          fetched.classification,
+          { ...calendar, id: calendarId! },
+          answerOf(fetched),
         ),
       ])
     }

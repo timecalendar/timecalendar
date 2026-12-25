@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { addDays, subDays } from "date-fns"
 import request from "lib/supertest"
@@ -6,6 +7,7 @@ import { calendarEventFactory } from "modules/calendar/factories/calendar-event.
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { CalendarRefresh } from "modules/calendar/models/calendar-refresh.entity"
 import { Calendar } from "modules/calendar/models/calendar.entity"
+import { CalendarRefreshRepository } from "modules/calendar/repositories/calendar-refresh.repository"
 import { CalendarRefreshService } from "modules/calendar/services/calendar-refresh.service"
 import { DEFAULT_MIN_SYNC_INTERVAL_MINUTES } from "modules/fetch/constants"
 import { fetcherCalendarEventFactory } from "modules/fetch/factories/fetcher-calendar-event.factory"
@@ -250,6 +252,88 @@ describe("a calendar that no longer refreshes", () => {
     )
     await openOnDays(sameLink, [6.1])
     expect(await open(mine)).toBeUndefined()
+  })
+
+  it("finds the other links behind many copies of one", async () => {
+    const mine = await createCalendar(linkOf("mine"))
+    const mates = await createClassmates(3)
+    failures.set(mine.url, "http_client")
+    await openOnDays([mine], [0.1, 2, 4])
+    await openOnDays(mates, [5])
+    // Newer than the others: two hundred students import the same link.
+    goToDay(5.5)
+    const { recordSuccess } = app.get(CalendarRefreshRepository)
+    const copies = await calendarFactory().createList(200, {
+      url: linkOf("shared"),
+      syncPlannedAt: addDays(START, 30),
+    })
+    for (const { id, url } of copies)
+      await recordSuccess.call(app.get(CalendarRefreshRepository), id, url)
+
+    goToDay(6)
+    expect(await open(mine)).toMatchObject({ state: "link_dead" })
+  })
+
+  it("starts again after a success that only the calendar knows", async () => {
+    const mine = await createCalendar(linkOf("mine"))
+    const mates = await createClassmates(3)
+    failures.set(mine.url, "http_client")
+    await openOnDays([mine, ...mates], [0.1, 2, 4])
+    // A server of the version before reads the classes during a deployment.
+    await dataSource
+      .getRepository(Calendar)
+      .update(mine.id, { lastUpdatedAt: addDays(START, 5) })
+
+    goToDay(6)
+    expect(await open(mine)).toBeUndefined()
+    expect(
+      await dataSource
+        .getRepository(CalendarRefresh)
+        .findOneByOrFail({ calendarId: mine.id }),
+    ).toMatchObject({
+      workedAt: addDays(START, 5),
+      failingSince: addDays(START, 6),
+      failedDays: 1,
+    })
+  })
+
+  describe("when the failures cannot be read or written", () => {
+    const fail = () => Promise.reject(new Error("no table"))
+
+    beforeEach(() => {
+      jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+      const repository = app.get(CalendarRefreshRepository)
+      for (const method of [
+        "recordSuccess",
+        "recordFailure",
+        "findEvidence",
+      ] as const)
+        jest.spyOn(repository, method).mockImplementation(fail)
+    })
+
+    afterEach(() => jest.restoreAllMocks())
+
+    it.each(["success", "http_client"] as const)(
+      "still gives the classes (%s)",
+      async (outcome) => {
+        const mine = await createCalendar(linkOf("mine"))
+        if (outcome !== "success") failures.set(mine.url, outcome)
+        goToDay(1)
+        const { body } = await request(app)
+          .post("/v1/calendars/sync")
+          .send({ tokens: [mine.token] })
+          .expect(200)
+        expect(body.calendars[0].events).toHaveLength(1)
+        expect(body.statuses[0].problem).toBeUndefined()
+      },
+    )
+
+    it("still adds a calendar", async () => {
+      await request(app)
+        .post("/calendars")
+        .send({ url: linkOf("new"), schoolName: "School", name: "L3" })
+        .expect(201)
+    })
   })
 
   it("keeps the true date of classes that stopped before the table existed", async () => {
