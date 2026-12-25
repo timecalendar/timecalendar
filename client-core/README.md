@@ -136,6 +136,10 @@ const { retryAfterMs } = await client.syncNow()
 items it is about to send, never every item, but for the comparison and for one count
 after each start.
 
+`getUnsent` says which items the account does not have, for an app that counts them
+by itself. It needs every record, not only those of the queue: after a restore of the
+server, an item that does not wait may be missing too.
+
 What an app has to know:
 
 - **It sets the timers.** `syncNow` ends when nothing is left to send or to receive,
@@ -198,6 +202,7 @@ pnpm simulate --from 1             # those of the pull requests
 pnpm simulate --seed 1234          # a seed again, made short, step by step
 pnpm simulate --case "contract 5"  # a script written by hand, step by step
 pnpm simulate --offers             # about offers, when an account ends or changes
+pnpm simulate --calendars          # about calendars that are added again, and restores
 pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
 ```
 
@@ -205,13 +210,19 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   about joining, merged calendars and several restores. `allCases.ts` lists them all.
   Each one names the exceptions it needs.
 - `bugs.ts` plants bugs in the engine and in the model, one at a time. A script must
-  find each of them. A new rule comes with its script and its bug.
+  find each of them. A new rule comes with its script and its bug. `bugs1.test.ts`
+  to `bugs4.test.ts` share them, because the files run side by side.
 - `drawOffers` in `script.ts` draws the scripts of `--offers`: chance alone almost never
   brings an offer to a joining. `offers.test.ts` plays 400 of them.
-- `nightly-sync-simulation.yml` runs an hour every night, and opens an issue with the
+- `drawCalendars` draws those of `--calendars`: a lost calendar is added again while the
+  account fills several pages, then the server is restored. `calendars.test.ts` plays 400.
+- `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
+  `--calendars`, and opens an issue with the
   seed and the script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
+- **The storage of an app** takes the place of the one in memory through
+  `createStorage`: one new and empty storage at each call, that keeps its data.
 
 ### The comparison
 
@@ -222,13 +233,22 @@ and what to ask. It has two ways, chosen from what the device remembers:
   no question. After a restore, a device that went further than the common point
   sends back each value that differs, and every device sends what the account lacks.
 - **The data joins the account:** the account's values stay, the values that differ
-  are listed, and a sheet is needed when the device holds something the account lacks.
+  are listed, and a sheet is needed when the device holds something the account lacks,
+  or a value that no copy will keep.
 
 | Row                                        | `id`, `at`                            | `seen`                                                      |
 | ------------------------------------------ | ------------------------------------- | ----------------------------------------------------------- |
 | What a device sends again by itself        | New id, `at: null`: it never replaces | The common point, else the position of the download         |
 | An edit that waits, or that a restore lost | Its own id and time                   | Lowered to the common point after a restore, else unchanged |
 | An edit of a calendar that was merged      | New id, its own time                  | As above. `replaces` also names the finished creation       |
+
+A calendar that was merged follows one rule, in a page and in a full download
+(`moveEdits` of `engine/calendars.ts`): a repair only fills, and a typed edit carries
+only what it replaced. The later of two edits stays, but one that the account refuses,
+or a name too long for it, never takes the place of a valid one. The edit that stays
+names the earlier ones, never a later one, and takes its field out of a waiting repair.
+An edit that was refused only with its lost calendar is sent again. A value that is only
+sent again goes where there is no value and no edit, and says that it replaces nothing.
 
 The result is the difference between what the device holds and what it must hold, so
 a second comparison has nothing to do. To the operations that the contract names, it

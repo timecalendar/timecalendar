@@ -1,4 +1,5 @@
 import rules from "@timecalendar/client-core/examples/rules.json"
+import { getStoredLength } from "@timecalendar/client-core/limits"
 import { describe, expect, it } from "vitest"
 import { parseCalendarEvent } from "../data/mappers/calendars"
 import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
@@ -138,6 +139,10 @@ describe("the calendar follows the shared rules", () => {
     )
     expect(shown?.examResolution).toMatchObject(expected)
     expect(shown?.type === "exam").toBe(expected.isExam)
+  })
+
+  it.each(rules.storedTexts)("counts $value as it is stored", (example) => {
+    expect(getStoredLength(example.value)).toBe(example.length)
   })
 
   it.each(rules.examTypes)("reads the type $type", ({ type, isExam }) => {

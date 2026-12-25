@@ -31,6 +31,7 @@ export const offerOf = (record: string, more: Partial<OfferedText> = {}) => ({
     deletedHere: false,
     offeredAt: "2026-10-04T08:55:02.000Z",
     closed: false,
+    restored: false,
     ...more,
   } satisfies OfferedText,
 })

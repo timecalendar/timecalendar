@@ -1,9 +1,10 @@
-import { onlineManager } from "@tanstack/react-query"
+import { onlineManager, type QueryClient } from "@tanstack/react-query"
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
 import { toast } from "sonner"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { i18n } from "@/lib/i18n"
 import { server } from "@/test/msw"
 import { createTestQueryClient, renderWithProviders } from "@/test/render"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
@@ -561,5 +562,146 @@ describe("CalendarList: visibility and menu", () => {
     expect(
       screen.queryByRole("menuitem", { name: /Copier le lien/i }),
     ).not.toBeInTheDocument()
+  })
+})
+
+describe("CalendarList: the identifier of a calendar", () => {
+  const SERVER_ID = "3b0c6f52-8a1d-4e97-b2c4-5d7e9f016a38"
+  const TITLES = {
+    fr: {
+      options: "Options de L3 Info",
+      line: "Identifiant du calendrier",
+      title: "Identifiant de « L3 Info »",
+      body: "TimeCalendar garde une copie de cet emploi du temps sur ses serveurs. Pour demander sa suppression, écrivez-nous à hello@timecalendar.app avec cet identifiant.",
+      copy: "Copier l’identifiant",
+      copied: "Identifiant copié",
+      refused:
+        "La copie n’a pas fonctionné. Sélectionnez l’identifiant pour le copier.",
+      email: "Nous écrire",
+      subject: "Supprimer la copie de mon emploi du temps",
+      mail: `Identifiant du calendrier : ${SERVER_ID}`,
+    },
+    en: {
+      options: "Options for L3 Info",
+      line: "Calendar ID",
+      title: "ID of “L3 Info”",
+      body: "TimeCalendar keeps a copy of this timetable on its servers. To ask us to delete it, write to hello@timecalendar.app with this ID.",
+      copy: "Copy the ID",
+      copied: "ID copied",
+      refused: "Copying did not work. Select the ID to copy it.",
+      email: "Email us",
+      subject: "Delete the copy of my timetable",
+      mail: `Calendar ID: ${SERVER_ID}`,
+    },
+  }
+
+  const refreshAnswer = (queryClient: QueryClient, token = TOKEN) => {
+    const { calendar, events } = makeSynced(token, "L3 Info")
+    queryClient.setQueryData(calendarKeys.sync([token]), {
+      calendars: [{ calendar: { ...calendar, id: SERVER_ID }, events }],
+      missing: [],
+      syncedAt: "2026-12-14T06:00:00.000Z",
+    })
+  }
+
+  const renderRefreshedList = () => {
+    const queryClient = createTestQueryClient()
+    refreshAnswer(queryClient)
+    return renderList(queryClient)
+  }
+
+  afterEach(() => act(() => i18n.changeLanguage("fr")))
+
+  it.each(["fr", "en"] as const)(
+    "shows, copies and mails the server's id, in %s",
+    async (language) => {
+      const texts = TITLES[language]
+      await act(() => i18n.changeLanguage(language))
+      const success = vi.spyOn(toast, "success")
+      const { id: localId } = await addCalendar()
+      const { user } = renderRefreshedList()
+      const writeText = vi.spyOn(navigator.clipboard, "writeText")
+
+      await user.click(screen.getByRole("button", { name: texts.options }))
+      const lines = screen.getAllByRole("menuitem")
+      expect(lines.at(-2)).toHaveTextContent(texts.line)
+      await user.click(lines.at(-2)!)
+      const sheet = await screen.findByRole("dialog", { name: texts.title })
+      expect(within(sheet).getByText(texts.body)).toBeVisible()
+      expect(within(sheet).getByText(SERVER_ID)).toBeVisible()
+
+      const link = within(sheet).getByRole("link", { name: texts.email })
+      const mail = new URL(link.getAttribute("href")!)
+      expect(mail.protocol + mail.pathname).toBe(
+        "mailto:hello@timecalendar.app",
+      )
+      // Not `searchParams`, which reads "+" as a space: a mail app does not.
+      expect(mail.search.slice(1).split("&").map(decodeURIComponent)).toEqual([
+        `subject=${texts.subject}`,
+        `body=${texts.mail}`,
+      ])
+      expect(mail.search).not.toMatch(/[\s+]/)
+
+      await user.click(within(sheet).getByRole("button", { name: texts.copy }))
+      await waitFor(() => expect(success).toHaveBeenCalledWith(texts.copied))
+      expect(writeText.mock.calls).toEqual([[SERVER_ID]])
+
+      expect(document.body.innerHTML).not.toContain(TOKEN)
+      expect(document.body.innerHTML).not.toContain(localId)
+    },
+  )
+
+  it.each(["fr", "en"] as const)(
+    "says how to copy it when the browser refuses, in %s",
+    async (language) => {
+      const texts = TITLES[language]
+      await act(() => i18n.changeLanguage(language))
+      const error = vi.spyOn(toast, "error")
+      await addCalendar()
+      const { user } = renderRefreshedList()
+      vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(
+        new DOMException("Refused", "NotAllowedError"),
+      )
+      await user.click(screen.getByRole("button", { name: texts.options }))
+      await user.click(screen.getByRole("menuitem", { name: texts.line }))
+      await user.click(await screen.findByRole("button", { name: texts.copy }))
+      await waitFor(() => expect(error).toHaveBeenCalledWith(texts.refused))
+      expect(screen.getByText(SERVER_ID)).toBeVisible()
+    },
+  )
+
+  it("gives the focus back to the button of the menu", async () => {
+    await addCalendar()
+    const { user } = renderRefreshedList()
+    const options = screen.getByRole("button", { name: "Options de L3 Info" })
+    options.focus()
+    await user.keyboard("{Enter}{ArrowDown}{ArrowDown}{Enter}")
+    await screen.findByRole("dialog", { name: TITLES.fr.title })
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(options).toHaveFocus())
+  })
+
+  it.each([
+    ["before the first answer of the server", null],
+    ["when the answer is about another calendar", "token-two"],
+  ])("has no line %s", async (_, answered) => {
+    await addCalendar()
+    const queryClient = createTestQueryClient()
+    if (answered) refreshAnswer(queryClient, answered)
+    const { user } = renderList(queryClient)
+    await user.click(screen.getByRole("button", { name: "Options de L3 Info" }))
+    expect(
+      screen.getAllByRole("menuitem").map(({ textContent }) => textContent),
+    ).toEqual(["Renommer", "Couleur", "Supprimer"])
+  })
+
+  it("closes when the page is emptied", async () => {
+    await addCalendar()
+    const { user } = renderRefreshedList()
+    await user.click(screen.getByRole("button", { name: "Options de L3 Info" }))
+    await user.click(screen.getByRole("menuitem", { name: TITLES.fr.line }))
+    await screen.findByRole("dialog")
+    act(emptyWorkspace)
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 })

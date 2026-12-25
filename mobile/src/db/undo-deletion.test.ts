@@ -126,13 +126,16 @@ async function openPhone() {
       wait()
       return writeStudentEdits(edits, { now: new Date(now) })
     },
-    changeElsewhere: (what: { set: Fields } | { delete: true }) => {
+    changeElsewhere: (
+      what: { set: Fields } | { delete: true },
+      item: { kind: string; record: string } = ref,
+    ) => {
       wait()
       const { epoch, position } = model.getCourse(person)!
       const account = read(model.readAccount(person)).account!.id
       const at = new Date(now).toISOString()
       const change = {
-        ...ref,
+        ...item,
         id: crypto.randomUUID(),
         seen: position,
         at,
@@ -538,5 +541,68 @@ describe("the account sends the item back, before or after the undo", () => {
     expect(describeAll(records)).toEqual(expected.toSorted())
     expect(describeAll(phone.readAccount())).toEqual(expected.toSorted())
     expect(queue).toEqual([])
+  })
+})
+
+// The app was updated, and could not give the owner its place at the start.
+it("keeps a task under its event when only the copy says whose it is", async () => {
+  const phone = await openPhone()
+  const fields = { title: "Dentist", color: "#112233", time }
+  const task = { kind: "task", record: "task-1" } as const
+  phone.edit(
+    { do: "create", ...ref, fields },
+    { do: "create", ...ref, record: "event-2", fields },
+    {
+      do: "create",
+      ...task,
+      fields: { owner: { personalEvent: "event-2" }, text: "Card" },
+    },
+  )
+  await phone.signIn()
+  await withoutKnowing("task", "owner", async () => {
+    const owner = { personalEvent: "event-1" }
+    phone.changeElsewhere({ set: { owner } }, task)
+    await phone.client.syncNow()
+  })
+  const back = phone.edit(...phone.edit({ do: "delete", ...ref }).undo)
+  await phone.client.syncNow()
+  const owner = { personalEvent: back.records[0]!.record }
+  const onPhone = (await syncStorage.read("all")).records
+  for (const records of [phone.readAccount(), onPhone])
+    expect(records.filter(({ kind }) => kind === "task")).toEqual([
+      expect.objectContaining({ fields: expect.objectContaining({ owner }) }),
+    ])
+})
+
+it("leaves a task of the account under its event when the deleted one comes beside it", async () => {
+  const phone = await openPhone()
+  phone.edit(
+    {
+      do: "create",
+      ...ref,
+      fields: { title: "Dentist", color: "#112233", time },
+    },
+    {
+      do: "create",
+      kind: "task",
+      record: "task-1",
+      fields: { owner: { personalEvent: "event-1" }, text: "Card" },
+    },
+  )
+  await phone.signIn()
+  await phone.signOut()
+  phone.changeElsewhere({ set: { title: "Newer" } })
+  const { undo } = phone.edit({ do: "delete", ...ref })
+  // The task comes back whole in the copy: the undo gives it its place.
+  await withoutKnowing("task", "owner", () => phone.signIn())
+  phone.edit(...undo)
+  const { records } = await syncStorage.read("all")
+  expect(phone.describe(records)).toEqual([
+    "event 1 Newer",
+    "event new Dentist",
+    "task 1 Card",
+  ])
+  expect(records.find(({ kind }) => kind === "task")?.fields.owner).toEqual({
+    personalEvent: "event-1",
   })
 })

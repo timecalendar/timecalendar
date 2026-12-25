@@ -57,14 +57,17 @@ export class SyncRepository {
     })
   }
 
-  /** Writes at most once a day, and otherwise takes no lock. */
+  /**
+   * Writes at most once a day, and otherwise takes no lock. It takes back the
+   * warning of an unused account, as `AccountRepository.markUsed` does.
+   */
   async markUsed(manager: EntityManager, account: Account, now: Date) {
     const aDayAgo = new Date(now.getTime() - DAY)
     if (account.lastUsedAt > aDayAgo) return
     await manager.update(
       Account,
       { id: account.id, lastUsedAt: LessThanOrEqual(aDayAgo) },
-      { lastUsedAt: now },
+      { lastUsedAt: now, unusedWarningSentAt: null },
     )
   }
 

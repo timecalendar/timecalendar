@@ -4,9 +4,7 @@ import type { SignedInState } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { dayOf } from "../business/moments"
-import { useAccount } from "../data/accountContext"
-import type { SignInMethod } from "../data/accountSource"
-import { SignInButtonsUI } from "./SignInButtonsUI"
+import { SignInAgain } from "./SignInAgain"
 
 export type SessionEndedPanelProps = {
   state: Extract<SignedInState, { status: "sessionEnded" }>
@@ -22,8 +20,6 @@ export function SessionEndedPanel({
   onSignOut,
 }: SessionEndedPanelProps) {
   const { t, i18n } = useTranslation("account")
-  const { session } = useAccount()
-  const hrefOf = (method: SignInMethod) => session.signInHref(method, true)
   return (
     <Stack spacing={4}>
       <Stack spacing={2}>
@@ -32,13 +28,7 @@ export function SessionEndedPanel({
         </Typography>
         <Typography>{t("state.sessionEnded")}</Typography>
       </Stack>
-      {session.identity ? (
-        <AppButton href={hrefOf(session.identity.method)}>
-          {t("state.signInAgain")}
-        </AppButton>
-      ) : (
-        <SignInButtonsUI hrefOf={hrefOf} />
-      )}
+      <SignInAgain />
       <AppButton variant="outlined" onClick={onSignOut}>
         {t("signOut.open")}
       </AppButton>

@@ -59,6 +59,7 @@
     "menu": {
       "rename": "Rename",
       "color": "Color",
+      "id": "Calendar ID",
       "remove": "Remove"
     },
     "removeSheet": {
@@ -79,6 +80,16 @@
     "colorSheet": {
       "title": "Color of “{name}”",
       "done": "Done"
+    },
+    "idSheet": {
+      "title": "ID of “{name}”",
+      "body": "TimeCalendar keeps a copy of this timetable on its servers. To ask us to delete it, write to {email} with this ID.",
+      "copy": "Copy the ID",
+      "copied": "ID copied",
+      "copyFailed": "Copying did not work. Select the ID to copy it.",
+      "email": "Email us",
+      "mailSubject": "Delete the copy of my timetable",
+      "mailBody": "Calendar ID: {id}"
     }
   },
   "missingCalendar": {

@@ -25,9 +25,9 @@ These places, and no others. An automated test holds this list.
 
 | Place | Who sees it | What |
 | --- | --- | --- |
-| Phone, Settings, section "Calendriers", last row | Everyone | "Compte et synchronisation". No value when signed out |
+| Phone, Settings, section "Calendriers", last row | Everyone | "Compte et synchronisation". No value when signed out. Then "Connecté" / "Signed in", "En cours" / "In progress" while the account is joined, or "En pause" / "Paused" |
 | Phone, first launch only, school picker, under "Je ne trouve pas mon établissement" | A fresh install | "J'ai déjà un compte TimeCalendar" / "I already have a TimeCalendar account" |
-| Phone, Home, next to the last update time | Signed in, and the student must act: session ended, or app too old | "Mis à jour à 8:12 · Synchronisation en pause" / "Updated at 8:12 · Sync paused" |
+| Phone, Home, next to the last update time | Signed in, and the student must act: session ended, or app too old | "Mis à jour à 8:12 · Synchronisation en pause" / "Updated 8:12 · Sync paused" |
 | Phone and web, calendar deletion | Signed in | The sentence about the other devices |
 | Phone and web, one line at the next opening | The device still offers the text: signed in, or on a phone or tablet that kept its data after a sign-out or after the account was deleted | A text thrown away by a deletion, with [Restaurer] |
 | Phone and web, on the item itself | Signed in | "Trop long pour être synchronisé" |
@@ -75,7 +75,7 @@ sign-in is not offered, except for a student who is signed in.
 
 - Apple comes first on iPhone, Google first elsewhere. The three buttons have the same size, and the
   Apple button is visible without scrolling.
-- Closing the sign-in page returns here with no message.
+- Closing the sign-in page returns here with no message. So does [Annuler] / [Cancel] while joining.
 - Sign-in stays unavailable while the import of the old app's data is unfinished: "Vos données de
   l'ancienne version sont en cours de reprise. Réessayez dans un instant." / "Your data from the
   previous version is still being moved. Try again in a moment."
@@ -107,6 +107,7 @@ Messages, the same whether the account exists or not:
 | Clock far off | La connexion n'a pas abouti. Vérifiez la date et l'heure de votre téléphone. | Sign-in did not finish. Check your phone's date and time. |
 | Failed for another reason | La connexion n'a pas abouti. Réessayez, ou continuez sans compte. | Sign-in did not finish. Try again, or continue without an account. |
 | The same, on a sign-in page, which a signed-in student can see too | La connexion n'a pas abouti. Réessayez. | Sign-in did not finish. Try again. |
+| No network, on the phone | Pas de connexion internet. L'application fonctionne normalement. Réessayez une fois en ligne. | No internet connection. The app works as usual. Try again when you are back online. |
 | Service down | La connexion est indisponible pour le moment. L'application fonctionne normalement. | Sign-in is unavailable right now. The app works as usual. |
 
 The first sentence of "Address already used" tells a stranger that the address has an account. This
@@ -119,7 +120,8 @@ device, and nothing in the account changes, before this is settled.**
 
 | Situation | What the student sees |
 | --- | --- |
-| The account exists, and the device holds nothing that it lacks | No question |
+| The account exists, and the device holds nothing that it lacks | No question, except in the next row |
+| Values differ, and an older copy is already set aside | The sheet below, with the values that no copy will hold |
 | The device was already using this account (session ended, sign-out with "keep", restored phone) | No question. Sync resumes |
 | The device holds a calendar or anything typed that the account lacks | The sheet below |
 | The device is empty, and the account does not exist yet | The sheet, without the "add" question |
@@ -153,6 +155,22 @@ device, and nothing in the account changes, before this is settled.**
 | The student was still signed in ([Reprendre la synchronisation] / [Resume syncing]) | Under [Annuler] / [Cancel]: "Rien ne change ici et vous serez déconnecté." / "Nothing changes here and you will be signed out." |
 | Tablet and browser | The line about a shared device is always shown. On a phone it is not |
 | A copy is already set aside | After the sentence of [Ne pas ajouter]: "Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite." / "It replaces your data from before 12 March, which is erased right away." |
+| Website, the page keeps nothing (box unticked, or a browser without storage), and our server lost the account | Under [Ne pas ajouter]: "Rien n'est gardé dans ce navigateur : ces données seront effacées." / Under [Do not add]: "Nothing is kept in this browser: this data will be deleted." No question counts them after that |
+| Website, first sign-in in a browser without storage that still has the calendar of the old version | Under [Ne pas ajouter]: "Elles restent dans ce navigateur. Vous les retrouverez après votre déconnexion." / Under [Do not add]: "It stays in this browser. You get it back after you sign out." |
+
+**Values that no copy will hold.** When an older copy is already set aside and values differ, the sheet also says:
+
+| Where | FR | EN |
+| --- | --- | --- |
+| Under the two counts, subjects only | "1 matière a un nom, une couleur ou une note différents ici. Votre compte garde les siens." / "2 matières ont un nom, une couleur ou une note différents ici. Votre compte garde les siens." | "1 subject has a different name, colour or note here. Your account keeps its own." / "2 subjects have a different name, colour or note here. Your account keeps its own." |
+| Same place, other items | "1 élément est différent ici. Votre compte garde ses valeurs." / "2 éléments sont différents ici. Votre compte garde ses valeurs." | "1 item is different here. Your account keeps its values." / "2 items are different here. Your account keeps its values." |
+| Next to it | [Comparer] | [Compare] |
+| Under [Ajouter], in place of "Rien n'est supprimé." | "Les valeurs différentes de ce téléphone sont effacées." | "The different values on this phone are erased." |
+| Title when there is nothing to add, same person | "Votre compte a d'autres valeurs" | "Your account has other values" |
+| Buttons when there is nothing to add | [Continuer] [Mettre de côté] | [Continue] [Set aside] |
+
+Use "cette tablette" or "ce navigateur" where needed. The title "Ces données viennent d'un autre compte" stays first.
+[Continuer] does the same as [Ajouter], and [Mettre de côté] the same as [Ne pas ajouter].
 
 **While it runs:** "Vos données arrivent" / "Your data is on its way". The app stays usable.
 
@@ -180,6 +198,24 @@ in your account were kept. [Compare]". The list shows both values. On a phone wh
 before its end, the account screen shows the same sentence with [Comparer], until the list is opened or
 the app is closed.
 
+When something else than subjects differed, the phone says "2 éléments étaient différents. Les valeurs de votre compte
+ont été gardées." / "2 items were different. The values in your account were kept."
+
+Without a personal event or a task, the phone counts what is left: "2 matières modifiées, 3 cours modifiés" / "2 changed
+subjects, 3 changed classes".
+
+**When joining fails on the phone.** Each one has [Réessayer] and [Fermer] / [Try again] and [Close], except the paused
+accounts and the other person, which have [Fermer] / [Close] only. The words of the website are under "Web only".
+
+| Case | FR | EN |
+| --- | --- | --- |
+| Offline | **Vous êtes hors ligne.** Rien n'a changé : vos données sont toujours sur ce téléphone. Réessayez avec une connexion. | **You are offline.** Nothing changed: your data is still on this phone. Try again with a connection. |
+| Our server does not answer | **La connexion est indisponible pour le moment.** Rien n'a changé : vos données sont toujours sur ce téléphone. Réessayez plus tard. | **Sign-in is unavailable right now.** Nothing changed: your data is still on this phone. Try again later. |
+| New accounts are paused | **La création de comptes est en pause.** Rien n'a changé : vos données sont toujours sur ce téléphone. L'application fonctionne normalement. Réessayez dans quelques jours. | **New accounts are paused.** Nothing changed: your data is still on this phone. The app works as usual. Try again in a few days. |
+| The phone is full | **Il n'y a plus assez de place sur ce téléphone.** Rien n'a changé : vos données sont toujours là. Libérez de la place, puis réessayez. | **There is not enough room left on this phone.** Nothing changed: your data is still here. Free up some space, then try again. |
+| Another person signed in meanwhile | **Une autre personne s'est connectée.** Rien n'a changé : vos données sont toujours sur ce téléphone. Pour les ajouter, reconnectez-vous à votre compte. | **Somebody else signed in.** Nothing changed: your data is still on this phone. To add it, sign in to your account again. |
+| The data of the old app is not moved yet | **Vos données de l'ancienne version sont en cours de reprise.** Réessayez dans un instant. | **Your data from the previous version is still being moved.** Try again in a moment. |
+
 ## Everyday states, on the account screen only
 
 The screen always shows the method and address, then one of these lines.
@@ -206,7 +242,22 @@ The screen always shows the method and address, then one of these lines.
 > in again.
 > [Sign in again] [Sign out]
 
-[Se reconnecter] opens the method used last time.
+[Se reconnecter] opens the method used last time. When the phone does not know it, the three buttons are there instead.
+Closing the sign-in page, or [Annuler] / [Cancel] while joining, shows no message: the ended session is shown again as it was.
+On the website, the box stays ticked for the same student only: whoever else signs in with it gets a session with the box
+unticked.
+
+| On the phone | FR | EN |
+| --- | --- | --- |
+| First line, once the session has ended | Vous étiez connecté avec Google : lea.m@example.fr | You were signed in with Google: lea.m@example.fr |
+| The same, with Apple's hidden address | Vous étiez connecté avec Apple (adresse masquée) | You were signed in with Apple (hidden address) |
+| Signing in again failed. The other cases keep the messages of "Signing in with an email address" | La connexion n'a pas abouti. Vos modifications restent sur ce téléphone. Réessayez. | Sign-in did not go through. Your changes stay on this phone. Try again. |
+| Last sync on another day, on the website too | À jour. Dernière synchronisation le 12 mars à 14:05. | Up to date. Last synced on 12 March at 14:05. |
+| Under the line of the last sync, for support | Code d'assistance | Support code |
+| Title of the refused items, after [Voir] / [View] | Éléments non synchronisés | Items not synced |
+| Nothing is refused any more | Tous les éléments sont synchronisés. | Every item is synced. |
+
+On each refused item, the phone says why with the words of the website, listed under "Web only".
 
 ## Conflicts
 
@@ -229,6 +280,15 @@ Home, the text itself is shown under it.
 
 On a phone or tablet the line stays after signing out with the data kept, and after the account was deleted, on Home and
 in "Compte et synchronisation". [Restaurer] then brings the item back on this device.
+
+| On the phone | FR | EN |
+| --- | --- | --- |
+| Title of the list, on the account screen | Textes supprimés | Deleted texts |
+| Under it | Gardés 30 jours sur ce téléphone. | Kept for 30 days on this phone. |
+| A task that went with its event | Tâche : Rendre le TP | Task: Rendre le TP |
+| Restored, for a screen reader | « Dentiste » a été restauré. | "Dentist" was restored. |
+| Only a part came back | « Dentiste » n'a pas pu être restauré en entier. Son texte reste dans Compte et synchronisation pendant 30 jours. | "Dentist" could not be fully restored. Its text stays in Account and sync for 30 days. |
+| It failed | « Dentiste » n'a pas pu être restauré. Son texte est toujours là. Réessayez. | "Dentist" could not be restored. Its text is still there. Try again. |
 
 ## Deleting a calendar, an event or a task
 
@@ -284,6 +344,7 @@ the network failed or because the account refused it:
 | Keep | "3 modifications ne sont pas encore dans votre compte. Elles restent sur ce téléphone et partiront si vous vous reconnectez." / "3 changes are not in your account yet. They stay on this phone and will be sent if you sign in again." |
 | Remove | "3 modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues. [Réessayer] [Retirer quand même] [Annuler]" / "3 changes are not in your account. If you continue, they will be lost. [Try again] [Remove anyway] [Cancel]" |
 | Remove, when nothing waits to be sent | [Voir] / [View] replaces [Réessayer] / [Try again], and opens the refused items and the texts thrown away, by name |
+| Website, the session has ended | [Se reconnecter] / [Sign in again] replaces [Réessayer] / [Try again], or the three ways to sign in when the last one is not known |
 
 "Keep" counts only what waits or was refused. A text thrown away stays offered on the phone.
 
@@ -353,6 +414,22 @@ account screen. "Vos autres appareils ne recevront plus rien. Ce qu'ils contienn
 When the session of the phone has ended: "Vos autres appareils sont peut-être encore connectés. Rien n'a
 changé ici. Reconnectez-vous, puis réessayez." / "Your other devices may still be signed in. Nothing
 changed here. Sign in again, then try again."
+
+**The same moments on the phone:**
+
+| Moment | FR | EN |
+| --- | --- | --- |
+| While it sends what waits | Envoi de vos dernières modifications… | Sending your last changes… |
+| While it signs out | Déconnexion… | Signing out… |
+| Under [Retirer les données de ce téléphone] / [Remove the data from this phone], while data is set aside | Les données d'avant le 12 mars seront effacées. | The data from before 12 March will be erased. |
+| Under [Remettre les données d'avant le 12 mars] / [Put back the data from before 12 March] | Elles remplaceront ce que montre ce téléphone. Votre compte ne change pas. | It will replace what this phone shows. Your account does not change. |
+| The button of its warning | [Remettre quand même] | [Put back anyway] |
+| Sign-out failed | La déconnexion n'a pas abouti. Vos données restent sur ce téléphone. Réessayez. | Sign-out did not go through. Your data is still on this phone. Try again. |
+| While the data is removed | Retrait des données de ce téléphone… | Removing the data from this phone… |
+| The removal stopped halfway | **Le retrait n'est pas terminé** Des données sont encore sur ce téléphone. Réessayez. | **The removal is not finished** Some data is still on this phone. Try again. |
+| Other devices, the question | Déconnecter vos autres appareils ? | Sign out your other devices? |
+| Other devices, done | Vos autres appareils sont déconnectés. | Your other devices are signed out. |
+| Other devices, failed | Vos autres appareils sont peut-être encore connectés. Rien n'a changé ici. Réessayez. | Your other devices may still be signed in. Nothing changed here. Try again. |
 
 ## Web only
 
@@ -442,19 +519,20 @@ its first line is the address that was just used.
 > **Supprimer votre compte ?**
 > Votre compte et tout ce qu'il contient seront effacés de nos serveurs. Les copies de sauvegarde
 > disparaissent en 30 jours au plus. Vos données restent sur ce téléphone, et vos autres téléphones et
-> tablettes gardent les leurs. Les navigateurs retirent leur copie.
+> tablettes gardent les leurs. Les navigateurs retirent leur copie quand votre calendrier y est ouvert,
+> avec une connexion à Internet.
 > [Supprimer mon compte] [Annuler]
 
 > **Delete your account?**
 > Your account and everything in it will be erased from our servers. Backup copies disappear within 30
 > days at most. Your data stays on this phone, and your other phones and tablets keep theirs. Browsers
-> remove their copy.
+> remove their copy when your calendar is opened there, with an internet connection.
 > [Delete my account] [Cancel]
 
 | Moment | FR | EN |
 | --- | --- | --- |
 | Done | Compte supprimé. Vos données restent sur ce téléphone. | Account deleted. Your data stays on this phone. |
-| Done, Apple step skipped or failed | Also: Pour retirer TimeCalendar de votre identifiant Apple, ouvrez Réglages, votre nom, puis Se connecter avec Apple. | Also: To remove TimeCalendar from your Apple Account, open Settings, your name, then Sign in with Apple. |
+| Done, Apple step skipped or failed | Also: Pour retirer TimeCalendar de votre identifiant Apple, sur un iPhone ou un iPad, ouvrez Réglages, votre nom, puis Se connecter avec Apple. | Also: To remove TimeCalendar from your Apple Account, on an iPhone or iPad, open Settings, your name, then Sign in with Apple. |
 | Apple used, before deleting | Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple. [Continuer avec Apple] [Supprimer sans cette étape] | Confirm with Apple so that TimeCalendar is also removed from your Apple Account. [Continue with Apple] [Delete without this step] |
 | Apple confirmed, on the website | Apple a confirmé. Votre compte n'est pas encore supprimé. | Apple confirmed. Your account is not deleted yet. |
 | Apple answered for another account, on the website | Apple a répondu pour un autre compte. Rien n'a été supprimé. Réessayez avec l'identifiant Apple de ce compte, ou supprimez sans cette étape. | Apple answered for another account. Nothing was deleted. Try again with the Apple Account of this account, or delete without this step. |
@@ -465,6 +543,10 @@ its first line is the address that was just used.
 | Our server no longer has the account, after a restore | The sentence of the same case on the account screen | The same |
 | On another phone or tablet | Ce compte a été supprimé. Vos données restent sur cet appareil. | This account was deleted. Your data stays on this device. |
 | In another browser | Ce compte a été supprimé. Ses données ont été retirées de ce navigateur. | This account was deleted. Its data was removed from this browser. |
+| Done, on the website | Compte supprimé. Vos données ont été retirées de ce navigateur. | Account deleted. Your data was removed from this browser. |
+| Apple refused, on the phone | Apple n'a pas confirmé. Votre compte existe toujours. Réessayez, ou supprimez-le sans cette étape. | Apple did not confirm. Your account still exists. Try again, or delete it without this step. |
+| Apple answered for another person, on the phone | Cet identifiant Apple n'est pas celui de votre compte. Votre compte existe toujours. Réessayez avec le bon, ou supprimez-le sans cette étape. | This Apple Account is not the one of your account. Your account still exists. Try again with the right one, or delete it without this step. |
+| After the deletion, on the phone: the student also removes the data | **Retirer les données de ce téléphone ?** Votre compte n'existe plus. Vous ne pourrez pas retrouver ces données. [Retirer] [Annuler] | **Remove the data from this phone?** Your account no longer exists. You will not be able to get this data back. [Remove] [Cancel] |
 
 On the web, the data of the browser is removed with the account. The dialog says "ce navigateur" and
 "seront aussi retirées de ce navigateur" / "will also be removed from this browser". The public page

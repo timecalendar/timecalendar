@@ -508,6 +508,8 @@ export const syncDownloadRecords = sqliteTable(
 // deletion received again opens no second one.
 //  - `fields` is the item and `tasks` its tasks, as JSON.
 //  - `deletedHere`: the deletion was made on this device.
+//  - `restored`: the student brought it back, and the account has not answered.
+//    Such a row is `closed` too.
 export const offeredTexts = sqliteTable(
   "offered_texts",
   {
@@ -518,6 +520,7 @@ export const offeredTexts = sqliteTable(
     deletedHere: integer("deleted_here", { mode: "boolean" }).notNull(),
     offeredAt: text("offered_at").notNull(),
     closed: integer("closed", { mode: "boolean" }).notNull().default(false),
+    restored: integer("restored", { mode: "boolean" }).notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.kind, t.record] })],
 )

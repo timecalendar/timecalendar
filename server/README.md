@@ -236,8 +236,9 @@ one with a command, when the person asks for it in writing.
 
 3. Paste the whole id or token when the command asks for it, one calendar at a time. Do not put it on the command line,
    where the shell would keep it.
-4. Read the day the calendar was last opened. A recent day means that a device still uses it, perhaps not this
-   person's: ask them before you go on.
+4. The command refuses a calendar that an account still holds. For the others, read the day the calendar was last
+   opened: it is the only sign of another device. When it is later than the person's own last use, ask them before you
+   go on.
 5. Type `delete` to confirm. Any other answer deletes nothing.
 
 The classes, the subject colours, the change log and the notification links of the calendar go with it, and nothing can
@@ -245,6 +246,111 @@ bring them back. A device that still holds the calendar no longer receives its c
 
 What you paste does not show on the screen, and the command never prints the token, the id, the name or the school
 address of the calendar. Do not copy the token into a ticket or a message.
+
+### A calendar of an account
+
+The list of an account's calendars goes with the account, so the request must come first.
+
+1. Get the confirmation from the account's address, as for a deletion ("Who is asking" in the runbook of support). A
+   support code finds an account and proves nothing.
+2. Tell the person that every phone or tablet that keeps these calendars will receive no more changes, and that they can
+   add the link again.
+3. Run `copy-data` for the account and open the file as the runbook says. Note the ids with
+   `jq -r '.calendars[].calendarId' copy.json`. Read the names only when the person wants some of the calendars deleted.
+   Then delete the file.
+4. Tell the person to delete the account now, or do it with `delete`. To keep the account, they remove the calendar in
+   the app instead.
+5. Run `calendar:delete` once for each id, then delete your note. When it refuses, the copy stays: tell the person that
+   somebody still uses it, and nothing more.
+
+When the account is already gone, ask the person to write from the contact form of an app that still has the calendar.
+Without one, our copy goes a year after its last use.
+
+Never search by link, name, school, address or date. A whole class adds the same link, and each student has a calendar
+of their own.
+
+## When the job of the unused accounts fails
+
+**First, stop two jobs.** Note the values of `UNUSED_ACCOUNTS_CRON` and `UNUSED_LOGINS_CRON`, empty both, and start the server again. With a
+wrong login server, the second job erases the logins of real students, and nothing can bring them back. Only an error about full or disabled
+mailboxes, and nothing else, needs neither this nor anything below.
+
+Some accounts are unused for 23 months and nobody can be written to: their login is gone, it has no address, or the address is refused for
+good. Their last 30 days start without an email. The job starts none and fails when something looks wrong with the login server, because a
+wrong one, or an old copy of the right one, does not know these people either. No account is lost while it fails or while it is stopped.
+
+The error says "the 30 days of … accounts that nobody can be written to did not start", then why:
+
+- **"more than 10 in one run"**: the job stopped there, and wrote to nobody after that. The login server does not know these logins or their
+  addresses, or the mail server refuses the addresses. [Check the login server](#check-the-login-server) first. If it is right, check the
+  mail server: one that is set up wrongly can refuse every address as unknown.
+- **"the login of the account used last cannot be read"**, the same for **"created last"**, **"the login server gives no address"**, or **"no
+  other account can show that the login server is right"**: [check the login server](#check-the-login-server). An old copy often knows the
+  account used last, and not the one created last.
+- **"the run stopped early"**: 10 accounts failed in a row, at the login server or at the mail server. The error starts with the reason of
+  the last one. Repair that first.
+
+The error can also say "… emails were not sent: The mail server failed", then the error code (such as EENVELOPE), the command
+and the numbers of the last reply:
+
+- **"RCPT TO" with a number such as 550 or 553, at each run, while other emails leave**: the mail server refuses one address, and we cannot
+  read why. The account gets no date and stays longer than 24 months, until a person acts. The oldest accounts come first, so 10 of them
+  stop the job for everybody after them. Do not wait for the tenth. Look up the reply in the documentation of the mail service. When it is
+  about the address, add it to `REFUSED_FOR_GOOD`, with a test and a review. When it is about us, repair that.
+
+"… mailboxes are full or disabled" needs nothing from you, but the run counts as failed each time. The job tries them at each run until the
+account is unused for 24 months, and then counts them as closed.
+
+When both servers are right and more than 10 accounts are really in this case, for example after a long pause, raise `MAX_UNREACHABLE` in
+`src/modules/account/deletion/deletion.constants.ts`, with a review. It is no setting on purpose. When only the login of the account used
+or created last is gone, the job works again as soon as somebody else opens the app, or starts an account.
+
+At the end, [start the two jobs again](#start-the-two-jobs-again).
+
+### Dates that started by mistake
+
+When dates start without an email, the job writes a warning in the log: "The last 30 days of … accounts started without an email". Did they
+start with a wrong login server, or a wrong mail server? The accounts are deleted 30 days after that warning at the earliest. In this order:
+
+1. Stop two jobs. Note the values of `UNUSED_ACCOUNTS_CRON` and `UNUSED_LOGINS_CRON`, empty both, and start the server again. With a wrong
+   login server, the second job erases the logins of real students, and nothing can bring them back.
+2. Repair the login server or the mail server, and [check the login server](#check-the-login-server).
+3. Forget the dates, in a running server container, in the server's folder. The first command changes nothing and gives a sentence to type
+   back. Run it again at the end: it must count 0.
+
+   ```sh
+   npm run support -- forget-warnings
+   npm run support -- forget-warnings --confirm "THE SENTENCE"
+   ```
+
+4. [Start the two jobs again](#start-the-two-jobs-again). The 30 days start again at the next run.
+
+It forgets the date of every unused account: who already had the email receives it a second time. Students notice nothing else: sync goes on.
+
+### Check the login server
+
+Until this is done, `UNUSED_ACCOUNTS_CRON` and `UNUSED_LOGINS_CRON` stay empty.
+
+`KEYCLOAK_ADMIN_URL` and `OIDC_ISSUER` must name the login server that the students use, and its database must not be an older copy. Its
+client must be allowed to read the email address of a login. `DATABASE_URL` must name the database of the same students. Then count, in a
+running server container, in the server's folder. This erases nothing:
+
+```sh
+npm run support -- unused-logins
+```
+
+"Logins" minus "Logins without an account" is about how many logins belong to an account. When this is lower than "Accounts", accounts miss
+their login: a few can be true, many mean a wrong server or an old copy. "Logins" alone says nothing. For one account,
+`npm run support -- look-up` says whether its login is there.
+
+### Start the two jobs again
+
+1. Was the login server or the mail server wrong? An earlier run may have started dates with it, and the first job deletes those accounts when
+   their 30 days are over. Forget the dates first: step 3 of [Dates that started by mistake](#dates-that-started-by-mistake).
+2. Run `npm run support -- unused-logins` once more, in a running server container, in the server's folder. "Which the job would erase now"
+   is the number of logins that the second job erases, 100 at each run. When you cannot explain it, `UNUSED_LOGINS_CRON` stays empty.
+3. Give the two settings the values you noted, and start the server again. One that was empty before stays empty: after a restore of the
+   database, `UNUSED_LOGINS_CRON` waits for step 7 [below](#after-restoring-the-database).
 
 ## After restoring the database
 

@@ -1,49 +1,48 @@
 /** @jest-environment ./jest/node-environment.js */
 import { onlineManager } from "@tanstack/react-query"
-import {
-  getClassMarkKey,
-  type ClassCopy,
-} from "@timecalendar/client-core/classes"
 import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
-import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
-import type { SyncStatus } from "@timecalendar/client-core/sync"
-import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { createServer, request as httpRequest, type Server } from "node:http"
-import type { AddressInfo } from "node:net"
-import path from "node:path"
 
-import { calendarSyncControllerCreateCalendar } from "@/api/generated/calendars/calendars"
 import {
   type StudentEdit,
-  syncStorage,
   writeStudentEdits,
   writeSyncOperations,
+  syncStorage,
 } from "@/db"
 import { createDeletion, createSignOut } from "@/features/account/data/leaving"
 import { createServerCalls } from "@/features/account/data/leaving/server-calls"
-import {
-  readClaims,
-  readIdToken,
-} from "@/features/account/data/session/id-token"
-import { eraseIdentity } from "@/features/account/data/session/identity"
-import { addCalendarFromToken } from "@/features/calendar-sources/data/user-calendars/add-from-token"
-import { saveTaskPositionsAtStart } from "@/features/event-checklists/data"
 import { EDIT_WAIT_MS } from "@/features/sync/data/runner"
-import { remove, STORAGE_KEYS } from "@/storage"
+import type { AppUnderTest } from "@/test-support/account-phone"
+
 import {
-  type AppUnderTest,
-  type Disk,
-  openApp,
-  readDisk,
-  writeDisk,
-} from "@/test-support/account-phone"
-import {
-  clearAppDatabase,
-  migrateAppDatabase,
-} from "@/test-support/app-database"
-import { resetLoginServer } from "@/test-support/login-server"
-import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+  API_URL,
+  asked,
+  CLASS_TASK,
+  create,
+  database,
+  EVENT,
+  importCalendar,
+  join,
+  LIMIT_MS,
+  MATHS_MARK,
+  network,
+  newPhone,
+  oneOfEachKind,
+  phoneOf,
+  queueLength,
+  read,
+  runSql,
+  sent,
+  signInAs,
+  sleep,
+  SUBJECT,
+  TASK,
+  titles,
+  toResponse,
+  until,
+  untilSent,
+  untilStatus,
+} from "./phones"
 
 /**
  * Phones without screens, opened one after the other, on
@@ -58,350 +57,12 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
  *
  *     API_URL=<backend> DATABASE_URL=<its database> pnpm exec jest --config tools/two-phones/jest.config.js --runInBand tools/two-phones/two-phones.e2e-spec.ts
  */
-const mockApi = process.env.API_URL ?? ""
-const mockIssuer = `http://localhost:${process.env.TIMECALENDAR_KEYCLOAK_PORT ?? "37293"}/realms/timecalendar`
-const DATABASE_URL = process.env.DATABASE_URL ?? ""
-const TOKENS = path.join(__dirname, "../../../server/keycloak/tokens.mjs")
-const CLIENT = "timecalendar-mobile"
-
-/** "An edit sent by one phone is on the other within ten seconds of opening it." */
-const LIMIT_MS = 10_000
-
-jest.mock("expo-sqlite", () =>
-  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
-)
-jest.unmock("drizzle-orm/expo-sqlite")
-jest.unmock("drizzle-orm/expo-sqlite/migrator")
-jest.mock("expo-crypto", () => ({
-  randomUUID: () => globalThis.crypto.randomUUID(),
-}))
-jest.mock(
-  "expo-secure-store",
-  () =>
-    jest.requireActual<typeof import("@/test-support/login-server")>(
-      "@/test-support/login-server",
-    ).secureStoreMock,
-)
-jest.mock("@/api/config", () => ({ getApiBaseUrl: () => mockApi }))
-jest.mock("@/features/account/data/session/login-settings", () => ({
-  getIssuer: () => mockIssuer,
-}))
-
-// ---------- the network ----------
-
-type Sent = { url: string; status: number; bytes: number }
-const sent: Sent[] = []
-/** Every address asked, from the moment a request leaves. */
-const asked: string[] = []
-
-/** What stands between the phone and the server, null when nothing does. */
-let between: ((url: string, bytes: number) => Response | null) | null = null
-
-const toResponse = (
-  status: number,
-  text: string,
-  headers: Record<string, unknown> = {},
-) =>
-  ({
-    status,
-    headers: { get: (name: string) => headers[name.toLowerCase()] ?? null },
-    text: () => Promise.resolve(text),
-  }) as unknown as Response
-
-/** The `fetch` of Expo is native code. */
-const send = (url: string, init: RequestInit = {}) =>
-  new Promise<Response>((resolve, reject) => {
-    asked.push(url)
-    if (!onlineManager.isOnline())
-      return reject(new TypeError("Network request failed"))
-    const body = Buffer.from((init.body as string | undefined) ?? "")
-    const other = between?.(url, body.length)
-    if (other) return resolve(other)
-    const outgoing = httpRequest(
-      url,
-      {
-        method: init.method ?? "GET",
-        headers: {
-          ...(init.headers as Record<string, string>),
-          "Content-Length": body.length,
-        },
-      },
-      (incoming) => {
-        const chunks: Buffer[] = []
-        incoming.on("data", (chunk: Buffer) => chunks.push(chunk))
-        incoming.on("error", reject)
-        incoming.on("end", () => {
-          const text = Buffer.concat(chunks).toString("utf8")
-          const status = incoming.statusCode ?? 0
-          sent.push({ url, status, bytes: body.length })
-          resolve(toResponse(status, text, incoming.headers))
-        })
-      },
-    )
-    outgoing.on("error", reject)
-    outgoing.end(body)
-  })
-
-// ---------- the school ----------
-
-const ICS = `BEGIN:VCALENDAR
-VERSION:2.0
-PRODID:-//TimeCalendar//two phones//EN
-BEGIN:VEVENT
-UID:maths
-DTSTAMP:20270101T000000Z
-DTSTART:20270111T080000Z
-DTEND:20270111T100000Z
-SUMMARY:Maths
-LOCATION:B12
-END:VEVENT
-END:VCALENDAR
-`.replaceAll("\n", "\r\n")
-
-const MATHS: ClassCopy = {
-  uid: "maths",
-  title: "Maths",
-  titleKey: normalizeSubjectKey("Maths"),
-  start: "2027-01-11T08:00:00Z",
-  end: "2027-01-11T10:00:00Z",
-  location: "B12",
-  calendarId: null,
-  hadTwin: false,
-}
-const MATHS_MARK = getClassMarkKey(MATHS)!
-
-let school: Server
-
-/** A calendar of its own at each call: the address is part of what it is. */
-async function importCalendar(name: string): Promise<void> {
-  const { port } = school.address() as AddressInfo
-  const { token } = await calendarSyncControllerCreateCalendar({
-    url: `http://127.0.0.1:${port}/${randomUUID()}.ics`,
-    name,
-    customData: null,
-    schoolName: "Ecole du Vent",
-  })
-  await addCalendarFromToken(token)
-}
-
-// ---------- the students and the phones ----------
-
-type SignedIn = Parameters<AppUnderTest["signIn"]>[0]
-
-/** A new session of this student, through the real pages. */
-function signInAs(
-  email?: string,
-): SignedIn & { email: string; subject: string } {
-  const args = [TOKENS, "--client", "phone"]
-  const answer = JSON.parse(
-    execFileSync(
-      process.execPath,
-      [...args, ...(email ? ["--email", email] : ["--new"])],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-    ),
-  ) as Record<string, string>
-  const idToken = answer.id_token!
-  const nonce = String(readClaims(idToken)?.nonce)
-  const attempt = { issuer: mockIssuer, nonce } as Parameters<
-    typeof readIdToken
-  >[1]
-  const identity = readIdToken(idToken, attempt, CLIENT)
-  if (identity === null || identity === "wrongClock")
-    throw new Error("The login server gave no usable identity")
-  const refreshToken = answer.refresh_token!
-  return {
-    email: answer.email!,
-    subject: String(readClaims(idToken)?.sub),
-    identity,
-    open: () => ({
-      session: { issuer: mockIssuer, clientId: CLIENT, refreshToken },
-      tokens: {
-        accessToken: answer.access_token!,
-        refreshToken,
-        idToken,
-        expiresIn: Number(answer.expires_in),
-      },
-    }),
-  }
-}
-
-let database: NodeExpoDatabase
-
-type Phone = {
-  disk: Disk | null
-  /** Opens the app, lets the student use it, and closes it. */
-  use: (what: (app: AppUnderTest) => Promise<void>) => Promise<void>
-}
-
-/** There is one database in this process: a phone is what it has on its disk. */
-function newPhone(): Phone {
-  const phone: Phone = {
-    disk: null,
-    use: async (what) => {
-      clearAppDatabase(database)
-      resetLoginServer()
-      eraseIdentity()
-      remove(STORAGE_KEYS.accountLeaving)
-      if (phone.disk) writeDisk(database, phone.disk)
-      saveTaskPositionsAtStart()
-      const app = await openApp()
-      try {
-        await what(app)
-      } finally {
-        app.stop()
-        phone.disk = readDisk(database)
-      }
-    },
-  }
-  return phone
-}
-
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms))
-
-/** The time it took, in milliseconds. */
-async function until(
-  what: string,
-  isTrue: () => boolean | Promise<boolean>,
-  limit = LIMIT_MS,
-): Promise<number> {
-  const start = performance.now()
-  while (!(await isTrue())) {
-    if (performance.now() - start > limit)
-      throw new Error(`Waited ${limit} ms in vain for: ${what}`)
-    await sleep(20)
-  }
-  return Math.round(performance.now() - start)
-}
-
-const untilStatus = (app: AppUnderTest, ...statuses: SyncStatus[]) =>
-  until(`${statuses.join(" or ")}`, () =>
-    statuses.includes(app.account.client.getState().status),
-  )
-
-/** What the student sees, by kind and id. */
-async function read(): Promise<Record<string, Record<string, unknown>>> {
-  const { records } = await syncStorage.read("all")
-  return Object.fromEntries(
-    records
-      .map(
-        ({ kind, record, fields }) =>
-          [`${kind}/${record}`, { ...fields }] as const,
-      )
-      .sort(([a], [b]) => (a < b ? -1 : 1)),
-  )
-}
-
-const queueLength = async () => (await syncStorage.read([])).queue.length
-
-/** Without the sheet: the answer when there is a question. */
-async function join(app: AppUnderTest, choice?: "add" | "doNotAdd") {
-  const { joining } = app
-  await until(
-    "the account is read",
-    () => joining.getState().step !== "reading",
-    30_000,
-  )
-  if (choice) {
-    expect(joining.getState().step).toBe("ask")
-    joining.answer(choice)
-  }
-  await until("the joining ends", () => joining.getState().step === "done")
-  joining.leave()
-}
 
 const measures: Record<string, number | string> = {}
 
-beforeAll(async () => {
-  if (!mockApi || !DATABASE_URL)
-    throw new Error("API_URL or DATABASE_URL is missing")
-  database = await migrateAppDatabase()
-  // The app logs each request in development.
-  jest.spyOn(console, "log").mockImplementation(() => undefined)
-  jest.spyOn(globalThis, "fetch").mockImplementation(send as never)
-  school = createServer((_, response) => {
-    response.setHeader("content-type", "text/calendar")
-    response.end(ICS)
-  })
-  await new Promise<void>((resolve) =>
-    school.listen(0, "127.0.0.1", () => resolve()),
-  )
-})
-
-beforeEach(() => {
-  between = null
-  onlineManager.setOnline(true)
-  sent.length = 0
-  asked.length = 0
-})
-
 afterAll(() => {
-  school.close()
   process.stdout.write(`${JSON.stringify(measures, null, 2)}\n`)
 })
-
-const EVENT = "0b0a7a52-5d52-4a5e-8a3c-0f1f2f3f4f51"
-const TASK = "0b0a7a52-5d52-4a5e-8a3c-0f1f2f3f4f52"
-const CLASS_TASK = "0b0a7a52-5d52-4a5e-8a3c-0f1f2f3f4f53"
-const SUBJECT = normalizeSubjectKey("Maths")
-
-/** An event of the student. */
-const create = (title: string) =>
-  writeStudentEdits([
-    {
-      do: "create",
-      kind: "personalEvent",
-      record: randomUUID(),
-      fields: {
-        title,
-        color: "#112233",
-        time: {
-          startsAt: "2027-01-13T08:00:00Z",
-          endsAt: "2027-01-13T09:00:00Z",
-        },
-      },
-    },
-  ])
-
-const oneOfEachKind: StudentEdit[] = [
-  {
-    do: "change",
-    kind: "subject",
-    record: SUBJECT,
-    fields: { rawTitle: "Maths", title: "Algèbre", note: "Salle B12" },
-  },
-  {
-    do: "change",
-    kind: "classMark",
-    record: MATHS_MARK,
-    fields: { class: MATHS, hidden: true },
-  },
-  {
-    do: "create",
-    kind: "personalEvent",
-    record: EVENT,
-    fields: {
-      title: "Dentiste",
-      color: "#112233",
-      time: {
-        startsAt: "2027-01-12T08:00:00Z",
-        endsAt: "2027-01-12T09:00:00Z",
-      },
-    },
-  },
-  {
-    do: "create",
-    kind: "task",
-    record: TASK,
-    fields: { owner: { personalEvent: EVENT }, text: "Prendre la carte" },
-  },
-  {
-    do: "create",
-    kind: "task",
-    record: CLASS_TASK,
-    fields: { owner: { class: MATHS }, text: "Exercice 3" },
-  },
-]
 
 /** Another value of each kind. `calendar`: the id of the subscription. */
 const changesOfEachKind = (calendar: string, by: string): StudentEdit[] => [
@@ -732,22 +393,23 @@ it("loses nothing to a hotel Wi-Fi page, a refused size or a full phone", async 
     const before = await read()
 
     // The page of the Wi-Fi answers in place of our server, with a 200.
-    between = (url) => (url.startsWith(mockApi) ? toResponse(200, HOTEL) : null)
+    network.between = (url) =>
+      url.startsWith(API_URL) ? toResponse(200, HOTEL) : null
     await app.signIn(student)
     await until(
       "the joining fails",
       () => app.joining.getState().step === "failed",
     )
     expect(await read()).toEqual(before)
-    expect(sent.filter(({ url }) => url.startsWith(mockApi))).toEqual([])
-    between = null
+    expect(sent.filter(({ url }) => url.startsWith(API_URL))).toEqual([])
+    network.between = null
     app.joining.retry()
     await until("the question", () => app.joining.getState().step === "ask")
 
     // A proxy in front of the server refuses the size, whatever ours accepts.
     const LIMIT_BYTES = 20_000
     const refused: number[] = []
-    between = (url, bytes) => {
+    network.between = (url, bytes) => {
       if (!url.endsWith("/v1/sync") || bytes < LIMIT_BYTES) return null
       refused.push(bytes)
       return toResponse(
@@ -846,26 +508,6 @@ it("gives nothing of a student to the next one on the same phone", async () => {
   })
 }, 120_000)
 
-const titles = async () =>
-  Object.values(await read())
-    .flatMap(({ title }) => (typeof title === "string" ? [title] : []))
-    .sort()
-
-/** A phone whose data is all in this account. */
-async function phoneOf(email: string, fill: () => unknown): Promise<Phone> {
-  const phone = newPhone()
-  await phone.use(async (app) => {
-    await fill()
-    await app.signIn(signInAs(email))
-    await until("the account is read", () =>
-      ["ask", "done"].includes(app.joining.getState().step),
-    )
-    await join(app, app.joining.getState().step === "ask" ? "add" : undefined)
-    await untilStatus(app, "upToDate")
-  })
-  return phone
-}
-
 /** Signs in on a phone that has data, up to the question. */
 async function readSheet(app: AppUnderTest, email: string) {
   await app.signIn(signInAs(email))
@@ -880,9 +522,6 @@ async function signOutAndKeep({ account }: AppUnderTest) {
   signOut.choose("keep")
   await until("the sign-out", () => signOut.getState().step === "done")
 }
-
-const untilSent = () =>
-  until("nothing waits any more", async () => (await queueLength()) === 0)
 
 it("joins two full phones: [Cancel] moves nothing, [Add] puts both together", async () => {
   const { email } = signInAs()
@@ -1129,13 +768,6 @@ it.each([
   },
   120_000,
 )
-
-const runSql = (statement: string) =>
-  execFileSync(
-    "psql",
-    [DATABASE_URL, "-qAt", "-v", "ON_ERROR_STOP=1", "-c", statement],
-    { encoding: "utf8" },
-  )
 
 /** The database as it was before this student started the account. */
 const eraseAccount = (subject: string) =>

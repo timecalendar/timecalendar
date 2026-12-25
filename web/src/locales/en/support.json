@@ -90,12 +90,12 @@
     "body": "The camera is only used to read a calendar’s QR code: the image is neither saved nor sent. If camera access was denied, the scan screen offers to open the device settings to allow it. You can always paste the iCal link instead."
   },
   "lostNotes": {
-    "intro": "Without an account, your notes, tasks and personal events are saved only on the device where you wrote them. Uninstalling the app, or clearing the site’s data in your browser, erases them. We have no copy. With an account, check these points:",
+    "intro": "Without an account, your notes, tasks and personal events are saved only on the device where you wrote them. Uninstalling the app, or clearing the site’s data in your browser, erases them. We have no copy, but your phone’s backup (iCloud or Google) may hold one. With an account, check these points:",
     "items": {
       "sameAccount": "On each device, open <app>Account and sync</app>, in the app’s settings or in the calendar menu on the website, and compare the method and the address. Another sign-in method may open another account.",
-      "waiting": "The same screen shows the changes waiting to be sent. They leave when the device is online. If it shows <app>Sync paused</app>, tap <app>Sign in again</app>.",
+      "waiting": "The same screen shows the changes waiting to be sent. They leave when TimeCalendar is open and online. Do you see <app>Sync paused</app>? That screen tells you what to do: tap <app>Sign in again</app>, for example, or update the app.",
       "withoutClass": "A task whose class is gone is at the end of the task list, under <app>Tasks without a class</app>.",
-      "setAside": "Did you choose <app>Do not add</app> when you signed in? The device’s data is set aside there for 30 days. The sign-out screen offers to put it back.",
+      "setAside": "Did you choose <app>Do not add</app> when you signed in? The device’s data is set aside there for 30 days. On a phone or tablet, the sign-out screen offers to put it back. On the website, it comes back when you sign out.",
       "deleted": "An item was deleted by mistake less than 30 days ago? Write to <contact/>: we can still bring it back in your account."
     }
   },
@@ -115,9 +115,9 @@
       "inApp": "<strong>In the app</strong>: open <app>Settings → Account and sync</app>, then tap <app>Delete my account</app>.",
       "website": "<strong>Without the app</strong>: open <deletion>timecalendar.app/account-deletion</deletion>.",
       "cannotSignIn": "<strong>If you can no longer sign in</strong>: write to <contact/> with the account’s email address.",
-      "noAccount": "<strong>Without an account</strong>: uninstall the app to erase what it keeps. To also erase our copy of a calendar, write to us from <app>Settings → Feedback</app> before removing it: the form attaches the calendar’s identifier."
+      "noAccount": "<strong>Without an account, or once it is deleted</strong>: uninstall the app to erase what it keeps. To also erase our copy of a calendar, first write to us from <app>Settings → Feedback</app>, while the calendar is still in the app: the form attaches its identifier. On the website, before you remove the calendar, open its <app>…</app> menu in <app>My calendars</app>, tap <app>Calendar ID</app>, then <app>Copy the ID</app>, and send it to <contact/>. That line of the menu is missing while the page has not received the calendar from our servers, for example without an internet connection."
     },
-    "effect": "The account and everything in it are erased from our servers. Backup copies disappear within 30 days at most. Your phones and tablets keep their data, browsers remove their copy."
+    "effect": "The account and everything in it are erased from our servers. Backup copies disappear within 30 days at most. However, our copy of the timetable (link, name and classes) is not erased with the account: it is deleted after 1 year without use, if no other account holds it. To have it deleted sooner, write to us with the account’s email address, and wait for our answer before you delete the account. After that, only a device that still has this calendar lets us find this copy. Your phones and tablets keep their data. Browsers remove their copy when your calendar is opened there, with an internet connection."
   },
   "version4": {
     "intro": "TimeCalendar 4 is a complete rewrite of the app. You update it from the App Store or Google Play as usual.",

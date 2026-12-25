@@ -63,7 +63,12 @@ function resume(
     isDifferenceSaid: isUnknown,
   })
   sendMissing(plan, account)
-  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
   return {
     sheet: null,
     differences: plan.differences,
@@ -124,11 +129,22 @@ function join({
   })
   placeTasksLast(plan, account)
   const missing = sendMissing(plan, account)
-  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
 
   const lacked = missing.filter(({ item }) => isWorthAsking(item))
   const isStarted = download !== null && status === "open"
-  const isAsked = !isStarted || lacked.length > 0 || completed.length > 0
+  // A second copy is never made: after [Add] these values would be nowhere.
+  const notKept = device.setAside ? plan.differences : []
+  const isAsked =
+    !isStarted ||
+    lacked.length > 0 ||
+    completed.length > 0 ||
+    notKept.length > 0
   const added = [
     ...lacked.filter(({ isSent }) => isSent).map(({ item }) => item),
     ...completed,
@@ -149,6 +165,7 @@ function join({
           inAccount: countContents(live.values()),
           added: countContents(added),
           replaces: hasOwn ? device.setAside : null,
+          notKept,
         }
       : null,
     differences: plan.differences,
