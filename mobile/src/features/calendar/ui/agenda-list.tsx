@@ -790,16 +790,7 @@ function EventTile({
       density="list"
       hollow={event.canceled}
     >
-      <EventSurfaceText
-        type="label"
-        numberOfLines={2}
-        style={[
-          event.canceled && styles.canceledTitle,
-          event.series && styles.besideRepeatSymbol,
-        ]}
-      >
-        {title}
-      </EventSurfaceText>
+      <EventTileTitle event={event} title={title} />
       <EventSurfaceText type="footnote" numberOfLines={2}>
         {event.canceled ? `${canceledLabel}, ${time}` : time}
       </EventSurfaceText>
@@ -809,9 +800,7 @@ function EventTile({
         </EventSurfaceText>
       )}
       <ChecklistProgressIndicator progress={progress} />
-      {event.series ? (
-        <RepeatSymbol eventId={eventKey(event.identity)} />
-      ) : null}
+      <RepeatSymbol event={event} />
     </EventSurface>
   )
 
@@ -873,10 +862,31 @@ function EventTile({
   )
 }
 
+function EventTileTitle({
+  event,
+  title,
+}: {
+  event: CalendarEvent
+  title: string
+}) {
+  return (
+    <EventSurfaceText
+      type="label"
+      numberOfLines={2}
+      style={[
+        event.canceled && styles.canceledTitle,
+        event.series && styles.besideRepeatSymbol,
+      ]}
+    >
+      {title}
+    </EventSurfaceText>
+  )
+}
+
 /** In the corner of the card of an event that repeats. The label says it aloud. */
-function RepeatSymbol({ eventId }: { eventId: string }) {
+function RepeatSymbol({ event }: { event: CalendarEvent }) {
   const appearance = useEventSurfaceAppearance()
-  if (appearance === undefined) return null
+  if (!event.series || appearance === undefined) return null
   return (
     <View pointerEvents="none" style={styles.repeatSymbol}>
       <Icon
@@ -885,7 +895,7 @@ function RepeatSymbol({ eventId }: { eventId: string }) {
         size={IconSize.small}
         color={appearance.secondaryForeground}
         scaling="fixed"
-        testID={`agenda-repeat-${eventId}`}
+        testID={`agenda-repeat-${eventKey(event.identity)}`}
       />
     </View>
   )
