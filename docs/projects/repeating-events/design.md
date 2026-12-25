@@ -39,7 +39,8 @@ flowchart LR
 - **A date has a name that never changes:** the first series and a day. Moving, cutting, deleting or bringing back a series rewrites no mark and no link.
 - **`client-core/src/events/` holds the functions that matter,** and both apps call them:
   - `datesBetween({ events, marks }, range, clock)` gives `{ event, day, startsAt, endsAt }` for each date that touches a range, where `event` is the record to read and `day` the name of the date.
-    `nextDate({ events, marks }, now, clock)` gives the next one, or the last. They are
+    `nextDate({ events, marks }, now, clock)` gives, for each event, its next date, or its last one. The reader can say which changed dates do not count for a series, because they have a line
+    of their own. An event outside any series has no `day`. They are
     arithmetic on days, so a range ten years after the start costs the same as the first week.
   - `planSeriesEdit(input)` receives the series, its changed dates and marks, their tasks, the open date, the edit and the choice of
     the student. It returns the ordered list of records to create, change and delete. It reads no storage and no clock.
@@ -102,6 +103,8 @@ type Day = string // "2026-10-15", in the zone of the rule
   never comes back. Two live events that replace the same date both show.
 - **A changed date is created in two steps in one write:** its copy of the series as a repair, which only fills what is missing, then what the student
   changed, as an ordinary change with its time. Two devices that change the place and the title of the same practice keep both.
+- **These fields never change once an app says format 2:** not their parts, their words, whether they can be emptied, or whether a creation needs them. A rule that `Repeat` cannot say, like "the third
+  Tuesday", would be a new field next to it, and `time` would still hold the first date.
 - **Limits:** the account refuses a rule outside the values above as `invalid`. A device that reads a rule it cannot understand shows the first date, like an old app.
 - **A value that only follows the series is written as a repair too,** with what the device had seen. A place typed for one date on the phone therefore wins over
   "all the events" changed on a laptop that had not seen it, whichever arrives first.
@@ -221,7 +224,8 @@ code on newer data. An older website would leave the browsers already updated re
   - Both cut it from the same date: both new series show, and the student deletes one.
 - **A device that changes all the dates cannot update a changed date that another device has just made offline.** It keeps the earlier day, hour or place, even when the student only added a task to it.
 - **One device deletes the series or the following dates while another, without a network, changes one of these dates or adds a task to it:** that date stays as a simple event.
-- **Only if 4.0.0 leaves without series, a student who brings one back from it** gets it without the link to its family: its hidden dates show again. From an updated device it is whole.
+- **Only if 4.0.0 leaves without series, a student who brings back there the first series of a family** gets its rule under a new id, without the link to its family: its hidden dates show again,
+  a changed date shows twice, and it no longer stops where a later series took over. A simple series is whole, and a later one keeps its link. An updated device can still offer the deleted series.
 
 ## Approval
 
@@ -231,3 +235,5 @@ code on newer data. An older website would leave the browsers already updated re
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `2418999c2a6f` (without this section)
 - Design, amendment (format 2 with the migration, the website database, the signature of `datesBetween`): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `2182f591b5b7` (without this section)
+- Design, amendment (a field never changes, what an undo on 4.0.0 gives back): approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `9ec9161d588a` (without this section)

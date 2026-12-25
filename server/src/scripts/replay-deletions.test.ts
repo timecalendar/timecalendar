@@ -81,6 +81,33 @@ describe("replayDeletions", () => {
     expect(await replay(false)).toMatchObject({ accounts: 0, missed: 0 })
   })
 
+  it("finds an older account by the last deletion of the person, in any order of the ids", async () => {
+    await remove()
+    const [[, text]] = outside.records
+    const record = JSON.parse(text)
+    outside.records.clear()
+    // The storage lists them by id, so the older deletion comes last.
+    for (const [digit, daysAgo] of [
+      ["1", 1],
+      ["f", 20],
+    ] as const) {
+      const id = `${digit.repeat(8)}-0000-4000-8000-000000000000`
+      outside.records.set(
+        `test/deletions/${id}.json`,
+        JSON.stringify({
+          ...record,
+          account: id,
+          closedAt: subDays(new Date(), daysAgo).toISOString(),
+        }),
+      )
+    }
+    // Started 9 days ago, between the two deletions.
+    await restore()
+
+    expect(await replay(true)).toMatchObject({ accounts: 1, foundByPerson: 1 })
+    expect(await test.accounts()).toEqual([])
+  })
+
   it("counts an account found by its id apart from those found by the person", async () => {
     await remove()
     await restore(account)

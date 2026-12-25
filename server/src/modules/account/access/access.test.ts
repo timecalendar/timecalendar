@@ -10,9 +10,12 @@ import { AccountIdentityModule } from "modules/account/identity/account-identity
 import type { Account } from "modules/account/models/account.entity"
 import request from "supertest"
 import { setAccountSwitches } from "test-utils/account/account-switches"
+import { noRateLimit } from "test-utils/account/no-rate-limit"
 import { TestAccountTokens } from "test-utils/account/test-account-tokens"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
+
+const LIMIT = { name: "probe", limit: 10, ttl: 60_000 }
 
 /** Written as the route of sync will be. */
 @Controller("probe/sync")
@@ -20,7 +23,7 @@ import { DataSource } from "typeorm"
 class SyncProbeController {
   @Post()
   @HttpCode(200)
-  @NamedAccountRoute()
+  @NamedAccountRoute(LIMIT)
   @ApiAccountErrors("OTHER_ACCOUNT")
   sync(@NamedAccount() account: Account, @Body() body: unknown) {
     return { id: account.id, body }
@@ -31,7 +34,7 @@ class SyncProbeController {
 @Controller("probe/leave")
 class LeaveProbeController {
   @Delete()
-  @NamedAccountRoute()
+  @NamedAccountRoute(LIMIT)
   @ApiAccountErrors("OTHER_ACCOUNT")
   leave(@NamedAccount() account: Account) {
     return { id: account.id }
@@ -55,7 +58,7 @@ describe("the guards of the routes about an account", () => {
         imports: [AccountIdentityModule],
         controllers: [SyncProbeController, LeaveProbeController],
       },
-      { overrides: [tokens.override] },
+      { overrides: [tokens.override, noRateLimit] },
     )
     db = app.get(DataSource)
   })

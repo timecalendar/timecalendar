@@ -121,9 +121,10 @@ test("signs in, deletes the account after two questions, and is signed out", asy
   expect(await phone.readAccount()).toMatchObject({
     answer: { status: "closed" },
   })
-  await expectNoCookies(context)
+  expect(await cookieOf(context, PERSON_COOKIE)).toBeUndefined()
   await page.reload()
   await expect(signInLink(page)).toBeVisible()
+  await expectNoCookies(context)
 })
 
 test("ends the session 12 hours after the sign-in", async ({
@@ -188,6 +189,8 @@ test("signs out here and at the login server", async ({
   const before = await ownCookies(context)
   await signOutButton(page).click()
   await expect(page.getByText("Vous êtes déconnecté.")).toBeVisible()
+  expect(await cookieOf(context, PERSON_COOKIE)).toBeUndefined()
+  await page.reload()
   await expectNoCookies(context)
 
   // The old cookies open nothing.

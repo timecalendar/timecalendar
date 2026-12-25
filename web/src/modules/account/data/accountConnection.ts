@@ -8,6 +8,7 @@ import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { getPublicEnv, isAccountOffered } from "@/lib/env"
 import { i18n } from "@/lib/i18n"
+import { readDeletionResult } from "@/modules/account-deletion/data/deletionResult"
 import { openWorkspace } from "@/modules/calendar/store/calendarStore"
 import {
   failureOf,
@@ -356,10 +357,11 @@ async function connect(
         throw new Error("The other devices may still be signed in")
       },
       deleteAccount: async () => {
-        const result = await deleteMyAccountFn({
+        const answer = await deleteMyAccountFn({
           data: { person, account: await readAccountId() },
           signal: AbortSignal.timeout(DELETION_PATIENCE_MS),
         })
+        const result = readDeletionResult(answer)
         if (result.status === "deleted") return { apple: result.apple }
         if (result.status === "unknown") throw new Error("No clear answer")
         // The session may be over, or somebody else's.

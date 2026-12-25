@@ -213,6 +213,10 @@ export const SignOutUnfinished = gone({ isCleaned: false })
 export const SignOutUnfinishedEnglishDark = inEnglishDark(SignOutUnfinished)
 export const SignOutUnfinishedPhone = onPhone(SignOutUnfinished)
 
+/** The copy set aside comes back once there is room. */
+export const SignOutNoSpace = gone({ isCleaned: false, isFull: true })
+export const SignOutNoSpaceEnglishDark = inEnglishDark(SignOutNoSpace)
+
 /** The data is gone from the browser, but our server did not hear it. */
 export const SignOutNotHeard = gone({ isCleaned: false, isRemovedHere: true })
 export const SignOutNotHeardEnglishDark = inEnglishDark(SignOutNotHeard)

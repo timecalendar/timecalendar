@@ -28,6 +28,7 @@ export {
   getByToken,
   isAvailableAgain,
   nameToShare,
+  readUserCalendars,
   remove,
   saveSubscriptions,
   saveSubscriptionsAtStart,

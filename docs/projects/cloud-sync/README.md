@@ -209,6 +209,8 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
   advisor (Claude Opus 5.6 xhigh, task web-parity-1-advisor-after-round-3-attempt-2, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence: review R6, round 3, in the
   [receipt](delivery-receipt.md)
+- T57, amendment (the browser waits for the time the engine gives after a failure, and sends right after joining): two lines
+  added by advisor (Claude Opus 5.6 xhigh), 2026-12-25; mandate: "auto until the end"; evidence #824 and #858
 
 ## Owner constraints
 
@@ -281,7 +283,8 @@ that decides.
   on the phones of testers included. What cannot be undone is read before its merge, and production receives nothing unread.
 - Tickets are larger than one screen or one route. Fewer, larger tickets make the longest chain five instead of eleven.
 - A hidden class can still send an alert.
-- After a restore of the server, when two devices hold different values of one field, the first one to sync decides.
+- After a restore of the server, when two devices hold different values of one field, an older one can stay
+  ([D02](decisions/D02-conflict-rules.md), loss 3).
 - Releases stay from `main`. 4.0.0 changes much at once for a student of the Flutter app. The stages of the opening and the staged
   release limit it.
 - If Flipt is enabled for TimeCalendar, the switches of T16 must exist there first.

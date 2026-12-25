@@ -17,7 +17,7 @@ import {
   deleteAccountFn,
   signOutFn,
 } from "../data/accountDeletionServerFns"
-import type { DeletionState } from "../types/deletion"
+import type { DeletionResult, DeletionState } from "../types/deletion"
 import { AccountDeletionPage } from "./AccountDeletionPage"
 
 vi.mock("../data/accountDeletionServerFns", () => ({
@@ -199,6 +199,18 @@ describe("AccountDeletionPage", () => {
     )
     expect(screen.queryByText("Compte supprimé.")).not.toBeInTheDocument()
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ["a page of a proxy", new Response("<html>Sign in to the Wi-Fi</html>")],
+    ["a deletion without a word on Apple", { status: "deleted" }],
+    ["words of a proxy", { status: "ok" }],
+  ])("does not know the outcome after %s", async (_, answer) => {
+    vi.mocked(deleteAccountFn).mockResolvedValue(answer as DeletionResult)
+    const user = await open(signedIn(undefined, true))
+    await user.click(dialog().getByText("Supprimer mon compte"))
+    expect(await screen.findByText(/Nous ne savons pas/)).toBeInTheDocument()
+    expect(screen.queryByText("Compte supprimé.")).not.toBeInTheDocument()
   })
 
   it("does not know the outcome when the answer is lost", async () => {

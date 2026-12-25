@@ -47,6 +47,7 @@ plus a link to the server calendar.**
   calendars never removes the first.
   A student who sees two copies of a calendar and removes the older one keeps the new one: the device sends the removal
   first. If the new copy was already on its way, the account had merged the two, and the removal takes both away.
+  The same happens to a copy that another device added and that the student did not see: [D02](D02-conflict-rules.md), loss 13.
 - **Adding a missing calendar again keeps the subscription.** When the server no longer has the calendar, the student
   imports the link again, and the change carries the new token. The first device that does it wins: the others receive
   its calendar, and a second link is ignored. A living calendar is never replaced this way, so an old request cannot
@@ -55,6 +56,8 @@ plus a link to the server calendar.**
   old calendar no longer exists. After a restore, no device sends a link by itself for a subscription that the account
   still has: the student adds it again.
 - **A removed subscription never comes back on its own.** Adding the calendar again creates a new one.
+  Only a restore of the server can bring it back, and it then takes in the one added since:
+  [D02](D02-conflict-rules.md), loss 12.
 
 **Removing a calendar never deletes it for others.** The server cannot know who else holds it, so it never deletes one
 on request.
@@ -115,5 +118,11 @@ An account holds up to 30 calendars. The web's limit of 12 rises to the same num
 - D05, amendment (removing the older of two copies of a calendar): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780
+- D05, amendment (a restore can bring a removed calendar back): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-restored-calendar-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824
 - D05, amendment (the name typed at an import): `approve_with_edits` by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `20e5b6155`
+- D05, amendment (a removal can take away a copy that the student did not see): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-calendar-removal-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence #824

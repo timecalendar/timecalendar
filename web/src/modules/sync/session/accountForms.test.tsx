@@ -33,6 +33,12 @@ vi.mock(
   "@tanstack/react-start",
   () => import("@/modules/calendar/testing/serverFnStub"),
 )
+// Only the calendar is on this page. The tests share its memory, and `openTab`
+// loads the code again: an account that one test opened would come back in the
+// next one, with screens that read another copy of its context.
+vi.mock("@/modules/account/data/accountSource", () => ({
+  openAccount: () => Promise.resolve(null),
+}))
 
 const TOKEN = "token-one-abc"
 const user = userEvent.setup()
