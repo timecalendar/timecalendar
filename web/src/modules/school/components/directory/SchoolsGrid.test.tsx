@@ -72,6 +72,29 @@ describe("SchoolsGrid", () => {
     ).toBeVisible()
   })
 
+  it("finds a school by the end of a long name", async () => {
+    renderWithProviders(
+      <SchoolsGrid
+        schools={[
+          ...schools,
+          {
+            id: "4",
+            name: "Université Sorbonne Paris Nord (Paris 13)",
+            seoUrl: "/universites/sorbonne-paris-nord",
+            imageUrl: "",
+          },
+        ]}
+      />,
+      { route: "/ecoles" },
+    )
+
+    await userEvent.type(await screen.findByRole("searchbox"), "paris 13")
+
+    expect(within(schoolList()).getAllByRole("heading")[0]).toHaveTextContent(
+      "Université Sorbonne Paris Nord (Paris 13)",
+    )
+  })
+
   it("offers to show every school again when nothing matches", async () => {
     const search = await renderGrid()
 

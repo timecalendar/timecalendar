@@ -136,8 +136,8 @@
   },
   "campuses": {
     "title": "{count, plural, =1 {Le campus de {university}} other {Les campus de {university}}}",
-    "description": "{university} compte {count, plural, =1 {un campus} other {plusieurs campus répartis dans la région}}. Retrouvez facilement votre emploi du temps selon votre campus et vos cours.",
-    "descriptionInContext": "{area}, {university} compte {count, plural, =1 {un campus} other {plusieurs campus répartis dans la région}}. Retrouvez facilement votre emploi du temps selon votre campus et vos cours."
+    "description": "{university} compte {count, plural, =1 {un campus} other {plusieurs campus}}. Retrouvez facilement votre emploi du temps selon votre campus et vos cours.",
+    "descriptionInContext": "{area}, {university} compte {count, plural, =1 {un campus} other {plusieurs campus}}. Retrouvez facilement votre emploi du temps selon votre campus et vos cours."
   },
   "formations": {
     "title": "Emploi du temps par formation à {university}",

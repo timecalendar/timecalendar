@@ -14,6 +14,8 @@ export const useSchoolSearch = (schools: SchoolSummary[]) => {
           { name: "seoUrl", weight: 0.3 },
         ],
         threshold: 0.3,
+        // Finds "Paris 13" at the end of a long name too.
+        ignoreLocation: true,
         includeScore: true,
         minMatchCharLength: 2,
       }),
