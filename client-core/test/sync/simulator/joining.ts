@@ -334,17 +334,35 @@ export function checkOffers(
     whyGone: (key: string) => GoneBy | undefined
   },
 ): number {
+  // A task follows its event, when that one is gone and is back on the screen.
+  const getMovedFields = (item: OfferedItem): Fields => {
+    const { personalEvent } = (item.fields.owner ?? {}) as Fields
+    if (item.kind !== "task" || typeof personalEvent !== "string")
+      return item.fields
+    const event = { kind: "personalEvent", record: personalEvent }
+    const back = getRestoredId(event)
+    const isBack =
+      !after.dump.has(`personalEvent/${personalEvent}`) &&
+      after.dump.has(`personalEvent/${back}`)
+    return isBack
+      ? { ...item.fields, owner: { personalEvent: back } }
+      : item.fields
+  }
   const list = (offers: readonly OfferedText[]) =>
-    offers
-      .flatMap((offer) => [offer, ...offer.tasks])
-      .map(({ kind, record, fields }) => ({
+    offers.flatMap((offer) =>
+      [offer, ...offer.tasks].map(({ kind, record, fields }) => ({
         key: `${kind}/${record}`,
         // A text that the account left out has a line of its own.
         moved: `${kind}/${getEarlierId({ kind, record, fields })}`,
         // Another device may have brought it back.
         restored: `${kind}/${getRestoredId({ kind, record })}`,
         text: encode(fields),
-      }))
+        movedText: encode(getMovedFields({ kind, record, fields })),
+        closed: offer.closed,
+        // Brought back: the student sees it in no list.
+        isHidden: offer.restored,
+      })),
+    )
   // A task may be in a line that is closed, and in the offer of its event too.
   const now = list(after.offers)
   // A `restored` line is in no list: its text is on the screen, under one of two
@@ -396,15 +414,23 @@ export function checkOffers(
   const earlier = list(before.offers).filter(
     ({ key }) => !before.dump.has(key) && !settled.has(key),
   )
-  for (const { key, moved, restored, text } of earlier) {
+  for (const was of earlier) {
+    const { key, moved, restored } = was
     const found = now.filter((one) => one.key === key || one.key === moved)
     if (!areKept) {
       if (found.length > 0) fail(`${key} is still offered to somebody else`)
       continue
     }
     if (account.has(key) || account.has(restored)) continue
-    if (!found.some((one) => one.text === text))
-      fail(`${key} is no longer offered`)
+    // The student must see a line that moved, as open or closed as it was. One that
+    // was hidden is news.
+    const isSameLine = (one: (typeof now)[number]) =>
+      one.key === key
+        ? one.text === was.text && (was.isHidden || !one.isHidden)
+        : one.text === was.movedText &&
+          !one.isHidden &&
+          (was.isHidden || one.closed === was.closed)
+    if (!found.some(isSameLine)) fail(`${key} is no longer offered`)
   }
   // Another device brought all of it back: the line closes by itself (D02).
   const isBack = (offer: OfferedText) =>

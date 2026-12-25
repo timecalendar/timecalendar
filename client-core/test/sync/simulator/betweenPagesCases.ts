@@ -1,5 +1,6 @@
 import {
   add,
+  backUpServer,
   bringBack,
   type Case,
   define,
@@ -8,13 +9,16 @@ import {
   note,
   offers,
   remove,
+  restoreServer,
   script,
   signIn,
   signOut,
   step,
   sync,
+  TASK,
   type,
 } from "./cases"
+import { typeTask } from "./lineCases"
 import { hasNoLine } from "./lineEndCases"
 import type { Action } from "./script"
 
@@ -71,7 +75,101 @@ const isDeletedThere = (...between: readonly Action[]) =>
     PAGES,
   )
 
+/** The account takes "v2" and refuses the note, which is too long. */
+const isHalfRefused = (...later: readonly Action[]) =>
+  script(
+    [EVENT],
+    0,
+    [
+      add(0),
+      sync(0),
+      sync(1),
+      type(0, "v1"),
+      sync(0),
+      remove(1),
+      sync(1),
+      type(0, "v2"),
+      type(0, "n".repeat(10_001), note),
+      sync(0),
+      bringBack(0),
+      sync(0),
+      ...later,
+      sync(1),
+      remove(1),
+      sync(1),
+      sync(0),
+    ],
+    { page: 10 },
+  )
+
 export const BETWEEN_PAGES: readonly Case[] = [
+  define(
+    "left out: a refused note, and the item is deleted: one line",
+    isHalfRefused(),
+    { check: lines(0, "v2") },
+  ),
+  define(
+    "left out: a refused note, and the student replaced the title",
+    isHalfRefused(type(0, "v3"), sync(0)),
+    { check: lines(0, "v3") },
+  ),
+  define(
+    "left out: the server is restored between two pages: one line",
+    script(
+      [EVENT],
+      0,
+      [
+        // The backup is from before the text comes back.
+        ...isBetweenPages(TYPED_ON_1).flatMap((action) =>
+          action.a === "edit" && action.value === "the other event"
+            ? [backUpServer, action]
+            : [action],
+        ),
+        restoreServer,
+        remove(1, 0, 1),
+        sync(1),
+        sync(0),
+      ],
+      PAGES,
+    ),
+    { check: lines(0, "v2") },
+  ),
+  define(
+    // Another device rewrites the task that came back beside the other one.
+    "left out: a task gets a line of its own, and follows its event",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0),
+        add(0, 1),
+        add(0, 0, 1),
+        sync(0),
+        sync(1),
+        typeTask(0, "t1"),
+        sync(0),
+        remove(1),
+        sync(1),
+        typeTask(0, "t2"),
+        sync(0),
+        bringBack(1),
+        sync(1),
+        sync(0),
+        type(1, "the other event"),
+        sync(1),
+        { a: "restoreOffer", d: 0, n: 0, closed: true },
+        step(0),
+        signOut(0),
+        sync(1),
+        { ...typeTask(1, "t2, rewritten"), n: 1 },
+        remove(1, 1),
+        sync(1),
+        signIn(0),
+        sync(0),
+      ],
+      PAGES,
+    ),
+  ),
   define(
     "between two pages: another device deletes the item, and never saw this text",
     isDeletedThere(),
