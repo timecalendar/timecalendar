@@ -179,9 +179,39 @@ export interface CalendarOnServer {
     'createdAt': string;
     'schoolId'?: string | null;
 }
+export interface CalendarRefreshProblem {
+    'state': CalendarRefreshProblemStateEnum;
+    /**
+     * The last time that this link, or this site when it is silent, gave classes.
+     */
+    'since': string;
+    /**
+     * The link still opens and holds no class. That can also be the end of the classes: say it with words that stay true then.
+     */
+    'isEmpty': boolean;
+    /**
+     * A new link can help. False while the school is closed and only waiting helps.
+     */
+    'needsNewLink': boolean;
+}
+
+
+
+export const CalendarRefreshProblemStateEnum = {
+    LinkDead: 'link_dead',
+    SchoolSilent: 'school_silent'
+} as const;
+
+export type CalendarRefreshProblemStateEnum = typeof CalendarRefreshProblemStateEnum[keyof typeof CalendarRefreshProblemStateEnum];
+
+
 export interface CalendarStatus {
     'status': CalendarStatusEnum;
     'token': string;
+    /**
+     * Only when the refresh of this calendar has failed for days and the reason is clear. Its classes are the last ones the server saved.
+     */
+    'problem'?: CalendarRefreshProblem;
 }
 
 

@@ -1,6 +1,5 @@
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
-import TextField from "@mui/material/TextField"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { TFunction } from "i18next"
 import { useMemo } from "react"
@@ -12,6 +11,7 @@ import { AppButton } from "@timecalendar/design/components"
 import { normalizeIcalUrl } from "../../business/icalUrl"
 import { CALENDAR_COLORS } from "../../store/workspaceDefaults"
 import type { FormHelpers } from "../../types"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import { ColorSwatchesUI } from "./ColorSwatchesUI"
 
 const createSchema = (t: TFunction<"calendar">) =>
@@ -82,7 +82,7 @@ export function IcalForm({
         control={control}
         name="url"
         render={({ field, fieldState }) => (
-          <TextField
+          <CalendarTextFieldUI
             {...field}
             autoFocus={autoFocus}
             fullWidth
@@ -109,7 +109,7 @@ export function IcalForm({
             control={control}
             name="name"
             render={({ field, fieldState }) => (
-              <TextField
+              <CalendarTextFieldUI
                 {...field}
                 fullWidth
                 label={t("addCalendar.ical.nameLabel")}

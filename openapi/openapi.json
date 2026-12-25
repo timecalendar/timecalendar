@@ -3067,6 +3067,44 @@
           "not_found"
         ]
       },
+      "CalendarRefreshProblemStateEnum": {
+        "type": "string",
+        "enum": [
+          "link_dead",
+          "school_silent"
+        ]
+      },
+      "CalendarRefreshProblem": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalendarRefreshProblemStateEnum"
+              }
+            ]
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string",
+            "description": "The last time that this link, or this site when it is silent, gave classes."
+          },
+          "isEmpty": {
+            "type": "boolean",
+            "description": "The link still opens and holds no class. That can also be the end of the\nclasses: say it with words that stay true then."
+          },
+          "needsNewLink": {
+            "type": "boolean",
+            "description": "A new link can help. False while the school is closed and only waiting helps."
+          }
+        },
+        "required": [
+          "state",
+          "since",
+          "isEmpty",
+          "needsNewLink"
+        ]
+      },
       "CalendarStatus": {
         "type": "object",
         "properties": {
@@ -3079,6 +3117,14 @@
           },
           "token": {
             "type": "string"
+          },
+          "problem": {
+            "description": "Only when the refresh of this calendar has failed for days and the reason is\nclear. Its classes are the last ones the server saved.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalendarRefreshProblem"
+              }
+            ]
           }
         },
         "required": [

@@ -65,6 +65,8 @@ export function useThemeModeMenuItems({
       <ListSubheader
         key="theme-heading"
         component="li"
+        // Its words name the choices under it, which are the only items.
+        role="presentation"
         disableSticky
         sx={{
           bgcolor: "transparent",

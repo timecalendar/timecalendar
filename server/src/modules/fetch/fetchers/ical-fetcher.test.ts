@@ -4,6 +4,7 @@ import { inspect } from "util"
 import { setupMsw } from "test-utils/setup-msw"
 import { delay, http, HttpResponse } from "msw"
 import { IcalFetcher } from "modules/fetch/fetchers/ical-fetcher"
+import { answerOf } from "modules/fetch/models/calendar-fetch-failure"
 import { BadRequestException } from "@nestjs/common"
 import { CalendarSyncAbortError } from "modules/calendar-sync/models/calendar-sync-context"
 import axios, { AxiosError } from "axios"
@@ -79,6 +80,30 @@ describe("IcalFetcher", () => {
   )
 
   it.each([
+    ["timeout", () => delay("infinite")],
+    ["unknown", () => HttpResponse.error()],
+    ["service_unavailable", () => new HttpResponse(null, { status: 503 })],
+    ["http_client", () => new HttpResponse(null, { status: 404 })],
+    ["ui_link", () => HttpResponse.html("<p>ADE</p>")],
+  ] as const)(
+    "tells what came back from the page of a school: %s",
+    async (expected, answer) => {
+      const url = "https://example.com/standard/direct_planning.jsp"
+      server.use(http.get(url, answer))
+      if (expected === "timeout") {
+        const request = axios.request.bind(axios)
+        jest
+          .spyOn(axios, "request")
+          .mockImplementation((config) => request({ ...config, timeout: 50 }))
+      }
+      const error = await new IcalFetcher().fetch(url).catch((caught) => caught)
+      jest.restoreAllMocks()
+      expect(error).toMatchObject({ classification: "ui_link" })
+      expect(answerOf({ classification: "ui_link", error })).toBe(expected)
+    },
+  )
+
+  it.each([
     [
       "ui_link",
       "https://example.com/jsp/custom/modules/plannings/index.jsp",
@@ -87,6 +112,8 @@ describe("IcalFetcher", () => {
     ],
     ["invalid_url", "not a URL", "bad content", 0],
     ["no_events", "https://example.com", "", 1],
+    ["no_events", "https://example.com", "BEGIN:VCALENDAR\nEND:VCALENDAR", 1],
+    ["invalid_ical", "https://example.com", "<!doctype html><p>ADE</p>", 1],
     ["invalid_ical", "https://example.com", {} as string, 1],
   ] as const)(
     "%s is terminal with a bounded attempt count",
@@ -365,6 +392,10 @@ describe("IcalFetcher", () => {
         .catch((error) => error)
 
       expect(failure).toMatchObject({ classification: "authentication" })
+      // The school was not asked.
+      expect(
+        answerOf({ classification: "authentication", error: failure }),
+      ).toBe("refused")
       expect(attempts).toBe(1)
       expect(loginPageHits).toBe(0)
     })
