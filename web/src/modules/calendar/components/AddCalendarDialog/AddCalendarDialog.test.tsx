@@ -254,7 +254,7 @@ describe("AddCalendarDialog tabs", () => {
 })
 
 describe("AddCalendarDialog — school", () => {
-  const importGroup = async (text: string) => {
+  const pickGroup = async (text: string) => {
     const sent = { ical: null as unknown, calendar: null as unknown }
     server.use(
       http.get(`${TEST_API_URL}/schools`, () =>
@@ -308,8 +308,12 @@ describe("AddCalendarDialog — school", () => {
     await user.click(
       within(groups).getByRole("checkbox", { name: new RegExp(text, "u") }),
     )
-    await user.click(screen.getByRole("button", { name: "Importer ce groupe" }))
+    return { user, onAdded, sent }
+  }
 
+  const importGroup = async (text: string) => {
+    const { user, onAdded, sent } = await pickGroup(text)
+    await user.click(screen.getByRole("button", { name: "Importer ce groupe" }))
     await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
     return sent
   }
@@ -323,6 +327,40 @@ describe("AddCalendarDialog — school", () => {
       schoolId: "univ-x",
       schoolName: "Université X",
     })
+  })
+
+  it("offers other groups when the picked ones have no classes", async () => {
+    const { user, onAdded } = await pickGroup("TD 1")
+    server.use(
+      http.post(
+        `${TEST_API_URL}/calendars`,
+        () =>
+          HttpResponse.json(
+            {
+              message: "failed",
+              importFailure: {
+                reason: "no_classes",
+                software: "ade",
+                linkPage: null,
+              },
+            },
+            { status: 422 },
+          ),
+        { once: true },
+      ),
+    )
+    await user.click(screen.getByRole("button", { name: "Importer ce groupe" }))
+    await screen.findByRole("dialog", {
+      name: "Nous n’avons trouvé aucun cours pour ce choix",
+    })
+    expect(screen.queryByText("Vous avez collé")).not.toBeInTheDocument()
+
+    await user.click(
+      screen.getByRole("button", { name: "Changer de groupes" }),
+    )
+    expect(screen.getByRole("checkbox", { name: /TD 1/ })).toBeChecked()
+    await user.click(screen.getByRole("button", { name: "Importer ce groupe" }))
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
   })
 
   it("keeps the name out of the shared calendar, in an account", async () => {

@@ -13,13 +13,17 @@ export function RecoveryActionsUI({
   pasteReady,
   pending,
   error,
-  onTry,
+  onNewLink,
+  onTryAgain,
+  onOtherGroups,
 }: {
   failed: FailedImport
   pasteReady: boolean
   pending: boolean
   error: string | null
-  onTry: (link: string) => void
+  onNewLink: (link: string) => void
+  onTryAgain: () => void
+  onOtherGroups: () => void
 }) {
   const texts = useRecoveryTexts()
   const [otherLink, setOtherLink] = useState(false)
@@ -32,9 +36,14 @@ export function RecoveryActionsUI({
         isLater={!pasteReady && (linkPage !== null || guides.length > 1)}
         pending={pending}
         error={error}
-        onSubmit={onTry}
+        onSubmit={onNewLink}
       />
     )
+  const main = {
+    try_again: { label: texts.tryAgain.button, onClick: onTryAgain },
+    other_groups: { label: texts.otherGroups, onClick: onOtherGroups },
+    no_link: null,
+  }[next]
   return (
     <Stack spacing={2} sx={{ width: "100%" }}>
       {(pending || error) && (
@@ -52,17 +61,15 @@ export function RecoveryActionsUI({
         sx={{ justifyContent: "flex-end", flexWrap: "wrap" }}
       >
         <Button
-          variant={next === "try_again" ? "text" : "outlined"}
+          variant={main ? "text" : "outlined"}
           disabled={pending}
           onClick={() => setOtherLink(true)}
         >
-          {next === "try_again"
-            ? texts.tryAgain.otherLink
-            : texts.noLink.otherLink}
+          {main ? texts.tryAgain.otherLink : texts.noLink.otherLink}
         </Button>
-        {next === "try_again" && (
-          <AppButton loading={pending} onClick={() => onTry(failed.pasted.url)}>
-            {texts.tryAgain.button}
+        {main && (
+          <AppButton loading={pending} onClick={main.onClick}>
+            {main.label}
           </AppButton>
         )}
       </Stack>

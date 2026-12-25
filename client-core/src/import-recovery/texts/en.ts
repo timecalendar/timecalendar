@@ -62,6 +62,10 @@ export const en: ImportRecoveryTexts = {
       title: "This link has no classes",
       body: "Check that your classes show on your school’s site, with your group and dates that cover the year. Then copy a new link.",
     },
+    empty_groups: {
+      title: "We found no classes for this choice",
+      body: "Choose other groups, or come back once your school has published their timetable.",
+    },
     school_not_answering: {
       title: "Your school’s site is not answering",
       body: "It is not your fault. Your link stays here: try again in a few minutes.",
@@ -170,17 +174,20 @@ export const en: ImportRecoveryTexts = {
     pending:
       "We are opening your calendar. Some schools take a few seconds to answer.",
   },
+  otherGroups: "Choose other groups",
   tryAgain: {
     button: "Try again",
     stillNot:
       "Still no answer. Keep your link and come back later, or add your next classes by hand.",
+    groups:
+      "It is not your fault. Try again later, or add your next classes by hand.",
     otherLink: "Paste another link",
   },
   noLink: {
     addByHand: "Add my classes by hand",
     addByHandBody: "Your reminders and tasks work with them too.",
     copyMessage: "Copy a message for my school",
-    copyMessageBody: "It is ready to send to the student office.",
+    copyMessageBody: "It is in French, ready to send to the student office.",
     copied: "Message copied",
     message:
       "Bonjour,\n\nJe voudrais afficher mon emploi du temps dans mon application de calendrier. Le lien iCalendar proposé par notre site ne renvoie aucun cours.\n\nPourriez-vous activer l’export iCalendar pour les étudiants, ou m’indiquer le bon lien ?\n\nMerci d’avance.",

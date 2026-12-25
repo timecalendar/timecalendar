@@ -9,31 +9,30 @@ export function RecoveryActions({
   failed,
   pasteReady,
   onDone,
-  onFailed,
+  onOtherGroups,
 }: {
   failed: FailedImport
   pasteReady: boolean
   onDone: CalendarAddedHandler
-  onFailed: (failed: FailedImport) => void
+  onOtherGroups: () => void
 }) {
   const [error, setError] = useState<string | null>(null)
-  const { start, pending } = useLinkImport({
-    onDone,
-    onFailed,
-    onError: setError,
-  })
+  const { start, pending } = useLinkImport({ onDone, onError: setError })
+  const tryLink = (url: string, groups?: string[]) => {
+    setError(null)
+    start({ ...failed.pasted, url, groups })
+  }
   return (
     <RecoveryActionsUI
       // An empty field for each new failure.
-      key={`${failed.pasted.url} ${failed.repeats}`}
+      key={failed.failedBefore}
       failed={failed}
       pasteReady={pasteReady}
       pending={pending}
       error={error}
-      onTry={(url) => {
-        setError(null)
-        start({ ...failed.pasted, url }, failed)
-      }}
+      onNewLink={(url) => tryLink(url)}
+      onTryAgain={() => tryLink(failed.pasted.url, failed.pasted.groups)}
+      onOtherGroups={onOtherGroups}
     />
   )
 }

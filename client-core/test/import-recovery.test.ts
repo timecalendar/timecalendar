@@ -50,10 +50,8 @@ describe("planRecovery", () => {
   const guides = (
     reason: ImportFailureReason,
     software: string | null,
-    options: { pasted?: string; assistant?: string } = {},
-  ) =>
-    planRecovery(failure(reason, software), { pasted: PASTED, ...options })
-      .guides
+    options: { assistant?: string } = {},
+  ) => planRecovery(failure(reason, software), options).guides
 
   it("opens the steps of the screen that the link shows", () => {
     expect(guides("ade_page_new", "ade_new")).toEqual(["ade_share"])
@@ -64,12 +62,7 @@ describe("planRecovery", () => {
   it("asks which of the two screens of ADE when nothing tells", () => {
     const ade = ["ade_share", "ade_export"]
     expect(guides("link_refused", null, { assistant: "ade" })).toEqual(ade)
-    expect(guides("nothing_selected", null)).toEqual(ade)
-    const short =
-      "https://ade.example.fr/jsp/custom/modules/plannings/.shu?invented"
-    expect(guides("ade_link_too_early", "ade_old", { pasted: short })).toEqual(
-      ade,
-    )
+    expect(guides("ade_link_too_early", "ade")).toEqual(ade)
   })
 
   it("trusts the link before the picked school", () => {
@@ -84,18 +77,29 @@ describe("planRecovery", () => {
 
   it("asks no new link when only the school has a problem", () => {
     const next = (reason: ImportFailureReason) =>
-      planRecovery(failure(reason), { pasted: PASTED }).next
+      planRecovery(failure(reason)).next
     expect(next("school_not_answering")).toBe("try_again")
     expect(next("school_closed")).toBe("try_again")
     expect(next("school_only")).toBe("no_link")
     expect(next("no_classes")).toBe("new_link")
+  })
+
+  it("never speaks of a link to a student who picked groups", () => {
+    const plan = (reason: ImportFailureReason) =>
+      planRecovery(failure(reason), { fromGroups: true })
+    for (const reason of ["no_classes", "link_refused"] as const)
+      expect(plan(reason)).toMatchObject({
+        next: "other_groups",
+        words: "empty_groups",
+      })
+    expect(plan("school_closed").next).toBe("try_again")
   })
 })
 
 describe("the comparison with the right link", () => {
   it("is for what is not a calendar link", () => {
     const isAnotherThing = (reason: ImportFailureReason) =>
-      planRecovery(failure(reason), { pasted: PASTED }).isAnotherThing
+      planRecovery(failure(reason)).isAnotherThing
     expect(isAnotherThing("ade_page_old")).toBe(true)
     expect(isAnotherThing("not_a_link")).toBe(true)
     expect(isAnotherThing("cut_link")).toBe(false)
@@ -108,6 +112,18 @@ describe("shortenPasted", () => {
     expect(shortenPasted("  mon\nemploi du temps ")).toBe("mon emploi du temps")
     expect(shortenPasted("a".repeat(90))).toHaveLength(45)
   })
+
+  it.each([
+    ["ade.example.fr/feed?data=invented", "ade.example.fr/feed…"],
+    ["ade.example.fr/feed#invented", "ade.example.fr/feed…"],
+    [
+      "Mon lien : https://ade.example.fr/feed?a=1",
+      "Mon lien : ade.example.fr/feed…",
+    ],
+    ["data=invented&resources=12", "data…"],
+  ])("keeps them out of what is not quite a link: %s", (pasted, shown) => {
+    expect(shortenPasted(pasted)).toBe(shown)
+  })
 })
 
 describe("texts and pictures", () => {
@@ -115,7 +131,7 @@ describe("texts and pictures", () => {
 
   it("has words for every reason in both languages", () => {
     for (const reason of IMPORT_FAILURE_REASONS) {
-      const { words } = planRecovery(failure(reason), { pasted: PASTED })
+      const { words } = planRecovery(failure(reason))
       expect(fr.reasons[words].title).not.toBe("")
       expect(en.reasons[words].title).not.toBe("")
     }

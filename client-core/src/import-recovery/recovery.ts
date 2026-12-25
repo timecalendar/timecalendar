@@ -5,6 +5,7 @@ import { type LinkGuide, LINK_GUIDES } from "./guides"
 export type RecoveryWords =
   | "page"
   | "file"
+  | "empty_groups"
   | Exclude<
       ImportFailureReason,
       | "document"
@@ -19,10 +20,10 @@ export type ImportRecovery = {
   reason: ImportFailureReason
   words: RecoveryWords
   /**
-   * What gets the student a calendar: another link, the same link again, or
-   * nothing that we or the student can do.
+   * What gets the student a calendar: another link, other groups of the school,
+   * the same link again, or nothing that we or the student can do.
    */
-  next: "new_link" | "try_again" | "no_link"
+  next: "new_link" | "other_groups" | "try_again" | "no_link"
   /** One guide: open it. Several: ask which screen looks like theirs. */
   guides: readonly LinkGuide[]
   /** Where to find the link at the school. */
@@ -50,12 +51,13 @@ const OTHER_THINGS: readonly ImportFailureReason[] = [
 
 const ADE_GUIDES = ["ade_share", "ade_export"] as const
 
-const GUIDE_OF_SOFTWARE: Readonly<Record<string, LinkGuide>> = {
-  ade_new: "ade_share",
-  ade_old: "ade_export",
-  hyperplanning: "hyperplanning",
-  celcat: "celcat_mail",
-  ypareo: "ypareo",
+const GUIDES_OF_SOFTWARE: Readonly<Record<string, readonly LinkGuide[]>> = {
+  ade: ADE_GUIDES,
+  ade_new: ["ade_share"],
+  ade_old: ["ade_export"],
+  hyperplanning: ["hyperplanning"],
+  celcat: ["celcat_mail"],
+  ypareo: ["ypareo"],
 }
 
 /** The guides of the school that the student picked, by its assistant. */
@@ -79,46 +81,35 @@ function wordsFor(reason: ImportFailureReason): RecoveryWords {
   return reason === "document" ? "file" : (reason as RecoveryWords)
 }
 
-function guidesFor(
-  { reason, software }: ImportFailure,
-  pasted: string,
-  assistant: string | null,
-): readonly LinkGuide[] {
-  // Both screens of ADE write short links, so such a link does not tell which.
-  const isShortAdeLink = /\/plannings\/[^/?]*\.shu/iu.test(pasted)
-  if (isShortAdeLink && software !== "ade_new") return ADE_GUIDES
-  const known = software === null ? undefined : GUIDE_OF_SOFTWARE[software]
-  if (known) return [known]
-  if (reason === "ade_link_too_early" || reason === "nothing_selected")
-    return ADE_GUIDES
-  return guidesOfSchool(assistant).guides
-}
-
 /** What to show a student whose link gave no calendar. */
 export function planRecovery(
   failure: ImportFailure,
   {
-    pasted,
     assistant = null,
+    fromGroups = false,
   }: {
-    pasted: string
     /** The assistant of the picked school, like `ade`. */
     assistant?: string | null
-  },
+    /** The student picked groups in a list, and never saw the link we made. */
+    fromGroups?: boolean
+  } = {},
 ): ImportRecovery {
-  const { reason, linkPage } = failure
+  const { reason, software, linkPage } = failure
   const words = wordsFor(reason)
   const isAnotherThing = OTHER_THINGS.includes(reason)
   const noGuide = { reason, words, isAnotherThing, guides: [], linkPage: null }
   if (reason === "school_not_answering" || reason === "school_closed")
     return { ...noGuide, next: "try_again" }
   if (reason === "school_only") return { ...noGuide, next: "no_link" }
+  if (fromGroups)
+    return { ...noGuide, next: "other_groups", words: "empty_groups" }
   return {
     reason,
     words,
     next: "new_link",
     isAnotherThing,
-    guides: guidesFor(failure, pasted, assistant),
+    guides:
+      GUIDES_OF_SOFTWARE[software ?? ""] ?? guidesOfSchool(assistant).guides,
     linkPage,
   }
 }
@@ -129,14 +120,21 @@ export const isSecret = (reason: ImportFailureReason) => reason === "login_code"
 const SHOWN_LENGTH = 44
 
 /**
- * The start of what was pasted, to recognise it. The parameters are left out:
- * they can open a timetable, and nobody reads them.
+ * The start of what was pasted, to recognise it. The parameters are left out,
+ * in a link without "https://" too: they can open a timetable, and nobody reads
+ * them.
  */
 export function shortenPasted(pasted: string): string {
-  const text = pasted.replace(/\s+/gu, " ").trim()
-  const isLink = /^\w+:\/\//u.test(text)
-  const shown = isLink ? text.replace(/^\w+:\/\/|[?#].*$/gu, "") : text
-  return shown.length > SHOWN_LENGTH || (isLink && /[?#]/u.test(text))
+  const shown = pasted
+    .trim()
+    .split(/\s+/u)
+    .map((word) =>
+      /[./=]/u.test(word)
+        ? word.replace(/^\w+:\/\//u, "").replace(/(?:[?#]|=(?=.)).*$/u, "…")
+        : word,
+    )
+    .join(" ")
+  return shown.length > SHOWN_LENGTH
     ? `${shown.slice(0, SHOWN_LENGTH)}…`
     : shown
 }

@@ -1,11 +1,12 @@
-import { screen, waitFor } from "@testing-library/react"
+import { onlineManager } from "@tanstack/react-query"
+import { act, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { http, HttpResponse } from "msw"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ImportFailure } from "@timecalendar/client-core/import-recovery"
 import { server } from "@/test/msw"
-import { renderWithProviders } from "@/test/render"
-import { useWorkspaceStore } from "../../store/calendarStore"
+import { createTestQueryClient, renderWithProviders } from "@/test/render"
+import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import { refreshAnswer } from "../../testing/refreshAnswer"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
 import { openTestWorkspace } from "../../testing/workspace"
@@ -52,7 +53,8 @@ const importLink = async (link: string) => {
   const onClose = vi.fn()
   const onNewEvent = vi.fn()
   const user = userEvent.setup()
-  renderWithProviders(
+  const queryClient = createTestQueryClient()
+  const { unmount } = renderWithProviders(
     <AddCalendarDialog
       open
       initialTab="ical"
@@ -60,6 +62,7 @@ const importLink = async (link: string) => {
       onClose={onClose}
       onNewEvent={onNewEvent}
     />,
+    { queryClient },
   )
   await user.click(screen.getByRole("textbox", { name: /Lien iCal/ }))
   await user.paste(link)
@@ -71,7 +74,7 @@ const importLink = async (link: string) => {
   await user.click(
     screen.getByRole("button", { name: "Importer le calendrier" }),
   )
-  return { user, onAdded, onClose, onNewEvent }
+  return { user, onAdded, onClose, onNewEvent, unmount, queryClient }
 }
 
 const pasteNewLink = async (
@@ -86,6 +89,11 @@ const adePage = failure({
   reason: "ade_page_new",
   software: "ade_new",
   linkPage: "https://ent.example.com/portal/",
+})
+
+afterEach(() => {
+  onlineManager.setOnline(true)
+  vi.restoreAllMocks()
 })
 
 beforeEach(async () => {
@@ -213,12 +221,127 @@ describe("the step after a link that gave no calendar", () => {
     ).toBeInTheDocument()
   })
 
-  it("never shows a login code", async () => {
+  it("goes back to the form with what was typed", async () => {
+    answerWith(adePage)
+    const { user } = await importLink(PAGE)
+    await user.click(await screen.findByRole("button", { name: "sheet.back" }))
+    expect(screen.getByRole("textbox", { name: /Lien iCal/ })).toHaveValue(PAGE)
+    expect(
+      screen.getByRole("textbox", { name: "Nom du calendrier" }),
+    ).toHaveValue("Mon L3")
+  })
+})
+
+describe("a repair that does not go straight", () => {
+  it("starts the next explanation at the top", async () => {
+    answerWith(adePage, failure({ reason: "no_classes" }))
+    const { user } = await importLink(PAGE)
+    const step = await screen.findByRole("group", { name: /ouvre une page/ })
+    // eslint-disable-next-line testing-library/no-node-access -- it has no role
+    const body = step.closest<HTMLElement>(".MuiDialogContent-root")!
+    body.scrollTop = 400
+    await pasteNewLink(user, LINK)
+    await screen.findByRole("dialog", { name: /ne contient aucun cours/ })
+    expect(body.scrollTop).toBe(0)
+  })
+
+  it("changes the steps when the next link shows another site", async () => {
+    const empty = (software: string) =>
+      failure({ reason: "no_classes", software })
+    answerWith(empty("ade_new"), empty("celcat"))
+    const { user } = await importLink(LINK)
+    await screen.findByRole("img", { name: /Copier le lien/ })
+    await pasteNewLink(user, `${LINK}?other`)
+    expect(
+      await screen.findByRole("img", { name: /^Celcat/ }),
+    ).toBeInTheDocument()
+  })
+
+  it("drops the clipboard that comes once the student typed", async () => {
+    const sent = answerWith(adePage)
+    const { user } = await importLink(PAGE)
+    const button = await screen.findByRole("button", { name: "Coller le lien" })
+    let allow: (text: string) => void = () => {}
+    vi.spyOn(navigator.clipboard, "readText").mockReturnValue(
+      new Promise((resolve) => {
+        allow = resolve
+      }),
+    )
+    await user.click(button)
+    expect(button).toBeDisabled()
+    const field = screen.getByRole("textbox", { name: "Nouveau lien" })
+    await user.type(field, "h")
+    await act(() => Promise.resolve(allow(LINK)))
+    expect(field).toHaveValue("h")
+    expect(sent).toHaveLength(1)
+  })
+
+  it("counts the first failure after going back to the form too", async () => {
+    const sent = answerWith(adePage)
+    const { user, onAdded } = await importLink(PAGE)
+    await user.click(await screen.findByRole("button", { name: "sheet.back" }))
+    const field = screen.getByRole("textbox", { name: /Lien iCal/ })
+    await user.clear(field)
+    await user.click(field)
+    await user.paste(LINK)
+    await user.click(
+      screen.getByRole("button", { name: "Importer le calendrier" }),
+    )
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1))
+    expect(sent[1]).toMatchObject({ firstFailure: "ade_page_new" })
+  })
+
+  it("waits for the calendar to be saved, and says nothing once closed", async () => {
+    answerWith(adePage)
+    const { user, onAdded, onClose, unmount } = await importLink(PAGE)
+    let finish = () => {}
+    const { addCalendar } = workspaceActions
+    vi.spyOn(workspaceActions, "addCalendar").mockImplementation(
+      async (...args) => {
+        await new Promise<void>((resolve) => {
+          finish = resolve
+        })
+        return addCalendar(...args)
+      },
+    )
+    await pasteNewLink(user, LINK)
+    await waitFor(() => expect(workspaceActions.addCalendar).toHaveBeenCalled())
+    expect(screen.getByRole("textbox", { name: "Nouveau lien" })).toBeDisabled()
+    unmount()
+    await act(() => Promise.resolve(finish()))
+    await waitFor(() =>
+      expect(useWorkspaceStore.getState().calendars).toHaveLength(1),
+    )
+    expect(onAdded).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it("fails at once without network, and sends nothing later", async () => {
+    const sent = answerWith()
+    onlineManager.setOnline(false)
+    server.use(
+      http.post(`${TEST_API_URL}/calendars`, () => HttpResponse.error()),
+    )
+    await importLink(LINK)
+    expect(await screen.findByRole("alert")).toBeInTheDocument()
+    expect(screen.getByRole("textbox", { name: /Lien iCal/ })).toHaveValue(LINK)
+    expect(sent).toHaveLength(0)
+  })
+
+  it("never shows or keeps a login code", async () => {
     answerWith(failure({ reason: "login_code" }))
-    await importLink("cas:v1:invented-code")
+    const { user, queryClient } = await importLink("cas:v1:invented-code")
     await screen.findByRole("dialog", { name: "Ce QR code ouvre votre compte" })
     expect(screen.queryByText("Vous avez collé")).not.toBeInTheDocument()
     expect(screen.queryByText(/invented-code/)).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(0),
+    )
+    await user.click(screen.getByRole("button", { name: "sheet.back" }))
+    expect(screen.getByRole("textbox", { name: /Lien iCal/ })).toHaveValue("")
+    expect(
+      screen.getByRole("textbox", { name: "Nom du calendrier" }),
+    ).toHaveValue("Mon L3")
   })
 
   it("tries the same link again in one click when the school is slow", async () => {
@@ -250,13 +373,18 @@ describe("the step after a link that gave no calendar", () => {
     expect(onNewEvent).toHaveBeenCalled()
   })
 
-  it("goes back to the form with what was typed", async () => {
-    answerWith(adePage)
-    const { user } = await importLink(PAGE)
-    await user.click(await screen.findByRole("button", { name: "sheet.back" }))
-    expect(screen.getByRole("textbox", { name: /Lien iCal/ })).toHaveValue(PAGE)
+  it("shows the message for the school when the browser cannot copy", async () => {
+    answerWith(failure({ reason: "school_only" }))
+    const { user } = await importLink(LINK)
+    const copy = await screen.findByRole("button", {
+      name: /Copier un message/,
+    })
+    vi.spyOn(navigator, "clipboard", "get").mockReturnValue(
+      undefined as unknown as Clipboard,
+    )
+    await user.click(copy)
     expect(
-      screen.getByRole("textbox", { name: "Nom du calendrier" }),
-    ).toHaveValue("Mon L3")
+      await screen.findByRole("textbox", { name: /Copier un message/ }),
+    ).toHaveTextContent(/export iCalendar/)
   })
 })

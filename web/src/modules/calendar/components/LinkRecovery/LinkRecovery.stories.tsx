@@ -12,6 +12,7 @@ type Props = {
   repeats: number
   pasteReady: boolean
   assistant?: string
+  groups?: string[]
   pending: boolean
   error: string | null
 }
@@ -22,14 +23,16 @@ function RecoveryStory({
   repeats,
   pasteReady,
   assistant,
+  groups,
   pending,
   error,
 }: Props) {
   const texts = useRecoveryTexts()
   const failed: FailedImport = {
-    pasted: { url, name: "", color: "#000", assistant },
+    pasted: { url, name: "", color: "#000", assistant, groups },
     failure: { software: null, linkPage: null, ...failure },
     firstFailure: failure.reason,
+    failedBefore: repeats,
     repeats,
   }
   return (
@@ -45,7 +48,9 @@ function RecoveryStory({
           pasteReady={pasteReady}
           pending={pending}
           error={error}
-          onTry={() => {}}
+          onNewLink={() => {}}
+          onTryAgain={() => {}}
+          onOtherGroups={() => {}}
         />
       }
     >
@@ -140,3 +145,9 @@ export const SchoolOnly: Story = {
 }
 export const SchoolOnlyPhone = onPhone(SchoolOnly)
 export const SchoolOnlyEnglishDark = inEnglishDark(SchoolOnly)
+
+/** Picked in the list of the school: the student never saw a link. */
+export const EmptyGroups: Story = {
+  args: { url: schoolLink, groups: ["td1"], failure: { reason: "no_classes" } },
+}
+export const EmptyGroupsPhone = onPhone(EmptyGroups)

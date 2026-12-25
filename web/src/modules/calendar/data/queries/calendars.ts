@@ -129,45 +129,43 @@ export function useSchoolGroupsQuery(schoolId: string) {
   })
 }
 
-export type CreateCalendarInput = {
+export type ImportCalendarInput = {
   url: string
+  /** The groups picked in the list of the school, which makes their link. */
+  groups?: { schoolId: string; values: string[] }
   name?: string
   schoolId?: string
   /** Why the first link of this import failed, to know what helps. */
   firstFailure?: ImportFailureReason
 }
 
-/** In an account the name is the student's own: others can share this calendar. */
-const createCalendar = async ({ name, ...input }: CreateCalendarInput) => {
+const importCalendar = async ({
+  name,
+  groups,
+  ...input
+}: ImportCalendarInput) => {
   const { backend } = await openWorkspace()
-  return importCalendarFn({
-    data: backend.account || !name ? input : { ...input, name },
-  })
-}
-
-/** Imports an iCal link: its token and first events, or why it gave none. */
-export function useCreateCalendarMutation() {
-  return useMutation({ mutationFn: createCalendar })
-}
-
-export type ImportSchoolGroupsInput = {
-  schoolId: string
-  groups: string[]
-  name: string
-}
-
-/** Creates a calendar from a school's groups (their iCal link, then the calendar). */
-export function useImportSchoolGroupsMutation() {
-  return useMutation({
-    mutationFn: async ({ schoolId, groups, name }: ImportSchoolGroupsInput) => {
-      const { url } = await getSchoolGroupsIcalUrlFn({
-        data: { schoolId, groups },
+  const { url } = groups
+    ? await getSchoolGroupsIcalUrlFn({
+        data: { schoolId: groups.schoolId, groups: groups.values },
       })
-      const { created } = await createCalendar({ url, name, schoolId })
-      // The student pasted nothing, so there is nothing to explain.
-      if (!created) throw new Error()
-      return created
-    },
+    : input
+  // In an account the name is the student's own: others can share this calendar.
+  const named = backend.account || !name ? {} : { name }
+  return {
+    url,
+    ...(await importCalendarFn({ data: { ...input, ...named, url } })),
+  }
+}
+
+/** Imports a link or groups: the token and first events, or why there are none. */
+export function useImportCalendarMutation() {
+  return useMutation({
+    mutationFn: importCalendar,
+    // Without network it must fail now, not start once the student is gone.
+    networkMode: "always",
+    // A link can open somebody's timetable: it is not kept in the cache.
+    gcTime: 0,
   })
 }
 

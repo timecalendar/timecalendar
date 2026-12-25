@@ -3,7 +3,6 @@ export {
   type ImportFailure,
   type ImportFailureReason,
   readImportFailure,
-  UNKNOWN_IMPORT_FAILURE,
 } from "./failure"
 export {
   GUIDE_SCREENS,
@@ -22,4 +21,8 @@ export {
   type RecoveryWords,
   shortenPasted,
 } from "./recovery"
-export { IMPORT_RECOVERY_TEXTS, type ImportRecoveryTexts } from "./texts"
+export {
+  IMPORT_RECOVERY_TEXTS,
+  type ImportRecoveryTexts,
+  recoveryIntro,
+} from "./texts"

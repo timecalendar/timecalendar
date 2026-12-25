@@ -1,11 +1,10 @@
 import type { GuidePicture, LinkGuide } from "../guides"
-import type { RecoveryWords } from "../recovery"
+import type { ImportRecovery, RecoveryWords } from "../recovery"
 import { en } from "./en"
 import { fr } from "./fr"
 
 /** The same words in both apps. None has a parameter, so any i18n tool can show them. */
 export type ImportRecoveryTexts = {
-  /** `pasted` names what the student gave us, in the comparison. */
   /** An empty body: the comparison and the steps say it all. */
   reasons: Record<RecoveryWords, { title: string; body: string }>
   /** The same mistake twice in one import. */
@@ -33,7 +32,14 @@ export type ImportRecoveryTexts = {
     empty: string
     pending: string
   }
-  tryAgain: { button: string; stillNot: string; otherLink: string }
+  otherGroups: string
+  tryAgain: {
+    button: string
+    stillNot: string
+    /** For groups picked in a list: there is no link to keep. */
+    groups: string
+    otherLink: string
+  }
   noLink: {
     addByHand: string
     addByHandBody: string
@@ -48,3 +54,22 @@ export type ImportRecoveryTexts = {
 export const IMPORT_RECOVERY_TEXTS: Readonly<
   Record<"fr" | "en", ImportRecoveryTexts>
 > = { fr, en }
+
+/** What comes under the title. Empty when the steps say it all. */
+export function recoveryIntro(
+  texts: ImportRecoveryTexts,
+  { next, words }: ImportRecovery,
+  {
+    isRepeated,
+    fromGroups,
+  }: {
+    /** The same reason came twice in a row. */
+    isRepeated: boolean
+    fromGroups: boolean
+  },
+): string {
+  if (next === "try_again" && fromGroups) return texts.tryAgain.groups
+  if (isRepeated && next === "new_link") return texts.again
+  if (isRepeated && next === "try_again") return texts.tryAgain.stillNot
+  return texts.reasons[words].body
+}

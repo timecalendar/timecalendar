@@ -62,6 +62,10 @@ export const fr: ImportRecoveryTexts = {
       title: "Ce lien ne contient aucun cours",
       body: "Vérifiez que vos cours s’affichent sur le site de votre établissement, avec votre groupe et des dates qui couvrent l’année. Puis copiez un nouveau lien.",
     },
+    empty_groups: {
+      title: "Nous n’avons trouvé aucun cours pour ce choix",
+      body: "Choisissez d’autres groupes, ou revenez quand votre établissement aura publié leur emploi du temps.",
+    },
     school_not_answering: {
       title: "Le site de votre établissement ne répond pas",
       body: "Cela ne vient pas de vous. Votre lien reste ici : réessayez dans quelques minutes.",
@@ -175,10 +179,13 @@ export const fr: ImportRecoveryTexts = {
     pending:
       "Nous ouvrons votre calendrier. Certains établissements mettent quelques secondes à répondre.",
   },
+  otherGroups: "Changer de groupes",
   tryAgain: {
     button: "Réessayer",
     stillNot:
       "Toujours pas de réponse. Gardez votre lien et revenez plus tard, ou ajoutez vos prochains cours à la main.",
+    groups:
+      "Cela ne vient pas de vous. Réessayez plus tard, ou ajoutez vos prochains cours à la main.",
     otherLink: "Coller un autre lien",
   },
   noLink: {

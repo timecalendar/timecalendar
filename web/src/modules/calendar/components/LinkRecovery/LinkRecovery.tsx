@@ -2,7 +2,10 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
-import { shortenPasted } from "@timecalendar/client-core/import-recovery"
+import {
+  recoveryIntro,
+  shortenPasted,
+} from "@timecalendar/client-core/import-recovery"
 import { useEffect, useRef, useState } from "react"
 import { useToast } from "@/lib/useToast"
 import { type FailedImport, planOf } from "./failedImport"
@@ -32,28 +35,26 @@ export function LinkRecovery({
   const step = useRef<HTMLDivElement>(null)
   const [messageShown, setMessageShown] = useState(false)
   const recovery = planOf(failed)
-  const { title, body } = texts.reasons[recovery.words]
-  const repeated = failed.repeats > 0
+  const { title } = texts.reasons[recovery.words]
   const { next } = recovery
-  const intro =
-    repeated && next === "new_link"
-      ? texts.again
-      : repeated && next === "try_again"
-        ? texts.tryAgain.stillNot
-        : body
+  const isRepeated = failed.repeats > 0
+  const fromGroups = failed.pasted.groups !== undefined
+  const intro = recoveryIntro(texts, recovery, { isRepeated, fromGroups })
 
   // The field that had the focus is gone, or it is about another link.
   useEffect(() => {
     step.current?.focus({ preventScroll: true })
-    step.current?.parentElement?.scrollTo?.({ top: 0 })
   }, [failed])
 
-  const copyMessage = () =>
-    navigator.clipboard.writeText(texts.noLink.message).then(
-      () => toast.success(texts.noLink.copied),
-      // A browser can refuse: the message is then shown, to copy it by hand.
-      () => setMessageShown(true),
-    )
+  // A browser can refuse: the message is then shown, to copy it by hand.
+  const copyMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(texts.noLink.message)
+      toast.success(texts.noLink.copied)
+    } catch {
+      setMessageShown(true)
+    }
+  }
 
   return (
     <Box
@@ -69,7 +70,8 @@ export function LinkRecovery({
         )}
         {next === "new_link" && (
           <NewLinkStep
-            key={recovery.reason}
+            // The steps the student chose stay, unless the link tells better.
+            key={`${recovery.reason} ${recovery.guides.join()}`}
             recovery={recovery}
             pasted={failed.pasted.url}
             pasteReady={pasteReady}
@@ -78,10 +80,13 @@ export function LinkRecovery({
         )}
         {next === "try_again" && (
           <>
-            <PastedLinkUI link={shortenPasted(failed.pasted.url)} />
-            {repeated && <WithoutLinkUI onAddByHand={onAddByHand} />}
+            {!fromGroups && (
+              <PastedLinkUI link={shortenPasted(failed.pasted.url)} />
+            )}
+            {isRepeated && <WithoutLinkUI onAddByHand={onAddByHand} />}
           </>
         )}
+        {next === "other_groups" && <WithoutLinkUI onAddByHand={onAddByHand} />}
         {next === "no_link" && (
           <WithoutLinkUI
             onAddByHand={onAddByHand}

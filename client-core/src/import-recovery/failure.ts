@@ -41,12 +41,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isReason = (value: unknown): value is ImportFailureReason =>
   (IMPORT_FAILURE_REASONS as readonly unknown[]).includes(value)
 
-export const UNKNOWN_IMPORT_FAILURE: ImportFailure = {
-  reason: "unknown",
-  software: null,
-  linkPage: null,
-}
-
 /**
  * The reason in the server's answer to an import, or null when the answer is not
  * about the link (too many requests, a server that is down).
