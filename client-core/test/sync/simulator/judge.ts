@@ -155,6 +155,8 @@ type Deletion = {
   account: number
   /** What the screen of that device showed. */
   shown: Fields
+  /** Neither the account nor another device had the item by then. */
+  isLast: boolean
   /** Tasks of this event that a damaged device had lost. */
   missing: ReadonlySet<string>
   /** Every item on that screen, and what the device had heard of the account. */
@@ -571,12 +573,15 @@ export class Judge {
       isFill = false,
       heard = null,
       creations = new Set(),
+      others = [],
     }: {
       isSignedIn?: boolean
       isFill?: boolean
       heard?: Heard | null
       /** The fields of the creations that this device has no answer for. */
       creations?: ReadonlySet<string>
+      /** What the other devices of the account show. */
+      others?: readonly Dump[]
     } = {},
   ): void {
     this.#see(after)
@@ -673,6 +678,9 @@ export class Judge {
           device,
           account,
           shown: record.fields,
+          isLast: ![this.#side(account).live, ...others].some((one) =>
+            one.has(key),
+          ),
           missing: this.#damaged.has(device)
             ? this.#tasksMissing(account, key, before)
             : new Set(),
@@ -1923,7 +1931,9 @@ export class Judge {
       if (
         deletion.account === account &&
         !backUp.dead.has(deletion.key) &&
-        !isWaiting(deletion)
+        !isWaiting(deletion) &&
+        // It was never sent (D04), so no restore takes it.
+        deletion.excuse !== "signedOut"
       ) {
         // The account had it: what happened to its device no longer matters.
         if (side.dead.has(deletion.key) || deletion.undoneAt.length === 0) {
@@ -2118,18 +2128,20 @@ export class Judge {
 
   /**
    * Not one that a restore undid, unless a device still had to send it, nor one
-   * that only a signed-out device saw. Whatever happened to the deletion, an item
-   * that the account does not have since its last restore cannot leave it.
+   * that only a signed-out device saw, unless it alone had the item. Whatever
+   * happened to another deletion, an item that the account does not have since its
+   * last restore cannot leave it.
    */
-  #isForGood = ({ account, key, excuse, reachedAt, undoneAt }: Deletion) => {
+  #isForGood = (deletion: Deletion) => {
+    const { account, key, excuse, isLast, reachedAt, undoneAt } = deletion
     const side = this.#side(account)
     const last = side.restores.at(-1)
     const wasThere =
       last?.backUp.live.has(key) ||
       this.#merged.get(key)?.side === side ||
       (side.liveSince.get(key) ?? 0) > (last?.at ?? 0)
-    if (!wasThere) return true
-    if (excuse !== "restoredItem") return excuse !== "signedOut"
+    if (excuse === "signedOut") return isLast
+    if (!wasThere || excuse !== "restoredItem") return true
     return (reachedAt.at(-1) ?? 0) > (undoneAt.at(-1) ?? Infinity)
   }
 

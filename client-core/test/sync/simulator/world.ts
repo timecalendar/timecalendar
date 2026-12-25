@@ -135,6 +135,7 @@ const toWaiting = (queue: readonly QueueRow[]): ReadonlySet<string> =>
       .filter(({ accepted }) => accepted === null)
       .flatMap((row) => row.fields.map((field) => `${keyOf(row)}.${field}`)),
   )
+const isDeletion = (edit: Edit) => edit.do === "delete"
 const isCreation = ({ action }: QueueRow) => action === "create"
 const toDump = (records: readonly LocalRecord[]): Dump =>
   new Map(records.map((record) => [keyOf(record), record]))
@@ -709,6 +710,9 @@ export class World {
     if (edits.length === 0) return
     this.#now += PACE
     const { storage } = device.disk
+    // Signed out, a deletion is the last word only when nobody else has the item.
+    const isLeft = device.session === null && edits.some(isDeletion)
+    const others = isLeft ? await this.#others(device) : []
     for (;;) {
       const snapshot = await storage.read("all")
       const { memory, queue, records, revision, offers } = snapshot
@@ -729,6 +733,7 @@ export class World {
             isFill,
             heard: toHeard(memory),
             creations: toWaiting(queue.filter(isCreation)),
+            others: others.map(({ dump }) => dump),
           },
         )
         await this.#checkOffering(device, offers)

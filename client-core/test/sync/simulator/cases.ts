@@ -1401,6 +1401,25 @@ const RARE_PATHS: readonly Case[] = [
     script([TASK], 5, [move(0, 0, 2), move(1, 4, 1), sync(0), sync(1)]),
   ),
   define(
+    // Seed 15226821. Nobody else has the task, and the account never had it.
+    "a task deleted while signed out, before it was ever sent",
+    script([TASK], 0, [add(0), signOut(0), remove(0)]),
+    { check: holds("task") },
+  ),
+  define(
+    // Seed 15207818. The same, once a restore took it from the account.
+    "a task deleted while signed out, after a restore that took it",
+    script([TASK], 0, [
+      backUpServer,
+      add(0),
+      sync(0),
+      signOut(0),
+      restoreServer,
+      remove(0),
+    ]),
+    { check: holds("task") },
+  ),
+  define(
     "a task deleted while signed out comes back",
     script([TASK], 1, [signOut(1), remove(1), signIn(1)]),
     { accepts: ["signedOut"] },

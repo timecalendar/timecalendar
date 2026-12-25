@@ -1150,6 +1150,40 @@ const AFTER_SECOND_READING: readonly BlindSpot[] = [
     ),
     { accepts: ["overtaken"] },
   ),
+  spot(
+    "absent",
+    "blind spot: an event deleted while signed out is not given back after a restore",
+    script([EVENT], 0, [
+      backUpServer,
+      add(0),
+      sync(0),
+      sync(1),
+      signOut(0, "keep"),
+      remove(0),
+      restoreServer,
+      signIn(0),
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["signedOut"] },
+  ),
+  spot(
+    "absent",
+    "blind spot: the same, and it is deleted after the restore",
+    script([EVENT], 0, [
+      backUpServer,
+      add(0),
+      sync(0),
+      sync(1),
+      signOut(0, "keep"),
+      restoreServer,
+      remove(0),
+      signIn(0),
+      sync(0),
+      sync(1),
+    ]),
+    { accepts: ["signedOut"] },
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [
