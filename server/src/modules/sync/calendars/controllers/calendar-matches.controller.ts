@@ -1,4 +1,3 @@
-import { RateLimit } from "@lyrolab/nest-shared/rate-limit"
 import { Body, Controller, HttpCode, Post, UseFilters } from "@nestjs/common"
 import { ApiBody, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger"
 import {
@@ -24,12 +23,10 @@ import {
 export class CalendarMatchesController {
   constructor(private readonly service: CalendarMatchesService) {}
 
-  // The limit counts the requests of a person: see `SyncController`.
   @Post()
   @HttpCode(200)
   @UseFilters(TooManySyncsFilter)
-  @RateLimit(CALENDAR_MATCHES_RATE_LIMIT)
-  @NamedAccountRoute()
+  @NamedAccountRoute(CALENDAR_MATCHES_RATE_LIMIT)
   @ApiOperation({
     summary: "Find which calendars of a device are already in the account",
     description: "Asked before joining. It stores nothing.",

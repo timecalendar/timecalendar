@@ -1,3 +1,4 @@
+import { RateLimit, type RateLimitRule } from "@lyrolab/nest-shared/rate-limit"
 import {
   applyDecorators,
   CanActivate,
@@ -58,9 +59,17 @@ const readNamedAccount = (body: unknown): string | null => {
  * account comes from the token. When the body names another one, nothing of
  * either account is read, and the answer is `OTHER_ACCOUNT` if the named one
  * exists, open or deleted, or `ACCOUNT_NOT_STARTED` if it exists nowhere.
+ *
+ * The guards run in this order: the token, the limit, the account. The limit
+ * counts the person of the token, and also the requests that the last guard
+ * refuses: each of those reads the database.
  */
-export const NamedAccountRoute = () =>
-  applyDecorators(SignedInRoute(), UseGuards(NamedAccountGuard))
+export const NamedAccountRoute = (limit: RateLimitRule) =>
+  applyDecorators(
+    SignedInRoute(),
+    RateLimit(limit),
+    UseGuards(NamedAccountGuard),
+  )
 
 /**
  * The account of the request, on a `@NamedAccountRoute()`. It was read before
