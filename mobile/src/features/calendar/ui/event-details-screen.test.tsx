@@ -790,6 +790,38 @@ describe.each([
   })
 })
 
+describe("EventDetailsScreen on Android", () => {
+  usePlatform("android")
+
+  it("is one plain page, in every state", async () => {
+    await render(<EventDetailsScreen />)
+    expect(screen.getByTestId("event-details-responsive-owner")).toHaveStyle({
+      backgroundColor: Colors.light.background,
+    })
+    mockUseEventDetails.mockReturnValue({ event: null, loading: false })
+    await screen.rerender(<EventDetailsScreen />)
+    expect(
+      screen.getByTestId("event-details-status-responsive-owner"),
+    ).toHaveStyle({ backgroundColor: Colors.light.background })
+  })
+
+  it("names each value beside its icon, and separates the tasks", async () => {
+    mockUseEventDetails.mockReturnValue({
+      event: eventDetails({ location: "Room 101", teachers: ["Ada", "Alan"] }),
+      loading: false,
+    })
+    await render(<EventDetailsScreen />)
+    expect(screen.getByLabelText("Location, Room 101")).toBeOnTheScreen()
+    expect(screen.getByText("Room 101").props.selectable).toBe(true)
+    expect(screen.getByText("Ada\nAlan")).toBeOnTheScreen()
+    expect(
+      screen.getByTestId("event-details-tasks-separator", {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy()
+  })
+})
+
 describe("EventDetailsScreen checklist drag", () => {
   it("holds the page still while a checklist row is lifted", async () => {
     await render(<EventDetailsScreen />)

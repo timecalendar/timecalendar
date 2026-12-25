@@ -284,7 +284,7 @@ describe("buildPagePresentation", () => {
         .map((tile) => [tile.key, tile]),
     )
     expect(tiles.get("synced:a")?.accessibilityLabel).toBe(
-      "Course a, 10:00 – 12:00 B12. 1 of 3 checklist items completed",
+      "Course a, 10:00 – 12:00 B12. 1 of 3 tasks completed",
     )
     expect(tiles.get("synced:b")?.accessibilityLabel).toBe(
       "Course b, 11:00 – 12:00 ",

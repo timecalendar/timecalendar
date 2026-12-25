@@ -32,11 +32,13 @@ import {
   useEventDetailsToolbar,
 } from "./event-details-actions"
 import { EventDetailsContent } from "./event-details-content"
+import { EventDetailsContentAndroid } from "./event-details-content-android"
 import { useExamMenu } from "./event-details-exam-menu"
 import { useSessionScopePicker } from "./event-details-scope"
 import {
   EventDetailsLoading,
   EventDetailsNotFound,
+  eventDetailsSurface,
 } from "./event-details-status"
 
 // The route stays a thin re-export. This screen owns only route/data inputs and
@@ -70,7 +72,7 @@ export function EventDetailsView({
       <>
         <EventDetailsHeader onClose={onClose} />
         <RootPage
-          surface="grouped"
+          surface={eventDetailsSurface()}
           lane="readable"
           testID="event-details-empty-pane"
         >
@@ -156,13 +158,15 @@ function ResolvedEventDetails({
   // While a checklist row is lifted the page holds still, so the row never
   // slides out from under the finger dragging it.
   const [reordering, setReordering] = useState(false)
+  const isAndroid = Platform.OS === "android"
+  const Content = isAndroid ? EventDetailsContentAndroid : EventDetailsContent
 
   return (
     <>
       <EventDetailsHeader toolbar={toolbar} onClose={onClose} />
       <RootPage
         scrollsUnderHeader
-        surface="grouped"
+        surface={eventDetailsSurface()}
         testID="event-details-responsive-owner"
         lane="readable"
       >
@@ -170,7 +174,7 @@ function ResolvedEventDetails({
           // The checklist is an inline form (G3-M8): react-native-keyboard-controller
           // (KeyboardProvider in the root layout, runtime.md → Native deps)
           // scrolls the focused note above the keyboard, and "handled" lets a tap
-          // on a check, a note or "Add item" land while the keyboard is open
+          // on a check, a note or "Add task" land while the keyboard is open
           // instead of only dismissing it. A drag dismisses the keyboard, tracking
           // the finger on iOS as Reminders does.
           <KeyboardAwareScrollView
@@ -183,16 +187,20 @@ function ResolvedEventDetails({
             bottomOffset={Spacing.four}
             testID="event-details-content"
             style={styles.scroll}
-            contentContainerStyle={[layout.laneStyle, pageContentInsets()]}
+            contentContainerStyle={[
+              layout.laneStyle,
+              pageContentInsets(),
+              isAndroid && styles.edgeToEdge,
+            ]}
           >
             {errorMessage !== undefined && (
               <ErrorNotice
                 message={errorMessage}
-                style={pageBlockStyle}
+                style={[pageBlockStyle, isAndroid && styles.notice]}
                 testID="event-details-error"
               />
             )}
-            <EventDetailsContent
+            <Content
               event={shown}
               subject={subject}
               isExam={exam.resolution.isExam}
@@ -210,4 +218,7 @@ function ResolvedEventDetails({
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
+  // Plain rows carry their own margins and run from edge to edge, right under the bar.
+  edgeToEdge: { paddingHorizontal: 0, paddingTop: 0 },
+  notice: { marginHorizontal: Spacing.three },
 })

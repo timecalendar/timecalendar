@@ -4,6 +4,7 @@ export type TypeVariant =
   | "largeTitle"
   | "title"
   | "title2"
+  | "detailTitle"
   | "sectionTitle"
   | "headline"
   | "body"
@@ -41,6 +42,11 @@ const iosRamp = {
   title2: {
     style: { fontSize: 22, lineHeight: 28, fontWeight: 700 },
     dynamicTypeRamp: "title2",
+  },
+  // The name of the one thing a page shows.
+  detailTitle: {
+    style: { fontSize: 28, lineHeight: 34, fontWeight: 700 },
+    dynamicTypeRamp: "title1",
   },
   sectionTitle: {
     style: { fontSize: 20, lineHeight: 25, fontWeight: 600 },
@@ -83,6 +89,10 @@ const androidRamp = {
   },
   title2: {
     style: { fontSize: 24, lineHeight: 32, fontWeight: 400, letterSpacing: 0 },
+  },
+  // headlineMedium, in medium weight.
+  detailTitle: {
+    style: { fontSize: 28, lineHeight: 36, fontWeight: 500, letterSpacing: 0 },
   },
   sectionTitle: {
     style: { fontSize: 22, lineHeight: 28, fontWeight: 400, letterSpacing: 0 },
