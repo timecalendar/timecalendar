@@ -8,7 +8,7 @@ Consumed as TypeScript source (`workspace:*`, no build step).
 | `@timecalendar/client-core/classes`  | Finding a class again after the school changed it, and its marks  |
 | `@timecalendar/client-core/subjects` | The key that identifies a subject, text and colour cleaning       |
 | `@timecalendar/client-core/exams`    | Exam detection, and the student's own exam marks                  |
-| `@timecalendar/client-core/events`   | The form of a personal event: defaults, checks, what it saves     |
+| `@timecalendar/client-core/events`   | The form of a personal event, and the dates of one that repeats   |
 | `@timecalendar/client-core/tasks`    | The order of tasks, their class or event, and the check of a text |
 | `@timecalendar/client-core/limits`   | Longest texts, and the limits of an account                       |
 | `@timecalendar/client-core/sync`     | The contract of the account sync                                  |
@@ -33,6 +33,9 @@ makes the public texts about the account appear.
   `event-checklists/data/shared-tasks.test.ts` in `mobile/src/features/`. Only the
   drag of the phone's list counts places by itself, and `test/tasks.test.ts`
   compares it with the shared move.
+- `examples/repeats.json` runs there too: `sharedRepeats.test.ts` on the website and
+  `personal-events/data/shared-repeats.test.ts` on the phone, each with the time zones
+  of its own tests.
 - Each app compiles the source with its own tools. A pattern with the `u` flag
   must not name halves of emojis: Babel can rewrite it into another pattern.
 - A change here reaches the students' phones with the next app update, like a
@@ -374,3 +377,69 @@ and a `position`, a text that sorts it among the tasks of that owner.
   too. Two tasks with one position are sorted by id, on every device.
 - `validateTaskText` refuses a text that is empty or longer than an account takes.
   Never cut it: keep what the student typed in its field.
+
+## An event that repeats
+
+An event that repeats is stored once, with its rule in `repeat`. Its dates are
+computed each time they are shown, and never stored. The reasons are in
+[design.md](../docs/projects/repeating-events/design.md). No app uses this yet.
+
+```ts
+import {
+  datesBetween,
+  intlClock,
+  nextDate,
+} from "@timecalendar/client-core/events"
+
+// What a calendar shows from one instant to another.
+const dates = datesBetween({ events, marks }, { from, to }, intlClock)
+// [{ event, day, startsAt, endsAt }], in order
+
+// Where each event stands in a list that shows it once.
+const date = nextDate({ events, marks }, now, intlClock).get(event.id)
+```
+
+- **Give every event that has a `repeat` or a `partOf`, and every mark**, whatever the
+  range. A practice moved from October to December still hides the one of October.
+  Events that do not repeat can be left out when they are out of the range.
+- `event` is the record to read: the series, or the event that replaces this date.
+  `day` is the day in the name of the date, for a mark, a task or a `partOf`. It is
+  not the day on screen once the series was moved: read that one in `startsAt`. It is
+  null for an event that belongs to no series.
+- `nextDate` gives the next date, the one going on included, or the last one when all
+  are over. A changed date counts for its series and has its own line too. For a list
+  without that line, give a hidden mark of its date in its place. An event has no line
+  when the student removed all its dates.
+- The hours follow the clock of the zone in the rule, not the one of the device. An
+  hour that this clock skips is moved forward by the jump, and one that it shows twice
+  is the first one. An end that would come before the start keeps the usual length.
+- **`readRepeat` reads a rule strictly.** One unknown part or value, or a zone that the
+  device does not know, and it answers null: the event shows its first date alone, and
+  must not be changed. Ask it before opening the form of a rule.
+- A series cut in two is two series, and each shows its dates until the first one of the
+  next. Two that start on the same date both show, so nothing the student typed is
+  hidden.
+- `untilAfterTimes` turns "10 times" into the day to save in `until`, or answers null
+  when the end would be after 2199. It counts the days of the rule, removed ones too.
+- `summaryOfRepeat` says which sentence describes a rule, and each app writes it in its
+  languages.
+- `src/events/zones.ts` is the only place that converts a time zone. It asks the
+  `clock` it is given, so a test can give one of its own.
+
+`examples/repeats.json` holds one list for each function. An example has a `name`, and:
+
+| List        | What it says                                                                                               |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `rules`     | Whether a rule is `understood`: `rule` with these `parts` changed, and the part `without` taken out        |
+| `summaries` | The `summary` of `rule` with these `parts`                                                                 |
+| `ends`      | The `until` of `rule` with these `parts`, for this number of `times`, from the day `start` when it has one |
+| `dates`     | What `datesBetween` gives for these `events` and `marks`, from `from` to `to`                              |
+| `next`      | What `nextDate` gives for each event at `now`                                                              |
+
+`events` holds the events that `dates` and `next` name, by id. Their expected values were
+worked out by hand: never copy them from what the code answers. Edits of a series will
+have a list of their own beside these.
+
+`test/repeatsAndRrule.test.ts` draws 2,000 rules from a seed and compares their days with
+those of the `rrule` package, which the apps do not have. `pnpm run speed:dates`
+measures 60 series of ten years over six weeks.

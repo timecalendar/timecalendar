@@ -23,6 +23,7 @@ const TOOLS = [
   "oxfmt",
   "oxlint",
   "oxlint-tsgolint",
+  "rrule",
   "typescript7",
   "vite",
   "vitest",
@@ -30,6 +31,7 @@ const TOOLS = [
 
 const PLATFORM =
   /\b(?:window|document|navigator|localStorage|sessionStorage|indexedDB|fetch|XMLHttpRequest|WebSocket|process|require|DOM\w+|(?:HTML|SVG)\w*Element|Element|Document|Window|Storage|IDB\w+|Request|Response)\b/u
+const CURRENT_TIME = /\bDate\.now\b|\bDate\(\s*\)|\bperformance\b/u
 const UNICODE_CLASS = /\\p\{/iu
 
 const withoutComments = (code: string) =>
@@ -118,6 +120,15 @@ describe("client-core stays pure", () => {
   it.each(sources)("$path names no browser or Node global", ({ code }) => {
     expect(withoutComments(code)).not.toMatch(PLATFORM)
   })
+
+  // A function that needs the time is given it. Only the storage in memory, made for
+  // tests, reads it by itself.
+  it.each(sources.filter(({ path }) => !path.startsWith("src/sync/testing/")))(
+    "$path does not read the time",
+    ({ code }) => {
+      expect(withoutComments(code)).not.toMatch(CURRENT_TIME)
+    },
+  )
 
   // The phone's engine does not support Unicode classes.
   it.each(sources)("$path has no Unicode class", ({ code }) => {
