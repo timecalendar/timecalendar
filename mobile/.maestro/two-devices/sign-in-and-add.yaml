@@ -1,0 +1,11 @@
+# The phone has data and the account of EMAIL is empty: add the data to it.
+appId: fr.samuelprak.timecalendar.dev
+---
+- runFlow: ../helpers/log-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: "joining-question-add"
+    timeout: 90000
+- tapOn:
+    id: "joining-question-add"
+- runFlow: ../helpers/end-joining.yaml

@@ -52,7 +52,8 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
  *
  * `DATABASE_URL` and `psql` are for a restore and for the switches.
  *
- * It needs a server with accounts switched on (`pnpm worker up`), and makes its own
+ * It needs a server with accounts switched on (`pnpm worker up`, or
+ * `ci/e2e-server.sh up --native --accounts` as the nightly run does), and makes its own
  * students, with invented addresses:
  *
  *     API_URL=<backend> DATABASE_URL=<its database> pnpm exec jest --config tools/two-phones/jest.config.js --runInBand tools/two-phones/two-phones.e2e-spec.ts
@@ -1146,12 +1147,16 @@ const SWITCH_MS = 5_500
 /** A switch of `server/src/modules/feature-flag`, for all the students at once. */
 async function turnOff(key: "account-sync" | "account-creation") {
   runSql(
-    `INSERT INTO feature_flag (key, name, enabled) VALUES ('${key}', '${key}', false)`,
+    `INSERT INTO feature_flag (key, name, enabled) VALUES ('${key}', '${key}', false)
+     ON CONFLICT (key) DO UPDATE SET enabled = false`,
   )
   await sleep(SWITCH_MS)
 }
 async function turnOnAgain() {
-  runSql("DELETE FROM feature_flag WHERE key LIKE 'account-%'")
+  // Without a row a switch is off, except in local work.
+  runSql(
+    "UPDATE feature_flag SET enabled = true WHERE key IN ('account-sync', 'account-creation')",
+  )
   await sleep(SWITCH_MS)
 }
 

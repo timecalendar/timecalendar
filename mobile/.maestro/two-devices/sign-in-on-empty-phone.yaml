@@ -1,0 +1,16 @@
+# A new phone, empty: after the sign-in of EMAIL it has the calendar of the other
+# phone and the event EVENT. No question, because there is nothing to add.
+appId: fr.samuelprak.timecalendar.dev
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- runFlow: ../helpers/log-in.yaml
+- runFlow: ../helpers/end-joining.yaml
+- runFlow: see-event.yaml
+- openLink: timecalendar-dev://user-calendars
+- runFlow: ../helpers/confirm-ios-deep-link.yaml
+- extendedWaitUntil:
+    visible:
+      id: "user-calendar-row-e2e0e2e0-0000-4000-8000-000000000001"
+    timeout: 60000

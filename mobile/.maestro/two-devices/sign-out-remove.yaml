@@ -1,0 +1,16 @@
+# Sign out and remove the data: the phone is like a new one.
+appId: fr.samuelprak.timecalendar.dev
+---
+- runFlow: ../helpers/open-sign-out.yaml
+- tapOn:
+    id: "sign-out-remove"
+# The app starts again by itself. Welcome opens only when there is no calendar.
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-pager"
+    timeout: 90000
+- runFlow: ../helpers/open-own-events.yaml
+- extendedWaitUntil:
+    visible:
+      id: "personal-events-empty"
+    timeout: 30000
