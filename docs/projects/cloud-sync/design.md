@@ -551,7 +551,7 @@ Google and Apple. Agents need no real credential.
 | Keycloak down | No new sign-in. Signed-in devices work, and sync stops at the next token renewal | By itself. Nobody is signed out |
 | Redis lost | Web students sign in again | No data lost |
 | Database restored | Every device downloads and compares, field by field | [D11](decisions/D11-restore-pause-versions.md) |
-| Keycloak restored to an earlier day | Some students may have an account with no login | Their devices keep the data. No job ever deletes an account because its Keycloak user is missing |
+| Keycloak restored to an earlier day | Some students may have an account with no login | Their devices keep the data. Such an account ends after 24 months without use, like any other. No job deletes it sooner because its Keycloak user is missing |
 | Account deletion interrupted | Content is already gone. Keycloak user remains | The job repeats, and an alert fires after an hour |
 | One bad record | Refused alone | Support sees the count and the reason, never the text |
 
