@@ -215,6 +215,35 @@ const toText = ({ calendars, ...counts }: Told) =>
 const toCounts = (told: Told) =>
   toText({ ...told, calendars: told.calendars.map(() => "") })
 
+/** D04: a value that differs has no copy to go to when an older one is there. */
+function checkNotKept({ notKept }: JoiningSheet, joining: Joining): void {
+  const { before, account, earlierCopy, isCopyOver } = joining
+  if (!earlierCopy && notKept.length > 0)
+    fail("the sheet speaks of values that a copy will hold")
+  const items = [...before.dump.values()]
+  const untrue = notKept.find(
+    ({ kind, field, onDevice, inAccount }) =>
+      encode(onDevice) === encode(inAccount) ||
+      !items.some(
+        (item) =>
+          item.kind === kind && encode(item.fields[field]) === encode(onDevice),
+      ),
+  )
+  if (untrue)
+    fail(`the sheet has another ${untrue.kind} ${untrue.field} than here`)
+  if (!earlierCopy || isCopyOver) return
+  const met = meet(joining, account)
+  for (const [key, item] of before.dump)
+    for (const [name, value] of Object.entries(item.fields).filter(isWritten)) {
+      const theirs = met.get(key)
+      const inAccount = theirs?.fields[name]
+      if (!theirs || inAccount === undefined) continue
+      if (encode(inAccount) === encode(value)) continue
+      if (!notKept.some(says(theirs, name, value, inAccount)))
+        fail(`the sheet does not say that ${key}.${name} is kept nowhere`)
+    }
+}
+
 /** D04: one sheet when something typed would be added, or to start an account. */
 export function checkQuestion(
   sheet: JoiningSheet | null,
@@ -223,14 +252,16 @@ export function checkQuestion(
 ): void {
   const lacking = listLacking(joining)
   if (!sheet) {
+    // A value that no copy holds is checked once it is erased: `checkAdded`.
     if (!isOpen) fail("an account would start without a question")
     if (lacking.length > 0)
       fail(`no question, and the account lacks ${lacking.join(", ")}`)
     return
   }
-  if (isOpen && lacking.length === 0)
-    fail("a question, and the account lacks nothing")
   const { earlierCopy, before, account } = joining
+  if (isOpen && lacking.length === 0 && sheet.notKept.length === 0)
+    fail("a question, and the account lacks nothing")
+  checkNotKept(sheet, joining)
   const present = account.size > 0 ? "full" : "empty"
   if (sheet.account !== (isOpen ? present : "notStarted"))
     fail(`the sheet says that the account is ${sheet.account}`)
@@ -357,20 +388,14 @@ const says =
     encode(one.onDevice) === encode(onDevice) &&
     encode(one.inAccount) === encode(inAccount)
 
-/** No copy has what this device typed, so the student reads each value. */
-function checkSaid(joining: Joining, result: JoinResult | null) {
-  if (!result) return
+/** No copy has what this device typed, so all of it is in the account. */
+function checkNothingLost(joining: Joining) {
   const { before, account } = joining
   const met = meet(joining, account)
   for (const [key, item] of before.dump)
     for (const [name, value] of Object.entries(item.fields).filter(isTyped)) {
-      const theirs = met.get(key)
-      const inAccount = theirs?.fields[name] ?? null
-      if (encode(inAccount) === encode(value)) continue
-      if (
-        !result.differences.some(says(theirs ?? item, name, value, inAccount))
-      )
-        fail(`${key}.${name} is not added, and nobody says it`)
+      if (encode(met.get(key)?.fields[name]) !== encode(value))
+        fail(`${key}.${name} is not added, and no copy has it`)
     }
 }
 
@@ -385,22 +410,40 @@ export function checkNotAdded(
   if (!isSameDump(after.dump, account))
     fail("not added, and the device does not show the account")
   if (after.queue.length > 0) fail("not added, and something will be sent")
-  if (!isCopySaid) {
-    checkCopyKept(joining)
-    return checkSaid(joining, result)
-  }
   if (result && result.differences.length > 0)
     fail("not added, and the last screen speaks of two values")
+  if (!isCopySaid) {
+    checkCopyKept(joining)
+    return checkNothingLost(joining)
+  }
   if (before.dump.size > 0) checkSetAside(joining)
   else checkCopyKept(joining)
 }
 
 /** The account kept every value it had, and the device lost none of its own. */
-export function checkAdded(joining: Joining, result: JoinResult | null): void {
-  const { before, after, account, deleted } = joining
-  // Killed at the end: the student saw no last screen.
-  const isDifference = (test: (difference: Difference) => boolean) =>
-    result === null || result.differences.some(test)
+export function checkAdded(
+  joining: Joining,
+  result: JoinResult | null,
+  /** The one that was answered. Null when there was no question. */
+  sheet: JoiningSheet | null,
+): void {
+  const { before, after, account, deleted, setAside } = joining
+  const checkReplaced = (
+    key: string,
+    name: string,
+    test: (difference: Difference) => boolean,
+    message: string,
+  ) => {
+    // Killed at the end: the student saw no last screen.
+    if (result && !result.differences.some(test)) fail(message)
+    // Also when killed: it is in a copy, or the student saw it before.
+    const copied = setAside?.dump.get(key)
+    const isCopied =
+      copied !== undefined &&
+      encode(copied.fields[name]) === encode(before.dump.get(key)?.fields[name])
+    if (!isCopied && !sheet?.notKept.some(test))
+      fail(`${key}.${name} is in no copy, and no sheet showed it`)
+  }
   for (const [key, { fields }] of account)
     for (const [name, value] of Object.entries(fields))
       if (encode(after.dump.get(key)?.fields[name]) !== encode(value))
@@ -429,17 +472,16 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
         if (encode(back?.fields[name]) === encode(value)) continue
         isReplaced = true
         // Two texts for one deleted item: the one of the account is offered.
-        const isTold = isDifference(
+        checkReplaced(
+          key,
+          name,
           (one) =>
             `${one.kind}/${one.record}` === key &&
             one.field === name &&
             encode(one.onDevice) === encode(value) &&
             offered.includes(encode(one.inAccount)),
+          `${key} was deleted, and its ${name} is neither offered nor said`,
         )
-        if (!isTold)
-          fail(
-            `${key} was deleted, and its ${name} is neither offered nor said`,
-          )
       }
       continue
     }
@@ -460,8 +502,12 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
       }
       if (encode(inAccount) === encode(value)) continue
       isReplaced = true
-      if (!isDifference(says(present, name, value, inAccount)))
-        fail(`${key}.${name} had another value, and nobody says it`)
+      checkReplaced(
+        key,
+        name,
+        says(present, name, value, inAccount),
+        `${key}.${name} had another value, and nobody says it`,
+      )
     }
     const owner = eventOf(present)
     // An event that another device could not send was never here.

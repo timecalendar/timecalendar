@@ -120,7 +120,8 @@ device, and nothing in the account changes, before this is settled.**
 
 | Situation | What the student sees |
 | --- | --- |
-| The account exists, and the device holds nothing that it lacks | No question |
+| The account exists, and the device holds nothing that it lacks | No question, except in the next row |
+| Values differ, and an older copy is already set aside | The sheet below, with the values that no copy will hold |
 | The device was already using this account (session ended, sign-out with "keep", restored phone) | No question. Sync resumes |
 | The device holds a calendar or anything typed that the account lacks | The sheet below |
 | The device is empty, and the account does not exist yet | The sheet, without the "add" question |
@@ -156,6 +157,20 @@ device, and nothing in the account changes, before this is settled.**
 | A copy is already set aside | After the sentence of [Ne pas ajouter]: "Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite." / "It replaces your data from before 12 March, which is erased right away." |
 | Website, the page keeps nothing (box unticked, or a browser without storage), and our server lost the account | Under [Ne pas ajouter]: "Rien n'est gardé dans ce navigateur : ces données seront effacées." / Under [Do not add]: "Nothing is kept in this browser: this data will be deleted." No question counts them after that |
 | Website, first sign-in in a browser without storage that still has the calendar of the old version | Under [Ne pas ajouter]: "Elles restent dans ce navigateur. Vous les retrouverez après votre déconnexion." / Under [Do not add]: "It stays in this browser. You get it back after you sign out." |
+
+**Values that no copy will hold.** When an older copy is already set aside and values differ, the sheet also says:
+
+| Where | FR | EN |
+| --- | --- | --- |
+| Under the two counts, subjects only | "1 matière a un nom, une couleur ou une note différents ici. Votre compte garde les siens." / "2 matières ont un nom, une couleur ou une note différents ici. Votre compte garde les siens." | "1 subject has a different name, colour or note here. Your account keeps its own." / "2 subjects have a different name, colour or note here. Your account keeps its own." |
+| Same place, other items | "1 élément est différent ici. Votre compte garde ses valeurs." / "2 éléments sont différents ici. Votre compte garde ses valeurs." | "1 item is different here. Your account keeps its values." / "2 items are different here. Your account keeps its values." |
+| Next to it | [Comparer] | [Compare] |
+| Under [Ajouter], in place of "Rien n'est supprimé." | "Les valeurs différentes de ce téléphone sont effacées." | "The different values on this phone are erased." |
+| Title when there is nothing to add, same person | "Votre compte a d'autres valeurs" | "Your account has other values" |
+| Buttons when there is nothing to add | [Continuer] [Mettre de côté] | [Continue] [Set aside] |
+
+Use "cette tablette" or "ce navigateur" where needed. The title "Ces données viennent d'un autre compte" stays first.
+[Continuer] does the same as [Ajouter], and [Mettre de côté] the same as [Ne pas ajouter].
 
 **While it runs:** "Vos données arrivent" / "Your data is on its way". The app stays usable.
 

@@ -8,6 +8,7 @@ import {
   type ErrorCode,
   type Fields,
   getSubjectRecordId,
+  type JoiningSheet,
   type JoinStep,
   KINDS,
   type KindName,
@@ -102,7 +103,12 @@ export const KIND_CHOICES: readonly {
   { kind: "subject", fields: ["title", "color", "emoji", "note"] },
 ]
 type KindChoice = (typeof KIND_CHOICES)[number]
-/** An older version stores these fields and shows none of them. */
+/**
+ * An older version shows none of these fields. Here it hands them to the engine,
+ * and the real phone hides from its engine what it does not know: these scripts
+ * prove nothing about a return to an older version of the phone. Such a return
+ * only happens between versions with the same data (D11).
+ */
 const UNKNOWN_BEFORE = new Set(["personalEvent.description", "subject.emoji"])
 
 const CLASSES: readonly ClassCopy[] = TITLES.slice(0, 2).map(
@@ -285,6 +291,8 @@ export type WorldOptions = {
     newId: () => string
     pageSize: number
   }) => SimulatedServer
+  /** An app puts its own storage here: a new and empty one at each call. */
+  readonly createStorage?: () => SyncStorage
 }
 
 type Request = Parameters<SyncNetwork["sync"]>[0]
@@ -296,6 +304,7 @@ export class World {
   readonly server: SimulatedServer
   readonly devices: Device[] = []
   readonly #script: Script
+  readonly #createStorage: () => SyncStorage
   readonly #trace: (line: string) => void
   readonly #random: Random
   readonly #addresses = new Map<string, string>()
@@ -322,6 +331,8 @@ export class World {
   constructor(script: Script, options: WorldOptions = {}) {
     this.#script = script
     this.#random = createRandom(options.order ?? 7)
+    this.#createStorage =
+      options.createStorage ?? (() => createMemoryStorage({ keeps: "device" }))
     this.#trace = options.trace ?? (() => {})
     this.judge = new Judge(
       () => this.#now,
@@ -342,7 +353,7 @@ export class World {
   // --- The disk of a device --------------------------------------------------
 
   async #openDisk(log: Disk["log"] = []): Promise<Disk> {
-    const storage = createMemoryStorage({ keeps: "device" })
+    const storage = this.#createStorage()
     for (const operations of log) {
       const { revision } = await storage.read([])
       await storage.apply(operations, revision)
@@ -532,7 +543,7 @@ export class World {
 
   /** Joining another account ends the offers of the first: see `leaves`. */
   async #checkOffering(device: Device, before: readonly OfferedText[]) {
-    if (before.length > 0 && device.account !== null)
+    if (device.account !== null)
       this.judge.keepsOffering(device.id, before, await this.#holdingOf(device))
   }
 
@@ -1159,14 +1170,13 @@ export class World {
 
     let tried = await attempt((client) => client.beginJoin(identity), false)
     let asked = 0
-    /** The copy that the last sheet said would be replaced. */
-    let said: string | undefined
+    let sheet: JoiningSheet | null = null
     for (; tried.step !== "killed" && tried.step.step === "ask"; asked += 1) {
       if (isOurs)
         throw new Violation("JOIN", "a question about the own account")
       if (asked > 4) throw new Violation("END", "The joining sheet never ends")
-      said = tried.step.sheet.replaces?.savedAt
-      checkQuestion(tried.step.sheet, tried.joining, {
+      sheet = tried.step.sheet
+      checkQuestion(sheet, tried.joining, {
         isOpen: this.#idOf(account) !== undefined,
         isOther: old !== null && old !== account && !isToldOfEnd,
       })
@@ -1218,10 +1228,12 @@ export class World {
       checkQuestion(null, joining, { isOpen: true, isOther: false })
     const { before, after } = joining
     // D04: [Do not add] replaces an older copy only when the sheet said so. Then
-    // nothing was left to ask, and the last screen says the values that differ.
+    // nothing was left to ask, and no value differs.
     const { earlierCopy } = joining
     const isCopySaid =
-      !earlierCopy || before.dump.size === 0 || said === earlierCopy.savedAt
+      !earlierCopy ||
+      before.dump.size === 0 ||
+      sheet?.replaces?.savedAt === earlierCopy.savedAt
     const isRefused = hasAnswered && choice === "doNotAdd"
     if (isRefused || !isAgain) tried.leave({ areOffersKept })
     device.joinedAt = this.#now
@@ -1229,7 +1241,7 @@ export class World {
     const result =
       step !== "killed" && step.step === "done" ? step.result : null
     if (isRefused) return checkNotAdded(joining, result, isCopySaid)
-    checkAdded(joining, result)
+    checkAdded(joining, result, sheet)
     if (hasAnswered) this.judge.allows(account, before.dump)
     else this.judge.allowsEmptied(account, before.dump)
     if (isAgain)
@@ -2170,8 +2182,15 @@ export class World {
   /** The same items on the device and in the account, but for what it refused. */
   async #compare(device: Device, account: number): Promise<void> {
     const { queue, records } = await device.disk.storage.read("all")
-    // The edits of an item wait until the student corrects its creation.
-    const isRefused = new Set(queue.filter(isRefusedCreation).map(keyOf))
+    const theirs = this.#readAccount(account)
+    // The edits of an item wait until the student corrects its creation. Not
+    // when the account has the item: only the refused value stays here.
+    const isRefused = new Set(
+      queue
+        .filter(isRefusedCreation)
+        .map(keyOf)
+        .filter((key) => !theirs.has(key)),
+    )
     const waiting = queue.filter(
       (row) => row.refused.length === 0 && !isRefused.has(keyOf(row)),
     )
@@ -2183,7 +2202,7 @@ export class World {
     const refused = new Set(
       queue.flatMap(({ kind, record, action, fields, refused: reasons }) => {
         if (reasons.length === 0) return []
-        return action === "create"
+        return isRefused.has(`${kind}/${record}`) && action === "create"
           ? [`${kind}/${record}`]
           : fields.map((field) => `${kind}/${record}.${field}`)
       }),
@@ -2199,7 +2218,6 @@ export class World {
       const isLost = this.#isMissing(found)
       return JSON.stringify([fields, isLost ? null : found.calendar?.token])
     }
-    const theirs = this.#readAccount(account)
     for (const key of new Set([...mine.keys(), ...theirs.keys()]))
       if (!refused.has(key) && toText(mine, key) !== toText(theirs, key))
         throw new Violation(

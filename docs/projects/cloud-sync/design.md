@@ -413,9 +413,16 @@ work as follows.
   its own: the student sees it twice, and loses nothing.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
   is created there. When the line is closed, the task joins it, and a text that was never offered opens it.
+- An event or a task that was brought back already may be thrown away again with another text, which nobody has read. The line
+  would close at once, so this text has a line of its own, open. [Restaurer] puts a task in its own event, or in the one that
+  is back when its own is gone.
+- A task that joins an event that is back keeps its line until the account answers. Another device may have sent another text of
+  it first, and that one stays: the text that lost then has a line of its own. A refusal is an answer too: the text is still
+  on the screen, and the line ends. A line that the student closed stays closed, whatever the account answers.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
-  without an account. [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
+  without an account. Only a line that waits for the account stays longer: when its text loses, it starts its 30 days then.
+  [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
   account like any other item.
 - At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join
   drops them, whatever the answer. The engine decides this before it calls the comparison, which receives
@@ -425,8 +432,10 @@ work as follows.
 present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase
 uses the revision just read, so an edit made meanwhile starts it again. Putting back the copy set aside erases the queue and
 the offers too, and follows the same rule. `JoiningSheet.replaces` is the copy that [Ne pas ajouter] would replace. It is
-null when there is none, or when the device holds nothing. When something is saved under a sheet that named no copy, and
-nothing is left to ask, a refusal still adds nothing: the older copy stays, and the last screen says the values that differ.
+null when there is none, or when the device holds nothing. `JoiningSheet.notKept` lists the values typed
+here that differ from the account when an older copy is already there. It is empty when a copy will hold them. It is never
+stored. When it changes under the sheet, the engine asks again. When only an emptied item is left under a sheet that named
+no copy, a refusal adds nothing and the older copy stays.
 `signedOut` and `accountDeleted` say whether a copy is there.
 
 "Not in the account" is what the queue holds, and every text thrown away that the device still offers. A closed line counts
@@ -699,3 +708,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (deleted is said only of the account named, never of another one): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-deleted-answer-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `69b9f6be2`
+- Design, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`
