@@ -85,6 +85,13 @@ type Create<K extends ItemKind> = {
    * words of the account. Only `undo` gives it: a new id would lose it.
    */
   unknown?: Fields
+  /**
+   * The device makes this item by itself, such as the copy of a series for one of its
+   * dates. An account receives it without a time, so it only fills what the item does
+   * not have there. An item that is here gets the fields that it never had, and an undo
+   * leaves it. What the student types in it is a "change" of its own, after this one.
+   */
+  isRepair?: K extends "calendar" ? never : true | undefined
 } & OnServer<K>
 
 type Change<K extends RecordKind> = {
@@ -247,6 +254,11 @@ export interface AccountHooks {
     deletion: Deletion,
     context: Pick<Context, "tx" | "statements" | "now">,
   ) => BroughtBack
+  /** Whether the phone still has the account of the deletion, or still none. */
+  isSameAccount?: (
+    deletion: Deletion,
+    context: Pick<Context, "tx" | "statements">,
+  ) => boolean
 }
 
 export interface BroughtBack {
@@ -254,8 +266,6 @@ export interface BroughtBack {
   record: string
   /** Nothing happened since the deletion: there is no edit to tell an account. */
   isAsBefore: boolean
-  /** Whether the phone holds the account that sent the unknown fields. */
-  isSameAccount: boolean
 }
 
 /** What a query needs: where it runs, and those already prepared. */
@@ -493,12 +503,13 @@ function newRow(kind: RecordKind, id: string, now: string): Row {
 /** The columns beside the fields: what the server says, then what we know. */
 function besideFields(edit: Save, row: Row | undefined, now: string): Row {
   const { calendar } = edit
+  const isFilled = row !== undefined && edit.do === "create" && edit.isRepair
   return withoutUndefined({
     ...(calendar && { ...serverColumns(calendar), unavailableSince: null }),
     ...(calendar === null && {
       unavailableSince: row?.unavailableSince ?? now,
     }),
-    ...edit.details,
+    ...(!isFilled && edit.details),
   })
 }
 
@@ -548,7 +559,8 @@ const withoutUndefined = (row: Row): Row =>
     Object.entries(row).filter(([, value]) => value !== undefined),
   )
 
-type Save = Extract<StudentEdit, { do: "change" | "create" }>
+type CreateEdit = Extract<StudentEdit, { do: "create" }>
+type Save = CreateEdit | Extract<StudentEdit, { do: "change" }>
 
 /** The present id of an item: this call can have brought it back under another. */
 function presentId(
@@ -578,7 +590,7 @@ function isTextLost(kind: ItemKind, deleted: Fields, here: Fields): boolean {
  */
 function bringBack(
   context: Context,
-  edit: Extract<StudentEdit, { do: "create" }>,
+  edit: CreateEdit,
   deletion: Deletion,
 ): BroughtBack | null {
   const { hooks, restored } = context
@@ -604,7 +616,6 @@ function bringBack(
   const back = hooks.bringBack?.(item, deletion, context) ?? {
     record: id,
     isAsBefore: true,
-    isSameAccount: true,
   }
   restored.set(`${kind} ${id}`, back.record)
   return back
@@ -644,15 +655,52 @@ const isAddedAgain = ({ byStudent }: Context, edit: Save, row: Row): boolean =>
   edit.calendar !== null &&
   edit.calendar.id !== row.id
 
+/** Those that the item never had, not even empty. */
+const neverHad = (fields: Fields, had: Fields): Fields =>
+  Object.fromEntries(
+    Object.entries(fields).filter(([name]) => !Object.hasOwn(had, name)),
+  )
+
+const hasSameAccount = (context: Context, deletion?: Deletion): boolean =>
+  deletion !== undefined &&
+  (context.hooks.isSameAccount?.(deletion, context) ?? true)
+
+/**
+ * The item is here again, so an undo makes no other one. What the phone kept for the
+ * deleted one without showing it would be lost: the item here gets the fields that it
+ * never had. Nobody typed them now, so it is a repair (D02).
+ */
+function fillUnknown(context: Context, edit: CreateEdit): Outcome {
+  const { kind, deletion } = edit
+  const ref = { kind, record: idOf(kind, edit.record) }
+  const [row] = findRows(context, kind, ref.record)
+  const unchanged: Outcome = { record: ref.record, outcome: "unchanged" }
+  if (!row || !edit.unknown || !hasSameAccount(context, deletion))
+    return unchanged
+  const copy = findUnknown(context, ref)
+  const here = readJsonObject(copy?.fields) ?? {}
+  const unknown = neverHad(edit.unknown, {
+    ...fieldsOf(context, kind, row),
+    ...here,
+  })
+  if (Object.keys(unknown).length === 0) return unchanged
+  announce(
+    context,
+    { do: "change", ...ref, fields: {}, unknown, isRepair: true },
+    [{ kind, row }],
+  )
+  keepUnknown(context, ref, { ...here, ...unknown }, copy?.whole ?? false)
+  return { record: ref.record, outcome: "saved", undo: [] }
+}
+
 function save(context: Context, edit: Save): Outcome {
   const { tx, statements, now, byStudent, lists } = context
-  const { kind } = edit
+  const { kind, isRepair } = edit
   const back =
     edit.do === "create" && edit.deletion
       ? bringBack(context, edit, edit.deletion)
       : undefined
-  if (back === null)
-    return { record: idOf(kind, edit.record), outcome: "unchanged" }
+  if (edit.do === "create" && back === null) return fillUnknown(context, edit)
   const { id, fields } = resolveRestored(context, edit)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
 
@@ -668,9 +716,10 @@ function save(context: Context, edit: Save): Outcome {
       .get()
   const beside = besideFields(edit, row, now)
   const shown = edit.do === "change" ? edit.shown : undefined
-  const isRepair = edit.do === "change" ? edit.isRepair : undefined
   const unknown =
-    edit.do === "create" && back?.isSameAccount ? edit.unknown : undefined
+    edit.do === "create" && hasSameAccount(context, edit.deletion)
+      ? edit.unknown
+      : undefined
   const reduce = (
     action: ReducedEdit["do"],
     record: string,
@@ -711,9 +760,10 @@ function save(context: Context, edit: Save): Outcome {
     return {
       record: id,
       outcome: "saved",
-      undo: NATURAL_KINDS.has(kind)
-        ? undoChange(edit, id, before)
-        : [{ do: "delete", kind: kind as ItemKind, record: id }],
+      undo:
+        isRepair || NATURAL_KINDS.has(kind)
+          ? undoChange(edit, id, before)
+          : [{ do: "delete", kind: kind as ItemKind, record: id }],
     }
   }
 
@@ -722,13 +772,20 @@ function save(context: Context, edit: Save): Outcome {
     kind === "calendar" && byStudent ? ((row[idName] as string) ?? id) : id
   const states = readFieldStates(kind, row)
   const isAgain = isAddedAgain(context, edit, row)
+  const wanted =
+    edit.do === "create" && isRepair
+      ? neverHad(fields, {
+          ...readJsonObject(findUnknown(context, { kind, record })?.fields),
+          ...fieldsOf(context, kind, row),
+        })
+      : fields
   // An old name with the time of now would win over a newer one in the account.
   const shownAgain = { visible: true }
   const { changed, patch, before } = diff(
     context,
     kind,
     { row, states },
-    isAgain ? shownAgain : fields,
+    isAgain ? shownAgain : wanted,
     shown,
   )
   if (isAgain)
@@ -788,7 +845,7 @@ function undoChange(
   before: Fields,
   details?: Row,
 ): StudentEdit[] {
-  if (edit.do === "change" && edit.isRepair) return []
+  if (edit.isRepair) return []
   const { kind } = edit
   const { neverCleared } = KIND_TABLES[kind]
   const fields = Object.fromEntries(
