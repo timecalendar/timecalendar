@@ -29,23 +29,22 @@ import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 // timetables of this tab, which a full storage did not save.
 
 /**
- * Throws unless a new task goes to the event that it is for, or to the one that an edit gave
- * its date to: the first one is then still there, and the other alone shows the date. When
- * two events show it, nobody knows which one took its place.
+ * Throws unless a new task goes to its own event. One that is left in its field goes only
+ * to the event that it was typed on, while that one shows the date. One that the student
+ * submits goes to the date on screen, unless two other events show it since: nobody knows
+ * which one took its place.
  */
-async function checkTypedOn(
+async function checkEvent(
   tx: WorkspaceTransaction,
-  { personalId, dateOf }: TaskTarget,
-  typedOn: string,
+  { personalId, dateOf }: TaskTarget & { personalId: string },
+  leftOn: string | undefined,
 ) {
-  const isSame = typedOn === personalId
-  const shown = dateOf ? await idsShowing(tx, dateOf) : []
+  const shown = dateOf ? await idsShowing(tx, dateOf) : [personalId]
+  const isShown = shown.includes(personalId)
   const isRight =
-    shown.length > 1
-      ? isSame && shown.includes(typedOn)
-      : isSame ||
-        (shown.length === 1 &&
-          (await tx.get("personalEvents", typedOn)) !== undefined)
+    leftOn === undefined
+      ? isShown || shown.length < 2
+      : isShown && leftOn === personalId
   if (!isRight) throw new EventChangedError()
 }
 
@@ -140,12 +139,14 @@ export const addTask =
     target: TaskTarget,
     typed: string,
     held?: EventCache,
-    /** The event that it was typed on, when another one shows its date since. */
-    typedOn = target.personalId,
+    /** The event that it was typed on, when it was left there and not submitted. */
+    leftOn?: string,
   ): WorkspaceWork<boolean> =>
   async (tx) => {
     if (validateTaskText(typed)) return false
-    if (typedOn !== undefined) await checkTypedOn(tx, target, typedOn)
+    const { personalId } = target
+    if (personalId !== undefined)
+      await checkEvent(tx, { ...target, personalId }, leftOn)
     const id = newId()
     const place = await findPlace(tx, id, target, held)
     if (!place) return false

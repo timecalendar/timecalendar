@@ -28,7 +28,7 @@ const newTextKeyOf = ({ key, personalId, dateOf }: WorkspaceEvent) =>
         dateOf ? { id: dateOf.event, day: dateOf.day } : { id: personalId },
       )
 
-/** `on` is the event that showed the date when it was typed. */
+/** `on` is the event that it was typed on, as long as its details stay open. */
 type NewText = { text: string; on: string | undefined }
 
 type Draft = {
@@ -118,8 +118,8 @@ export function useTaskEditing() {
 
     /**
      * Null when it is not saved: the text goes back to its field. What the student
-     * submits goes to the event on screen, and what is left there to the one it was typed
-     * on.
+     * submits goes to the event on screen, and what is left there only to the one it was
+     * typed on.
      */
     const add = async (event: WorkspaceEvent, isLeft = false) => {
       const key = newTextKeyOf(event)
@@ -129,7 +129,7 @@ export function useTaskEditing() {
       const saved = await workspaceActions.addTask(
         event,
         kept.text,
-        isLeft ? kept.on : event.personalId,
+        isLeft ? kept.on : undefined,
       )
       if (saved?.value) return saved
       const since = newTexts.current.get(key)
@@ -167,9 +167,12 @@ export function useTaskEditing() {
           if (draft.place === from.key) draft.place = to.key
         const [old, key] = [newTextKeyOf(from), newTextKeyOf(to)]
         const kept = newTexts.current.get(old)
-        if (old === key || !kept || newTexts.current.has(key)) return
+        if (!kept || (old !== key && newTexts.current.has(key))) return
         newTexts.current.delete(old)
-        newTexts.current.set(key, kept)
+        // What was typed on another event, and is only shown here, stays its own.
+        const isTypedHere = kept.on === from.personalId
+        const on = isTypedHere ? to.personalId : kept.on
+        newTexts.current.set(key, { ...kept, on })
       },
       newTextOf,
       add: (event: WorkspaceEvent) => add(event),
@@ -185,13 +188,16 @@ export function useTaskEditing() {
           isOfEvent(draft, event),
         )
         const typed = newTextOf(event)
-        const all = [...own.map(([, { text }]) => text), typed]
+        // The edit of a task that is gone is no part of this event: it waits.
+        const there = own.filter(([, draft]) => isSaved(draft))
+        const all = [...there.map(([, { text }]) => text), typed]
         if (all.some((text) => validateTaskText(text) === "textTooLong"))
           return "tooLong"
         for (const [id, draft] of own) {
-          if (validateTaskText(draft.text)) cancel(id)
-          // The edit of a task that is gone is no part of this event: it waits.
-          else if (!(await save(id)) && isSaved(draft)) return "notSaved"
+          const error = validateTaskText(draft.text)
+          if (error === "textRequired") cancel(id)
+          else if (!error && !(await save(id)) && isSaved(draft))
+            return "notSaved"
         }
         if (validateTaskText(typed)) return null
         if (!(await add(event))) return "notSaved"

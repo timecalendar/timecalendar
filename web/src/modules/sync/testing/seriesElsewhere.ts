@@ -101,3 +101,26 @@ export async function edit(
   if (result.status !== "saved") throw new Error("Not saved")
   return result.undo
 }
+
+/** Another device made a part from 29 October too, on Wednesdays. */
+export const addSecondPart = (write: Write) =>
+  write(async (tx) => {
+    const rows = await tx.all("personalEvents")
+    const part = rows.find(({ title }) => title === "Handball")!
+    await tx.add("personalEvents", {
+      ...part,
+      id: "a-second-part",
+      title: "Swimming",
+      time: {
+        start: "2026-10-28T17:30:00.000Z",
+        end: "2026-10-28T19:00:00.000Z",
+      },
+      repeat: { ...part.repeat!, from: "2026-10-28", shift: -1 },
+    })
+  })
+
+/** Two devices each made one part from 29 October, without knowing of each other. */
+export const cutTwice = async (write: Write) => {
+  await edit(write, "10-29", rename, "following")
+  await addSecondPart(write)
+}
