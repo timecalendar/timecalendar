@@ -16,8 +16,8 @@ export type TableWrites<Rows = WorkspaceRows> = Map<
 export type WriteHistory<Rows = WorkspaceRows> = {
   /** Every row written, in the order of the edits. */
   order: readonly (readonly [table: TableOf<Rows>, key: string])[]
-  /** The subjects that `copyCutSubjects` made: nobody edited them now. */
-  copies: ReadonlySet<string>
+  /** Whether the device wrote this field by itself: nobody typed it now. */
+  isRepair: (table: TableOf<Rows>, key: string, field: string) => boolean
 }
 
 /** The tables inside one transaction. */
