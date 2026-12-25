@@ -2057,6 +2057,17 @@ export class World {
   /** The server refuses a text that is too long, and a calendar it does not have. */
   #checkRefusal({ id }: Device, dump: Dump, row: QueueRow): void {
     if (row.refused.length === 0) return
+    // No text and no lost calendar makes a change that the engine built wrong.
+    const isBadlyBuilt = row.refused.some(
+      ({ reason }) =>
+        reason === "invalid" ||
+        (reason === "incomplete" && row.action === "create"),
+    )
+    if (isBadlyBuilt)
+      throw new Violation(
+        "REFUSED",
+        `device ${id} sent ${row.action} of ${keyOf(row)}, which no server can take: ${JSON.stringify(row)}`,
+      )
     const item = dump.get(keyOf(row))
     if (!item) return
     // Without its creation, refused for its text, every edit is `incomplete`.

@@ -45,6 +45,38 @@ const nothingRefused = ({ devices }: End) => {
   demand(refused.length === 0, "nothing refused", refused)
 }
 
+/** The second calendar has no colour. */
+const hasColor = ({ accounts: [account = []] }: End) =>
+  demand(
+    account.some(({ fields, calendar }) => fields?.["color"] && calendar),
+    "the colour of the calendar that was added again",
+    account,
+  )
+const both =
+  (...checks: readonly ((end: End) => void)[]) =>
+  (end: End) => {
+    for (const check of checks) check(end)
+  }
+
+/** The first link is accepted with a later page, and the second one waits. */
+const ADDED_TWICE: readonly Action[] = [
+  backUpServer,
+  add(0, 0, 2),
+  { a: "clone", d: 0 },
+  sync(0),
+  type(0, "Name on 0"),
+  sync(0),
+  add(0, 0, 1),
+  sync(0),
+  removeData(0),
+  loseCalendar,
+  addAgain(2),
+  step(2),
+  step(2),
+  loseCalendar,
+  addAgain(2),
+]
+
 export const LATE_PAGES: readonly Case[] = [
   define(
     "late page: an older value does not replace an edit that was just accepted",
@@ -165,5 +197,83 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       PAGES,
     ),
     { check: nothingRefused },
+  ),
+  define(
+    "added again: an empty creation still gives its link to the backup",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        sync(0),
+        sync(1),
+        loseCalendar,
+        sync(0),
+        sync(1),
+        backUpServer,
+        addAgain(0),
+        edit(1, VISIBLE),
+        sync(1),
+        add(1, 0, 1),
+        sync(1),
+        step(0),
+        step(0),
+        restoreServer,
+        sync(0),
+      ],
+      PAGES,
+    ),
+    { check: both(nothingRefused, hasCalendars(2)) },
+  ),
+  define(
+    "added again: an empty creation is over when the backup has the calendar",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        sync(0),
+        sync(1),
+        backUpServer,
+        loseCalendar,
+        sync(0),
+        sync(1),
+        addAgain(0),
+        edit(1, VISIBLE),
+        sync(1),
+        add(1, 0, 1),
+        sync(1),
+        step(0),
+        step(0),
+        restoreServer,
+        sync(0),
+      ],
+      PAGES,
+    ),
+    { check: both(nothingRefused, hasCalendars(2)) },
+  ),
+  define(
+    "added again twice: one creation is left after a restore",
+    script([CALENDAR], 0, [...ADDED_TWICE, restoreServer, sync(2)], PAGES),
+    { check: both(nothingRefused, hasColor) },
+  ),
+  define(
+    "added again twice: one creation is left when the backup has the calendar",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0, 0, 2),
+        { a: "clone", d: 0 },
+        sync(0),
+        ...ADDED_TWICE.filter(
+          (_, rank) => rank !== 1 && rank !== 2 && rank !== 3,
+        ),
+        restoreServer,
+        sync(2),
+      ],
+      PAGES,
+    ),
+    { check: both(nothingRefused, hasColor) },
   ),
 ]

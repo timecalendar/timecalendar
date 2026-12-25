@@ -1494,9 +1494,7 @@ export const NEW_BUGS: readonly Bug[] = [
     name: "refusedForever",
     what: "a refused calendar that another phone added again is still said to be missing",
     research: [],
-    patches: [
-      [`${COMPARISON}/items.ts`, "  plan.sendRefused(keyOf(here))\n", ""],
-    ],
+    patches: [[`${COMPARISON}/items.ts`, "  plan.sendRefused(key)\n", ""]],
   },
   {
     name: "refusedNameLost",
@@ -1556,6 +1554,38 @@ export const NEW_BUGS: readonly Bug[] = [
         "creation ? plan.splitCreation(rows, creation) : rows",
         'rows.map((row) => (row === creation ? { ...row, action: "set" as const } : row))',
       ],
+    ],
+  },
+  {
+    name: "emptyCreation",
+    what: "a creation whose values were all typed again is sent with nothing in it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "isWaiting(row) && row.fields.length === 0",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "linkGoesWithValues",
+    what: "a new link is forgotten once every value beside it was typed again",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "rows.length < waiting.length && !calendar && here.calendar",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "twoCreations",
+    what: "after a restore, a calendar added again twice is created twice",
+    research: [],
+    patches: [
+      [`${COMPARISON}/items.ts`, "!last || creations.length === 0", "true"],
     ],
   },
   {
