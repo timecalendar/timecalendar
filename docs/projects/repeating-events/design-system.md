@@ -16,7 +16,7 @@ These changes correct faults that the new screens make visible. They reach every
 | Button labels | A label on two lines keeps 4 px above and under. A word in a small button or in a message has the font of the site | Sign out the other devices on a phone, every message with a button |
 | `ColorSwatch` | One picker of colors: a disc of 28 px in a target of 40 px, with a check mark on the picked one | The color of a calendar, adding a calendar by link, one subject, the event form |
 | Disabled buttons | Muted text, muted icon | Every disabled button |
-| `ResponsiveSheet` | A subtitle, a quiet title. On a phone it goes up to 48 px from the top | Every panel, on phones |
+| `ResponsiveSheet` | A subtitle, a quiet title. On a phone it takes at most 90 % of the height | Every panel, on phones |
 | `SegmentedControl` | One choice among a few short ones, in a toolbar or in a form | The switch between the views of the calendar, "always or never an exam" of a subject |
 | `ChoiceRows` | Answers on cards, with quiet lines under each. The picked card has a dark line (`border.control` for the others) | The question "this class or all of them" (exam, hide), which opens in the same panel as that of a series |
 | `SheetAnswers`, the answers of a question | Cancel, then the action, in one row on the right. One above the other only when the labels do not fit | Sign out, reload, delete the account |
