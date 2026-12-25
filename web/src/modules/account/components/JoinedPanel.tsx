@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { keepsNothing } from "../business/accountState"
+import { areSubjects, countItems } from "../business/differences"
+import { holdsNothing } from "../business/joiningSheet"
 import { useAccount, useAccountSheet } from "../data/accountContext"
 import { CalendarOfBefore } from "./CalendarOfBefore"
 import { ContentsLineUI } from "./ContentsLineUI"
@@ -22,22 +24,13 @@ export function JoinedPanel({ result }: { result: JoinResult }) {
   useEffect(() => said.current?.focus(), [])
 
   const { contents, differences } = result
-  const isEmpty =
-    contents.calendars.length === 0 &&
-    contents.personalEvents +
-      contents.tasks +
-      contents.subjects +
-      contents.classMarks ===
-      0
-  const done = isEmpty
+  const done = holdsNothing(contents)
     ? "doneEmpty"
     : keepsNothing(state)
       ? "doneUnsaved"
       : "done"
-  const count = new Set(
-    differences.map(({ kind, record }) => `${kind} ${record}`),
-  ).size
-  const what = differences.every(({ kind }) => kind === "subject")
+  const count = countItems(differences)
+  const what = areSubjects(differences)
     ? "joining.differentSubjects"
     : "joining.differentItems"
   return (

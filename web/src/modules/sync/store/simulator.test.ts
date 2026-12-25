@@ -5,7 +5,8 @@ import type {
   SyncStorage,
 } from "@timecalendar/client-core/sync"
 import { queueEdit } from "@timecalendar/client-core/sync/engine"
-import { describe, expect, it, vi } from "vitest"
+import { createMemoryStorage } from "@timecalendar/client-core/sync/testing"
+import { describe, expect, it } from "vitest"
 import { ALL_CASES } from "../../../../../client-core/test/sync/simulator/allCases"
 import { runCase } from "../../../../../client-core/test/sync/simulator/runCase"
 import { drawScript } from "../../../../../client-core/test/sync/simulator/script"
@@ -112,13 +113,9 @@ function createWebStorage(usual: SyncStorage): SyncStorage {
   }
 }
 
-vi.mock("@timecalendar/client-core/sync/testing", async (importOriginal) => {
-  const { createMemoryStorage } =
-    await importOriginal<
-      typeof import("@timecalendar/client-core/sync/testing")
-    >()
-  return { createMemoryStorage: () => createWebStorage(createMemoryStorage()) }
-})
+const options = {
+  createStorage: () => createWebStorage(createMemoryStorage()),
+}
 
 describe.each(["nothing", "device"] as const)(
   "the scripts of the simulator, in a browser that keeps %s",
@@ -126,14 +123,14 @@ describe.each(["nothing", "device"] as const)(
   (kept) => {
     it.each(ALL_CASES)("$name", async (one) => {
       keeps = kept
-      const { failure, used } = await runCase(one)
+      const { failure, used } = await runCase(one, options)
       expect(failure).toBeNull()
       expect(used).toEqual(one.accepts)
     })
 
     it.each(SEEDS)("random script %i", async (seed) => {
       keeps = kept
-      expect((await runScript(drawScript(seed))).failure).toBeNull()
+      expect((await runScript(drawScript(seed), options)).failure).toBeNull()
     })
   },
 )
