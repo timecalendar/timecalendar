@@ -1,0 +1,70 @@
+== older_copy
+    OK  the phone has a note
+    OK  no older copy: no [Compare]
+    OK  the phone shows the account
+    OK  the older note is in the copy
+    83 s
+== account_starts_again
+    {"apple":"skipped"}
+    the account now: {"email":"student-7407fdff-6b49-49aa-b0ee-6b910d53cf01@examp
+    OK  two notes for one subject
+    31 s
+== question
+       : Cancel
+       : Your account
+       joining-question-title: Your account has other values
+       joining-question-identity: You are signed in with an email address: student-7407fdff-6b49-49aa-b0ee-6b910d53cf01@example.test
+       : On this phone: 1 changed subject
+       : In your account: 1 changed subject
+       joining-question-differences: 1 subject has a different name, colour or note here. Your account keeps its own.
+       joining-question-compare: Compare. 1 subject has a different name, colour or note here. Your account keeps its own.
+       : Compare
+       joining-question-add: Continue. The different values on this phone are erased.
+       : Continue
+       : The different values on this phone are erased.
+       joining-question-do-not-add: Set aside. This data is set aside on this phone for 30 days, then erased. It replaces your data from before 25 December, which is erased right away.
+       : Set aside
+       : This data is set aside on this phone for 30 days, then erased. It replaces your data from before 25 December, which is erased right away.
+       joining-question-cancel: Cancel. Nothing changes and you stay signed out.
+       : Cancel
+       : Nothing changes and you stay signed out.
+    OK  it has its own title
+    OK  and counts the subject
+    OK  read in this order: the counts, the line, [Compare]
+    OK  [Compare] says what it compares: Compare. 1 subject has a different name, colour or note here. Your account keeps its own.
+    OK  [Set aside] names the older copy
+    46 s
+== page
+    OK  the page has the value here
+    OK  and the one of the account
+    OK  back on the question, and nothing changed
+    14 s
+== kill
+    OK  killed before the answer: everything is still there
+       : Navigate up
+       : Account and sync
+       : You are signed in with an email address: student-7407fdff-6b49-49aa-b0ee-6b910d53cf01@example.test
+       : You are signed in with an email address: student-7407fdff-6b49-49aa-b0ee-6b910d53cf01@example.test
+       account-joining: Your account has other values
+       : Your account has other values
+    OK  it asks again
+    29 s
+== go_on
+    OK  [Continue]: the values of the account
+    OK  the older copy is still the older one
+    9 s
+== older_is_back
+    OK  put back after [Continue]: the older note
+    40 s
+== set_aside
+    OK  the phone has a note
+    OK  no older copy: no [Compare]
+    OK  the phone shows the account
+    OK  the older note is in the copy
+    {"apple":"skipped"}
+    the account now: {"email":"student-40c33e62-be2a-477d-a214-db8787f4443d@examp
+    OK  two notes for one subject
+    OK  [Set aside]: the values of the account
+    OK  the copy now holds this phone's note, in place of the older one
+    147 s
+FAILED: nothing
