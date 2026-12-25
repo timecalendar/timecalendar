@@ -36,15 +36,17 @@ export function createSender(
    * A student whose account a restore erased can join a new one. When that one
    * is deleted, this page keeps what our server lost: joining only fails.
    */
-  const isAboutAnother = async (code: ErrorCode, named?: string) => {
+  const isAboutAnother = async (code: ErrorCode, named: string | null) => {
     if (code !== "ACCOUNT_DELETED") return false
-    if (named === undefined) return true
+    if (named === null) return true
     const { memory } = await account.storage.read([])
     return memory?.account !== named
   }
+  /** `accountOf` is the account that a request names. */
   const guard =
-    <Request extends readonly { account?: string }[], Answer>(
+    <Request extends readonly unknown[], Answer>(
       call: (...request: Request) => Promise<NetworkAnswer<Answer>>,
+      accountOf: (...request: Request) => string | null = () => null,
     ) =>
     async (...request: Request): Promise<NetworkAnswer<Answer>> => {
       if (!isSending() || !account.isOpen()) return nothing
@@ -52,17 +54,20 @@ export function createSender(
       const answer = await call(...request)
       if (!account.isOpen()) return nothing
       if (answer.status !== "error") return answer
-      const isOther = await isAboutAnother(answer.code, request[0]?.account)
+      const isOther = await isAboutAnother(answer.code, accountOf(...request))
       if (!account.isOpen()) return nothing
       if (isOther) return answer
       return (await account.hear(answer.code, asked)) ? answer : nothing
     }
   return {
     network: {
-      sync: guard(network.sync),
+      sync: guard(network.sync, (request) => request.account),
       readAccount: guard(network.readAccount),
       startAccount: guard(network.startAccount),
-      matchCalendars: guard(network.matchCalendars),
+      matchCalendars: guard(
+        network.matchCalendars,
+        (request) => request.account,
+      ),
     },
     run: (work) =>
       withLock(LOCK, PATIENCE_MS, async (isMine) => {
