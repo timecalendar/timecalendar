@@ -2171,6 +2171,30 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [[`${COMPARISON}/items.ts`, "  plan.sendRefused(key)\n", ""]],
   },
   {
+    name: "linkOfNobody",
+    what: "a whole comparison keeps the creation of a calendar whose link this device does not have",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "keepLastCreation(plan, key, canBeCreated(here))",
+        "keepLastCreation(plan, key)",
+      ],
+    ],
+  },
+  {
+    name: "ownLinkDropped",
+    what: "a whole comparison drops the new link of this device, once the account has another",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "keepLastCreation(plan, key, canBeCreated(here))",
+        'keepLastCreation(plan, key, here.kind !== "calendar")',
+      ],
+    ],
+  },
+  {
     name: "refusedHoldsAll",
     what: "one refused value holds back the others, although the account has the item by now",
     research: [],
@@ -2338,7 +2362,11 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "after a restore, a calendar added again twice is created twice",
     research: [],
     patches: [
-      [`${COMPARISON}/items.ts`, "!last || creations.length === 0", "true"],
+      [
+        `${COMPARISON}/items.ts`,
+        "  if (creations.length === 0) return rows\n",
+        "  if (creations.length >= 0) return rows\n",
+      ],
     ],
   },
   {

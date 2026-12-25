@@ -17,6 +17,7 @@ import { PAGE_CUT_CASES } from "./pageCutCases"
 import {
   REFUSED_CALENDARS,
   REFUSED_THEN_RESTORED,
+  WITHOUT_LINK,
 } from "./refusedCalendarCases"
 import { REMOVED_CALENDARS } from "./removedCalendarCases"
 import { RESTORED_CALENDARS } from "./restoredCalendarCases"
@@ -40,6 +41,7 @@ export const ALL_CASES = [
   ...REFUSED_CALENDARS,
   ...MERGED_CALENDARS,
   ...REFUSED_THEN_RESTORED,
+  ...WITHOUT_LINK,
   ...REMOVED_CALENDARS,
   ...RESTORED_CALENDARS,
   ...RESTORED_VALUES,

@@ -13,6 +13,8 @@ import {
   restoreServer,
   script,
   signIn,
+  slow,
+  step,
   sync,
   type,
 } from "./cases"
@@ -184,6 +186,72 @@ export const againThenBack = (...more: readonly Action[]) =>
     sync(1),
     ...more,
   )
+
+/**
+ * Phone 1 never had the link of a calendar that the server lost, and nobody else
+ * gives it after the restore. Then phone 0 adds it again.
+ */
+const withoutLink = (since: readonly Action[] = []) => [
+  add(0),
+  sync(0),
+  lose,
+  sync(1),
+  restoreServer,
+  sync(1),
+  addAgain(0),
+  ...since,
+]
+const VISIBLE = 1
+const hide: Action = { a: "edit", d: 1, kind: 0, n: 0, field: VISIBLE }
+/** The updated app reads the whole account before it sends anything. */
+const beforeUpdate = (...since: readonly Action[]) =>
+  script(
+    [CALENDAR],
+    0,
+    [signIn(1), signIn(0), backUpServer, ...withoutLink(), ...since],
+    { signedIn: false, oldApp: true },
+  )
+const isHidden = all(nothingRefused, holds("calendar", { visible: false }))
+
+/**
+ * Seed 62148164. A complete download brings the calendar while the change of the
+ * student waits. "The device drops its refusal as soon as the account sends that
+ * calendar" (`design.md`).
+ */
+export const WITHOUT_LINK: readonly Case[] = [
+  define(
+    "refused calendar: changed without its link, then the app is updated",
+    beforeUpdate(hide),
+    { check: isHidden },
+  ),
+  define(
+    "refused calendar: changed without its link, while the account is read after a restore",
+    script([CALENDAR], 0, [
+      ...withoutLink([sync(0), backUpServer]),
+      restoreServer,
+      step(1),
+      hide,
+      sync(1),
+    ]),
+    { check: isHidden },
+  ),
+  define(
+    "refused calendar: changed without its link, while the app reads the account",
+    script([CALENDAR], 0, [...withoutLink([sync(0)]), slow(1, 1, 0, VISIBLE)]),
+    { check: isHidden },
+  ),
+  // Beside it: a phone that has a link of its own keeps it (D02, 7).
+  define(
+    "refused calendar: added again on both phones, then the app is updated",
+    beforeUpdate(sync(0), addAgain(1), hide),
+    { accepts: ["secondLink"], check: isHidden },
+  ),
+  define(
+    "refused calendar: lost once more, and only the updated app has a new link",
+    beforeUpdate(sync(0), loseAll, addAgain(1), hide),
+    { check: all(isHidden, isWithCalendar) },
+  ),
+]
 
 export const REFUSED_THEN_RESTORED: readonly Case[] = [
   // `--calendars`, seed 71007150.

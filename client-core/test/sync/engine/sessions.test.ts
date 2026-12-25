@@ -430,6 +430,50 @@ describe("a refused calendar that the account has later", () => {
     ])
   })
 
+  // The app was updated, so it reads the whole account before it sends anything.
+  const afterUpdate = async (calendar: LocalRecord["calendar"]) => {
+    const fields = { name: "Typed here", visible: false }
+    const hidden = { ...CALENDAR, fields, calendar }
+    const creation = { ...CALENDAR, action: "create", at: null } as const
+    const device = await createDevice(
+      joined(
+        { format: 0 },
+        [hidden],
+        [
+          row({ ...creation, id: "creation", fields: ["name"] }),
+          row({ ...CALENDAR, id: "hide", fields: ["visible"], at: typedAt }),
+        ],
+      ),
+    )
+    device.answer(
+      page({ records: [live(there, 42)], position: 42, count: 1 }),
+      accept,
+    )
+    await device.client.syncNow()
+    return device
+  }
+
+  it("takes the link of the account when this phone never had one", async () => {
+    const device = await afterUpdate(null)
+    expect(device.requests[1]?.changes).toMatchObject([
+      { at: null, set: { name: "Typed here" } },
+      { at: typedAt, set: { visible: false } },
+    ])
+    for (const change of device.requests[1]?.changes ?? [])
+      expect(change).not.toHaveProperty("link")
+    expect((await device.read()).records).toMatchObject([
+      { calendar: { token: "again" } },
+    ])
+  })
+
+  it("sends the link of this phone when it has one", async () => {
+    const device = await afterUpdate(onServer("mine"))
+    expect(device.requests[1]?.changes).toMatchObject([
+      { link: "mine" },
+      { at: typedAt, set: { visible: false } },
+    ])
+  })
+
   it("does not hold the student who signs out", async () => {
     const device = await createDevice(joined({}, [here], rows.slice(0, 2)))
     device.answer(heard, accept)

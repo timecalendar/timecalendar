@@ -40,20 +40,29 @@ const isOwnLink = (row: QueueRow) => isCreation(row) && row.refused.length === 0
 const isLinkOnly = (row: QueueRow) =>
   isCreation(row) && isWaiting(row) && row.fields.length === 0
 
+/** A calendar only leaves with its link, which the server may have lost. */
+const canBeCreated = ({ kind, calendar }: LocalRecord) =>
+  kind !== "calendar" || !!calendar
+
 /**
  * A restore may leave the creation of an earlier link beside the last one. Only
- * the last one leaves: each value of the others is an edit of its own.
+ * the last one leaves: each value of the others is an edit of its own. `isKept`
+ * is false when the account has the item and the last one cannot leave either.
  */
-function keepLastCreation(plan: Plan, key: string): readonly QueueRow[] {
+function keepLastCreation(
+  plan: Plan,
+  key: string,
+  isKept = true,
+): readonly QueueRow[] {
   const rows = plan.rowsOf(key)
   const creations = rows.filter((row) => isCreation(row) && isWaiting(row))
-  const last = creations.pop()
-  if (!last || creations.length === 0) return rows
+  const last = isKept ? creations.pop() : undefined
+  if (creations.length === 0) return rows
   const left = creations.reduce(
     (edits, creation) => plan.splitCreation(edits, creation),
     rows,
   )
-  return [last, ...left.filter((row) => row !== last)]
+  return last ? [last, ...left.filter((row) => row !== last)] : left
 }
 
 /**
@@ -89,9 +98,9 @@ function mergeItem(
   const { kind } = here
   const key = keyOf(here)
   plan.sendRefused(key)
-  const waiting = keepLastCreation(plan, key)
+  const waiting = keepLastCreation(plan, key, canBeCreated(here))
   const rows = waiting.filter((row) => !isLinkOnly(row))
-  if (waiting.length > 0) plan.rows.set(key, rows)
+  if (plan.rowsOf(key).length > 0) plan.rows.set(key, rows)
   const held = getHeldFields(rows)
   // The account has a calendar already: a link that waited alone is over.
   const isLinkAlone = rows.length < waiting.length && !calendar && here.calendar
