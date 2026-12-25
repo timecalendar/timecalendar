@@ -2,6 +2,8 @@ import meter from "config/observability/meter"
 import type { Client } from "config/observability/client-requests"
 import { ImportFailureReason } from "modules/import-failure/import-failure.model"
 
+export type ImportOutcome = "success" | ImportFailureReason
+
 const reasons = new Set<string>(Object.values(ImportFailureReason))
 
 /** A later app can send a reason this server does not know. */
@@ -37,7 +39,7 @@ export const recordCorrection = (rules: readonly string[], worked: boolean) => {
  * student is counted.
  */
 export const recordImport = (
-  outcome: "success" | ImportFailureReason,
+  outcome: ImportOutcome,
   platform: Client["platform"],
   firstFailure?: string | null,
 ) => {

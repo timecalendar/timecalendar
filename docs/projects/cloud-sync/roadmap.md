@@ -267,10 +267,12 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
 
    | Stage | Who | Lasts | Ends when |
    | --- | --- | --- | --- |
-   | Team | Owner and friends, TestFlight and Play internal test, production | 2 weeks | No lost record, the simulator passed 14 nights in a row, the rehearsals of [design.md](design.md) are dated, second session on real phones done (90 minutes) |
-   | Volunteers | 50 to 200 students, an external TestFlight group, which Apple reviews once, and a closed test track on Play | 2 weeks | No open bug that loses data or blocks imports. The six alerts are quiet. Five people tried to find the option without help |
+   | Team | Owner and friends, TestFlight and Play internal test, production | 2 weeks | No lost record, the simulator passed 14 nights in a row, the rehearsals of [design.md](design.md) are dated, second session on real phones done (90 minutes). The load was played on a calm machine and its result is written in [design.md](design.md): no error, and every answer within 10 seconds |
+   | Volunteers | 50 to 200 students, an external TestFlight group, which Apple reviews once, and a closed test track on Play | 2 weeks | No open bug that loses data or blocks imports. The alerts are quiet. Five people tried to find the option without help. The load limits of [design.md](design.md) are met on a calm machine. The busiest hour of production was read: database, memory of the servers, imports and refreshes. An alert says when syncs are slow |
    | Everyone, phones | 4.0.0 in both stores, staged release, between February and June | 1 to 2 weeks | No alert |
    | Everyone, website | The website's value of the sign-in switch is turned on | | |
+
+   The switches are yes or no for everybody, so the staged release of the stores is what opens to a share. If the server becomes slow: stop the staged release, then turn off new accounts, then pause sync.
 
    If 4.0.0 has to be public earlier, it can from T55 on, once review R3 is finished: every edit then goes through the queue,
    sign-in stays hidden, and its review notes say so. The first version reviewed with accounts then shows the option, by the
@@ -316,3 +318,10 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
   scripts of repeating events): approved by advisor (Claude Opus 5.6 xhigh, tasks repeat-gate-oldApp-r1 and
   repeat-gate-oldApp-r2, rounds 1 and 2), 2026-12-25, verdict `approve_with_edits`, required edits applied; mandate:
   "hey can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`
+- Roadmap, amendment (the load limits on a calm machine and one busy hour of production are read before everyone, and the
+  order of what to close when the server is slow): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-server-1-advisor-load-missed-r1, round 2), 2026-12-25, verdict `revise` for the import limit, with
+  the replacement text given, applied; mandate: "auto until the end"; evidence #934 at `2967deeff`
+- Roadmap, amendment (the load on a calm machine is played before the volunteers start): approved by advisor (Claude
+  Opus 5.6 xhigh, task cloud-sync-server-1-advisor-load-missed-r2, round 3), 2026-12-25, verdict `revise` for the texts,
+  with the replacement given, applied; mandate: "auto until the end"; evidence #934 at `2967deeff`
