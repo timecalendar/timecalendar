@@ -562,6 +562,8 @@ describe("A phone with data joins an account with data, killed at any moment", (
         "signedOut idle",
       ])
     },
+    // 25 kills, each with two starts of the app: 7 s alone, up to 30 s on a busy machine.
+    90_000,
   )
 })
 
