@@ -330,7 +330,7 @@ it("asks that a later series is offered on its days, under the id of its text", 
   const earlier = { ...was, record: getEarlierId(was) }
   const newer = text(EVENT.record, "2026-10-11", 1, "Polo")
   const newerNow = text(TWIN.record, LATER, 0, "Polo")
-  const joining = (line: OfferedText): Joining => ({
+  const joining = (...lines: OfferedText[]): Joining => ({
     before: {
       dump: toDump(series(EVENT.record, 1)),
       queue: [],
@@ -339,7 +339,7 @@ it("asks that a later series is offered on its days, under the id of its text", 
     after: {
       dump: toDump(series(TWIN.record)),
       queue: [],
-      offers: [newerNow, line],
+      offers: [newerNow, ...lines],
     },
     account: toDump(series(TWIN.record)),
     deleted: new Set(),
@@ -349,12 +349,14 @@ it("asks that a later series is offered on its days, under the id of its text", 
     addressOf: (token) => token,
     knows: () => true,
   })
-  const end = (line: OfferedText) => () =>
-    checkOffers(joining(line), {
-      areKept: true,
-      isAdded: true,
-      whyGone: () => undefined,
-    })
+  const end =
+    (...lines: OfferedText[]) =>
+    () =>
+      checkOffers(joining(...lines), {
+        areKept: true,
+        isAdded: true,
+        whyGone: () => undefined,
+      })
   const right = { ...now, record: getEarlierId(now) }
   expect(end(right)).not.toThrow()
   for (const wrong of [
@@ -363,6 +365,9 @@ it("asks that a later series is offered on its days, under the id of its text", 
     { ...right, record: TWIN.record },
   ])
     expect(end(wrong)).toThrow("is no longer offered")
+  // Each of the two would give the dates back.
+  const old = { ...right, record: earlier.record }
+  expect(end(right, old)).toThrow("is offered twice")
 })
 
 /** The last screen says it, and `checkAdded` does not read it. */

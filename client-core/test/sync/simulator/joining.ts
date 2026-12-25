@@ -541,6 +541,26 @@ function getNamesNow(
 }
 
 /**
+ * An earlier text has its line under an id made from it. With another `shift` it is
+ * another text.
+ */
+function getLineNow(
+  { before, account }: Joining,
+  { kind, record, fields }: OfferedItem,
+  now: Fields,
+): string {
+  const items = [...before.offers, ...before.dump.values(), ...account.values()]
+  const newer = items.find(
+    (one) =>
+      one.kind === kind &&
+      getEarlierId({ kind, record: one.record, fields }) === record,
+  )
+  return newer
+    ? getEarlierId({ kind, record: newer.record, fields: now })
+    : record
+}
+
+/**
  * The offers stay for the same person, and end with the join of anybody else (D02).
  * Returns how many were there.
  */
@@ -573,16 +593,6 @@ export function checkOffers(
       ? { ...item.fields, owner: { personalEvent: back } }
       : item.fields
   }
-  // An earlier text has its line under an id made from it. With another `shift` it is
-  // another text.
-  const getLineNow = ({ kind, record, fields }: OfferedItem, now: Fields) => {
-    const newer = before.offers.find(
-      (one) => getEarlierId({ kind, record: one.record, fields }) === record,
-    )
-    return newer
-      ? getEarlierId({ kind, record: newer.record, fields: now })
-      : record
-  }
   const list = (offers: readonly OfferedText[]) =>
     offers.flatMap((offer) =>
       [offer, ...offer.tasks].map(({ kind, record, fields }) => {
@@ -591,7 +601,7 @@ export function checkOffers(
           key: `${kind}/${record}`,
           // A text that the account left out has a line of its own.
           moved: `${kind}/${getEarlierId({ kind, record, fields })}`,
-          lineNow: `${kind}/${getLineNow({ kind, record, fields }, fieldsNow)}`,
+          lineNow: `${kind}/${getLineNow(joining, { kind, record, fields }, fieldsNow)}`,
           // Another device may have brought it back.
           restored: `${kind}/${getRestoredId({ kind, record })}`,
           text: encode(fields),
@@ -676,6 +686,12 @@ export function checkOffers(
       if (found.length > 0) fail(`${key} is still offered to somebody else`)
       continue
     }
+    // Under its new id only: a line that also stays under the old one is there twice.
+    const [old, renamed] = [key, lineNow].map((id) =>
+      found.find((one) => one.key === id),
+    )
+    if (key !== lineNow && old && renamed && old.text === renamed.text)
+      fail(`${key} is offered twice`)
     if (account.has(key) || account.has(restored)) continue
     // The student must see a line that moved, as open or closed as it was. One that
     // was hidden is news.

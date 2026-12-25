@@ -255,6 +255,54 @@ describe("the line of an earlier text", () => {
     },
   )
 
+  // The student brought "Polo" back before the joining, so only the earlier line is left.
+  // The account still has the item under its first text, and it is deleted once more.
+  it.each(
+    CHOICES.flatMap((choice) =>
+      [1, -2, 0].map((shift) => [shift, choice] as const),
+    ),
+  )(
+    "is found by the live item when the series was moved by %i days, after `%s`",
+    async (shift, choice) => {
+      const cut = { ...SERIES, repeat: { ...RULE, until: "2026-10-27" } }
+      const first = new Date(Date.parse(DAY) - shift * 24 * 60 * 60 * 1000)
+      const evening = { ...SWIM, title: "Natation du soir", time: on(DAY) }
+      const there: Fields = {
+        ...evening,
+        repeat: { ...RULE, from: DAY },
+        partOf: { event: THERE, day: DAY },
+      }
+      const was = line("personalEvent", DATE_HERE, {
+        ...evening,
+        repeat: { ...RULE, from: DAY, shift },
+        partOf: { event: HERE, day: first.toISOString().slice(0, 10) },
+      })
+      const earlier = { ...was, record: getEarlierId(was), closed: true }
+      const { after } = await compareWith(
+        {
+          records: [event(HERE, { ...cut, repeat: { ...cut.repeat, shift } })],
+          offers: [earlier],
+        },
+        account(50, [
+          stored("personalEvent", THERE, 1, cut),
+          stored("personalEvent", DATE_HERE, 2, there),
+        ]),
+        { choice },
+      )
+      const record = getEarlierId({ ...was, fields: there })
+      expect(after.offers).toEqual([{ ...earlier, record, fields: there }])
+
+      // Deleted again, then under another text: the line of the first one is found.
+      const draft = new Draft({ ...after, queue: after.queue })
+      const polo = { ...was, fields: { ...there, title: "Polo" } }
+      for (const next of [{ ...was, fields: there }, polo])
+        offerOver(draft, { offers: draft.offers, next, now: NOW })
+      expect(draft.offers.map(({ record: one }) => one).toSorted()).toEqual(
+        [DATE_HERE, record].toSorted(),
+      )
+    },
+  )
+
   // The student brought the earlier text back, and the account has not answered. The line
   // waits for that event, which is found by the id of the line.
   it("stays as it is while its text is on the screen", async () => {

@@ -232,7 +232,8 @@ function takePlace({ fields }: LocalRecord, there: Event | undefined): Fields {
  * An offer waits for the student, and what it gives back goes to the same family. The
  * line of an earlier text has an id made from its text (`getEarlierId`), and a rule that
  * moved is another text: under its old id, the next deletion of this text would offer it
- * twice. An event that is back is found by the id of its line, so that one stays.
+ * twice. The item can also be live again, without a line of its own. An event that is
+ * back is found by the id of its line, so that one stays.
  */
 function renameOffers(
   plan: Plan,
@@ -241,12 +242,15 @@ function renameOffers(
 ) {
   const { offers } = plan
   if (families.size === 0) return
+  const items = [...offers, ...plan.records.values(), ...live.values()]
   const getId = (offer: OfferedText, fields: Fields) => {
     const { kind, record } = offer
     const back = keyOf({ kind, record: getRestoredId(offer) })
     if (plan.records.has(back) || live.has(back)) return record
-    const newer = offers.find(
-      (one) => getEarlierId({ ...offer, record: one.record }) === record,
+    const newer = items.find(
+      (one) =>
+        one.kind === kind &&
+        getEarlierId({ ...offer, record: one.record }) === record,
     )
     return newer ? getEarlierId({ kind, record: newer.record, fields }) : record
   }
