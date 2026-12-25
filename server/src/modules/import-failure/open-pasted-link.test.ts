@@ -55,7 +55,7 @@ describe("openPastedLink", () => {
     ],
     [
       "a message around the link",
-      `Mon lien : ${EXPORT}?data=${TOKEN},1`,
+      `Mon lien : ${EXPORT}?data=${TOKEN},1 merci`,
       `${EXPORT}?data=${TOKEN},1`,
     ],
   ])("repairs %s", async (_, pasted, link) => {
