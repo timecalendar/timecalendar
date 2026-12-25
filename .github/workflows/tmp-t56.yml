@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: tmp-t56
@@ -40,3 +41,79 @@ jobs:
         run: pnpm exec jest --config tools/two-phones/jest.config.js --runInBand tools/two-phones/two-phones.e2e-spec.ts
       - if: failure()
         run: grep -v '"level":"info"' /tmp/server.log | tail -150
+
+  app:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # A run that already built the app, to play the scenario again without a build.
+      APK_RUN: ""
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: env.APK_RUN != ''
+        run: gh run download "$APK_RUN" -n app -D apk
+      - if: env.APK_RUN == ''
+        uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - if: env.APK_RUN == ''
+        uses: pnpm/action-setup@v6
+      - if: env.APK_RUN == ''
+        uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
+      - name: Build
+        if: env.APK_RUN == ''
+        env:
+          APP_VARIANT: development
+          BACKEND_ENVIRONMENT_CAPABILITY: development
+          EXPO_PUBLIC_API_URL: http://10.0.2.2:3005
+        run: |
+          pnpm install --frozen-lockfile --filter "mobile..."
+          cd mobile
+          pnpm exec expo prebuild --platform android --clean
+          cd android
+          ./gradlew --no-daemon --max-workers=4 -PreactNativeArchitectures=x86_64 \
+            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" :app:assembleRelease
+          mkdir -p ../../apk && cp app/build/outputs/apk/release/app-release.apk ../../apk/
+      - uses: actions/upload-artifact@v7
+        with: { name: app, path: apk, retention-days: 3 }
+
+  two-emulators:
+    name: Two emulators
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/download-artifact@v8
+        with: { name: app, path: apk }
+      - run: pnpm install --frozen-lockfile --filter "@timecalendar/timecalendar..."
+      - run: ./ci/tmp-t56-server.sh
+      - name: Start two emulators
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager emulator platform-tools "system-images;android-34;google_apis;x86_64" > /dev/null
+          ./mobile/e2e/start_two_emulators.sh apk/app-release.apk /tmp/emulators
+      - name: Play the main cases
+        env: { OUT: "${{ github.workspace }}/shots" }
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          mkdir -p "$OUT"
+          python3 -u ci/tmp_t56_scenario.py 2>&1 | tee "$OUT/result.txt"
+          exit "${PIPESTATUS[0]}"
+      - if: always()
+        run: |
+          cp /tmp/server.log shots/ || true
+          for d in 5554 5556; do timeout 60 "$ANDROID_HOME/platform-tools/adb" -s emulator-$d logcat -d | grep -E "ReactNative|AndroidRuntime" | tail -500 > shots/logcat-$d.txt || true; done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: shots, path: shots, retention-days: 14 }
