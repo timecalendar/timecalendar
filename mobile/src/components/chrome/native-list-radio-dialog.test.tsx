@@ -13,11 +13,12 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 }))
 
 let mockFontScale = 1
+let mockHeight = 640
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   __esModule: true,
   default: () => ({
     width: 360,
-    height: 640,
+    height: mockHeight,
     scale: 3,
     fontScale: mockFontScale,
   }),
@@ -26,6 +27,7 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 afterEach(() => {
   mockScheme = "light"
   mockFontScale = 1
+  mockHeight = 640
 })
 
 const select = jest.fn()
@@ -139,9 +141,8 @@ describe("NativeListRadioDialog on android", () => {
   it("scrolls the answers alone, so that the buttons stay in view", async () => {
     const view = await render(dialog({ confirmLabel: "OK" }))
     const answers = view.getByTestId("dialog-options")
-    expect(answers.props.modifierTypes).toEqual(
-      expect.arrayContaining(["verticalScroll", "selectableGroup"]),
-    )
+    expect(answers.props.modifierTypes).toContain("verticalScroll")
+    expect(answers).not.toContainElement(view.getByText("Title"))
     expect(answers).toContainElement(view.getByTestId("dialog-b"))
     expect(answers).not.toContainElement(view.getByTestId("dialog-cancel"))
     expect(answers).not.toContainElement(view.getByTestId("dialog-confirm"))
@@ -152,18 +153,63 @@ describe("NativeListRadioDialog on android", () => {
     expect(view.queryByTestId("compose-host")).toBeNull()
   })
 
+  // Material gives the answers only the height that the title and the buttons leave.
   it.each([
-    [1, 24],
-    [2, 12],
+    ["a turned phone", 360, 1],
+    ["a turned phone with the largest text", 360, 2],
+    ["two apps side by side with the largest text", 280, 2],
+    ["a low window with the largest text", 599, 2],
+  ])("scrolls the title with the answers in %s", async (_, height, scale) => {
+    mockHeight = height
+    mockFontScale = scale
+    const view = await render(dialog({ confirmLabel: "OK" }))
+    const scrolled = view.getByTestId("dialog-options")
+    expect(scrolled.props.modifierTypes).toContain("verticalScroll")
+    expect(scrolled).toContainElement(
+      view.getByRole("header", { name: "Title" }),
+    )
+    expect(scrolled).toContainElement(view.getByTestId("dialog-b"))
+    expect(scrolled).not.toContainElement(view.getByTestId("dialog-cancel"))
+    expect(scrolled).not.toContainElement(view.getByTestId("dialog-confirm"))
+  })
+
+  it.each([
+    ["a small phone with the largest text", 640, 2],
+    ["the lowest window that is not short", 480, 1],
+  ])("keeps the title in place on %s", async (_, height, scale) => {
+    mockHeight = height
+    mockFontScale = scale
+    const view = await render(dialog())
+    expect(view.getByTestId("dialog-options")).not.toContainElement(
+      view.getByRole("header", { name: "Title" }),
+    )
+  })
+
+  it("keeps the answer that is not confirmed yet when the phone turns", async () => {
+    const view = await render(dialog({ confirmLabel: "OK" }))
+    await fireEvent.press(view.getByTestId("dialog-a"))
+    mockHeight = 360
+    await view.rerender(dialog({ confirmLabel: "OK" }))
+    expect(view.getAllByRole("header")).toHaveLength(1)
+    await fireEvent.press(view.getByTestId("dialog-confirm"))
+    expect(select).toHaveBeenCalledWith("a")
+  })
+
+  it.each([
+    ["the default text", 640, 1, 24, 24],
+    ["the largest text", 640, 2, 12, 24],
+    ["a turned phone", 360, 1, 24, 12],
+    ["a turned phone with the largest text", 360, 2, 12, 12],
   ])(
-    "leaves the margin of the text scale %s beside it",
-    async (scale, margin) => {
+    "keeps a margin that is no part of the dialog, with %s",
+    async (_, height, scale, horizontal, vertical) => {
+      mockHeight = height
       mockFontScale = scale
       const view = await render(dialog())
-      expect(view.getByTestId("dialog").props.padding).toMatchObject({
-        start: margin,
-        end: margin,
-      })
+      const { margin, padding } = view.getByTestId("dialog").props
+      expect(margin).toMatchObject({ horizontal, vertical })
+      // A tap on padding does not close a dialog of Compose.
+      expect(padding).toBeUndefined()
     },
   )
 })

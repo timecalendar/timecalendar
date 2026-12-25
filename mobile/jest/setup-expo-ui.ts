@@ -763,8 +763,8 @@ jest.mock("@expo/ui/jetpack-compose/modifiers", () => {
     fillMaxSize: (value = 1) => modifier("fillMaxSize", value),
     imePadding: () => modifier("imePadding"),
     offset: (x: number, y: number) => modifier("offset", { x, y }),
-    selectable: (selected: boolean, handler: () => void) =>
-      modifier("selectable", { selected, handler }),
+    selectable: (selected: boolean, handler: () => void, role?: string) =>
+      modifier("selectable", { selected, handler, role }),
     size: (width: number, height: number) =>
       modifier("size", { width, height }),
     testID: (value: string) => modifier("testID", value),
@@ -837,6 +837,9 @@ jest.mock("@expo/ui/jetpack-compose", () => {
         testID: testID(props.modifiers),
         properties: props.properties,
         padding: modifierOf(props.modifiers, "padding"),
+        margin: props.modifiers?.find(
+          (modifier) => modifier.$type === "timecalendarOuterMargin",
+        ),
         onDismissRequest: props.onDismissRequest,
       },
       props.children,
@@ -1068,7 +1071,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
   ) {
     const click = modifierOf(modifiers, "clickable") as (() => void) | undefined
     const selectable = modifierOf(modifiers, "selectable") as
-      | { selected: boolean; handler: () => void }
+      | { selected: boolean; handler: () => void; role?: string }
       | undefined
     const toggleable = modifierOf(modifiers, "toggleable") as
       | { value: boolean; handler: () => void }
@@ -1080,8 +1083,11 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     ) as { contentDescription?: string; role?: string } | undefined
     return {
       testID: testID(modifiers),
+      // A selectable without a role is a bare "selected" node for TalkBack.
       accessibilityRole: selectable
-        ? "radio"
+        ? selectable.role === "radioButton"
+          ? "radio"
+          : selectable.role
         : toggleable
           ? "switch"
           : semantics?.role,

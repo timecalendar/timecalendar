@@ -23,15 +23,16 @@ import {
   weight,
 } from "@expo/ui/jetpack-compose/modifiers"
 import { type ComponentProps, useState } from "react"
-import { Platform } from "react-native"
+import { Platform, useWindowDimensions } from "react-native"
 
 import {
   SeededComposeHost,
   useResolvedScheme,
 } from "@/components/chrome/compose-host"
+import { composeOuterMargin } from "@/components/chrome/compose-outer-margin"
 import { composeSemantics } from "@/components/chrome/compose-semantics"
 import { useAssertOutsideNativeList } from "@/components/chrome/native-list-context"
-import { Colors, useIsAccessibilityTextSize } from "@/theme"
+import { Colors, isAccessibilityTextSize } from "@/theme"
 import { composite } from "@/theme/contrast"
 
 type NativeListRadioDialogOption<Value extends string> = {
@@ -61,8 +62,13 @@ type ColorRoles = NonNullable<
 >
 
 const EDGE_MARGIN = 24
-// The largest text needs the room: 24 dp more for each line on a small phone.
-const LARGE_TEXT_EDGE_MARGIN = 12
+// The largest text and a short window need the room.
+const TIGHT_EDGE_MARGIN = 12
+const TITLE_GAP = 16
+// Under this height of the window (Material's "compact"), a title that stays in place
+// can leave no room for the answers. The largest text needs more.
+const SHORT_WINDOW = 480
+const LARGE_TEXT_SHORT_WINDOW = 600
 const ROW_RADIUS = 16
 const ROW_INSET = 8
 const ROW_PADDING = 12
@@ -96,7 +102,9 @@ const colorRoles = { light: colorRolesOf("light"), dark: colorRolesOf("dark") }
  *
  * The picked row stands on a tint, the same in every dialog, and the button that
  * cancels is grey, so that the answer is what one sees first. The answers scroll
- * between the title and the buttons, which stay in view with the largest text.
+ * between the title and the buttons, which stay in view with the largest text. In a
+ * short window (a turned phone, two apps side by side) the title scrolls with them:
+ * Material gives the answers only what the title and the buttons leave, down to zero.
  */
 export function NativeListRadioDialog<Value extends string>(
   props: NativeListRadioDialogProps<Value>,
@@ -122,53 +130,62 @@ function RadioDialog<Value extends string>({
   onDismiss,
 }: NativeListRadioDialogProps<Value>) {
   const palette = useMaterialColors()
-  const margin = useIsAccessibilityTextSize()
-    ? LARGE_TEXT_EDGE_MARGIN
-    : EDGE_MARGIN
+  const { height, fontScale } = useWindowDimensions()
+  const largeText = isAccessibilityTextSize(fontScale)
+  const short = height < (largeText ? LARGE_TEXT_SHORT_WINDOW : SHORT_WINDOW)
   // Mounted only while visible, so each opening starts from `value`.
   const [pending, setPending] = useState(value)
   const confirms = confirmLabel !== undefined
   const selected = confirms ? pending : value
   const pick = confirms ? setPending : onSelect
+  const heading = (
+    <MaterialText
+      color={palette.onSurface}
+      style={{ typography: "headlineSmall" }}
+      modifiers={[
+        composeSemantics({ contentDescription: title, heading: true }),
+        ...(short ? [padding(0, 0, 0, TITLE_GAP)] : []),
+      ]}
+    >
+      {title}
+    </MaterialText>
+  )
   return (
     <AlertDialog
+      // Expo UI does not see a slot that comes or goes while the phone turns.
+      key={short ? "short" : "tall"}
       // The default width of the platform leaves too little for the largest text.
       properties={{ usePlatformDefaultWidth: false }}
       modifiers={[
         testID(dialogTestID),
-        padding(margin, EDGE_MARGIN, margin, EDGE_MARGIN),
+        composeOuterMargin(
+          largeText ? TIGHT_EDGE_MARGIN : EDGE_MARGIN,
+          short ? TIGHT_EDGE_MARGIN : EDGE_MARGIN,
+        ),
       ]}
       onDismissRequest={onDismiss}
     >
-      <AlertDialog.Title>
-        <MaterialText
-          color={palette.onSurface}
-          style={{ typography: "headlineSmall" }}
-          modifiers={[
-            composeSemantics({ contentDescription: title, heading: true }),
-          ]}
-        >
-          {title}
-        </MaterialText>
-      </AlertDialog.Title>
+      {short ? null : <AlertDialog.Title>{heading}</AlertDialog.Title>}
       <AlertDialog.Text>
         <Column
           modifiers={[
             testID(`${dialogTestID}-options`),
             fillMaxWidth(),
             verticalScroll(),
-            selectableGroup(),
           ]}
         >
-          {options.map((option) => (
-            <RadioRow
-              key={option.value}
-              label={option.label}
-              selected={option.value === selected}
-              testID={`${dialogTestID}-${option.value}`}
-              onSelect={() => pick(option.value)}
-            />
-          ))}
+          {short ? heading : null}
+          <Column modifiers={[fillMaxWidth(), selectableGroup()]}>
+            {options.map((option) => (
+              <RadioRow
+                key={option.value}
+                label={option.label}
+                selected={option.value === selected}
+                testID={`${dialogTestID}-${option.value}`}
+                onSelect={() => pick(option.value)}
+              />
+            ))}
+          </Column>
         </Column>
       </AlertDialog.Text>
       <AlertDialog.DismissButton>
