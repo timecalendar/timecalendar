@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { app: before, ref: 20d7694995570a1c9bda16712060407536434125 }
-          - { app: after, ref: 219e9462d0d842d9c444ec0369d7c3c66efe6915 }
+          - { app: before, ref: 3c3bcdaa8da52e0160ac394f0a7dba100a964714 }
+          - { app: after, ref: 572cd34a02e1deb77f2248834ead3c5ec47a02c4 }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

@@ -13,6 +13,8 @@ def sql(q):
     return out
 one = lambda q: (sql(q).split("\n") or [""])[0]
 def close(): A.home(); time.sleep(2); A.stop(); time.sleep(1.5)
+def probe(what): # does the open app keep a lock?
+    for how in ("immediate", "exclusive"): say(f"{what}, another program asks for the database ({how}):", A.sh(f"echo '.timeout 5000\npragma journal_mode;\nbegin {how};\nrollback;\nselect 1;' | sqlite3 {DB} 2>&1").replace("\n", " / "))
 def tidy(): sql("pragma wal_checkpoint(truncate)"); A.sh(f"rm -f {DB}-wal {DB}-shm") # of a closed app: no file of root stays
 def snap(name, closed=False):
     """Every row of every table, by its key."""
@@ -138,7 +140,9 @@ def edits():
     u = pick(d, "sync_unknown"); check(sorted((k[0].split("/")[1], v[0] and v[0]["fields"], v[1] and v[1]["fields"]) for k, v in u.items()) == sorted([(t["delete"], '{"newerTask":"kept"}', None), (back[0]["uuid"], None, '{"newerTask":"kept"}')]), "and the unknown name came with it"); others(d, ["checklist_items", "sync_unknown"], "no other table changed"); G["back"] = back[0]["uuid"]; alive("no crash")
 def network():
     """The account answers again: it gets what was typed, and gives the values that it has."""
-    a = snap("alone"); mode("up"); close(); A.start(); until("nothing to send", lambda: one("select count(*) from sync_queue") == "0", 90, 1); time.sleep(8); b = G["last"] = snap("sent"); d = diff(a, b); show(d, "the account answers"); r, m, t = G["revision"], G["meeting"], G["task"]
+    a = snap("alone"); mode("up"); close(); A.start(); until("nothing to send", lambda: one("select count(*) from sync_queue where accepted is null and refused = '[]'") == "0", 90, 1); time.sleep(8); b = G["last"] = snap("sent"); d = diff(a, b); show(d, "the account answers"); r, m, t = G["revision"], G["meeting"], G["task"]
+    # This server never sent the planted name, so it refuses it: the phone keeps one line that is never sent again.
+    left = [(q["kind"], q["record"], json.loads(q["fields"]), [x["field"] for x in json.loads(q["refused"])]) for q in b["sync_queue"].values()]; say(json.dumps(list(b["sync_queue"].values()))[:900]); check(left == [("task", G["back"], ["newerTask"], ["newerTask"])], f"only the planted name of the task that came back is left, refused: {left}")
     check(all(b["personal_events"][r][c] == v for c, v in dict(title="Revision two", location="Room B12").items()) and b["subject_overrides"]["matiere 2"]["note"] == "Bring the book" and b["checklist_items"][t["read"]]["content"] == "read chapter seven" and b["checklist_items"][t["move"]]["event_uid"] == m, "the four values and the edit stay on the phone")
     got = {f"{x['kind']}/{x['record']}": x for x in json.loads(student("read", ONE))}; say(json.dumps(got[f"personalEvent/{r}"])[:600]); say(json.dumps(got.get(f"task/{G['back']}"))[:600]); check("Revision two" in json.dumps(got[f"personalEvent/{r}"]) and "Room B12" in json.dumps(got[f"personalEvent/{r}"]) and f"task/{G['back']}" in got, "the account has the edit, the place and the task that came back"); alive("no crash")
 def no_room():
@@ -146,7 +150,8 @@ def no_room():
     m = G["meeting"]; mode("503"); close(); end = int(A.sh("date +%s")) + 75
     sql(f"update personal_events set location = null where uid = '{m}'; insert into sync_unknown (kind, record, fields, whole) values ('personalEvent', '{m}', '{{\"location\":\"Room C3\",\"newer\":\"kept\"}}', 0); create trigger no_room before update on personal_events when cast(strftime('%s', 'now') as integer) < {end} begin select raise(abort, 'no room'); end"); a = snap("no-room", True); tidy(); A.start(); time.sleep(20)
     check(int(A.sh("date +%s")) < end, "the phone still refuses"); d = diff(a, snap("no-room-b")); show(d, "a start that cannot write"); same(d, {}, "nothing changed, the value waits in its copy"); alive("the app opens anyway"); time.sleep(max(0, end - int(A.sh("date +%s"))) + 2)
-    d = change("the next edit of this event", lambda: edit_event(m, "Meeting two")); e = pick(d, "personal_events"); check(e[m, "title"] == ("Meeting", "Meeting two") and e[m, "location"] == (None, "Room C3"), "the edit is saved, and the value got its column"); check(pick(d, "sync_unknown") == {(f"personalEvent/{m}", "fields"): ('{"location":"Room C3","newer":"kept"}', '{"newer":"kept"}')}, "the unknown name still waits"); check(queue(d) == [("personalEvent", m, "set", ["title"])] or not say(queue(d)) and False, "only what was typed is queued"); sql("drop trigger no_room")
+    d = change("the next edit of this event", lambda: edit_event(m, "Meeting two")); e = pick(d, "personal_events"); check(e[m, "title"] == ("Meeting", "Meeting two") and e[m, "location"] == (None, "Room C3"), "the edit is saved, and the value got its column"); check(pick(d, "sync_unknown") == {(f"personalEvent/{m}", "fields"): ('{"location":"Room C3","newer":"kept"}', '{"newer":"kept"}')}, "the unknown name still waits"); check(queue(d) == [("personalEvent", m, "set", ["title"])] or not say(queue(d)) and False, "only what was typed is queued")
+    probe("after an edit"); close(); tidy(); sql("drop trigger no_room"); tidy(); A.start(); time.sleep(15); alive("the app opens again")
 
 # --- 2. a phone without an account, as everybody has today
 def masked(d):
@@ -154,7 +159,8 @@ def masked(d):
     known = json.dumps(G["before"]); mask = lambda v: re.sub(UUID, lambda m: m[0] if m[0] in known else "new", re.sub(INSTANT, "T", json.dumps(v, sort_keys=True, ensure_ascii=False)))
     return sorted(mask([*k, *v]) for k, v in d.items())
 def empty_edits(name):
-    r, t = G["revision"], G["task"]; return [masked(change(f"`{name}`: edit an event", lambda: edit_event(r, "Revision two"))), masked(change(f"`{name}`: tick a task", lambda: tick(t["tick"]))), masked(change(f"`{name}`: delete a task and undo", lambda: delete_and_undo(t["delete"], f"8-undo-{name}")))]
+    r, t = G["revision"], G["task"]; out = [masked(change(f"`{name}`: edit an event", lambda: edit_event(r, "Revision two"))), masked(change(f"`{name}`: tick a task", lambda: tick(t["tick"]))), masked(change(f"`{name}`: delete a task and undo", lambda: delete_and_undo(t["delete"], f"8-undo-{name}")))]
+    probe(f"`{name}`"); return out
 def without_account():
     mode("up"); student("small", ONE); A.clear(); install("before"); make_student(); mode("503"); G["before"] = plain_start("a plain start of `before`, without an account"); check(not G["before"]["sync_unknown"] and not G["before"]["sync_queue"], "`sync_unknown` is empty"); A.sh(f"cp {DB} /data/local/tmp/kept.db")
     install("after"); A.start(); time.sleep(25); b = G["last"] = snap("empty"); d = diff(G["before"], b); show(d, "the first start of `after`"); same(d, {}, "every row of every table is the same"); alive("no crash"); A.shot("8-without-account")
