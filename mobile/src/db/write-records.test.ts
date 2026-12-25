@@ -1360,6 +1360,17 @@ describe("an item that the device makes by itself", () => {
     ])
   })
 
+  // Without an account, an id may come back. What was typed in the first item is gone.
+  it("is made whole under the id of one that was typed in and deleted", () => {
+    student(newEvent("pers-1"))
+    student(
+      type({ title: "Autre titre" }),
+      { do: "delete", kind: "personalEvent", record: "pers-1" },
+      copyOf(),
+    )
+    expect(readRecord("personalEvent", "pers-1")).toEqual(eventFields)
+  })
+
   it("keeps the date of the item that it fills", () => {
     const readDate = () =>
       db.select({ at: personalEvents.exportedAt }).from(personalEvents).get()

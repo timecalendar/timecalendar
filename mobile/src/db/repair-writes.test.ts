@@ -18,6 +18,7 @@ import {
   readAccountOf,
   readPhone,
   sync,
+  task,
 } from "@/test-support/phones"
 
 import { type StudentEdit, writeStudentEdits } from "./index"
@@ -166,3 +167,75 @@ describe.each(["first", "last"] as const)(
     })
   },
 )
+
+describe("in one call, what the student types and what the phone writes in the same field", () => {
+  const typed = type({ title: "Judo, belt" })
+  const followed = follow({ title: "Judo 2", ...LATER })
+
+  it.each([
+    { when: "before", edits: [typed, followed], behind: "Judo" },
+    { when: "after", edits: [followed, typed], behind: "Judo 2" },
+  ])(
+    "is what the student typed $when the repair, and an undo takes only that back",
+    async ({ edits, behind }) => {
+      const phone = await joinedPhone()
+      await write(phone, copy)
+      await readEverywhere([phone])
+      const { undo } = await write(phone, ...edits)
+      expect(await readEverywhere([phone])).toMatchObject({
+        title: "Judo, belt",
+        ...LATER,
+      })
+      const sent = getSent().slice(1)
+      expect(sent).toHaveLength(2)
+      expect(sent).toContainEqual(["repair", LATER])
+      expect(sent).toContainEqual(["typed", { title: "Judo, belt" }])
+      await write(phone, ...undo)
+      expect(await readEverywhere([phone])).toMatchObject({
+        title: behind,
+        ...LATER,
+      })
+    },
+  )
+})
+
+it("fills a field once, also with an empty value", async () => {
+  const phone = await joinedPhone()
+  await write(phone, event(DATE.record, "Judo"))
+  const fill = (location: string | null) => {
+    const fields = { ...(copy as { fields: Typed }).fields, location }
+    return write(phone, { ...copy, fields } as StudentEdit)
+  }
+  await fill(null)
+  await fill("Gym")
+  expect(await readEverywhere([phone])).toEqual({
+    ...(await phone.use(readPhone))["personalEvent/date-1"],
+    title: "Judo",
+    location: null,
+  })
+  expect(getSent()).toEqual([
+    ["typed", expect.not.objectContaining({ location: null })],
+    ["repair", { location: null }],
+  ])
+})
+
+it("refuses to make a date again under its id while its deletion waits", async () => {
+  const phone = await joinedPhone()
+  await write(phone, copy, task("task-1", "Buy a belt", DATE.record))
+  await phone.use(sync)
+  const before = readAccountOf(servers, lea)
+  expect(Object.keys(before)).toHaveLength(2)
+  const removed: StudentEdit = { do: "delete", ...DATE }
+  // Nothing of the call is saved.
+  await expect(write(phone, removed, copy)).rejects.toThrow("deleted")
+  expect(await phone.use(readPhone)).toEqual(before)
+  await phone.use(async () => {
+    writeStudentEdits([removed])
+    const other = event("other", "Padel")
+    expect(() => writeStudentEdits([other, copy])).toThrow("deleted")
+    expect(await readPhone()).toEqual({})
+  })
+  // The deletion still goes to the account, and the task with it.
+  await phone.use(sync)
+  expect(readAccountOf(servers, lea)).toEqual({})
+})

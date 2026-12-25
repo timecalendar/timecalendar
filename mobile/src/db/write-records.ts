@@ -89,7 +89,10 @@ type Create<K extends ItemKind> = {
    * The device makes this item by itself, such as the copy of a series for one of its
    * dates. An account receives it without a time, so it only fills what the item does
    * not have there. An item that is here gets the fields that it never had, and an undo
-   * leaves it. What the student types in it is a "change" of its own, after this one.
+   * leaves it. What the student types in it is a "change" of its own, in the same call.
+   *
+   * It throws for an id whose deletion waits for the account. It would bring the item
+   * back everywhere: give another id.
    */
   isRepair?: K extends "calendar" ? never : true | undefined
 } & OnServer<K>
@@ -104,7 +107,8 @@ type Change<K extends RecordKind> = {
   /**
    * The device repairs something, such as positions that have no room left. Nobody
    * typed it: the item keeps its date, an account receives it without a time, and an
-   * undo leaves it.
+   * undo leaves it. A field that the student types in the same call is theirs, whichever
+   * edit comes first.
    */
   isRepair?: true | undefined
 } & Partial<OnServer<K>> &
@@ -279,6 +283,8 @@ interface Context {
   hooks: AccountHooks
   /** The ids of what came back, by kind and former id. */
   restored: Map<string, string>
+  /** The fields that the student changed in this call, by kind and id. No repair wins. */
+  typed: Map<string, Fields>
   /** The classes and events whose tasks have to be numbered again. */
   lists: Set<string>
   /** False while `order` alone says what the student saw (task-order-source.ts). */
@@ -390,8 +396,9 @@ function diff(
   kind: RecordKind,
   { row, states }: { row?: Row; states: Record<string, FieldState> },
   fields: Fields,
-  shown: Fields = {},
+  edit: Save,
 ) {
+  const shown: Fields = (edit.do === "change" && edit.shown) || {}
   const { fields: columns, neverCleared } = KIND_TABLES[kind]
   // The owner of a task that has none yet costs a search among the events: only when
   // the edit names it.
@@ -413,8 +420,10 @@ function diff(
       if (neverCleared.has(name))
         throw new TypeError(`${kind}.${name} cannot be cleared`)
       // An empty form field that was never filled is not an edit. A new item is
-      // given its nulls: an undo brings back what the student had emptied.
-      const isFormField = context.byStudent && !isNewItem && !MARKS.has(name)
+      // given its nulls: an undo brings back what the student had emptied. A repair
+      // comes from no form: a field that it fills is filled, also with nothing.
+      const isFormField =
+        context.byStudent && !edit.isRepair && !isNewItem && !MARKS.has(name)
       if (known[name] === null || (isFormField && !(name in known))) continue
       Object.assign(patch, column.write(null))
       nextStates[name] = "cleared"
@@ -661,6 +670,16 @@ const neverHad = (fields: Fields, had: Fields): Fields =>
     Object.entries(fields).filter(([name]) => !Object.hasOwn(had, name)),
   )
 
+const noteTyped = (
+  { typed, byStudent }: Context,
+  { kind, isRepair }: Save,
+  record: string,
+  fields: Fields,
+): void => {
+  const key = `${kind} ${record}`
+  if (byStudent && !isRepair) typed.set(key, { ...typed.get(key), ...fields })
+}
+
 const hasSameAccount = (context: Context, deletion?: Deletion): boolean =>
   deletion !== undefined &&
   (context.hooks.isSameAccount?.(deletion, context) ?? true)
@@ -715,7 +734,6 @@ function save(context: Context, edit: Save): Outcome {
       .where(eq(userCalendars.id, edit.calendar.id))
       .get()
   const beside = besideFields(edit, row, now)
-  const shown = edit.do === "change" ? edit.shown : undefined
   const unknown =
     edit.do === "create" && hasSameAccount(context, edit.deletion)
       ? edit.unknown
@@ -745,12 +763,13 @@ function save(context: Context, edit: Save): Outcome {
       kind,
       { states },
       fields,
-      shown,
+      edit,
     )
     if (!changed && Object.keys(beside).length === 0)
       return { record: id, outcome: "unchanged" }
     if (changed && !back?.isAsBefore)
       announce(context, { ...reduce(edit.do, id, before), unknown }, [])
+    noteTyped(context, edit, id, before)
     if (kind === "task") lists.add((patch.eventUid as string).trim())
     statements.insert(table, { ...base, ...patch, ...beside })
     // Before the copy of an undo: what a column refused stays in it.
@@ -772,13 +791,14 @@ function save(context: Context, edit: Save): Outcome {
     kind === "calendar" && byStudent ? ((row[idName] as string) ?? id) : id
   const states = readFieldStates(kind, row)
   const isAgain = isAddedAgain(context, edit, row)
-  const wanted =
-    edit.do === "create" && isRepair
-      ? neverHad(fields, {
-          ...readJsonObject(findUnknown(context, { kind, record })?.fields),
-          ...fieldsOf(context, kind, row),
-        })
-      : fields
+  let wanted = fields
+  if (isRepair && edit.do === "create")
+    wanted = neverHad(fields, {
+      ...readJsonObject(findUnknown(context, { kind, record })?.fields),
+      ...fieldsOf(context, kind, row),
+    })
+  else if (isRepair)
+    wanted = neverHad(fields, context.typed.get(`${kind} ${record}`) ?? {})
   // An old name with the time of now would win over a newer one in the account.
   const shownAgain = { visible: true }
   const { changed, patch, before } = diff(
@@ -786,7 +806,7 @@ function save(context: Context, edit: Save): Outcome {
     kind,
     { row, states },
     isAgain ? shownAgain : wanted,
-    shown,
+    edit,
   )
   if (isAgain)
     announce(context, { ...reduce("create", record, {}), fields: shownAgain }, [
@@ -794,6 +814,7 @@ function save(context: Context, edit: Save): Outcome {
     ])
   else if (changed)
     announce(context, reduce("change", record, before), [{ kind, row }])
+  noteTyped(context, edit, record, before)
   for (const double of doubles)
     tx.delete(table).where(eq(idColumn, double[idName])).run()
   if (kind === "personalEvent") rekeyTasks(context, id)
@@ -898,7 +919,7 @@ function remove(
   context: Context,
   { kind, record }: Extract<StudentEdit, { do: "delete" }>,
 ): Outcome {
-  const { tx, lists } = context
+  const { tx, lists, typed } = context
   const id = presentId(context, kind, record)
   const { table, id: idColumn, idColumn: idName } = KIND_TABLES[kind]
   const found = findRows(context, kind, id)
@@ -942,6 +963,9 @@ function remove(
         .run()
   for (const row of rows)
     tx.delete(table).where(eq(idColumn, row[idName])).run()
+  // Another item under this id would be typed by nobody yet.
+  typed.delete(`${kind} ${id}`)
+  for (const { uuid } of tasks) typed.delete(`task ${uuid}`)
 
   return { record: id, outcome: "saved", undo }
 }
@@ -1127,13 +1151,16 @@ function place(context: Context, waiting: Waiting): void {
   // Its order is the one of the account, also while the older ones are not saved.
   if (names.includes("position")) context.hasPositions = true
   // An account names the events by the ids that they have there, not those of an undo.
-  save({ ...context, byStudent: false, restored: new Map() }, {
-    do: isHere || NATURAL_KINDS.has(kind) ? "change" : "create",
-    kind,
-    record,
-    fields,
-    isRepair: true,
-  } as Save)
+  save(
+    { ...context, byStudent: false, restored: new Map(), typed: new Map() },
+    {
+      do: isHere || NATURAL_KINDS.has(kind) ? "change" : "create",
+      kind,
+      record,
+      fields,
+      isRepair: true,
+    } as Save,
+  )
 }
 
 function write(context: Context, change: DeviceWrite): Outcome {
@@ -1189,6 +1216,7 @@ export function createRecordWriter(
         byStudent,
         hooks,
         restored: new Map(),
+        typed: new Map(),
         lists: new Set(),
         hasPositions: getTaskOrder() !== "integer",
       }
