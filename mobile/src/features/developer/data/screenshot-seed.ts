@@ -4,6 +4,7 @@ import {
   calendarEvents,
   db,
   newId,
+  personalEvents,
   resetBackendDatabase,
   writeDeviceData,
 } from "@/db"
@@ -58,6 +59,9 @@ export async function seedScreenshotShowcase({
         .values([...dataset.events])
         .run()
     }
+    tx.insert(personalEvents)
+      .values([...dataset.personalEvents])
+      .run()
     writeDeviceData(
       dataset.calendars.map((calendar) => ({
         do: "create",
