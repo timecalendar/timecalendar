@@ -17,11 +17,14 @@ export function DeleteAccountQuestion({
   deletion: { isRunning, problem, usesApple, erase },
   onClose,
 }: DeleteAccountQuestionProps) {
-  const { t } = useTranslation("account")
+  const { t } = useTranslation(["account", "accountDeletion"])
   const { session } = useAccount()
-  const [step, setStep] = useState<"question" | "apple">("question")
+  const [step, setStep] = useState<"question" | "apple">(
+    problem === "otherPerson" ? "apple" : "question",
+  )
   const text = useRef<HTMLDivElement>(null)
-  const needsApple = usesApple && session.arrival !== "appleConfirmed"
+  const isConfirmed = session.arrival === "appleConfirmed"
+  const needsApple = usesApple && !isConfirmed
 
   // A second press of the same key must not skip the step and delete. And while
   // it runs no button can keep the focus, which must not leave the dialog.
@@ -32,6 +35,11 @@ export function DeleteAccountQuestion({
   // The dialog cuts what is above its content: room for the focus frame.
   return (
     <Stack spacing={4} sx={{ pt: "4px" }}>
+      {isConfirmed && !problem && !isRunning && (
+        <Alert role="status" severity="success">
+          {t("dialog.appleConfirmed", { ns: "accountDeletion" })}
+        </Alert>
+      )}
       <Stack ref={text} tabIndex={-1} spacing={2}>
         {step === "question" ? (
           <>
@@ -42,7 +50,13 @@ export function DeleteAccountQuestion({
           <Typography>{t("delete.apple")}</Typography>
         )}
       </Stack>
-      {problem && <Alert severity="error">{t(`delete.${problem}`)}</Alert>}
+      {problem && (
+        <Alert severity="error">
+          {problem === "otherPerson"
+            ? t("notice.otherPerson", { ns: "accountDeletion" })
+            : t(`delete.${problem}`)}
+        </Alert>
+      )}
       <Stack spacing={2}>
         {step === "apple" && (
           <AppButton href={session.appleHref} disabled={isRunning}>

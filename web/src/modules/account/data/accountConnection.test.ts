@@ -96,6 +96,20 @@ describe("a browser without an account", () => {
     expect((await page.openAgain())!.session.arrival).toBeNull()
   })
 
+  it("opens on the ways to sign in, once", async () => {
+    const first = await openPage("/app?view=week")
+    const { choiceHref } = first.account.session
+    expect(choiceHref).toBe("/app?view=week&choice=1")
+    await first.close()
+    const page = await openPage(choiceHref)
+    expect(page.account.session.arrival).toBe("choose")
+    expect(window.location.search).toBe("?view=week")
+    // Loaded again, or found again with the Back button.
+    await page.close()
+    const again = await openPage(window.location.pathname)
+    expect(again.account.session.arrival).toBeNull()
+  })
+
   it("says nothing to who gave up", async () => {
     const page = await openPage("/app?signedIn=1")
     expect(page.account.session.arrival).toBeNull()
@@ -218,6 +232,13 @@ describe("joining", () => {
         expect(next.notes()).toEqual(["Brought"])
       },
     )
+  })
+
+  it("has nothing to choose when somebody signed in again since", async () => {
+    signInBrowser("A", true)
+    const page = await openPage("/app?choice=1")
+    expect(page.account.session.arrival).toBe("back")
+    expect(window.location.search).toBe("")
   })
 
   it("changes nothing when the student cancels", async () => {
@@ -851,6 +872,8 @@ describe("after our server lost the account", () => {
       await refuse(page)
       expect(await page.account.session.readRest()).toMatchObject({
         hasBefore: true,
+        // Only a button brings the copy of the account back.
+        comesBack: false,
         aside: all.length,
       })
       expect(await page.signOut("putBack")).toEqual({ step: "done" })
@@ -1168,6 +1191,91 @@ describe("signing out", () => {
     await page.client.syncNow()
     expect(page.client.getState()).toMatchObject({ setAside: null })
   })
+})
+
+describe("whether the calendar of before returns by itself", () => {
+  const holdCalendar = async () => {
+    const before = await openPage()
+    await before.note("Réseaux", "Of before")
+    await before.close()
+  }
+  const read = async (page: Page) => {
+    const { hasBefore, comesBack } = await page.account.session.readRest()
+    return { hasBefore, comesBack }
+  }
+  /** What the student finds after the plain sign-out. */
+  const notesAfter = async (page: Page) => {
+    if ((await page.signOut()).step === "ask") await page.signOut()
+    await page.close()
+    return (await openPage()).notes()
+  }
+  const RETURNS = { hasBefore: true, comesBack: true }
+  const ASKS = { hasBefore: true, comesBack: false }
+
+  it.each([false, true])(
+    "does after 'do not add', with an edit not sent: %s",
+    async (isLosing) => {
+      await holdCalendar()
+      const page = await openJoined("A", { choice: "doNotAdd" })
+      world.losesEdits = isLosing
+      if (isLosing) await page.note("Algo", "Lost")
+      expect(await read(page)).toEqual(RETURNS)
+      world.losesEdits = false
+      expect(await notesAfter(page)).toEqual(["Of before"])
+    },
+  )
+
+  it.each([false, true])(
+    "does with the box unticked, with an edit not sent: %s",
+    async (isLosing) => {
+      await holdCalendar()
+      const page = await openJoined("A", { keep: false })
+      world.losesEdits = isLosing
+      if (isLosing) await page.note("Algo", "Lost")
+      expect(await read(page)).toEqual(RETURNS)
+      world.losesEdits = false
+      expect(await notesAfter(page)).toEqual(["Of before"])
+    },
+  )
+
+  it("has nothing to return with the box unticked in an empty browser", async () => {
+    const page = await openJoined("A", { keep: false })
+    expect(await read(page)).toEqual({ hasBefore: false, comesBack: false })
+  })
+
+  it.each([false, true])(
+    "does not once it was added, with an edit not sent: %s",
+    async (isLosing) => {
+      await holdCalendar()
+      const page = await openJoined("A")
+      world.losesEdits = isLosing
+      if (isLosing) await page.note("Algo", "Lost")
+      expect(await read(page)).toEqual(ASKS)
+      world.losesEdits = false
+      expect(await notesAfter(page)).toEqual([])
+    },
+  )
+
+  it("is not promised once it is too old to return", async () => {
+    await holdCalendar()
+    const page = await openJoined("A", { choice: "doNotAdd" })
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * DAY })
+    expect((await read(page)).comesBack).toBe(false)
+  })
+
+  it.each([true, false])(
+    "is not promised when the browser cannot read it, box ticked: %s",
+    async (keep) => {
+      await holdCalendar()
+      const page = await openJoined("A", { keep, choice: "doNotAdd" })
+      const opening = vi.spyOn(indexedDB, "open").mockImplementation(() => {
+        throw new Error("No database")
+      })
+      // With the box ticked there can be something to put back: the button stays.
+      expect(await read(page)).toEqual({ hasBefore: keep, comesBack: false })
+      opening.mockRestore()
+    },
+  )
 })
 
 describe("the button of a page without the calendar", () => {

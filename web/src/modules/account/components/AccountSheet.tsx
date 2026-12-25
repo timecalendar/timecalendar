@@ -8,6 +8,7 @@ import { useAction } from "../business/useAction"
 import { useJoin } from "../business/useJoin"
 import { useUnsentWarning } from "../business/useUnsentWarning"
 import { useAccount, useAccountSheet } from "../data/accountContext"
+import type { Arrival } from "../data/accountSource"
 import { AccountSheetContent } from "./AccountSheetContent"
 import { DeleteAccountSheet } from "./DeleteAccountSheet"
 import { OtherDevicesSheet } from "./OtherDevicesSheet"
@@ -15,6 +16,12 @@ import { RefusedSheet } from "./RefusedSheet"
 import { ReloadSheet } from "./ReloadSheet"
 import type { AccountDialog } from "./SignedInPanel"
 import { SignOutSheet } from "./SignOutSheet"
+
+/** The dialog that some arrivals open with the sheet. */
+const dialogOf = (why: Arrival | null): AccountDialog | null => {
+  if (why === "signOut") return why
+  return why?.startsWith("apple") ? "delete" : null
+}
 
 /** The calendar, which the sheet covers when a sign-in comes back. */
 const calendar = {
@@ -35,13 +42,7 @@ export function AccountSheet() {
   const sheet = useAccountSheet()
   const join = useJoin()
   const { isRunning, run } = useAction()
-  const [dialog, setDialog] = useState<AccountDialog | null>(
-    why === "appleConfirmed" || why === "appleFailed"
-      ? "delete"
-      : why === "signOut"
-        ? why
-        : null,
-  )
+  const [dialog, setDialog] = useState(() => dialogOf(why))
   const [arrival, setArrival] = useState(why)
   useUnsentWarning(state)
   // After a sign-in, the sheet opened by itself: no button gets the focus back.

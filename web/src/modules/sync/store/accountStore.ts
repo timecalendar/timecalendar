@@ -76,6 +76,8 @@ export type AccountState = {
   losing: string
   /** The copy set aside is of the account itself, not of the calendar of before. */
   hasOwnCopy: boolean
+  /** The calendar of before stays out of the account: it returns when this ends. */
+  isNotAdded: boolean
   /** How many items only this copy has: those of `unsent` that no other list has. */
   aside: number
   /** Since when the calendar of before is out of the account, or copied in it. */
@@ -394,6 +396,7 @@ export function createAccountStore(
         revision: stateOf(draft, "revision") ?? GONE.revision,
         ...(await readUnsent(draft)),
         hasOwnCopy: stateOf(draft, "ownCopy") !== null,
+        isNotAdded: stateOf(draft, "notAdded") !== null,
         setAsideAt:
           stateOf(draft, "notAdded") ??
           stateOf(draft, "setAside")?.savedAt ??

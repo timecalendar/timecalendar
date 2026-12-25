@@ -16,11 +16,12 @@ export type JoinProblemProps = { reason: Reason; join: Join }
 /** Joining stopped, and nothing changed on either side. */
 export function JoinProblem({ reason, join }: JoinProblemProps) {
   const { t } = useTranslation("account")
-  const { session } = useAccount()
+  const { session, choosing } = useAccount()
   const { isRunning, run } = useAction()
   // The session belongs to somebody else now: only a new sign-in can help, and
   // nothing here ends the session of that person.
-  if (reason === "otherAccount") return <SignInPanel problem="failed" />
+  if (reason === "otherAccount")
+    return <SignInPanel problem="failed" hasAccount />
   const text = () => {
     if (reason === "unavailable") return t("signIn.unavailable")
     // The engine says so of any write that failed.
@@ -39,7 +40,7 @@ export function JoinProblem({ reason, join }: JoinProblemProps) {
           <AppButton
             variant="outlined"
             disabled={isRunning}
-            onClick={() => void run(join.cancel)}
+            onClick={() => void run(() => choosing.begin(join.cancel))}
           >
             {t("joining.tryAnother")}
           </AppButton>

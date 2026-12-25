@@ -38,7 +38,7 @@ describe("a browser that keeps another account", () => {
       "Vous êtes connecté avec Google : noe.b@example.fr",
     )
     expect(page).toHaveTextContent(
-      "Pour continuer, retirez d’abord ses données de ce navigateur. Elles restent dans l’autre compte.",
+      "Pour continuer, retirez d’abord de ce navigateur les données de l’autre compte. L’autre compte ne change pas.",
     )
     expect(screen.queryByRole("alert")).toBeNull()
     expect(document.body).not.toHaveTextContent("lea.m@example.fr")

@@ -1,18 +1,25 @@
 import type { SyncStatus } from "@timecalendar/client-core/sync"
 import { useState } from "react"
 import { useAccount } from "../data/accountContext"
+import type { Arrival } from "../data/accountSource"
 import { useAction } from "./useAction"
 
 /** Only these come from an account that has just answered. */
 const ANSWERED: readonly SyncStatus[] = ["upToDate", "waiting", "itemsRefused"]
 
+type Problem = "failed" | "unknown" | "otherPerson"
+
+/** What went wrong at Apple. Nothing was deleted then. */
+const problemOf = (arrival: Arrival | null): Problem | null => {
+  if (arrival === "appleOther") return "otherPerson"
+  return arrival === "appleFailed" ? "failed" : null
+}
+
 /** Deletes the account on the server. The rest is on a page of its own. */
 export function useDeleteAccount() {
   const { client, session, deleting } = useAccount()
   const { isRunning, run } = useAction()
-  const [problem, setProblem] = useState<"failed" | "unknown" | null>(
-    session.arrival === "appleFailed" ? "failed" : null,
-  )
+  const [problem, setProblem] = useState(() => problemOf(session.arrival))
   const usesApple = session.identity?.method === "apple"
 
   /**

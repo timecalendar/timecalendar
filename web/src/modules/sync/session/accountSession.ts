@@ -42,6 +42,7 @@ import {
   findKept,
   finish,
   forgetBefore,
+  isOld,
   type FoundAccount,
   NotFinishedError,
   openStore,
@@ -100,8 +101,16 @@ export type Rest = {
   unsent: number
   /** Other pages keep edits that nobody can count. True when it is not known. */
   hasOtherTabs: boolean
-  /** What was set aside can come back: the calendar of before, or the copy. */
+  /**
+   * What was set aside can come back: the calendar of before, or the copy. True
+   * when the browser could not read it.
+   */
   hasBefore: boolean
+  /**
+   * The calendar of before returns by itself once the account leaves, and there
+   * is no copy of the account to put back instead. False when it is not known.
+   */
+  comesBack: boolean
   /** Items that only the copy set aside has. They do not come back by themselves. */
   aside: number
   /** Which edits this page has, at one revision. Not set when it is not known. */
@@ -494,18 +503,34 @@ async function end(
 const isErasedByEngine = ({ kept }: Page, theirs: FoundAccount) =>
   kept !== null && theirs.isJoined
 
+/** What becomes of the calendar of before, and of the copy, at a sign-out. */
+async function readAsideOf(
+  { kept, hasBlock }: Page,
+  own: AccountState | undefined,
+): Promise<Pick<Rest, "hasBefore" | "comesBack">> {
+  // A page in memory writes nothing in this browser: its copy goes with it.
+  const hasCopy = kept !== null && !!own?.hasOwnCopy
+  const before = await readBefore().catch(() => null)
+  // Nothing proves that it returns, so the student can still ask for it.
+  if (!before || !own)
+    return { hasBefore: kept !== null || hasBlock, comesBack: false }
+  // It was given to the account, or never left its place.
+  const returns =
+    kept || hasBlock
+      ? own.isNotAdded && !(kept && isOld(kept, own))
+      : before.isOpen
+  return {
+    hasBefore: hasCopy || (!own.hasOwnCopy && !before.isEmpty),
+    comesBack: !hasCopy && !before.isEmpty && returns,
+  }
+}
+
 /** `OpenAccount.readRest`. */
 async function readRest(page: Page): Promise<Rest> {
-  const { account, kept, store } = page
+  const { account, store } = page
   const own = await store.readState().catch(() => undefined)
-  const { hasOwnCopy, aside } = own ?? { hasOwnCopy: false, aside: 0 }
-  // A page in memory writes nothing in this browser: its copy goes with it.
-  const hasBefore = hasOwnCopy
-    ? kept !== null
-    : await readBefore().then(
-        ({ isEmpty }) => !isEmpty,
-        () => false,
-      )
+  const aside = own?.aside ?? 0
+  const before = await readAsideOf(page, own)
   try {
     const theirs = await findTheirs(page)
     const isNext = theirs !== null && !isErasedByEngine(page, theirs)
@@ -515,14 +540,14 @@ async function readRest(page: Page): Promise<Rest> {
       hasOtherTabs:
         (isNext && !theirs.state) ||
         (await hasOtherPages(account.person, account.id)),
-      hasBefore,
+      ...before,
       aside,
       own,
       ...(theirs?.state !== null && { theirs }),
     }
   } catch (error) {
     reportStoreError("read the other pages", error)
-    return { unsent: 0, hasOtherTabs: true, hasBefore, aside, own }
+    return { unsent: 0, hasOtherTabs: true, ...before, aside, own }
   }
 }
 

@@ -7,6 +7,7 @@ import { dayOf } from "../business/moments"
 import { useNews } from "../business/useNews"
 import { useSignOut } from "../business/useSignOut"
 import { useAccount } from "../data/accountContext"
+import { ChoiceUI } from "./ChoiceUI"
 import { LossWarning } from "./LossWarning"
 
 export type SignOutQuestionProps = {
@@ -33,9 +34,9 @@ export function SignOutQuestion({
     ? loss.own.waiting.length > 0 || loss.rest.unsent > 0
     : !isRunning
   const canView = !canSend && !!loss?.own.refused.length
-  // Nothing comes back when that is empty, or was in the memory of this page.
+  const { hasBefore = false, comesBack = false } = loss?.rest ?? {}
   const setAside =
-    "setAside" in state && loss?.rest.hasBefore ? state.setAside : null
+    "setAside" in state && hasBefore && !comesBack ? state.setAside : null
 
   return (
     <Stack spacing={4}>
@@ -45,6 +46,7 @@ export function SignOutQuestion({
           <Alert severity="warning">{t("signOut.otherTabs")}</Alert>
         )}
         <LossWarning loss={loss} />
+        {comesBack && <Typography>{t("signOut.before")}</Typography>}
       </Stack>
       <Typography
         role="status"
@@ -74,15 +76,16 @@ export function SignOutQuestion({
           {t(count > 0 ? "signOut.anyway" : "signOut.open")}
         </AppButton>
         {setAside && (
-          <AppButton
+          <ChoiceUI
             variant="outlined"
+            hint={t("signOut.putBackHint")}
             disabled={isRunning || !loss}
             onClick={actions.putBack}
           >
             {t("signOut.putBack", {
               date: dayOf(setAside.savedAt, i18n.language),
             })}
-          </AppButton>
+          </ChoiceUI>
         )}
         <AppButton variant="text" onClick={onClose}>
           {t("cancel")}

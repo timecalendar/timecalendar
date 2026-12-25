@@ -38,7 +38,13 @@ import type {
   KeptAccountQuestion,
   Live,
 } from "./accountSource"
-import { hrefToApple, hrefToSignIn, takeReturn } from "./arrival"
+import {
+  hrefToApple,
+  hrefToChoice,
+  hrefToSignIn,
+  type Return,
+  takeReturn,
+} from "./arrival"
 import { createSyncRunner, isSyncing } from "./syncRunner"
 
 // Joins what the screens use to what is behind them: the engine, the account of
@@ -110,7 +116,7 @@ function connectNothing(identity: SignInIdentity | null): Account {
     Promise.resolve({ status: "none", isOffline: false } as const)
   const { storage } = createStore(createMemoryBackend(), "device")
   // The mark waits for the page that is loaded once the question is over.
-  const problem = getState().question ? null : takeReturn()?.problem
+  const returned = getState().question ? null : takeReturn()
   return {
     client: createClient(storage, {
       sync: none,
@@ -120,7 +126,8 @@ function connectNothing(identity: SignInIdentity | null): Account {
     }),
     session: {
       identity,
-      arrival: arrivalOf(problem),
+      arrival:
+        returned?.from === "choice" ? "choose" : arrivalOf(returned?.problem),
       left,
       question: questionOf(identity),
       readRest: () =>
@@ -128,11 +135,15 @@ function connectNothing(identity: SignInIdentity | null): Account {
           unsent: 0,
           hasOtherTabs: false,
           hasBefore: false,
+          comesBack: false,
           aside: 0,
         }),
       endRest: () => Promise.resolve(null),
       signInHref,
       appleHref: hrefToApple(""),
+      get choiceHref() {
+        return hrefToChoice()
+      },
       join: () => Promise.resolve({ step: "failed", reason: "unavailable" }),
       isFull: () => false,
       end: () => Promise.resolve(),
@@ -142,12 +153,10 @@ function connectNothing(identity: SignInIdentity | null): Account {
   }
 }
 
-const arrivalOf = (problem: "failed" | "unavailable" | null | undefined) =>
-  problem === "failed"
-    ? "signInFailed"
-    : problem === "unavailable"
-      ? "signInUnavailable"
-      : null
+const arrivalOf = (problem?: Return["problem"]) => {
+  if (!problem) return null
+  return problem === "unavailable" ? "signInUnavailable" : "signInFailed"
+}
 
 /** The engine for the account of this page, and when it works. */
 async function startClient(account: OpenAccount) {
@@ -303,7 +312,8 @@ async function connect(
   const readArrival = async (): Promise<Arrival | null> => {
     const returned = takeReturn()
     if (returned?.from === "appleConfirmed") {
-      if (returned.problem) return "appleFailed"
+      if (returned.problem)
+        return returned.problem === "otherPerson" ? "appleOther" : "appleFailed"
       const session = sessionOf(await first)
       return session?.status === "signedIn" && session.isAppleConfirmed
         ? "appleConfirmed"
@@ -311,7 +321,9 @@ async function connect(
     }
     if (returned?.problem) return arrivalOf(returned.problem)
     if (!getState().isSignedIn) return null
-    if (returned) return returned.from === "signOut" ? "signOut" : "signedIn"
+    // Somebody signed in again since: there is nothing to choose.
+    if (returned && returned.from !== "choice")
+      return returned.from === "signOut" ? "signOut" : "signedIn"
     const { status } = client.getState()
     return status === "signedOut" || status === "sessionEnded" ? "back" : null
   }
@@ -339,6 +351,9 @@ async function connect(
       get appleHref() {
         const signedIn = readSignedIn()
         return hrefToApple(signedIn?.person === person ? signedIn.signIn : "")
+      },
+      get choiceHref() {
+        return hrefToChoice()
       },
       join,
       isFull,
