@@ -28,6 +28,7 @@ import {
 import { erase, typeTask } from "./lineCases"
 import { bothBringBack, hasNoLine, opensAfter } from "./lineEndCases"
 import type { Action } from "./script"
+import { SERIES } from "./series"
 import type { End } from "./world"
 
 // A line remembers that its text was brought back, and is in no list until the
@@ -473,7 +474,6 @@ const ACCOUNT_GONE = [
   restoreServer,
 ]
 
-/** Nothing is asked of the end: the rules alone must see what goes wrong. */
 /**
  * The account is gone, and device 1 starts it again with the same event, changed.
  * Device 0 brings its own event back, and the join puts the two together. When it
@@ -481,10 +481,13 @@ const ACCOUNT_GONE = [
  */
 export const joinsChanged = (
   changes: readonly Action[],
-  { hasOlderCopy = false } = {},
-) =>
-  script(
-    [EVENT],
+  { hasOlderCopy = false, kind = EVENT } = {},
+) => {
+  // An event that repeats has its rule before its title, and no note here.
+  const isSeries = kind === SERIES
+  const name = isSeries ? 1 : title
+  return script(
+    [kind],
     0,
     [
       ...(hasOlderCopy
@@ -492,22 +495,22 @@ export const joinsChanged = (
             signIn(1),
             sync(1),
             add(0),
-            type(0, "set aside"),
+            type(0, "set aside", name),
             signIn(0, 0, "doNotAdd"),
             add(0),
             sync(0),
             sync(1),
           ]
         : [add(0), signIn(0), sync(0), signIn(1)]),
-      type(0, "Dentist"),
-      type(0, "a note", note),
+      type(0, "Dentist", name),
+      ...(isSeries ? [] : [type(0, "a note", note)]),
       sync(0),
       remove(1),
       sync(1),
       sync(0),
       restoreServer,
       { a: "undo", d: 1 },
-      type(1, "Dentist"),
+      type(1, "Dentist", name),
       ...changes,
       signIn(1),
       sync(1),
@@ -517,9 +520,17 @@ export const joinsChanged = (
     ],
     { signedIn: false },
   )
+}
 export const otherColor = [edit(1, color)]
 export const emptyNote = [type(1, "a note", note), type(1, "", note)]
+/** Of an event that repeats. */
+export const otherRule = [edit(1, 0)]
+export const noRule: readonly Action[] = [
+  { a: "clear", d: 1, kind: 0, n: 0, field: 0 },
+]
+const otherSeriesColor = [edit(1, 2)]
 
+/** Nothing is asked of the end: the rules alone must see what goes wrong. */
 const JUDGED: readonly Case[] = [
   define(
     "restored line: the join finds the same event in another color",
@@ -537,6 +548,20 @@ const JUDGED: readonly Case[] = [
     "restored line: an emptied note, and an older copy is set aside",
     joinsChanged(emptyNote, { hasOlderCopy: true }),
   ),
+  ...[
+    { name: "with another rule", changes: otherRule },
+    { name: "that repeats no more", changes: noRule },
+    { name: "in another color", changes: otherSeriesColor },
+  ].flatMap(({ name, changes }) => [
+    define(
+      `restored line: the join finds the same series ${name}`,
+      joinsChanged(changes, { kind: SERIES }),
+    ),
+    define(
+      `restored line: the same series ${name}, and an older copy`,
+      joinsChanged(changes, { kind: SERIES, hasOlderCopy: true }),
+    ),
+  ]),
   define(
     // Seed 4454 of the offers. The text is in what was set aside.
     "restored line: the account is gone, and the student adds nothing to the new one",
