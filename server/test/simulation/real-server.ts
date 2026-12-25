@@ -31,6 +31,8 @@ const idOf = (space: number, n: number | string) =>
 
 /** Bytes that a page grows by, less than one item. */
 const STEP = 100
+/** An item with the longest text of a script fits in fewer. */
+const MOST_STEPS = 200
 
 const isEmptyPage = ({ more, results, records }: Page) =>
   more === true && results?.length === 0 && records?.length === 0
@@ -167,12 +169,13 @@ export class RealServer {
    * in short steps, so that it has room for one item and not for the next one.
    */
   async sync(person: string, request: object): Promise<Answer> {
-    for (;;) {
+    for (let steps = 0; steps < MOST_STEPS; steps += 1) {
       const served = await this.send(person, "POST", "/v1/sync", request)
       if ("error" in served || !isEmptyPage(served.answer as Page))
         return served
       SYNC_LIMITS.messageBytes += STEP
     }
+    throw new Error("The server says that there is more, and gives nothing")
   }
 
   readAccount = (person: string) => this.send(person, "GET", "/v1/account")
@@ -224,6 +227,9 @@ export class RealServer {
       },
       ...(body && { body: JSON.stringify(body) }),
     })
+    // Never an answer to a student, whatever code it has.
+    if (answer.status >= 500)
+      throw new Error(`${path} answers ${answer.status}: ${await answer.text()}`)
     const content = (await answer.json()) as { code?: string; person?: string }
     if (!answer.ok) {
       if (typeof content.code === "string") return { error: content.code }

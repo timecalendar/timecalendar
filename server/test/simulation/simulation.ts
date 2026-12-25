@@ -3,7 +3,8 @@ import { inspect } from "node:util"
 import { MessageChannel, Worker } from "node:worker_threads"
 import { RealServer } from "./real-server"
 
-// The simulator of client-core on the real server, with Postgres and Redis:
+// The simulator of client-core on the real server, with Postgres. No Redis: the
+// queue and the rate limits are replaced.
 //
 //   SIMULATE="--minutes 60 --failures folder" pnpm simulate
 //   SIMULATE="--case 'contract 5'" pnpm simulate

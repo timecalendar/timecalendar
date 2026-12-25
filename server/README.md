@@ -338,8 +338,9 @@ The commands print counts. `finish-deletions` and `safeguards` also print ids of
 
 ## The sync on the real server
 
-The simulator of `client-core/` plays its scripts on this server too, with Postgres, Redis and signed tokens. They use the
-local stack like the other tests, in a test database that they make beside the one of `DATABASE_URL`.
+The simulator of `client-core/` plays its scripts on this server too, with Postgres and signed tokens. Redis has no
+part in it: the queue and the rate limits are replaced. The scripts use the local stack like the other tests, in a
+test database that they make beside the one of `DATABASE_URL`.
 
 ```sh
 SIMULATE="--minutes 2" pnpm simulate                  # random scripts, about one in a second
@@ -353,7 +354,7 @@ pnpm simulate:bugs                                    # bugs planted in the serv
 The load of the sync, on three built servers and a database that the command makes and removes:
 
 ```sh
-pnpm perf:sync-load --seconds 20 --accounts 2200      # about a minute
+pnpm perf:sync-load --seconds 300 --accounts 2200     # about seven minutes: a shorter one has too few imports
 pnpm perf:sync-load --output report.json              # 18,000 accounts and ten minutes, on a calm computer
 ```
 
