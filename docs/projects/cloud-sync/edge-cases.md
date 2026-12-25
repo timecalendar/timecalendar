@@ -75,7 +75,7 @@ design. Tickets refer to these numbers.
 | # | Case | Position | What happens | Decision |
 | --- | --- | --- | --- | --- |
 | 44 | A new phone set up from an iCloud or Android backup | Impossible | Same items, same ids. The copy has no session, so it waits for a sign-in and doubles nothing | D03, D07 |
-| 45 | An old backup brings back edits that were never sent | Covered | Edits already accepted are recognised by their id. An edit really never sent is sent, and a later change of that field wins over it, except in D02, losses 2 and 3 | D02, D03 |
+| 45 | An old backup brings back edits that were never sent | Covered | Edits already accepted are recognised by their id. An edit really never sent is sent, and a later change of that field wins over it, except in D02, losses 2, 3 and 4 | D02, D03 |
 | 46 | The local database is damaged and the app starts empty | Covered | The student signs in and gets back everything that had been sent. A text brought back with [Restaurer] and not sent yet is lost, like any other change that was not sent (D02, loss 4). A phone whose tables were emptied, and that joins another account before it is repaired, can bring a task without its event. The task is listed under "Tâches sans cours" | D02, D03 |
 | 47 | Our database is restored from a backup, once or several times | Covered | Devices send again what the server lost, field by field, and never over something written since the restore. When two devices hold different values, an older one can stay. An item deleted since the backup can come back | D02, D11 |
 | 48 | The operator forgets the restore command | Covered | Detected while a device is ahead of the server. The command stays mandatory | D11 |
@@ -117,7 +117,7 @@ design. Tickets refer to these numbers.
 | 74 | Texts longer than the limit | Covered | Never cut. "Trop long pour être synchronisé" | D01 |
 | 75 | An account with too much data | Covered | New items are refused, edits and deletions still work | D01 |
 | 76 | The phone's storage is full | Covered | The answer is applied entirely or not at all | D03 |
-| 77 | Everybody comes back at 8:00 in September | Covered | Random delays, one light request when nothing changed | D01 |
+| 77 | Everybody comes back at 8:00 in September | Covered | Random delays after a failure, one light request when nothing changed | D01 |
 | 78 | The app stays open for days | Covered | Sync at each return to the front, after edits, and when the network returns | D03 |
 | 79 | Uninstalling with unsent edits | Accepted | They are lost, as today | D03 |
 

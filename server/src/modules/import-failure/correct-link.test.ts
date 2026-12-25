@@ -24,13 +24,44 @@ describe("correctLink", () => {
       `https://https://ade.example.fr/a.ics`,
       "https://ade.example.fr/a.ics",
     ],
+    [
+      "scheme",
+      "https://webcal://ade.example.fr/a.ics",
+      "webcal://ade.example.fr/a.ics",
+    ],
     ["scheme", "htps://ade.example.fr/a.ics", "https://ade.example.fr/a.ics"],
+    [
+      "text",
+      "TD1.2/TP3 : https://ade.example.fr/a.ics",
+      "https://ade.example.fr/a.ics",
+    ],
     [
       "scheme",
       "webcals://ade.example.fr/a.ics",
       "https://ade.example.fr/a.ics",
     ],
     ["text", `Voici ${ADE}?data=${TOKEN},1`, `${ADE}?data=${TOKEN},1`],
+    ["text", `${ADE}?data=${TOKEN},1 | Emploi temps`, `${ADE}?data=${TOKEN},1`],
+    [
+      "text",
+      "Bonjour,\nhttps://ade.example.fr/a.ics.\nMerci à vous !",
+      "https://ade.example.fr/a.ics",
+    ],
+    [
+      "text",
+      "Mon lien : ade.example.fr/a.ics merci",
+      "https://ade.example.fr/a.ics",
+    ],
+    [
+      "spaces",
+      "https.//ade. example.fr/invented/a.ics",
+      "https://ade.example.fr/invented/a.ics",
+    ],
+    [
+      "spaces",
+      `${ADE}?resources=1&calType= ical&project Id=2`,
+      `${ADE}?resources=1&calType=ical&projectId=2`,
+    ],
     [
       "text",
       `${ADE}?data=${TOKEN},1${ADE}?data=${TOKEN},1`,
@@ -116,6 +147,7 @@ describe("correctLink", () => {
       "two different links",
       `${ADE}?data=${TOKEN},1 ${ADE}?data=${"f".repeat(64)},1`,
     ],
+    ["a name of a site cut in two", "ade-1 2.example.fr/a.ics"],
     ["a list of groups", `${ADE}?resources=1, 12 34&projectId=1`],
     ["a group in the path", "https://edt.univ-nantes.fr/invented/g12 34.ics"],
     [
@@ -196,6 +228,32 @@ describe("correctLink", () => {
     expect(correct(pasted, false)).toBe(pasted)
   })
 
+  it.each([
+    `${ADE}?resources=12, puis 34`,
+    `${ADE}?resources=12, lO`,
+    `${ADE}?resources=12\n,treize`,
+    `${ADE}?projectId=3&code=1 GEA`,
+    "https://example.fr/arts.ics science. ics",
+  ])("never drops what can be the rest of the link: %s", (pasted) => {
+    expect(correct(pasted).replace(/\s/g, "")).toBe(pasted.replace(/\s/g, ""))
+  })
+
+  it.each([
+    "lien:ade.example.fr/g1.ics ou ade.example.fr/g2.ics",
+    "lien:ade.example.fr/g1.ics ou https://ade.example.fr/g2.ics",
+    'voici "ade.example.fr/g1.ics" ou ade.example.fr/g2.ics',
+    "ade.example.fr:8443/g1.ics ou edt.example.fr/g2.ics",
+    "https:/ade.example.fr/g1.ics ou ade.example.fr/g2.ics",
+    "ade.example.fr/ g1.ics ou ade.example.fr/g2.ics",
+    "ade.example.fr /g1.ics ou ade.example.fr/g2.ics",
+    "ade.example. fr/g1.ics ou ade.example.fr/g2.ics",
+    "lien:ade.example.fr?g=g1 ou ade.example.fr/g2.ics",
+    "ade.example. fr/g1.ics ou https://ade.example.fr/g2.ics",
+    "ade.example.fr /cal.jsp?resources=g1 ou https://ade.example.fr/g2.ics",
+  ])("never chooses the second of two calendars: %s", (pasted) => {
+    expect(correct(pasted)).toMatch(/g1.*g2/)
+  })
+
   it("answers fast on a long hostile text", () => {
     const start = Date.now()
     for (const text of [
@@ -204,6 +262,12 @@ describe("correctLink", () => {
       "https://".repeat(500),
       "htp:// ".repeat(570),
       "a.".repeat(2_000),
+      `${"#".repeat(2_660)} ${"a.fr/(".repeat(223)}`,
+      `https://a.fr/a.ics${" ".repeat(3_900)}1`,
+      `a${"\n".repeat(3_900)}b`,
+      `https://a.fr/direct${" \t".repeat(1_900)}x`,
+      `${"https://a.fr/a.ics ".padEnd(3_999, "ab ")}/`,
+      `${"a ".repeat(1_900)}ab.fr/a.ics`,
     ])
       correct(text, false)
     expect(Date.now() - start).toBeLessThan(1_000)

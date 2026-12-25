@@ -17,6 +17,7 @@ export type PersonalEventDetailSheetUIProps = {
   onClose: () => void
   onEdit: () => void
   onRemove: () => void
+  isNarrow?: boolean
   /** The tasks of the event. */
   tasks?: ReactNode
 }
@@ -28,6 +29,7 @@ export function PersonalEventDetailSheetUI({
   onClose,
   onEdit,
   onRemove,
+  isNarrow = false,
   tasks,
 }: PersonalEventDetailSheetUIProps) {
   const { t } = useTranslation("calendar")
@@ -39,25 +41,28 @@ export function PersonalEventDetailSheetUI({
       width={460}
       title={event ? <EventDetailTitleUI event={event} /> : ""}
       actions={
-        <>
-          <AppButton
-            variant="text"
-            color="error"
-            startIcon={<DeleteOutlineRounded />}
-            onClick={onRemove}
-          >
-            {t("personalEvents.remove")}
-          </AppButton>
-          <AppButton startIcon={<EditOutlined />} onClick={onEdit}>
-            {t("personalEvents.edit")}
-          </AppButton>
-        </>
+        // Both write one event, which on a date of a series is not what the student sees.
+        event?.repeat ? undefined : (
+          <>
+            <AppButton
+              variant="text"
+              color="error"
+              startIcon={<DeleteOutlineRounded />}
+              onClick={onRemove}
+            >
+              {t("personalEvents.remove")}
+            </AppButton>
+            <AppButton startIcon={<EditOutlined />} onClick={onEdit}>
+              {t("personalEvents.edit")}
+            </AppButton>
+          </>
+        )
       }
     >
       {event && (
         <Stack spacing={4} sx={{ pb: 2 }}>
           <EventBadgesUI event={event} />
-          <EventInfoRowsUI event={event} />
+          <EventInfoRowsUI event={event} isNarrow={isNarrow} />
           {tasks}
           {account && event.personalId && (
             <account.AccountItemNotice

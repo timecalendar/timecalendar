@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import examples from "@timecalendar/client-core/examples/repeats.json"
 import type { FieldDifference } from "@timecalendar/client-core/sync"
 import {
   DIFFERENCES,
@@ -412,7 +413,8 @@ describe("joining", () => {
   })
 
   it("says once what it has no words for, and shows no code", async () => {
-    arriving({ step: "ask", sheet: SHEETS.full }, [RULE, PART])
+    const other = { ...PART, field: "ofALaterVersion" }
+    arriving({ step: "ask", sheet: SHEETS.full }, [PART, other])
     await press("Ajouter")
     await press("Comparer")
     const values = await dialog("Comparer")
@@ -421,31 +423,46 @@ describe("joining", () => {
     )
   })
 
+  it("has the words of a rule", async () => {
+    const onDevice = { ...examples.rule, until: "2026-12-17" }
+    const inAccount = { ...examples.rule, unit: "month" }
+    const rule = { ...RULE, onDevice, inAccount }
+    arriving({ step: "ask", sheet: SHEETS.full }, [rule])
+    await press("Ajouter")
+    await press("Comparer")
+    const values = await dialog("Comparer")
+    expect(within(values).getByRole("listitem")).toHaveTextContent(
+      "Badminton · RépétitionDans ce navigateurTous les jeudis, jusqu’au 17 décembre 2026Dans votre compteTous les mois, le 15",
+    )
+  })
+
   it.each([
     {
       language: "fr",
       said: "2 éléments sont différents ici. Votre compte garde ses valeurs.",
       compare: "Comparer",
-      rule: "Badminton · Autre informationDifférent",
+      rule: "Badminton · RépétitionDans ce navigateurRépétition non prise en charge par cette versionDans votre compteAucun",
+      part: "Badminton · Autre informationDifférent",
       date: "Date d’un événement · MasquéDans ce navigateurOuiDans votre compteNon",
     },
     {
       language: "en",
       said: "2 items are different here. Your account keeps its values.",
       compare: "Compare",
-      rule: "Badminton · Other informationDifferent",
+      rule: "Badminton · RepeatIn this browserThis version does not support this repeatIn your accountNone",
+      part: "Badminton · Other informationDifferent",
       date: "Date of an event · HiddenIn this browserYesIn your accountNo",
     },
   ])(
     "has the same words before the answer ($language)",
-    async ({ language, said, compare, rule, date }) => {
+    async ({ language, said, compare, rule, part, date }) => {
       await act(() => i18n.changeLanguage(language))
       const notKept = [RULE, PART, { ...HIDDEN, name: null }]
       arriving({ step: "ask", sheet: { ...SHEETS.full, notKept } })
       expect(await screen.findByText(said)).toBeVisible()
       await press(compare)
       const lines = within(await dialog(compare)).getAllByRole("listitem")
-      expect(lines.map((line) => line.textContent)).toEqual([rule, date])
+      expect(lines.map((line) => line.textContent)).toEqual([rule, part, date])
     },
   )
 

@@ -111,7 +111,10 @@ const inBothWays = (
   define(
     `merged calendar: ${about}, in a full download`,
     play([downgrade(1), sync(1)]),
-    { accepts, check: all(check, isDownloaded) },
+    {
+      accepts,
+      check: all(check, isDownloaded),
+    },
   ),
 ]
 

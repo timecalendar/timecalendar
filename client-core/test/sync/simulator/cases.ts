@@ -18,12 +18,22 @@ export type Case = {
   readonly script: Script
   /** The exceptions of D02 that the judge uses. All of them, and no other. */
   readonly accepts: readonly Exception[]
+  /**
+   * The same on the real server, when it differs there: a change waits when the
+   * page is full, where the model takes one. The phone asks once more, so the
+   * restore of the script comes before that change is accepted.
+   */
+  readonly acceptsOnServer?: readonly Exception[] | undefined
   /** What must be true at the end, beyond the rules of the judge. */
   readonly check: ((end: End) => void) | null
+  /** The same on the real server, for a script whose situation it never brings. */
+  readonly checkOnServer?: ((end: End) => void) | undefined
   /** The rule of the judge that it breaks, for a case that nothing prevents. */
   readonly breaks: string | null
+  /** For what happens at once, when only some orders show the end. */
+  readonly order?: number | undefined
 }
-type Expected = Partial<Pick<Case, "accepts" | "check" | "breaks">>
+type Expected = Partial<Omit<Case, "name" | "script">>
 
 // --- The kinds of `KIND_CHOICES`, and their fields ---------------------------
 
@@ -39,6 +49,7 @@ const emoji = 2
 export const calendarColor = 2
 /** Of an event. */
 export const exam = 4
+export const location = 5
 const DAY = 1440
 
 // --- The actions -------------------------------------------------------------
@@ -137,7 +148,12 @@ export const signIn = (
   d: number,
   account = 0,
   choice: "add" | "doNotAdd" = "add",
-): Action => ({ a: "signIn", d, account, choice })
+): Action => ({
+  a: "signIn",
+  d,
+  account,
+  choice,
+})
 const backUp: Action = { a: "backUp", d: 0 }
 /** The backup of device 0 on a new device. The old one lives on, or not. */
 const copy: Action = { a: "fromBackup", d: 0 }
@@ -156,15 +172,19 @@ export const forget: Action = { a: "forget" }
 export const loseCalendar: Action = { a: "loseCalendar", n: 0 }
 const loseSeveral: Action = { a: "loseCalendar", n: 0, several: true }
 export const addAgain = (d: number, n = 0): Action => ({ a: "addAgain", d, n })
-const slow = (
+export const slow = (
   d: number,
   e: number,
   minutes: number,
   field = title,
-  fate: "ok" | "loseAnswer" = "ok",
+  fate: "ok" | "loseAnswer" | "twice" = "ok",
 ): Action => ({ a: "slow", d, e, minutes, kind: 0, n: 0, field, fate })
 /** The student deletes an item while a request of the same device is on its way. */
-export const removeDuring = (d: number, kind = 0, n = 0): Action => ({
+export const removeDuring = (
+  d: number,
+  kind = 0,
+  n = 0,
+): Extract<Action, { a: "slow" }> => ({
   a: "slow",
   d,
   e: d,
@@ -195,8 +215,8 @@ export const script = (
 export const define = (
   name: string,
   defined: Script,
-  { accepts = [], check = null, breaks = null }: Expected = {},
-): Case => ({ name, script: defined, accepts, check, breaks })
+  { accepts = [], check = null, breaks = null, ...rest }: Expected = {},
+): Case => ({ name, script: defined, accepts, check, breaks, ...rest })
 
 // --- What is there at the end ------------------------------------------------
 
@@ -581,7 +601,9 @@ const DISPUTED: readonly Case[] = [
   define(
     "wipe 2: and there was an unsent edit",
     script([SUBJECT], 1, [edit(0), wipe, sync(0)]),
-    { accepts: ["lostDevice"] },
+    {
+      accepts: ["lostDevice"],
+    },
   ),
   define(
     "keep 1: edits on both sides while signed out",
@@ -631,7 +653,9 @@ const DISPUTED: readonly Case[] = [
       [EVENT],
       1,
       [remove(0), signOut(0), signIn(0, 1), sync(0), signOut(0), signIn(0)],
-      { accounts: 2 },
+      {
+        accounts: 2,
+      },
     ),
     { accepts: ["joined"] },
   ),
@@ -641,7 +665,9 @@ const DISPUTED: readonly Case[] = [
       [EVENT],
       1,
       [edit(0), signOut(0), signIn(0, 1, "doNotAdd"), sync(0), add(0)],
-      { accounts: 2 },
+      {
+        accounts: 2,
+      },
     ),
     { accepts: ["joined"] },
   ),
@@ -1107,6 +1133,36 @@ const DISPUTED: readonly Case[] = [
     script([SUBJECT], 1, [edit(0), slow(0, 0, 5, title, "ok"), sync(0)]),
   ),
   define(
+    "slow request: it wins over a later title, and the event is deleted meanwhile (seed 186697644)",
+    script([EVENT], 1, [
+      type(1, "A"),
+      type(0, "B"),
+      sync(0),
+      { ...removeDuring(1), minutes: 5 },
+    ]),
+    { accepts: ["delay"], check: offersNothing(0) },
+  ),
+  define(
+    // Found by "Repeating personal events", seed 752732. In this order the device
+    // reads the second answer, and its page has no room for the result. The real
+    // server leaves such a change, so this is for the model only.
+    "slow request: it arrives twice and wins, and its answer does not say so",
+    script(
+      [EVENT],
+      1,
+      [type(0, "A"), add(1), sync(1), slow(0, 1, 5, title, "twice"), sync(1)],
+      {
+        page: 1,
+        isSpread: true,
+      },
+    ),
+    {
+      accepts: ["delay"],
+      check: holds("personalEvent", { title: "A" }, {}),
+      order: 1,
+    },
+  ),
+  define(
     "slow request, and its answer is lost",
     script([SUBJECT], 1, [
       edit(0),
@@ -1462,7 +1518,9 @@ const RARE_PATHS: readonly Case[] = [
       [SUBJECT],
       1,
       [type(0, "an emoji", emoji), sync(0), sync(1), upgrade(1)],
-      { oldApp: true },
+      {
+        oldApp: true,
+      },
     ),
     { check: holds("subject", { emoji: "an emoji" }) },
   ),
@@ -1558,6 +1616,7 @@ const RULES: readonly Case[] = [
         step(0),
         remove(1),
         step(1),
+        step(1),
         restoreServer,
       ],
       { page: 1 },
@@ -1602,7 +1661,7 @@ const RULES: readonly Case[] = [
       {
         a: "tabs",
         d: 1,
-        fates: ["loseAnswer", "loseRequest", "twice"],
+        fates: ["loseRequest", "loseRequest"],
         busy: { before: 2, kind: 0, n: 0, field: 3, value: "typed elsewhere" },
       },
     ]),
@@ -1953,6 +2012,7 @@ const GUARDS: readonly Case[] = [
     { accepts: ["restore"], check: ends("subject", "first") },
   ),
   define(
+    // The real server leaves the change that has no room, so this is for the model only.
     "guard noAccepted: accepted above the position, edited again, then the clock goes ahead",
     script(
       [SUBJECT],
@@ -1968,7 +2028,7 @@ const GUARDS: readonly Case[] = [
         forget,
         sync(0),
       ],
-      { page: 2 },
+      { page: 2, isSpread: true },
     ),
     { check: hasTitle("subject", "second") },
   ),
@@ -1984,6 +2044,7 @@ const GUARDS: readonly Case[] = [
     { check: ends("subject", "second") },
   ),
   define(
+    // The real server leaves the change that has no room, so this is for the model only.
     "guard acceptedAbove: accepted above the position, then a restore to that position",
     script(
       [SUBJECT],
@@ -1998,7 +2059,7 @@ const GUARDS: readonly Case[] = [
         restoreServer,
         sync(0),
       ],
-      { page: 2 },
+      { page: 2, isSpread: true },
     ),
     { check: hasTitle("subject", "mine") },
   ),
@@ -2181,6 +2242,26 @@ const FROM_RANDOM: readonly Case[] = [
       sync(0),
     ]),
     { accepts: ["clock"], check: ends("subject", "early") },
+  ),
+  define(
+    // Seed 543001677 of the series. The second account has nothing to give back.
+    "random: a clock changes before an edit goes again after a restore, with two accounts",
+    script(
+      [EVENT],
+      1,
+      [
+        edit(0, color),
+        { a: "kill", d: 0, after: 7 },
+        sync(0),
+        edit(1, color),
+        clock(0, -300),
+        restoreServer,
+        sync(1),
+        sync(0),
+      ],
+      { accounts: 2 },
+    ),
+    { accepts: ["clock"] },
   ),
   define(
     "random: a value given back after a restore meets an older edit made signed out",
@@ -2424,6 +2505,7 @@ const FROM_RANDOM: readonly Case[] = [
         sync(1),
         remove(0),
         step(0),
+        step(0),
         bringBack(0),
         sync(0),
         sync(1),
@@ -2460,7 +2542,7 @@ const FROM_RANDOM: readonly Case[] = [
         sync(1),
         sync(0),
       ],
-      { page: 2 },
+      { page: 2, isSpread: true },
     ),
     { check: ends("calendar", "my name", "name") },
   ),
@@ -2469,7 +2551,15 @@ const FROM_RANDOM: readonly Case[] = [
     script(
       [CALENDAR, EVENT],
       0,
-      [add(1), sync(1), ...BOTH_COPIES, remove(0, 0, 1), sync(0), sync(1)],
+      [
+        add(1),
+        sync(1),
+        ...BOTH_COPIES,
+        step(0),
+        remove(0, 0, 1),
+        sync(0),
+        sync(1),
+      ],
       { page: 1 },
     ),
     { accepts: ["duplicate"], check: holds("calendar", {}) },
@@ -2488,7 +2578,7 @@ const FROM_RANDOM: readonly Case[] = [
         sync(0),
         sync(1),
       ],
-      { page: 1 },
+      { page: 2 },
     ),
     { check: holds("calendar") },
   ),
@@ -2505,7 +2595,7 @@ const FROM_RANDOM: readonly Case[] = [
         sync(0),
         sync(1),
       ],
-      { page: 1 },
+      { page: 2 },
     ),
     { check: holds("calendar") },
   ),
@@ -2522,6 +2612,7 @@ const FROM_RANDOM: readonly Case[] = [
     { check: all(holds("personalEvent"), holds("task")) },
   ),
   define(
+    // The real server leaves the change that has no room, so this is for the model only.
     "between pages: a page with results ends between a deleted event and its task, edited here",
     script(
       [EVENT, TASK, SUBJECT],
@@ -2537,7 +2628,7 @@ const FROM_RANDOM: readonly Case[] = [
         type(1, "typed here", title, 1),
         sync(1),
       ],
-      { page: 2, devices: 3 },
+      { page: 2, isSpread: true, devices: 3 },
     ),
     { check: offers(1, "personalEvent", 1, "typed here") },
   ),
@@ -2557,7 +2648,7 @@ const FROM_RANDOM: readonly Case[] = [
         sync(0),
         sync(1),
       ],
-      { page: 1 },
+      { page: 1, isSpread: true },
     ),
     { check: ends("calendar", "my name", "name") },
   ),
@@ -2819,7 +2910,9 @@ const FROM_RANDOM: readonly Case[] = [
       [EVENT],
       1,
       [type(0, "A"), clone(0), type(0, "B"), sync(0), clock(1, -60), forget],
-      { devices: 1 },
+      {
+        devices: 1,
+      },
     ),
     { accepts: ["forgotten"], check: ends("personalEvent", "A") },
   ),
@@ -2940,7 +3033,7 @@ const FROM_RANDOM: readonly Case[] = [
         a: "step",
         d: 1,
         fate: "ok",
-        busy: { before: 1, kind: 0, n: 5, field: 6 },
+        busy: { before: 1, kind: 0, n: 5, field: 1 },
       },
       { a: "wipe", d: 1 },
     ]),
@@ -3132,7 +3225,7 @@ const FROM_RANDOM: readonly Case[] = [
         add(0),
         { a: "sync", d: 0, fates: ["loseAnswer"] },
       ],
-      { page: 2 },
+      { page: 2, isSpread: true },
     ),
     { check: holds("calendar", { color: "#aaaaaa" }) },
   ),
@@ -3151,10 +3244,11 @@ const FROM_RANDOM: readonly Case[] = [
         step(0, "loseAnswer"),
         // The page of the next answer is full, and brings no result.
         add(1, 1, 2),
+        add(1, 1, 3),
         sync(1),
         sync(0),
       ],
-      { page: 2 },
+      { page: 3 },
     ),
     { check: holds("calendar", { color: "#aaaaaa" }) },
   ),
@@ -3327,6 +3421,7 @@ const FROM_RANDOM: readonly Case[] = [
     ),
   ),
   define(
+    // The real server leaves the change that has no room, so this is for the model only.
     "random: an event is restored on two devices before the page of its task, done on one of them",
     script(
       [EVENT, TASK],
@@ -3341,7 +3436,7 @@ const FROM_RANDOM: readonly Case[] = [
         step(2),
         { a: "restoreOffer", d: 2, n: 0 },
       ],
-      { page: 1, devices: 3 },
+      { page: 1, isSpread: true, devices: 3 },
     ),
   ),
   define(
@@ -3552,6 +3647,7 @@ const FROM_RANDOM: readonly Case[] = [
         sync(1),
         { a: "signOut", d: 1, mode: "remove" },
         add(0),
+        step(0),
         step(0),
         restoreServer,
         sync(0),
@@ -4049,7 +4145,10 @@ const REVIEWED: readonly Case[] = [
       [EVENT],
       0,
       [signIn(0), { a: "deleteAccount", d: 0, account: 1 }, sync(0)],
-      { signedIn: false, accounts: 2 },
+      {
+        signedIn: false,
+        accounts: 2,
+      },
     ),
     {
       check: ({ accounts: [, next = []] }) =>
@@ -4266,7 +4365,7 @@ const COPIED_PHONE: readonly Case[] = [
           e: 1,
           minutes: 5,
           fate: "loseAnswer",
-        } as Action,
+        },
       ],
       { page: 4 },
     ),
@@ -4509,7 +4608,9 @@ const AFTER_RESTORE: readonly Case[] = [
       [CALENDAR],
       0,
       [add(0), signIn(0), sync(0), add(1), loseSeveral, signIn(1)],
-      { signedIn: false },
+      {
+        signedIn: false,
+      },
     ),
     { check: all(isLost, holds("calendar", {})) },
   ),
@@ -4685,7 +4786,9 @@ const NEVER_SENT: readonly Case[] = [
       [CALENDAR],
       0,
       [add(0), signIn(0), signIn(1), add(1), type(1, "typed later"), sync(1)],
-      { signedIn: false },
+      {
+        signedIn: false,
+      },
     ),
     { check: holds("calendar", { name: "typed later" }) },
   ),

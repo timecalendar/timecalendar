@@ -36,6 +36,7 @@ function Search({ rows, now }: { rows: Rows; now: string }) {
       now={new Date(now)}
       showCalendarNames={false}
       onAdded={() => {}}
+      onNewEvent={() => {}}
       onHidden={() => {}}
     />
   )
@@ -43,6 +44,17 @@ function Search({ rows, now }: { rows: Rows; now: string }) {
 
 const BASKET_EXAM = { ...BASKET, exam: "forced" as const }
 const FRIDAY_EXAM = { ...ON_FRIDAY, exam: "forced" as const }
+/** A task gives a date an event of its own, here on the two dates left of the series. */
+const withoutOtherDates = (): Rows => {
+  const repeat = { ...BASKET_EXAM.repeat, until: "2026-10-22" }
+  const ofFirst = {
+    ...BASKET_EXAM,
+    id: "thursday-15",
+    repeat: null,
+    partOf: { event: BASKET.id, day: "2026-10-15" as const },
+  }
+  return [{ ...BASKET_EXAM, repeat }, ofFirst, FRIDAY_EXAM]
+}
 
 const days = () =>
   screen
@@ -78,6 +90,20 @@ describe("the search of the timetable, then with only the exams", () => {
       "2026-10-20T00:00:00Z",
       ["23 oct", "29 oct"],
       ["23 oct", "29 oct"],
+    ],
+    [
+      "one line for a series without an end",
+      [{ ...BASKET_EXAM, repeat: { ...BASKET.repeat, until: null } }],
+      "2026-10-20T00:00:00Z",
+      ["22 oct"],
+      ["22 oct"],
+    ],
+    [
+      "a series whose dates all have a task",
+      withoutOtherDates(),
+      "2026-10-12T00:00:00Z",
+      ["15 oct"],
+      ["15 oct"],
     ],
   ])("shows %s", async (_name, rows, now, all, exams) => {
     renderWithProviders(<Search rows={rows} now={now} />)

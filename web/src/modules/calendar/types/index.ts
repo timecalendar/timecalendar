@@ -1,4 +1,4 @@
-import type { Day } from "@timecalendar/client-core/events"
+import type { Day, Repeat } from "@timecalendar/client-core/events"
 import type { ExamResolution } from "@timecalendar/client-core/exams"
 import type { ImportFailure } from "@timecalendar/client-core/import-recovery"
 import type { TaskCount } from "@timecalendar/client-core/tasks"
@@ -107,6 +107,15 @@ export type SavedCalendar = {
   missingAt?: string
 }
 
+export type EventRepeat = {
+  /** The one of its series. Null when this version does not know it: it shows once. */
+  rule: Repeat | null
+  /** This date is an event of its own: the student changed it, or gave it a task. */
+  isOwn: boolean
+  /** Its title, its day, its hours, its place or its notes are not those of the series. */
+  isChanged: boolean
+}
+
 /** An event merged from a visible calendar, carrying that calendar's identity. */
 export type WorkspaceEvent = CalendarEventData & {
   /**
@@ -120,6 +129,8 @@ export type WorkspaceEvent = CalendarEventData & {
   personalId?: string
   /** The day in the name of this date, when the event repeats. */
   day?: Day
+  /** Set when the event repeats, and on a changed date of one that repeats. */
+  repeat?: EventRepeat
   /** Original feed title when customized by a local subject rule. */
   originalTitle?: string
   /** Local persistent note attached to the course's subject. */

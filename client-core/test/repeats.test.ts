@@ -80,7 +80,9 @@ describe("the rule of an event that repeats", () => {
     const inherited: object = Object.assign(
       Object.create({ until }) as object,
       others,
-      { more: 1 },
+      {
+        more: 1,
+      },
     )
     expect(events.readRepeat(inherited, events.intlClock)).toBeNull()
     const weekdays = [1, 4]
@@ -345,6 +347,58 @@ describe("the first date of each event", () => {
       marks: [{ date: { event: "basket", day: "2026-10-15" }, hidden: true }],
     }
     expect(events.firstDate(content, events.intlClock).size).toBe(0)
+  })
+})
+
+describe("what a series gives for a changed date", () => {
+  const givenIn = (...changed: events.DatedEvent[]) => {
+    const content = { events: [eventOf("basket"), ...changed], marks: [] }
+    return Object.fromEntries(
+      [...events.givenDates(content, events.intlClock)].map(([id, date]) => [
+        id,
+        shown(date),
+      ]),
+    )
+  }
+  const change = (id: string, day: string, hour = "17:00") => ({
+    id,
+    time: {
+      startsAt: new Date(`${day}T${hour}:00.000Z`),
+      endsAt: new Date(`${day}T19:00:00.000Z`),
+    },
+    partOf: { event: "basket", day },
+  })
+
+  it("is the day and the hours of its rule, on the clock of that day", () => {
+    expect(
+      givenIn(change("a", "2026-10-22"), change("b", "2026-10-29")),
+    ).toEqual({
+      a: {
+        event: "basket",
+        day: "2026-10-22",
+        startsAt: "2026-10-22T16:30:00.000Z",
+        endsAt: "2026-10-22T18:00:00.000Z",
+      },
+      b: {
+        event: "basket",
+        day: "2026-10-29",
+        startsAt: "2026-10-29T17:30:00.000Z",
+        endsAt: "2026-10-29T19:00:00.000Z",
+      },
+    })
+  })
+
+  it("is nothing for an ordinary event, and for a day that no rule gives", () => {
+    const { partOf: _, ...alone } = change("alone", "2026-10-22")
+    expect(givenIn(alone, change("friday", "2026-10-23"))).toEqual({})
+  })
+
+  it("is the one of the first id when two series give it", () => {
+    const twin = { ...eventOf("basket"), id: "a-twin" }
+    const partOf = { event: "basket", day: "2026-10-15" }
+    expect(
+      givenIn(change("a", "2026-10-22"), { ...twin, partOf }),
+    ).toMatchObject({ a: { event: "a-twin" } })
   })
 })
 

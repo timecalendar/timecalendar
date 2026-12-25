@@ -68,9 +68,9 @@ engine that both apps ship. No app uses any of it yet.
 A change of the contract is a pull request of its own.
 
 **An app says its own format**, and not the highest one that this package knows.
-`SYNC_FORMAT` is 2 since repeating events. Both apps still say 1 (`PHONE_SYNC_FORMAT`,
-`WEBSITE_SYNC_FORMAT`): they keep the new fields and the new kind `dateMark` as they
-came, show nothing of them and say nothing of them. An app says 2 once it shows them.
+`SYNC_FORMAT` is 2 since repeating events. The website shows them and says 2. The phone
+still says 1 (`PHONE_SYNC_FORMAT`): it keeps the new fields and the new kind `dateMark` as
+they came, shows nothing of them and says nothing of them, and says 2 once it shows them.
 `format.test.ts` holds the names, types and required fields of each format. Those of a
 format that an app already says never change.
 
@@ -146,7 +146,7 @@ const client = createSyncClient({
   server,
   whenDeleted,
   compare,
-  format: WEBSITE_SYNC_FORMAT, // the one of this app, never SYNC_FORMAT
+  format: PHONE_SYNC_FORMAT, // the one of this app: SYNC_FORMAT on the website
 })
 await client.start() // once, when the app opens
 const { retryAfterMs } = await client.syncNow()
@@ -264,12 +264,28 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
 - `drawLines` draws those of `--lines`: three devices type, delete and bring back one
   event and its task. `lines.test.ts` plays 400.
 - `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
-  `--calendars`, and opens an issue with the
-  seed and the script when it fails.
+  `--calendars`, 10 of `--offers` and 10 of `--held`. On the real server it also plays
+  `--series` and `--lines`, 10 minutes each. It opens an issue with the seed and the
+  script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
+  Run it from `server/`: see "The sync on the real server" in `server/README.md`.
 - **The storage of an app** takes the place of the one in memory through
   `createStorage`: one new and empty storage at each call, that keeps its data.
+
+Known limits of the simulator:
+
+- **One item larger than a page.** With the small pages of a script, a page can hold
+  none and say position 0. In production it cannot happen: an item has 64 kB at
+  most, and a page 1 MB.
+- **The cleaning after 30 and 180 days.** The queries of the server run, not the daily
+  job that calls them. `sync-cleanup.service.test.ts` covers the job.
+- **The most deletions and the most bytes of an account** (`allRecords`,
+  `accountBytes`). A script fills an account with its items only.
+- **The last millisecond of the 30 days.** At exactly 30 days the model still shows a
+  text, and the server has erased it.
+- **Two devices of `real-devices.test.ts`** call the service of the server without HTTP.
+  The scripts on the real server go through its routes.
 
 ### The comparison
 

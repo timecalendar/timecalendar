@@ -2,12 +2,13 @@ import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import {
   type FieldsByKind,
   getSubjectRecordId,
+  type KindName,
   type NamedOffer,
   type SignOutList,
 } from "@timecalendar/client-core/sync"
 import { formatClassDate } from "@/modules/calendar/business/dateHelpers"
+import type { RepeatWords } from "@/modules/calendar/business/useRepeatWords"
 import type { WorkspaceStore } from "@/modules/calendar/store/calendarStore"
-import type { StoredKind } from "@/modules/sync/store/accountRows"
 
 /** An item of this browser that the account does not have, as it is read. */
 export type UnsentItem = {
@@ -27,9 +28,16 @@ type Read = Pick<UnsentItem, "name" | "text">
 const lines = (...texts: (string | null | undefined)[]) =>
   texts.filter(Boolean).join("\n")
 
+/** A removed date has no text to copy: it is only counted. */
+type ReadKind = Exclude<KindName, "dateMark">
+
 const READERS: Record<
-  StoredKind,
-  (workspace: Workspace, record: string) => Read | undefined
+  ReadKind,
+  (
+    workspace: Workspace,
+    record: string,
+    repeatWords: RepeatWords,
+  ) => Read | undefined
 > = {
   calendar: ({ calendars }, record) => {
     const calendar = calendars.find(({ id }) => id === record)
@@ -47,13 +55,14 @@ const READERS: Record<
     const marked = classMarks.find(({ key }) => key === record)?.class
     return marked && { name: marked.title, text: formatClassDate(marked) }
   },
-  personalEvent: ({ personalEvents }, record) => {
+  personalEvent: ({ personalEvents }, record, repeatWords) => {
     const event = personalEvents.find(({ id }) => id === record)
     return (
       event && {
         name: event.title,
         text: lines(
           formatClassDate(event.time),
+          repeatWords(event.repeat),
           event.location,
           event.description,
         ),
@@ -66,19 +75,23 @@ const READERS: Record<
   },
 }
 
-/** What is in no table here is never edited here either: it has nothing to copy. */
-export const isRead = (kind: string): kind is StoredKind =>
+/** What is not read here has nothing to copy. */
+export const isRead = (kind: string): kind is ReadKind =>
   Object.hasOwn(READERS, kind)
 
 /** The workspace has it no more: the offer itself holds an event or a task. */
-export const readOffer = ({ name, fields, tasks }: NamedOffer): Read => {
-  const { time, location, description } = fields as Partial<
+export const readOffer = (
+  { name, fields, tasks }: NamedOffer,
+  repeatWords: RepeatWords,
+): Read => {
+  const { time, repeat, location, description } = fields as Partial<
     FieldsByKind["personalEvent"]
   >
   return {
     name,
     text: lines(
       time && formatClassDate({ start: time.startsAt, end: time.endsAt }),
+      repeatWords(repeat),
       location,
       description,
       ...tasks.map((task) => task.fields.text as string | undefined),
@@ -93,16 +106,17 @@ export const readOffer = ({ name, fields, tasks }: NamedOffer): Read => {
 export const readUnsentItems = (
   workspace: Workspace,
   { waiting, refused, offered }: SignOutList,
+  repeatWords: RepeatWords,
 ): UnsentItem[] => {
   const items = [
     ...[...waiting, ...refused].flatMap(({ kind, record }) => {
-      const read = isRead(kind) && READERS[kind](workspace, record)
+      const read = isRead(kind) && READERS[kind](workspace, record, repeatWords)
       return read ? [{ id: `${kind} ${record}`, kind, ...read }] : []
     }),
     ...offered.map((offer) => ({
       id: `${offer.kind} ${offer.record}`,
       kind: offer.kind,
-      ...readOffer(offer),
+      ...readOffer(offer, repeatWords),
     })),
   ]
   return [...new Map(items.map((item) => [item.id, item])).values()]

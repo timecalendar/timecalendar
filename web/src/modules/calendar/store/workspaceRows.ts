@@ -3,6 +3,7 @@ import {
   type ExamMark,
   getIdOnlyMarkKey,
 } from "@timecalendar/client-core/classes"
+import type { DateMark, DatedEvent } from "@timecalendar/client-core/events"
 import { cutClassId } from "../business/classId"
 import type { CalendarEventData } from "../types"
 
@@ -60,8 +61,11 @@ export type ClassMarkRow = {
   hidden?: boolean | null
 }
 
-/** An event of the student's own. */
-export type PersonalEventRow = {
+/**
+ * An event of the student's own. `repeat` and `partOf` are kept as they came: a newer
+ * version may write a rule that this one does not know.
+ */
+export type PersonalEventRow = Pick<DatedEvent, "repeat" | "partOf"> & {
   id: string
   title: string
   color: string
@@ -72,6 +76,9 @@ export type PersonalEventRow = {
   /** Set on the phone. Without one, the title says it. */
   exam?: ExamMark | null
 }
+
+/** One date of an event that repeats, which the student removed. Never deleted. */
+export type DateMarkRow = DateMark & { id: string }
 
 /** One thing to do for a class or an event of the student's own. */
 export type TaskRow = {
@@ -112,6 +119,7 @@ export type WorkspaceRows = {
   subjects: SubjectRow
   classMarks: ClassMarkRow
   personalEvents: PersonalEventRow
+  dateMarks: DateMarkRow
   tasks: TaskRow
   timetables: TimetableRow
   meta: MetaRow
@@ -128,6 +136,7 @@ export const TABLE_KEYS = {
   subjects: "key",
   classMarks: "key",
   personalEvents: "id",
+  dateMarks: "id",
   tasks: "id",
   timetables: "token",
   meta: "key",

@@ -1,4 +1,4 @@
-import type { Edit } from "@timecalendar/client-core/sync"
+import type { Edit, KindName } from "@timecalendar/client-core/sync"
 import type {
   Backend,
   TableWrites,
@@ -9,15 +9,16 @@ import {
   keyOf,
   type WorkspaceRows,
 } from "../../calendar/store/workspaceRows"
-import { recordKey, type StoredKind } from "../store/accountRows"
+import { recordKey } from "../store/accountRows"
 import { translationOf } from "../store/workspaceRecords"
 
-const TABLES: Record<StoredKind, ItemTable> = {
+const TABLES: Record<KindName, ItemTable> = {
   calendar: "calendars",
   subject: "subjects",
   classMark: "classMarks",
   personalEvent: "personalEvents",
   task: "tasks",
+  dateMark: "dateMarks",
 }
 
 /** Saves edits as the screens do: rows of the workspace, in one transaction. */
@@ -32,7 +33,7 @@ export const saveEdits = (
     const repaired = new Set<string>()
     const idOf = (...field: string[]) => field.join(" ")
     for (const edit of edits) {
-      const table = TABLES[edit.kind as StoredKind]
+      const table = TABLES[edit.kind as KindName]
       const { toRow } = translationOf(table)
       const { kind, record } = edit
       const fields = edit.do === "delete" ? {} : edit.fields

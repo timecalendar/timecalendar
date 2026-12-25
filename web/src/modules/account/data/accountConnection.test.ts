@@ -514,35 +514,38 @@ describe.each([
 })
 
 describe("a field of a newer version on a personal event", () => {
-  const REPEAT = { every: "week", until: "2027-05-28" }
+  const REMINDER = { minutesBefore: 15 }
 
-  /** Our API of a later day: it also keeps `repeat`. Gives what is sent to it. */
-  function keepRepeat() {
-    const repeats = new Map<string, Json>()
+  /** Our API of a later day: it also keeps `reminder`. Gives what is sent to it. */
+  function keepReminder() {
+    const reminders = new Map<string, Json>()
     const sent: { record: string; set: unknown; isDeletion: boolean }[] = []
     const sync = world.model.sync.bind(world.model)
     vi.spyOn(world.model, "sync").mockImplementation((person, request) => {
       const changes = request.changes.map((change) => {
         const { record, set, delete: deleted } = change
         sent.push({ record, set, isDeletion: deleted === true })
-        if (!set || !("repeat" in set)) return change
-        const { repeat, ...rest } = set
-        repeats.set(record, repeat)
+        if (!set || !("reminder" in set)) return change
+        const { reminder, ...rest } = set
+        reminders.set(record, reminder)
         return { ...change, set: rest }
       })
       const said = sync(person, { ...request, changes })
       if ("error" in said) return said
       const records = said.answer.records.map((record) =>
-        record.fields && repeats.has(record.record)
+        record.fields && reminders.has(record.record)
           ? {
               ...record,
-              fields: { ...record.fields, repeat: repeats.get(record.record)! },
+              fields: {
+                ...record.fields,
+                reminder: reminders.get(record.record)!,
+              },
             }
           : record,
       )
       return { answer: { ...said.answer, records } as typeof said.answer }
     })
-    return { repeats, sent }
+    return { reminders, sent }
   }
 
   const shownIn = (page: Page) => page.workspace().personalEvents
@@ -556,10 +559,10 @@ describe("a field of a newer version on a personal event", () => {
       await phone.client.syncNow()
       await phone.signOut()
       await phone.close()
-      const { repeats, sent } = keepRepeat()
-      repeats.set(id, REPEAT)
+      const { reminders, sent } = keepReminder()
+      reminders.set(id, REMINDER)
       const page = await openJoined("A")
-      expect(shownIn(page)).toMatchObject([{ id, repeat: REPEAT }])
+      expect(shownIn(page)).toMatchObject([{ id, reminder: REMINDER }])
       sent.length = 0
 
       const removed = await page.actions.removePersonalEvent(id)
@@ -572,7 +575,7 @@ describe("a field of a newer version on a personal event", () => {
       await page.client.syncNow()
 
       expect(shownIn(page)).toMatchObject([
-        { title: EVENT.title, repeat: REPEAT },
+        { title: EVENT.title, reminder: REMINDER },
       ])
       expect(inAccount("A", "personalEvent")).toMatchObject([
         { title: EVENT.title },
@@ -581,13 +584,13 @@ describe("a field of a newer version on a personal event", () => {
       if (isSent)
         expect(creation?.set).toMatchObject({
           title: EVENT.title,
-          repeat: REPEAT,
+          reminder: REMINDER,
         })
       // A browser that has nothing yet receives it whole.
       await page.signOut()
       await page.close()
       expect(shownIn(await openJoined("A"))).toMatchObject([
-        { title: EVENT.title, repeat: REPEAT },
+        { title: EVENT.title, reminder: REMINDER },
       ])
     },
   )
@@ -1021,7 +1024,8 @@ describe("a deletion that is not the one of the account kept here", () => {
     expect(page.status()).toBe("notStarted")
     expect(page.notes()).toEqual(["Only here"])
     if (keep) expect(await readBrowserStorage()).toContain("Only here")
-    // It can still be sent.
+  }
+  const expectStillSent = async (page: Page) => {
     world.refuse = () => null
     const step = await page.account.session.join()
     if (step.step === "ask") await page.client.answerJoin("add")
@@ -1031,8 +1035,8 @@ describe("a deletion that is not the one of the account kept here", () => {
   it.each([true, false])(
     "erases nothing when the login is closed at a new start, box ticked: %s",
     async (keep) => {
+      // Our server refuses this login from then on: the next one is another person.
       const page = await openAfterRestart(keep, true)
-      world.refuse = (route) => (route === "startAccount" ? DELETED : null)
       const step = await page.account.session.join()
       expect(
         step.step === "ask" ? await page.client.answerJoin("add") : step,
@@ -1053,6 +1057,7 @@ describe("a deletion that is not the one of the account kept here", () => {
         reason: "unavailable",
       })
       await expectNothingErased(page, true)
+      await expectStillSent(page)
     },
   )
 

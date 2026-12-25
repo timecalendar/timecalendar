@@ -2,7 +2,6 @@ import {
   datesBetween,
   type DatedContent,
   type DatedEvent,
-  type DateMark,
   findDate,
   firstDate,
   intlClock,
@@ -10,7 +9,7 @@ import {
   type ShownDate,
 } from "@timecalendar/client-core/events"
 import { taskCountOf } from "@timecalendar/client-core/tasks"
-import type { PersonalEventRow } from "../store/workspaceRows"
+import type { DateMarkRow, PersonalEventRow } from "../store/workspaceRows"
 import type { WorkspaceEvent } from "../types"
 import {
   type DateRange,
@@ -23,34 +22,19 @@ import {
   keyOfDate,
   toPersonalWorkspaceEvent,
 } from "./personalEvents"
+import { repeatsOf, toDatedEvent } from "./repeats"
 import type { WorkspaceTasks } from "./tasks"
 
 // The dates of the timetable. An event of the student is stored once, and one that
 // repeats shows on many days: a screen asks for the dates of a range (`datesInRange`),
 // for each event once (`nextDates`), or for what is stored (`once` and `series`). The
 // dates come from `client-core`, and nothing on the website computes one.
-//
-// No event repeats yet: `repeat`, `partOf` and the marks have no place in the browser.
-// Once they have one, `StoredRow` and `storedEvents` read them here, and nowhere else.
-// An account can already send the first two: a series without its marks would show the
-// dates that the student removed, so each event shows once until then.
-
-type StoredRow = PersonalEventRow & Pick<DatedEvent, "repeat" | "partOf">
 
 /** The student's own events, as the browser holds them. */
 export type StoredEvents = {
-  rows: readonly StoredRow[]
-  marks: readonly DateMark[]
+  rows: readonly PersonalEventRow[]
+  marks: readonly Omit<DateMarkRow, "id">[]
 }
-
-const NO_MARKS: readonly DateMark[] = []
-
-export const storedEvents = (
-  rows: readonly PersonalEventRow[],
-): StoredEvents => ({
-  rows: rows.map((row) => ({ ...row, repeat: null, partOf: null })),
-  marks: NO_MARKS,
-})
 
 type SeriesEvent = DatedEvent & { event: WorkspaceEvent }
 
@@ -76,18 +60,18 @@ export function splitEvents(
 ): Pick<TimetableEvents, "once" | "series"> {
   const once: WorkspaceEvent[] = []
   const events: SeriesEvent[] = []
+  const repeats = repeatsOf(rows)
   for (const row of rows) {
     const event = toPersonalWorkspaceEvent(row, groupName)
-    const { id, time, repeat, partOf } = row
-    if (!repeat && !partOf) once.push(event)
-    else
-      events.push({
-        id,
-        time: { startsAt: new Date(time.start), endsAt: new Date(time.end) },
-        repeat,
-        partOf,
-        event,
-      })
+    if (!row.repeat && !row.partOf) {
+      once.push(event)
+      continue
+    }
+    const repeat = repeats.get(row.id)
+    events.push({
+      ...toDatedEvent(row),
+      event: repeat ? { ...event, repeat } : event,
+    })
   }
   return { once, series: { events, marks } }
 }
@@ -164,13 +148,7 @@ export function nextDates(
   return inOrder(once, [...dates].map(withTasks(events)))
 }
 
-/** In a list of titles, whether a changed date has a line of its own. */
-export const hasOtherTexts = (a: WorkspaceEvent, b: WorkspaceEvent) =>
-  a.title !== b.title ||
-  (a.location ?? "") !== (b.location ?? "") ||
-  (a.description ?? "") !== (b.description ?? "")
-
-/** The same, in the list of the exams. */
+/** In the list of the exams, whether a changed date has a line of its own. */
 export const isExamApart = (a: WorkspaceEvent, b: WorkspaceEvent) =>
   (a.type === "exam") !== (b.type === "exam")
 

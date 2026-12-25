@@ -1704,7 +1704,9 @@ const deletions: Exchange[] = [
           INFO.id,
         ),
       ],
-      { calendars: CALENDARS },
+      {
+        calendars: CALENDARS,
+      },
     ),
     request: request(41, [
       {
@@ -1762,7 +1764,9 @@ const deletions: Exchange[] = [
           INFO.id,
         ),
       ],
-      { calendars: CALENDARS },
+      {
+        calendars: CALENDARS,
+      },
     ),
     request: request(41, [
       {
@@ -1815,7 +1819,9 @@ const deletions: Exchange[] = [
           INFO.id,
         ),
       ],
-      { calendars: CALENDARS },
+      {
+        calendars: CALENDARS,
+      },
     ),
     request: request(41, [
       {
@@ -1859,7 +1865,9 @@ const deletions: Exchange[] = [
           INFO.id,
         ),
       ],
-      { calendars: CALENDARS },
+      {
+        calendars: CALENDARS,
+      },
     ),
     request: request(41, [
       {

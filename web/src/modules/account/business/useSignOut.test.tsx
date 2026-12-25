@@ -8,6 +8,7 @@ import * as screens from "../screens"
 import { AccountContext } from "../data/accountContext"
 import {
   inAccount,
+  newModel,
   newWorld,
   openJoined,
   openOtherDevice,
@@ -167,6 +168,8 @@ describe.each(["signOut", "putBack"] as const)("[%s]", (button) => {
     expect(page.account.session.left.get()).toMatchObject({ isCleaned: true })
   })
   it("asks when the account took an edit of another tab, and its last page did not come", async () => {
+    // For the model only: the real server sends an accepted edit with its item.
+    world.model = newModel({ isSpread: true })
     const page = await openJoined("A")
     await setAside(page)
     const other = await openPage()

@@ -7,6 +7,7 @@ import type { EventFields } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
 import { subjectKeyOf } from "../business/longTitles"
+import { repeatsOf } from "../business/repeats"
 import {
   buildSubjectRule,
   type SubjectRule,
@@ -15,7 +16,12 @@ import {
   sanitizeHexColor,
   STORED_CALENDAR_NAME_MAX_LENGTH,
 } from "../data/mappers/calendars"
-import type { NewCalendarInput, SavedCalendar, SyncedCalendar } from "../types"
+import type {
+  EventRepeat,
+  NewCalendarInput,
+  SavedCalendar,
+  SyncedCalendar,
+} from "../types"
 import { markClass } from "./classMarkEdits"
 import {
   DEFAULT_CALENDAR_NAME,
@@ -43,6 +49,11 @@ export class CalendarChangedError extends Error {
   ) {
     super()
   }
+}
+
+/** The event is in a series: these edits would write one date for all of them. */
+export class RepeatingEventError extends Error {
+  override name = "RepeatingEventError"
 }
 
 export const newId = () =>
@@ -311,6 +322,31 @@ export const addPersonalEvent =
     return id
   }
 
+/** The series of an event as it is saved now: the screen can be older. */
+export async function repeatOf(
+  tx: WorkspaceTransaction,
+  id: string,
+): Promise<EventRepeat | undefined> {
+  const row = await tx.get("personalEvents", id)
+  return row?.repeat || row?.partOf
+    ? repeatsOf(await tx.all("personalEvents")).get(id)
+    : undefined
+}
+
+/**
+ * Throws when the event repeats, or is a changed date that a series still gives: without
+ * it, the series would show that date.
+ */
+export async function refuseSeries(tx: WorkspaceTransaction, id: string) {
+  if (await repeatOf(tx, id)) throw new RepeatingEventError()
+}
+
+/** Whether the event is there to be changed on its own. Throws for one of a series. */
+async function isThere(tx: WorkspaceTransaction, id: string) {
+  await refuseSeries(tx, id)
+  return (await tx.get("personalEvents", id)) !== undefined
+}
+
 /** Changes fields of an event. False when it no longer exists. */
 export const changePersonalEvent =
   (
@@ -318,7 +354,7 @@ export const changePersonalEvent =
     { time, ...changes }: Partial<EventFields>,
   ): WorkspaceWork<boolean> =>
   async (tx) => {
-    if (!(await tx.get("personalEvents", id))) return false
+    if (!(await isThere(tx, id))) return false
     await tx.set("personalEvents", id, {
       ...changes,
       ...(time ? { time: rowTime(time) } : {}),
@@ -333,7 +369,7 @@ export const changePersonalEvent =
 export const removePersonalEvent =
   (id: string): WorkspaceWork<boolean> =>
   async (tx) => {
-    if (!(await tx.get("personalEvents", id))) return false
+    if (!(await isThere(tx, id))) return false
     for (const task of await tx.all("tasks"))
       if (task.owner === id) await tx.remove("tasks", task.id)
     await tx.remove("personalEvents", id)

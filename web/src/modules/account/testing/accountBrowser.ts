@@ -4,7 +4,7 @@ import {
   type NetworkAnswer,
   type SignInIdentity,
   type SyncNetwork,
-  WEBSITE_SYNC_FORMAT,
+  SYNC_FORMAT,
 } from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import {
@@ -37,11 +37,13 @@ import type { Account } from "../data/accountSource"
 type Route = "sync" | "readAccount" | "startAccount" | "matchCalendars"
 type Refusal = Extract<NetworkAnswer<never>, { status: "error" | "none" }>
 
-const newModel = () =>
+/** With `isSpread`, a change is accepted before the page with its item (`Script`). */
+export const newModel = ({ isSpread = false } = {}) =>
   createModel({
     now: Date.now,
     newId: () => crypto.randomUUID(),
     pageSize: 50,
+    isSpread,
   })
 
 /** Our API, and what the web server says of the session. */
@@ -343,7 +345,7 @@ export async function openOtherDevice(name: string) {
     },
     server: "https://api.example.org",
     whenDeleted: "removeData",
-    format: WEBSITE_SYNC_FORMAT,
+    format: SYNC_FORMAT,
   })
   await client.start()
   const step = await client.beginJoin(identityOf(name))

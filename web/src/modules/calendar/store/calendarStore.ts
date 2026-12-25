@@ -57,6 +57,7 @@ import {
   keyOf,
   staysInBrowser,
   WORKSPACE_TABLES,
+  type DateMarkRow,
   type PersonalEventRow,
   type TaskRow,
   type WorkspaceRows,
@@ -88,6 +89,8 @@ export type WorkspaceStore = WorkspaceState & {
   /** In no order. */
   personalEvents: PersonalEventRow[]
   /** In no order. */
+  dateMarks: DateMarkRow[]
+  /** In no order. */
   tasks: TaskRow[]
   /** Until "ready", an empty workspace only means that it is not known yet. */
   status: "loading" | "ready"
@@ -107,6 +110,7 @@ export type WorkspaceStore = WorkspaceState & {
 const INITIAL: WorkspaceStore = {
   ...EMPTY_WORKSPACE,
   personalEvents: [],
+  dateMarks: [],
   tasks: [],
   status: "loading",
   storage: "saved",
@@ -185,6 +189,7 @@ function mirror(backend: WorkspaceBackend) {
         next.examOverrides = toExamOverrides(subjects, classMarks)
       if (all || changed === "personalEvents")
         next.personalEvents = rows.personalEvents
+      if (all || changed === "dateMarks") next.dateMarks = rows.dateMarks
       if (all || changed === "tasks") next.tasks = rows.tasks
       if (all || changed === "timetables")
         next.eventCache = mergeTimetables(
