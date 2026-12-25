@@ -1,6 +1,8 @@
+import { addDays } from "date-fns"
 import { Account } from "modules/account/models/account.entity"
 import { ClosedAccount } from "modules/account/models/closed-account.entity"
-import { sizeOf } from "modules/sync/engine/sync-item"
+import { SyncCleanupService } from "modules/sync/cleanup/sync-cleanup.service"
+import { sizeOf, storedSizeOf } from "modules/sync/engine/sync-item"
 import {
   CHANGE_IDS_PER_REQUEST,
   SyncService,
@@ -30,6 +32,7 @@ const MB = 1024 * 1024
 describe("one sync", () => {
   let service: SyncService
   let metrics: SyncMetrics
+  let cleanup: SyncCleanupService
   let dataSource: DataSource
   let manager: EntityManager
   let account: TestAccount
@@ -38,6 +41,7 @@ describe("one sync", () => {
     const module = await createTestModule({ imports: [SyncModule] })
     service = module.get(SyncService)
     metrics = module.get(SyncMetrics)
+    cleanup = module.get(SyncCleanupService)
     dataSource = module.get(DataSource)
     manager = dataSource.manager
   })
@@ -84,6 +88,11 @@ describe("one sync", () => {
     at: now(),
     seen: 0,
     set,
+  })
+
+  const taskChange = (id: string, record: string, set: object) => ({
+    ...subject(id, record, set),
+    kind: "task",
   })
 
   const refused = (
@@ -670,6 +679,37 @@ describe("one sync", () => {
       expect(state.accepted).toHaveLength(90 + 91)
     })
 
+    it("holds the many tasks that were moved to a deleted event, on several", async () => {
+      const records = Array.from({ length: 300 }, (_, index) => `task-${index}`)
+      const creations = records.map((record) => ({
+        ...taskChange(`create-${record}`, record, {
+          owner: { classId: "gone" },
+          text: "é".repeat(2000),
+          done: false,
+          position: "V",
+        }),
+      }))
+      await send([eventChange("one", "event"), ...creations.slice(0, 150)])
+      await send(creations.slice(150), 151)
+      const moves = records.map((record) => ({
+        ...taskChange(`move-${record}`, record, {
+          owner: { personalEvent: "event" },
+        }),
+        seen: 301,
+      }))
+      await syncAll(moves, 301)
+
+      // It had seen every text, and none of the moves.
+      const answers = await syncAll([deletion("delete", "event", 301)], 601)
+
+      expect(answers.length).toBeGreaterThan(1)
+      const markers = answers.flatMap((answer) => answer.records)
+      expect(markers).toHaveLength(301)
+      expect(markers.every((marker) => "discarded" in marker)).toBe(true)
+      expect(answers[answers.length - 1]).toMatchObject({ count: 0 })
+      await readState(dataSource, account.id, new Date())
+    })
+
     it("holds a deletion that is larger than a page, on several", async () => {
       const tasks = Array.from({ length: 300 }, (_, index) => ({
         id: `task-${index}`,
@@ -701,6 +741,112 @@ describe("one sync", () => {
       expect(records.every((record) => "discarded" in record)).toBe(true)
       expect(answers[answers.length - 1]).toMatchObject({ count: 0 })
       await readState(dataSource, account.id, new Date())
+    })
+  })
+
+  describe("deletes an event to which a task was moved", () => {
+    const move = (id: string, seen = 3) => ({
+      ...taskChange(id, "task", { owner: { personalEvent: "there" } }),
+      seen,
+    })
+    const typed = {
+      ...taskChange("typed", "task", { text: "Rendre les deux clés" }),
+      seen: 3,
+    }
+    const removal = deletion("delete", "there", 3)
+
+    /** Both devices have the task on the first event, at position 3. */
+    beforeEach(() =>
+      send([
+        eventChange("one", "here"),
+        eventChange("two", "there"),
+        taskChange("three", "task", {
+          owner: { personalEvent: "here" },
+          text: "Rendre la clé",
+          done: false,
+          position: "V",
+        }),
+      ]),
+    )
+
+    const discardedOf = async (record: string) => {
+      const { deletedAt, discarded } = await stored(record)
+      expect(deletedAt).not.toBeNull()
+      return discarded
+    }
+
+    it.each([
+      ["the task as it was", [removal], "Rendre la clé"],
+      ["with what it typed itself", [typed, removal], "Rendre les deux clés"],
+    ])(
+      "and gives both back when the device had not seen the move: %s",
+      async (_name, changes, text) => {
+        await send([move("move")])
+
+        const { results, records } = await send(changes, 3)
+
+        expect(results.map(({ status }) => status)).not.toContain("refused")
+        const owner = { personalEvent: "there" }
+        expect(records).toEqual([
+          expect.objectContaining({ record: "there", deleted: true }),
+          expect.objectContaining({ record: "task", deleted: true }),
+        ])
+        expect(await discardedOf("task")).toMatchObject({ text, owner })
+        expect(await discardedOf("there")).toMatchObject({ title: "Dentiste" })
+      },
+    )
+
+    it.each([
+      [
+        "it had seen the move",
+        [[move("move")], [deletion("delete", "there", 4)]],
+      ],
+      ["it moved the task in the same message", [[move("own"), removal]]],
+      [
+        "it moved the task, and never heard the answer",
+        [[move("own")], [{ ...removal, replaces: ["own"] }]],
+      ],
+    ])("and gives nothing back when %s", async (_name, messages) => {
+      for (const changes of messages) await send(changes, 3)
+
+      expect(await discardedOf("task")).toBeNull()
+      expect(await discardedOf("there")).toBeNull()
+    })
+
+    it("and gives nothing back for a task deleted by its own id", async () => {
+      await send([move("move")])
+      await send([{ ...deletion("delete", "task", 3), kind: "task" }], 3)
+
+      expect(await discardedOf("task")).toBeNull()
+      expect((await stored("there")).deletedAt).toBeNull()
+    })
+
+    it("in a full account too, whose sizes stay right", async () => {
+      await send([move("move")])
+      await setCounters({ liveRecords: 10_000, totalRecords: 50_000 })
+
+      const { results } = await send([removal], 3)
+
+      expect(results).toEqual([{ id: "delete", status: "ok", version: 5 }])
+      expect(await discardedOf("task")).not.toBeNull()
+      const after = await manager.findOneByOrFail(Account, { id: account.id })
+      expect(after).toMatchObject({ liveRecords: 9_998, totalRecords: 50_000 })
+      const size = (items: SyncRecord[]) =>
+        items.reduce((sum, item) => sum + storedSizeOf(item), 0)
+      const items = await manager.findBy(SyncRecord, { accountId: account.id })
+      expect(after.storedBytes).toBe(size(items))
+    })
+
+    it("and the texts are gone 30 days later", async () => {
+      await send([move("move")])
+      await send([removal], 3)
+
+      await cleanup.run(addDays(new Date(), 29))
+      expect(await discardedOf("task")).not.toBeNull()
+      await cleanup.run(addDays(new Date(), 31))
+
+      expect(await discardedOf("task")).toBeNull()
+      expect(await discardedOf("there")).toBeNull()
     })
   })
 

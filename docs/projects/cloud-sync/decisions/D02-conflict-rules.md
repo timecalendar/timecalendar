@@ -71,7 +71,7 @@ leaves a marker even for an item the server never knew. **The text it throws awa
 | What happened | Who offers it back |
 | --- | --- |
 | A device sends a change to an item already deleted | That device, which holds the text |
-| A device deletes an item whose text was changed elsewhere since it last looked | Every device that held the item. The deletion they download carries the last text, for 30 days |
+| A device deletes an item whose text was changed elsewhere since it last looked, or an event to which a task was moved since | Every device that held the item. The deletion they download carries the last text, for 30 days |
 
 So the device where the text was typed offers it, whichever way it happened. One rare case remains. A new item waits on
 a phone and on its copy, and one of the two changes it. The account takes the creation, which carries the new text, but
@@ -331,3 +331,6 @@ It accepts no other. It does not play loss 14, because it gives the new epoch at
 - D02, amendment (an undo puts back what the phone keeps without showing it): approved by advisor (Claude Opus 5.6 xhigh,
   task repeat-gate-oldApp-r2, round 2), 2026-12-25, verdict `approve_with_edits`, required edits applied; mandate: "hey
   can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`
+- D02, amendment (an event to which a task was moved since counts as a text not seen): approved by advisor (Claude Opus 5.6
+  xhigh, task repeat-gate-queue-order, round 2), 2026-12-25, verdict `approve_with_edits`, required edits applied;
+  mandate: "hey can we go further and auto until the end this project"; evidence #964 at `018d09e0b`, `main` at `72bff579f`

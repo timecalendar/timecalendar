@@ -62,6 +62,8 @@ export type Action =
   | { a: "delete"; d: number; kind: number; n: number }
   | { a: "undo"; d: number }
   | { a: "move"; d: number; n: number; to: number }
+  /** Puts a task on another event, by its number. No script is drawn with it. */
+  | { a: "changeOwner"; d: number; n: number; to: number }
   | { a: "openForm"; d: number; kind: number; n: number }
   | { a: "saveForm"; d: number; field: number; mode: "all" | "changed" }
   /** From the line, or from the account screen once the line is closed. */
