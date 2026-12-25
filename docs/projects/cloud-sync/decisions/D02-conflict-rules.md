@@ -142,9 +142,9 @@ all. A task deleted for itself is offered alone.
    the server is restored again, from a newer backup than at the last restore that a device heard of, this device gives
    back only what did not change between the two backups. For the rest, the value of the newer backup stays, even when
    this device had a later one. A restore that this device had not heard of does not count. An app that was not updated
-   cannot send a field or a kind that came after it: it only keeps it. So when the backup holds an earlier value of such
-   a field, and the later one is left only on devices with such an app, the earlier value stays, also after their
-   update.
+   cannot send a field or a kind that came after it for an item that the account has: it only keeps it. So when the
+   backup holds an earlier value of such a field, and the later one is left only on devices with such an app, the
+   earlier value stays, also after their update.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged.
 5. When a device joins an account and both have a value for the same field, the account's value is kept. The student is
    told and can compare, and the device's data stays set aside for 30 days, unless an older copy is already there. This
