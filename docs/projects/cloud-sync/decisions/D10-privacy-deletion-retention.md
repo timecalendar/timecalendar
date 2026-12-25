@@ -62,7 +62,7 @@ the same for an open account and for an id that never existed. Phones and tablet
 then sign out and **keep their data**. A browser removes its copy, as at every sign-out on the web. School calendars
 stay without any link to the account. Before the deletion, the student can ask us to delete them: support notes their
 ids with `copy-data`, and deletes them once the account is gone, except one that another account holds. Afterwards,
-only an app that still has the calendar gives its id.
+only a device that still has the calendar gives its id.
 
 **After any restore,** the deletion record is replayed before the server opens to students. It deletes the account
 again and writes its random
