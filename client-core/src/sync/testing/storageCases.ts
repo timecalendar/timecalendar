@@ -152,6 +152,7 @@ const OFFER: OfferedText = {
   deletedHere: false,
   offeredAt: "2026-10-04T09:12:31.000Z",
   closed: false,
+  restored: false,
 }
 
 /** A second task of the event. */
@@ -635,6 +636,7 @@ export const STORAGE_CASES: readonly StorageCase[] = [
           deletedHere: true,
           offeredAt: event?.offeredAt,
           closed: false,
+          restored: false,
         },
       )
     },
@@ -750,6 +752,16 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       expectSame("offers", (await storage.read([])).offers, [closed])
       await apply(storage, { do: "dropOffer", offer: OFFER })
       expectSame("offers", (await storage.read([])).offers, [])
+    },
+  },
+  {
+    name: "remembers that a line was restored, then that it is not any more",
+    run: async ({ storage }) => {
+      const restored = { ...OFFER, closed: true, restored: true }
+      for (const offer of [OFFER, restored, { ...restored, restored: false }]) {
+        await apply(storage, { do: "offer", offer })
+        expectSame("offers", (await storage.read([])).offers, [offer])
+      }
     },
   },
   {
