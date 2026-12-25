@@ -1369,6 +1369,38 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "refusedForever",
+    what: "a refused calendar that another phone added again is still said to be missing",
+    research: [],
+    patches: [
+      [`${COMPARISON}/items.ts`, "  plan.sendRefused(keyOf(here))\n", ""],
+    ],
+  },
+  {
+    name: "refusedNameLost",
+    what: "the name typed on a refused calendar goes away with the refusal",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "...others.map((row) => (isBehind(row) ? renew(row, newId()) : row)),",
+        "...others.filter((row) => !isBehind(row)),",
+      ],
+    ],
+  },
+  {
+    name: "refusedNameNow",
+    what: "the name typed on a refused calendar takes the time of the repair",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "(isBehind(row) ? renew(row, newId()) : row)),",
+        '(isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row)),',
+      ],
+    ],
+  },
+  {
     name: "seenOpens",
     what: "a deletion that saw everything opens a closed line",
     research: [],
@@ -1413,34 +1445,40 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
-    name: "refusedForever",
-    what: "a refused calendar that another phone added again is still said to be missing",
-    research: [],
-    patches: [
-      [`${COMPARISON}/items.ts`, "  plan.sendRefused(keyOf(here))\n", ""],
-    ],
-  },
-  {
-    name: "refusedNameLost",
-    what: "the name typed on a refused calendar goes away with the refusal",
+    name: "offersEndWithAccount",
+    what: "the texts still offered go when the account is deleted",
     research: [],
     patches: [
       [
-        `${ENGINE}/rows.ts`,
-        "...others.map((row) => (isBehind(row) ? renew(row, newId()) : row)),",
-        "...others.filter((row) => !isBehind(row)),",
+        `${ENGINE}/client.ts`,
+        'isDataKept ? ["queue", "download"] : ALL_PARTS',
+        'isDataKept ? ["queue", "download", "offers"] : ALL_PARTS',
       ],
     ],
   },
   {
-    name: "refusedNameNow",
-    what: "the name typed on a refused calendar takes the time of the repair",
+    name: "offersEndForSame",
+    what: "the texts still offered go when the same student joins again",
+    research: [],
+    patches: [
+      [`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "isAdded"],
+    ],
+  },
+  {
+    name: "offersStayForOther",
+    what: "somebody who did not add the data still reads the texts offered here",
+    research: [],
+    patches: [[`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "true"]],
+  },
+  {
+    name: "lineClosedEarly",
+    what: "a line closes when its event is back, and one of its tasks is not",
     research: [],
     patches: [
       [
-        `${ENGINE}/rows.ts`,
-        "(isBehind(row) ? renew(row, newId()) : row)),",
-        '(isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row)),',
+        `${ENGINE}/offers.ts`,
+        "getRestoredRefs([offer]).every((ref)",
+        "getRestoredRefs([offer]).some((ref)",
       ],
     ],
   },

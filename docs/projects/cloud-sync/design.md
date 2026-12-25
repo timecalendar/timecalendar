@@ -411,6 +411,13 @@ work as follows.
   its own: the student sees it twice, and loses nothing.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
   is created there. When the line is closed, the task joins it, and a text that was never offered opens it.
+- Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
+  queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
+  without an account. [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
+  account like any other item.
+- At a join, the offers stay when the stored person is the one who joins, or when the student answered [Ajouter].
+  Otherwise the transaction of the join drops them. The engine decides this before it calls the comparison, which receives
+  only the offers that stay. An offer opens no sheet and changes no count.
 
 **Signing out confirms the list that was shown.** Before erasing, the engine compares the revision of that list with the
 present one. When it differs and something is still not in the account, it shows the new list and erases nothing. The erase
@@ -666,3 +673,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- Design, amendment (the offers follow the data of the device): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`
