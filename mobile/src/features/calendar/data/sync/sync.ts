@@ -5,6 +5,7 @@ import { isScreenshotDemoActive } from "@/config/screenshot-mode"
 import { refreshNewestPage } from "@/features/activity"
 import {
   findAll as findAllUserCalendars,
+  saveRefreshProblems,
   updateNames as updateUserCalendarNames,
 } from "@/features/calendar-sources/data/user-calendars"
 import { recordUnknownError } from "@/firebase"
@@ -161,6 +162,8 @@ export function useSyncCalendars(): UseSyncCalendars {
         recordUnknownError(error, "calendar/sync")
         return failed("event-write")
       }
+
+      saveRefreshProblems(answer.problems)
 
       // Event readiness is established by the committed replace. Activity is an
       // isolated fire-and-forget consequence and cannot change this outcome.
