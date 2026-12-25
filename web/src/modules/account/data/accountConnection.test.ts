@@ -996,7 +996,8 @@ describe("a deletion that is not the one of the account kept here", () => {
     expect(page.status()).toBe("notStarted")
     expect(page.notes()).toEqual(["Only here"])
     if (keep) expect(await readBrowserStorage()).toContain("Only here")
-    // It can still be sent.
+  }
+  const expectStillSent = async (page: Page) => {
     world.refuse = () => null
     const step = await page.account.session.join()
     if (step.step === "ask") await page.client.answerJoin("add")
@@ -1006,8 +1007,8 @@ describe("a deletion that is not the one of the account kept here", () => {
   it.each([true, false])(
     "erases nothing when the login is closed at a new start, box ticked: %s",
     async (keep) => {
+      // Our server refuses this login from then on: the next one is another person.
       const page = await openAfterRestart(keep, true)
-      world.refuse = (route) => (route === "startAccount" ? DELETED : null)
       const step = await page.account.session.join()
       expect(
         step.step === "ask" ? await page.client.answerJoin("add") : step,
@@ -1028,6 +1029,7 @@ describe("a deletion that is not the one of the account kept here", () => {
         reason: "unavailable",
       })
       await expectNothingErased(page, true)
+      await expectStillSent(page)
     },
   )
 

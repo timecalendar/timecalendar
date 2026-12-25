@@ -629,7 +629,8 @@ describe("the deletion of the account", () => {
       "(h) Léa signed in again, to a new account",
       async ({ arrive }) => {
         servers.model.deleteAccount(lea.identity.person)
-        await signIn(lea)
+        // Her login is erased with the account: the next one is another person.
+        await signIn(servers.createStudent("lea again", IDENTITIES.google))
         await answerJoining("add")
         await arrive()
       },
