@@ -6,7 +6,7 @@ import {
   type QueueRow,
 } from "../contract"
 import { getOffersDeletedHere } from "./offers"
-import { getReplaced, isOnlyHere, keyOf, renew } from "./rows"
+import { getReplaced, hasAccount, isOnlyHere, keyOf, renew } from "./rows"
 
 type Context = Parameters<QueueEdit>[1]
 type Operations = ReturnType<QueueEdit>
@@ -193,7 +193,7 @@ function queueRows(
   context: Context,
 ): Operations {
   const { memory, rows, records, now, newId } = context
-  if (!memory || memory.status === "deleted") return []
+  if (!hasAccount(memory)) return []
   if (edit.do === "change") return change(edit, context)
 
   const { kind, record } = edit

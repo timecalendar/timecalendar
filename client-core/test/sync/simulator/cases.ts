@@ -101,7 +101,11 @@ const saveForm = (
   field,
   mode,
 })
-export const bringBack = (d: number): Action => ({ a: "restoreOffer", d, n: 0 })
+export const bringBack = (d: number, n = 0): Action => ({
+  a: "restoreOffer",
+  d,
+  n,
+})
 export const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
 export const step = (
   d: number,
@@ -224,7 +228,7 @@ export const holds =
     )
   }
 /** One of several items of a kind has this text in its first field. */
-const hasTitle =
+export const hasTitle =
   (kind: string, value: string) =>
   ({ accounts: [account = []] }: End): void => {
     const found = ofKind(account, kind).map(({ fields }) => fields["title"])
@@ -304,7 +308,9 @@ export const offers =
 export const lines =
   (d: number, ...texts: readonly string[]) =>
   (end: End): void => {
-    const found = offersOf(end, d).map(({ fields }) => fields["title"])
+    const found = offersOf(end, d).map(
+      ({ fields }) => fields["title"] ?? fields["text"],
+    )
     demand(
       found.length === texts.length &&
         texts.every((text) => found.includes(text)),
@@ -1484,7 +1490,9 @@ const RESTORED_TWICE = all(
       "three tasks",
       end.accounts,
     ),
-  offersNothing(0, 1),
+  offersNothing(0),
+  // The title of device 1 came after the other one, and lost.
+  offers(1, "personalEvent", 0, "personalEvent title"),
 )
 
 /**
