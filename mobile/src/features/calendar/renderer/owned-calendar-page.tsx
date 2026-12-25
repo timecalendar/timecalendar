@@ -34,7 +34,7 @@ import {
 } from "./owned-calendar-geometry"
 import { pagingLog } from "./owned-calendar-paging-log"
 import type { OwnedCalendarProbeDiagnostic } from "./owned-calendar-shell"
-import { breakableAfterHyphens, cappedLineHeight } from "./tile-text"
+import { drawnPlace, cappedLineHeight } from "./tile-text"
 
 /** Diameter of the indicator's leading cap — its non-color shape cue. */
 const NOW_CAP_SIZE = 8
@@ -448,7 +448,7 @@ function TileTexts({
           { color: tile.appearance.secondaryForeground, lineHeight },
         ]}
       >
-        {wraps ? breakableAfterHyphens(tile.location) : tile.location}
+        {wraps ? drawnPlace(tile.location) : tile.location}
       </ThemedText>
     </View>
   )

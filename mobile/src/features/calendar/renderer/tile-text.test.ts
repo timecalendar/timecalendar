@@ -1,18 +1,23 @@
 import { usePlatform } from "@/test-support/platform"
 
-import { breakableAfterHyphens, cappedLineHeight } from "./tile-text"
+import { drawnPlace, cappedLineHeight } from "./tile-text"
 
-describe("breakableAfterHyphens", () => {
+describe("drawnPlace", () => {
   it("lets a name go on after its hyphen, and keeps the number of a room whole", () => {
-    expect(breakableAfterHyphens("Bâtiment Paul-Langevin, amphi A")).toBe(
+    expect(drawnPlace("Bâtiment Paul-Langevin, amphi A")).toBe(
       "Bâtiment Paul-\u200BLangevin, amphi A",
     )
-    expect(breakableAfterHyphens("Saint-Étienne-du-Mont")).toBe(
+    expect(drawnPlace("Saint-Étienne-du-Mont")).toBe(
       "Saint-\u200BÉtienne-\u200Bdu-\u200BMont",
     )
     for (const place of ["Salle B-123", "2-14", "- Salle 12 -", "A--B", ""]) {
-      expect(breakableAfterHyphens(place)).toBe(place)
+      expect(drawnPlace(place)).toBe(place)
     }
+  })
+
+  it("leaves out the empty lines, which would take the room of the title", () => {
+    expect(drawnPlace("B3\n\nB4")).toBe("B3\nB4")
+    expect(drawnPlace("\r\nB3 \r\n \r\n B4\n")).toBe("B3\nB4")
   })
 })
 

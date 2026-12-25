@@ -18,10 +18,14 @@ export function cappedLineHeight(
 }
 
 /**
- * A place whose names may go on after their hyphen on the next line ("Paul-" then
- * "Langevin"), with a zero-width space. The number of a room ("B-123") stays whole. For
- * the drawn text alone: a screen reader reads the place as it was written.
+ * The place of a class as a tile draws it on several lines. Empty lines are left out: they
+ * would take the room of the title. A name may go on after its hyphen on the next line
+ * ("Paul-" then "Langevin"), with a zero-width space, and the number of a room ("B-123")
+ * stays whole. A screen reader reads the place as it was written.
  */
-export function breakableAfterHyphens(place: string): string {
-  return place.replace(/([^\d\s-]-)(?=[^\d\s-])/g, "$1\u200B")
+export function drawnPlace(place: string): string {
+  return place
+    .trim()
+    .replace(/\s*\n\s*/g, "\n")
+    .replace(/([^\d\s-]-)(?=[^\d\s-])/g, "$1\u200B")
 }
