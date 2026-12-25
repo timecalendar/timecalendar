@@ -103,7 +103,12 @@ export const KIND_CHOICES: readonly {
   { kind: "subject", fields: ["title", "color", "emoji", "note"] },
 ]
 type KindChoice = (typeof KIND_CHOICES)[number]
-/** An older version stores these fields and shows none of them. */
+/**
+ * An older version shows none of these fields. Here it hands them to the engine,
+ * and the real phone hides from its engine what it does not know: these scripts
+ * prove nothing about a return to an older version of the phone. Such a return
+ * only happens between versions with the same data (D11).
+ */
 const UNKNOWN_BEFORE = new Set(["personalEvent.description", "subject.emoji"])
 
 const CLASSES: readonly ClassCopy[] = TITLES.slice(0, 2).map(
@@ -286,6 +291,8 @@ export type WorldOptions = {
     newId: () => string
     pageSize: number
   }) => SimulatedServer
+  /** An app puts its own storage here: a new and empty one at each call. */
+  readonly createStorage?: () => SyncStorage
 }
 
 type Request = Parameters<SyncNetwork["sync"]>[0]
@@ -297,6 +304,7 @@ export class World {
   readonly server: SimulatedServer
   readonly devices: Device[] = []
   readonly #script: Script
+  readonly #createStorage: () => SyncStorage
   readonly #trace: (line: string) => void
   readonly #random: Random
   readonly #addresses = new Map<string, string>()
@@ -323,6 +331,8 @@ export class World {
   constructor(script: Script, options: WorldOptions = {}) {
     this.#script = script
     this.#random = createRandom(options.order ?? 7)
+    this.#createStorage =
+      options.createStorage ?? (() => createMemoryStorage({ keeps: "device" }))
     this.#trace = options.trace ?? (() => {})
     this.judge = new Judge(
       () => this.#now,
@@ -343,7 +353,7 @@ export class World {
   // --- The disk of a device --------------------------------------------------
 
   async #openDisk(log: Disk["log"] = []): Promise<Disk> {
-    const storage = createMemoryStorage({ keeps: "device" })
+    const storage = this.#createStorage()
     for (const operations of log) {
       const { revision } = await storage.read([])
       await storage.apply(operations, revision)

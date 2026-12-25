@@ -82,7 +82,10 @@ const keepErased = (
  * The server was restored, and the comparison that finds what it lost is not
  * done. A download of the same epoch has another reason, and takes nothing away.
  */
-const isRestoreUnread = ({ memory, download }: Snapshot) =>
+const isRestoreUnread = ({
+  memory,
+  download,
+}: Pick<Snapshot, "memory" | "download">) =>
   download !== null &&
   download.account === memory?.account &&
   download.epoch !== memory.epoch
@@ -92,7 +95,10 @@ const isDownloadInUse = ({ memory, download }: Snapshot) =>
   memory?.status === "on" && memory.account === download?.account
 
 /** The account was deleted, or left: a copy without a memory is in no account. */
-const isAccountDeleted = ({ memory, setAside }: Snapshot) =>
+const isAccountDeleted = ({
+  memory,
+  setAside,
+}: Pick<Snapshot, "memory" | "setAside">) =>
   memory ? memory.status === "deleted" : setAside !== null
 
 const nameOffers = (offers: Snapshot["offers"]): readonly NamedOffer[] =>
@@ -125,9 +131,11 @@ function getLeft(snapshot: Snapshot): SignOutList {
  * the account may lack what was sent before: then every item is listed, because
  * one too many is better than one too few. A deletion that waits is listed too,
  * unless there is no account left where its item could come back.
+ *
+ * Exported for an app that counts this by itself: it gives every record.
  */
-function getUnsent(
-  snapshot: Snapshot,
+export function getUnsent(
+  snapshot: Omit<Snapshot, "revision" | "offers">,
 ): Pick<NotInAccount, "waiting" | "refused"> {
   const { memory, queue, records } = snapshot
   const isInNoAccount = isAccountErased(memory) || isAccountDeleted(snapshot)

@@ -41,6 +41,7 @@ import {
   task,
   TASK,
 } from "./device"
+import { getUnsent } from "../../../src/sync/engine"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 
 // Answers that come late, two tabs, and what an account does to a device when it
@@ -1026,6 +1027,20 @@ describe("leaving before the comparison that follows a restore", () => {
     expect(step).toMatchObject({ step: "ask", list: all })
     expect(await device.client.signOut("remove", list.revision)).toEqual({
       step: "done",
+    })
+  })
+
+  it("gives an app the same items from the parts that it stores", async () => {
+    const device = await restored()
+    device.answer(firstPage)
+    await device.client.syncNow()
+    const { waiting, refused } = await device.client.prepareSignOut()
+    expect(waiting).toHaveLength(2)
+    const { memory, queue, records, download, setAside } =
+      await device.storage.read("all")
+    expect(getUnsent({ memory, queue, records, download, setAside })).toEqual({
+      waiting,
+      refused,
     })
   })
 

@@ -136,6 +136,10 @@ const { retryAfterMs } = await client.syncNow()
 items it is about to send, never every item, but for the comparison and for one count
 after each start.
 
+`getUnsent` says which items the account does not have, for an app that counts them
+by itself. It needs every record, not only those of the queue: after a restore of the
+server, an item that does not wait may be missing too.
+
 What an app has to know:
 
 - **It sets the timers.** `syncNow` ends when nothing is left to send or to receive,
@@ -213,6 +217,8 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   seed and the script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
+- **The storage of an app** takes the place of the one in memory through
+  `createStorage`: one new and empty storage at each call, that keeps its data.
 
 ### The comparison
 
