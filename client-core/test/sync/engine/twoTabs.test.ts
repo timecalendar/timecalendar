@@ -82,7 +82,7 @@ const pageOf = (
       position: 1,
       count: items.length,
       ...more,
-    }) as PageAnswer,
+    } as Partial<PageAnswer>) as PageAnswer,
   )
 
 /** A request waits here until the test lets it go on. */
