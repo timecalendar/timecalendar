@@ -11,6 +11,8 @@ import {
   ICAL_ATTEMPT_TIMEOUT_MS,
   ICAL_FETCH_BUDGET_MS,
   ICAL_RETRY_ATTEMPTS,
+  IMPORT_ATTEMPTS,
+  IMPORT_RETRY_DELAY_MS,
 } from "modules/calendar-sync/calendar-sync.constants"
 import { FetchContext } from "modules/fetch/models/fetch-context"
 import {
@@ -158,8 +160,14 @@ export class IcalFetcher implements Fetcher {
     // Some badly configured ADE instances do not return the ICal file
     // every time. Therefore, the request must be repeated several times
     // until the ICal file is obtained.
-    const attempts = this.options.withRetries ? ICAL_RETRY_ATTEMPTS : 1
-    const budgetEndsAt = Date.now() + ICAL_FETCH_BUDGET_MS
+    const isImport = context.importEndsAt !== undefined
+    const attempts = isImport
+      ? IMPORT_ATTEMPTS
+      : this.options.withRetries
+        ? ICAL_RETRY_ATTEMPTS
+        : 1
+    const budgetEndsAt =
+      context.importEndsAt ?? Date.now() + ICAL_FETCH_BUDGET_MS
     const budgetController = new AbortController()
     const abortFromParent = () => budgetController.abort(context.signal?.reason)
     context.signal?.addEventListener("abort", abortFromParent, { once: true })
@@ -170,7 +178,7 @@ export class IcalFetcher implements Fetcher {
             code: "ETIMEDOUT",
           }),
         ),
-      ICAL_FETCH_BUDGET_MS,
+      Math.max(0, budgetEndsAt - Date.now()),
     )
 
     const axiosConfig: AxiosRequestConfig = {
@@ -265,17 +273,18 @@ export class IcalFetcher implements Fetcher {
           )
             break
 
-          if (classification === "rate_limited") {
-            const headers =
-              error instanceof AxiosError ? error.response?.headers : undefined
-            const delayMs = retryAfterDelayMs(
-              headers?.["retry-after"],
-              Date.now(),
-            )
-            if (delayMs >= budgetEndsAt - Date.now()) break
-            if (delayMs > 0)
-              await waitForRetry(delayMs, budgetController.signal)
-          }
+          const headers =
+            error instanceof AxiosError ? error.response?.headers : undefined
+          const delayMs = Math.max(
+            classification === "rate_limited"
+              ? retryAfterDelayMs(headers?.["retry-after"], Date.now())
+              : 0,
+            isImport && classification !== "timeout"
+              ? IMPORT_RETRY_DELAY_MS
+              : 0,
+          )
+          if (delayMs >= budgetEndsAt - Date.now()) break
+          if (delayMs > 0) await waitForRetry(delayMs, budgetController.signal)
         }
       }
       throw (

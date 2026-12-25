@@ -162,6 +162,50 @@ describe("IcalFetcher", () => {
     },
   )
 
+  describe("when a student waits for an import", () => {
+    beforeEach(() =>
+      jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] }),
+    )
+    afterEach(() => jest.useRealTimers())
+
+    it("tries every school again, and lets one that refused breathe", async () => {
+      const request = jest
+        .spyOn(axios, "request")
+        .mockRejectedValueOnce(responseError(503))
+        .mockRejectedValueOnce(responseError(408))
+        .mockResolvedValue({ data: validIcal })
+      const fetch = new IcalFetcher().fetch("https://example.com", {
+        importEndsAt: Date.now() + 13_000,
+      })
+      await jest.advanceTimersByTimeAsync(999)
+      expect(request).toHaveBeenCalledTimes(1)
+      await jest.advanceTimersByTimeAsync(1)
+      await expect(fetch).resolves.toHaveLength(1)
+      expect(request).toHaveBeenCalledTimes(3)
+      request.mockRestore()
+    })
+
+    it("gives up in time to answer the student", async () => {
+      const request = jest
+        .spyOn(axios, "request")
+        .mockImplementation(async ({ timeout }) => {
+          await new Promise((resolve) => setTimeout(resolve, timeout))
+          throw Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })
+        })
+      const fetch = expect(
+        new IcalFetcher().fetch("https://example.com", {
+          importEndsAt: Date.now() + 13_000,
+        }),
+      ).rejects.toMatchObject({ classification: "timeout" })
+      await jest.advanceTimersByTimeAsync(13_000)
+      await fetch
+      expect(request.mock.calls.map(([{ timeout }]) => timeout)).toEqual([
+        7_000, 6_000,
+      ])
+      request.mockRestore()
+    })
+  })
+
   it("cancels during Retry-After without a second attempt", async () => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] })
     const controller = new AbortController()

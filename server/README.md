@@ -224,6 +224,12 @@ the phone app choose their explanation from it. The rules are in `src/modules/im
 the pasted text before the school is asked, and `school-sites.ts` holds what we know of each school. A text refused there
 is never opened, so a rule must refuse no link that works.
 
+The pasted link is opened as it is. When it fails for good, `correct-link.ts` reads the link the student meant (a missing
+"https", spaces of a photo, the lost end of a token) and the server opens that one. It is saved only when it returns
+classes. No rule guesses a letter of a token: another token can be the timetable of somebody else.
+`calendar_link_corrected_total{rule, outcome}` counts them. A slow school is asked up to 3 times in 13 seconds, less than
+what installed apps wait for.
+
 Two metrics tell if students recover, without any link or identifier:
 
 ```promql

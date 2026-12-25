@@ -9,6 +9,12 @@ const CLIENT_HEADERS = {
   "TimeCalendar-Client": `TimeCalendar/${version} (web)`,
 }
 
+/**
+ * For the creation of a calendar. The server tries a slow school again for up
+ * to 13 seconds, and leaving before its answer would lose the calendar.
+ */
+export const IMPORT_TIMEOUT_MS = 15_000
+
 const axiosInstance = axios.create({
   timeout: 10_000,
   headers: CLIENT_HEADERS,

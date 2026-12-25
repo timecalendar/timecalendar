@@ -15,6 +15,8 @@ export class CalendarSyncAbortError extends Error {
 
 export type CalendarSyncContext = {
   signal?: AbortSignal
+  /** Set when a student waits for an import: when to give up, in epoch ms. */
+  importEndsAt?: number
   onAttempt?: () => void
   onFinal?: (
     classification: CalendarFetchOutcome,

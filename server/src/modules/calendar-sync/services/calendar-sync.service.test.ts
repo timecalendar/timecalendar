@@ -123,6 +123,45 @@ describe("CalendarSyncService", () => {
       )
     })
 
+    it("saves the link that works, not the damaged one", async () => {
+      const link =
+        "https://ade.example.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=1&projectId=2"
+      icalFetcher.fetch.mockImplementation(async (url) => {
+        if (url?.includes("projectId")) return events
+        throw new CalendarFetchFailure(
+          "no_events",
+          new Error("No events found"),
+        )
+      })
+      await assertChanges(dataSource, [[CalendarFailure, 0]], () =>
+        service.createCalendar({
+          url: link.replace("projectId", "projectld"),
+          schoolName: "",
+          customData: null,
+        }),
+      )
+      const [calendar] = await dataSource.getRepository(Calendar).find()
+      expect(calendar.url).toBe(link)
+    })
+
+    it("keeps the pasted text when no correction works", async () => {
+      const url =
+        "https://ade.example.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=1&projectld=2"
+      events = []
+      await assertChanges(dataSource, [[Calendar, 0]], () =>
+        expect(
+          service.createCalendar({ url, schoolName: "", customData: null }),
+        ).rejects.toMatchObject({
+          response: {
+            message: "No events found",
+            importFailure: { reason: "no_classes" },
+          },
+        }),
+      )
+      const failures = await dataSource.getRepository(CalendarFailure).find()
+      expect(failures.map((failure) => failure.url)).toEqual([url])
+    })
+
     it("creates a calendar with an existing school", async () => {
       const school = await schoolFactory().create()
 

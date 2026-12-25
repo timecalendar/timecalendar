@@ -1,0 +1,402 @@
+import { KNOWN_ADE_HOSTS } from "modules/import-failure/known-ade-hosts"
+import { LINK_MAX_LENGTH } from "modules/import-failure/link-mistake"
+import { isLoginCode } from "modules/shared/http/login-code"
+
+type Rule = (link: string) => string
+
+/** What a link starts with. */
+const START = /(?:https?|webcals?):\/\//gi
+const PLANNINGS = "/jsp/custom/modules/plannings/"
+const ADE_EXPORT =
+  /\/(?:jsp\/custom\/modules\/plannings|ics\d?)\/(?:anonymous_cal|direct_cal)\.jsp/i
+
+/** Quotes and brackets around the link, and the "&" of a web page. */
+const trimMarks: Rule = (link) => {
+  const trimmed = link
+    .trim()
+    .replace(/^[\u200b\ufeff"'<>«»“”`]+|[\u200b\ufeff"'<>«»“”`]+$/g, "")
+  return ADE_EXPORT.test(trimmed) ? trimmed.replace(/&amp;/g, "&") : trimmed
+}
+
+/** The address of the picture of an ADE QR code holds the link. */
+const readQrPicture: Rule = (link) => {
+  const inside = /QrCodeServlet\?.*?url=(https?.*)$/i.exec(link)?.[1]
+  if (!inside) return link
+  return /^https?%3a/i.test(inside) ? safeDecode(inside) : inside
+}
+
+const safeDecode = (text: string) => {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
+/** The id of a public Google calendar, written as it is or in base 64. */
+const googleId = (value: string) => {
+  const id = safeDecode(value)
+  if (id.includes("@")) return id
+  const decoded = Buffer.from(id, "base64url").toString("utf8")
+  return /^[^\s@/]+@[\w.-]+$/.test(decoded) ? decoded : undefined
+}
+
+const readGooglePage: Rule = (link) => {
+  const page =
+    /https?:\/\/(?:www\.google\.com\/calendar|calendar\.google\.com\/calendar)\/(?!ical\/)\S*/i.exec(
+      link,
+    )?.[0]
+  if (!page || /\/(?:render|event)\b/.test(page)) return link
+  const ids = new Set(
+    [...page.matchAll(/[?&](?:src|cid)=([^&#\s]+)/g)].map(([, id]) =>
+      googleId(id),
+    ),
+  )
+  const [id] = ids
+  return ids.size === 1 && id
+    ? `https://calendar.google.com/calendar/ical/${encodeURIComponent(id)}/public/basic.ics`
+    : link
+}
+
+/** Keeps the link in a text, or one of two copies. Two links are left alone. */
+const takeOutOfText: Rule = (text) => {
+  if (/^begin:vcal/i.test(text)) return text
+  const protectedLink = /urldefense\.com\/v\d\/__(https?:\/\/.+?)__;/i.exec(
+    text,
+  )?.[1]
+  if (protectedLink) return protectedLink
+
+  const starts = [...text.matchAll(START)]
+    .map(({ index }) => index)
+    // An address in a parameter (url=https://...) is not a second link.
+    .filter((at) => at === 0 || !/[?&][\w-]+=$/.test(text.slice(0, at)))
+  const pieces = starts
+    .map((at, i) => text.slice(at, starts[i + 1]).trim())
+    .filter((piece) => piece.length > 12)
+  if (!pieces.length) return text
+
+  const exports = pieces.filter((piece) =>
+    /anonymous.?cal|direct.?cal|\.ics|\.shu/i.test(piece),
+  )
+  const kept = exports.length ? exports : pieces
+  const longest = (links: string[]) =>
+    links.reduce((best, link) => (link.length > best.length ? link : best))
+  const copies = [
+    ...new Set(
+      kept.map((piece) => piece.replace(/\s/g, "").replace(/[.,;]+$/, "")),
+    ),
+  ]
+  if (copies.length > 1) {
+    const full = longest(copies)
+    const isCopy = (link: string) =>
+      link === full ||
+      `${link},1` === full ||
+      // The start of the other one, unless it can be a whole link of its own.
+      (full.startsWith(link) &&
+        !/\.(?:shu|ics)$|(?:data|resources|encryptedUrl)=[\da-fA-F,]{2,}/.test(
+          link,
+        ))
+    return copies.every(isCopy) ? longest(kept) : text
+  }
+  return starts[0] > 0 || pieces.length > 1 ? kept[0] : text
+}
+
+/** "https" missing, written twice or misspelled. */
+const repairScheme: Rule = (link) => {
+  const fixed = link
+    .replace(/^https?[:;]?\/{0,3}\s*(?=https?:\/\/)/i, "")
+    .replace(/^webcals:\/\//i, "https://")
+    .replace(
+      /^h{1,2}t{1,3}p{1,2}s?\s*[:;.]?\s*\/{1,3}\s*(?=[\w-]+\.)/i,
+      (scheme) => (/s/i.test(scheme) ? "https://" : "http://"),
+    )
+  if (/^[a-z][a-z0-9+.-]*:/i.test(fixed)) return fixed
+  return /^\/{0,2}(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/?:]|$)/i.test(fixed)
+    ? `https://${fixed.replace(/^\/+/, "")}`
+    : fixed
+}
+
+/**
+ * The spaces and new lines that a phone adds when it copies the text of a
+ * picture. Never between two numbers: they could be two groups, and joining
+ * them could open the timetable of somebody else.
+ */
+const removeSpaces: Rule = (link) => {
+  if (!/\s/.test(link) || !/^(?:https?|webcal):\/\//i.test(link)) return link
+  if (
+    [...link.matchAll(START)].length > 1 ||
+    /(?:resources|projectId)=[\d,]*\d\s+\d/i.test(link)
+  )
+    return link
+  const joined = link
+    .replace(
+      /(anonymous|direct)[\s_.-]*cal\s*[.,]?\s*jsp/i,
+      (_, name: string) => `${name.toLowerCase()}_cal.jsp`,
+    )
+    .replace(/\s+/g, "")
+  return ADE_EXPORT.test(joined) ||
+    /\.ics|\/portal\/\?encryptedUrl/i.test(joined)
+    ? joined
+    : link
+}
+
+const PARAMETERS = [
+  "projectId",
+  "displayConfigId",
+  "calType",
+  "firstDate",
+  "lastDate",
+  "nbWeeks",
+  "resources",
+  "data",
+  "encryptedUrl",
+]
+
+/** Letters that a camera mistakes for each other become the same one. */
+const lookalike = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[il1|!]/g, "i")
+    .replace(/0/g, "o")
+
+const PARAMETER_BY_LOOK = new Map(
+  PARAMETERS.map((name) => [lookalike(name), name]),
+)
+const CALENDAR_TYPES: Record<string, string> = { icai: "ical", vcai: "vcal" }
+
+/** `projectld` for `projectId`, `ca1Type` for `calType`. Values stay as pasted. */
+const repairParameters: Rule = (link) => {
+  const at = link.indexOf("?")
+  if (at < 0 || !ADE_EXPORT.test(link)) return link
+  const parameters = link
+    .slice(at + 1)
+    .split("&")
+    .map((parameter) => {
+      const equals = parameter.indexOf("=")
+      if (equals < 1) return parameter
+      const pasted = parameter.slice(0, equals)
+      const value = parameter.slice(equals + 1)
+      const name = PARAMETERS.includes(pasted)
+        ? pasted
+        : (PARAMETER_BY_LOOK.get(lookalike(pasted.replace(/\W/g, ""))) ??
+          pasted)
+      const isWrongType =
+        name === "calType" && value && !["ical", "vcal"].includes(value)
+      return `${name}=${(isWrongType && CALENDAR_TYPES[lookalike(value)]) || value}`
+    })
+  return `${link.slice(0, at)}?${parameters.join("&")}`
+}
+
+/** Puts back the ",1" that ends the token of ADE, when the token is whole. */
+const repairTokenEnd: Rule = (link) => {
+  const [, before, token, after] =
+    /^(.*(?:anonymous_cal|direct_cal)\.jsp\?data=)([^&#]*)(.*)$/.exec(link) ??
+    []
+  if (!token) return link
+  const [, hex, end] = /^([0-9a-f]+)(.*)$/i.exec(safeDecode(token)) ?? []
+  if (!hex) return link
+  if (hex.length % 32 === 0 && hex.length >= 64) {
+    const isDamaged =
+      end !== ",1" && /^(?:|,|,1\W{0,3}|,[Il|]\W?|[.;]1|1?\W{1,2})$/.test(end)
+    return isDamaged ? `${before}${hex},1${after}` : link
+  }
+  return hex.length % 32 === 1 && hex.length > 64 && hex.endsWith("1") && !end
+    ? `${before}${hex.slice(0, -1)},1${after}`
+    : link
+}
+
+/** Names that only work inside the school, or that it no longer uses. */
+const MOVED_HOSTS: Record<string, string> = {
+  "ade-web1-prod.uha.fr": "www.emploisdutemps.uha.fr",
+  "ade-web2-prod.uha.fr": "www.emploisdutemps.uha.fr",
+  "ade-rmi-prod.uha.fr": "www.emploisdutemps.uha.fr",
+}
+
+const followMovedHost: Rule = (link) => {
+  const [, host, path] =
+    /^(?:https?|webcal):\/\/([^/:?#]+)(?::\d+)?(\/\w+\/custom\/modules\/plannings\/.*)$/i.exec(
+      link,
+    ) ?? []
+  const today = MOVED_HOSTS[host?.toLowerCase()]
+  return today ? `https://${today}${path}` : link
+}
+
+/**
+ * Pages of schools whose address holds what the calendar link needs. Each rule
+ * keeps the group or the token that the student pasted.
+ */
+const SCHOOL_PAGES: readonly [RegExp, string][] = [
+  // La Réunion
+  [
+    /^https?:\/\/(emploidutemps\.univ-reunion\.fr)\/direct\/(?:index|myplanning)\.jsp\?(?=(?:.*&)?resources=(\d+(?:,\d+)*)(?:&|$))(?=(?:.*&)?projectId=(\d+)(?:&|$)).*$/i,
+    `https://$1${PLANNINGS}anonymous_cal.jsp?resources=$2&projectId=$3&calType=ical&nbWeeks=26`,
+  ],
+  // Bordeaux Montaigne
+  [
+    /^https?:\/\/(edt\.iut\.u-bordeaux-montaigne\.fr)\/portal\/[^?]*\?(?=(?:.*&)?resourcesIds=(\d+(?:,\d+)*)(?:&|$))(?=(?:.*&)?projectId=(\d+)(?:&|$)).*$/i,
+    `https://$1${PLANNINGS}anonymous_cal.jsp?resources=$2&projectId=$3&calType=ical&nbWeeks=26`,
+  ],
+  // Côte d'Azur
+  [
+    /^https?:\/\/(edtweb\.univ-cotedazur\.fr)\/direct\/index\.jsp\?(?=(?:.*&)?code=([a-z][^&]*)(?:&|$))(?=(?:.*&)?projectId=(\d+)(?:&|$)).*$/i,
+    `https://$1${PLANNINGS}anonymous_cal.jsp?code=$2&projectId=$3&calType=ical&nbWeeks=40`,
+  ],
+  // Brest, page for phones
+  [
+    /^https?:\/\/m\.univ-brest\.fr\/(\d+)-(\d+)$/i,
+    `https://ade.univ-brest.fr${PLANNINGS}anonymous_cal.jsp?resources=$2&projectId=$1&calType=ical&nbWeeks=52`,
+  ],
+  // Nantes
+  [
+    /^(?:https?:\/\/)?(edt\.univ-nantes\.fr\/[\w-]+\/g\d+)(?:\.(?:html?|htlm|xml|pdf|[il]cal))?$/i,
+    "https://$1.ics",
+  ],
+  // Angers
+  [
+    /^(?:https?|webcal):\/\/edt\.univ-angers\.fr\/edt\/ressource\?(?:.*&)?id=G?([0-9A-F]{32})(?:&.*)?$/,
+    "https://edt.univ-angers.fr/edt/ics?id=G$1",
+  ],
+  // INSA Rouen
+  [
+    /^https?:\/\/agendas\.insa-rouen\.fr(?::443)?\/(?:\d{4}\/)?(?:day|week|month|year|print)\.php\?(?:.*&)?cal(?:\[\]|%5B%5D)?=(20\d\d)-([a-z0-9-]+)(?=[&#]|$).*$/i,
+    "https://agendas.insa-rouen.fr/$1/calendars/$1-$2.ics",
+  ],
+  // Paris Cité, law then mathematics
+  [
+    /^(https?:\/\/(?:www2\.droit\.univ-paris5\.fr|www2\.droit\.parisdescartes\.fr)\/.*)#ical\.php\?/i,
+    "$1ical.php?",
+  ],
+  [
+    /^https:\/\/www2\.droit\.univ-paris5\.fr\//i,
+    "https://www2.droit.parisdescartes.fr/",
+  ],
+  [
+    /^https?:\/\/edt\.math\.univ-paris-diderot\.fr\/#\/parcours\/[^/]+\/[^/]+\/(\d+)$/i,
+    "https://edt.math.univ-paris-diderot.fr/data/$1.ics",
+  ],
+  // IAE Réunion
+  [
+    /^(\/ajax\/agenda-iae-export\.php\?u=\d+)(?:&.*|#.*)?$/i,
+    "https://www.iae-reunion.fr$1",
+  ],
+  // Bordeaux INP
+  [
+    /^(https?:\/\/ade(?:app)?\.bordeaux-inp\.fr)\/custom\/modules\//i,
+    "$1/jsp/custom/modules/",
+  ],
+  // INSA Strasbourg
+  [
+    /^(https?:\/\/apps-int\.insa-strasbourg\.fr\/ade\/export\.php\?data=(?:[0-9a-f]{32}){2,})$/i,
+    "$1,1",
+  ],
+  // Hyperplanning, one or three characters lost at the end
+  [/^(.*\/Telechargements\/ical\/.*[?&]param=[0-9a-f]{34}3)$/i, "$11"],
+  [/^(.*\/Telechargements\/ical\/.*[?&]param=[0-9a-f]{32}3)$/i, "$1d31"],
+  // The page of a shared Outlook calendar
+  [
+    /^https?:\/\/outlook\.(office365|office|live)\.com\/(?:owa\/)?calendar\/(?:published\/)?([^?#]+)\/calendar\.html.*$/i,
+    "https://outlook.$1.com/owa/calendar/$2/calendar.ics",
+  ],
+  // Signs or words glued to the end
+  [/^(https?:\/\/[^?#\s]+\.ics)[*)\]>,;.]+$/i, "$1"],
+  [/^(https?:\/\/[^?#\s]+\/ical\/[a-z0-9-]+\/schedule\.ics)[a-z].*$/i, "$1"],
+]
+
+const readSchoolPage: Rule = (link) =>
+  SCHOOL_PAGES.reduce(
+    (current, [page, calendar]) => current.replace(page, calendar),
+    // The codes of Tours never hold an "I" or a bar: a camera read them for "l".
+    link.replace(
+      /^(https?:\/\/ade\.univ-tours\.fr\/jsp\/custom\/modules\/plannings\/)([0-9a-z|]{8})(?=\.shu$)/i,
+      (_, start: string, code: string) => start + code.replace(/[I|]/g, "l"),
+    ),
+  )
+
+/** How many letters to change, add or remove to go from one name to another. */
+const distance = (a: string, b: string) => {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++)
+      next.push(
+        Math.min(
+          next[j - 1] + 1,
+          row[j] + 1,
+          row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+        ),
+      )
+    row = next
+  }
+  return row[b.length]
+}
+
+const digits = (text: string) => text.replace(/\D/g, "")
+const domainOf = (host: string) => host.split(".").slice(-2)[0]
+
+/**
+ * One or two wrong letters in the name of a known ADE site. Only for a name
+ * that does not exist. Two schools can differ by a digit (lyon1, lyon2) or have
+ * very short names, and those are never swapped.
+ */
+const repairHost: Rule = (link) => {
+  const [, scheme, pasted, path] =
+    /^(https?|webcal):\/\/([^/?#]+)(\/.*)$/i.exec(link) ?? []
+  if (!pasted || !/\/(?:jsp\/custom|direct|portal|ics\d)\//i.test(path))
+    return link
+  const host = pasted.toLowerCase()
+  if (!host.includes(".") || KNOWN_ADE_HOSTS.includes(host)) return link
+
+  const near = KNOWN_ADE_HOSTS.filter(
+    (known) => Math.abs(known.length - host.length) <= 2,
+  )
+    .map((known) => ({ known, letters: distance(host, known) }))
+    .sort((a, b) => a.letters - b.letters)
+  const [best, second] = near
+  if (!best || best.letters > (host.length < 18 ? 1 : 2)) return link
+  if (second?.letters === best.letters) return link
+
+  const [from, to] = [domainOf(host), domainOf(best.known)]
+  if (digits(host) !== digits(best.known)) return link
+  if (from.length >= 6 && distance(from, to) > 1) return link
+  if (to.length < 6 && from !== to) return link
+  return `${scheme}://${best.known}${path}`
+}
+
+const RULES: Readonly<Record<string, Rule>> = {
+  marks: trimMarks,
+  qr_picture: readQrPicture,
+  google_page: readGooglePage,
+  text: takeOutOfText,
+  scheme: repairScheme,
+  spaces: removeSpaces,
+  host: repairHost,
+  parameters: repairParameters,
+  token_end: repairTokenEnd,
+  moved_host: followMovedHost,
+  school_page: readSchoolPage,
+}
+
+/**
+ * The link the student meant, and the rules that found it. Use it only after
+ * the pasted text failed: a link that works must stay as it is. The result is a
+ * guess until the school answers with classes.
+ *
+ * No rule guesses a letter of a token, since another token can be the timetable
+ * of somebody else.
+ */
+export const correctLink = (
+  pasted: string,
+  { siteExists }: { siteExists: boolean },
+): { link: string; rules: string[] } => {
+  if (pasted.length > LINK_MAX_LENGTH || isLoginCode(pasted))
+    return { link: pasted, rules: [] }
+  const rules: string[] = []
+  let link = pasted
+  for (const [name, rule] of Object.entries(RULES)) {
+    if (name === "host" && siteExists) continue
+    const corrected = rule(link)
+    if (corrected !== link) rules.push(name)
+    link = corrected
+  }
+  return { link, rules }
+}
