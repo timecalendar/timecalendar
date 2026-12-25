@@ -1,7 +1,10 @@
 import { act, renderHook } from "@testing-library/react"
 import type { Day } from "@timecalendar/client-core/events"
+import { startOfDay } from "date-fns"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { collectDayItems } from "../components/MobileDayView/dayItems"
 import { collectUpcomingExams } from "../components/UpcomingExamsPanel/upcomingExams"
+import { useWorkspaceStore } from "../store/calendarStore"
 import {
   BASKET,
   DENTIST,
@@ -10,9 +13,14 @@ import {
   readTimetableOf,
   WEEKLY_SERIES,
 } from "../testing/weeklySeries"
-import { makeEventData } from "../testing/workspace"
+import { makeEventData, openTestWorkspace } from "../testing/workspace"
 import type { WorkspaceEvent } from "../types"
-import { busyDayKeys, weekRange } from "./dateHelpers"
+import {
+  busyDayKeys,
+  type DateRange,
+  eventsByDay,
+  weekRange,
+} from "./dateHelpers"
 import {
   datesInRange,
   eventAtDate,
@@ -28,6 +36,7 @@ import { createEventSearch } from "./searchEvents"
 import { buildTaskList } from "./taskList"
 import { useEventSelection } from "./useEventSelection"
 import { useTimetableNavigation } from "./useTimetableNavigation"
+import { useWorkspaceEvents } from "./useWorkspaceEvents"
 
 beforeAll(() => void vi.stubEnv("TZ", "Europe/Paris"))
 afterAll(() => void vi.unstubAllEnvs())
@@ -95,6 +104,47 @@ describe("the dates of a range", () => {
     expect(new Set(keysOf(shown)).size).toBe(rows.length)
   })
 
+  describe("with an event without a length", () => {
+    const at = (time: string) => {
+      const start = new Date(time).toISOString()
+      return read({
+        rows: [{ ...DENTIST, time: { start, end: start } }],
+        marks: [],
+      })
+    }
+    const isIn = (range: DateRange, time: string) =>
+      datesInRange(at(time), range).length === 1
+
+    it("belong to the range of its start, the first minute included", () => {
+      const [week, next] = [weekOf("2026-10-26"), weekOf("2026-11-02")]
+      const monday = "2026-10-26T00:00:00"
+      expect(isIn(week, monday)).toBe(true)
+      expect(isIn(weekOf("2026-10-19"), monday)).toBe(false)
+      expect(isIn(week, "2026-10-28T00:00:00")).toBe(true)
+      expect(isIn(week, "2026-11-01T23:59:00")).toBe(true)
+      expect(isIn(next, "2026-11-01T23:59:00")).toBe(false)
+      expect(isIn(week, "2026-11-02T00:00:00")).toBe(false)
+      expect(isIn(next, "2026-11-02T00:00:00")).toBe(true)
+    })
+
+    // Only the grid draws one that is at midnight: the lists and the dots never did.
+    it.each<[string, number]>([
+      ["2026-10-26T00:00:00", 0],
+      ["2026-10-28T00:00:00", 0],
+      ["2026-10-28T00:01:00", 1],
+    ])("at %s are in the grid, and %i time in the lists", (time, times) => {
+      const week = weekOf("2026-10-26")
+      const day = startOfDay(new Date(time))
+      const shown = datesInRange(at(time), week)
+      expect(shown).toHaveLength(1)
+      expect(
+        eventsByDay(shown, week).flatMap(({ items }) => items),
+      ).toHaveLength(times)
+      expect(collectDayItems(shown, day.getTime())).toHaveLength(times)
+      expect(busyDayKeys(shown, week.start, 7).size).toBe(times)
+    })
+  })
+
   it("put a dot under their days in the small month", () => {
     const start = midnight("2026-10-26")
     const shown = datesInRange(events, { start, end: midnight("2026-12-07") })
@@ -105,6 +155,20 @@ describe("the dates of a range", () => {
       "2026-11-19",
       "2026-11-26",
       "2026-12-03",
+    ])
+  })
+})
+
+describe("an event that repeats in the account", () => {
+  // The browser has no marks yet: a date that the student removed would show.
+  it("shows once, at its own time, and so does a changed date", async () => {
+    await openTestWorkspace()
+    useWorkspaceStore.setState({ personalEvents: [BASKET, ON_FRIDAY] })
+    const { result } = renderHook(() => useWorkspaceEvents())
+    const shown = datesInRange(result.current.events, FIRST_FIVE_WEEKS)
+    expect(shown.map(({ key, start }) => [key, start])).toEqual([
+      ["personal:basket", "2026-10-15T16:30:00.000Z"],
+      ["personal:friday-23", "2026-10-23T16:30:00.000Z"],
     ])
   })
 })
@@ -192,7 +256,9 @@ describe("the next date of each event", () => {
     const now = new Date("2026-10-20T00:00:00Z")
     const search = (...rows: StoredEvents["rows"]) => {
       const timetable = read({ ...WEEKLY_SERIES, rows })
-      const find = createEventSearch(nextDates(timetable, now, hasOtherTexts))
+      const find = createEventSearch(
+        nextDates(timetable, now, { hasOwnLine: hasOtherTexts }),
+      )
       return keysOf(find("basket", now).first)
     }
     const friday = keyOn("2026-10-22", "friday-23")
@@ -207,7 +273,7 @@ describe("the next date of each event", () => {
     const now = new Date("2026-10-20T00:00:00Z")
     const exams = (...rows: StoredEvents["rows"]) => {
       const timetable = read({ ...WEEKLY_SERIES, rows })
-      const dates = nextDates(timetable, now, isExamApart)
+      const dates = nextDates(timetable, now, { hasOwnLine: isExamApart })
       return keysOf(collectUpcomingExams(dates, now).upcoming)
     }
     const exam = "forced" as const
@@ -226,6 +292,19 @@ describe("the next date of each event", () => {
     expect(next("2026-10-23T17:00:00Z")).toBe("personal:dentist")
     expect(next("2026-10-29T18:00:00Z")).toBe(keyOn("2026-11-12"))
     expect(next("2026-12-17T18:00:00Z")).toBeUndefined()
+    // The practice of 22 October is moved into the one of the 15th.
+    const time = {
+      start: "2026-10-15T17:00:00Z",
+      end: "2026-10-15T17:15:00Z",
+    }
+    const during = read({
+      ...WEEKLY_SERIES,
+      rows: [BASKET, { ...ON_FRIDAY, time }],
+    })
+    expect(next("2026-10-15T16:45:00Z", during)).toBe(
+      keyOn("2026-10-22", "friday-23"),
+    )
+    expect(next("2026-10-15T17:00:00Z", during)).toBe(keyOn("2026-10-29"))
     const withClass = read(WEEKLY_SERIES, { classes: [course] })
     expect(next("2026-10-28T00:00:00Z", withClass)).toBe("algo")
   })
@@ -233,7 +312,9 @@ describe("the next date of each event", () => {
   it("is the list itself without a series", () => {
     const simple = read({ rows: [DENTIST], marks: [] }, { classes: [course] })
     const now = new Date("2026-10-28T00:00:00Z")
-    expect(nextDates(simple, now, hasOtherTexts)).toBe(simple.once)
+    expect(nextDates(simple, now, { hasOwnLine: hasOtherTexts })).toBe(
+      simple.once,
+    )
     expect(keysOf(simple.once)).toEqual(["personal:dentist", "algo"])
   })
 })

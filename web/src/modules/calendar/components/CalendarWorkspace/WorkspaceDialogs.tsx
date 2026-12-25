@@ -1,6 +1,7 @@
-import { useMemo } from "react"
+import { useCallback, useMemo } from "react"
 import {
   hasOtherTexts,
+  isExamApart,
   nextDates,
   type TimetableEvents,
 } from "../../business/eventDates"
@@ -60,7 +61,14 @@ export function WorkspaceDialogs({
     ? null
     : selection.selectedEvent
   const searchable = useMemo(
-    () => nextDates(events, now, hasOtherTexts),
+    () => nextDates(events, now, { hasOwnLine: hasOtherTexts }),
+    [events, now],
+  )
+  const readExams = useCallback(
+    () =>
+      nextDates(events, now, {
+        hasOwnLine: (a, b) => hasOtherTexts(a, b) || isExamApart(a, b),
+      }),
     [events, now],
   )
   return (
@@ -129,6 +137,7 @@ export function WorkspaceDialogs({
         open={dialogs.searchOpen}
         onClose={dialogs.closeSearch}
         events={searchable}
+        readExams={readExams}
         now={now}
         onPick={selection.revealEvent}
         showCalendar={showCalendarNames}

@@ -68,7 +68,7 @@ export function CalendarSidebarContent({
   const { t } = useTranslation("calendar")
   const nextCourse = useMemo(() => findNextCourse(events, now), [events, now])
   const examDates = useMemo(
-    () => nextDates(events, now, isExamApart),
+    () => nextDates(events, now, { hasOwnLine: isExamApart }),
     [events, now],
   )
 

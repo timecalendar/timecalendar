@@ -14,7 +14,7 @@ import type { PersonalEventRow } from "../store/workspaceRows"
 import type { WorkspaceEvent } from "../types"
 import {
   type DateRange,
-  eventsInRange,
+  eventInterval,
   findWeekWithEvents,
   weekRange,
 } from "./dateHelpers"
@@ -32,6 +32,8 @@ import type { WorkspaceTasks } from "./tasks"
 //
 // No event repeats yet: `repeat`, `partOf` and the marks have no place in the browser.
 // Once they have one, `StoredRow` and `storedEvents` read them here, and nowhere else.
+// An account can already send the first two: a series without its marks would show the
+// dates that the student removed, so each event shows once until then.
 
 type StoredRow = PersonalEventRow & Pick<DatedEvent, "repeat" | "partOf">
 
@@ -45,7 +47,10 @@ const NO_MARKS: readonly DateMark[] = []
 
 export const storedEvents = (
   rows: readonly PersonalEventRow[],
-): StoredEvents => ({ rows, marks: NO_MARKS })
+): StoredEvents => ({
+  rows: rows.map((row) => ({ ...row, repeat: null, partOf: null })),
+  marks: NO_MARKS,
+})
 
 type SeriesEvent = DatedEvent & { event: WorkspaceEvent }
 
@@ -108,13 +113,19 @@ const withTasks =
     return taskCount ? { ...event, taskCount } : event
   }
 
+/** An event without a length is in the range that holds its start, like in `client-core`. */
+const isInRange = (event: WorkspaceEvent, range: DateRange) => {
+  const { start, end } = eventInterval(event)
+  return start < range.end && (end > range.start || start >= range.start)
+}
+
 /** Every date that touches a range, by start. */
 export function datesInRange(
   events: TimetableEvents,
   range: DateRange,
 ): readonly WorkspaceEvent[] {
   const { once, series } = events
-  const shown = eventsInRange(once, range)
+  const shown = once.filter((event) => isInRange(event, range))
   if (series.events.length === 0) return shown
   const days = { from: range.start, to: range.end }
   const dates = datesBetween(series, days, intlClock)
@@ -125,24 +136,28 @@ export function datesInRange(
  * Each class and each event once, by start: an event that repeats is at its next date, the
  * one going on included, or at its last one when it ended. It is not there when no date is
  * left to it. A changed date counts for its series, unless `hasOwnLine` says that the list
- * shows it apart.
+ * shows it apart. `toCome` leaves out the date going on when there is another one.
  */
 export function nextDates(
   events: TimetableEvents,
   now: Date,
-  hasOwnLine: (
-    changed: WorkspaceEvent,
-    series: WorkspaceEvent,
-  ) => boolean = () => false,
+  {
+    hasOwnLine = () => false,
+    toCome,
+  }: {
+    hasOwnLine?: (changed: WorkspaceEvent, series: WorkspaceEvent) => boolean
+    toCome?: boolean
+  } = {},
 ): readonly WorkspaceEvent[] {
   const { once, series } = events
   if (series.events.length === 0) return once
   const inTheirSeries = new Set<string>()
-  const found = nextDate(series, now, intlClock, (changed, own) => {
+  const counts = (changed: SeriesEvent, own: SeriesEvent) => {
     if (hasOwnLine(changed.event, own.event)) return false
     inTheirSeries.add(changed.id)
     return true
-  })
+  }
+  const found = nextDate(series, now, intlClock, counts, { toCome })
   // One changed date can be the next one of two series: it is one line.
   const dates = new Set<ShownDate<SeriesEvent>>()
   for (const [id, date] of found) if (!inTheirSeries.has(id)) dates.add(date)
