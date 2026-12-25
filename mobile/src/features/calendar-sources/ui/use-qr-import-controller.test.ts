@@ -154,10 +154,8 @@ describe("useQrImportController", () => {
     expect(addCalendarFromUrl).toHaveBeenCalledTimes(2)
   })
 
-  it("tries the same code again when only the school was slow", async () => {
-    addCalendarFromUrl
-      .mockRejectedValueOnce(answer("school_not_answering"))
-      .mockResolvedValueOnce(ADDED)
+  it("leaves another try of a slow school to the next step", async () => {
+    addCalendarFromUrl.mockRejectedValueOnce(answer("school_not_answering"))
     const { result } = await renderController()
     const code = scan("https://example.com/cal.ics")
     await act(async () => result.current.handleBarcode(code))
@@ -165,7 +163,8 @@ describe("useQrImportController", () => {
       result.current.resume()
       result.current.handleBarcode(code)
     })
-    expect(complete).toHaveBeenCalledWith(ADDED)
+    expect(addCalendarFromUrl).toHaveBeenCalledTimes(1)
+    expect(result.current).toMatchObject({ refusal: "sameCode" })
   })
 
   it("never sends a login code, and only says once what it is", async () => {

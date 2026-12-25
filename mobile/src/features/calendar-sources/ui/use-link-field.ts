@@ -1,4 +1,7 @@
-import { isSameLink } from "@timecalendar/client-core/import-recovery"
+import {
+  canSendAtOnce,
+  isSameLink,
+} from "@timecalendar/client-core/import-recovery"
 import { useRef, useState } from "react"
 
 import type { ButtonIcon, TextFieldRef } from "@/design"
@@ -44,6 +47,7 @@ export function useLinkField({
   const paste = () =>
     clipboard.read(
       (text) => {
+        if (!canSendAtOnce(text)) return setError(texts.paste.notALink)
         setLink(text.trim())
         submit(text)
       },

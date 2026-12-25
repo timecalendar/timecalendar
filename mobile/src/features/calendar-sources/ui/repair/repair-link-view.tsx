@@ -18,6 +18,7 @@ import {
 } from "@/design"
 import type { FailedImport } from "@/features/calendar-sources/data"
 import { useErrorAnnouncement } from "@/hooks/use-error-announcement"
+import { useFocusOnChange } from "@/hooks/use-focus-on-change"
 import { Spacing } from "@/theme"
 
 import { LinkComparison, PastedLink } from "./link-card"
@@ -90,10 +91,10 @@ export function RepairLinkView({
   const isPasteNext =
     openedFor === failed || (linkPage === null && guides.length === 1)
 
-  useErrorAnnouncement(title, {
-    native: true,
-    key: String(failed.failedBefore),
-  })
+  // Said once, when the step opens. The next explanation takes the place of the
+  // last one, so the screen reader goes back to the top.
+  useErrorAnnouncement(title, { native: true, key: "opened" })
+  const titleRef = useFocusOnChange(String(failed.failedBefore))
 
   const openPage = linkPage ? (
     <Button
@@ -131,7 +132,7 @@ export function RepairLinkView({
           }
         >
           <View style={styles.head}>
-            <ThemedText type="title" testID="repair-link-title">
+            <ThemedText ref={titleRef} type="title" testID="repair-link-title">
               {title}
             </ThemedText>
             {intro ? <ThemedText tone="secondary">{intro}</ThemedText> : null}
@@ -156,6 +157,7 @@ export function RepairLinkView({
           {next === "try_again" ? <PastedLink link={shown} /> : null}
           {next === "no_link" || (next === "try_again" && isRepeated) ? (
             <WithoutLink
+              disabled={pending}
               onAddByHand={onAddByHand}
               {...(next === "no_link" ? { onSendMessage } : {})}
             />
@@ -171,6 +173,7 @@ export function RepairLinkView({
                     ios: "qrcode.viewfinder",
                     android: "qr_code_scanner",
                   }}
+                  disabled={pending}
                   onPress={onScanAgain}
                 />
               ) : null}
@@ -181,6 +184,7 @@ export function RepairLinkView({
                   accessibilityRole="link"
                   accessibilityHint={t("calendarSources.icalUrl.reportHint")}
                   label={t("calendarSources.icalUrl.report")}
+                  disabled={pending}
                   onPress={onReport}
                 />
               ) : null}

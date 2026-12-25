@@ -79,12 +79,12 @@ export function useAddCalendar(missing?: string): UseAddCalendar {
     outcome?: AddOutcome
   } | null>(null)
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
       mountedRef.current = false
-    },
-    [],
-  )
+    }
+  }, [])
 
   const addCalendarFromUrl = (
     url: string,
@@ -138,6 +138,8 @@ export function useAddCalendar(missing?: string): UseAddCalendar {
           checkpoint.token,
         )
       }
+      // The student left the import: a calendar must not come later by itself.
+      if (!mountedRef.current) throw new Error("the import was left")
       cancelPendingServerCalendarDelete(checkpoint.dto.token)
       const calendar = fromCalendarForPublic(checkpoint.dto)
       let result: "added" | "availableAgain" = "added"

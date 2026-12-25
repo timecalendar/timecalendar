@@ -4,7 +4,7 @@ import {
 } from "@timecalendar/client-core/import-recovery"
 import { Pressable, StyleSheet, View } from "react-native"
 
-import { haptics, Icon, ThemedText } from "@/design"
+import { haptics, Icon, ThemedText, type ThemedTextProps } from "@/design"
 import {
   ChevronMaxFontScale,
   IconSize,
@@ -18,9 +18,11 @@ import { useRecoveryTexts } from "./use-recovery-texts"
 
 /** Asks which screen looks like the student's: nobody knows the name of theirs. */
 export function GuideChooser({
+  headingRef,
   guides,
   onChoose,
 }: {
+  headingRef: ThemedTextProps["ref"]
   guides: readonly LinkGuide[]
   onChoose: (guide: LinkGuide) => void
 }) {
@@ -28,7 +30,9 @@ export function GuideChooser({
   const texts = useRecoveryTexts()
   return (
     <View style={styles.block}>
-      <ThemedText type="sectionTitle">{texts.chooser.title}</ThemedText>
+      <ThemedText ref={headingRef} type="sectionTitle">
+        {texts.chooser.title}
+      </ThemedText>
       <View style={styles.grid}>
         {guides.map((guide) => {
           const { screen } = GUIDE_SCREENS[guide]

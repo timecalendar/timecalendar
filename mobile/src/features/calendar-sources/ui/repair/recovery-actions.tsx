@@ -30,6 +30,17 @@ export function RecoveryActions({
   const texts = useRecoveryTexts()
   const [otherLink, setOtherLink] = useState(false)
   const canTryAgain = recovery.next === "try_again"
+  const showsForm = recovery.next === "new_link" || otherLink
+  const tryAgain = canTryAgain ? (
+    <Button
+      variant={showsForm ? "text" : "filled"}
+      size="large"
+      testID="repair-link-try-again"
+      label={texts.tryAgain.button}
+      {...(showsForm ? { disabled: pending } : { busy: pending })}
+      onPress={onTryAgain}
+    />
+  ) : null
 
   return (
     <>
@@ -49,25 +60,19 @@ export function RecoveryActions({
           message={t("calendarSources.icalUrl.serverError")}
         />
       ) : null}
-      {recovery.next === "new_link" || otherLink ? (
-        <NewLinkForm
-          failedLink={failedLink}
-          isLater={isLater}
-          pending={pending}
-          onSubmit={onNewLink}
-        />
+      {showsForm ? (
+        <>
+          <NewLinkForm
+            failedLink={failedLink}
+            isLater={isLater}
+            pending={pending}
+            onSubmit={onNewLink}
+          />
+          {tryAgain}
+        </>
       ) : (
         <>
-          {canTryAgain ? (
-            <Button
-              variant="filled"
-              size="large"
-              testID="repair-link-try-again"
-              label={texts.tryAgain.button}
-              busy={pending}
-              onPress={onTryAgain}
-            />
-          ) : null}
+          {tryAgain}
           <Button
             variant={canTryAgain ? "text" : "outlined"}
             size="large"

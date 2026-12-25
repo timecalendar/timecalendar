@@ -1,3 +1,5 @@
+import { isLoginCode } from "@timecalendar/client-core/import-recovery"
+
 import type { CalendarImportFields } from "@/features/calendar-sources/data"
 
 import { useImportDraft } from "./context"
@@ -26,15 +28,22 @@ import { type CalendarImportDraft, normalizeImportName } from "./types"
 // re-export ui/, so this closes no cycle. Importing the top-level
 // `@/features/calendar-sources` barrel here WOULD (it re-exports ui/, whose
 // screens read this module).
+// A login code typed in the wrong field goes nowhere: these fields are sent to
+// the server and to the message for the team.
+const toSentName = (text: string): string => {
+  const name = normalizeImportName(text)
+  return isLoginCode(name) ? "" : name
+}
+
 export function toCreateFields(
   draft: CalendarImportDraft | null,
 ): CalendarImportFields {
   if (draft === null) return { name: "", schoolName: "" }
 
-  const name = normalizeImportName(draft.calendarName)
+  const name = toSentName(draft.calendarName)
   return draft.institution.kind === "listed"
     ? { name, schoolId: draft.institution.school.id }
-    : { name, schoolName: normalizeImportName(draft.institution.schoolName) }
+    : { name, schoolName: toSentName(draft.institution.schoolName) }
 }
 
 export function useImportCreateFields(): CalendarImportFields {

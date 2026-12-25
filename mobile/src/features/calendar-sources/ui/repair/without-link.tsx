@@ -6,9 +6,11 @@ import { useRecoveryTexts } from "./use-recovery-texts"
 
 /** What is left when no link of this school works. */
 export function WithoutLink({
+  disabled,
   onAddByHand,
   onSendMessage,
 }: {
+  disabled: boolean
   onAddByHand: () => void
   /** Missing while the school may still answer. */
   onSendMessage?: () => void
@@ -25,6 +27,7 @@ export function WithoutLink({
           icon: { ios: "calendar.badge.plus", android: "edit_calendar" },
         }}
         trailing="chevron"
+        disabled={disabled}
         onPress={onAddByHand}
       />
       {onSendMessage ? (
@@ -34,6 +37,7 @@ export function WithoutLink({
           subtitle={noLink.copyMessageBody}
           leading={{ icon: { ios: "envelope", android: "mail" } }}
           trailing="chevron"
+          disabled={disabled}
           onPress={onSendMessage}
         />
       ) : null}

@@ -4,7 +4,7 @@ import * as Clipboard from "expo-clipboard"
 import { router } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
 import { useSyncExternalStore } from "react"
-import { Share } from "react-native"
+import { AccessibilityInfo, Share } from "react-native"
 
 import { ApiError } from "@/api/mutator"
 import {
@@ -38,6 +38,7 @@ jest.mock("@/features/calendar-sources/data", () => ({
 
 let mockHandoff: "ical" | "qr"
 let mockSchool: string | null
+let mockGuide: string
 // One value for all the hooks of the screen, like the provider of the journey.
 let mockFailed: FailedImport | null
 const mockListeners = new Set<() => void>()
@@ -75,7 +76,10 @@ jest.mock("@/features/onboarding/draft/context", () => ({
         draft,
         visitedThrough: 0,
         manualHandoff: mockHandoff,
-        snapshot: { pages: [{ title: "x", description: "y" }] },
+        snapshot: {
+          providerSlug: mockGuide,
+          pages: [{ title: "x", description: "y" }],
+        },
       },
       draft,
       failedImport,
@@ -117,6 +121,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   mockHandoff = "ical"
   mockSchool = null
+  mockGuide = "generic"
   readClipboard.mockResolvedValue("")
   ;(useAddCalendar as jest.Mock).mockReturnValue({ addCalendarFromUrl })
 })
@@ -195,9 +200,53 @@ describe("RepairLinkScreen", () => {
 
   it("asks only between the two screens of ADE for a school that has it", async () => {
     mockSchool = "ade"
+    mockGuide = "ade"
     const view = await open(failure({ reason: "login_page" }))
     expect(view.getByTestId("repair-link-screen-ade_share")).toBeOnTheScreen()
     expect(view.queryByTestId("repair-link-screen-hyperplanning")).toBeNull()
+  })
+
+  it("knows the guide just read for a school out of the list too", async () => {
+    mockGuide = "hplanning"
+    const view = await open(failure({ reason: "login_page" }))
+    expect(view.getByTestId("repair-link-other-screen")).toBeOnTheScreen()
+    expect(view.queryByTestId("repair-link-screen-ade_export")).toBeNull()
+  })
+
+  it("keeps a private text of the clipboard on the phone", async () => {
+    readClipboard.mockResolvedValue("See you at 6")
+    const view = await open(ADE_PAGE)
+    await press(view, "repair-link-submit")
+    expect(view.getByTestId("repair-link-field-error")).toHaveTextContent(
+      /is not a link/,
+    )
+    expect(view.getByTestId("repair-link-input").props.value).toBe("")
+    expect(addCalendarFromUrl).not.toHaveBeenCalled()
+  })
+
+  it("moves the screen reader to what replaces the last words", async () => {
+    const focus = jest
+      .spyOn(AccessibilityInfo, "setAccessibilityFocus")
+      .mockImplementation(() => undefined)
+    const view = await open(failure({ reason: "login_page" }))
+    expect(focus).not.toHaveBeenCalled()
+    await press(view, "repair-link-screen-ade_export")
+    expect(focus).toHaveBeenCalledTimes(1)
+
+    readClipboard.mockResolvedValue("https://ade.example.fr/other")
+    addCalendarFromUrl.mockRejectedValue(refused(ADE_PAGE))
+    await press(view, "repair-link-submit")
+    expect(focus).toHaveBeenCalledTimes(2)
+    focus.mockRestore()
+  })
+
+  it("leaves nothing else to press while a link is tried", async () => {
+    mockHandoff = "qr"
+    addCalendarFromUrl.mockReturnValue(new Promise(() => {}))
+    const view = await open(failure({ reason: "school_not_answering" }), PAGE)
+    await press(view, "repair-link-try-again")
+    await press(view, "repair-link-scan-again")
+    expect(router.back).not.toHaveBeenCalled()
   })
 
   it("tries the same link again in one tap when the school is slow", async () => {
@@ -207,6 +256,9 @@ describe("RepairLinkScreen", () => {
       NEW_LINK,
     )
     expect(view.getByTestId("repair-link-pasted")).toBeOnTheScreen()
+    // It stays there after asking for another link.
+    await press(view, "repair-link-other-link")
+    expect(view.getByTestId("repair-link-input")).toBeOnTheScreen()
     await press(view, "repair-link-try-again")
     expect(addCalendarFromUrl).toHaveBeenCalledWith(
       NEW_LINK,

@@ -33,6 +33,14 @@ export default function RepairLinkScreen() {
 
   if (!legal || failedImport === null) return null
 
+  // The guide the student has just read, for a school out of the list too.
+  const guide =
+    state.phase === "completed"
+      ? state.snapshot.providerSlug
+      : draft?.institution.kind === "listed"
+        ? draft.institution.school.exportGuide.providerSlug
+        : null
+
   const openPage = (url: string) =>
     void WebBrowser.openBrowserAsync(url, {
       controlsColor: theme.primaryStrong,
@@ -46,11 +54,7 @@ export default function RepairLinkScreen() {
       <Stack.Screen options={{ title: "", gestureEnabled: !pending }} />
       <RepairLinkView
         failed={failedImport}
-        assistant={
-          draft?.institution.kind === "listed"
-            ? draft.institution.school.exportGuide.providerSlug
-            : null
-        }
+        assistant={guide}
         pending={pending}
         isBroken={brokenUrl !== null}
         onNewLink={start}

@@ -8,6 +8,7 @@ import type { ReactNode } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { Button, ThemedText } from "@/design"
+import { useFocusOnChange } from "@/hooks/use-focus-on-change"
 import { Radii, Spacing } from "@/theme"
 
 import { GuideChooser } from "./guide-chooser"
@@ -72,16 +73,23 @@ export function LinkGuide({
 }) {
   const texts = useRecoveryTexts()
   const [guide, another] = guides
+  const headingRef = useFocusOnChange(guides.join(" "))
   if (!guide || another)
     return (
       <View style={styles.block}>
         {openPage}
-        <GuideChooser guides={guides} onChoose={(name) => onChange([name])} />
+        <GuideChooser
+          headingRef={headingRef}
+          guides={guides}
+          onChoose={(name) => onChange([name])}
+        />
       </View>
     )
   return (
     <View style={styles.block}>
-      <ThemedText type="sectionTitle">{texts.where}</ThemedText>
+      <ThemedText ref={headingRef} type="sectionTitle">
+        {texts.where}
+      </ThemedText>
       <Steps guide={guide} openPage={openPage} />
       <Button
         variant="text"

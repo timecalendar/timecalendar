@@ -2,7 +2,6 @@ import {
   type ImportFailure,
   isLoginCode,
   LOGIN_CODE_FAILURE,
-  planRecovery,
 } from "@timecalendar/client-core/import-recovery"
 import type { BarcodeScanningResult } from "expo-camera"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -101,8 +100,8 @@ export function useQrImportController({
   const inFlightRef = useRef(false)
   const activeRef = useRef(true)
   const completedRef = useRef(false)
-  // The code that another try cannot help. For a login code, only that it was
-  // one.
+  // The code that has just failed. The step after it can try it again, not the
+  // camera that still sees it. For a login code, only that it was one.
   const refusedCodeRef = useRef<string | null>(null)
 
   const setState = (nextState: QrImportState) => {
@@ -121,8 +120,7 @@ export function useQrImportController({
   // while the next step slides in.
   const openRepair = (url: string, code: string, failure: ImportFailure) => {
     scanClaimedRef.current = true
-    refusedCodeRef.current =
-      planRecovery(failure).next === "try_again" ? null : code
+    refusedCodeRef.current = code
     setState({
       phase: "scanning",
       refusal: null,

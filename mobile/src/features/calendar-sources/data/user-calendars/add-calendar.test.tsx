@@ -388,6 +388,33 @@ describe("useAddCalendar", () => {
     expect(mockUpsert).not.toHaveBeenCalled()
   })
 
+  it.each(["creation", "calendar"] as const)(
+    "saves nothing when the %s comes after the student left",
+    async (late) => {
+      const answer = deferred<unknown>()
+      if (late === "calendar")
+        mockFetch.mockResolvedValueOnce({ token: "tok_123" })
+      mockFetch.mockReturnValueOnce(answer.promise)
+      mockFetch.mockResolvedValue(dto)
+      const { result, unmount } = await renderHook(() => useAddCalendar(), {
+        wrapper,
+      })
+      let operation!: Promise<AddOutcome>
+      await act(async () => {
+        operation = result.current.addCalendarFromUrl(
+          "https://example.com/cal.ics",
+          { name: "", schoolName: "" },
+        )
+        await Promise.resolve()
+      })
+      await unmount()
+      answer.resolve(late === "calendar" ? dto : { token: "tok_123" })
+
+      await expect(operation).rejects.toThrow("the import was left")
+      expect(mockUpsert).not.toHaveBeenCalled()
+    },
+  )
+
   it("starts a clean checkpoint for a materially new source", async () => {
     mockFetch
       .mockResolvedValueOnce({ token: "tok_old" })
