@@ -211,7 +211,7 @@ test("3, 5, 11, 12: two full sides make one, and the account keeps its values", 
   )
   await answer(page, "Ajouter")
   // The names of the calendar and of the subject, and the colour of the event.
-  await expect(page.getByText(/^3 éléments avaient un nom/)).toBeVisible()
+  await expect(page.getByText(/^3 éléments étaient différents\./)).toBeVisible()
   await page.getByRole("button", { name: "Comparer" }).click()
   const compared = page.getByRole("dialog", { name: "Comparer" })
   await expect(compared).toContainText("Analyse")

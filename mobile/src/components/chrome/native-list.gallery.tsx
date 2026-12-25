@@ -79,16 +79,39 @@ function RowsFixture() {
 function DestructiveFixture() {
   const { t } = useTranslation()
   const [actions, setActions] = useState(0)
+  const onPress = () => setActions((count) => count + 1)
   return (
     <NativeList>
-      <NativeListSection>
+      <NativeListSection footer={t("gallery.pressCount", { count: actions })}>
         <NativeListRow
           kind="action"
           destructive
           label={t("gallery.nativeList.destructive.label")}
-          value={actions > 0 ? String(actions) : undefined}
-          onPress={() => setActions((count) => count + 1)}
+          onPress={onPress}
           testID="gallery-native-list-destructive"
+        />
+      </NativeListSection>
+      <NativeListSection>
+        <NativeListRow
+          kind="action"
+          label={t("gallery.nativeList.action.label")}
+          onPress={onPress}
+          testID="gallery-native-list-alone"
+        />
+      </NativeListSection>
+      <NativeListSection>
+        <NativeListRow
+          kind="action"
+          label={t("gallery.nativeList.action.label")}
+          onPress={onPress}
+          testID="gallery-native-list-pair-action"
+        />
+        <NativeListRow
+          kind="action"
+          destructive
+          label={t("gallery.nativeList.destructive.label")}
+          onPress={onPress}
+          testID="gallery-native-list-pair-destructive"
         />
       </NativeListSection>
     </NativeList>
