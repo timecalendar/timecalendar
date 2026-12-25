@@ -32,8 +32,8 @@ type LiveItem = AnyRecord & { readonly fields: Fields }
 
 const isDeletion = ({ action }: QueueRow) => action === "delete"
 const isCreation = ({ action }: QueueRow) => action === "create"
-const isLinkWaiting = (row: QueueRow) =>
-  isCreation(row) && row.accepted === null && row.refused.length === 0
+/** It waits, or was accepted above the end of this download. */
+const isOwnLink = (row: QueueRow) => isCreation(row) && row.refused.length === 0
 
 /** The fields left to a row that waits or was refused. */
 const getHeldFields = (rows: readonly QueueRow[]): ReadonlySet<string> =>
@@ -54,8 +54,8 @@ function mergeItem(
   plan.sendRefused(keyOf(here))
   const rows = plan.rowsOf(keyOf(here))
   const held = getHeldFields(rows)
-  // Added again here with a link that waits: the server may still take it.
-  const taking = rows.some(isLinkWaiting) ? undefined : calendar
+  // Added again here with a link: the server may still take it, or took it later.
+  const taking = rows.some(isOwnLink) ? undefined : calendar
   const known = knownFieldsOf(kind)
   const taken: Record<string, Json> = {}
   let isSomethingAdded = false

@@ -683,7 +683,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/answer.ts`,
-        "calendar !== undefined && !isLinkWaiting",
+        "calendar !== undefined && !hasOwnLink",
         "calendar !== undefined",
       ],
     ],
@@ -707,7 +707,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/items.ts`,
-        "rows.some(isLinkWaiting) ? undefined : calendar",
+        "rows.some(isOwnLink) ? undefined : calendar",
         "calendar",
       ],
     ],
@@ -1519,6 +1519,30 @@ export const NEW_BUGS: readonly Bug[] = [
         `${ENGINE}/rows.ts`,
         "(isBehind(row) ? renew(row, newId()) : row)),",
         '(isBehind(row) ? { ...renew(row, newId()), at: "2027-01-01T00:00:00.000Z" } : row)),',
+      ],
+    ],
+  },
+  {
+    name: "latePage",
+    what: "a page from before an accepted edit gives the older value back",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "row.accepted === null || row.accepted > version",
+        "row.accepted === null",
+      ],
+    ],
+  },
+  {
+    name: "latePageOverLink",
+    what: "a page from before an accepted link takes the calendar away",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        'action === "create" && refused.length === 0',
+        'action === "create" && refused.length === 0 && rows.some(isWaiting)',
       ],
     ],
   },

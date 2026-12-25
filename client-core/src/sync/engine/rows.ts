@@ -12,6 +12,13 @@ export const isWaiting = (row: QueueRow): boolean =>
 /** The value on this device is the only one: no download may replace it. */
 export const isOnlyHere = (row: QueueRow): boolean => row.accepted === null
 
+/**
+ * A value that this version of the account does not know: it waits, or it was
+ * accepted later. A device may hold a page from before its own change.
+ */
+export const isLaterThan = (row: QueueRow, version: number): boolean =>
+  row.accepted === null || row.accepted > version
+
 /** A repair has no time: it is before everything that a student typed. */
 export const timeOf = ({ at }: QueueRow): number =>
   at === null ? 0 : Date.parse(at)
@@ -19,10 +26,6 @@ export const timeOf = ({ at }: QueueRow): number =>
 /** A deletion that no download may undo. */
 export const isDeleting = (row: QueueRow): boolean =>
   row.action === "delete" && row.refused.length === 0
-
-/** A new item, or a calendar added again: it is neither accepted nor refused. */
-export const isCreating = (row: QueueRow): boolean =>
-  row.action === "create" && isWaiting(row)
 
 /**
  * These lists as one, each with its oldest id first. The server reads 500 ids.

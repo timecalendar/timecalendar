@@ -24,8 +24,8 @@ import {
 } from "./offers"
 import {
   accept,
-  isCreating,
   isDeleting,
+  isLaterThan,
   isOnlyHere,
   isSame,
   isWaiting,
@@ -258,7 +258,7 @@ function applyResults(
 /** A live item as the account has it. What waits here is kept. */
 function receive(
   { draft, newId }: Context,
-  { kind, record, fields = {}, calendar }: AnyRecord,
+  { kind, record, version, fields = {}, calendar }: AnyRecord,
 ): void {
   const ref = { kind, record }
   const sent = sendRefused(draft.rowsOf(ref), newId)
@@ -272,17 +272,19 @@ function receive(
   const isHere = draft.record(ref) !== undefined
   // The tables were emptied: the rows name values that no longer exist.
   if (!isHere) draft.unqueue(rows)
-  const own = new Set(
-    isHere ? rows.filter(isOnlyHere).flatMap((row) => row.fields) : [],
+  const later = isHere ? rows.filter((row) => isLaterThan(row, version)) : []
+  const own = new Set(later.flatMap((row) => row.fields))
+  // The student added this calendar again: the server may still take the link, or
+  // took it after this version.
+  const hasOwnLink = later.some(
+    ({ action, refused }) => action === "create" && refused.length === 0,
   )
-  // The student added this calendar again: the server may still take the link.
-  const isLinkWaiting = isHere && rows.some(isCreating)
   draft.put({
     ...ref,
     fields: Object.fromEntries(
       Object.entries(fields).filter(([name]) => !own.has(name)),
     ),
-    ...(calendar !== undefined && !isLinkWaiting && { calendar }),
+    ...(calendar !== undefined && !hasOwnLink && { calendar }),
   })
 }
 

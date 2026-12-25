@@ -524,6 +524,28 @@ describe("the rows of the queue", () => {
     expect(find(after.records, calendar)?.calendar).toEqual(INFO)
   })
 
+  it("keeps the calendar of a link accepted after the last page", async () => {
+    // Same epoch: accepted at 60, while the download ends at 50.
+    const calendar = { kind: "calendar", record: CALENDAR }
+    const fields = { name: "Info", visible: true }
+    const { after } = await compareWith(
+      {
+        records: [item("calendar", CALENDAR, fields, { calendar: INFO })],
+        queue: [
+          row(calendar, "again", ["visible"], {
+            action: "create",
+            accepted: 60,
+          }),
+        ],
+        memory: memory(),
+      },
+      account(50, [
+        { ...stored("calendar", CALENDAR, 20, fields), calendar: null },
+      ]),
+    )
+    expect(find(after.records, calendar)?.calendar).toEqual(INFO)
+  })
+
   it("does not take back an edit accepted after the last page", async () => {
     // Same epoch: accepted at 60, while the download ends at 50.
     const queue = [row(event, "edit", ["title"], { accepted: 60 })]
