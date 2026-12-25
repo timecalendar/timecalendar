@@ -4,7 +4,7 @@ import {
   type BrowserContext,
   type Page,
 } from "@playwright/test"
-import { PASSWORD } from "../../../../server/keycloak/tokens.mjs"
+import { admin, PASSWORD } from "../../../../server/keycloak/tokens.mjs"
 import { PERSON_COOKIE } from "../../../src/lib/session/signedIn"
 import { type Phone, startPhone } from "./phone"
 import { type Site, startSite } from "./website"
@@ -25,6 +25,8 @@ interface Fixtures {
   student: Student
   /** The student's phone, whose account is started and empty. */
   phone: Phone
+  /** A page of another browser, which shares nothing with `page`. */
+  laptop: Page
 }
 
 export const test = base.extend<Fixtures & { asItWas: void }, { site: Site }>({
@@ -43,6 +45,11 @@ export const test = base.extend<Fixtures & { asItWas: void }, { site: Site }>({
     const phone = await startPhone(site, student.email)
     await phone.join()
     await provide(phone)
+  },
+  laptop: async ({ browser }, provide) => {
+    const context = await browser.newContext()
+    await provide(await context.newPage())
+    await context.close()
   },
   /** Whatever a test did to the servers, the next one finds them as new. */
   asItWas: [
@@ -101,6 +108,15 @@ export const signIn = async (page: Page, email: string) => {
   await expect(signOutButton(page)).toBeVisible()
 }
 
+/** The login server ends each session of this student. */
+export const signOutEverywhere = async ({ realm }: Site, email: string) => {
+  const [user] = await admin<{ id: string }[]>(
+    "GET",
+    `/${realm}/users?email=${encodeURIComponent(email)}`,
+  )
+  await admin("POST", `/${realm}/users/${user?.id}/logout`)
+}
+
 export const deleteWithoutApple = async (page: Page) => {
   await deleteButton(page).click()
   const dialog = page.getByRole("dialog")
@@ -119,5 +135,16 @@ export const cookieOf = async (context: BrowserContext, wanted: string) =>
 /** Those of our server. The login server has its own. */
 export const ownCookies = async (context: BrowserContext) =>
   (await context.cookies()).filter(({ name }) => name.startsWith("__Host-tc_"))
+/** The readable cookie is gone, and the other one opens nothing any more. */
+export const expectSessionEnded = async (
+  context: BrowserContext,
+  { origin }: Site,
+) => {
+  expect(await cookieOf(context, PERSON_COOKIE)).toBeUndefined()
+  const page = await context.newPage()
+  await page.goto(`${origin}/account-deletion`)
+  await expect(signInLink(page)).toBeVisible()
+  await page.close()
+}
 export const expectNoCookies = async (context: BrowserContext) =>
   expect(await ownCookies(context)).toEqual([])

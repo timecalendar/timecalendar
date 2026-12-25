@@ -369,6 +369,26 @@ pnpm web:e2e:account --project=firefox -g "signs out"  # one browser, one test
 - A failed test keeps its trace, the logs of the website and of the server, and
   the list of the requests, in `test-results/account/`.
 - `devices.spec.ts` has two phones and no page, so it runs once.
+- `joined/` has the calendar joined to an account: `joining`, `kinds`, `limits`,
+  `staying` (the box, a restart, 12 hours), `tabs` and `ending` (pauses, sessions
+  that end, deletions).
+
+The cases 1 to 15 of `docs/projects/cloud-sync/edge-cases.md`, about joining:
+
+| Case                               | Where                                                                         |
+| ---------------------------------- | ----------------------------------------------------------------------------- |
+| 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12 | `joined/joining.spec.ts`, the numbers are in the names of the tests           |
+| 7, one link read with two schools  | A rule of the server: `server/src/modules/sync/calendars/address-key.test.ts` |
+| 13, the old Flutter app            | Not on the web                                                                |
+| 14, 15                             | `joined/limits.spec.ts`                                                       |
+
+`src/modules/sync/store/simulator.test.ts` plays the scripts of the simulator of
+`client-core/` with the storage of the website, in memory and in a database. It also
+plays random ones when asked, from the seed `SIMULATOR_FROM`:
+
+```bash
+SIMULATOR_SCRIPTS=2000 pnpm --filter @timecalendar/web exec vitest run src/modules/sync/store/simulator.test.ts
+```
 
 `VITE_ACCOUNT_SIGN_IN` offers the account when it is `on`, and is off otherwise
 (see "The screens of the account").

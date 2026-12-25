@@ -163,3 +163,12 @@ export async function startPhone(
 }
 
 export type Phone = Awaited<ReturnType<typeof startPhone>>
+
+/** The names of the events in the account, in the order of the alphabet. */
+export const eventsOf = async (phone: Phone) => {
+  const { of } = await phone.read()
+  const titles = of("personalEvent").map(
+    ({ fields }) => fields["title"] as string,
+  )
+  return titles.toSorted((a, b) => a.localeCompare(b))
+}

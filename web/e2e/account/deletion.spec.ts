@@ -1,4 +1,3 @@
-import { admin } from "../../../server/keycloak/tokens.mjs"
 import {
   cookieOf,
   deleteButton,
@@ -10,6 +9,7 @@ import {
   signIn,
   signInLink,
   signOutButton,
+  signOutEverywhere,
   test,
 } from "./bench/bench"
 import { newTask, schoolClass } from "./bench/content"
@@ -97,11 +97,7 @@ test("deletes nothing after the login server ended the session", async ({
 }) => {
   await site.setClock(-HOUR)
   await signIn(page, student.email)
-  const [user] = await admin<{ id: string }[]>(
-    "GET",
-    `/${site.realm}/users?email=${encodeURIComponent(student.email)}`,
-  )
-  await admin("POST", `/${site.realm}/users/${user?.id}/logout`)
+  await signOutEverywhere(site, student.email)
   await site.setClock(0)
   await deleteWithoutApple(page)
   await expect(

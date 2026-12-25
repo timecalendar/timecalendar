@@ -27,6 +27,7 @@ export type Incident =
 
 interface Rule {
   route: string
+  isIt: (body: string) => boolean
   incident: Incident
   arrived: () => void
   released: Promise<void>
@@ -35,7 +36,7 @@ interface Rule {
 export async function startWay(serverPort: number) {
   const passed: Passed[] = []
   let rules: Rule[] = []
-  let isOpen = true
+  let isLost = (_: string) => false
 
   const server = createServer((request, response) => {
     const { method = "", url: path = "", headers } = request
@@ -51,11 +52,13 @@ export async function startWay(serverPort: number) {
         status: null,
       }
       passed.push(one)
-      const rule = rules.find(({ route }) => route === `${method} ${path}`)
+      const rule = rules.find(
+        ({ route, isIt }) => route === `${method} ${path}` && isIt(one.body),
+      )
       rules = rules.filter((other) => other !== rule)
       rule?.arrived()
       if (rule?.incident === "held") await rule.released
-      if (!isOpen || rule?.incident === "requestLost")
+      if (isLost(one.body) || rule?.incident === "requestLost")
         return void request.socket.destroy()
       const toServer = httpRequest(
         { host: "127.0.0.1", port: serverPort, method, path, headers },
@@ -85,21 +88,24 @@ export async function startWay(serverPort: number) {
       passed.filter(
         ({ method, path }) => !route || route === `${method} ${path}`,
       ),
-    /** What happens to the next request of this route, like "POST /v1/sync". */
-    next: (route: string, incident: Incident) => {
+    /**
+     * What happens to the next request of this route, like "POST /v1/sync".
+     * `isIt` chooses it by its body.
+     */
+    next: (route: string, incident: Incident, isIt = (_: string) => true) => {
       let arrived = () => {}
       let release = () => {}
       const arrival = new Promise<void>((resolve) => (arrived = resolve))
       const released = new Promise<void>((resolve) => (release = resolve))
-      rules.push({ route, incident, arrived, released })
+      rules.push({ route, isIt, incident, arrived, released })
       return { arrival, release }
     },
-    /** No request reaches our server until `open`. */
-    close: () => {
-      isOpen = false
+    /** Until `open`, no request reaches our server, or none with such a body. */
+    close: (isIt = (_: string) => true) => {
+      isLost = isIt
     },
     open: () => {
-      isOpen = true
+      isLost = () => false
       rules = []
     },
     stop: () => {
