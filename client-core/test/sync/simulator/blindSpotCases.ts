@@ -1510,6 +1510,24 @@ const CUT: readonly BlindSpot[] = [
     "blind spot: a copy sends a creation whose id is forgotten, after the edit of the first phone",
     creationOfCopy({ a: "forget" }, sync(0), sync(2)),
   ),
+  spot(
+    "lastArrivalWins",
+    "blind spot: a clock changes once the text is accepted, and a copy sends the text before after 180 days",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "typed first"),
+        clone(0),
+        type(0, "typed last"),
+        sync(0),
+        clock(0, 60),
+        sync(0),
+        { a: "forget" },
+      ],
+      { devices: 1 },
+    ),
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [

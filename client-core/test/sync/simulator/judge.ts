@@ -1143,9 +1143,7 @@ export class Judge {
       const isReplaced = (this.#writes.get(what) ?? []).some(
         (other) =>
           other.value === is &&
-          (other.isUncertain ||
-            (other.idForgottenAt !== null && other.isClockChanged) ||
-            this.#isByDelay(other, write)),
+          (other.isUncertain || this.#isByDelay(other, write)),
       )
       const isFill = write.isFill || fills.has(what)
       if (isFill && is === NOTHING && !this.#isCleared(what) && !write.excuse)
@@ -2543,10 +2541,21 @@ export class Judge {
           one.at >= at &&
           this.#isWrongOrder(account, what, source, one),
       )
+    // The same change may carry another value by then: a creation has the screen.
+    const ids = new Set(source.carriers.map(({ id }) => id))
+    const { idForgottenAt } = source
+    const isSentAgain =
+      idForgottenAt !== null &&
+      writes.some((write) =>
+        write.carriers.some(
+          ({ id, at }) =>
+            at > idForgottenAt && (write === source || ids.has(id)),
+        ),
+      )
     const isForgotten = (later: Write) =>
-      source.idForgottenAt !== null &&
-      (source.isClockChanged ||
-        later.isClockChanged ||
+      isSentAgain &&
+      (source.isUncertain ||
+        later.isUncertain ||
         this.#isByDelay(source, later))
     const isOfRemovedCopy = (later: Write) =>
       this.#isOfRemovedCopy(account, later)
