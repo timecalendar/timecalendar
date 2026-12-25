@@ -2317,6 +2317,34 @@ const GIVEN_BACK_WITHOUT_A_CLOCK = [
   ),
 ]
 
+/** A text that the student replaced offline never left, so the account never took it. */
+const NEVER_LEFT = [
+  spot(
+    "allFields",
+    "blind spot: a tick brings the text of another device, typed here before and never sent",
+    script(
+      [EVENT],
+      1,
+      [
+        type(2, "init"),
+        type(2, "tmp"),
+        sync(2),
+        type(0, "init"),
+        sync(0),
+        sync(2),
+        sync(1),
+        type(2, "yes", exam),
+        type(1, "A"),
+        clock(1, 60),
+        sync(1),
+        sync(2),
+        remove(0),
+      ],
+      { devices: 3 },
+    ),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -2354,5 +2382,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...MOVED_LINES,
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,
+  ...NEVER_LEFT,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

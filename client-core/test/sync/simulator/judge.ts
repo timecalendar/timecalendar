@@ -1596,7 +1596,9 @@ export class Judge {
           write.delay = Math.max(write.delay, delay)
         // Its device may not wait for it any more: the item was deleted meanwhile.
         // Taken before, it came back only because another change carried it.
-        const isFirst = write.acceptedAt.length === 0
+        const isFirst =
+          write.acceptedAt.length === 0 &&
+          !this.#isReplacedBefore(write, device, this.#now() - delay)
         if (!isRepair && isFirst && isIn(write) && !this.#holds(live, write))
           write.acceptedAt = [...write.acceptedAt, this.#now()]
         const next = settled
@@ -1625,6 +1627,14 @@ export class Judge {
         ]
       }
     }
+  }
+
+  /** The student had typed something else there: this one never left the device. */
+  #isReplacedBefore(write: Write, device: number, sentAt: number): boolean {
+    return (this.#writes.get(write.what) ?? []).some(
+      (one) =>
+        one.replaced === write && one.device === device && one.at < sentAt,
+    )
   }
 
   /** The account after a request, and the changes that it settled. */
