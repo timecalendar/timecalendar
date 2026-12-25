@@ -5,6 +5,7 @@ import {
   expect,
   expectNoCookies,
   HOUR,
+  PERSON_COOKIE,
   SESSION_COOKIE,
   signIn,
   signInLink,
@@ -38,6 +39,8 @@ test("deletes the account during a pause of everything", async ({
   await signIn(page, student.email)
   await deleteWithoutApple(page)
   await expect(page.getByText("Compte supprimé.")).toBeVisible()
+  expect(await cookieOf(context, PERSON_COOKIE)).toBeUndefined()
+  await page.reload()
   await expectNoCookies(context)
   expect(await site.server.recordsOf(account)).toEqual([])
 
@@ -61,6 +64,8 @@ test("says that another device deleted the account", async ({
   // The page is from before: what the student asks for is already done.
   await deleteWithoutApple(page)
   await expect(page.getByText("Compte supprimé.")).toBeVisible()
+  expect(await cookieOf(context, PERSON_COOKIE)).toBeUndefined()
+  await page.reload()
   await expectNoCookies(context)
 })
 

@@ -75,7 +75,7 @@ export function useDeletion(state: DeletionState, notice?: SignInNotice) {
         return askApple()
       }
       if (result.status === "deleted") {
-        if (!result.isRemovedHere) setLeft(student)
+        setLeft(result.left)
         return void finish(
           result.apple === "withdrawn" ? "deleted" : "deletedApple",
         )

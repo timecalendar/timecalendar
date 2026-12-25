@@ -2,13 +2,16 @@ import "fake-indexeddb/auto"
 import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { makeEventData, makeSynced } from "@/modules/calendar/testing/workspace"
 import { installBrowserLocks } from "@/modules/sync/testing/browserLocks"
 import * as screens from "../screens"
 import { AccountContext } from "../data/accountContext"
 import {
   newWorld,
   openJoined,
+  openPage,
   type Page,
+  schoolCalendar,
   world,
 } from "../testing/accountBrowser"
 import { useSignOut } from "./useSignOut"
@@ -16,18 +19,14 @@ import { useSignOut } from "./useSignOut"
 // The real engine and the real account of a page, under the question that says
 // how many edits a sign-out loses.
 
-/** What our server does not get while the question is on the screen. */
-async function askWithUnsent() {
-  const page = await openJoined("A")
-  // For the button that puts a copy back.
+/** For the button that puts a copy back. */
+async function setAside(page: Page) {
   const { read, apply } = page.state().account!.storage
-  const setAside = {
-    do: "setAside",
-    savedAt: new Date().toISOString(),
-  } as const
-  await apply([setAside], (await read([])).revision)
-  world.losesEdits = true
-  await page.note("Algo", "Not sent")
+  const savedAt = new Date().toISOString()
+  await apply([{ do: "setAside", savedAt }], (await read([])).revision)
+}
+/** The question of a sign-out that loses one item. */
+async function ask(page: Page) {
   const value = {
     account: page.account,
     screens,
@@ -40,9 +39,53 @@ async function askWithUnsent() {
   })
   await waitFor(() => expect(result.current.loss?.count).toBe(1))
   await waitFor(() => expect(result.current.isRunning).toBe(false))
-  return { page, question: result }
+  return result
 }
-type Question = Awaited<ReturnType<typeof askWithUnsent>>["question"]
+type Question = Awaited<ReturnType<typeof ask>>
+/** Our server does not get the edit while the question is on the screen. */
+async function askWithUnsent() {
+  const page = await openJoined("A")
+  await setAside(page)
+  world.losesEdits = true
+  await page.note("Algo", "Not sent")
+  return { page, question: await ask(page) }
+}
+
+const long = makeEventData({ uid: "é".repeat(290), title: "Algo" })
+const sibling = makeEventData({ uid: "algo-2", title: "Algo" })
+const mark = (
+  page: Page,
+  event: typeof long,
+  isExam: boolean,
+  scope: "subject" | "occurrence",
+) => {
+  const { id } = page.workspace().calendars.find(({ name }) => name === "M1")!
+  const ofPage = { ...event, calendarId: id }
+  return page.actions.setEventExamStatus(ofPage, isExam, scope)
+}
+/** An exam mark on a class whose id no account can take: a sign-out loses it. */
+async function openMarked() {
+  const page = await openJoined("A")
+  schoolCalendar("long", "M1")
+  await page.actions.addCalendar(
+    { token: "long", name: "M1" },
+    {
+      result: makeSynced("long", "M1", [long, sibling]),
+      syncedAt: "2026-12-14T08:00:00.000Z",
+    },
+  )
+  await page.client.syncNow()
+  await setAside(page)
+  await mark(page, long, true, "occurrence")
+  await page.client.syncNow()
+  return page
+}
+/** "Every class with this name is an exam", then: not this one. */
+async function markAgain(page: Page) {
+  await mark(page, sibling, true, "subject")
+  await page.client.syncNow()
+  await mark(page, long, false, "occurrence")
+}
 
 const press = async (question: Question, button: "signOut" | "putBack") => {
   act(() => question.current[button]())
@@ -85,4 +128,21 @@ describe.each(["signOut", "putBack"] as const)("[%s]", (button) => {
     await press(question, button)
     expect(page.account.session.left.get()).toMatchObject({ isCleaned: true })
   })
+  it.each([
+    ["this page", false],
+    ["another tab", true],
+  ])(
+    "asks about a mark that no account takes, edited again in %s",
+    async (_, isOther) => {
+      const page = await openMarked()
+      const editor = isOther ? await openPage() : page
+      const question = await ask(page)
+      await act(() => markAgain(editor))
+      await press(question, button)
+      expect(question.current.askedAgain).toBe(1)
+      expect(page.account.session.left.get()).toBeNull()
+      await press(question, button)
+      expect(page.account.session.left.get()).toMatchObject({ isCleaned: true })
+    },
+  )
 })

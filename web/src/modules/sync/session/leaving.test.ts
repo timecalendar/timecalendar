@@ -617,6 +617,22 @@ describe("an account deleted from somewhere else", () => {
         expect(await readBrowserStorage()).not.toContain("Not sent")
       },
     )
+
+    it("is said to be still here to a page with another sign-in", async () => {
+      const [inMemory, kept] = [await openJoined(false), await open()]
+      await kept.signIn("A")
+      await kept.join()
+      await kept.note("Algo", "Not sent")
+      signInBrowser("A")
+      server.deleted.add("A")
+      refuseAfter(inMemory, 1, isLocal)
+      expect(await inMemory.ask()).toBe("ACCOUNT_DELETED")
+      expect(await readBrowserStorage()).toContain("Not sent")
+      await isNotRemoved(kept, 1)
+      await kept.cleanLeft()
+      await says(kept, 1)
+      expect(await readBrowserStorage()).not.toContain("Not sent")
+    })
   })
 
   const isNotRemoved = (tab: Tab, lost: number) =>

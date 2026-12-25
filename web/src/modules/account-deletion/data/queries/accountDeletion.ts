@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query"
+import { findSignedIn } from "@/lib/session/signedIn"
 import { removeSignedIn } from "@/modules/sync/session/accountMarker"
 import {
   cancelDeletionFn,
@@ -13,7 +14,8 @@ import { keepsAccountOf, removeDeleted } from "../thisBrowser"
 // goes by itself later, when the student thinks of something else.
 //
 // An answer can come after the next sign-in of this browser. So our server clears
-// no cookie in it: the page takes away its own sign-in, and only that one.
+// no cookie in it: the page takes away the sign-in of its request, and only that
+// one.
 
 export interface DeleteAccountInput {
   person: string
@@ -30,27 +32,33 @@ export interface Answers<T> {
 /** Who the page shows, and the sign-in that it is about. */
 export type Shown = { person: string; session: string }
 
+/** Just before a request: the student can be signed in again since the page loaded. */
+const readNow = ({ person, session }: Shown): Shown => {
+  const now = findSignedIn(document.cookie)
+  return { person, session: now?.person === person ? now.signIn : session }
+}
+
 const removeHere = ({ person, session }: Shown) =>
   removeDeleted(person, session).then(
     () => true,
     () => false,
   )
 
-/** `isRemovedHere` is false when some of the account can still be here. */
+/** `left` is set when some of the account can still be here. */
 export const useDeleteAccount = ({
   onResult,
   onNoAnswer,
-}: Answers<DeletionResult & { isRemovedHere: boolean }>) =>
+}: Answers<DeletionResult & { left: Shown | null }>) =>
   useMutation({
     mutationFn: async ({
       session,
       ...data
     }: DeleteAccountInput & { session: string }) => {
+      const now = readNow({ person: data.person, session })
       const result = readDeletionResult(await deleteAccountFn({ data }))
-      if (result.status !== "deleted") return { ...result, isRemovedHere: true }
-      removeSignedIn(session)
-      const isRemovedHere = await removeHere({ person: data.person, session })
-      return { ...result, isRemovedHere }
+      if (result.status !== "deleted") return { ...result, left: null }
+      removeSignedIn(now.session)
+      return { ...result, left: (await removeHere(now)) ? null : now }
     },
     networkMode: "always",
     onSuccess: onResult,
@@ -81,8 +89,10 @@ export const useSignOut = ({
   onNoAnswer,
 }: Answers<SignOutResult | "kept">) =>
   useMutation({
-    mutationFn: async ({ person, session }: Shown) => {
+    mutationFn: async (shown: Shown) => {
+      const { person } = shown
       if (await keepsAccountOf(person)) return "kept" as const
+      const { session } = readNow(shown)
       const result = await signOutFn({ data: { person } })
       if (result === "signedOut") removeSignedIn(session)
       return result

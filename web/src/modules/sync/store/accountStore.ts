@@ -198,13 +198,16 @@ async function readUnsent(draft: AccountDraft) {
   const offered = draft.rowsOf("offers").map(({ offer }) => offer)
   const missing = await readMissing(draft)
   const aside = await readAside(draft)
-  // Each edit makes a row with an id of its own.
+  // Each edit makes a row with an id of its own, but not the one of a mark that no
+  // account can take: its value says whether it changed.
+  await draft.load("classMark")
+  const marks = draft.rowsOf("classMark").filter(isOfThisBrowser)
   const edits = queueOf(draft)
     .filter((row) => getNotInAccount([row]).count > 0)
     .map(({ id }) => id)
   return {
     unsent: new Set([...missing, ...offered, ...aside].map(recordKey)).size,
-    losing: JSON.stringify([edits, missing, offered, aside]),
+    losing: JSON.stringify([edits, marks, missing, offered, aside]),
   }
 }
 

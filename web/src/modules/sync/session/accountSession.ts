@@ -447,15 +447,17 @@ async function end(
   const { at, signIn } = moment
   const { lost } = hide(page, { at, signIn })
   const isDeleted = because === "deleted"
+  let news: DeletionNews = { signIn, database: null, lost: 0 }
   const agreed = isDeleted ? null : page.agreed
   if (isDeleted) {
     page.isDeleted = true
     // Before they find the account gone.
-    tellDeletion({ signIn, database: null, lost: 0 })
+    tellDeletion(news)
   }
   const remove = removalOf(page, at, agreed, (unsent, database) => {
     addUnasked(page, unsent)
-    if (isDeleted) tellDeletion({ signIn, database, lost: unsent })
+    news = { signIn, database, lost: unsent }
+    if (isDeleted) tellDeletion(news)
   })
   unfinished = async () => {
     const results = await Promise.allSettled([
@@ -467,7 +469,7 @@ async function end(
     const own = await lost
     const [signedOut, removed] = results
     if (isDeleted && removed.status === "rejected")
-      tellDeletion({ signIn, database: null, lost: 0, isCleaned: false })
+      tellDeletion({ ...news, isCleaned: false })
     const isRemovedHere =
       signedOut.status === "fulfilled" && removed.status === "fulfilled"
     setState(({ left }) => ({
