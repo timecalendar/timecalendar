@@ -1,4 +1,5 @@
 import Stack from "@mui/material/Stack"
+import { isLoginCode } from "@timecalendar/client-core/import-recovery"
 import { useRef } from "react"
 import type { FormHelpers, SchoolOption } from "../../types"
 import { LinkHelp } from "../LinkRecovery/LinkHelp"
@@ -31,6 +32,9 @@ export function IcalImport({
     helpers: FormHelpers<IcalFormFields>,
   ) => {
     form.current = helpers
+    // The form stays behind the recovery step.
+    if (isLoginCode(values.name))
+      helpers.reset((typed) => ({ ...typed, name: "" }))
     void start({
       ...values,
       schoolId: school?.id,

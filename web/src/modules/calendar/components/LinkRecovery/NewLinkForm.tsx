@@ -11,7 +11,7 @@ import { useMemo } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { z } from "zod"
 import { AppButton } from "@timecalendar/design/components"
-import { useClipboardText } from "./useClipboardText"
+import type { ClipboardText } from "./useClipboardText"
 import { useRecoveryTexts } from "./useRecoveryTexts"
 
 const createSchema = (texts: ImportRecoveryTexts, failedLink: string) =>
@@ -32,6 +32,7 @@ export function NewLinkForm({
   isLater,
   pending,
   error,
+  clipboard,
   onSubmit,
 }: {
   failedLink: string
@@ -39,6 +40,7 @@ export function NewLinkForm({
   isLater: boolean
   pending: boolean
   error: string | null
+  clipboard: ClipboardText
   onSubmit: (link: string) => void
 }) {
   const texts = useRecoveryTexts()
@@ -53,7 +55,6 @@ export function NewLinkForm({
       mode: "onSubmit",
       defaultValues: { link: "" },
     })
-  const clipboard = useClipboardText()
   const isEmpty = !useWatch({ control, name: "link" })
   const readsClipboard = isEmpty && clipboard.canRead
 

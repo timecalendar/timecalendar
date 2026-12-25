@@ -1,3 +1,4 @@
+import { isLoginCode } from "@timecalendar/client-core/import-recovery"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { useRef } from "react"
 import { cutText } from "../../business/cutText"
@@ -33,6 +34,9 @@ export function GroupImport({
     helpers: FormHelpers<GroupPickerFields>,
   ) => {
     form.current = helpers
+    // The form stays behind the recovery step.
+    if (isLoginCode(values.name))
+      helpers.reset((typed) => ({ ...typed, name: "" }))
     const picked = new Set(values.groups)
     const names = groups
       .filter((group) => picked.has(group.value))

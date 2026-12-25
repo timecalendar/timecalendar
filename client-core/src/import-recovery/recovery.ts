@@ -162,8 +162,9 @@ export function shortenPasted(pasted: string): string {
     : shown
 }
 
+/** A scheme with a host behind it, or an address without its scheme. */
 const LINK_MARK =
-  /^\s*(?:https?|webcals?):|:\/\/|[\p{L}\d-]+\.\p{L}{2,}(?::\d+)?\//iu
+  /(?::\/\/|^\s*(?:https?|webcals?):\/*)(?:[^\s/@]*@)?[\p{L}\d-]+(?:\.[\p{L}\d-]+)+|[\p{L}\d-]+\.\p{L}{2,}(?::\d+)?\//iu
 
 /**
  * What a paste may send without another tap. The clipboard can hold a private

@@ -5,6 +5,8 @@ const canRead = () =>
   typeof navigator !== "undefined" &&
   typeof (navigator.clipboard as Clipboard | undefined)?.readText === "function"
 
+export type ClipboardText = ReturnType<typeof useClipboardText>
+
 /**
  * Reads the clipboard once. The browser can ask the student first, for as long
  * as they like: an answer that comes after they typed or left is dropped.

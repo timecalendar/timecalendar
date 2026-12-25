@@ -48,7 +48,7 @@ const answerWith = (...failures: ImportFailure[]) => {
   return sent
 }
 
-const importLink = async (link: string) => {
+const importLink = async (link: string, name = "Mon L3") => {
   const onAdded = vi.fn()
   const onClose = vi.fn()
   const onNewEvent = vi.fn()
@@ -70,7 +70,7 @@ const importLink = async (link: string) => {
   await user.paste(link)
   await user.type(
     screen.getByRole("textbox", { name: "Nom du calendrier" }),
-    "Mon L3",
+    name,
   )
   await user.click(screen.getByRole("radio", { name: "Couleur 2" }))
   await user.click(
@@ -278,6 +278,26 @@ describe("a repair that does not go straight", () => {
     expect(sent).toHaveLength(1)
   })
 
+  it("drops the clipboard that comes once the student tries again", async () => {
+    const slow = failure({ reason: "school_not_answering" })
+    const sent = answerWith(slow, slow)
+    const { user } = await importLink(LINK)
+    await user.click(
+      await screen.findByRole("button", { name: "Coller un autre lien" }),
+    )
+    let allow: (text: string) => void = () => {}
+    vi.spyOn(navigator.clipboard, "readText").mockReturnValue(
+      new Promise((resolve) => {
+        allow = resolve
+      }),
+    )
+    await user.click(screen.getByRole("button", { name: "Coller le lien" }))
+    await user.click(screen.getByRole("button", { name: "Réessayer" }))
+    await act(() => Promise.resolve(allow(`${LINK}?other`)))
+    expect(await screen.findByText(/Toujours pas de réponse/)).toBeVisible()
+    expect(sent.map(({ url }) => url)).toEqual([LINK, LINK])
+  })
+
   it("drops the clipboard that comes once the dialog closes", async () => {
     const sent = answerWith(adePage)
     const { user, close } = await importLink(PAGE)
@@ -449,6 +469,18 @@ describe("a repair that does not go straight", () => {
     expect(
       screen.getByRole("textbox", { name: "Nom du calendrier" }),
     ).toHaveValue("Mon L3")
+  })
+
+  it("neither sends nor keeps a login code typed as the name", async () => {
+    const sent = answerWith(adePage)
+    const { user } = await importLink(PAGE, "moodlemobile://token=invented")
+    await screen.findByRole("textbox", { name: "Nouveau lien" })
+    expect(sent[0]).not.toHaveProperty("name")
+    await user.click(screen.getByRole("button", { name: "sheet.back" }))
+    expect(
+      screen.getByRole("textbox", { name: "Nom du calendrier" }),
+    ).toHaveValue("")
+    expect(screen.getByRole("textbox", { name: /Lien iCal/ })).toHaveValue(PAGE)
   })
 
   it("tries the same link again in one click when the school is slow", async () => {

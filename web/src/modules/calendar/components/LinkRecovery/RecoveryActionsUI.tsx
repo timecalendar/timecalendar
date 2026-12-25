@@ -5,6 +5,7 @@ import { useState } from "react"
 import { AppButton } from "@timecalendar/design/components"
 import { type FailedImport, planOf } from "./failedImport"
 import { NewLinkForm } from "./NewLinkForm"
+import { useClipboardText } from "./useClipboardText"
 import { useRecoveryTexts } from "./useRecoveryTexts"
 
 /** Under the recovery step, always in sight: the new link, or one more try. */
@@ -26,6 +27,7 @@ export function RecoveryActionsUI({
   onOtherGroups: () => void
 }) {
   const texts = useRecoveryTexts()
+  const clipboard = useClipboardText()
   const [otherLink, setOtherLink] = useState(false)
   const { next, linkPage, guides } = planOf(failed)
 
@@ -44,10 +46,19 @@ export function RecoveryActionsUI({
           isLater={!pasteReady && (linkPage !== null || guides.length > 1)}
           pending={pending}
           error={error}
+          clipboard={clipboard}
           onSubmit={onNewLink}
         />
         {main && (
-          <Button variant="text" disabled={pending} onClick={main.onClick}>
+          <Button
+            variant="text"
+            disabled={pending}
+            onClick={() => {
+              // Allowed later by the browser, it would start another import.
+              clipboard.forget()
+              main.onClick()
+            }}
+          >
             {main.label}
           </Button>
         )}

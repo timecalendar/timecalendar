@@ -131,6 +131,8 @@ describe("canSendAtOnce", () => {
     PASTED,
     "webcal://ade.example.fr/feed.ics",
     "http:ade.example.fr/feed.ics",
+    "ttps://ade.example.fr/feed",
+    "https://10.0.0.1/feed.ics",
     "ade.example.fr/feed?data=invented",
     "Mon agenda : ade.example.fr:8443/feed",
     "FIDO:/13086400838107303667",
@@ -138,9 +140,15 @@ describe("canSendAtOnce", () => {
     expect(canSendAtOnce(text)).toBe(true),
   )
 
-  it.each(["", "On se voit à 18h ?", "Secret/2026.", "moi@example.fr"])(
-    "keeps a private text on the device: %s",
-    (text) => expect(canSendAtOnce(text)).toBe(false),
+  it.each([
+    "",
+    "On se voit à 18h ?",
+    "Secret/2026.",
+    "moi@example.fr",
+    "Je ne peux pas venir ://",
+    "https: on se voit à 18h ?",
+  ])("keeps a private text on the device: %s", (text) =>
+    expect(canSendAtOnce(text)).toBe(false),
   )
 })
 

@@ -80,14 +80,15 @@ export function useLinkImport({
   // Awaited here and not with callbacks, which the mutation keeps with the link.
   const start = async (given: PastedCalendar) => {
     // A calendar added again keeps its name and its school.
+    const name = replaced?.name ?? given.name
     const pasted = {
       ...given,
       // A login code goes nowhere, not even as a name.
-      name: replaced?.name ?? (isLoginCode(given.name) ? "" : given.name),
+      name: isLoginCode(name) ? "" : name,
       schoolId: given.schoolId ?? replaced?.schoolId,
       schoolName: given.schoolName ?? replaced?.schoolName,
     }
-    const { url, groups, name, schoolId } = pasted
+    const { url, groups, schoolId } = pasted
     // Not sent: without an answer, the code would stay in the form.
     if (isLoginCode(url)) return explain(pasted, "", LOGIN_CODE_FAILURE)
     try {
@@ -98,7 +99,7 @@ export function useLinkImport({
       } = await mutation.mutateAsync({
         url,
         groups: groups && schoolId ? { schoolId, values: groups } : undefined,
-        name: name || undefined,
+        name: pasted.name || undefined,
         ...(schoolId ? { schoolId } : {}),
         ...(last ? { firstFailure: last.firstFailure } : {}),
       })
