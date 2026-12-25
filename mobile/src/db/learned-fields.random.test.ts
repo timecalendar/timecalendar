@@ -21,12 +21,13 @@ import { createModel } from "../../../client-core/test/sync/simulator/server"
 import { readRecord, syncStorage, writeStudentEdits } from "./index"
 import { runMigrations } from "./migrate"
 
-// An event and a subject, on this phone and in an account. The version before does not
-// know where an event is, nor the note of a subject. Then the phone is updated, once, and
-// the student goes on: types here and elsewhere, resets, deletes and takes it back, signs
-// out and in, opens the app again, on a disk that is full at times. The test knows what
-// was typed, on each side, and when. One rule then: the last one typed stays, on the
-// screen, for the sync and in the account.
+// An event with a task, and a subject, on this phone and in an account. The version before
+// does not know where an event is, nor the note of a subject, nor that a task is done. The
+// ids of the event and the task can have blanks, as the old app gave them. Then the phone is
+// updated, once, and the student goes on: types here and elsewhere, resets, deletes and
+// takes it back, signs out and in, opens the app again, on a disk that is full at times.
+// The test knows what was typed, on each side, and when. One rule then: the last one typed
+// stays, on the screen, for the sync and in the account.
 
 jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
 jest.mock("expo-sqlite", () =>
@@ -44,22 +45,37 @@ const WRITES_TO_PUT_BACK = 23
 const FIRST_DAY = Date.parse("2027-01-10T08:00:00Z")
 const MINUTE = 60 * 1000
 const STUDENT = IDENTITIES.google
-type Kind = "personalEvent" | "subject"
+type Kind = "personalEvent" | "subject" | "task"
+
+/** Few of them: the last value is often the one of a column left behind. */
+const VALUES = ["B12", "C3", null]
 
 /** The item of each, and whether the version before knew it. */
-const FIELDS = {
-  location: { kind: "personalEvent", isLearned: true },
-  description: { kind: "personalEvent", isLearned: false },
-  note: { kind: "subject", isLearned: true },
-  title: { kind: "subject", isLearned: false },
-} as const satisfies Record<string, { kind: Kind; isLearned: boolean }>
+const FIELDS: Readonly<
+  Record<
+    "location" | "description" | "note" | "title" | "done" | "text",
+    { kind: Kind; isLearned: boolean; values: readonly Fields[string][] }
+  >
+> = {
+  location: { kind: "personalEvent", isLearned: true, values: VALUES },
+  description: { kind: "personalEvent", isLearned: false, values: VALUES },
+  note: { kind: "subject", isLearned: true, values: VALUES },
+  title: { kind: "subject", isLearned: false, values: VALUES },
+  done: { kind: "task", isLearned: true, values: [true, false] },
+  text: { kind: "task", isLearned: false, values: ["Carte", "Stylo"] },
+}
 type Field = keyof typeof FIELDS
 const NAMES = Object.keys(FIELDS) as Field[]
 const namesOf = (kind: string) =>
   NAMES.filter((field) => FIELDS[field].kind === kind)
 
-/** Few of them: the last value is often the one of a column left behind. */
-const VALUES = ["B12", "C3", null]
+/** An account has the id of a task as it is, and the one of an event without them. */
+const BLANKS = [
+  (id: string) => id,
+  (id: string) => ` ${id} `,
+  (id: string) => `\u00a0${id}`,
+  (id: string) => `${id}\t`,
+]
 
 type Typed = { readonly value: Fields[string]; readonly at: number }
 type Side = Readonly<Record<Field, Typed>>
@@ -69,6 +85,8 @@ const EMPTY: Side = {
   description: NOTHING,
   note: NOTHING,
   title: NOTHING,
+  done: NOTHING,
+  text: NOTHING,
 }
 
 let database: NodeExpoDatabase
@@ -107,11 +125,16 @@ async function play(seed: number): Promise<Set<string>> {
   clearAppDatabase(database)
 
   /** An event that comes back after its deletion has another id. */
-  const ids = { personalEvent: "event-1", subject: "anglais" }
+  const ids = {
+    personalEvent: "event-1",
+    subject: "anglais",
+    task: pick(BLANKS)("task-1"),
+  }
+  const importedId = pick(BLANKS)(ids.personalEvent)
   const refOf = (kind: Kind) => ({ kind, record: ids[kind] })
-  let inAccount = EMPTY
+  let inAccount: Side = { ...EMPTY, text: { value: "Carte", at: now } }
   let inBackup = inAccount
-  let here = inAccount
+  let here = EMPTY
   /** The copy of this phone that [Do not add] sets aside. */
   let aside: Side | null = null
 
@@ -226,6 +249,7 @@ async function play(seed: number): Promise<Set<string>> {
     const { records } = await syncStorage.read([
       refOf("personalEvent"),
       refOf("subject"),
+      refOf("task"),
     ])
     return Object.fromEntries(
       records.flatMap(({ kind, fields }) =>
@@ -280,9 +304,10 @@ async function play(seed: number): Promise<Set<string>> {
     )
     // A form does not give a value that it already shows.
     const shown = readScreen(field)
-    const value = pick(VALUES.filter((one) => !isEqual(one, shown)))
+    const { values } = FIELDS[field]
+    const value = pick(values.filter((one) => !isEqual(one, shown)))
     const { kind, record } = refOf(FIELDS[field].kind)
-    const fields = { [field]: value }
+    const fields: object = { [field]: value }
     const wasWaiting = readWaiting().includes(field)
     edit(kind, "types", () =>
       writeStudentEdits([{ do: "change", kind, record, fields }], {
@@ -301,17 +326,20 @@ async function play(seed: number): Promise<Set<string>> {
       description: last("description"),
       note: last("note"),
       title: last("title"),
+      done: last("done"),
+      text: last("text"),
     }
     inAccount = here
   }
 
   const steps: Readonly<Record<string, () => Promise<void> | void>> = {
     "types elsewhere": () => {
-      receive(pick(NAMES), pick(VALUES))
+      const field = pick(NAMES)
+      receive(field, pick(FIELDS[field].values))
     },
     "types the learned fields elsewhere": () => {
       for (const field of NAMES)
-        if (FIELDS[field].isLearned) receive(field, pick(VALUES))
+        if (FIELDS[field].isLearned) receive(field, pick(FIELDS[field].values))
     },
     types: type,
     "types on a full disk": async () => {
@@ -332,6 +360,8 @@ async function play(seed: number): Promise<Set<string>> {
       setHere(known)
     },
     "deletes the event and takes it back": async () => {
+      // Its task goes with it, and comes back.
+      const moved = [...namesOf("personalEvent"), ...namesOf("task")]
       if (!isUpdated && readCopied().includes("location"))
         seen.add("takes back a field it does not know")
       const write = (edits: Parameters<typeof writeStudentEdits>[0]) =>
@@ -341,16 +371,19 @@ async function play(seed: number): Promise<Set<string>> {
         const { undo } = write([
           { do: "delete", kind: "personalEvent", record },
         ])
-        ids[kind] = write(undo).records[0]!.record
+        const back = write(undo).records
+        ids.personalEvent = back[0]!.record
+        ids.task = back[1]!.record
       })
+      expectPlaced(moved)
       // Put back as it was: nobody typed anything.
       if (ids[kind] === record) return
       // It is created again, with all that it has here, and the time of now.
-      for (const field of namesOf(kind))
+      for (const field of moved)
         if (here[field] !== NOTHING)
           here = { ...here, [field]: { ...here[field], at: now } }
       // A deletion wins over what was typed elsewhere.
-      for (const field of namesOf(kind))
+      for (const field of moved)
         inAccount = { ...inAccount, [field]: here[field] }
       await client.syncNow()
       meet()
@@ -490,19 +523,30 @@ async function play(seed: number): Promise<Set<string>> {
     color: "#112233",
     time: { startsAt: "2027-01-11T08:00:00Z", endsAt: "2027-01-11T10:00:00Z" },
   })
+  typeElsewhere("task", {
+    owner: { personalEvent: ids.personalEvent },
+    text: inAccount.text.value!,
+    position: "V",
+  })
   model.backUp()
+  const liveBefore = async () => {
+    await run("opens the app")
+    await run("signs in")
+    // As the old app had them: the first write on the event cleans its id.
+    database.runSync("UPDATE personal_events SET uid = ?", importedId)
+    database.runSync("UPDATE checklist_items SET event_uid = ?", importedId)
+    await live(random(STEPS))
+    // What it receives last is a copy.
+    await run("types the learned fields elsewhere")
+    await run("signs in")
+    await run("syncs")
+    if (random(4) === 0) await run("deletes the event and takes it back")
+    await run("sets a copy aside")
+  }
   await withoutKnowing("personalEvent", "location", () =>
-    withoutKnowing("subject", "note", async () => {
-      await run("opens the app")
-      await run("signs in")
-      await live(random(STEPS))
-      // What it receives last is a copy.
-      await run("types the learned fields elsewhere")
-      await run("signs in")
-      await run("syncs")
-      if (random(4) === 0) await run("deletes the event and takes it back")
-      await run("sets a copy aside")
-    }),
+    withoutKnowing("subject", "note", () =>
+      withoutKnowing("task", "done", liveBefore),
+    ),
   )
   history.push("is updated")
   isUpdated = true

@@ -278,9 +278,13 @@ interface Context {
 const MARKS: ReadonlySet<string> = new Set(["exam", "hidden"])
 const NATURAL_KINDS: ReadonlySet<RecordKind> = new Set(["subject", "classMark"])
 
+/** An edit can name an item with blanks. Those of a task are a part of its id. */
+const cleanId = (kind: RecordKind, record: string): string =>
+  kind === "task" ? record : record.trim()
+
 const idOf = (kind: RecordKind, record: string): string => {
   // A title key can be "": a class without a name.
-  const id = kind === "task" ? record : record.trim()
+  const id = cleanId(kind, record)
   if (id === "" && kind !== "subject")
     throw new TypeError(`Empty id for a ${kind}`)
   return id
@@ -309,20 +313,25 @@ const isId = (column: PaddedColumn, isPadded: boolean) =>
     ? eq(trimmedId(column), sql.placeholder("id"))
     : eq(column, sql.placeholder("id"))
 
+/**
+ * The rule of every search by id in this file. Blanks do not count in this column, and
+ * the ids of the other kinds are exact.
+ */
+const paddedColumnOf = (kind: RecordKind) =>
+  kind === "personalEvent" ? personalEvents.uid : null
+
 function findRows(queries: Queries, kind: RecordKind, id: string): Row[] {
   const { tx, statements } = queries
   const { table, id: column } = KIND_TABLES[kind]
-  const isPadded =
-    kind === "personalEvent" && paddedIds(queries, personalEvents.uid).has(id)
+  const padded = paddedColumnOf(kind)
+  const isPadded = padded !== null && paddedIds(queries, padded).has(id)
   const rows: Row[] = statements
     .reuse(`find ${isPadded ? "padded " : ""}${kind}`, () =>
       tx
         .select()
         .from(table)
         .where(
-          kind === "personalEvent"
-            ? isId(personalEvents.uid, isPadded)
-            : eq(column, sql.placeholder("id")),
+          padded ? isId(padded, isPadded) : eq(column, sql.placeholder("id")),
         )
         .prepare(),
     )
@@ -1006,8 +1015,13 @@ function findWaiting(
   const here = new Set(
     [...new Set(parts.map(({ kind }) => kind))].flatMap((kind) => {
       const { table, id: column } = KIND_TABLES[kind]
-      const id = trimmedId(column)
-      const ids = JSON.stringify(parts.map(({ record }) => record))
+      const padded = paddedColumnOf(kind)
+      const id = padded ? trimmedId(padded) : sql<string>`${column}`
+      const ids = JSON.stringify(
+        parts.flatMap((part) =>
+          part.kind === kind ? [cleanId(kind, part.record)] : [],
+        ),
+      )
       return tx
         .select({ id })
         .from(table)
@@ -1018,7 +1032,7 @@ function findWaiting(
   )
   return waiting.filter(
     ({ kind, record, canCreate }) =>
-      canCreate || here.has(`${kind} ${record.trim()}`),
+      canCreate || here.has(`${kind} ${cleanId(kind, record)}`),
   )
 }
 
@@ -1049,7 +1063,7 @@ function waitingFor(context: Context, change: DeviceWrite): readonly Waiting[] {
  */
 function place(context: Context, waiting: Waiting): void {
   const { kind, record, fields, canCreate } = waiting
-  const isHere = findRows(context, kind, record).length > 0
+  const isHere = findRows(context, kind, cleanId(kind, record)).length > 0
   if (!isHere && !canCreate) return
   const names = Object.keys(fields)
   takeFromUnknown(context, waiting, names)

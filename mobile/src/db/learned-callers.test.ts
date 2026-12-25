@@ -12,6 +12,7 @@ import { commitSync } from "@/features/calendar/data/sync/repository"
 import { hideSubject, startClassMarks } from "@/features/class-marks/data"
 import {
   addTask,
+  importTasks,
   readTasks,
   saveTaskOwnersAtStart,
   saveTaskPositionsAtStart,
@@ -33,10 +34,11 @@ import {
   classRow,
   insertCalendars,
   insertOldTask,
+  insertPersonalEvent,
   ownerOf,
 } from "@/test-support/task-database"
 
-import { setTaskOrder, syncStorage, writeStudentEdits } from "./index"
+import { db, setTaskOrder, syncStorage, writeStudentEdits } from "./index"
 import { runMigrations } from "./migrate"
 
 // Code that reads a column to decide what to write, on a phone where the start could not
@@ -354,6 +356,93 @@ describe("the start of the app, after a placement that failed", () => {
     })
     expect(await readQueue()).toEqual([])
   })
+})
+
+// The old app gave a task any id, and an account has it as it is.
+describe.each([
+  ["spaces around it", " t "],
+  ["a no-break space before it", "\u00a0t"],
+  ["a tab after it", "t\t"],
+])("a task whose id has %s, moved to another event", (_, id) => {
+  const deleteFormerEvent = () =>
+    writeStudentEdits([
+      { do: "delete", kind: "personalEvent", record: "event-1" },
+    ])
+  /** Another task has the clean id, and stays on the first event. */
+  const receive = async (hasTwin: boolean) => {
+    insertPersonalEvent("event-1")
+    insertPersonalEvent("event-2")
+    db.transaction((tx) =>
+      importTasks(
+        tx,
+        (hasTwin ? ["t", id] : [id]).map((uuid, order) => ({
+          uuid,
+          eventUid: "event-1",
+          text: uuid,
+          done: false,
+          order,
+          createdAt: null,
+          updatedAt: null,
+        })),
+      ),
+    )
+    await signIn()
+    await withoutKnowing("task", "owner", () =>
+      applyToPhone({
+        ...task(id),
+        fields: { owner: { personalEvent: "event-2" } },
+      }),
+    )
+  }
+  const expectKept = async () => {
+    expect(tables().checklist_items).toMatchObject([
+      { uuid: id, event_uid: "event-2" },
+    ])
+    expect(await fieldsOf("task", id)).toMatchObject({
+      owner: { personalEvent: "event-2" },
+    })
+    expect(tables().sync_unknown).toEqual([])
+  }
+
+  it.each([
+    ["signed in", "on", false],
+    ["after keeping the data", "kept", false],
+    ["when the phone forgot the account", null, false],
+    ["beside a task with the clean id", "on", true],
+  ] as const)(
+    "stays when the former one is deleted, %s",
+    async (__, status, hasTwin) => {
+      await receive(hasTwin)
+      await start()
+      if (status === null)
+        await applyToPhone({ do: "erase", parts: ["memory"] })
+      else await signIn({ status })
+      deleteFormerEvent()
+      await expectKept()
+      await start()
+      await expectKept()
+    },
+  )
+
+  it("stays when no start could place it", async () => {
+    await receive(true)
+    await withFullDisk(4, start)
+    deleteFormerEvent()
+    await expectKept()
+  })
+})
+
+it("finds an event that was imported with blanks around its id", async () => {
+  insertPersonalEvent(" event-1\t")
+  await signIn()
+  await withoutKnowing("personalEvent", "location", () =>
+    applyToPhone({ ...event("event-1"), fields: { location: "Room B12" } }),
+  )
+  await start()
+  expect(tables().personal_events).toMatchObject([
+    { uid: "event-1", location: "Room B12" },
+  ])
+  expect(tables().sync_unknown).toEqual([])
 })
 
 it("places what waits with the class that is hidden, or not at all", async () => {
