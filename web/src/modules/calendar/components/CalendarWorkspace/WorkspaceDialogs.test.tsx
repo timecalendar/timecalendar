@@ -36,6 +36,7 @@ function Search({ rows, now }: { rows: Rows; now: string }) {
       now={new Date(now)}
       showCalendarNames={false}
       onAdded={() => {}}
+      onNewEvent={() => {}}
       onHidden={() => {}}
     />
   )
