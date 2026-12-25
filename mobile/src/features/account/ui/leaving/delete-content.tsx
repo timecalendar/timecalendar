@@ -32,7 +32,7 @@ export function DeleteContent({
   const state = useFlowState(deletion)
   const close = useCloseSheet()
   const cancel = useSheetExits({ ...deletion, close })
-  const removeData = useConfirmRemoval()
+  const removeData = useConfirmRemoval(client)
 
   useEffect(() => deletion.leave, [deletion])
 

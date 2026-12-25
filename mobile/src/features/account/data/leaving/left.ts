@@ -1,4 +1,8 @@
-import type { RecordRef, SignOutList } from "@timecalendar/client-core/sync"
+import type {
+  RecordRef,
+  SignOutList,
+  SignOutStep,
+} from "@timecalendar/client-core/sync"
 
 import type { SignOutChoice } from "./sign-out"
 
@@ -23,13 +27,33 @@ const toLeft = (choice: SignOutChoice, list: SignOutList) =>
  * Whether this choice leaves out an item of `now` that the student was not told of.
  * The revision cannot say it: a refresh of the timetable changes it too.
  */
-export function hasUnshown(
+function hasUnshown(
   choice: SignOutChoice,
   now: SignOutList,
   shown: SignOutList,
 ): boolean {
   const told = toLeft(choice, shown)
   return [...toLeft(choice, now)].some((key) => !told.has(key))
+}
+
+/** Each try fails only when the phone writes at the same moment. */
+const MAX_TRIES = 3
+
+/**
+ * Something was written since the list was read: "ask" comes back only for an item that
+ * the student was not told of.
+ */
+export async function leaveAsShown(
+  choice: SignOutChoice,
+  list: SignOutList,
+  ask: (revision: SignOutList["revision"]) => Promise<SignOutStep>,
+  tries = 1,
+): Promise<SignOutStep> {
+  const answer = await ask(list.revision)
+  if (answer.step === "done" || hasUnshown(choice, answer.list, list))
+    return answer
+  if (tries === MAX_TRIES) throw new Error("The phone writes at each try")
+  return leaveAsShown(choice, answer.list, ask, tries + 1)
 }
 
 /** One row for each item: a refused one is in the list of the refused already. */
