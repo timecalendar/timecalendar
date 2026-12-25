@@ -98,3 +98,5 @@ every date, on the phone and on the website. Today they type it again every week
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `20ee4fb74f68`
 - `screens.md`, amendment (months without a day, a repetition without a date, one more title): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-readings, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `f97719aabff0`
+- Design, amendment (what two devices can leave twice, what a deletion takes): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-two-devices, round 2), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `6fc4fcfdf890`
