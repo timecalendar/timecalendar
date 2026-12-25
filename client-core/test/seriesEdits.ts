@@ -167,15 +167,17 @@ export const receiveAll = (
   refused?: ReadonlySet<string>,
 ) => writes.reduce((before, write) => receive(before, write, refused), content)
 
+const fieldOf = (name: string, value: unknown): object => ({ [name]: value })
+
 /** A message can also end between two fields of one change. */
 export const piecesOf = (
   writes: readonly events.SeriesWrite[],
 ): events.SeriesWrite[] =>
-  writes.flatMap((write) =>
+  writes.flatMap((write): events.SeriesWrite[] =>
     write.do === "change" && write.kind === "personalEvent"
       ? Object.entries(write.fields).map(([name, value]) => ({
           ...write,
-          fields: { [name]: value },
+          fields: fieldOf(name, value) as Partial<events.SeriesEventFields>,
         }))
       : [write],
   )

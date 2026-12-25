@@ -15,6 +15,7 @@ import {
 import type {
   AnyChange,
   AnyRecord,
+  Change,
   Fields,
   LocalRecord,
 } from "../../src/sync/contract"
@@ -156,7 +157,7 @@ function receiveInTurn(records: LocalRecord[], edits: Sent[]): AnyRecord[] {
     const { results, records: all } = exchange(
       present,
       new ServerCalendars(),
-      request(0, changes),
+      request(0, changes as Change[]),
       { now: Date.parse(NOW), newEpoch: () => EPOCH },
     )
     for (const { status } of results)
@@ -352,8 +353,11 @@ describe("a changed date that starts to repeat, and an account that has it once"
     for (const one of writes) {
       if (one.do === "delete") throw new Error("Nothing is deleted here")
       const before = all.find(({ record }) => record === one.record)
-      const fields: Fields = { ...before?.fields, ...plain(one.fields) }
-      if (one.do === "create" && leaveOut) delete fields[leaveOut]
+      const fields = Object.fromEntries(
+        Object.entries({ ...before?.fields, ...plain(one.fields) }).filter(
+          ([name]) => one.do !== "create" || name !== leaveOut,
+        ),
+      )
       all = [
         ...all.filter((other) => other !== before),
         item(one.kind, one.record, fields),
