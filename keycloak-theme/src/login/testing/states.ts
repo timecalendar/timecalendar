@@ -253,6 +253,12 @@ export const states = {
       text: ["identityProviderUnexpectedErrorMessage"],
     },
   },
+  confirmedInOtherTab: {
+    pageId: "error.ftl",
+    context: { client: { baseUrl: "https://timecalendar.app" } },
+    message: { type: "error", text: ["cookieNotFoundMessage"] },
+    waitedForEmail: true,
+  },
   signOut: { pageId: "logout-confirm.ftl" },
   signedOut: {
     pageId: "info.ftl",

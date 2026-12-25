@@ -74,6 +74,9 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       tcStartAgain: "Start again",
       tcSignOutTitle: "Sign out of TimeCalendar?",
       tcSignOut: "Sign out",
+      tcOtherTabTitle: "This page is no longer needed.",
+      tcOtherTabBody:
+        "If you confirmed your address in another tab, you are signed in.",
       tcNothingChanged: "Nothing has changed in your calendars.",
       tcBackToApp: "Back to TimeCalendar",
       tcClosePage: "Close this page to go back to TimeCalendar.",
@@ -430,6 +433,9 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       tcStartAgain: "Recommencer",
       tcSignOutTitle: "Se déconnecter de TimeCalendar ?",
       tcSignOut: "Se déconnecter",
+      tcOtherTabTitle: "Cette page ne sert plus.",
+      tcOtherTabBody:
+        "Si vous avez confirmé votre adresse dans un autre onglet, la connexion est faite.",
       tcNothingChanged: "Rien n’a changé dans vos calendriers.",
       tcBackToApp: "Revenir dans TimeCalendar",
       tcClosePage: "Fermez cette page pour revenir dans TimeCalendar.",
