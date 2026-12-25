@@ -738,7 +738,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         SERVER,
-        'present.kind !== "calendar" || isAlive || !known',
+        'present.kind !== "calendar" || !known',
         'present.kind !== "calendar" || true || !known',
       ],
     ],
