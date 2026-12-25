@@ -23,6 +23,97 @@
       "understood": true
     },
     {
+      "name": "every day",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "day",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "every month",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "month",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "every year on 29 February",
+      "value": {
+        "from": "2028-02-29",
+        "shift": 0,
+        "every": 1,
+        "unit": "year",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "every two weeks, on Monday and Thursday",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 2,
+        "unit": "week",
+        "weekdays": [1, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "from Monday to Friday",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [1, 2, 3, 4, 5],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "on the clock of UTC",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "UTC"
+      },
+      "understood": true
+    },
+    {
+      "name": "on the clock of Toronto",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "America/Toronto"
+      },
+      "understood": true
+    },
+    {
       "name": "every 99 years",
       "value": {
         "from": "2026-10-15",
@@ -83,6 +174,32 @@
         "unit": "week",
         "weekdays": null,
         "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "moved forward by one day",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 1,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": true
+    },
+    {
+      "name": "moved so far back that the name of its last date is the last day of 9999",
+      "value": {
+        "from": "2026-10-15",
+        "shift": -2912078,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2026-12-31",
         "zone": "Europe/Paris"
       },
       "understood": true
@@ -192,12 +309,51 @@
       "understood": false
     },
     {
+      "name": "no number of weeks",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": null,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
       "name": "a unit of a newer version",
       "value": {
         "from": "2026-10-15",
         "shift": 0,
         "every": 1,
         "unit": "hour",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a unit in capital letters",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "WEEK",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a unit that is not a text",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": null,
         "weekdays": null,
         "until": null,
         "zone": "Europe/Paris"
@@ -243,6 +399,66 @@
       "understood": false
     },
     {
+      "name": "no word about the first day",
+      "value": {
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no word about the move",
+      "value": {
+        "from": "2026-10-15",
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no word about the number of weeks",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no word about the unit",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no word about the zone",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null
+      },
+      "understood": false
+    },
+    {
       "name": "no day of the week",
       "value": {
         "from": "2026-10-15",
@@ -263,6 +479,32 @@
         "every": 1,
         "unit": "week",
         "weekdays": 4,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "false for the days of the week",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": false,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "the days of the week as a text",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": "1,4",
         "until": null,
         "zone": "Europe/Paris"
       },
@@ -321,12 +563,90 @@
       "understood": false
     },
     {
+      "name": "a week that starts on day 0",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [0, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "half a day of the week",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [1.5, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a day of the week as a text",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": ["1", 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "null among the days of the week",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": [null, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
       "name": "days of the week on a rule by month",
       "value": {
         "from": "2026-10-15",
         "shift": 0,
         "every": 1,
         "unit": "month",
+        "weekdays": [1, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "days of the week on a rule by day",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "day",
+        "weekdays": [1, 4],
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "days of the week on a rule by year",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "year",
         "weekdays": [1, 4],
         "until": null,
         "zone": "Europe/Paris"
@@ -386,6 +706,97 @@
       "understood": false
     },
     {
+      "name": "an end with an hour",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2026-12-17T00:00:00Z",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end written in another order",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "17/12/2026",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end without its zeros",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "2027-1-7",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an empty end",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "false for the end",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": false,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end as a number",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": 20804,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "an end in the year 10000",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": "10000-01-01",
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
       "name": "a first day that does not exist",
       "value": {
         "from": "2026-02-29",
@@ -402,6 +813,45 @@
       "name": "a first day written in another way",
       "value": {
         "from": "2026-10-15T00:00:00Z",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a first day as a number",
+      "value": {
+        "from": 20741,
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "no first day",
+      "value": {
+        "from": null,
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a first day in the year 10000",
+      "value": {
+        "from": "10000-01-01",
         "shift": 0,
         "every": 1,
         "unit": "week",
@@ -429,6 +879,32 @@
       "value": {
         "from": "2026-10-15",
         "shift": 0.5,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "a move as a text",
+      "value": {
+        "from": "2026-10-15",
+        "shift": "0",
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "Europe/Paris"
+      },
+      "understood": false
+    },
+    {
+      "name": "null for the move",
+      "value": {
+        "from": "2026-10-15",
+        "shift": null,
         "every": 1,
         "unit": "week",
         "weekdays": null,
@@ -512,6 +988,19 @@
         "weekdays": null,
         "until": null,
         "zone": ""
+      },
+      "understood": false
+    },
+    {
+      "name": "null for the zone",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": null
       },
       "understood": false
     },
@@ -757,6 +1246,33 @@
       "name": "2 times and a half",
       "parts": {},
       "times": 2.5,
+      "until": null
+    },
+    {
+      "name": "at the last date that can have a name",
+      "parts": {
+        "shift": -2912078,
+        "until": "2026-12-31"
+      },
+      "times": 12,
+      "until": "2026-12-31"
+    },
+    {
+      "name": "before a date that cannot have a name",
+      "parts": {
+        "shift": -2912078,
+        "until": "2026-12-31"
+      },
+      "times": 13,
+      "until": null
+    },
+    {
+      "name": "nowhere when only the first date can have a name",
+      "parts": {
+        "shift": -2912155,
+        "until": "2026-10-15"
+      },
+      "times": 2,
       "until": null
     }
   ],

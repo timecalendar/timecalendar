@@ -162,8 +162,8 @@ export function* daysOfRule(
 
 /**
  * The last day of a rule that happens `times` times from the day `start` on: "10
- * times" is saved as the day of the tenth. Null when there is no such day before the
- * end of 2199, or when the number is not one that can be typed.
+ * times" is saved as the day of the tenth. Null when the rule could not be saved with
+ * that end, after 2199 or without a name, or when the number is not one that can be typed.
  */
 export function untilAfterTimes(
   repeat: Repeat,
@@ -172,9 +172,9 @@ export function untilAfterTimes(
 ): Day | null {
   if (!isIntegerIn(times, 1, REPEAT_LIMITS.times)) return null
   const days = daysOfRule(
-    { ...repeat, until: REPEAT_LIMITS.until },
+    { ...repeat, until: null },
     numberOfDay(start),
-    Number.POSITIVE_INFINITY,
+    numberOfDay(REPEAT_LIMITS.until),
   )
   let left = times
   for (const day of days) {

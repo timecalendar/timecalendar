@@ -73,6 +73,43 @@ describe("the rule of an event that repeats", () => {
   })
 })
 
+describe("an end after a number of times", () => {
+  // Alone on 15 October 2026, until 31 December 2026, and without an end.
+  const ends = {
+    "2026-10-15": [-2_912_155, 375_026],
+    "2026-12-31": [-2_912_078, 375_026],
+    never: [-2_848_891, 375_026],
+  }
+  const cases = ["day", "week", "month", "year"].flatMap((unit) =>
+    Object.entries(ends).flatMap(([until, [least = 0, most = 0]]) =>
+      [least, least + 1, least + 40, 0, most - 1, most].map((shift) => ({
+        unit,
+        until: until === "never" ? null : until,
+        shift,
+      })),
+    ),
+  )
+
+  it.each(cases)("can be saved: $unit, $until, $shift", (parts) => {
+    const repeat = ruleOf(parts)
+    const answers = [1, 2, 3, 12, 13, 100, 365].map((times) =>
+      events.untilAfterTimes(repeat, times),
+    )
+    expect(answers[0]).toBe("2026-10-15")
+    for (const until of answers)
+      if (until !== null) expect(ruleOf({ ...parts, until }).until).toBe(until)
+  })
+
+  it("is refused only when it cannot be saved", () => {
+    const parts = { unit: "day", shift: -2_912_155 + 40, until: "2026-10-15" }
+    const repeat = ruleOf(parts)
+    expect(events.untilAfterTimes(repeat, 41)).toBe("2026-11-24")
+    expect(events.untilAfterTimes(repeat, 42)).toBeNull()
+    const later = { ...repeat, until: "2026-11-25" }
+    expect(events.readRepeat(later, events.intlClock)).toBeNull()
+  })
+})
+
 describe("the dates of the events", () => {
   it.each(examples.dates)("$name", ({ from, to, expected, ...example }) => {
     const range = { from: new Date(from), to: new Date(to) }
