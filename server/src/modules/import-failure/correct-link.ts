@@ -20,7 +20,10 @@ const trimMarks: Rule = (link) => {
 
 /** The address of the picture of an ADE QR code holds the link. */
 const readQrPicture: Rule = (link) => {
-  const inside = /QrCodeServlet\?.*?url=(https?.*)$/i.exec(link)?.[1]
+  const inside =
+    /^https?:\/\/[^?#]*\/QrCodeServlet\?[^#]*?url=(https?[^#]*)/i.exec(
+      link,
+    )?.[1]
   if (!inside) return link
   return /^https?%3a/i.test(inside) ? safeDecode(inside) : inside
 }
@@ -43,7 +46,7 @@ const googleId = (value: string) => {
 
 const readGooglePage: Rule = (link) => {
   const page =
-    /https?:\/\/(?:www\.google\.com\/calendar|calendar\.google\.com\/calendar)\/(?!ical\/)\S*/i.exec(
+    /^https?:\/\/(?:www\.google\.com\/calendar|calendar\.google\.com\/calendar)\/(?!ical\/)[^\s#]*/i.exec(
       link,
     )?.[0]
   if (!page || /\/(?:render|event)\b/.test(page)) return link
@@ -58,47 +61,47 @@ const readGooglePage: Rule = (link) => {
     : link
 }
 
+/** A link cut before the end of its token: it opens nothing by itself. */
+const isCutLink = (link: string) => {
+  const token = /_cal\.jsp(?:\?(?:data=([\da-f]*))?)?$/i.exec(link)
+  return token !== null && (token[1] ?? "").length % 32 !== 0
+}
+
+/** An address that names no group, like the home page of the school. */
+const namesNoGroup = (link: string) =>
+  !/[\d=]/.test(link.replace(/^\w+:\/\/[^/?#]*/, ""))
+
 /** Keeps the link in a text, or one of two copies. Two links are left alone. */
 const takeOutOfText: Rule = (text) => {
   if (/^begin:vcal/i.test(text)) return text
-  const protectedLink = /urldefense\.com\/v\d\/__(https?:\/\/.+?)__;/i.exec(
-    text,
-  )?.[1]
+  const protectedLink =
+    /(?:^|\s)https?:\/\/urldefense\.com\/v\d\/__(https?:\/\/.+?)__;/i.exec(
+      text,
+    )?.[1]
   if (protectedLink) return protectedLink
 
   const starts = [...text.matchAll(START)]
     .map(({ index }) => index)
-    // An address in a parameter (url=https://...) is not a second link.
-    .filter((at) => at === 0 || !/[?&][\w-]+=$/.test(text.slice(0, at)))
+    // An address in a parameter (url=https://...) or after a "#" is not one more.
+    .filter((at) => at === 0 || !/[?&][\w-]+=$|#\S*$/.test(text.slice(0, at)))
   const pieces = starts
-    .map((at, i) => text.slice(at, starts[i + 1]).trim())
+    .map((at, i) =>
+      // What a message writes after a link, like in "[link](link)".
+      text.slice(at, starts[i + 1]).replace(/[\s.,;()[\]]+$/, ""),
+    )
     .filter((piece) => piece.length > 12)
   if (!pieces.length) return text
 
-  const exports = pieces.filter((piece) =>
-    /anonymous.?cal|direct.?cal|\.ics|\.shu/i.test(piece),
-  )
-  const kept = exports.length ? exports : pieces
-  const longest = (links: string[]) =>
-    links.reduce((best, link) => (link.length > best.length ? link : best))
-  const copies = [
-    ...new Set(
-      kept.map((piece) => piece.replace(/\s/g, "").replace(/[.,;]+$/, "")),
-    ),
-  ]
-  if (copies.length > 1) {
-    const full = longest(copies)
-    const isCopy = (link: string) =>
-      link === full ||
-      `${link},1` === full ||
-      // The start of the other one, unless it can be a whole link of its own.
-      (full.startsWith(link) &&
-        !/\.(?:shu|ics)$|(?:data|resources|encryptedUrl)=[\da-fA-F,]{2,}/.test(
-          link,
-        ))
-    return copies.every(isCopy) ? longest(kept) : text
-  }
-  return starts[0] > 0 || pieces.length > 1 ? kept[0] : text
+  const links = pieces.filter((piece) => !namesNoGroup(piece))
+  const kept = links.length ? links : pieces
+  const clean = kept.map((piece) => piece.replace(/\s/g, ""))
+  const full = clean.reduce((a, b) => (b.length > a.length ? b : a))
+  const isCopy = (link: string) =>
+    link === full ||
+    `${link},1` === full ||
+    (isCutLink(link) && full.startsWith(link))
+  if (!clean.every(isCopy)) return text
+  return starts[0] > 0 || pieces.length > 1 ? kept[clean.indexOf(full)] : text
 }
 
 /** "https" missing, written twice or misspelled. */
@@ -118,14 +121,14 @@ const repairScheme: Rule = (link) => {
 
 /**
  * The spaces and new lines that a phone adds when it copies the text of a
- * picture. Never between two numbers: they could be two groups, and joining
- * them could open the timetable of somebody else.
+ * picture. Never between two digits, except in a token: they could be two groups,
+ * and joining them could open the timetable of somebody else.
  */
 const removeSpaces: Rule = (link) => {
   if (!/\s/.test(link) || !/^(?:https?|webcal):\/\//i.test(link)) return link
   if (
     [...link.matchAll(START)].length > 1 ||
-    /(?:resources|projectId)=[\d,]*\d\s+\d/i.test(link)
+    /\d\s+\d/.test(link.replace(/(?:data|encryptedUrl)=[^&]*/i, ""))
   )
     return link
   const joined = link
@@ -302,15 +305,30 @@ const SCHOOL_PAGES: readonly [RegExp, string][] = [
   [/^(https?:\/\/[^?#\s]+\/ical\/[a-z0-9-]+\/schedule\.ics)[a-z].*$/i, "$1"],
 ]
 
-const readSchoolPage: Rule = (link) =>
-  SCHOOL_PAGES.reduce(
-    (current, [page, calendar]) => current.replace(page, calendar),
-    // The codes of Tours never hold an "I" or a bar: a camera read them for "l".
-    link.replace(
-      /^(https?:\/\/ade\.univ-tours\.fr\/jsp\/custom\/modules\/plannings\/)([0-9a-z|]{8})(?=\.shu$)/i,
-      (_, start: string, code: string) => start + code.replace(/[I|]/g, "l"),
-    ),
+/** The same parameter twice can name two groups. */
+const repeatsParameter = (link: string) => {
+  const names = [...link.matchAll(/[?&]([^=&]+)=/g)].map(([, name]) =>
+    name.toLowerCase(),
   )
+  return new Set(names).size < names.length
+}
+
+const readSchoolPage: Rule = (link) => {
+  // The codes of Tours never hold an "I" or a bar: a camera read them for "l".
+  const code = link.replace(
+    /^(https?:\/\/ade\.univ-tours\.fr\/jsp\/custom\/modules\/plannings\/)([0-9a-z|]{8})(?=\.shu$)/i,
+    (_, start: string, name: string) => start + name.replace(/[I|]/g, "l"),
+  )
+  // Only two sites write the group after a "#".
+  const inFragment = /#(?:ical\.php\?|\/parcours\/)/.test(code)
+  const address = inFragment ? code : code.replace(/#[^]*$/, "")
+  if (repeatsParameter(address)) return code
+  const calendar = SCHOOL_PAGES.reduce(
+    (current, [page, replacement]) => current.replace(page, replacement),
+    address,
+  )
+  return calendar === address ? code : calendar
+}
 
 /** How many letters to change, add or remove to go from one name to another. */
 const distance = (a: string, b: string) => {
@@ -364,9 +382,9 @@ const repairHost: Rule = (link) => {
 
 const RULES: Readonly<Record<string, Rule>> = {
   marks: trimMarks,
+  text: takeOutOfText,
   qr_picture: readQrPicture,
   google_page: readGooglePage,
-  text: takeOutOfText,
   scheme: repairScheme,
   spaces: removeSpaces,
   host: repairHost,
@@ -379,7 +397,8 @@ const RULES: Readonly<Record<string, Rule>> = {
 /**
  * The link the student meant, and the rules that found it. Use it only after
  * the pasted text failed: a link that works must stay as it is. The result is a
- * guess until the school answers with classes.
+ * guess until the school answers with classes. `page` is the page of the school
+ * that the link was made from, if any.
  *
  * No rule guesses a letter of a token, since another token can be the timetable
  * of somebody else.
@@ -387,16 +406,20 @@ const RULES: Readonly<Record<string, Rule>> = {
 export const correctLink = (
   pasted: string,
   { siteExists }: { siteExists: boolean },
-): { link: string; rules: string[] } => {
+): { link: string; rules: string[]; page: string | null } => {
   if (pasted.length > LINK_MAX_LENGTH || isLoginCode(pasted))
-    return { link: pasted, rules: [] }
+    return { link: pasted, rules: [], page: null }
   const rules: string[] = []
   let link = pasted
+  let page: string | null = null
   for (const [name, rule] of Object.entries(RULES)) {
     if (name === "host" && siteExists) continue
     const corrected = rule(link)
-    if (corrected !== link) rules.push(name)
+    if (corrected !== link) {
+      rules.push(name)
+      if (name === "school_page") page = link
+    }
     link = corrected
   }
-  return { link, rules }
+  return { link, rules, page }
 }

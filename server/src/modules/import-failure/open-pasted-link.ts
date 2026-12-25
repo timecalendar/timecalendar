@@ -63,7 +63,7 @@ export const openPastedLink = async <Events>(
   const failure = readImportFailure(pasted, opened.classification, opened.error)
   if (isTransient(opened.classification)) return failed(failure)
 
-  const { link, rules } = correctLink(pasted, {
+  const { link, rules, page } = correctLink(pasted, {
     siteExists: opened.classification !== "dns_permanent",
   })
   if (link === pasted) return failed(failure)
@@ -76,10 +76,10 @@ export const openPastedLink = async <Events>(
 
   // The page of a school that gave no calendar is still a page, and the student
   // can repair that. A slow school is another matter.
-  const isPage = mistake !== null && rules.includes("school_page")
+  const pageMistake = page && findLinkMistake(page)
   return failed(
-    isPage && !isTransient(corrected.classification)
-      ? failure
+    pageMistake && !isTransient(corrected.classification)
+      ? pageMistake
       : readImportFailure(link, corrected.classification, corrected.error),
   )
 }

@@ -11,7 +11,6 @@ import {
   ICAL_ATTEMPT_TIMEOUT_MS,
   ICAL_FETCH_BUDGET_MS,
   ICAL_RETRY_ATTEMPTS,
-  IMPORT_ATTEMPTS,
   IMPORT_RETRY_DELAY_MS,
 } from "modules/calendar-sync/calendar-sync.constants"
 import { FetchContext } from "modules/fetch/models/fetch-context"
@@ -160,14 +159,15 @@ export class IcalFetcher implements Fetcher {
     // Some badly configured ADE instances do not return the ICal file
     // every time. Therefore, the request must be repeated several times
     // until the ICal file is obtained.
-    const isImport = context.importEndsAt !== undefined
-    const attempts = isImport
-      ? IMPORT_ATTEMPTS
+    const { importEffort } = context
+    const attempts = importEffort
+      ? // A corrected link is asked at least once.
+        Math.max(1, importEffort.attemptsLeft)
       : this.options.withRetries
         ? ICAL_RETRY_ATTEMPTS
         : 1
     const budgetEndsAt =
-      context.importEndsAt ?? Date.now() + ICAL_FETCH_BUDGET_MS
+      importEffort?.endsAt ?? Date.now() + ICAL_FETCH_BUDGET_MS
     const budgetController = new AbortController()
     const abortFromParent = () => budgetController.abort(context.signal?.reason)
     context.signal?.addEventListener("abort", abortFromParent, { once: true })
@@ -217,6 +217,7 @@ export class IcalFetcher implements Fetcher {
         const remainingBudget = budgetEndsAt - Date.now()
         if (remainingBudget <= 0 || budgetController.signal.aborted) break
         context.onAttempt?.()
+        if (importEffort) importEffort.attemptsLeft--
 
         try {
           const rep = await axios.request<string>({
@@ -279,7 +280,7 @@ export class IcalFetcher implements Fetcher {
             classification === "rate_limited"
               ? retryAfterDelayMs(headers?.["retry-after"], Date.now())
               : 0,
-            isImport && classification !== "timeout"
+            importEffort && classification !== "timeout"
               ? IMPORT_RETRY_DELAY_MS
               : 0,
           )
@@ -308,7 +309,10 @@ export class IcalFetcher implements Fetcher {
             : classifyCalendarFailure({ error, url })
       outcome = classification
       finalDisposition = finalDispositionOf(classification)
-      throw error
+      // The time can end during the wait between two requests.
+      throw error instanceof CalendarFetchFailure
+        ? error
+        : new CalendarFetchFailure(classification, error)
     } finally {
       clearTimeout(budgetTimer)
       context.signal?.removeEventListener("abort", abortFromParent)

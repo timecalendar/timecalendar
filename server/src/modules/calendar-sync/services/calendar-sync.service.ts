@@ -45,7 +45,10 @@ import { ImportFailedException } from "modules/import-failure/import-failure"
 import { ImportFailureReason } from "modules/import-failure/import-failure.model"
 import { recordImport } from "modules/import-failure/import-metrics"
 import { openPastedLink } from "modules/import-failure/open-pasted-link"
-import { IMPORT_FETCH_BUDGET_MS } from "modules/calendar-sync/calendar-sync.constants"
+import {
+  IMPORT_ATTEMPTS,
+  IMPORT_FETCH_BUDGET_MS,
+} from "modules/calendar-sync/calendar-sync.constants"
 import { CalendarSyncMetricsService } from "./calendar-sync-metrics.service"
 
 type CalendarForSync = Pick<Calendar, "url"> & Partial<Omit<Calendar, "url">>
@@ -418,9 +421,12 @@ export class CalendarSyncService {
     code: string | null,
     context: CalendarSyncContext,
   ) {
-    const importEndsAt = Date.now() + IMPORT_FETCH_BUDGET_MS
+    const importEffort = {
+      endsAt: Date.now() + IMPORT_FETCH_BUDGET_MS,
+      attemptsLeft: IMPORT_ATTEMPTS,
+    }
     return openPastedLink(pasted, (url) =>
-      this.fetchEvents({ url }, code, { ...context, importEndsAt }),
+      this.fetchEvents({ url }, code, { ...context, importEffort }),
     )
   }
 

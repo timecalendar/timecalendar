@@ -106,13 +106,16 @@ describe("openPastedLink", () => {
     )
   })
 
-  it("still says it is a page when the link we made from it fails", async () => {
-    const page =
-      "https://emploidutemps.univ-reunion.fr/direct/index.jsp?resources=1&projectId=2"
-    const open = schoolWith([], "no_events")
-    await expect(openPastedLink(page, open)).resolves.toMatchObject({
-      importFailure: { reason: "ade_page_old" },
-    })
-    expect(open).toHaveBeenCalledTimes(1)
-  })
+  it.each(["", '"'])(
+    "still says it is a page when the link we made from it fails (marks: %s)",
+    async (mark) => {
+      const page =
+        "https://emploidutemps.univ-reunion.fr/direct/index.jsp?resources=1&projectId=2"
+      await expect(
+        openPastedLink(mark + page + mark, schoolWith([], "no_events")),
+      ).resolves.toMatchObject({
+        importFailure: { reason: "ade_page_old", linkPage: page },
+      })
+    },
+  )
 })

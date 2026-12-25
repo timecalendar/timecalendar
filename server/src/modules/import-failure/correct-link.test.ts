@@ -31,6 +31,7 @@ describe("correctLink", () => {
       `${ADE}?data=${TOKEN},1${ADE}?data=${TOKEN},1`,
       `${ADE}?data=${TOKEN},1`,
     ],
+    ["text", `(${ADE}?resources=1)[${ADE}?resources=1]`, `${ADE}?resources=1`],
     [
       "spaces",
       `${ADE}?data=${TOKEN.slice(0, 20)}\n${TOKEN.slice(20)},1`,
@@ -65,10 +66,27 @@ describe("correctLink", () => {
       `https://ade.univ-brest.fr${PLANNINGS}anonymous_cal.jsp?resources=1234&projectId=7&calType=ical&nbWeeks=52`,
     ],
   ])("%s", (rule, pasted, link) => {
-    expect(correctLink(pasted, { siteExists: true })).toEqual({
+    expect(correctLink(pasted, { siteExists: true })).toMatchObject({
       link,
       rules: [rule],
     })
+  })
+
+  it("keeps the page of the school that a link was made from", () => {
+    const page = "https://edt.univ-nantes.fr/invented/g12.html"
+    expect(correctLink(`"${page}"`, { siteExists: true })).toEqual({
+      link: "https://edt.univ-nantes.fr/invented/g12.ics",
+      rules: ["marks", "school_page"],
+      page,
+    })
+  })
+
+  it("reads the group before the hash of a page", () => {
+    expect(
+      correct(
+        "https://emploidutemps.univ-reunion.fr/direct/index.jsp?resources=1&projectId=2#tab&resources=3&projectId=4",
+      ),
+    ).toContain("?resources=1&projectId=2&")
   })
 
   it("repairs the name of a site only when it does not exist", () => {
@@ -87,6 +105,24 @@ describe("correctLink", () => {
     [
       "two different links",
       `${ADE}?data=${TOKEN},1 ${ADE}?data=${"f".repeat(64)},1`,
+    ],
+    ["a list of groups", `${ADE}?resources=1, 12 34&projectId=1`],
+    ["a group in the path", "https://edt.univ-nantes.fr/invented/g12 34.ics"],
+    [
+      "the page of a group and the link of another",
+      "https://edt.univ-nantes.fr/invented/g12.html https://edt.univ-nantes.fr/invented/g13.ics",
+    ],
+    [
+      "two groups that start the same way",
+      "https://edt.univ-nantes.fr/invented/g12 https://edt.univ-nantes.fr/invented/g123",
+    ],
+    [
+      "a page that names two groups",
+      "https://emploidutemps.univ-reunion.fr/direct/index.jsp?resources=1&projectId=2&resources=3",
+    ],
+    [
+      "a link written after a hash",
+      "https://ade.example.fr/feed.ics#https://calendar.google.com/calendar/embed?src=invented%40x.fr",
     ],
     ["a token with a missing letter", `${ADE}?data=${TOKEN.slice(1)}`],
     [
