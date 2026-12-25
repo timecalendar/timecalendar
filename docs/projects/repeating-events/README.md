@@ -25,8 +25,9 @@ every date, on the phone and on the website. Today they type it again every week
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
 - Phase: delivery. The plan is on `main` since #886
-- Being built: T02
-- Next: T02 merged, then T11, T12 and T01 as the [roadmap](roadmap.md#what-may-be-merged-when) allows
+- On `main`: T02 (#888)
+- Being built: T01, T11, T12
+- Next: their merges as the [roadmap](roadmap.md#what-may-be-merged-when) allows, then T03
 
 ## Approval log
 
@@ -79,3 +80,5 @@ every date, on the phone and on the website. Today they type it again every week
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence `product.md` body sha256 `57cd58b77617`
 - Ready: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-details-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; the plan is ready once the fourth round is judged, whatever its result, and the recording exists. Both are done
+- `design-system.md`, `screens.md`, T06 and T12, amendment (the red of what deletes on iPhone): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-red-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"
