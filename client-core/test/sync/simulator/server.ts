@@ -10,6 +10,7 @@ import type {
   ChangeResult,
   ErrorCode,
   Fields,
+  Json,
   KindName,
   Refusal,
   RefusalReason,
@@ -19,6 +20,7 @@ import type {
   SyncRequest,
 } from "../../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../../src/sync/contract"
+import { isDateOf, isRepeat } from "../dateParts"
 import type { Course } from "./commonPoint"
 
 // The rules of the server, in memory: design.md, D02 and D11. It keeps its state
@@ -113,8 +115,9 @@ const CAN_BE_NULL: Record<string, readonly string[]> = {
   calendar: ["color"],
   subject: ["title", "color", "emoji", "note", "exam", "hidden"],
   classMark: ["hidden", "exam"],
-  personalEvent: ["location", "description", "exam"],
+  personalEvent: ["location", "description", "exam", "repeat", "partOf"],
   task: [],
+  dateMark: [],
 }
 
 /** Once cleaned: the id of a class that is gone may not be empty. */
@@ -137,7 +140,9 @@ function whyRefused(
   const isWrong =
     (field === "color" && !/^#[\dA-F]{6}$/iu.test(value as string)) ||
     (field === "exam" && value !== "yes" && value !== "no") ||
-    (field === "owner" && !isOwner(value))
+    (field === "owner" && !isOwner(value)) ||
+    (field === "repeat" && !isRepeat(value)) ||
+    ((field === "partOf" || field === "date") && !isDateOf(value))
   if (isWrong) return "invalid"
   const texts: Record<string, Record<string, number>> = ACCOUNT_LIMITS.texts
   const limit = texts[kind]?.[field]
@@ -155,7 +160,18 @@ function clean(value: Fields[string]): Fields[string] {
       .normalize("NFC")
   const hasClassId =
     typeof value === "object" && value !== null && "classId" in value
-  return hasClassId ? { classId: readClassId(value.classId) } : value
+  return hasClassId ? { classId: readClassId(value.classId) } : toJsonb(value)
+}
+
+/** PostgreSQL gives the names of an object back in this order. A list keeps its own. */
+function toJsonb(value: Json): Json {
+  if (typeof value !== "object" || value === null) return value
+  if (Array.isArray(value)) return value.map(toJsonb)
+  return Object.fromEntries(
+    Object.entries(value)
+      .toSorted(([a], [b]) => a.length - b.length || (a < b ? -1 : 1))
+      .map(([name, one]) => [name, toJsonb(one)]),
+  )
 }
 
 const valuesOf = ({ fields }: Live): Fields =>
@@ -215,7 +231,7 @@ class Exchange {
   #isOlder(change: AnyChange, record: Live, field: string, typed: number) {
     const present = record.fields[field]
     if (!present) return false
-    if (field === "class") return true
+    if (field === "class" || field === "date") return true
     const seen = this.#seenOf(change, record.kind, record.record, field)
     return (
       present.version > seen && (change.at === null || present.typed > typed)

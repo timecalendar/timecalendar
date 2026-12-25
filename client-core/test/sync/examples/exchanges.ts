@@ -2,6 +2,7 @@ import {
   ACCOUNT,
   ALGEBRA,
   ALGEBRA_CLASS,
+  AT,
   CALENDAR,
   CALENDARS,
   CLASS_ID,
@@ -19,38 +20,27 @@ import {
   INFO_AGAIN,
   INFO_OTHER_SCHOOL,
   INFO_OTHER_SETTINGS,
+  LATER,
   LONG_TITLE,
+  MEANWHILE,
   NEXT_EPOCH,
   NOW,
   OLD_MARK,
   OLDEST_EPOCH,
   OTHER_CALENDAR,
+  page,
   REPORT,
   request,
   server,
   stored,
   storedCalendar,
   subjectId,
+  SYNC,
   TIME,
   VITALE,
 } from "./data"
+import { SERIES } from "./series"
 import type { AcceptedChange, Exchange } from "./types"
-
-const SYNC = { route: "POST /v1/sync", is: "exchange", status: 200 } as const
-
-/** What an answer says when nothing special happened. */
-const page = {
-  epoch: EPOCH,
-  restart: false,
-  restores: null,
-  more: false,
-} as const
-
-const AT = "2026-10-04T08:55:02Z"
-const LATER = "2026-10-04T09:05:00Z"
-
-/** Between the two. */
-const MEANWHILE = "2026-10-04T08:58:00Z"
 
 /** The event restored from EVENT, and two of its tasks. */
 const RESTORED = id("e", 2)
@@ -2501,4 +2491,5 @@ export const EXCHANGES: Exchange[] = [
   ...conflicts,
   ...deletions,
   ...refusals,
+  ...SERIES,
 ]

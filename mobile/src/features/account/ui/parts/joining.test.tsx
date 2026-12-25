@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native"
 import type { JoinStep, SyncState } from "@timecalendar/client-core/sync"
 import {
   createStandInClient,
+  DIFFERENCES,
   IDENTITIES,
   SHEETS,
   STATES,
@@ -105,6 +106,20 @@ it.each([SHEETS.notStarted, SHEETS.full])(
     expect(router.push).toHaveBeenCalledWith("/account/joining")
   },
 )
+
+it("names the question that is only about other values", async () => {
+  await answerThenClose({
+    step: "ask",
+    sheet: {
+      ...SHEETS.replacesCopy,
+      added: SHEETS.bothEmpty.added,
+      notKept: DIFFERENCES,
+    },
+  })
+  const name = "Your account has other values"
+  await fireEvent.press(screen.getByRole("button", { name }))
+  expect(router.push).toHaveBeenCalledWith("/account/joining")
+})
 
 describe("values that differ, after the sheet was closed", () => {
   const difference = (record: string) =>

@@ -13,6 +13,7 @@ import {
   hasTyped,
   isSame,
   isTyped,
+  isWrittenOnce,
   keyOf,
   knownFieldsOf,
   requiredFieldsOf,
@@ -104,9 +105,9 @@ function mergeItem(
     const own = here.fields[name]
     const isDecided = own === undefined || isSame(name, own, value)
     if (own !== undefined && held.has(name)) continue
-    // The copy of a class is written once, and the account never replaces it.
+    // Written once, so the account never replaces it.
     const isSentBack =
-      rule.isValueSentBack && known.includes(name) && name !== "class"
+      rule.isValueSentBack && known.includes(name) && !isWrittenOnce(name)
     if (!isDecided && isSentBack) {
       plan.addRow(plan.makeRepair(here, "set", [name]))
       continue
@@ -227,4 +228,4 @@ export function sendMissing(plan: Plan, account: InAccount): Missing[] {
  * marks say nothing.
  */
 export const isWorthAsking = ({ kind, fields }: LocalRecord) =>
-  (kind !== "subject" && kind !== "classMark") || hasTyped(fields)
+  !["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)

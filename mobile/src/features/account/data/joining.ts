@@ -96,6 +96,10 @@ export const isEmpty = (contents: Contents) =>
     contents.classMarks ===
     0
 
+/** [Add] would add nothing: it only gives up values that no copy will hold. */
+export const hasOnlyOtherValues = ({ added, notKept }: JoiningSheet) =>
+  notKept.length > 0 && isEmpty(added)
+
 export type IsResuming = (identity: SignInIdentity) => Promise<boolean>
 
 /**

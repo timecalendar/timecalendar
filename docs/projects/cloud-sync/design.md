@@ -78,33 +78,37 @@ an edit made offline waits on the phone until the app is opened again.
 | `sync_record` | Account, kind, record id, version, fields as JSON, version and typing time of each field, `deleted_at` | Primary key on account, kind and id. Index on account and version. Also holds the marker of a deleted id, even one the server never knew, and of a calendar id that was merged into another. Erased with the account |
 | `account_calendar` | Account, subscription id, `calendar_id`, address key | Foreign keys to both. One live row per account and address key ([D05](decisions/D05-calendars.md)) |
 | `sync_accepted` | Account, change id, result without any text, date, and what the change really wrote: `kind`, `record`, and the version of each field | Lets a repeated change return its first result, and says what the change that replaces it had seen. The record is the one written: for a merged calendar, the one that stays. Also holds the ids a change replaced, which wrote nothing. Kept 180 days |
-| `client_version_limit` | One row for sync and one for sign-in: the lowest version of the phone app allowed | Read with the switches, so a change applies within a minute. No row means no limit. `feature_flag` holds only yes or no |
+| `client_version_limit` | One row for sync, one for sign-in and one for events that repeat: the lowest version of the phone app allowed | Read with the switches, so a change applies within a minute. No row means no limit. `feature_flag` holds only yes or no |
 
 `version` on `account` is the counter. The address key is a hash of the cleaned address, the school and
 the import settings, so no copy of a school address enters an account table.
 
-### The five kinds
+### The six kinds
 
 | Kind | Record id | Fields, those needed at creation in bold |
 | --- | --- | --- |
 | `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has, or that stopped, gets a new one with `link` too |
 | `subject` | Title key, or its fingerprint when it is long | **`rawTitle`**, `title`, `color`, `emoji`, `note`, `exam`, `hidden` |
 | `classMark` | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once, absent only when the mark is known by an id alone), `hidden`, `exam` |
-| `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam` |
+| `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam`, `repeat`, `partOf` |
 | `task` | Existing id | **`owner`**, **`text`**, `done`, `position` |
+| `dateMark` | Made from the name of the date | **`date`** (set once), **`hidden`** |
 
 Exam marks are not a kind: they are the `exam` field of a subject, of a class or of a personal event.
-Subjects and class marks are emptied, never deleted. A subject with a blank title has no record.
+Subjects and class marks are emptied, never deleted, and so is the mark of a date. A subject with a blank title has no record.
+`repeat`, `partOf` and `dateMark` came with format 2. [Repeating events](../repeating-events/design.md) says what they mean.
 
 | Value | Form |
 | --- | --- |
 | `exam` | `"yes"`, `"no"`, or null for automatic |
-| `hidden` | true, false or null |
+| `hidden` | true, false or null. Never null on the mark of a date |
 | `visible`, `done` | true or false |
 | `color` | `#RRGGBB`. Null on a calendar and a subject only |
 | `time` | `{ "startsAt", "endsAt" }`, ISO instants in UTC |
 | `class` | The copy of the class: `uid`, `title`, `titleKey`, `start`, `end`, `location`, `calendarId`, `hadTwin` |
 | `owner` | `{ "class": … }` with the same copy, `{ "personalEvent": "<id>" }`, or `{ "classId": "<id>" }` for a task from before copies existed, whose class was already gone. That id is cleaned as for the mark of such a class, and has 1 to 512 bytes. It never finds a class. The task is listed without a name, and attaching it replaces the whole `owner` |
+| `repeat` | The rule of an event that repeats: `from`, `shift`, `every`, `unit`, `weekdays`, `until`, `zone`, all of them and nothing else, or null |
+| `partOf`, `date` | The name of a date: `{ "event": "<id>", "day": "2026-10-15" }`, and nothing else. `partOf` can be null |
 | `position` | 1 to 128 characters among `0-9A-Za-z`, compared byte by byte, then by record id |
 | `title`, `emoji`, `note` of a subject, `location`, `description` | Text or null |
 | Every other text | Never null. Empty is a value |
@@ -159,7 +163,7 @@ All are in the OpenAPI document, and both apps call them through the generated c
 
 | Route | Request | Answer |
 | --- | --- | --- |
-| `GET /v1/client-configuration` | Header `TimeCalendar-Client` | `{ "sync": { "enabled", "minimumVersion" }, "signIn": { "offered", "minimumVersion" }, "newAccounts": { "enabled" } }`, kept for 60 seconds at most. A minimum version is null without a limit |
+| `GET /v1/client-configuration` | Header `TimeCalendar-Client` | `{ "sync": { "enabled", "minimumVersion" }, "signIn": { "offered", "minimumVersion" }, "newAccounts": { "enabled" }, "repeat": { "offered", "minimumVersion" } }`, kept for 60 seconds at most. A minimum version is null without a limit |
 | `GET /v1/account` | | `{ "person", "status": "none", "open" or "closed", "account": { "id", "createdAt" } }`. `account` is null unless open |
 | `POST /v1/account` | `{ "person" }`. Without it: `400` | The same, `open`. Repeating it gives the same account |
 | `POST /v1/account/calendar-matches` | `{ "account", "tokens" }` | `{ "matches": [{ "token", "subscription" }] }`. A calendar the account does not have has no line |
@@ -479,6 +483,9 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
   changes the old field alone. The way an id is computed never changes either.
 - A device that brings back a deleted item in the same account gives the new one everything it had received, also what
   it does not know. So a new field must stay right on a copy of its item under another id.
+- A new field or kind that names another item by its id says what happens when an older version gave that item
+  another id: after an undo, a text brought back, or a joining. The older version cannot change the name. Each
+  new format also adds the version before it, with its frozen lists, to the simulator (`apps.ts`).
 - `POST /v1/sync` has its own validation. The server's global rule refuses unknown fields and would reject
   a newer app.
 - After an update that knows a new field or kind, the device downloads the account again, once.
@@ -710,6 +717,9 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (deleted is said only of the account named, never of another one): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-deleted-answer-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `69b9f6be2`
+- Design, amendment (a new field or kind that names another item by its id): approved by advisor (Claude Opus 5.6 xhigh,
+  task repeat-gate-oldApp-r1, round 1), 2026-12-25, verdict `approve_with_edits`, required edits applied; mandate: "hey
+  can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`
 - Design, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`
