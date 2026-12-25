@@ -206,7 +206,8 @@ The screen always shows the method and address, then one of these lines.
 > in again.
 > [Sign in again] [Sign out]
 
-[Se reconnecter] opens the method used last time.
+[Se reconnecter] opens the method used last time. On the website, the box stays ticked for the same student only.
+Whoever else signs in with it gets a session with the box unticked.
 
 ## Conflicts
 

@@ -1070,6 +1070,32 @@ describe("the end of a session", () => {
     expect(again.status()).toBe("upToDate")
   })
 
+  it("resumes for the same student alone: the next one leaves nothing here", async () => {
+    const page = await openJoined("A")
+    server.session = null
+    await page.note("Réseaux", "Kept for later")
+    await page.client.syncNow()
+    await vi.waitFor(() => expect(page.status()).toBe("sessionEnded"), soon)
+    // Our server gives the long session to this person alone.
+    const { searchParams } = new URL(
+      page.account.session.signInAgainHref("google"),
+      window.location.origin,
+    )
+    expect(searchParams.get("stay")).toBe(personOf("A"))
+    await page.close()
+
+    signInBrowser("B", false)
+    const asked = await openPage("/app?signedIn=1")
+    const question = asked.account.session.question.get()!
+    expect(await question.remove(1)).toEqual({ status: "done" })
+    await asked.close()
+    const next = await openJoined("B", { keep: false })
+    await next.note("Réseaux", "Written by the next one")
+    const kept = await readBrowserStorage()
+    expect(kept).not.toContain("Kept for later")
+    expect(kept).not.toContain("Written by the next one")
+  })
+
   it("is not a login server that is down", async () => {
     const page = await openJoined("A")
     await page.note("Réseaux", "x")

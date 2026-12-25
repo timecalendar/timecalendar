@@ -229,6 +229,28 @@ describe("a sign-in", () => {
     }
   })
 
+  // The browser still keeps the account of the student whose session ended.
+  it.each([
+    ["the same student", ALICE, "same-origin", true],
+    ["another student", BOB, "same-origin", false],
+    ["the same student from a chat", ALICE, "none", false],
+  ])(
+    "asked again for one student gives the long session to that one alone: %s",
+    async (_, who, site, isLong) => {
+      const { open, loginServer, signedIn, signedInHere, ...rest } = setUp()
+      loginServer.finish.mockResolvedValue(signedIn(who))
+      await open(`/auth/sign-in?to=/app&stay=${ALICE}`, {
+        "sec-fetch-site": site,
+      })
+      const { cookies } = await open(CALLBACK)
+      expect(signedInHere()).toMatchObject({ person: who, isLong })
+      expect(cookies.join().includes("Max-Age=34560000")).toBe(isLong)
+      rest.wait(12 * HOUR)
+      const session = await rest.sessions.read(rest.sessionId() ?? "")
+      expect(session?.person).toBe(isLong ? who : undefined)
+    },
+  )
+
   it("that the student cancels returns to the page, without a word", async () => {
     const { open, sessionId, loginServer } = setUp()
     await open("/auth/sign-in?to=/account-deletion/en")
