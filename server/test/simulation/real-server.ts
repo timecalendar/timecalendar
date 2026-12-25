@@ -88,6 +88,7 @@ const REAL_TIMERS = [
 /** What a restore brings back, of the tables that the scripts fill. */
 const RESTORED = [
   "calendar",
+  "calendar_refresh",
   "account",
   "sync_record",
   "sync_accepted",
