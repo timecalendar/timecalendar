@@ -49,6 +49,7 @@ An account stores a series, its changed dates and its hidden days, and gives the
 - `sync-limits.test.ts` of the server still wants exactly the fields and kinds of `client-core`.
 - Every value outside the rule of [design.md](../../design.md#data-and-contracts) is refused, and each valid one is stored as sent.
 - The server refuses exactly the rules that `client-core` cannot read: one list of cases in the examples, run by both. Otherwise a student sees one date where another device shows a series.
+  The zone is a name with its capitals, like `Europe/Paris` or `UTC`, never an offset like `+02:00`. The spellings that Node accepts and a phone does not are tried on both phone systems and added to the list.
 
 ## Acceptance and verification
 
