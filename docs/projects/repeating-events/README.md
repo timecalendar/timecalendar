@@ -25,10 +25,11 @@ every date, on the phone and on the website. Today they type it again every week
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
 - Phase: delivery. The plan is on `main` since #886
-- On `main`: T01 (#906, #951), T02 (#888), T03 first part (#947), T04 first part (#945), T11 (#900, #928), T12 details, tasks, letters, red and tiles
-  (#903, #935, #936, #949), and the long lists of the phone (#958, #959)
-- In review: T07 first part (#963)
-- Next: the simulator of T03, then T04 and T05 as the [roadmap](roadmap.md#what-may-be-merged-when) allows
+- On `main`: T01 (#906, #951, #964), T02 (#888), T03 first part (#947), T04 first part (#945), T07 (#963, #969), T11 (#900, #928), T12
+  (#903, #935, #936, #949, #966), and the long lists of the phone (#958, #959)
+- In review: T10 first part (#970)
+- In progress: T08, and the simulator of T03
+- Next: T04 and T05 as the [roadmap](roadmap.md#what-may-be-merged-when) allows
 
 ## Approval log
 
@@ -121,3 +122,5 @@ every date, on the phone and on the website. Today they type it again every week
   another option than those asked, the texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `0252852c801b`
 - D03, amendment (a part that shows no date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-empty-part, round 6), 2026-12-25, verdict
   another option than those asked, the texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `e03ffd72a8b5`
+- Roadmap, amendment (a condition before the switch opens, tasks moved to a deleted event): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-queue-order, round 2), 2026-12-25, verdict
+  merge #964, repair the rule of the server apart; mandate: "hey can we go further and auto until the end this project"
