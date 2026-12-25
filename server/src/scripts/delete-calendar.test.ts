@@ -1,9 +1,11 @@
 import { CalendarLog } from "modules/calendar-log/models/calendar-log.entity"
+import { Account } from "modules/account/models/account.entity"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { CalendarContent } from "modules/calendar/models/calendar-content.entity"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { notificationSubscriptionFactory } from "modules/notification-subscription/factories/notification-subscription.factory"
 import { CalendarSubject } from "modules/subject/models/calendar-subject.entity"
+import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
 
@@ -99,6 +101,84 @@ describe("deleteCalendarOnRequest", () => {
 
     expect(await exists(calendar)).toBe(true)
     expect(await exists(other)).toBe(true)
+  })
+
+  describe("with the link, when the person has no id left", () => {
+    const LINK = "https://school.example.test/ical?group=12"
+    const add = (lastAccessedAt: string | null, url = LINK) =>
+      calendarFactory().create({
+        url,
+        lastAccessedAt: lastAccessedAt ? new Date(lastAccessedAt) : null,
+      })
+
+    it("deletes the only calendar last opened that day, not the ones of classmates", async () => {
+      const theirs = await add("2026-11-03T23:59:00Z")
+      const others = [
+        await add("2026-11-02T23:59:00Z"),
+        await add("2026-11-04T00:00:00Z"),
+        await add(null),
+        await add("2026-11-03T12:00:00Z", `${LINK}&other=1`),
+      ]
+
+      const { deleted, output } = await run(LINK, "2026-11-03", "delete")
+
+      expect(deleted).toBe(true)
+      expect(await exists(theirs)).toBe(false)
+      for (const other of others) expect(await exists(other)).toBe(true)
+      expect(output).not.toContain(LINK)
+    })
+
+    it.each([
+      ["webcal:", "https:"],
+      ["https:", "webcal:"],
+    ])("reads %s as %s", async (typed, saved) => {
+      const theirs = await add(
+        "2026-11-03T12:00:00Z",
+        LINK.replace("https:", saved),
+      )
+      const link = LINK.replace("https:", typed)
+
+      expect((await run(link, "2026-11-03", "delete")).deleted).toBe(true)
+      expect(await exists(theirs)).toBe(false)
+    })
+
+    it("deletes nothing when two calendars were last opened that day", async () => {
+      const both = [
+        await add("2026-11-03T08:00:00Z"),
+        await add("2026-11-03T09:00:00Z"),
+      ]
+
+      const { deleted, output } = await run(LINK, "2026-11-03")
+
+      expect(deleted).toBe(false)
+      expect(output).toContain("Nothing was deleted.")
+      for (const one of both) expect(await exists(one)).toBe(true)
+    })
+
+    it("never offers a calendar that an account holds", async () => {
+      const held = await add("2026-11-03T12:00:00Z")
+      const account = await dataSource
+        .getRepository(Account)
+        .save({ issuer: "login", subject: "somebody-else" })
+      await dataSource.getRepository(AccountCalendar).save({
+        accountId: account.id,
+        subscriptionId: "c1",
+        calendarId: held.id,
+        addressKey: "hash",
+        deletedAt: null,
+      })
+
+      expect((await run(LINK, "2026-11-03")).deleted).toBe(false)
+      expect(await exists(held)).toBe(true)
+    })
+
+    it.each(["", "yesterday", "2026-11", "2026-11-31", "03/11/2026"])(
+      "deletes nothing for the day %p",
+      async (typed) => {
+        await add("2026-11-03T12:00:00Z")
+        expect((await run(LINK, typed)).deleted).toBe(false)
+      },
+    )
   })
 
   it("deletes nothing when two calendars have the same token", async () => {

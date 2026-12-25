@@ -226,6 +226,13 @@ one with a command, when the person asks for it in writing.
    sent. The contact form of the apps adds the ids of all their calendars, so ask which one they mean when there are
    several. Never look an id or a token up in our database or logs for them: that would delete somebody else's calendar
    on a name, a school or an email address.
+
+   Somebody who used only the website and deleted their account has no id left. Ask for the whole link they added, and
+   for the day they last used the calendar, usually the day they deleted the account. The command takes the link in
+   place of the id and asks for the day. A whole class can share one link, so it finds a calendar only when it was last
+   opened that day (UTC), no account holds it, and it is the only one. When it finds none or several, nobody can tell
+   which one is theirs. Try the day before and the day after at most, then answer that our copy goes after a year
+   without use.
 2. Open a terminal in a running server container, in the server's folder, and start the command:
 
    ```sh
@@ -234,7 +241,7 @@ one with a command, when the person asks for it in writing.
 
    On your machine, run `npm run build` first. The command uses the database of `DATABASE_URL`.
 
-3. Paste the whole id or token when the command asks for it, one calendar at a time. Do not put it on the command line,
+3. Paste the whole id, token or link when the command asks for it, one calendar at a time. Do not put it on the command line,
    where the shell would keep it.
 4. Read the day the calendar was last opened. A recent day means that a device still uses it, perhaps not this
    person's: ask them before you go on.
@@ -244,7 +251,7 @@ The classes, the subject colours, the change log and the notification links of t
 bring them back. A device that still holds the calendar no longer receives its changes.
 
 What you paste does not show on the screen, and the command never prints the token, the id, the name or the school
-address of the calendar. Do not copy the token into a ticket or a message.
+address of the calendar. Do not copy the token or the link into a ticket or a message.
 
 ## After restoring the database
 

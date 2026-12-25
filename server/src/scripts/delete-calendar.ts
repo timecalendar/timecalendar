@@ -9,10 +9,11 @@
 
 import { createInterface } from "node:readline/promises"
 import { Writable } from "node:stream"
-import { isUUID } from "class-validator"
+import { isISO8601, isUUID } from "class-validator"
 import { dataSourceOptions } from "data-source"
 import { Calendar } from "modules/calendar/models/calendar.entity"
-import { DataSource } from "typeorm"
+import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
+import { DataSource, Repository } from "typeorm"
 
 const CONFIRMATION = "delete"
 
@@ -25,6 +26,48 @@ export type Terminal = {
 
 const day = (date: Date) => date.toISOString().slice(0, 10)
 
+const isLink = (key: string) => /^(https?|webcal):/iu.test(key)
+const asHttps = (link: string) => link.replace(/^webcal:/iu, "https:")
+
+/**
+ * A whole class can add the same link, each student with a calendar of their
+ * own. So the link is not enough: the day the person stopped must match too,
+ * and a calendar that an account still holds is somebody else's.
+ */
+const findByLink = (
+  repository: Repository<Calendar>,
+  link: string,
+  lastDay: string,
+) =>
+  repository
+    .createQueryBuilder("calendar")
+    .select(["calendar.id", "calendar.createdAt", "calendar.lastAccessedAt"])
+    .where(`regexp_replace(calendar.url, '^webcal:', 'https:', 'i') = :link`, {
+      link: asHttps(link),
+    })
+    .andWhere(`calendar."lastAccessedAt" >= CAST(:lastDay AS date)`, {
+      lastDay,
+    })
+    .andWhere(`calendar."lastAccessedAt" < CAST(:lastDay AS date) + 1`)
+    .andWhere(
+      (query) =>
+        `NOT EXISTS ${query
+          .subQuery()
+          .select("1")
+          .from(AccountCalendar, "held")
+          .where(`held."calendarId" = calendar.id`)
+          .getQuery()}`,
+    )
+    .take(2)
+    .getMany()
+
+const findByKey = (repository: Repository<Calendar>, key: string) =>
+  repository.find({
+    select: { id: true, createdAt: true, lastAccessedAt: true },
+    where: isUUID(key) ? [{ token: key }, { id: key }] : { token: key },
+    take: 2,
+  })
+
 /** Returns whether a calendar was deleted. */
 export const deleteCalendarOnRequest = async (
   dataSource: DataSource,
@@ -35,19 +78,25 @@ export const deleteCalendarOnRequest = async (
   // The contact form of the apps sends the id, never the token. Both show that
   // the person holds the calendar: the server gives an id only to who sent the
   // token.
-  const key = (await askHidden("Token or id of the calendar: ")).trim()
-  const matches = key
-    ? await repository.find({
-        select: { id: true, createdAt: true, lastAccessedAt: true },
-        where: isUUID(key) ? [{ token: key }, { id: key }] : { token: key },
-        take: 2,
-      })
-    : []
+  const key = (await askHidden("Token, id or link of the calendar: ")).trim()
+  let matches: Calendar[] = []
+  if (isLink(key)) {
+    const lastDay = (
+      await ask("Day the person last used it (YYYY-MM-DD): ")
+    ).trim()
+    if (!isISO8601(lastDay, { strict: true }) || lastDay.length !== 10) {
+      print("This is not a day. Nothing was deleted.")
+      return false
+    }
+    matches = await findByLink(repository, key, lastDay)
+  } else if (key) {
+    matches = await findByKey(repository, key)
+  }
   if (matches.length === 0) {
-    print("No calendar has this token or this id. Nothing was deleted.")
+    print("No calendar matches. Nothing was deleted.")
     return false
   }
-  // No database rule makes a token unique.
+  // No database rule makes a token unique, and classmates share a link.
   if (matches.length > 1) {
     print("Several calendars match. Nothing was deleted.")
     return false
@@ -75,7 +124,7 @@ export const deleteCalendarOnRequest = async (
 
 const main = async () => {
   if (!process.stdin.isTTY) {
-    throw new Error("Run this command in a terminal: it asks two questions.")
+    throw new Error("Run this command in a terminal: it asks questions.")
   }
   // Without logging: what was typed is a parameter of the first query.
   const dataSource = await new DataSource({
@@ -93,7 +142,7 @@ const main = async () => {
       },
     }),
     terminal: true,
-    // The arrow keys must not bring the token back in the second question.
+    // The arrow keys must not bring the token back in the next question.
     historySize: 0,
   })
   try {
