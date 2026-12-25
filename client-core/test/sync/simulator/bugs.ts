@@ -1775,6 +1775,28 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "takenNoteReturns",
+    what: "after a restore, a repair brings back a note that no device has",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "    const typed = this.#typedAt(change)\n    const names",
+        `    if (
+      this.#account.restores.length > 0 && change.at === null &&
+      record.kind === "subject" && !("note" in record.fields)
+    ) {
+      const version = ++this.#account.version
+      const note = { value: "taken", version, typed: 0 }
+      record = { ...record, version, fields: { ...record.fields, note } }
+      this.#store(record)
+    }
+    const typed = this.#typedAt(change)
+    const names`,
+      ],
+    ],
+  },
+  {
     name: "descriptionEmptied",
     what: "an edit of the title empties the description of an event",
     research: [],

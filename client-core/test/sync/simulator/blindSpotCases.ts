@@ -1053,6 +1053,29 @@ const AFTER_SECOND_READING: readonly BlindSpot[] = [
     ),
     { accepts: ["restoredItem"] },
   ),
+  spot(
+    "takenNoteReturns",
+    "blind spot: a note that a restore took comes from nowhere, and beats one that is brought",
+    script(
+      [SUBJECT],
+      0,
+      [
+        add(0),
+        signIn(0),
+        sync(0),
+        backUpServer,
+        type(0, "taken", note),
+        sync(0),
+        restoreServer,
+        signOut(0),
+        add(1),
+        type(1, "brought", note),
+        signIn(1),
+        sync(1),
+      ],
+      signedOut,
+    ),
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [

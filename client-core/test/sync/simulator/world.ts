@@ -617,10 +617,10 @@ export class World {
       )
       this.#observe(
         device.id,
-        sync?.changes.filter(
-          (one) =>
-            isSettled.has(one.id) || (one.delete && isDeleted.has(keyOf(one))),
-        ),
+        sync?.changes,
+        (one) =>
+          isSettled.has(one.id) ||
+          (one.delete === true && isDeleted.has(keyOf(one))),
         delay,
       )
       this.#trace(`      -> ${JSON.stringify(served)}`)
@@ -673,9 +673,11 @@ export class World {
 
   #observe(
     device: number | null = null,
-    settled: readonly AnyChange[] = [],
+    asked: readonly AnyChange[] = [],
+    isSettled: (change: AnyChange) => boolean = () => false,
     delay = 0,
   ): void {
+    const settled = asked.filter(isSettled)
     const sent = this.judge.toSent(settled)
     const added = settled
       .filter((one) => one.link !== undefined && !one.delete)
@@ -686,6 +688,7 @@ export class World {
         this.judge.served(account, this.#readAccount(account), {
           device,
           sent,
+          asked,
           added:
             device !== null && this.devices[device]?.session === account
               ? added

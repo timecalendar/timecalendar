@@ -138,6 +138,8 @@ type Merge = {
 type Served = {
   readonly device: number | null
   readonly sent: Sent
+  /** All that the request asked for, also what its page does not answer yet. */
+  readonly asked: readonly AnyChange[]
   /** How long the request was on its way. */
   readonly delay: number
   /** The calendars that the request added, new ones or again. */
@@ -1145,7 +1147,7 @@ export class Judge {
   served(
     account: number,
     dump: Dump,
-    { device, sent, added, course, delay }: Served,
+    { device, sent, asked, added, course, delay }: Served,
   ): void {
     this.#see(dump)
     const side = this.#side(account)
@@ -1172,9 +1174,14 @@ export class Judge {
         side.deaths.set(key, { at: this.#now(), device, course })
         side.last.set(key, fields)
       }
+    // One that no device sent came from nowhere.
+    const carried = new Set(
+      asked.flatMap((change) => [...this.toSent([change])].map(String)),
+    )
     for (const write of [...this.#writes.values()].flat())
       if (
         write.account === account &&
+        carried.has(String([write.what, write.value])) &&
         this.#holds(dump, write) &&
         !this.#holds(side.live, write)
       )
