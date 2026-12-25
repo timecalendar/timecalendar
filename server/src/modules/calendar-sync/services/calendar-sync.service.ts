@@ -331,6 +331,7 @@ export class CalendarSyncService {
         this.calendarRepository.recordSyncAttempt(
           calendarId!,
           minSyncIntervalMinutes,
+          { succeeded: true },
         ),
       ])
     } else {
@@ -339,6 +340,7 @@ export class CalendarSyncService {
       await this.calendarRepository.recordSyncAttempt(
         calendarId!,
         minSyncIntervalMinutes,
+        { succeeded: false },
       )
     }
 

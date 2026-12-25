@@ -170,13 +170,15 @@ export function useSyncCalendars(): UseSyncCalendars {
         const held = new Map(
           calendars.map((calendar) => [calendar.id, calendar]),
         )
-        // Every name in ONE transaction, after (and separate from) the event
+        // Every name and date in ONE transaction, after (and separate from) the event
         // commit: a failed rename never rolls the user's events back. Only the
         // changed ones are written.
         await updateUserCalendarNames(
-          answer.calendars.map(({ calendar: { id, name } }) => ({
+          answer.calendars.map(({ calendar: { id, name, lastUpdatedAt } }) => ({
             id,
             name,
+            // The date of the classes on this phone: it stays when they stay.
+            lastUpdatedAt: received.has(id) ? lastUpdatedAt : undefined,
             subscriptionId: held.get(id)?.subscriptionId,
           })),
         )
