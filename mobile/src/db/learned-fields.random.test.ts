@@ -240,9 +240,12 @@ async function play(seed: number): Promise<Set<string>> {
     }
   }
 
-  const readScreen = (field: Field): Fields[string] => {
+  const readScreen = (field: Field): unknown => {
     const { kind, record } = refOf(FIELDS[field].kind)
-    const fields: Fields | undefined = readRecord(kind, record)
+    const fields: Readonly<Record<string, unknown>> | undefined = readRecord(
+      kind,
+      record,
+    )
     return fields?.[field] ?? null
   }
   const readEngine = async (): Promise<Fields> => {
@@ -481,7 +484,7 @@ async function play(seed: number): Promise<Set<string>> {
         ),
     )
     const copied = readCopied()
-    const valuesOf = (get: (field: Field) => Fields[string] | undefined) =>
+    const valuesOf = (get: (field: Field) => unknown) =>
       Object.fromEntries(NAMES.map((field) => [field, get(field) ?? null]))
     expect({
       history,
