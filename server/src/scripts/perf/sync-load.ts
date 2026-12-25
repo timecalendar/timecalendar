@@ -10,10 +10,11 @@
  * own, with signed tokens. They use a database that this script makes and removes.
  *
  *   pnpm perf:sync-load
- *   pnpm perf:sync-load --seconds 20 --accounts 2000 --output report.json
+ *   pnpm perf:sync-load --seconds 300 --accounts 2000 --output report.json
  *
  * It fails when an answer is wrong, or when one of the `limits` of the report is
- * not met.
+ * not met. Two of them say that enough was measured: 60 imports on each side, so
+ * at least 300 seconds, and a connection open for each device that returns.
  */
 
 import { type ChildProcess, execFileSync, spawn } from "node:child_process"
@@ -37,7 +38,7 @@ const LONGEST_MS = 10_000
 /** Of the median of the imports, above the one measured alone. */
 const SLOWER_IMPORT = 1.25
 const IMPORT_EVERY_MS = 5_000
-const IMPORTS_ALONE = 60
+const LEAST_IMPORTS = 60
 const REFRESHES_A_SECOND = 10
 /** While the devices return. */
 const IMPORTS_IN_RETURN = 20
@@ -286,7 +287,9 @@ const main = async () => {
       [keyPath],
       { stdio: "ignore" },
     )
-    ports = Array.from({ length: SERVERS }, () => 20_000 + pick(20_000))
+    const drawn = new Set<number>()
+    while (drawn.size < SERVERS) drawn.add(20_000 + pick(20_000))
+    ports = [...drawn]
     for (const port of ports) {
       servers.push(
         await startServer(port, {
@@ -377,7 +380,7 @@ const main = async () => {
 
     log("importing calendars alone...")
     const alone = { imports: [] as number[], refreshes: [] as number[] }
-    for (let n = -5; n < IMPORTS_ALONE; n++)
+    for (let n = -5; n < LEAST_IMPORTS; n++)
       await watch(importCalendar(n + 5, n < 0 ? [] : alone.imports))
     for (let n = 0; n < REFRESHES_IN_RETURN; n++)
       await watch(refresh(alone.refreshes))
@@ -502,7 +505,20 @@ const main = async () => {
       limit: Math.round(limit),
       isMet: value < limit,
     })
+    const atLeast = (what: string, value: number, limit: number) => ({
+      what,
+      value,
+      limit,
+      isMet: value >= limit,
+    })
     const limits = [
+      atLeast("imports alone", alone.imports.length, LEAST_IMPORTS),
+      atLeast("steady, imports", steady.imports.length, LEAST_IMPORTS),
+      atLeast(
+        "return in one instant, connections open at once",
+        connections,
+        RETURNING,
+      ),
       under("steady, 95% of syncs", report.steady.syncs.p95, LIMIT_MS),
       under(
         "steady, median import",
