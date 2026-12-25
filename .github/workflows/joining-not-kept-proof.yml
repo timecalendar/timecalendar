@@ -1,0 +1,115 @@
+# Temporary proof of the values that no copy holds, on its own branch. Never merged, publishes nothing, reads no secret.
+name: Joining not kept proof
+on:
+  push:
+    branches: [proof/joining-not-kept]
+permissions: { contents: read, actions: read }
+concurrency: { group: joining-not-kept-proof, cancel-in-progress: true }
+env:
+  # A run that already built the apps, to play the scenario again without a build.
+  APK_RUN: ""
+jobs:
+  simulator:
+    strategy:
+      fail-fast: false
+      matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile --filter "mobile..."
+      - name: The simulator on the SQLite of the phone
+        working-directory: mobile
+        env: { PARTS: "8", PART: "${{ matrix.part }}", SCRIPTS: "50" }
+        run: FROM=$((PART * 50 + 1)) pnpm exec jest --config tools/simulator/jest.config.js --runInBand tools/simulator/simulator.e2e-spec.ts
+  build:
+    strategy:
+      fail-fast: false
+      matrix: { app: [after] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - if: env.APK_RUN == ''
+        uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - if: env.APK_RUN == ''
+        uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - if: env.APK_RUN == ''
+        uses: pnpm/action-setup@v6
+      - if: env.APK_RUN == ''
+        uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
+      - if: env.APK_RUN == ''
+        run: pnpm install --frozen-lockfile --filter "mobile..."
+      - name: Build
+        if: env.APK_RUN == ''
+        working-directory: mobile
+        env:
+          APP_VARIANT: development
+          BACKEND_ENVIRONMENT_CAPABILITY: development
+          EXPO_PUBLIC_API_URL: http://10.0.2.2:37365
+        run: |
+          pnpm exec expo prebuild --platform android --clean
+          cd android
+          ./gradlew help --no-daemon > /dev/null || sleep 60 # the plugin site fails at times
+          ./gradlew --no-daemon --max-workers=4 -PreactNativeArchitectures=x86_64 \
+            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" :app:assembleRelease
+          mkdir -p ../../apks && cp app/build/outputs/apk/release/app-release.apk ../../apks/${{ matrix.app }}.apk
+      - name: Reuse
+        if: env.APK_RUN != ''
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh run download "$APK_RUN" -R "$GITHUB_REPOSITORY" -n "app-${{ matrix.app }}" -D apks
+      - uses: actions/upload-artifact@v7
+        with: { name: "app-${{ matrix.app }}", path: apks, retention-days: 3 }
+  play:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: flow, phones: 1, script: flow.py }
+          - { name: pictures, phones: 1, script: pictures.py }
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, cache: pnpm, cache-dependency-path: pnpm-lock.yaml }
+      - uses: actions/download-artifact@v8
+        with: { pattern: app-*, path: /tmp/apks, merge-multiple: true }
+      - name: Start the local environment
+        run: |
+          ls -la /tmp/apks
+          pnpm worker up
+          PORT=$(jq -r .services.backend.port .worker/runtime.json)
+          nohup node mobile/nk-proof/proxy.mjs 37365 "$PORT" /tmp/api.log > /tmp/proxy.log 2>&1 &
+          SCHOOL_PORT=37999 nohup node mobile/nk-proof/student.mjs school 37999 > /tmp/school.log 2>&1 &
+          for i in $(seq 1 80); do curl -sf -o /dev/null http://localhost:37293/realms/timecalendar/.well-known/openid-configuration && break; sleep 3; done
+          curl -sf http://localhost:37365/v1/client-configuration
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Start the phones
+        run: |
+          BIN="$ANDROID_HOME/cmdline-tools/latest/bin"; export PATH="$BIN:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          { yes || true; } | sdkmanager emulator platform-tools "system-images;android-34;google_apis;x86_64" > /dev/null
+          ./mobile/e2e/start_two_emulators.sh /tmp/apks/after.apk /tmp/two
+          if [ "${{ matrix.phones }}" = 1 ]; then adb -s emulator-5556 emu kill; sleep 20; fi
+          uptime
+      - name: Play
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"; mkdir -p shots
+          cd mobile/nk-proof && OUT="$GITHUB_WORKSPACE/shots" python3 -u ${{ matrix.script }} 2>&1 | tee "$GITHUB_WORKSPACE/shots/result.txt"; exit "${PIPESTATUS[0]}"
+      - if: always()
+        run: cp /tmp/api.log /tmp/proxy.log /tmp/school.log .worker/backend.log shots/ || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "shots-${{ matrix.name }}", path: shots, retention-days: 14 }
