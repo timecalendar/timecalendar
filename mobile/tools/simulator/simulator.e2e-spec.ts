@@ -10,7 +10,10 @@ import { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
 import { ALL_CASES } from "../../../client-core/test/sync/simulator/allCases"
 import { runCase } from "../../../client-core/test/sync/simulator/runCase"
-import { drawScript } from "../../../client-core/test/sync/simulator/script"
+import {
+  drawLines,
+  drawScript,
+} from "../../../client-core/test/sync/simulator/script"
 import { drawSeries } from "../../../client-core/test/sync/simulator/seriesScript"
 import { runScript } from "../../../client-core/test/sync/simulator/world"
 
@@ -108,6 +111,7 @@ describe("the scripts written by hand, on the storage of the phone", () => {
 it.each([
   { about: "everything", draw: (seed: number) => drawScript(seed) },
   { about: "repeating events", draw: drawSeries },
+  { about: "texts thrown away or brought back", draw: drawLines },
 ])(
   `keeps every promise in ${SCRIPTS} random scripts about $about, from ${FROM}`,
   async ({ draw }) => {

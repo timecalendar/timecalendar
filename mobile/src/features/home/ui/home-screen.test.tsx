@@ -557,6 +557,11 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     await render(<HomeScreen />)
     expect(screen.queryByTestId("home-timeline-grid")).toBeNull()
     expect(screen.getByTestId("home-event-phys")).toBeTruthy()
+    // The hour stands above its class, on a line that no column cuts.
+    expect(screen.getByText("14:00")).not.toHaveStyle({ width: 44 })
+    expect(screen.getByText("14:00").parent).not.toHaveStyle({
+      flexDirection: "row",
+    })
   })
 
   it("surfaces offline status, sync retry, and unread timetable updates", async () => {

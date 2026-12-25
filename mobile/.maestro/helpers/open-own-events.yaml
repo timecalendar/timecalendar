@@ -1,0 +1,10 @@
+# Cold start on the list of the student's own events.
+appId: fr.samuelprak.timecalendar.dev
+---
+- stopApp
+- openLink: timecalendar-dev://personal-events
+- runFlow: confirm-ios-deep-link.yaml
+- extendedWaitUntil:
+    visible:
+      id: "personal-events-list"
+    timeout: 60000

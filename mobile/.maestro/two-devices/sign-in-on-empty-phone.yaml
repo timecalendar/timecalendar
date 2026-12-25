@@ -1,0 +1,35 @@
+# A new phone, empty, from Welcome: after the sign-in of EMAIL it has the calendar of
+# the other phone and the event EVENT. No question: there is nothing to add.
+appId: fr.samuelprak.timecalendar.dev
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-pager"
+    timeout: 60000
+- tapOn:
+    id: "onboarding-next"
+- tapOn:
+    id: "onboarding-next"
+- tapOn:
+    id: "onboarding-welcome-cta"
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-school-account"
+    timeout: 60000
+- tapOn:
+    id: "onboarding-school-account"
+- extendedWaitUntil:
+    visible:
+      id: "account-sign-in-email"
+    timeout: 60000
+- runFlow: ../helpers/log-in.yaml
+- runFlow: ../helpers/end-joining.yaml
+- runFlow: see-event.yaml
+- openLink: timecalendar-dev://user-calendars
+- runFlow: ../helpers/confirm-ios-deep-link.yaml
+- extendedWaitUntil:
+    visible:
+      id: "user-calendar-row-e2e0e2e0-0000-4000-8000-000000000001"
+    timeout: 60000
