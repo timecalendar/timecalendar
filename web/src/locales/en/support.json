@@ -115,9 +115,9 @@
       "inApp": "<strong>In the app</strong>: open <app>Settings → Account and sync</app>, then tap <app>Delete my account</app>.",
       "website": "<strong>Without the app</strong>: open <deletion>timecalendar.app/account-deletion</deletion>.",
       "cannotSignIn": "<strong>If you can no longer sign in</strong>: write to <contact/> with the account’s email address.",
-      "noAccount": "<strong>Without an account</strong>: uninstall the app to erase what it keeps. To also erase our copy of a calendar, write to us from <app>Settings → Feedback</app> before removing it: the form attaches the calendar’s identifier."
+      "noAccount": "<strong>Without an account, or once it is deleted</strong>: uninstall the app to erase what it keeps. To also erase our copy of a calendar, first write to us from <app>Settings → Feedback</app>, while the calendar is still in the app: the form attaches its identifier."
     },
-    "effect": "The account and everything in it are erased from our servers. Backup copies disappear within 30 days at most. However, our copy of the timetable (link, name and classes) is not erased with the account: it is deleted after 1 year without use, or on request. Your phones and tablets keep their data, browsers remove their copy."
+    "effect": "The account and everything in it are erased from our servers. Backup copies disappear within 30 days at most. However, our copy of the timetable (link, name and classes) is not erased with the account: it is deleted after 1 year without use. To have it deleted sooner, write to us with the account’s email address, and wait for our answer before you delete the account. After that, only an app that still has this calendar lets us find this copy. Your phones and tablets keep their data, browsers remove their copy."
   },
   "version4": {
     "intro": "TimeCalendar 4 is a complete rewrite of the app. You update it from the App Store or Google Play as usual.",

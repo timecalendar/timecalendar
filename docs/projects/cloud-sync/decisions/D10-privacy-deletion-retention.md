@@ -60,7 +60,9 @@ comes back has a new identity as soon as the Keycloak user is deleted.
 device asks a public route whether the account with this random id was deleted, and gets yes or no. The answer no is
 the same for an open account and for an id that never existed. Phones and tablets
 then sign out and **keep their data**. A browser removes its copy, as at every sign-out on the web. School calendars
-stay without any link to the account.
+stay without any link to the account. Before the deletion, the student can ask us to delete them: support notes their
+ids with `copy-data`, and deletes them once the account is gone, except one that another account holds. Afterwards,
+only an app that still has the calendar gives its id.
 
 **After any restore,** the deletion record is replayed before the server opens to students. It deletes the account
 again and writes its random
@@ -101,3 +103,5 @@ file. The delay is one month at most, as the law requires.
   evidence `D10-privacy-deletion-retention.md` body sha256 `acf2982c15a9`
 - T40 published texts: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-T40C-r1, round 1),
   2026-12-25; mandate: "auto until the end"; evidence `a859b9011`
+- T40 texts, erasing our copy of a timetable: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
+  12c223ac-979c-4a2e-9f5d-60bc6d2b2533, round 1), 2026-12-25; mandate: "auto until the end"; evidence `2d326ee65`

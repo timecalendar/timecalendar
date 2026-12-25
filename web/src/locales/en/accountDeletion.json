@@ -9,7 +9,7 @@
     "items": {
       "content": "Your account and everything in it are erased from our servers: your list of calendars, your subjects, events, tasks and exams.",
       "backups": "Backup copies disappear within 30 days at most.",
-      "timetable": "Our copy of the timetable (link, name and classes) is not erased with the account: it is deleted after 1 year without use, or on request.",
+      "timetable": "Our copy of the timetable (link, name and classes) is not erased with the account: it is deleted after 1 year without use. To have it deleted sooner, write to us with the account’s email address, and wait for our answer before you delete the account. After that, only an app that still has this calendar lets us find this copy.",
       "devices": "Your phones and tablets keep their data, browsers remove their copy.",
       "proof": "We keep a proof of the deletion for 40 days, and a random identifier with the date for 400 days, so that your devices know that the account is gone."
     }

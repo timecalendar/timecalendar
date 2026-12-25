@@ -115,9 +115,9 @@
       "inApp": "<strong>Dans l’application</strong> : ouvrez <app>Réglages → Compte et synchronisation</app>, puis touchez <app>Supprimer mon compte</app>.",
       "website": "<strong>Sans l’application</strong> : ouvrez <deletion>timecalendar.app/account-deletion</deletion>.",
       "cannotSignIn": "<strong>Si vous ne pouvez plus vous connecter</strong> : écrivez à <contact/> en indiquant l’adresse e-mail du compte.",
-      "noAccount": "<strong>Sans compte</strong> : désinstallez l’application pour effacer ce qu’elle garde. Pour effacer aussi notre copie d’un calendrier, écrivez-nous depuis <app>Réglages → Retours et suggestions</app>, avant de le supprimer : le formulaire joint l’identifiant du calendrier."
+      "noAccount": "<strong>Sans compte, ou après l’avoir supprimé</strong> : désinstallez l’application pour effacer ce qu’elle garde. Pour effacer aussi notre copie d’un calendrier, écrivez-nous d’abord depuis <app>Réglages → Retours et suggestions</app>, tant que le calendrier est dans l’application : le formulaire joint son identifiant."
     },
-    "effect": "Le compte et tout ce qu’il contient sont effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. En revanche, notre copie de l’emploi du temps (lien, nom et cours) n’est pas effacée avec le compte : elle est supprimée après 1 an sans utilisation, ou sur demande. Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie."
+    "effect": "Le compte et tout ce qu’il contient sont effacés de nos serveurs. Les copies de sauvegarde disparaissent en 30 jours au plus. En revanche, notre copie de l’emploi du temps (lien, nom et cours) n’est pas effacée avec le compte : elle est supprimée après 1 an sans utilisation. Pour l’effacer plus tôt, écrivez-nous avec l’adresse e-mail du compte, et attendez notre réponse avant de supprimer le compte. Ensuite, seule une application qui a encore ce calendrier nous permet de retrouver cette copie. Vos téléphones et tablettes gardent leurs données, les navigateurs retirent leur copie."
   },
   "version4": {
     "intro": "TimeCalendar 4 est une réécriture complète de l’application. La mise à jour se fait depuis l’App Store ou Google Play, comme d’habitude.",
