@@ -401,6 +401,20 @@ const OVER: readonly Case[] = [
     closedFor(31 * 24),
     { check: shows(0) },
   ),
+  define(
+    // Seed 7448741 of the offers. So has a line that the student closed.
+    "line: a closed line ends after its 30 days",
+    script([EVENT], 1, [
+      remove(1),
+      sync(1),
+      type(0, "typed"),
+      sync(0),
+      closeLine(0),
+      wait(16 * 24),
+      wait(16 * 24),
+    ]),
+    { check: offersNothing(0) },
+  ),
 ]
 
 const beaten = (...changed: readonly Action[]) =>

@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { useTranslation } from "react-i18next"
@@ -36,7 +37,12 @@ export function SignedInUI({
       </Box>
       <Stack direction={{ xs: "column", sm: "row" }} spacing={3}>
         {account === "open" && (
-          <AppButton color="error" onClick={onDelete} disabled={isSigningOut}>
+          <AppButton
+            color="error"
+            startIcon={<DeleteOutlineRounded />}
+            onClick={onDelete}
+            disabled={isSigningOut}
+          >
             {t("action.delete")}
           </AppButton>
         )}

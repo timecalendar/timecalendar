@@ -1,6 +1,8 @@
 import { BLIND_SPOT_CASES } from "./blindSpotCases"
 import { CASES } from "./cases"
 import { JOINING_CASES } from "./joiningCases"
+import { LATE_PAGES, PARTS_OF_CREATIONS } from "./latePageCases"
+import { JOINING_RULE_CASES } from "./joiningRuleCases"
 import { LINE_CASES } from "./lineCases"
 import { OFFER_CASES } from "./offerCases"
 import { REFUSED_CALENDARS } from "./refusedCalendarCases"
@@ -13,10 +15,13 @@ export const ALL_CASES = [
   ...BLIND_SPOT_CASES,
   ...CASES,
   ...JOINING_CASES,
+  ...JOINING_RULE_CASES,
   ...LINE_CASES,
   ...OFFER_CASES,
   ...REFUSED_CALENDARS,
   ...REMOVED_CALENDARS,
   ...RESTORED_CALENDARS,
   ...RESTORED_VALUES,
+  ...LATE_PAGES,
+  ...PARTS_OF_CREATIONS,
 ]

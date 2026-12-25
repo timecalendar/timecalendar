@@ -87,7 +87,7 @@ the import settings, so no copy of a school address enters an account table.
 
 | Kind | Record id | Fields, those needed at creation in bold |
 | --- | --- | --- |
-| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has is added again with `link` too |
+| `calendar` | Subscription id, made on the device | **`name`**, **`visible`**, `color`. Creating one also needs `link`, the token of the school calendar. It is a proof, checked and never stored in the record. A calendar that the server no longer has, or that stopped, gets a new one with `link` too |
 | `subject` | Title key, or its fingerprint when it is long | **`rawTitle`**, `title`, `color`, `emoji`, `note`, `exam`, `hidden` |
 | `classMark` | Fingerprint of the class as it was when marked ([D06](decisions/D06-class-identity.md)) | `class` (set once, absent only when the mark is known by an id alone), `hidden`, `exam` |
 | `personalEvent` | Existing id | **`title`**, **`color`**, **`time`** (start and end together), `location`, `description`, `exam` |
@@ -249,8 +249,9 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
   creation that waits, and names a finished one only after a merge (below).
 - A change carries `set` or `"delete": true`. The creation of a calendar carries `link` beside `set`.
 - A change of a calendar that the account already has may carry `link` too: this is how a student adds again a calendar that
-  the server no longer has. The server uses it only when it no longer has the calendar behind this subscription and the token
-  finds one. The new calendar then takes its place, the record gets a new version even when no field wins, and the answer is
+  the server no longer has, or gives a new link to one that stopped. The server uses it only when it no longer has the
+  calendar behind this subscription, or when that calendar stopped (its refresh failed for 5 days, on 3 different days, with
+  no success since) and the new one did not, and the token finds one. The new calendar then takes its place, the record gets a new version even when no field wins, and the answer is
   `ok`, with `older` for the fields where the value of the account stays. In every other case the link is ignored and the
   fields are decided as usual. It is never a reason to refuse the change.
 - If the account already has the new calendar under another subscription, the answer is `merged`, as for a creation. This
@@ -461,6 +462,10 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 - Requests and answers recorded from the Flutter app, the current phone app and each later version are replayed against
   the server in CI. A removed field or a new required input fails the build.
 - A device receives unknown fields, kinds and error codes without failing. It keeps them.
+- A field keeps its meaning for ever: its type, its parts, its words, whether it can be emptied, and whether a creation
+  needs it. A new shape, part or word is a new optional field, or a new kind. The version that adds it goes on writing
+  the old field with a value that an older version can show, and its design says what counts when an older version
+  changes the old field alone. The way an id is computed never changes either.
 - A device that brings back a deleted item in the same account gives the new one everything it had received, also what
   it does not know. So a new field must stay right on a copy of its item under another id.
 - `POST /v1/sync` has its own validation. The server's global rule refuses unknown fields and would reject
@@ -673,6 +678,9 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a calendar that the server no longer has is added again with a link): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `61ee4093` and #789
+- Design, amendment (a new link replaces a calendar that stopped): approved by advisor
+  (Claude Opus 5.6 xhigh, task `268e9ec1-c5d5-48d2-93a4-1db554b8c762`, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the PR"; evidence #866
 - Design, amendment (a position is saved only when everything up to it was read): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `5a97ef2c` in #780

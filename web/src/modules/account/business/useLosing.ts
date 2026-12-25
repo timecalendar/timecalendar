@@ -23,8 +23,11 @@ export function useLosing<L extends Loss>(read: () => Promise<L>) {
   const [loss, setLoss] = useState<L | null>(null)
   const [askedAgain, setAskedAgain] = useState(0)
 
-  const readAgain = () => void run(async () => setLoss(await read()))
-  const readFirst = useEffectEvent(readAgain)
+  const [hasRetried, setHasRetried] = useState(false)
+
+  const readFirst = useEffectEvent(
+    () => void run(async () => setLoss(await read())),
+  )
   useEffect(() => readFirst(), [])
 
   return {
@@ -33,7 +36,14 @@ export function useLosing<L extends Loss>(read: () => Promise<L>) {
     /** How many times it changed after a confirmation. */
     askedAgain,
     isRunning,
-    read: readAgain,
+    /** What waited was sent again, and `loss` is what is left of it. */
+    hasRetried: hasRetried && !isRunning,
+    retry: () =>
+      void run(async () => {
+        setHasRetried(false)
+        setLoss(await read())
+        setHasRetried(true)
+      }),
     confirm:
       (
         lose: (shown: L) => Promise<LossAnswer<L>>,
@@ -42,6 +52,7 @@ export function useLosing<L extends Loss>(read: () => Promise<L>) {
       () => {
         if (!loss) return
         void run(async () => {
+          setHasRetried(false)
           const answer = await lose(loss)
           if (answer.step === "done") return finish()
           setLoss(answer.loss)

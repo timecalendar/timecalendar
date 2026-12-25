@@ -14,6 +14,14 @@ export class ClosedCalendarError extends Error {
   override name = "ClosedCalendarError"
 }
 
+/**
+ * An edit made before the student said what to do with the calendar shown. The
+ * timetables are refreshed meanwhile all the same: the next refresh saves them.
+ */
+export class NotJoinedError extends Error {
+  override name = "NotJoinedError"
+}
+
 const namesOf = (error: unknown): string[] => {
   if (typeof error !== "object" || error === null) return []
   // Dexie wraps the browser's own errors.

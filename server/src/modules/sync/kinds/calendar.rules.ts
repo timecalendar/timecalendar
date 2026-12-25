@@ -4,6 +4,7 @@ import type { SyncWork } from "modules/sync/engine/sync-work"
 import {
   createLinks,
   endLinks,
+  findStoppedCalendars,
   type KnownCalendar,
   loadCalendarsByToken,
   loadLinkedCalendars,
@@ -23,18 +24,16 @@ import { SYNC_LIMITS } from "modules/sync/kinds/sync-limits"
 
 const { kind } = calendarKind
 
-/**
- * The token that a change carries proves that the student has the calendar. It
- * is read for a creation, and for a subscription without a calendar.
- */
+/** The token that a change carries proves that the student has the calendar. */
 const loadCalendarsToLink = async (
   work: SyncWork,
   changes: readonly SyncChange[],
-  linked: ReadonlyMap<string, KnownCalendar>,
 ) => {
   const tokens = changes
-    .filter(({ record }) => !work.find(kind, record)?.deletedAt)
-    .filter(({ isDeletion, record }) => !isDeletion && !linked.has(record))
+    .filter(
+      ({ isDeletion, record }) =>
+        !isDeletion && !work.find(kind, record)?.deletedAt,
+    )
     .flatMap(({ link }) => link ?? [])
   if (tokens.length === 0) return new Map<string, KnownCalendar>()
   // Also those whose calendar is gone: they count for the limit.
@@ -58,11 +57,37 @@ export const calendarRules: KindRules<CalendarFields> = {
   },
   open: async (work, changes) => {
     const { manager, accountId, now } = work
-    /** By subscription: the saved ones, then those this request adds. */
-    const linked = await loadLinkedCalendars(manager, accountId)
-    const byToken = await loadCalendarsToLink(work, changes, linked)
-    /** The version of the item that came with each link of this request. */
-    const added = new Map<string, number>()
+    /** By subscription, before this request. */
+    const saved = await loadLinkedCalendars(manager, accountId)
+    /** The same, then those this request adds. */
+    const linked = new Map(saved)
+    const byToken = await loadCalendarsToLink(work, changes)
+    const stopped =
+      byToken.size === 0
+        ? new Set<string>()
+        : await findStoppedCalendars(
+            manager,
+            [...saved.values(), ...byToken.values()].map(
+              ({ shown }) => shown.id,
+            ),
+          )
+    /**
+     * A calendar that still works is never replaced: the token may be an old one, sent
+     * late by another device. Nor by one that stopped too.
+     */
+    const takesPlaceOf = (current: KnownCalendar, calendar: KnownCalendar) =>
+      stopped.has(current.shown.id) && !stopped.has(calendar.shown.id)
+    /**
+     * The links of this request by subscription, the newest first, with the version of
+     * the item that came with each. A link can replace one of the same request.
+     */
+    const added = new Map<
+      string,
+      { version: number; calendar: KnownCalendar }[]
+    >()
+    /** The last one to come with this version of the item, or an earlier one. */
+    const addedAt = ({ recordId, version }: SyncItem) =>
+      added.get(recordId)?.find((one) => one.version <= version)?.calendar
 
     const known = new Set(work.itemsOf(kind).map(({ recordId }) => recordId))
     const liveItems = () =>
@@ -70,22 +95,32 @@ export const calendarRules: KindRules<CalendarFields> = {
         const item = work.find(kind, id)
         return item && !item.deletedAt ? item : []
       })
-    const findSame = ({ addressKey }: KnownCalendar) =>
+    /** `except`: a stopped calendar can be replaced by one with its own address. */
+    const findSame = ({ addressKey }: KnownCalendar, except?: string) =>
       liveItems().find(
-        ({ recordId }) => linked.get(recordId)?.addressKey === addressKey,
+        ({ recordId }) =>
+          recordId !== except &&
+          linked.get(recordId)?.addressKey === addressKey,
       )
     const link = (record: string, calendar: KnownCalendar, version: number) => {
       linked.set(record, calendar)
       known.add(record)
-      added.set(record, version)
+      added.set(record, [{ version, calendar }, ...(added.get(record) ?? [])])
     }
 
-    /** The one the account has stays, and the other id becomes a marker. */
+    /**
+     * The one the account has stays, and the other id becomes a marker. When it stopped,
+     * it takes the calendar that works.
+     */
     const toMerged = (
       record: string,
       { recordId: into }: SyncItem,
+      calendar: KnownCalendar,
       older: string[],
     ): Outcome => {
+      const current = linked.get(into)
+      if (current && takesPlaceOf(current, calendar))
+        link(into, calendar, work.put(work.find(kind, into)!).version)
       work.mark(kind, record, { mergedInto: into })
       return { status: "merged", into, ...(older.length > 0 && { older }) }
     }
@@ -108,22 +143,25 @@ export const calendarRules: KindRules<CalendarFields> = {
         }
         // `account_full`: without its marker, the id could come back.
         if (!work.hasRoomForAnItem()) return null
-        return toMerged(record, same, fill(same, null, fields))
+        return toMerged(record, same, calendar, fill(same, null, fields))
       },
 
-      // "Add it again", on a subscription whose calendar the server no longer
-      // has. In every other case the token says nothing new.
+      // "Add it again" on a subscription whose calendar the server no longer has,
+      // or a new link for one that stopped. In every other case the token says
+      // nothing new.
       insteadOfEdit: (
         { record, link: token },
         fields,
         present,
         { write, fill },
       ) => {
-        const calendar =
-          token === null || linked.has(record) ? undefined : byToken.get(token)
+        const calendar = token === null ? undefined : byToken.get(token)
         if (!calendar) return null
-        const same = findSame(calendar)
-        if (same) return toMerged(record, same, fill(same, present, fields))
+        const current = linked.get(record)
+        if (current && !takesPlaceOf(current, calendar)) return null
+        const same = findSame(calendar, record)
+        if (same)
+          return toMerged(record, same, calendar, fill(same, present, fields))
 
         const { reason, version: written, older } = write(present, fields)
         // As for any edit: nothing is written, the link neither.
@@ -134,19 +172,21 @@ export const calendarRules: KindRules<CalendarFields> = {
         return { status: "ok", version, ...(older.length > 0 && { older }) }
       },
 
-      describe: ({ recordId }) => ({
-        calendar: linked.get(recordId)?.shown ?? null,
-      }),
+      // An item may be described before its new link, when that one did not fit in
+      // the answer.
+      describe: (item) => {
+        const calendar = addedAt(item) ?? saved.get(item.recordId)
+        return { calendar: calendar?.shown ?? null }
+      },
 
       save: async (items) => {
         const removed = items.filter(({ deletedAt }) => deletedAt)
         // An item may be here for an earlier change, when the one that brought
         // its link did not fit in the answer.
-        const links = items.flatMap(({ recordId, deletedAt, version }) =>
-          !deletedAt && version >= (added.get(recordId) ?? Infinity)
-            ? [[recordId, linked.get(recordId)!] as const]
-            : [],
-        )
+        const links = items.flatMap((item) => {
+          const calendar = item.deletedAt ? undefined : addedAt(item)
+          return calendar ? [[item.recordId, calendar] as const] : []
+        })
         // First: the same calendar may be removed and added in one request.
         await endLinks(
           manager,
