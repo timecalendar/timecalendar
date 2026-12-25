@@ -1085,6 +1085,19 @@
       "understood": false
     },
     {
+      "name": "a zone whose first part has no capital",
+      "value": {
+        "from": "2026-10-15",
+        "shift": 0,
+        "every": 1,
+        "unit": "week",
+        "weekdays": null,
+        "until": null,
+        "zone": "europe/Paris"
+      },
+      "understood": false
+    },
+    {
       "name": "a zone whose second part has no capital",
       "value": {
         "from": "2026-10-15",

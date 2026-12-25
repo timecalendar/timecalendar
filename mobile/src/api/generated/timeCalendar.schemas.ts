@@ -685,10 +685,21 @@ export interface NewAccountsConfiguration {
   enabled: boolean
 }
 
+export interface RepeatConfiguration {
+  /** For the platform named by the request. False hides the choice to repeat an event. An event that repeats is shown anyway. */
+  offered: boolean
+  /**
+   * The first version of the phone app that may offer it. Null: no limit.
+   * @nullable
+   */
+  minimumVersion: string | null
+}
+
 export interface ClientConfiguration {
   sync: SyncConfiguration
   signIn: SignInConfiguration
   newAccounts: NewAccountsConfiguration
+  repeat: RepeatConfiguration
 }
 
 export interface CalendarFields {
@@ -788,6 +799,52 @@ export interface ClassMarkFields {
   exam?: ClassMarkFieldsExam
 }
 
+export type RepeatUnit = (typeof RepeatUnit)[keyof typeof RepeatUnit]
+
+export const RepeatUnit = {
+  day: "day",
+  week: "week",
+  month: "month",
+  year: "year",
+} as const
+
+export interface Repeat {
+  /** The day of the first date. */
+  from: string
+  /** How many days the student moved the series. 0 at first. */
+  shift: number
+  /**
+   * 1 for every week, 2 for every other week.
+   * @minimum 1
+   * @maximum 99
+   */
+  every: number
+  unit: RepeatUnit
+  /**
+   * For weeks only, and with two days or more: sorted, 1 is Monday and 7 is Sunday.
+   * @minItems 2
+   * @nullable
+   */
+  weekdays: number[] | null
+  /**
+   * The last day it may happen on. Null: it never ends.
+   * @nullable
+   */
+  until: string | null
+  /**
+   * The place whose clock it follows. The server takes one that it does not know.
+   * @maxLength 64
+   */
+  zone: string
+}
+
+export interface DateOfSeries {
+  /** The first series, also once it was cut in two or deleted. */
+  event: string
+  /** The day that the rule gives, less `shift`. */
+  day: string
+}
+
 export interface PersonalEventTime {
   /** UTC. */
   startsAt: string
@@ -822,6 +879,10 @@ export interface PersonalEventFields {
    * @nullable
    */
   exam?: PersonalEventFieldsExam
+  /** How the event repeats. `time` is then its first date. Null: it happens once. */
+  repeat?: Repeat | null
+  /** With `repeat`, the date of a series from which this one goes on. Without it, the date that this event replaces. */
+  partOf?: DateOfSeries | null
 }
 
 export interface TaskOfClass {
@@ -849,12 +910,19 @@ export interface TaskFields {
   position?: string
 }
 
+export interface DateMarkFields {
+  /** Set once. */
+  date?: DateOfSeries
+  hidden?: boolean
+}
+
 export interface SyncFieldsByKind {
   calendar?: CalendarFields
   subject?: SubjectFields
   classMark?: ClassMarkFields
   personalEvent?: PersonalEventFields
   task?: TaskFields
+  dateMark?: DateMarkFields
 }
 
 /**
@@ -865,7 +933,7 @@ export type SyncSetChangeSet = { [key: string]: unknown }
 export interface SyncSetChange {
   /** Random, made when the student edits. Applied once. */
   id: string
-  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  /** Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know. */
   kind: string
   /** The id of the item, 1 to 512 bytes. */
   record: string
@@ -890,7 +958,7 @@ export interface SyncSetChange {
 export interface SyncDeleteChange {
   /** Random, made when the student edits. Applied once. */
   id: string
-  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  /** Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know. */
   kind: string
   /** The id of the item, 1 to 512 bytes. */
   record: string
@@ -950,7 +1018,7 @@ export interface CalendarOnServer {
 export type SyncLiveRecordFields = { [key: string]: unknown }
 
 export interface SyncLiveRecord {
-  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  /** Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know. */
   kind: string
   /** The id of the item, 1 to 512 bytes. */
   record: string
@@ -968,7 +1036,7 @@ export interface SyncLiveRecord {
 export type SyncDeletedRecordDiscarded = { [key: string]: unknown }
 
 export interface SyncDeletedRecord {
-  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  /** Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know. */
   kind: string
   /** The id of the item, 1 to 512 bytes. */
   record: string

@@ -250,6 +250,7 @@ export interface ClientConfiguration {
     'sync': SyncConfiguration;
     'signIn': SignInConfiguration;
     'newAccounts': NewAccountsConfiguration;
+    'repeat': RepeatConfiguration;
 }
 export interface ClosedAccountAnswer {
     /**
@@ -305,6 +306,23 @@ export type CreateMigrationReportDtoOutcomeEnum = typeof CreateMigrationReportDt
 
 export interface CreateMigrationReportRepDto {
     'accepted': boolean;
+}
+export interface DateMarkFields {
+    /**
+     * Set once.
+     */
+    'date'?: DateOfSeries;
+    'hidden'?: boolean;
+}
+export interface DateOfSeries {
+    /**
+     * The first series, also once it was cut in two or deleted.
+     */
+    'event': string;
+    /**
+     * The day that the rule gives, less `shift`.
+     */
+    'day': string;
 }
 export interface DeleteAccountAnswer {
     /**
@@ -495,6 +513,8 @@ export interface PersonalEventFields {
      * Null: decided by the title, as without an account.
      */
     'exam'?: PersonalEventFieldsExamEnum | null;
+    'repeat'?: Repeat | null;
+    'partOf'?: DateOfSeries | null;
 }
 
 export const PersonalEventFieldsExamEnum = {
@@ -513,6 +533,53 @@ export interface PersonalEventTime {
      * UTC.
      */
     'endsAt': string;
+}
+export interface Repeat {
+    /**
+     * The day of the first date.
+     */
+    'from': string;
+    /**
+     * How many days the student moved the series. 0 at first.
+     */
+    'shift': number;
+    /**
+     * 1 for every week, 2 for every other week.
+     */
+    'every': number;
+    'unit': RepeatUnitEnum;
+    /**
+     * For weeks only, and with two days or more: sorted, 1 is Monday and 7 is Sunday.
+     */
+    'weekdays': Array<number> | null;
+    /**
+     * The last day it may happen on. Null: it never ends.
+     */
+    'until': string | null;
+    /**
+     * The place whose clock it follows. The server takes one that it does not know.
+     */
+    'zone': string;
+}
+
+export const RepeatUnitEnum = {
+    Day: 'day',
+    Week: 'week',
+    Month: 'month',
+    Year: 'year'
+} as const;
+
+export type RepeatUnitEnum = typeof RepeatUnitEnum[keyof typeof RepeatUnitEnum];
+
+export interface RepeatConfiguration {
+    /**
+     * For the platform named by the request. False hides the choice to repeat an event. An event that repeats is shown anyway.
+     */
+    'offered': boolean;
+    /**
+     * The first version of the phone app that may offer it. Null: no limit.
+     */
+    'minimumVersion': string | null;
 }
 export interface SchoolAssistant {
     'slug': string;
@@ -768,7 +835,7 @@ export interface SyncDeleteChange {
      */
     'id': string;
     /**
-     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     * Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.
      */
     'kind': string;
     /**
@@ -791,7 +858,7 @@ export interface SyncDeleteChange {
 }
 export interface SyncDeletedRecord {
     /**
-     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     * Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.
      */
     'kind': string;
     /**
@@ -815,10 +882,11 @@ export interface SyncFieldsByKind {
     'classMark'?: ClassMarkFields;
     'personalEvent'?: PersonalEventFields;
     'task'?: TaskFields;
+    'dateMark'?: DateMarkFields;
 }
 export interface SyncLiveRecord {
     /**
-     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     * Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.
      */
     'kind': string;
     /**
@@ -923,7 +991,7 @@ export interface SyncSetChange {
      */
     'id': string;
     /**
-     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     * Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.
      */
     'kind': string;
     /**
@@ -2086,9 +2154,9 @@ export class CalendarsApi extends BaseAPI {
 export const ClientConfigurationApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
-         * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+         * Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.
          * @summary Give the switches and the minimum versions
-         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is offered nothing.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -2129,9 +2197,9 @@ export const ClientConfigurationApiFp = function(configuration?: Configuration) 
     const localVarAxiosParamCreator = ClientConfigurationApiAxiosParamCreator(configuration)
     return {
         /**
-         * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+         * Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.
          * @summary Give the switches and the minimum versions
-         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is offered nothing.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -2151,9 +2219,9 @@ export const ClientConfigurationApiFactory = function (configuration?: Configura
     const localVarFp = ClientConfigurationApiFp(configuration)
     return {
         /**
-         * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+         * Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.
          * @summary Give the switches and the minimum versions
-         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is offered nothing.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -2168,9 +2236,9 @@ export const ClientConfigurationApiFactory = function (configuration?: Configura
  */
 export class ClientConfigurationApi extends BaseAPI {
     /**
-     * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+     * Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.
      * @summary Give the switches and the minimum versions
-     * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+     * @param {string} [timeCalendarClient] The app and its platform. An unknown one is offered nothing.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */

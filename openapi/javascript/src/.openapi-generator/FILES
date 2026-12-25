@@ -38,6 +38,8 @@ docs/CreateCalendarDto.md
 docs/CreateCalendarRepDto.md
 docs/CreateMigrationReportDto.md
 docs/CreateMigrationReportRepDto.md
+docs/DateMarkFields.md
+docs/DateOfSeries.md
 docs/DeleteAccountAnswer.md
 docs/DeleteAccountRequest.md
 docs/DeleteCalendarDto.md
@@ -63,6 +65,8 @@ docs/NotificationSubscriptionCreate.md
 docs/NotificationSubscriptionUnsubscribe.md
 docs/PersonalEventFields.md
 docs/PersonalEventTime.md
+docs/Repeat.md
+docs/RepeatConfiguration.md
 docs/SchoolAssistant.md
 docs/SchoolExportGuideRefV1.md
 docs/SchoolForList.md

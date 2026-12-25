@@ -258,12 +258,13 @@ class Server {
 
   /**
    * Leaves a marker, also for an item the server never knew. An event goes with
-   * its tasks: one unseen text among them all, and each carries its content.
+   * its tasks, which may be here without it: one unseen text among them all, and
+   * each carries its content.
    */
   #remove(change: AnyChange, kind: KindName): number {
     const { record: id } = change
     const present = this.#find(kind, id)
-    if (!isLive(present)) return this.#mark(kind, id)
+    const marker = isLive(present) ? null : this.#mark(kind, id)
     const tasks = this.#state.records.filter(
       (task): task is LiveRecord =>
         kind === "personalEvent" &&
@@ -271,7 +272,7 @@ class Server {
         ownerEventOf(valuesOf(task)) === id,
     )
     const items = [
-      present,
+      ...(isLive(present) ? [present] : []),
       ...tasks.toSorted((a, b) => (a.record < b.record ? -1 : 1)),
     ]
     const hasUnseenText = items.some((item) =>
@@ -287,7 +288,7 @@ class Server {
         hasUnseenText ? valuesOf(item) : undefined,
       ),
     )
-    return version
+    return marker ?? version
   }
 
   #delete(change: AnyChange, kind: KindName): Outcome {
