@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 
-import { customFetch } from "@/api/mutator"
+import { ApiError, customFetch } from "@/api/mutator"
 import { createTestQueryClient } from "@/test-support/query-client"
 
 import { type AddOutcome, useAddCalendar } from "./add-calendar"
@@ -338,6 +338,32 @@ describe("useAddCalendar", () => {
 
     expect(mockFetch).toHaveBeenCalledTimes(2)
     expect(mockUpsert).toHaveBeenCalledTimes(1)
+  })
+
+  it("sends why the first link failed, and starts afresh after a link without a calendar", async () => {
+    const refusal = Object.assign(new ApiError(422, null), {
+      body: { importFailure: { reason: "empty" } },
+    })
+    mockFetch
+      .mockRejectedValueOnce(refusal)
+      .mockResolvedValueOnce({ token: "tok_123" })
+      .mockResolvedValueOnce(dto)
+    const { result } = await renderHook(() => useAddCalendar(), { wrapper })
+    const url = "https://example.com/cal.ics"
+    await expectActRejection(
+      () => result.current.addCalendarFromUrl(url, { name: "" }),
+      refusal,
+    )
+    await act(async () => {
+      await result.current.addCalendarFromUrl(url, {
+        name: "",
+        firstFailure: "empty",
+      })
+    })
+    expect(mockFetch.mock.calls[0]?.[1].body).not.toContain("firstFailure")
+    expect(JSON.parse(mockFetch.mock.calls[1]?.[1].body as string)).toEqual(
+      expect.objectContaining({ firstFailure: "empty" }),
+    )
   })
 
   it("ignores a failed settlement after the consumer unmounts", async () => {

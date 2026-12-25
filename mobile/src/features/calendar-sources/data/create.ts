@@ -25,6 +25,8 @@ export interface CalendarImportFields {
   name: string
   schoolId?: string
   schoolName?: string
+  /** Why the first link of this import gave no calendar, for the counts. */
+  firstFailure?: string
 }
 
 export interface CreateCalendarResult {
@@ -42,7 +44,11 @@ export interface UseCreateCalendar {
 }
 
 export function useCreateCalendar(): UseCreateCalendar {
-  const mutation = useCalendarSyncControllerCreateCalendar()
+  // Without a network it fails at once. The default would wait, then import a
+  // link that the student may have given up long ago.
+  const mutation = useCalendarSyncControllerCreateCalendar({
+    mutation: { networkMode: "always" },
+  })
 
   const createCalendar = useCallback(
     async (
@@ -64,6 +70,9 @@ export function useCreateCalendar(): UseCreateCalendar {
             : {}),
           ...(fields.schoolName !== undefined
             ? { schoolName: fields.schoolName }
+            : {}),
+          ...(fields.firstFailure !== undefined
+            ? { firstFailure: fields.firstFailure }
             : {}),
         },
       })

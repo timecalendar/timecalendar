@@ -5,13 +5,16 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native"
+import * as Clipboard from "expo-clipboard"
 import { router, Stack } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
 import { StyleSheet } from "react-native"
 
+import { ApiError } from "@/api/mutator"
 import { haptics } from "@/design"
 import {
   type AddOutcome,
+  type FailedImport,
   useAddCalendar,
 } from "@/features/calendar-sources/data"
 import type { ImportJourneyState } from "@/features/onboarding"
@@ -24,8 +27,8 @@ import IcalUrlScreen from "./ical-url-screen"
 // the shared durable persist seam (useAddCalendar — its own success/failure is
 // proven in data/user-calendars/add-calendar.test.ts against the customFetch
 // mutator) and the @/firebase recordError. Asserts: the happy path (valid URL →
-// addCalendarFromUrl resolves → dismiss), the inline-validation path (no persist,
-// no recordError), and the persist-failure path (recordError with the ical-import
+// addCalendarFromUrl resolves → dismiss), the paste of the clipboard, a link that
+// gives no calendar (the repair step opens), and the persist-failure path (recordError with the ical-import
 // context + an accessible inline error + Retry).
 
 const mockStackScreen = Stack.Screen as unknown as jest.Mock
@@ -48,6 +51,7 @@ jest.mock("expo-router", () => ({
 jest.mock("expo-web-browser", () => ({
   openBrowserAsync: jest.fn(() => Promise.resolve({ type: "opened" })),
 }))
+jest.mock("expo-clipboard", () => ({ getStringAsync: jest.fn() }))
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 jest.mock("@/features/calendar-sources/data", () => ({
   ...jest.requireActual("@/features/calendar-sources/data"),
@@ -58,6 +62,12 @@ jest.mock("@/features/calendar-sources/data", () => ({
 let mockImportFields: { name: string; schoolId?: string; schoolName?: string }
 let mockGuardState: ImportJourneyState | null = null
 let mockMissingSubscriptionId: string | undefined
+let mockFailedImport: FailedImport | null
+const mockSetFailedImport = jest.fn(
+  (next: (last: FailedImport | null) => FailedImport | null) => {
+    mockFailedImport = next(mockFailedImport)
+  },
+)
 const mockClearDraft = jest.fn()
 const mockImportDraftValue = () => {
   const draft =
@@ -110,6 +120,8 @@ const mockImportDraftValue = () => {
     draft: state.phase === "empty" ? null : state.draft,
     clearDraft: mockClearDraft,
     missingSubscriptionId: mockMissingSubscriptionId,
+    failedImport: mockFailedImport,
+    setFailedImport: mockSetFailedImport,
     dispatch: jest.fn(),
   }
 }
@@ -117,12 +129,14 @@ jest.mock("@/features/onboarding/draft/context", () => ({
   useImportDraft: () => mockImportDraftValue(),
 }))
 
+const mockReadClipboard = Clipboard.getStringAsync as jest.Mock
 const mockBack = router.back as jest.Mock
 const mockCanDismiss = router.canDismiss as jest.Mock
 const mockDismissAll = router.dismissAll as jest.Mock
 const mockReplace = router.replace as jest.Mock
 const mockRecordUnknownError = recordUnknownError as jest.Mock
 const mockUseAddCalendar = useAddCalendar as jest.Mock
+const EMPTY = "Paste your link first."
 const ADDED: AddOutcome = { outcome: "added", calendarId: "srv-id" }
 const mockAddCalendarFromUrl = jest.fn<Promise<AddOutcome>, [string, unknown]>()
 const mockReset = jest.fn()
@@ -142,6 +156,8 @@ function deferred<T>() {
 beforeEach(() => {
   jest.clearAllMocks()
   mockMissingSubscriptionId = undefined
+  mockFailedImport = null
+  mockReadClipboard.mockResolvedValue("")
   mockGuardState = null
   addState = { isPending: false, isError: false }
   mockUseAddCalendar.mockImplementation(() => ({
@@ -203,7 +219,6 @@ describe("IcalUrlScreen", () => {
       getByTestId("ical-url-input"),
     )
     expect(getByTestId("ical-url-input").props).toMatchObject({
-      autoFocus: true,
       returnKeyType: "go",
       enablesReturnKeyAutomatically: true,
     })
@@ -216,7 +231,8 @@ describe("IcalUrlScreen", () => {
     const { getByText } = await render(<IcalUrlScreen />)
 
     expect(getByText("Calendar URL")).toBeTruthy()
-    expect(getByText("Import")).toBeTruthy()
+    // The student comes with the link in the clipboard.
+    expect(getByText("Paste the link")).toBeTruthy()
   })
 
   it("imports a valid URL: persists the durable row, dismisses", async () => {
@@ -319,18 +335,27 @@ describe("IcalUrlScreen", () => {
     },
   )
 
-  it("shows the inline validation error and does not persist on empty", async () => {
-    const { getByTestId, getByText } = await render(<IcalUrlScreen />)
+  it("pastes the link and imports it with one button", async () => {
+    mockReadClipboard.mockResolvedValue(" https://example.com/cal.ics\n")
+    mockAddCalendarFromUrl.mockResolvedValue(ADDED)
+    const { getByTestId } = await render(<IcalUrlScreen />)
+    await act(async () => fireEvent.press(getByTestId("ical-url-submit")))
 
-    await act(async () => {
-      fireEvent.press(getByTestId("ical-url-submit"))
-    })
-
-    expect(getByText("Enter a calendar URL.")).toBeTruthy()
-    expect(getByTestId("ical-url-input")).toHaveProp(
-      "accessibilityHint",
-      "Enter a calendar URL.",
+    expect(mockAddCalendarFromUrl).toHaveBeenCalledWith(
+      "https://example.com/cal.ics",
+      { name: "", schoolName: "" },
     )
+    expect(getByTestId("ical-url-input").props.value).toBe(
+      "https://example.com/cal.ics",
+    )
+  })
+
+  it("says that nothing is copied, until the student types", async () => {
+    const { getByTestId, getByText } = await render(<IcalUrlScreen />)
+    await act(async () => fireEvent.press(getByTestId("ical-url-submit")))
+
+    expect(getByText(EMPTY)).toBeTruthy()
+    expect(getByTestId("ical-url-input")).toHaveProp("accessibilityHint", EMPTY)
     expect(mockAddCalendarFromUrl).not.toHaveBeenCalled()
     expect(mockRecordUnknownError).not.toHaveBeenCalled()
     await act(async () => {
@@ -339,20 +364,68 @@ describe("IcalUrlScreen", () => {
     expect(
       getByTestId("ical-url-input").props.accessibilityHint,
     ).toBeUndefined()
+    expect(getByText("Import")).toBeTruthy()
   })
 
-  it("shows the inline invalid error for a non-URL value", async () => {
-    const { getByTestId, getByText } = await render(<IcalUrlScreen />)
-
+  it("lets the server read what is not a clean link", async () => {
+    mockAddCalendarFromUrl.mockResolvedValue(ADDED)
+    const { getByTestId } = await render(<IcalUrlScreen />)
     await act(async () => {
-      fireEvent.changeText(getByTestId("ical-url-input"), "not a url")
+      fireEvent.changeText(
+        getByTestId("ical-url-input"),
+        " my link: example.com /cal.ics ",
+      )
     })
-    await act(async () => {
-      fireEvent.press(getByTestId("ical-url-submit"))
-    })
+    await act(async () => fireEvent.press(getByTestId("ical-url-submit")))
 
-    expect(getByText("Enter a valid http or https URL.")).toBeTruthy()
+    expect(mockAddCalendarFromUrl).toHaveBeenCalledWith(
+      "my link: example.com /cal.ics",
+      expect.anything(),
+    )
+  })
+
+  it("opens the repair step for a link that gives no calendar", async () => {
+    mockAddCalendarFromUrl.mockRejectedValue(
+      new ApiError(422, {
+        importFailure: { reason: "ade_page_new", software: "ade_new" },
+      }),
+    )
+    const { getByTestId, queryByTestId } = await render(<IcalUrlScreen />)
+    await act(async () => {
+      fireEvent.changeText(
+        getByTestId("ical-url-input"),
+        "https://example.com/portal/",
+      )
+    })
+    await act(async () => fireEvent.press(getByTestId("ical-url-submit")))
+
+    expect(router.push).toHaveBeenCalledWith("/onboarding/repair-link")
+    expect(mockFailedImport).toMatchObject({
+      url: "https://example.com/portal/",
+      firstFailure: "ade_page_new",
+      failedBefore: 0,
+    })
+    expect(queryByTestId("ical-url-error")).toBeNull()
+    expect(mockRecordUnknownError).not.toHaveBeenCalled()
+    expect(getByTestId("ical-url-input").props.value).toBe(
+      "https://example.com/portal/",
+    )
+  })
+
+  it("never sends or keeps a login code", async () => {
+    const { getByTestId } = await render(<IcalUrlScreen />)
+    await act(async () => {
+      fireEvent.changeText(
+        getByTestId("ical-url-input"),
+        "moodlemobile://https://example.com?qrlogin=invented",
+      )
+    })
+    await act(async () => fireEvent.press(getByTestId("ical-url-submit")))
+
     expect(mockAddCalendarFromUrl).not.toHaveBeenCalled()
+    expect(router.push).toHaveBeenCalledWith("/onboarding/repair-link")
+    expect(mockFailedImport).toMatchObject({ url: "" })
+    expect(getByTestId("ical-url-input").props.value).toBe("")
   })
 
   it("keeps one Import action for checkpoint retry alongside the error and Report", async () => {

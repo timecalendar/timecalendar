@@ -12,6 +12,7 @@ import {
   type CalendarImportFields,
   useCreateCalendar,
 } from "@/features/calendar-sources/data/create"
+import { failureOf } from "@/features/calendar-sources/data/failed-import"
 
 import { cancelPendingServerCalendarDelete } from "./pending-deletes"
 import {
@@ -159,6 +160,11 @@ export function useAddCalendar(missing?: string): UseAddCalendar {
         return outcome
       },
       (error: unknown) => {
+        // This link gave nothing to resume from, and it can be a login code.
+        if (failureOf(error) !== null) {
+          checkpointRef.current = null
+          resetCreate()
+        }
         settle("error")
         throw error
       },
