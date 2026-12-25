@@ -45,10 +45,6 @@ describe("findLinkMistake", () => {
     ["nothing_selected", `${PLANNINGS}/anonymous_cal.jsp?data=null`],
     ["document", "https://files.example.fr/planning.pdf"],
     ["document", "https://docs.google.com/spreadsheets/d/abc"],
-    [
-      "guide_example",
-      "https://planif.esiee.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=1&projectId=6",
-    ],
     ["school_only", "https://celcat.univ-tlse2.fr/cal?vt=month"],
   ])("finds %s in %s", (reason, text) => {
     expect(findLinkMistake(text)?.reason).toBe(reason)
@@ -64,6 +60,10 @@ describe("findLinkMistake", () => {
     "https://hp.example.fr/hp/Telechargements/ical/Edt.ics?version=2030&param=643d5b31",
     "https://calendar.google.com/calendar/ical/abc%40group.calendar.google.com/public/basic.ics",
     "https://mail.example.fr/?url=https://edt.example.fr/a.ics",
+    "https://calendar.google.com/calendar/ical/abc/public/basic.ics?metadata=null",
+    "https://drive.google.com/uc?export=download&id=abc",
+    // The example of our guide is only known once it failed.
+    "https://planif.esiee.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=1&projectId=6",
     "https://planning.unilim.fr/jsp/custom/modules/plannings/aBcDeFgH.shu",
   ])("lets the link %s be tried", (link) => {
     expect(findLinkMistake(link)).toBeNull()
@@ -79,12 +79,24 @@ describe("findLinkMistake", () => {
     })
   })
 
-  it("never opens an address that signs out", () => {
-    expect(
-      findLinkMistake(
-        "https://ade.example.fr/direct/myplanning.jsp?logout=true&ticket=abc",
-      )?.linkPage,
-    ).toBe("https://ade.example.fr/direct/myplanning.jsp")
+  it.each([
+    [
+      "what signs out",
+      "https://ade.example.fr/direct/myplanning.jsp?logout=true&Ticket=abc&resources=1,2",
+      "https://ade.example.fr/direct/myplanning.jsp?resources=1%2C2",
+    ],
+    [
+      "a password",
+      "https://name:invented@ade.example.fr/portal/#access_token=abc",
+      "https://ade.example.fr/portal/",
+    ],
+    [
+      "another link",
+      "https://ade.example.fr/portal/?encryptedUrl=abc https://example.fr/private.ics",
+      "https://ade.example.fr/portal/",
+    ],
+  ])("keeps %s out of the page to open", (_, text, page) => {
+    expect(findLinkMistake(text)?.linkPage).toBe(page)
   })
 
   it("opens the page that sends the link, when we know it", () => {
@@ -108,7 +120,12 @@ describe("findLinkMistake", () => {
   })
 
   it("answers fast for a hostile text", () => {
-    const text = `https://a.fr/_cal.jsp?${"&resources=http://".repeat(230)}`
+    const text =
+      `https://a.fr/_cal.jsp?${"&resources=http://".repeat(230)}`.slice(
+        0,
+        LINK_MAX_LENGTH,
+      )
+    expect(text).toHaveLength(LINK_MAX_LENGTH)
     const startedAt = performance.now()
     findLinkMistake(text)
     expect(performance.now() - startedAt).toBeLessThan(200)

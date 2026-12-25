@@ -34,6 +34,17 @@ describe("recordImport", () => {
     })
   })
 
+  it("does not take a missing reason for a failure", () => {
+    recordImport("success", "ios", null)
+    expect(add.mock.calls).toEqual([
+      [
+        "calendar_import_total",
+        1,
+        { outcome: "success", platform: "ios", after_failure: "false" },
+      ],
+    ])
+  })
+
   it("keeps the labels bounded when a caller invents a reason", () => {
     recordImport("success", "ios", "https://edt.example.fr/private")
     expect(JSON.stringify(add.mock.calls)).not.toContain("private")

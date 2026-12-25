@@ -8,7 +8,7 @@ Name | Type | Description | Notes
 **statusCode** | **number** |  | [default to undefined]
 **message** | **string** |  | [default to undefined]
 **error** | **string** |  | [optional] [default to undefined]
-**importFailure** | [**ImportFailure**](ImportFailure.md) |  | [default to undefined]
+**importFailure** | [**ImportFailure**](ImportFailure.md) | Missing when the request itself is not valid. | [optional] [default to undefined]
 
 ## Example
 

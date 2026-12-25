@@ -28,13 +28,13 @@ const recoveries = meter.createCounter("calendar_import_recovered_total", {
 export const recordImport = (
   outcome: "success" | ImportFailureReason,
   platform: Client["platform"],
-  firstFailure?: string,
+  firstFailure?: string | null,
 ) => {
   imports.add(1, {
     outcome,
     platform,
-    after_failure: String(firstFailure !== undefined),
+    after_failure: String(!!firstFailure),
   })
-  if (outcome === "success" && firstFailure !== undefined)
+  if (outcome === "success" && firstFailure)
     recoveries.add(1, { reason: boundReason(firstFailure), platform })
 }

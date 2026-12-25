@@ -32,12 +32,12 @@ on phones and in accounts. The apps follow a class when its title and start stay
 the same, or when its id stays the same with either the title or the start. A new
 place or a new end loses nothing by itself.
 
-| What changes                       | What a student loses                                                            |
-| ---------------------------------- | ------------------------------------------------------------------------------- |
-| Only the id, the place or the end  | Usually nothing. Two classes with one title and start can be confused           |
+| What changes                       | What a student loses                             |
+| ---------------------------------- | ------------------------------------------------ |
+| Only the id, the place or the end  | Usually nothing. Two classes with one title and start can be confused |
 | Only the title                     | The settings of the subject (color, name), and every edit when the id is random |
-| Only the start                     | Every edit when the id is random                                                |
-| The id, and the title or the start | Every edit                                                                      |
+| Only the start                     | Every edit when the id is random                 |
+| The id, and the title or the start | Every edit                                       |
 
 Versions of the apps from before these copies (T09 and T10) follow the id only.
 For them, a new id loses every edit.

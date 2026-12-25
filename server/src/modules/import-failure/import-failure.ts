@@ -12,6 +12,7 @@ import {
 import {
   describeFailure,
   findLinkMistake,
+  isGuideExample,
   schoolSiteOf,
 } from "modules/import-failure/link-mistake"
 
@@ -55,12 +56,12 @@ export const readImportFailure = (
   const mistake = findLinkMistake(url)
   if (mistake) return mistake
 
-  // A slow day at a school that gives no working link changes nothing.
-  if (
-    schoolSiteOf(url)?.schoolOnly &&
-    dispositionOf(classification) === "terminal"
-  )
-    return describeFailure(Reason.SchoolOnly, url)
+  // A slow day at the school tells nothing about the link.
+  if (dispositionOf(classification) === "terminal") {
+    if (isGuideExample(url)) return describeFailure(Reason.GuideExample, url)
+    if (schoolSiteOf(url)?.schoolOnly)
+      return describeFailure(Reason.SchoolOnly, url)
+  }
 
   const status = statusOf(error)
   if (status === 403 && CLOSES_WITH_403.test(url.trim()))

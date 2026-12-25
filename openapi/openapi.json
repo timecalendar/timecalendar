@@ -2958,7 +2958,8 @@
               "ade_old",
               "celcat",
               "hyperplanning",
-              "ypareo"
+              "ypareo",
+              null
             ],
             "type": "string",
             "description": "The software of the school, when the link tells it."
@@ -2988,13 +2989,17 @@
             "type": "string"
           },
           "importFailure": {
-            "$ref": "#/components/schemas/ImportFailure"
+            "description": "Missing when the request itself is not valid.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImportFailure"
+              }
+            ]
           }
         },
         "required": [
           "statusCode",
-          "message",
-          "importFailure"
+          "message"
         ]
       },
       "SyncCalendarsDto": {

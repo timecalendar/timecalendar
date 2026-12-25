@@ -70,6 +70,13 @@ describe("readImportFailure", () => {
     expect(reasonOf("no_events", link)).toBe("school_only")
     expect(reasonOf("timeout", link)).toBe("school_not_answering")
   })
+
+  it("knows the example of our guide once it failed", () => {
+    const link =
+      "https://planif.esiee.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=1&projectId=6"
+    expect(reasonOf("no_events", link)).toBe("guide_example")
+    expect(reasonOf("timeout", link)).toBe("school_not_answering")
+  })
 })
 
 describe("ImportFailedException", () => {

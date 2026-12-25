@@ -478,7 +478,8 @@ export interface ImportFailureRep {
   statusCode: number
   message: string
   error?: string
-  importFailure: ImportFailure
+  /** Missing when the request itself is not valid. */
+  importFailure?: ImportFailure
 }
 
 export interface SyncCalendarsDto {

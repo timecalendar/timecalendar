@@ -57,8 +57,7 @@ export class ImportFailure {
   reason: ImportFailureReason
 
   @ApiProperty({
-    enum: TimetableSoftware,
-    enumName: "TimetableSoftware",
+    enum: [...Object.values(TimetableSoftware), null],
     nullable: true,
     type: String,
     description: "The software of the school, when the link tells it.",
@@ -85,6 +84,9 @@ export class ImportFailureRep {
   @ApiProperty({ required: false })
   error?: string
 
-  @ApiProperty()
-  importFailure: ImportFailure
+  @ApiProperty({
+    required: false,
+    description: "Missing when the request itself is not valid.",
+  })
+  importFailure?: ImportFailure
 }

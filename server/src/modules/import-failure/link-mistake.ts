@@ -102,26 +102,26 @@ const reasonOf = (text: string): Reason | undefined => {
   if (!text) return Reason.Empty
   if (text.length > LINK_MAX_LENGTH || /^begin:vcal/i.test(text))
     return Reason.NotALink
-  // The example of the pictures of our guide, before we changed them.
-  if (/^https?:\/\/planif\.esiee\.f\w*\/.*project[il]d=6\b/i.test(text))
-    return Reason.GuideExample
   if (/\/plannings\/\.shu/i.test(text)) return Reason.AdeLinkTooEarly
 
   const url = parseLink(text)
   const page = url && pageOf(url)
   if (page) return page
 
-  const token = /_cal\.jsp\?data=([0-9a-f]*)/i.exec(text)?.[1]
-  if (/data=null/i.test(text)) return Reason.NothingSelected
-  if (token !== undefined && (token.length < 32 || token.length % 32))
-    return Reason.CutLink
   if (ADE_EXPORT.test(text)) {
-    if (/[?&]resources=(?:&|$|undefined|null|-\d+(?:&|$))/i.test(text))
+    if (
+      /[?&](?:data=null|resources=(?:|undefined|null|-\d+))(?:[&#]|$)/i.test(
+        text,
+      )
+    )
       return Reason.NothingSelected
     if (/_cal\.jsp\??$/i.test(text)) return Reason.CutLink
+    const token = /_cal\.jsp\?data=([0-9a-f]*)/i.exec(text)?.[1]
+    if (token !== undefined && (token.length < 32 || token.length % 32))
+      return Reason.CutLink
   }
   if (
-    /^[^?#]*\.(?:pdf|png|jpe?g|docx?|xlsx?)(?:\?|$)|\/\/(?:docs|drive)\.google\.com/i.test(
+    /^[^?#]*\.(?:pdf|png|jpe?g|docx?|xlsx?)(?:\?|$)|\/\/(?:docs\.google\.com\/(?:document|spreadsheets|presentation|forms)|drive\.google\.com\/(?:file|drive|open))\b/i.test(
       text,
     )
   )
@@ -134,13 +134,29 @@ const reasonOf = (text: string): Reason | undefined => {
   return undefined
 }
 
-/** The page where the student was, without what would sign them out. */
-const reopen = (url: URL) =>
-  /^https?:$/.test(url.protocol)
-    ? url.searchParams.has("ticket") || url.searchParams.has("logout")
-      ? url.origin + url.pathname
-      : url.href
-    : null
+/** What a page of ADE needs to open the same timetable again. */
+const PAGE_PARAMETERS = ["encryptedUrl", "data", "resources", "projectId"]
+
+/**
+ * The page where the student was. Only what it needs is kept, so that opening
+ * it signs nobody out and gives it nothing else that was pasted.
+ */
+const reopen = (url: URL) => {
+  if (!/^https?:$/.test(url.protocol)) return null
+  const page = new URL(url.pathname, url.origin)
+  for (const name of PAGE_PARAMETERS) {
+    const value = url.searchParams.get(name)
+    if (value && /^[\w,.=+/-]+$/.test(value)) page.searchParams.set(name, value)
+  }
+  return page.href
+}
+
+/**
+ * The example in the pictures of our guide, before we changed them. Read once it
+ * failed: a real link of that school can look like it.
+ */
+export const isGuideExample = (text: string) =>
+  /^\s*https?:\/\/planif\.esiee\.f\w*\/.*project[il]d=6\b/i.test(text)
 
 /** What to tell the student about `text`, once we know the reason. */
 export const describeFailure = (

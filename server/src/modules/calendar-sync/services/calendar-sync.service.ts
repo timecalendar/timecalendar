@@ -48,7 +48,10 @@ import {
 import { ImportFailureReason } from "modules/import-failure/import-failure.model"
 import { recordImport } from "modules/import-failure/import-metrics"
 import { findLinkMistake } from "modules/import-failure/link-mistake"
-import { UNSUPPORTED_CALENDAR_URL } from "modules/fetch/calendar-source-classifier"
+import {
+  classifyCalendarSource,
+  UNSUPPORTED_CALENDAR_URL,
+} from "modules/fetch/calendar-source-classifier"
 import { CalendarSyncMetricsService } from "./calendar-sync-metrics.service"
 
 type CalendarForSync = Pick<Calendar, "url"> & Partial<Omit<Calendar, "url">>
@@ -199,7 +202,10 @@ export class CalendarSyncService {
             this.calendarSyncMetricsService.upstreamStarted()
             try {
               fetchedEvents =
-                isNewCalendar && findLinkMistake(url)
+                isNewCalendar &&
+                // Else `fetchEvents` refuses it, and counts why.
+                classifyCalendarSource(url).accepted &&
+                findLinkMistake(url)
                   ? WRONG_LINK
                   : await this.fetchEvents(source, code, {
                       ...context,
