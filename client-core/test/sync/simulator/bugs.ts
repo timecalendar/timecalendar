@@ -1925,23 +1925,23 @@ export async function findBug(
   { isAll = false, only }: { isAll?: boolean; only?: readonly string[] } = {},
 ): Promise<readonly string[]> {
   const { plugin, check } = plant(bug)
-  const load = async <T>(file: string) => {
-    const { module } = await runnerImport<T>(`${import.meta.dirname}/${file}`, {
-      configFile: false,
-      logLevel: "error",
-      plugins: [plugin],
-    })
-    return module
-  }
-  const { ALL_CASES } = await load<typeof import("./allCases")>("allCases.ts")
-  const { runCase } = await load<typeof import("./runCase")>("runCase.ts")
+  const { module } = await runnerImport<typeof import("./plantedCases")>(
+    `${import.meta.dirname}/plantedCases.ts`,
+    { configFile: false, logLevel: "error", plugins: [plugin] },
+  )
+  const { ALL_CASES, runCase } = module
   check()
   // An app from before has the bug too.
   let oldApp: Promise<App> | undefined
   const getOldApp = () => (oldApp ??= loadOldApp([plugin]))
   const found: string[] = []
-  // The scripts written for one bug are the last ones.
-  for (const one of ALL_CASES.toReversed()) {
+  // The scripts written for one bug are the last ones. Those of repeating events load an
+  // older app too: they go first for their own bugs, and last for the others.
+  const isFirst = ({ name }: { name: string }) =>
+    name.startsWith("series:") === SERIES_BUGS.includes(bug)
+  const scripts = ALL_CASES.toReversed()
+  const last = scripts.filter((one) => !isFirst(one))
+  for (const one of [...scripts.filter(isFirst), ...last]) {
     if (only && !only.includes(one.name)) continue
     const { failure } = await runCase(one, { getOldApp })
     // Anything else is an engine that no longer runs, which proves nothing.
