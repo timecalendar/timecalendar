@@ -270,6 +270,24 @@ describe("a page that keeps nothing", () => {
     await request(name!, { steal: true }, () => {})
     await becomes(tab, "otherAccount")
   })
+
+  it("looks once more: Firefox can wake it before it sees the sign-out", async () => {
+    const tab = await openJoined("A", false)
+    const held = async () =>
+      ((await navigator.locks.query()).held ?? []).find(({ name }) =>
+        name!.includes(tab.account()!.id),
+      )
+    await navigator.locks.request(
+      (await held())!.name!,
+      { steal: true },
+      () => {},
+    )
+    await vi.waitFor(async () => expect(await held()).toBeDefined())
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(shows(tab)).toBe("A")
+    removeCookie()
+    await vi.waitFor(() => expect(shows(tab)).toBe("signedOut"), 3000)
+  })
 })
 
 describe("a page of the account kept here", () => {

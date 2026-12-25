@@ -4,6 +4,8 @@
 // does when it wakes. A page that is still right takes its lock again.
 
 const PREFIX = "tc-web-memory"
+/** Firefox can wake a page before it sees there that a cookie was removed. */
+const LATE_COOKIE_MS = 1000
 
 type Page = { name: string; person: string; id: string }
 
@@ -60,7 +62,10 @@ export async function openMemoryPage(
           if (isClosed || !(await check())) return
           await hold().catch(() => undefined)
           // Nobody could wake this page while it had no lock.
-          if (!isClosed) await check()
+          if (isClosed || !(await check())) return
+          setTimeout(() => {
+            if (!isClosed) void check()
+          }, LATE_COOKIE_MS)
         })
     })
   await hold()
