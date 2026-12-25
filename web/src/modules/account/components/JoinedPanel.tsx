@@ -37,9 +37,16 @@ export function JoinedPanel({ result }: { result: JoinResult }) {
   const count = new Set(
     differences.map(({ kind, record }) => `${kind} ${record}`),
   ).size
-  const what = differences.every(({ kind }) => kind === "subject")
-    ? "joining.differentSubjects"
-    : "joining.differentItems"
+  const isOfSeries = differences.some(
+    ({ kind, field }) =>
+      kind === "dateMark" || field === "repeat" || field === "partOf",
+  )
+  // The two others speak of a name, a colour or a note.
+  const what = isOfSeries
+    ? "joining.differentValues"
+    : differences.every(({ kind }) => kind === "subject")
+      ? "joining.differentSubjects"
+      : "joining.differentItems"
   return (
     <Stack spacing={4}>
       <Stack spacing={1} sx={{ alignItems: "flex-start" }}>

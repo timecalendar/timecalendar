@@ -24,6 +24,9 @@ import {
   textOf,
 } from "./values"
 
+/** `kept`: the fields that name the item. */
+type Unnamed = Omit<FieldDifference, "name"> & { readonly kept: Fields }
+
 /**
  * What the device will hold. The rules write here, and `getOperations` compares
  * the result with what the device holds now. So a second comparison, which finds
@@ -33,7 +36,7 @@ export class Plan {
   readonly records: Map<string, LocalRecord>
   /** The rows of each item, the oldest first. */
   readonly rows = new Map<string, readonly QueueRow[]>()
-  readonly differences: FieldDifference[] = []
+  readonly #differences: Unnamed[] = []
   readonly #device: Snapshot
   readonly #newId: () => string
   /** The records once the calendars have moved. */
@@ -161,16 +164,26 @@ export class Plan {
     if (!isKnownKind(kind) || !knownFieldsOf(kind).includes(field)) return
     if (!isSaidField(field)) return
     if (isSame(field, onDevice, inAccount)) return
-    const name = getName(kind, field, this.#getNamed(kind, kept))
-    this.differences.push({ kind, record, name, field, onDevice, inAccount })
+    this.#differences.push({ kind, record, field, onDevice, inAccount, kept })
+  }
+
+  /** Read at the end: the event that names a date may come after it. */
+  get differences(): readonly FieldDifference[] {
+    return this.#differences.map(({ kept, ...one }) => ({
+      ...one,
+      name:
+        one.kind === "dateMark"
+          ? this.#getEventName(kept)
+          : getName(one.kind, one.field, kept),
+    }))
   }
 
   /** The mark of a date has no text: the student knows its event. */
-  #getNamed(kind: string, fields: Fields): Fields {
-    if (kind !== "dateMark") return fields
-    const date = fields["date"] as { readonly event?: Json } | undefined
-    const event = { kind: "personalEvent", record: textOf(date?.event) }
-    return this.records.get(keyOf(event))?.fields ?? {}
+  #getEventName({ date }: Fields): string | null {
+    const { event } = (date ?? {}) as { readonly event?: Json }
+    const ref = { kind: "personalEvent", record: textOf(event) }
+    const present = this.records.get(keyOf(ref))
+    return present ? textOf(present.fields["title"]) : null
   }
 
   getOperations(): SyncOperation[] {

@@ -365,27 +365,65 @@ describe("joining", () => {
     expect(within(values).getByText("Non")).toBeVisible()
   })
 
-  it("says that a rule differs, and shows no code", async () => {
-    const [event] = DIFFERENCES
-    const rule: FieldDifference = {
-      ...event!,
-      kind: "personalEvent",
-      name: "Badminton",
-      field: "repeat",
-    }
-    const weekly = { pattern: "laterPattern" }
-    arriving({ step: "ask", sheet: SHEETS.full }, [
-      { ...rule, onDevice: weekly, inAccount: null },
-      { ...rule, field: "partOf", onDevice: null, inAccount: "3f0a" },
-    ])
+  const RULE: FieldDifference = {
+    ...DIFFERENCES[0]!,
+    kind: "personalEvent",
+    name: "Badminton",
+    field: "repeat",
+    onDevice: { pattern: "laterPattern" },
+    inAccount: null,
+  }
+  const PART: FieldDifference = {
+    ...RULE,
+    field: "partOf",
+    onDevice: null,
+    inAccount: { event: "3f0a", day: "2026-10-27" },
+  }
+  const HIDDEN: FieldDifference = {
+    ...RULE,
+    kind: "dateMark",
+    record: "mark",
+    field: "hidden",
+    onDevice: true,
+    inAccount: false,
+  }
+
+  it.each([
+    ["the rule", [RULE], "1 élément était différent."],
+    ["the series it comes from", [PART], "1 élément était différent."],
+    ["a hidden date", [HIDDEN], "1 élément était différent."],
+    [
+      "one of them and a subject",
+      [HIDDEN, ...DIFFERENCES],
+      "3 éléments étaient différents.",
+    ],
+  ])("names no colour when it is %s that differs", async (_, all, text) => {
+    arriving({ step: "ask", sheet: SHEETS.full }, all)
+    await press("Ajouter")
+    const result = await screen.findByRole("status")
+    expect(result).toHaveTextContent(
+      `${text} Les valeurs de votre compte ont été gardées.`,
+    )
+    expect(result).not.toHaveTextContent("une couleur")
+  })
+
+  it("names a date whose event is not there", async () => {
+    arriving({ step: "ask", sheet: SHEETS.full }, [{ ...HIDDEN, name: null }])
+    await press("Ajouter")
+    await press("Comparer")
+    expect(await dialog("Comparer")).toHaveTextContent(
+      "Date d’un événement · Masqué",
+    )
+  })
+
+  it("says once what it has no words for, and shows no code", async () => {
+    arriving({ step: "ask", sheet: SHEETS.full }, [RULE, PART])
     await press("Ajouter")
     await press("Comparer")
     const values = await dialog("Comparer")
-    expect(
-      within(values).getAllByText("Badminton · Autre information"),
-    ).toHaveLength(2)
-    expect(within(values).getAllByText("Différent")).toHaveLength(2)
-    expect(within(values).getAllByText("Aucun")).toHaveLength(2)
+    expect(within(values).getByRole("listitem")).toHaveTextContent(
+      /^Badminton · Autre informationDifférent$/,
+    )
   })
 
   it.each([

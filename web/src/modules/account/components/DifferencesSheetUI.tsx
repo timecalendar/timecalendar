@@ -22,6 +22,10 @@ const FIELDS = [
   "done",
 ] as const
 
+/** This version has no words for the others, such as a rule that repeats. */
+const labelOf = (field: string) =>
+  FIELDS.find((each) => each === field) ?? "other"
+
 export type DifferencesSheetUIProps = {
   open: boolean
   differences: readonly FieldDifference[]
@@ -35,52 +39,62 @@ export function DifferencesSheetUI({
   onClose,
 }: DifferencesSheetUIProps) {
   const { t } = useTranslation("account")
+  // All that has no words is one line of its item.
+  const lines = new Map(
+    differences.map((one) => [
+      `${one.kind} ${one.record} ${labelOf(one.field)}`,
+      one,
+    ]),
+  )
   return (
     <ResponsiveSheet open={open} onClose={onClose} title={t("compare.title")}>
       <Stack component="ul" spacing={4} sx={{ listStyle: "none", m: 0, p: 0 }}>
-        {differences.map(({ kind, record, name, field, ...values }) => {
-          // This version has no words for the others, such as a rule that repeats.
-          const known = FIELDS.find((each) => each === field) ?? "other"
+        {[...lines].map(([key, { name, field, ...values }]) => {
+          const label = labelOf(field)
           return (
-            <li key={`${kind} ${record} ${field}`}>
+            <li key={key}>
               <Typography
                 component="h3"
                 variant="label"
                 sx={{ overflowWrap: "anywhere" }}
               >
-                {`${name} · ${t(`compare.fields.${known}`)}`}
+                {`${name ?? t("compare.dateOfEvent")} · ${t(`compare.fields.${label}`)}`}
               </Typography>
-              <Box
-                component="dl"
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  columnGap: 4,
-                  my: 1,
-                }}
-              >
-                {(["onDevice", "inAccount"] as const).map((side) => (
-                  <Box key={side} sx={{ minWidth: 0 }}>
-                    <Typography
-                      component="dt"
-                      variant="caption"
-                      sx={{ color: "text.secondary" }}
-                    >
-                      {t(`compare.${side}`)}
-                    </Typography>
-                    <Typography
-                      component="dd"
-                      sx={{
-                        m: 0,
-                        overflowWrap: "anywhere",
-                        whiteSpace: "pre-wrap",
-                      }}
-                    >
-                      <DifferenceValueUI field={field} value={values[side]} />
-                    </Typography>
-                  </Box>
-                ))}
-              </Box>
+              {label === "other" ? (
+                <Typography>{t("compare.other")}</Typography>
+              ) : (
+                <Box
+                  component="dl"
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    columnGap: 4,
+                    my: 1,
+                  }}
+                >
+                  {(["onDevice", "inAccount"] as const).map((side) => (
+                    <Box key={side} sx={{ minWidth: 0 }}>
+                      <Typography
+                        component="dt"
+                        variant="caption"
+                        sx={{ color: "text.secondary" }}
+                      >
+                        {t(`compare.${side}`)}
+                      </Typography>
+                      <Typography
+                        component="dd"
+                        sx={{
+                          m: 0,
+                          overflowWrap: "anywhere",
+                          whiteSpace: "pre-wrap",
+                        }}
+                      >
+                        <DifferenceValueUI field={field} value={values[side]} />
+                      </Typography>
+                    </Box>
+                  ))}
+                </Box>
+              )}
             </li>
           )
         })}

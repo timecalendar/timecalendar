@@ -62,6 +62,7 @@
     "finish": "Terminé",
     "differentSubjects": "{count, plural, one {# matière avait} other {# matières avaient}} un nom, une couleur ou une note différents. Ceux de votre compte ont été gardés.",
     "differentItems": "{count, plural, one {# élément avait} other {# éléments avaient}} un nom, une couleur ou une note différents. Ceux de votre compte ont été gardés.",
+    "differentValues": "{count, plural, one {# élément était différent} other {# éléments étaient différents}}. Les valeurs de votre compte ont été gardées.",
     "compare": "Comparer",
     "newAccountsPaused": "La création de comptes est en pause. Rien n’a changé, et TimeCalendar fonctionne sans compte. Réessayez plus tard.",
     "noSpace": "Le stockage de ce navigateur est plein. Rien n’a changé. Libérez de la place, puis réessayez.",
@@ -75,6 +76,7 @@
     "yes": "Oui",
     "no": "Non",
     "other": "Différent",
+    "dateOfEvent": "Date d’un événement",
     "fields": {
       "name": "Nom",
       "title": "Nom",

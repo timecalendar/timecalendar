@@ -191,14 +191,48 @@ describe("a series when a device joins", () => {
     expect(result.differences).toEqual(DIFFERENCES)
   })
 
-  it("says nothing of a mark whose event is not there but its value", async () => {
-    const { result } = await compareWith(
-      { records: HERE.slice(2) },
-      account(50, [
-        stored(mark.kind, mark.record, 32, { ...FIELDS.mark, hidden: false }),
-      ]),
-    )
-    expect(result.differences).toEqual([{ ...DIFFERENCES[2], name: "" }])
+  describe("names a date after its event", () => {
+    const title = "Orthodontiste"
+    const renamed = { ...FIELDS.series, title }
+    const setAside = { savedAt: "2026-03-12T07:30:00Z", records: HERE }
+    const SHOWN = stored(mark.kind, mark.record, 31, {
+      ...FIELDS.mark,
+      hidden: false,
+    })
+    const inBoth = [HERE[0], HERE[2]].filter((one) => one !== undefined)
+    const markOnly = HERE.slice(2)
+    /** The name in the last screen, which is the one of the sheet. */
+    const getName = async (
+      records: typeof HERE,
+      ...event: Parameters<typeof account>[1]
+    ) => {
+      const { result } = await compareWith(
+        { records, setAside },
+        account(50, [SHOWN, ...event]),
+      )
+      expect(result.sheet?.notKept).toEqual(result.differences)
+      const said = result.differences.filter(({ kind }) => kind === mark.kind)
+      const name = said[0]?.name
+      expect(said).toEqual([{ ...DIFFERENCES[2], name }])
+      return name
+    }
+
+    it.each([
+      ["before it", 30, inBoth],
+      ["after it", 32, inBoth],
+      ["before it, and is new here", 30, markOnly],
+      ["after it, and is new here", 32, markOnly],
+    ])("when the event comes %s", async (_, version, records) => {
+      const event = stored(series.kind, series.record, version, renamed)
+      expect(await getName(records, event)).toBe(title)
+    })
+
+    it("only when there is one: never received, or deleted", async () => {
+      const event = { ...series, version: 32, deleted: true } as const
+      expect(await getName(markOnly)).toBeNull()
+      expect(await getName(markOnly, event)).toBeNull()
+      expect(await getName(inBoth, event)).toBeNull()
+    })
   })
 
   // It only fills, and nobody typed it.

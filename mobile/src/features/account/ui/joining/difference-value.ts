@@ -60,6 +60,8 @@ export type ValueFormat = {
   readonly uses24HourClock: boolean | null
 }
 
+export const hasWords = (field: string): boolean => field in FIELD_KEYS
+
 export function getFieldName(field: string, t: TFunction): string {
   const names: Readonly<Record<string, ParseKeys>> = FIELD_KEYS
   return t(names[field] ?? "account.joining.field.other")
@@ -132,6 +134,5 @@ export function getValueText(
         : getOwnerText(value, format)
     return text ?? other
   }
-  // The code of another event says nothing to a student.
-  return typeof value === "string" && field !== "partOf" ? value : other
+  return typeof value === "string" ? value : other
 }

@@ -42,7 +42,6 @@ it.each<[field: string, value: Json, text: string]>([
   ["owner", { personalEvent: "3f0a" }, "Different"],
   ["later", 3, "Different"],
   ["repeat", { pattern: "laterPattern" }, "Different"],
-  ["partOf", "3f0a4f0e-7f0b-4d44-9c39-0c7a5a5f1e01", "Different"],
 ])("tells %s %j as %s", (field, value, text) => {
   expect(getValueText({ field }, value, format)).toBe(text)
 })

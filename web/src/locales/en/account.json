@@ -62,6 +62,7 @@
     "finish": "Done",
     "differentSubjects": "{count, plural, one {# subject} other {# subjects}} had a different name, colour or note. The ones in your account were kept.",
     "differentItems": "{count, plural, one {# item} other {# items}} had a different name, colour or note. The ones in your account were kept.",
+    "differentValues": "{count, plural, one {# item was} other {# items were}} different. The values in your account were kept.",
     "compare": "Compare",
     "newAccountsPaused": "New accounts are paused. Nothing changed, and TimeCalendar works without an account. Try again later.",
     "noSpace": "This browser’s storage is full. Nothing changed. Free up some space, then try again.",
@@ -75,6 +76,7 @@
     "yes": "Yes",
     "no": "No",
     "other": "Different",
+    "dateOfEvent": "Date of an event",
     "fields": {
       "name": "Name",
       "title": "Name",
