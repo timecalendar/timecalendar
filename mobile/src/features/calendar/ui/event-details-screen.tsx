@@ -38,8 +38,8 @@ import { useSessionScopePicker } from "./event-details-scope"
 import {
   EventDetailsLoading,
   EventDetailsNotFound,
-  eventDetailsSurface,
 } from "./event-details-status"
+import { eventDetailsSurface } from "./event-details-surface"
 
 // The route stays a thin re-export. This screen owns only route/data inputs and
 // the three read outcomes; resolved-event actions and presentation remain

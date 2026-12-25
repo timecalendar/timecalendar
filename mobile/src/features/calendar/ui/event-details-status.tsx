@@ -1,14 +1,11 @@
 import { useTranslation } from "react-i18next"
-import { Platform, StyleSheet, View } from "react-native"
+import { StyleSheet, View } from "react-native"
 
 import { RootPage, StatusView } from "@/design"
 import { PageRhythm } from "@/theme"
 
 import { EventDetailsHeader } from "./event-details-actions"
-
-/** One plain page on Android and the grouped one of iOS, in every state of the screen. */
-export const eventDetailsSurface = () =>
-  Platform.OS === "android" ? "plain" : "grouped"
+import { eventDetailsSurface } from "./event-details-surface"
 
 export function EventDetailsLoading() {
   const { t } = useTranslation()
