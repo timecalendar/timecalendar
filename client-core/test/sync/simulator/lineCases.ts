@@ -622,14 +622,14 @@ export const erase = (d: number): Action => ({
 /**
  * Device 1 brought the event back, and has not sent its task yet. Device 0 has
  * the event only. It deletes the first one, whose task got another text on
- * device 2, so this task joins the event that is back. The deletion of the task
- * comes on a page of its own, with the answer about `other`.
+ * device 2, so this task joins the event that is back. The deletion of the event,
+ * that of its task and the answer about `other` come on pages of their own.
  */
 export const joinsEventWith = (
   {
     before = [],
     other,
-    steps = [step(0), step(0)],
+    steps = [step(0), step(0), step(0), step(0)],
   }: {
     before?: readonly Action[]
     other: Action
@@ -674,19 +674,10 @@ export const joinsEventAfter = (
 ) => joinsEventWith({ before, other: edit(0, color) }, ...last)
 export const joinsEvent = (...last: readonly Action[]) =>
   joinsEventAfter([], ...last)
-/**
- * The task that goes with its event has a page of its own on the real server,
- * where the thrown away texts of both are too long for one.
- */
-export const joinsEventLater = (...last: readonly Action[]) =>
-  joinsEventWith(
-    { other: edit(0, color), steps: [step(0), step(0), step(0), step(0)] },
-    ...last,
-  )
 const JOINS: readonly Case[] = [
   define(
     "line: the task that was brought back keeps its text, and the session ends before the answer",
-    restoredTwice(step(1), step(1), signOut(1)),
+    restoredTwice(step(1), step(1), step(1), step(1), signOut(1)),
     {
       check: all(offers(1, "task", 0, "v2"), ({ devices }) => {
         const tasks = (devices[1]?.records ?? [])
@@ -725,13 +716,6 @@ const JOINS: readonly Case[] = [
       sync(0),
     ),
     {
-      onServer: joinsEventLater(
-        sync(1),
-        erase(1),
-        wait(31 * 24),
-        { a: "closeMessage", d: 0 },
-        sync(0),
-      ),
       check: offers(0, "task", 0, "v2"),
     },
   ),
@@ -758,7 +742,6 @@ const WAITING: readonly Case[] = [
     "line: the 30 days of a text that is sent begin when it leaves the screen",
     joinsEvent(sync(1), erase(1), ...opensLate, sync(0)),
     {
-      onServer: joinsEventLater(sync(1), erase(1), ...opensLate, sync(0)),
       check: offers(0, "task", 0, "v2"),
     },
   ),

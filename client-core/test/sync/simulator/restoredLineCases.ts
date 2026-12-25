@@ -103,7 +103,7 @@ const PARTS: readonly Case[] = [
   ),
   define(
     "restored line: one text of three loses, and the others wait for another page",
-    twoTasks(1, step(0), step(0), step(0), step(0), signOut(0)),
+    twoTasks(1, ...Array.from({ length: 6 }, () => step(0)), signOut(0)),
     {
       check: all(offers(0, "task", 0, "typed"), ({ devices }) => {
         const found = devices[0]?.offers.filter((one) => one.restored) ?? []

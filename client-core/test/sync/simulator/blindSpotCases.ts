@@ -586,7 +586,15 @@ const CALENDARS: readonly BlindSpot[] = [
     script(
       [CALENDAR, EVENT],
       0,
-      [add(1), sync(1), ...BOTH_COPIES, remove(0, 0, 1), sync(0), sync(1)],
+      [
+        add(1),
+        sync(1),
+        ...BOTH_COPIES,
+        step(0),
+        remove(0, 0, 1),
+        sync(0),
+        sync(1),
+      ],
       { page: 1 },
     ),
     { accepts: ["duplicate"] },

@@ -28,7 +28,6 @@ import {
   closeLine,
   erase,
   joinsEvent,
-  joinsEventLater,
   joinsEventWith,
   typeTask,
 } from "./lineCases"
@@ -98,7 +97,6 @@ const THIRTY_DAYS: readonly Case[] = [
     "line end: a signed-out device keeps the line of a text that is still to send",
     joinsEvent(signOut(0), ...opensAfter(0, 365)),
     {
-      onServer: joinsEventLater(signOut(0), ...opensAfter(0, 365)),
       accepts: ["lateDevice"],
       check: offers(0, "task", 0, "v2"),
     },
@@ -114,14 +112,6 @@ const THIRTY_DAYS: readonly Case[] = [
       sync(0),
     ),
     {
-      onServer: joinsEventLater(
-        sync(1),
-        erase(1),
-        signOut(0),
-        ...opensAfter(0, 365),
-        signIn(0),
-        sync(0),
-      ),
       check: offers(0, "task", 0, "v2"),
     },
   ),
@@ -129,11 +119,6 @@ const THIRTY_DAYS: readonly Case[] = [
     "line end: another text is typed over the one that is sent, and the line ends",
     joinsEvent(typeTask(0, "v3"), ...opensAfter(0, 31), signOut(0)),
     {
-      onServer: joinsEventLater(
-        typeTask(0, "v3"),
-        ...opensAfter(0, 31),
-        signOut(0),
-      ),
       accepts: ["notSentYet"],
       check: hasNoLine(0, 2),
     },
@@ -147,7 +132,6 @@ const THIRTY_DAYS: readonly Case[] = [
     "line end: the student closes the line of a text that is sent, and it ends",
     joinsEvent(closeLine(0), ...opensAfter(0, 31), signOut(0)),
     {
-      onServer: joinsEventLater(closeLine(0), ...opensAfter(0, 31), signOut(0)),
       accepts: ["lateDevice"],
       check: hasNoLine(0, 1),
     },

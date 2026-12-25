@@ -643,7 +643,8 @@ class Exchange {
     for (const change of changes) {
       // As the real server (`sync.service.ts`): a change is answered with all the
       // records that come with it, or left for the next request.
-      const canFill = shown.size > 0 && account.records.size + 2 > pageSize
+      const isEmpty = shown.size === 0 && results.length === 0
+      const canFill = !isEmpty && account.records.size + 2 > pageSize
       const before = canFill ? this.#keep() : null
       const { result, isShown } = this.#apply(change)
       const needed = isShown ? [keyOf(change.kind, change.record)] : []
@@ -653,12 +654,9 @@ class Exchange {
         (key) => account.records.get(key) ?? [],
       )
       const next = byVersion([...getAbove(), ...others])
-      // The first one may leave to the next page what the device does not need yet.
       const isTooMuch =
         next.length > pageSize &&
-        (isSpread
-          ? results.length > 0 && shown.size >= pageSize
-          : results.length > 0 || getEnd(next, needed) > pageSize)
+        (!isSpread || (results.length > 0 && shown.size >= pageSize))
       if (before && isTooMuch) {
         this.#undo(before)
         break

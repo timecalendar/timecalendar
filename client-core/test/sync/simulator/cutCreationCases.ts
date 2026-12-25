@@ -25,10 +25,9 @@ import type { Action } from "./script"
 // the creation. The account then has the new value by the creation, and takes the
 // edit itself in a later request (D02).
 
-/** On the event of device 0: the one of device 1 makes its page full. */
+/** On the event of device 0. */
 const typeNewer: Action = { ...type(1, "newer"), n: 1 }
 const removeData = (d: number): Action => ({ a: "signOut", d, mode: "remove" })
-const pages = (page: number) => ({ page })
 /** Every message ends between a creation and its edit, whatever the page. */
 export const cut = { isCut: true }
 
@@ -211,7 +210,7 @@ export const creationOfCopy = (...more: readonly Action[]) =>
     cut,
   )
 
-/** The creation carries the text of the copy, and the page has no room left. */
+/** The creation carries the text of the copy, and its edit is not in the message. */
 export const cutBeforeTheEdit = (...more: readonly Action[]) =>
   script(
     [EVENT],
@@ -225,34 +224,34 @@ export const cutBeforeTheEdit = (...more: readonly Action[]) =>
       step(2),
       ...more,
     ],
-    pages(1),
+    cut,
   )
 
-const seedOfTheCopy = (page: number) =>
-  script(
-    [EVENT],
-    1,
-    [
-      add(1),
-      add(2),
-      add(3),
-      edit(0, color),
-      clone(3),
-      {
-        a: "slow",
-        d: 3,
-        e: 2,
-        minutes: 1,
-        kind: 0,
-        n: 1,
-        field: 2,
-        fate: "loseRequest",
-      },
-      step(3),
-      { ...removeDuring(2, 0, 1), e: 1, minutes: 5, fate: "loseAnswer" },
-    ] as readonly Action[],
-    pages(page),
-  )
+/** Found by a random script, where a page ended between the two. */
+const SEED_OF_THE_COPY = script(
+  [EVENT],
+  1,
+  [
+    add(1),
+    add(2),
+    add(3),
+    edit(0, color),
+    clone(3),
+    {
+      a: "slow",
+      d: 3,
+      e: 2,
+      minutes: 1,
+      kind: 0,
+      n: 1,
+      field: 2,
+      fate: "loseRequest",
+    },
+    step(3),
+    { ...removeDuring(2, 0, 1), e: 1, minutes: 5, fate: "loseAnswer" },
+  ] as readonly Action[],
+  cut,
+)
 
 export const CUT_CREATIONS: readonly Case[] = [
   ...READ_ELSEWHERE,
@@ -274,7 +273,7 @@ export const CUT_CREATIONS: readonly Case[] = [
         sync(0),
         sync(1),
       ],
-      pages(1),
+      cut,
     ),
     { accepts: ["clock"] },
   ),
@@ -295,7 +294,7 @@ export const CUT_CREATIONS: readonly Case[] = [
         sync(1),
         sync(0),
       ],
-      pages(1),
+      cut,
     ),
     { accepts: ["clock"] },
   ),
@@ -315,14 +314,12 @@ export const CUT_CREATIONS: readonly Case[] = [
         sync(0),
         sync(1),
       ],
-      pages(1),
+      cut,
     ),
   ),
-  ...[1, 2].map((page) =>
-    define(
-      `cut creation: a time is typed on the copy, and the first phone deletes the event, in pages of ${page}`,
-      seedOfTheCopy(page),
-    ),
+  define(
+    "cut creation: a time is typed on the copy, and the first phone deletes the event",
+    SEED_OF_THE_COPY,
   ),
   define(
     "cut creation: the first phone deletes the event, and only the copy offers its text",

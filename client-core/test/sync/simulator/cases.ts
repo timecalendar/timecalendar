@@ -1143,7 +1143,8 @@ const DISPUTED: readonly Case[] = [
   ),
   define(
     // Found by "Repeating personal events", seed 752732. In this order the device
-    // reads the second answer, and its page has no room for the result.
+    // reads the second answer, and its page has no room for the result. The real
+    // server leaves such a change, so this is for the model only.
     "slow request: it arrives twice and wins, and its answer does not say so",
     script(
       [EVENT],
@@ -1151,6 +1152,7 @@ const DISPUTED: readonly Case[] = [
       [type(0, "A"), add(1), sync(1), slow(0, 1, 5, title, "twice"), sync(1)],
       {
         page: 1,
+        isSpread: true,
       },
     ),
     {
@@ -1612,6 +1614,7 @@ const RULES: readonly Case[] = [
         type(0, "mine"),
         step(0),
         remove(1),
+        step(1),
         step(1),
         restoreServer,
       ],
@@ -2463,6 +2466,7 @@ const FROM_RANDOM: readonly Case[] = [
         sync(1),
         remove(0),
         step(0),
+        step(0),
         bringBack(0),
         sync(0),
         sync(1),
@@ -2508,7 +2512,15 @@ const FROM_RANDOM: readonly Case[] = [
     script(
       [CALENDAR, EVENT],
       0,
-      [add(1), sync(1), ...BOTH_COPIES, remove(0, 0, 1), sync(0), sync(1)],
+      [
+        add(1),
+        sync(1),
+        ...BOTH_COPIES,
+        step(0),
+        remove(0, 0, 1),
+        sync(0),
+        sync(1),
+      ],
       { page: 1 },
     ),
     { accepts: ["duplicate"], check: holds("calendar", {}) },
