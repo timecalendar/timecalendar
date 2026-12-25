@@ -136,10 +136,10 @@ describe("telemetry of a student's link", () => {
       success: 2,
       refused: 2,
       dns_permanent: 1,
-      // The login code, and the closed port when it does not time out.
-      ...(proof.results[2].outcome === "timeout"
-        ? { timeout: 1, unknown: 1 }
-        : { unknown: 2 }),
+      // The closed port: refused, or timed out.
+      [proof.results[2].outcome]: 1,
+      // The login code.
+      unknown: 1,
     })
     expect(proof.counters.calendar_link_refused_total).toEqual([
       { attributes: { reason: "private" }, value: 2 },
