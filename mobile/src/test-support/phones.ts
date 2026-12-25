@@ -78,9 +78,9 @@ export const readAccountOf = (
 ): Shown => toShown(model.read(identity.person) as readonly LocalRecord[])
 
 export const ofKind = (shown: Shown, kind: string): readonly Fields[] =>
-  Object.entries(shown)
-    .filter(([key]) => key.startsWith(`${kind}/`))
-    .map(([, fields]) => fields)
+  Object.entries(shown).flatMap(([key, fields]) =>
+    key.startsWith(`${kind}/`) ? [fields] : [],
+  )
 
 /** The student signs in, and the sheet reads the account. The question, if any. */
 export async function openSheet(app: AppUnderTest, student: Student) {
