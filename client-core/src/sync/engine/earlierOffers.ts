@@ -143,16 +143,31 @@ export function offerOver(
 
   const again = offers.filter(isShownAgain(next))
   // Nobody names here the tasks of a line under the id of an earlier text, nor those
-  // of one that waits for the answer of the account.
-  const waiting = [...(present?.restored ? [present] : []), ...again].flatMap(
-    ({ tasks }) => tasks,
-  )
+  // of one that waits for the answer of the account. What the student closed stays so.
+  const waiting = [
+    ...(present?.restored ? [present] : []),
+    ...again.filter(({ closed, restored }) => !closed || restored),
+  ].flatMap(({ tasks }) => tasks)
   for (const offer of [...joined, ...again]) lines.dropOffer(offer)
   if (present && isOtherText(present, next.fields)) {
     const record = getEarlierId(present)
     const there = offers.find(isOf({ kind: present.kind, record }))
-    const moved = { ...present, record, tasks: there?.tasks ?? [] }
-    lines.offer({ ...moved, restored: false })
+    // It is one line with the one that is there. A task that nobody has read keeps it
+    // open, and what waits for the account goes on waiting.
+    const { offeredAt, tasks, closed, restored } = there ?? {
+      ...present,
+      tasks: [],
+      restored: false,
+    }
+    const isClosed = present.closed && closed
+    lines.offer({
+      ...present,
+      record,
+      tasks,
+      offeredAt: getLater(present.offeredAt, offeredAt),
+      closed: isClosed,
+      restored: isClosed && restored,
+    })
   }
   for (const item of held.filter(isOf(next))) {
     const record = getEarlierId(item)

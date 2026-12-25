@@ -169,6 +169,39 @@ describe("an item that the account deleted", () => {
     },
   )
 
+  it("counts a creation that waits, also when it names only empty values", async () => {
+    const offerFor = async (action: "create" | "set") => {
+      const { after } = await compareWith(
+        {
+          records: [item("personalEvent", EVENT, { ...DENTIST, later: null })],
+          queue: [row(event, "held", ["later"], { action, at: null })],
+          memory: memory(),
+        },
+        account(55, [marker(event, 55)]),
+      )
+      return after.offers.map(({ fields }) => fields["title"])
+    }
+    expect(await offerFor("create")).toEqual([DENTIST["title"]])
+    expect(await offerFor("set")).toEqual([])
+  })
+
+  it("keeps an item of a newer kind that a student cleared, and not one that is only sent back", async () => {
+    const note = { kind: "note", record: EVENT }
+    const keep = async (at: string | null) => {
+      const { after } = await compareWith(
+        {
+          records: [item("note", EVENT, { text: null })],
+          queue: [row(note, "cleared", ["text"], { at })],
+          memory: memory(),
+        },
+        account(55, [marker(note, 55)]),
+      )
+      return after.records
+    }
+    expect(await keep(NOW)).toEqual([item("note", EVENT, { text: null })])
+    expect(await keep(null)).toEqual([])
+  })
+
   it("offers the texts of deletions it had not heard of, even with empty tables", async () => {
     const texts = [
       marker(event, 45, DENTIST),

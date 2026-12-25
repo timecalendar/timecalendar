@@ -532,19 +532,83 @@ describe("the line of a text that came back beside another one", () => {
     expect(after.offers.map(({ record }) => record)).toEqual([line.record])
   })
 
-  it("keeps its tasks when a line of the same text moves to its id", () => {
-    const hidden = offerOf(asked.fields, { ...line, restored: true })
-    const present = offerOf(asked.fields, { tasks: [] })
-    const next = { ...present, fields: { title: "third" }, closed: false }
-    const draft = new Draft({
-      records: [],
-      queue: [],
-      offers: [hidden, present],
+  describe("when a line of the same text moves to its id", () => {
+    const EARLIER = "2026-10-01T08:00:00.000Z"
+    const present = offerOf(asked.fields, { tasks: [], offeredAt: EARLIER })
+    /** The item is deleted again, with a third text. */
+    const moveOnto = (
+      there: OfferedText,
+      {
+        records = [],
+        queue = [],
+        from = present,
+      }: Partial<Snapshot> & { from?: OfferedText } = {},
+    ) => {
+      const next = { ...present, fields: { title: "third" }, closed: false }
+      const draft = new Draft({ records, queue, offers: [there, from] })
+      offerOver(draft, { offers: draft.offers, next, now: NOW })
+      return draft
+    }
+
+    it("keeps its tasks", () => {
+      const hidden = offerOf(asked.fields, { ...line, restored: true })
+      expect(toLines(moveOnto(hidden))).toEqual([
+        { ...at(line.record, "asked", ["text"]), restored: true },
+        { ...at(EVENT, "third", []), restored: false },
+      ])
     })
-    offerOver(draft, { offers: draft.offers, next, now: NOW })
-    expect(toLines(draft)).toEqual([
-      { ...at(line.record, "asked", ["text"]), restored: false },
-      { ...at(EVENT, "third", []), restored: false },
-    ])
+
+    it("stays open, for a task that nobody has read", () => {
+      const open = offerOf(asked.fields, { ...line, closed: false })
+      expect(moveOnto(open).offers[0]).toEqual(open)
+    })
+
+    it("still waits for the account, also after 30 days", () => {
+      const waiting = bringBack()
+      const [hidden] = waiting.offers
+      if (!hidden) throw new Error("It is in no line")
+      const draft = moveOnto(hidden, toSnapshot(waiting))
+      expect(draft.offers[0]).toEqual(hidden)
+      const later = Date.parse(NOW) + 31 * 24 * 60 * 60 * 1000
+      const memory = { status: "on" } as Snapshot["memory"]
+      const isExpired = (queue: readonly QueueRow[]) =>
+        getExpiredOffers({ ...toSnapshot(draft), queue, memory }, later).some(
+          ({ record }) => record === line.record,
+        )
+      expect(isExpired(draft.queue)).toBe(false)
+      expect(isExpired([])).toBe(true)
+    })
+
+    it.each([false, true])(
+      "is open with the date of the one that moves, restored: %s",
+      (restored) => {
+        const there = { ...line, offeredAt: EARLIER, restored }
+        const draft = moveOnto(offerOf(asked.fields, there), {
+          from: { ...present, closed: false, offeredAt: NOW },
+        })
+        expect(draft.offers[0]).toEqual(
+          offerOf(asked.fields, { ...line, closed: false }),
+        )
+      },
+    )
   })
+
+  it.each([
+    { tasks: ["text"], more: { closed: false } },
+    { tasks: ["text"], more: { restored: true } },
+    // The student closed it: it is not in a line that opens.
+    { tasks: [], more: {} },
+  ])(
+    "takes the tasks of a line with the same text: $more",
+    ({ tasks, more }) => {
+      const there = offerOf(asked.fields, { ...line, ...more })
+      const draft = new Draft({ records: [], queue: [], offers: [there] })
+      const next = offerOf(asked.fields, { tasks: [], closed: false })
+      offerOver(draft, { offers: draft.offers, next, now: NOW })
+      expect(toLines(draft)).toEqual([
+        { ...at(EVENT, "asked", tasks), restored: false },
+      ])
+      expect(draft.offers[0]?.closed).toBe(false)
+    },
+  )
 })
