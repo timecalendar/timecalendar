@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  dateFormValuesOf,
   type EventFormValues,
   type EventTime,
   type OpenDate,
@@ -183,18 +184,10 @@ type Input = {
   answer: SeriesAnswer
 }
 
-function editOf(typed: Typed, { event, startsAt, endsAt }: Row["date"]) {
+function editOf(typed: Typed, shown: Row["date"]) {
   if (typed.do !== "change") return typed
   const { texts, time, repeat } = typed
-  const { title, color, location, description } = event
-  const opened: EventFormValues = {
-    title,
-    color,
-    location: location ?? "",
-    description: description ?? "",
-    startsAt,
-    endsAt,
-  }
+  const opened = dateFormValuesOf(shown)
   const saved = { ...opened, ...texts, ...time?.after }
   const edit: SeriesEdit = { do: "change", form: { opened, saved } }
   return repeat === undefined ? edit : { ...edit, repeat }

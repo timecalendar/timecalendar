@@ -1,4 +1,5 @@
 import { DEFAULT_EVENT_COLOR } from "./colors"
+import type { DatedEvent, ShownDate } from "./families"
 import type { EventFields, EventFormValues } from "./form"
 
 const MINUTE_MS = 60 * 1000
@@ -29,18 +30,35 @@ export const newEventFormValues = (startsAt: Date): EventFormValues => ({
   description: "",
 })
 
-/** The form of an event that exists. */
+/**
+ * The form of an event that exists and never repeats. One that can repeat is refused: its
+ * `time` is the one of its first date. See `dateFormValuesOf`.
+ */
 export const eventFormValuesOf = ({
   time,
   location,
   description,
   ...fields
-}: EventFields): EventFormValues => ({
+}: EventFields & { repeat?: never }): EventFormValues => ({
   ...fields,
   ...time,
   location: location ?? "",
   description: description ?? "",
 })
+
+/** The form of a date on screen, as `datesBetween` gives it, whether it repeats or not. */
+export const dateFormValuesOf = ({
+  event: { title, color, location, description },
+  startsAt,
+  endsAt,
+}: ShownDate<DatedEvent & EventFields>): EventFormValues =>
+  eventFormValuesOf({
+    title,
+    color,
+    time: { startsAt, endsAt },
+    location,
+    description,
+  })
 
 /**
  * Moving the start moves the end with it, so the event keeps its duration. An

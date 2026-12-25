@@ -2,6 +2,7 @@ export { DEFAULT_EVENT_COLOR, EVENT_COLORS } from "./colors"
 export { datesBetween, nextDate } from "./dates"
 export type { Day, Weekday } from "./days"
 export {
+  dateFormValuesOf,
   DEFAULT_EVENT_DURATION_MS,
   DEFAULT_EVENT_START_HOUR,
   eventFormValuesOf,

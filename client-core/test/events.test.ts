@@ -109,6 +109,44 @@ describe("the form of an event that exists", () => {
     expect(events.eventFormValuesOf(events.eventFieldsOf(form))).toEqual(form)
   })
 
+  it("starts on the date that is open, and not on the first one of its series", () => {
+    const practiceOn = (day: number) => ({
+      startsAt: new Date(Date.UTC(2026, 9, day, 16, 30)),
+      endsAt: new Date(Date.UTC(2026, 9, day, 18)),
+    })
+    const texts = { title: "Basket", color: "#E91E63" }
+    const event = {
+      ...texts,
+      id: "basket",
+      time: practiceOn(8),
+      location: null,
+      description: null,
+      repeat: {
+        from: "2026-10-08",
+        shift: 0,
+        every: 1,
+        unit: "week",
+        weekdays: null,
+        until: "2026-10-29",
+        zone: "Europe/Paris",
+      },
+    }
+    const [shown] = events.datesBetween(
+      { events: [event], marks: [] },
+      { from: new Date("2026-10-22"), to: new Date("2026-10-23") },
+      events.intlClock,
+    )
+    if (!shown) throw new Error("A date was expected")
+    expect(events.dateFormValuesOf(shown)).toEqual({
+      ...texts,
+      ...practiceOn(22),
+      location: "",
+      description: "",
+    })
+    // @ts-expect-error the record of a series has the day of its first date
+    events.eventFormValuesOf(event)
+  })
+
   it("refuses a date that is not one", () => {
     for (const field of ["startsAt", "endsAt"])
       expect(events.validateEventForm(eventForm({ [field]: "" }))).toEqual({

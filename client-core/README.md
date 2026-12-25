@@ -509,6 +509,7 @@ storage and no clock. The same steps serve both apps:
 
 ```ts
 import {
+  dateFormValuesOf,
   intlClock,
   planSeriesEdit,
   questionOfSeriesEdit,
@@ -522,9 +523,12 @@ const ids: SeriesIds = {
   newId: () => crypto.randomUUID(), // the one of each app
 }
 
-// 1. The student saves. `open` is the date on screen, as `datesBetween` gave it. `form`
-// holds all that the form showed when it opened, and all that it shows now. Here, the
-// student also picked another end.
+// 1. The form opens on `shown`, a date on screen as `datesBetween` gave it. Keep what it
+// starts with until the edit is written.
+const valuesWhenOpened = dateFormValuesOf(shown)
+
+// 2. The student saves. `valuesNow` is all that the form shows then. Here, the student
+// also picked another end.
 const input = {
   open: { event: shown.event.id, day: shown.day },
   edit: {
@@ -539,7 +543,7 @@ if (!question) return sayThatItCannotBeSaved()
 const answer =
   question.ask === "nothing" ? question.answer : await askTheStudent(question)
 
-// 2. In the transaction that writes, with the content as it is now.
+// 3. In the transaction that writes, with the content as it is now.
 const plan = planSeriesEdit({
   ...input,
   content: contentNow,
@@ -547,19 +551,21 @@ const plan = planSeriesEdit({
   answer,
   ids,
 })
-if (!plan) return askAgain() // from the first step, with the content as it is now
+if (!plan) return askAgain() // from the second step, with the content as it is now
 for (const write of plan.writes) save(write)
 ```
 
 - **`content` is what `datesBetween` is given**, with the `tasks` of these events. Give it
   every event of the family, whatever the dates on screen: a part that is missing would
   not be cut or deleted with the others.
-- **`form` is all that the form showed, and nothing to compute.** Keep the values that it
-  opened with, and give them with those of the save, also when nothing was typed. The
-  series gets only what differs between the two. The open date gets the day and the hour
-  of the save. `repeat` has only the parts of the rule that the student changed, or null
-  for "Jamais". The other edits are `delete`, and `own` for a date that gets a task or an
-  exam mark.
+- **`form` is all that the form showed, and nothing to compute.** Start it with
+  `dateFormValuesOf(shown)`, keep these values, and give them with those of the save, also
+  when nothing was typed. The record of a series holds the time of its first date: a form
+  that starts from it would move the open date there, so `eventFormValuesOf` refuses an
+  event that can repeat. The series gets only what differs between the two. The open date
+  gets the day and the hour of the save. `repeat` has only the parts of the rule that the
+  student changed, or null for "Jamais". The other edits are `delete`, and `own` for a
+  date that gets a task or an exam mark.
 - **`question` is a kind and not a text.** `nothing` has the answer to apply, and
   `onlyThisDate` when the form must say why. `confirm` has a sentence: `changeAll`,
   `changeFollowing` or `deleteFollowing`. `choose` has the `answers` in the order of the
