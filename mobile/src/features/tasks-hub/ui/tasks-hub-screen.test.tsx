@@ -6,7 +6,7 @@ import {
   within,
 } from "@testing-library/react-native"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
-import { Alert, StyleSheet } from "react-native"
+import { Alert, StyleSheet, type ViewStyle } from "react-native"
 
 import { haptics, PaneProvider } from "@/design"
 import * as classMarks from "@/features/class-marks/data"
@@ -503,6 +503,49 @@ describe("TasksHubScreen", () => {
     expect(view.queryByTestId("tasks-hub-no-open")).toBeNull()
   })
 
+  it("draws the rows of a title as one card, rounded at its two ends", async () => {
+    const rows = ["w1", "w2", "w3"].map((id, order) => ({
+      item: checklistItem(id, "lab", { order }),
+      owner: lab,
+    }))
+    const view = await renderHub(hub([todayTask, ...rows]))
+    const corners = (id: string) => {
+      const style = StyleSheet.flatten(
+        view.getByTestId(`tasks-hub-task-${id}`).props.style as ViewStyle,
+      )
+      return [style.borderTopLeftRadius, style.borderBottomLeftRadius].map(
+        (radius) => radius !== 0,
+      )
+    }
+    const divided = (id: string) =>
+      view.queryByTestId(`tasks-hub-task-${id}-separator`, {
+        includeHiddenElements: true,
+      }) !== null
+    expect(["t1", "w1", "w2", "w3"].map(corners)).toEqual([
+      [true, true],
+      [true, false],
+      [false, false],
+      [false, true],
+    ])
+    expect(["t1", "w1", "w2", "w3"].map(divided)).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ])
+  })
+
+  it("keeps the same scroll view from loading to the tasks", async () => {
+    const view = await renderHub(hub([], [], false))
+    const scroll = view.getByTestId("tasks-hub-scroll")
+    for (const next of [hub([]), hub([todayTask])]) {
+      mockUseTasksHub.mockReturnValue(next)
+      await view.rerender(<TasksHubScreen />)
+      expect(view.getByTestId("tasks-hub-scroll")).toBe(scroll)
+    }
+    expect(view.getByTestId("tasks-hub-task-t1")).toBeTruthy()
+  })
+
   it("opens on the first rows of a very long list, not on all of them", async () => {
     const view = await renderHub(
       hub(
@@ -517,7 +560,7 @@ describe("TasksHubScreen", () => {
       view.getByTestId("tasks-hub-bucket-thisWeek-count"),
     ).toHaveTextContent("700")
     expect(drawn.length).toBeGreaterThan(10)
-    expect(drawn.length).toBeLessThan(20)
+    expect(drawn.length).toBeLessThan(30)
   })
 
   describe("a long Overdue backlog", () => {

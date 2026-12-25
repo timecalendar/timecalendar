@@ -43,8 +43,9 @@ import {
   LedgerTaskWithoutClassRow,
 } from "./ledger-rows"
 
-// The hub body once there is something to show (states A, B, C, C′):
-// optional filter, then Upcoming exams in its own card (distinct from tasks so
+// The hub body. Loading and State D stand alone in it: the list is the page's one
+// scroll view from the first image on, so the iOS large title keeps following it.
+// Once there is something to show (states A, B, C, C′): optional filter, then Upcoming exams in its own card (distinct from tasks so
 // checkboxes can actually reach zero), the exams whose class is gone, then each
 // non-empty task bucket card, the tasks without a class, then the folded
 // Completed row, then State B's one-line exam fact.
@@ -60,8 +61,9 @@ interface LedgerCard {
   data: ReactElement[]
 }
 
-/** The rows of the first image: a full phone screen of them. */
-const FIRST_ROWS = 16
+/** What the first image draws of the list: more than a phone shows. The title and
+ * the gap of a card count too. */
+const FIRST_CELLS = 24
 
 export type TaskWithItem = Pick<HubTask, "item">
 
@@ -70,7 +72,12 @@ export interface LedgerStreamProps {
   scroll: Partial<SectionListProps<ReactElement, LedgerCard>>
   /** What the page says above everything else. */
   notice: ReactElement | null
-  hub: Pick<TasksHub, "groups" | "exams" | "dismissedExams" | "now" | "zone">
+  /** What stands in place of the stream: loading, or nothing to show. */
+  status: ReactElement | null
+  hub: Pick<
+    TasksHub,
+    "ready" | "groups" | "exams" | "dismissedExams" | "now" | "zone"
+  >
   examsWithoutClass: readonly LostExam[]
   format: LedgerFormat
   onToggle: (task: TaskWithItem) => void
@@ -86,6 +93,7 @@ export interface LedgerStreamProps {
 export function LedgerStream({
   scroll,
   notice,
+  status,
   hub,
   examsWithoutClass,
   format,
@@ -208,14 +216,18 @@ export function LedgerStream({
   return (
     <SectionList<ReactElement, LedgerCard>
       {...scroll}
-      sections={[
-        ...taskCards,
-        ...(stream.withoutClass.length > 0 ? [withoutClassCard] : []),
-        ...(stream.completed.length > 0 ? [completedCard] : []),
-      ]}
+      sections={
+        status === null
+          ? [
+              ...taskCards,
+              ...(stream.withoutClass.length > 0 ? [withoutClassCard] : []),
+              ...(stream.completed.length > 0 ? [completedCard] : []),
+            ]
+          : []
+      }
       keyExtractor={(row) => String(row.key)}
       stickySectionHeadersEnabled={false}
-      initialNumToRender={FIRST_ROWS}
+      initialNumToRender={FIRST_CELLS}
       renderSectionHeader={({ section }) => section.header}
       renderItem={({ item, index, section }) => (
         <ListRowPositionContext.Provider
@@ -225,60 +237,67 @@ export function LedgerStream({
         </ListRowPositionContext.Provider>
       )}
       renderSectionFooter={() => <View style={styles.cardGap} />}
+      ListHeaderComponentStyle={styles.header}
       ListHeaderComponent={
         <>
           {notice}
-          {state.showFilter ? (
-            <LedgerFilter
-              filter={filter}
-              tasks={groups.openCount}
-              exams={exams.length + examsWithoutClass.length}
-              onChange={setSelectedFilter}
-            />
-          ) : null}
+          {status ?? (
+            <>
+              {state.showFilter ? (
+                <LedgerFilter
+                  filter={filter}
+                  tasks={groups.openCount}
+                  exams={exams.length + examsWithoutClass.length}
+                  onChange={setSelectedFilter}
+                />
+              ) : null}
 
-          {stream.exams.length > 0 ? (
-            <ExamsSection
-              exams={stream.exams}
-              onDismissExam={onDismissExam}
-              format={format}
-            />
-          ) : null}
+              {stream.exams.length > 0 ? (
+                <ExamsSection
+                  exams={stream.exams}
+                  onDismissExam={onDismissExam}
+                  format={format}
+                />
+              ) : null}
 
-          <ExamsWithoutClassSection
-            exams={stream.examsWithoutClass}
-            onRemove={onRemoveExam}
-            format={format}
-          />
-
-          {/* State C: exams exist, no tasks yet — keep Add a task in its own Tasks card. */}
-          {!state.hasTasks && filter !== "exams" ? (
-            <View testID="tasks-hub-empty-tasks">
-              <ListSectionHeader
-                title={t("home.tasks.sectionTitle")}
-                testID="tasks-hub-empty-tasks-title"
+              <ExamsWithoutClassSection
+                exams={stream.examsWithoutClass}
+                onRemove={onRemoveExam}
+                format={format}
               />
-              <ListSection testID="tasks-hub-empty-tasks-card">
-                <LedgerAddRow key="add" onPress={onAdd} />
-              </ListSection>
-            </View>
-          ) : null}
 
-          {/* State C′: every task ticked. */}
-          {state.allDone && filter !== "exams" ? (
-            <ThemedText
-              tone="secondary"
-              style={styles.note}
-              testID="tasks-hub-no-open"
-            >
-              {t("tasksHub.noOpen")}
-            </ThemedText>
-          ) : null}
+              {/* State C: exams exist, no tasks yet — keep Add a task in its own Tasks card. */}
+              {!state.hasTasks && filter !== "exams" ? (
+                <View testID="tasks-hub-empty-tasks">
+                  <ListSectionHeader
+                    title={t("home.tasks.sectionTitle")}
+                    testID="tasks-hub-empty-tasks-title"
+                  />
+                  <ListSection testID="tasks-hub-empty-tasks-card">
+                    <LedgerAddRow key="add" onPress={onAdd} />
+                  </ListSection>
+                </View>
+              ) : null}
+
+              {/* State C′: every task ticked. */}
+              {state.allDone && filter !== "exams" ? (
+                <ThemedText
+                  tone="secondary"
+                  style={styles.note}
+                  testID="tasks-hub-no-open"
+                >
+                  {t("tasksHub.noOpen")}
+                </ThemedText>
+              ) : null}
+            </>
+          )}
         </>
       }
       ListFooterComponent={
         <>
-          {dismissedExams.length > 0 && onRestoreExam !== undefined ? (
+          {hub.ready &&
+          dismissedExams.length > 0 &&
+          onRestoreExam !== undefined ? (
             <ListSection testID="tasks-hub-ignored-exams">
               <ListRow
                 key="ignored-exams-toggle"
@@ -302,7 +321,7 @@ export function LedgerStream({
             </ListSection>
           ) : null}
 
-          <NoExamsFootnote state={state} />
+          {status === null ? <NoExamsFootnote state={state} /> : null}
         </>
       }
     />
@@ -467,6 +486,8 @@ function NoExamsFootnote({ state }: { state: StreamState }) {
 }
 
 const styles = StyleSheet.create({
+  // Lets the loading and empty blocks take the height of the page.
+  header: { flexGrow: 1 },
   cardGap: { height: PageRhythm.sectionGap },
   filter: { marginBottom: PageRhythm.sectionGap },
   sectionHeader: { flexDirection: "row", alignItems: "flex-end" },
