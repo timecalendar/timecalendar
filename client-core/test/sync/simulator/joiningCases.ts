@@ -29,6 +29,7 @@ import {
   title,
   type,
   undo,
+  wait,
 } from "./cases"
 import type { Action, Script, SignIn } from "./script"
 import type { End } from "./world"
@@ -939,6 +940,88 @@ const onlyAnOffer: readonly Action[] = [
   sync(1),
 ]
 
+/** Two texts of one event were thrown away: the earlier one has its own line. */
+const twoTexts: readonly Action[] = [
+  type(0, "first"),
+  remove(1),
+  sync(1),
+  sync(0),
+  // The event is back on both phones, and is deleted with another text.
+  restoreServer,
+  sync(1),
+  sync(0),
+  wait(1),
+  ...offerOn(0, "second"),
+]
+/** Of one event too: the line of the first text is closed. */
+const twoTextsOneClosed: readonly Action[] = [...twoTexts, close(0)]
+/** Each line of a device, "closed: " before the text of a closed one. */
+const linesOf =
+  (d: number, ...texts: readonly string[]) =>
+  ({ devices }: End): void => {
+    const found = (devices[d]?.offers ?? []).map(({ closed, fields }) => {
+      const text = typeof fields.title === "string" ? fields.title : "no title"
+      return closed ? `closed: ${text}` : text
+    })
+    demand(
+      JSON.stringify(found.toSorted()) === JSON.stringify(texts.toSorted()),
+      `device ${d} to have the lines ${texts.join(", ") || "of nothing"}`,
+      found,
+    )
+  }
+const isCopy =
+  (d: number, text: string) =>
+  ({ devices }: End): void => {
+    const found = devices[d]?.records.map(({ fields }) => fields.title)
+    demand(JSON.stringify(found) === JSON.stringify([text]), text, found)
+  }
+/**
+ * Phone 1 has a copy set aside, offers a text and shows nothing. So the sheet
+ * names no copy. Then both phones have the same subject, under two names: there
+ * is nothing left to ask about, and the refusal of the first sheet counts.
+ */
+const SUBJECT_KIND = 1
+const refusedUnderSheet = (account: 0 | 1): Script => {
+  const other = account === 0 ? 0 : 2
+  return apart(
+    [EVENT, SUBJECT],
+    [
+      add(1),
+      type(1, "older"),
+      add(0),
+      type(0, "v1"),
+      join(0, "add"),
+      sync(0),
+      join(1, "doNotAdd"),
+      sync(1),
+      type(1, "only in the offer"),
+      remove(0),
+      sync(0),
+      sync(1),
+      ...(account === 0 ? [restoreServer, sync(1)] : [leaveWith(1, "keep")]),
+      {
+        a: "signIn",
+        d: 1,
+        account,
+        choice: "doNotAdd",
+        under: {
+          a: "all",
+          actions: [
+            signIn(other, account),
+            add(other, 1, SUBJECT_KIND),
+            { ...type(other, "theirs"), kind: SUBJECT_KIND },
+            sync(other),
+            add(1, 1, SUBJECT_KIND),
+            { ...type(1, "mine"), kind: SUBJECT_KIND },
+          ],
+        },
+      },
+      sync(1),
+    ],
+    { accounts: 2, devices: 3 },
+  )
+}
+
 export const OFFERS: readonly Case[] = [
   define(
     "offers: the account is deleted from this phone",
@@ -1066,6 +1149,60 @@ export const OFFERS: readonly Case[] = [
   ),
 ]
 
+/** The offers of one item may have several lines, some of them closed. */
+const OFFERS_OF_LINES: readonly Case[] = [
+  define(
+    "offers: an earlier text stays when the account is deleted and somebody adds",
+    withOffers([...twoTexts, endAccount(0), signIn(0, 1), sync(0)]),
+    { check: linesOf(0, "first", "second") },
+  ),
+  define(
+    "offers: an earlier text stays when the same student is back",
+    withOffers([...twoTexts, leaveWith(0, "keep"), signIn(0, 0), sync(0)]),
+    {
+      accepts: ["restore", "restoredItem"],
+      check: linesOf(0, "first", "second"),
+    },
+  ),
+  define(
+    "offers: an earlier text ends with the others when somebody does not add",
+    withOffers([
+      ...twoTextsOneClosed,
+      leaveWith(0, "keep"),
+      signIn(0, 1, "doNotAdd"),
+    ]),
+    { accepts: ["joined", "restore", "restoredItem"], check: linesOf(0) },
+  ),
+  define(
+    "offers: a closed line of an earlier text stays closed in another account",
+    withOffers([
+      ...twoTextsOneClosed,
+      endAccount(0),
+      closeMessage(0),
+      signIn(0, 1),
+      sync(0),
+    ]),
+    { check: linesOf(0, "closed: first", "second") },
+  ),
+  define(
+    "offers: refused by the same student, and an older copy stays: they stay",
+    refusedUnderSheet(0),
+    { accepts: ["joined", "restore"], check: linesOf(1, "only in the offer") },
+  ),
+  define(
+    "offers: refused by somebody else, and an older copy stays: they end",
+    {
+      ...refusedUnderSheet(1),
+      actions: [
+        ...refusedUnderSheet(1).actions,
+        leaveWith(1, "keep"),
+        putBack(1),
+      ],
+    },
+    { accepts: ["joined"], check: all(linesOf(1), isCopy(1, "older")) },
+  ),
+]
+
 /** The scripts about several accounts and several restores. */
 export const JOINING_CASES: readonly Case[] = [
   ...RESTORES,
@@ -1074,4 +1211,5 @@ export const JOINING_CASES: readonly Case[] = [
   ...JOINING,
   ...ERASED,
   ...OFFERS,
+  ...OFFERS_OF_LINES,
 ]

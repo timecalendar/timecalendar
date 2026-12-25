@@ -1042,6 +1042,12 @@ export class World {
     device.account = account
     const areOffersKept = old === account || (asked > 0 && choice === "add")
     const met = checkOffers(tried.joining, { areKept: areOffersKept })
+    if (areOffersKept)
+      this.judge.keepsOffering(
+        device.id,
+        tried.joining.before.offers,
+        tried.joining.after,
+      )
     this.offersMet[areOffersKept ? "kept" : "ended"] += met
     if (isOurs) return
     // A restore under the sheet brought its own account back: it goes on.
