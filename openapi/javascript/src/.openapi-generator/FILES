@@ -60,6 +60,9 @@ docs/FindSchoolsRepDto.md
 docs/GetCalendarLogsDto.md
 docs/GetSchoolGroupsIcalUrlDto.md
 docs/GetSchoolGroupsIcalUrlRepDto.md
+docs/ImportFailure.md
+docs/ImportFailureReason.md
+docs/ImportFailureRep.md
 docs/MigrationReportsApi.md
 docs/NewAccountsConfiguration.md
 docs/NotificationSubscriptionApi.md

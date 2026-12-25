@@ -396,12 +396,89 @@ export interface CreateCalendarDto {
   schoolName?: string
   /** @maxLength 100 */
   name?: string
+  /**
+   * The reason of the first failure of this import, when an earlier try failed.
+   * Only counted, to know which explanations help. Never refused: a later app
+   * can know more reasons than this server.
+   * @maxLength 64
+   */
+  firstFailure?: string
   /** @nullable */
   customData: CalendarCustomData | null
 }
 
 export interface CreateCalendarRepDto {
   token: string
+}
+
+/**
+ * Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`.
+ */
+export type ImportFailureReason =
+  (typeof ImportFailureReason)[keyof typeof ImportFailureReason]
+
+export const ImportFailureReason = {
+  ade_page_new: "ade_page_new",
+  ade_page_old: "ade_page_old",
+  celcat_page: "celcat_page",
+  hyperplanning_page: "hyperplanning_page",
+  ypareo_page: "ypareo_page",
+  login_page: "login_page",
+  login_code: "login_code",
+  empty: "empty",
+  not_a_link: "not_a_link",
+  two_links: "two_links",
+  ade_link_too_early: "ade_link_too_early",
+  cut_link: "cut_link",
+  nothing_selected: "nothing_selected",
+  document: "document",
+  guide_example: "guide_example",
+  not_a_calendar: "not_a_calendar",
+  unknown_site: "unknown_site",
+  link_refused: "link_refused",
+  no_classes: "no_classes",
+  school_not_answering: "school_not_answering",
+  school_closed: "school_closed",
+  school_only: "school_only",
+  unknown: "unknown",
+} as const
+
+/**
+ * The software of the school, when the link tells it.
+ * @nullable
+ */
+export type ImportFailureSoftware =
+  | (typeof ImportFailureSoftware)[keyof typeof ImportFailureSoftware]
+  | null
+
+export const ImportFailureSoftware = {
+  ade_new: "ade_new",
+  ade_old: "ade_old",
+  celcat: "celcat",
+  hyperplanning: "hyperplanning",
+  ypareo: "ypareo",
+} as const
+
+export interface ImportFailure {
+  /** Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`. */
+  reason: ImportFailureReason
+  /**
+   * The software of the school, when the link tells it.
+   * @nullable
+   */
+  software: ImportFailureSoftware
+  /**
+   * The page of the school where the student finds the right link, when the pasted link tells it.
+   * @nullable
+   */
+  linkPage: string | null
+}
+
+export interface ImportFailureRep {
+  statusCode: number
+  message: string
+  error?: string
+  importFailure: ImportFailure
 }
 
 export interface SyncCalendarsDto {

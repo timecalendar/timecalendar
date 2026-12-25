@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common"
+import { BadRequestException, HttpException, Injectable } from "@nestjs/common"
+import type { Client } from "config/observability/client-requests"
 import {
   classifyUpstreamDomain,
   watchedUpstreamHost,
@@ -40,6 +41,14 @@ import {
   finalDispositionOf,
   NoCalendarEventsError,
 } from "modules/fetch/models/calendar-fetch-failure"
+import {
+  ImportFailedException,
+  readImportFailure,
+} from "modules/import-failure/import-failure"
+import { ImportFailureReason } from "modules/import-failure/import-failure.model"
+import { recordImport } from "modules/import-failure/import-metrics"
+import { findLinkMistake } from "modules/import-failure/link-mistake"
+import { UNSUPPORTED_CALENDAR_URL } from "modules/fetch/calendar-source-classifier"
 import { CalendarSyncMetricsService } from "./calendar-sync-metrics.service"
 
 type CalendarForSync = Pick<Calendar, "url"> & Partial<Omit<Calendar, "url">>
@@ -61,6 +70,18 @@ export type CalendarSyncOptions = CalendarSyncContext & {
   returnFullEntity?: boolean
 }
 
+/**
+ * What a new link gives when its text shows that it cannot work. Only new ones:
+ * a calendar that a student already has is always asked again.
+ */
+const WRONG_LINK = {
+  ok: false as const,
+  classification: "ui_link" as const,
+  get error() {
+    return new BadRequestException(UNSUPPORTED_CALENDAR_URL)
+  },
+}
+
 @Injectable()
 export class CalendarSyncService {
   private readonly tracer = trace.getTracer("calendar-sync")
@@ -78,7 +99,27 @@ export class CalendarSyncService {
     private readonly calendarRefreshService: CalendarRefreshService,
   ) {}
 
-  async createCalendar(body: CreateCalendarDto): Promise<CreateCalendarRepDto> {
+  async createCalendar(
+    body: CreateCalendarDto,
+    platform: Client["platform"] = "unknown",
+  ): Promise<CreateCalendarRepDto> {
+    try {
+      const created = await this.importCalendar(body)
+      recordImport("success", platform, body.firstFailure)
+      return created
+    } catch (error) {
+      const reason =
+        error instanceof ImportFailedException
+          ? error.importFailure.reason
+          : ImportFailureReason.Unknown
+      recordImport(reason, platform, body.firstFailure)
+      throw error
+    }
+  }
+
+  private async importCalendar(
+    body: CreateCalendarDto,
+  ): Promise<CreateCalendarRepDto> {
     const { url, schoolId, schoolName, name } = body
 
     // Both timestamps are placeholders overwritten by `saveCalendar` at the end
@@ -157,11 +198,14 @@ export class CalendarSyncService {
           try {
             this.calendarSyncMetricsService.upstreamStarted()
             try {
-              fetchedEvents = await this.fetchEvents(source, code, {
-                ...context,
-                onAttempt: () =>
-                  this.calendarSyncMetricsService.recordAttempt(),
-              })
+              fetchedEvents =
+                isNewCalendar && findLinkMistake(url)
+                  ? WRONG_LINK
+                  : await this.fetchEvents(source, code, {
+                      ...context,
+                      onAttempt: () =>
+                        this.calendarSyncMetricsService.recordAttempt(),
+                    })
               if (fetchedEvents.ok) {
                 this.calendarSyncMetricsService.recordFetchOutcome(
                   "success",
@@ -237,7 +281,16 @@ export class CalendarSyncService {
                 ),
               ),
             )
-            throw fetchedEvents.error
+            throw fetchedEvents.error instanceof HttpException
+              ? new ImportFailedException(
+                  fetchedEvents.error,
+                  readImportFailure(
+                    url,
+                    fetchedEvents.classification,
+                    fetchedEvents.error,
+                  ),
+                )
+              : fetchedEvents.error
           }
 
           let savedCalendar: Calendar

@@ -33,6 +33,29 @@ describe("CalendarSyncController", () => {
   })
 
   describe("POST /calendars", () => {
+    it("tells why a link gives no calendar, beside the fields of before", async () => {
+      mockFetchService.fetchEvents.mockClear()
+      const { body } = await request(app)
+        .post("/calendars")
+        .send({
+          url: "https://ade.example.fr/portal/?encryptedUrl=invented",
+          schoolName: "My school",
+          firstFailure: "a_reason_of_a_later_app",
+        })
+        .expect(400)
+      expect(body).toEqual({
+        statusCode: 400,
+        message: "Unsupported calendar URL",
+        error: "Bad Request",
+        importFailure: {
+          reason: "ade_page_new",
+          software: "ade_new",
+          linkPage: "https://ade.example.fr/portal/?encryptedUrl=invented",
+        },
+      })
+      expect(mockFetchService.fetchEvents).not.toHaveBeenCalled()
+    })
+
     it.each([
       ["null", null],
       [

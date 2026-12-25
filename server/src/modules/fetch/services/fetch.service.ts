@@ -1,5 +1,8 @@
 import { BadRequestException, Injectable } from "@nestjs/common"
-import { classifyCalendarSource } from "modules/fetch/calendar-source-classifier"
+import {
+  classifyCalendarSource,
+  UNSUPPORTED_CALENDAR_URL,
+} from "modules/fetch/calendar-source-classifier"
 import { InjectStrategies } from "modules/fetch/decorators/inject-strategies"
 import { CalendarSource } from "modules/fetch/models/calendar-source"
 import { FetchContext } from "modules/fetch/models/fetch-context"
@@ -76,7 +79,7 @@ export class FetchService {
         recordLinkRefusal("unsupported_scheme")
       if (classification.reason === "login-code")
         recordLinkRefusal("login_code")
-      throw new BadRequestException("Unsupported calendar URL")
+      throw new BadRequestException(UNSUPPORTED_CALENDAR_URL)
     }
 
     const schoolStrategy = this.getStrategy(school, calendarSource)

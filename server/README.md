@@ -216,6 +216,22 @@ and sum by (host) (increase(calendar_sync_total{action="update", host!="other", 
 and sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) >= 30
 ```
 
+## Why an import failed
+
+`POST /calendars` answers a link that gives no calendar with the same status and fields as always, and with
+`importFailure`: a stable `reason`, the `software` of the school and the page that gives the right link. The website and
+the phone app choose their explanation from it. The rules are in `src/modules/import-failure/`: `link-mistake.ts` reads
+the pasted text before the school is asked, and `school-sites.ts` holds what we know of each school. A text refused there
+is never opened, so a rule must refuse no link that works.
+
+Two metrics tell if students recover, without any link or identifier:
+
+```promql
+sum by (reason) (increase(calendar_import_recovered_total[7d]))
+/ on (reason) sum by (reason) (label_replace(
+  increase(calendar_import_total{outcome!="success", after_failure="false"}[7d]), "reason", "$1", "outcome", "(.*)"))
+```
+
 ## Delete a calendar on request
 
 Nothing the server exposes over HTTP deletes a calendar. Several devices can hold the same one, so removing it in an
