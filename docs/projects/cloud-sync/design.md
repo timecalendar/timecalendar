@@ -181,10 +181,10 @@ answer without this shape, or a code it does not know, means "try later".
 | --- | --- | --- | --- |
 | 400 | `INVALID_REQUEST` | A bug of the app | Tries later |
 | 401 | `UNAUTHENTICATED` | Token absent or refused | Refreshes once, then waits |
-| 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or the account named exists nowhere: a restore erased it, even when another device has started the account again since | Asks nothing, waits. Offers to start again on the account screen |
+| 404 | `ACCOUNT_NOT_STARTED` | Never confirmed, or the account named exists nowhere: a restore erased it, even when this login has started another account since, or deleted it | Asks nothing, waits. Offers to start again on the account screen |
 | 409 | `OTHER_ACCOUNT` | The account named exists and is not the one of the session, for example in an old browser tab | Sends nothing more, empties this tab for good, and erases nothing stored. The tab starts again when the student loads it. While joining: stops, erases nothing, and leaves the session, which is the other person's |
 | 409 | `OTHER_PERSON` | Deletion: Apple confirmed for somebody else | Asks again |
-| 410 | `ACCOUNT_DELETED` | Deleted | Signs out. A phone keeps the data, a browser removes it |
+| 410 | `ACCOUNT_DELETED` | The account named was the one of this login, and it was deleted. `POST /v1/account` names no account: there, the login is closed | Signs out. A phone keeps the data, a browser removes it. From `POST /v1/account`: joining stops, and nothing is erased |
 | 413 | `TOO_LARGE` | The request is above 1 MB | Sends half |
 | 426 | `UPDATE_REQUIRED` | Version too old for sync | Stops syncing, says so |
 | 429 | `TOO_MANY_REQUESTS` | Too many in a minute | Waits for the time in `Retry-After` |
@@ -286,9 +286,10 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
 The server, in one transaction:
 
 1. checks the switch, the minimum version, the token, the size;
-2. finds the account of the token. Deleted: `410 ACCOUNT_DELETED`. When it is not the `account` named in the request, or
-   there is none: `409 OTHER_ACCOUNT` if the named one exists, open or deleted, and `404 ACCOUNT_NOT_STARTED` if it
-   exists nowhere. Nothing is read or written;
+2. finds the account of the token. When it is not the open `account` named in the request, the answer is about the one
+   named: `410 ACCOUNT_DELETED` only if it was the account of this login and was deleted, `409 OTHER_ACCOUNT` if it exists
+   otherwise, open or deleted, and `404 ACCOUNT_NOT_STARTED` if it exists nowhere, even when this login has deleted another
+   account. Nothing is read or written;
 3. compares the epoch, and the position with the counter. If the epoch differs or the position is ahead, applies
    nothing and answers `restart` ([D11](decisions/D11-restore-pause-versions.md)). For a position ahead, it first gives the
    account a new epoch;
@@ -415,8 +416,8 @@ work as follows.
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. [Restaurer] and [Fermer] work without one: the item is created on the device, and enters the next
   account like any other item.
-- At a join, the offers stay when the stored person is the one who joins, or when the student answered [Ajouter].
-  Otherwise the transaction of the join drops them. The engine decides this before it calls the comparison, which receives
+- At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join
+  drops them, whatever the answer. The engine decides this before it calls the comparison, which receives
   only the offers that stay. An offer opens no sheet and changes no count.
 
 **Signing out confirms the list that was shown.** Before erasing, the engine compares the revision of that list with the
@@ -682,3 +683,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (the offers follow the data of the device): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`
+- Design, amendment (deleted is said only of the account named, never of another one): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-deleted-answer-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `main` at `69b9f6be2`

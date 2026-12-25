@@ -686,8 +686,8 @@ export function createModel({
   const calendars = new ServerCalendars()
   let accounts = new Map<string, StoredAccount>()
   const closed = new Set<string>()
-  /** The accounts that were deleted: their ids still belong to somebody. */
-  const closedIds = new Set<string>()
+  /** The accounts that were deleted, by id, each with its person. */
+  const closedIds = new Map<string, string>()
   const backups: ReadonlyMap<string, StoredAccount>[] = []
   const copyAll = (all: ReadonlyMap<string, StoredAccount>) =>
     new Map([...all].map(([person, account]) => [person, copy(account)]))
@@ -696,9 +696,11 @@ export function createModel({
     person: string,
     asked: string,
   ): { account: StoredAccount } | { error: ErrorCode } => {
-    if (closed.has(person)) return { error: "ACCOUNT_DELETED" }
     const account = accounts.get(person)
     if (account?.id === asked) return { account }
+    // The answer is about the account named, as in the real server.
+    if (closed.has(person) && closedIds.get(asked) === person)
+      return { error: "ACCOUNT_DELETED" }
     // An id that nobody has is the one of an account that a restore erased.
     const isKnown =
       closedIds.has(asked) || [...accounts.values()].some((a) => a.id === asked)
@@ -744,6 +746,8 @@ export function createModel({
         known: new Map(),
       }
       accounts.set(person, account)
+      // It takes a new login for granted. The real server answers `ACCOUNT_DELETED`
+      // until the old login is erased: `sessions.test.ts` holds that case.
       closed.delete(person)
       return describe(person, account)
     },
@@ -769,7 +773,7 @@ export function createModel({
       if (!account) return
       accounts.delete(person)
       closed.add(person)
-      closedIds.add(account.id)
+      closedIds.set(account.id, person)
     },
     addCalendar: (address, calendar) => calendars.add(address, calendar),
     loseCalendars: (address) => calendars.lose(address),

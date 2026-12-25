@@ -105,6 +105,7 @@ Messages, the same whether the account exists or not:
 | New password, option unticked | ☐ Déconnecter mes autres appareils. À cocher si un téléphone a été perdu ou volé. | ☐ Sign out my other devices. Tick this if a phone was lost or stolen. |
 | Clock far off | La connexion n'a pas abouti. Vérifiez la date et l'heure de votre téléphone. | Sign-in did not finish. Check your phone's date and time. |
 | Failed for another reason | La connexion n'a pas abouti. Réessayez, ou continuez sans compte. | Sign-in did not finish. Try again, or continue without an account. |
+| The same, on a sign-in page, which a signed-in student can see too | La connexion n'a pas abouti. Réessayez. | Sign-in did not finish. Try again. |
 | Service down | La connexion est indisponible pour le moment. L'application fonctionne normalement. | Sign-in is unavailable right now. The app works as usual. |
 
 The first sentence of "Address already used" tells a stranger that the address has an account. This

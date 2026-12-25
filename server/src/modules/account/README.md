@@ -29,10 +29,13 @@ The routes a signed-in student uses. An account can be read, started and deleted
    `UPDATE_REQUIRED` to a phone that is too old. A route that signs out or deletes has neither: leaving always works.
    `GET /v1/account` has neither as well, because the website reads there which account it deletes.
 2. When the body names an `account`, put `@NamedAccountRoute(LIMIT)` in place of `@SignedInRoute()`, and take the account with
-   `@NamedAccount() account: Account`. It checks the token, then counts the request for this person, then looks for the account, so
-   a refused request counts too and one above the limit reads no account. The last guard finds it by the token, never by the id of the request, and answers
-   `ACCOUNT_DELETED`, `OTHER_ACCOUNT` (the named one exists, open or deleted) or `ACCOUNT_NOT_STARTED` (it exists nowhere)
-   before the route runs. It read the account outside your transaction: lock the row and read it again before you write.
+   `@NamedAccount() account: Account`. It checks the token, then counts the request for this person, then looks for the account,
+   so a refused request counts too and one above the limit reads no account. The guard finds it by the token, never by the id of
+   the request. When it is not the open account named, the answer is about the one named, before the route runs:
+   `ACCOUNT_DELETED` only if it was the account of this login and was deleted, `OTHER_ACCOUNT` if it exists otherwise, open or
+   deleted, and `ACCOUNT_NOT_STARTED` if it exists nowhere, also when this login is closed. A browser erases its data on
+   `ACCOUNT_DELETED`, so never answer it for another account. The guard read the account outside your transaction: lock the row
+   and read it again before you write.
 3. Otherwise keep `@SignedInRoute()`, with `@RateLimit(LIMIT)` on the line above it, and take the person with
    `@SignedInPerson() person: AccountIdentity`.
 4. Add the route to `WRITTEN` in `account/account-routes.test.ts`. The file then calls it with the token of another person.
@@ -74,6 +77,7 @@ row of `calendar` that other people may have too. `account_calendar` links the t
 
 Both take `lockLogin()` of `account/login-lock.ts` first in their transaction, before any row. They wait for each other by login, also
 when no account exists yet. After the lock, read `account` and `closed_account` again: `closed_account` wins.
+`POST /v1/account` names a person, not an account: a closed login hears `ACCOUNT_DELETED` there.
 
 `DELETE /v1/account` works in this order. Everything that can refuse comes first, so one of our codes always means that nothing was
 deleted. Only `ACCOUNT_DELETED` says that it already was.

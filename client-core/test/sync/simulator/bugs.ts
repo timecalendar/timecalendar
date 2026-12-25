@@ -417,6 +417,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "closedLogin",
+    what: "the server says that an erased account was deleted, once its student deleted the next one",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "closed.has(person) && closedIds.get(asked) === person",
+        "closed.has(person)",
+      ],
+    ],
+  },
+  {
     name: "unreadLeft",
     what: "a device leaves before the comparison that follows a restore",
     research: [],
@@ -1571,14 +1583,24 @@ export const NEW_BUGS: readonly Bug[] = [
     what: "the texts still offered go when the same student joins again",
     research: [],
     patches: [
-      [`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "isAdded"],
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "input.device, isSamePerson",
+        "input.device, false",
+      ],
     ],
   },
   {
     name: "offersStayForOther",
-    what: "somebody who did not add the data still reads the texts offered here",
+    what: "another person's offers stay after [Ajouter]",
     research: [],
-    patches: [[`${ENGINE}/fullDownload.ts`, "isAdded || isSamePerson", "true"]],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "input.device, isSamePerson",
+        "input.device, true",
+      ],
+    ],
   },
   {
     name: "lineClosedEarly",

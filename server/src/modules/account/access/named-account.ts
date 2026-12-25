@@ -56,9 +56,11 @@ const readNamedAccount = (body: unknown): string | null => {
 
 /**
  * In place of `@SignedInRoute()`, for a route whose body names an `account`. The
- * account comes from the token. When the body names another one, nothing of
- * either account is read, and the answer is `OTHER_ACCOUNT` if the named one
- * exists, open or deleted, or `ACCOUNT_NOT_STARTED` if it exists nowhere.
+ * account comes from the token. When it is not the open one that the body names,
+ * nothing of either is read, and the answer is about the one named:
+ * `ACCOUNT_DELETED` only if it was the account of this login and was deleted,
+ * `OTHER_ACCOUNT` if it exists otherwise, open or deleted, and
+ * `ACCOUNT_NOT_STARTED` if it exists nowhere, also when this login is closed.
  *
  * The guards run in this order: the token, the limit, the account. The limit
  * counts the person of the token, and also the requests that the last guard

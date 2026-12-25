@@ -751,6 +751,27 @@ const ERASED: readonly Case[] = [
     },
   ),
   define(
+    "erased account: another phone starts it again and deletes it, and this one keeps its data and its edit",
+    apart(
+      [EVENT],
+      [
+        ...sharedThenErased,
+        type(1, "not sent"),
+        join(0, "add"),
+        sync(0),
+        { a: "endAccount", d: 0 },
+        sync(1),
+        { a: "signOut", d: 1, mode: "ended" },
+      ],
+    ),
+    {
+      check: all(shows(1, "not sent"), ({ devices }) => {
+        const queue = devices[1]?.queue
+        demand(queue?.length === 1, "the edit still waits on device 1", queue)
+      }),
+    },
+  ),
+  define(
     "erased account: a value typed twice waits, and another phone was first",
     apart(
       [EVENT],
@@ -1143,7 +1164,7 @@ export const OFFERS: readonly Case[] = [
       sync(0),
     ]),
     {
-      check: all(offersOnly(0, "closed"), ({ accounts }) => {
+      check: all(offersOnly(0), ({ accounts }) => {
         const found = accounts[1]?.filter(
           ({ fields }) => fields.title === "open",
         )
@@ -1203,7 +1224,7 @@ export const OFFERS: readonly Case[] = [
   define(
     "offers: another student adds the data",
     withOffers([...twoOffers, leaveWith(0, "keep"), signIn(0, 1)]),
-    { check: offersOnly(0, "open", "closed") },
+    { accepts: ["joined"], check: offersOnly(0) },
   ),
   define(
     "offers: another student does not add the data",
@@ -1231,7 +1252,17 @@ export const OFFERS: readonly Case[] = [
     { check: all(inAccount(1, isEmpty(0)), offersOnly(0)) },
   ),
   define(
-    "offers: a sheet that is cancelled leaves them, and [Ajouter] then keeps them",
+    "offers: a sheet that is cancelled leaves them",
+    withOffers([
+      ...twoOffers,
+      endAccount(0),
+      closeMessage(0),
+      { ...join(0, "cancel"), account: 1 },
+    ]),
+    { check: offersOnly(0, "open", "closed") },
+  ),
+  define(
+    "offers: a sheet that is cancelled, and [Ajouter] then ends them",
     withOffers([
       ...twoOffers,
       endAccount(0),
@@ -1239,16 +1270,16 @@ export const OFFERS: readonly Case[] = [
       { ...join(0, "cancel"), account: 1 },
       signIn(0, 1),
     ]),
-    { check: offersOnly(0, "open", "closed") },
+    { check: offersOnly(0) },
   ),
 ]
 
 /** The offers of one item may have several lines, some of them closed. */
 const OFFERS_OF_LINES: readonly Case[] = [
   define(
-    "offers: an earlier text stays when the account is deleted and somebody adds",
+    "offers: an earlier text ends when the account is deleted and somebody adds",
     withOffers([...twoTexts, endAccount(0), signIn(0, 1), sync(0)]),
-    { check: linesOf(0, "first", "second") },
+    { check: linesOf(0) },
   ),
   define(
     "offers: an earlier text stays when the same student is back",
@@ -1268,15 +1299,17 @@ const OFFERS_OF_LINES: readonly Case[] = [
     { accepts: ["joined", "restore", "restoredItem"], check: linesOf(0) },
   ),
   define(
-    "offers: a closed line of an earlier text stays closed in another account",
+    "offers: a closed line of an earlier text stays closed for the same student",
     withOffers([
       ...twoTextsOneClosed,
-      endAccount(0),
-      closeMessage(0),
-      signIn(0, 1),
+      leaveWith(0, "keep"),
+      signIn(0, 0),
       sync(0),
     ]),
-    { check: linesOf(0, "closed: first", "second") },
+    {
+      accepts: ["restore", "restoredItem"],
+      check: linesOf(0, "closed: first", "second"),
+    },
   ),
   define(
     "offers: refused by the same student, and an older copy stays: they stay",
