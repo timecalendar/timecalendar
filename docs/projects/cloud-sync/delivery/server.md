@@ -42,7 +42,7 @@ Repairs, each merged with its own tests. Independent review: the last round of R
 | The copy set aside stays when a device joins another account | #840 | `f9d0cfb1` |
 | A merged calendar keeps the later edit | #846 | `e381cb40` |
 | The server tests load a debugging tool only on request: the suite takes 2 to 3 minutes instead of 15 to 19 | #851 | `68ea67b0` |
-| Deleted texts follow the data they come from | #842 | open, after #824 |
+| Deleted texts follow the data they come from | #842 | `7fa27686` |
 
 Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
 
