@@ -20,6 +20,11 @@ const WIDTHS = [1024, 1280, 1440]
 const grid = (page: Page) => page.getByTestId("timed-calendar-grid")
 const tile = (page: Page) => grid(page).locator(".tc-event-tile")
 const heading = (page: Page) => page.getByRole("heading", { level: 1 })
+/** A font that comes later moves what was measured. */
+const fontsAreLoaded = (page: Page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready
+  })
 
 /** The first event of a new student: 10:00 to 11:00, on Wednesday. */
 async function createEvent(page: Page) {
@@ -245,6 +250,7 @@ test("on a phone, a message on two lines leaves the close button of a high sheet
     .filter({ has: page.getByRole("button", { name: "Annuler" }) })
   const sheet = page.getByRole("dialog", { name: "Matières" })
   const close = sheet.getByRole("button", { name: "Fermer" })
+  await fontsAreLoaded(page)
   await expect
     .poll(async () => {
       const box = (await message.boundingBox())!
@@ -286,6 +292,7 @@ test("a phone that is turned keeps the field being typed in over its keyboard", 
   await name.pressSequentially("L3 Info")
   // Already as high as it is on its side, so that only the turn changes the room.
   await openKeyboard(180)
+  await fontsAreLoaded(page)
   await expect
     .poll(async () => {
       const box = (await sheet.boundingBox())!

@@ -4,6 +4,12 @@ import { withAppTheme } from "./withAppTheme"
 
 const preview: Preview = {
   decorators: [withAppTheme],
+  // Before a story renders: a font that comes later moves what a story measures.
+  loaders: [
+    async () => {
+      await Promise.all(Array.from(document.fonts, (font) => font.load()))
+    },
+  ],
   globalTypes: {
     scheme: {
       description: "Colour scheme",
