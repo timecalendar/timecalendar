@@ -10,24 +10,40 @@ import {
   clear,
   clock,
   clone,
+  color,
   define,
   EVENT,
+  exam,
   note,
   remove,
+  removeDuring,
   restoreServer,
   script,
+  slow,
   signIn,
   step,
   SUBJECT,
   sync,
   TASK,
   type,
+  typeDuringAnswer,
+  upgrade,
   wait,
   addAgain,
   loseCalendar,
   MARK,
   edit,
 } from "./cases"
+import {
+  creationOfCopy,
+  creationWent,
+  cut,
+  cutBeforeTheEdit,
+  KEEP_NEWER,
+} from "./cutCreationCases"
+import { COPY_CHANGES_ITS_MIND } from "./joiningCases"
+import { LAST_STAYS } from "./lostAnswerCases"
+import { makeRefused } from "./judge"
 import { typeTask } from "./lineCases"
 import { emptyNote, joinsChanged, otherColor } from "./restoredLineCases"
 import type { Action } from "./script"
@@ -50,7 +66,12 @@ const signOut = (
   d: number,
   mode: "keep" | "remove" = "remove",
   isOnline = false,
-): Action => ({ a: "signOut", d, mode, ...(isOnline && { online: true }) })
+): Action => ({
+  a: "signOut",
+  d,
+  mode,
+  ...(isOnline && { online: true }),
+})
 const putBack = (d: number): Action => ({ a: "putBack", d })
 const onSecond = (action: Action) => ({ ...action, n: 1 }) as Action
 /** Device 1 types while a request of device 0 is on its way, for 5 minutes. */
@@ -558,7 +579,15 @@ const CALENDARS: readonly BlindSpot[] = [
     script(
       [CALENDAR, EVENT],
       0,
-      [add(1), sync(1), ...BOTH_COPIES, remove(0, 0, 1), sync(0), sync(1)],
+      [
+        add(1),
+        sync(1),
+        ...BOTH_COPIES,
+        step(0),
+        remove(0, 0, 1),
+        sync(0),
+        sync(1),
+      ],
       { page: 1 },
     ),
     { accepts: ["duplicate"] },
@@ -1196,7 +1225,9 @@ const AFTER_SECOND_READING: readonly BlindSpot[] = [
       [EVENT],
       1,
       [type(0, "A"), clone(0), type(0, "B"), sync(0), clock(1, -60)],
-      { devices: 1 },
+      {
+        devices: 1,
+      },
     ),
   ),
   spot(
@@ -1228,6 +1259,790 @@ const AFTER_SECOND_READING: readonly BlindSpot[] = [
       sync(0),
       sync(1),
     ]),
+  ),
+]
+
+/** From the third reading. */
+const AFTER_THIRD_READING: readonly BlindSpot[] = [
+  // What a joining brings has no time, so no clock changes it (D02, loss 5).
+  spot(
+    "firstWins",
+    "blind spot: a joining brings a calendar, its clock changes, and a name typed after it wins",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        signIn(0),
+        clock(0, -DAY),
+        type(0, "earlier", calendarName),
+        signIn(1),
+        add(1),
+        type(1, "later", calendarName),
+        sync(0),
+        sync(1),
+      ],
+      { signedIn: false },
+    ),
+  ),
+  spot(
+    "firstWins",
+    "blind spot: a joining brings a note of another account, its clock changes, and an edit wins",
+    script(
+      [SUBJECT],
+      0,
+      [
+        add(0),
+        type(0, "from account 1", note),
+        signIn(0, 1),
+        sync(0),
+        { a: "signOut", d: 0, mode: "keep" },
+        signIn(0, 0),
+        clock(0, -DAY),
+        type(0, "earlier", note),
+        signIn(1, 0),
+        add(1),
+        type(1, "later", note),
+        sync(0),
+        sync(1),
+      ],
+      { accounts: 2, signedIn: false },
+    ),
+  ),
+  // A backup made after the mistake holds it, and explains nothing (D02, loss 3).
+  spot(
+    "colorReturns",
+    "blind spot: an old color beats one that is brought, and a later backup has it",
+    script(
+      [CALENDAR],
+      0,
+      [
+        restoreServer,
+        add(0),
+        type(0, "#111111", calendarColor),
+        signIn(0),
+        sync(0),
+        remove(0),
+        add(0),
+        sync(0),
+        add(1),
+        type(1, "#222222", calendarColor),
+        signIn(1),
+        sync(1),
+        backUpServer,
+        restoreServer,
+      ],
+      { signedIn: false },
+    ),
+  ),
+  spot(
+    "takenNoteReturns",
+    "blind spot: a note that a restore took beats one that is brought, and a later backup has it",
+    script(
+      [SUBJECT],
+      0,
+      [
+        add(0),
+        signIn(0),
+        sync(0),
+        backUpServer,
+        type(0, "taken", note),
+        sync(0),
+        restoreServer,
+        { a: "signOut", d: 0, mode: "remove" },
+        add(1),
+        type(1, "brought", note),
+        signIn(1),
+        sync(1),
+        backUpServer,
+        restoreServer,
+      ],
+      { signedIn: false },
+    ),
+  ),
+  // The two ways around the script above about "Z" and "A" (D02, loss 3).
+  spot(
+    "repairBeforeAll",
+    "blind spot: the same, and the answer to the older edit was lost before the restore",
+    script([EVENT], 1, [
+      type(1, "A"),
+      type(0, "Z"),
+      sync(0),
+      backUpServer,
+      type(0, "B"),
+      sync(0),
+      step(1, "loseAnswer"),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+  ),
+  spot(
+    "repairBeforeAll",
+    "blind spot: the same, and a clock changes once everything is sent",
+    script([EVENT], 1, [
+      type(1, "A"),
+      type(0, "Z"),
+      sync(0),
+      backUpServer,
+      type(0, "B"),
+      sync(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+      clock(1, -60),
+    ]),
+  ),
+]
+
+/** The creation took "older" to the account, and the edit itself still waits. */
+const olderByCreation = [
+  add(1),
+  sync(1),
+  add(0),
+  type(0, "older"),
+  step(0),
+] as const
+const onePerPage = { page: 1 }
+// Close to the losses of a creation and an edit that go in two requests (D02, 2 (b)
+// and the rare case of a copied phone). Each one lacks a single condition.
+const CUT: readonly BlindSpot[] = [
+  spot(
+    "noIds",
+    "blind spot: a text is replaced once the edit has arrived too, and the edit goes again",
+    script(
+      [EVENT],
+      0,
+      [
+        ...olderByCreation,
+        clock(0, -300),
+        step(0, "loseAnswer"),
+        sync(1),
+        onSecond(type(1, "newer")),
+        sync(1),
+        sync(0),
+      ],
+      onePerPage,
+    ),
+  ),
+  spot(
+    "noIds",
+    "blind spot: a clock changes once the edit has arrived, and the edit goes again",
+    script(
+      [EVENT],
+      0,
+      [
+        ...olderByCreation,
+        step(1),
+        onSecond(type(1, "newer")),
+        sync(1),
+        step(0, "loseAnswer"),
+        clock(0, -300),
+        sync(0),
+      ],
+      cut,
+    ),
+  ),
+  spot(
+    "noIds",
+    "blind spot: an edit of an event that the account had goes again, with another clock",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "older"),
+        clock(0, -300),
+        step(0, "loseAnswer"),
+        sync(1),
+        type(1, "newer"),
+        sync(1),
+        sync(0),
+      ],
+      onePerPage,
+    ),
+  ),
+  spot(
+    "alsoServer",
+    "blind spot: a phone replaces its own text, and its copy with another clock sends the first one",
+    script(
+      [EVENT],
+      0,
+      [
+        ...olderByCreation,
+        clone(0),
+        type(0, "own"),
+        sync(0),
+        sync(1),
+        clock(2, -300),
+        sync(2),
+      ],
+      onePerPage,
+    ),
+  ),
+  spot(
+    "creationSawAll",
+    "blind spot: the edit of the copy has arrived too, and only the copy offers its text",
+    cutBeforeTheEdit(step(2), edit(2, 2), remove(0), sync(0)),
+  ),
+  spot(
+    "ownText",
+    "blind spot: only the copy can offer its text, and it says nothing",
+    cutBeforeTheEdit(remove(0), sync(0)),
+  ),
+  ...Object.entries(KEEP_NEWER).map(([name, actions]) =>
+    spot(
+      "lastArrivalWins",
+      `blind spot: a creation went before its edit, and is replaced on another device: ${name}`,
+      script([EVENT], 0, [...creationWent, ...actions], cut),
+    ),
+  ),
+  spot(
+    "nothingSeen",
+    "blind spot: a creation went before its edit, and a device that read both changes the text, then its clock",
+    script(
+      [EVENT],
+      0,
+      [
+        ...creationWent,
+        step(1),
+        sync(0),
+        sync(1),
+        type(1, "newer"),
+        clock(1, 300),
+        sync(1),
+      ],
+      cut,
+    ),
+  ),
+  spot(
+    "noIds",
+    "blind spot: a creation and its edit went in one request, with another clock, and go again",
+    script([EVENT], 0, [
+      add(0),
+      type(0, "older"),
+      clock(0, -300),
+      step(0, "loseAnswer"),
+      sync(1),
+      type(1, "newer"),
+      sync(1),
+      sync(0),
+    ]),
+  ),
+  spot(
+    "noIds",
+    "blind spot: a phone is lost before its edit goes, and its copy sends the creation it knows",
+    creationOfCopy({ a: "wipe", d: 0 }, sync(2)),
+  ),
+  spot(
+    "lastArrivalWins",
+    "blind spot: a copy sends a creation whose id is forgotten, after the edit of the first phone",
+    creationOfCopy({ a: "forget" }, sync(0), sync(2)),
+  ),
+  spot(
+    "lastArrivalWins",
+    "blind spot: a clock changes once the text is accepted, and a copy sends the text before after 180 days",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "typed first"),
+        clone(0),
+        type(0, "typed last"),
+        sync(0),
+        clock(0, 60),
+        sync(0),
+        { a: "forget" },
+      ],
+      { devices: 1 },
+    ),
+  ),
+]
+
+/** The backup is from before the calendar, which two devices then add again. */
+const addedAgainByBoth = (...more: readonly Action[]) =>
+  script([CALENDAR], 0, [
+    backUpServer,
+    add(0),
+    sync(0),
+    sync(1),
+    { a: "loseCalendar", n: 0, several: true },
+    addAgain(1),
+    ...more,
+    sync(1),
+    sync(0),
+  ])
+const tooLong = type(0, makeRefused(1))
+/** After the review of the second repairs of the engine. */
+const REFUSED_CREATIONS: readonly BlindSpot[] = [
+  spot(
+    "correctionStuck",
+    "blind spot: a link waits behind a name that the student has corrected",
+    addedAgainByBoth(
+      tooLong,
+      addAgain(0),
+      restoreServer,
+      sync(0),
+      type(0, "corrected"),
+      sync(0),
+    ),
+  ),
+  spot(
+    "linkUnknown",
+    "blind spot: a good link is refused once, with no refused value beside it",
+    addedAgainByBoth(addAgain(0), restoreServer, sync(0)),
+  ),
+  ...(
+    [
+      ["calendar", CALENDAR],
+      ["event", EVENT],
+    ] as const
+  ).map(([name, kind]) =>
+    spot(
+      "refusedHoldsAll",
+      `blind spot: a new ${name} has a refused title, and the account has a newer value beside it`,
+      script([kind], 0, [
+        backUpServer,
+        add(0),
+        sync(0),
+        sync(1),
+        tooLong,
+        sync(0),
+        restoreServer,
+        sync(0),
+        sync(1),
+        edit(1, 1),
+        edit(1, 2),
+        sync(1),
+        sync(0),
+      ]),
+      { accepts: ["refused"] },
+    ),
+  ),
+]
+
+/** Close to a slow request that wins (D02, 2): here the text typed last stands. */
+const deletedMeanwhile = (minutes: number) =>
+  script([EVENT], 1, [
+    type(1, "A"),
+    wait(1),
+    type(0, "B"),
+    sync(0),
+    { ...removeDuring(1), minutes },
+    sync(1),
+    sync(0),
+  ])
+const NOT_SLOW_ENOUGH = [0, 5].flatMap((minutes) =>
+  ["discarded", "lastArrivalWins"].map((bug) =>
+    spot(
+      bug,
+      `blind spot: an event is deleted while an earlier text is ${minutes} minutes on its way: ${bug}`,
+      deletedMeanwhile(minutes),
+    ),
+  ),
+)
+
+/**
+ * The answer has no room to say that the request was slow (D02, 2). The later text
+ * is typed an hour after the other one, so no delay explains that it goes.
+ */
+const TYPED_AN_HOUR_LATER = [0, 5].flatMap((minutes) =>
+  ["firstWins", "firstArrivalStays"].map((bug) =>
+    spot(
+      bug,
+      `blind spot: a request arrives twice after ${minutes} minutes, an hour before the later text: ${bug}`,
+      script(
+        [EVENT],
+        1,
+        [
+          type(0, "A"),
+          wait(1),
+          add(1),
+          sync(1),
+          // The edit has no room beside the creation, and goes again.
+          step(0),
+          { ...typedMeanwhile, minutes, fate: "twice" },
+          sync(1),
+        ],
+        { page: 1 },
+      ),
+      { order: 1 },
+    ),
+  ),
+)
+
+/** Each one lacks a reason, or the 180 days (D02, 2 (a)). */
+const LOST_ANSWERS = Object.entries(LAST_STAYS).map(([name, [bug, played]]) =>
+  spot(bug, `blind spot: an answer is lost: ${name}`, played),
+)
+
+/** The "no" of device 1 is typed last, whatever the copy said before (D02, 5). */
+const AFTER_THE_COPY = ["firstWins", "firstArrivalStays"].map((bug) =>
+  spot(
+    bug,
+    `blind spot: a copy says yes, no and yes before the last no: ${bug}`,
+    COPY_CHANGES_ITS_MIND.before,
+  ),
+)
+
+/** The value that wins takes nothing over from a change that the server refused. */
+const CLOCK_OF_NOBODY = [
+  spot(
+    "firstWins",
+    "blind spot: the wrong clock of a copy is on a text that the account had replaced",
+    script([EVENT], 1, [
+      type(0, "A"),
+      clone(0),
+      type(0, "B"),
+      sync(0),
+      type(1, "C"),
+      clock(2, -300),
+      sync(2),
+      sync(1),
+    ]),
+  ),
+  spot(
+    "firstWins",
+    "blind spot: the wrong clock is on the same text in another account",
+    script(
+      [SUBJECT],
+      0,
+      [
+        add(0),
+        signIn(0, 0),
+        type(0, "A"),
+        sync(0),
+        signIn(1, 0),
+        sync(1),
+        add(2),
+        signIn(2, 1),
+        type(2, "A"),
+        clock(2, -300),
+        type(0, "B"),
+        sync(0),
+        type(1, "C"),
+        sync(2),
+        sync(1),
+      ],
+      { ...three, accounts: 2, ...signedOut },
+    ),
+  ),
+]
+
+/** The device had its answer, or the later text had arrived: no id is forgotten. */
+const NOT_FORGOTTEN = [
+  spot(
+    "noRaise",
+    "blind spot: a copy sends the earlier text again after its answer, before the 180 days",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "A"),
+        clone(0),
+        typeDuringAnswer(0, "B"),
+        step(1, "loseAnswer"),
+        clock(0, 60),
+        { a: "forget" },
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "noRaise",
+    "blind spot: the earlier text arrives again after its answer, before the 180 days",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "A"),
+        typeDuringAnswer(0, "B"),
+        { a: "replay", n: 0 },
+        clock(0, 60),
+        { a: "forget" },
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "firstArrivalStays",
+    "blind spot: a clock changes after the text that a copy sends in time",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "A"),
+        step(0, "loseAnswer"),
+        type(0, "B"),
+        clone(0),
+        type(0, "C"),
+        clock(0, 60),
+        { a: "forget" },
+        sync(1),
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "answeredAgain",
+    "blind spot: a device sends a text again that it had the answer for",
+    script(
+      [EVENT],
+      1,
+      [
+        type(1, "A"),
+        clone(1),
+        signOut(2, "keep"),
+        sync(1),
+        type(0, "B"),
+        sync(0),
+        { a: "forget" },
+        upgrade(1),
+        clock(1, -300),
+        sync(1),
+      ],
+      { oldApp: true },
+    ),
+  ),
+]
+
+/** The copy of a device comes after the 180 days: the server forgets nothing then. */
+const NOT_FORGOTTEN_AGAIN = [
+  spot(
+    "lastArrivalWins",
+    "blind spot: a copy is made after the 180 days, and a slow request arrives again",
+    script(
+      [EVENT],
+      1,
+      [
+        { a: "forget" },
+        type(1, "A"),
+        typeDuringAnswer(1, "B"),
+        typeDuringAnswer(0, "A"),
+        clone(1),
+        { a: "replay", n: 1 },
+      ],
+      { devices: 2 },
+    ),
+  ),
+]
+
+/** Only an edit goes in two messages, not what the new item had from the start. */
+const NEVER_EDITED = [
+  spot(
+    "allFields",
+    "blind spot: a slow request brings again what the new item had",
+    script([EVENT], 1, [type(0, "A"), slow(0, 1, 10, color, "twice")]),
+  ),
+]
+
+/** The edit itself came with its creation, in one request: nothing waits for it. */
+const SENT_AT_ONCE = [
+  spot(
+    "newId",
+    "blind spot: a copy sends a new item and its edit again, under other ids",
+    script(
+      [EVENT],
+      0,
+      [
+        add(1),
+        type(1, "yes", exam),
+        clone(1),
+        step(2),
+        type(2, "no", exam),
+        clock(2, 60),
+      ],
+      { devices: 2 },
+    ),
+  ),
+]
+
+/** The account had this value, and nobody typed it again: it wins by no clock. */
+const NOT_TYPED_AGAIN = [
+  spot(
+    "allFields",
+    "blind spot: a tick brings back the text that another one replaced, before a deletion",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "yes", exam),
+        typeDuringAnswer(1, "A"),
+        clock(1, 60),
+        sync(1),
+        remove(2),
+      ],
+      { devices: 3 },
+    ),
+  ),
+]
+
+/** What a device gives back has no time: no other value looks later than it. */
+const NO_TIME_TO_COMPARE = ["firstWins", "firstArrivalStays"].map((bug) =>
+  spot(
+    bug,
+    `blind spot: an item that a joining brought is edited after its id is forgotten: ${bug}`,
+    script(
+      [SUBJECT],
+      0,
+      [
+        add(0),
+        type(0, "A"),
+        signIn(0),
+        step(0, "loseAnswer"),
+        { a: "forget" },
+        type(0, "B"),
+        sync(0),
+      ],
+      signedOut,
+    ),
+  ),
+)
+
+/** What a device has received is what it was sent, not what it says itself. */
+const NOT_AS_FAR_AS_IT_WAS = [
+  spot(
+    "positionStays",
+    "blind spot: a device reads all again before it types, and the server forgets the ids",
+    script(
+      [EVENT],
+      0,
+      [
+        add(1),
+        type(1, "A"),
+        step(1),
+        { a: "replay", n: 0 },
+        upgrade(1),
+        step(1),
+        type(1, "B"),
+        clock(1, 60),
+        { a: "forget" },
+        sync(1),
+      ],
+      { isCut: true, oldApp: true },
+    ),
+  ),
+  spot(
+    "positionStays",
+    "blind spot: another device reads all again before it types, with a wrong clock",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "older"),
+        step(0),
+        step(1),
+        sync(0),
+        upgrade(1),
+        step(1),
+        type(1, "newer"),
+        clock(1, 300),
+        sync(1),
+      ],
+      { isCut: true, oldApp: true },
+    ),
+  ),
+]
+
+/** The server knows the change already, so it compares no time (D02, 2). */
+const NOT_SLOW = ["firstWins", "firstArrivalStays"].map((bug) =>
+  spot(
+    bug,
+    `blind spot: a request arrives again much later, and was not slow: ${bug}`,
+    script([EVENT], 1, [
+      type(0, "earlier"),
+      type(1, "later"),
+      sync(0),
+      { a: "replay", n: 0 },
+    ]),
+  ),
+)
+
+/** Nobody typed what a device gives back: it wins over nothing (D02, 3). */
+const GIVEN_BACK_WINS = [
+  spot(
+    "zero",
+    "blind spot: a copy gives back the older text of an item that was created again",
+    script(
+      [EVENT],
+      0,
+      [
+        backUpServer,
+        add(0),
+        type(0, "A"),
+        sync(0),
+        clone(0),
+        restoreServer,
+        type(0, "B"),
+        step(0),
+        step(0),
+        step(0),
+        signOut(0),
+        sync(2),
+      ],
+      { isCut: true },
+    ),
+  ),
+  spot(
+    "olderGivenBack",
+    "blind spot: a text of before the backup replaces it, and the last one is not offered",
+    script([EVENT], 1, [
+      type(1, "A"),
+      sync(1),
+      type(0, "Z"),
+      sync(0),
+      backUpServer,
+      type(0, "B"),
+      clock(0, -300),
+      sync(0),
+      restoreServer,
+      sync(1),
+      remove(1),
+      sync(1),
+      sync(0),
+    ]),
+  ),
+  spot(
+    "firstArrivalStays",
+    "blind spot: a slow request gives a text back, and another one waits",
+    script([EVENT], 1, [
+      backUpServer,
+      type(0, "A"),
+      sync(0),
+      wait(0.05),
+      type(1, "B"),
+      restoreServer,
+      step(0),
+      step(0),
+      { ...typedMeanwhile, minutes: 10, field: color },
+      sync(1),
+    ]),
+  ),
+  spot(
+    "firstArrivalStays",
+    "blind spot: a slow request that arrives twice gives a text back, and another one waits",
+    script(
+      [EVENT],
+      1,
+      [
+        backUpServer,
+        type(0, "A"),
+        sync(0),
+        wait(0.05),
+        type(1, "B"),
+        restoreServer,
+        add(2),
+        sync(2),
+        step(0),
+        step(0),
+        step(0),
+        { ...typedMeanwhile, e: 2, minutes: 10, field: color, fate: "twice" },
+        sync(1),
+      ],
+      { ...three, page: 1 },
+    ),
   ),
 ]
 
@@ -1309,6 +2124,7 @@ const RESTORED_LINES: readonly BlindSpot[] = [
   spot(
     // Seed 20492 of the lines, with one text for the event and its task.
     "orphanTaskForgotten",
+    // The real server leaves the change that has no room, so this is for the model only.
     "blind spot: a task goes with its event, which has the same text",
     script(
       [EVENT, TASK],
@@ -1333,7 +2149,7 @@ const RESTORED_LINES: readonly BlindSpot[] = [
         bringBack(1, 2),
         typeTask(2, "v1 of the event"),
       ],
-      { ...three, page: 2 },
+      { ...three, page: 2, isSpread: true },
     ),
   ),
 ]
@@ -1404,6 +2220,125 @@ const MOVED_LINES: readonly BlindSpot[] = [
   ),
 ]
 
+/** An edit answered `older` wrote nothing: its clock and its delay count for nothing (D02, 2). */
+const ANSWERED_OLDER = [
+  spot(
+    "firstWins",
+    "blind spot: the wrong clock of an edit that the server refused",
+    script([EVENT], 1, [
+      type(0, "A"),
+      clone(0),
+      type(0, "B"),
+      sync(0),
+      type(0, "A"),
+      sync(0),
+      type(0, "D"),
+      type(1, "E"),
+      wait(1),
+      clock(2, -300),
+      sync(2),
+      sync(0),
+      sync(1),
+    ]),
+  ),
+  ...["firstWins", "firstArrivalStays"].map((bug) =>
+    spot(
+      bug,
+      `blind spot: the slow request of an edit that the server refused: ${bug}`,
+      script([EVENT], 1, [
+        type(0, "A"),
+        clone(0),
+        type(0, "B"),
+        sync(0),
+        type(0, "A"),
+        sync(0),
+        wait(0.05),
+        type(1, "C"),
+        slow(2, 1, 10, color),
+        sync(1),
+      ]),
+    ),
+  ),
+]
+
+/** After a restore a device gives back what it had the answer for, without a time (D02, 3). */
+const GIVEN_BACK_WITHOUT_A_CLOCK = [
+  spot(
+    "firstArrivalStays",
+    "blind spot: the clock changes after the answer, and a restore follows",
+    script([EVENT], 1, [
+      backUpServer,
+      type(0, "B"),
+      sync(0),
+      type(1, "C"),
+      clock(0, -300),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+  ),
+  spot(
+    "firstArrivalStays",
+    "blind spot: sent with a wrong clock, and given back after a restore",
+    script([EVENT], 1, [
+      backUpServer,
+      type(0, "B"),
+      clock(0, -300),
+      sync(0),
+      type(1, "C"),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+  ),
+  spot(
+    "firstArrivalStays",
+    "blind spot: a copy with a wrong clock never had the value that is given back",
+    script([EVENT], 1, [
+      backUpServer,
+      type(0, "A"),
+      clone(0),
+      type(0, "B"),
+      type(1, "C"),
+      wait(1),
+      clock(2, -300),
+      sync(2),
+      sync(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+  ),
+]
+
+/** A text that the student replaced offline never left, so the account never took it. */
+const NEVER_LEFT = [
+  spot(
+    "allFields",
+    "blind spot: a tick brings the text of another device, typed here before and never sent",
+    script(
+      [EVENT],
+      1,
+      [
+        type(2, "init"),
+        type(2, "tmp"),
+        sync(2),
+        type(0, "init"),
+        sync(0),
+        sync(2),
+        sync(1),
+        type(2, "yes", exam),
+        type(1, "A"),
+        clock(1, 60),
+        sync(1),
+        sync(2),
+        remove(0),
+      ],
+      { devices: 3 },
+    ),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1419,8 +2354,28 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...TOO_WIDE,
   ...LINKS,
   ...AFTER_SECOND_READING,
+  ...AFTER_THIRD_READING,
+  ...CUT,
+  ...REFUSED_CREATIONS,
+  ...LOST_ANSWERS,
+  ...NOT_SLOW_ENOUGH,
+  ...TYPED_AN_HOUR_LATER,
+  ...AFTER_THE_COPY,
+  ...CLOCK_OF_NOBODY,
+  ...NOT_FORGOTTEN,
+  ...NOT_FORGOTTEN_AGAIN,
+  ...NEVER_EDITED,
+  ...SENT_AT_ONCE,
+  ...NOT_TYPED_AGAIN,
+  ...NO_TIME_TO_COMPARE,
+  ...NOT_AS_FAR_AS_IT_WAS,
+  ...NOT_SLOW,
+  ...GIVEN_BACK_WINS,
   ...RESTORED_LINES,
   ...JOINED_LINES,
   ...MOVED_LINES,
+  ...ANSWERED_OLDER,
+  ...GIVEN_BACK_WITHOUT_A_CLOCK,
+  ...NEVER_LEFT,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

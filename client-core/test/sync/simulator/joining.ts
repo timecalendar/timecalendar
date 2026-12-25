@@ -418,7 +418,7 @@ export function checkQuestion(
 
 /** Cancelled, failed or killed before the end: both sides are as they were. */
 export function checkUntouched(before: Holding, after: Holding): void {
-  const rest = ({ queue, offers }: Holding) => JSON.stringify([queue, offers])
+  const rest = ({ queue, offers }: Holding) => toJson([queue, offers])
   if (!isSameDump(before.dump, after.dump) || rest(before) !== rest(after))
     fail("it did not end, and the device changed")
 }
@@ -520,25 +520,30 @@ export function checkOffers(
   }
   const list = (offers: readonly OfferedText[]) =>
     offers.flatMap((offer) =>
-      [offer, ...offer.tasks].map(({ kind, record, fields }) => ({
-        key: `${kind}/${record}`,
-        // A text that the account left out has a line of its own.
-        moved: `${kind}/${getEarlierId({ kind, record, fields })}`,
-        // Another device may have brought it back.
-        restored: `${kind}/${getRestoredId({ kind, record })}`,
-        text: encode(fields),
-        textNow: encode(getFieldsNow({ kind, record, fields })),
-        movedText: encode(
-          getMovedFields({
-            kind,
-            record,
-            fields: getFieldsNow({ kind, record, fields }),
-          }),
-        ),
-        closed: offer.closed,
-        // Brought back: the student sees it in no list.
-        isHidden: offer.restored,
-      })),
+      [offer, ...offer.tasks].map(({ kind, record, fields }) => {
+        const fieldsNow = getFieldsNow({ kind, record, fields })
+        return {
+          key: `${kind}/${record}`,
+          // A text that the account left out has a line of its own.
+          moved: `${kind}/${getEarlierId({ kind, record, fields })}`,
+          // Another device may have brought it back.
+          restored: `${kind}/${getRestoredId({ kind, record })}`,
+          text: encode(fields),
+          textNow: encode(fieldsNow),
+          movedText: encode(
+            getMovedFields({ kind, record, fields: fieldsNow }),
+          ),
+          // A task that was brought back is in the event that came back with it.
+          ownText: encode(
+            Object.fromEntries(
+              Object.entries(fieldsNow).filter(([name]) => name !== "owner"),
+            ),
+          ),
+          closed: offer.closed,
+          // Brought back: the student sees it in no list.
+          isHidden: offer.restored,
+        }
+      }),
     )
   // A task may be in a line that is closed, and in the offer of its event too.
   const now = list(after.offers)
@@ -612,7 +617,17 @@ export function checkOffers(
         : one.text === was.movedText &&
           !one.isHidden &&
           (was.isHidden || one.closed === was.closed)
-    if (!found.some(isSameLine)) fail(`${key} is no longer offered`)
+    // Its text was on the screen under this id. The account deleted that item, so
+    // the student sees the text in the line of it (D02).
+    const isLineOfShown = (one: (typeof now)[number]) =>
+      was.isHidden &&
+      before.dump.has(restored) &&
+      one.key === restored &&
+      one.ownText === was.ownText &&
+      !one.closed &&
+      !one.isHidden
+    if (!found.some(isSameLine) && !now.some(isLineOfShown))
+      fail(`${key} is no longer offered`)
   }
   // Another device brought all of it back: the line closes by itself (D02).
   const isBack = (offer: OfferedText) =>

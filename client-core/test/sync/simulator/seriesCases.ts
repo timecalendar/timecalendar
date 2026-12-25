@@ -158,10 +158,13 @@ const isGivenBack = (end: End): void => {
 const endsAsTyped =
   (device: number, kind: string, field: string) =>
   (end: End): void => {
-    const typed = changesOf(end, device)
-      .flatMap(({ at, set = {} }) => (at === null ? [] : (set[field] ?? [])))
+    const last = changesOf(end, device)
+      .filter(({ at, set = {} }) => at !== null && isSet(set[field]))
       .at(-1)
-    const [found] = itemsOf(end, kind).map((one) => one.fields[field])
+    const typed = last?.set?.[field]
+    const found = itemsOf(end, kind).find(
+      ({ record }) => record === last?.record,
+    )?.fields[field]
     demand(
       typed !== undefined && toText(found) === toText(typed),
       `${field} as device ${device} typed it, ${JSON.stringify(typed)}`,
@@ -1023,7 +1026,9 @@ const CREATIONS = [
       takesBack(
         "and leaves the title that was refused",
         [tooLong(1), sync(1), sync(1), sync(0)],
-        { check: counts(0, 0, 0) },
+        {
+          check: counts(0, 0, 0),
+        },
       ),
       takesBack("and the request comes twice", [step(1, "twice"), sync(1)]),
       takesBack("and a copy of the device brings it first", [

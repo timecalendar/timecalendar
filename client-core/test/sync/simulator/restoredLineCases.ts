@@ -50,7 +50,10 @@ const hasNoTextOf =
     demand(
       !JSON.stringify([found, records]).includes(text),
       `device ${d} to have no ${text}`,
-      { found, records },
+      {
+        found,
+        records,
+      },
     )
   }
 /** A text on the screen, and its line in no list. */
@@ -115,7 +118,7 @@ const PARTS: readonly Case[] = [
   ),
   define(
     "restored line: one text of three loses, and the others wait for another page",
-    twoTasks(1, step(0), step(0), step(0), step(0), signOut(0)),
+    twoTasks(1, ...Array.from({ length: 6 }, () => step(0)), signOut(0)),
     {
       check: all(offers(0, "task", 0, "typed"), ({ devices }) => {
         const found = devices[0]?.offers.filter((one) => one.restored) ?? []
@@ -238,6 +241,7 @@ const CHANGED: readonly Case[] = [
   ),
   define(
     // The deletion was first. It wins, and the text is offered.
+    // The real server leaves the change that has no room, so this is for the model only.
     "restored line: the student had just deleted the item that the text goes to",
     script(
       [TASK],
@@ -258,7 +262,7 @@ const CHANGED: readonly Case[] = [
         bringClosedBack(0),
         sync(0),
       ],
-      { page: 1 },
+      { page: 1, isSpread: true },
     ),
     { check: offers(0, "task", 0, "typed") },
   ),
@@ -296,7 +300,9 @@ const LATER: readonly Case[] = [
   define(
     "restored line: signed out with the data kept, it is in no list",
     asksFor(signOut(0)),
-    { check: waitsHidden(0, "typed") },
+    {
+      check: waitsHidden(0, "typed"),
+    },
   ),
   define(
     "restored line: the student signs in again, and the text loses then",
@@ -360,7 +366,7 @@ const losesLater = (...last: readonly Action[]) =>
       sync(1),
       ...last,
     ],
-    { page: 1 },
+    { page: 1, isSpread: true },
   )
 const editOther: Action = { ...type(0, "other"), n: 0 }
 /** Answered, and the page with the text that stays has not come. */
@@ -495,7 +501,7 @@ const PAGES: readonly Case[] = [
         bringBack(0),
         sync(0),
       ],
-      { page: 1 },
+      { page: 1, isSpread: true },
     ),
     {
       check: lines(0, "typed", "typed in the task"),
@@ -730,7 +736,9 @@ const JUDGED: readonly Case[] = [
       [TASK],
       0,
       [...ACCOUNT_GONE, bringBack(0), { a: "wipe", d: 0 }, signIn(0)],
-      { signedIn: false },
+      {
+        signedIn: false,
+      },
     ),
   ),
   define(
@@ -795,6 +803,7 @@ const JUDGED: readonly Case[] = [
   ),
   define(
     // Seed 20492 of the lines. Device 2 has "typed later" in the line of the event.
+    // The real server leaves the change that has no room, so this is for the model only.
     "restored line: typed over, and its event is gone while the task is elsewhere",
     script(
       [EVENT, TASK],
@@ -819,7 +828,7 @@ const JUDGED: readonly Case[] = [
         bringBack(1, 2),
         typeTask(2, "typed later"),
       ],
-      { devices: 3, page: 2 },
+      { devices: 3, page: 2, isSpread: true },
     ),
   ),
   define(

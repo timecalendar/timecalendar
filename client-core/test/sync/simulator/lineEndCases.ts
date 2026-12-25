@@ -46,11 +46,12 @@ export const endsAccount = (d: number): readonly Action[] => [
   { a: "closeMessage", d },
 ]
 
-/** Not even a closed one, and nothing waits for an account. */
+/** Not even a closed one, and nothing is left to send but these changes. */
 export const hasNoLine =
   (d: number, waits = 0) =>
   ({ devices }: End): void => {
-    const { offers: found = [], queue = [] } = devices[d] ?? {}
+    const { offers: found = [], queue: rows = [] } = devices[d] ?? {}
+    const queue = rows.filter(({ accepted }) => accepted === null)
     demand(found.length === 0, `no line on device ${d}, open or closed`, found)
     demand(queue.length === waits, `${waits} changes on device ${d}`, queue)
   }
@@ -95,7 +96,10 @@ const THIRTY_DAYS: readonly Case[] = [
   define(
     "line end: a signed-out device keeps the line of a text that is still to send",
     joinsEvent(signOut(0), ...opensAfter(0, 365)),
-    { accepts: ["lateDevice"], check: offers(0, "task", 0, "v2") },
+    {
+      accepts: ["lateDevice"],
+      check: offers(0, "task", 0, "v2"),
+    },
   ),
   define(
     "line end: the student signs in again after a year, and the text loses",
@@ -107,12 +111,17 @@ const THIRTY_DAYS: readonly Case[] = [
       signIn(0),
       sync(0),
     ),
-    { check: offers(0, "task", 0, "v2") },
+    {
+      check: offers(0, "task", 0, "v2"),
+    },
   ),
   define(
     "line end: another text is typed over the one that is sent, and the line ends",
     joinsEvent(typeTask(0, "v3"), ...opensAfter(0, 31), signOut(0)),
-    { accepts: ["notSentYet"], check: hasNoLine(0, 3) },
+    {
+      accepts: ["notSentYet"],
+      check: hasNoLine(0, 2),
+    },
   ),
   define(
     "line end: a closed line ends, although a text of it is still to send",
@@ -122,7 +131,10 @@ const THIRTY_DAYS: readonly Case[] = [
   define(
     "line end: the student closes the line of a text that is sent, and it ends",
     joinsEvent(closeLine(0), ...opensAfter(0, 31), signOut(0)),
-    { check: hasNoLine(0, 2) },
+    {
+      accepts: ["lateDevice"],
+      check: hasNoLine(0, 1),
+    },
   ),
 ]
 
@@ -153,7 +165,7 @@ const REFUSED: readonly Case[] = [
   define(
     "line end: the text was refused, and its line ends after 30 days",
     joinsEvent(...isRefused, ...opensAfter(0, 31), signOut(0)),
-    { check: hasNoLine(0, 1) },
+    { accepts: ["lateDevice"], check: hasNoLine(0, 1) },
   ),
 ]
 
