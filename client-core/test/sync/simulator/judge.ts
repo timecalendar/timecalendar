@@ -1193,13 +1193,16 @@ export class Judge {
         `device ${device} showed ${left.value}, which waited for its answer, and has no line of 30 days for it now`,
       )
     // Closed or not, a line has its 30 days.
+    // A text that waits keeps its line, and what else is there has had them too.
     const over = before
       .filter(isOver)
-      .filter((line) => !textsOf(line).some(isWaiting))
+      .flatMap(textsOf)
+      .filter((text) => !isWaiting(text))
     const open = before.filter((one) => !one.closed && !isOver(one))
     // Like `stillOffers`, they may be about another account.
     if (over.length > 0)
-      for (const side of this.#sides) side.givenBack += toText(over)
+      for (const side of this.#sides)
+        side.givenBack += over.map(({ value }) => value).join()
     for (const { kind, record, fields } of itemsOf(open))
       for (const { name, value } of getTextsOf({ kind, fields }, knows)) {
         const isKept = here.some(

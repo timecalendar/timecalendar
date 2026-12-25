@@ -50,6 +50,7 @@ import {
 import { LAST_STAYS } from "./lostAnswerCases"
 import { makeRefused } from "./judge"
 import { deletedUnsent, typeTask } from "./lineCases"
+import { lastHours } from "./lineEndCases"
 import { againThenBack } from "./refusedCalendarCases"
 import {
   emptyNote,
@@ -2651,6 +2652,15 @@ const AFTER_ITS_DELETION = [
   ),
 ]
 
+/** A line has all of its 30 days. */
+const THIRTY_DAYS = [
+  spot(
+    "lineEndsEarly",
+    "blind spot: a line has a few hours left, and a value of it waits elsewhere",
+    lastHours(708),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -2695,5 +2705,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...GIVEN_BACK_WITHOUT_A_CLOCK,
   ...NEVER_LEFT,
   ...AFTER_ITS_DELETION,
+  ...THIRTY_DAYS,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

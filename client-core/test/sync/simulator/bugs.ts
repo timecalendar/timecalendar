@@ -2277,6 +2277,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "lineEndsEarly",
+    what: "a line leaves the list a day before its 30 days are over",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "offers.filter(({ offeredAt }) => isExpired(offeredAt, now))",
+        "offers.filter(({ offeredAt }) => isExpired(offeredAt, now + DAY))",
+      ],
+    ],
+  },
+  {
     name: "askedTextLost",
     what: "the student asks for a text that is sent already, its line goes, and the text loses",
     research: [],
