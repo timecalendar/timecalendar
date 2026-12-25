@@ -8,6 +8,7 @@ import {
   nameOfDate,
   placeInSeries,
   replacedDate,
+  shownDay,
 } from "modules/support/series"
 
 const familiesOf = (items: Iterable<SyncItem>): Set<string> =>
@@ -20,7 +21,8 @@ const familiesOf = (items: Iterable<SyncItem>): Set<string> =>
 
 /**
  * What else is deleted of the series that come back: their changed dates, and their
- * other parts. Without a later part, the one before it may go on.
+ * other parts, by the day that the student saw. Without a later part, the one before
+ * it may go on.
  */
 export const findRestOfSeries = (
   chosen: ReadonlySet<DeletedItem>,
@@ -31,10 +33,10 @@ export const findRestOfSeries = (
     .flatMap((item) => {
       const place = placeInSeries(item)
       return place && families.has(place.family) && !chosen.has(item)
-        ? [{ item, day: place.day ?? "" }]
+        ? [{ item, day: shownDay(item) ?? "" }]
         : []
     })
-    .sort((a, b) => (a.day < b.day ? -1 : 1))
+    .sort((a, b) => a.day.localeCompare(b.day))
     .map(({ item }) => item)
 }
 

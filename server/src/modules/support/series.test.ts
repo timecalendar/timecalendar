@@ -62,10 +62,15 @@ describe("support and an event that repeats", () => {
       repeat: REPEAT,
       ...set,
     })
-  const changedDate = (record: string, day: string, title: string) =>
+  const changedDate = (
+    record: string,
+    day: string,
+    title: string,
+    time: object = timeOn(day),
+  ) =>
     eventChange(newId(), record, {
       title,
-      time: timeOn(day),
+      time,
       repeat: null,
       partOf: { event: "s1", day },
     })
@@ -194,7 +199,7 @@ describe("support and an event that repeats", () => {
     const { output } = await list()
     const series = /series ([0-9a-f]{6})/.exec(output)?.[1]
     expect(output).toContain(
-      `${s1}, personalEvent, repeats, series ${series}, `,
+      `${s1}, personalEvent, repeats from 2026-10-20, series ${series}, `,
     )
     expect(output).toContain(
       `${s2}, personalEvent, repeats from 2026-11-24, series ${series}, `,
@@ -303,18 +308,79 @@ describe("support and an event that repeats", () => {
     expect(await datesOn(device)).toEqual(["2026-11-03 Match"])
   })
 
+  it("says the days that the student saw, after a move of the series or of a date", async () => {
+    // From Tuesdays to Wednesdays: the dates keep the names of the Tuesdays.
+    await send(
+      series("s1", {
+        time: timeOn("2026-10-21"),
+        repeat: { ...REPEAT, from: "2026-10-21", shift: 1 },
+      }),
+      changedDate("d1", "2026-11-03", "Match", timeOn("2026-11-20")),
+      // Just after midnight in Paris.
+      changedDate("d2", "2026-11-10", "Stage", {
+        startsAt: "2026-11-11T23:30:00Z",
+        endsAt: "2026-11-12T00:30:00Z",
+      }),
+      series("s2", {
+        time: timeOn("2026-11-18"),
+        repeat: { ...REPEAT, from: "2026-11-18", shift: 1 },
+        partOf: { event: "s1", day: "2026-11-17" },
+      }),
+    )
+    await send(remove("d1"), remove("d2"), remove("s2"), remove("s1"))
+    const { output } = await list()
+    const family = /series ([0-9a-f]{6})/.exec(output)?.[1]
+    const [s1, ...rest] = [
+      [await nameOf("s1"), "repeats from 2026-10-21,"],
+      [await nameOf("d2"), "the date 2026-11-12 of"],
+      [await nameOf("s2"), "repeats from 2026-11-18,"],
+      [await nameOf("d1"), "the date 2026-11-20 of"],
+    ].map(([name, place]) => ({
+      name,
+      line: `${name}, personalEvent, ${place} series ${family}, `,
+    }))
+    for (const { line } of [s1, ...rest]) expect(output).toContain(line)
+    // In the order of these days, and never with the one of the name.
+    const before = await preview(s1.name)
+    const places = rest.map(({ line }) => before.indexOf(line))
+    expect(places).not.toContain(-1)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    for (const day of ["2026-11-03", "2026-11-10", "2026-11-17"])
+      expect(output + before).not.toContain(day)
+  })
+
+  it("says the day of the name when the other one cannot be read", async () => {
+    await writeFamily()
+    await send(remove("d1"), remove("s2"), remove("s1"))
+    await test.db.query(
+      `UPDATE "sync_record" SET "fields" = "fields"
+         || CASE WHEN "recordId" = 'd1' THEN '{"time": {"startsAt": "${TITLE}"}}'::jsonb
+            ELSE '{"repeat": {"from": "${TITLE}"}}' END
+       WHERE "recordId" IN ('d1', 's1', 's2')`,
+    )
+    const { code, output } = await list()
+    expect(code).toBe(0)
+    expect(output).not.toContain(TITLE)
+    expect(output).toContain("the date 2026-11-03 of series")
+    expect(output).toContain("repeats from 2026-11-24, series")
+    expect(output).toContain("repeats, series")
+  })
+
   it("looks a series up as one event", async () => {
     const lookUp = async () => (await test.run(["look-up"], student.id)).output
     await send(eventChange(newId(), "e1"))
     expect(await lookUp()).not.toContain("repeat")
     await writeFamily()
     expect(await lookUp()).toContain(
-      "Events that repeat: 1, with 2 changed dates and 1 removed dates",
+      "Events that repeat: 1, with 2 changed dates and 1 removed dates kept in the account",
     )
     await send(remove("d1"), series("s3"))
     expect(await lookUp()).toContain(
-      "Events that repeat: 2, with 1 changed dates and 2 removed dates",
+      "Events that repeat: 2, with 1 changed dates and 2 removed dates kept in the account",
     )
+    // One that no part of the series reaches is kept too, and counted.
+    await send(mark("2027-03-02", true))
+    expect(await lookUp()).toContain("and 3 removed dates kept in the account")
     // The other part goes on, and the marks of a series that is gone say nothing.
     await send(remove("s1"))
     expect(await lookUp()).toContain("Events that repeat: 2, with 1 changed")

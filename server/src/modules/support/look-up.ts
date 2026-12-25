@@ -87,7 +87,10 @@ const describeItems = async (
 const CAN_COME_BACK = `"deletedAt" > now() - make_interval(days => $3::int)
   AND "blankedAt" IS NULL AND "mergedInto" IS NULL AND "fields" <> '{}'`
 
-/** A series and its later parts are one event. A changed date is not a removed one. */
+/**
+ * A series and its later parts are one event. A changed date is not a removed one. Those
+ * after the end of their series count too: the account keeps them.
+ */
 const describeSeries = async (
   { dataSource }: SupportTools,
   accountId: string,
@@ -122,7 +125,7 @@ const describeSeries = async (
   return series === "0"
     ? []
     : [
-        `Events that repeat: ${series}, with ${changed} changed dates and ${removed} removed dates`,
+        `Events that repeat: ${series}, with ${changed} changed dates and ${removed} removed dates kept in the account`,
       ]
 }
 
