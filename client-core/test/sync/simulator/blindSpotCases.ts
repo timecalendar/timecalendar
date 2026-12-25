@@ -2267,6 +2267,56 @@ const ANSWERED_OLDER = [
   ),
 ]
 
+/** After a restore a device gives back what it had the answer for, without a time (D02, 3). */
+const GIVEN_BACK_WITHOUT_A_CLOCK = [
+  spot(
+    "firstArrivalStays",
+    "blind spot: the clock changes after the answer, and a restore follows",
+    script([EVENT], 1, [
+      backUpServer,
+      type(0, "B"),
+      sync(0),
+      type(1, "C"),
+      clock(0, -300),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+  ),
+  spot(
+    "firstArrivalStays",
+    "blind spot: sent with a wrong clock, and given back after a restore",
+    script([EVENT], 1, [
+      backUpServer,
+      type(0, "B"),
+      clock(0, -300),
+      sync(0),
+      type(1, "C"),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+  ),
+  spot(
+    "firstArrivalStays",
+    "blind spot: a copy with a wrong clock never had the value that is given back",
+    script([EVENT], 1, [
+      backUpServer,
+      type(0, "A"),
+      clone(0),
+      type(0, "B"),
+      type(1, "C"),
+      wait(1),
+      clock(2, -300),
+      sync(2),
+      sync(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -2303,5 +2353,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...JOINED_LINES,
   ...MOVED_LINES,
   ...ANSWERED_OLDER,
+  ...GIVEN_BACK_WITHOUT_A_CLOCK,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

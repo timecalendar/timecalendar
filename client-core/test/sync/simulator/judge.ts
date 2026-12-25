@@ -1153,18 +1153,17 @@ export class Judge {
     }
     const origins = this.#originsOf(device)
     for (const write of [...this.#writes.values()].flat()) {
-      if (!origins.has(write.device)) continue
-      write.isClockChanged = true
-      // The account may have the value by an earlier request, which read it from
-      // the screen. The edit itself still goes, with the new clock.
-      if (
+      // Once a device has the answer, it only gives the value back after a
+      // restore, without a time (D02, 3). A copy may still wait for its own.
+      const isWaiting =
+        write.holders.has(device) &&
         waiting.has(`${write.key}.${fieldOf(write)}`) &&
         this.#valueIn(dump, write.what) === write.value
-      )
-        write.isUncertain = true
-      // Given back by one device, and a copy of it may still send it.
-      if (this.#isForgotten(write) || write.isTakenAway)
-        write.isUncertain = true
+      if (!origins.has(write.device) || !isWaiting) continue
+      // The account may have the value by an earlier request, which read it from
+      // the screen. The edit itself still goes, with the new clock.
+      write.isClockChanged = true
+      write.isUncertain = true
     }
   }
 
@@ -2570,9 +2569,17 @@ export class Judge {
         everybody.some((held) => held.has(key))
       )
         this.#merged.delete(key)
-    for (const write of [...this.#writes.values()].flat())
-      if (write.isClockChanged && this.#isForgotten(write))
+    for (const write of [...this.#writes.values()].flat()) {
+      // Given back without a time, it has no wrong one any more.
+      if (write.isTakenAway && !waiting.has(write) && !isSentAgain(write))
+        write.isUncertain = false
+      if (
+        write.isClockChanged &&
+        this.#isForgotten(write) &&
+        isSentAgain(write)
+      )
         write.isUncertain = true
+    }
     this.#goAgain(
       (write) =>
         write.goesWith !== null &&
@@ -3231,9 +3238,13 @@ export class Judge {
     by = Infinity,
   ): { readonly time: number; readonly from: Write } {
     let latest = { time: -Infinity, from: write }
-    // The server refused the others: nothing takes their time over.
+    const restores =
+      write.account === null ? [] : this.#side(write.account).restores
+    const spans = getSpans(restores, by)
+    // The server refused the others, or a restore made it forget them: nothing
+    // takes their time over.
     const written = write.carriers.filter(
-      (one) => one.at <= by && one.isWritten && this.#isNew(write, one),
+      (one) => isIn(spans, one.at) && one.isWritten && this.#isNew(write, one),
     )
     for (const carrier of written) {
       const { time, from } = this.#timeOf(write, carrier)
@@ -3243,7 +3254,7 @@ export class Judge {
       ({ value, at, account }) =>
         value === write.previous && at < write.at && account === write.account,
     )
-    if (!under) return latest
+    if (!under || written.every(({ isRepair }) => isRepair)) return latest
     // It takes the time over when it arrives, and not what comes later.
     const { time, from } = this.#latestTime(under, written.at(-1)?.at ?? by)
     return time + 1 > latest.time ? { time: time + 1, from } : latest
