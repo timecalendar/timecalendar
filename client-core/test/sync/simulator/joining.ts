@@ -1,3 +1,4 @@
+import type { DateOf, Repeat } from "../../../src/events"
 import type {
   Contents,
   Fields,
@@ -78,9 +79,13 @@ const isTyped = ([field, value]: readonly [string, Json]) =>
   value !== false
 const hasTyped = (fields: Fields) => Object.entries(fields).some(isTyped)
 
-/** An emptied subject or mark says nothing. The others are made by the student. */
+/**
+ * An emptied subject or mark says nothing, nor does the mark of a date, which is sent
+ * without a question. The others are made by the student.
+ */
 const saysSomething = ({ kind, fields }: LocalRecord) =>
-  !["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)
+  kind !== "dateMark" &&
+  (!["subject", "classMark"].includes(kind) || hasTyped(fields))
 
 const holdsUnknown = ({ kind, fields }: LocalRecord, knows: Joining["knows"]) =>
   Object.entries(fields).some(
@@ -93,9 +98,19 @@ const eventOf = ({ kind, fields }: LocalRecord) => {
   return personalEvent === undefined ? null : `personalEvent/${personalEvent}`
 }
 
-/** An event typed twice: title, start, end and place. */
+/**
+ * An event typed twice: title, start, end, place and rule. The names of families are
+ * compared as they are: no script has two families that meet and hold other events
+ * (`comparison/seriesJoining.test.ts` has them).
+ */
 const meetingOf = ({ fields }: Pick<LocalRecord, "fields">) =>
-  encode([fields.title ?? "", fields.time ?? null, fields.location ?? ""])
+  encode([
+    fields.title ?? "",
+    fields.time ?? null,
+    fields.location ?? "",
+    fields.repeat ?? null,
+    fields.partOf ?? null,
+  ])
 
 const hasSameDescription = (a: LocalRecord, b: LocalRecord) =>
   encode(a.fields.description) === encode(b.fields.description)
@@ -223,12 +238,25 @@ function listLacking({
 type Told = Omit<Contents, "calendars"> & {
   readonly calendars: readonly Json[]
 }
+/** Every rule of a script gives each day between two, so its days say it all. */
+const isInSeries = (item: LocalRecord, all: readonly LocalRecord[]) => {
+  const date = item.fields.partOf as DateOf | null | undefined
+  if (!date || item.fields.repeat) return false
+  return all.some(({ record, fields }) => {
+    const rule = fields.repeat as Repeat | null | undefined
+    const family = (fields.partOf as DateOf | null | undefined)?.event ?? record
+    if (!rule || family !== date.event) return false
+    return rule.from <= date.day && date.day <= (rule.until ?? date.day)
+  })
+}
 /**
  * What the sheet says of these items. An emptied one is not counted, nor a date of a
- * series, which goes with its event.
+ * series of `all`, which goes with its event, but when there is nothing else to say.
  */
-function describeContents(items: Iterable<LocalRecord>): Told {
-  const told = [...items].filter(saysSomething)
+function describeContents(items: readonly LocalRecord[], all = items): Told {
+  const some = items.filter(saysSomething)
+  const whole = some.filter((one) => !isInSeries(one, all))
+  const told = whole.length > 0 ? whole : some
   const count = (kind: string) => told.filter((one) => one.kind === kind).length
   return {
     calendars: told
@@ -313,16 +341,19 @@ export function checkQuestion(
   const check = (side: string, said: string, is: string) => {
     if (said !== is) fail(`the sheet says ${said} ${side}, not ${is}`)
   }
-  const here = describeContents(before.dump.values())
+  const here = describeContents([...before.dump.values()])
   check("here", toText(sheet.onDevice), toText(here))
-  const there = describeContents(account.values())
+  const there = describeContents([...account.values()])
   check("in the account", toText(sheet.inAccount), toText(there))
   // D05: a calendar that the server no longer has stays on this device.
   const lacked = new Set(lacking.map((name) => name.replace(/\.\w+$/u, "")))
   const added = [...before.dump].flatMap(([key, item]) =>
     lacked.has(key) && item.calendar !== null ? [item] : [],
   )
-  check("to add", toCounts(sheet.added), toCounts(describeContents(added)))
+  const all = [...before.dump, ...account].flatMap(([key, item]) =>
+    joining.deleted.has(key) ? [] : [item],
+  )
+  check("to add", toCounts(sheet.added), toCounts(describeContents(added, all)))
 }
 
 /** Cancelled, failed or killed before the end: both sides are as they were. */
