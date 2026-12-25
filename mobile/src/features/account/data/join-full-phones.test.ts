@@ -24,16 +24,18 @@ import { migrateAppDatabase } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import {
   answerSheet,
+  createFilledPhone,
   createPhone,
+  event,
   joinWith,
   ofKind,
   openSheet,
-  type Phone,
   readAccountOf,
   readPhone,
   readQuestion,
   settle,
   sync,
+  task,
 } from "@/test-support/phones"
 
 // The cases 1 to 15 of docs/projects/cloud-sync/edge-cases.md on whole phones: their
@@ -90,35 +92,6 @@ afterEach(() => jest.useRealTimers())
 
 const newPhone = () => createPhone(database)
 
-const event = (
-  record: string,
-  title: string,
-  more: { location?: string; description?: string; hour?: number } = {},
-): StudentEdit => {
-  const { hour = 8, ...fields } = more
-  const at = (hours: number) =>
-    `2027-01-12T${String(hours).padStart(2, "0")}:00:00Z`
-  return {
-    do: "create",
-    kind: "personalEvent",
-    record,
-    fields: {
-      title,
-      color: "#112233",
-      time: { startsAt: at(hour), endsAt: at(hour + 1) },
-      ...fields,
-    },
-  }
-}
-
-const task = (record: string, text: string, personalEvent: string) =>
-  ({
-    do: "create",
-    kind: "task",
-    record,
-    fields: { owner: { personalEvent }, text },
-  }) as const satisfies StudentEdit
-
 const subject = (fields: { title?: string; note?: string; color?: string }) =>
   ({
     do: "change",
@@ -172,18 +145,8 @@ const keepCalendar = ({ id, token, name }: CalendarOnServer) =>
     lastUpdatedAt: new Date(AT),
   })
 
-/** A phone of this student, whose data is in the account. */
-async function fillAccount(
-  student: Student,
-  fill: () => unknown,
-): Promise<Phone> {
-  const phone = newPhone()
-  await phone.use(async (app) => {
-    await fill()
-    expect(await joinWith(app, student)).toBe("upToDate")
-  })
-  return phone
-}
+const fillAccount = (student: Student, fill: () => unknown) =>
+  createFilledPhone(database, student, fill)
 
 const oneOfEachKind: readonly StudentEdit[] = [
   subject({ title: "Algèbre", note: "Salle B12" }),

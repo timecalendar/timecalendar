@@ -3,7 +3,7 @@ import {
   type SyncStatus,
 } from "@timecalendar/client-core/sync"
 
-import { syncStorage } from "@/db"
+import { type StudentEdit, syncStorage } from "@/db"
 import { eraseIdentity } from "@/features/account/data/session/identity"
 import { remove, STORAGE_KEYS } from "@/storage"
 
@@ -125,3 +125,48 @@ export async function sync({ account }: AppUnderTest): Promise<SyncStatus> {
   await ran
   return account.client.getState().status
 }
+
+/** A phone of this student, whose data is in the account. */
+export async function createFilledPhone(
+  database: NodeExpoDatabase,
+  student: Student,
+  fill: () => unknown,
+): Promise<Phone> {
+  const phone = createPhone(database)
+  await phone.use(async (app) => {
+    await fill()
+    const status = await joinWith(app, student)
+    if (status !== "upToDate") throw new Error(`The phone is ${status}`)
+  })
+  return phone
+}
+
+/** What the student types: an event, and a task on one. */
+export const event = (
+  record: string,
+  title: string,
+  more: { location?: string; description?: string; hour?: number } = {},
+): StudentEdit => {
+  const { hour = 8, ...fields } = more
+  const at = (hours: number) =>
+    `2027-01-12T${String(hours).padStart(2, "0")}:00:00Z`
+  return {
+    do: "create",
+    kind: "personalEvent",
+    record,
+    fields: {
+      title,
+      color: "#112233",
+      time: { startsAt: at(hour), endsAt: at(hour + 1) },
+      ...fields,
+    },
+  }
+}
+
+export const task = (record: string, text: string, personalEvent: string) =>
+  ({
+    do: "create",
+    kind: "task",
+    record,
+    fields: { owner: { personalEvent }, text },
+  }) as const satisfies StudentEdit

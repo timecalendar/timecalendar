@@ -120,6 +120,12 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
       if (of === subject && refreshToken !== kept) sessions.delete(refreshToken)
   }
 
+  function endSessionsOf({ identity }: Student): void {
+    for (const [refreshToken, subject] of sessions)
+      if (getPerson(ISSUER, subject) === identity.person)
+        sessions.delete(refreshToken)
+  }
+
   function ask(
     route: string,
     person: string,
@@ -190,14 +196,14 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
     requests,
     serve,
     /** From another device. The sessions of the student end with it. */
-    deleteAccount: ({ identity }: Student) => {
-      const { answer } = model.readAccount(identity.person)
+    deleteAccount: (student: Student) => {
+      const { person } = student.identity
+      const { answer } = model.readAccount(person)
       if (answer.account) deletedAccounts.add(answer.account.id)
-      model.deleteAccount(identity.person)
-      for (const [refreshToken, subject] of sessions)
-        if (getPerson(ISSUER, subject) === identity.person)
-          sessions.delete(refreshToken)
+      model.deleteAccount(person)
+      endSessionsOf(student)
     },
+    endSessionsOf,
     /** The login server no longer knows the session. */
     endSession: (refreshToken: string) => void sessions.delete(refreshToken),
     isOpen: (refreshToken: string) => sessions.has(refreshToken),
