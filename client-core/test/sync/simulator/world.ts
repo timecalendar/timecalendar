@@ -231,22 +231,30 @@ const isAlreadyHere = (edit: Edit, records: readonly LocalRecord[]) => {
 }
 
 type Course = Parameters<typeof getCommonPoint>[0]
-/** The device went further than the restore that this page belongs to. */
 /**
  * `design.md`: an answer holds the present state of the records of every change that
- * was `older`, `gone` or `merged`, "whatever their version". The device drops the
- * change with the result, so it would show an old value without the record.
+ * was repeated, `older`, `gone` or `merged`, "whatever their version". The device
+ * drops the change with the result, so it would show an old value without the record.
  */
 function checkRecords(
   { changes }: Request,
   { results, records }: SyncAnswer,
-  readStored: () => ReadonlySet<string>,
+  {
+    known,
+    readStored,
+  }: {
+    /** The ids of the changes that the account answered before. */
+    known: ReadonlySet<string>
+    readStored: () => ReadonlySet<string>
+  },
 ): void {
   const shown = new Set(records.map(keyOf))
   for (const result of results) {
     const change = changes.find(({ id }) => id === result.id)
     const isShown =
-      ["older", "gone", "merged"].includes(result.status) || "older" in result
+      ["older", "gone", "merged"].includes(result.status) ||
+      "older" in result ||
+      (result.status === "ok" && known.has(result.id))
     if (!change || !isShown) continue
     const { kind } = change
     const needed = [keyOf(change)]
@@ -262,6 +270,7 @@ function checkRecords(
   }
 }
 
+/** The device went further than the restore that this page belongs to. */
 function isAhead(memory: Course, page: Course): boolean {
   const commonPoint = getCommonPoint(memory, page)
   return (
@@ -435,6 +444,8 @@ export class World {
   /** The changes of an item that the account lacks. */
   readonly #incomplete = new Set<string>()
   #sent: { person: string; request: Request; device: number; at: number }[] = []
+  /** The changes that each epoch answered. A restore, or a new account, has another. */
+  readonly #answered = new Map<string, ReadonlySet<string>>()
   readonly #requested: { device: number; request: Request }[] = []
   #now = START
   #ids = 0
@@ -885,16 +896,20 @@ export class World {
 
   #ask(person: string, request: Request) {
     const served = this.server.sync(person, request)
-    if ("answer" in served && !this.#script.isSpread)
-      checkRecords(
-        request,
-        served.answer,
-        () =>
+    if (!("answer" in served)) return served
+    const { epoch, results } = served.answer
+    const known = this.#answered.get(epoch) ?? new Set()
+    if (!this.#script.isSpread)
+      checkRecords(request, served.answer, {
+        known,
+        readStored: () =>
           new Set([
             ...this.server.read(person).map(keyOf),
             ...this.server.readDeleted(person),
           ]),
-      )
+      })
+    const ids = results.map(({ id }) => id)
+    this.#answered.set(epoch, new Set([...known, ...ids]))
     return served
   }
 
@@ -2393,6 +2408,7 @@ export class World {
         return
       case "forget":
         this.server.forgetChanges()
+        this.#answered.clear()
         this.judge.idsForgotten()
         this.#isForgetful = true
         await this.#tellForgotten()

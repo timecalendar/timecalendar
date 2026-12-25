@@ -54,6 +54,21 @@ const PAGE = { least: 500, item: 400 }
 const byKey = (records: readonly AnyRecord[]) =>
   records.toSorted((a, b) => a.version - b.version)
 
+const keyOf = ({ kind, record }: AnyRecord) => `${kind}/${record}`
+
+/**
+ * What a page of the server must hold when more follows. The two do not cut at the
+ * same place. So: each record of the page, and each one up to its position.
+ */
+function getPart(all: SyncAnswer, page: SyncAnswer): SyncAnswer {
+  const shown = new Set(page.records.map(keyOf))
+  const { position } = page
+  const records = all.records.filter(
+    (one) => one.version <= position || shown.has(keyOf(one)),
+  )
+  return { ...all, records, position, more: true, count: null }
+}
+
 const plain = (value: unknown): unknown =>
   value === undefined ? undefined : JSON.parse(JSON.stringify(value))
 
@@ -178,9 +193,6 @@ function connect(
       }
       const { answer } = served
       ids = [answer.epoch]
-      const isPageOnly =
-        answer.more && answer.results.length === 0 && !answer.restart
-      if (isPageOnly) return served
       const changes = request.changes.slice(0, answer.results.length)
       const said = model.sync(
         person,
@@ -189,8 +201,8 @@ function connect(
       const all = "answer" in said ? said.answer : null
       checkSame(
         "a sync",
-        answer.more ? all?.results : (all ?? said),
-        answer.more ? answer.results : answer,
+        all && answer.more ? getPart(all, answer) : (all ?? said),
+        answer,
       )
       checkAccounts("a sync")
       return served
