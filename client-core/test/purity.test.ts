@@ -118,7 +118,8 @@ describe("client-core stays pure", () => {
   })
 
   it.each(sources)("$path names no browser or Node global", ({ code }) => {
-    expect(withoutComments(code)).not.toMatch(PLATFORM)
+    const names = withoutComments(code).replace(/"(?:[^"\\\n]|\\.)*"/gu, '""')
+    expect(names).not.toMatch(PLATFORM)
   })
 
   // A function that needs the time is given it. Only the storage in memory, made for

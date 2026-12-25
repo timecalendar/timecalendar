@@ -3,16 +3,18 @@
 The rules the website and the phone app share, so both give the same answer.
 Consumed as TypeScript source (`workspace:*`, no build step).
 
-| Import                               | What it holds                                                     |
-| ------------------------------------ | ----------------------------------------------------------------- |
-| `@timecalendar/client-core/classes`  | Finding a class again after the school changed it, and its marks  |
-| `@timecalendar/client-core/subjects` | The key that identifies a subject, text and colour cleaning       |
-| `@timecalendar/client-core/exams`    | Exam detection, and the student's own exam marks                  |
-| `@timecalendar/client-core/events`   | The form of a personal event, and the dates of one that repeats   |
-| `@timecalendar/client-core/tasks`    | The order of tasks, their class or event, and the check of a text |
-| `@timecalendar/client-core/limits`   | Longest texts, and the limits of an account                       |
-| `@timecalendar/client-core/sync`     | The contract of the account sync                                  |
-| `@timecalendar/client-core/sync/*`   | What fills it, one folder each (below)                            |
+| Import                                      | What it holds                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| `@timecalendar/client-core/classes`         | Finding a class again after the school changed it, and its marks         |
+| `@timecalendar/client-core/subjects`        | The key that identifies a subject, text and colour cleaning              |
+| `@timecalendar/client-core/exams`           | Exam detection, and the student's own exam marks                         |
+| `@timecalendar/client-core/events`          | The form of a personal event, and the dates of one that repeats          |
+| `@timecalendar/client-core/tasks`           | The order of tasks, their class or event, and the check of a text        |
+| `@timecalendar/client-core/limits`          | Longest texts, and the limits of an account                              |
+| `@timecalendar/client-core/import-recovery` | What to do after a link that gave no calendar, with its texts and guides |
+| `@timecalendar/client-core/pictures/*.png`  | The pictures of the guides, drawn by `test/tools/pictures.ts`            |
+| `@timecalendar/client-core/sync`            | The contract of the account sync                                         |
+| `@timecalendar/client-core/sync/*`          | What fills it, one folder each (below)                                   |
 
 `@timecalendar/client-core/published-texts` holds no rule: it is the one date that
 makes the public texts about the account appear.
@@ -481,7 +483,9 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
   not the day on screen once the series was moved: read that one in `startsAt`. It is
   null for an event that belongs to no series.
 - `nextDate` gives the next date, the one going on included, or the last one when all
-  are over. An event has no line when the student removed all its dates.
+  are over. An event has no line when the student removed all its dates. With
+  `{ toCome: true }` as its last argument, it passes over a date that started: the next
+  class is the first one that starts after now, a changed date included.
 - `findDate` finds a date where it is now: in the event that replaced it, or in the
   series that goes on after a cut. An event that shows once is found whatever the day.
   A link without a day opens the first date of a series that still shows, a changed one
@@ -663,7 +667,7 @@ for (const write of plan.writes) save(write)
 | `summaries` | The `summary` of `rule` with these `parts`                                                                 |
 | `ends`      | The `until` of `rule` with these `parts`, for this number of `times`, from the day `start` when it has one |
 | `dates`     | What `datesBetween` gives for these `events` and `marks`, from `from` to `to`                              |
-| `next`      | What `nextDate` gives for each event at `now`                                                              |
+| `next`      | What `nextDate` gives for each event at `now`, with `toCome` when the example has it                       |
 | `edits`     | What `questionOfSeriesEdit` asks and `planSeriesEdit` writes, in one or more `steps`                       |
 
 `events` holds the events that `dates` and `next` name, by id, and `edited` the events

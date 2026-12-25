@@ -45,7 +45,7 @@ function Page() {
   const mainRef = useRef<HTMLElement>(null)
   return (
     <main ref={mainRef} tabIndex={-1}>
-      {events.map((event) => (
+      {events.once.map((event) => (
         <button key={event.key} onClick={() => selection.openEvent(event)}>
           {`open ${event.title}`}
         </button>

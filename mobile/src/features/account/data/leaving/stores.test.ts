@@ -116,6 +116,7 @@ const LIBRARIES: Record<string, string> = {
   expo: NOTHING,
   "expo-application": NOTHING,
   "expo-camera": "reads a code, takes no picture",
+  "expo-clipboard": "reads a text, writes nothing",
   "expo-constants": NOTHING,
   "expo-crypto": NOTHING,
   "expo-dev-client": NOTHING,

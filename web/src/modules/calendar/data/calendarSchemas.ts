@@ -1,7 +1,8 @@
+import { IMPORT_FAILURE_REASONS } from "@timecalendar/client-core/import-recovery"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { z } from "zod"
 import { isValidCalendarToken } from "../business/calendarToken"
-import { normalizeIcalUrl } from "../business/icalUrl"
+import { cleanPastedLink } from "../business/icalUrl"
 import { MAX_CALENDARS } from "../store/workspaceDefaults"
 
 // Input schemas of the calendar server functions. Their inputs come from the
@@ -19,16 +20,8 @@ const optionalText = (max: number) =>
     .nullish()
     .transform((value) => value?.trim() || undefined)
 
-const icalUrl = z.string().transform((value, ctx) => {
-  const url = normalizeIcalUrl(value)
-  if (url) return url
-  ctx.issues.push({
-    code: "custom",
-    message: "Invalid calendar URL",
-    input: value,
-  })
-  return z.NEVER
-})
+/** A text longer than any link still gets its explanation from the API. */
+const PASTED_MAX_LENGTH = 20_000
 
 const calendarToken = z.string().refine(isValidCalendarToken)
 
@@ -48,11 +41,12 @@ export const renameCalendarInput = z.object({
 })
 
 export const createCalendarInput = z.object({
-  url: icalUrl,
+  url: z.string().max(PASTED_MAX_LENGTH).transform(cleanPastedLink),
   name: optionalText(CALENDAR_NAME_MAX_LENGTH),
   schoolId: schoolId.optional(),
   schoolName: optionalText(200),
   gradeName: optionalText(CALENDAR_NAME_MAX_LENGTH),
+  firstFailure: z.enum(IMPORT_FAILURE_REASONS).optional(),
 })
 
 export const findSchoolGroupsInput = z.object({ schoolId })

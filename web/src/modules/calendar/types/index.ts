@@ -1,4 +1,6 @@
+import type { Day } from "@timecalendar/client-core/events"
 import type { ExamResolution } from "@timecalendar/client-core/exams"
+import type { ImportFailure } from "@timecalendar/client-core/import-recovery"
 import type { TaskCount } from "@timecalendar/client-core/tasks"
 
 // The calendar workspace's own data shapes. API payloads are parsed into these
@@ -77,6 +79,11 @@ export type CalendarRefresh = {
   missing: string[]
 }
 
+/** What a pasted link gave: a calendar, or why there is none. */
+export type CalendarImport =
+  | { created: CreatedCalendar; failure: null }
+  | { created: null; failure: ImportFailure }
+
 /** A calendar just created by the server, with its first sync. */
 export type CreatedCalendar = {
   token: string
@@ -111,6 +118,8 @@ export type WorkspaceEvent = CalendarEventData & {
   calendarColor: string
   /** The row of an event of the student's own; absent on a class. */
   personalId?: string
+  /** The day in the name of this date, when the event repeats. */
+  day?: Day
   /** Original feed title when customized by a local subject rule. */
   originalTitle?: string
   /** Local persistent note attached to the course's subject. */

@@ -101,6 +101,77 @@ describe("import journey reducer", () => {
     ).toMatchObject({ phase: "completed", manualHandoff: "none" })
   })
 
+  describe("a guide that shares its name with another one", () => {
+    const variants = ["ade-share", "ade-export"].map((providerSlug) => ({
+      ...snapshot,
+      providerSlug,
+    }))
+    const start = (providerSlug: string) =>
+      importJourneyReducer(listed(), {
+        type: "start-guide",
+        snapshot: { ...snapshot, providerSlug },
+        variants,
+        draftRevision: 1,
+      })
+
+    it("asks which screen is theirs, then opens its steps", () => {
+      const asked = start("ade")
+      expect(asked).toMatchObject({ variants: { asking: true } })
+      const chosen = importJourneyReducer(asked, {
+        type: "choose-guide-screen",
+        providerSlug: "ade-share",
+      })
+      expect(chosen).toMatchObject({
+        phase: "guide",
+        snapshot: { providerSlug: "ade-share" },
+        variants: { asking: false },
+        visitedThrough: 0,
+      })
+    })
+
+    it("asks nothing when the school is known, until the student says it is wrong", () => {
+      const known = start("ade-share")
+      expect(known).toMatchObject({ variants: { asking: false } })
+      const visited = importJourneyReducer(known, {
+        type: "visit-page",
+        pageIndex: 1,
+      })
+      const asked = importJourneyReducer(
+        importJourneyReducer(visited, { type: "complete-guide", pageIndex: 1 }),
+        { type: "ask-guide-screen" },
+      )
+      expect(asked).toMatchObject({ variants: { asking: true } })
+      expect(
+        importJourneyReducer(asked, {
+          type: "choose-guide-screen",
+          providerSlug: "ade-export",
+        }),
+      ).toMatchObject({
+        phase: "guide",
+        snapshot: { providerSlug: "ade-export" },
+        visitedThrough: 0,
+      })
+    })
+
+    it("ignores a screen that is not one of them", () => {
+      const asked = start("ade")
+      expect(
+        importJourneyReducer(asked, {
+          type: "choose-guide-screen",
+          providerSlug: "celcat-mail",
+        }),
+      ).toBe(asked)
+      const alone = importJourneyReducer(listed(), {
+        type: "start-guide",
+        snapshot,
+        draftRevision: 1,
+      })
+      expect(importJourneyReducer(alone, { type: "ask-guide-screen" })).toBe(
+        alone,
+      )
+    })
+  })
+
   it("rejects stale catalogue completions captured for an earlier draft", () => {
     const state = listed()
     const catalogue = {

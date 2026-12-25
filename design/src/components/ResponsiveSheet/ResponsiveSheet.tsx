@@ -1,3 +1,4 @@
+import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded"
 import CloseRounded from "@mui/icons-material/CloseRounded"
 import Box from "@mui/material/Box"
 import DialogActions from "@mui/material/DialogActions"
@@ -9,17 +10,21 @@ import Slide from "@mui/material/Slide"
 import { useTheme } from "@mui/material/styles"
 import Typography from "@mui/material/Typography"
 import useMediaQuery from "@mui/material/useMediaQuery"
-import { useId, useState, type ReactNode } from "react"
+import { useForkRef } from "@mui/material/utils"
+import { useId, useState, type ReactNode, type Ref } from "react"
 import { useTranslation } from "react-i18next"
 import { useMessageHeight } from "../Toaster/messageHeight"
 import { DialogFade } from "./DialogFade"
 import {
   keptInView,
+  lineAbove,
+  lineBelow,
   phoneSheet,
   sheetMaxHeight,
   wideSheet,
 } from "./sheetStyles"
 import { useKeptInView } from "./useKeptInView"
+import { useScrollEdges } from "./useScrollEdges"
 
 export type ResponsiveSheetProps = {
   open: boolean
@@ -28,8 +33,12 @@ export type ResponsiveSheetProps = {
   /** A quiet line under the title: what this page is about. */
   subtitle?: string
   children: ReactNode
+  /** Shows a back arrow before the title: a step inside the sheet. */
+  onBack?: () => void
   /** Optional controls placed in the header next to the close button. */
   headerActions?: ReactNode
+  /** What scrolls, to bring a new step back to its start. */
+  scrollRef?: Ref<HTMLElement>
   /** Stays visible under the scrolling body, e.g. Cancel / Confirm. */
   actions?: ReactNode
   closeLabel?: string
@@ -63,7 +72,9 @@ export const ResponsiveSheet = ({
   title,
   subtitle,
   children,
+  onBack,
   headerActions,
+  scrollRef,
   actions,
   closeLabel,
   width = 480,
@@ -78,6 +89,8 @@ export const ResponsiveSheet = ({
   const slides = useSlides(open, phone)
   const maxHeight = sheetMaxHeight({ phone, messageHeight })
   const { head, foot } = useKeptInView(sheet)
+  const { ref: edges, above, below } = useScrollEdges()
+  const paper = useForkRef<HTMLElement>(setSheet, edges, scrollRef)
   const titleId = useId()
   const subtitleId = subtitle ? `${titleId}-subtitle` : undefined
   const handleClose = dismissDisabled ? undefined : onClose
@@ -91,7 +104,7 @@ export const ResponsiveSheet = ({
       slots={{ transition: slides ? Slide : DialogFade }}
       slotProps={{
         paper: {
-          ref: setSheet,
+          ref: paper,
           role: "dialog",
           "aria-modal": true,
           "aria-labelledby": titleId,
@@ -108,7 +121,7 @@ export const ResponsiveSheet = ({
         },
       }}
     >
-      <Box sx={keptInView(head > 0)}>
+      <Box sx={[keptInView(head > 0), head > 0 && above && lineBelow]}>
         {phone && (
           <Box
             aria-hidden
@@ -129,6 +142,16 @@ export const ResponsiveSheet = ({
           component="h2"
           sx={phone ? { pt: 2 } : undefined}
         >
+          {onBack && (
+            <IconButton
+              aria-label={t("sheet.back")}
+              onClick={onBack}
+              size="small"
+              sx={{ ml: -2 }}
+            >
+              <ArrowBackRounded fontSize="small" />
+            </IconButton>
+          )}
           <Box
             component="span"
             sx={{
@@ -181,10 +204,11 @@ export const ResponsiveSheet = ({
       <Box
         sx={[
           keptInView(foot > 0),
+          foot > 0 && below && lineAbove,
           phone && { paddingBottom: "env(safe-area-inset-bottom, 0px)" },
         ]}
       >
-        {actions && <DialogActions>{actions}</DialogActions>}
+        {actions && <DialogActions sx={{ pt: 3 }}>{actions}</DialogActions>}
       </Box>
     </Drawer>
   )

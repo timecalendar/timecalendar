@@ -38,14 +38,14 @@ const show = () => {
   const selected = () => result.current.selection.selectedEvent!
   return {
     selected,
-    events: () => result.current.events,
+    events: () => result.current.events.once,
     withoutOwner: () =>
       result.current.tasks.withoutOwner.map(({ text }) => text),
     tasks: () =>
       result.current.tasks.tasksOf(selected()).map(({ text }) => text),
     open: (rank: number) =>
       act(() =>
-        result.current.selection.openEvent(result.current.events[rank]!),
+        result.current.selection.openEvent(result.current.events.once[rank]!),
       ),
   }
 }

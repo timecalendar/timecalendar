@@ -11,12 +11,20 @@ type Props = {
   stepIndex: number
   onNext: () => void
   onPrevious: () => void
+  /** Set when another screen has the same name. */
+  onOtherScreen?: () => void
 }
 
 /** Tags a step's description or legend may hold. */
 const richText = { p: <p />, strong: <strong /> }
 
-const AssistantStepUI = ({ steps, stepIndex, onNext, onPrevious }: Props) => {
+const AssistantStepUI = ({
+  steps,
+  stepIndex,
+  onNext,
+  onPrevious,
+  onOtherScreen,
+}: Props) => {
   const { t } = useTranslation("assistant")
   const step = steps[stepIndex]
   if (!step) return null
@@ -88,6 +96,16 @@ const AssistantStepUI = ({ steps, stepIndex, onNext, onPrevious }: Props) => {
                 </Typography>
               ) : null}
             </Box>
+          )}
+          {onOtherScreen && (
+            <Button
+              onClick={onOtherScreen}
+              variant="text"
+              // The words start where those above do.
+              sx={{ alignSelf: "flex-start", px: 0 }}
+            >
+              {t("step.otherScreen")}
+            </Button>
           )}
           <Stack
             direction="row"

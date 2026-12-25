@@ -82,6 +82,8 @@ const OWN_CATALOGS = new Set<string>(["account", "accountDeletion"])
 const TEXTS: Readonly<Record<string, string>> = {
   "about:openSource.body": "says that there is none",
   "about:process.connection.title": "the word in another sense",
+  "assistant:steps.adeShare.selectGroups.description":
+    "the sign-in of the school, not ours",
   "home:features.tasks.body": "the word in another sense",
   "home:features.tasks.screenshotAlt": "the word in another sense",
   "home:features.today.alt": "the word in another sense",

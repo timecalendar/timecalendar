@@ -90,6 +90,15 @@ const pageOf = (url: URL): Reason | undefined => {
   return undefined
 }
 
+/** The timetable software behind an address, when the address tells it. */
+export const softwareOfAddress = (
+  address: string | null,
+): SiteSoftware | undefined => {
+  const url = parseLink(address ?? "")
+  const page = url && pageOf(url)
+  return page && SOFTWARE_OF_PAGE[page]
+}
+
 /** How many different links a text holds. A link inside another one is not one more. */
 const countLinks = (text: string) =>
   new Set(
