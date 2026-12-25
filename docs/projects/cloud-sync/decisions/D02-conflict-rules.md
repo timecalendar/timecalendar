@@ -203,8 +203,17 @@ all. A task deleted for itself is offered alone.
 An item can also **come back**, which loses nothing, except for a calendar (loss 12): deleted while signed out
 ([D04](D04-joining-and-leaving.md)), or deleted after the backup that the server was restored from.
 
-The simulator accepts these cases and no other. It does not play loss 14, because it gives the new epoch at each restore: a
-rehearsal does (`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops the work ([product.md](../product.md)).
+The simulator accepts these cases, and four that other documents settle:
+
+- what the student removed from a device after the warning, and what a device that is signed out keeps until it returns
+  ([D04](D04-joining-and-leaving.md));
+- one of two copies of a calendar that the student removed: the other one stays ([D05](D05-calendars.md));
+- a task that comes without its event from a device whose tables were emptied ([edge case 46](../edge-cases.md));
+- what the account refuses, which stays on its device ([edge case 72](../edge-cases.md)).
+
+It accepts no other, but for one fault of an app from before repeating events, which `client-core/README.md` describes
+until its repair. It does not play loss 14, because it gives the new epoch at each restore: a rehearsal does
+(`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops the work ([product.md](../product.md)).
 
 ## Options considered
 

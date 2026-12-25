@@ -245,13 +245,27 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
 - `drawLines` draws those of `--lines`: three devices type, delete and bring back one
   event and its task. `lines.test.ts` plays 400.
 - `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
-  `--calendars`, and opens an issue with the
-  seed and the script when it fails.
+  `--calendars` and 10 of `--offers`. On the real server it also plays `--series` and
+  `--lines`, 10 minutes each. It opens an issue with the seed and the script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
   Run it from `server/`: see "The sync on the real server" in `server/README.md`.
 - **The storage of an app** takes the place of the one in memory through
   `createStorage`: one new and empty storage at each call, that keeps its data.
+
+Known limits of the simulator:
+
+- **One item larger than a page.** With the small pages of a script, a page can hold
+  none and say position 0. In production it cannot happen: an item has 64 kB at
+  most, and a page 1 MB.
+- **The cleaning after 30 and 180 days.** The queries of the server run, not the daily
+  job that calls them. `sync-cleanup.service.test.ts` covers the job.
+- **The most deletions and the most bytes of an account** (`allRecords`,
+  `accountBytes`). A script fills an account with its items only.
+- **The last millisecond of the 30 days.** At exactly 30 days the model still shows a
+  text, and the server has erased it.
+- **Two devices of `real-devices.test.ts`** call the service of the server without HTTP.
+  The scripts on the real server go through its routes.
 
 ### The comparison
 
