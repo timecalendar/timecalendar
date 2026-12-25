@@ -1360,7 +1360,11 @@ export class Judge {
           // Typed before the student started the account again: it only fills too.
           if (own.isFill && own.broughtAt === null)
             // The calendar of the account may be another one, for the same address.
-            Object.assign(own, { key, broughtAt: this.#now() })
+            Object.assign(own, {
+              key,
+              broughtAt: this.#now(),
+              isCreation: false,
+            })
           continue
         }
         const same = writes.filter(
@@ -1381,7 +1385,8 @@ export class Judge {
           previous: null,
           device,
           account,
-          isCreation: true,
+          // It goes without a time, so a clock changes nothing (D02, 5).
+          isCreation: false,
           isFill: true,
           broughtAt: null,
           replaced: null,
@@ -1404,7 +1409,13 @@ export class Judge {
         if (write.account === null || !known) {
           // Typed in a calendar that the one of the account took the place of.
           const broughtAt = this.#now()
-          Object.assign(write, { key, account, isFill: true, broughtAt })
+          Object.assign(write, {
+            key,
+            account,
+            isCreation: false,
+            isFill: true,
+            broughtAt,
+          })
         }
         pending.writes.set(what, write)
         pending.fills.add(what)

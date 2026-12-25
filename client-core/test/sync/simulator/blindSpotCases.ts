@@ -1227,6 +1227,55 @@ const AFTER_SECOND_READING: readonly BlindSpot[] = [
   ),
 ]
 
+/** From the third reading. */
+const AFTER_THIRD_READING: readonly BlindSpot[] = [
+  // What a joining brings has no time, so no clock changes it (D02, loss 5).
+  spot(
+    "firstWins",
+    "blind spot: a joining brings a calendar, its clock changes, and a name typed after it wins",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        signIn(0),
+        clock(0, -DAY),
+        type(0, "earlier", calendarName),
+        signIn(1),
+        add(1),
+        type(1, "later", calendarName),
+        sync(0),
+        sync(1),
+      ],
+      { signedIn: false },
+    ),
+  ),
+  spot(
+    "firstWins",
+    "blind spot: a joining brings a note of another account, its clock changes, and an edit wins",
+    script(
+      [SUBJECT],
+      0,
+      [
+        add(0),
+        type(0, "from account 1", note),
+        signIn(0, 1),
+        sync(0),
+        { a: "signOut", d: 0, mode: "keep" },
+        signIn(0, 0),
+        clock(0, -DAY),
+        type(0, "earlier", note),
+        signIn(1, 0),
+        add(1),
+        type(1, "later", note),
+        sync(0),
+        sync(1),
+      ],
+      { accounts: 2, signedIn: false },
+    ),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1242,5 +1291,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...TOO_WIDE,
   ...LINKS,
   ...AFTER_SECOND_READING,
+  ...AFTER_THIRD_READING,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)
