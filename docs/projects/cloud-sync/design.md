@@ -764,10 +764,10 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
   than alone, where the limits count, and a seventh alert): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-load-missed-r1, round 2), 2026-12-25, verdict `revise` for the import limit, with
   the replacement text given, applied; mandate: "auto until the end"; evidence #934 at `2967deeff`
-- Design, amendment (what a calm machine is, what the runs on 2 cores say, and what the load does not cover): approved by
-  advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-load-missed-r2, round 3), 2026-12-25, verdict `revise`
-  for the texts, with the replacement given, applied; mandate: "auto until the end"; evidence #934 at `2967deeff`
 - Design, amendment (a success also counts with less idle processor, each return meets the limits alone, and the servers are
   held to their memory in production; also in the roadmap and T54): approved by advisor (Claude Opus 5.6 xhigh, task
   cloud-sync-server-1-advisor-load-r4, round 4), 2026-12-25, verdict `approve_with_edits`, required edits applied; mandate:
   "auto until the end"; evidence #972 at `37657b882`
+- Design, amendment (what a calm machine is, what the runs on 2 cores say, and what the load does not cover): approved by
+  advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-load-missed-r2, round 3), 2026-12-25, verdict `revise`
+  for the texts, with the replacement given, applied; mandate: "auto until the end"; evidence #934 at `2967deeff`
