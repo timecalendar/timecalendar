@@ -21,6 +21,7 @@ import {
 import { eraseIdentity } from "@/features/account/data/session/identity"
 import { addCalendarFromToken } from "@/features/calendar-sources/data/user-calendars/add-from-token"
 import { saveTaskPositionsAtStart } from "@/features/event-checklists/data"
+import { EDIT_WAIT_MS } from "@/features/sync/data/runner"
 import {
   type AppUnderTest,
   type Disk,
@@ -77,6 +78,8 @@ jest.mock("@/features/account/data/session/login-settings", () => ({
 
 type Sent = { url: string; status: number; bytes: number }
 const sent: Sent[] = []
+/** Every address asked, from the moment a request leaves. */
+const asked: string[] = []
 
 /** What stands between the phone and the server, null when nothing does. */
 let between: ((url: string, bytes: number) => Response | null) | null = null
@@ -95,6 +98,7 @@ const toResponse = (
 /** The `fetch` of Expo is native code. */
 const send = (url: string, init: RequestInit = {}) =>
   new Promise<Response>((resolve, reject) => {
+    asked.push(url)
     if (!onlineManager.isOnline())
       return reject(new TypeError("Network request failed"))
     const body = Buffer.from((init.body as string | undefined) ?? "")
@@ -310,6 +314,7 @@ beforeEach(() => {
   between = null
   onlineManager.setOnline(true)
   sent.length = 0
+  asked.length = 0
 })
 
 afterAll(() => {
@@ -321,6 +326,24 @@ const EVENT = "0b0a7a52-5d52-4a5e-8a3c-0f1f2f3f4f51"
 const TASK = "0b0a7a52-5d52-4a5e-8a3c-0f1f2f3f4f52"
 const CLASS_TASK = "0b0a7a52-5d52-4a5e-8a3c-0f1f2f3f4f53"
 const SUBJECT = normalizeSubjectKey("Maths")
+
+/** An event of the student. */
+const create = (title: string) =>
+  writeStudentEdits([
+    {
+      do: "create",
+      kind: "personalEvent",
+      record: randomUUID(),
+      fields: {
+        title,
+        color: "#112233",
+        time: {
+          startsAt: "2027-01-13T08:00:00Z",
+          endsAt: "2027-01-13T09:00:00Z",
+        },
+      },
+    },
+  ])
 
 const oneOfEachKind: StudentEdit[] = [
   {
@@ -702,48 +725,65 @@ it("loses nothing to a hotel Wi-Fi page, a refused size or a full phone", async 
   })
 }, 120_000)
 
-it("asks for nothing without an account, and gives nothing to another student", async () => {
-  const phone = newPhone()
-  await phone.use(async () => {
+it("asks for nothing without an account", async () => {
+  await newPhone().use(async () => {
     writeStudentEdits(oneOfEachKind)
-    await sleep(1_000)
-    expect(sent).toEqual([])
+    // Longer than an edit waits before it leaves.
+    await sleep(EDIT_WAIT_MS + 2_000)
+    expect(asked).toEqual([])
   })
+}, 60_000)
 
+it("gives nothing of a student to the next one on the same phone", async () => {
   const lea = signInAs()
+  const tom = signInAs()
+  const phone = newPhone()
+  let ofLea = {}
   await phone.use(async (app) => {
+    writeStudentEdits(oneOfEachKind)
     await app.signIn(lea)
     await join(app, "add")
     await untilStatus(app, "upToDate")
-  })
+    ofLea = await read()
+    expect(Object.keys(ofLea)).toHaveLength(oneOfEachKind.length)
 
-  const other = newPhone()
-  await other.use(async (app) => {
-    await app.signIn(signInAs())
-    await join(app, "add").catch(() => undefined)
+    await app.signIn(tom)
+    await until("the question", () => app.joining.getState().step === "ask")
+    expect(app.joining.getState()).toMatchObject({
+      sheet: { isFromOtherAccount: true },
+    })
+    await join(app, "doNotAdd")
+    await untilStatus(app, "upToDate")
     expect(await read()).toEqual({})
+    create("Judo")
   })
 
-  // Data on both sides: the app stops there until T56, and nothing moves.
-  const full = newPhone()
-  await full.use(async (app) => {
-    writeStudentEdits([
-      {
-        do: "create",
-        kind: "personalEvent",
-        record: randomUUID(),
-        fields: {
-          title: "Oral",
-          color: "#112233",
-          time: {
-            startsAt: "2027-01-13T08:00:00Z",
-            endsAt: "2027-01-13T09:00:00Z",
-          },
-        },
-      },
-    ])
-    const before = await read()
+  // Each account, on a new phone.
+  await newPhone().use(async (app) => {
+    await app.signIn(signInAs(tom.email))
+    await join(app)
+    const records = Object.values(await read())
+    expect(records.map(({ title }) => title)).toEqual(["Judo"])
+  })
+  await newPhone().use(async (app) => {
     await app.signIn(signInAs(lea.email))
+    await join(app)
+    expect(await read()).toEqual(ofLea)
+  })
+}, 120_000)
+
+it("moves nothing when there is data on both sides, until the app can put it together", async () => {
+  const email = signInAs().email
+  await newPhone().use(async (app) => {
+    writeStudentEdits(oneOfEachKind)
+    await app.signIn(signInAs(email))
+    await join(app, "add")
+    await untilStatus(app, "upToDate")
+  })
+  await newPhone().use(async (app) => {
+    create("Oral")
+    const before = await read()
+    await app.signIn(signInAs(email))
     await until("the question", () => app.joining.getState().step === "ask")
     expect(app.joining.getState()).toMatchObject({ sheet: { account: "full" } })
     expect(app.joining.cancel()).toBe(true)

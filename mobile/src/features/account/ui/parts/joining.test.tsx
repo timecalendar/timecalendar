@@ -13,8 +13,6 @@ import { getJoining } from "@/features/account/data/joining"
 import { AccountContent } from "@/features/account/ui/account-content"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 
-import { joiningFailedPart, joiningPart } from "./joining"
-
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
@@ -26,6 +24,8 @@ jest.mock("@/features/legacy-migration", () => ({
 const settle = () =>
   act(() => new Promise<void>((resolve) => setImmediate(resolve)))
 
+const signInButtons = () => screen.queryAllByTestId(/^account-sign-in-/)
+
 /** The student answered, closed the sheet, and the client then says `end`. */
 async function answerThenClose(
   end: JoinStep,
@@ -36,8 +36,10 @@ async function answerThenClose(
   })
   const joining = getJoining(client)
   await render(
-    <AccountProvider value={{ client, identity: null, signIn: jest.fn() }}>
-      <AccountContent parts={[joiningFailedPart, joiningPart]} />
+    <AccountProvider
+      value={{ client, identity: IDENTITIES.apple, signIn: jest.fn() }}
+    >
+      <AccountContent />
     </AccountProvider>,
   )
   await act(() => joining.begin(IDENTITIES.apple))
@@ -52,6 +54,7 @@ async function answerThenClose(
     joining.leave()
   })
   expect(screen.getByText("Your data is on its way")).toBeOnTheScreen()
+  expect(signInButtons()).toEqual([])
   await act(() => {
     client.show({ state: after })
     finish(end)
@@ -72,12 +75,15 @@ describe("a failure after the sheet was closed", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Close" }))
     expect(screen.queryByTestId("account-joining-failed")).toBeNull()
     expect(router.push).not.toHaveBeenCalled()
+    // Signed out again: the screen asks who signs in, and the search above works.
+    expect(signInButtons()).toHaveLength(3)
   })
 
   it("takes the place of the row while the joining is not over", async () => {
     await answerThenClose(OFFLINE, STATES.joining)
     expect(screen.getByText("You are offline.")).toBeOnTheScreen()
     expect(screen.queryByTestId("account-joining")).toBeNull()
+    expect(signInButtons()).toEqual([])
   })
 
   it("opens the sheet when the student tries again", async () => {

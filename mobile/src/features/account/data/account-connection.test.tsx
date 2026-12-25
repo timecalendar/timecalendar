@@ -143,7 +143,7 @@ it("forgets the session of an account that was deleted, and still says so", asyn
   const view = await show()
   await signInToAccount()
   await act(() => phoneSession.save(SESSION, IDENTITIES.google, TOKENS))
-  await act(() => phoneSession.markJoined())
+  await act(() => phoneSession.markJoined(phoneSession.getState()))
   await act(() => client.accountDeleted())
   expect(view.getByText("accountDeleted undefined")).toBeOnTheScreen()
   expect(await phoneSession.read()).toBeNull()

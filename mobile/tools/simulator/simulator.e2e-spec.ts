@@ -7,7 +7,7 @@ import { createWriters } from "@/db/writers"
 import { migrateAppDatabase } from "@/test-support/app-database"
 import { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
-import { CASES } from "../../../client-core/test/sync/simulator/cases"
+import { ALL_CASES } from "../../../client-core/test/sync/simulator/allCases"
 import { runCase } from "../../../client-core/test/sync/simulator/runCase"
 import { drawScript } from "../../../client-core/test/sync/simulator/script"
 import { runScript } from "../../../client-core/test/sync/simulator/world"
@@ -89,7 +89,7 @@ const mockOpenPhone = () => {
 }
 
 describe("the scripts written by hand, on the storage of the phone", () => {
-  it.each(CASES.filter((_, index) => index % PARTS === PART))(
+  it.each(ALL_CASES.filter((_, index) => index % PARTS === PART))(
     "$name",
     async (one) => {
       const { failure, used } = await runCase(one)

@@ -285,6 +285,44 @@ describe("an end that nobody closed", () => {
   })
 })
 
+describe("somebody who signs in during the joining of the student before", () => {
+  it.each(["reading", "ask", "answering"])(
+    "has a joining of their own, begun at the step %s",
+    async (step) => {
+      const { client, joining } = setUp()
+      let answer = (_: JoinStep) => {}
+      const late = new Promise<JoinStep>((resolve) => (answer = resolve))
+      const spy = jest.spyOn(
+        client,
+        step === "answering" ? "answerJoin" : "beginJoin",
+      )
+      if (step !== "ask") spy.mockReturnValueOnce(late)
+      joining.begin(IDENTITIES.apple)
+      await settle()
+      if (step === "answering") joining.answer("add")
+      expect(joining.getState().step).toBe(step)
+
+      joining.begin(IDENTITIES.google)
+      expect(joining.getState()).toEqual({ step: "reading" })
+      answer(DONE)
+      await settle()
+      expect(joining.getState()).toEqual({
+        ...ASK,
+        identity: IDENTITIES.google,
+      })
+    },
+  )
+
+  it("is not the student who has just joined, whose sheet opens", async () => {
+    const { client, joining } = setUp()
+    joining.begin(IDENTITIES.apple)
+    await settle()
+    joining.begin({ ...IDENTITIES.apple, person: "" })
+    expect(joining.getState()).toEqual(ASKED)
+    expect(namesOf(client)).toEqual(["beginJoin"])
+  })
+})
+
 it("turns an unexpected error into a failure that can be tried again", async () => {
   const { client, joining } = setUp()
   jest.spyOn(client, "beginJoin").mockRejectedValueOnce(new Error("boom"))

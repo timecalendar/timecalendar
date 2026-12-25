@@ -1,6 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 import { onlineManager } from "@tanstack/react-query"
-import type { SyncRequest } from "@timecalendar/client-core/sync"
+import { ERROR_STATUS, type SyncRequest } from "@timecalendar/client-core/sync"
 import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 
 import { syncStorage, writeStudentEdits } from "@/db"
@@ -314,12 +314,7 @@ describe.each([
         expect([...ends].sort()).toEqual(
           isCancelled(how)
             ? ["ended idle", "signedIn ask", "signedOut idle"]
-            : [
-                "signedIn ask",
-                "signedIn done",
-                "signedIn idle",
-                "signedOut idle",
-              ],
+            : ["signedIn ask", "signedIn idle", "signedOut idle"],
         )
       },
     )
@@ -582,4 +577,309 @@ describe("[Cancel], at each moment until the sheet says how it ended", () => {
     expect(seen).toContain("cancelled")
     if (there > 0) expect(seen).toContain("end")
   })
+})
+
+/** Something that a test lets go when it wants. */
+function createHold() {
+  let release = () => {}
+  let refuse = () => {}
+  const held = new Promise<void>((resolve, reject) => {
+    release = resolve
+    refuse = () => reject(new Error("Secure storage: write refused"))
+  })
+  held.catch(() => undefined)
+  return { held, release, refuse }
+}
+
+/** The requests to these addresses have no answer before the release. */
+function holdAnswers(end: string) {
+  const { held, release } = createHold()
+  onRequest = async (path) => {
+    if (path.endsWith(end)) await held
+    return undefined
+  }
+  return release
+}
+
+/** The next session is not in secure storage before the release. */
+function holdSession() {
+  const { held, ...hold } = createHold()
+  const write = secureStoreMock.setItemAsync.getMockImplementation()!
+  secureStoreMock.setItemAsync.mockImplementationOnce(async (...given) => {
+    await held
+    await write(...given)
+  })
+  return hold
+}
+
+/** The write that ends a joining is done, and the app does not know it yet. */
+function holdJoined() {
+  const { held, release } = createHold()
+  const apply = jest.mocked(syncStorage.apply)
+  const write = apply.getMockImplementation()!
+  apply.mockImplementation(async (...given) => {
+    const result = await write(...given)
+    if (!given[0].some((one) => one.do === "remember")) return result
+    apply.mockImplementation(write)
+    await held
+    return result
+  })
+  return release
+}
+
+const JUDO = ["Judo", "Judo"]
+
+describe("Somebody signs in while the phone works for the student before", () => {
+  /** What Léa's phone must be, after a joining of Tom that was too late. */
+  async function checkNothingOfTom(app: AppUnderTest) {
+    const state = app.joining.getState()
+    // She has no account yet, and the phone is as empty as it was.
+    if (state.step === "ask") {
+      expect(state.sheet).toMatchObject({
+        account: "notStarted",
+        onDevice: { personalEvents: 0 },
+      })
+      expect(state.identity).toEqual(lea.identity)
+      app.joining.answer("add")
+      await settle()
+    }
+    expect(app.session.getState()).toMatchObject({
+      identity: { method: lea.identity.method, person: "" },
+    })
+    expect(app.joining.getState().step).toBe("done")
+    expect(await titlesHere()).toEqual([])
+    expect(titlesOf(lea)).toEqual([])
+    expect(titlesOf(tom)).toEqual(JUDO)
+  }
+
+  it("takes nothing of a download that ends after the sign-in", async () => {
+    fillAccountOfTom(2)
+    const app = await openApp()
+    const release = holdAnswers("/v1/sync")
+    await app.signIn(tom)
+    await settle()
+    expect(app.joining.getState().step).toBe("reading")
+
+    onRequest = () => undefined
+    await app.signIn(lea)
+    release()
+    await settle()
+    await checkNothingOfTom(app)
+    app.stop()
+  })
+
+  it("does not wait for an answer about the student before", async () => {
+    fillAccountOfTom(2)
+    const app = await openApp()
+    holdAnswers("/v1/sync")
+    await app.signIn(tom)
+    await settle()
+    onRequest = () => undefined
+    await app.signIn(lea)
+    await settle()
+    await checkNothingOfTom(app)
+    app.stop()
+  })
+
+  it("takes nothing of a download that ends during the sign-in", async () => {
+    fillAccountOfTom(2)
+    const app = await openApp()
+    const answer = holdAnswers("/v1/sync")
+    await app.signIn(tom)
+    await settle()
+
+    onRequest = () => undefined
+    const session = holdSession()
+    const signedIn = app.signIn(lea)
+    answer()
+    await settle()
+    expect(await titlesHere()).toEqual([])
+    session.release()
+    await signedIn
+    await settle()
+    await checkNothingOfTom(app)
+    app.stop()
+  })
+
+  it("goes on with the download when the sign-in cannot be kept", async () => {
+    fillAccountOfTom(2)
+    const app = await openApp()
+    const answer = holdAnswers("/v1/sync")
+    await app.signIn(tom)
+    await settle()
+
+    onRequest = () => undefined
+    const session = holdSession()
+    const { session: opened, tokens } = lea.open()
+    const saved = app.session.save(opened, lea.identity, tokens)
+    answer()
+    await settle()
+    session.refuse()
+    expect(await saved).toBe(false)
+    await settle()
+    expect(app.joining.getState().step).toBe("done")
+    expect(await titlesHere()).toEqual(JUDO)
+    expect(app.session.getState()).toMatchObject({
+      status: "signedIn",
+      identity: { method: tom.identity.method, person: "" },
+    })
+    await sync(app)
+    expect(app.account.client.getState().status).toBe("upToDate")
+    app.stop()
+  })
+
+  it.each(["before", "after"])(
+    "asks about data that was already written, known %s the end of the sign-in",
+    async (moment) => {
+      fillAccountOfTom(2)
+      const app = await openApp()
+      const release = holdJoined()
+      await app.signIn(tom)
+      await settle()
+      expect(await titlesHere()).toEqual(JUDO)
+
+      const session = holdSession()
+      const signedIn = app.signIn(lea)
+      if (moment === "before") release()
+      await settle()
+      expect(readDisk(database).identity).toBeUndefined()
+      session.release()
+      await signedIn
+      await settle()
+      release()
+      await settle()
+      expect(app.joining.getState()).toMatchObject({
+        step: "ask",
+        sheet: { isFromOtherAccount: true },
+      })
+      expect(titlesOf(lea)).toEqual([])
+      app.joining.answer("doNotAdd")
+      await settle()
+      await checkNothingOfTom(app)
+      app.stop()
+    },
+  )
+
+  it("never gives the name of one to the session of the other, killed between the two", async () => {
+    fillAccountOfTom(2)
+    const app = await openApp()
+    const release = holdJoined()
+    await app.signIn(tom)
+    await settle()
+    const session = holdSession()
+    void app.signIn(lea)
+    release()
+    await settle()
+    // The secure storage has her session, and the kill comes before her name.
+    begin(1)
+    session.release()
+    await settle()
+    expect(killed!.secrets.flat().join()).toContain("refresh-lea")
+    expect(killed!.identity).toBeUndefined()
+
+    const next = await restart(app)
+    expect(next.session.getState()).toEqual({ status: "signedOut" })
+    expect(next.account.client.getState().status).toBe("sessionEnded")
+    next.stop()
+  })
+
+  it("sends no edit of Léa with the session of Tom", async () => {
+    const app = await openPhoneOfLea()
+    servers.requests.length = 0
+    const session = holdSession()
+    const signedIn = app.signIn(tom)
+    const ran = app.account.client.syncNow()
+    await settle()
+    session.release()
+    await signedIn
+    await settle()
+    await ran
+    await sync(app)
+    const texts = JSON.stringify(servers.requests)
+    expect(texts).not.toContain("Oral")
+    expect(servers.requests.filter(({ error }) => error !== null)).toEqual([])
+    await checkNothingMixed("add")
+    app.stop()
+  })
+
+  it("syncs for Léa again when the session of Tom cannot be kept", async () => {
+    const app = await openPhoneOfLea()
+    const before = app.session.getState()
+    const session = holdSession()
+    const { session: opened, tokens } = tom.open()
+    const saved = app.session.save(opened, tom.identity, tokens)
+    const ran = app.account.client.syncNow()
+    await settle()
+    session.refuse()
+    expect(await saved).toBe(false)
+    await settle()
+    await ran
+    expect(app.session.getState()).toBe(before)
+    await sync(app)
+    expect(app.account.client.getState().status).toBe("upToDate")
+    expect(titlesOf(lea)).toEqual(BOTH)
+    expect(titlesOf(tom)).toEqual([])
+    app.stop()
+  })
+})
+
+describe("A joining that was written, and cut before the app could know it", () => {
+  it("asks nothing at the next start, without network, killed at any moment", async () => {
+    const ends = new Set<string>()
+    for (let at = 1, isKilled = true; isKilled; at += 1) {
+      reset()
+      onRequest = () => undefined
+      fillAccountOfTom(2)
+      const app = await openApp()
+      begin(at)
+      await app.signIn(tom)
+      await settle()
+      isKilled = killed !== null
+
+      onRequest = () => {
+        throw new TypeError("Network request failed")
+      }
+      const next = await restart(app)
+      next.joining.leave()
+      await settle()
+      const { status } = next.session.getState()
+      const sync = next.account.client.getState().status
+      const { length } = await titlesHere()
+      ends.add(`${status} ${sync} ${length}`)
+      expect(readDisk(database).identity ?? "").not.toContain("person")
+      next.stop()
+    }
+    expect([...ends].sort()).toEqual([
+      "signedIn paused 2",
+      "signedOut signedOut 0",
+    ])
+  })
+})
+
+it("starts no joining after a [Cancel] that came before its token", async () => {
+  const app = await openPhoneOfLea()
+  const code = "ACCOUNT_NOT_STARTED"
+  const status = ERROR_STATUS[code]
+  onRequest = (path) =>
+    path === "/v1/sync"
+      ? toResponse(status, { statusCode: status, code, message: "" })
+      : undefined
+  await sync(app)
+  expect(app.account.client.getState().status).toBe("notStarted")
+
+  await jest.advanceTimersByTimeAsync(600_000)
+  servers.requests.length = 0
+  const release = holdAnswers("/token")
+  const state = app.session.getState()
+  app.joining.begin(state.status === "signedIn" ? state.identity : null)
+  await settle()
+  expect(app.joining.cancel()).toBe(true)
+  release()
+  await settle()
+  expect(app.joining.getState().step).toBe("idle")
+  expect(app.account.client.getState().status).toBe("notStarted")
+  expect(servers.requests.map(({ route }) => route)).not.toContain(
+    "GET /v1/account",
+  )
+  app.stop()
 })

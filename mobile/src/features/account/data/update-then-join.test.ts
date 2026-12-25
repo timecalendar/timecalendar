@@ -191,7 +191,7 @@ const importOldApp = createLegacyImporter({
         ),
         legacyLine("hidden_events", 3, {
           uidHiddenEvents: indexes(HIDDEN).map((index) => `class-${index}`),
-          namedHiddenEvents: ["Sport"],
+          namedHiddenEvents: indexes(SUBJECTS).map((index) => `UE${index}`),
         }),
       ]),
       4096,
@@ -289,8 +289,8 @@ it.each([
   [
     "the old Flutter app",
     true,
-    // The name that the old app hid is a subject.
-    { calendar: 5, personalEvent: 200, task: 500, classMark: 40, subject: 1 },
+    // The names that the old app hid are subjects.
+    { calendar: 5, personalEvent: 200, task: 500, classMark: 40, subject: 60 },
   ],
 ])(
   "gives everything to the account after an update from %s",

@@ -12,6 +12,8 @@ import { useSyncExternalStore } from "react"
 import { isLegacyMigrationPending } from "@/features/legacy-migration"
 import { recordUnknownError } from "@/firebase"
 
+import { hasJoined } from "./session/identity"
+
 export type JoiningFailure =
   | Extract<JoinStep, { step: "failed" }>["reason"]
   /** The data of the old app is still being moved. */
@@ -47,7 +49,7 @@ export type Joining = {
   readonly subscribe: (listener: () => void) => () => void
   /**
    * The sheet opens. It only shows a joining that is already running, or one
-   * that ended since, unless somebody signed in again.
+   * that ended since, unless somebody signed in again: theirs takes its place.
    */
   readonly begin: (identity: SignInIdentity | null) => void
   /**
@@ -118,6 +120,14 @@ export function createJoining(
     for (const listener of listeners) listener()
   }
 
+  /** Somebody signed in during the joining of the student before. */
+  const isReplaced = (person: SignInIdentity) =>
+    (state.step === "reading" ||
+      state.step === "ask" ||
+      state.step === "answering") &&
+    person !== identity &&
+    !hasJoined(person)
+
   const isStale = (person: SignInIdentity) =>
     (state.step === "failed" || state.step === "done") &&
     person !== identity &&
@@ -166,6 +176,8 @@ export function createJoining(
 
   function startFor(person: SignInIdentity): void {
     identity = person
+    // An answer about the student before says nothing here.
+    turn += 1
     // Without an answer, the student is told how it ended.
     resuming = readResuming(person).catch((error: unknown) => {
       recordUnknownError(error, "account/joining-resume")
@@ -195,12 +207,14 @@ export function createJoining(
     },
     begin: (person) => {
       isOpen = true
-      if (!person || (state.step !== "idle" && !isStale(person))) return
-      startFor(person)
+      if (!person) return
+      if (state.step === "idle" || isStale(person) || isReplaced(person))
+        startFor(person)
     },
     resume: (person) => {
       const canResume =
         state.step === "idle" ||
+        isReplaced(person) ||
         (state.step === "failed" && state.reason !== "otherAccount")
       if (!isOpen && canResume) startFor(person)
     },

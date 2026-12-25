@@ -581,7 +581,7 @@ describe("signing in and out", () => {
   it("drops the fingerprint once the student has joined", async () => {
     const session = createPhoneSession()
     await session.save(NEXT, IDENTITIES.apple, TOKENS)
-    session.markJoined()
+    session.markJoined(session.getState())
     const joined = { ...IDENTITIES.apple, person: "" }
     expect(session.getState()).toEqual({ status: "signedIn", identity: joined })
     expect(getString(STORAGE_KEYS.phoneSessionIdentity)).not.toMatch(
@@ -647,6 +647,108 @@ describe("signing in and out", () => {
     answer(new ApiError(401, undefined))
     expect(await first).toEqual({ status: "later" })
     expect(call).toHaveBeenCalledTimes(1)
+  })
+
+  describe("while the next sign-in is being kept", () => {
+    /** Léa has a token, and the session of the next student waits to be written. */
+    async function open() {
+      const session = restart()
+      answerNext(refreshed("refresh-2"))
+      const token = await session.getAccessToken()
+      let end = (_?: Error) => {}
+      secureStoreMock.setItemAsync.mockImplementationOnce(
+        (key, value) =>
+          new Promise((resolve, reject) => {
+            end = (error) => {
+              if (error) return reject(error)
+              secureItems.set(key, value)
+              resolve()
+            }
+          }),
+      )
+      const student = session.getState()
+      const saved = session.save(NEXT, IDENTITIES.apple, TOKENS)
+      await pass()
+      return {
+        session,
+        student,
+        token,
+        saved,
+        end: (error?: Error) => end(error),
+      }
+    }
+
+    it("gives nobody a token", async () => {
+      const { session, saved, end } = await open()
+      const call = jest.fn()
+      expect(session.isSaving()).toBe(true)
+      expect(await session.getAccessToken()).toEqual({ status: "later" })
+      expect(await session.withAccessToken(call)).toEqual({ status: "later" })
+      end()
+      expect(await saved).toBe(true)
+      expect(session.isSaving()).toBe(false)
+      expect(call).not.toHaveBeenCalled()
+      expect(await session.getAccessToken()).toMatchObject({
+        token: "access-1",
+      })
+    })
+
+    it("writes nothing about a joining of the student before", async () => {
+      const session = createPhoneSession()
+      await session.save(SESSION, NEW_LEA, TOKENS)
+      const student = session.getState()
+      let end = () => {}
+      secureStoreMock.setItemAsync.mockImplementationOnce(
+        () => new Promise((resolve) => (end = resolve)),
+      )
+      const saved = session.save(NEXT, IDENTITIES.apple, TOKENS)
+      await pass()
+      session.markJoined(student)
+      expect(readIdentity()).toBeNull()
+      end()
+      await saved
+      // Nor after it: that joining is not the one of this student.
+      session.markJoined(student)
+      expect(readIdentity()).toEqual(IDENTITIES.apple)
+      expect(session.getState()).toMatchObject({ identity: IDENTITIES.apple })
+    })
+
+    it("gives back all of the student before when it fails", async () => {
+      const { session, student, token, saved, end } = await open()
+      end(new Error("Secure storage: write refused"))
+      expect(await saved).toBe(false)
+      expect(session.getState()).toBe(student)
+      expect(readIdentity()).toEqual(LEA)
+      // The same token, without asking for another one.
+      expect(await session.getAccessToken()).toEqual(token)
+      expect(asked).toHaveLength(1)
+      expect(await session.read()).toEqual({
+        ...SESSION,
+        refreshToken: "refresh-2",
+      })
+    })
+
+    it("refuses another one", async () => {
+      const { session, saved, end } = await open()
+      const other = { ...SESSION, refreshToken: "refresh-8" }
+      expect(await session.save(other, NEW_LEA, TOKENS)).toBe(false)
+      end()
+      expect(await saved).toBe(true)
+      expect(stored()).toBe("refresh-9")
+      expect(readIdentity()).toEqual(IDENTITIES.apple)
+    })
+
+    it("lets the student sign out", async () => {
+      const { session, saved, end } = await open()
+      const left = session.forget()
+      end()
+      expect(await saved).toBe(false)
+      await left
+      expect(session.getState()).toEqual({ status: "signedOut" })
+      expect(stored()).toBeUndefined()
+      expect(readIdentity()).toBeNull()
+      expect(toEnd()).toEqual(["refresh-2"])
+    })
   })
 
   it("forgets everything, and drops a refresh under way", async () => {
