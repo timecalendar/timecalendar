@@ -24,8 +24,8 @@ launch itself are in [Before version 4](../v4-launch/README.md).
 - Technical design: `approved`, with D01 to D12
 - Roadmap: `approved`, 4 epics and 44 tickets
 - Readiness: `implementable`. The setup is not finished, and only T39 waits for it, by choice
-- Delivery: in progress. T05 is merged, the website with #729 and the phone with #730. The receipts below have the state of the
-  other tickets
+- Delivery: in progress. T05 is merged, the website with #729 and the phone with #730. The website is built and tested (E02 and
+  E04). The receipts below have the state of the other tickets
 - Setup in the consoles and the platform repository: in progress in a thread of its own, which also delivers T39. Only T39 waits
   for all of it
 
@@ -212,6 +212,9 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
   [receipt](delivery-receipt.md)
 - T57, amendment (the browser waits for the time the engine gives after a failure, and sends right after joining): two lines
   added by advisor (Claude Opus 5.6 xhigh), 2026-12-25; mandate: "auto until the end"; evidence #824 and #858
+- `screens.md`, D04 and D08, amendment (what the account screens of the website say and offer, after the integrated test): approved by
+  advisor (Claude Opus 5.6 xhigh, one round), 2026-12-25, verdict `approve_with_edits`, the edits for "before opening" applied;
+  mandate: "auto until the end"; evidence #908 and #932, and the integrated test in the [receipt](delivery-receipt.md)
 
 ## Owner constraints
 
