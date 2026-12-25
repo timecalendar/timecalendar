@@ -1969,6 +1969,23 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "textNotSent",
+    what: "a task that was brought back is not sent when its text was typed since",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "    const change = toChange(row, values, link)\n",
+        `    const isText = (one: QueueRow) =>
+      one.action === "set" && one.fields.includes("text")
+    const own = queue.filter((one) => keyOf(one) === keyOf(row))
+    if (row.kind === "task" && own.length > 1 && own.some(isText)) continue
+    const change = toChange(row, values, link)
+`,
+      ],
+    ],
+  },
+  {
     name: "earlierTextOnly",
     what: "the newer text of a task goes when the line of its event has an earlier one",
     research: [],

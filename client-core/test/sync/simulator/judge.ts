@@ -561,6 +561,13 @@ export class Judge {
   readonly #writes = new Map<string, Write[]>()
   readonly #deletions: Deletion[] = []
   readonly #pending = new Map<number, Pending>()
+  /** When each device finished a sync, and with which account. */
+  readonly #syncs: {
+    readonly device: number
+    readonly account: number | null
+    readonly from: number
+    readonly to: number
+  }[] = []
   /** The last value typed on each device, in each field. */
   readonly #lastTyped = new Map<number, ReadonlyMap<string, string>>()
   /** The events of a task: that of a restored one is restored too. */
@@ -2574,6 +2581,11 @@ export class Judge {
       }
   }
 
+  /** This device sent and read all that it could, since this moment. */
+  synced(device: number, account: number | null, from: number): void {
+    this.#syncs.push({ device, account, from, to: this.#now() })
+  }
+
   backedUp(): void {
     for (const { live, dead, reached, backUps } of this.#sides)
       backUps.push({
@@ -3284,13 +3296,25 @@ export class Judge {
   /**
    * The same student deleted this text with its event before it ever left the
    * device, and the task is back from another one (`isBackElsewhere`). What is
-   * typed in that task after the deletion counts as always.
+   * typed in that task after the deletion counts as always. A sync that began
+   * with this text and ended well had to send it.
    */
   #isDeletedUnsent(write: Write): boolean {
+    const hadToLeave = (deletion: Deletion) =>
+      this.#syncs.some(
+        ({ device, account, from, to }) =>
+          device === deletion.device &&
+          account === deletion.account &&
+          from >= write.at &&
+          to <= deletion.at,
+      )
     return (
       write.carriers.length === 0 &&
       this.#deletions.some(
-        ({ goneWith, own }) => goneWith !== null && own.includes(write),
+        (deletion) =>
+          deletion.goneWith !== null &&
+          deletion.own.includes(write) &&
+          !hadToLeave(deletion),
       )
     )
   }

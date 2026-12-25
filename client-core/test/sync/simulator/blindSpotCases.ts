@@ -2523,6 +2523,25 @@ const AFTER_ITS_DELETION = [
       sync(0),
     ),
   ),
+  spot(
+    "textNotSent",
+    "blind spot: a task is deleted here with its event, after a sync that did not send its text",
+    script([EVENT, TASK], 2, [
+      typeTask(0, "9"),
+      sync(0),
+      remove(1, 1),
+      sync(1),
+      sync(0),
+      { a: "closeOffer", d: 1, n: 0 },
+      { a: "restoreOffer", d: 1, n: 0, closed: true },
+      remove(0),
+      bringBack(0),
+      typeTask(1, "10"),
+      sync(1),
+      sync(0),
+      remove(1),
+    ]),
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [

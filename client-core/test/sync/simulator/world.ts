@@ -83,6 +83,8 @@ import { toText } from "./toText"
 // judge and the server know the real time.
 
 const START = Date.UTC(2026, 9, 1, 8)
+/** After a sync that nothing stopped. What still waits cannot be sent. */
+const ALL_HEARD: readonly string[] = ["upToDate", "itemsRefused", "waiting"]
 const MINUTE = 60 * 1000
 /** Between two actions of the students. */
 const PACE = MINUTE
@@ -1464,11 +1466,15 @@ export class World {
   async #sync(device: Device, tab = 0): Promise<void> {
     if (device.isWithoutQueue || device.session === null) return
     this.#requests = 0
+    const since = this.#now
     await this.#run(device, tab, (client) => client.start())
     for (let failures = 0; failures < 3; failures += 1) {
       const run = await this.#run(device, tab, (client) => client.syncNow())
       if (run === "killed") return
       await this.#checkState(device, tab)
+      const status = device.tabs[tab]?.client.getState().status ?? "offline"
+      if (ALL_HEARD.includes(status))
+        this.judge.synced(device.id, device.account, since)
       if (run.retryAfterMs === null) return
       if (device.rest === "offline" && device.fates.length === 0) return
     }
