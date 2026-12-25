@@ -103,6 +103,15 @@ describe("a personal event", () => {
   })
 })
 
+describe("a removed date of an event that repeats", () => {
+  it("is the same on both sides", () => {
+    const fields = { date: { event: EVENT, day: "2026-10-20" }, hidden: true }
+    const mark = recordOf("dateMark", "mark-1", fields)
+    expect(shown("dateMarks", mark)).toEqual({ id: "mark-1", ...fields })
+    expect(sentBack("dateMarks", mark)).toEqual(fields)
+  })
+})
+
 describe("the owner of a task", () => {
   it.each([
     ["a personal event", { personalEvent: EVENT }, EVENT],
@@ -122,16 +131,19 @@ describe("the owner of a task", () => {
 })
 
 describe("what this version does not know", () => {
-  it.each(["calendars", "subjects", "classMarks", "personalEvents"] as const)(
-    "goes through the screens untouched, in %s",
-    (table) => {
-      const { kind } = translationOf(table)
-      const later = { later: { nested: [1, null] } }
-      const row = recordOf(kind, "record-1", later)
-      expect(shown(table, row)).toMatchObject(later)
-      expect(sentBack(table, row)).toMatchObject(later)
-    },
-  )
+  it.each([
+    "calendars",
+    "subjects",
+    "classMarks",
+    "personalEvents",
+    "dateMarks",
+  ] as const)("goes through the screens untouched, in %s", (table) => {
+    const { kind } = translationOf(table)
+    const later = { later: { nested: [1, null] } }
+    const row = recordOf(kind, "record-1", later)
+    expect(shown(table, row)).toMatchObject(later)
+    expect(sentBack(table, row)).toMatchObject(later)
+  })
 
   it("never hides the id of an item", () => {
     const row = recordOf("task", "task-1", { id: "another", text: "Lire" })

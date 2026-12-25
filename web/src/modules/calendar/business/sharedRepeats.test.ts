@@ -6,10 +6,10 @@ import {
   type ShownDate,
 } from "@timecalendar/client-core/events"
 import examples from "@timecalendar/client-core/examples/repeats.json"
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-// The examples of the package, run again with the tools and the time zones of the
-// website. No screen shows a series yet.
+// The examples of the package, run again with the tools of the website. A series keeps the
+// time of its own zone, so the zone of the browser changes nothing.
 
 const eventsOf = (ids: readonly string[]): DatedEvent[] =>
   ids.map((id) => {
@@ -32,7 +32,18 @@ const shown = ({ event, day, startsAt, endsAt }: ShownDate<DatedEvent>) => ({
   endsAt: endsAt.toISOString(),
 })
 
-describe("the website gives the dates of a series as the shared rules do", () => {
+afterEach(() => void vi.unstubAllEnvs())
+
+describe.each([
+  ["Paris", "Europe/Paris", 14],
+  ["Montréal", "America/Montreal", 8],
+])("the dates of a series, for a browser in %s", (_city, zone, hours) => {
+  beforeEach(() => void vi.stubEnv("TZ", zone))
+
+  it("are read with the clock of that city", () => {
+    expect(new Date("2026-10-15T12:00:00Z").getHours()).toBe(hours)
+  })
+
   it.each(examples.dates)("$name", ({ events, marks, from, to, expected }) => {
     const content = { events: eventsOf(events), marks }
     const range = { from: new Date(from), to: new Date(to) }

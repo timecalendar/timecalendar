@@ -37,7 +37,12 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
   const say = (text: string) =>
     setSaid(({ rank }) => ({ rank: rank + 1, text }))
   const count = taskCountOf(tasks)
-  const canAdd = event.personalId !== undefined || canCopy(asSchoolGives(event))
+  const { repeat } = event
+  // A task belongs to an event. One added on a date of a series would show on the first
+  // date: only a changed date can take one.
+  const canAdd = repeat
+    ? repeat.isOwn
+    : event.personalId !== undefined || canCopy(asSchoolGives(event))
 
   // Without a task there is one quiet button, which opens the field. A text that
   // was kept opens it too, and it then stays, also when the text is erased.
@@ -47,6 +52,7 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
   if (newField === "closed" && editing.newTextOf(event) !== "")
     setNewField("kept")
   const isEmpty = canAdd && newField === "closed" && tasks.length === 0
+  const hasNothing = repeat !== undefined && !canAdd && tasks.length === 0
 
   const { offerUndo, undoNotice } = useTaskUndo(sectionRef)
   useLeaveTasks(editing, event)
@@ -61,30 +67,34 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
     <Box
       component="section"
       ref={sectionRef}
-      aria-labelledby={titleId}
+      aria-labelledby={hasNothing ? undefined : titleId}
       tabIndex={-1}
       // What there is to do, apart from the facts. The button has space of its own.
       sx={{
         outline: "none",
-        borderTop: "1px solid",
-        borderColor: "border.strong",
-        ...(isEmpty ? { pt: 1.5, mb: -1.5 } : { pt: 4 }),
+        ...(!hasNothing && {
+          borderTop: "1px solid",
+          borderColor: "border.strong",
+          ...(isEmpty ? { pt: 1.5, mb: -1.5 } : { pt: 4 }),
+        }),
       }}
     >
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={isEmpty ? visuallyHidden : { alignItems: "baseline" }}
-      >
-        <Typography id={titleId} component="h3" variant="subtitle2">
-          {t("tasks.title")}
-        </Typography>
-        {count && (
-          <Typography variant="caption" sx={{ color: "text.secondary" }}>
-            <TaskCountUI count={count} />
+      {!hasNothing && (
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={isEmpty ? visuallyHidden : { alignItems: "baseline" }}
+        >
+          <Typography id={titleId} component="h3" variant="subtitle2">
+            {t(repeat ? "tasks.ofEvent" : "tasks.title")}
           </Typography>
-        )}
-      </Stack>
+          {count && (
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>
+              <TaskCountUI count={count} />
+            </Typography>
+          )}
+        </Stack>
+      )}
       {tasks.length > 0 && (
         <Box
           component="ul"
@@ -114,7 +124,7 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
         {/* The same words again are new ones. */}
         <span key={said.rank}>{said.text}</span>
       </Box>
-      <Box sx={{ mt: isEmpty ? 0 : 2 }}>
+      <Box sx={{ mt: isEmpty || hasNothing ? 0 : 2 }}>
         {isEmpty ? (
           <AppButton
             variant="text"
@@ -144,9 +154,11 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
             }}
           />
         ) : (
-          <Typography variant="body2" sx={{ color: "text.secondary" }}>
-            {t("tasks.notYet")}
-          </Typography>
+          !repeat && (
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+              {t("tasks.notYet")}
+            </Typography>
+          )
         )}
       </Box>
       {undoNotice}

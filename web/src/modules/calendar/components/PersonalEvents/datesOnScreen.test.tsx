@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Day } from "@timecalendar/client-core/events"
-import { useRef, useState } from "react"
+import { useRef } from "react"
 import {
   afterAll,
   beforeAll,
@@ -12,41 +12,42 @@ import {
   vi,
 } from "vitest"
 import { renderWithProviders } from "@/test/render"
-import type { TimetableEvents } from "../../business/eventDates"
+import type { StoredEvents } from "../../business/eventDates"
 import { useEventSelection } from "../../business/useEventSelection"
 import { usePersonalEventForm } from "../../business/usePersonalEventForm"
 import { useTaskEditing } from "../../business/useTaskEditing"
 import { useTimetableNavigation } from "../../business/useTimetableNavigation"
+import { useWorkspaceEvents } from "../../business/useWorkspaceEvents"
+import type { WorkspaceBackend } from "../../store/workspaceBackend"
 import type { CalendarViewMode } from "../../types"
 import {
   BASKET,
+  DENTIST,
   hideDate,
   ON_FRIDAY,
-  readTimetableOf,
-  WEEKLY_SERIES,
+  storeSeries,
 } from "../../testing/weeklySeries"
 import { openTestWorkspace } from "../../testing/workspace"
 import { CalendarViewportUI } from "../CalendarViewportUI"
 import { PrintScheduleViewUI } from "../PrintScheduleView/PrintScheduleViewUI"
 import { PersonalEventDialogs } from "./PersonalEventDialogs"
 
-// A series on the screens themselves: no storage has one yet.
+// A series on the screens themselves.
 
 /** Two dates in one week: the one of 22 October is moved to Tuesday 27. */
-const TWICE_A_WEEK = {
-  ...WEEKLY_SERIES,
-  rows: [
-    BASKET,
-    {
-      ...ON_FRIDAY,
-      time: { start: "2026-10-27T17:30:00Z", end: "2026-10-27T19:00:00Z" },
-    },
-  ],
+const ON_TUESDAY = {
+  ...ON_FRIDAY,
+  time: { start: "2026-10-27T17:30:00Z", end: "2026-10-27T19:00:00Z" },
 }
-const WITHOUT_THURSDAY = {
-  ...TWICE_A_WEEK,
-  marks: [hideDate("2026-10-29"), hideDate("2026-11-05")],
+/** An event that does not repeat, the day between them. */
+const ON_WEDNESDAY = {
+  ...DENTIST,
+  time: { start: "2026-10-28T09:00:00Z", end: "2026-10-28T09:30:00Z" },
 }
+
+let otherTab: WorkspaceBackend
+const store = (added: Partial<StoredEvents>) =>
+  act(() => storeSeries(otherTab, added))
 
 function Page({
   day,
@@ -57,10 +58,8 @@ function Page({
   view?: CalendarViewMode
   mobile?: boolean
 }) {
-  const [events, setEvents] = useState<TimetableEvents>(
-    readTimetableOf(TWICE_A_WEEK).events,
-  )
   const taskEditing = useTaskEditing()
+  const { events, tasks } = useWorkspaceEvents(taskEditing.edited)
   const navigation = useTimetableNavigation({
     events,
     view,
@@ -89,13 +88,7 @@ function Page({
         form={form}
         onPlaced={navigation.goTo}
         mainRef={mainRef}
-        tasks={{
-          classes: [],
-          personalEvents: new Map(),
-          withoutOwner: [],
-          isTimetableKnown: true,
-          tasksOf: events.tasksOf,
-        }}
+        tasks={tasks}
         taskEditing={taskEditing}
       />
       <PrintScheduleViewUI
@@ -104,11 +97,6 @@ function Page({
         view={timelineView}
         anchorDate={anchor}
       />
-      <button
-        onClick={() => setEvents(readTimetableOf(WITHOUT_THURSDAY).events)}
-      >
-        remove Thursday in another tab
-      </button>
     </main>
   )
 }
@@ -118,7 +106,10 @@ const tileOn = (day: string) =>
 
 beforeAll(() => void vi.stubEnv("TZ", "Europe/Paris"))
 afterAll(() => void vi.unstubAllEnvs())
-beforeEach(() => openTestWorkspace())
+beforeEach(async () => {
+  otherTab = await openTestWorkspace()
+  await store({ rows: [BASKET, ON_TUESDAY], marks: [hideDate("2026-11-05")] })
+})
 
 describe("the dates of a series on screen", () => {
   it("are apart in the week and on paper", () => {
@@ -144,22 +135,83 @@ describe("the dates of a series on screen", () => {
     expect(tileOn("Jeudi 29 octobre")).toHaveFocus()
   })
 
-  it("close their details when they are removed, and the focus goes on", async () => {
+  it("close their details when another tab removes them, and the focus goes on", async () => {
     renderWithProviders(<Page day="2026-10-26" />)
     await userEvent.click(tileOn("Jeudi 29 octobre"))
     await screen.findByRole("dialog")
-    act(() =>
-      // The page is behind the details.
-      screen
-        .getByRole("button", { name: /^remove Thursday/, hidden: true })
-        .click(),
-    )
+    await store({ marks: [hideDate("2026-10-29")] })
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(tileOn("Mardi 27 octobre")).toBeInTheDocument()
     expect(
       screen.queryByRole("region", { name: "Jeudi 29 octobre" }),
     ).toBeNull()
     await waitFor(() => expect(screen.getByRole("main")).toHaveFocus())
+  })
+
+  it("say that they repeat, on screen and on paper", async () => {
+    await store({ rows: [ON_WEDNESDAY] })
+    renderWithProviders(<Page day="2026-10-26" />)
+    const paper = within(screen.getByTestId("print-schedule"))
+    for (const day of ["Mardi 27 octobre", "Jeudi 29 octobre"])
+      expect(tileOn(day)).toHaveAccessibleName(/se répète/)
+    expect(tileOn("Mercredi 28 octobre")).not.toHaveAccessibleName(/répète/)
+    expect(
+      // Paper is not on screen.
+      paper.getAllByRole("img", { name: "se répète", hidden: true }),
+    ).toHaveLength(2)
+  })
+
+  it.each<[string, string, string[]]>([
+    [
+      "a date",
+      "Jeudi 29 octobre",
+      ["Tous les jeudis, jusqu’au 17 décembre 2026"],
+    ],
+    [
+      "a changed date",
+      "Mardi 27 octobre",
+      ["Tous les jeudis, jusqu’au 17 décembre 2026", "Modifié pour cette date"],
+    ],
+  ])(
+    "give the rule of %s, and nothing to change it with",
+    async (_name, day, lines) => {
+      renderWithProviders(<Page day="2026-10-26" />)
+      await userEvent.click(tileOn(day))
+      const details = await screen.findByRole("dialog")
+      for (const line of lines) expect(details).toHaveTextContent(line)
+      if (lines.length === 1) expect(details).not.toHaveTextContent(/Modifié/)
+      // Both would write the whole series, or take the day out of it.
+      for (const name of ["Modifier", "Supprimer"])
+        expect(within(details).queryByRole("button", { name })).toBeNull()
+    },
+  )
+
+  it("with a rule that this version does not know, say so on the only date", async () => {
+    const repeat = { unit: "moon" }
+    await store({ rows: [{ ...ON_WEDNESDAY, repeat }] })
+    renderWithProviders(<Page day="2026-10-26" />)
+    await userEvent.click(tileOn("Mercredi 28 octobre"))
+    const details = await screen.findByRole("dialog")
+    expect(details).toHaveTextContent(
+      "Répétition non prise en charge par cette version",
+    )
+    expect(
+      within(details).queryByRole("button", { name: "Modifier" }),
+    ).toBeNull()
+  })
+
+  it("take a task on a changed date only", async () => {
+    const add = () =>
+      screen.queryByRole("button", { name: "Ajouter une tâche" })
+    renderWithProviders(<Page day="2026-10-26" />)
+    await userEvent.click(tileOn("Jeudi 29 octobre"))
+    await screen.findByRole("dialog")
+    expect(add()).toBeNull()
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await userEvent.click(tileOn("Mardi 27 octobre"))
+    await screen.findByRole("dialog")
+    expect(add()).toBeVisible()
   })
 
   it.each([

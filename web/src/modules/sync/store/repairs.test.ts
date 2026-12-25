@@ -3,7 +3,7 @@ import {
   type AnyChange,
   type Fields,
   type SyncNetwork,
-  WEBSITE_SYNC_FORMAT,
+  SYNC_FORMAT,
 } from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import {
@@ -94,7 +94,7 @@ function openServer() {
       },
       server: "https://api.example.org",
       whenDeleted: "removeData",
-      format: WEBSITE_SYNC_FORMAT,
+      format: SYNC_FORMAT,
       compare,
     })
     await client.start()

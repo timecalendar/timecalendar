@@ -1,11 +1,11 @@
 import { useCallback, useMemo } from "react"
 import {
-  hasOtherTexts,
   isExamApart,
   nextDates,
   type TimetableEvents,
 } from "../../business/eventDates"
 import type { HiddenClasses } from "../../business/hiddenClasses"
+import { hasOtherTexts } from "../../business/repeats"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import type { WorkspaceTasks } from "../../business/tasks"
 import type { EventSelection } from "../../business/useEventSelection"

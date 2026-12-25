@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, fn, screen, userEvent, waitFor } from "storybook/test"
 import { toPersonalWorkspaceEvent } from "../../business/personalEvents"
+import type { EventRepeat } from "../../types"
+import { storyRepeat } from "../storyFixtures"
 import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
 
 const eventOf = (title: string, texts: object = {}) =>
@@ -69,3 +71,29 @@ export const Exam: Story = { args: { event: eventOf("Partiel d’anglais") } }
 export const Phone: Story = {
   globals: { viewport: { value: "phone", isRotated: false } },
 }
+
+const repeating = (repeat: Partial<EventRepeat> = {}) => ({
+  event: {
+    ...eventOf("Entraînement de basket", { location: "Gymnase" }),
+    repeat: { ...storyRepeat, ...repeat },
+  },
+})
+const CHANGED = { isOwn: true, isChanged: true }
+
+/** Nothing changes one date of a series yet. */
+export const Repeats: Story = { args: repeating() }
+
+export const ChangedDate: Story = { args: repeating(CHANGED) }
+
+export const ChangedDateInDarkEnglish: Story = {
+  ...ChangedDate,
+  globals: { scheme: "dark", language: "en" },
+}
+
+export const ChangedDateOnAPhone: Story = {
+  ...Phone,
+  args: { ...repeating(CHANGED), isNarrow: true },
+}
+
+/** A newer version made the rule. */
+export const UnknownRule: Story = { args: repeating({ rule: null }) }

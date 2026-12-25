@@ -7,6 +7,7 @@ import type { EventFields } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
 import { subjectKeyOf } from "../business/longTitles"
+import { repeatsOf } from "../business/repeats"
 import {
   buildSubjectRule,
   type SubjectRule,
@@ -43,6 +44,11 @@ export class CalendarChangedError extends Error {
   ) {
     super()
   }
+}
+
+/** The event is in a series: these edits would write one date for all of them. */
+export class RepeatingEventError extends Error {
+  override name = "RepeatingEventError"
 }
 
 export const newId = () =>
@@ -311,6 +317,20 @@ export const addPersonalEvent =
     return id
   }
 
+/**
+ * Whether the event is there to be changed on its own. Throws when it repeats, or is a
+ * changed date that a series still gives: without it, the series would show that date.
+ */
+async function isThere(tx: WorkspaceTransaction, id: string) {
+  const row = await tx.get("personalEvents", id)
+  if (
+    (row?.repeat || row?.partOf) &&
+    repeatsOf(await tx.all("personalEvents")).has(id)
+  )
+    throw new RepeatingEventError()
+  return row !== undefined
+}
+
 /** Changes fields of an event. False when it no longer exists. */
 export const changePersonalEvent =
   (
@@ -318,7 +338,7 @@ export const changePersonalEvent =
     { time, ...changes }: Partial<EventFields>,
   ): WorkspaceWork<boolean> =>
   async (tx) => {
-    if (!(await tx.get("personalEvents", id))) return false
+    if (!(await isThere(tx, id))) return false
     await tx.set("personalEvents", id, {
       ...changes,
       ...(time ? { time: rowTime(time) } : {}),
@@ -333,7 +353,7 @@ export const changePersonalEvent =
 export const removePersonalEvent =
   (id: string): WorkspaceWork<boolean> =>
   async (tx) => {
-    if (!(await tx.get("personalEvents", id))) return false
+    if (!(await isThere(tx, id))) return false
     for (const task of await tx.all("tasks"))
       if (task.owner === id) await tx.remove("tasks", task.id)
     await tx.remove("personalEvents", id)

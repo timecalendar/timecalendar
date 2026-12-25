@@ -6,6 +6,7 @@ import { type Ref, useId, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { useCopy } from "@/lib/useCopy"
+import { useRepeatWords } from "@/modules/calendar/business/useRepeatWords"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import { isRead, readUnsentItems, toCopy } from "../business/unsentItems"
 import type { Loss } from "../business/useLosing"
@@ -22,9 +23,10 @@ export function LossWarning({ ref, loss }: LossWarningProps) {
   const copyText = useCopy()
   const countId = useId()
   const workspace = useWorkspaceStore()
+  const repeatWords = useRepeatWords()
   const items = useMemo(
-    () => (loss ? readUnsentItems(workspace, loss.own) : []),
-    [workspace, loss],
+    () => (loss ? readUnsentItems(workspace, loss.own, repeatWords) : []),
+    [workspace, loss, repeatWords],
   )
 
   if (!loss?.count) return null
