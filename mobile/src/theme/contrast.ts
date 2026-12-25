@@ -158,10 +158,14 @@ const perScheme: Record<ContrastScheme, PairRow[]> = {
   light: [
     ["primary", "background", "ui"],
     ["onPrimary", "primary", "ui"],
+    ["text", "primarySoft", "body", "background"],
+    ["actionText", "primarySoft", "ui", "background"],
   ],
   dark: [
     ["primary", "background", "body"],
     ["logoSurface", "background", "ui"],
+    ["text", "primarySoft", "body", "backgroundElement"],
+    ["actionText", "primarySoft", "ui", "backgroundElement"],
   ],
 }
 

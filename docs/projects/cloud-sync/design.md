@@ -341,6 +341,15 @@ refused change is not remembered: sent again, it is decided again.
   item, after 30 days.
 - Deleting an event deletes the tasks the account has for it: the event first, then each task by id, each with its own version.
   The device sends one deletion, the one of the event. Its `replaces` holds the ids waiting on the event and on its tasks.
+  A task that moved to this event is still on another one for the account until the account takes that move. Before that, the
+  device deletes it by its own id too, with its own `seen`, also when the creation of the task waits: that creation may have
+  arrived, and only its answer be lost. For a task that the account never had, this leaves a marker.
+  The queue keeps only the latest move of a task, which can be behind the deletion of the event that the task left. So in a
+  request, the waiting move of a task to a class, or to an event without a waiting deletion, goes before the first deletion of
+  an event: otherwise the account would delete the task with the event it left. Nothing else changes place: the deletions keep
+  their order, a move stays behind the creation of its task when that waits, and a move to an event whose deletion waits stays
+  where it is. This last case needs a second tab or an old undo: when the account still has the task on another event deleted
+  in the same request, the task is lost with it.
 - A task created on a deleted event is `gone`, and receives a marker.
 - The creation of a calendar answered `merged`, the first time or repeated, is finished. It is never sent again. A field
   refused with it moves to the calendar that stays only if that one has no value for it.
@@ -650,7 +659,7 @@ in-memory model. Every night it is the real server on Postgres.
 | Data moves | Old databases and text blocks, damaged ones included, moved twice, and after a return to an older version with the same data |
 | Web in Chromium, Firefox and WebKit | Two tabs, an old tab, private window, sign-in against a local Keycloak |
 | Devices | Sign-in and sign-out journeys. One script with two phones and a browser on the same account |
-| Load | 60 requests a second for 10 minutes, then 1,000 devices returning at once: 95% under 500 ms, import no slower |
+| Load | Three servers. 60 requests a second for 10 minutes, then 1,000 devices over 5 seconds, the shortest spread of the waits after a failure: 95% under 500 ms, import no slower. Then 1,000 devices in the same instant: no error, and every sync, import and timetable refresh answered within 10 seconds |
 
 **Rehearsed before anybody outside the team signs in:** restore of the database, restore with devices ahead,
 a forgotten restore command, account deletion, deletion with Keycloak failing, a sign-in outage, sync
@@ -726,6 +735,9 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a copy set aside stays when a device joins, and only [Ne pas ajouter] replaces it): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `20e5b615`
+- Design, amendment (what "at once" means in the load target, and a limit of its own for the same instant): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-load-target-r1, round 1), 2026-12-24, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"
 - Design, amendment (the offers follow the data of the device): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`

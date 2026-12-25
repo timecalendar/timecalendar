@@ -50,14 +50,25 @@ const join = (
   d: number,
   choice: SignIn["choice"],
   more: Partial<SignIn> = {},
-): SignIn => ({ a: "signIn", d, account: 0, choice, ...more })
+): SignIn => ({
+  a: "signIn",
+  d,
+  account: 0,
+  choice,
+  ...more,
+})
 /** The backup before the last one. */
 const restoreOlder: Action = { a: "restoreServer", back: 1 }
 const leaveWith = (
   d: number,
   mode: "keep" | "remove",
   { online = false } = {},
-): Action => ({ a: "signOut", d, mode, ...(online && { online }) })
+): Action => ({
+  a: "signOut",
+  d,
+  mode,
+  ...(online && { online }),
+})
 /** Only device 0 has the color, and it removes the calendar between two restores. */
 const removedThenErased: readonly Action[] = [
   backUpServer,
@@ -758,7 +769,53 @@ const JOINING: readonly Case[] = [
   ),
 ]
 
+/** The account starts again from device 1, and the copy of device 0 never syncs. */
+const erasedWithCopy: readonly Action[] = [
+  add(0),
+  type(0, "yes", 0),
+  join(0, "add"),
+  sync(0),
+  join(1, "add"),
+  restoreServer,
+  join(1, "add"),
+  clone(0),
+]
+/** A value that comes with a joining only fills (D02, 5), also a later one. */
+export const COPY_CHANGES_ITS_MIND = {
+  meanwhile: apart(
+    [MARK],
+    [
+      ...erasedWithCopy,
+      type(1, "no", 0),
+      type(2, "no", 0),
+      type(2, "yes", 0),
+      type(2, "no", 0),
+      type(2, "yes", 0),
+    ],
+  ),
+  before: apart(
+    [MARK],
+    [
+      ...erasedWithCopy,
+      type(2, "no", 0),
+      type(2, "yes", 0),
+      type(2, "no", 0),
+      type(2, "yes", 0),
+      type(1, "no", 0),
+      join(0, "add"),
+      sync(0),
+      sync(1),
+    ],
+  ),
+}
+
 const ERASED: readonly Case[] = [
+  define(
+    // Seed 64003919. The copy typed the "yes" that device 0 gives, and let it go.
+    "erased account: a copy says yes, no and yes, and joins last",
+    COPY_CHANGES_ITS_MIND.meanwhile,
+    { accepts: ["overtaken"], check: ends("classMark", "no", "exam") },
+  ),
   define(
     "erased account: the only copy is listed before the device lets it go",
     apart(
@@ -1055,7 +1112,9 @@ const ERASED: readonly Case[] = [
         step(0),
         leaveWith(0, "remove"),
       ],
-      { page: 1 },
+      {
+        page: 1,
+      },
     ),
   ),
   define(

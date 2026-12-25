@@ -171,6 +171,10 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - onPrimarySoft dark  #FF80AB on primarySoft over background        → 8.11:1 (body AAA)
  *   - onPrimarySoft dark  #FF80AB on primarySoft over backgroundElement → 5.90:1 (body ✅)
  *   - onPrimarySoft dark  #FF80AB on primarySoft over homeHero          → 5.89:1 (body ✅)
+ *   The same wash marks the picked row of the Android choice dialog:
+ *   - text on primarySoft over background → 17.45:1 (light), over backgroundElement
+ *     → 13.89:1 (dark), body AAA
+ *   - actionText (the picked circle) on the same → 4.88:1 light / 4.17:1 dark (UI ✅)
  *
  *   GROUPED SURFACES — the iOS inset-grouped hierarchy (UIKit
  *   systemGroupedBackground / secondarySystemGroupedBackground): a grey canvas

@@ -26,6 +26,7 @@ export function SeededComposeHost({
 }: Pick<
   ComposeHostProps,
   | "children"
+  | "colorOverrides"
   | "ignoreSafeAreaKeyboardInsets"
   | "matchContents"
   | "modifiers"

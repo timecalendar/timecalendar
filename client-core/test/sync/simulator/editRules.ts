@@ -3,6 +3,7 @@ import type {
   Edit,
   QueueEdit,
   QueueRow,
+  RecordRef,
   SyncAnswer,
   SyncRequest,
 } from "../../../src/sync/contract"
@@ -32,21 +33,34 @@ const fail = (message: string): never => {
   throw new Violation("EDIT", message)
 }
 const waits = ({ accepted }: QueueRow) => accepted === null
+/** A calendar can be merged into another one, and its edits with it. */
+const isMergeable = ({ kind }: RecordRef) => kind === "calendar"
 
 export class EditRules {
   readonly #owns = new Map<string, Own>()
   /** The changes that an account answered. It forgets them after 180 days. */
   readonly #answered = new Set<string>()
 
-  /** The edit that this change says. Sent again, it has another id, and lists the ones before. */
+  /**
+   * The edit that this change says. Sent again, it has another id, and lists the ones
+   * before. No app saved what the engine makes, as an item that is brought back: when the
+   * change has no time either, nobody typed it, and only the change says what it saw.
+   */
   #find(
-    { id, replaces = [] }: Pick<AnyChange, "id" | "replaces">,
+    {
+      id,
+      replaces = [],
+      at,
+      seen,
+    }: Pick<AnyChange, "id" | "replaces" | "at" | "seen">,
     field: string,
+    epoch: string,
   ): Own | undefined {
     const last = [...replaces, id].findLast((one) =>
       this.#owns.has(`${one}.${field}`),
     )
-    return last === undefined ? undefined : this.#owns.get(`${last}.${field}`)
+    if (last !== undefined) return this.#owns.get(`${last}.${field}`)
+    return at === null ? { at, seen, creation: null, epoch } : undefined
   }
 
   /**
@@ -62,8 +76,7 @@ export class EditRules {
     added: ReturnType<QueueEdit>,
   ): void {
     const { memory, rows, records } = context
-    // A calendar can be merged into another one, and its edits with it.
-    if (!memory || edit.do === "delete" || edit.kind === "calendar") return
+    if (!memory || edit.do === "delete" || isMergeable(edit)) return
     // The creation of an item that is here goes again with the time that it had. When the
     // device lost the item, nobody sees that creation any more: all is typed now.
     const isHere = records.some(
@@ -124,8 +137,9 @@ export class EditRules {
         accepted > position &&
         !fields.includes(field),
     )
-    const owns = waiting.map((row) => this.#find(row, field))
-    const hiding = [...owns, ...leftOut.map((row) => this.#find(row, field))]
+    const find = (row: QueueRow) => this.#find(row, field, epoch)
+    const owns = waiting.map(find)
+    const hiding = [...owns, ...leftOut.map(find)]
     if (hiding.includes(undefined)) return null
     const hidden = Math.min(position, ...hiding.map((own) => own?.seen ?? 0))
     const typed = owns.findLast(
@@ -176,16 +190,27 @@ export class EditRules {
     /** Whether an edit of this request is there at the end, and the time in the account. */
     const expected = new Map<string, { isTaken: boolean; typed: number }>()
     const unknown = new Set<string>()
-    for (const { id, kind, record, set = {}, replaces = [] } of changes) {
+    /** What the changes that come again wrote the first time. */
+    const again = new Map<string, number>()
+    for (const change of changes) {
+      if (isMergeable(change)) continue
+      const { id, kind, record, set = {}, replaces = [] } = change
+      const known = before.known.get(id)
+      if (known) {
+        // It writes nothing now, and what comes after it in this request saw it.
+        const { wrote } = known
+        for (const [field, version] of Object.entries(wrote?.versions ?? {}))
+          again.set(`${wrote?.kind}/${wrote?.record}.${field}`, version)
+        continue
+      }
       const result = results.find((one) => one.id === id)
       const refused = result && "refused" in result ? result.refused : []
       for (const field of Object.keys(set)) {
         const what = `${kind}/${record}.${field}`
-        const own = this.#find({ id, replaces }, field)
-        // The first answer counts, and a refused value is not in the account.
+        const own = this.#find(change, field, epoch)
+        // A refused value is not in the account.
         const isApplied =
           (result?.status === "ok" || result?.status === "older") &&
-          !before.known.has(id) &&
           !refused?.some((one) => one.field === null || one.field === field)
         if (
           own?.epoch !== epoch ||
@@ -207,8 +232,8 @@ export class EditRules {
           const isSame = wrote?.kind === kind && wrote.record === record
           return (isSame && wrote.versions[field]) || 0
         })
-        const isSeen =
-          isTaken || !there || there.version <= Math.max(own.seen, ...earlier)
+        const seen = Math.max(own.seen, again.get(what) ?? 0, ...earlier)
+        const isSeen = isTaken || !there || there.version <= seen
         const at = own.at === null ? 0 : Math.min(now, own.at + delay)
         if (isSeen || (own.at !== null && typed <= at))
           expected.set(what, { isTaken: true, typed: Math.max(at, typed + 1) })

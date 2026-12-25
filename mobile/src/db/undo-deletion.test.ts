@@ -122,7 +122,7 @@ const CASES: [string, Parameters<typeof play>[1], Omit<Played, "after">][] = [
   [
     "signed in, then in another account",
     { before: ["signIn"], between: ["signOut", "signInAsOther"] },
-    { onPhone: NEW_VISIBLE, queued: CREATIONS, inAccount: NEW_VISIBLE },
+    { onPhone: [], queued: [], inAccount: [] },
   ],
   [
     "signed out",
@@ -142,7 +142,7 @@ const CASES: [string, Parameters<typeof play>[1], Omit<Played, "after">][] = [
   [
     "signed out, then in another account",
     { before: ["signIn", "signOut"], between: ["signInAsOther"] },
-    { onPhone: NEW_VISIBLE, queued: CREATIONS, inAccount: NEW_VISIBLE },
+    { onPhone: [], queued: [], inAccount: [] },
   ],
 ]
 
@@ -396,6 +396,98 @@ describe("the account sends the item back, before or after the undo", () => {
     expect(describeAll(records)).toEqual(expected.toSorted())
     expect(describeAll(phone.readAccount())).toEqual(expected.toSorted())
     expect(queue).toEqual([])
+  })
+})
+
+describe("a task that moved to another event before the phone sent anything", () => {
+  const task = { kind: "task", record: "task-1" } as const
+  const moveTo = (event: string): StudentEdit => ({
+    do: "change",
+    ...task,
+    fields: { owner: { personalEvent: event } },
+  })
+  const deleteEvent = (record: string): StudentEdit => ({
+    do: "delete",
+    kind: "personalEvent",
+    record,
+  })
+  const describeTasks = (records: Parameters<Phone["describe"]>[0]) =>
+    records
+      .filter(({ kind }) => kind === "task")
+      .map(({ fields }) => {
+        const { personalEvent } = (fields?.owner ?? {}) as Fields
+        const event = records.find(({ record }) => record === personalEvent)
+        return `${String(fields?.text)}: ${String(event?.fields?.title)}`
+      })
+
+  async function begin() {
+    const phone = await openPhone()
+    const newEvent = (record: string, title: string): StudentEdit => ({
+      do: "create",
+      kind: "personalEvent",
+      record,
+      fields: { title, color: "#112233", time },
+    })
+    phone.edit(
+      newEvent("event-1", "Basket"),
+      newEvent("event-2", "Match"),
+      newEvent("event-3", "Party"),
+      {
+        do: "create",
+        ...task,
+        fields: { owner: { personalEvent: "event-1" }, text: "Shoes" },
+      },
+    )
+    await phone.signIn()
+    return {
+      phone,
+      /** The tasks of the account in the end, which are those of the phone. */
+      settle: async () => {
+        await phone.client.syncNow()
+        const { records, queue } = await syncStorage.read("all")
+        expect(queue).toEqual([])
+        const inAccount = describeTasks(phone.readAccount())
+        expect(describeTasks(records)).toEqual(inAccount)
+        return inAccount
+      },
+    }
+  }
+
+  it("goes with the event where it is now, also in the account", async () => {
+    const { phone, settle } = await begin()
+    phone.edit(moveTo("event-2"))
+    phone.edit(deleteEvent("event-2"))
+    expect(await settle()).toEqual([])
+  })
+
+  it("comes back once when the student takes this deletion back", async () => {
+    const { phone, settle } = await begin()
+    phone.edit(moveTo("event-2"))
+    phone.edit(...phone.edit(deleteEvent("event-2")).undo)
+    expect(await settle()).toEqual(["Shoes: Match"])
+  })
+
+  it("is offered back with the text that another device gave it", async () => {
+    const { phone, settle } = await begin()
+    phone.changeElsewhere({ set: { text: "Shoes, size 42" } }, task)
+    phone.edit(moveTo("event-2"))
+    phone.edit(deleteEvent("event-2"))
+    expect(await settle()).toEqual([])
+    expect((await syncStorage.read([])).offers).toEqual([
+      expect.objectContaining({
+        ...task,
+        fields: expect.objectContaining({ text: "Shoes, size 42" }),
+      }),
+    ])
+  })
+
+  it("stays on the last event when the one that it left is deleted in between", async () => {
+    const { phone, settle } = await begin()
+    phone.edit(moveTo("event-2"))
+    phone.edit(deleteEvent("event-1"))
+    phone.edit(moveTo("event-3"))
+    phone.edit(deleteEvent("event-2"))
+    expect(await settle()).toEqual(["Shoes: Party"])
   })
 })
 

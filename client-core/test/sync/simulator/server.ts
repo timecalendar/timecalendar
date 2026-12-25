@@ -208,6 +208,12 @@ const refuse = (refused: readonly Refusal[]): Applied => ({
 })
 const refuseAll = (reason: RefusalReason) => refuse([{ field: null, reason }])
 
+/** What a change can write, to undo it. */
+type Kept = {
+  readonly account: Pick<StoredAccount, "version" | "records" | "known">
+  readonly written: Map<string, number>
+}
+
 /** One request, applied to one account. */
 class Exchange {
   readonly #account: StoredAccount
@@ -216,7 +222,7 @@ class Exchange {
   readonly #now: number
   readonly #isFull: boolean
   /** What the changes of this request wrote, new or repeated. */
-  readonly #written = new Map<string, number>()
+  #written = new Map<string, number>()
 
   constructor(
     account: StoredAccount,
@@ -244,7 +250,7 @@ class Exchange {
   #seenOf(change: AnyChange, kind: string, record: string, field: string) {
     const name = `${keyOf(kind, record)}.${field}`
     let seen = Math.max(change.seen, this.#written.get(name) ?? 0)
-    for (const id of (change.replaces ?? []).slice(-500)) {
+    for (const id of getReplaced(change)) {
       const wrote = this.#account.known.get(id)?.wrote
       if (wrote?.kind === kind && wrote.record === record)
         seen = Math.max(seen, wrote.versions[field] ?? 0)
@@ -557,7 +563,7 @@ class Exchange {
           ? result.version
           : (this.#find(change.kind, change.record)?.version ?? 0)
       const status = change.delete ? "gone" : "older"
-      for (const id of change.replaces ?? [])
+      for (const id of getReplaced(change))
         if (!known.has(id))
           known.set(id, { result: { id, status, version }, wrote: null })
     }
@@ -591,7 +597,25 @@ class Exchange {
     }
   }
 
-  answer(newEpoch: () => string, pageSize: number): SyncAnswer {
+  /** The values inside are never changed, only replaced. */
+  #keep(): Kept {
+    const { version, records, known } = this.#account
+    return {
+      account: { version, records: new Map(records), known: new Map(known) },
+      written: new Map(this.#written),
+    }
+  }
+
+  #undo({ account, written }: Kept) {
+    Object.assign(this.#account, account)
+    this.#written = written
+  }
+
+  answer(
+    newEpoch: () => string,
+    pageSize: number,
+    isSpread: boolean,
+  ): SyncAnswer {
     const account = this.#account
     const { epoch, position, changes } = this.#request
     const isSameEpoch = epoch === null || epoch === account.epoch
@@ -610,9 +634,11 @@ class Exchange {
       }
     }
     const getAbove = () =>
-      [...account.records.values()]
-        .filter(({ version }) => version > position)
-        .toSorted((a, b) => a.version - b.version)
+      byVersion(
+        [...account.records.values()].filter(
+          ({ version }) => version > position,
+        ),
+      )
     const head = {
       epoch: account.epoch,
       restart: false,
@@ -631,30 +657,37 @@ class Exchange {
       }
 
     const results: ChangeResult[] = []
-    let shown = new Map(page.map((stored) => [stored, stored]))
+    let shown: ReadonlySet<Stored> = new Set(page)
     const accompanying = new Set<string>()
     for (const change of changes) {
-      // As the real server counts: a record of the page takes no more room.
-      const isOnPage = [...shown.keys()].some(
-        ({ kind, record }) => kind === change.kind && record === change.record,
-      )
-      const isFull = isOnPage ? shown.size > pageSize : shown.size >= pageSize
-      if (results.length > 0 && isFull) break
+      // As the real server (`sync.service.ts`): a change is answered with all the
+      // records that come with it, or left for the next request.
+      const isEmpty = shown.size === 0 && results.length === 0
+      const canFill = !isEmpty && account.records.size + 2 > pageSize
+      const before = canFill ? this.#keep() : null
       const { result, isShown } = this.#apply(change)
-      results.push(result)
-      if (isShown) {
-        accompanying.add(keyOf(change.kind, change.record))
-        if (result.status === "merged")
-          accompanying.add(keyOf(change.kind, result.into))
-      }
-      const others = [...accompanying].flatMap(
+      const needed = isShown ? [keyOf(change.kind, change.record)] : []
+      if (isShown && result.status === "merged")
+        needed.push(keyOf(change.kind, result.into))
+      const others = [...accompanying, ...needed].flatMap(
         (key) => account.records.get(key) ?? [],
       )
-      shown = new Map([...getAbove(), ...others].map((one) => [one, one]))
+      const next = byVersion([...getAbove(), ...others])
+      const isTooMuch =
+        next.length > pageSize &&
+        (!isSpread || (results.length > 0 && shown.size >= pageSize))
+      if (before && isTooMuch) {
+        this.#undo(before)
+        break
+      }
+      for (const key of needed) accompanying.add(key)
+      results.push(result)
+      shown = new Set(next)
     }
-    const records = [...shown.keys()].toSorted((a, b) => a.version - b.version)
+    const records = [...shown]
     // One deletion can fill more than a page: the rest follows.
-    const fitting = records.slice(0, pageSize)
+    const least = isSpread ? 0 : getEnd(records, [...accompanying])
+    const fitting = records.slice(0, Math.max(pageSize, least))
     const isCut = fitting.length < records.length
     const answer = {
       ...head,
@@ -673,6 +706,18 @@ class Exchange {
         }
   }
 }
+
+const byVersion = (records: readonly Stored[]) =>
+  [...new Set(records)].toSorted((a, b) => a.version - b.version)
+
+/** How many records a page holds when the last one is the last of `needed`. */
+const getEnd = (records: readonly Stored[], needed: readonly string[]) =>
+  records.findLastIndex(({ kind, record }) =>
+    needed.includes(keyOf(kind, record)),
+  ) + 1
+
+/** The server reads the last 500 ids. */
+const getReplaced = ({ replaces = [] }: AnyChange) => replaces.slice(-500)
 
 function startEpoch(account: StoredAccount, epoch: string) {
   const { epoch: ended, version: position } = account
@@ -729,17 +774,20 @@ export const exchange = (
     now,
     newEpoch,
     pageSize = Number.POSITIVE_INFINITY,
+    isSpread = false,
     isFull = false,
   }: {
     now: number
     newEpoch: () => string
     pageSize?: number
+    isSpread?: boolean
     isFull?: boolean
   },
 ): SyncAnswer =>
   new Exchange(account, calendars, request, now, isFull).answer(
     newEpoch,
     pageSize,
+    isSpread,
   )
 
 const copy = (account: StoredAccount): StoredAccount => ({
@@ -753,10 +801,13 @@ export function createModel({
   now,
   newId,
   pageSize,
+  isSpread,
 }: {
   now: () => number
   newId: () => string
   pageSize: number
+  /** See `Script`. */
+  isSpread?: boolean | undefined
 }): SimulatedServer {
   const calendars = new ServerCalendars()
   let accounts = new Map<string, StoredAccount>()
@@ -773,7 +824,8 @@ export function createModel({
     asked: string,
   ): { account: StoredAccount } | { error: ErrorCode } => {
     const account = accounts.get(person)
-    if (account?.id === asked) return { account }
+    // A deletion wins over an account that a restore brings back.
+    if (account?.id === asked && !closed.has(person)) return { account }
     // The answer is about the account named, as in the real server.
     if (closed.has(person) && closedIds.get(asked) === person)
       return { error: "ACCOUNT_DELETED" }
@@ -802,18 +854,23 @@ export function createModel({
           now: now(),
           newEpoch: newId,
           pageSize,
+          ...(isSpread && { isSpread }),
           isFull,
         }),
       }
     },
     readAccount(person) {
       const account = accounts.get(person)
+      // A deletion wins over an account that a restore brings back.
+      if (closed.has(person))
+        return { answer: { person, status: "closed", account: null } }
       if (account) return describe(person, account)
-      const status = closed.has(person) ? "closed" : "none"
-      return { answer: { person, status, account: null } }
+      return { answer: { person, status: "none", account: null } }
     },
     startAccount(person, request) {
       if (request.person !== person) return { error: "OTHER_ACCOUNT" }
+      // Until the login itself is erased: the person then has another one.
+      if (closed.has(person)) return { error: "ACCOUNT_DELETED" }
       const account = accounts.get(person) ?? {
         id: newId(),
         epoch: newId(),
@@ -823,9 +880,6 @@ export function createModel({
         known: new Map(),
       }
       accounts.set(person, account)
-      // It takes a new login for granted. The real server answers `ACCOUNT_DELETED`
-      // until the old login is erased: `sessions.test.ts` holds that case.
-      closed.delete(person)
       return describe(person, account)
     },
     matchCalendars(person, { account: asked, tokens }) {

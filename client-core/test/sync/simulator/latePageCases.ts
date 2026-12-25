@@ -29,6 +29,13 @@ const removeData = (d: number): Action => ({ a: "signOut", mode: "remove", d })
 const VISIBLE = 1
 const COLOR = 2
 const PAGES = { devices: 2, page: 1 }
+/**
+ * For the model only: a change is accepted while a page is still to come. The real
+ * server leaves it for the next request, as `isBetweenPages` says of `isSpread`.
+ */
+const SPREAD = { ...PAGES, isSpread: true }
+/** On the real server too, no other calendar fits in its page. */
+const LONG_NAME = "A long name ".repeat(40)
 
 const hasCalendars =
   (count: number) =>
@@ -138,7 +145,7 @@ export const LATE_PAGES: readonly Case[] = [
         restoreServer,
         sync(1),
       ],
-      PAGES,
+      SPREAD,
     ),
     {
       check: holds(
@@ -170,7 +177,7 @@ export const LATE_PAGES: readonly Case[] = [
         restoreServer,
         sync(1),
       ],
-      PAGES,
+      SPREAD,
     ),
     { check: hasCalendars(2) },
   ),
@@ -204,7 +211,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         addAgain(2),
         sync(2),
       ],
-      PAGES,
+      SPREAD,
     ),
   ),
   define(
@@ -233,7 +240,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         addAgain(0),
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
     { check: nothingRefused },
   ),
@@ -244,6 +251,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       0,
       [
         add(0),
+        type(0, LONG_NAME),
         sync(0),
         sync(1),
         loseCalendar,
@@ -260,9 +268,12 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         restoreServer,
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
-    { check: both(nothingRefused, hasCalendars(2)) },
+    {
+      acceptsOnServer: ["restore"],
+      check: both(nothingRefused, hasCalendars(2)),
+    },
   ),
   define(
     "added again: an empty creation is over when the backup has the calendar",
@@ -271,6 +282,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
       0,
       [
         add(0),
+        type(0, LONG_NAME),
         sync(0),
         sync(1),
         backUpServer,
@@ -287,9 +299,12 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         restoreServer,
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
-    { check: both(nothingRefused, hasCalendars(2)) },
+    {
+      acceptsOnServer: ["restore"],
+      check: both(nothingRefused, hasCalendars(2)),
+    },
   ),
   define(
     "added again: the value that goes with the link replaces nothing",
@@ -305,9 +320,12 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         sync(1),
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
-    { check: both(nothingRefused, hasCalendars(2)) },
+    {
+      acceptsOnServer: ["restore"],
+      check: both(nothingRefused, hasCalendars(2)),
+    },
   ),
   define(
     "added again: a name that is too long holds back neither link nor colour",
@@ -326,9 +344,13 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         sync(0),
         sync(1),
       ],
-      PAGES,
+      SPREAD,
     ),
-    { accepts: ["refused"], check: onlyNameRefused },
+    {
+      accepts: ["refused"],
+      acceptsOnServer: ["refused", "restore"],
+      check: onlyNameRefused,
+    },
   ),
   define(
     "a refused name holds back no colour once another device gave the calendar",
@@ -406,13 +428,13 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         sync(1),
         sync(0),
       ],
-      PAGES,
+      SPREAD,
     ),
     { check: nothingRefused },
   ),
   define(
     "added again twice: one creation is left after a restore",
-    script([CALENDAR], 0, [...ADDED_TWICE, restoreServer, sync(2)], PAGES),
+    script([CALENDAR], 0, [...ADDED_TWICE, restoreServer, sync(2)], SPREAD),
     { check: both(nothingRefused, hasColor) },
   ),
   define(
@@ -430,7 +452,7 @@ export const PARTS_OF_CREATIONS: readonly Case[] = [
         restoreServer,
         sync(2),
       ],
-      PAGES,
+      SPREAD,
     ),
     { check: both(nothingRefused, hasColor) },
   ),

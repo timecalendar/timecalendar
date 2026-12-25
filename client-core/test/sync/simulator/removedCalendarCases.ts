@@ -307,10 +307,18 @@ export const REMOVED_CALENDARS: readonly Case[] = [
     // rest of the changes waits for a second page. The removal comes in between.
     "removed calendar: device 1 heard that its copy went into the other one, and removes that one",
     script(
-      [CALENDAR],
+      [CALENDAR, EVENT],
       0,
-      [add(0), add(0, 0, 1), sync(0), add(1, 0, 1), step(1), remove(1)],
-      { page: 2 },
+      [
+        add(0),
+        add(0, 0, 1),
+        sync(0),
+        add(1, 0, 1),
+        add(1, 1),
+        step(1),
+        remove(1),
+      ],
+      { page: 3 },
     ),
     { check: isCalled("calendar name 1") },
   ),

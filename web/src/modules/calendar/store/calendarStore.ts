@@ -530,8 +530,26 @@ const staysHere = (change: ItemChange) =>
   staysInBrowser(change.key) &&
   Object.values(change.after).some((value) => (value ?? null) !== null)
 
-/** An edit that is saved, and how to take that edit alone back. */
+/** An edit that is saved, and how to take that edit alone back, once. */
 export type SavedEdit<R> = { value: R; undo: () => Promise<void> }
+
+/**
+ * Saves `takeBack` once: played again, it would take back what the student did
+ * since. When nothing was saved, it can be played again.
+ */
+const undoOnce = (takeBack: WorkspaceWork<unknown>) => {
+  let isPlayed = false
+  return async () => {
+    if (isPlayed) return
+    isPlayed = true
+    let saved = null
+    try {
+      saved = await saveEdit(takeBack)
+    } finally {
+      isPlayed = saved !== null
+    }
+  }
+}
 
 /**
  * Saves a student's edit. Every write of the screens goes through here.
@@ -546,11 +564,7 @@ export async function saveEdit<R>(
     if (!isShown(backend)) throw new ClosedCalendarError()
     const { value, changes } = await write(backend, work)
     if (backend.account && changes.some(staysHere)) setState({ keptHere: {} })
-    const takeBack = undoWork(changes)
-    const undo = async () => {
-      await saveEdit(takeBack)
-    }
-    return { value, undo }
+    return { value, undo: undoOnce(undoWork(changes)) }
   } catch (error) {
     if (
       error instanceof edits.CalendarLimitError ||
@@ -635,10 +649,7 @@ async function replaceMissingCalendar(
   const saved = await saveEdit(replaceCalendar(seen, input, synced, eventCache))
   if (!saved) return null
   const { calendar: value, undo } = saved.value
-  return {
-    value,
-    undo: undo && (() => saveEdit(undo).then(() => {})),
-  }
+  return { value, undo: undo && undoOnce(undo) }
 }
 
 /**

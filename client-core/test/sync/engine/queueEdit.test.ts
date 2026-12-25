@@ -406,6 +406,133 @@ describe("queueEdit, for a calendar that is added again", () => {
   })
 })
 
+describe("queueEdit, for a task that moved from an event to another one", () => {
+  const OTHER = "30000000-0000-4000-8000-000000000003"
+  const ofTask = (more: Partial<QueueRow>) =>
+    row({ kind: "task", record: "t", fields: ["owner"], ...more })
+  const deletion = (more: Partial<QueueRow>) =>
+    row({ action: "delete", fields: [], ...more })
+  const deleteEvent = (rows: readonly QueueRow[]) =>
+    queueEdit(
+      { do: "delete", kind: "personalEvent", record: EVENT },
+      withContext({ rows, records: [event(), task("Shoes", "t")] }),
+    )
+  const moveAgain = (rows: readonly QueueRow[]) =>
+    queueEdit(
+      {
+        do: "change",
+        kind: "task",
+        record: "t",
+        fields: { owner: { personalEvent: OTHER } },
+      },
+      withContext({ rows, records: [task("Shoes", "t")] }),
+    )
+
+  // For the account, the task is still on the event that it left.
+  it("deletes it by itself with the event, when the account did not hear of the move", () => {
+    const rows = [
+      row({ id: "title" }),
+      ofTask({ id: "text", fields: ["text"], at: null, seen: 7 }),
+      ofTask({ id: "move" }),
+    ]
+    expect(deleteEvent(rows)).toEqual([
+      { do: "unqueue", ids: ["title", "text", "move"] },
+      {
+        do: "queue",
+        row: deletion({
+          id: "new-1",
+          seen: 7,
+          replaces: ["title", "text", "move"],
+        }),
+      },
+      {
+        do: "queue",
+        row: deletion({
+          id: "new-2",
+          kind: "task",
+          record: "t",
+          seen: 7,
+          replaces: ["text", "move"],
+        }),
+      },
+    ])
+  })
+
+  it("says what was seen of that task, and nothing of the event", () => {
+    const rows = [
+      row({ id: "repair", at: null, seen: 7 }),
+      ofTask({ id: "move" }),
+    ]
+    expect(rowsOf(deleteEvent(rows))).toEqual([
+      deletion({ id: "new-1", seen: 7, replaces: ["repair", "move"] }),
+      deletion({
+        id: "new-2",
+        kind: "task",
+        record: "t",
+        seen: 41,
+        replaces: ["move"],
+      }),
+    ])
+  })
+
+  it("deletes it too when the account refused the move", () => {
+    const refused = [{ field: "owner", reason: "invalid" as const }]
+    expect(rowsOf(deleteEvent([ofTask({ id: "move", refused })]))).toHaveLength(
+      2,
+    )
+  })
+
+  // The creation may be in the account, on the first event: only its answer is lost.
+  it("deletes it too when its creation waits before the move", () => {
+    const rows = [
+      ofTask({ id: "new", action: "create", fields: ["owner", "text"] }),
+      ofTask({ id: "move" }),
+    ]
+    expect(deleteEvent(rows)).toEqual([
+      { do: "unqueue", ids: ["new", "move"] },
+      {
+        do: "queue",
+        row: deletion({ id: "new-1", replaces: ["new", "move"] }),
+      },
+      {
+        do: "queue",
+        row: deletion({
+          id: "new-2",
+          kind: "task",
+          record: "t",
+          replaces: ["new", "move"],
+        }),
+      },
+    ])
+  })
+
+  it.each([
+    ["did not move", [ofTask({ id: "text", fields: ["text"] })]],
+    ["moved, as the account knows", [ofTask({ id: "move", accepted: 42 })]],
+    [
+      "was created on this event",
+      [ofTask({ id: "new", action: "create", fields: ["owner", "text"] })],
+    ],
+  ])("sends the deletion of the event alone when the task %s", (_, rows) => {
+    expect(rowsOf(deleteEvent(rows))).toMatchObject([
+      { action: "delete", kind: "personalEvent" },
+    ])
+  })
+
+  // The request sends it before the deletion of an event that the task left.
+  it("waits with its latest move only", () => {
+    const refused = [{ field: "owner", reason: "invalid" as const }]
+    const rows = [ofTask({ id: "refused", refused }), ofTask({ id: "move" })]
+    expect(moveAgain(rows)).toEqual([
+      { do: "unqueue", ids: ["refused", "move"] },
+      {
+        do: "queue",
+        row: ofTask({ id: "new-1", replaces: ["refused", "move"] }),
+      },
+    ])
+  })
+})
+
 describe("the ids that an edit replaces", () => {
   const idsOf = (name: string, count: number) =>
     Array.from({ length: count }, (_, n) => `${name}-${n}`)

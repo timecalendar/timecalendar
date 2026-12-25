@@ -38,10 +38,14 @@ export function openServer() {
     pageSize: 50,
   })
   const sent: AnyChange[] = []
+  let isAnswerLost = false
   const network: SyncNetwork = {
     sync: (request) => {
       sent.push(...request.changes)
-      return Promise.resolve(read(model.sync(person, request)))
+      const answer = read(model.sync(person, request))
+      return Promise.resolve(
+        isAnswerLost ? ({ status: "none", isOffline: true } as const) : answer,
+      )
     },
     readAccount: () => Promise.resolve(read(model.readAccount(person))),
     startAccount: (request) =>
@@ -104,16 +108,21 @@ export function openServer() {
   return {
     openBrowser,
     sent,
+    /** The account takes what waits there, and the browser does not hear of it. */
+    loseAnswer: async (browser: Browser) => {
+      isAnswerLost = true
+      await browser.client.syncNow()
+      isAnswerLost = false
+    },
     /** What each one shows in the end, which is what the account has. */
     settle: async (browsers: readonly Browser[]) => {
       for (const browser of browsers) await browser.client.syncNow()
       const shown = model
         .read(person)
         .map(({ record, fields }) => ({ record, fields }))
+        .toSorted(byRecord)
       for (const browser of browsers)
-        expect((await browser.readFields()).toSorted(byRecord)).toEqual(
-          shown.toSorted(byRecord),
-        )
+        expect((await browser.readFields()).toSorted(byRecord)).toEqual(shown)
       return shown
     },
   }
