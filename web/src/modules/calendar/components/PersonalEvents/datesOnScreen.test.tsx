@@ -1,7 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { Day } from "@timecalendar/client-core/events"
-import { useRef } from "react"
 import {
   afterAll,
   beforeAll,
@@ -13,15 +11,10 @@ import {
 } from "vitest"
 import { renderWithProviders } from "@/test/render"
 import type { StoredEvents } from "../../business/eventDates"
-import { useEventSelection } from "../../business/useEventSelection"
-import { usePersonalEventForm } from "../../business/usePersonalEventForm"
-import { useTaskEditing } from "../../business/useTaskEditing"
-import { useTimetableNavigation } from "../../business/useTimetableNavigation"
-import { useWorkspaceEvents } from "../../business/useWorkspaceEvents"
 import { useWorkspaceStore } from "../../store/calendarStore"
 import type { WorkspaceBackend } from "../../store/workspaceBackend"
 import { writeWorkspace } from "../../store/workspaceWriter"
-import type { CalendarViewMode } from "../../types"
+import { SeriesPage, tileOn } from "../../testing/SeriesPage"
 import {
   BASKET,
   DENTIST,
@@ -30,9 +23,6 @@ import {
   storeSeries,
 } from "../../testing/weeklySeries"
 import { openTestWorkspace } from "../../testing/workspace"
-import { CalendarViewportUI } from "../CalendarViewportUI"
-import { PrintScheduleViewUI } from "../PrintScheduleView/PrintScheduleViewUI"
-import { PersonalEventDialogs } from "./PersonalEventDialogs"
 
 // A series on the screens themselves.
 
@@ -51,64 +41,6 @@ let otherTab: WorkspaceBackend
 const store = (added: Partial<StoredEvents>) =>
   act(() => storeSeries(otherTab, added))
 
-function Page({
-  day,
-  view = "agenda",
-  mobile = false,
-}: {
-  day: Day
-  view?: CalendarViewMode
-  mobile?: boolean
-}) {
-  const taskEditing = useTaskEditing()
-  const { events, tasks } = useWorkspaceEvents(taskEditing.edited)
-  const navigation = useTimetableNavigation({
-    events,
-    view,
-    mobile,
-    initialAnchor: () => new Date(`${day}T00:00:00`),
-  })
-  const selection = useEventSelection(events, navigation.goTo)
-  const form = usePersonalEventForm()
-  const mainRef = useRef<HTMLElement>(null)
-  const { anchor, timelineView, weekEvents } = navigation
-  return (
-    <main ref={mainRef} tabIndex={-1}>
-      <button onClick={() => navigation.goTo(new Date(2026, 9, 15))}>
-        First week
-      </button>
-      <CalendarViewportUI
-        weekEvents={weekEvents}
-        events={events}
-        view={timelineView}
-        anchorDate={anchor}
-        now={new Date("2026-10-12T00:00:00")}
-        mobile={mobile}
-        showCalendar={false}
-        onSelectEvent={selection.openEvent}
-        onJumpTo={navigation.goTo}
-      />
-      <PersonalEventDialogs
-        selection={selection}
-        form={form}
-        onPlaced={navigation.goTo}
-        mainRef={mainRef}
-        tasks={tasks}
-        taskEditing={taskEditing}
-      />
-      <PrintScheduleViewUI
-        title="Mon calendrier"
-        events={weekEvents}
-        view={timelineView}
-        anchorDate={anchor}
-      />
-    </main>
-  )
-}
-
-const tileOn = (day: string) =>
-  within(screen.getByRole("region", { name: day })).getByRole("button")
-
 beforeAll(() => void vi.stubEnv("TZ", "Europe/Paris"))
 afterAll(() => void vi.unstubAllEnvs())
 beforeEach(async () => {
@@ -119,7 +51,7 @@ beforeEach(async () => {
 describe("the dates of a series on screen", () => {
   it("are apart in the week and on paper", () => {
     const error = vi.spyOn(console, "error")
-    renderWithProviders(<Page day="2026-10-26" />)
+    renderWithProviders(<SeriesPage day="2026-10-26" />)
     expect(tileOn("Mardi 27 octobre")).toHaveTextContent("18:30")
     expect(tileOn("Jeudi 29 octobre")).toHaveTextContent("18:30")
     const paper = within(screen.getByTestId("print-schedule"))
@@ -130,7 +62,7 @@ describe("the dates of a series on screen", () => {
   })
 
   it("open their own details, and give the focus back to their tile", async () => {
-    renderWithProviders(<Page day="2026-10-26" />)
+    renderWithProviders(<SeriesPage day="2026-10-26" />)
     await userEvent.click(tileOn("Jeudi 29 octobre"))
     const details = await screen.findByRole("dialog")
     expect(details).toHaveTextContent(/jeudi 29 octobre/i)
@@ -141,7 +73,7 @@ describe("the dates of a series on screen", () => {
   })
 
   it("close their details when another tab removes them, and the focus goes on", async () => {
-    renderWithProviders(<Page day="2026-10-26" />)
+    renderWithProviders(<SeriesPage day="2026-10-26" />)
     await userEvent.click(tileOn("Jeudi 29 octobre"))
     await screen.findByRole("dialog")
     await store({ marks: [hideDate("2026-10-29")] })
@@ -155,7 +87,7 @@ describe("the dates of a series on screen", () => {
 
   it("say that they repeat, on screen and on paper", async () => {
     await store({ rows: [ON_WEDNESDAY] })
-    renderWithProviders(<Page day="2026-10-26" />)
+    renderWithProviders(<SeriesPage day="2026-10-26" />)
     const paper = within(screen.getByTestId("print-schedule"))
     for (const day of ["Mardi 27 octobre", "Jeudi 29 octobre"])
       expect(tileOn(day)).toHaveAccessibleName(/se répète/)
@@ -177,46 +109,34 @@ describe("the dates of a series on screen", () => {
       "Mardi 27 octobre",
       ["Tous les jeudis, jusqu’au 17 décembre 2026", "Modifié pour cette date"],
     ],
-  ])(
-    "give the rule of %s, and nothing to change it with",
-    async (_name, day, lines) => {
-      renderWithProviders(<Page day="2026-10-26" />)
-      await userEvent.click(tileOn(day))
-      const details = await screen.findByRole("dialog")
-      for (const line of lines) expect(details).toHaveTextContent(line)
-      if (lines.length === 1) expect(details).not.toHaveTextContent(/Modifié/)
-      // Both would write the whole series, or take the day out of it.
-      for (const name of ["Modifier", "Supprimer"])
-        expect(within(details).queryByRole("button", { name })).toBeNull()
-    },
-  )
+  ])("give the rule of %s", async (_name, day, lines) => {
+    renderWithProviders(<SeriesPage day="2026-10-26" />)
+    await userEvent.click(tileOn(day))
+    const details = await screen.findByRole("dialog")
+    for (const line of lines) expect(details).toHaveTextContent(line)
+    if (lines.length === 1) expect(details).not.toHaveTextContent(/Modifié/)
+  })
 
   it("with a rule that this version does not know, say so on the only date", async () => {
     const repeat = { unit: "moon" }
     await store({ rows: [{ ...ON_WEDNESDAY, repeat }] })
-    renderWithProviders(<Page day="2026-10-26" />)
+    renderWithProviders(<SeriesPage day="2026-10-26" />)
     await userEvent.click(tileOn("Mercredi 28 octobre"))
     const details = await screen.findByRole("dialog")
     expect(details).toHaveTextContent(
       "Répétition non prise en charge par cette version",
     )
+    // Nobody can say what a change would do to it.
     expect(
       within(details).queryByRole("button", { name: "Modifier" }),
     ).toBeNull()
-  })
-
-  it("take a task on a changed date only", async () => {
-    const add = () =>
-      screen.queryByRole("button", { name: "Ajouter une tâche" })
-    renderWithProviders(<Page day="2026-10-26" />)
-    await userEvent.click(tileOn("Jeudi 29 octobre"))
-    await screen.findByRole("dialog")
-    expect(add()).toBeNull()
-    await userEvent.keyboard("{Escape}")
+    await userEvent.click(
+      within(details).getByRole("button", { name: "Supprimer" }),
+    )
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    await userEvent.click(tileOn("Mardi 27 octobre"))
-    await screen.findByRole("dialog")
-    expect(add()).toBeVisible()
+    expect(
+      useWorkspaceStore.getState().personalEvents.map(({ id }) => id),
+    ).toEqual([BASKET.id, ON_TUESDAY.id])
   })
 
   it.each([
@@ -226,7 +146,9 @@ describe("the dates of a series on screen", () => {
   ] as const)(
     "are the way out of an empty week: %s",
     async (_name, view, mobile) => {
-      renderWithProviders(<Page day="2026-11-05" view={view} mobile={mobile} />)
+      renderWithProviders(
+        <SeriesPage day="2026-11-05" view={view} mobile={mobile} />,
+      )
       const jump = await screen.findByRole("button", {
         name: "Aller à la semaine du 9 novembre",
       })
@@ -254,7 +176,7 @@ describe("the tasks of an event that starts to repeat elsewhere", () => {
         },
       ],
     })
-    renderWithProviders(<Page day="2026-10-22" />)
+    renderWithProviders(<SeriesPage day="2026-10-22" />)
     await userEvent.click(tileOn("Jeudi 22 octobre"))
     await userEvent.click(
       await screen.findByRole("button", { name: "Ajouter une tâche" }),
@@ -280,30 +202,51 @@ describe("the tasks of an event that starts to repeat elsewhere", () => {
     return () => reported.mockRestore()
   })
 
-  it("are not saved on another day, and what was typed stays in its field", async () => {
+  const datesWithTask = () => {
+    const { tasks, personalEvents } = state()
+    return tasks.map(({ owner, text }) => {
+      const event = personalEvents.find(({ id }) => id === owner)
+      return `${event?.time.start.slice(0, 10)} ${text}`
+    })
+  }
+
+  it("stay in their field, and are saved on the day of the details", async () => {
     await open()
     await makeWeekly()
-    await waitFor(() => expect(state().failure).toEqual({ reason: "failed" }))
-    // The details stay on the day that was opened.
+    // The details stay on the day that was opened, with the field and the focus.
+    await waitFor(() =>
+      expect(screen.getByRole("dialog")).toHaveTextContent(/jeudis/),
+    )
     expect(screen.getByRole("dialog")).toHaveTextContent(/jeudi 22 octobre/i)
     expect(field()).toHaveValue("Chaussures")
+    expect(field()).toHaveFocus()
+    expect(state().tasks).toEqual([])
     await userEvent.type(field(), "{Enter}")
-    await waitFor(() => expect(field()).toHaveValue("Chaussures"))
-    expect(state().tasks).toEqual([])
+    await waitFor(() =>
+      expect(datesWithTask()).toEqual(["2026-10-22 Chaussures"]),
+    )
+    expect(state().failure).toBeNull()
 
+    // The date has another id now. What is typed next goes to it when the details close.
+    await userEvent.type(field(), "Gourde")
     await closeDetails()
-    await userEvent.click(tileOn("Jeudi 22 octobre"))
-    await screen.findByRole("dialog")
-    expect(field()).toHaveValue("Chaussures")
-    expect(state().tasks).toEqual([])
+    await waitFor(() =>
+      expect(datesWithTask()).toEqual([
+        "2026-10-22 Chaussures",
+        "2026-10-22 Gourde",
+      ]),
+    )
+    expect(state().personalEvents).toHaveLength(2)
   })
 
   it("stay with their date, and only the student saves them once it is gone", async () => {
     await open()
     await makeWeekly()
-    await waitFor(() => expect(state().failure).toEqual({ reason: "failed" }))
+    // The date goes away with its details: there is no event for the text any more.
+    await store({ marks: [hideDate("2026-10-22")] })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(state().tasks).toEqual([])
     // Every other date has its own field.
-    await closeDetails()
     await userEvent.click(screen.getByRole("button", { name: "First week" }))
     await userEvent.click(tileOn("Jeudi 15 octobre"))
     await screen.findByRole("dialog")
@@ -354,7 +297,7 @@ describe("the details of an event that starts to repeat elsewhere", () => {
       end: "2026-10-22T18:00:00.000Z",
     }
     await store({ rows: [{ ...BASKET, repeat: null, time: onThe22nd }] })
-    renderWithProviders(<Page day="2026-10-22" />)
+    renderWithProviders(<SeriesPage day="2026-10-22" />)
     await userEvent.click(tileOn("Jeudi 22 octobre"))
     return screen.findByRole("dialog")
   }
@@ -411,7 +354,7 @@ it("moves a task among those of its own event, on a first date that was changed"
         await tx.add("tasks", { id: text, owner, text, done: false, position })
     }),
   )
-  renderWithProviders(<Page day="2026-10-26" />)
+  renderWithProviders(<SeriesPage day="2026-10-26" />)
   await userEvent.click(tileOn("Mardi 27 octobre"))
   const texts = () =>
     screen

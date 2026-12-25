@@ -1,13 +1,15 @@
 import Alert from "@mui/material/Alert"
+import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useId, useMemo, useRef, useState } from "react"
-import { useForm } from "react-hook-form"
+import { type Ref, useId, useMemo, useRef, useState } from "react"
+import { useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import {
   isEventFormDirty,
   withStart,
   type EventFormValues,
+  type EventTime,
 } from "@timecalendar/client-core/events"
 import {
   AppButton,
@@ -18,6 +20,7 @@ import type { FormHelpers } from "../../types"
 import { DiscardChangesSheetUI } from "./DiscardChangesSheetUI"
 import { createEventFormSchema, isInvalidDate } from "./eventFormSchema"
 import { PersonalEventFields } from "./PersonalEventFields"
+import type { SheetPage } from "./useSeriesQuestion"
 
 export type PersonalEventFormSheetProps = {
   open: boolean
@@ -26,6 +29,11 @@ export type PersonalEventFormSheetProps = {
   initialValues: EventFormValues
   /** The event was removed elsewhere since the form opened. */
   gone?: boolean
+  /** Whether these hours leave the other dates of the series as they are. */
+  isOnlyThisDate?: (time: EventTime) => boolean
+  /** What is asked before the form is saved, in its place. */
+  question?: SheetPage | null
+  saveRef?: Ref<HTMLButtonElement>
   onSubmit: (
     values: EventFormValues,
     helpers: FormHelpers<EventFormValues>,
@@ -39,6 +47,9 @@ export function PersonalEventFormSheet({
   mode,
   initialValues,
   gone = false,
+  isOnlyThisDate,
+  question = null,
+  saveRef,
   onSubmit,
   onClose,
 }: PersonalEventFormSheetProps) {
@@ -62,6 +73,12 @@ export function PersonalEventFormSheet({
     defaultValues: initial,
   })
 
+  const [startsAt, endsAt] = useWatch({ control, name: ["startsAt", "endsAt"] })
+  const isAlone =
+    !isInvalidDate(startsAt) &&
+    endsAt > startsAt &&
+    isOnlyThisDate?.({ startsAt, endsAt }) === true
+
   const requestClose = () => {
     if (isEventFormDirty(getValues(), initial)) setAsksToDiscard(true)
     else onClose()
@@ -81,42 +98,61 @@ export function PersonalEventFormSheet({
     <>
       <ResponsiveSheet
         open={open}
-        onClose={requestClose}
+        onClose={question ? question.onBack : requestClose}
         width={480}
-        title={t(`personalEvents.form.${mode}Title`)}
+        title={
+          question ? question.title : t(`personalEvents.form.${mode}Title`)
+        }
         actions={
-          <SheetAnswers
-            cancel={
-              <AppButton variant="text" onClick={requestClose}>
-                {t("personalEvents.form.cancel")}
+          question ? (
+            question.actions
+          ) : (
+            <SheetAnswers
+              cancel={
+                <AppButton variant="text" onClick={requestClose}>
+                  {t("personalEvents.form.cancel")}
+                </AppButton>
+              }
+            >
+              <AppButton
+                ref={saveRef}
+                type="submit"
+                form={formId}
+                disabled={isSubmitting}
+              >
+                {t("personalEvents.form.save")}
               </AppButton>
-            }
-          >
-            <AppButton type="submit" form={formId} disabled={isSubmitting}>
-              {t("personalEvents.form.save")}
-            </AppButton>
-          </SheetAnswers>
+            </SheetAnswers>
+          )
         }
       >
-        <Stack
-          component="form"
-          id={formId}
-          spacing={4}
-          noValidate
-          onSubmit={(event) =>
-            void handleSubmit((values) =>
-              onSubmit(values, { setError, reset }),
-            )(event)
-          }
-          sx={{ pt: 1.5, pb: 2 }}
-        >
-          {gone && (
-            <Alert severity="warning">
-              {t("personalEvents.form.goneHelp")}
-            </Alert>
-          )}
-          <PersonalEventFields control={control} onChangeTime={changeTime} />
-        </Stack>
+        {question?.children}
+        {/* Still there under the question: what is typed is not lost. */}
+        <Box hidden={question !== null}>
+          <Stack
+            component="form"
+            id={formId}
+            spacing={4}
+            noValidate
+            onSubmit={(event) =>
+              void handleSubmit((values) =>
+                onSubmit(values, { setError, reset }),
+              )(event)
+            }
+            sx={{ pt: 1.5, pb: 2 }}
+          >
+            {gone && (
+              <Alert severity="warning">
+                {t("personalEvents.form.goneHelp")}
+              </Alert>
+            )}
+            <PersonalEventFields
+              control={control}
+              onChangeTime={changeTime}
+              timeNote={isAlone ? t("personalEvents.form.onlyThisDate") : null}
+            />
+          </Stack>
+        </Box>
       </ResponsiveSheet>
       <DiscardChangesSheetUI
         open={open && asksToDiscard}

@@ -1,4 +1,3 @@
-import type { Day } from "@timecalendar/client-core/events"
 import {
   cleanTaskText,
   validateTaskText,
@@ -176,6 +175,16 @@ export function useTaskEditing() {
             event: personalId,
             follows: day === undefined,
           })
+      },
+      /** The open event has another id or day: what is typed for it goes with it. */
+      follow: (from: WorkspaceEvent, to: WorkspaceEvent) => {
+        for (const draft of drafts.current.values())
+          if (draft.place === from.key) draft.place = to.key
+        const [old, key] = [newTextKeyOf(from), newTextKeyOf(to)]
+        const kept = newTexts.current.get(old)
+        if (!kept || old === key || newTexts.current.has(key)) return
+        newTexts.current.delete(old)
+        newTexts.current.set(key, { ...kept, event: to.personalId })
       },
       newTextOf: (event: WorkspaceEvent) => findNew(event)?.kept.text ?? "",
       add,

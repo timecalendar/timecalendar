@@ -7,13 +7,16 @@ import { useFocusFallback } from "../../business/useFocusFallback"
 import type { PersonalEventFormControls } from "../../business/usePersonalEventForm"
 import type { WorkspaceTasks } from "../../business/tasks"
 import { useIsMobile } from "../../business/useIsMobile"
+import { eventInterval } from "../../business/dateHelpers"
+import { isInSeries } from "../../business/repeats"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import type { TaskEditing } from "../../business/useTaskEditing"
-import { workspaceActions } from "../../store/calendarStore"
+import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import type { WorkspaceEvent } from "../../types"
 import { EventTasks } from "../Tasks/EventTasks"
 import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
 import { PersonalEventEditor } from "./PersonalEventEditor"
+import { useSeriesQuestion } from "./useSeriesQuestion"
 
 export type PersonalEventDialogsProps = {
   selection: EventSelection
@@ -47,24 +50,38 @@ export function PersonalEventDialogs({
   useFocusFallback(mainRef, open || form.form?.open === true)
 
   const [isRemoving, setRemoving] = useState(false)
+  const finishRemoval = (message: string, undo: () => Promise<unknown>) => {
+    closeEvent()
+    toast.success(savedMessage(message), {
+      action: { label: t("personalEvents.undo"), onClick: () => void undo() },
+    })
+  }
+  const series = useSeriesQuestion({
+    deed: "remove",
+    title: event?.title ?? "",
+    session: selection.session,
+    selection,
+    onSaved: finishRemoval,
+  })
   const removeWithTasks = async (shown: WorkspaceEvent, id: string) => {
     const unsaved = await taskEditing.saveAll(shown)
     if (unsaved === "tooLong") toast.error(t("tasks.tooLongKept"))
-    return unsaved ? null : workspaceActions.removePersonalEvent(id)
+    if (unsaved) return
+    const { personalEvents } = useWorkspaceStore.getState()
+    if (personalEvents.some((row) => row.id === id && isInSeries(row)))
+      return series.start({
+        open: { event: id, day: shown.day ?? null },
+        shownAt: eventInterval(shown).start,
+        edit: { do: "delete" },
+      })
+    const saved = await workspaceActions.removePersonalEvent(id)
+    if (saved) finishRemoval(t("personalEvents.removed"), saved.undo)
   }
   const remove = async () => {
     if (!event?.personalId || isRemoving) return
     setRemoving(true)
-    const saved = await removeWithTasks(event, event.personalId)
+    await removeWithTasks(event, event.personalId)
     setRemoving(false)
-    if (!saved) return
-    closeEvent()
-    toast.success(savedMessage(t("personalEvents.removed")), {
-      action: {
-        label: t("personalEvents.undo"),
-        onClick: () => void saved.undo(),
-      },
-    })
   }
 
   return (
@@ -73,15 +90,18 @@ export function PersonalEventDialogs({
         event={event}
         open={open}
         onClose={closeEvent}
-        onEdit={() => event?.personalId && form.openEdit(event.personalId)}
+        onEdit={() => event && form.openEdit(event)}
         onRemove={() => void remove()}
         isNarrow={isNarrow}
+        question={series.page}
+        removeRef={series.openerRef}
         tasks={
           event && (
             // Nothing is typed in tasks that are on their way out.
             <Box inert={isRemoving}>
               <EventTasks
-                key={event.key}
+                // Not its own key: a date gets another one with its first task.
+                key={selection.session}
                 event={event}
                 tasks={tasks.tasksOf(event)}
                 editing={taskEditing}
@@ -94,6 +114,7 @@ export function PersonalEventDialogs({
         <PersonalEventEditor
           key={form.form.session}
           form={form.form}
+          selection={selection}
           onClose={form.close}
           onPlaced={onPlaced}
         />
