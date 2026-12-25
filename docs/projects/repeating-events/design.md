@@ -36,7 +36,7 @@ flowchart LR
   ([D02](decisions/D02-a-changed-date-is-an-event.md)). Two devices that change or remove different dates never touch the same record.
 - **"This and the following" starts a second series that names the first one** ([D03](decisions/D03-this-following-all.md)). Each date belongs to
   one series only, by a rule of reading, whatever two devices did.
-- **A date has a name that never changes:** the first series and a day. Moving, cutting, deleting or bringing back a series rewrites no mark and no link.
+- **A date has a name:** the first series and a day. Moving, cutting, deleting or bringing back a series rewrites no mark and no link. One change of the rule does: a changed date that is moved onto a date of the new rule takes its name ([D03](decisions/D03-this-following-all.md)).
 - **`client-core/src/events/` holds the functions that matter,** and both apps call them:
   - `datesBetween({ events, marks }, range, clock)` gives `{ event, day, startsAt, endsAt }` for each date that touches a range, where `event` is the record to read and `day` the name of the date.
     `nextDate({ events, marks }, now, clock)` gives, for each event, its next date, or its last one. The reader can say which changed dates do not count for a series, because they have a line
@@ -249,3 +249,5 @@ code on newer data. An older website would leave the browsers already updated re
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `20ee4fb74f68` (without this section)
 - Design, amendment (what two devices can leave twice, what a deletion takes): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-two-devices, round 2), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `6fc4fcfdf890` (without this section)
+- Design, amendment (when a name changes): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-six, round 3), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `90c06b1fab34` (without this section)

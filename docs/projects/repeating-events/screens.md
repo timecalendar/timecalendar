@@ -92,7 +92,7 @@ On a date that already had its own day, "Répéter" names the day of the others:
 - "Nombre de fois" proposes 10 and shows the last date under the number: "Dernière date : jeu. 17 décembre 2026" /
   "Last date: Thu, Dec 17, 2026". On iPhone the month is short, "jeu. 17 déc. 2026", like the date in the field.
 - On Android the end is one dialog, "Fin de la répétition", closed with "Appliquer" / "Apply". The line of the form then says "Jamais", the date, or "Après 10 fois" / "After 10 times".
-- An end before the start cannot be picked. When it is typed: "La fin doit être après le début." / "The end must be after the start." A number goes from 1 to 365. It counts from the date that is open, and the last date shown tells the result. When its last date is after 2199: "Choisissez un nombre plus petit." / "Choose a smaller number."
+- An end before the start cannot be picked. The start is the day on the form: from the event of 22 October, the end cannot be 16 October. When it is typed: "La fin doit être après le début." / "The end must be after the start." A number goes from 1 to 365. It counts from the date that is open, and the last date shown tells the result. When its last date is after 2199: "Choisissez un nombre plus petit." / "Choose a smaller number."
 
 ## R3. Custom
 
