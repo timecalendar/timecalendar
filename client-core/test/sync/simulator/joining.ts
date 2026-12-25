@@ -385,7 +385,9 @@ export function checkOffers(
         movedText: encode(getMovedFields({ kind, record, fields })),
         // A task that was brought back is in the event that came back with it.
         ownText: encode(
-          Object.entries(fields).filter(([name]) => name !== "owner"),
+          Object.fromEntries(
+            Object.entries(fields).filter(([name]) => name !== "owner"),
+          ),
         ),
         closed: offer.closed,
         // Brought back: the student sees it in no list.
