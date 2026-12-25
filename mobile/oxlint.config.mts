@@ -863,6 +863,7 @@ export default defineConfig({
         routeEntrypointImportPattern,
         activityFeatureImportPattern,
       ]),
+      ["**/*.gallery.tsx", "**/*.gallery.test.tsx"],
     ),
     // The editors sit below the session of the account in the module graph.
     importsBlock(

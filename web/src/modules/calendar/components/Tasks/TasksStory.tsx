@@ -40,7 +40,7 @@ export function TasksStory({ now, pageOpen = false }: TasksStoryProps) {
   return (
     <Box component="main" sx={{ p: 4, maxWidth: 320 }}>
       <ul>
-        {events.map((event) => (
+        {events.once.map((event) => (
           <li key={event.key}>
             <button type="button" onClick={() => openEvent(event)}>
               {event.title} {event.start.slice(8, 10)}
@@ -68,7 +68,7 @@ export function TasksStory({ now, pageOpen = false }: TasksStoryProps) {
         onClose={() => setPageOpen(false)}
         tasks={tasks}
         taskEvents={taskEvents}
-        events={events}
+        events={events.once}
         now={now}
         showCalendarNames={showCalendarNames}
         editing={editing}

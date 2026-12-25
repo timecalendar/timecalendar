@@ -191,6 +191,22 @@ describe("a calendar that the server no longer has", () => {
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
   })
 
+  it("is added again without its name when that is a login code", async () => {
+    loseOne()
+    await workspaceActions.renameCalendar(
+      state().calendars[0]!.id,
+      "moodlemobile://token=invented",
+    )
+    const created = createdAs(ADDED_AGAIN)
+    const user = await openPage()
+    await user.click(
+      await screen.findByRole("button", { name: /^Ajouter à nouveau/ }),
+    )
+    await importLink(user, await screen.findByRole("dialog"))
+    await waitFor(() => expect(state().calendars[0]?.token).toBe(ADDED_AGAIN))
+    expect(created.mock.calls[0]?.[0]).not.toHaveProperty("name")
+  })
+
   it("comes back as it was when the student undoes that", async () => {
     loseOne()
     createdAs(ADDED_AGAIN)

@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from "react"
 import { Text, type TextProps } from "react-native"
 
 import { ThemeColor, TypeRamp, TypeVariant, useTheme } from "@/theme"
@@ -51,7 +52,10 @@ type ColorProps =
   | { tone?: TextTone; themeColor?: never }
   | { tone?: never; themeColor?: ThemeColor }
 
-export type ThemedTextProps = TextProps & { type?: ThemedTextType } & ColorProps
+export type ThemedTextProps = TextProps & {
+  type?: ThemedTextType
+  ref?: Ref<ComponentRef<typeof Text>> | undefined
+} & ColorProps
 
 function isLegacyTypeAlias(type: ThemedTextType): type is LegacyTypeAlias {
   return Object.hasOwn(legacyTypeAliases, type)

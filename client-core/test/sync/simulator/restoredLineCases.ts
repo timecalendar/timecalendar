@@ -350,6 +350,65 @@ const losesLater = (...last: readonly Action[]) =>
 const editOther: Action = { ...type(0, "other"), n: 0 }
 /** Answered, and the page with the text that stays has not come. */
 const isOnItsWay = [editOther, bringBack(0), step(0), step(0)]
+/** Device 1 brings a closed text back, and its data goes before the account answers. */
+const leavesWithClosed: readonly Action[] = [
+  bringClosedBack(1),
+  { a: "signOut", d: 1, mode: "remove", online: false },
+]
+const LEAVING: readonly Case[] = [
+  define(
+    "restored line: the student leaves without the task of another line, which is closed",
+    script([EVENT, TASK], 0, [
+      add(0),
+      { ...type(0, "asked"), n: 0 },
+      add(0),
+      { ...type(0, "another event"), n: 1 },
+      add(0, 1, 1),
+      typeTask(0, "of the other event"),
+      sync(0),
+      sync(1),
+      type(0, "a note", note),
+      sync(0),
+      remove(1),
+      sync(1),
+      sync(0),
+      bringBack(0),
+      sync(0),
+      { ...type(0, "other"), n: 1 },
+      sync(0),
+      sync(1),
+      typeTask(0, "typed in the task"),
+      sync(0),
+      remove(1, 1),
+      sync(1),
+      closeOffer(1),
+      ...leavesWithClosed,
+    ]),
+  ),
+  define(
+    "restored line: the student leaves with an event and its task on their way",
+    script([EVENT, TASK], 0, [
+      add(0),
+      { ...type(0, "asked"), n: 0 },
+      add(0, 1),
+      typeTask(0, "task"),
+      sync(0),
+      sync(1),
+      typeTask(0, "typed in the task"),
+      sync(0),
+      remove(1),
+      sync(1),
+      sync(0),
+      bringBack(0),
+      sync(0),
+      { ...type(0, "other"), n: 0 },
+      typeTask(0, "other task"),
+      sync(0),
+      sync(1),
+      ...leavesWithClosed,
+    ]),
+  ),
+]
 const PAGES: readonly Case[] = [
   define(
     "restored line: the account takes the note, and its own title comes a page later",
@@ -766,6 +825,7 @@ export const RESTORED_LINE_CASES: readonly Case[] = [
   ...REFUSED,
   ...LATER,
   ...JOINED,
+  ...LEAVING,
   ...PAGES,
   ...DELETED_FIRST,
   ...JUDGED,

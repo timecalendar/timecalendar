@@ -10,6 +10,7 @@ import { useCourseSearch } from "./useCourseSearch"
 
 export type SearchPanelProps = {
   events: readonly WorkspaceEvent[]
+  readExams?: () => readonly WorkspaceEvent[]
   now: Date
   onPick: (event: WorkspaceEvent) => void
   onClose: () => void
@@ -21,6 +22,7 @@ export type SearchPanelProps = {
 /** The palette's content: a combobox over the ranked courses. */
 export function SearchPanel({
   events,
+  readExams,
   now,
   onPick,
   onClose,
@@ -29,7 +31,7 @@ export function SearchPanel({
   phone,
 }: SearchPanelProps) {
   const { t } = useTranslation("calendar")
-  const search = useCourseSearch(events, now)
+  const search = useCourseSearch(events, now, readExams)
   const { results, activeIndex, hasMore, hasQuery } = search
   const fieldRef = useRef<HTMLInputElement>(null)
   const listboxId = useId()

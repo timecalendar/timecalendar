@@ -39,6 +39,7 @@ A student who signs in with series already on the device, or asks us to bring on
 
 - A series cut in two whose first part is deleted, brought back, deleted and brought back again: the hidden dates stay hidden each time, and the later part does not move.
 - Joining: a weekly and a monthly event with the same title and first date stay two events. Two equal series with two different notes on one date keep both notes.
+- A weekly event on the device and a changed date of the account with the same title, hours and place stay two events, and the first series of the account keeps all its dates.
 - A backup restored on the server, then an updated device: the rule is back.
 - In the last part only: a deletion made without a network on 4.0.0, then the update, then the network, is offered back with its tasks. An app of 4.0.0 joins an account that holds a series, and the rule stays.
 

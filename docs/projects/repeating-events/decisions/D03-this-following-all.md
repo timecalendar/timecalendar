@@ -26,7 +26,7 @@ The first row that fits decides:
 | --- | --- |
 | Only tasks or the exam mark changed | No question: they always belong to the date on screen |
 | The repetition was set to "Jamais" | One confirmation: "Supprimer les dates suivantes ?". The open date and the earlier ones stay. No question when no date follows |
-| The rule or its end changed | "Cet événement et les suivants" and "Tous les événements". On the first date, one confirmation: "Modifier tous les événements ?". None when it is the only date that shows |
+| The rule or its end changed | "Cet événement et les suivants" and "Tous les événements". When a new repetition, counted from the first date, does not give the day on the form, only the first one, with one confirmation: "Modifier cet événement et les suivants ?". On the first date that shows, one confirmation: "Modifier tous les événements ?". None when it is the only date that shows |
 | The day changed, and the others cannot follow: the rule has several days a week; or it counts in months or years and the new day is in another month; or the moved rule does not give the new day, as 30 May moved to 31 May in a series that starts on 30 April | "Cet événement" only. The form says it under the date, before saving ([R1](../screens.md#r1-the-form)) |
 | The hour or the day changed, on a date that already had its own | "Cet événement" only, said in the same way |
 | The open date is the only one that shows | No question. It is saved, or deleted after the usual confirmation, as with "Tous les événements" |
@@ -46,7 +46,7 @@ Only that difference goes to the series. On a date renamed "Match", a new room f
 - **The following ones, delete:** the series ends the day before. The changed dates it had from then on are deleted, with their tasks,
   and their marks are set back to visible.
 - **All, change:** only the fields that the student changed are written on the series. Past dates change too.
-- **All, delete:** the series before it in the family, if there is one, ends the day before it. Then the series and its changed dates are deleted, with their tasks.
+- **All, delete:** the series before it in the family, if there is one, ends the day before it, unless it has no date to show. Then the series and its changed dates are deleted, with their tasks.
 - **"Jamais":** the open date stays once, with its tasks. The series ends the day before it, and the open date becomes an event of its own if it is not one yet. On the first date that
   shows, the series itself loses its rule and takes the day and the hours of that date. The part before it, if there is one, ends as for "all, delete", and the days hidden by its
   marks are set back to visible. If that date already was an event of its own, that event stays, takes the tasks of the series, and the series is deleted. The following dates that were
@@ -55,19 +55,43 @@ Only that difference goes to the series. On a date renamed "Match", a new room f
 After a cut, each part is a series of its own: "all" and "the following ones" mean the dates of the part that is open. A changed date belongs to the part that covers its name.
 
 **An event of its own that starts to repeat begins a new family:** its `partOf` is cleared in the same edit. This holds for a changed date that no longer belongs to a series and for a date kept by
-"Jamais". Otherwise it would hide the old series from that day on, or end where the next part starts.
+"Jamais". Otherwise it would hide the old series from that day on, or end where the next part starts. The event keeps its id and its tasks. `partOf` is cleared before `repeat` is
+written, and an undo does the opposite, so the other devices never show the first series cut short in between. When the device joins an account that still holds the changed date, both fields of
+the account stay: the date is as it was there, the new rule is not kept, and the student is told.
+
+The first series of a family has no `partOf` to clear. When "Jamais" stopped it and later parts or changed dates still name it, its `partOf` names a new family, with a new id. Otherwise the
+next part would end the new repetition.
 
 **When two devices cut the same series** on 15 and on 22 October, the first part shows until the 14th, the second until the 21st, and the third goes on.
+
+**A part can have no date left to show,** when the next part starts before its first day. It stays stored as it is, and an answer about another part never changes or deletes it. When the part that
+covers it goes, by a deletion or by "Jamais", its own dates show with what was typed on them. The student deletes them if they are not wanted. The series before it still ends where it starts.
+
+**When both cut it on the same day,** two parts show the same days until the student deletes one. The next change or deletion in one of them first makes that part a series of its own: its `partOf`
+is cleared. The first series has none to clear: when it is the one that is changed, it keeps the family and the other part leaves instead, with the same writes.
+It keeps its removed dates and its last day, and the series before the two parts ends on the day before them. This step alone changes nothing on screen, and from then on neither part can
+touch the other. A date that was already an event of its own in both goes with the part that is changed. After a deletion it stays with the other part, unless it is the open date. An undo does not put
+the two parts together again.
 
 **Changed dates follow, field by field.** When the following ones or all are changed, a changed date takes the new value of each field
 that still had the value of the series. It is written as a repair, so what the student typed for that date stays, also when it was typed on another device that had not synced. The
 start and the end are one field. The date that is open takes everything the student just typed.
 
 **When the day moves** for all or the following ones, from Thursday to Friday, `from`, `shift` and `until` move by that number of days. No name changes: a hidden date stays hidden on its new
-day, and moving the series back gives exactly what was there. In weeks, no date is gained or lost. In months, the 31st shows nothing in a month that does not have it. An end typed in the same
+day, and moving the series back gives the same dates. A changed date that has come to have the day and the hour of the series follows it again, because nothing stored tells the two apart. An undo does give back what was there. In weeks, no date is gained or lost. In months, the 29th, the 30th and the 31st show nothing in a month that does not have them, and the form says so ([R1](../screens.md#r1-the-form)). An end typed in the same
 save is kept as typed. Days picked in "Répéter" change the rule and not `shift`.
 
-**When the repetition changes,** the first date stays, except when the picked days leave it out ([D01](D01-one-event-with-a-rule.md)).
+**When the repetition changes** (how often, or on which days), the day on the form is one of its dates. "The following ones" start on it. "All" counts from the first date, and is offered only when this gives the day on
+the form. On the first date that shows, the whole series starts on that day, also when an earlier date was removed. For a date that already had its own day or hour, the day that counts is the one the series gives for it. When the open date
+already was an event of its own, with the day and the hour of the series, it becomes the date of the new repetition on that day: it takes its name, and its old name is free again. So the calendar has the same days with or
+without notes on that date. When the days of the week leave out the day just typed, that day stays on the open date only.
+
+**A new end alone moves no date.** A day typed in the same save, which the others cannot follow, stays on the open date.
+
+**After a change is saved, the day and the hour on the form always show.** When the series does not show them, whatever the reason, the open date stays there as an event of its own.
+
+**A repetition that leaves no date to show is refused,** and the form says so. Only "delete" makes an event disappear.
+
 **A change of the rule never deletes a changed date,** even on a day the new rule does not give or after a new end, because the student typed it. It stays
 as an event of its own, with its tasks. Only "delete" deletes it. The question says it when there are some: "Les dates que vous avez modifiées ou qui ont des tâches resteront."
 
@@ -79,6 +103,7 @@ asks before it deletes, as today.
 | Option | Why not |
 | --- | --- |
 | Two answers, as Apple | "All" is the case of the wrong place typed in September. From the first date, Apple's "future events" does it, but the student has to find that date |
+| "All" with a repetition that does not give the day on the form | The date that the student has open disappears, or the practice falls on the 8th when the form said the 15th |
 | Ask when the form opens | The student does not know yet what they will change, and a question before each correction is a step for nothing |
 | "All" erases the changed dates | Google does it when the hour changes. The student loses the note of one practice without being told |
 | "All" leaves past dates alone | It is the second answer, from today's date |
@@ -99,3 +124,13 @@ asks before it deletes, as today.
   `approve_with_edits`, all edits applied; mandate: stage `roadmap`; evidence body sha256 `ef188242616b` (without this section)
 - D03, amendment (the only date that shows): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `c02a381a167c` (without this section)
+- D03, amendment (a changed date that starts to repeat): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-join-repeat, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `7ff2a1c856b5` (without this section)
+- D03, amendment (the day on the form always shows): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-readings, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `af83b9d77569` (without this section)
+- D03, amendment (a changed date moved onto a date of the new repetition): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-six, round 3), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `e89da1e33ea2` (without this section)
+- D03, amendment (two parts of the same day): approved by advisor (Claude Opus 5.6 xhigh, tasks repeat-gate-t03-twins and repeat-gate-t03-first-leaves, round 4), 2026-12-25, verdict
+  option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `68b462f51f40` (without this section)
+- D03, amendment (a part that shows no date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-empty-part, round 6), 2026-12-25, verdict
+  another option than those asked, the texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `e03ffd72a8b5` (without this section)

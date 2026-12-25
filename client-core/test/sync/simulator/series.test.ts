@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import { script, sync, type } from "./cases"
 import { SERIES } from "./series"
-import { drawSeries } from "./seriesScript"
+import { drawHeld, drawSeries } from "./seriesScript"
 import { createModel, type SimulatedServer } from "./server"
 import { toText } from "./toText"
 import { runScript, type WorldOptions } from "./world"
@@ -21,6 +21,14 @@ it("keeps repeating events whole, also with the version from before them", async
   // Enough of each, or the rules above say nothing.
   for (const [name, count] of Object.entries(met))
     expect(count, name).toBeGreaterThan(SCRIPTS / 2)
+}, 120_000)
+
+// `pnpm simulate --held` runs other seeds.
+it("keeps what the version from before cannot send, until its update", async () => {
+  for (let seed = 1; seed <= SCRIPTS; seed += 1) {
+    const { failure } = await runScript(drawHeld(seed))
+    expect(failure, `pnpm simulate --held --seed ${seed}`).toBeNull()
+  }
 }, 120_000)
 
 /**

@@ -224,6 +224,16 @@ describe("ProgrammeScreen", () => {
     expect(mockPush).not.toHaveBeenCalled()
   })
 
+  it("never takes a login code as a name, and Skip forgets it", async () => {
+    const { getByTestId } = await typeAndSubmit("moodlemobile://token=invented")
+    expect(mockSetCalendarName).not.toHaveBeenCalled()
+    await act(async () =>
+      fireEvent.press(getByTestId("onboarding-programme-skip")),
+    )
+    expect(mockSetCalendarName).toHaveBeenCalledWith("")
+    expect(getByTestId("onboarding-programme-input").props.value).toBe("")
+  })
+
   // Skip is the ONLY route to an empty name — with Continue disabled on empty,
   // the app never invents one.
   it("disables Continue while the field is empty or whitespace", async () => {

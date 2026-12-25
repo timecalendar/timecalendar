@@ -8,6 +8,7 @@ import type {
   SyncRequest,
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import {
   ACCOUNT,
   createDevice,
@@ -452,6 +453,24 @@ describe("the number of items", () => {
     expect(device.requests).toHaveLength(4)
   })
 
+  it("is read with what the student typed meanwhile, and the state says so", async () => {
+    const device = await createDevice(joined())
+    const { read } = device.storage
+    let isTyped = false
+    vi.spyOn(device.storage, "read").mockImplementation(async (wanted) => {
+      if (wanted === "all" && !isTyped) {
+        isTyped = true
+        await device.save([setTitle("Typed during the count")])
+      }
+      return read(wanted)
+    })
+    const client = device.openTab()
+    device.answer(page())
+    const { state } = await client.syncNow()
+    expect(isTyped).toBe(true)
+    expect(state).toMatchObject({ status: "waiting", waiting: 1 })
+  })
+
   it("brings back an item that the device lost", async () => {
     const device = await createDevice(joined({}, []))
     device.answer(
@@ -775,8 +794,11 @@ describe("the texts offered back", () => {
       "with it",
       "Thrown away",
     ])
-    // The task is sent already, and may lose.
-    expect(offers).toEqual([offer({ closed: true, restored: true })])
+    // The task is sent already, and may lose. The event has the id that it came from.
+    const { kind, fields } = offer()
+    const record = getEarlierId({ kind, record: EVENT, fields })
+    expect(records[2]?.record).toBe(getRestoredId({ kind, record }))
+    expect(offers).toEqual([offer({ record, closed: true, restored: true })])
   })
 
   it.each([

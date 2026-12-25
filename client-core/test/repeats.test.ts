@@ -151,9 +151,15 @@ describe("the dates of the events", () => {
       ).toEqual(expected)
   })
 
-  it.each(examples.next)("$name", ({ now, expected, ...example }) => {
+  it.each(examples.next)("$name", ({ now, toCome, expected, ...example }) => {
     for (const content of contentsOf(example)) {
-      const found = events.nextDate(content, new Date(now), events.intlClock)
+      const found = events.nextDate(
+        content,
+        new Date(now),
+        events.intlClock,
+        undefined,
+        { toCome },
+      )
       expect(
         Object.fromEntries([...found].map(([id, date]) => [id, shown(date)])),
       ).toEqual(expected)

@@ -29,6 +29,16 @@ export const keptInView = (isKept: boolean) =>
     bgcolor: "inherit",
   }) as const
 
+const line = (theme: Theme) => (theme.vars ?? theme).palette.border.default
+
+/** More of the body is over or under. A shadow takes no room in the sheet. */
+export const lineBelow = (theme: Theme) => ({
+  boxShadow: `inset 0 -1px ${line(theme)}`,
+})
+export const lineAbove = (theme: Theme) => ({
+  boxShadow: `inset 0 1px ${line(theme)}`,
+})
+
 export const phoneSheet = {
   borderTopLeftRadius: 20,
   borderTopRightRadius: 20,

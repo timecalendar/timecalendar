@@ -286,6 +286,23 @@ describe("queueEdit, for what the device writes by itself", () => {
     },
   )
 
+  // An older version of the app could not send it: the one of today does.
+  it.each([null, iso(NOW - 1000)])(
+    "leaves what waited for this version in its own row, typed at %s",
+    (at) => {
+      const held = { id: "held", fields: ["repeat"], at, seen: 7 } as const
+      const rows = [row(held)]
+      expect(queueEdit(follow, withContext({ rows }))).toEqual([
+        { do: "queue", row: row({ id: "new-1", at: null }) },
+      ])
+      // About the same field, it has the time of that row, and saw no more than it.
+      const rule = { ...follow, fields: { repeat: { every: "week" } } }
+      expect(rowsOf(queueEdit(rule, withContext({ rows })))).toEqual([
+        row({ ...held, id: "new-1", replaces: ["held"] }),
+      ])
+    },
+  )
+
   it("says nothing of a field on which nothing waits", () => {
     const rows = [row({ id: "waiting", fields: ["color"], at: null, seen: 7 })]
     expect(rowsOf(queueEdit(follow, withContext({ rows })))).toEqual([

@@ -1,3 +1,4 @@
+import { isLoginCode } from "@timecalendar/client-core/import-recovery"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { useEffect, useRef, useState } from "react"
 
@@ -12,6 +13,7 @@ import {
   type CalendarImportFields,
   useCreateCalendar,
 } from "@/features/calendar-sources/data/create"
+import { failureOf } from "@/features/calendar-sources/data/failed-import"
 
 import { cancelPendingServerCalendarDelete } from "./pending-deletes"
 import {
@@ -78,12 +80,12 @@ export function useAddCalendar(missing?: string): UseAddCalendar {
     outcome?: AddOutcome
   } | null>(null)
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
       mountedRef.current = false
-    },
-    [],
-  )
+    }
+  }, [])
 
   const addCalendarFromUrl = (
     url: string,
@@ -123,12 +125,14 @@ export function useAddCalendar(missing?: string): UseAddCalendar {
         // Asked now: the student may have signed in or out since the page was drawn.
         const isOwn = isSignedIn(client.getState()) || hasOwnNames()
         const typed = checkpoint.fields.name
-        const name =
-          shared?.slice(0, CALENDAR_NAME_MAX_LENGTH) ?? (isOwn ? "" : typed)
+        const name = shared ?? (isOwn ? "" : typed)
         checkpoint.ownName = isOwn ? typed : undefined
         const created = await createCalendar(checkpoint.url, {
           ...checkpoint.fields,
-          name,
+          // A calendar can have a login code as its name: it is not sent again.
+          name: isLoginCode(name)
+            ? ""
+            : name.slice(0, CALENDAR_NAME_MAX_LENGTH),
         })
         checkpoint.token = created.token
       }
@@ -137,6 +141,8 @@ export function useAddCalendar(missing?: string): UseAddCalendar {
           checkpoint.token,
         )
       }
+      // The student left the import: a calendar must not come later by itself.
+      if (!mountedRef.current) throw new Error("the import was left")
       cancelPendingServerCalendarDelete(checkpoint.dto.token)
       const calendar = fromCalendarForPublic(checkpoint.dto)
       let result: "added" | "availableAgain" = "added"
@@ -159,6 +165,11 @@ export function useAddCalendar(missing?: string): UseAddCalendar {
         return outcome
       },
       (error: unknown) => {
+        // This link gave nothing to resume from, and it can be a login code.
+        if (failureOf(error) !== null) {
+          checkpointRef.current = null
+          resetCreate()
+        }
         settle("error")
         throw error
       },

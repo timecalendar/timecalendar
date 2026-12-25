@@ -9,96 +9,11 @@ import { useTranslation } from "react-i18next"
 import { ButtonLink, TextLink } from "@/components/RouterLink"
 import { DarkCtaBandUI } from "@/components/ui/DarkCtaBandUI"
 import { SectionIconTile } from "@/components/ui/SectionIconTile"
-import adeSelectGroups from "@/modules/assistant/assets/images/ade/ade_schema.png"
-import adeExportIcon from "@/modules/assistant/assets/images/ade/export_icon.png"
-import adeExportPopup from "@/modules/assistant/assets/images/ade/export_popup.png"
-import adeExportUrl from "@/modules/assistant/assets/images/ade/export_url.png"
-import celcatExportIcal from "@/modules/assistant/assets/images/celcat/export_ical.png"
-import celcatSelectGroups from "@/modules/assistant/assets/images/celcat/select_groups.png"
-import celcatSelectWeeks from "@/modules/assistant/assets/images/celcat/select_weeks.png"
-import genericShowCalendar from "@/modules/assistant/assets/images/generic/show_calendar.png"
-import hplanningExportIcon from "@/modules/assistant/assets/images/hplanning/export_icon.png"
-import hplanningExportPopup from "@/modules/assistant/assets/images/hplanning/export_popup.png"
 import {
-  type GuideStep,
-  GuideStepsListUI,
-} from "@/modules/guides/components/GuideStepsListUI"
-
-type ProviderId = "ade" | "celcat" | "hplanning" | "generic"
-
-type ProviderConfig = {
-  id: ProviderId
-  lightPlate: string
-  darkPlate: string
-  steps: readonly GuideStep[]
-}
-
-const PROVIDERS: readonly [ProviderConfig, ...ProviderConfig[]] = [
-  {
-    id: "ade",
-    lightPlate: "#8DC8FF",
-    darkPlate: "#162E4A",
-    steps: [
-      {
-        key: "steps.ade.selectGroups",
-        image: adeSelectGroups,
-        hasLegend: true,
-      },
-      { key: "steps.ade.export", image: adeExportIcon, hasLegend: true },
-      { key: "steps.ade.configure", image: adeExportPopup, hasLegend: true },
-      { key: "steps.ade.copyUrl", image: adeExportUrl, hasLegend: true },
-    ],
-  },
-  {
-    id: "celcat",
-    lightPlate: "#E8A2F1",
-    darkPlate: "#331E3E",
-    steps: [
-      {
-        key: "steps.celcat.selectGroup",
-        image: celcatSelectGroups,
-        hasLegend: true,
-      },
-      {
-        key: "steps.celcat.selectWeeks",
-        image: celcatSelectWeeks,
-        hasLegend: true,
-      },
-      { key: "steps.celcat.copyIcs", image: celcatExportIcal, hasLegend: true },
-    ],
-  },
-  {
-    id: "hplanning",
-    lightPlate: "#A9EB9C",
-    darkPlate: "#173320",
-    steps: [
-      {
-        key: "steps.hplanning.export",
-        image: hplanningExportIcon,
-        hasLegend: true,
-      },
-      {
-        key: "steps.hplanning.configure",
-        image: hplanningExportPopup,
-        hasLegend: true,
-      },
-    ],
-  },
-  {
-    id: "generic",
-    lightPlate: "#FFE15A",
-    darkPlate: "#332A0E",
-    steps: [
-      {
-        key: "steps.generic.show",
-        image: genericShowCalendar,
-        hasLegend: true,
-      },
-      { key: "steps.generic.export" },
-      { key: "steps.generic.copyUrl" },
-    ],
-  },
-]
+  IMPORT_GUIDES,
+  type ImportGuideName,
+} from "@/modules/guides/business/importGuides"
+import { ImportGuide } from "@/modules/guides/components/ImportGuide"
 
 const schoolsLinkSx = {
   fontSize: "0.9375rem",
@@ -138,10 +53,10 @@ const tabSx = (isSelected: boolean) => (theme: Theme) => {
 /** Standalone public step-by-step iCal import guides for ADE, Celcat, Hyperplanning and generic intranets. */
 export function ImportGuidesPage() {
   const { t, i18n } = useTranslation("assistant")
-  const [selected, setSelected] = useState<ProviderId>("ade")
+  const [selected, setSelected] = useState<ImportGuideName>("ade")
   const isEn = i18n.resolvedLanguage?.startsWith("en") ?? false
   const active =
-    PROVIDERS.find((provider) => provider.id === selected) ?? PROVIDERS[0]
+    IMPORT_GUIDES.find((guide) => guide.id === selected) ?? IMPORT_GUIDES[0]
 
   return (
     <>
@@ -215,7 +130,7 @@ export function ImportGuidesPage() {
             useFlexGap
             sx={{ flexWrap: "wrap", mb: { xs: 6, md: 8 } }}
           >
-            {PROVIDERS.map((provider) => {
+            {IMPORT_GUIDES.map((provider) => {
               const isSelected = provider.id === selected
               return (
                 <Box
@@ -244,11 +159,7 @@ export function ImportGuidesPage() {
             {t(`guides.providers.${active.id}.summary`)}
           </Typography>
 
-          <GuideStepsListUI
-            steps={active.steps}
-            lightPlate={active.lightPlate}
-            darkPlate={active.darkPlate}
-          />
+          <ImportGuide key={active.id} guide={active} />
         </Container>
       </Box>
 
