@@ -166,8 +166,24 @@ async function renderHub(view: TasksHub) {
 
 const sectionKeys = (view: Awaited<ReturnType<typeof renderHub>>) =>
   view
-    .queryAllByTestId(/^tasks-hub-bucket-[a-zA-Z]+$/u)
-    .map((section) => section.props.testID as string)
+    .queryAllByTestId(/^tasks-hub-bucket-[a-zA-Z]+-title$/u)
+    .map((title) => (title.props.testID as string).replace(/-title$/u, ""))
+
+/** The tasks between one title of the list and the next, in page order. */
+const tasksUnder = (
+  view: Awaited<ReturnType<typeof renderHub>>,
+  section: string,
+) => {
+  const ids = view
+    .getAllByTestId(
+      /^tasks-hub-(?:bucket-[a-zA-Z]+-title|without-class-title|task-(?:lost-)?[a-z0-9]+)$/u,
+    )
+    .map((node) => node.props.testID as string)
+  expect(ids).toContain(`${section}-title`)
+  const below = ids.slice(ids.indexOf(`${section}-title`) + 1)
+  const next = below.findIndex((id) => id.endsWith("-title"))
+  return next === -1 ? below : below.slice(0, next)
+}
 
 beforeEach(async () => {
   jest.useRealTimers()
@@ -290,12 +306,10 @@ describe("TasksHubScreen", () => {
         "tasks-hub-bucket-thisWeek",
       ])
       // Checkable task buckets hold tasks only — exams stay in their own card.
-      const week = view.getByTestId("tasks-hub-bucket-thisWeek")
-      expect(
-        within(week)
-          .getAllByTestId(/^tasks-hub-(exam|owner)-[a-z0-9]+$/u)
-          .map((row) => row.props.testID as string),
-      ).toEqual(["tasks-hub-owner-t3"])
+      expect(tasksUnder(view, "tasks-hub-bucket-thisWeek")).toEqual([
+        "tasks-hub-task-t3",
+      ])
+      expect(view.getAllByTestId("tasks-hub-exam-partiel")).toHaveLength(1)
       expect(
         view.getByTestId("tasks-hub-bucket-thisWeek-count"),
       ).toHaveTextContent("1")
@@ -414,7 +428,7 @@ describe("TasksHubScreen", () => {
       expect(view.getByTestId("tasks-hub-exam-partiel")).toBeTruthy()
       expect(view.queryByTestId("tasks-hub-owner-t3")).toBeNull()
       // Completed tasks are not exams.
-      expect(view.queryByTestId("tasks-hub-completed")).toBeNull()
+      expect(view.queryByTestId("tasks-hub-completed-toggle")).toBeNull()
 
       await fireEvent.press(view.getByTestId("tasks-hub-filter-tasks"))
       expect(view.queryByTestId("tasks-hub-exams")).toBeNull()
@@ -424,7 +438,7 @@ describe("TasksHubScreen", () => {
         "tasks-hub-bucket-thisWeek",
       ])
       expect(view.queryByTestId("tasks-hub-exam-partiel")).toBeNull()
-      expect(view.getByTestId("tasks-hub-completed")).toBeTruthy()
+      expect(view.getByTestId("tasks-hub-completed-toggle")).toBeTruthy()
 
       await fireEvent.press(view.getByTestId("tasks-hub-filter-all"))
       expect(view.getByTestId("tasks-hub-exam-partiel")).toBeTruthy()
@@ -489,6 +503,23 @@ describe("TasksHubScreen", () => {
     expect(view.queryByTestId("tasks-hub-no-open")).toBeNull()
   })
 
+  it("opens on the first rows of a very long list, not on all of them", async () => {
+    const view = await renderHub(
+      hub(
+        Array.from({ length: 700 }, (_, i) => ({
+          item: checklistItem(`n${i}`, "lab", { order: i }),
+          owner: lab,
+        })),
+      ),
+    )
+    const drawn = tasksUnder(view, "tasks-hub-bucket-thisWeek")
+    expect(
+      view.getByTestId("tasks-hub-bucket-thisWeek-count"),
+    ).toHaveTextContent("700")
+    expect(drawn.length).toBeGreaterThan(10)
+    expect(drawn.length).toBeLessThan(20)
+  })
+
   describe("a long Overdue backlog", () => {
     // One overdue task per past class, `days` days before NOW (newest first
     // = smallest `days`), plus one task due today that must stay reachable.
@@ -513,9 +544,7 @@ describe("TasksHubScreen", () => {
         overdueBacklogTask(i + 1),
       ).reverse()
     const overdueIds = (view: Awaited<ReturnType<typeof renderHub>>) =>
-      within(view.getByTestId("tasks-hub-bucket-overdue"))
-        .getAllByTestId(/^tasks-hub-task-[^-]+$/u)
-        .map((row) => row.props.testID as string)
+      tasksUnder(view, "tasks-hub-bucket-overdue")
 
     it("lists five or fewer overdue tasks directly, with no expander", async () => {
       const view = await renderHub(hub([...backlog(5), todayTask]))
@@ -527,21 +556,21 @@ describe("TasksHubScreen", () => {
     })
 
     it("shows the five most recent, then reveals and folds the rest", async () => {
-      const view = await renderHub(hub([...backlog(32), todayTask]))
+      const view = await renderHub(hub([...backlog(12), todayTask]))
       expect(overdueIds(view)).toEqual(
         [1, 2, 3, 4, 5].map((d) => `tasks-hub-task-o${d}`),
       )
       expect(
         view.getByTestId("tasks-hub-bucket-overdue-count"),
-      ).toHaveTextContent("32")
+      ).toHaveTextContent("12")
       // Today is not buried under the backlog.
       expect(view.getByTestId("tasks-hub-task-t1")).toBeTruthy()
 
       const toggle = () => view.getByTestId("tasks-hub-overdue-toggle")
-      expect(toggle()).toHaveTextContent("Show 27 more overdue tasks")
+      expect(toggle()).toHaveTextContent("Show 7 more overdue tasks")
       await fireEvent.press(toggle())
       expect(haptics.selection).toHaveBeenCalled()
-      expect(overdueIds(view)).toHaveLength(32)
+      expect(overdueIds(view)).toHaveLength(12)
       expect(toggle()).toHaveTextContent("Show fewer overdue tasks")
       await fireEvent.press(toggle())
       expect(overdueIds(view)).toHaveLength(5)
@@ -642,18 +671,18 @@ describe("TasksHubScreen", () => {
       const view = await renderHub(
         hub([todayTask], [], true, [nameless, named]),
       )
-      const group = view.getByTestId("tasks-hub-without-class")
-      expect(within(group).getByText("Tâches sans cours")).toBeTruthy()
       expect(
-        within(group)
-          .getAllByTestId(/^tasks-hub-task-lost-\d$/u)
-          .map((row) => row.props.testID as string),
-      ).toEqual(["tasks-hub-task-lost-1", "tasks-hub-task-lost-2"])
+        view.getByTestId("tasks-hub-without-class-title"),
+      ).toHaveTextContent("Tâches sans cours")
+      expect(tasksUnder(view, "tasks-hub-without-class")).toEqual([
+        "tasks-hub-task-lost-1",
+        "tasks-hub-task-lost-2",
+      ])
       expect(
         view.getByTestId("tasks-hub-content-lost-1-subtitle"),
       ).toHaveTextContent("TD Algèbre, Jeu 17 déc. à 08:30")
       // One saved by an older version: only its id is known, and it had no text.
-      expect(within(group).getByText("Tâche sans texte")).toBeTruthy()
+      expect(view.getByText("Tâche sans texte")).toBeTruthy()
       expect(view.queryByTestId("tasks-hub-content-lost-2-subtitle")).toBeNull()
     })
 
@@ -735,13 +764,13 @@ describe("TasksHubScreen", () => {
       expect(
         view
           .getAllByTestId(
-            /^tasks-hub-(exams|exams-without-class|bucket-today)$/u,
+            /^tasks-hub-(exams|exams-without-class|bucket-today-title)$/u,
           )
           .map((group) => group.props.testID as string),
       ).toEqual([
         "tasks-hub-exams",
         "tasks-hub-exams-without-class",
-        "tasks-hub-bucket-today",
+        "tasks-hub-bucket-today-title",
       ])
       const group = within(view.getByTestId("tasks-hub-exams-without-class"))
       expect(group.queryAllByRole("link")).toEqual([])
