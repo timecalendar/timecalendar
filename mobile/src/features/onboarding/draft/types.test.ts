@@ -21,6 +21,10 @@ describe("normalizeImportName", () => {
     expect(normalizeImportName("")).toBe("")
   })
 
+  it("keeps nothing of a login code", () => {
+    expect(normalizeImportName(" moodlemobile://token=invented ")).toBe("")
+  })
+
   it("preserves accents, non-Latin scripts and emoji verbatim", () => {
     expect(normalizeImportName(" Licence Économie ")).toBe("Licence Économie")
     expect(normalizeImportName(" 情報工学 ")).toBe("情報工学")

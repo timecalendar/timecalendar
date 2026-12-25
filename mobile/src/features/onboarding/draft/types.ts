@@ -1,3 +1,4 @@
+import { isLoginCode } from "@timecalendar/client-core/import-recovery"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 
 import type {
@@ -74,8 +75,10 @@ export const initialImportJourneyState = (): ImportJourneyState => ({
   draftRevision: 0,
 })
 
+// A login code pasted in the wrong field is no name: the draft never holds it,
+// so it goes neither to the server nor to the message for the team.
 export function normalizeImportName(raw: string): string {
-  return raw.trim()
+  return isLoginCode(raw) ? "" : raw.trim()
 }
 
 export function isImportNameWithinLimit(raw: string): boolean {

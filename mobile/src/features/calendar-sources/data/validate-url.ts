@@ -1,11 +1,8 @@
 // The ONE calendar-URL normalizer both import routes share (QR scan and manual
-// iCal entry, G3-M5): pure — no t(), no backend, no side effects. It is a UX
-// pre-filter for immediate, accessible feedback; the server POST /calendars is
-// the AUTHORITATIVE validator (a well-formed URL that isn't a real .ics still
-// fails server-side → the create-error/retry path). Flutter has no client
-// validation at all; this adds only enough that a typo or a non-URL QR payload
-// gets feedback without a network round-trip, and that both routes accept and
-// reject the same strings.
+// iCal entry, G3-M5): pure — no t(), no backend, no side effects. The server
+// is the AUTHORITATIVE validator: what is "invalid" here is still sent by the
+// link form, because the server can correct it or say what it is. The QR route
+// uses it to tell a link from another kind of code.
 //
 // Rules:
 // - surrounding whitespace is trimmed; whitespace or a control character INSIDE
@@ -56,23 +53,4 @@ export function normalizeCalendarUrl(raw: string): CalendarUrlNormalization {
     return { kind: "invalid" }
   }
   return { kind: "valid", url }
-}
-
-// The manual-entry form's view of a normalization: a localizable error KEY the
-// screen maps to t(), or null when the URL is acceptable.
-export function icalUrlErrorKey(
-  normalized: CalendarUrlNormalization,
-): string | null {
-  switch (normalized.kind) {
-    case "empty":
-      return "calendarSources.icalUrl.error.empty"
-    case "invalid":
-      return "calendarSources.icalUrl.error.invalid"
-    case "valid":
-      return null
-  }
-}
-
-export function validateIcalUrl(raw: string): string | null {
-  return icalUrlErrorKey(normalizeCalendarUrl(raw))
 }

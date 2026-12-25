@@ -38,6 +38,7 @@ export default function InstitutionNameScreen() {
   const submit = () => {
     const normalized = normalizeImportName(name)
     if (normalized === "") {
+      setName("")
       setErrorKey("onboarding.institution.error.required")
       return
     }
