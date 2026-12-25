@@ -3,7 +3,10 @@ import { onlineManager } from "@tanstack/react-query"
 import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 
 import { syncStorage, writeStudentEdits } from "@/db"
+import type { AppleConfirmation } from "@/features/account/data/leaving/account-server"
 import { eraseIdentity } from "@/features/account/data/session/identity"
+import en from "@/i18n/locales/en.json"
+import fr from "@/i18n/locales/fr.json"
 import { type AppUnderTest, openApp } from "@/test-support/account-phone"
 import {
   type AccountServers,
@@ -19,6 +22,7 @@ import { resetLoginServer } from "@/test-support/login-server"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
 import { createDeletion } from "./deletion"
+import { openQuestion } from "./question"
 import { createServerCalls } from "./server-calls"
 
 // The real session, engine and storage of a phone, and the calls that leave with them.
@@ -129,6 +133,29 @@ describe("signing out the other devices", () => {
     expect(servers.isOpen(refreshToken)).toBe(true)
   })
 
+  it("answers late, once Tom is here: the question of Léa has no answer", async () => {
+    const calls = await join()
+    let arrive = () => {}
+    const held = new Promise<void>((resolve) => (arrive = resolve))
+    jest.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+      const answer = await serve(url, init)
+      if (String(url).endsWith("others")) await held
+      return answer
+    })
+    const asked = openQuestion().ifStill(calls.signOutOthers)
+    await settle()
+    expect(ofLeaving()).toMatchObject([{ error: null }])
+    await app.account.client.signOut("keep")
+    await app.session.forget()
+    await app.signIn(tom)
+    await settle()
+    app.joining.answer("add")
+    await settle()
+    arrive()
+    await settle()
+    expect(await asked).toBeNull()
+  })
+
   it("does not take the page of a hotel Wi-Fi for an answer", async () => {
     const calls = await join()
     jest
@@ -211,6 +238,112 @@ describe("deleting the account", () => {
       expect(servers.model.readAccount(identity.person)).toMatchObject({
         answer: { status: "open" },
       })
+  })
+
+  it("is refused with a confirmation of somebody else", async () => {
+    const calls = await join()
+    const answer = await calls.deleteAccount({
+      ...(await toDelete()),
+      appleConfirmation: tom.open().tokens.accessToken,
+    })
+    expect(answer).toMatchObject({ code: "OTHER_PERSON" })
+    expect(servers.model.readAccount(lea.identity.person)).toMatchObject({
+      answer: { status: "open" },
+    })
+    expect(
+      await calls.deleteAccount({
+        ...(await toDelete()),
+        appleConfirmation: lea.open().tokens.accessToken,
+      }),
+    ).toMatchObject({ status: "ok" })
+  })
+
+  describe("after a lost answer", () => {
+    /** Our server deletes the account, and the phone never hears it. */
+    async function loseAnswer(confirmation: AppleConfirmation) {
+      const calls = await join()
+      const { client } = app.account
+      const open = () =>
+        createDeletion({
+          client,
+          server: { ...calls, confirmWithApple: async () => confirmation },
+          method: "apple",
+        })
+      const deletion = open()
+      deletion.confirm()
+      jest.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+        await serve(url, init)
+        throw new TypeError("Network request failed")
+      })
+      deletion.skipApple()
+      await settle()
+      expect(servers.model.readAccount(lea.identity.person)).toMatchObject({
+        answer: { status: "closed" },
+      })
+      expect(deletion.getState()).toMatchObject({ problem: "unsure" })
+      return { deletion, open }
+    }
+
+    it.each([
+      ["refused", "appleRefused"],
+      ["otherPerson", "otherPerson"],
+      ["failed", "failed"],
+    ] as const)(
+      "never says that the account exists, until the sheet closes: %s",
+      async (status, problem) => {
+        const { deletion, open } = await loseAnswer({ status })
+        deletion.continueWithApple()
+        await settle()
+        expect(deletion.getState()).toEqual({
+          step: "apple",
+          problem: "unsure",
+        })
+        deletion.exits.stop()
+
+        const next = open()
+        next.confirm()
+        next.continueWithApple()
+        await settle()
+        expect(next.getState()).toEqual({ step: "apple", problem })
+      },
+    )
+
+    it("asks to sign in when the session has ended, and says nothing false", async () => {
+      const calls = await join()
+      const deletion = createDeletion({
+        client: app.account.client,
+        server: {
+          ...calls,
+          confirmWithApple: async () => ({ status: "failed" }),
+        },
+        method: "google",
+      })
+      jest.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+        await serve(url, init)
+        if (init?.method === "DELETE") {
+          // Another call finds the end of the session while this answer is lost.
+          jest.setSystemTime(Date.now() + 600_000)
+          jest.mocked(globalThis.fetch).mockImplementation(async (...asked) => {
+            if (String(asked[0]).includes("closed-accounts"))
+              throw new TypeError("Network request failed")
+            return serve(...asked)
+          })
+          await app.session.getAccessToken()
+        }
+        throw new TypeError("Network request failed")
+      })
+      deletion.confirm()
+      await settle()
+      expect(servers.model.readAccount(lea.identity.person)).toMatchObject({
+        answer: { status: "closed" },
+      })
+      const { problem } = deletion.getState() as { problem: "signInFirst" }
+      expect(problem).toBe("signInFirst")
+      for (const texts of [en, fr])
+        expect(texts[`account.leaving.delete.problem.${problem}`]).not.toMatch(
+          /still exists|existe toujours/,
+        )
+    })
   })
 
   it("signs nobody out for a phone that has no account", async () => {

@@ -104,12 +104,7 @@ describe("for a screen reader", () => {
 
 it("says whether the account still exists, for each problem", async () => {
   const view = await open("delete-problems")
-  for (const problem of [
-    "failed",
-    "signInFirst",
-    "appleRefused",
-    "otherPerson",
-  ]) {
+  for (const problem of ["failed", "appleRefused", "otherPerson"]) {
     await fireEvent.press(
       view.getByTestId(`gallery-account-leaving-${problem}`),
     )
@@ -117,6 +112,10 @@ it("says whether the account still exists, for each problem", async () => {
   }
   await fireEvent.press(view.getByTestId("gallery-account-leaving-unsure"))
   expect(view.getByText(/Your account may still exist/)).toBeOnTheScreen()
+  // The session can end during the request: nobody knows.
+  await fireEvent.press(view.getByTestId("gallery-account-leaving-signInFirst"))
+  expect(view.getByText(/^We could not confirm the deletion/)).toBeOnTheScreen()
+  expect(view.queryByText(/exist/)).toBeNull()
   await fireEvent.press(view.getByTestId("gallery-account-leaving-notStarted"))
   expect(view.getByText(/Your account no longer has/)).toBeOnTheScreen()
 })

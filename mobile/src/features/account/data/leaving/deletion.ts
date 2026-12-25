@@ -13,18 +13,25 @@ import { endPhoneSession, whenNobodySignsIn } from "./phone-session"
 import { openQuestion } from "./question"
 import { createWaiting, type SheetExits } from "./waiting"
 
-/** Each one has its sentence. The account still exists, except after the first two. */
+/** Each one has its sentence. Three of them say that the account still exists. */
 export type DeletionProblem =
   /** The answer was lost, or it is about the account of somebody else. */
   | "unsure"
   /** A restore of our server erased the account: there is nothing to delete. */
   | "notStarted"
   | "failed"
-  /** The session has ended: trying again cannot help. */
+  /** The session has ended, maybe during the request: trying again cannot help. */
   | "signInFirst"
   | "appleRefused"
   /** Apple confirmed for somebody else, as on a shared tablet. */
   | "otherPerson"
+
+/** What these say of the account is no longer known once an answer was lost. */
+const SAY_IT_EXISTS: readonly DeletionProblem[] = [
+  "failed",
+  "appleRefused",
+  "otherPerson",
+]
 
 type Asking = {
   readonly step: "confirm" | "apple"
@@ -97,8 +104,15 @@ export function createDeletion({
   const waiting = createWaiting()
   const question = openQuestion()
 
+  /** A request may have deleted the account, and nobody told this sheet. */
+  let isAnswerLost = false
+
   const askAgain = (problem: DeletionProblem) =>
-    flow.show({ step: usesApple ? "apple" : "confirm", problem })
+    flow.show({
+      step: usesApple ? "apple" : "confirm",
+      problem:
+        isAnswerLost && SAY_IT_EXISTS.includes(problem) ? "unsure" : problem,
+    })
 
   /**
    * `account` is gone. The data here is marked when it is of that account, whoever is
@@ -134,7 +148,7 @@ export function createDeletion({
     try {
       let account = ""
       const answer = await question
-        .ifStill(async () => {
+        .ifStillWithLateAnswer(async () => {
           const here = getAccountHere()
           if (here?.status !== "on" || !here.account) return UNNAMED
           account = here.account
@@ -152,7 +166,10 @@ export function createDeletion({
         // A first request arrived, and its answer was lost.
         (answer.status === "error" && answer.code === "ACCOUNT_DELETED")
       if (!isGone) {
-        if (!isOver) askAgain(toProblem(answer))
+        const problem = toProblem(answer)
+        const isLost = answer.status === "none" || problem === "signInFirst"
+        if (isLost && account !== "") isAnswerLost = true
+        if (!isOver) askAgain(problem)
         return
       }
       const isItsData = await forgetAccount(account)
@@ -168,6 +185,7 @@ export function createDeletion({
       })
     } catch (error) {
       recordUnknownError(error, "account/delete")
+      isAnswerLost = true
       askAgain("unsure")
     }
   }

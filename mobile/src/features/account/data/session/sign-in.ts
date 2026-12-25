@@ -62,12 +62,17 @@ type Confirmed = Extract<AppleConfirmation, { status: "confirmed" }>
 type VisitResult = SignInResult | "otherPerson" | Confirmed
 
 /** The page that somebody waits for: its `state`, and who has to confirm there. */
-type Awaited = { readonly state: string; readonly person: string | null }
+type Awaited = {
+  readonly state: string
+  readonly person: string | null
+  /** Only here is a confirmation given, so to one sheet, and once. */
+  result: Promise<VisitResult> | null
+}
 
 type Visit = {
   /** The screen that opened the page waits for it. */
   readonly isAwaited: boolean
-  readonly result: Promise<VisitResult>
+  readonly result: Promise<SignInResult>
 }
 
 const IDLE: SignInStatus = { method: null, result: null }
@@ -204,13 +209,13 @@ export function createSignIn(session: PhoneSession) {
         return "failed" as const
       },
     )
-    if (!isAwaited) {
+    const shown = result.then(toSignInResult)
+    if (asker) asker.result = result
+    else {
       show({ method: attempt.method, result: null })
-      void result.then((value) => {
-        show({ method: null, result: toSignInResult(value) })
-      })
+      void shown.then((value) => show({ method: null, result: value }))
     }
-    return { isAwaited, result }
+    return { isAwaited, result: shown }
   }
 
   /**
@@ -239,18 +244,25 @@ export function createSignIn(session: PhoneSession) {
 
     const attempt = createAttempt(issuer, method, purpose)
     await keepAttempt(attempt)
-    awaited = { state: attempt.state, person }
+    const own: Awaited = { state: attempt.state, person, result: null }
+    awaited = own
     const page = await openAuthSessionAsync(
       await getSignInPage(attempt, i18n.language),
       getRedirectUri(),
     )
     if (page.type === "success") {
-      return (await receive(page.url))?.result ?? "failed"
+      const visit = receive(page.url)
+      if (readReturn(page.url)?.state === attempt.state) {
+        await visit
+        return own.result ?? "failed"
+      }
+      // The return of an older page. It says nothing about this one.
     }
     await wait(RETURN_AFTER_CLOSE_MS)
     // The attempt stays: the page may still be open, and its return is then late.
     awaited = null
-    return (await visits.get(attempt.state))?.result ?? "closed"
+    await visits.get(attempt.state)
+    return own.result ?? "closed"
   }
 
   async function run(method: SignInMethod): Promise<SignInResult> {

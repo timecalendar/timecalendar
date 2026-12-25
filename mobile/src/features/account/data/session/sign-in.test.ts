@@ -210,7 +210,6 @@ describe("the page of the login server", () => {
 
 describe("the return address", () => {
   it.each([
-    ["another state", { state: "made-up" }, "failed"],
     ["no code", { code: "" }, "failed"],
     ["another login server", { iss: "https://evil.test/realms/one" }, "failed"],
     ["back on an error page", { error: "access_denied" }, "closed"],
@@ -221,6 +220,24 @@ describe("the return address", () => {
     expect(await signIn.signIn("google")).toBe(result)
     expect(exchanges()).toEqual([])
     expect(session.getState().status).toBe("signedOut")
+  })
+
+  it("does not end the visit with another state, whose own return still counts", async () => {
+    browse(() => ({ type: "success", url: back({ state: "made-up" }) }))
+    const { session, signIn } = newApp()
+    const closed = signIn.signIn("google")
+    await pass(1_000)
+    expect(await closed).toBe("closed")
+    expect(exchanges()).toEqual([])
+    expect(session.getState().status).toBe("signedOut")
+
+    answerNext(UP)
+    const signedIn = signIn.signIn("google")
+    await pass(200)
+    answerNext(tokens())
+    expect((await signIn.receive(back()))?.isAwaited).toBe(true)
+    await pass(1_000)
+    expect(await signedIn).toBe("signedIn")
   })
 
   it("is refused when nobody asked for it, and the real one still works", async () => {
@@ -499,6 +516,49 @@ describe("the confirmation with Apple before a deletion", () => {
     expect(await first).toEqual({ status: "refused" })
     expect(await second).toMatchObject({ status: "confirmed" })
     expect(pages).toHaveLength(3)
+  })
+
+  it("never gives a confirmation twice, nor to the next student", async () => {
+    const { session, signIn } = await signedIn()
+    confirmAs()
+    const ofLea = await signIn.confirmWithApple()
+    if (ofLea.status !== "confirmed") throw new Error("Not confirmed")
+    const returnOfLea = back()
+    answerNext({ status: 200, body: "" })
+    ofLea.end()
+    await pass()
+
+    await session.forget()
+    answerNext(UP)
+    comeBack({}, { sub: "tom" })
+    expect(await signIn.signIn("apple")).toBe("signedIn")
+    answerNext(UP)
+    // Android gives the last return again when the page opens.
+    browse(() => ({ type: "success", url: returnOfLea }))
+    const ofTom = signIn.confirmWithApple()
+    await pass(1_000)
+    expect(await ofTom).toEqual({ status: "refused" })
+    expect(await (await signIn.receive(returnOfLea))?.result).toBe("failed")
+  })
+
+  it("waits for its own return after the one of another visit", async () => {
+    const { signIn } = await signedIn()
+    confirmAs()
+    await signIn.confirmWithApple()
+    const old = back()
+    answerNext(UP)
+    browse(() => ({ type: "success", url: old }))
+    const second = signIn.confirmWithApple()
+    await pass(200)
+    answerNext(tokens())
+    await signIn.receive(back())
+    await pass(1_000)
+    const confirmation = await second
+    if (confirmation.status !== "confirmed") throw new Error("Not confirmed")
+    expect(confirmation.token).toBe(accessToken("access-1"))
+    answerNext({ status: 200, body: "" })
+    confirmation.end()
+    await pass()
   })
 
   it("asks nothing of a student who signed in while the sheet waited", async () => {

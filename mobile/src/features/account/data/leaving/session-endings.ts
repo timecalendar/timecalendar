@@ -93,10 +93,28 @@ export async function holdSessionToEnd(
 }
 
 let ending: Promise<void> | undefined
+let nextEnding: Promise<void> | undefined
 
-/** Tells the login server. Never rejects: what fails waits for the next time. */
+/**
+ * Tells the login server. Never rejects: what fails waits for the next time. A pass under
+ * way has read its list already, so a call during it makes one more pass after it.
+ */
 export function endSessions(): Promise<void> {
-  ending ??= (async () => {
+  if (!ending) {
+    ending = tellLoginServer().finally(() => {
+      ending = undefined
+    })
+    return ending
+  }
+  nextEnding ??= ending.then(() => {
+    nextEnding = undefined
+    return endSessions()
+  })
+  return nextEnding
+}
+
+async function tellLoginServer(): Promise<void> {
+  try {
     // The app restarts in a moment, and does it then.
     if (isRemovingData()) return
     const sessions = (await read()).filter(
@@ -112,10 +130,7 @@ export function endSessions(): Promise<void> {
         )
       }),
     )
-  })()
-    .catch((error: unknown) => recordUnknownError(error, "account/end-session"))
-    .finally(() => {
-      ending = undefined
-    })
-  return ending
+  } catch (error) {
+    recordUnknownError(error, "account/end-session")
+  }
 }

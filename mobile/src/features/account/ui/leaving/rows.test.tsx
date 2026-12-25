@@ -7,7 +7,7 @@ import {
   createStandInClient,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
-import { Alert } from "react-native"
+import { AccessibilityInfo, Alert } from "react-native"
 
 import { eraseEverything } from "@/features/account/data/leaving/leaving"
 import { setSignInHere } from "@/test-support/sign-in-here"
@@ -77,6 +77,29 @@ describe("signing out the other devices", () => {
     expect(signOutOthers).not.toHaveBeenCalled()
     expect(screen.queryByText(/signed out/)).toBeNull()
   })
+
+  it.each(["tom", null])(
+    "says nothing to who is here when the answer comes late: %s",
+    async (signIn) => {
+      setSignInHere("lea")
+      const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility")
+      announce.mockClear()
+      let arrive = (_: NetworkAnswer<SignOutOthersAnswer>) => {}
+      const signOutOthers = await show({ status: "none", isOffline: false })
+      signOutOthers.mockReturnValueOnce(
+        new Promise((resolve) => (arrive = resolve)),
+      )
+      await confirm()
+      expect(signOutOthers).toHaveBeenCalledTimes(1)
+      setSignInHere(signIn)
+      await act(() =>
+        arrive({ status: "ok", answer: { currentSessionKept: true } }),
+      )
+      await settle()
+      expect(announce).not.toHaveBeenCalled()
+      expect(screen.queryByText(/signed out\.|signed in/)).toBeNull()
+    },
+  )
 
   it.each([
     [

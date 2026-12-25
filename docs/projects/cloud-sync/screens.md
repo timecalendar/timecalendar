@@ -315,6 +315,10 @@ they have not sent yet will be lost."
 account screen. "Vos autres appareils ne recevront plus rien. Ce qu'ils contiennent déjà y reste." /
 "Your other devices will receive nothing more. What they already hold stays on them."
 
+When the session of the phone has ended: "Vos autres appareils sont peut-être encore connectés. Rien n'a
+changé ici. Reconnectez-vous, puis réessayez." / "Your other devices may still be signed in. Nothing
+changed here. Sign in again, then try again."
+
 ## Web only
 
 Before the three buttons, an unticked box:
@@ -398,6 +402,8 @@ its first line is the address that was just used.
 | Apple used, before deleting | Confirmez avec Apple pour que TimeCalendar soit aussi retiré de votre identifiant Apple. [Continuer avec Apple] [Supprimer sans cette étape] | Confirm with Apple so that TimeCalendar is also removed from your Apple Account. [Continue with Apple] [Delete without this step] |
 | Failed | La suppression n'a pas abouti. Votre compte existe toujours. Réessayez. | Deletion did not go through. Your account still exists. Try again. |
 | No answer from our server, which may have deleted it, or an answer about another account | Nous n'avons pas pu confirmer la suppression. Votre compte existe peut-être encore. Réessayez. | We could not confirm the deletion. Your account may still exist. Try again. |
+| The same after another try, when that one was refused | The line above, until the sheet closes | The same |
+| The session of the phone has ended, maybe during the request | Nous n'avons pas pu confirmer la suppression. Reconnectez-vous, puis réessayez. | We could not confirm the deletion. Sign in again, then try again. |
 | Our server no longer has the account, after a restore | The sentence of the same case on the account screen | The same |
 | On another phone or tablet | Ce compte a été supprimé. Vos données restent sur cet appareil. | This account was deleted. Your data stays on this device. |
 | In another browser | Ce compte a été supprimé. Ses données ont été retirées de ce navigateur. | This account was deleted. Its data was removed from this browser. |

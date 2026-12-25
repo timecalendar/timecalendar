@@ -1,4 +1,5 @@
 import {
+  type DeleteAccountRequest,
   ERROR_STATUS,
   type ErrorCode,
   getPerson,
@@ -157,9 +158,14 @@ export function createAccountServers({ pageSize = PAGE_SIZE } = {}) {
   ): { answer: unknown } | { error: ErrorCode } {
     switch (route) {
       case "DELETE /v1/account": {
-        const { account } = body as { account: string }
+        const { account, appleConfirmation } = body as DeleteAccountRequest
         const refused = refuse(person, account)
         if (refused) return refused
+        if (
+          appleConfirmation !== null &&
+          getPerson(ISSUER, readSubject(appleConfirmation)) !== person
+        )
+          return { error: "OTHER_PERSON" }
         model.deleteAccount(person)
         deletedAccounts.set(account, person)
         endSessions(readSubject(token))
