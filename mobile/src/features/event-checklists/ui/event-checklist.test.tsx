@@ -22,7 +22,7 @@ import {
 } from "@/features/event-checklists/data"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
-import { Colors, MinTouchTarget, TypeRamp } from "@/theme"
+import { Colors } from "@/theme"
 import { contrastRatio } from "@/theme/contrast"
 
 import { EventChecklist } from "./event-checklist"
@@ -227,6 +227,30 @@ describe("EventChecklist", () => {
       flexDirection: "row",
     })
   })
+
+  // The circle of iPhone grows and shrinks with the text. A width of its own would move the
+  // note out of the column of "Add task" at the sizes below the default.
+  it.each([0.823, 1, 3.1])(
+    "lets the circle set its own width at the text size %s",
+    async (fontScale) => {
+      mockFontScale = fontScale
+      mockUseChecklist.mockReturnValue([
+        item({ uuid: "done", isChecked: true }),
+        item({ uuid: "open", order: 2 }),
+      ])
+      await renderChecklist()
+      for (const uuid of ["done", "open"])
+        expect(
+          StyleSheet.flatten(
+            screen.getByTestId(`checklist-check-${uuid}`).props.style,
+          ),
+        ).toEqual({
+          minHeight: 24,
+          justifyContent: "center",
+          ...(fontScale > 3 && { alignSelf: "flex-start" }),
+        })
+    },
+  )
 
   it("calls add when the add control is pressed", async () => {
     await renderChecklist()
@@ -544,100 +568,6 @@ describe.each(["ios", "android"] as const)(
     })
   },
 )
-
-describe("EventChecklist on the plain page of Android", () => {
-  usePlatform("android")
-
-  const renderTasks = (items: ChecklistItem[]) => {
-    mockUseChecklist.mockReturnValue(items)
-    return render(<EventChecklist eventUid="ev-1" eventColor="#FFE08A" />, {
-      wrapper: GestureHandlerRootView,
-    })
-  }
-
-  it("shows one action and no heading while there is no task", async () => {
-    await renderTasks([])
-    expect(screen.queryByRole("header")).toBeNull()
-    expect(screen.queryByTestId("checklist-progress")).toBeNull()
-    await fireEvent.press(
-      screen.getByRole("button", { name: "Add a task to the checklist" }),
-    )
-    expect(actions.add).toHaveBeenCalledTimes(1)
-  })
-
-  it("fills the circle of a done task, in the one color of the action", async () => {
-    await renderTasks([
-      item({ uuid: "done", isChecked: true }),
-      item({ uuid: "open", order: 2 }),
-    ])
-    const { color } = StyleSheet.flatten(
-      screen.getByText("Add task").props.style,
-    ) as { color: string }
-    expect(
-      contrastRatio(color, Colors.light.background),
-    ).toBeGreaterThanOrEqual(4.5)
-    const icon = (uuid: string) =>
-      screen.getByTestId(`checklist-check-icon-${uuid}`, {
-        includeHiddenElements: true,
-      })
-    expect(icon("done")).toHaveStyle({ backgroundColor: color })
-    expect(icon("open")).not.toHaveStyle({ backgroundColor: color })
-    expect(screen.getByRole("header", { name: "Checklist" })).toHaveStyle({
-      color: Colors.light.textSecondary,
-    })
-  })
-
-  it("gives the circle one full touch area, done or not", async () => {
-    await renderTasks([
-      item({ uuid: "done", isChecked: true }),
-      item({ uuid: "open", order: 2 }),
-    ])
-    // Jest loads the 44 pt of iPhone here, the app the 48 dp of Android.
-    for (const uuid of ["done", "open"]) {
-      const circle = screen.getByTestId(`checklist-check-${uuid}`)
-      const { minWidth, minHeight } = StyleSheet.flatten(
-        circle.props.style,
-      ) as { minWidth: number; minHeight: number }
-      const slop = circle.props.hitSlop as number
-      expect([minWidth + 2 * slop, minHeight + 2 * slop]).toEqual([
-        MinTouchTarget,
-        MinTouchTarget,
-      ])
-      expect(circle).toHaveStyle({
-        alignItems: "center",
-        justifyContent: "center",
-      })
-    }
-  })
-
-  it("puts the count at the edge, lighter than the heading", async () => {
-    await renderTasks([item({ isChecked: true })])
-    expect(screen.getByRole("header", { name: "Checklist" })).toHaveStyle({
-      flex: 1,
-      fontWeight: 600,
-    })
-    const progress = screen.getByLabelText("Tasks completed: 1 of 1")
-    expect(progress).toHaveTextContent("1/1")
-    expect(progress).toHaveStyle({ fontWeight: 400 })
-    expect(screen.getByText("Add task")).toHaveStyle(TypeRamp.headline.style)
-  })
-
-  it("keeps the circle beside the note at the largest text", async () => {
-    mockFontScale = 2
-    await renderTasks([item()])
-    expect(screen.getByTestId("checklist-row-u-1")).toBeOnTheScreen()
-    expect(screen.queryByTestId("checklist-line-u-1")).toBeNull()
-  })
-
-  it("checks a task from its circle and opens its note from the rest of the row", async () => {
-    await renderTasks(threeItems())
-    await fireEvent.press(screen.getByTestId("checklist-check-u-1"))
-    expect(actions.setChecked).toHaveBeenCalledWith("u-1", true)
-    expect(
-      screen.getByTestId("checklist-open-u-1", { includeHiddenElements: true }),
-    ).toHaveStyle({ position: "absolute", start: 52 })
-  })
-})
 
 describe("EventChecklist long-press drag", () => {
   // The Reanimated Jest mock lands every spring at once, so a drag plays

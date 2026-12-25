@@ -747,13 +747,15 @@ const styles = StyleSheet.create({
   // The circle stands on the first line of its note.
   onTop: { alignItems: "flex-start" },
   stacked: { gap: Spacing.two },
-  // As wide as high in both states: the disc of a done task is smaller than the circle,
-  // and the touch area is measured from this box.
   check: {
-    minWidth: CHECK_SIZE,
     minHeight: CHECK_SIZE,
-    alignItems: "center",
     justifyContent: "center",
+    // On Android the disc of a done task is smaller than the circle, and the touch area
+    // is measured from this box: it is as wide as high in both states. On iPhone the
+    // circle follows the text, also below its default size, and the note follows the circle.
+    ...Platform.select({
+      android: { minWidth: CHECK_SIZE, alignItems: "center" },
+    }),
   },
   // Over its note, the touch area of the circle is not as wide as the card.
   checkOver: { alignSelf: "flex-start" },
