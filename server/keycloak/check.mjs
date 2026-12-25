@@ -59,17 +59,18 @@ const checks = {
       assert.deepEqual([...subjects], ["00000000-0000-4000-8000-000000000001"])
     },
   // The student may choose Google or Apple on the page for an email address.
-  "the phone reads which provider signed the student in, and nobody else does":
+  "the phone and the website read which provider signed the student in, and nobody else does":
     async () => {
-      for (const [method, provider] of [
-        ["password", undefined],
-        ["google", "google"],
-        ["apple", "apple"],
-      ]) {
-        const tokens = await signIn({ client: "phone", method })
-        assert.equal(claims(tokens.id_token).identity_provider, provider)
-        assert.equal(claims(tokens.access_token).identity_provider, undefined)
-      }
+      for (const client of ["phone", "web"])
+        for (const [method, provider] of [
+          ["password", undefined],
+          ["google", "google"],
+          ["apple", "apple"],
+        ]) {
+          const tokens = await signIn({ client, method })
+          assert.equal(claims(tokens.id_token).identity_provider, provider)
+          assert.equal(claims(tokens.access_token).identity_provider, undefined)
+        }
     },
   "the tokens say what the server checks, for the phone and the website":
     async () => {
