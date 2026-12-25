@@ -75,6 +75,12 @@ jobs:
         pnpm --filter @timecalendar/client-core run simulate
         --offers --minutes 10 --failures "$RUNNER_TEMP/failures"
 
+    - name: Run random scripts about what an app keeps until its update
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      run: >-
+        pnpm --filter @timecalendar/client-core run simulate
+        --held --minutes 10 --failures "$RUNNER_TEMP/failures"
+
     - name: Open an issue for each broken rule
       if: failure()
       env:
@@ -146,6 +152,10 @@ jobs:
     - name: Run random scripts about texts that several devices bring back
       if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
       run: SIMULATE="--lines --minutes 10 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
+
+    - name: Run random scripts about what an app keeps until its update
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      run: SIMULATE="--held --minutes 10 --failures $RUNNER_TEMP/failures" pnpm --filter @timecalendar/timecalendar run simulate
 
     - name: Open an issue for each broken rule
       if: failure()

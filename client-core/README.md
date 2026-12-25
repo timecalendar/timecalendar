@@ -262,8 +262,9 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
 - `drawLines` draws those of `--lines`: three devices type, delete and bring back one
   event and its task. `lines.test.ts` plays 400.
 - `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
-  `--calendars` and 10 of `--offers`. On the real server it also plays `--series` and
-  `--lines`, 10 minutes each. It opens an issue with the seed and the script when it fails.
+  `--calendars`, 10 of `--offers` and 10 of `--held`. On the real server it also plays
+  `--series` and `--lines`, 10 minutes each. It opens an issue with the seed and the
+  script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
   Run it from `server/`: see "The sync on the real server" in `server/README.md`.
