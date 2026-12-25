@@ -2,7 +2,7 @@ import {
   type AnyChange,
   type AnyRecord,
   type Fields,
-  PHONE_SYNC_FORMAT,
+  SYNC_FORMAT,
   type SyncClient,
   type SyncNetwork,
 } from "@timecalendar/client-core/sync"
@@ -72,7 +72,7 @@ export async function openPhone() {
     },
     server: "https://api.example.org",
     whenDeleted: "keepData",
-    format: PHONE_SYNC_FORMAT,
+    format: SYNC_FORMAT,
     compare,
   })
   await client.start()

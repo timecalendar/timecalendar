@@ -238,7 +238,7 @@ const isObject = (value: unknown): value is Row =>
 const anyObject = (name: string): FieldColumns => ({
   accepts: isObject,
   read: (row) => readJsonObject(row[name]),
-  write: (value) => ({ [name]: value === null ? null : canonicalJson(value) }),
+  write: (value) => ({ [name]: value === null ? null : JSON.stringify(value) }),
 })
 
 /** The date that a mark is about, in two columns. */

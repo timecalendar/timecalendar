@@ -63,14 +63,14 @@ engine that both apps ship. No app uses any of it yet.
 | `sync/engine`        | `sync/engine`         | `createSyncClient` (`CreateSyncClient`) and the rows of an edit (`QueueEdit`)                          | T19       |
 | `sync/comparison`    | `sync/comparison`     | `Compare`: a device against a full download                                                            | T42       |
 | `sync/configuration` | `sync/configuration`  | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
-| `sync/format`        | `sync`, `sync/format` | `SYNC_FORMAT`, and the format of each app, which the store build of the phone app reads                | T50       |
+| `sync/format`        | `sync`, `sync/format` | `SYNC_FORMAT`, which the store build of the phone app reads too                                        | T50       |
 
 A change of the contract is a pull request of its own.
 
-**An app says its own format**, and not the highest one that this package knows.
-`SYNC_FORMAT` is 2 since repeating events. The website shows them and says 2. The phone
-still says 1 (`PHONE_SYNC_FORMAT`): it keeps the new fields and the new kind `dateMark` as
-they came, shows nothing of them and says nothing of them, and says 2 once it shows them.
+**An app says a format once it has a place for all of it.** `SYNC_FORMAT` is 2 since
+repeating events, and the website and the phone both say it. When a next one comes first in
+this package, each app goes on saying 2 from a constant of its own beside `SYNC_FORMAT`: it
+keeps the new fields and kinds as they came, and says nothing of them.
 `format.test.ts` holds the names, types and required fields of each format. Those of a
 format that an app already says never change.
 
@@ -146,7 +146,7 @@ const client = createSyncClient({
   server,
   whenDeleted,
   compare,
-  format: PHONE_SYNC_FORMAT, // the one of this app: SYNC_FORMAT on the website
+  format: SYNC_FORMAT,
 })
 await client.start() // once, when the app opens
 const { retryAfterMs } = await client.syncNow()
