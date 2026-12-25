@@ -76,6 +76,12 @@ export type ButtonLayoutStyle = Pick<
 
 export type ButtonProps = {
   variant: ButtonVariant
+  /**
+   * The action deletes or loses something, in a button that is not the main one of
+   * its page. On iPhone the label takes the red of such an action, and the variant
+   * keeps its shape. Android keeps the label of the variant.
+   */
+  losesData?: boolean | undefined
   size?: ButtonSize
   shape?: ButtonShape
   label: string
@@ -134,8 +140,26 @@ const sizes = {
   },
 } as const satisfies Record<ButtonSize, object>
 
+function useLabelColor({
+  variant,
+  losesData,
+  brand,
+}: {
+  variant: ButtonVariant
+  losesData: boolean
+  brand: ButtonBrand | undefined
+}): string {
+  const theme = useTheme()
+  const destructiveColor = useDestructiveTextColor()
+  if (brand) return brand.text
+  const { label } = variants[variant]
+  if (!label || (losesData && Platform.OS === "ios")) return destructiveColor
+  return theme[label]
+}
+
 export function Button({
   variant,
+  losesData = false,
   size = "medium",
   shape = "rounded",
   label,
@@ -155,9 +179,7 @@ export function Button({
   const blocked = disabled || busy
   const spec = variants[variant]
   const metrics = sizes[size]
-  const destructiveColor = useDestructiveTextColor()
-  const labelColor =
-    brand?.text ?? (spec.label ? theme[spec.label] : destructiveColor)
+  const labelColor = useLabelColor({ variant, losesData, brand })
   const ios = Platform.OS === "ios"
 
   const glyph =

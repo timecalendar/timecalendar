@@ -558,7 +558,12 @@ describe.each(["ios", "android"] as const)("ListRow on %s", (platform) => {
         numberOfLines: 8,
       })
       const oneWord = await render(
-        <ListRow label="Disconnect" onPress={jest.fn()} position="single" />,
+        <ListRow
+          label="Disconnect"
+          onPress={jest.fn()}
+          position="single"
+          testID="one-word"
+        />,
       )
       const label = oneWord.getByText("Disconnect")
       expect(flat(label).textAlign).toBe(alignment)

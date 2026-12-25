@@ -100,6 +100,7 @@ function Choose({
         />
         <Choice
           variant="outlined"
+          losesData
           label={t("account.leaving.remove", names)}
           consequence={[
             t("account.leaving.remove.result"),
@@ -109,8 +110,10 @@ function Choose({
           testID="sign-out-remove"
         />
         {date ? (
+          // The copy takes the place of what the phone holds, which is erased.
           <Choice
             variant="outlined"
+            losesData
             label={t("account.leaving.putBack", { date })}
             consequence={t("account.leaving.putBack.result", names)}
             onPress={() => actions.choose("putBack")}

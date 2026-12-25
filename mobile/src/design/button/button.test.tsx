@@ -154,6 +154,30 @@ describe.each(["ios" as const, "android" as const])("Button on %s", (os) => {
   })
 
   it.each([
+    ["outlined", "outline"],
+    ["text", undefined],
+  ] as const)(
+    "takes the red of a loss on iPhone only, and keeps the shape of %s",
+    async (variant, border) => {
+      const view = await render(
+        <Button
+          variant={variant}
+          losesData
+          label="Remove"
+          onPress={jest.fn()}
+          testID="button"
+        />,
+      )
+      expect(view.getByText("Remove")).toHaveStyle({
+        color: Colors.light[os === "ios" ? "destructiveAction" : "actionText"],
+      })
+      const style = pressableStyle() as Record<string, unknown>
+      expect(style.backgroundColor).toBeUndefined()
+      expect(style.borderColor).toBe(border && Colors.light[border])
+    },
+  )
+
+  it.each([
     ["small", MinTouchTarget, "label"],
     ["medium", MinTouchTarget, "label"],
     ["large", MinTouchTarget + Spacing.two, "headline"],

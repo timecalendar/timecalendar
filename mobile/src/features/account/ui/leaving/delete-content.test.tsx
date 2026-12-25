@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native"
 import type {
   DeleteAccountAnswer,
   NetworkAnswer,
@@ -10,7 +16,7 @@ import {
   STATES,
 } from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
-import { Alert, BackHandler } from "react-native"
+import { Alert, BackHandler, StyleSheet, type TextStyle } from "react-native"
 
 import type { AppleConfirmation } from "@/features/account/data/leaving"
 import {
@@ -18,6 +24,7 @@ import {
   getAccountHere,
   leaveData,
 } from "@/features/account/data/leaving/leaving"
+import { usePlatform } from "@/test-support/platform"
 import {
   letSwipeGo,
   pressBack,
@@ -25,6 +32,7 @@ import {
 } from "@/test-support/sheet-navigation"
 import { setSignInHere } from "@/test-support/sign-in-here"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
+import { Colors } from "@/theme"
 
 import { DeleteContent } from "./delete-content"
 
@@ -44,6 +52,11 @@ jest.mock("@/features/account/data/leaving/leaving", () => ({
   mustEraseAtStart: jest.fn(() => false),
   leaveData: jest.fn((ask: () => unknown) => ask()),
   removeData: jest.fn(),
+}))
+
+let mockScheme: "light" | "dark" = "light"
+jest.mock("@/hooks/use-color-scheme", () => ({
+  useColorScheme: () => mockScheme,
 }))
 
 type Answer = NetworkAnswer<DeleteAccountAnswer>
@@ -423,3 +436,44 @@ it("closes at once when nobody is signed in", async () => {
   expect(router.dismiss).toHaveBeenCalledTimes(1)
   expect(view.queryByTestId("delete-account")).toBeNull()
 })
+
+describe.each(["ios", "android"] as const)(
+  "the red of what is lost, %s",
+  (os) => {
+    usePlatform(os)
+    afterEach(() => {
+      mockScheme = "light"
+    })
+    const colorOf = (testID: string) =>
+      StyleSheet.flatten(
+        within(screen.getByTestId(testID)).getByText(/./).props
+          .style as TextStyle,
+      ).color
+
+    describe.each(["light", "dark"] as const)("%s", (scheme) => {
+      beforeEach(() => {
+        mockScheme = scheme
+      })
+      const colors = Colors[scheme]
+      /** Android keeps the color that the button had. */
+      const red = (android: "actionText" | "destructive") =>
+        os === "ios" ? colors.destructiveAction : colors[android]
+
+      it("paints the deletion, then the removal of the data", async () => {
+        await open()
+        expect(colorOf("delete-account")).toBe(red("destructive"))
+        expect(colorOf("delete-cancel")).toBe(colors.actionText)
+        await press("delete-account")
+        expect(colorOf("delete-remove-data")).toBe(red("actionText"))
+        expect(colorOf("delete-finish")).toBe(colors.onPrimary)
+      })
+
+      it("paints the deletion without the step of Apple", async () => {
+        await open({ identity: IDENTITIES.apple })
+        await press("delete-account")
+        expect(colorOf("delete-skip-apple")).toBe(red("destructive"))
+        expect(colorOf("delete-continue-with-apple")).toBe(colors.onPrimary)
+      })
+    })
+  },
+)

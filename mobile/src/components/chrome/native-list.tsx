@@ -130,6 +130,10 @@ const accessoryIcons: Record<NativeListRowAccessory, NativeIcon> = {
   edit: { ios: "pencil", android: "edit" },
 }
 
+/**
+ * Each row is a direct child. A fragment counts as one row, so two actions inside it
+ * would each be centered as if alone in the section.
+ */
 type NativeListSectionProps = PropsWithChildren<{
   title?: string | undefined
   footer?: string | undefined

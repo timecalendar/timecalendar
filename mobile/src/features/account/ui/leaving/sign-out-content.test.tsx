@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native"
 import type { SignOutList } from "@timecalendar/client-core/sync"
 import {
   createStandInClient,
@@ -10,9 +16,10 @@ import {
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
-import { BackHandler } from "react-native"
+import { BackHandler, StyleSheet, type TextStyle } from "react-native"
 
 import { leaveData, removeData } from "@/features/account/data/leaving/leaving"
+import { usePlatform } from "@/test-support/platform"
 import {
   letSwipeGo,
   pressBack,
@@ -21,6 +28,7 @@ import {
 } from "@/test-support/sheet-navigation"
 import { setSignInHere } from "@/test-support/sign-in-here"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
+import { Colors } from "@/theme"
 
 import { SignOutContent } from "./sign-out-content"
 
@@ -40,6 +48,11 @@ jest.mock("@/features/account/data/leaving/leaving", () => ({
   mustEraseAtStart: jest.fn(() => false),
   leaveData: jest.fn((ask: () => unknown) => ask()),
   removeData: jest.fn((ask: () => unknown) => ask()),
+}))
+
+let mockScheme: "light" | "dark" = "light"
+jest.mock("@/hooks/use-color-scheme", () => ({
+  useColorScheme: () => mockScheme,
 }))
 
 const KEEP = "sign-out-keep"
@@ -542,5 +555,46 @@ it.each([STATES.signedOut, STATES.accountDeleted])(
     jest.mocked(router.canDismiss).mockReturnValue(false)
     await open({ state })
     expect(router.replace).toHaveBeenCalledWith("/")
+  },
+)
+
+describe.each(["ios", "android"] as const)(
+  "the red of what is lost, %s",
+  (os) => {
+    usePlatform(os)
+    afterEach(() => {
+      mockScheme = "light"
+    })
+    const colorOf = (testID: string) =>
+      StyleSheet.flatten(
+        within(screen.getByTestId(testID)).getByText(/./).props
+          .style as TextStyle,
+      ).color
+
+    describe.each(["light", "dark"] as const)("%s", (scheme) => {
+      beforeEach(() => {
+        mockScheme = scheme
+      })
+      const colors = Colors[scheme]
+      /** Android keeps the color that the button had. */
+      const red = (android: "actionText" | "destructive") =>
+        os === "ios" ? colors.destructiveAction : colors[android]
+
+      it("paints what removes or replaces the data of the phone", async () => {
+        await open({
+          state: {
+            ...STATES.upToDate,
+            setAside: { savedAt: "2026-03-12T07:30:00Z" },
+          },
+          notInAccount: NOT_IN_ACCOUNT,
+        })
+        expect(colorOf(REMOVE)).toBe(red("actionText"))
+        expect(colorOf("sign-out-put-back")).toBe(red("actionText"))
+        expect(colorOf(KEEP)).toBe(colors.onPrimary)
+        expect(colorOf("sign-out-cancel")).toBe(colors.actionText)
+        await press(REMOVE)
+        expect(colorOf("sign-out-go-on")).toBe(red("destructive"))
+      })
+    })
   },
 )
