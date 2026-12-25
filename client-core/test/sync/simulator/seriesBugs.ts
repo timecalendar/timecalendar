@@ -605,7 +605,7 @@ import { KINDS } from "../contract"
     patches: [
       [
         `${COMPARISON}/families.ts`,
-        "return { ...fields, partOf: { event: record, day } }",
+        "return day === null ? fields : { ...fields, partOf: { event: record, day } }",
         "return fields",
       ],
     ],
