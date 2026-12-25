@@ -1565,6 +1565,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "restoredTaskUnread",
+    what: "a task is deleted, and the engine takes the one brought back for missing",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        "    ...deletions.map((ref) => ({ ...ref, record: getRestoredId(ref) })),\n",
+        "",
+      ],
+    ],
+  },
+  {
     name: "restoredTaskClosed",
     what: "the other text of a task that was brought back closes before anybody reads it",
     research: [],

@@ -411,15 +411,19 @@ const restoredTwice = (...last: readonly Action[]) =>
       typeTask(0, "v2"),
       sync(0),
       remove(1, 0, 1),
-      // The page of the event reads the one brought back only when it has a row.
       edit(1, color),
       ...last,
     ],
     { page: 1 },
   )
-/** The task that was brought back waits to be sent, so the page reads it. */
+/** The task that was brought back has a change of its own that waits. */
 const tickTask = edit(1, 1, 1)
 const AGAIN: readonly Case[] = [
+  define(
+    "line: nothing waits on the task that was brought back, and its other text comes",
+    restoredTwice(sync(1)),
+    { check: offers(1, "task", 0, "v2") },
+  ),
   define(
     "line: a later page has another text of a task that was brought back already",
     restoredTwice(tickTask, sync(1)),

@@ -92,7 +92,10 @@ const isAccountDeleted = ({ memory, setAside }: Snapshot) =>
 
 const nameOffers = (offers: Snapshot["offers"]): readonly NamedOffer[] =>
   [...offers]
-    .sort((a, b) => (a.offeredAt < b.offeredAt ? -1 : 1))
+    .sort(
+      (a, b) =>
+        Number(a.offeredAt > b.offeredAt) - Number(a.offeredAt < b.offeredAt),
+    )
     .map((offer) => ({ ...offer, name: getName(offer, offer.fields) }))
 
 /**

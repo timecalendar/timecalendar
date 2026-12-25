@@ -294,7 +294,7 @@ export const isDeletion = ({ deleted, mergedInto }: AnyRecord): boolean =>
 
 /**
  * The items to read before deciding: those of the answer and of the queue, and
- * those that say whether an offer was restored.
+ * those that say whether an offer was restored, or an item that is deleted now.
  */
 export function getRefsToAnswer(
   { queue, offers, records }: Snapshot,
@@ -306,7 +306,8 @@ export function getRefsToAnswer(
     ...results.flatMap((one) => (one.status === "merged" ? one.into : [])),
   ].map((record) => ({ kind: "calendar", record }))
   const local = new Map(records.map((record) => [keyOf(record), record]))
-  const owners = received.filter(isDeletion).flatMap((record) => {
+  const deletions = received.filter(isDeletion)
+  const owners = deletions.flatMap((record) => {
     const fields = record.discarded ?? local.get(keyOf(record))?.fields
     return getOwnerEvent(fields ?? {}) ?? []
   })
@@ -319,6 +320,7 @@ export function getRefsToAnswer(
     ...queue,
     ...mergedInto,
     ...getRestoredRefs(offers),
+    ...deletions.map((ref) => ({ ...ref, record: getRestoredId(ref) })),
     ...events.map(eventRef),
   ]
   return [
