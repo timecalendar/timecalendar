@@ -6,23 +6,25 @@ import {
   useSyncExternalStore,
 } from "react"
 
+import { recordUnknownError } from "@/firebase"
+
+import { createAccountClient } from "./account-client"
 import { AccountProvider } from "./account-context"
 import { useConfigurationRefresh } from "./configuration"
 import { isFirstLaunch } from "./first-launch"
 import { getJoining } from "./joining"
-import { endSessionWithoutAccount } from "./joining-session"
+import { endSessionWithoutAccount, resumeJoining } from "./joining-session"
 import {
   AccountServerProvider,
   useAccountServer,
 } from "./leaving/account-server"
 import { phoneSession, signIn } from "./session"
 import { explainEnding } from "./session/ending"
-import { createStandInAccount } from "./stand-in"
 
 /**
  * Connects the session of this phone to the screens. Starting it reads the phone, and
- * asks our server what this app may offer: the login server hears from a phone only after a tap on a sign-in
- * button, then when a signed-in phone needs an access token.
+ * asks our server what this app may offer: the login server hears from a phone only after
+ * a tap on a sign-in button, then when a signed-in phone needs an access token.
  */
 export function AccountConnection({ children }: PropsWithChildren) {
   useConfigurationRefresh()
@@ -36,23 +38,36 @@ export function AccountConnection({ children }: PropsWithChildren) {
     signIn.getStatus,
     signIn.getStatus,
   )
-  const [{ client, follow }] = useState(() => {
-    const standIn = createStandInAccount(phoneSession.getState)
-    standIn.follow()
-    return standIn
+  const [{ account, joining }] = useState(() => {
+    const created = createAccountClient(phoneSession)
+    return {
+      account: created,
+      joining: getJoining(
+        created.client,
+        created.isResuming,
+        phoneSession.isSaving,
+      ),
+    }
   })
+  const { client } = account
 
   useEffect(() => {
-    const stop = phoneSession.subscribe(follow)
-    follow()
-    void phoneSession.start()
-    return stop
-  }, [follow])
-
-  useEffect(
-    () => endSessionWithoutAccount(getJoining(client), phoneSession),
-    [client],
-  )
+    const stopEnding = endSessionWithoutAccount(joining, phoneSession, client)
+    let stopResuming = () => {}
+    let isStopped = false
+    void account
+      .start()
+      .catch((error: unknown) => recordUnknownError(error, "account/start"))
+      .then(() => {
+        if (!isStopped)
+          stopResuming = resumeJoining(joining, phoneSession, account)
+      })
+    return () => {
+      isStopped = true
+      stopEnding()
+      stopResuming()
+    }
+  }, [account, client, joining])
 
   const { status } = session
   useEffect(

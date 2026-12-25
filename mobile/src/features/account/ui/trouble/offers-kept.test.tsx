@@ -1,11 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
-import type {
-  SyncClient,
-  SyncState,
-  SyncStorage,
-} from "@timecalendar/client-core/sync"
+import type { SyncClient, SyncState } from "@timecalendar/client-core/sync"
 import { compare } from "@timecalendar/client-core/sync/comparison"
 import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { OFFERS } from "@timecalendar/client-core/sync/testing"
@@ -63,31 +59,10 @@ function Screens() {
   )
 }
 
-/**
- * The end of an account leaves the offers. The engine will do that by itself, and
- * this changes nothing then: today it still erases them.
- */
-const storage: SyncStorage = {
-  ...syncStorage,
-  apply: (operations, revision) => {
-    const isDeletion = operations.some(
-      (one) => one.do === "remember" && one.memory.status === "deleted",
-    )
-    return syncStorage.apply(
-      operations.map((one) =>
-        isDeletion && one.do === "erase"
-          ? { ...one, parts: one.parts.filter((part) => part !== "offers") }
-          : one,
-      ),
-      revision,
-    )
-  },
-}
-
 /** The app starts, with nothing in memory. */
 async function openApp() {
   const client = createSyncClient({
-    storage,
+    storage: syncStorage,
     compare,
     server: SIGNED_IN.server,
     whenDeleted: "keepData",

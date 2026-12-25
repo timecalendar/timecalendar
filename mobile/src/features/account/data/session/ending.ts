@@ -5,11 +5,14 @@ import { onOnlineRegained } from "@/api/query-managers"
 import { db, syncState } from "@/db"
 import { recordUnknownError } from "@/firebase"
 
-/** The account this phone held, null when it never joined one. */
+/**
+ * The account whose session ended, null when this phone never joined one. The data it
+ * kept after a sign-out may be of somebody else.
+ */
 async function readAccountId(): Promise<string | null> {
   const [row] = await db.select({ memory: syncState.memory }).from(syncState)
   const memory = JSON.parse(row?.memory ?? "null") as SyncMemory | null
-  return memory?.account ?? null
+  return memory?.status === "on" ? memory.account : null
 }
 
 async function wasDeleted(): Promise<"yes" | "no" | "unknown"> {

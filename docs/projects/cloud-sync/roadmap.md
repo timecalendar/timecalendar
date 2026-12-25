@@ -247,14 +247,16 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
 
 1. **Real phones, first session (about 1 hour).** The seven checks of [R05](research/R05-auth.md), section 17, on
    an iPhone and an Android phone with a preview build. The same session reads the times of T10 and the two
-   waits of a touch of T55 on the Android phone, if T55 could not.
+   waits of a touch of T55 on the Android phone, if T55 could not. The limit for 10 records on this phone is in T55.
+   Part 3 of T55 is merged before this session.
 2. **Texts.** The owner approves the privacy policy, the store pages and the review notes written by T35, and
    answers the forms of App Store Connect and the Play Console. Then one pull request sets the date in the constant of
    T35.
 3. **Google brand verification,** so that Google shows our name. Two to three working days.
 4. **Account for the store reviewers,** on production, with sample data.
 5. **The 4.0.0 candidate** is built from a commit that contains T56, and checked with the "v4 cutover" section of
-   [mobile/RELEASES.md](../../../mobile/RELEASES.md), the update from the live Flutter app included.
+   [mobile/RELEASES.md](../../../mobile/RELEASES.md), the update from the live Flutter app included,
+   and after one night where the three journeys passed on Android and iPhone, on a `main` that contains T55.
 6. **Opening in stages.** Each stage starts only when the previous one is quiet.
 
    | Stage | Who | Lasts | Ends when |
@@ -300,3 +302,7 @@ No ticket and no epic check waits for these. The owner opens the feature, step b
 - Roadmap, amendment (T55 owns the wait of a touch while many records arrive, and tries again a joining that did not end):
   approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-T27-r1, round 1), 2026-12-24,
   verdict `approve_with_edits`, all edits applied; mandate: "auto until the end"; evidence #793 at `2a925596`
+- Roadmap, amendment (T55 gets a third part for the wait of a touch when records arrive, its limit changes, and the
+  nightly journeys hold the public builds, not the merge of #825): approved by advisor (Claude Opus 5.6, task
+  `cloud-sync-phone-1-advisor-T55-r1`, round 1), 2026-12-25, verdict `approve_with_edits` on both questions, all edits
+  applied; mandate: "auto until the end"; evidence: #825 at `d150355f`
