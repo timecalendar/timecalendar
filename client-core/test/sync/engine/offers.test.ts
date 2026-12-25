@@ -38,6 +38,7 @@ const line = (more: Partial<OfferedText>): OfferedText => ({
   deletedHere: false,
   offeredAt: NOW,
   closed: false,
+  restored: false,
   ...more,
 })
 
@@ -235,6 +236,7 @@ describe("a change of a task that the account no longer has", () => {
           record: earlierId("typed"),
           fields: taskOf(restoredEvent, "typed"),
           closed: false,
+          restored: false,
         },
       },
     ])

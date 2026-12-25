@@ -112,6 +112,7 @@ export function getOffersDeletedHere(
         deletedHere: true,
         offeredAt: now,
         closed: false,
+        restored: false,
       },
     },
   ]
@@ -217,6 +218,7 @@ function offerEvent(
     deletedHere: isDeletedHere,
     offeredAt: now,
     closed: false,
+    restored: false,
     ...present,
     ...ref,
     // Nobody misses a text that was seen: what was offered before it stays.
@@ -273,7 +275,7 @@ function offerTask(deletions: Deletions, task: Lost): void {
   const held = task.held ? [task.held] : []
   const offerAlone = (item: LocalRecord, earlier: readonly LocalRecord[]) => {
     const line = { ...item, tasks: [], deletedHere: isDeletedHere }
-    const next = { ...line, offeredAt: now, closed: false }
+    const next = { ...line, offeredAt: now, closed: false, restored: false }
     offerOver(draft, { offers: draft.offers, next, held: earlier, now })
   }
   const event = getOwnerEvent(fields)
@@ -524,6 +526,7 @@ function moveUnread(
       : offer.fields,
     tasks: offer.tasks.filter((task) => !moves.has(keyOf(task))),
     closed: false,
+    restored: false,
   }
   draft.dropOffer(offer)
   for (const item of unread) {
@@ -542,6 +545,7 @@ function moveUnread(
       deletedHere: offer.deletedHere,
       offeredAt: now,
       closed: false,
+      restored: false,
     }
     offerOver(draft, { offers: draft.offers, next, now })
   }

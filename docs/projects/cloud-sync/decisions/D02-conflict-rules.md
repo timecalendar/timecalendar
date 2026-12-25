@@ -87,7 +87,7 @@ An item that is offered can live again, after a restore of the server or because
 be deleted with another text. A restore can also take a text that a device still shows. Nothing says which text was typed
 last, so the device offers each of them, in a line of its own with its own 30 days, and never the same text of one item in
 two lines. [Restaurer] on an earlier line creates an item of its own. Two devices that restore the same earlier text write
-the same item.
+the same item. A text that was brought back and lost to another one is offered again.
 
 A phone or tablet that keeps its data keeps its offers for the rest of their 30 days: after signing out with "keep",
 after the account was deleted, and when the same student joins an account again, whatever the answer on the sheet. When
@@ -181,11 +181,20 @@ all. A task deleted for itself is offered alone.
     copy was added after the removal. Nothing of it is offered back. A copy that reaches the account after the removal
     stays, with its own name. Personal events, subjects, tasks and marks stay in the account, and find their classes
     again once the calendar is added again.
+14. After a restore of the server whose command was forgotten, once new changes have brought the counter of the account back
+    to where its devices were. Until then, the first device that is ahead of the server makes it notice, and only loss 3
+    applies. From then on nothing notices: a device says that it is up to date, keeps showing what the restore took, and
+    misses what the others changed since. What was typed between the backup and the restore is then lost, and not offered
+    back. It leaves the device when another device changes or deletes the same item, or when the device compares, because
+    the command is run late, the number of items differs, or an update brings a new field or kind. Only an item or a field
+    that the account does not have at all stays, and is given back at that comparison. A text typed on another device since
+    the restore is also lost, without an offer, when this device deletes the item without having received that text.
 
 An item can also **come back**, which loses nothing, except for a calendar (loss 12): deleted while signed out
 ([D04](D04-joining-and-leaving.md)), or deleted after the backup that the server was restored from.
 
-The simulator accepts these cases and no other. A new one stops the work ([product.md](../product.md)).
+The simulator accepts these cases and no other. It does not play loss 14, because it gives the new epoch at each restore: a
+rehearsal does (`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops the work ([product.md](../product.md)).
 
 ## Options considered
 
@@ -278,3 +287,9 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (the sheet shows the values that no copy will hold): approved by advisor (Claude Opus 5.6 xhigh,
   task cloud-sync-server-1-advisor-kept-differences-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `ff2cf6b9f`
+- D02, amendment (a restore whose command was forgotten, loss 14): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-restore-forgotten-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `92b7923f7`, #923 at `79b3cef36`
+- D02, amendment (a text that was brought back and lost to another one is offered again, and the line remembers that it was
+  restored): approved by advisor (Claude Opus 5.6 xhigh, task advisor-restored-marker-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence #926 at `d9c6a87b3`

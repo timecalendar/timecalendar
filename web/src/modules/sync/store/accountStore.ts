@@ -44,6 +44,7 @@ import {
   isOfThisBrowser,
   recordKey,
   tableOf,
+  toOffer,
   toRecord,
 } from "./accountRows"
 import {
@@ -193,7 +194,7 @@ async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
 /** What is not in the account. Each item counts once. */
 async function readUnsent(draft: AccountDraft) {
   await draft.load("offers")
-  const offered = draft.rowsOf("offers").map(({ offer }) => offer)
+  const offered = draft.rowsOf("offers").map(toOffer)
   const missing = await readMissing(draft)
   const aside = await readAside(draft)
   // Each edit makes a row with an id of its own, but not the one of a mark that no
@@ -279,7 +280,7 @@ function openStorage(
               .filter((row) => records !== "all" || !isOfThisBrowser(row))
               .map(toRecord),
             download: stateOf(draft, "download"),
-            offers: draft.rowsOf("offers").map(({ offer }) => offer),
+            offers: draft.rowsOf("offers").map(toOffer),
             setAside: stateOf(draft, "setAside"),
           }
         },

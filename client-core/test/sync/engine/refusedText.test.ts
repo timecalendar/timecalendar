@@ -39,6 +39,7 @@ const LINE: OfferedText = {
   deletedHere: false,
   offeredAt: iso(NOW),
   closed: false,
+  restored: false,
 }
 
 const withLine = () =>

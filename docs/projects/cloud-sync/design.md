@@ -430,6 +430,8 @@ work as follows.
   30 days nothing more is owed. When the student presses [Restaurer] while this same text is being sent already, the line
   closes like any other. A line that the student closed stays closed, whatever the account answers, also when the line moves
   to another event.
+- A line that was brought back may stay until the account answers, marked `restored`. Such a line is `closed` too, and is in no
+  list and no count: its item is what waits, and counts once. Nothing writes the mark yet.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. Only an open line whose own text is waiting to be sent stays longer: when this text loses, the line
@@ -575,7 +577,7 @@ account reference.
 | 3 | Sync down | Above 50% for 10 minutes, 20 requests at least | page |
 | 4 | Account deletion stuck | Oldest above 1 hour | ticket |
 | 5 | Backup too old | Above 26 hours | ticket |
-| 6 | Records refused, or full downloads | Above a small floor for 30 minutes | ticket |
+| 6 | Records refused, or full downloads | Above a small floor for 30 minutes. One device ahead of the server is enough | ticket |
 
 A pause on purpose is its own outcome and triggers no alert.
 
