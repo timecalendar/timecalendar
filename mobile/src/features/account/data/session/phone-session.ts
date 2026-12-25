@@ -1,5 +1,6 @@
 import { onlineManager } from "@tanstack/react-query"
 import type { SignInIdentity } from "@timecalendar/client-core/sync"
+import { randomUUID } from "expo-crypto"
 
 import {
   type LoginSession,
@@ -24,6 +25,7 @@ import {
   hasSessionEnded,
   readIdentity,
   readIdentityBefore,
+  readSignInId,
   writeEndedIdentity,
   writeIdentity,
 } from "./identity"
@@ -39,8 +41,9 @@ import { getIssuer } from "./login-settings"
 // - A sign-in counts once it has joined an account. Until then it can only be undone.
 // - While a sign-in is being kept, nobody has a token: the student before no longer,
 //   the next one not yet. Only that sign-in and a sign-out change the session then.
-// - Memory changes after the last write of a sign-in, and the disk never has the name of
-//   one student beside the token of another. A full phone can refuse any write.
+// - The name and the token are in two storages, and a full phone can refuse any write of
+//   either. So each sign-in has an id, written with both: a token whose id is not the one
+//   of the name is never used, whatever was written, in whatever order.
 
 export type SessionState =
   | { readonly status: "signedOut" }
@@ -70,13 +73,19 @@ const MARGIN_MS = 30_000
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-function parseSession(raw: string | null): LoginSession | null {
+/** What secure storage has: a session, and the id of its sign-in. */
+type Kept = { readonly session: LoginSession; readonly signInId: unknown }
+
+const toText = (session: LoginSession, signInId: string | null): string =>
+  JSON.stringify({ ...session, signInId })
+
+function parseKept(raw: string | null): Kept | null {
   if (raw === null) return null
   try {
-    const value = JSON.parse(raw) as LoginSession
-    const { issuer, clientId, refreshToken } = value
+    const value = JSON.parse(raw) as LoginSession & { signInId?: unknown }
+    const { issuer, clientId, refreshToken, signInId } = value
     return [issuer, clientId, refreshToken].every((v) => typeof v === "string")
-      ? { issuer, clientId, refreshToken }
+      ? { session: { issuer, clientId, refreshToken }, signInId }
       : null
   } catch {
     return null
@@ -85,15 +94,13 @@ function parseSession(raw: string | null): LoginSession | null {
 
 export function createPhoneSession() {
   let state: SessionState | undefined
-  /** What the login server knows. `isSaved` false: secure storage has the one before. */
+  /** What the login server knows. `isSaved` false: secure storage has another one. */
   let held: LoginSession | null = null
   let isSaved = true
+  /** The sign-in of the student in `state`. `held` is always the session of that one. */
+  let signInId: string | null = null
   /** Who comes back when this sign-in is undone. */
   let before: SignInIdentity | null = null
-  /** False: the disk says nobody, and gets the name once secure storage has `held`. */
-  let isNamed = true
-  /** The refresh token of a sign-in that was not kept. Secure storage may have it. */
-  let notKept: string | null = null
   let access: { token: string; expiresAt: number } | null = null
   /** Changes at each sign-in and sign-out. Work that started before does nothing. */
   let generation = 0
@@ -109,6 +116,7 @@ export function createPhoneSession() {
     if (!state) {
       const identity = readIdentity()
       const status = hasSessionEnded() ? "ended" : "signedIn"
+      signInId = readSignInId()
       before = readIdentityBefore()
       state = identity ? { status, identity } : SIGNED_OUT
     }
@@ -120,18 +128,23 @@ export function createPhoneSession() {
     for (const listener of listeners) listener()
   }
 
-  /** Tells the disk who is signed in. When it refuses, `saveHeld` tries again. */
-  function writeName(): void {
-    const current = getState()
+  /**
+   * A student leaves, or has joined. A full phone can refuse to write it, and the app
+   * goes on: with the name of before, the next start does the same again. False then.
+   */
+  function become(next: SessionState): boolean {
+    before = null
+    let isWritten = true
     try {
-      if (current.status === "signedOut") eraseIdentity()
-      else if (current.status === "ended") writeEndedIdentity(current.identity)
-      else writeIdentity(current.identity, before)
-      isNamed = true
+      if (next.status === "signedOut") eraseIdentity()
+      else if (next.status === "ended") writeEndedIdentity(next.identity)
+      else writeIdentity(next.identity, signInId)
     } catch (error) {
-      isNamed = false
+      isWritten = false
       recordUnknownError(error, "account/session-name")
     }
+    setState(next)
+    return isWritten
   }
 
   /** One write at a time, so an erase comes after a save that was under way. */
@@ -145,7 +158,6 @@ export function createPhoneSession() {
     generation += 1
     held = session
     isSaved = true
-    isNamed = true
     access = null
     return generation
   }
@@ -159,25 +171,21 @@ export function createPhoneSession() {
 
   async function compareStorages(): Promise<void> {
     const mine = generation
-    const stored = parseSession(await getSecret(SECURE_KEYS.phoneSession))
+    const kept = parseKept(await getSecret(SECURE_KEYS.phoneSession))
     if (generation !== mine) return
     const current = getState()
-    if (stored && stored.issuer !== getIssuer()) return forget()
-    if (current.status !== "signedIn") {
-      // Left by an installation that was removed, or by a sign-in or a sign-out that
-      // was cut.
-      if (stored) await erase(stored, [SECURE_KEYS.phoneSession])
-      return
+    if (kept && kept.session.issuer !== getIssuer()) return forget()
+    if (current.status === "signedIn") {
+      if (kept && signInId !== null && kept.signInId === signInId) {
+        held = kept.session
+        return
+      }
+      // The data came to another phone, and secrets never follow. Or the next sign-in
+      // was cut, or refused, after its session took the place of this one.
+      showEnded(current.identity)
     }
-    if (stored && stored.refreshToken !== notKept) {
-      held = stored
-      if (!isNamed) writeName()
-      return
-    }
-    // The data came to another phone, and secrets never follow. Or a sign-in that was
-    // not kept took the place of a session that nobody had read.
-    showEnded(current.identity)
-    if (stored) await erase(stored, [SECURE_KEYS.phoneSession])
+    // Also left by an installation that was removed, or by a sign-out that was cut.
+    if (kept) await erase(kept.session, [SECURE_KEYS.phoneSession])
   }
 
   /** Once at each start. False when secure storage cannot be read, to ask again. */
@@ -197,22 +205,16 @@ export function createPhoneSession() {
   }
 
   async function saveHeld(): Promise<boolean> {
-    if (isSaved) {
-      if (!isNamed) writeName()
-      return true
-    }
+    if (isSaved) return true
     const mine = generation
-    const session = held
+    const text = held && toText(held, signInId)
     try {
       await change(async () => {
-        if (generation !== mine) return
-        // A name left there is not the one of this session.
-        if (!isNamed) eraseIdentity()
-        await setSecret(SECURE_KEYS.phoneSession, JSON.stringify(session))
+        if (generation !== mine || text === null) return
+        await setSecret(SECURE_KEYS.phoneSession, text)
       })
       if (generation !== mine) return false
       isSaved = true
-      if (!isNamed) writeName()
       return true
     } catch (error) {
       recordUnknownError(error, "account/session-save")
@@ -279,10 +281,7 @@ export function createPhoneSession() {
   /** The session is over. One that joined nothing leaves as if it never came. */
   function showEnded(identity: SignInIdentity): void {
     const shown = hasJoined(identity) ? identity : before
-    before = null
-    state = shown ? { status: "ended", identity: shown } : SIGNED_OUT
-    writeName()
-    setState(state)
+    become(shown ? { status: "ended", identity: shown } : SIGNED_OUT)
   }
 
   async function end(): Promise<void> {
@@ -295,7 +294,7 @@ export function createPhoneSession() {
   /**
    * Erases the tokens. `session` first waits in a place of its own until the login
    * server has ended it, `undefined` is the one in secure storage. False: they are still
-   * there, and the next start erases a token without a name.
+   * there, and the next start erases a token that is not the one of the name.
    */
   async function erase(
     session: LoginSession | null | undefined,
@@ -306,7 +305,7 @@ export function createPhoneSession() {
         try {
           const left =
             session === undefined
-              ? parseSession(await getSecret(SECURE_KEYS.phoneSession))
+              ? parseKept(await getSecret(SECURE_KEYS.phoneSession))?.session
               : session
           if (left) await rememberSessionToEnd(left)
         } catch (error) {
@@ -339,49 +338,14 @@ export function createPhoneSession() {
    * nobody in. Rejects when both stay, so that whoever asked asks again.
    */
   async function forget(): Promise<void> {
+    let isNameGone = false
     const left = leave(() => {
-      before = null
-      state = SIGNED_OUT
-      writeName()
-      setState(state)
+      isNameGone = become(SIGNED_OUT)
     })
     const mine = generation
     const isErased = await left
-    if (generation !== mine || isNamed) return
-    writeName()
-    if (!isNamed && !isErased) throw new Error("The session is still here")
-  }
-
-  /** The sign-in was not kept: its session leaves, and the one before is back. */
-  async function giveBack(next: LoginSession, mine: number): Promise<void> {
-    isNamed = false
-    notKept = next.refreshToken
-    if (getState().status !== "signedIn") {
-      // No token belongs beside this name.
-      writeName()
-      checking = null
-      await erase(undefined, [SECURE_KEYS.phoneSession])
-      return
-    }
-    if (!held) {
-      // Nobody has read the session from before. This start says if it is still there.
-      checking = null
-      void start()
-      return
-    }
-    // A write that was refused can be there all the same, and reach the disk later.
-    const stored = await getSecret(SECURE_KEYS.phoneSession).then(
-      parseSession,
-      () => null,
-    )
-    if (generation !== mine) return
-    if (stored && stored.refreshToken !== notKept) return writeName()
-    await rememberSessionToEnd(next).catch((error: unknown) =>
-      recordUnknownError(error, "account/session-to-end"),
-    )
-    if (generation !== mine) return
-    isSaved = false
-    await saveHeld()
+    if (isNameGone || generation !== mine || become(SIGNED_OUT)) return
+    if (!isErased) throw new Error("The session is still here")
   }
 
   async function keep(
@@ -394,29 +358,37 @@ export function createPhoneSession() {
       last.status !== "signedOut" && hasJoined(last.identity)
         ? last.identity
         : before
+    const nextId = randomUUID()
     generation += 1
     const mine = generation
-    // From here the session is known. A start that read secure storage now could take
-    // the one of the student before.
+    // From here the session is known. A start that read secure storage now would find
+    // another one than the name.
     checking = Promise.resolve(true)
     try {
-      // The identity goes first and comes back last. Cut in the middle, the phone has a
-      // token without a name, which the next start erases, never one with a wrong name.
-      eraseIdentity()
       await change(async () => {
         if (generation !== mine) return
-        await setSecret(SECURE_KEYS.phoneSession, JSON.stringify(session))
+        await setSecret(SECURE_KEYS.phoneSession, toText(session, nextId))
       })
       // Somebody signed out meanwhile.
       if (generation !== mine) return false
-      writeIdentity(identity, nextBefore)
+      writeIdentity(identity, nextId, nextBefore)
     } catch (error) {
       recordUnknownError(error, "account/session-save")
-      if (generation === mine) await giveBack(session, mine)
+      if (generation !== mine) return false
+      // Nothing has changed here, and secure storage may have the session that was not
+      // kept: the one from before is written again, or read if nobody had read it.
+      if (held) {
+        isSaved = false
+        await saveHeld()
+      } else {
+        checking = null
+        void start()
+      }
       return false
     }
     const replaced = held
     begin(session)
+    signInId = nextId
     before = nextBefore
     keepAccess(tokens)
     saving = null
@@ -476,13 +448,7 @@ export function createPhoneSession() {
       if (saving || current !== student) return
       if (current.status !== "signedIn" || hasJoined(current.identity)) return
       const identity = { ...current.identity, person: "" }
-      try {
-        writeIdentity(identity)
-      } catch (error) {
-        recordUnknownError(error, "account/session-joined")
-      }
-      before = null
-      setState({ status: "signedIn", identity })
+      become({ status: "signedIn", identity })
     },
     getAccessToken,
 

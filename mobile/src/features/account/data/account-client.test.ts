@@ -252,16 +252,20 @@ async function checkNothingMixed(how: Answer) {
 /** The app goes on after the kill, or after an end without any. */
 async function checkEnd({ session, account }: AppUnderTest, how: Answer) {
   const { identity } = readDisk(database)
-  const { status } = session.getState()
-  // The kill came before the phone knew who signed in.
-  if (status === "signedOut" || isCancelled(how)) {
-    expect(status).not.toBe("signedIn")
+  const state = session.getState()
+  // Also when the kill came before the phone knew who signed in: Léa is asked to sign in
+  // again, and never has his session.
+  if (state.status === "ended" || isCancelled(how)) {
+    expect(state).toMatchObject({
+      status: "ended",
+      identity: { method: lea.identity.method },
+    })
     expect(account.client.getState().status).toBe("sessionEnded")
     expect(await titlesHere()).toEqual(BOTH)
     expect(titlesOf(tom)).toEqual([])
     return
   }
-  expect(session.getState()).toMatchObject({
+  expect(state).toMatchObject({
     status: "signedIn",
     identity: { method: tom.identity.method },
   })
@@ -320,8 +324,8 @@ describe.each([
         // The kills did reach each of these moments.
         expect([...ends].sort()).toEqual(
           isCancelled(how)
-            ? ["ended idle", "signedIn ask", "signedOut idle"]
-            : ["signedIn ask", "signedIn idle", "signedOut idle"],
+            ? ["ended idle", "signedIn ask"]
+            : ["ended idle", "signedIn ask", "signedIn idle"],
         )
       },
     )
@@ -749,7 +753,10 @@ describe("Somebody signs in while the phone works for the student before", () =>
       const signedIn = app.signIn(lea)
       if (moment === "before") release()
       await settle()
-      expect(readDisk(database).identity).toBeUndefined()
+      expect(app.session.getState()).toMatchObject({
+        status: "signedIn",
+        identity: { method: tom.identity.method },
+      })
       session.release()
       await signedIn
       await settle()
@@ -782,10 +789,12 @@ describe("Somebody signs in while the phone works for the student before", () =>
     session.release()
     await settle()
     expect(killed!.secrets.flat().join()).toContain("refresh-lea")
-    expect(killed!.identity).toBeUndefined()
+    expect(killed!.identity).toContain(tom.identity.method)
 
     const next = await restart(app)
+    // He had not joined yet: his sign-in leaves as if it never came.
     expect(next.session.getState()).toEqual({ status: "signedOut" })
+    expect(await next.session.read()).toBeNull()
     expect(next.account.client.getState().status).toBe("sessionEnded")
     next.stop()
   })

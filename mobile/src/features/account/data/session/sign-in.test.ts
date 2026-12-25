@@ -35,6 +35,7 @@ jest.mock("expo-crypto", () => {
   return {
     CryptoDigestAlgorithm: { SHA256: "sha256" },
     CryptoEncoding: { BASE64: "base64" },
+    randomUUID: () => crypto.randomUUID(),
     getRandomBytes: (count: number) =>
       new Uint8Array(crypto.randomBytes(count)),
     digestStringAsync: (algorithm: string, text: string) =>

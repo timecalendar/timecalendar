@@ -12,7 +12,9 @@ import { getString, remove, setString, STORAGE_KEYS } from "@/storage"
 
 type Stored = Omit<SignInIdentity, "person"> & {
   readonly person?: string
-  /** The session is over: a token found beside this name is somebody else's. */
+  /** The sign-in of this student. A token with another one is somebody else's. */
+  readonly signInId?: string | null
+  /** The session is over: no token belongs to this name. */
   readonly isEnded?: true
   /** The student whose session a sign-in took the place of, until it has joined. */
   readonly before?: Stored
@@ -44,6 +46,8 @@ export const readIdentity = (): SignInIdentity | null =>
 
 export const hasSessionEnded = (): boolean => readStored()?.isEnded === true
 
+export const readSignInId = (): string | null => readStored()?.signInId ?? null
+
 /** Who comes back when the last sign-in is undone. */
 export const readIdentityBefore = (): SignInIdentity | null =>
   toIdentity(readStored()?.before)
@@ -53,10 +57,12 @@ const toStored = ({ person, ...shown }: SignInIdentity): Stored =>
 
 export const writeIdentity = (
   identity: SignInIdentity,
+  signInId: string | null,
   before: SignInIdentity | null = null,
 ): void => {
-  const stored = {
+  const stored: Stored = {
     ...toStored(identity),
+    signInId,
     ...(before && { before: toStored(before) }),
   }
   setString(STORAGE_KEYS.phoneSessionIdentity, JSON.stringify(stored))
