@@ -81,7 +81,11 @@ const openExisting = async () => {
 const openEditForm = async () => {
   await click("open Dentiste")
   await click("Modifier")
-  return screen.findByRole("dialog", { name: "Modifier l’événement" })
+  const form = await screen.findByRole("dialog", {
+    name: "Modifier l’événement",
+  })
+  expect(screen.getByLabelText("Titre")).toHaveFocus()
+  return form
 }
 const undoOf = (message: string) => {
   const [, options] = vi

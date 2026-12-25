@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { screen } from "storybook/test"
+import type { Contents } from "@timecalendar/client-core/sync"
 import {
   DIFFERENCES,
   IDENTITIES,
@@ -8,11 +10,16 @@ import {
 } from "@timecalendar/client-core/sync/testing"
 import {
   AccountStory,
+  checkLayout,
   inEnglishDark,
   onPhone,
+  playPath,
+  press,
+  shownAccount,
   storyDefaults,
 } from "../testing/accountStories"
 import type { AccountStoryProps } from "../testing/accountStories"
+import { NO_REST } from "../testing/fakeAccount"
 
 /** Back from the sign-in page: the sheet opens by itself. */
 const arriving = (
@@ -94,6 +101,68 @@ export const Joined: Story = arriving({
   result: { contents: SHEETS.full.inAccount, differences: [] },
 })
 export const JoinedEnglishDark = inEnglishDark(Joined)
+
+const unsaved = { keeps: "nothing" } as const
+/** The box is unticked, in a browser that had a calendar. */
+const ofBefore = {
+  readRest: () => Promise.resolve({ ...NO_REST, comesBack: true }),
+}
+const ended = (contents: Contents, isUnsaved = false): Story => ({
+  args: {
+    scene: {
+      state: { ...STATES.joining, ...(isUnsaved && unsaved) },
+      joinStep: { step: "done", result: { contents, differences: [] } },
+    },
+    session: { arrival: "signedIn", ...(isUnsaved && ofBefore) },
+    path: [],
+  },
+})
+
+export const BothEmptyWithCalendar: Story = {
+  args: {
+    scene: {
+      state: { ...STATES.joining, ...unsaved },
+      joinStep: ask("bothEmpty"),
+    },
+    session: { arrival: "signedIn", ...ofBefore },
+    path: [],
+  },
+}
+export const BothEmptyWithCalendarEnglishDark = inEnglishDark(
+  BothEmptyWithCalendar,
+)
+export const BothEmptyWithCalendarPhone = onPhone(BothEmptyWithCalendar)
+export const BothEmptyWithCalendarEnglishPhone = onPhone(
+  BothEmptyWithCalendarEnglishDark,
+)
+
+export const JoinedUnsaved = ended(SHEETS.full.inAccount, true)
+export const JoinedUnsavedEnglishDark = inEnglishDark(JoinedUnsaved)
+export const JoinedUnsavedPhone = onPhone(JoinedUnsaved)
+export const JoinedUnsavedEnglishPhone = onPhone(JoinedUnsavedEnglishDark)
+
+export const JoinedEmpty = ended(SHEETS.bothEmpty.inAccount)
+export const JoinedEmptyEnglishDark = inEnglishDark(JoinedEmpty)
+export const JoinedEmptyPhone = onPhone(JoinedEmpty)
+export const JoinedEmptyEnglishPhone = onPhone(JoinedEmptyEnglishDark)
+
+/** Our server lost the account, and the student puts it back. */
+export const AccountLost: Story = {
+  args: {
+    scene: { state: STATES.notStarted, joinStep: ask("notStarted") },
+    path: ["title"],
+  },
+  play: async (context) => {
+    await playPath(context)
+    await press(context.globals, "state.resume")
+    shownAccount().client.show({ state: STATES.joining })
+    await screen.findByText(/^(Votre compte n’a plus|Your account no longer)/)
+    await checkLayout()
+  },
+}
+export const AccountLostEnglishDark = inEnglishDark(AccountLost)
+export const AccountLostPhone = onPhone(AccountLost)
+export const AccountLostEnglishPhone = onPhone(AccountLostEnglishDark)
 
 export const WithDifferences: Story = arriving(ask("full"), ["joining.add"])
 export const WithDifferencesEnglishDark = inEnglishDark(WithDifferences)

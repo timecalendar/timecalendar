@@ -483,6 +483,19 @@ function besideFields(edit: Save, row: Row | undefined, now: string): Row {
 }
 
 /**
+ * An older version kept the shared name of a calendar in `name` alone. It stays beside
+ * the first other name: an import of the link sends it, and never the student's own.
+ * Without a token the calendar came from an account, and its name is the student's.
+ */
+const keptSharedName = (kind: RecordKind, row: Row, patch: Row): Row =>
+  kind === "calendar" &&
+  "name" in patch &&
+  row.serverName === null &&
+  row.token !== ""
+    ? { serverName: row.name }
+    : {}
+
+/**
  * The server can replace a calendar behind the same subscription. Its classes
  * follow, except when another row already holds the new one: that row goes, and
  * leaves its classes.
@@ -719,6 +732,7 @@ function save(context: Context, edit: Save): Outcome {
   const update = {
     ...(row[idName] === record ? {} : { [idName]: record }),
     ...patch,
+    ...keptSharedName(kind, row, patch),
     ...(changed && !isRepair ? touched(kind, now) : {}),
     ...beside,
   }

@@ -40,6 +40,7 @@ import * as taskEdits from "./taskEdits"
 import {
   ClosedCalendarError,
   failureOf,
+  NotJoinedError,
   OutdatedPageError,
   reportStoreError,
   type SaveFailure,
@@ -591,7 +592,9 @@ async function applySyncResults(
     if (!withTimetables && isShown(backend)) hold(value, syncedAt)
   } catch (error) {
     if (isShown(backend)) hold(newsOf(refresh, getState().calendars), syncedAt)
-    if (failureOf(error) !== "outdated") reportStoreError("refresh", error)
+    const isExpected =
+      error instanceof NotJoinedError || failureOf(error) === "outdated"
+    if (!isExpected) reportStoreError("refresh", error)
   }
 }
 

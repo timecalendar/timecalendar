@@ -34,9 +34,10 @@ export type SetChange<K extends KindName = KindName> = {
     readonly set: Partial<Readonly<FieldsByKind[Kind]>>
     readonly delete?: never
     /**
-     * Creating a calendar, or adding again one that the server no longer has:
-     * its token. A proof, never stored in the record. Ignored when the account
-     * has a living calendar here, or when the token finds none.
+     * Creating a calendar, adding again one that the server no longer has, or
+     * giving a new link to one that stopped: its token. A proof, never stored in
+     * the record. Ignored when the account has a calendar here that still works,
+     * or when the token finds none.
      */
     readonly link?: Kind extends "calendar" ? string : never
   }

@@ -69,9 +69,9 @@ row of `calendar` that other people may have too. `account_calendar` links the t
   a link in a second query: under `READ COMMITTED`, one query does not see a link committed while it ran.
 - When support deletes a calendar, its links go with it. The item stays, and is shown with `calendar: null`. A row of
   `calendar` with a `deletedAt` counts as gone too, by the rule of `not_found` in `POST /v1/calendars/sync`.
-- **Added again.** An edit of such an item may carry `link`. It is used only when the calendar is gone and the token finds one. The item then
-  gets a new version, or is merged into the one that has the same calendar. In every other case the token is ignored, and never a reason to
-  refuse the edit.
+- **Added again.** An edit of an item may carry `link`. It is used only when the token finds a calendar, and the one of the item is gone, or
+  stopped (`isLongSeries`: its link failed for days) while the new one did not. The item then gets a new version, or is merged into the one
+  that has the same calendar. In every other case the token is ignored, and never a reason to refuse the edit.
 
 ## Starting and deleting
 

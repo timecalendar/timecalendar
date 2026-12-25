@@ -33,7 +33,12 @@ export function TodayAndAlertsSectionUI() {
         <Box
           sx={{
             display: "grid",
-            gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" },
+            // The title of a notification stays on one line: it must not
+            // make the column wider than the screen.
+            gridTemplateColumns: {
+              xs: "minmax(0, 1fr)",
+              md: "repeat(2, minmax(0, 1fr))",
+            },
             gap: { xs: 10, md: 8 },
             alignItems: "stretch",
           }}

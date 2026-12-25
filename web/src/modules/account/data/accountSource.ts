@@ -29,8 +29,12 @@ export type Arrival =
   /** Back from Apple, before a deletion: the student confirms it once more. */
   | "appleConfirmed"
   | "appleFailed"
+  /** Apple answered for somebody else than the student. */
+  | "appleOther"
   /** From a page without the calendar: the student wants to sign out. */
   | "signOut"
+  /** Signed out to use another sign-in: the student chooses which. */
+  | "choose"
 
 /** Something that changes: the same value until it tells its listeners. */
 export type Live<T> = {
@@ -77,6 +81,8 @@ export type AccountSession = {
   readonly signInHref: (method: SignInMethod, stay: boolean) => string
   /** The link that confirms with Apple before a deletion. */
   readonly appleHref: string
+  /** This page without an account, open on the ways to sign in. */
+  readonly choiceHref: string
   /** Joins the data of this page to the account of who is signed in. */
   readonly join: () => Promise<JoinStep>
   /** The last write that failed did because this browser has no room left. */

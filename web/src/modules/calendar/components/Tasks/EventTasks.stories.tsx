@@ -56,6 +56,31 @@ export const WithoutTasks: Story = {
   play: () => openEvent("Développement web 15"),
 }
 
+/** Quiet in each row, and red for the task that it would delete. */
+export const RemoveFocused: Story = {
+  play: async () => {
+    await openClass()
+    const [first, second] = screen.getAllByRole("button", {
+      name: /^Supprimer : /,
+    })
+    // From the button before it, so the keyboard brings the focus.
+    second!.focus()
+    await userEvent.tab({ shift: true })
+    await userEvent.tab()
+    await expect(second).toHaveFocus()
+    const red = getComputedStyle(document.documentElement).getPropertyValue(
+      "--tc-palette-feedback-danger-fg",
+    )
+    await waitFor(() => expect(second).toHaveStyle({ color: red }))
+    await expect(first).not.toHaveStyle({ color: red })
+  },
+}
+
+export const RemoveFocusedDark: Story = {
+  ...RemoveFocused,
+  globals: { scheme: "dark" },
+}
+
 /** Moved to the end with the keyboard, where only one button is left. */
 export const Moved: Story = {
   play: async () => {

@@ -155,7 +155,7 @@ test("[Annuler] after a restore of our server keeps the only copy", async ({
   }
   const startAgain = () =>
     accountSheet(page)
-      .getByRole("button", { name: "Utiliser ce compte" })
+      .getByRole("button", { name: "Reprendre la synchronisation" })
       .click()
 
   await expectAllHere()

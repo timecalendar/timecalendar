@@ -20,6 +20,7 @@ import {
   signOutButton,
   test,
 } from "./bench/bench"
+import { accountSheet } from "./bench/joined"
 import { startPhone } from "./bench/phone"
 import type { Site } from "./bench/website"
 
@@ -79,14 +80,15 @@ const answerAsApple = async (page: Page, email: string) => {
 const leaveSignInHalfway = async (
   page: Page,
   answer: () => Promise<unknown>,
+  /** What the calendar says then: who is signed in here, if anybody is. */
+  said = "La connexion n’a pas abouti.",
 ) => {
   await page.goto("/auth/sign-in?to=/account-deletion&lang=fr")
   await expect(page.locator("input[name=password]")).toBeVisible()
   await page.context().clearCookies({ name: "__Host-tc_signing_in" })
   await answer()
-  await expect(
-    page.getByText("La connexion n’a pas abouti. Réessayez."),
-  ).toBeVisible()
+  // The website forgot where it began, and the calendar takes everybody.
+  await expect(accountSheet(page)).toContainText(said)
   // Keycloak counts in whole seconds: it asks again from the next one.
   await page.waitForTimeout(1100)
 }
@@ -358,6 +360,7 @@ for (const method of ["a password", "Apple"])
       alice = (await site.newStudent()).email
       return fillPassword(page, alice)
     })
+    await page.goto("/account-deletion")
     await signInLink(page).click()
     // The login server asks for Alice again, and shows who it asks for.
     await expect(page.locator("#kc-attempted-username")).toHaveValue(alice)
@@ -380,10 +383,14 @@ for (const answersAs of ["Bob", "Alice"])
     const deletions = deletionsOf(site).length
     const alice = newAddress()
     const tab = await context.newPage()
-    await leaveSignInHalfway(tab, async () => {
-      await tab.locator("a[href*='/broker/apple/']").click()
-      await answerAsApple(tab, alice)
-    })
+    await leaveSignInHalfway(
+      tab,
+      async () => {
+        await tab.locator("a[href*='/broker/apple/']").click()
+        await answerAsApple(tab, alice)
+      },
+      bob.email,
+    )
 
     await continueWithApple(page)
     await answerAsApple(page, answersAs === "Bob" ? bob.email : alice)

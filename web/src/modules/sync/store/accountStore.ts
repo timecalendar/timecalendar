@@ -8,6 +8,7 @@ import {
 } from "@timecalendar/client-core/sync"
 import {
   ClosedCalendarError,
+  NotJoinedError,
   failureOf,
   reportStoreError,
 } from "../../calendar/store/storeErrors"
@@ -59,11 +60,6 @@ import {
 // same code and the same queue for both. The engine sees a `SyncStorage`, the
 // screens see the workspace that they always read, and both write the same rows.
 
-/** An edit made before the student said what to do with the calendar shown. */
-class NotJoinedError extends Error {
-  override name = "NotJoinedError"
-}
-
 export type AccountState = {
   /** `gone` when its rows were erased, or never came. */
   status: AccountStatus | "gone"
@@ -80,7 +76,9 @@ export type AccountState = {
   losing: string
   /** The copy set aside is of the account itself, not of the calendar of before. */
   hasOwnCopy: boolean
-  /** How many items only this copy has. */
+  /** The calendar of before stays out of the account: it returns when this ends. */
+  isNotAdded: boolean
+  /** How many items only this copy has: those of `unsent` that no other list has. */
   aside: number
   /** Since when the calendar of before is out of the account, or copied in it. */
   setAsideAt: string | null
@@ -205,8 +203,12 @@ async function readUnsent(draft: AccountDraft) {
   const edits = queueOf(draft)
     .filter((row) => getNotInAccount([row]).count > 0)
     .map(({ id }) => id)
+  const known = new Set([...missing, ...offered].map(recordKey))
+  // As one sum of a sign-out, where the engine counts the others.
+  const onlyAside = aside.filter((row) => !known.has(recordKey(row))).length
   return {
-    unsent: new Set([...missing, ...offered, ...aside].map(recordKey)).size,
+    unsent: known.size + onlyAside,
+    aside: onlyAside,
     losing: JSON.stringify([edits, marks, missing, offered, aside]),
   }
 }
@@ -394,7 +396,7 @@ export function createAccountStore(
         revision: stateOf(draft, "revision") ?? GONE.revision,
         ...(await readUnsent(draft)),
         hasOwnCopy: stateOf(draft, "ownCopy") !== null,
-        aside: (await readAside(draft)).length,
+        isNotAdded: stateOf(draft, "notAdded") !== null,
         setAsideAt:
           stateOf(draft, "notAdded") ??
           stateOf(draft, "setAside")?.savedAt ??

@@ -38,7 +38,7 @@ describe("a browser that keeps another account", () => {
       "Vous êtes connecté avec Google : noe.b@example.fr",
     )
     expect(page).toHaveTextContent(
-      "Pour continuer, retirez d’abord ses données de ce navigateur. Elles restent dans l’autre compte.",
+      "Pour continuer, retirez d’abord de ce navigateur les données de l’autre compte. L’autre compte ne change pas.",
     )
     expect(screen.queryByRole("alert")).toBeNull()
     expect(document.body).not.toHaveTextContent("lea.m@example.fr")
@@ -65,6 +65,18 @@ describe("a browser that keeps another account", () => {
     )
     await userEvent.tab()
     expect(buttons[0]).toHaveFocus()
+  })
+
+  it("shows a bin only on the answer that loses something", async () => {
+    const { page } = await ask()
+    expect(page.querySelector("button svg")).toBeNull()
+  })
+
+  it("shows a bin when edits would be lost", async () => {
+    await ask({ unsent: 1 })
+    expect(button(ANYWAY)).toContainElement(
+      screen.getByTestId("DeleteOutlineRoundedIcon"),
+    )
   })
 
   it.each([

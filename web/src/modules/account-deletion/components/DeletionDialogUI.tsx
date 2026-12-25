@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
@@ -84,6 +85,7 @@ export function DeletionDialogUI({
           <AppButton
             color="error"
             variant={isApple ? "outlined" : "contained"}
+            startIcon={<DeleteOutlineRounded />}
             onClick={isApple ? onSkipApple : onConfirm}
             loading={isDeleting}
           >
