@@ -117,7 +117,10 @@ const reasonOf = (pasted: string): Reason | undefined => {
     )
       return Reason.NothingSelected
     if (/_cal\.jsp\??$/i.test(text)) return Reason.CutLink
-    const token = /_cal\.jsp\?data=([0-9a-f]*)/i.exec(text)?.[1]
+    // One with other codes than "%2C" is for the school to read.
+    const token = /_cal\.jsp\?data=([0-9a-f]*)(?![0-9a-f]|%(?!2c))/i.exec(
+      text,
+    )?.[1]
     if (token !== undefined && (token.length < 32 || token.length % 32))
       return Reason.CutLink
   }

@@ -7,7 +7,7 @@ import {
   CalendarFetchClassification,
   dispositionOf,
 } from "modules/fetch/models/calendar-fetch-failure"
-import { correctLink } from "modules/import-failure/correct-link"
+import { ADE_EXPORT, correctLink } from "modules/import-failure/correct-link"
 import { readImportFailure } from "modules/import-failure/import-failure"
 import {
   ImportFailure,
@@ -70,9 +70,12 @@ export const openPastedLink = async <Events>(
     siteExists: opened.classification !== "dns_permanent",
   })
   if (link === pasted) return failed(failure)
-  // ADE answers 500 to a damaged link. For the page of a school it only says that
-  // the school has a problem.
-  if (page && failure.reason === ImportFailureReason.SchoolNotAnswering)
+  // ADE answers 500 to a damaged link. Anywhere else it only says that the school
+  // has a problem.
+  if (
+    failure.reason === ImportFailureReason.SchoolNotAnswering &&
+    (page || !ADE_EXPORT.test(link))
+  )
     return failed(failure)
   const mistakeLeft = findLinkMistake(link)
   if (mistakeLeft) return failed(mistakeLeft)

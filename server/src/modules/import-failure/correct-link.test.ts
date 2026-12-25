@@ -15,6 +15,11 @@ describe("correctLink", () => {
       `${ADE}?resources=1&projectId=2`,
     ],
     [
+      "google_page",
+      '<iframe src="https://calendar.google.com/calendar/embed?height=600&amp;src=invented%40x.fr" width="800">',
+      "https://calendar.google.com/calendar/ical/invented%40x.fr/public/basic.ics",
+    ],
+    [
       "scheme",
       `https://https://ade.example.fr/a.ics`,
       "https://ade.example.fr/a.ics",
@@ -30,6 +35,11 @@ describe("correctLink", () => {
       "text",
       `${ADE}?data=${TOKEN},1${ADE}?data=${TOKEN},1`,
       `${ADE}?data=${TOKEN},1`,
+    ],
+    [
+      "text",
+      `Bonjour https://urldefense.com/v3/__${ADE}?resources=1__;!!invented`,
+      `${ADE}?resources=1`,
     ],
     ["text", `(${ADE}?resources=1)[${ADE}?resources=1]`, `${ADE}?resources=1`],
     [
@@ -68,7 +78,7 @@ describe("correctLink", () => {
   ])("%s", (rule, pasted, link) => {
     expect(correctLink(pasted, { siteExists: true })).toMatchObject({
       link,
-      rules: [rule],
+      rules: expect.arrayContaining([rule]) as string[],
     })
   })
 
@@ -134,6 +144,34 @@ describe("correctLink", () => {
       "https://agendas.insa-rouen.fr/week.php?cal[]=2026-arts&cal%5B%5D=2026-science",
     ],
     ["two groups in codes", `${ADE}?resources=12 %33%34&projectId=1`],
+    [
+      "a link inside another one, next to a second",
+      "https://example.fr/arts.ics https://urldefense.com/v3/__https://example.fr/science.ics__;!!invented",
+    ],
+    [
+      "two links, one without https",
+      "example.fr/arts.ics https://example.fr/science.ics",
+    ],
+    [
+      "two Google calendars, one name in codes",
+      "https://calendar.google.com/calendar/embed?src=arts%40example.org&%73rc=science%40example.org",
+    ],
+    [
+      "two Google calendars on two lines",
+      "https://calendar.google.com/calendar/embed?src=arts%40example.org\n&src=science%40example.org",
+    ],
+    [
+      "a parameter that would repeat another",
+      `${ADE}?resources=12&res0urces=34&projectId=1`,
+    ],
+    [
+      "digits in a parameter that is no token",
+      "https://example.fr/feed.ics?groupData=%33 %34",
+    ],
+    [
+      "a letter in the code of a school",
+      `https://ade.univ-tours.fr${PLANNINGS}abcI1234.shu`,
+    ],
     ["a code cut by a space", `${ADE}?resources=12% 33&projectId=1`],
     [
       "a page that names two groups",

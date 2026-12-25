@@ -7,7 +7,7 @@ type Rule = (link: string) => string
 /** What a link starts with. */
 const START = /(?:https?|webcals?):\/\//gi
 const PLANNINGS = "/jsp/custom/modules/plannings/"
-const ADE_EXPORT =
+export const ADE_EXPORT =
   /\/(?:jsp\/custom\/modules\/plannings|ics\d?)\/(?:anonymous_cal|direct_cal)\.jsp/i
 
 /** Quotes and brackets around the link, and the "&" of a web page. */
@@ -45,15 +45,18 @@ const googleId = (value: string) => {
 }
 
 const readGooglePage: Rule = (link) => {
-  const page =
-    /^https?:\/\/(?:www\.google\.com\/calendar|calendar\.google\.com\/calendar)\/(?!ical\/)[^\s#]*/i.exec(
+  const [, path, query] =
+    /^https?:\/\/(?:www\.google\.com\/calendar|calendar\.google\.com\/calendar)\/(?!ical\/)([^\s?#"']*)\?([^\s#"']*)(?:["'#]|$)/i.exec(
       link,
-    )?.[0]
-  if (!page || /\/(?:render|event)\b/.test(page)) return link
+    ) ?? []
+  if (!query || /(?:^|\/)(?:render|event)\b/.test(path)) return link
   const ids = new Set(
-    [...page.matchAll(/[?&](?:src|cid)=([^&#\s]+)/g)].map(([, id]) =>
-      googleId(id),
-    ),
+    query
+      .replace(/&amp;/g, "&")
+      .split("&")
+      .map((parameter) => parameter.split("="))
+      .filter(([name]) => /^(?:src|cid)$/i.test(safeDecode(name)))
+      .map(([, id]) => googleId(id ?? "")),
   )
   const [id] = ids
   return ids.size === 1 && id
@@ -70,10 +73,15 @@ const isCutLink = (link: string) => {
 /** The home page of a site names no group. */
 const isHomePage = (link: string) => /^\w+:\/\/[^/?#]*\/?$/.test(link)
 
+/** An address without "https://", not the rest of one that a line break cut. */
+const BARE_START =
+  /(?<=[\s([<])(?<!:\/\/[^/]*\s+)(?=(?:[\w-]+\.)+[a-z]{2,}\/\S)|^(?=(?:[\w-]+\.)+[a-z]{2,}\/\S)/gi
+
 /** Each link of a text, without what a message writes after it: "[link](link)". */
 const linksOf = (text: string) => {
-  const starts = [...text.matchAll(START)]
+  const starts = [...text.matchAll(START), ...text.matchAll(BARE_START)]
     .map(({ index }) => index)
+    .sort((a, b) => a - b)
     // An address in a parameter (url=https://...) or after a "#" is not one more.
     .filter((at) => at === 0 || !/[?&][\w-]+=$|#\S*$/.test(text.slice(0, at)))
   return starts
@@ -82,14 +90,13 @@ const linksOf = (text: string) => {
 }
 
 /** Keeps the link in a text, or one of two copies. Two links are left alone. */
-const takeOutOfText: Rule = (text) => {
-  if (/^begin:vcal/i.test(text)) return text
-  const protectedLink =
-    /(?:^|\s)https?:\/\/urldefense\.com\/v\d\/__(https?:\/\/.+?)__;/i.exec(
-      text,
-    )?.[1]
-  if (protectedLink) return protectedLink
-
+const takeOutOfText: Rule = (pasted) => {
+  if (/^begin:vcal/i.test(pasted)) return pasted
+  // The mail of some schools writes each link inside one of its own.
+  const text = pasted.replace(
+    /https?:\/\/urldefense\.com\/v\d\/__(https?:\/\/.+?)__;\S*/gi,
+    "$1",
+  )
   const all = linksOf(text)
   if (!all.length) return text
   const links = all.filter((link) => !isHomePage(link))
@@ -100,7 +107,7 @@ const takeOutOfText: Rule = (text) => {
     link === full ||
     (/_cal\.jsp\?data=[\da-f]+$/i.test(link) && `${link},1` === full) ||
     (isCutLink(link) && full.startsWith(link))
-  if (!clean.every(isCopy)) return text
+  if (!clean.every(isCopy)) return pasted
   return all.length > 1 || text.search(START) > 0
     ? kept[clean.indexOf(full)]
     : text
@@ -133,7 +140,7 @@ const removeSpaces: Rule = (link) => {
   if (!/\s/.test(link) || !/^(?:https?|webcal):\/\//i.test(link)) return link
   if (
     [...link.matchAll(START)].length > 1 ||
-    SPLIT_DIGITS.test(link.replace(/(?:data|encryptedUrl)=[^&]*/i, ""))
+    SPLIT_DIGITS.test(link.replace(/[?&]\s*(?:data|encryptedUrl)=[^&]*/i, ""))
   )
     return link
   const joined = link
@@ -146,6 +153,14 @@ const removeSpaces: Rule = (link) => {
     /\.ics|\/portal\/\?encryptedUrl/i.test(joined)
     ? joined
     : link
+}
+
+/** The same parameter twice can name two groups. */
+const repeatsParameter = (link: string) => {
+  const names = [...link.matchAll(/[?&]([^=&]+)=/g)].map(([, name]) =>
+    safeDecode(name).replace(/\[.*$/, "").toLowerCase(),
+  )
+  return new Set(names).size < names.length
 }
 
 const PARAMETERS = [
@@ -175,7 +190,7 @@ const CALENDAR_TYPES: Record<string, string> = { icai: "ical", vcai: "vcal" }
 /** `projectld` for `projectId`, `ca1Type` for `calType`. Values stay as pasted. */
 const repairParameters: Rule = (link) => {
   const at = link.indexOf("?")
-  if (at < 0 || !ADE_EXPORT.test(link)) return link
+  if (at < 0 || !ADE_EXPORT.test(link) || repeatsParameter(link)) return link
   const parameters = link
     .slice(at + 1)
     .split("&")
@@ -192,7 +207,8 @@ const repairParameters: Rule = (link) => {
         name === "calType" && value && !["ical", "vcal"].includes(value)
       return `${name}=${(isWrongType && CALENDAR_TYPES[lookalike(value)]) || value}`
     })
-  return `${link.slice(0, at)}?${parameters.join("&")}`
+  const repaired = `${link.slice(0, at)}?${parameters.join("&")}`
+  return repeatsParameter(repaired) ? link : repaired
 }
 
 /** Puts back the ",1" that ends the token of ADE, when the token is whole. */
@@ -310,32 +326,19 @@ const SCHOOL_PAGES: readonly [RegExp, string][] = [
   [/^(https?:\/\/[^?#\s]+\/ical\/[a-z0-9-]+\/schedule\.ics)[a-z].*$/i, "$1"],
 ]
 
-/** The same parameter twice can name two groups. */
-const repeatsParameter = (link: string) => {
-  const names = [...link.matchAll(/[?&]([^=&]+)=/g)].map(([, name]) =>
-    safeDecode(name).replace(/\[.*$/, "").toLowerCase(),
-  )
-  return new Set(names).size < names.length
-}
-
 const readSchoolPage: Rule = (link) => {
-  // The codes of Tours never hold an "I" or a bar: a camera read them for "l".
-  const code = link.replace(
-    /^(https?:\/\/ade\.univ-tours\.fr\/jsp\/custom\/modules\/plannings\/)([0-9a-z|]{8})(?=\.shu$)/i,
-    (_, start: string, name: string) => start + name.replace(/[I|]/g, "l"),
-  )
   // Only two sites write the group after a "#".
   const inFragment =
     /^https?:\/\/(?:www2\.droit\.(?:univ-paris5|parisdescartes)|edt\.math\.univ-paris-diderot)\.fr\//i.test(
-      code,
+      link,
     )
-  const address = inFragment ? code : code.replace(/#[^]*$/, "")
-  if (repeatsParameter(address)) return code
+  const address = inFragment ? link : link.replace(/#[^]*$/, "")
+  if (repeatsParameter(address)) return link
   const calendar = SCHOOL_PAGES.reduce(
     (current, [page, replacement]) => current.replace(page, replacement),
     address,
   )
-  return calendar === address ? code : calendar
+  return calendar === address ? link : calendar
 }
 
 /** How many letters to change, add or remove to go from one name to another. */

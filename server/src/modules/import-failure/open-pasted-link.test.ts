@@ -85,7 +85,10 @@ describe("openPastedLink", () => {
     expect(open).toHaveBeenCalledTimes(1)
   })
 
-  it("changes no page when the school has an error", async () => {
+  it.each([
+    "https://edt.univ-nantes.fr/invented/g12.html",
+    "https://calendar.google.com/calendar/embed?src=invented%40x.fr",
+  ])("changes nothing when the site has an error: %s", async (pasted) => {
     const open = jest.fn(async () => ({
       ok: false as const,
       classification: "unknown" as const,
@@ -93,9 +96,7 @@ describe("openPastedLink", () => {
         status: 500,
       } as AxiosResponse),
     }))
-    await expect(
-      openPastedLink("https://edt.univ-nantes.fr/invented/g12.html", open),
-    ).resolves.toMatchObject({
+    await expect(openPastedLink(pasted, open)).resolves.toMatchObject({
       importFailure: { reason: "school_not_answering" },
     })
     expect(open).toHaveBeenCalledTimes(1)
