@@ -40,4 +40,13 @@ describe("the server and client-core", () => {
       required: [...required].sort(),
     })
   })
+  // Phones that know two words are used for years. Another one needs a field of its own.
+  it.each(["subject", "classMark", "personalEvent"])(
+    "refuses a third word for the exam of %s",
+    (kind) => {
+      const exam = SYNC_RULES.get(kind)?.fields.exam
+      expect(exam?.("yes")).toEqual({ value: "yes" })
+      expect(exam?.("oral")).toEqual({ reason: "invalid" })
+    },
+  )
 })
