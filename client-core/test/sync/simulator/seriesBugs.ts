@@ -1,0 +1,241 @@
+import type { Bug } from "./bugs"
+
+// What could go wrong with repeating events. Each one is found by a script of
+// `seriesCases.ts`, often one with the version from before: its engine has the older
+// lists, and the bug too.
+
+const ENGINE = "src/sync/engine"
+const SERVER = "test/sync/simulator/server.ts"
+const COMPARISON = "src/sync/comparison"
+const KINDS = "src/sync/contract/kinds.ts"
+
+export const SERIES_BUGS: readonly Bug[] = [
+  {
+    name: "nameNotStored",
+    what: "the server says ok to an event of a series, and forgets which date it replaces",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "Object.entries(change.set ?? {}).map(([name, one]) => [name, clean(one)]),",
+        `Object.entries(change.set ?? {})
+        .filter(([name]) => name !== "partOf")
+        .map(([name, one]) => [name, clean(one)]),`,
+      ],
+    ],
+  },
+  {
+    name: "halfRule",
+    what: "the server keeps a part of the earlier rule in the new one",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "const value = fields[name] ?? null\n",
+        `const value =
+        name === "repeat" && fields[name] && record.fields[name]?.value
+          ? { ...fields[name], until: record.fields[name].value.until }
+          : (fields[name] ?? null)
+`,
+      ],
+    ],
+  },
+  {
+    name: "datesGoWithSeries",
+    what: "the deletion of a series takes the events along that replace its dates",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        `              task.kind === "task" &&
+              ownerEventOf(valuesOf(task)) === record,`,
+        `              ((task.kind === "task" &&
+                ownerEventOf(valuesOf(task)) === record) ||
+                valuesOf(task).partOf?.event === record),`,
+      ],
+    ],
+  },
+  {
+    name: "marksGoWithSeries",
+    what: "the deletion of a series takes the marks of its dates along",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        `              task.kind === "task" &&
+              ownerEventOf(valuesOf(task)) === record,`,
+        `              ((task.kind === "task" &&
+                ownerEventOf(valuesOf(task)) === record) ||
+                valuesOf(task).date?.event === record),`,
+      ],
+    ],
+  },
+  {
+    name: "wrongDate",
+    what: "the server answers a mark with the date of another one",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "        fields: valuesOf(stored),\n",
+        `        fields:
+          kind === "dateMark"
+            ? {
+                ...valuesOf(stored),
+                date: valuesOf(
+                  [...this.#account.records.values()].find(
+                    (one) => one.kind === kind,
+                  ),
+                ).date,
+              }
+            : valuesOf(stored),
+`,
+      ],
+    ],
+  },
+  {
+    name: "ruleNotOffered",
+    what: "the rule of a deleted series is not offered back",
+    research: [],
+    patches: [
+      [
+        KINDS,
+        'offeredBack: ["title", "time", "location", "description", "repeat"]',
+        'offeredBack: ["title", "time", "location", "description"]',
+      ],
+    ],
+  },
+  {
+    name: "backAsOrdinary",
+    what: "a changed date that is brought back no longer says which date it replaces",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "      { ...item.fields, ...getOwner(item) },\n",
+        `      Object.fromEntries(
+        Object.entries({ ...item.fields, ...getOwner(item) }).filter(
+          ([name]) => name !== "partOf",
+        ),
+      ),
+`,
+      ],
+    ],
+  },
+  {
+    name: "ruleTypedAgain",
+    what: "a new title says the rule again, as if it was typed too",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "return Object.keys(fields).flatMap((field) => {",
+        `const names = Object.keys(fields)
+  if (kind === "personalEvent" && names.includes("title")) names.push("repeat")
+  return names.flatMap((field) => {`,
+      ],
+    ],
+  },
+  {
+    name: "unknownBlocks",
+    what: "a change that an older version does not know stops all the others",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "      isKnown(row) &&\n",
+        "      queue.every(isKnown) &&\n",
+      ],
+    ],
+  },
+  {
+    name: "unknownSaid",
+    what: "an older version sends a change that it does not know",
+    research: [],
+    patches: [[`${ENGINE}/request.ts`, "      isKnown(row) &&\n", ""]],
+  },
+  {
+    name: "unknownKindDropped",
+    // In a page alone it is repaired: the number of items no longer matches the one
+    // of the account, so everything is downloaded again.
+    what: "an older version keeps no item of a kind it does not know",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        'import { mergeCalendar } from "./calendars"\n',
+        `import { mergeCalendar } from "./calendars"
+import { isKnownKind } from "../contract"
+`,
+      ],
+      [
+        `${ENGINE}/answer.ts`,
+        "for (const record of live) receive(context, record)",
+        "for (const record of live) if (isKnownKind(record.kind)) receive(context, record)",
+      ],
+      [
+        `${COMPARISON}/plan.ts`,
+        "  for (const item of downloaded) {\n",
+        "  for (const item of downloaded) {\n    if (!isKnownKind(item.kind)) continue\n",
+      ],
+    ],
+  },
+  {
+    name: "unknownFieldDropped",
+    what: "an older version does not keep a field it does not know",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/answer.ts`,
+        'import { mergeCalendar } from "./calendars"\n',
+        `import { mergeCalendar } from "./calendars"
+import { KINDS } from "../contract"
+`,
+      ],
+      [
+        `${ENGINE}/answer.ts`,
+        "Object.entries(fields).filter(([name]) => !own.has(name)),",
+        `Object.entries(fields).filter(
+        ([name]) =>
+          !own.has(name) && (KINDS[kind]?.fields.includes(name) ?? true),
+      ),`,
+      ],
+    ],
+  },
+  {
+    name: "marksNotGivenBack",
+    what: "after a restore of the server, a device gives back no mark",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "if (known.length === 0) continue",
+        'if (known.length === 0 || item.kind === "dateMark") continue',
+      ],
+    ],
+  },
+  {
+    name: "markNotAsked",
+    what: "a hidden date joins an account without a question",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        '!["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)',
+        'kind !== "dateMark" && (!["subject", "classMark"].includes(kind) || hasTyped(fields))',
+      ],
+    ],
+  },
+  {
+    name: "shownDateAsked",
+    what: "a date that was hidden and shown again brings a question about nothing",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        '!["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)',
+        '!["subject", "classMark"].includes(kind) || hasTyped(fields)',
+      ],
+    ],
+  },
+]

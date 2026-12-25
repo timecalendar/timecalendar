@@ -5,7 +5,6 @@ import {
   type ExamChoice,
   getSubjectRecordId,
   type Json,
-  type KindName,
 } from "@timecalendar/client-core/sync"
 import { cutClassId } from "../../calendar/business/classId"
 import { subjectKeyOf } from "../../calendar/business/longTitles"
@@ -18,7 +17,12 @@ import type {
   TaskRow,
   WorkspaceRows,
 } from "../../calendar/store/workspaceRows"
-import type { JsonFields, LocalPart, RecordRow } from "./accountRows"
+import type {
+  JsonFields,
+  LocalPart,
+  RecordRow,
+  StoredKind,
+} from "./accountRows"
 
 // An item as the screens read and write it, and as the account keeps it. Only
 // the names and the values that differ are listed here: every other field has
@@ -28,7 +32,7 @@ import type { JsonFields, LocalPart, RecordRow } from "./accountRows"
 type Part = Record<string, unknown>
 
 type Translation<T extends ItemTable> = {
-  kind: KindName
+  kind: StoredKind
   /** The id in the account of the row with this key. */
   recordOf: (key: string) => string
   toRow: (record: RecordRow) => WorkspaceRows[T]

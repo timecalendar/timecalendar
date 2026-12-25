@@ -18,6 +18,8 @@ export const EXCEPTIONS = {
     "D02, 2: the earlier change stays when the two are closer than the delay of the network",
   restore:
     "D02, 3: after a restore of the server, devices that hold different values: the first one to sync decides",
+  oldApp:
+    "D02, 3: after a restore of the server, the later value was only on a version that does not know the field, and such a version sends none of it",
   wrongOrder:
     "D02, 3: restored a second time from a newer backup, after the devices synced: the value of that backup stays",
   unheard:
@@ -188,10 +190,17 @@ export type Giver = {
   readonly waiting: ReadonlySet<string>
   /** Those of the creations among them. */
   readonly creations: ReadonlySet<string>
+  /** Whether its version can say this field at all. */
+  readonly knows: (kind: string, field: string) => boolean
 }
 
 const canGive = ({ fields }: Giver, write: Pick<Write, "key" | "what">) =>
   fields === "all" || fields.has(`${write.key}.${fieldOf(write)}`)
+/** Otherwise only an update of this device may give it. */
+const canSay = (
+  { knows }: Pick<Giver, "knows">,
+  write: Pick<Write, "key" | "what">,
+) => knows(kindOf(write.key), fieldOf(write))
 
 type Holding = {
   readonly dump: Dump
@@ -673,6 +682,27 @@ export class Judge {
           this.#excuse([...own, ...taken], "signedOut")
         }
       }
+  }
+
+  /**
+   * This device goes back to a version that does not know some fields. After a
+   * restore, that one sends none of them, but for what already waits in the queue.
+   */
+  takenBack(
+    giver: Pick<Giver, "dump" | "waiting" | "knows">,
+    others: readonly { dump: Dump }[],
+  ): void {
+    const lost = [...this.#writes.values()]
+      .flat()
+      .filter(
+        (write) =>
+          write.isTakenAway &&
+          this.#holds(giver.dump, write) &&
+          !canSay(giver, write) &&
+          !giver.waiting.has(`${write.key}.${fieldOf(write)}`) &&
+          !others.some((one) => this.#holds(one.dump, write)),
+      )
+    this.#excuse(lost, "oldApp")
   }
 
   /** The items were erased. What the device remembers and has to send was not. */
@@ -1212,10 +1242,12 @@ export class Judge {
   /** Emptied subjects and marks go up without a question: nobody typed them. */
   allowsEmptied(account: number, dump: Dump): void {
     const isEmptied = ({ kind, fields }: LocalRecord) =>
-      (kind === "subject" || kind === "classMark") &&
+      ["subject", "classMark", "dateMark"].includes(kind) &&
       Object.entries(fields).every(
         ([name, value]) =>
-          ["rawTitle", "class"].includes(name) || value === null || !value,
+          ["rawTitle", "class", "date"].includes(name) ||
+          value === null ||
+          !value,
       )
     this.allows(
       account,
@@ -1796,13 +1828,17 @@ export class Judge {
           // No device gives a link back by itself.
           (!isLink(write) &&
             [...givers, ...out.filter((one) => canGive(one, write))].some(
-              ({ dump: one }) => this.#holds(one, write),
+              (one) => canSay(one, write) && this.#holds(one.dump, write),
             ) &&
             isAgreed)
         isTaken ||= !isKept && wasThere(write)
         // With what it had replaced before it was sent, which nobody compared.
-        if (!isKept && (isTaken || lostToLater(write, writes)))
-          this.#excuse([write], "restore")
+        if (!isKept && (isTaken || lostToLater(write, writes))) {
+          const isOnOldApp = [...ahead, ...out].some(
+            (one) => !canSay(one, write) && this.#holds(one.dump, write),
+          )
+          this.#excuse([write], isOnOldApp ? "oldApp" : "restore")
+        }
         if (write.account === account && write.isSent && !isInBackup)
           write.isTakenAway = true
         // The account had it until now, and the backup does not.

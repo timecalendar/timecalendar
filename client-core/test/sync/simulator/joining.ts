@@ -41,6 +41,11 @@ export type Joining = {
   /** Its 30 days are over: the app erases it at its next start. */
   readonly isCopyOver: boolean
   readonly addressOf: (token: string) => string
+  /**
+   * An app from before sends no field that it does not know, and asks nothing about
+   * it. It keeps the value, and its update sends it.
+   */
+  readonly knows: (kind: string, field: string) => boolean
 }
 
 const fail = (message: string): never => {
@@ -49,14 +54,23 @@ const fail = (message: string): never => {
 const encode = (value: Json | undefined) => JSON.stringify(value ?? null)
 
 /** Written by the school or by the app. */
-const NOT_TYPED = new Set(["rawTitle", "class", "position", "owner"])
+const NOT_TYPED = new Set([
+  "rawTitle",
+  "class",
+  "position",
+  "owner",
+  "date",
+  "partOf",
+])
 const isTyped = ([field, value]: readonly [string, Json]) =>
   !NOT_TYPED.has(field) && value !== null && value !== "" && value !== false
 const hasTyped = (fields: Fields) => Object.entries(fields).some(isTyped)
 
 /** An emptied subject or mark says nothing. The others are made by the student. */
 const saysSomething = ({ kind, fields }: LocalRecord) =>
-  (kind !== "subject" && kind !== "classMark") || hasTyped(fields)
+  !["subject", "classMark", "dateMark"].includes(kind) || hasTyped(fields)
+/** The sheet says a date of a series only with its event, never by itself. */
+const isCounted = (kind: string) => kind !== "dateMark"
 
 const eventOf = ({ kind, fields }: LocalRecord) => {
   const owner = kind === "task" ? fields.owner : null
@@ -143,7 +157,11 @@ function listLacking({
   account,
   deleted,
   addressOf,
-}: Pick<Joining, "before" | "account" | "deleted" | "addressOf">): string[] {
+  knows,
+}: Pick<
+  Joining,
+  "before" | "account" | "deleted" | "addressOf" | "knows"
+>): string[] {
   const met = meetEvents({ before, account, deleted })
   return [...before.dump].flatMap(([key, item]) => {
     const event = eventOf(item)
@@ -156,9 +174,13 @@ function listLacking({
     const isThere = theirs !== null && item.kind === "calendar"
     if (!isThere && (deleted.has(key) || (event && deleted.has(event))))
       return []
-    if (!theirs) return saysSomething(item) ? [key] : []
+    const isKnown = Object.keys(item.fields).some((one) =>
+      knows(item.kind, one),
+    )
+    if (!theirs) return isKnown && saysSomething(item) ? [key] : []
     return Object.entries(item.fields)
       .filter((field) => isTyped(field) && !(field[0] in theirs.fields))
+      .filter(([name]) => knows(item.kind, name))
       .map(([name]) => `${key}.${name}`)
   })
 }
@@ -188,7 +210,9 @@ export function checkQuestion(
     fail(
       `the sheet says that it replaces the copy of ${sheet.replaces?.savedAt}, not ${replaced?.savedAt}`,
     )
-  const items = [...before.dump.values()].filter(saysSomething)
+  const items = [...before.dump.values()].filter(
+    (one) => saysSomething(one) && isCounted(one.kind),
+  )
   const count = (contents: JoiningSheet["onDevice"]) =>
     contents.calendars.length +
     contents.personalEvents +
@@ -203,7 +227,9 @@ export function checkQuestion(
   const isSent = (name: string) =>
     joining.before.dump.get(name)?.calendar !== null
   const added = new Set(
-    lacking.filter(isSent).map((name) => name.replace(/\.\w+$/u, "")),
+    lacking
+      .filter((name) => isSent(name) && isCounted(name.split("/")[0] ?? ""))
+      .map((name) => name.replace(/\.\w+$/u, "")),
   )
   if (count(sheet.added) !== added.size)
     fail(
@@ -332,7 +358,7 @@ export function checkNotAdded(
 
 /** The account kept every value it had, and the device lost none of its own. */
 export function checkAdded(joining: Joining, result: JoinResult | null): void {
-  const { before, after, account, deleted, addressOf } = joining
+  const { before, after, account, deleted, addressOf, knows } = joining
   // Killed at the end: the student saw no last screen.
   const isDifference = (
     test: (difference: JoinResult["differences"][number]) => boolean,
@@ -382,7 +408,7 @@ export function checkAdded(joining: Joining, result: JoinResult | null): void {
       if (!isTheirs) {
         if (encode(present.fields[name]) !== encode(value))
           fail(`${key}.${name} is gone from the device`)
-        if (!waiting.has(`${keyNow}.${name}`))
+        if (knows(item.kind, name) && !waiting.has(`${keyNow}.${name}`))
           fail(`${key}.${name} will never be sent`)
         continue
       }

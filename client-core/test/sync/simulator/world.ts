@@ -1,5 +1,4 @@
 import type { ClassCopy } from "../../../src/classes"
-import { compare } from "../../../src/sync/comparison"
 import {
   type AnyChange,
   type AnyRecord,
@@ -19,17 +18,16 @@ import {
   type RecordRef,
   type SignOutList,
   type Snapshot,
-  SYNC_FORMAT,
   type SyncAnswer,
   type SyncClient,
   type SyncNetwork,
   type SyncOperation,
   type SyncStorage,
 } from "../../../src/sync/contract"
-import { createSyncClient, queueEdit } from "../../../src/sync/engine"
 import { isExpired } from "../../../src/sync/engine/offers"
 import { normalizeSubjectKey } from "../../../src/subjects"
 import { createMemoryStorage } from "../../../src/sync/testing"
+import { type App, getOldApp, NEW_APP, STORING_APP } from "./apps"
 import { getCommonPoint } from "./commonPoint"
 import {
   checkAdded,
@@ -60,6 +58,8 @@ import {
   type SignIn,
   type Under,
 } from "./script"
+import { addOfSeries, ruleOf, SERIES_CHOICES } from "./series"
+import { SeriesRules } from "./seriesRules"
 import { createModel, type SimulatedServer } from "./server"
 
 // Several devices, one server and one judge, on a clock of their own. Only the
@@ -88,6 +88,8 @@ const OF_AN_ERASED_ACCOUNT: ReadonlySet<string> = new Set([
 export const KIND_CHOICES: readonly {
   readonly kind: KindName
   readonly fields: readonly string[]
+  /** Only the items that have this field. */
+  readonly having?: string
 }[] = [
   { kind: "calendar", fields: ["name", "visible", "color"] },
   {
@@ -98,10 +100,9 @@ export const KIND_CHOICES: readonly {
   { kind: "classMark", fields: ["hidden"] },
   { kind: "classMark", fields: ["exam"] },
   { kind: "subject", fields: ["title", "color", "emoji", "note"] },
+  ...SERIES_CHOICES,
 ]
 type KindChoice = (typeof KIND_CHOICES)[number]
-/** An older version stores these fields and shows none of them. */
-const UNKNOWN_BEFORE = new Set(["personalEvent.description", "subject.emoji"])
 
 const CLASSES: readonly ClassCopy[] = TITLES.slice(0, 2).map(
   (title, index) => ({
@@ -136,6 +137,15 @@ const toWaiting = (queue: readonly QueueRow[]): ReadonlySet<string> =>
 const isCreation = ({ action }: QueueRow) => action === "create"
 const toDump = (records: readonly LocalRecord[]): Dump =>
   new Map(records.map((record) => [keyOf(record), record]))
+const onlyKnown = (dump: Dump, { knows }: App): Dump =>
+  new Map(
+    [...dump].map(([key, one]) => {
+      const fields = Object.entries(one.fields).filter(([field]) =>
+        knows(one.kind, field),
+      )
+      return [key, { ...one, fields: Object.fromEntries(fields) }]
+    }),
+  )
 /** The screen after an edit, which only writes and removes items. */
 function edited(before: Dump, operations: readonly SyncOperation[]): Dump {
   const after = new Map(before)
@@ -241,7 +251,7 @@ type Device = {
   joinedAt: number
   /** Minutes of difference with the real time. */
   clock: number
-  isOld: boolean
+  app: App
   /** A version from before the queue. */
   isWithoutQueue: boolean
   isGone: boolean
@@ -259,14 +269,7 @@ type Device = {
 
 type Kept = Pick<
   Device,
-  | "id"
-  | "session"
-  | "account"
-  | "joinedAt"
-  | "clock"
-  | "isOld"
-  | "undo"
-  | "copy"
+  "id" | "session" | "account" | "joinedAt" | "clock" | "app" | "undo" | "copy"
 > & {
   log: Disk["log"]
   pending: ReturnType<Judge["remember"]>
@@ -280,18 +283,22 @@ export type WorldOptions = {
     newId: () => string
     pageSize: number
   }) => SimulatedServer
+  /** The version from before, with a bug planted in it too. */
+  readonly getOldApp?: () => Promise<App>
 }
 
 type Request = Parameters<SyncNetwork["sync"]>[0]
 
 export class World {
   readonly judge: Judge
+  readonly series = new SeriesRules()
   /** What the judge said in the middle of a write. */
   violation: Violation | null = null
   readonly server: SimulatedServer
   readonly devices: Device[] = []
   readonly #script: Script
   readonly #trace: (line: string) => void
+  readonly #getOldApp: () => Promise<App>
   readonly #random = createRandom(7)
   readonly #addresses = new Map<string, string>()
   /** The address of each subscription, also when its calendar is lost. */
@@ -317,6 +324,7 @@ export class World {
   constructor(script: Script, options: WorldOptions = {}) {
     this.#script = script
     this.#trace = options.trace ?? (() => {})
+    this.#getOldApp = options.getOldApp ?? getOldApp
     this.judge = new Judge(
       () => this.#now,
       (token) => this.#addresses.get(token) ?? token,
@@ -394,7 +402,7 @@ export class World {
         this.#trace(`    device ${device.id} is killed`)
         kill()
       },
-      client: createSyncClient({
+      client: device.app.createSyncClient({
         storage: this.#watch(device, () => process),
         network: this.#connect(device, () => process),
         platform: {
@@ -404,8 +412,8 @@ export class World {
         },
         server: "https://api.example",
         whenDeleted: "keepData",
-        compare,
-        format: device.isOld ? SYNC_FORMAT - 1 : SYNC_FORMAT,
+        compare: device.app.compare,
+        format: device.app.format,
       }),
     }
     return process
@@ -474,6 +482,9 @@ export class World {
     const result = await this.#commit(device.disk, operations, revision)
     if (result !== "applied") return result
     const after = await this.#dump(device)
+    this.#checkSeries((rules) => {
+      rules.holds(`device ${device.id}`, after)
+    })
     const isErased = operations.some(
       (one) =>
         one.do === "putBack" ||
@@ -487,6 +498,7 @@ export class World {
         const { memory } = await device.disk.storage.read([])
         const heard = toHeard(memory)
         this.judge.received(device.id, device.account, before, after, heard)
+        this.series.keeps(`device ${device.id}`, before, after)
       })
     }
     if (held) {
@@ -518,6 +530,15 @@ export class World {
   async #checkWrite(check: () => void | Promise<void>): Promise<void> {
     try {
       await check()
+    } catch (error) {
+      if (error instanceof Violation) this.violation ??= error
+      throw error
+    }
+  }
+
+  #checkSeries(check: (rules: SeriesRules) => void): void {
+    try {
+      check(this.series)
     } catch (error) {
       if (error instanceof Violation) this.violation ??= error
       throw error
@@ -634,6 +655,9 @@ export class World {
       sync: (request) =>
         send(
           (person) => {
+            this.#checkSeries((rules) => {
+              rules.sent(`device ${device.id}`, device.app, request.changes)
+            })
             this.#sent.push({ person, request })
             this.#requested.push({ device: device.id, request })
             return this.server.sync(person, request)
@@ -667,19 +691,24 @@ export class World {
     const added = settled
       .filter((one) => one.link !== undefined && !one.delete)
       .map(keyOf)
-    for (let account = 0; account < this.#script.accounts; account += 1)
+    for (let account = 0; account < this.#script.accounts; account += 1) {
       // With an account go all its items, and nobody deleted one of them.
-      if (!this.#ended.has(account))
-        this.judge.served(account, this.#readAccount(account), {
-          device,
-          sent,
-          added:
-            device !== null && this.devices[device]?.session === account
-              ? added
-              : [],
-          course: this.server.getCourse(String(account)),
-          delay,
-        })
+      if (this.#ended.has(account)) continue
+      const live = this.#readAccount(account)
+      this.#checkSeries((rules) => {
+        rules.holds(`account ${account}`, live)
+      })
+      this.judge.served(account, live, {
+        device,
+        sent,
+        added:
+          device !== null && this.devices[device]?.session === account
+            ? added
+            : [],
+        course: this.server.getCourse(String(account)),
+        delay,
+      })
+    }
   }
 
   // --- What a student writes -------------------------------------------------
@@ -692,6 +721,7 @@ export class World {
   ): Promise<void> {
     if (edits.length === 0) return
     this.#now += PACE
+    this.series.typed(edits.filter((one) => one.do !== "delete"))
     const { storage } = device.disk
     for (;;) {
       const snapshot = await storage.read("all")
@@ -744,7 +774,7 @@ export class World {
       const about = new Set([edit, ...concerned].map(keyOf))
       const added: ReturnType<QueueEdit> = device.isWithoutQueue
         ? []
-        : queueEdit(edit, {
+        : device.app.queueEdit(edit, {
             memory,
             rows: rows.filter((row) => about.has(keyOf(row))),
             records: concerned,
@@ -769,6 +799,7 @@ export class World {
     this.#values += 1
     const n = this.#values
     if (field === "color") return `#${n.toString(16).padStart(6, "0")}`
+    if (field === "repeat") return ruleOf(n)
     if (field === "time") {
       const start = START + n * 60 * MINUTE
       return {
@@ -789,12 +820,13 @@ export class World {
   /** The items of one kind on a device, always in the same order. */
   async #listItems(
     device: Device,
-    { kind, fields }: KindChoice,
+    { kind, fields, having }: KindChoice,
   ): Promise<LocalRecord[]> {
     const { records } = await device.disk.storage.read("all")
     return records.filter(
       (one) =>
         one.kind === kind &&
+        (having === undefined || Boolean(one.fields[having])) &&
         // A mark is either hidden or an exam in the scripts.
         (kind !== "classMark" || (fields[0] ?? "") in one.fields),
     )
@@ -804,9 +836,6 @@ export class World {
     const items = await this.#listItems(device, choice)
     return items[n % items.length]
   }
-
-  #canEdit = (device: Device, kind: string, field: string) =>
-    !(device.isOld && UNKNOWN_BEFORE.has(`${kind}.${field}`))
 
   async #add(device: Device, choice: KindChoice, n: number): Promise<void> {
     const { kind } = choice
@@ -825,6 +854,11 @@ export class World {
       return this.#save(device, [
         { do: "create", kind, record, fields, ...more },
       ])
+    }
+    if (choice.having || kind === "dateMark") {
+      if (!device.app.shows(kind, choice.having ?? "date")) return
+      const hand = { value: text, newId: this.#newId }
+      return this.#save(device, addOfSeries(choice, records, n, hand))
     }
     switch (kind) {
       case "calendar":
@@ -947,10 +981,10 @@ export class World {
     const item = await this.#pick(device, choice, n)
     if (!item) return
     const { kind, record } = item
-    const known = choice.fields.filter((name) =>
-      this.#canEdit(device, kind, name),
-    )
-    const field = known[fieldNumber % known.length] ?? ""
+    const known = choice.fields.filter((name) => device.app.shows(kind, name))
+    const field = known[fieldNumber % known.length]
+    // An app from before shows nothing of it.
+    if (field === undefined) return
     const now = item.fields[field]
     const next =
       value === undefined ? this.#next(choice.kind, field, now) : value
@@ -1021,9 +1055,10 @@ export class World {
     if (!form || !present) return
     const choice = KIND_CHOICES.find(({ kind }) => kind === form.kind)
     const known = (choice?.fields ?? []).filter((name) =>
-      this.#canEdit(device, form.kind, name),
+      device.app.shows(form.kind, name),
     )
-    const field = known[fieldNumber % known.length] ?? ""
+    const field = known[fieldNumber % known.length]
+    if (field === undefined) return
     const kind = form.kind as KindName
     const typed = { [field]: this.#next(kind, field, form.fields[field]) }
     const all: Fields = mode === "all" ? { ...form.fields, ...typed } : typed
@@ -1064,12 +1099,16 @@ export class World {
 
   // --- Accounts --------------------------------------------------------------
 
+  /** What they can still give back: an app from before says no field of its update. */
   async #others({ id, account }: Device) {
     const others = this.devices.filter(
       (one) => one.id !== id && one.account === account && !one.isGone,
     )
     return Promise.all(
-      others.map(async (one) => ({ id: one.id, dump: await this.#dump(one) })),
+      others.map(async (one) => ({
+        id: one.id,
+        dump: onlyKnown(await this.#dump(one), one.app),
+      })),
     )
   }
 
@@ -1261,6 +1300,7 @@ export class World {
         earlierCopy !== null &&
         isExpired(earlierCopy.savedAt, this.#now + device.clock * MINUTE),
       addressOf: (token) => this.#addresses.get(token) ?? token,
+      knows: device.app.knows,
     }
     if (!isJoined || isOurs) checkCopyKept(joining)
     return { step, joining, isJoined, leave }
@@ -1478,6 +1518,7 @@ export class World {
   // --- What happens to a device ----------------------------------------------
 
   async #addDevice(from?: Kept): Promise<Device> {
+    const isOld = this.#script.oldApp && this.devices.length === 1
     const device: Device = {
       disk: await this.#openDisk(from?.log),
       tabs: [null, null],
@@ -1485,7 +1526,7 @@ export class World {
       account: null,
       joinedAt: this.#now,
       clock: 0,
-      isOld: this.#script.oldApp && this.devices.length === 1,
+      app: isOld ? await this.#getOldApp() : NEW_APP,
       undo: null,
       copy: null,
       ...(from && {
@@ -1493,7 +1534,7 @@ export class World {
         account: from.account,
         joinedAt: from.joinedAt,
         clock: from.clock,
-        isOld: from.isOld,
+        app: from.app,
         undo: from.undo,
         copy: from.copy,
       }),
@@ -1622,7 +1663,10 @@ export class World {
   }
 
   /** What this device can give to its account, as the server has it now. */
-  async #readGiver({ disk }: Device, account: number): Promise<Giver | null> {
+  async #readGiver(
+    { disk, app: { knows } }: Device,
+    account: number,
+  ): Promise<Giver | null> {
     const { memory, queue, download } = await disk.storage.read([])
     if (!memory) return null
     const dump = toDump((await disk.storage.read("all")).records)
@@ -1643,7 +1687,7 @@ export class World {
           .map((name) => `${key}.${name}`),
       )
       const fields = course ? new Set(lacked) : ("all" as const)
-      return { dump, fields, waiting, creations }
+      return { dump, fields, waiting, creations, knows }
     }
     // Downloaded whole and not compared yet: the device shows it at its next
     // start, before it asks the server anything.
@@ -1668,6 +1712,7 @@ export class World {
       fields: isFurther ? "all" : new Set([...waiting, ...sentBack]),
       waiting,
       creations,
+      knows,
     }
   }
 
@@ -1772,7 +1817,7 @@ export class World {
         const field = choice.fields[action.field % choice.fields.length] ?? ""
         const was = item?.fields[field]
         if (!item || typeof was !== "string") return
-        if (!this.#canEdit(device, item.kind, field)) return
+        if (!device.app.shows(item.kind, field)) return
         const { kind, record } = item
         const change = (value: Fields[string]): Edit => ({
           do: "change",
@@ -1789,8 +1834,9 @@ export class World {
         const canBeCleared =
           choice.kind === "subject" ||
           field === "exam" ||
+          field === "repeat" ||
           (choice.kind === "personalEvent" && field === "description")
-        if (!canBeCleared || !this.#canEdit(device, choice.kind, field)) return
+        if (!canBeCleared || !device.app.shows(choice.kind, field)) return
         return this.#edit(
           device,
           { ...choice, fields: [field] },
@@ -1937,9 +1983,17 @@ export class World {
       case "fromBackup":
         return this.#fromBackup(device, action.lost ?? false)
       case "upgrade":
-      case "downgrade":
-        this.#restart(device, { isOld: action.a === "downgrade" })
+        this.#restart(device, { app: action.first ? STORING_APP : NEW_APP })
         return
+      case "downgrade": {
+        const app = await this.#getOldApp()
+        const waiting = await this.#getWaiting(device)
+        const dump = await this.#dump(device)
+        const others = await this.#others(device)
+        this.judge.takenBack({ dump, waiting, knows: app.knows }, others)
+        this.#restart(device, { app })
+        return
+      }
       case "withoutQueue":
       case "withQueue":
         this.#restart(device, { isWithoutQueue: action.a === "withoutQueue" })
@@ -2008,7 +2062,7 @@ export class World {
     for (const device of this.devices)
       this.#restart(device, {
         killAfter: null,
-        isOld: false,
+        app: NEW_APP,
         isWithoutQueue: false,
       })
     for (const device of this.devices)
@@ -2134,6 +2188,8 @@ export type Outcome = {
   readonly used: Judge["used"]
   /** The offers that a device held when it joined, and what became of them. */
   readonly offersMet: World["offersMet"]
+  /** What students wrote of repeating events. */
+  readonly seriesMet: SeriesRules["met"]
   /** Null when the script did not get there. */
   readonly end: End | null
 }
@@ -2145,16 +2201,19 @@ export async function runScript(
 ): Promise<Outcome> {
   const world = new World(script, options)
   const { offersMet } = world
+  const seriesMet = world.series.met
+  const { used } = world.judge
   try {
     await world.run()
     const end = await world.getEnd()
-    return { failure: world.violation, used: world.judge.used, offersMet, end }
+    return { failure: world.violation, used, offersMet, seriesMet, end }
   } catch (error) {
     if (!(error instanceof Error)) throw error
     return {
       failure: world.violation ?? error,
-      used: world.judge.used,
+      used,
       offersMet,
+      seriesMet,
       end: null,
     }
   }

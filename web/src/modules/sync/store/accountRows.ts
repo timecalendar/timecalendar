@@ -1,6 +1,5 @@
 import {
   type AnyRecord,
-  isKnownKind,
   type Json,
   type KindName,
   type LocalRecord,
@@ -37,10 +36,16 @@ export type RecordRow = LocalRecord & { key: string; local?: LocalPart }
 
 type Keyed<T> = T & { key: string }
 
-type RecordTables = { [K in KindName]: RecordRow }
+/**
+ * The kinds that this version shows. It has no place yet for a date hidden in an event
+ * that repeats: a mark stays in `otherKinds`, as it came, and is sent back untouched.
+ */
+export type StoredKind = Exclude<KindName, "dateMark">
+
+type RecordTables = { [K in StoredKind]: RecordRow }
 
 export type AccountRows = RecordTables & {
-  /** The kinds of a newer version. */
+  /** The kinds without a table: those of a newer version, and `dateMark`. */
   otherKinds: RecordRow
   queue: QueueRow & { order: number }
   /** The revision, and the parts of a snapshot that are one value. */
@@ -79,7 +84,7 @@ const KIND_TABLES = {
   personalEvent: true,
   task: true,
   otherKinds: true,
-} as const satisfies Record<KindName | "otherKinds", true>
+} as const satisfies Record<StoredKind | "otherKinds", true>
 
 /** The tables of what the student did, one per kind. */
 export type RecordTable = keyof typeof KIND_TABLES
@@ -108,8 +113,11 @@ export const ACCOUNT_SCHEMA: Record<string, string> = TABLE_KEYS
 export const accountKeyOf = (table: AccountTable, row: object) =>
   (row as Record<string, unknown>)[TABLE_KEYS[table]] as string
 
+const isStoredKind = (kind: string): kind is StoredKind =>
+  kind !== "otherKinds" && Object.hasOwn(KIND_TABLES, kind)
+
 export const tableOf = (kind: string): RecordTable =>
-  isKnownKind(kind) ? kind : "otherKinds"
+  isStoredKind(kind) ? kind : "otherKinds"
 
 export const recordKey = ({ kind, record }: RecordRef) =>
   JSON.stringify([kind, record])

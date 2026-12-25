@@ -1,5 +1,5 @@
 import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
-import { SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
+import { PHONE_SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
 import type { ConfigContext, ExpoConfig } from "expo/config"
 import fs from "node:fs"
 import path from "node:path"
@@ -181,7 +181,7 @@ const readStoredData = () => {
   ) as { entries?: { tag?: string }[] }
   const migration = journal.entries?.at(-1)?.tag
   if (!migration) throw new Error(`No last migration in ${MIGRATIONS}`)
-  return { syncFormat: SYNC_FORMAT, migration }
+  return { syncFormat: PHONE_SYNC_FORMAT, migration }
 }
 
 export default ({ config }: ConfigContext): ExpoConfig => {

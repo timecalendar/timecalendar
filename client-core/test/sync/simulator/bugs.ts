@@ -1,4 +1,6 @@
 import { type Plugin, runnerImport } from "vite"
+import { type App, loadOldApp } from "./apps"
+import { SERIES_BUGS } from "./seriesBugs"
 
 // The 54 bugs of the research (X06, `sim/x06-mutants.ts`), planted again in the
 // code that ships. The research had three designs, so several of them are the same
@@ -400,6 +402,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 
 /** Rules that are newer than the research: the contract, and what was found here. */
 export const NEW_BUGS: readonly Bug[] = [
+  ...SERIES_BUGS,
   {
     name: "erasedLeft",
     what: "a device leaves an erased account without a word",
@@ -1923,11 +1926,14 @@ export async function findBug(
   const { ALL_CASES } = await load<typeof import("./allCases")>("allCases.ts")
   const { runCase } = await load<typeof import("./runCase")>("runCase.ts")
   check()
+  // An app from before has the bug too.
+  let oldApp: Promise<App> | undefined
+  const getOldApp = () => (oldApp ??= loadOldApp([plugin]))
   const found: string[] = []
   // The scripts written for one bug are the last ones.
   for (const one of ALL_CASES.toReversed()) {
     if (only && !only.includes(one.name)) continue
-    const { failure } = await runCase(one)
+    const { failure } = await runCase(one, { getOldApp })
     // Anything else is an engine that no longer runs, which proves nothing.
     if (failure?.name !== "Violation") continue
     found.push(one.name)

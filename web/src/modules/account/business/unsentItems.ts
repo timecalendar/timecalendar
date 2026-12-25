@@ -2,13 +2,12 @@ import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import {
   type FieldsByKind,
   getSubjectRecordId,
-  isKnownKind,
-  type KindName,
   type NamedOffer,
   type SignOutList,
 } from "@timecalendar/client-core/sync"
 import { formatClassDate } from "@/modules/calendar/business/dateHelpers"
 import type { WorkspaceStore } from "@/modules/calendar/store/calendarStore"
+import type { StoredKind } from "@/modules/sync/store/accountRows"
 
 /** An item of this browser that the account does not have, as it is read. */
 export type UnsentItem = { id: string; name: string; text: string }
@@ -23,7 +22,7 @@ const lines = (...texts: (string | null | undefined)[]) =>
   texts.filter(Boolean).join("\n")
 
 const READERS: Record<
-  KindName,
+  StoredKind,
   (workspace: Workspace, record: string) => Read | undefined
 > = {
   calendar: ({ calendars }, record) => {
@@ -61,6 +60,10 @@ const READERS: Record<
   },
 }
 
+/** What is in no table here is never edited here either: it has nothing to copy. */
+const isRead = (kind: string): kind is StoredKind =>
+  Object.hasOwn(READERS, kind)
+
 /** The workspace has it no more: the offer itself holds an event or a task. */
 export const readOffer = ({ name, fields, tasks }: NamedOffer): Read => {
   const { time, location, description } = fields as Partial<
@@ -87,7 +90,7 @@ export const readUnsentItems = (
 ): UnsentItem[] => {
   const items = [
     ...[...waiting, ...refused].flatMap(({ kind, record }) => {
-      const read = isKnownKind(kind) && READERS[kind](workspace, record)
+      const read = isRead(kind) && READERS[kind](workspace, record)
       return read ? [{ id: `${kind} ${record}`, ...read }] : []
     }),
     ...offered.map((offer) => ({
