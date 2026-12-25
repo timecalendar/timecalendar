@@ -1500,8 +1500,10 @@ export class Judge {
     const { live, restores } = this.#side(account)
     const restoredAt = restores.at(-1)?.at ?? 0
     // A repair wins over nothing. A value that the backup had too is no repair.
+    // It may come from another device than the one that typed it.
     const isGivenBack = (write: Write) =>
-      this.#holds(live, write) && write.arrivedAt.some((at) => at > restoredAt)
+      this.#holds(live, write) &&
+      [...write.arrivedAt, ...write.enteredAt].some((at) => at > restoredAt)
     for (const write of [...this.#writes.values()].flat())
       if (
         write.account === account &&

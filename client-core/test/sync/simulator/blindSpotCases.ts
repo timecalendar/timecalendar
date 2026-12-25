@@ -997,6 +997,38 @@ const LINKS: readonly BlindSpot[] = [
   ),
 ]
 
+const AFTER_SECOND_READING: readonly BlindSpot[] = [
+  spot(
+    "lastRepairWins",
+    "blind spot: another device gave the value back, and one that signs in replaces it",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "v1"),
+        sync(0),
+        sync(1),
+        sync(2),
+        backUpServer,
+        type(0, "d2", note),
+        sync(0),
+        sync(1),
+        sync(2),
+        signOut(2, "keep"),
+        type(0, "v2"),
+        sync(0),
+        sync(1),
+        signOut(0),
+        restoreServer,
+        sync(1),
+        signIn(2),
+        sync(2),
+      ],
+      three,
+    ),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1011,5 +1043,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...GIVEN_BACK,
   ...TOO_WIDE,
   ...LINKS,
+  ...AFTER_SECOND_READING,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)
