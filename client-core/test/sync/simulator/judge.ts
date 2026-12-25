@@ -78,6 +78,8 @@ type Write = {
   previous: string | null
   device: number
   account: number | null
+  /** It goes with a new item, or with the new link of a calendar. */
+  isCreation: boolean
   /** Put back, not typed: it fills what is empty and wins over nothing. */
   isFill: boolean
   /** When a joining brought it, into a field that the account did not have. */
@@ -636,6 +638,7 @@ export class Judge {
           previous,
           device,
           account,
+          isCreation: !old || isLinked,
           // The school names a calendar. One that the account has keeps its name.
           isFill: isFill || (!old && record.kind === "calendar"),
           broughtAt: null,
@@ -837,13 +840,12 @@ export class Judge {
 
   /**
    * A creation goes first, with its own time and what the screen shows by then, so
-   * also with an edit made since. So does a calendar added again, which was shown
-   * before and still is. The edits between the two were not sent either.
+   * also with an edit made since. So does a calendar added again, with the name that
+   * it got. The edits between the two were not sent either.
    */
   #findWrongTime(under: Write | null): Write | null {
     for (let one = under; one; one = one.isSent ? null : one.replaced) {
-      const isCreation = one.previous === null || one.previous === one.value
-      if (isCreation && one.isUncertain) return one
+      if (one.isCreation && one.isUncertain) return one
     }
     return null
   }
@@ -1348,6 +1350,7 @@ export class Judge {
           previous: null,
           device,
           account,
+          isCreation: true,
           isFill: true,
           broughtAt: null,
           replaced: null,

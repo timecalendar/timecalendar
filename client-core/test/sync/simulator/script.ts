@@ -139,8 +139,11 @@ export type Action =
    * when the student adds one of them again.
    */
   | { a: "loseCalendar"; n: number; several?: boolean }
-  /** The student imports the link of a missing calendar again. */
-  | { a: "addAgain"; d: number; n: number }
+  /**
+   * The student imports the link of a missing calendar again. The apps let them
+   * give it a name.
+   */
+  | { a: "addAgain"; d: number; n: number; name?: string }
   /** 180 days pass for the memory of the changes. */
   | { a: "forget" }
 

@@ -934,7 +934,7 @@ export class World {
     !calendar || !this.server.hasCalendar(calendar.id)
 
   /** The app sends no name: an old one must not get the time of now. */
-  async #addAgain(device: Device, n: number): Promise<void> {
+  async #addAgain(device: Device, n: number, name?: string): Promise<void> {
     const { records } = await device.disk.storage.read("all")
     const missing = records.filter(
       (one) => one.kind === "calendar" && this.#isMissing(one),
@@ -944,7 +944,7 @@ export class World {
     if (!found || address === undefined) return
     const { kind, record } = found
     const calendar = this.#importCalendar(address)
-    const fields = { visible: true }
+    const fields = { visible: true, ...(name && { name }) }
     await this.#save(device, [{ do: "create", kind, record, fields, calendar }])
   }
 
@@ -1858,7 +1858,7 @@ export class World {
           makeRefused(++this.#values),
         )
       case "addAgain":
-        return this.#addAgain(device, action.n)
+        return this.#addAgain(device, action.n, action.name)
       case "delete":
         return this.#delete(device, this.#kindOf(action.kind), action.n)
       case "undo":

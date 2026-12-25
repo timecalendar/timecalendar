@@ -3784,6 +3784,40 @@ const ADDED_AGAIN: readonly Case[] = [
     },
   ),
   define(
+    // The same with a name, which the apps let the student give with the link.
+    "again: with a name, and another one is typed once the clock was changed",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      { ...addAgain(0), name: "with the link" } as Action,
+      clock(0, -720),
+      type(0, "earlier", calendarName),
+      addAgain(1),
+      type(1, "later", calendarName),
+      sync(0),
+      sync(1),
+    ]),
+    {
+      accepts: ["clock", "secondLink"],
+      check: holds("calendar", { name: "earlier" }),
+    },
+  ),
+  define(
+    "again: with a name, and another one is typed later on the other device",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      { ...addAgain(0), name: "with the link" } as Action,
+      type(0, "earlier", calendarName),
+      addAgain(1),
+      type(1, "later", calendarName),
+      sync(0),
+      sync(1),
+    ]),
+    {
+      accepts: ["secondLink"],
+      check: holds("calendar", { name: "later" }),
+    },
+  ),
+  define(
     "again: a page without the calendar leaves the one whose link waits",
     script([CALENDAR], 1, [
       loseCalendar,
