@@ -57,6 +57,9 @@ const quoted = new Map<string, string>()
 for (const { key, sentence } of rows)
   quoted.set(key, [quoted.get(key), sentence].filter(Boolean).join(" "))
 
+/** The last number of each section: a line that disappears fails here. */
+const LINES = { RE: 23, PP: 127, SU: 45, AD: 47, WE: 5, ST: 17 }
+
 describe("published-texts.md", () => {
   it("quotes each text exactly, all its sentences included", () => {
     expect(rows.length).toBeGreaterThan(0)
@@ -90,10 +93,16 @@ describe("published-texts.md", () => {
     expect(missing).toEqual([])
   })
 
-  it("gives each line a number of its own", () => {
-    const numbers = [...page.matchAll(/^\| ((?:RE|PP|SU|AD|WE|ST)\d+) /gm)].map(
-      ([, number]) => number,
-    )
-    expect(numbers).toEqual([...new Set(numbers)])
-  })
+  it.each(Object.entries(LINES))(
+    "holds each line of %s once",
+    (section, count) => {
+      const numbers = [
+        ...page.matchAll(new RegExp(`^\\| ${section}(\\d+) `, "gm")),
+      ].map(([, number]) => Number(number))
+      expect(
+        numbers.sort((a, b) => a - b),
+        "a new line: raise its count in LINES",
+      ).toEqual(Array.from({ length: count }, (_, index) => index + 1))
+    },
+  )
 })

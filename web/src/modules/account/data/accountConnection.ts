@@ -108,7 +108,7 @@ function questionOf(
 }
 
 const signInHref: AccountSession["signInHref"] = (method, stay) =>
-  hrefToSignIn(method, { stay, lang: i18n.language })
+  hrefToSignIn(method, { stay: stay ? "1" : null, lang: i18n.language })
 
 /** For a page without an account: the sign-in, or why the page is empty. */
 function connectNothing(identity: SignInIdentity | null): Account {
@@ -140,6 +140,7 @@ function connectNothing(identity: SignInIdentity | null): Account {
         }),
       endRest: () => Promise.resolve(null),
       signInHref,
+      signInAgainHref: (method) => signInHref(method, false),
       appleHref: hrefToApple(""),
       get choiceHref() {
         return hrefToChoice()
@@ -348,6 +349,8 @@ async function connect(
       readRest: account.readRest,
       endRest: account.endRest,
       signInHref,
+      signInAgainHref: (method) =>
+        hrefToSignIn(method, { stay: person, lang: i18n.language }),
       get appleHref() {
         const signedIn = readSignedIn()
         return hrefToApple(signedIn?.person === person ? signedIn.signIn : "")

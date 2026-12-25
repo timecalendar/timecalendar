@@ -6,6 +6,7 @@ import {
   type SyncOperation,
   type SyncStorage,
 } from "@timecalendar/client-core/sync"
+import { getUnsent } from "@timecalendar/client-core/sync/engine"
 import {
   ClosedCalendarError,
   NotJoinedError,
@@ -79,7 +80,10 @@ export type AccountState = {
   hasOwnCopy: boolean
   /** The calendar of before stays out of the account: it returns when this ends. */
   isNotAdded: boolean
-  /** How many items only this copy has: those of `unsent` that no other list has. */
+  /**
+   * How many items only this copy has: those of `unsent` that no other list has.
+   * None in a page that keeps nothing: they were gone with the answer.
+   */
   aside: number
   /** Since when the calendar of before is out of the account, or copied in it. */
   setAsideAt: string | null
@@ -158,41 +162,34 @@ export const isThere = (
   status: AccountState["status"],
 ): status is "open" | "joining" => status === "open" || status === "joining"
 
-/** The items of a copy that is of no calendar of before, nor in the account. */
-async function readAside(draft: AccountDraft) {
-  if (stateOf(draft, "ownCopy") !== "notAdded") return []
+/**
+ * The items of a copy that is of no calendar of before, nor in the account. A
+ * page in memory has no such copy: it said so before the student answered.
+ */
+async function readAside(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
+  if (keeps !== "device" || stateOf(draft, "ownCopy") !== "notAdded") return []
   await draft.load("aside")
   return draft.rowsOf("aside").filter((row) => !isOfThisBrowser(row))
 }
 
-/**
- * The items that the account does not have. A server that was restored may lack
- * what was sent before: then every item counts, as in the sign-out of the engine.
- */
+/** The items that the account does not have, as the sign-out of the engine. */
 async function readMissing(draft: AccountDraft): Promise<RecordRef[]> {
-  await draft.load("queue")
-  const { waiting, refused } = getNotInAccount(queueOf(draft))
-  const memory = stateOf(draft, "memory")
-  const download = stateOf(draft, "download")
-  const isErased =
-    memory?.stopped?.reason === "notStarted" ||
-    memory?.lastError === "ACCOUNT_NOT_STARTED"
-  const isUnread =
-    download !== null &&
-    download.account === memory?.account &&
-    download.epoch !== memory.epoch
-  if (!isErased && !isUnread) return [...waiting, ...refused]
-  for (const table of RECORD_TABLES) await draft.load(table)
-  const records = RECORD_TABLES.flatMap((table) => draft.rowsOf(table))
-  return [
-    ...records.filter((row) => !isOfThisBrowser(row)),
-    // Without an account, there is nothing left for a deletion to change.
-    ...(isErased ? [] : waiting),
-  ]
+  for (const table of [...RECORD_TABLES, "queue"] as const)
+    await draft.load(table)
+  const { waiting, refused } = getUnsent({
+    memory: stateOf(draft, "memory"),
+    queue: queueOf(draft),
+    records: RECORD_TABLES.flatMap((table) => draft.rowsOf(table))
+      .filter((row) => !isOfThisBrowser(row))
+      .map(toRecord),
+    download: stateOf(draft, "download"),
+    setAside: stateOf(draft, "setAside"),
+  })
+  return [...waiting, ...refused]
 }
 
 /** What is not in the account. Each item counts once. */
-async function readUnsent(draft: AccountDraft) {
+async function readUnsent(draft: AccountDraft, keeps: SyncStorage["keeps"]) {
   await draft.load("offers")
   // The item of a text that was brought back is what waits, and it counts.
   const offered = draft
@@ -200,7 +197,7 @@ async function readUnsent(draft: AccountDraft) {
     .map(toOffer)
     .filter(({ restored }) => !restored)
   const missing = await readMissing(draft)
-  const aside = await readAside(draft)
+  const aside = await readAside(draft, keeps)
   // Each edit makes a row with an id of its own, but not the one of a mark that no
   // account can take: its value says whether it changed.
   await draft.load("classMark")
@@ -399,7 +396,7 @@ export function createAccountStore(
       withState(async (draft) => ({
         status: statusOf(draft),
         revision: stateOf(draft, "revision") ?? GONE.revision,
-        ...(await readUnsent(draft)),
+        ...(await readUnsent(draft, keeps)),
         hasOwnCopy: stateOf(draft, "ownCopy") !== null,
         isNotAdded: stateOf(draft, "notAdded") !== null,
         setAsideAt:
@@ -429,7 +426,7 @@ export function createAccountStore(
     end: (revision, isRight = () => true) =>
       withState(async (draft, save) => {
         const status = statusOf(draft)
-        const { unsent } = await readUnsent(draft)
+        const { unsent } = await readUnsent(draft, keeps)
         if (status === "gone") return { ending: "putBack", unsent }
         if (!isThere(status)) return { ending: status, unsent }
         const isChanged =

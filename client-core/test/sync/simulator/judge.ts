@@ -184,8 +184,8 @@ type Deletion = {
   /** When a restore of the server brought the item back. */
   undoneAt: readonly number[]
   /**
-   * The event deleted with this task, when the account did not have the task from
-   * this device: it was brought back here from a line, or it is new.
+   * The event deleted with this task, when the task was brought back here from a
+   * line, and the account did not have it from this device.
    */
   goneWith: string | null
   excuse: Exception | null
@@ -739,7 +739,9 @@ export class Judge {
         const event = eventOf(record.fields)
         const isWithEvent =
           event !== null && before.has(event) && !after.has(event)
-        const isNew = own.some((one) => one.key === key && one.isCreation)
+        const isNew = own.some(
+          (one) => one.key === key && one.isCreation && one.isFill,
+        )
         const deletion: Deletion = {
           item,
           key,
@@ -1264,7 +1266,15 @@ export class Judge {
           !write.isFill &&
           shown !== undefined &&
           getTextsOf(shown).some(({ name }) => name === fieldOf(write))
-        if (isText && !JSON.stringify(getListed(offers)).includes(write.value))
+        const isOffered = offers
+          .filter(({ closed }) => !closed)
+          .flatMap((offer) => [offer, ...offer.tasks])
+          .some(
+            (one) =>
+              one.kind === kindOf(write.key) &&
+              encode(one.fields[fieldOf(write)]) === write.value,
+          )
+        if (isText && !isOffered)
           throw new Violation(
             "TEXT",
             `${write.value} went with the event of ${write.key}, and device ${device} says nothing`,

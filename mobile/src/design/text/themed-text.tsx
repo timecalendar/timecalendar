@@ -28,6 +28,7 @@ const headingRole: Record<TypeVariant, boolean> = {
   largeTitle: true,
   title: true,
   title2: true,
+  detailTitle: true,
   sectionTitle: true,
   headline: false,
   body: false,

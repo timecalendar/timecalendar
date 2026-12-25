@@ -3,7 +3,8 @@ import Typography from "@mui/material/Typography"
 import type { JoiningSheet } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
-import { isEmptySheet } from "../business/joiningSheet"
+import { keepsNothing } from "../business/accountState"
+import { hasOnlyValues, isEmptySheet } from "../business/joiningSheet"
 import { dayOf } from "../business/moments"
 import { useAction } from "../business/useAction"
 import type { Join } from "../business/useJoin"
@@ -12,6 +13,7 @@ import { CalendarOfBefore } from "./CalendarOfBefore"
 import { ChoiceUI } from "./ChoiceUI"
 import { ContentsLineUI } from "./ContentsLineUI"
 import { IdentityLineUI } from "./IdentityLineUI"
+import { NotKept } from "./NotKept"
 
 export type JoinQuestionProps = {
   sheet: JoiningSheet
@@ -23,12 +25,23 @@ export type JoinQuestionProps = {
 /** Whether the data of this browser goes into the account. */
 export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
   const { t, i18n } = useTranslation("account")
-  const { session, choosing } = useAccount()
+  const { state, session, choosing } = useAccount()
   const { isRunning, run } = useAction()
-  const { replaces } = sheet
+  const { replaces, notKept } = sheet
+  const onlyValues = hasOnlyValues(sheet)
   const replaced =
     replaces &&
     t("joining.replaces", { date: dayOf(replaces.savedAt, i18n.language) })
+  const doNotAddHint = () => {
+    if (!keepsNothing(state))
+      return [t("joining.doNotAddHint"), replaced].filter(Boolean).join(" ")
+    // The first time, this data is the calendar of before: it stays in its place.
+    return t(
+      join.isJoinedBefore
+        ? "joining.doNotAddHintUnsaved"
+        : "joining.doNotAddHintBefore",
+    )
+  }
   return (
     <Stack spacing={4}>
       <Stack spacing={2}>
@@ -53,6 +66,7 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
             )}
           </Typography>
         )}
+        {notKept.length > 0 && <NotKept differences={notKept} />}
         {isEmptySheet(sheet) && <CalendarOfBefore />}
         {!isEmptySheet(sheet) && (
           <Typography sx={{ fontStyle: "italic" }}>
@@ -83,21 +97,26 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
       ) : (
         <Stack spacing={3}>
           <ChoiceUI
-            hint={t("joining.addHint")}
+            hint={t(
+              notKept.length > 0 ? "joining.addHintNotKept" : "joining.addHint",
+            )}
             disabled={isRunning}
             onClick={() => void join.answer("add")}
           >
-            {t("joining.add")}
+            {t(onlyValues ? "joining.continue" : "joining.add")}
           </ChoiceUI>
           <ChoiceUI
             variant="outlined"
-            hint={[t("joining.doNotAddHint"), replaced]
-              .filter(Boolean)
-              .join(" ")}
+            hint={doNotAddHint()}
             disabled={isRunning}
             onClick={() => void join.answer("doNotAdd")}
           >
-            {t("joining.doNotAdd")}
+            {/* A page that keeps nothing sets nothing aside. */}
+            {t(
+              onlyValues && !keepsNothing(state)
+                ? "joining.setAside"
+                : "joining.doNotAdd",
+            )}
           </ChoiceUI>
           <ChoiceUI
             variant="text"

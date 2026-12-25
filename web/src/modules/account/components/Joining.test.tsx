@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { FieldDifference } from "@timecalendar/client-core/sync"
 import {
@@ -8,7 +8,7 @@ import {
   STATES,
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import {
   dialog,
@@ -30,6 +30,31 @@ const comesBack = {
 }
 const BEFORE =
   "Le calendrier qui était dans ce navigateur n’est pas supprimé. Vous le retrouverez après votre déconnexion. Cet ordinateur est à vous ? Pour ajouter ce calendrier à votre compte, déconnectez-vous, puis reconnectez-vous en cochant « Rester connecté »."
+/** The width of the screen, which a phone changes when it is turned. */
+function watchWidth(width: number) {
+  const listeners = new Set<() => void>()
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    get matches() {
+      const max = /max-width:\s*([\d.]+)px/.exec(media)
+      return max !== null && width <= Number(max[1])
+    },
+    addEventListener: (_: string, listener: () => void) =>
+      listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) =>
+      listeners.delete(listener),
+    // The old names, which sonner still uses.
+    addListener: (listener: () => void) => listeners.add(listener),
+    removeListener: (listener: () => void) => listeners.delete(listener),
+  }))
+  return (next: number) =>
+    act(() => {
+      width = next
+      listeners.forEach((listener) => listener())
+    })
+}
+afterEach(() => vi.unstubAllGlobals())
+
 const unsaved = { keeps: "nothing" } as const
 const NOTHING_HERE = SHEETS.bothEmpty.onDevice
 
@@ -149,6 +174,46 @@ describe("signing in", () => {
     expect(await menuItem()).toHaveFocus()
   })
 
+  it.each([
+    ["signing in", {}, {}],
+    [
+      "a sign-in of somebody else",
+      {
+        state: STATES.joining,
+        joinStep: { step: "failed", reason: "otherAccount" },
+      },
+      { arrival: "signedIn" },
+    ],
+  ] as const)(
+    "keeps the tick when the phone is turned, and only then: %s",
+    async (_, scene, session) => {
+      const turnTo = watchWidth(390)
+      open(scene, session)
+      if (!("arrival" in session)) await openSheet()
+      const box = () => screen.findByRole("checkbox", { name: /^Rester/ })
+      await userEvent.click(await box())
+      const google = () =>
+        screen
+          .getByRole("link", { name: "Continuer avec Google" })
+          .getAttribute("href")
+      for (const width of [844, 390]) {
+        const before = await box()
+        turnTo(width)
+        // The content was built again.
+        await waitFor(() => expect(before).not.toBeInTheDocument())
+        expect(await box()).toBeChecked()
+        expect(google()).toBe("#google-stay")
+      }
+      expect(localStorage).toHaveLength(0)
+      expect(sessionStorage).toHaveLength(0)
+
+      await leaveWithEscape("Compte et synchronisation")
+      await openSheet()
+      expect(await box()).not.toBeChecked()
+      expect(google()).toBe("#google-leave")
+    },
+  )
+
   it("says that a sign-in did not finish, until the sheet is closed", async () => {
     open({}, { arrival: "signInFailed" })
     const sheet = await dialog("Compte et synchronisation")
@@ -243,18 +308,6 @@ describe("joining", () => {
     await press("Terminé")
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(screen.getByRole("main")).toHaveFocus())
-  })
-
-  // An older copy can hold values that the question did not name.
-  it("shows what was not kept after [Do not add] too", async () => {
-    const account = arriving({ step: "ask", sheet: SHEETS.full })
-    await press("Ne pas ajouter")
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      /Ceux de votre compte ont été gardés\.$/,
-    )
-    await press("Comparer")
-    expect(await dialog("Comparer")).toHaveTextContent("Algèbre linéaire · Nom")
-    expect(account.client.calls.at(-1)).toEqual(["answerJoin", "doNotAdd"])
   })
 
   it("starts again with an account that has data by now", async () => {
@@ -516,5 +569,129 @@ describe("an older copy set aside in this browser", () => {
     ).toHaveAccessibleDescription(
       "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées. Elles y remplacent vos données d’avant le 12 mars, qui seront effacées tout de suite.",
     )
+  })
+
+  /** Values differ, and something else is here only. */
+  const both = { ...SHEETS.replacesCopy, notKept: DIFFERENCES }
+  const onlyValues = { ...both, added: NOTHING_HERE }
+  const ERASED = "Les valeurs différentes de ce navigateur sont effacées."
+  const REPLACES =
+    "Ces données sont mises de côté dans ce navigateur pendant 30 jours, puis effacées. Elles y remplacent vos données d’avant le 12 mars, qui seront effacées tout de suite."
+  const TITLE = "Votre compte a d’autres valeurs"
+  const button = (name: string) => screen.getByRole("button", { name })
+
+  it("says which values no copy will hold, when something is added too", async () => {
+    arriving({ step: "ask", sheet: both })
+    const question = await dialog(/^Ajouter les données/)
+    expect(question).toHaveTextContent(
+      "2 matières ont un nom, une couleur ou une note différents ici. Votre compte garde les siens.",
+    )
+    expect(button("Ajouter")).toHaveAccessibleDescription(ERASED)
+    expect(button("Ne pas ajouter")).toHaveAccessibleDescription(REPLACES)
+    expect(question).not.toHaveTextContent("Rien n’est supprimé.")
+  })
+
+  it("has other words when only values differ", async () => {
+    arriving({ step: "ask", sheet: onlyValues })
+    const question = await dialog(TITLE)
+    expect(button("Continuer")).toHaveAccessibleDescription(ERASED)
+    expect(button("Mettre de côté")).toHaveAccessibleDescription(REPLACES)
+    expect(button("Annuler")).toBeVisible()
+    expect(question).not.toHaveTextContent(/ajouter/i)
+  })
+
+  it("says first that the data comes from another account", async () => {
+    const sheet = { ...onlyValues, isFromOtherAccount: true }
+    arriving({ step: "ask", sheet })
+    await dialog("Ces données viennent d’un autre compte")
+    expect(button("Continuer")).toBeVisible()
+  })
+
+  it.each([
+    [
+      "two fields of one subject",
+      [DIFFERENCES[0]!, { ...DIFFERENCES[0]!, field: "note" }],
+      "1 matière a un nom,",
+    ],
+    [
+      "a subject and an event",
+      [
+        DIFFERENCES[0]!,
+        { ...DIFFERENCES[1]!, kind: "personalEvent", field: "title" },
+      ],
+      "2 éléments sont différents ici. Votre compte garde ses valeurs.",
+    ],
+  ] as const)("counts items, not fields: %s", async (_, notKept, text) => {
+    arriving({ step: "ask", sheet: { ...onlyValues, notKept } })
+    expect(await dialog(TITLE)).toHaveTextContent(text)
+  })
+
+  it("never offers an account as empty while values would be lost", async () => {
+    const sheet = { ...SHEETS.bothEmpty, notKept: DIFFERENCES }
+    arriving({ step: "ask", sheet })
+    expect(await dialog(TITLE)).toHaveTextContent("2 matières ont un nom")
+    expect(
+      screen.queryByRole("button", { name: "Utiliser ce compte" }),
+    ).toBeNull()
+  })
+
+  it("compares the values, then comes back to the question", async () => {
+    const account = arriving({ step: "ask", sheet: onlyValues })
+    await press("Comparer")
+    const values = await dialog("Comparer")
+    expect(values).toHaveTextContent("Algèbre linéaire · Nom")
+    expect(values).toHaveTextContent("Maths")
+    await leaveWithEscape("Comparer")
+    expect(await dialog(TITLE)).toBeVisible()
+    expect(button("Comparer")).toHaveFocus()
+    expect(names(account)).toEqual(["beginJoin"])
+  })
+
+  it.each([
+    ["Continuer", "add"],
+    ["Mettre de côté", "doNotAdd"],
+  ])("answers with [%s]", async (name, choice) => {
+    const account = arriving({ step: "ask", sheet: onlyValues }, [])
+    await press(name)
+    await screen.findByText(/^Vos calendriers et vos modifications sont/)
+    expect(account.client.calls.at(-1)).toEqual(["answerJoin", choice])
+  })
+
+  it("changes nothing with [Cancel]", async () => {
+    const account = arriving({ step: "ask", sheet: onlyValues })
+    await press("Annuler")
+    await gonePage("Vous êtes déconnecté.")
+    expect(names(account)).toEqual(["beginJoin", "cancelJoin"])
+  })
+
+  it("asks again with the values of now when one changed", async () => {
+    const [subject] = DIFFERENCES
+    const account = arriving({ step: "ask", sheet: onlyValues })
+    vi.spyOn(account.client, "answerJoin").mockResolvedValueOnce({
+      step: "ask",
+      sheet: {
+        ...onlyValues,
+        notKept: [{ ...subject!, onDevice: "Algèbre 2" }],
+      },
+    })
+    await press("Continuer")
+    expect(await screen.findByText(/^1 matière a un nom/)).toBeVisible()
+    await press("Comparer")
+    expect(await dialog("Comparer")).toHaveTextContent("Algèbre 2")
+  })
+
+  it("sets nothing aside on a page that keeps nothing", async () => {
+    const account = open({
+      state: { ...STATES.notStarted, ...unsaved },
+      joinStep: { step: "ask", sheet: onlyValues },
+    })
+    await openSheet()
+    await press("Reprendre la synchronisation")
+    account.client.show({ state: { ...STATES.joining, ...unsaved } })
+    const question = await dialog(TITLE)
+    expect(button("Ne pas ajouter")).toHaveAccessibleDescription(
+      "Rien n’est gardé dans ce navigateur : ces données seront effacées.",
+    )
+    expect(question).not.toHaveTextContent(/de côté/)
   })
 })

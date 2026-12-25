@@ -2,6 +2,7 @@ import {
   add,
   backUpServer,
   BOTH_COPIES,
+  bringBack,
   CALENDAR,
   type Case,
   calendarColor,
@@ -19,6 +20,7 @@ import {
   step,
   SUBJECT,
   sync,
+  TASK,
   type,
   wait,
   addAgain,
@@ -26,6 +28,7 @@ import {
   MARK,
   edit,
 } from "./cases"
+import { typeTask } from "./lineCases"
 import type { Action } from "./script"
 
 // Faults that the judge once let pass, each with the bug that shows it. These
@@ -1227,6 +1230,113 @@ const AFTER_SECOND_READING: readonly BlindSpot[] = [
   ),
 ]
 
+/** The line of a text that was brought back, which is in no list. */
+const GONE_ACCOUNT: readonly Action[] = [
+  add(0),
+  signIn(0),
+  sync(0),
+  signIn(1),
+  type(0, "Dentist"),
+  sync(0),
+  remove(1),
+  sync(1),
+  sync(0),
+]
+const RESTORED_LINES: readonly BlindSpot[] = [
+  spot(
+    "restoredKeptForOthers",
+    "blind spot: the items are damaged, and the line goes to another student",
+    script(
+      [TASK],
+      0,
+      [
+        ...GONE_ACCOUNT,
+        restoreServer,
+        bringBack(0),
+        { a: "wipe", d: 0 },
+        add(0),
+        signOut(0, "keep"),
+        signIn(0, 1, "doNotAdd"),
+      ],
+      { accounts: 2, ...signedOut },
+    ),
+  ),
+  spot(
+    "restoredKeptForOthers",
+    "blind spot: another student has the same event, and gets the line too",
+    script(
+      [EVENT],
+      0,
+      [
+        ...GONE_ACCOUNT,
+        restoreServer,
+        signOut(1, "keep"),
+        { a: "undo", d: 1 },
+        type(1, "Dentist"),
+        signIn(1, 1, "add"),
+        sync(1),
+        bringBack(0),
+        add(0),
+        signOut(0, "keep"),
+        signIn(0, 1, "doNotAdd"),
+      ],
+      { accounts: 2, ...signedOut },
+    ),
+  ),
+  spot(
+    "sessionEndTakesRestored",
+    "blind spot: a text is lost here, and another device had deleted it before",
+    script(
+      [TASK],
+      0,
+      [
+        ...GONE_ACCOUNT,
+        bringBack(1),
+        sync(1),
+        remove(1),
+        sync(1),
+        restoreServer,
+        bringBack(0),
+        wait(31 * 24),
+        { a: "signOut", d: 0, mode: "ended" },
+        signIn(0),
+      ],
+      signedOut,
+    ),
+    { accepts: ["restoredItem"] },
+  ),
+  spot(
+    // Seed 20492 of the lines, with one text for the event and its task.
+    "orphanTaskForgotten",
+    "blind spot: a task goes with its event, which has the same text",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        typeTask(0, "v1"),
+        sync(0),
+        remove(1, 1),
+        sync(1),
+        remove(1),
+        step(2),
+        type(2, "a note", note),
+        { ...type(0, "v1 of the event"), n: 2 },
+        sync(0),
+        sync(1),
+        onSecond(bringBack(2)),
+        bringBack(1),
+        { ...bringBack(1), n: 2 },
+        typeTask(2, "v1 of the event"),
+      ],
+      { ...three, page: 2 },
+    ),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -1242,5 +1352,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...TOO_WIDE,
   ...LINKS,
   ...AFTER_SECOND_READING,
+  ...RESTORED_LINES,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

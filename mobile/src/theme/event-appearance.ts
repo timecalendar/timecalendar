@@ -359,3 +359,30 @@ export function resolveEventAppearance(input: {
     increasedContrast: input.increasedContrast,
   })
 }
+
+/**
+ * The color of an event as the ink of a text or a small control on a page: the hue of its
+ * swatch, as dark or as light as the page needs for 4.5:1 (7:1 with increased contrast).
+ * `accent` is for the swatch itself, which a student does not read: it stops at 3:1.
+ */
+export function resolveEventInk(input: {
+  color: unknown
+  scheme: EventAppearanceScheme
+  increasedContrast: boolean
+  /** The page behind it, an opaque #RRGGBB. */
+  page: string
+}): string {
+  const accent = parseOpaqueHex(resolveEventAppearance(input).accent)!
+  const page = parseOpaqueHex(input.page) ?? CANVAS_RGB[input.scheme]
+  const floor = input.increasedContrast ? 7 : 4.5
+  const [lightness, chroma, hue] = rgbToOklch(accent)
+  return rgbToHex(
+    tuneLightness(
+      lightness,
+      chroma,
+      hue,
+      input.scheme === "dark" ? 1 : -1,
+      (candidate) => rgbContrast(candidate, page) >= floor,
+    ),
+  )
+}

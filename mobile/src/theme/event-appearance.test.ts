@@ -9,6 +9,7 @@ import {
   EventFallbackColor,
   LIGHT_SURFACE_SEPARATION,
   resolveEventAppearance,
+  resolveEventInk,
 } from "./event-appearance"
 
 const OPAQUE_HEX = /^#[0-9A-F]{6}$/
@@ -234,5 +235,31 @@ describe("event appearance", () => {
     for (const { color, scheme, increasedContrast } of cases(GRID)) {
       expectFloors(color, scheme, increasedContrast)
     }
+  })
+})
+
+describe("resolveEventInk", () => {
+  it("is readable as text on the page for every color", () => {
+    for (const { color, scheme, increasedContrast } of cases([
+      ...PALETTE,
+      ...GRID,
+    ])) {
+      const page = Colors[scheme].background
+      const ink = resolveEventInk({ color, scheme, increasedContrast, page })
+      expect(contrastRatio(ink, page)).toBeGreaterThanOrEqual(
+        increasedContrast ? 7 : 4.5,
+      )
+    }
+  })
+
+  it("is the color of the swatch when that one is readable", () => {
+    const input = {
+      color: "#00796B",
+      scheme: "light",
+      increasedContrast: false,
+    } as const
+    expect(resolveEventInk({ ...input, page: Colors.light.background })).toBe(
+      resolveEventAppearance(input).accent,
+    )
   })
 })
