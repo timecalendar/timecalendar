@@ -23,6 +23,7 @@ import {
   type SwipeAction,
 } from "@/design"
 import {
+  eventKey,
   formatEventDateRange,
   formatFullDay,
   formatShortDateTime,
@@ -54,10 +55,10 @@ const addIcon = { ios: "plus", android: "add" } as const
 
 export function PersonalEventsList() {
   const { t } = useTranslation()
-  const events = usePersonalEvents()
-  const [query, setQuery] = useState("")
   // The Upcoming / Past split point, read once per visit.
   const [now] = useState(() => new Date())
+  const events = usePersonalEvents(now)
+  const [query, setQuery] = useState("")
   const deletion = useDeleteEvent()
   const hasEvents = events.length > 0
   const uses24HourClock = useUses24HourClock()
@@ -94,7 +95,7 @@ export function PersonalEventsList() {
           text: t("personalEvents.form.deleteConfirmation.confirm"),
           style: "destructive",
           onPress: async () => {
-            const removed = await deletion.remove(event.uid)
+            const removed = await deletion.remove(event)
             if (removed) haptics.success()
             else haptics.error()
           },
@@ -251,7 +252,7 @@ function EventRow({
 }) {
   const { t } = useTranslation()
   const range = useEventRange(event, uses24HourClock)
-  const edit = () => router.push(personalEventFormRoute(event.uid))
+  const edit = () => router.push(personalEventFormRoute(event))
   const actions: SwipeAction[] = [
     {
       id: "edit",
@@ -271,16 +272,16 @@ function EventRow({
 
   return (
     <SwipeableRow
-      testID={`personal-event-swipe-${event.uid}`}
+      testID={`personal-event-swipe-${eventKey(event)}`}
       trailingActions={actions}
       resetKey={event.uid}
     >
       <RowContextMenu
-        testID={`personal-event-menu-${event.uid}`}
+        testID={`personal-event-menu-${eventKey(event)}`}
         actions={actions}
       >
         <ListRow
-          testID={`personal-event-row-${event.uid}`}
+          testID={`personal-event-row-${eventKey(event)}`}
           label={event.title}
           subtitle={range}
           details={event.location !== undefined ? [event.location] : undefined}
@@ -289,13 +290,13 @@ function EventRow({
               <ColorDot
                 color={event.color}
                 size="large"
-                testID={`personal-event-row-${event.uid}-color`}
+                testID={`personal-event-row-${eventKey(event)}-color`}
               />
             ),
             width: ColorDotSize.large,
           }}
           trailing="chevron"
-          href={personalEventFormRoute(event.uid)}
+          href={personalEventFormRoute(event)}
           // The label is exactly the title: the shared Maestro flow matches the
           // row by its title cross-platform, and the edit affordance is the hint.
           accessibilityLabel={event.title}

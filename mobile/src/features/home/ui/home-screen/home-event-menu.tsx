@@ -20,7 +20,7 @@ import {
   MenuView,
 } from "@/components/chrome"
 import { haptics } from "@/design"
-import { type CalendarEvent } from "@/features/calendar/data"
+import { type CalendarEvent, eventKey } from "@/features/calendar/data"
 
 export type HomeEventCommands = {
   open: (event: CalendarEvent) => void
@@ -155,7 +155,7 @@ export function HomeEventMenu({
         <View pointerEvents="box-none" style={styles.androidMenuAnchor}>
           <MenuView
             ref={menuRef}
-            testID={`home-event-menu-${event.id}`}
+            testID={`home-event-menu-${eventKey(event.identity)}`}
             shouldOpenOnLongPress
             actions={actions}
             onPressAction={onPressAction}

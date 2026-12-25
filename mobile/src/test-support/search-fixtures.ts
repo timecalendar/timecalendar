@@ -1,6 +1,6 @@
+import type { PersonalEventRow } from "@/features/personal-events/data"
 import type {
   ChecklistRow,
-  PersonalEventRow,
   SearchSources,
   SyncedEventRow,
 } from "@/features/search/data"

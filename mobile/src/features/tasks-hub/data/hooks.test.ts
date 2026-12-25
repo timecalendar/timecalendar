@@ -155,7 +155,7 @@ function renderHub(options?: TasksHubOptions) {
 }
 
 function snapshot(events: CalendarEvent[], ready = true) {
-  return { events, ready }
+  return { events, ready, stored: { rows: [], marks: [] } }
 }
 
 let database: NodeExpoDatabase

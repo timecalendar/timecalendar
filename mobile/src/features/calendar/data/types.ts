@@ -1,8 +1,10 @@
+import type { EventDate } from "./event-date"
+
 export type CalendarEventSource = "synced" | "personal"
 
-export interface CalendarEventIdentityV1 {
+/** The day is only there for a date of an event of the student that repeats. */
+export interface CalendarEventIdentityV1 extends EventDate {
   source: CalendarEventSource
-  uid: string
 }
 
 interface CalendarEventBaseV1 {

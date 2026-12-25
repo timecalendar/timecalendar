@@ -1,5 +1,12 @@
-import { type Href, router, usePathname } from "expo-router"
+import {
+  type Href,
+  router,
+  useGlobalSearchParams,
+  usePathname,
+} from "expo-router"
 import { useEffect, useRef } from "react"
+
+import type { EventDate } from "@/features/calendar/data"
 
 import {
   useWorkspaceActions,
@@ -9,16 +16,23 @@ import {
   type WorkspaceState,
 } from "./store"
 import type { CompanionKind, WorkspaceSection } from "./types"
+import { eventDetailsHref } from "./use-workspace-navigation"
 
 export type ContinuityWorkspaceSnapshot = Pick<
   WorkspaceState,
-  "activeSection" | "companion" | "selectedEventUid" | "focusedDayKey"
+  | "activeSection"
+  | "companion"
+  | "selectedEventUid"
+  | "selectedEventDay"
+  | "focusedDayKey"
 >
 
 export type ContinuityTransitionInput = {
   readonly wasSplitView: boolean
   readonly isSplitView: boolean
   readonly pathname: string
+  /** The `day` of the page of an event. The path does not have it. */
+  readonly day?: string | undefined
   readonly state: ContinuityWorkspaceSnapshot
 }
 
@@ -26,7 +40,7 @@ export type ContinuityTransition =
   | { readonly kind: "noop" }
   | {
       readonly kind: "unfold-to-event"
-      readonly uid: string
+      readonly date: EventDate
     }
   | {
       readonly kind: "unfold-to-section"
@@ -89,7 +103,10 @@ export function resolveContinuityTransition(
   if (!input.wasSplitView && input.isSplitView) {
     const eventUid = parseEventDetailsUid(input.pathname)
     if (eventUid !== null) {
-      return { kind: "unfold-to-event", uid: eventUid }
+      return {
+        kind: "unfold-to-event",
+        date: { uid: eventUid, day: input.day },
+      }
     }
     if (input.pathname === "/tasks") {
       return { kind: "unfold-to-section", section: "tasks" }
@@ -116,7 +133,10 @@ export function resolveContinuityTransition(
   if (state.companion === "inspector" && state.selectedEventUid !== null) {
     return {
       kind: "fold-push",
-      href: `/event-details/${encodeURIComponent(state.selectedEventUid)}` as Href,
+      href: eventDetailsHref({
+        uid: state.selectedEventUid,
+        day: state.selectedEventDay,
+      }),
     }
   }
   if (state.companion === "search") {
@@ -166,7 +186,7 @@ function applyContinuityTransition(
     case "noop":
       return
     case "unfold-to-event":
-      actions.selectEvent(transition.uid, { openInspector: true })
+      actions.selectEvent(transition.date, { openInspector: true })
       actions.setActiveSection("calendar")
       collapseCompactStack()
       return
@@ -197,6 +217,7 @@ export function WorkspaceContinuityCoordinator() {
   const state = useWorkspaceState()
   const actions = useWorkspaceActions()
   const pathname = usePathname()
+  const { day } = useGlobalSearchParams<{ day?: string }>()
 
   const prevUsesSplitViewRef = useRef(layout.usesSplitView)
 
@@ -212,10 +233,11 @@ export function WorkspaceContinuityCoordinator() {
       wasSplitView,
       isSplitView,
       pathname,
+      day,
       state,
     })
     applyContinuityTransition(transition, actions)
-  }, [layout.usesSplitView, pathname, state, actions])
+  }, [layout.usesSplitView, pathname, day, state, actions])
 
   return null
 }

@@ -71,6 +71,10 @@ function readDateOf(value: object | null | undefined): DateOf | null {
   return typeof event === "string" && isDay(day) ? { event, day } : null
 }
 
+/** The id of the first series of its family, which every member names. */
+export const familyOf = (event: DatedEvent) =>
+  readDateOf(event.partOf)?.event ?? event.id
+
 const lengthOf = ({ time }: DatedEvent) =>
   time.endsAt.getTime() - time.startsAt.getTime()
 
@@ -146,7 +150,7 @@ export function openContent<E extends DatedEvent>(
     return clock
   }
   const families = new Map<string, Family<E>>()
-  const familyOf = (id: string) => {
+  const openFamily = (id: string) => {
     let family = families.get(id)
     if (!family) {
       family = { parts: [], starts: [], hidden: new Set(), changes: [] }
@@ -165,13 +169,13 @@ export function openContent<E extends DatedEvent>(
       const clock = repeat && clockOf(repeat.zone)
       const from =
         partOf?.day ?? (repeat && nameOf(repeat, numberOfDay(repeat.from)))
-      const family = familyOf(partOf?.event ?? event.id)
+      const family = openFamily(partOf?.event ?? event.id)
       if (from) family.starts.push(from)
       if (repeat && clock && from)
         family.parts.push({ event, repeat, clock, from })
       else if (!isDamaged) alone.push(itself(event, null))
     } else if (partOf) {
-      const family = familyOf(partOf.event)
+      const family = openFamily(partOf.event)
       family.hidden.add(partOf.day)
       if (!isDamaged) family.changes.push({ event, day: partOf.day })
     } else if (!isDamaged) alone.push(itself(event, null))

@@ -109,6 +109,20 @@ describe("class-reminder native adapter", () => {
       ).toEqual({ kind: "home" })
     })
 
+    it("reads the day of a date, and nothing that is not one", () => {
+      const read = (day: unknown) =>
+        parseClassReminderPayload(
+          "tc-class-reminder:a",
+          data({ kind: "event", uid: "basket", day }),
+        )
+      expect(read("2026-10-29")).toEqual({
+        kind: "event",
+        uid: "basket",
+        day: "2026-10-29",
+      })
+      expect(read(4)).toEqual({ kind: "event", uid: "basket" })
+    })
+
     it.each([
       ["fcm-1", data({ kind: "home" })],
       ["tc-class-reminder:a", { source: "other", target: { kind: "home" } }],
