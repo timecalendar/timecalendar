@@ -667,14 +667,14 @@ describe("two devices that each type something on the same day of two parts", ()
   }
   /** The notes and the tasks of the dates that show. */
   const typedIn = (records: AnyRecord[]) => {
-    const { tasks, ...rest } = contentOf(records)
+    const content = contentOf(records)
     const range = { from: new Date("2026-10-01"), to: new Date("2026-12-15") }
-    const shown = datesBetween({ ...rest, tasks }, range, intlClock)
+    const shown = datesBetween(content, range, intlClock)
     const events = new Set(shown.map(({ event }) => event))
     return [...events]
       .flatMap(({ id: event, description }) => [
         ...(description ? [description] : []),
-        ...tasks.flatMap(({ owner, text }) =>
+        ...content.tasks.flatMap(({ owner, text }) =>
           "personalEvent" in owner && owner.personalEvent === event
             ? [text]
             : [],
