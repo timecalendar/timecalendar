@@ -1,17 +1,15 @@
-import {
-  type Edit,
-  isKnownKind,
-  KINDS,
-  type OfferedText,
-  type QueueEdit,
-  type QueueRow,
-  type RecordRef,
-  type SyncMemory,
-  type SyncOperation,
+import type {
+  Edit,
+  OfferedText,
+  QueueEdit,
+  QueueRow,
+  RecordRef,
+  SyncMemory,
+  SyncOperation,
 } from "@timecalendar/client-core/sync"
 import { and, eq, sql } from "drizzle-orm"
 
-import { canonicalJson, type Fields, type Row } from "./record-kinds"
+import type { Row } from "./record-kinds"
 import { offeredTexts, syncQueue, syncState } from "./schema"
 import type { Statements } from "./statements"
 import type { SyncOperationWriter } from "./sync-operations"
@@ -138,31 +136,6 @@ function toDeletion(
   }
 }
 
-/** A repair of a text counts too: it can hold words that only this phone has. */
-function isTyped({ kind, at }: QueueRow, field: string): boolean {
-  const texts: readonly string[] = isKnownKind(kind)
-    ? KINDS[kind].offeredBack
-    : []
-  return at !== null || texts.includes(field)
-}
-
-/** An edit of the student waited, and the item that is here again lacks it. */
-const isEditLost = (
-  rows: readonly QueueRow[],
-  before: Fields,
-  here: Fields,
-): boolean =>
-  rows.some(
-    (row) =>
-      row.accepted === null &&
-      row.fields.some(
-        (field) =>
-          isTyped(row, field) &&
-          canonicalJson(before[field] ?? null) !==
-            canonicalJson(here[field] ?? null),
-      ),
-  )
-
 export function createAccountHooks({
   queueEdit,
   writeOperations,
@@ -225,17 +198,15 @@ export function createAccountHooks({
      * A deletion wins for ever in an account, even when no answer came back: what
      * comes back is a new item. After signing out with "keep" none was recorded, and
      * the account still has the item: it is put back as it was, with nothing to tell,
-     * so what another device typed meanwhile stays the newer one. When the account
-     * sent it back first, it stays, and an edit it does not have comes back beside it.
+     * so what another device typed meanwhile stays the newer one.
      */
-    bringBack({ kind, record, fields, here }, deletion, context) {
+    bringBack({ kind, record, isNew }, deletion, context) {
       const { memory, isRecorded, offers } = deletion
       const rows = deletion.rows.filter(isIn([{ kind, record }]))
-      if (here && !isEditLost(rows, fields, here)) return null
       const present = readMemory(context)
       const isSameAccount = present?.account === memory?.account
       const isAsBefore =
-        !here &&
+        !isNew &&
         !isRecorded &&
         isSameAccount &&
         present?.status === memory?.status &&

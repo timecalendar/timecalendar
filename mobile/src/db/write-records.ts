@@ -1,8 +1,9 @@
-import type {
-  QueueRow,
-  RecordRef,
-  SyncMemory,
-  SyncOperation,
+import {
+  KINDS,
+  type QueueRow,
+  type RecordRef,
+  type SyncMemory,
+  type SyncOperation,
 } from "@timecalendar/client-core/sync"
 import { and, eq, inArray, ne, sql } from "drizzle-orm"
 import type { ExpoSQLiteDatabase } from "drizzle-orm/expo-sqlite"
@@ -227,14 +228,14 @@ export interface AccountHooks {
     },
   ) => Deletion | undefined
   /**
-   * How an undo brings an item back, or null to leave the one that is `here` again.
-   * It can put back what the deletion took.
+   * How an undo brings an item back. It can put back what the deletion took. `isNew`
+   * when it cannot be as before: its id is taken, or its event has another one now.
    */
   bringBack?: (
-    item: RecordRef & { fields: Fields; here: Fields | undefined },
+    item: RecordRef & { isNew: boolean },
     deletion: Deletion,
     context: Pick<Context, "tx" | "statements" | "now">,
-  ) => BroughtBack | null
+  ) => BroughtBack
 }
 
 export interface BroughtBack {
@@ -526,30 +527,53 @@ function presentId(
   return restored.get(`${kind} ${id}`) ?? id
 }
 
-/** Null when the item is here again, and nothing of it would be lost. */
+/** The deleted item holds a text that the one here does not show. */
+function isTextLost(kind: ItemKind, deleted: Fields, here: Fields): boolean {
+  const texts: readonly string[] = KINDS[kind].offeredBack
+  // An accent can be stored in one or in two characters.
+  const show = (value: unknown) => canonicalJson(value).normalize("NFC")
+  return texts.some((name) => {
+    const text = deleted[name] ?? ""
+    return text !== "" && show(text) !== show(here[name] ?? null)
+  })
+}
+
+/**
+ * Null when the item is here again: it stays as the account has it. Only a text that it
+ * does not show comes back, in a new item beside it (D02). Nothing on the phone says
+ * for sure whether the student typed that text.
+ */
 function bringBack(
   context: Context,
-  { kind, record, fields, unknown }: Extract<StudentEdit, { do: "create" }>,
+  edit: Extract<StudentEdit, { do: "create" }>,
   deletion: Deletion,
 ): BroughtBack | null {
   const { hooks, restored } = context
-  const id = idOf(kind, record)
+  const { kind } = edit
+  const id = idOf(kind, edit.record)
   // Another event can be left under the same id with blanks: it is not this one.
   const row = findRows(context, kind, id).find(
     ({ uid }) => kind !== "personalEvent" || uid === id,
   )
-  const here = row && {
-    ...fieldsOf(context, kind, row),
-    ...readJsonObject(findUnknown(context, { kind, record: id })?.fields),
+  if (
+    row &&
+    (!hooks.bringBack ||
+      !isTextLost(kind, edit.fields, fieldsOf(context, kind, row)))
+  )
+    return null
+  const event =
+    edit.kind === "task" && "personalEvent" in edit.fields.owner
+      ? idOf("personalEvent", edit.fields.owner.personalEvent)
+      : null
+  const isEventNew =
+    event !== null && presentId(context, "personalEvent", event) !== event
+  const item = { kind, record: id, isNew: row !== undefined || isEventNew }
+  const back = hooks.bringBack?.(item, deletion, context) ?? {
+    record: id,
+    isAsBefore: true,
+    isSameAccount: true,
   }
-  const item = { kind, record: id, fields: { ...fields, ...unknown }, here }
-  const asBefore = { record: id, isAsBefore: true, isSameAccount: true }
-  const back = hooks.bringBack
-    ? hooks.bringBack(item, deletion, context)
-    : here
-      ? null
-      : asBefore
-  if (back) restored.set(`${kind} ${id}`, back.record)
+  restored.set(`${kind} ${id}`, back.record)
   return back
 }
 

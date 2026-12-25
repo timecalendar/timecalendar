@@ -460,8 +460,8 @@ On the web, the old block is imported in the same way ([D08](decisions/D08-web-s
 - Requests and answers recorded from the Flutter app, the current phone app and each later version are replayed against
   the server in CI. A removed field or a new required input fails the build.
 - A device receives unknown fields, kinds and error codes without failing. It keeps them.
-- A device that brings back a deleted item gives the new one everything it had received, also what it does not know.
-  So a new field must stay right on a copy of its item under another id.
+- A device that brings back a deleted item in the same account gives the new one everything it had received, also what
+  it does not know. So a new field must stay right on a copy of its item under another id.
 - `POST /v1/sync` has its own validation. The server's global rule refuses unknown fields and would reject
   a newer app.
 - After an update that knows a new field or kind, the device downloads the account again, once.

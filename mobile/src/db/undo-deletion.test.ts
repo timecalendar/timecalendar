@@ -94,11 +94,14 @@ async function openPhone() {
   const wait = () => {
     now += MINUTE
   }
-  const signIn = async (as = IDENTITIES.google.person) => {
+  const signIn = async (
+    as = IDENTITIES.google.person,
+    choice: "add" | "doNotAdd" = "add",
+  ) => {
     wait()
     person = as
     let step = await client.beginJoin({ ...IDENTITIES.google, person })
-    if (step.step === "ask") step = await client.answerJoin("add")
+    if (step.step === "ask") step = await client.answerJoin(choice)
     if (step.step !== "done") throw new Error(JSON.stringify(step))
     await client.syncNow()
   }
@@ -152,6 +155,17 @@ async function openPhone() {
         })
         .sort(),
     readAccount: () => model.read(person),
+    backUp: () => model.backUp(),
+    restore: () => expect(model.restore(0)).toBe(true),
+    /** Puts back what the phone had before it joined, now without an account. */
+    putBackCopy: async () => {
+      wait()
+      const { revision } = await syncStorage.read([])
+      let step = await client.putBack(revision)
+      if (step.step === "ask") step = await client.putBack(step.list.revision)
+      expect(step.step).toBe("done")
+      expect((await syncStorage.read([])).memory).toBeNull()
+    },
     client,
   }
 }
@@ -204,6 +218,8 @@ const [BACK, NEWER] = [
   ["event 1 Dentist B12", "task 1 Card"],
   ["event 1 Newer C3", "task 1 Card"],
 ]
+/** Another title came back: the event of the student is beside it. */
+const BOTH = ["event 1 Newer C3", "event new Dentist B12", "task 1 Card"]
 const NEW = ["event new Dentist B12", "task new Card"]
 /** What was never in this account, or came from another one. */
 const NEW_VISIBLE = ["event new Dentist", "task new Card"]
@@ -212,8 +228,7 @@ const CREATIONS = ["create personalEvent", "create task"]
 
 /**
  * What the student does before the deletion, and before its undo. Then the phone after
- * the undo, its queue, and the account after the next sign-in. Whatever happens, one
- * event and one task.
+ * the undo, its queue, and the account after the next sign-in.
  */
 const CASES: [string, Parameters<typeof play>[1], Omit<Played, "after">][] = [
   [
@@ -258,12 +273,12 @@ const CASES: [string, Parameters<typeof play>[1], Omit<Played, "after">][] = [
   [
     "signed out, then signed in again",
     { before: ["signIn", "signOut"], between: ["signIn"] },
-    { onPhone: NEWER, queued: [], inAccount: NEWER },
+    { onPhone: BOTH, queued: [CREATIONS[0]!], inAccount: BOTH },
   ],
   [
     "signed out, then signed in and out again",
     { before: ["signIn", "signOut"], between: ["signIn", "signOut"] },
-    { onPhone: NEWER, queued: [], inAccount: NEWER },
+    { onPhone: BOTH, queued: [CREATIONS[0]!], inAccount: BOTH },
   ],
   [
     "signed out, then in another account",
@@ -342,15 +357,16 @@ describe("the account sends the item back, before or after the undo", () => {
   const UNCHANGED = ["event 1 Dentist", CARD, EXAM]
 
   /**
-   * What waits, what is deleted during the download, whether the undo comes after it.
-   * Then what the phone and the account both have, each task with the title of its
-   * event.
+   * What is typed while signed out, or all that happens once the phone is signed in.
+   * Then what is deleted during the download, whether the undo comes after it, and what
+   * the phone and the account both have, each task with the title of its event.
    */
   const RETURNS: [
     string,
     {
-      typed: StudentEdit[]
+      typed?: StudentEdit[]
       elsewhere?: Fields
+      prepare?: (phone: Phone) => Promise<void>
       deleted: typeof ref | typeof task
       isUndoneAfter: boolean
     },
@@ -398,24 +414,24 @@ describe("the account sends the item back, before or after the undo", () => {
     ],
     [
       "no edit that waits, before",
-      { typed: [], deleted: ref, isUndoneAfter: false },
+      { deleted: ref, isUndoneAfter: false },
       UNCHANGED,
     ],
     [
       "no edit that waits, after",
-      { typed: [], deleted: ref, isUndoneAfter: true },
+      { deleted: ref, isUndoneAfter: true },
       UNCHANGED,
     ],
     [
       "no edit that waits, and a newer title elsewhere",
       {
-        typed: [],
         elsewhere: { title: "Dentist, moved" },
         deleted: ref,
         isUndoneAfter: true,
       },
       [
         "event 1 Dentist, moved",
+        "event new Dentist",
         "task 1 Card: Dentist, moved",
         "task 1 Exam: Dentist, moved",
       ],
@@ -434,10 +450,42 @@ describe("the account sends the item back, before or after the undo", () => {
         "task 1 Exam: Dentist, floor 2",
       ],
     ],
+    [
+      "an edit that a restore of the server lost",
+      {
+        prepare: async (phone) => {
+          phone.backUp()
+          phone.edit(typeInTask)
+          await phone.client.syncNow()
+          await phone.signOut()
+          expect((await syncStorage.read([])).queue).toEqual([])
+          phone.restore()
+        },
+        deleted: task,
+        isUndoneAfter: true,
+      },
+      [...UNCHANGED, "task new Exam in room 321: Dentist"],
+    ],
+    [
+      "an edit typed while the phone had no account",
+      {
+        prepare: async (phone) => {
+          await phone.signOut()
+          await phone.signIn("other-person", "doNotAdd")
+          await phone.signOut()
+          await phone.putBackCopy()
+          phone.edit(typeInTask)
+          expect((await syncStorage.read([])).queue).toEqual([])
+        },
+        deleted: task,
+        isUndoneAfter: true,
+      },
+      [...UNCHANGED, "task new Exam in room 321: Dentist"],
+    ],
   ]
 
   it.each(RETURNS)("%s", async (_, played, expected) => {
-    const { typed, elsewhere, deleted, isUndoneAfter } = played
+    const { typed = [], elsewhere, prepare, deleted, isUndoneAfter } = played
     const phone = await openPhone()
     const newTask = (record: string, text: string): StudentEdit => ({
       do: "create",
@@ -455,9 +503,12 @@ describe("the account sends the item back, before or after the undo", () => {
       newTask("task-2", "Card"),
     )
     await phone.signIn()
-    await phone.signOut()
-    if (typed.length > 0) phone.edit(...typed)
-    if (elsewhere) phone.changeElsewhere({ set: elsewhere })
+    if (prepare) await prepare(phone)
+    else {
+      await phone.signOut()
+      if (typed.length > 0) phone.edit(...typed)
+      if (elsewhere) phone.changeElsewhere({ set: elsewhere })
+    }
 
     let undo: StudentEdit[] = []
     await phone.signInWhile(() => {

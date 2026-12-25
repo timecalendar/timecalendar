@@ -1,5 +1,5 @@
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
-import type { QueueRow } from "@timecalendar/client-core/sync"
+import type { Fields } from "@timecalendar/client-core/sync"
 import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import { drizzle } from "drizzle-orm/expo-sqlite"
 /** @jest-environment ./jest/node-environment.js */
@@ -606,42 +606,114 @@ describe("an undo", () => {
     },
   )
 
-  const TAKEN: [
-    string,
-    { text?: string; position?: string },
-    Partial<QueueRow>,
-    number,
-  ][] = [
-    ["an edit that waits", { text: "Room 321" }, {}, 2],
+  const place = { title: "École", location: "B12", description: "" }
+  /** The item that the account sends back, and how many there are after the undo. */
+  const HERE_AGAIN: [string, "personalEvent" | "task", Fields, number][] = [
+    ["the same texts", "personalEvent", {}, 1],
+    ["another title", "personalEvent", { title: "Dentist" }, 2],
     [
-      "an edit that was refused",
-      { text: "Room 321" },
-      { refused: [{ field: "text", reason: "too_long" }] },
+      "another time",
+      "personalEvent",
+      {
+        time: {
+          startsAt: "2027-01-11T08:00:00Z",
+          endsAt: "2027-01-11T11:00:00Z",
+        },
+      },
       2,
     ],
-    ["an edit that arrived", { text: "Room 321" }, { accepted: 13 }, 1],
-    ["a repair of a text", { text: "Room 321" }, { at: null }, 2],
-    ["a repair of a place", { position: "a2" }, { at: null }, 1],
+    ["no place", "personalEvent", { location: null }, 2],
+    ["another text", "task", { text: "Exam" }, 2],
+    // The deleted one had none: nothing is lost.
+    ["a description", "personalEvent", { description: "Floor 2" }, 1],
+    [
+      "the same title written otherwise",
+      "personalEvent",
+      { title: "École".normalize("NFD") },
+      1,
+    ],
+    [
+      "the same time written otherwise",
+      "personalEvent",
+      {
+        time: {
+          startsAt: "2027-01-11T08:00:00Z",
+          endsAt: "2027-01-11T10:00:00Z",
+        },
+      },
+      1,
+    ],
+    ["another colour", "personalEvent", { color: "#445566" }, 1],
+    ["an exam mark", "personalEvent", { exam: "yes" }, 1],
+    ["an unknown field", "personalEvent", { repeat: { every: "week" } }, 1],
+    ["a tick", "task", { done: true }, 1],
+    ["another class", "task", { owner: { classId: "class-2" } }, 1],
+    ["another place in the list", "task", { position: "a2" }, 1],
   ]
-  it.each(TAKEN)(
-    "of a task that the account sends back, with %s",
-    async (_, fields, row, count) => {
-      seed()
-      await signIn({ status: "kept" })
-      const task = { kind: "task", record: "task-1" } as const
-      const { records } = await syncStorage.read([task])
-      student({ do: "change", ...task, fields })
-      const { queue } = await syncStorage.read([])
-      await applyToPhone({ do: "queue", row: { ...queue[0]!, ...row } })
-      const { undo } = student({ do: "delete", ...task })
-      await signIn()
-      await applyToPhone({ do: "put", ...records[0]! })
-      writeStudentEdits(undo)
-      expect(await owners()).toEqual(
-        Array.from({ length: count }, () => ({ personalEvent: "event-1" })),
+  it.each(HERE_AGAIN)(
+    "of an item that the account sends back with %s",
+    async (_, kind, fields, count) => {
+      const record = `${kind}-1`
+      student(
+        {
+          do: "create",
+          kind: "personalEvent",
+          record: "personalEvent-1",
+          fields: { ...place, color: "#112233", time },
+        },
+        {
+          do: "create",
+          kind: "task",
+          record: "task-1",
+          fields: { owner: { classId: "class-1" }, text: "Card" },
+        },
       )
+      await signIn({ status: "kept" })
+      const { records } = await syncStorage.read([{ kind, record }])
+      const { undo } = student({ do: "delete", kind, record })
+      await signIn()
+      const [item] = records
+      await applyToPhone({
+        do: "put",
+        ...item!,
+        fields: { ...item!.fields, ...fields },
+      })
+      writeStudentEdits(undo)
+      const after = (await syncStorage.read("all")).records.filter(
+        (one) => one.kind === kind,
+      )
+      expect(after).toHaveLength(count)
+      // The one of the account stays as it is.
+      expect(after.find((one) => one.record === record)).toMatchObject({
+        fields: { ...item!.fields, ...fields },
+      })
     },
   )
+
+  it("gives a task its event when only that one is new", async () => {
+    seed()
+    await signIn({ status: "kept" })
+    const { records } = await syncStorage.read([
+      { kind: "personalEvent", record: "event-1" },
+    ])
+    const { undo } = student(deleteEvent)
+    const [item] = records
+    await applyToPhone({
+      do: "put",
+      ...item!,
+      fields: { ...item!.fields, title: "Dentist, moved" },
+    })
+    const [event, task] = writeStudentEdits(undo).records.map(
+      ({ record }) => record,
+    )
+    expect([event, task]).not.toContain("task-1")
+    expect(await owners()).toEqual([{ personalEvent: event }])
+    // The account hears of its owner too.
+    expect(await readQueue()).toEqual([
+      expect.stringContaining(`create personalEvent ${event} `),
+      expect.stringContaining(`create task ${task} `),
+    ])
+  })
 
   describe("of an item with fields that this version does not know", () => {
     const repeat = { every: "week", until: "2027-06-30" }

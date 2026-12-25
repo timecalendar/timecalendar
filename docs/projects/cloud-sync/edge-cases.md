@@ -64,7 +64,7 @@ design. Tickets refer to these numbers.
 | 36 | A task ticked while another device reorders the list | Impossible | Different fields | D02 |
 | 37 | Two tasks placed at the same spot, then a third between them | Covered | Same order everywhere. The run of equal positions is spread when needed | D02 |
 | 38 | A form is open when new data arrives | Covered | The form keeps what is typed. Only the fields the student changed are saved | D03 |
-| 39 | Undo after another device changed the item | Covered | Undo restores only what that action changed | D02 |
+| 39 | Undo after another device changed the item | Covered | Undo restores only what that action changed. On the same field, see 32. The undo of a deletion made while signed out leaves the other device's change | D02 |
 | 40 | "Reset all subjects" while another device adds one | Covered | Only the subjects known here are reset | D02 |
 | 41 | A phone offline for months | Covered | No limit. Deletion markers live as long as the account | D01 |
 | 42 | A device with a wrong clock | Covered | No effect. Only the time between typing and sending counts, measured by the same device | D02 |

@@ -102,8 +102,15 @@ all. A task deleted for itself is offered alone.
 
 - **Cleared is a value.** Emptying a note is a change like another. "Never set" is an absent field.
 - **Deleting an event deletes its tasks.** A task added to it meanwhile on another device follows the table above.
-- **Undo is a new change.** It restores only what the action changed. Undoing a deletion already sent creates a new
-  item. The new item also receives what the device keeps for the deleted one without knowing it.
+- **Undo is a new change, except for a deletion that was never recorded for the account.** It restores only what the
+  action changed, with the time of the undo.
+  - Undoing a recorded deletion creates a new item. In the same account, it also receives what the device keeps for the
+    deleted one without knowing it.
+  - A deletion made after signing out with "keep" is not recorded. Until the next sign-in, its undo puts everything back
+    as it was, with the edits that waited and their own time, and adds nothing to send.
+  - After a sign-in, the undo creates a new item if the deleted one is not there. If the account has sent it back, that
+    one stays, and the deleted one comes back beside it, as a new item, only when it holds a text that the other does not
+    show. A tick or a colour stays as the account has it.
 - **A repair replaces only what nobody changed since.** After a restore, it is allowed on fields that the backup
   brought back ([D11](D11-restore-pause-versions.md)).
 - **"Reset all subjects"** resets the subjects known on the device at that moment.
@@ -245,3 +252,6 @@ The simulator accepts these cases and no other. A new one stops the work ([produ
 - D02, amendment (a field never changes, an undo gives back what is unknown): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-advisor-learned-fields-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, edits applied; mandate: "auto until the end"; evidence `main` at `3accc13a3`, #875 at `9216bb361`
+- D02, amendment (the undo of a deletion after "keep"): approved by advisor (Claude Opus 5.6 xhigh,
+  task cloud-sync-phone-1-advisor-undo-after-keep-r1, round 1), 2026-12-25, verdict `approve_with_edits`,
+  edits applied; mandate: "auto until the end"; evidence `main` at `973889b90`, #887 at `3ba139cb1`
