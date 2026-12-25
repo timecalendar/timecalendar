@@ -190,6 +190,8 @@ describe("the cleaning of unused accounts", () => {
     const isGone = ({ id }: Unused) => void outside.logins.delete(id)
     const hasNoAddress = ({ id }: Unused) =>
       void (outside.logins.get(id)!.email = undefined)
+    const hasNullAddress = ({ id }: Unused) =>
+      void (outside.logins.get(id)!.email = null)
     const isRefused = ({ email }: Unused) =>
       void outside.refusedAddresses.add(email!)
     /** Set before a reply to every "RCPT TO", which would come first. */
@@ -224,6 +226,7 @@ describe("the cleaning of unused accounts", () => {
     it.each([
       ["the login is gone", isGone],
       ["the login has no address", hasNoAddress],
+      ["the address of the login is null", hasNullAddress],
       ["the address is refused for good", isRefused],
     ])("deletes 30 days later, not before: %s", async (_, breakIt) => {
       const used = await addUnused(0)
@@ -312,13 +315,29 @@ describe("the cleaning of unused accounts", () => {
 
     it(`judges at most ${UNUSED_ACCOUNTS_LIMIT} accounts in one run, whatever the answers`, async () => {
       for (let n = 0; n < 3; n++) await addGone(30)
-      for (let n = 0; n < 2; n++) isFull(await addUnused(23))
+      const early = [await addUnused(23), await addUnused(23)]
+      for (const login of early) isFull(login)
+      for (let n = 0; n < 4; n++) {
+        const failing = await addUnused(23)
+        early.push(failing)
+        outside.mailReplies.set(
+          `RCPT TO:<${failing.email}>`,
+          "451 4.7.1 try again later",
+        )
+      }
+      // Before the others: the ones unused for longest come first.
+      await test.db.query(
+        `UPDATE "account" SET "lastUsedAt" = $2 WHERE "subject" = ANY($1)`,
+        [early.map(({ id }) => id), subDays(subMonths(NOW, 23), 5)],
+      )
       for (let n = 0; n < UNUSED_ACCOUNTS_LIMIT; n++) await addUnused(23)
       await addUnused(0)
 
-      expect(await failure()).toMatch(/^2 mailboxes are full or disabled/)
+      expect(await failure()).toMatch(
+        /^4 emails were not sent: .*\. Also, 2 mailboxes are full or disabled/,
+      )
 
-      expect(outside.mails).toHaveLength(UNUSED_ACCOUNTS_LIMIT - 5)
+      expect(outside.mails).toHaveLength(UNUSED_ACCOUNTS_LIMIT - 9)
       // And the login of the account used last.
       expect(reads()).toHaveLength(UNUSED_ACCOUNTS_LIMIT + 1)
     })
@@ -432,18 +451,24 @@ describe("the cleaning of unused accounts", () => {
         expect(await startOf(newest)).toBeNull()
       })
 
-      it("finds a login server that gives no address any more", async () => {
-        const logins = [await addUnused(1), await addUnused(0)]
-        for (let n = 0; n < 5; n++) logins.push(await addUnused(24))
-        for (const login of logins) hasNoAddress(login)
+      it.each([
+        ["leaves it out", hasNoAddress],
+        ["says null", hasNullAddress],
+      ])(
+        "finds a login server that gives no address any more: it %s",
+        async (_, breakIt) => {
+          const logins = [await addUnused(1), await addUnused(0)]
+          for (let n = 0; n < 5; n++) logins.push(await addUnused(24))
+          for (const login of logins) breakIt(login)
 
-        for (const days of [0, 30, 60])
-          expect(await failure(addDays(NOW, days))).toContain(
-            "the login server gives no address for the accounts used and created last either",
-          )
-        expect(await subjects()).toHaveLength(7)
-        for (const login of logins) expect(await startOf(login)).toBeNull()
-      })
+          for (const days of [0, 30, 60])
+            expect(await failure(addDays(NOW, days))).toContain(
+              "the login server gives no address for the accounts used and created last either",
+            )
+          expect(await subjects()).toHaveLength(7)
+          for (const login of logins) expect(await startOf(login)).toBeNull()
+        },
+      )
 
       it("is content with the address of one of the two", async () => {
         const created = await addUnused(1)
@@ -462,6 +487,23 @@ describe("the cleaning of unused accounts", () => {
         const gone = await addGone()
         await run()
         expect(reads()).toEqual([gone.id, used.id])
+      })
+
+      it("asks about the same account each time when several have the same date", async () => {
+        const gone = await addGone()
+        // The highest id is neither the first nor the last one in the table.
+        const logins: string[] = []
+        for (const digit of [1, 3, 9, 2, 5]) {
+          const login = outside.addLogin()
+          logins.push(login.id)
+          await test.addAccount(login.id, {
+            id: `${digit}0000000-0000-4000-8000-000000000000`,
+            createdAt: NOW,
+            lastUsedAt: NOW,
+          })
+        }
+        await run()
+        expect(reads()).toEqual([gone.id, logins[2]])
       })
 
       it("leaves out the logins of the kept list", async () => {

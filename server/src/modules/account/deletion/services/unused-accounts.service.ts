@@ -133,20 +133,19 @@ export class UnusedAccountsService {
       failed: 0,
     }
     const unreachable: AccountLogin[] = []
+    // All but the ones that are used again: a run has an end, whatever goes wrong.
+    let judged = 0
     let inARow = 0
     let lastError: unknown
     for (const account of candidates) {
-      if (
-        counts.sent + counts.full + unreachable.length ===
-        UNUSED_ACCOUNTS_LIMIT
-      )
-        break
+      if (judged === UNUSED_ACCOUNTS_LIMIT) break
       // The login server is in doubt: nobody else is judged or written to.
       if (unreachable.length > MAX_UNREACHABLE) break
       if (inARow === MAX_FAILURES_IN_A_ROW) break
       try {
         const outcome = await this.warnOne(account, unusedSince, clock)
         counts[outcome] += 1
+        if (outcome !== "used") judged += 1
         if (outcome === "unreachable" || outcome === "noAddress")
           unreachable.push(account)
         // Only an email that left shows that both servers work.
@@ -154,6 +153,7 @@ export class UnusedAccountsService {
       } catch (error) {
         lastError = error
         counts.failed += 1
+        judged += 1
         inARow += 1
       }
     }

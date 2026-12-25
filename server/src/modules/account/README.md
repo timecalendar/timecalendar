@@ -142,7 +142,7 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
 | `bring-back`       | Brings items back, named by their references. Every device receives them as a normal change                |
 | `copy-data`        | Writes everything we hold about an account in a new JSON file, for the person                              |
 | `new-epoch`        | After a restore: a new epoch for every account. See [the restore](../../../README.md)                      |
-| `forget-warnings`  | Forgets when the last 30 days of unused accounts started, so that they start again. Stop the job first     |
+| `forget-warnings`  | Forgets when the last 30 days of unused accounts started, so that they start again. Stop both jobs first   |
 | `unused-logins`    | Counts the logins without an account, and those the job `unused_logins` would erase now. Erases none       |
 
 - **A command that changes something** first says what it would do and changes nothing. It does it with `--confirm` and the id of the

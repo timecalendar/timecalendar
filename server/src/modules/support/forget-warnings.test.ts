@@ -46,7 +46,9 @@ describe("forgetting the dates of unused accounts", () => {
     expect(first.output).toContain(
       "Unused accounts whose last 30 days started: 2",
     )
-    expect(first.output).toContain("Empty UNUSED_ACCOUNTS_CRON first")
+    expect(first.output).toContain(
+      "Empty UNUSED_ACCOUNTS_CRON and UNUSED_LOGINS_CRON first",
+    )
     expect(first.output).toContain("Nothing was changed")
     expect(await test.accounts()).toEqual(before)
 

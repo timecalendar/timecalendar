@@ -37,7 +37,9 @@ describe.each([
   it.each([
     "550 5.1.1 the mailbox does not exist",
     "550-5.1.1 the mailbox does not exist.\r\n550 5.1.1 Look for a mistake",
+    "550 5.1.2 the domain does not exist",
     "553 5.1.3 bad address syntax",
+    "551 5.1.6 the mailbox has moved",
     "550 5.1.10 the domain accepts no email",
     "501 5.1.3 bad address syntax",
     "550 5.1.1",

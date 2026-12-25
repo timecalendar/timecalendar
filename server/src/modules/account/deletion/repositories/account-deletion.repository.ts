@@ -152,7 +152,7 @@ export class AccountDeletionRepository {
 
   /**
    * The account of this issuer that was used, or created, last. These accounts
-   * and the kept logins are left out.
+   * and the kept logins are left out. Of several with this date, always the same.
    */
   findLast(
     date: "lastUsedAt" | "createdAt",
@@ -167,7 +167,7 @@ export class AccountDeletionRepository {
         id: Not(In([...except])),
         subject: Not(In([...kept])),
       },
-      order: { [date]: "DESC" },
+      order: { [date]: "DESC", id: "DESC" },
     })
   }
 

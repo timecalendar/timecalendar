@@ -15,7 +15,8 @@ const ID = z.string().min(1)
 const USERS = z.array(
   z.object({ id: ID, createdTimestamp: z.int().positive() }),
 )
-const USER = z.object({ id: ID, email: z.string().optional() })
+/** `null` is no address, like one that is missing. */
+const USER = z.object({ id: ID, email: z.string().nullish() })
 const USER_IN_FULL = USER.extend({ createdTimestamp: z.int().positive() })
 const PROVIDERS = z.array(
   z.object({ identityProvider: ID, userId: z.string().optional() }),

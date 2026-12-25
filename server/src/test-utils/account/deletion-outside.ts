@@ -20,7 +20,7 @@ export type OutsidePart = "login" | "apple" | "storage" | "mail"
 
 interface Login {
   id: string
-  email?: string
+  email?: string | null
   createdAt: Date
   /** The offline sessions, by client. */
   sessions: { id: string; client: string }[]
