@@ -4,8 +4,7 @@ import { useLayoutEffect, useState } from "react"
 const SMALLEST_BODY = 8
 
 /** What stays in view of the head and the foot, in pixels. */
-type Kept = { head: number; foot: number }
-const NOTHING: Kept = { head: 0, foot: 0 }
+const NOTHING = { head: 0, foot: 0 }
 
 const remInPixels = () =>
   parseFloat(getComputedStyle(document.documentElement).fontSize)
@@ -20,12 +19,17 @@ const measure = (sheet: HTMLElement) => {
   const needed = Math.min(body, SMALLEST_BODY * remInPixels())
   // A pixel for heights that are not whole.
   const isTooLow = clientHeight - head - foot < needed - 1
-  const kept: Kept = isTooLow ? NOTHING : { head, foot }
-  return { kept, room: [clientWidth, clientHeight, head, foot].join() }
+  return {
+    kept: isTooLow ? NOTHING : { head, foot },
+    room: [clientWidth, clientHeight, head, foot].join(),
+  }
 }
 
 /** Moves only the sheet, never the page behind. */
-const showFocusedField = (sheet: HTMLElement, { head, foot }: Kept) => {
+const showFocusedField = (
+  sheet: HTMLElement,
+  { head, foot }: typeof NOTHING,
+) => {
   const { activeElement } = document
   if (!sheet.contains(activeElement)) return
   if (!activeElement?.matches("input, textarea, select")) return
@@ -55,9 +59,7 @@ export const useSheetScroll = () => {
     let lastRoom = ""
     const update = () => {
       const { kept, room } = measure(sheet)
-      setKept((last) =>
-        last.head === kept.head && last.foot === kept.foot ? last : kept,
-      )
+      setKept(kept)
       if (lastRoom && lastRoom !== room) showFocusedField(sheet, kept)
       lastRoom = room
     }

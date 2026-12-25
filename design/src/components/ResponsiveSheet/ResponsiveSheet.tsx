@@ -9,7 +9,7 @@ import Slide from "@mui/material/Slide"
 import { useTheme } from "@mui/material/styles"
 import Typography from "@mui/material/Typography"
 import useMediaQuery from "@mui/material/useMediaQuery"
-import { useId, useState, type CSSProperties, type ReactNode } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { useMessageHeight } from "../Toaster/messageHeight"
 import { DialogFade } from "./DialogFade"
@@ -97,15 +97,12 @@ export const ResponsiveSheet = ({
           "aria-modal": true,
           "aria-labelledby": titleId,
           "aria-describedby": subtitleId,
-          // For what stays in view inside the body too, over the answers.
-          style: {
-            "--sheet-head": `${head}px`,
-            "--sheet-foot": `${foot}px`,
-          } as CSSProperties,
           sx: [
             {
               maxHeight,
-              scrollPaddingBlock: "var(--sheet-head) var(--sheet-foot)",
+              // For what stays in view inside the body too, over the answers.
+              "--sheet-foot": `${foot}px`,
+              scrollPaddingBlock: `${head}px ${foot}px`,
             },
             phone
               ? phoneSheet(keyboardInset)
@@ -114,7 +111,7 @@ export const ResponsiveSheet = ({
         },
       }}
     >
-      <Box sx={keptInView("top", head > 0)}>
+      <Box sx={keptInView(head > 0)}>
         {phone && (
           <Box
             aria-hidden
@@ -186,7 +183,7 @@ export const ResponsiveSheet = ({
       </DialogContent>
       <Box
         sx={[
-          keptInView("bottom", head > 0),
+          keptInView(head > 0),
           phone && { paddingBottom: "env(safe-area-inset-bottom, 0px)" },
         ]}
       >

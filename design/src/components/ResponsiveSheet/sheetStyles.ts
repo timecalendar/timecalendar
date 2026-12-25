@@ -28,15 +28,14 @@ export const sheetMaxHeight = ({
   return `max(${underMessage}, min(${all}, ${SMALLEST_SHEET}rem))`
 }
 
-/** Over the body, in the color of the sheet. */
-export const keptInView = (edge: "top" | "bottom", isKept: boolean) =>
+/** The title at the top and the answers at the bottom, over the body. */
+export const keptInView = (isKept: boolean) =>
   ({
+    position: isKept ? "sticky" : "static",
+    insetBlock: 0,
+    zIndex: 1,
     flexShrink: 0,
     bgcolor: "inherit",
-    position: isKept ? "sticky" : undefined,
-    top: edge === "top" ? 0 : undefined,
-    bottom: edge === "bottom" ? 0 : undefined,
-    zIndex: isKept ? 1 : undefined,
   }) as const
 
 export const phoneSheet = (keyboardInset: number) => ({
