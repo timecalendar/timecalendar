@@ -1,6 +1,5 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
-import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
 import {
   recoveryIntro,
@@ -8,6 +7,7 @@ import {
 } from "@timecalendar/client-core/import-recovery"
 import { useEffect, useRef, useState } from "react"
 import { useToast } from "@/lib/useToast"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import { type FailedImport, planOf } from "./failedImport"
 import { NewLinkStep } from "./NewLinkStep"
 import { PastedLinkUI } from "./PastedLinkUI"
@@ -95,7 +95,7 @@ export function LinkRecovery({
           />
         )}
         {messageFor === failed && (
-          <TextField
+          <CalendarTextFieldUI
             multiline
             value={texts.noLink.message}
             label={texts.noLink.copyMessage}

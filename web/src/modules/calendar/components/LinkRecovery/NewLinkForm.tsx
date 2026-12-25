@@ -1,6 +1,5 @@
 import ContentPasteRounded from "@mui/icons-material/ContentPasteRounded"
 import Stack from "@mui/material/Stack"
-import TextField from "@mui/material/TextField"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
   canSendAtOnce,
@@ -11,6 +10,7 @@ import { useMemo } from "react"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { z } from "zod"
 import { AppButton } from "@timecalendar/design/components"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import type { ClipboardText } from "./useClipboardText"
 import { useRecoveryTexts } from "./useRecoveryTexts"
 
@@ -90,7 +90,7 @@ export function NewLinkForm({
         render={({ field: { ref, ...field }, fieldState }) => {
           const problem = fieldState.error?.message ?? error
           return (
-            <TextField
+            <CalendarTextFieldUI
               {...field}
               inputRef={ref}
               onChange={(event) => {
