@@ -276,3 +276,27 @@ it("gives the whole series and its marks back to a server that lost them", async
   expect(changesSince(since).every(({ at }) => at === null)).toBe(true)
   expect(await onWebsite()).toEqual(ALL)
 })
+
+it("does not undo an edit on every date, once another device made the event repeat", async () => {
+  const id = "7a1f2c3d-0000-4000-8000-000000000002"
+  const alone: Fields = {
+    title: "Ballet",
+    color: "#112233",
+    time: series.time!,
+  }
+  writeElsewhere({ [id]: alone })
+  await page.client.syncNow()
+  const saved = await page.actions.changePersonalEvent(id, { title: "Danse" })
+  await page.client.syncNow()
+  writeElsewhere({ [id]: { title: "Danse", repeat: RULE } })
+  await page.client.syncNow()
+
+  const since = sent.length
+  const reported = vi.spyOn(console, "error").mockReturnValue()
+  await saved!.undo()
+  reported.mockRestore()
+  await page.client.syncNow()
+  expect(changesSince(since)).toEqual([])
+  expect(inAccount()[id]).toMatchObject({ title: "Danse", repeat: RULE })
+  expect(page.workspace().failure).toEqual({ reason: "failed" })
+})

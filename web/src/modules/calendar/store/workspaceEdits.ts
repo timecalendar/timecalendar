@@ -16,7 +16,12 @@ import {
   sanitizeHexColor,
   STORED_CALENDAR_NAME_MAX_LENGTH,
 } from "../data/mappers/calendars"
-import type { NewCalendarInput, SavedCalendar, SyncedCalendar } from "../types"
+import type {
+  EventRepeat,
+  NewCalendarInput,
+  SavedCalendar,
+  SyncedCalendar,
+} from "../types"
 import { markClass } from "./classMarkEdits"
 import {
   DEFAULT_CALENDAR_NAME,
@@ -317,18 +322,29 @@ export const addPersonalEvent =
     return id
   }
 
-/**
- * Whether the event is there to be changed on its own. Throws when it repeats, or is a
- * changed date that a series still gives: without it, the series would show that date.
- */
-async function isThere(tx: WorkspaceTransaction, id: string) {
+/** The series of an event as it is saved now: the screen can be older. */
+export async function repeatOf(
+  tx: WorkspaceTransaction,
+  id: string,
+): Promise<EventRepeat | undefined> {
   const row = await tx.get("personalEvents", id)
-  if (
-    (row?.repeat || row?.partOf) &&
-    repeatsOf(await tx.all("personalEvents")).has(id)
-  )
-    throw new RepeatingEventError()
-  return row !== undefined
+  return row?.repeat || row?.partOf
+    ? repeatsOf(await tx.all("personalEvents")).get(id)
+    : undefined
+}
+
+/**
+ * Throws when the event repeats, or is a changed date that a series still gives: without
+ * it, the series would show that date.
+ */
+export async function refuseSeries(tx: WorkspaceTransaction, id: string) {
+  if (await repeatOf(tx, id)) throw new RepeatingEventError()
+}
+
+/** Whether the event is there to be changed on its own. Throws for one of a series. */
+async function isThere(tx: WorkspaceTransaction, id: string) {
+  await refuseSeries(tx, id)
+  return (await tx.get("personalEvents", id)) !== undefined
 }
 
 /** Changes fields of an event. False when it no longer exists. */

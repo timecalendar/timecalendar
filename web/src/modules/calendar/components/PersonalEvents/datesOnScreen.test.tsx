@@ -18,7 +18,9 @@ import { usePersonalEventForm } from "../../business/usePersonalEventForm"
 import { useTaskEditing } from "../../business/useTaskEditing"
 import { useTimetableNavigation } from "../../business/useTimetableNavigation"
 import { useWorkspaceEvents } from "../../business/useWorkspaceEvents"
+import { useWorkspaceStore } from "../../store/calendarStore"
 import type { WorkspaceBackend } from "../../store/workspaceBackend"
+import { writeWorkspace } from "../../store/workspaceWriter"
 import type { CalendarViewMode } from "../../types"
 import {
   BASKET,
@@ -230,4 +232,90 @@ describe("the dates of a series on screen", () => {
       await waitFor(() => expect(jump).not.toBeInTheDocument())
     },
   )
+})
+
+describe("the tasks of an event that starts to repeat elsewhere", () => {
+  const { time, repeat } = BASKET
+  /** The event is on Thursday 22 only. Then it repeats from Thursday 15. */
+  const open = async () => {
+    otherTab = await openTestWorkspace()
+    await store({
+      rows: [
+        {
+          ...BASKET,
+          repeat: null,
+          time: {
+            start: "2026-10-22T16:30:00.000Z",
+            end: "2026-10-22T18:00:00.000Z",
+          },
+        },
+      ],
+    })
+    renderWithProviders(<Page day="2026-10-22" />)
+    await userEvent.click(tileOn("Jeudi 22 octobre"))
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Ajouter une tâche" }),
+    )
+    await userEvent.type(field(), "Chaussures")
+  }
+  const field = () => screen.getByRole("textbox", { name: "Nouvelle tâche" })
+  const makeWeekly = () =>
+    act(() =>
+      writeWorkspace(otherTab, (tx) =>
+        tx.set("personalEvents", BASKET.id, { time, repeat }),
+      ),
+    )
+  const state = () => useWorkspaceStore.getState()
+  let reported: { mockRestore: () => void }
+  beforeEach(() => {
+    reported = vi.spyOn(console, "error").mockReturnValue()
+    return () => reported.mockRestore()
+  })
+
+  it("are not saved on another day, and what was typed stays in its field", async () => {
+    await open()
+    await makeWeekly()
+    await waitFor(() => expect(state().failure).toEqual({ reason: "failed" }))
+    // The details stay on the day that was opened.
+    expect(screen.getByRole("dialog")).toHaveTextContent(/jeudi 22 octobre/i)
+    expect(field()).toHaveValue("Chaussures")
+    await userEvent.type(field(), "{Enter}")
+    await waitFor(() => expect(field()).toHaveValue("Chaussures"))
+    expect(state().tasks).toEqual([])
+
+    await userEvent.click(screen.getByRole("button", { name: "sheet.close" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await userEvent.click(tileOn("Jeudi 22 octobre"))
+    await screen.findByRole("dialog")
+    expect(field()).toHaveValue("Chaussures")
+    expect(state().tasks).toEqual([])
+  })
+})
+
+it("moves a task among those of its own event, on a first date that was changed", async () => {
+  await store({ marks: [hideDate("2026-10-15")] })
+  const { id } = BASKET
+  await act(() =>
+    writeWorkspace(otherTab, async (tx) => {
+      for (const [text, owner, position] of [
+        ["A", ON_TUESDAY.id, "a0"],
+        ["B", id, "a0"],
+        ["C", id, "a1"],
+      ] as const)
+        await tx.add("tasks", { id: text, owner, text, done: false, position })
+    }),
+  )
+  renderWithProviders(<Page day="2026-10-26" />)
+  await userEvent.click(tileOn("Mardi 27 octobre"))
+  const texts = () =>
+    screen
+      .getAllByRole("button", { name: /^Modifier : / })
+      .map(({ textContent }) => textContent)
+  await waitFor(() => expect(texts()).toEqual(["A", "B", "C"]))
+  // One task alone has no other place, and the first of the series cannot go up.
+  expect(screen.queryByRole("button", { name: "Descendre : A" })).toBeNull()
+  expect(screen.getByRole("button", { name: "Monter : B" })).toBeDisabled()
+  await userEvent.click(screen.getByRole("button", { name: "Monter : C" }))
+  await waitFor(() => expect(texts()).toEqual(["A", "C", "B"]))
+  expect(screen.getByText("C : place 1 sur 2")).toBeInTheDocument()
 })

@@ -27,6 +27,9 @@ export type EventTasksProps = {
   editing: TaskEditing
 }
 
+const ownerOf = ({ owner }: Task) =>
+  "personalEvent" in owner ? owner.personalEvent : undefined
+
 /** The tasks of a class or an event, in its details. */
 export function EventTasks({ event, tasks, editing }: EventTasksProps) {
   const { t } = useTranslation("calendar")
@@ -51,16 +54,27 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
   )
   if (newField === "closed" && editing.newTextOf(event) !== "")
     setNewField("kept")
+  // The event became a series while the student typed: what was typed stays there.
+  const hasField = canAdd || (repeat !== undefined && newField === "kept")
   const isEmpty = canAdd && newField === "closed" && tasks.length === 0
-  const hasNothing = repeat !== undefined && !canAdd && tasks.length === 0
+  const hasNothing = repeat !== undefined && !hasField && tasks.length === 0
 
   const { offerUndo, undoNotice } = useTaskUndo(sectionRef)
   useLeaveTasks(editing, event)
 
-  const move = async ({ id, text }: Task, direction: "down" | "up") => {
-    const saved = await workspaceActions.moveTask(event, id, direction)
+  const move = async (task: Task, direction: "down" | "up") => {
+    const target = { ...event, personalId: ownerOf(task) }
+    const saved = await workspaceActions.moveTask(target, task.id, direction)
     if (saved?.value)
-      say(t("tasks.moved", { text: shortText(text), ...saved.value }))
+      say(t("tasks.moved", { text: shortText(task.text), ...saved.value }))
+  }
+  /**
+   * The first date of a series can be a changed one, which shows the tasks of both. A
+   * task has a place among those of its own event only.
+   */
+  const placeOf = (task: Task) => {
+    const list = tasks.filter((other) => ownerOf(other) === ownerOf(task))
+    return { rank: list.indexOf(task), count: list.length }
   }
 
   return (
@@ -101,7 +115,7 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
           aria-labelledby={titleId}
           sx={{ listStyle: "none", m: 0, mt: 1, p: 0 }}
         >
-          {tasks.map((task, rank) => (
+          {tasks.map((task) => (
             <TaskRow
               key={task.id}
               task={task}
@@ -111,8 +125,7 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
               actions={
                 <TaskMoveButtonsUI
                   text={task.text}
-                  rank={rank}
-                  count={tasks.length}
+                  {...placeOf(task)}
                   onMove={(direction) => void move(task, direction)}
                 />
               }
@@ -140,7 +153,7 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
           >
             {t("tasks.addFirst")}
           </AppButton>
-        ) : canAdd ? (
+        ) : hasField ? (
           <TaskTextForm
             autoFocus={newField === "asked" && tasks.length === 0}
             label={t("tasks.new")}
