@@ -326,7 +326,7 @@ describe.each([
       const { client } = await openScreen()
       await leave(client.signOut("keep"))
       const label = within(screen.getByTestId(ROW)).getByText(/^Put back/)
-      expect(StyleSheet.flatten(label.props.style as TextStyle).color).toBe(
+      expect(StyleSheet.flatten(label.props.style as TextStyle)?.color).toBe(
         Colors[scheme][color],
       )
     },

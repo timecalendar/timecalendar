@@ -569,7 +569,7 @@ describe.each(["ios", "android"] as const)(
       StyleSheet.flatten(
         within(screen.getByTestId(testID)).getByText(/./).props
           .style as TextStyle,
-      ).color
+      )?.color
 
     describe.each(["light", "dark"] as const)("%s", (scheme) => {
       beforeEach(() => {
