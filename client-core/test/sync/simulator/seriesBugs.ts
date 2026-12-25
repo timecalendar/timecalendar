@@ -155,6 +155,30 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [[`${ENGINE}/request.ts`, "      isKnown(row) &&\n", ""]],
   },
   {
+    name: "unknownMarkSaid",
+    what: "taken back, an older version sends the mark that waited to be given back",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "if (!isKnownKind(kind)) return false",
+        'if (!isKnownKind(kind)) return action === "set"',
+      ],
+    ],
+  },
+  {
+    name: "unknownInCreation",
+    what: "an older version gives an event back with a rule that it does not know",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "const own = known.filter((name) => has(item.fields, name))",
+        "const own = Object.keys(item.fields)",
+      ],
+    ],
+  },
+  {
     name: "unknownKindDropped",
     // In a page alone it is repaired: the number of items no longer matches the one
     // of the account, so everything is downloaded again.

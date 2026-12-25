@@ -675,7 +675,7 @@ export class World {
         send(
           (person) => {
             this.#checkSeries((rules) => {
-              rules.sent(`device ${device.id}`, device.app, request.changes)
+              rules.sent(device.id, device.app, request.changes)
             })
             this.#sent.push({ person, request })
             this.#requested.push({ device: device.id, request })
@@ -1051,6 +1051,7 @@ export class World {
     const event = ownerEventOf(item)
     if (event && !records.some(({ record }) => record === event)) return
     const record = this.#newId()
+    this.series.mayCreate(device.id, [{ kind: item.kind, record }])
     await this.#save(device, [
       { ...item, do: "create", record },
       ...tasks.map((task): Edit => ({
@@ -1578,6 +1579,7 @@ export class World {
     if (from) {
       const dump = await this.#dump(device)
       this.judge.copied(device, from.id, from.pending, dump)
+      this.series.copied(from.id, device.id)
       const { session, account } = device
       if (account !== null && session === account)
         this.judge.returned(account, await this.#readGiver(device, account))
@@ -1796,6 +1798,11 @@ export class World {
       (one) => one.closed === isClosed && keyOf(one) === keyOf(offer),
     )
     const after = await this.#dump(device)
+    const restored = [...after].filter(([key]) => !before.has(key))
+    this.series.mayCreate(
+      device.id,
+      restored.map(([, item]) => item),
+    )
     const isSame = JSON.stringify([...before]) === JSON.stringify([...after])
     if (run !== "killed" && isStillThere && isSame)
       throw new Violation(
@@ -2017,6 +2024,8 @@ export class World {
         const dump = await this.#dump(device)
         const others = await this.#others(device)
         this.judge.takenBack({ dump, waiting, knows: app.knows }, others)
+        const { queue } = await device.disk.storage.read([])
+        this.series.mayCreate(device.id, queue.filter(isCreation))
         this.#restart(device, { app })
         return
       }

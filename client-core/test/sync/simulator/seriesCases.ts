@@ -22,7 +22,14 @@ import {
   upgrade,
 } from "./cases"
 import type { Action, Script } from "./script"
-import { changedDateOf, CHANGED_DATE, DATE_MARK, DAYS, SERIES } from "./series"
+import {
+  changedDateOf,
+  CHANGED_DATE,
+  DATE_MARK,
+  DAYS,
+  REPEATS_CHANGED_DATE,
+  SERIES,
+} from "./series"
 import type { End } from "./world"
 
 // Repeating events, as plain records: a series, the events that replace some of its
@@ -236,6 +243,15 @@ const TOGETHER: readonly Case[] = [
     { check: counts(3, 3, 1) },
   ),
   define(
+    "series: a changed date starts to repeat, and leaves its family",
+    devices([
+      add(0, series, REPEATS_CHANGED_DATE),
+      type(1, "typed", title, changed),
+      ...syncAll,
+    ]),
+    { check: every(counts(2, 0, 1), hasEvents({ partOf: null })) },
+  ),
+  define(
     "series: the rule changes on two devices, and the last one stays whole",
     devices([edit(0, rule), edit(1, rule), ...syncAll], 1),
     { check: endsAsTyped(1, "personalEvent", "repeat") },
@@ -349,6 +365,24 @@ const OLDER_APPS: readonly Case[] = [
       { check: counts(1, 1, 1) },
     ),
     define(
+      `series: ${app} hears that a changed date left its family, and sends it back whole`,
+      devices(
+        [
+          ...to,
+          add(0, series, REPEATS_CHANGED_DATE),
+          sync(0),
+          sync(1),
+          remove(1, series, 1),
+          sync(1),
+          undo(1),
+          sync(1),
+        ],
+        both,
+        isOld,
+      ),
+      { check: counts(2, 0, 1) },
+    ),
+    define(
       `series: ${app} gives a series back that was deleted here, with its rule`,
       devices(
         [
@@ -425,6 +459,24 @@ const OLDER_APPS: readonly Case[] = [
       isOld,
     ),
     { check: counts(1, 1, 2) },
+  ),
+  define(
+    "series: after a restore, the version from before is updated, and its data is removed right after",
+    devices(
+      [
+        ...goneAfter(add(0, series, 0), sync(0), add(0, changed, first)),
+        sync(1),
+        toFirst,
+        sync(1),
+        { a: "signOut", d: 1, mode: "remove", online: true },
+        signIn(0),
+      ],
+      0,
+      isOld,
+    ),
+    // Wrong, and what happens today: the account keeps two plain events, and the
+    // sign-out said that everything was there.
+    { accepts: ["oldApp"], check: every(counts(0, 0, 0), hasEvents({})) },
   ),
   define(
     "series: after a restore, the version from before takes an earlier rule from the account",

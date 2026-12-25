@@ -35,6 +35,9 @@ export const SERIES_CHOICES = [
 /** The dates that the students change and hide: few, so that they meet. */
 export const DAYS = ["2026-10-08", "2026-10-09", "2026-10-10"] as const
 
+/** The number of `add` that makes a changed date repeat. */
+export const REPEATS_CHANGED_DATE = 5
+
 const DAY = 24 * 60 * 60 * 1000
 /** Every day, until a day that no other rule has. */
 export const ruleOf = (n: number): Repeat => ({
@@ -59,6 +62,8 @@ const nameOf = ({ record, fields }: LocalRecord, day: string): DateOf => ({
 })
 const isSeries = ({ kind, fields }: LocalRecord) =>
   kind === "personalEvent" && Boolean(fields.repeat)
+const isChangedDate = ({ kind, fields }: LocalRecord) =>
+  kind === "personalEvent" && Boolean(fields.partOf) && !fields.repeat
 
 type Hand = {
   /** A new value for this field, that nobody typed before. */
@@ -93,28 +98,23 @@ export function addOfSeries(
     color: value("color"),
     time: value("time"),
   })
+  const [changed] = records.filter(isChangedDate)
+  // It begins a family of its own, and no longer replaces its date (D03).
+  if (having === "repeat" && changed && n === REPEATS_CHANGED_DATE) {
+    const fields = { repeat: value("repeat"), partOf: null }
+    return [{ do: "change", kind, record: changed.record, fields }]
+  }
   if (having === "repeat" && (!series || n % 3 > 0)) {
     const fields = { ...own(), repeat: value("repeat") }
     return [{ do: "create", kind, record: newId(), fields }]
   }
   if (!series) return []
   const date = nameOf(series, DAYS[Math.floor(n / 2) % DAYS.length] ?? DAYS[0])
-  // "This event and the following ones".
-  if (having === "repeat")
-    return [
-      {
-        do: "change",
-        kind,
-        record: series.record,
-        fields: { repeat: value("repeat") },
-      },
-      {
-        do: "create",
-        kind,
-        record: newId(),
-        fields: { ...own(), repeat: value("repeat"), partOf: date },
-      },
-    ]
+  // "This event and the following ones": the first series is not touched (D03).
+  if (having === "repeat") {
+    const fields = { ...own(), repeat: value("repeat"), partOf: date }
+    return [{ do: "create", kind, record: newId(), fields }]
+  }
   if (kind === "dateMark") return hide(records, date)
   // The computed id may be the one of a deleted event, which never comes back.
   const isMarked = records.some(({ record }) => record === markOf(date))
