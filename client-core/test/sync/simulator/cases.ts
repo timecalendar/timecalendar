@@ -2647,6 +2647,34 @@ const FROM_RANDOM: readonly Case[] = [
     { accepts: ["overtaken"], check: holds("personalEvent") },
   ),
   define(
+    // Seed 8897110. The "yes" that device 0 leaves behind is not the one that its
+    // copy brings: device 0 typed it later, and never sent it (D04).
+    "erased account: an exam typed again, and left behind by [Do not add]",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "yes", exam),
+        signIn(0),
+        sync(0),
+        signIn(1),
+        clone(0),
+        type(1, "no", exam),
+        clear(0, exam),
+        restoreServer,
+        type(0, "yes", exam),
+        signIn(2),
+        signIn(0, 0, "doNotAdd"),
+        signIn(1),
+        sync(1),
+        sync(2),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["joined"], check: holds("personalEvent", { exam: "no" }) },
+  ),
+  define(
     // Seed 22538. The value given back has no time, so the edit wins over it.
     "random: an old backup with an edit to send arrives once a device has given the later one back",
     script([SUBJECT], 1, [
@@ -3541,6 +3569,24 @@ const ADDED_AGAIN: readonly Case[] = [
       sync(1),
     ]),
     { accepts: ["secondLink"], check: keepsFirstLink },
+  ),
+  define(
+    // Seed 8752486. The new link travels with what the screen shows and with the
+    // time of the addition, and the clock of that phone was changed since (D02, 2).
+    "again: on two devices, and the first one hides it once its clock was changed",
+    script([CALENDAR], 1, [
+      loseCalendar,
+      addAgain(0),
+      clock(0, -720),
+      edit(0, 1),
+      addAgain(1),
+      sync(0),
+      sync(1),
+    ]),
+    {
+      accepts: ["clock", "secondLink"],
+      check: holds("calendar", { visible: false }),
+    },
   ),
   define(
     "again: a page without the calendar leaves the one whose link waits",

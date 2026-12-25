@@ -586,9 +586,12 @@ export class Judge {
           isFill: isFill || (!old && record.kind === "calendar"),
           broughtAt: null,
           replaced,
-          // The creation goes first, with its own time, and this edit saw it.
+          // The creation goes first, with its own time, and this edit saw it. So
+          // does a calendar added again, which was shown before and still is.
           isUncertain:
-            under !== null && under.previous === null && under.isUncertain,
+            under !== null &&
+            (under.previous === null || under.previous === under.value) &&
+            under.isUncertain,
           isClockChanged: false,
           isSent: false,
           isIdForgotten: false,
@@ -1213,11 +1216,16 @@ export class Judge {
             Object.assign(own, { key, broughtAt: this.#now() })
           continue
         }
-        const known = writes.findLast(
+        const same = writes.filter(
           (write) =>
             write.value === value &&
             (write.account === null || write.account === account),
         )
+        // Yes and no come again: this device cannot have the one that another
+        // device typed since and never sent.
+        const known =
+          same.findLast((write) => !this.#isOnlyElsewhere(device, write)) ??
+          same.at(-1)
         const write: Write = known ?? {
           what,
           key,
@@ -1253,6 +1261,17 @@ export class Judge {
         pending.fills.add(what)
       }
     }
+  }
+
+  /** It waits on another device, which never sent it, and not on this one. */
+  #isOnlyElsewhere(device: number, write: Write): boolean {
+    const isWaitingOn = (id: number) =>
+      this.#pending.get(id)?.writes.get(write.what) === write
+    return (
+      !write.isSent &&
+      !isWaitingOn(device) &&
+      [...this.#pending.keys()].some(isWaitingOn)
+    )
   }
 
   /**
