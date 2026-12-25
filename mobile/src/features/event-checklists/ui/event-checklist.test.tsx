@@ -7,7 +7,7 @@ import {
   within,
 } from "@testing-library/react-native"
 import { STATES } from "@timecalendar/client-core/sync/testing"
-import { Keyboard, StyleSheet, TextInput } from "react-native"
+import { Keyboard, Platform, StyleSheet, TextInput } from "react-native"
 import { GestureHandlerRootView, State } from "react-native-gesture-handler"
 import {
   fireGestureHandler,
@@ -685,6 +685,104 @@ describe("EventChecklist long-press drag", () => {
     await fireEvent(screen.getByTestId("checklist-input-u-2"), "blur")
     expect(enabled()).toBe(true)
   })
+})
+
+// Jest has no text field of Android, so these tests check what covers it: the
+// field must not get the touch of a row that can lift.
+describe("the text of a row on Android", () => {
+  const os = Platform.OS
+  beforeEach(() => {
+    Platform.OS = "android"
+  })
+  afterEach(() => {
+    Platform.OS = os
+  })
+
+  const cover = (uuid: string) =>
+    screen.queryByTestId(`checklist-open-${uuid}`, {
+      includeHiddenElements: true,
+    })
+
+  it("is covered while the row can lift, and free in the note being edited", async () => {
+    mockUseChecklist.mockReturnValue(threeItems())
+    await renderChecklist()
+    const covered = () =>
+      ["u-1", "u-2", "u-3"].filter((uuid) => cover(uuid) !== null)
+
+    expect(covered()).toEqual(["u-1", "u-2", "u-3"])
+    expect(StyleSheet.flatten(cover("u-2")?.props.style)).toMatchObject({
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      left: 0,
+      right: 0,
+    })
+    await fireEvent(screen.getByTestId("checklist-input-u-2"), "focus")
+    expect(covered()).toEqual(["u-1", "u-3"])
+    await fireEvent(screen.getByTestId("checklist-input-u-2"), "blur")
+    expect(covered()).toEqual(["u-1", "u-2", "u-3"])
+  })
+
+  it("opens the note at one tap, with the cursor at its end, also after a drag", async () => {
+    const input = TextInput.prototype as unknown as {
+      focus: jest.Mock
+      setSelection?: jest.Mock
+    }
+    // The jest TextInput mock has `focus` but no `setSelection`.
+    const setSelection = jest.fn()
+    input.setSelection = setSelection
+    mockUseChecklist.mockReturnValue(threeItems())
+    await renderChecklist()
+    await layoutRows({
+      "u-1": ROW_HEIGHT,
+      "u-2": ROW_HEIGHT,
+      "u-3": ROW_HEIGHT,
+    })
+    await dragRow("u-1", [30])
+    expect(renderedOrder()).toEqual(["u-2", "u-1", "u-3"])
+
+    input.focus.mockClear()
+    const area = cover("u-1")
+    if (area === null) throw new Error("nothing covers the text")
+    await fireEvent.press(area)
+
+    expect(setSelection).toHaveBeenCalledWith(8, 8)
+    expect(input.focus).toHaveBeenCalledTimes(1)
+    expect(input.focus.mock.contexts[0]).toMatchObject({
+      props: { testID: "checklist-input-u-1" },
+    })
+    delete input.setSelection
+  })
+
+  it("is not covered in a lone row, which never lifts", async () => {
+    mockUseChecklist.mockReturnValue([item()])
+    await renderChecklist()
+    expect(cover("u-1")).toBeNull()
+  })
+
+  it("stays the only thing a screen reader finds on the text", async () => {
+    mockUseChecklist.mockReturnValue(threeItems())
+    await renderChecklist()
+    expect(cover("u-1")?.props).toMatchObject({
+      accessible: false,
+      importantForAccessibility: "no",
+      focusable: false,
+    })
+    await fireEvent(
+      screen.getByTestId("checklist-input-u-1"),
+      "accessibilityAction",
+      { nativeEvent: { actionName: "move-down" } },
+    )
+    expect(actions.moveDown).toHaveBeenCalledWith("u-1")
+  })
+})
+
+it("leaves the text of a row to the field on iOS", async () => {
+  mockUseChecklist.mockReturnValue(threeItems())
+  await renderChecklist()
+  expect(
+    screen.queryByTestId("checklist-open-u-1", { includeHiddenElements: true }),
+  ).toBeNull()
 })
 
 it("says under a task that the account refused it", async () => {
