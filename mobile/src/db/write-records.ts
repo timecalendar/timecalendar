@@ -969,45 +969,90 @@ function numberTasks({ tx, statements, lists, hasPositions }: Context): void {
   }
 }
 
-/** The items that a write reads, changes or takes away. */
-function itemsOf(context: Context, change: DeviceWrite): RecordRef[] {
-  const findWaiting = (kind?: RecordKind): RecordRef[] =>
-    context.tx
-      .select({ kind: syncUnknown.kind, record: syncUnknown.record })
-      .from(syncUnknown)
-      .where(kind && eq(syncUnknown.kind, kind))
-      .all()
+/** What waits for one item, and this version accepts. */
+interface Waiting extends RecordRef {
+  kind: RecordKind
+  fields: Fields
+  canCreate: boolean
+}
+
+function acceptedOf(copy: typeof syncUnknown.$inferSelect): Waiting[] {
+  const { kind, record } = copy
+  if (!isKnown(kind)) return []
+  const { known } = splitFields(kind, readJsonObject(copy.fields) ?? {})
+  if (Object.keys(known).length === 0) return []
+  // The link of a calendar never was in the copy. It comes with a download.
+  const canCreate =
+    kind !== "calendar" && REQUIRED[kind].every((name) => known[name] != null)
+  return [{ kind, record, fields: known, canCreate }]
+}
+
+/**
+ * Those of a kind, or all. Most copies stay for as long as the version does: what they
+ * cost has to be the same for one and for hundreds.
+ */
+function findWaiting(
+  { tx }: Context,
+  only?: "calendar" | "task",
+): readonly Waiting[] {
+  const waiting = tx
+    .select()
+    .from(syncUnknown)
+    .where(only && eq(syncUnknown.kind, only))
+    .all()
+    .flatMap(acceptedOf)
+  // Of an item that never came whole, a part can wait for good.
+  const parts = waiting.filter(({ canCreate }) => !canCreate)
+  const here = new Set(
+    [...new Set(parts.map(({ kind }) => kind))].flatMap((kind) => {
+      const { table, id: column } = KIND_TABLES[kind]
+      const id = trimmedId(column)
+      const ids = JSON.stringify(parts.map(({ record }) => record))
+      return tx
+        .select({ id })
+        .from(table)
+        .where(sql`${id} in (select value from json_each(${ids}))`)
+        .all()
+        .map((row) => `${kind} ${row.id}`)
+    }),
+  )
+  return waiting.filter(
+    ({ kind, record, canCreate }) =>
+      canCreate || here.has(`${kind} ${record.trim()}`),
+  )
+}
+
+/** What waits for the items that a write reads, changes or takes away. */
+function waitingFor(context: Context, change: DeviceWrite): readonly Waiting[] {
   if (change.do === "numberTasks" || change.do === "empty") return []
-  if (change.do === "placeLearned") return findWaiting()
+  if (change.do === "placeLearned") return findWaiting(context)
   // Found by the id of the server too: with so few calendars, all of them.
   if (change.do === "describeCalendar" || change.kind === "calendar")
-    return findWaiting("calendar")
+    return findWaiting(context, "calendar")
   const { kind } = change
   const record = presentId(context, kind, change.record)
+  const copy = findUnknown(context, { kind, record })
   // Tasks go or move with their event, and one can wait for this very owner.
   const areTasksMoved =
     kind === "personalEvent" &&
     (change.do === "delete" ||
       paddedIds(context, checklistItems.eventUid).has(record))
-  return [{ kind, record }, ...(areTasksMoved ? findWaiting("task") : [])]
+  return [
+    ...(copy ? acceptedOf(copy) : []),
+    ...(areTasksMoved ? findWaiting(context, "task") : []),
+  ]
 }
 
 /**
- * What waits for an item, and this version accepts, goes to its columns. Nobody typed
- * it: an account receives nothing, and the item keeps its date.
+ * It goes to the columns. Nobody typed it: an account receives nothing, and the item
+ * keeps its date.
  */
-function place(context: Context, ref: RecordRef): void {
-  const { kind, record } = ref
-  const copy = findUnknown(context, ref)
-  if (!copy || !isKnown(kind)) return
-  const { known } = splitFields(kind, readJsonObject(copy.fields) ?? {})
-  const names = Object.keys(known)
+function place(context: Context, waiting: Waiting): void {
+  const { kind, record, fields, canCreate } = waiting
   const isHere = findRows(context, kind, record).length > 0
-  // The link of a calendar never was in the copy. It comes with a download.
-  const canCreate =
-    kind !== "calendar" && REQUIRED[kind].every((name) => known[name] != null)
-  if (names.length === 0 || !(isHere || canCreate)) return
-  takeFromUnknown(context, ref, names)
+  if (!isHere && !canCreate) return
+  const names = Object.keys(fields)
+  takeFromUnknown(context, waiting, names)
   // Its order is the one of the account, also while the older ones are not saved.
   if (names.includes("position")) context.hasPositions = true
   // An account names the events by the ids that they have there, not those of an undo.
@@ -1015,7 +1060,7 @@ function place(context: Context, ref: RecordRef): void {
     do: isHere || NATURAL_KINDS.has(kind) ? "change" : "create",
     kind,
     record,
-    fields: known,
+    fields,
     isRepair: true,
   } as Save)
 }
@@ -1023,7 +1068,7 @@ function place(context: Context, ref: RecordRef): void {
 function write(context: Context, change: DeviceWrite): Outcome {
   // Then the columns are the whole truth, for the edit, its undo and the account.
   if (hasUnknown(context))
-    for (const ref of itemsOf(context, change)) place(context, ref)
+    for (const one of waitingFor(context, change)) place(context, one)
   switch (change.do) {
     case "create":
     case "change":

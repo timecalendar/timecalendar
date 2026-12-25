@@ -1,7 +1,9 @@
 /** @jest-environment ./jest/node-environment.js */
 import {
   addAgain,
+  nameToShare,
   saveSubscriptionsAtStart,
+  setOwnName,
   updateNames,
   upsert,
 } from "@/features/calendar-sources/data/user-calendars/repository"
@@ -34,7 +36,7 @@ import {
   ownerOf,
 } from "@/test-support/task-database"
 
-import { setTaskOrder, syncStorage } from "./index"
+import { setTaskOrder, syncStorage, writeStudentEdits } from "./index"
 import { runMigrations } from "./migrate"
 
 // Code that reads a column to decide what to write, on a phone where the start could not
@@ -197,6 +199,30 @@ describe("the name of a calendar that belongs to the student", () => {
     })
   })
 
+  it("takes the place of the shared one, which stays, on a calendar of an older version", async () => {
+    await receive()
+    database.runSync("UPDATE user_calendars SET server_name = NULL")
+    await start()
+    const names = { name: "Mine", server_name: "School" }
+    expect(tables().user_calendars).toMatchObject([names])
+    expect(await nameToShare("sub-1")).toBe("School")
+    await applyToPhone({ do: "erase", parts: ["memory"] })
+    await updateNames([{ id: "server-1", name: "School v2" }])
+    expect(tables().user_calendars).toMatchObject([
+      { name: "Mine", server_name: "School v2" },
+    ])
+  })
+
+  it("keeps the shared one of an older version when the student renames it first", async () => {
+    await receive()
+    database.runSync("UPDATE user_calendars SET server_name = NULL")
+    await withFullDisk(ONCE, start)
+    await setOwnName("server-1", "Mine again")
+    expect(tables().user_calendars).toMatchObject([
+      { name: "Mine again", server_name: "School" },
+    ])
+  })
+
   it.each([
     ["an import", () => upsert(calendar())],
     ["an import again", () => addAgain("sub-1", calendar("server-2"))],
@@ -328,6 +354,75 @@ describe("the start of the app, after a placement that failed", () => {
     })
     expect(await readQueue()).toEqual([])
   })
+})
+
+it("places what waits with the class that is hidden, or not at all", async () => {
+  await signIn()
+  await withoutKnowing("personalEvent", "location", () =>
+    applyToPhone({
+      ...event("event-1"),
+      fields: { ...event("event-1").fields, location: "Room B12" },
+    }),
+  )
+  const before = tables()
+  database.onExecute = (source) => {
+    if (source.startsWith('insert into "subject_overrides"'))
+      throw new Error("interrupted")
+  }
+  expect(() => hideSubject("Anglais")).toThrow("interrupted")
+  database.onExecute = undefined
+  expect(tables()).toEqual(before)
+  hideSubject("Anglais")
+  expect(tables().personal_events).toMatchObject([{ location: "Room B12" }])
+  expect(tables().sync_unknown).toEqual([])
+})
+
+it("reads as often for one copy that stays as for a hundred", async () => {
+  await signIn()
+  await applyToPhone(event("event-1"))
+  /** Tasks with a field that no version knows here, and others without an owner. */
+  const receive = (from: number, to: number) =>
+    applyToPhone(
+      ...Array.from({ length: to - from }, (_, index) => [
+        task(`task-${from + index}`, { priority: 1 }),
+        { ...task(`part-${from + index}`), fields: { text: "A part" } },
+      ]).flat(),
+    )
+  const edit = (customTitle: string) =>
+    saveSubjectOverride({ key: "anglais", rawTitle: "Anglais", customTitle })
+  const countReads = async (work: () => Promise<unknown>) => {
+    let reads = 0
+    database.onExecute = (source) => {
+      if (/^\s*select/iu.test(source)) reads += 1
+    }
+    await work()
+    database.onExecute = undefined
+    return reads
+  }
+  let edits = 0
+  const count = async () => {
+    await start()
+    await edit("First")
+    // An undo gives another id.
+    await applyToPhone(event("event-2"))
+    return {
+      start: await countReads(start),
+      edit: await countReads(() => edit(`Edit ${(edits += 1)}`)),
+      hide: await countReads(async () => hideSubject(`Class ${edits}`)),
+      deletion: await countReads(async () => {
+        const { undo } = writeStudentEdits([
+          { do: "delete", kind: "personalEvent", record: "event-2" },
+        ])
+        writeStudentEdits(undo)
+      }),
+      refresh: await countReads(() => commitSync([])),
+    }
+  }
+  await receive(0, 1)
+  const one = await count()
+  await receive(1, 100)
+  expect(await count()).toEqual(one)
+  expect(tables().sync_unknown).toHaveLength(200)
 })
 
 describe("a subject whose name at the school waits in a copy", () => {
