@@ -234,6 +234,7 @@ def keep_edit_return():
     B.scroll_to("account-sign-out$")
     B.tap("account-sign-out$")
     B.wait("sign-out-keep")
+    check(B.find(r"Your account does not change\."), "the sheet says that the account does not change")
     B.shot("08-sign-out")
     B.tap("sign-out-keep")
     B.wait("account-sign-in-email", 60)
