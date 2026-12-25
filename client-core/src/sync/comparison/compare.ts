@@ -11,7 +11,7 @@ import type {
 } from "../contract"
 import { closeRestored } from "../engine/offers"
 import { followMergedCalendars, joinSameCalendars } from "./calendars"
-import { countContents } from "./contents"
+import { countAdded, countContents } from "./contents"
 import { applyDeletions } from "./deletions"
 import { joinEqualEvents } from "./events"
 import { readHistory, settleRow } from "./history"
@@ -51,7 +51,6 @@ function resume(
   applyDeletions({
     plan,
     account,
-    device,
     now,
     isUnseenAt: (version) =>
       isRestored && version > commonPoint && (isAhead || isUnknown),
@@ -116,7 +115,6 @@ function join({
   applyDeletions({
     plan,
     account,
-    device,
     now,
     isUnseenAt: () => true,
     areBothOffered: false,
@@ -163,7 +161,7 @@ function join({
           isFromOtherAccount: isFromOther(memory, person),
           onDevice: countContents(records),
           inAccount: countContents(live.values()),
-          added: countContents(added),
+          added: countAdded(added, plan.records.values()),
           replaces: hasOwn ? device.setAside : null,
           notKept,
         }

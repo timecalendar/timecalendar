@@ -182,8 +182,9 @@ export class Plan {
   #getEventName({ date }: Fields): string | null {
     const { event } = (date ?? {}) as { readonly event?: Json }
     const ref = { kind: "personalEvent", record: textOf(event) }
-    const present = this.records.get(keyOf(ref))
-    return present ? textOf(present.fields["title"]) : null
+    const title = textOf(this.records.get(keyOf(ref))?.fields["title"])
+    // A blank one names nothing.
+    return title.trim() === "" ? null : title
   }
 
   getOperations(): SyncOperation[] {
