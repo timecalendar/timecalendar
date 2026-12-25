@@ -227,20 +227,17 @@ export function onceForExams(
   { now, to }: { now: Date; to: Date },
   overrides?: ExamOverridesInput | undefined,
 ): readonly CalendarEvent[] {
-  const statusOf = (row: PersonalEventRow): string => {
+  // What made it an exam does not count: a mark of the student, or a word of its title.
+  const isExam = (row: PersonalEventRow): boolean => {
     const [event] = decodePersonalEventRows([row]).accepted
-    if (!event) return ""
-    const { isExam, autoDetected } = resolveExamEvent(
-      event,
-      NO_TYPED_EXAMS,
-      overrides,
-    )
-    return `${isExam} ${autoDetected}`
+    return event
+      ? resolveExamEvent(event, NO_TYPED_EXAMS, overrides).isExam
+      : false
   }
   const rows = nextDates(
     stored,
     now,
-    (changed, series) => statusOf(changed) !== statusOf(series),
+    (changed, series) => isExam(changed) !== isExam(series),
   )
   if (rows === stored.rows) return events
   return [

@@ -597,7 +597,7 @@ export function AgendaList({
       renderItem={({ item, section }) => (
         <EventTile
           event={item}
-          progress={checklistProgress.get(item.id)}
+          progress={checklistProgress.get(eventKey(item.identity))}
           locale={locale}
           zone={displayZone}
           uses24HourClock={uses24HourClock}

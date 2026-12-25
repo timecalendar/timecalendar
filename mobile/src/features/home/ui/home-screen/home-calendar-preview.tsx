@@ -339,7 +339,7 @@ export function HomeAllDayStrip({
             <HomeEventTile
               event={event}
               exam={examIds.has(event.id)}
-              progress={checklistProgress.get(event.id)}
+              progress={checklistProgress.get(eventKey(event.identity))}
               commands={commands}
               locale={locale}
               displayZone={displayZone}
@@ -438,7 +438,7 @@ export function HomeRestOfToday({
                 key={eventKey(event.identity)}
                 event={event}
                 exam={examIds.has(event.id)}
-                progress={checklistProgress.get(event.id)}
+                progress={checklistProgress.get(eventKey(event.identity))}
                 commands={commands}
                 locale={locale}
                 displayZone={displayZone}
@@ -497,7 +497,9 @@ export function HomeRestOfToday({
                   gridLeftOffset={gridLeftOffset}
                   trackWidth={tilesTrackWidth}
                   exam={examIds.has(tile.event.id)}
-                  progress={checklistProgress.get(tile.event.id)}
+                  progress={checklistProgress.get(
+                    eventKey(tile.event.identity),
+                  )}
                   commands={commands}
                   locale={locale}
                   displayZone={displayZone}
@@ -576,7 +578,7 @@ export function HomeRestOfToday({
               key={eventKey(event.identity)}
               event={event}
               exam={examIds.has(event.id)}
-              progress={checklistProgress.get(event.id)}
+              progress={checklistProgress.get(eventKey(event.identity))}
               commands={commands}
               locale={locale}
               displayZone={displayZone}
@@ -871,7 +873,7 @@ export function HomeEveningSchedule({
                   key={eventKey(event.identity)}
                   event={event}
                   exam={examIds.has(event.id)}
-                  progress={checklistProgress.get(event.id)}
+                  progress={checklistProgress.get(eventKey(event.identity))}
                   commands={commands}
                   locale={locale}
                   displayZone={displayZone}
@@ -912,7 +914,7 @@ export function HomeEveningSchedule({
                   key={eventKey(event.identity)}
                   event={event}
                   exam={examIds.has(event.id)}
-                  progress={checklistProgress.get(event.id)}
+                  progress={checklistProgress.get(eventKey(event.identity))}
                   commands={commands}
                   locale={locale}
                   displayZone={displayZone}
@@ -969,7 +971,7 @@ export function HomeEveningSchedule({
               key={eventKey(event.identity)}
               event={event}
               exam={examIds.has(event.id)}
-              progress={checklistProgress.get(event.id)}
+              progress={checklistProgress.get(eventKey(event.identity))}
               commands={commands}
               locale={locale}
               displayZone={displayZone}

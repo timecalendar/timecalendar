@@ -1,6 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { renderHook } from "@testing-library/react-native"
+import { act, renderHook } from "@testing-library/react-native"
 import { emptyExamOverrides } from "@timecalendar/client-core/exams"
 import type { TFunction } from "i18next"
 import { useEffect } from "react"
@@ -20,8 +20,14 @@ import {
   type PageSpace,
 } from "@/features/calendar/data/page-index"
 import { planClassReminders } from "@/features/class-reminders/data/planner"
+import { useUncheckedChecklistItems } from "@/features/class-reminders/data/sources"
 import { CLASS_REMINDER_DEFAULTS } from "@/features/class-reminders/data/types"
-import { readTasks } from "@/features/event-checklists/data"
+import {
+  readTasks,
+  useChecklist,
+  useChecklistActions,
+  useChecklistProgress,
+} from "@/features/event-checklists/data"
 import { nextActiveDay } from "@/features/home/data"
 import { useSearchIndex } from "@/features/search/data"
 import { useTasksHub } from "@/features/tasks-hub/data"
@@ -101,34 +107,43 @@ async function eventsOf(range: { from: Date; to: Date }) {
 
 const KEYS = FIRST_FIVE_WEEKS.dates.map(([name]) => name)
 
-describe("the calendar", () => {
+/** The tiles of the first four weeks, as the pages of the calendar draw them. */
+async function drawnWeeks() {
   const WEEK: PageSpace = { mode: "week", firstWeekday: 1 }
-
-  it("draws each date on the page of its week, under a key of its own", async () => {
-    const weeks = ["2026-10-15", "2026-10-22", "2026-10-29", "2026-11-05"]
-    const pages = weeks.map((day) => pageIndexOfDay(WEEK, epochDayOfKey(day)))
-    const { result } = await renderHook(() => {
-      const { store, snapshot } = useCalendarWindow({
-        displayZone: ZONE,
-        firstWeekday: 1,
-      })
-      const present = usePagePresenter({
-        snapshot,
-        space: WEEK,
-        locale: "fr",
-        displayZone: ZONE,
-        showWeekends: true,
-      })
-      useEffect(() => {
-        for (const page of pages) store.ensure(WEEK, page)
-      }, [store])
-      return pages.map((page) =>
-        present(page).columns.flatMap((column) =>
-          column.tiles.map((tile) => [column.key, eventKey(tile.identity)]),
-        ),
-      )
+  const weeks = ["2026-10-15", "2026-10-22", "2026-10-29", "2026-11-05"]
+  const pages = weeks.map((day) => pageIndexOfDay(WEEK, epochDayOfKey(day)))
+  const { result } = await renderHook(() => {
+    const { store, snapshot } = useCalendarWindow({
+      displayZone: ZONE,
+      firstWeekday: 1,
     })
-    expect(result.current).toEqual([
+    const present = usePagePresenter({
+      snapshot,
+      space: WEEK,
+      locale: "fr",
+      displayZone: ZONE,
+      showWeekends: true,
+    })
+    useEffect(() => {
+      for (const page of pages) store.ensure(WEEK, page)
+    }, [store])
+    return pages.map((page) =>
+      present(page).columns.flatMap(({ key: day, tiles }) =>
+        tiles.map((tile) => ({ day, tile })),
+      ),
+    )
+  })
+  return result.current
+}
+
+describe("the calendar", () => {
+  it("draws each date on the page of its week, under a key of its own", async () => {
+    const weeks = await drawnWeeks()
+    expect(
+      weeks.map((tiles) =>
+        tiles.map(({ day, tile }) => [day, eventKey(tile.identity)]),
+      ),
+    ).toEqual([
       [["2026-10-15", dateKey("basket", "2026-10-15")]],
       [["2026-10-23", dateKey("friday-23", "2026-10-22")]],
       [
@@ -264,6 +279,17 @@ describe("the exams", () => {
     ])
   })
 
+  it("lists a series once when both are exams, whatever made them so", async () => {
+    mockStored = {
+      ...WEEKLY_SERIES,
+      rows: [BASKET, { ...ON_FRIDAY, title: "Exam" }],
+    }
+    // The word "exam" would also find the changed date, and nothing the series.
+    expect(await exams(["basket", "friday-23"])).toEqual([
+      dateKey("friday-23", "2026-10-22"),
+    ])
+  })
+
   it("lists a changed date apart when only one of the two is an exam", async () => {
     expect(await exams(["basket"])).toEqual([
       dateKey("friday-23", "2026-10-22"),
@@ -330,6 +356,112 @@ it("reads a series once for the tasks of all its dates", () => {
   expect(readTasks().eventRows).toHaveLength(changed.length)
   // Once for its date, and once for the copy at the hours of that date.
   expect(reads.count).toBeLessThanOrEqual(2 * changed.length)
+})
+
+describe("the tasks that name the series", () => {
+  const FRIDAY = dateKey("friday-23", "2026-10-22")
+  const THURSDAY = dateKey("basket", "2026-10-15")
+  const HIDDEN = { event: "basket", day: "2026-10-15" }
+
+  beforeEach(() => {
+    insertPersonalEvent("basket")
+    insertPersonalEvent("friday-23")
+    insertOldTask("shoes", "basket")
+  })
+  const hideTheFirst = () => {
+    const marks = [...WEEKLY_SERIES.marks, { date: HIDDEN, hidden: true }]
+    mockStored = { ...WEEKLY_SERIES, marks }
+  }
+
+  /** The dates that show a task, in each place that shows the ones of a date. */
+  async function datesWithTasks(now: Date) {
+    const events = await eventsOf(FIRST_FIVE_WEEKS.range)
+    const { result } = await renderHook(() => ({
+      checklistProgress: useChecklistProgress(events.map(key)),
+      checklistsByEventUid: useUncheckedChecklistItems().byEventUid,
+    }))
+    const { checklistProgress, checklistsByEventUid } = result.current
+    const widget = buildWidgetSnapshot({
+      now,
+      events,
+      checklistProgress,
+      examUids: new Set(),
+      locale: "fr",
+      timeZone: ZONE,
+      eventPath: widgetEventPath,
+    }).events
+    const reminders = planClassReminders({
+      now,
+      events,
+      hiddenUids: new Set(),
+      checklistsByEventUid,
+      prefs: { ...CLASS_REMINDER_DEFAULTS, enabled: true },
+      locale: "fr",
+      zone: ZONE,
+      t: ((name: string) => name) as unknown as TFunction,
+    })
+    const details: string[] = []
+    for (const { identity } of events) {
+      const { result } = await renderHook(() =>
+        useChecklist(identity.uid, identity.day),
+      )
+      if (result.current.length > 0) details.push(eventKey(identity))
+    }
+    const tiles = (await drawnWeeks()).flat().map(({ tile }) => tile)
+    return {
+      details,
+      calendar: tiles
+        .filter(({ checklist }) => checklist)
+        .map(({ identity }) => eventKey(identity)),
+      home: [...checklistProgress.keys()],
+      widget: widget
+        .filter(({ pendingTasksCount }) => pendingTasksCount > 0)
+        .map(({ uid }) => uid),
+      reminders: reminders.flatMap(({ kind, target }) =>
+        kind === "checklist" && target.kind === "event"
+          ? [eventKey(target)]
+          : [],
+      ),
+    }
+  }
+  const everywhere = (date: string) => ({
+    details: [date],
+    calendar: [date],
+    home: [date],
+    widget: [date],
+    reminders: [date],
+  })
+
+  it("are on its first date only", async () => {
+    const now = new Date("2026-10-14T08:00:00.000Z")
+    expect(await datesWithTasks(now)).toEqual(everywhere(THURSDAY))
+  })
+
+  it("are on a changed date when that one is the first that shows", async () => {
+    hideTheFirst()
+    // The widget shows the next days only.
+    const now = new Date("2026-10-20T08:00:00.000Z")
+    expect(await datesWithTasks(now)).toEqual(everywhere(FRIDAY))
+    // Its owner stays the series.
+    expect([...readTasks().byEvent.keys()]).toEqual(["basket"])
+  })
+
+  it("come after those of the changed date, and each list keeps its order", async () => {
+    hideTheFirst()
+    insertOldTask("ball", "basket", 2)
+    insertOldTask("train", "friday-23")
+    insertOldTask("water", "friday-23", 2)
+    const { result } = await renderHook(() => {
+      const items = useChecklist("friday-23", "2026-10-22")
+      return { items, actions: useChecklistActions("friday-23", items) }
+    })
+    const order = () => result.current.items.map(({ uuid }) => uuid)
+    expect(order()).toEqual(["train", "water", "shoes", "ball"])
+    await act(async () => {
+      await result.current.actions.reorder(["water", "train", "ball", "shoes"])
+    })
+    expect(order()).toEqual(["water", "train", "ball", "shoes"])
+  })
 })
 
 describe("the details and the form", () => {

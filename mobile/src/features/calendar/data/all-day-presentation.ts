@@ -140,7 +140,7 @@ export function bucketAllDayTiles(
         dayIndex: column.day - first,
         continuesBefore: column.day > first,
         continuesAfter: column.day < last,
-        checklist: options.checklistProgress?.get(event.identity.uid),
+        checklist: options.checklistProgress?.get(eventKey(event.identity)),
       }
       const current = tilesByDay.get(column.key)
       if (current === undefined) tilesByDay.set(column.key, [tile])

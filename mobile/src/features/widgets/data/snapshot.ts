@@ -113,7 +113,7 @@ export function buildWidgetSnapshot({
     locale,
     timeZone,
     events: selectWidgetEvents(events, now).map((event) => {
-      const progress = checklistProgress.get(event.id)
+      const progress = checklistProgress.get(eventKey(event.identity))
       return {
         uid: eventKey(event.identity),
         title: event.title ?? null,

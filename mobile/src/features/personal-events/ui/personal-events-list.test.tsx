@@ -110,6 +110,28 @@ describe("PersonalEventsList", () => {
     }
   })
 
+  it("keeps an old id apart from the name of a date of a series", async () => {
+    const consoleError = jest.spyOn(console, "error").mockReturnValue()
+    const event = {
+      color: "#E91E63",
+      startsAt: new Date("2027-01-03T10:00:00.000Z"),
+      endsAt: new Date("2027-01-03T11:00:00.000Z"),
+      exportedAt: new Date("2027-01-01T09:00:00.000Z"),
+      location: undefined,
+      description: undefined,
+    }
+    mockUsePersonalEvents.mockReturnValue([
+      { ...event, uid: " 2027-01-03 s", title: "Old id" },
+      { ...event, uid: "s", day: "2027-01-03", title: "Series" },
+    ])
+    const { getByText } = await render(<PersonalEventsList />)
+
+    expect(getByText("Old id")).toBeTruthy()
+    expect(getByText("Series")).toBeTruthy()
+    expect(consoleError).not.toHaveBeenCalled()
+    consoleError.mockRestore()
+  })
+
   describe("on iOS", () => {
     usePlatform("ios")
 

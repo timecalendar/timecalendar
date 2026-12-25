@@ -11,6 +11,7 @@ import type {
   ChunkRead,
 } from "./calendar-window-store"
 import { epochDayKey } from "./epoch-day"
+import { eventKey } from "./event-date"
 import {
   CALENDAR_EVENT_REJECTION_REASONS,
   type CalendarEventRejectionCounts,
@@ -92,7 +93,7 @@ export const readCalendarWindow = ({
   const personal = decodePersonalEventRows(personalRows)
   const events = [...synced.accepted, ...personal.accepted]
   const progress = readChecklistProgress(
-    events.map((event) => event.identity.uid),
+    events.map(({ identity }) => eventKey(identity)),
   )
 
   const reads = new Map<ChunkStart, ChunkRead>()
@@ -106,8 +107,9 @@ export const readCalendarWindow = ({
     )
     const checklist = new Map<string, ChecklistProgress>()
     for (const event of chunkEvents) {
-      const entry = progress.get(event.identity.uid)
-      if (entry !== undefined) checklist.set(event.identity.uid, entry)
+      const key = eventKey(event.identity)
+      const entry = progress.get(key)
+      if (entry !== undefined) checklist.set(key, entry)
     }
     reads.set(chunk.start, {
       events: Object.freeze(chunkEvents),

@@ -161,21 +161,32 @@ export function listDates(
   return [...others, ...lines]
 }
 
-/**
- * Every event, each series at its first date that still shows: the date that its tasks
- * are on. It stays itself when a changed date is the first. Without a date left, it is at
- * its own time.
- */
-export function firstDates(stored: StoredEvents): readonly PersonalEventRow[] {
+interface FirstDates {
+  /**
+   * Every event at the hours of that date. It stays itself when a changed date is the
+   * first. Without a date left, it is at its own time.
+   */
+  rows: readonly PersonalEventRow[]
+  /** The date itself, by the id of each event of a series. Null when none is left. */
+  shown: ReadonlyMap<string, EventDate | null>
+}
+
+/** The first date that still shows of each event of a series: its tasks are on that one. */
+export function firstDates(stored: StoredEvents): FirstDates {
   const { inSeries, others } = split(stored.rows)
-  if (inSeries.length === 0) return stored.rows
+  const shown = new Map<string, EventDate | null>()
+  if (inSeries.length === 0) return { rows: stored.rows, shown }
   const content = { events: inSeries, marks: stored.marks }
   const found = firstDate(content, intlClock)
   const dated = inSeries.map(({ id, row }) => {
     const date = found.get(id)
+    shown.set(
+      id,
+      date ? { uid: date.event.id, day: date.day ?? undefined } : null,
+    )
     return date ? atDate(row, date) : row
   })
-  return [...others, ...dated]
+  return { rows: [...others, ...dated], shown }
 }
 
 /** Whether a list of titles shows a changed date apart from its series. */

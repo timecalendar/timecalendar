@@ -5,6 +5,7 @@ import { AppState } from "react-native"
 import {
   encodeExamOverrides,
   type EventDate,
+  eventKey,
   eventRoute,
   parseExamOverrides,
   resolveLocale,
@@ -73,10 +74,11 @@ export function useWidgetSnapshotSync({
     from,
     to: new Date(from.getTime() + (WIDGET_SNAPSHOT_HORIZON_DAYS + 2) * DAY_MS),
   })
-  const selectedUids = selectWidgetEvents(source.events, now).map(
-    (event) => event.id,
+  const selected = selectWidgetEvents(source.events, now)
+  const selectedUids = selected.map((event) => event.id)
+  const checklistProgress = useChecklistProgress(
+    selected.map(({ identity }) => eventKey(identity)),
   )
-  const checklistProgress = useChecklistProgress(selectedUids)
   const examUids = useExamEventUids(selectedUids)
   const examOverridesKey = encodeExamOverrides(useExamOverrides())
 

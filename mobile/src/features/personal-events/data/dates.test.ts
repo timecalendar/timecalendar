@@ -43,7 +43,7 @@ describe("without an event that repeats", () => {
     expect(datesInRange(stored, FIRST_FIVE_WEEKS.range)).toBe(stored.rows)
     expect(nextDates(stored, new Date(), hasOtherTexts)).toBe(stored.rows)
     expect(listDates(stored, new Date())).toBe(stored.rows)
-    expect(firstDates(stored)).toBe(stored.rows)
+    expect(firstDates(stored).rows).toBe(stored.rows)
   })
 
   it("finds an event by its id, with or without spaces, whatever the day", () => {
@@ -164,11 +164,16 @@ describe("the first date of every event", () => {
   it("keeps each event, at the hours of its first date that shows", () => {
     const day = "2026-10-15"
     const marks = [{ date: { event: "basket", day }, hidden: true }]
-    const rows = firstDates({ ...WEEKLY_SERIES, marks })
+    const { rows, shown: dates } = firstDates({ ...WEEKLY_SERIES, marks })
     expect(shown(rows)).toEqual([
       [dateKey("basket", "2026-10-22"), ON_FRIDAY.startsAt],
       [dateKey("friday-23", "2026-10-22"), ON_FRIDAY.startsAt],
       ["dentist", DENTIST.startsAt],
+    ])
+    const friday = { uid: "friday-23", day: "2026-10-22" }
+    expect([...dates]).toEqual([
+      ["basket", friday],
+      ["friday-23", friday],
     ])
   })
 
@@ -179,7 +184,10 @@ describe("the first date of every event", () => {
     }
     const date = { event: "basket", day: "2026-10-15" }
     const marks = [{ date, hidden: true }]
-    expect(firstDates({ rows: [only], marks })).toEqual([only])
+    expect(firstDates({ rows: [only], marks })).toEqual({
+      rows: [only],
+      shown: new Map([["basket", null]]),
+    })
   })
 })
 

@@ -80,7 +80,7 @@ export interface PlanClassRemindersInput {
   events: readonly CalendarEvent[]
   /** Synced event uids the student hid ("this event"). */
   hiddenUids: ReadonlySet<string>
-  /** Checklist items per event uid, in display order. */
+  /** Checklist items by the `eventKey` of the date that shows them, in display order. */
   checklistsByEventUid: ReadonlyMap<string, readonly ChecklistItemSummary[]>
   /** Synced event uids whose server-side type is `exam`. */
   examUids?: ReadonlySet<string> | undefined
@@ -168,7 +168,7 @@ function uncheckedItems(
   checklists: PlanClassRemindersInput["checklistsByEventUid"],
 ): string[] {
   const items: string[] = []
-  for (const item of checklists.get(event.identity.uid) ?? []) {
+  for (const item of checklists.get(eventKey(event.identity)) ?? []) {
     const content = item.content.trim()
     if (!item.isChecked && content.length > 0) items.push(content)
   }
@@ -427,7 +427,7 @@ function planBriefing({
   // Every event of the day counts once: its classes AND its all-day exams.
   const checklistOwners = new Map<string, CalendarEvent>()
   for (const event of [...classes, ...exams]) {
-    checklistOwners.set(event.identity.uid, event)
+    checklistOwners.set(eventKey(event.identity), event)
   }
   const checklistCount = prefs.examsAndChecklistsEnabled
     ? [...checklistOwners.values()].reduce(

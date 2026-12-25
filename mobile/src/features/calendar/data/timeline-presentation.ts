@@ -286,7 +286,7 @@ export function bucketTimedTiles(
         endMinute: segment.endMinute,
         continuesBefore: segment.continuesBefore,
         continuesAfter: segment.continuesAfter,
-        checklist: options.checklistProgress?.get(supported.identity.uid),
+        checklist: options.checklistProgress?.get(eventKey(supported.identity)),
         column: 0,
         columns: 1,
         startX: 0,

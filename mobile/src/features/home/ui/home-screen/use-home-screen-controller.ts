@@ -13,6 +13,7 @@ import {
   type CalendarEvent,
   dayKey,
   displayEventTitle,
+  eventKey,
   formatEventDateRange,
   isExamCalendarEvent,
   personalEventFormRoute,
@@ -139,7 +140,7 @@ export function useHomeScreenController() {
       : [...nextDayShown.preview.allDay, ...nextDayShown.preview.timed]),
   ]
   const checklistProgress = useChecklistProgress(
-    listedEvents.map((event) => event.id),
+    listedEvents.map(({ identity }) => eventKey(identity)),
   )
   // The canonical exam detector: local overrides first, then server type/keywords.
   const examTypeUids = useExamTypeUids(from, to)

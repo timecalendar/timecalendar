@@ -108,7 +108,7 @@ export function PersonalEventsList() {
   const renderRows = (rows: readonly PersonalEvent[]) =>
     rows.map((event) => (
       <EventRow
-        key={eventKey(event)}
+        key={event.uid}
         event={event}
         uses24HourClock={uses24HourClock}
         onDelete={() => requestDelete(event)}
