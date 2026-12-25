@@ -71,7 +71,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: app, path: apk }
       - run: pnpm install --frozen-lockfile --filter "@timecalendar/timecalendar..."
-      - run: ./ci/tmp-t56-server.sh
+      - name: Our server, behind a proxy that says what passes
+        run: |
+          nohup python3 -u ci/tmp_t56_proxy.py > /tmp/proxy.log 2>&1 &
+          PORT=3006 ./ci/tmp-t56-server.sh
       - name: Start two emulators
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -89,7 +92,7 @@ jobs:
           exit "${PIPESTATUS[0]}"
       - if: always()
         run: |
-          cp /tmp/server.log shots/ || true
+          cp /tmp/server.log /tmp/proxy.log shots/ || true
           for d in 5554 5556; do timeout 60 "$ANDROID_HOME/platform-tools/adb" -s emulator-$d logcat -d | grep -E "ReactNative|AndroidRuntime" | tail -500 > shots/logcat-$d.txt || true; done
       - if: always()
         uses: actions/upload-artifact@v7

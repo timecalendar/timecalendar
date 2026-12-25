@@ -10,7 +10,7 @@ for _ in $(seq 60); do pg_isready -q -h localhost -p 37291 -U postgres && break;
 sleep 3
 
 export DATABASE_URL=postgres://postgres@localhost:37291/timecalendar_test
-export REDIS_URL=redis://localhost:37292 REDIS_KEY_PREFIX=t56 PORT=3005
+export REDIS_URL=redis://localhost:37292 REDIS_KEY_PREFIX=t56 PORT="${PORT:-3005}"
 export SERVICE_ACCOUNT_KEY_PATH=config/serviceAccountKey.json RUN_MIGRATIONS=false
 export SYNC_CALENDARS_CRON="" OTEL_ENABLED=false FLIPT_URL="" UNUSED_LOGINS_CRON=""
 export KC=http://localhost:37293

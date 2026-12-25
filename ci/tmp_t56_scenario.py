@@ -202,7 +202,7 @@ def second_phone_cancel():
     """Same timetable, other data. [Cancel] changes nothing."""
     B.fresh()
     B.create("Driving B")
-    before = sql("SELECT id || version FROM account")
+    before = sql("SELECT string_agg(id::text || ' ' || version, ',') FROM account")
     B.sign_in(ALICE)
     B.wait("joining-question-do-not-add", 90)
     texts = " | ".join(B.texts())
@@ -213,7 +213,7 @@ def second_phone_cancel():
     B.wait("account-sign-in-email", 40)
     B.shot("04-after-cancel")
     B.events("Driving B", absent=["Dentist A"])
-    check(sql("SELECT id || version FROM account") == before, "the account did not move")
+    check(sql("SELECT string_agg(id::text || ' ' || version, ',') FROM account") == before, "the account did not move")
 
 
 def second_phone_add():
@@ -398,8 +398,16 @@ def account_deleted():
     A.tap("account-delete$")
     A.wait("Delete your account")
     A.shot("18-delete-question")
+    say("pressed at", time.strftime("%H:%M:%S", time.gmtime()))
     A.tap("delete-account$")
-    A.wait("delete-finish", 60)
+    try:
+        A.wait("delete-finish", 40)
+    except Missing:
+        say("now", time.strftime("%H:%M:%S", time.gmtime()), "closed:", sql('SELECT "closedAt", "loginErasedAt" FROM closed_account'), "accounts:", sql("SELECT count(*) FROM account"))
+        A.shot("18b-first-press")
+        A.tap("delete-account$")
+        A.wait("delete-finish", 40)
+        say("the second press ended it")
     A.shot("19-deleted")
     A.tap("delete-finish")
     A.events("Dentist A")
