@@ -2441,6 +2441,25 @@ const BACK_AFTER_TWO_RESTORES = [
   ),
 ]
 
+/** The account has the refused calendar, and the server lost it once more. */
+const REFUSED_THEN_LOST = spot(
+  "refusalStays",
+  "blind spot: another device added the refused calendar again, and its calendar is gone too",
+  script([CALENDAR], 0, [
+    backUpServer,
+    add(0),
+    sync(0),
+    sync(1),
+    loseCalendar,
+    restoreServer,
+    sync(0),
+    addAgain(1),
+    sync(1),
+    loseCalendar,
+    sync(0),
+  ]),
+)
+
 /**
  * The first restore takes away the link of a calendar that was added again, and the
  * second one brings it back: a whole comparison starts while it waits.
@@ -2797,6 +2816,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   NOTHING_IS_BACK,
   ...NOT_FOUND,
   ...BACK_AFTER_TWO_RESTORES,
+  REFUSED_THEN_LOST,
   LINK_OF_TWO_RESTORES,
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,
