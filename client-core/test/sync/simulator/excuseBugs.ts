@@ -9,6 +9,10 @@ const DATES = "src/events/dates.ts"
 
 const PLANNED = "  const edits = writes.map(toEdit)\n"
 const WRITTEN = "      const value = fields[name] ?? null\n"
+const UNDONE =
+  "      edits.push({ ...edit, fields: Object.fromEntries(kept) })\n  }\n"
+const TASK_MADE =
+  '    edits: [...edits, { do: "create", kind, record, fields }],\n'
 /** The account says that it took these values, and has those of before. */
 const keepIf = (isKept: string) =>
   `      const old = ${isKept} ? record.fields[name] : undefined
@@ -79,7 +83,7 @@ export const EXCUSE_BUGS: readonly Bug[] = [
   ]),
   bug("taskTwice", "one tap writes a task twice", [
     APP,
-    '    edits: [...edits, { do: "create", kind, record, fields }],\n',
+    TASK_MADE,
     `    edits: [
       ...edits,
       { do: "create", kind, record, fields },
@@ -157,4 +161,68 @@ export const EXCUSE_BUGS: readonly Bug[] = [
 `,
     ],
   ),
+  bug("undoDeletesTask", "an undo deletes every task of the device", [
+    APP,
+    UNDONE,
+    `${UNDONE}  for (const { kind, record } of records)
+    if (kind === "task") edits.push({ do: "delete", kind, record })
+`,
+  ]),
+  bug("undoClearsNote", "an undo clears every note of the device", [
+    APP,
+    UNDONE,
+    `${UNDONE}  for (const { kind, record, fields } of records)
+    if (kind === "personalEvent" && fields.description)
+      edits.push({ do: "change", kind, record, fields: { description: null } })
+`,
+  ]),
+  bug(
+    "restoredTitleLost",
+    "after a restore, a changed date that a device gives back has the title of its series",
+    [
+      SERVER,
+      WRITTEN,
+      `      const isBack = change.at === null && name === "title" && fields.partOf
+      const isRestored = this.#account.restores.length > 0
+      const value = isBack && isRestored ? "Club" : (fields[name] ?? null)
+`,
+    ],
+  ),
+  bug("undoMovesTask", "an undo puts every task on another date", [
+    APP,
+    UNDONE,
+    `${UNDONE}  const changed = records.findLast(({ fields }) => fields.partOf)
+  const owner = { personalEvent: changed?.record ?? family }
+  for (const { kind, record, fields } of records)
+    if (kind === "task" && ownerIn(fields) !== owner.personalEvent)
+      edits.push({ do: "change", kind, record, fields: { owner } })
+`,
+  ]),
+  bug(
+    "taskOnFirstToo",
+    "one tap on a date writes the task on the first date of the series too",
+    [
+      APP,
+      TASK_MADE,
+      `    edits: [
+      ...edits,
+      { do: "create", kind, record, fields },
+      {
+        do: "create",
+        kind,
+        record: newId(),
+        fields: { ...fields, owner: { personalEvent: input.open.event } },
+      },
+    ],
+`,
+    ],
+  ),
+  bug("dateNamedAsAnother", "a date has the name of the one of a week before", [
+    DATES,
+    "      dates.push(date)\n",
+    `      dates.push(
+        date.day === "2026-10-22" ? { ...date, day: "2026-10-15" } : date,
+      )
+`,
+  ]),
 ]

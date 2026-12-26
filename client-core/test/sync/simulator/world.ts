@@ -155,6 +155,19 @@ const CLASSES: readonly ClassCopy[] = TITLES.slice(0, 2).map(
 )
 
 const keyOf = ({ kind, record }: RecordRef) => `${kind}/${record}`
+
+/**
+ * A database gives its rows in the order of their ids, and the storage in memory in the
+ * order in which they were written. No rule of the engine depends on it, so one device
+ * out of two has each. The scripts name an item by its place in the order of writing.
+ */
+const inOrderOf = <T extends RecordRef>(
+  device: Device,
+  rows: readonly T[],
+): readonly T[] =>
+  device.id % 2 === 0
+    ? rows.toSorted((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1))
+    : rows
 /** What the student was told before the data left the device. */
 const getTold = ({ waiting, refused, offered }: SignOutList) => {
   const tasks = offered.flatMap((offer) => offer.tasks)
@@ -666,12 +679,22 @@ export class World {
         await this.#step(device, process)
         const read = device.disk.storage.read(records)
         // Not awaited here: that would change which tab goes first.
-        void read.then(({ revision }) => (process.lastRead = revision))
-        return read
+        return read.then((snapshot) => {
+          process.lastRead = snapshot.revision
+          return {
+            ...snapshot,
+            offers: inOrderOf(device, snapshot.offers),
+            records:
+              records === "all"
+                ? inOrderOf(device, snapshot.records)
+                : snapshot.records,
+          }
+        })
       },
       readDownload: async () => {
         await this.#step(device, getProcess())
-        return device.disk.storage.readDownload()
+        const rows = await device.disk.storage.readDownload()
+        return inOrderOf(device, rows)
       },
       apply: async (operations, revision) => {
         const process = getProcess()
@@ -1549,8 +1572,9 @@ export class World {
       const { edit: typed, task } = form
       if (this.calendar) {
         const opening = screenOf(new Map(then.map((one) => [keyOf(one), one])))
-        const open =
-          findChosen(opening, form.open, screenOf(saved.before)) ?? form.open
+        const on = { event: shown.event.id, startsAt: shown.startsAt.getTime() }
+        const open = findChosen(opening, on, screenOf(saved.before))
+        if (!open) throw new Violation("CALENDAR", "the open date is gone")
         const did = { open, edit: typed, task, answer: chosen }
         this.#tell(device, { do: "edit", ...did }, saved)
       }
@@ -2363,7 +2387,10 @@ export class World {
       this.server.hasCalendar(id),
     )
     if (!this.server.restore(back)) return
-    this.calendar?.serverRestored()
+    const present = this.devices.filter((one) => !one.isGone)
+    this.calendar?.serverRestored(
+      await Promise.all(present.map((one) => this.#dump(one))),
+    )
     // Its backup holds every table: a calendar imported since is gone (T37).
     const gone = there.filter(([, id]) => !this.server.hasCalendar(id))
     this.judge.calendarsLost(new Set(gone.map(([token]) => token)))

@@ -95,7 +95,12 @@ function read(steps: readonly Step[], end: Records) {
   })
   const met: Met = new Map()
   const devices = [0, 1, 2].map((id) => ({ id, records: end, offers: [] }))
-  const story = { logs, forgotten: 0, wasFull: false }
+  const story = {
+    logs,
+    forgotten: 0,
+    contested: new Set<number>(),
+    wasFull: false,
+  }
   const { faults } = checkTexts(story, devices, keyOfDate, met)
   return { faults, met: [...met.keys()] }
 }

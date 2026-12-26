@@ -13,7 +13,7 @@ import {
   getDerivedId,
   getRestoredId,
 } from "../../../src/sync/engine/derivedIds"
-import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
+import { getEarlierId, getFreeId } from "../../../src/sync/engine/earlierOffers"
 import { type Dump, Violation } from "./judge"
 import { toText as toJson } from "./toText"
 
@@ -649,6 +649,8 @@ export function checkOffers(
           key: `${kind}/${record}`,
           // A text that the account left out has a line of its own.
           moved: `${kind}/${getEarlierId({ kind, record, fields })}`,
+          // And the next id, when a line of the same text waits under that one.
+          movedOn: `${kind}/${getFreeId({ kind, record, fields }, before.offers)}`,
           lineNow: `${kind}/${getLineNow(joining, { kind, record, fields }, fieldsNow)}`,
           // Another device may have brought it back.
           restored: `${kind}/${getRestoredId({ kind, record })}`,
@@ -717,13 +719,14 @@ export function checkOffers(
       .map(({ kind, record }) => `${kind}/${record}`),
   )
   // A live item has an offer of its own when the account deleted it.
-  const earlier = list(before.offers).filter(
+  const listed = list(before.offers)
+  const earlier = listed.filter(
     ({ key }) => !before.dump.has(key) && !settled.has(key),
   )
   for (const was of earlier) {
-    const { key, moved, lineNow, restored } = was
+    const { key, moved, movedOn, lineNow, restored } = was
     const found = now.filter(({ key: one }) =>
-      [key, moved, lineNow].includes(one),
+      [key, moved, movedOn, lineNow].includes(one),
     )
     if (!areKept) {
       if (found.length > 0) fail(`${key} is still offered to somebody else`)
@@ -748,15 +751,29 @@ export function checkOffers(
         : one.text === was.movedText &&
           !one.isHidden &&
           (was.isHidden || one.closed === was.closed)
+    // The limit of `design.md`: a line that the student closed, or that came back in
+    // part, keeps the text without a notice, once the account took it from the screen.
+    const shown = before.dump.get(restored)
+    const wasClosed =
+      isAdded &&
+      shown !== undefined &&
+      joining.deleted.has(restored) &&
+      !after.dump.has(restored) &&
+      listed.some(
+        (one) =>
+          one.key === restored &&
+          one.ownText === getOwnText(shown) &&
+          one.closed &&
+          !one.isHidden,
+      )
     // Its text was on the screen under this id. The account deleted that item, so
     // the student sees in the line of it what they saw last (D02).
-    const shown = before.dump.get(restored)
     const isLineOfShown = (one: (typeof now)[number]) =>
       was.isHidden &&
       shown !== undefined &&
       one.key === restored &&
       one.ownText === getOwnText(shown) &&
-      !one.closed &&
+      (!one.closed || wasClosed) &&
       !one.isHidden
     if (!found.some(isSameLine) && !now.some(isLineOfShown))
       fail(`${key} is no longer offered`)
@@ -771,6 +788,8 @@ export function checkOffers(
       ({ kind, record }) => kind === was.kind && record === was.record,
     )
     if (!areKept || !line || line.closed === was.closed) continue
+    // The student did not close it: a deletion of this join may open it (`design.md`).
+    if (was.restored) continue
     if (!line.closed || !isBack(was))
       fail(
         `the line of ${was.kind}/${was.record} is no longer as the student left it`,

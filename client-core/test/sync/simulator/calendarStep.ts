@@ -67,10 +67,13 @@ export const findOpen = ({ calendar }: Screen, edit: PlannedEdit) =>
  */
 export function findChosen(
   then: Screen,
-  open: PlannedEdit["open"],
+  on: Pick<ShownDate, "event" | "startsAt">,
   { calendar: { dates }, parts }: Screen,
 ): PlannedEdit["open"] | null {
-  const chosen = then.calendar.dates.find(isOpen({ open }))
+  // By its hour on the screen: the name that the app gives it can be wrong.
+  const chosen = then.calendar.dates.find(
+    ({ event, startsAt }) => event === on.event && startsAt === on.startsAt,
+  )
   if (!chosen) return null
   const { event, date, series } = chosen
   const family = parts.find(({ record }) => record === event)?.family
@@ -254,6 +257,15 @@ class Step {
       else if (!isOfSeries && !(at && holders.includes(at)))
         this.faults.push(`task ${task} left ${keyOfDate(date)}`)
     }
+  }
+
+  /** One tap writes a task once, whichever date shows it. */
+  addsTasks(expected: number) {
+    const added = [...this.after.records].filter(
+      ([key, { kind }]) => kind === "task" && !this.before.records.has(key),
+    ).length
+    if (added !== expected)
+      this.faults.push(`${added} new tasks, not ${expected}`)
   }
 
   removes(date: ShownDate) {
@@ -580,6 +592,7 @@ export function checkEdit(
           (answer === "all" || nameOf(date) >= nameOf(opened))),
     )
     const step = new Step(before, after)
+    step.addsTasks(edit.task === null ? 0 : 1)
     checkIn(step, edit, { opened, part, scope, answer })
     faults = step.faults
     if (faults.length === 0) break

@@ -57,6 +57,20 @@ const ACCEPTED: readonly Case[] = [
     },
     all(shows("10-08 18:00 Club"), meets("jamaisKept")),
   ),
+  devices(
+    "a date is deleted, then Jamais on the first date here, and all end earlier there later",
+    [
+      remove(laptop, second, "this"),
+      save(laptop, first, "following", never),
+      save(phone, first, "all", { repeat: { until: "2026-10-22" } }),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(
+      shows("10-08 18:00 Club", "10-15 18:00 Club", "10-22 18:00 Club"),
+      meets("ruleReplaced"),
+    ),
+  ),
   ...inBothOrders(
     "both start a part on the same day",
     {
@@ -187,10 +201,7 @@ const ACCEPTED: readonly Case[] = [
       sync(laptop),
       sync(phone),
     ],
-    all(
-      shows("10-08 18:00 Club", "10-29 18:00 Match"),
-      meets("undoneStart", "ruleReplaced"),
-    ),
+    all(shows("10-08 18:00 Club", "10-29 18:00 Match"), meets("undoneStart")),
   ),
   ...inBothOrders(
     "the series is deleted here, and has a new title there",
@@ -240,6 +251,28 @@ const ACCEPTED: readonly Case[] = [
       meets("serverRestored"),
     ),
     { accepts: ["restoredItem"] },
+  ),
+  devices(
+    "the server forgets a new title for a date, and the other device writes a note on it before it syncs",
+    [
+      save(laptop, third, "this", { title: "Match" }),
+      sync(laptop),
+      restoreServer,
+      save(phone, third, "this", { notes: "Keep" }),
+      sync(phone),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-15 18:00 Club",
+        "10-22 18:00 Club, Keep",
+        "10-29 18:00 Club",
+        "11-05 18:00 Club",
+      ),
+      meets("serverRestored"),
+    ),
   ),
 ]
 

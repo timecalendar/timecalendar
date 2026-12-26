@@ -134,6 +134,44 @@ describe("two texts for one item", () => {
     expect(lines.map(({ restored }) => restored)).toEqual([false, false])
   })
 
+  it("has one more line when the line of the earlier text waits for another item", () => {
+    const [there] = offerNext([line(TEXT)], other).filter(
+      ({ record }) => record !== RECORD,
+    )
+    const waiting = { closed: true, restored: true }
+    const lines = offerNext(
+      [
+        { ...line(TEXT), ...there, ...waiting },
+        { ...line(TEXT), ...waiting },
+      ],
+      other,
+    )
+    // The one that waits may end with its own item: the text is in an open line too.
+    expect(lines).toHaveLength(3)
+    expect(lines[0]).toEqual({ ...there, ...waiting })
+    expect(lines[2]).toEqual({
+      ...line(TEXT),
+      record: lines[2]?.record,
+      offeredAt: NOW,
+    })
+    // The same page again adds none.
+    expect(offerNext(lines, other)).toHaveLength(3)
+  })
+
+  it("moves a line that waits onto the one that the student closed, with its tasks", () => {
+    const [there] = offerNext([line(TEXT)], other).filter(
+      ({ record }) => record !== RECORD,
+    )
+    const task = { kind: "task", record: "a task", fields: { text: "closed" } }
+    const shut = { ...line(TEXT), ...there, tasks: [task], closed: true }
+    const lines = offerNext(
+      [shut, { ...line(TEXT), closed: true, restored: true }],
+      other,
+    )
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toEqual(shut)
+  })
+
   it("has a line for each text when each has a note of its own", () => {
     const [first, second] = ["first", "second"].map((description) => ({
       ...TEXT,

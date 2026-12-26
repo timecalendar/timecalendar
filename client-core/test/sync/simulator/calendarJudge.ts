@@ -12,6 +12,7 @@ import {
   screenOf,
   textsOf,
 } from "./calendarStep"
+import { checkUndo } from "./calendarUndo"
 import { Violation } from "./judge"
 import { toText } from "./toText"
 
@@ -39,10 +40,12 @@ export type Log = {
   readonly open: ShownDate | null
 }
 
-/** All that the students did, and how many of the first ones a restore may have taken. */
+/** All that the students did, and how many of the first ones were before a restore. */
 export type Story = {
   readonly logs: readonly Log[]
   readonly forgotten: number
+  /** Those of them that the restore can have taken back: `isContested`. */
+  readonly contested: ReadonlySet<number>
   /** The account refused new items: they stay on the device where they were made. */
   readonly wasFull: boolean
 }
@@ -66,9 +69,51 @@ const linesOf = ({ calendar, records }: Screen) =>
 const isSame = (one: Screen, other: Screen) =>
   toText(linesOf(one)) === toText(linesOf(other))
 /** What came meanwhile can show nothing new yet: a new end, or a hidden date. */
-const isUntouched = (one: Screen, other: Screen) =>
-  toText(Object.fromEntries(one.records)) ===
-  toText(Object.fromEntries(other.records))
+const isUntouched = (one: Screen, other: Screen) => {
+  const fieldsIn = ({ records }: Screen) =>
+    toText(
+      Object.fromEntries(
+        [...records].map(([key, { fields }]) => [key, fields]),
+      ),
+    )
+  return fieldsIn(one) === fieldsIn(other)
+}
+
+/**
+ * After a restore, the first device to sync decides, when devices hold different values. So
+ * one of them has another value than this edit wrote, or it deleted an item, which the
+ * backup still has.
+ */
+const isContested = (
+  { before, after }: Log,
+  held: readonly Records[],
+): boolean =>
+  [...before.records.keys()].some((key) => !after.records.has(key)) ||
+  [...after.records].some(([key, { fields }]) =>
+    Object.entries(fields).some(([name, value]) => {
+      const written = toText(value ?? null)
+      const valueIn = (records: Records) =>
+        toText(records.get(key)?.fields[name] ?? null)
+      return (
+        valueIn(before.records) !== written &&
+        held.some((one) => one.has(key) && valueIn(one) !== written)
+      )
+    }),
+  )
+
+const writtenIn = ({
+  before,
+  after,
+}: {
+  readonly before: Records
+  readonly after: Records
+}): Records =>
+  new Map(
+    [...after].filter(
+      ([key, { fields }]) =>
+        toText(fields) !== toText(before.get(key)?.fields ?? null),
+    ),
+  )
 
 export class CalendarJudge {
   readonly #logs: Log[] = []
@@ -79,6 +124,7 @@ export class CalendarJudge {
   readonly #sames = new Map<string, string>()
   /** How many edits the server may have forgotten, when it came back from a backup. */
   #forgotten = 0
+  readonly #contested = new Set<number>()
   #wasFull = false
   /** The cases that nothing prevents, and in how many dates each was met. */
   readonly met: Met = new Map()
@@ -114,8 +160,14 @@ export class CalendarJudge {
   accountFull(): void {
     this.#wasFull = true
   }
-  serverRestored(): void {
+  /** `held`: what each device has just then. */
+  serverRestored(held: readonly Records[]): void {
     this.#forgotten = this.#logs.length
+    this.#contest(this.#logs, held)
+  }
+  #contest(logs: readonly Log[], held: readonly Records[]): void {
+    for (const log of logs)
+      if (isContested(log, held)) this.#contested.add(log.id)
   }
 
   #keyOf = (date: Pick<ShownDate, "event" | "date">): string => {
@@ -146,6 +198,9 @@ export class CalendarJudge {
       if (faults.length > 0)
         fail(`device ${device}, ${toText(did)}: ${faults.join("; ")}`)
     }
+    const faults =
+      did.do === "undo" && last ? checkUndo(last, { before, after }) : []
+    if (faults.length > 0) fail(`an undo writes more: ${faults.join("; ")}`)
     // When nothing else came meanwhile, the screen is again the one of before the edit.
     if (did.do === "undo" && last && isUntouched(last.after, before))
       if (!isSame(last.before, after))
@@ -188,6 +243,12 @@ export class CalendarJudge {
       open: open ?? null,
     })
     known.add(id)
+    // An edit made since the restore can reach the account before what it lost comes back.
+    const lost = this.#logs.slice(0, this.#forgotten)
+    this.#contest(
+      lost.filter((one) => !seen.has(one.id)),
+      [writtenIn(records)],
+    )
   }
 
   /** The dates of an event that an undo made again under a new id. */
@@ -211,6 +272,7 @@ export class CalendarJudge {
     const story = {
       logs: this.#logs,
       forgotten: this.#forgotten,
+      contested: this.#contested,
       wasFull: this.#wasFull,
     }
     const { faults, accepted } = checkTexts(
