@@ -962,6 +962,7 @@ export class Judge {
       creations = new Set(),
       waits = new Set(),
       others = [],
+      changed = new Set(),
     }: {
       isSignedIn?: boolean
       isRepair?: boolean
@@ -973,6 +974,8 @@ export class Judge {
       waits?: ReadonlySet<string>
       /** What the other devices of the account show. */
       others?: readonly Dump[]
+      /** The fields that the student changed. One can have its value of before again. */
+      changed?: ReadonlySet<string>
     } = {},
   ): void {
     this.#see(after)
@@ -1009,7 +1012,8 @@ export class Judge {
         const value = encode(now[field])
         const previous = old ? encode(then[field]) : null
         // Adding a calendar again shows it, also when it was shown here.
-        const isSaid = isLinked && field === "visible"
+        const isSaid =
+          (isLinked && field === "visible") || changed.has(`${key}.${field}`)
         if (previous === value && !isSaid) continue
         if (!old && value === NOTHING) continue
         const what = `${name}.${field}`
