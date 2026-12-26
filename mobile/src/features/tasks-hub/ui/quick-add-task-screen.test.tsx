@@ -30,11 +30,8 @@ jest.mock("@/features/tasks-hub/data", () => ({
 // The date on the real database: `quick-add-elsewhere.sqlite.test.tsx`.
 jest.mock("@/features/personal-events/data", () => ({
   ...jest.requireActual<object>("@/features/personal-events/data"),
-  usePersonalEventRow: () => ({
-    row: undefined,
-    isStillThere: false,
-    ready: false,
-  }),
+  useFollowedDate: (start: object | null) =>
+    start && { ...start, isAway: false, isStillThere: true },
 }))
 jest.mock("expo-router", () => ({
   router: { back: jest.fn() },

@@ -47,6 +47,8 @@ import {
 import {
   type DateOnScreen,
   isInSeries,
+  isStillThere,
+  ofSeenDate,
   type PersonalEventRow,
   rowOf,
   seriesOf,
@@ -55,6 +57,7 @@ import {
   toDatedEvent,
   toSeenDate,
 } from "./dates"
+import type { SayMoved } from "./moved-dates"
 import { UnknownRuleError } from "./read-only"
 import { selectPersonalEventRow, withMarks } from "./repository"
 
@@ -327,6 +330,13 @@ export const editSeries = (
     return { status: "saved", shown }
   })
 
+/** Whether something of this date still shows, as the database has it now. */
+export const isDateLeft = (date: DateOnScreen, zone: string): boolean =>
+  db.transaction((tx) => {
+    placeLearned(tx)
+    return isStillThere(readEvent(tx, date.uid).stored, date, zone)
+  })
+
 /** A date that a task or an exam mark is put on. */
 export interface DateToHold extends DateOnScreen {
   /** Tells which day of the student the screen showed. */
@@ -400,11 +410,13 @@ export function isOnlyDate(
 /**
  * The event that a task or an exam mark of this date belongs to. A date that a series gives
  * becomes an event of its own first, and an undo leaves it so: nothing of it shows. Throws
- * when the date shows no more, so that nothing is written to an event that is gone.
+ * when the date shows no more, so that nothing is written to an event that is gone. `say`
+ * hears of the new event, for the screens that are open on this date.
  */
 export function holdDate(
   tx: Transaction,
   { zone, ...date }: DateToHold,
+  say?: SayMoved,
 ): string {
   placeLearned(tx)
   const { stored, series } = readEvent(tx, date.uid)
@@ -421,6 +433,16 @@ export function holdDate(
   const seen = toSeenDate(date)
   const plan = planOwnDate(content, seen, studentClock(zone), createIds())
   if (!plan?.event) throw new EventChangedError()
+  const found = findShown(content, seen, studentClock(zone))
   applyWrites(tx, plan.writes, new Date())
+  if (say && found && found.event.id !== plan.event) {
+    const own = shownAfter(
+      seriesContentOf(tx, readEvent(tx, plan.event).stored),
+      plan.event,
+      { day: found.day, edit: { do: "own" } },
+      intlClock,
+    )
+    if (own) say(date, ofSeenDate(own))
+  }
   return plan.event
 }

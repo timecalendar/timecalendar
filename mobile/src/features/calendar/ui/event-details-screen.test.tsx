@@ -14,15 +14,13 @@ import { Alert, Platform, Share, StyleSheet, Text } from "react-native"
 
 import { haptics, PaneProvider } from "@/design"
 import { useUserCalendars } from "@/features/calendar-sources"
-import {
-  type EventDate,
-  type EventDetails,
-  useEventDetails,
-} from "@/features/calendar/data"
+import { type EventDetails, useEventDetails } from "@/features/calendar/data"
 import * as classMarks from "@/features/class-marks/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
-import type { DateOnScreen } from "@/features/personal-events/data"
-import { tellMoved } from "@/features/personal-events/edits/moved-dates"
+import type {
+  DateToFollow,
+  FollowedDate,
+} from "@/features/personal-events/data"
 import { usePersonalEventEdit } from "@/features/personal-events/edits/use-personal-event-edit"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useEventSubject } from "@/features/subject-customization"
@@ -132,6 +130,16 @@ jest.mock("expo-router", () => ({
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
+let mockFollowed: Pick<FollowedDate, "isAway" | "gone">
+beforeEach(() => {
+  mockFollowed = { isAway: false, gone: null }
+})
+// A date that is followed is on the real database: `shown-date.sqlite.test.tsx`.
+jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
+  useFollowedDate: (start: DateToFollow | null) =>
+    start && { ...start, isMoved: false, isStillThere: true, ...mockFollowed },
+}))
 jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
   usePersonalEventEdit: jest.fn(),
 }))
@@ -641,11 +649,7 @@ describe("EventDetailsScreen", () => {
   it("reads the already-decoded uid param without decoding it again", async () => {
     mockUseLocalSearchParams.mockReturnValue({ uid: "50%/a?b#c" })
     await render(<EventDetailsScreen />)
-    expect(mockUseEventDetails).toHaveBeenCalledWith(
-      "50%/a?b#c",
-      undefined,
-      undefined,
-    )
+    expect(mockUseEventDetails).toHaveBeenCalledWith("50%/a?b#c", undefined)
   })
 
   it("preserves two identical tag occurrences", async () => {
@@ -803,11 +807,7 @@ describe("EventDetailsScreen", () => {
     async (param, uid) => {
       mockUseLocalSearchParams.mockReturnValue({ uid: param })
       await render(<EventDetailsScreen />)
-      expect(mockUseEventDetails).toHaveBeenCalledWith(
-        uid,
-        undefined,
-        undefined,
-      )
+      expect(mockUseEventDetails).toHaveBeenCalledWith(uid, undefined)
     },
   )
 
@@ -1180,11 +1180,7 @@ describe.each(["ios", "android"] as const)(
         loading: false,
       })
       await render(<EventDetailsScreen />)
-      expect(mockUseEventDetails).toHaveBeenCalledWith(
-        "pers-1",
-        "2026-10-29",
-        undefined,
-      )
+      expect(mockUseEventDetails).toHaveBeenCalledWith("pers-1", "2026-10-29")
       await pressEdit()
       expect(push).toHaveBeenCalledWith(
         "/personal-event-form?uid=pers-1&day=2026-10-29&origin=event-details",
@@ -1313,139 +1309,61 @@ describe.each(["ios", "android"] as const)(
   },
 )
 
+// Where the date goes is on the real database: `shown-date.sqlite.test.tsx`.
 describe("a date that leaves the screen", () => {
   const THURSDAY = "2026-10-29"
-  const startOn = (day = THURSDAY) => new Date(`${day}T17:30:00Z`)
-  const dateOf = (values: Partial<EventDetails> = {}) =>
-    eventDetails({
-      kind: "personal",
-      id: "pers-1",
-      title: "Basketball",
-      day: THURSDAY,
-      userCalendarId: "",
-      series: inSeries(),
-      startsAt: startOn(values.day),
-      ...values,
-    })
-  const placeOf = (date: EventDate): DateOnScreen => ({
-    ...date,
-    isOnce: false,
-    family: "basket",
-    startsAt: startOn(date.day),
+  const basketball = eventDetails({
+    kind: "personal",
+    id: "pers-1",
+    title: "Basketball",
+    day: THURSDAY,
+    userCalendarId: "",
+    series: inSeries(),
   })
-  /** What the calendar holds now. */
-  const hold = (...events: EventDetails[]) =>
-    mockUseEventDetails.mockImplementation((uid?: string, day?: string) => ({
-      event: events.find((one) => one.id === uid && one.day === day) ?? null,
-      loading: false,
-    }))
-  const isGone = () =>
-    screen.queryByText("This event is no longer available.") !== null
+  const back = jest.fn()
+  const push = jest.fn()
 
   beforeEach(() => {
-    jest.useFakeTimers()
-    mockUseLocalSearchParams.mockReturnValue({ uid: "pers-1", day: THURSDAY })
-    hold(dateOf())
-  })
-  afterEach(() => jest.useRealTimers())
-
-  it("stays half a second, does nothing, then closes", async () => {
-    const push = jest.fn()
-    const back = jest.fn()
     mockUseRouter.mockReturnValue({ back, push, canGoBack: () => true })
+    mockUseLocalSearchParams.mockReturnValue({ uid: "pers-1", day: THURSDAY })
+    mockUseEventDetails.mockImplementation((uid?: string) => ({
+      event: uid === "pers-1" ? basketball : null,
+      loading: false,
+    }))
+  })
+
+  it("does nothing while it is missing, then closes", async () => {
+    mockFollowed = { isAway: true, gone: null }
     const view = await render(<EventDetailsScreen />)
-    hold()
-    await view.rerender(<EventDetailsScreen />)
     expect(screen.getByRole("header", { name: "Basketball" })).toBeOnTheScreen()
     await pressEdit()
     await pressMenuItem("delete", "Delete Event")
     expect(push).not.toHaveBeenCalled()
     expect(startEdit).not.toHaveBeenCalled()
-
-    await act(async () => jest.advanceTimersByTime(499))
     expect(back).not.toHaveBeenCalled()
-    await act(async () => jest.advanceTimersByTime(1))
+
+    mockFollowed = { isAway: true, gone: { wasChanged: false } }
+    await view.rerender(<EventDetailsScreen />)
     expect(back).toHaveBeenCalledTimes(1)
-    expect(isGone()).toBe(false)
   })
 
   it("closes the pane of a tablet", async () => {
+    mockFollowed = { isAway: true, gone: { wasChanged: false } }
     const onClose = jest.fn()
-    const inPane = () => (
+    await render(
       <PaneProvider presentation="pane" role="companion">
         <EventDetailsView uid="pers-1" day={THURSDAY} onClose={onClose} />
-      </PaneProvider>
+      </PaneProvider>,
     )
-    const view = await render(inPane())
-    hold()
-    await view.rerender(inPane())
-    await act(async () => jest.advanceTimersByTime(500))
     expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it("goes on when the date is back before that", async () => {
-    const view = await render(<EventDetailsScreen />)
-    hold()
-    await view.rerender(<EventDetailsScreen />)
-    await act(async () => jest.advanceTimersByTime(300))
-    hold(dateOf({ title: "Final" }))
-    await view.rerender(<EventDetailsScreen />)
-    await act(async () => jest.advanceTimersByTime(1000))
-    expect(screen.getByRole("header", { name: "Final" })).toBeOnTheScreen()
-    await pressMenuItem("delete", "Delete Event")
-    expect(startEdit).toHaveBeenCalledTimes(1)
-  })
-
-  it("does not wait for an event that shows once", async () => {
-    hold(dateOf({ series: undefined }))
-    const view = await render(<EventDetailsScreen />)
-    hold()
-    await view.rerender(<EventDetailsScreen />)
-    expect(isGone()).toBe(true)
+    expect(back).not.toHaveBeenCalled()
   })
 
   it("does not show the date of another link", async () => {
     const view = await render(<EventDetailsScreen />)
     mockUseLocalSearchParams.mockReturnValue({ uid: "gone", day: THURSDAY })
     await view.rerender(<EventDetailsScreen />)
-    expect(isGone()).toBe(true)
-  })
-
-  it("is followed where the student moved it, as often as it moves", async () => {
-    await render(<EventDetailsScreen />)
-    const friday = dateOf({ day: "2026-10-30", title: "On Friday" })
-    const own = dateOf({ id: "own", day: THURSDAY, title: "On its own" })
-    hold(friday, own)
-    await act(async () =>
-      tellMoved(
-        placeOf({ uid: "pers-1", day: THURSDAY }),
-        placeOf({ uid: "pers-1", day: "2026-10-30" }),
-      ),
-    )
-    expect(screen.getByRole("header", { name: "On Friday" })).toBeOnTheScreen()
-    await act(async () =>
-      tellMoved(
-        placeOf({ uid: "pers-1", day: "2026-10-30" }),
-        placeOf({ uid: "own", day: THURSDAY }),
-      ),
-    )
-    expect(screen.getByRole("header", { name: "On its own" })).toBeOnTheScreen()
-  })
-
-  it("does not follow another date", async () => {
-    await render(<EventDetailsScreen />)
-    await act(async () =>
-      tellMoved(
-        placeOf({ uid: "pers-1", day: "2026-11-05" }),
-        placeOf({ uid: "pers-1", day: "2026-11-06" }),
-      ),
-    )
-    expect(screen.getByRole("header", { name: "Basketball" })).toBeOnTheScreen()
-    expect(mockUseEventDetails).toHaveBeenLastCalledWith("pers-1", THURSDAY, {
-      date: placeOf({ uid: "pers-1", day: THURSDAY }),
-      isAway: false,
-      zone: "Etc/UTC",
-    })
+    screen.getByText("This event is no longer available.")
   })
 })
 

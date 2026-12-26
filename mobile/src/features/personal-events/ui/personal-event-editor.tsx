@@ -22,6 +22,7 @@ import {
 } from "@/features/calendar/data"
 import {
   type DateOfForm,
+  isDateLeft,
   type PersonalEvent,
   useDateOfForm,
 } from "@/features/personal-events/data"
@@ -35,6 +36,7 @@ import {
   nextHalfHour,
   useCreateEvent,
 } from "@/features/personal-events/form"
+import { recordUnknownError } from "@/firebase"
 
 import { leaveAfterDelete } from "./leave-after-delete"
 import {
@@ -85,14 +87,29 @@ async function whileSaving(
   }
 }
 
-/** Why the form is still there, once the student saved or deleted. */
+/** Whether a form that was away for too long is the only one that has its event. */
+function isNothingLeft(shown: DateOfForm, zone: string): boolean {
+  if (!shown.isGone) return false
+  try {
+    // Asked again now: an undo elsewhere can have put it back a moment ago.
+    return !isDateLeft(shown.date, zone)
+  } catch (error) {
+    recordUnknownError(error, "Failed to read personal event")
+    return false
+  }
+}
+
+/** Why the form is still there once the student saved or deleted, or what changed. */
 function failureKey(
   isCreateFailed: boolean,
   failure: PersonalEventEditFailure | null,
+  shown: DateOfForm | null,
 ) {
   if (isCreateFailed) return "personalEvents.form.error.saveFailed"
+  if (shown?.isDeleted) return "personalEvents.form.goneHelp"
+  if (failure?.reason === "changed") return "personalEvents.scope.eventChanged"
+  if (shown?.isGone) return "personalEvents.changedElsewhere"
   if (!failure) return undefined
-  if (failure.reason === "changed") return "personalEvents.scope.eventChanged"
   return failure.deed === "remove"
     ? "personalEvents.form.error.deleteFailed"
     : "personalEvents.form.error.saveFailed"
@@ -164,7 +181,7 @@ export function PersonalEventEditor({
 
   /** Unless this says "saved", the form stays with all that is typed. */
   async function save() {
-    if (!shown) {
+    if (!shown || isNothingLeft(shown, displayZone)) {
       isDone.current = true
       const isCreated = await whileSaving(setSaving, () =>
         creation.create(buildEventFromForm(values)),
@@ -218,7 +235,7 @@ export function PersonalEventEditor({
     } else if (outcome !== "cancelled") haptics.error()
   }
 
-  const failed = failureKey(creation.failed, failure)
+  const failed = failureKey(creation.failed, failure, shown)
 
   return (
     <>
@@ -255,7 +272,9 @@ export function PersonalEventEditor({
           locale={locale}
           displayZone={displayZone}
           update={update}
-          onDelete={shown ? () => void onDelete(shown) : undefined}
+          onDelete={
+            shown && !shown.isDeleted ? () => void onDelete(shown) : undefined
+          }
           busy={saving}
           t={t}
         />

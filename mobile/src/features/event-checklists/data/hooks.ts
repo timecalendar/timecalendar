@@ -52,8 +52,6 @@ export interface ChecklistActions {
    * it is saved or removed.
    */
   unsaved: readonly ChecklistItem[]
-  /** A text that the student typed is saved nowhere: it goes away with its screen. */
-  hasUnsavedText: boolean
   /** True after a write threw — the UI surfaces an accessible failure state. */
   failed: boolean
   /** It threw because the date is not the one of the screen any more. */
@@ -62,27 +60,20 @@ export interface ChecklistActions {
 
 // The write controller of the checklist. The phone holds the only copy of these tasks,
 // so a write that throws is recorded and shown (ADR 024 / decision 6). `isAway`: the date
-// shows no more, and its screen is about to close.
+// shows no more, and its screen is about to close. `onText` hears at each letter whether the
+// text of a task is saved: its field can go away with its event before it is drawn again.
 export function useChecklistActions(
   target: TaskTarget,
   items: ChecklistItem[],
   isAway = false,
+  onText?: (uuid: string, isSaved: boolean) => void,
 ): ChecklistActions {
   const { run, failed, error } = useRecordedAction("event-checklists")
   const [held, setHeld] = useState<readonly ChecklistItem[]>([])
   const unsaved = held.filter(
     ({ uuid }) => !items.some((item) => item.uuid === uuid),
   )
-  // A field can still send its text after its date went away. By task: a text that is
-  // saved for one says nothing of the others.
-  const [refused, setRefused] = useState<readonly string[]>([])
-  const noteText = (uuid: string, isSaved: boolean) =>
-    setRefused((current) => {
-      const others = current.filter((one) => one !== uuid)
-      if (!isSaved) return [...others, uuid]
-      return others.length < current.length ? others : current
-    })
-  // The same after the student removed its task.
+  // A field can still send its text after the student removed its task.
   const removed = useRef(new Set<string>())
 
   // The uuid only when the task is saved: the caller focuses its row.
@@ -102,7 +93,7 @@ export function useChecklistActions(
       run("setContent", () => {
         isKept = setTextOfTaskLeft(uuid, content)
       })
-      noteText(uuid, isKept)
+      onText?.(uuid, isKept)
       return
     }
     const item = [...items, ...unsaved].find((one) => one.uuid === uuid)
@@ -110,7 +101,7 @@ export function useChecklistActions(
       "setContent",
       () => void setTaskText(uuid, content, item && { item, target }),
     )
-    if (isSaved) noteText(uuid, true)
+    onText?.(uuid, isSaved)
     setHeld((current) => {
       const others = current.filter((one) => one.uuid !== uuid)
       if (!isSaved && item) return [...others, { ...item, content }]
@@ -151,11 +142,10 @@ export function useChecklistActions(
       if (isAway) return
       if (!run("remove", () => void removeTask(uuid))) return
       removed.current.add(uuid)
-      noteText(uuid, true)
+      onText?.(uuid, true)
       setHeld((current) => current.filter((one) => one.uuid !== uuid))
     },
     unsaved,
-    hasUnsavedText: refused.length > 0 || unsaved.length > 0,
     failed,
     hasChanged: error instanceof EventChangedError,
   }

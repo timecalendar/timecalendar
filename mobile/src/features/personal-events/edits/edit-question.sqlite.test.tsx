@@ -10,7 +10,7 @@ import { useEffect } from "react"
 import { AccessibilityInfo, ActionSheetIOS, Alert } from "react-native"
 
 import { addTask } from "@/features/event-checklists/data"
-import { ofSeenDate } from "@/features/personal-events/data"
+import { GONE_AFTER_MS, ofSeenDate } from "@/features/personal-events/data"
 import i18n from "@/i18n"
 import {
   clearAppDatabase,
@@ -24,6 +24,7 @@ import {
   editDates,
   linesShown,
   moveBy,
+  moveHours,
   rename,
   requestOn,
   stopHere,
@@ -616,5 +617,99 @@ describe("an event that shows once", () => {
     await start("10-27", deletion, "Dentist")
     await answer(1)
     expect(edit.failure).toBeNull()
+  })
+})
+
+describe("asked from a list, which follows no date", () => {
+  const hidden = (day: string) => [
+    { date: { event: PRACTICE.uid, day }, hidden: true },
+  ]
+  /** The date goes, for longer than a screen waits, and all is as before. */
+  const goAndComeBack = async (ms: number) => {
+    const stored = { rows: [PRACTICE, DENTIST], marks: [] }
+    for (const [content, wait] of [
+      [{ rows: [PRACTICE], marks: hidden("2026-10-15") }, ms],
+      [stored, 0],
+    ] as const) {
+      await act(async () => {
+        saveEvents(content)
+        jest.advanceTimersByTime(0)
+      })
+      await act(async () => jest.advanceTimersByTime(wait))
+    }
+  }
+  const answers = {
+    "10-15": () => act(async () => sheet.mock.lastCall?.[1](0)),
+    "10-27": () => act(async () => alert.mock.lastCall?.[2]?.[1]?.onPress?.()),
+  }
+  beforeEach(() => saveEvents({ rows: [PRACTICE, DENTIST], marks: [] }))
+
+  it.each(["10-15", "10-27"] as const)(
+    "writes nothing once the date of %s was missing for too long",
+    async (day) => {
+      await render(<Harness />)
+      await start(day, deletion)
+      await act(async () => jest.advanceTimersByTime(0))
+      await goAndComeBack(GONE_AFTER_MS)
+      const before = dump(database)
+      await answers[day]()
+      expect(outcome).toBe("changed")
+      expect(edit.failure).toEqual({ deed: "remove", reason: "changed" })
+      expect(dump(database)).toEqual(before)
+
+      // Asked again, it is another question.
+      await start(day, deletion)
+      await answers[day]()
+      expect(outcome).toBe("saved")
+    },
+  )
+
+  it.each(["10-15", "10-27"] as const)(
+    "is answered when the date of %s was missing for a moment",
+    async (day) => {
+      await render(<Harness />)
+      await start(day, deletion)
+      await act(async () => jest.advanceTimersByTime(0))
+      await goAndComeBack(GONE_AFTER_MS - 1)
+      await answers[day]()
+      expect(outcome).toBe("saved")
+    },
+  )
+
+  describe.each(["ios", "android"] as const)("on %s", (system) => {
+    usePlatform(system)
+
+    it.each([
+      [rename, 0],
+      [stopHere, 0],
+      [deletion, 0],
+      [deletion, GONE_AFTER_MS],
+    ])(
+      "writes nothing on all when the date came back at another hour: %p, after %d ms",
+      async (editOf, ms) => {
+        await render(<Harness />)
+        await start("10-15", editOf)
+        const elsewhere = async (...one: Parameters<typeof editDates>) =>
+          act(async () => {
+            expect(editDates(...one).status).toBe("saved")
+            jest.advanceTimersByTime(0)
+          })
+        await elsewhere("10-22", moveBy(1), "all")
+        await elsewhere("10-23", moveHours(-23), "all")
+        const before = dump(database)
+        expect(linesShown()).toContain("10-15 Basket")
+        await act(async () => jest.advanceTimersByTime(ms))
+        if (system === "android") {
+          const all = screen.queryByTestId(`${TESTID}-all`)
+          if (all) await press("all")
+          await press("confirm")
+        } else {
+          const [shown, onAnswer] = sheet.mock.lastCall ?? []
+          await act(async () => onAnswer?.((shown?.options.length ?? 0) - 2))
+        }
+        expect(outcome).toBe("changed")
+        expect(dump(database)).toEqual(before)
+      },
+    )
   })
 })

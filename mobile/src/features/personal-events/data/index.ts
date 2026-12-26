@@ -15,14 +15,19 @@ export {
 } from "./dates"
 export {
   type DateOfForm,
+  type DateToFollow,
   type FollowedDate,
   type LastShown,
   useDateOfForm,
+  useFollowedDate,
+} from "./followed-date"
+export {
   usePersonalEventRow,
   usePersonalEventRows,
   usePersonalEventRowsInRange,
   usePersonalEvents,
 } from "./hooks"
+export { onMovedDate, type SayMoved, tellAfter, tellMoved } from "./moved-dates"
 export { canHoldDate, isReadOnly, UnknownRuleError } from "./read-only"
 export {
   create,
@@ -40,6 +45,7 @@ export {
   editSeries,
   EventChangedError,
   holdDate,
+  isDateLeft,
   isOnlyDate,
   refuseManyDates,
   refuseOtherDate,

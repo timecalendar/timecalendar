@@ -11,14 +11,18 @@ import { ActionSheetIOS, Alert } from "react-native"
 
 import { db, personalEvents, writeSyncOperations } from "@/db"
 import { addTask } from "@/features/event-checklists/data"
-import { ofSeenDate } from "@/features/personal-events/data"
+import type { PersonalEventRow, StoredEvents } from "@/features/personal-events"
+import { GONE_AFTER_MS, ofSeenDate } from "@/features/personal-events/data"
 import i18n from "@/i18n"
 import {
   clearAppDatabase,
   dump,
   migrateAppDatabase,
 } from "@/test-support/app-database"
-import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import {
+  holdChanges,
+  type NodeExpoDatabase,
+} from "@/test-support/node-expo-sqlite"
 import {
   deletion,
   editDates,
@@ -27,6 +31,7 @@ import {
   rename,
   requestOn,
   stopHere,
+  ZONE,
 } from "@/test-support/series-requests"
 import {
   insertPersonalEvent,
@@ -274,20 +279,164 @@ describe("a date of a series", () => {
     )
   })
 
-  it("is saved on the event that its first task made of it", async () => {
-    saveEvents({ rows: [BASKET], marks: [] })
-    const { type, save } = await open()
-    await type("Match")
-    await act(async () => {
-      const zone = "Europe/Paris"
-      addTask({ ...ofSeenDate(requestOn("10-29", deletion)), zone }, "Shoes")
+  /** A date that is missing for that long never comes back by itself. */
+  const tooLong = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, GONE_AFTER_MS + 50))
+    })
+  const receive = (rows: PersonalEventRow[], marks: StoredEvents["marks"]) =>
+    act(async () => {
+      saveEvents({ rows, marks })
       await screensToFollow()
     })
+  const HIDDEN = [
+    { date: { event: BASKET.uid, day: "2026-10-29" }, hidden: true },
+  ]
+  const CHANGED = "This event has changed. Open it again to continue."
+  const GONE = "This event no longer exists. Save it to add it again."
+  const NOT_SAVED =
+    "This event changed in the meantime. Your change was not saved."
+
+  it("is saved on the event that a task of the student here made of it", async () => {
+    saveEvents({ rows: [BASKET], marks: [] })
+    const { view, type, save } = await open()
+    await type("Match")
+    await act(async () => {
+      addTask(
+        { ...ofSeenDate(requestOn("10-29", deletion)), zone: ZONE },
+        "Shoes",
+      )
+      await screensToFollow()
+    })
+    await tooLong()
+    expect(view.queryByTestId("personal-event-form-error")).toBeNull()
     await save()
     await answer(0)
     expect(router.back).toHaveBeenCalledTimes(1)
     const lines = linesShown().filter((line) => line.startsWith("10-29"))
     expect(lines).toEqual(["10-29 Match Shoes"])
+  })
+
+  it.each([
+    ["at once", async () => {}],
+    ["later", tooLong],
+  ])(
+    "writes nothing on all of them when its date came back at another hour, answered %s",
+    async (_, wait) => {
+      saveEvents({ rows: [BASKET], marks: [] })
+      const { view, type, save } = await open()
+      await type("Match")
+      sheet.mockClear()
+      await save()
+      expect(sheet).toHaveBeenCalledTimes(1)
+      await elsewhere("10-15", moveHours(24), "all")
+      await elsewhere("10-16", moveHours(-23), "all")
+      const before = dump(database)
+      expect(linesShown()[2]).toBe("10-29 Basketball")
+      await wait()
+      await answer(2)
+      expect(dump(database)).toEqual(before)
+      expect(router.back).not.toHaveBeenCalled()
+      expect(view.getByTestId("personal-event-form-error")).toHaveTextContent(
+        NOT_SAVED,
+      )
+      expect(view.getByTestId("personal-event-title-input")).toHaveProp(
+        "value",
+        "Match",
+      )
+    },
+  )
+
+  describe("that was missing for too long", () => {
+    beforeEach(() => saveEvents({ rows: [BASKET], marks: [] }))
+
+    it.each<[string, Parameters<typeof editDates>]>([
+      ["was cut before it", ["10-22", rename, "following"]],
+      ["got its first task there", ["10-29", () => ({ do: "own" }), "this"]],
+    ])(
+      "is never saved again, also when all is as before: its series %s",
+      async (_, edit) => {
+        const { view, type, save } = await open()
+        await type("Match")
+        sheet.mockClear()
+        await elsewhere(...edit)
+        expect(view.queryByTestId("personal-event-form-error")).toBeNull()
+        await tooLong()
+        const says = () => view.getByTestId("personal-event-form-error")
+        expect(says()).toHaveTextContent(CHANGED)
+        await receive([BASKET], [])
+        expect(says()).toHaveTextContent(CHANGED)
+        const before = dump(database)
+        await save()
+        await act(async () => {
+          fireEvent.press(view.getByTestId("personal-event-delete"))
+        })
+        expect(dump(database)).toEqual(before)
+        expect(sheet).not.toHaveBeenCalled()
+        expect(router.back).not.toHaveBeenCalled()
+        expect(says()).toHaveTextContent(NOT_SAVED)
+        expect(view.getByTestId("personal-event-title-input")).toHaveProp(
+          "value",
+          "Match",
+        )
+      },
+    )
+
+    it("says it in French too", async () => {
+      await i18n.changeLanguage("fr")
+      try {
+        const { view } = await open()
+        await elsewhere("10-22", rename, "following")
+        await tooLong()
+        expect(view.getByTestId("personal-event-form-error")).toHaveTextContent(
+          "Cet événement a changé. Rouvrez-le pour continuer.",
+        )
+      } finally {
+        await i18n.changeLanguage("en")
+      }
+    })
+
+    it("is added again as a new event once nothing is left of it", async () => {
+      const { view, type, save } = await open()
+      await type("Match")
+      await receive([BASKET], HIDDEN)
+      await tooLong()
+      expect(view.getByTestId("personal-event-form-error")).toHaveTextContent(
+        GONE,
+      )
+      expect(view.queryByTestId("personal-event-delete")).toBeNull()
+      sheet.mockClear()
+      await save()
+      expect(sheet).not.toHaveBeenCalled()
+      expect(router.back).toHaveBeenCalledTimes(1)
+      const lines = linesShown().filter((line) => line.startsWith("10-29"))
+      expect(lines).toEqual(["10-29 Match"])
+      const added = requestOn("10-29", deletion).event
+      expect(added).not.toBe(BASKET.uid)
+    })
+
+    it("is not added beside the one that came back, also a moment before", async () => {
+      const { view, type, save } = await open()
+      await type("Match")
+      await receive([BASKET], HIDDEN)
+      await tooLong()
+      // The form still says that it is gone.
+      const tellScreens = holdChanges()
+      saveEvents({ rows: [BASKET], marks: [] })
+      const before = dump(database)
+      await save()
+      expect(dump(database)).toEqual(before)
+      expect(router.back).not.toHaveBeenCalled()
+      await act(async () => {
+        tellScreens()
+        await screensToFollow()
+      })
+      await save()
+      expect(dump(database)).toEqual(before)
+      expect(view.getByTestId("personal-event-form-error")).toHaveTextContent(
+        NOT_SAVED,
+      )
+    })
   })
 
   // Case 1 and the cut: nothing but a name says that the new part has the same date.

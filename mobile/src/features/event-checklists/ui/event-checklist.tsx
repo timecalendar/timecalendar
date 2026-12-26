@@ -103,7 +103,7 @@ export function EventChecklist({
   eventColor,
   before,
   onReorderActiveChange,
-  onUnsavedText,
+  onText,
 }: {
   eventUid: string
   /** The date on screen, for an event of the student. */
@@ -118,8 +118,8 @@ export function EventChecklist({
   eventColor?: string | undefined
   /** A row was lifted (true) or let go (false); the screen locks its scroll. */
   onReorderActiveChange?: ((active: boolean) => void) | undefined
-  /** Whether a text that the student typed goes away with the screen. */
-  onUnsavedText?: ((isUnsaved: boolean) => void) | undefined
+  /** At each letter: whether the text of this task is saved. */
+  onText?: ((uuid: string, isSaved: boolean) => void) | undefined
 }) {
   const { t } = useTranslation()
   const tint = useChecklistTint(eventColor)
@@ -133,15 +133,9 @@ export function EventChecklist({
     reorder,
     remove,
     unsaved,
-    hasUnsavedText,
     failed,
     hasChanged,
-  } = useChecklistActions(date ?? eventUid, saved, isAway)
-  useEffect(() => {
-    if (!hasUnsavedText || !onUnsavedText) return
-    onUnsavedText(true)
-    return () => onUnsavedText(false)
-  }, [hasUnsavedText, onUnsavedText])
+  } = useChecklistActions(date ?? eventUid, saved, isAway, onText)
   const items = unsaved.length > 0 ? [...saved, ...unsaved] : saved
   const { rows, rowKey, drag, committedDragId, reduceMotion } =
     useChecklistReorder({

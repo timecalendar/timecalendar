@@ -6,7 +6,10 @@ import {
   OPEN_DATE_CASES,
   playCase,
 } from "@timecalendar/client-core/test/openDateCases"
-import { playRounds } from "@timecalendar/client-core/test/seenDateRounds"
+import {
+  type Found,
+  playRounds,
+} from "@timecalendar/client-core/test/seenDateRounds"
 
 import { addTask } from "@/features/event-checklists/data"
 import {
@@ -54,7 +57,7 @@ function follow(seen: SeenDate, isAway: boolean, zone = ZONE) {
 }
 
 /** When the event that got the task starts. Null when it is refused. */
-function placeOfTask(seen: SeenDate, zone: string): Date | null {
+function placeOfTask(seen: SeenDate, zone: string): Found["saved"] {
   try {
     addTask({ ...ofSeenDate(seen), zone }, TEXT)
   } catch (error) {
@@ -67,7 +70,8 @@ function placeOfTask(seen: SeenDate, zone: string): Date | null {
     ({ id }) =>
       "personalEvent" in task.owner && id === task.owner.personalEvent,
   )
-  return owner!.time.startsAt
+  const { id, title, time } = owner!
+  return { event: id, title, startsAt: time.startsAt }
 }
 
 describe.each(OPEN_DATE_CASES)("an open date: $name", (one) => {

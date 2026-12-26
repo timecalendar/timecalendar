@@ -12,9 +12,9 @@ import { AppState } from "react-native"
 
 import { calendarEvents, db } from "@/db"
 import { saveTaskPositionsAtStart } from "@/features/event-checklists"
-import { removeTask } from "@/features/event-checklists/data"
+import { addTask, removeTask } from "@/features/event-checklists/data"
 import type { PersonalEventRow } from "@/features/personal-events"
-import { GONE_AFTER_MS } from "@/features/personal-events/data"
+import { GONE_AFTER_MS, ofSeenDate } from "@/features/personal-events/data"
 import i18n from "@/i18n"
 import {
   clearAppDatabase,
@@ -188,6 +188,10 @@ describe("the row of the date that was picked", () => {
   it.each<[string, () => unknown]>([
     ["that date changes alone", () => editDates("10-29", moveBy(1), "this")],
     ["its series is cut before it", cutOnThe22nd],
+    [
+      "that date gets its first task",
+      () => editDates("10-29", () => ({ do: "own" }), "this"),
+    ],
   ])("is empty when %s, and says it", async (_, change) => {
     const { view, pick, type, save, waits } = await open()
     await pick(THURSDAY)
@@ -209,17 +213,6 @@ describe("the row of the date that was picked", () => {
     expect(view.queryByTestId("task-add-error")).toBeNull()
     await save()
     expect(router.back).toHaveBeenCalledTimes(1)
-  })
-
-  it("stays when the date only gets a task", async () => {
-    const { view, pick, type, save } = await open()
-    await pick(THURSDAY)
-    await type("Water bottle")
-    await elsewhere(() => editDates("10-29", () => ({ do: "own" }), "this"))
-    expect(view.queryByTestId(THURSDAY)).toBeNull()
-    expect(ticked(view)).toHaveLength(1)
-    await save()
-    expect(linesShown()).toContain("10-29 Basketball Water bottle")
   })
 
   it("stays on its day when the event starts to repeat", async () => {
@@ -303,6 +296,47 @@ describe.each([
     expect(linesShown()).toEqual(
       expect.arrayContaining(["10-22 Handball", "10-29 Basketball Water"]),
     )
+  })
+
+  it("waits for a pick once the event left the list for too long", async () => {
+    await elsewhere(() => saveEvents({ rows: [BASKET, DENTIST], marks: [] }))
+    const { view, pick, type, save, waits } = await open()
+    const row = `task-add-event-${DENTIST.uid}`
+    await pick(row)
+    await type("Water")
+    // It is over there, and then two days later than it was.
+    await elsewhere(() => editDates("10-27", moveBy(-7), "this"))
+    waits("Water")
+    await tooLong()
+    await elsewhere(() => editDates("10-20", moveBy(9), "this"))
+    expect(view.getByTestId(row)).toBeOnTheScreen()
+    expect(ticked(view)).toEqual([])
+    waits("Water")
+    const before = dump(database)
+    await save()
+    expect(dump(database)).toEqual(before)
+
+    await pick(row)
+    await save()
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(linesShown()).toContain("10-29 Dentist Water")
+  })
+
+  it("stays when a task of the student here gives it an event of its own", async () => {
+    const { view, pick, type, save } = await open()
+    await pick(THURSDAY)
+    await type("Water bottle")
+    await elsewhere(() => {
+      const date = ofSeenDate(requestOn("10-29", deletion))
+      addTask({ ...date, zone: "Europe/Paris" }, "Whistle")
+    })
+    await tooLong()
+    expect(ticked(view)).toHaveLength(1)
+    expect(view.queryByTestId("task-add-error")).toBeNull()
+    await save()
+    const line = linesShown().find((one) => one.startsWith("10-29"))
+    expect(line).toContain("Whistle")
+    expect(line).toContain("Water bottle")
   })
 
   it("goes to no class that takes the id of the event that was picked", async () => {

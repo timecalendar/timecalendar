@@ -37,7 +37,7 @@ export function EventDetailsContent({
   displayZone,
   isAway,
   onChecklistReorderActiveChange,
-  onUnsavedText,
+  onTaskText,
 }: EventDetailsContentProps) {
   const { t } = useTranslation()
 
@@ -63,7 +63,7 @@ export function EventDetailsContent({
         isAway={isAway}
         eventColor={event.color}
         onReorderActiveChange={onChecklistReorderActiveChange}
-        onUnsavedText={onUnsavedText}
+        onText={onTaskText}
       />
       <UpdatedLine
         event={event}

@@ -1009,6 +1009,7 @@
   "personalEvents.form.error.deleteFailed": "Could not delete the event.",
   "personalEvents.form.loading": "Loading event…",
   "personalEvents.form.notFound": "This event no longer exists.",
+  "personalEvents.form.goneHelp": "This event no longer exists. Save it to add it again.",
   "personalEvents.form.loadFailed": "The event could not be loaded.",
   "personalEvents.form.goBack": "Go back",
   "personalEvents.form.cancel": "Cancel",

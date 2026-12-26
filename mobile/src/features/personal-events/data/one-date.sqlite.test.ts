@@ -535,7 +535,7 @@ describe("the undo of a removed task", () => {
     const undos = ["alone", "lost"].map(removeTask)
     await inScreens(() => undefined)
     expect(hub.withoutClass()).toEqual([])
-    await inScreens(() => undos.forEach(undoTaskEdit))
+    await inScreens(() => undos.forEach((undo) => undoTaskEdit(undo, ZONE)))
     expect(hub.withoutClass().toSorted()).toEqual(["alone", "lost"])
   })
 })
@@ -695,7 +695,12 @@ describe("is written on its day when the event started to repeat", () => {
     }
     saveEvents({ rows: [first], marks: [] })
     addTask(toTaskTarget(event, ZONE), "Shoes")
-    setClassExam(toExamTarget(event, ZONE), "forced")
+    // The task gave the date an event of its own, and the screens go there.
+    expect(() => setClassExam(toExamTarget(event, ZONE), "forced")).toThrow(
+      noLonger,
+    )
+    const own = (await openHub()).on("10-27")
+    setClassExam(toExamTarget(own, ZONE), "forced")
     expect(linesShown()).toEqual(shown)
     expect((await openHub()).exams()).toEqual(["10-27"])
   })

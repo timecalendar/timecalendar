@@ -7,7 +7,6 @@ import { EventTypeEnum as EventTypeEnumValues } from "@/api/generated/timeCalend
 import { calendarEvents, db, eq, isoToDate, sql, useLiveQuery } from "@/db"
 import {
   type EventSeries,
-  type FollowedDate,
   type PersonalEventRow,
   usePersonalEventRow,
 } from "@/features/personal-events/data"
@@ -180,8 +179,6 @@ export interface UseEventDetails {
   loading: boolean
   /** Number of synced rows sharing the event's normalized feed title. */
   subjectOccurrenceCount?: number | undefined
-  /** For the date of `last`, once it is missing: something of it still shows. */
-  isStillThere?: boolean | undefined
 }
 
 // Reactive read over the seam's useLiveQuery (mirroring useSyncedEvents): the
@@ -194,12 +191,10 @@ export interface UseEventDetails {
 // resolved, so a personal event isn't briefly shown as not-found while the synced
 // query is still pending.
 //
-// `day` names one date of an event that repeats: the details show its hours. `last` is the
-// date that the screen shows already: no other date takes its place.
+// `day` names one date of an event that repeats: the details show its hours.
 export function useEventDetails(
   uid: string | undefined,
   day?: string,
-  last?: FollowedDate,
 ): UseEventDetails {
   const synced = useLiveQuery(
     db
@@ -208,7 +203,7 @@ export function useEventDetails(
       .where(eq(calendarEvents.uid, uid ?? "")),
     [uid],
   )
-  const personal = usePersonalEventRow(uid, day, last)
+  const personal = usePersonalEventRow(uid, day)
   // useLiveQuery leaves updatedAt undefined until the first query resolves —
   // that is the loading window. A uid is loading until BOTH tables resolve. A
   // missing uid is resolved (not-found), never loading. A failed read never
@@ -219,8 +214,7 @@ export function useEventDetails(
     uid !== undefined &&
     !failed &&
     (synced.updatedAt === undefined || !personal.ready)
-  // A class that takes the id of the event on screen is not that event.
-  const syncedRow = last ? undefined : synced.data[0]
+  const syncedRow = synced.data[0]
   const subjectOccurrenceCount = useSubjectOccurrenceCount(syncedRow?.title)
   if (syncedRow !== undefined) {
     return {
@@ -236,7 +230,6 @@ export function useEventDetails(
         : personalRowToEventDetails(personal.row),
     loading,
     subjectOccurrenceCount: 1,
-    isStillThere: personal.isStillThere,
   }
 }
 

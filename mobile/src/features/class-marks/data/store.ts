@@ -23,6 +23,7 @@ import {
   type DateToHold,
   holdDate,
   refuseManyDates,
+  tellAfter,
 } from "@/features/personal-events/data"
 import { recordUnknownError } from "@/firebase"
 
@@ -185,22 +186,24 @@ export function editMarks(
   ) => readonly StudentEdit[],
   date?: DateToHold,
 ): MarkUndo {
-  const undo = db.transaction((tx) => {
-    placeLearned(tx)
-    const held = date && holdDate(tx, date)
-    const rows = readMarkRows(tx)
-    const timetable = readTimetable()
-    // Most times it is what the screens show already.
-    const shown = source?.text === textOf(rows) ? source.placed : null
-    const placed =
-      shown?.timetable === timetable ? shown : placeMarks(rows, timetable)
-    const edits = plan(rows, placed, held)
-    if (edits.length === 0) return []
-    refuseSeries(tx, edits)
-    return writeStudentEdits(edits, { tx }).undo
+  return tellAfter((say) => {
+    const undo = db.transaction((tx) => {
+      placeLearned(tx)
+      const held = date && holdDate(tx, date, say)
+      const rows = readMarkRows(tx)
+      const timetable = readTimetable()
+      // Most times it is what the screens show already.
+      const shown = source?.text === textOf(rows) ? source.placed : null
+      const placed =
+        shown?.timetable === timetable ? shown : placeMarks(rows, timetable)
+      const edits = plan(rows, placed, held)
+      if (edits.length === 0) return []
+      refuseSeries(tx, edits)
+      return writeStudentEdits(edits, { tx }).undo
+    })
+    refresh()
+    return undo
   })
-  refresh()
-  return undo
 }
 
 /** Takes back one action, and nothing else. */

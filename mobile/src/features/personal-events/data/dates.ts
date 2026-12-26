@@ -1,4 +1,5 @@
 import {
+  type DatedEvent,
   datesBetween,
   type DateMark,
   familyOf,
@@ -12,7 +13,6 @@ import {
   readRepeat,
   type Repeat,
   type SeenDate,
-  type SeenEvent,
   type ShownDate,
   stateOfSeen,
   type StudentClock,
@@ -84,7 +84,7 @@ export function rowOf(
   )
 }
 
-type DatedRow = SeenEvent &
+type DatedRow = DatedEvent &
   Pick<PersonalEventRow, "series"> & { row: PersonalEventRow }
 
 /** A damaged text is a rule that this version does not understand: the first date shows. */
@@ -101,11 +101,6 @@ export const toDatedEvent = (row: PersonalEventRow): DatedRow => ({
   time: { startsAt: isoToDate(row.startsAt), endsAt: isoToDate(row.endsAt) },
   repeat: readObject(row.repeat),
   partOf: readObject(row.partOf),
-  title: row.title,
-  color: row.color,
-  location: row.location,
-  description: row.description,
-  exam: row.exam,
   row,
 })
 

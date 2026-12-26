@@ -51,8 +51,8 @@ export type EventDetailsContentProps = {
   isAway?: boolean | undefined
   /** A checklist row was lifted (true) or let go (false). */
   onChecklistReorderActiveChange?: ((active: boolean) => void) | undefined
-  /** Whether a text that the student typed goes away with the details. */
-  onUnsavedText?: ((isUnsaved: boolean) => void) | undefined
+  /** At each letter: whether the text of this task is saved. */
+  onTaskText?: ((uuid: string, isSaved: boolean) => void) | undefined
 }
 
 /** The calendar of the event, named only when the student holds several. */

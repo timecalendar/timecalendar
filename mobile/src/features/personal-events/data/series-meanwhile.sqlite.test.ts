@@ -225,8 +225,8 @@ describe("a date that takes a task or an exam mark", () => {
       "11-12 Basketball",
     ])
     expect(hold(dateOn("10-29"))).toBe(own)
-    // From a screen that still shows the date of the series.
-    expect(hold(opened)).toBe(own)
+    // A screen that still shows the date of the series was not told.
+    expect(() => hold(opened)).toThrow(EventChangedError)
     expect(eventsOf()).toHaveLength(2)
   })
 

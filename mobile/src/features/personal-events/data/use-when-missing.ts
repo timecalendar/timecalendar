@@ -6,12 +6,12 @@ import { useEffect, useEffectEvent } from "react"
  */
 export const GONE_AFTER_MS = 500
 
-/** Tells when this date is missing for too long. */
-export function useWhenMissing(date: string | null, onGone: () => void): void {
+/** Tells when this one is missing for too long. Another object starts to wait again. */
+export function useWhenMissing(missing: object | null, onGone: () => void) {
   const gone = useEffectEvent(onGone)
   useEffect(() => {
-    if (date === null) return
+    if (missing === null) return
     const timer = setTimeout(() => gone(), GONE_AFTER_MS)
     return () => clearTimeout(timer)
-  }, [date])
+  }, [missing])
 }

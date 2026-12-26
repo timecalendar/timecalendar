@@ -81,17 +81,19 @@ export function EventDetailsView({
     shown,
     isAway,
     isGone,
+    isDeleted,
     hasChanged,
   } = useShownEvent(uid, day)
-  const isTextUnsaved = useRef(false)
-  const [onUnsavedText] = useState(() => (isUnsaved: boolean) => {
-    isTextUnsaved.current = isUnsaved
-  })
+  const asked = eventKey({ uid: uid ?? "", day })
+  const texts = useUnsavedTexts(asked)
   useCloseWhenGone(isGone, onClose, () => {
     // One message: a text that is lost says more than its date.
-    if (isTextUnsaved.current)
-      Alert.alert(t("personalEvents.scope.eventChanged"))
+    if (texts.takeUnsaved()) Alert.alert(t("personalEvents.scope.eventChanged"))
     else if (hasChanged) Alert.alert(t("personalEvents.changedElsewhere"))
+  })
+  useFocusEffect(() => {
+    if (isDeleted && texts.takeUnsaved())
+      Alert.alert(t("personalEvents.scope.eventChanged"))
   })
   // A synced course the student customized reads under its own name, emoji
   // and color. The overrides are read HERE, beside the event read, and the
@@ -128,16 +130,39 @@ export function EventDetailsView({
   return (
     <ResolvedEventDetails
       // What is open in it (a question, a text) is about this event.
-      key={eventKey({ uid: uid ?? "", day })}
+      key={asked}
       event={event}
       subject={subject}
       subjectOccurrenceCount={subjectOccurrenceCount}
       isAway={isAway}
       place={shown}
-      onUnsavedText={onUnsavedText}
+      onTaskText={texts.note}
       onClose={onClose}
     />
   )
+}
+
+/**
+ * The tasks whose text is saved nowhere. The details keep them: the line of a task can go
+ * away with its event in the moment that follows the letter.
+ */
+function useUnsavedTexts(asked: string) {
+  const unsaved = useRef({ asked, tasks: new Set<string>() })
+  return {
+    note: (uuid: string, isSaved: boolean) => {
+      if (unsaved.current.asked !== asked)
+        unsaved.current = { asked, tasks: new Set() }
+      if (isSaved) unsaved.current.tasks.delete(uuid)
+      else unsaved.current.tasks.add(uuid)
+    },
+    /** Whether there was one. It is told once. */
+    takeUnsaved: (): boolean => {
+      const { asked: ofDate, tasks } = unsaved.current
+      const isLost = ofDate === asked && tasks.size > 0
+      tasks.clear()
+      return isLost
+    },
+  }
 }
 
 /**
@@ -172,7 +197,7 @@ function ResolvedEventDetails({
   subjectOccurrenceCount,
   isAway,
   place,
-  onUnsavedText,
+  onTaskText,
   onClose,
 }: {
   event: EventDetails
@@ -182,7 +207,7 @@ function ResolvedEventDetails({
   isAway: boolean
   /** Where the date is now, for a question that is open. */
   place: LastShown | null
-  onUnsavedText: (isUnsaved: boolean) => void
+  onTaskText: (uuid: string, isSaved: boolean) => void
   onClose?: (() => void) | undefined
 }) {
   const { t, i18n } = useTranslation()
@@ -280,7 +305,7 @@ function ResolvedEventDetails({
               displayZone={displayZone}
               isAway={isAway}
               onChecklistReorderActiveChange={setReordering}
-              onUnsavedText={onUnsavedText}
+              onTaskText={onTaskText}
             />
           </KeyboardAwareScrollView>
         )}

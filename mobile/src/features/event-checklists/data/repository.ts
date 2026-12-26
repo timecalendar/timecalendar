@@ -28,6 +28,8 @@ import {
   isOnlyDate,
   refuseManyDates,
   refuseOtherDate,
+  type SayMoved,
+  tellAfter,
 } from "@/features/personal-events/data"
 
 import {
@@ -51,14 +53,17 @@ export type TaskTarget = string | DateToHold
 /**
  * One transaction reads the lists, looks at the event and writes. What an account sent to
  * an older version takes its place first: an event can wait for its rule since the update.
+ * The open screens hear of the event that a date gets for its first task.
  */
-function editLists<T>(edit: (tx: Transaction) => T): T {
+function editLists<T>(edit: (tx: Transaction, say: SayMoved) => T): T {
   // The start of the app could not give them, for example without room to write.
   if (getTaskOrder() !== "position") saveTaskPositions()
-  return db.transaction((tx) => {
-    placeLearned(tx)
-    return edit(tx)
-  })
+  return tellAfter((say) =>
+    db.transaction((tx) => {
+      placeLearned(tx)
+      return edit(tx, say)
+    }),
+  )
 }
 
 /** The tasks of a class or an event, in the order the student sees. */
@@ -174,10 +179,14 @@ export function refuseMissingClass(target: TaskTarget): void {
 }
 
 /** What has a task that the student puts on this class or date. */
-function findOwner(tx: Transaction, target: TaskTarget): TaskOwner {
+function findOwner(
+  tx: Transaction,
+  target: TaskTarget,
+  say: SayMoved,
+): TaskOwner {
   if (typeof target !== "string") {
     // Never a class that has the same id since: the student saw the event.
-    const uid = holdDate(tx, target)
+    const uid = holdDate(tx, target, say)
     return { uid, owner: { personalEvent: uid } }
   }
   const eventUid = target.trim()
@@ -196,8 +205,8 @@ function findOwner(tx: Transaction, target: TaskTarget): TaskOwner {
 /** Adds a task after those of its class or event, and gives its id. */
 export function addTask(target: TaskTarget, text: string): string {
   const uuid = newId()
-  editLists((tx) => {
-    const { uid, owner } = findOwner(tx, target)
+  editLists((tx, say) => {
+    const { uid, owner } = findOwner(tx, target, say)
     const { position, neighbours } = placeLast(readList(tx, uid), uuid)
     writeStudentEdits(
       [
@@ -225,11 +234,11 @@ export function attachTask(
   text?: string,
 ): TaskUndo {
   let before: DateOfTasks | null = null
-  const undo = editLists((tx) => {
+  const undo = editLists((tx, say) => {
     // Removed since: no date becomes an event for it, and its text stays in its field.
     if (!hasTask(tx, uuid)) throw new EventChangedError()
     before = readDateOfTask(tx, uuid)
-    const { uid, owner } = findOwner(tx, target)
+    const { uid, owner } = findOwner(tx, target, say)
     const list = readList(tx, uid).filter(({ id }) => id !== uuid)
     const { position, neighbours } = placeLast(list, uuid)
     return writeStudentEdits(

@@ -91,6 +91,8 @@ jest.mock("@/features/personal-events/data", () => {
       ? {
           date: actual.toDateOnScreen(event),
           isAway: false,
+          isGone: false,
+          isDeleted: false,
           isOnlyThisDate: false,
         }
       : null

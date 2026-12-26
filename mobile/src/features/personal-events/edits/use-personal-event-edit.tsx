@@ -17,11 +17,14 @@ import {
 
 import { resolveLocale } from "@/features/calendar/data"
 import {
-  type LastShown,
   type DateOnScreen,
+  type DateToFollow,
+  type LastShown,
   ofSeenDate,
   studentClock,
+  tellMoved,
   toSeenDate,
+  useFollowedDate,
 } from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { recordUnknownError } from "@/firebase"
@@ -30,7 +33,6 @@ import {
   useScreenQuestion,
 } from "@/hooks/use-screen-question"
 
-import { tellMoved } from "./moved-dates"
 import { deedOf, type EditOutcome, runEdit } from "./run-edit"
 import type { Reader, ShownQuestion } from "./scope-words"
 import { SeriesQuestionDialog } from "./series-question-dialog"
@@ -128,13 +130,16 @@ function askOnSheet(
 interface EditOptions {
   /** The event of the screen is missing, and nothing can be done with it. */
   isAway?: boolean | undefined
-  /** The date of the screen, which follows it. A list has many, and says nothing. */
+  /**
+   * The date of the screen, which follows it. Null for a class. A list has many and gives
+   * none: the date of the question is then followed here.
+   */
   shown?: LastShown | null | undefined
 }
 
 /** The question stays on its day, and that date can be in another event since. */
 function latestOn(
-  shown: LastShown | null | undefined,
+  shown: LastShown | null,
   request: SeriesRequest,
   zone: string,
 ): SeriesRequest | null {
@@ -156,9 +161,13 @@ export function usePersonalEventEdit({
   const [pending, setPending] = useState<Pending | null>(null)
   const [failure, setFailure] = useState<PersonalEventEditFailure | null>(null)
   const beginQuestion = useScreenQuestion({ isAway })
-  const latestShown = useRef(shownNow)
+  const isOfList = shownNow === undefined
+  const [asking, setAsking] = useState<DateToFollow | null>(null)
+  const ofQuestion = useFollowedDate(isOfList ? asking : null, zone)
+  const latest = isOfList ? ofQuestion : shownNow
+  const latestShown = useRef<LastShown | null>(latest)
   useEffect(() => {
-    latestShown.current = shownNow
+    latestShown.current = latest
   })
   const lastQuestion = useRef<{ question: ScreenQuestion; at: number }>(null)
 
@@ -210,8 +219,13 @@ export function usePersonalEventEdit({
     const question = beginQuestion(() => {
       onEnd()
       setPending(null)
+      setAsking(null)
       if (hasSheet) ActionSheetIOS.dismissActionSheet()
     })
+    if (isOfList) {
+      latestShown.current = null
+      setAsking({ date })
+    }
     /** The answer, or null once the question ended: nothing is written then. */
     const answerTo = async <T,>(ask: () => Promise<T>): Promise<T | null> => {
       lastQuestion.current = { question, at: Date.now() }
@@ -250,6 +264,7 @@ export function usePersonalEventEdit({
     question.close()
     // Until here it stays on screen: a question asked again takes its place.
     setPending(null)
+    setAsking(null)
     if (outcome === "saved") setFailure(null)
     else if (outcome !== "cancelled") setFailure({ deed, reason: outcome })
     return outcome
