@@ -37,6 +37,7 @@ export default defineConfig(lyrolabPlaywright, {
         "workspace-storage.spec.ts",
         "account-storage.spec.ts",
         "fields.spec.ts",
+        "messages.spec.ts",
       ],
       use: {
         browserName: name,

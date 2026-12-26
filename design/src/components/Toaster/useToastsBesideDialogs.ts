@@ -6,22 +6,41 @@ const TOASTS = "[data-sonner-toaster]"
 const ACTION = `${TOASTS} [data-removed="false"] [data-action]`
 
 /**
+ * MUI puts these elements around what an open dialog holds: one that gets the
+ * focus gives it to the first control, or to the last one with Shift.
+ */
+const EDGES = { start: "sentinelStart", end: "sentinelEnd" }
+
+/** The dialog opened last is the one that has the focus. */
+const edgeOfDialog = (edge: string) =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>(
+      `[data-testid="${edge}"][tabindex="0"]`,
+    ),
+  ).at(-1)
+
+/**
  * A dialog keeps the focus inside, and hides the rest of the page from screen
- * readers, the toasts too. With this, a toast is still said, and Tab reaches its
- * button: after the last control of the dialog, or at once when the focus is on
- * the dialog itself, which is where it goes when what was pressed is gone.
+ * readers, the toasts too. With this, a toast is still said, and its button is
+ * one more stop of the dialog: between its last control and its first one, both
+ * ways. Tab goes there at once when the focus is on the dialog itself, which is
+ * where it goes when what was pressed is gone.
  * The listeners come before those of the dialogs, which open later.
  */
 export function useToastsBesideDialogs() {
   const ref = useRef<HTMLElement>(null)
 
   useEffect(() => {
+    let isBackwards = false
+
     const actionBesideDialog = () =>
       document.querySelector(DIALOG) &&
       document.querySelector<HTMLElement>(ACTION)
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Tab" || event.shiftKey) return
+      if (event.key !== "Tab") return
+      isBackwards = event.shiftKey
+      if (isBackwards) return
       const { activeElement } = document
       const isOnDialog = Array.from(document.querySelectorAll(DIALOG)).some(
         (dialog) => activeElement?.contains(dialog),
@@ -33,6 +52,20 @@ export function useToastsBesideDialogs() {
       action.focus()
     }
 
+    // From a toast the browser would go to the page behind the dialog. This one
+    // comes after the listeners of the dialog, which note the way Tab goes.
+    const onToastKeyDown = (event: KeyboardEvent) => {
+      const { activeElement } = document
+      if (event.key !== "Tab" || !(activeElement instanceof HTMLElement)) return
+      if (!activeElement.closest(TOASTS)) return
+      const edge = edgeOfDialog(isBackwards ? EDGES.end : EDGES.start)
+      if (!edge) return
+      event.preventDefault()
+      // Sonner gives the focus back to what had it before, so that comes first.
+      activeElement.blur()
+      edge.focus()
+    }
+
     const onFocusIn = (event: FocusEvent) => {
       const { target, relatedTarget } = event
       if (!(target instanceof HTMLElement)) return
@@ -41,8 +74,9 @@ export function useToastsBesideDialogs() {
         event.stopImmediatePropagation()
         return
       }
-      // MUI ends each dialog with this element, to start again from the top.
-      if (target.dataset.testid !== "sentinelEnd") return
+      // The edge that Tab meets on its way out of the dialog.
+      const edge = isBackwards ? EDGES.start : EDGES.end
+      if (target.dataset.testid !== edge) return
       const action = actionBesideDialog()
       if (!action || !(relatedTarget instanceof HTMLElement)) return
       event.stopImmediatePropagation()
@@ -52,9 +86,11 @@ export function useToastsBesideDialogs() {
     }
 
     document.addEventListener("keydown", onKeyDown, true)
+    document.addEventListener("keydown", onToastKeyDown)
     document.addEventListener("focusin", onFocusIn)
     return () => {
       document.removeEventListener("keydown", onKeyDown, true)
+      document.removeEventListener("keydown", onToastKeyDown)
       document.removeEventListener("focusin", onFocusIn)
     }
   }, [])
