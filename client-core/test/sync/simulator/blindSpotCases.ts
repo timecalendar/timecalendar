@@ -1,5 +1,6 @@
 import {
   add,
+  addAgain,
   backUpServer,
   BOTH_COPIES,
   bringBack,
@@ -14,6 +15,7 @@ import {
   define,
   EVENT,
   exam,
+  loseCalendar,
   note,
   remove,
   removeDuring,
@@ -29,8 +31,6 @@ import {
   typeDuringAnswer,
   upgrade,
   wait,
-  addAgain,
-  loseCalendar,
   MARK,
   edit,
 } from "./cases"
@@ -41,11 +41,23 @@ import {
   cutBeforeTheEdit,
   KEEP_NEWER,
 } from "./cutCreationCases"
-import { COPY_CHANGES_ITS_MIND } from "./joiningCases"
+import {
+  COPY_CHANGES_ITS_MIND,
+  NEXT_ONE_OPEN,
+  STILL_SIGNED_IN,
+  TYPED_AFTER_WIPE,
+} from "./joiningCases"
 import { LAST_STAYS } from "./lostAnswerCases"
 import { makeRefused } from "./judge"
-import { typeTask } from "./lineCases"
-import { emptyNote, joinsChanged, otherColor } from "./restoredLineCases"
+import { deletedUnsent, fullForTask, typeTask } from "./lineCases"
+import { lastHours } from "./lineEndCases"
+import { againThenBack } from "./refusedCalendarCases"
+import {
+  emptyNote,
+  joinsChanged,
+  otherColor,
+  typedWhileBroughtBack,
+} from "./restoredLineCases"
 import type { Action } from "./script"
 
 // Faults that the judge once let pass, each with the bug that shows it. These
@@ -502,8 +514,8 @@ const BROUGHT_AFTER_RESTORE: readonly BlindSpot[] = [
       [CALENDAR],
       0,
       [
-        backUpServer,
         add(0),
+        backUpServer,
         signIn(0),
         sync(0),
         signIn(1),
@@ -665,6 +677,7 @@ const CALENDARS: readonly BlindSpot[] = [
     script([CALENDAR], 1, [
       remove(0),
       add(0),
+      backUpServer,
       type(0, "#111111", calendarColor),
       type(0, null, calendarColor),
       type(0, "#222222", calendarColor),
@@ -805,6 +818,26 @@ const GIVEN_BACK: readonly BlindSpot[] = [
       ],
       signedOut,
     ),
+  ),
+  spot(
+    "forgottenEmptied",
+    "blind spot: the server knows neither the account of a device, nor the next one",
+    STILL_SIGNED_IN,
+  ),
+  spot(
+    "forgottenWithoutEdits",
+    "blind spot: the server knows only the next account of a device",
+    NEXT_ONE_OPEN,
+    // D02, 5: the device joins that account at the end, which has another title.
+    { accepts: ["joined"] },
+  ),
+  ...["forgottenEmptied", "forgottenWithoutEdits", "emptiedTakesAll"].map(
+    (bug) =>
+      spot(
+        bug,
+        `blind spot: ${bug}, on a device whose tables were emptied`,
+        TYPED_AFTER_WIPE,
+      ),
   ),
   spot(
     "takenTextReplaced",
@@ -949,6 +982,7 @@ const TOO_WIDE: readonly BlindSpot[] = [
     script([CALENDAR], 1, [
       loseCalendar,
       addAgain(0),
+      backUpServer,
       clock(0, -720),
       sync(0),
       sync(1),
@@ -1015,6 +1049,17 @@ const TOO_WIDE: readonly BlindSpot[] = [
   ),
 ]
 
+/** An older backup takes the link away, and the newer one gives it back. */
+const linkBack: readonly Action[] = [
+  backUpServer,
+  loseCalendar,
+  addAgain(0),
+  sync(0),
+  backUpServer,
+  { a: "restoreServer", back: 1 },
+  restoreServer,
+]
+
 /** The older of two links arrives last. Device 1 was first, so its calendar stays. */
 const LINKS: readonly BlindSpot[] = [
   spot(
@@ -1027,6 +1072,108 @@ const LINKS: readonly BlindSpot[] = [
       sync(1),
       sync(0),
     ]),
+  ),
+  // The backup has the first link, and the second one was right to replace it.
+  spot(
+    "ignoresEveryLink",
+    "blind spot: a restore brings the first link back, and the second one is ignored",
+    script(
+      [CALENDAR],
+      1,
+      [
+        loseCalendar,
+        addAgain(0),
+        backUpServer,
+        sync(0),
+        restoreServer,
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "ignoresEveryLink",
+    "blind spot: the first link comes from another account, and the second one is ignored",
+    script(
+      [CALENDAR],
+      1,
+      [
+        backUpServer,
+        signOut(0, "keep"),
+        signIn(0, 1),
+        sync(0),
+        loseCalendar,
+        addAgain(0),
+        backUpServer,
+        sync(0),
+        restoreServer,
+        sync(0),
+      ],
+      { devices: 1, accounts: 2 },
+    ),
+  ),
+  // The calendar is lost a second time, and the restore brings it back.
+  spot(
+    "ignoresEveryLink",
+    "blind spot: a restore brings the calendar of a link back, and the link is ignored",
+    script(
+      [CALENDAR],
+      1,
+      [
+        loseCalendar,
+        addAgain(0),
+        sync(0),
+        backUpServer,
+        loseCalendar,
+        restoreServer,
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "ignoresEveryLink",
+    "blind spot: a second restore gives the link back, and the link is ignored",
+    script([CALENDAR], 1, [...linkBack, sync(0)], { devices: 1 }),
+  ),
+  // Between the two restores, the calendar of the link was gone too.
+  spot(
+    "ignoresEveryLink",
+    "blind spot: a link waits during two restores, and it is ignored",
+    script(
+      [CALENDAR],
+      1,
+      [
+        backUpServer,
+        loseCalendar,
+        addAgain(0),
+        backUpServer,
+        { a: "restoreServer", back: 1 },
+        restoreServer,
+        sync(0),
+      ],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "renameLosesLink",
+    "blind spot: a second restore gives the link back, and a new name loses it",
+    script(
+      [CALENDAR],
+      1,
+      [...linkBack, sync(0), type(0, "typed later", calendarName), sync(0)],
+      { devices: 1 },
+    ),
+  ),
+  spot(
+    "ignoresEveryLink",
+    "blind spot: a link that the server lost is back after a restore, and the next one is ignored",
+    againThenBack(addAgain(1), sync(1), sync(0)),
+  ),
+  spot(
+    "refusesLivingCalendar",
+    "blind spot: the server refuses a calendar that it has",
+    script([CALENDAR], 0, [add(0), sync(0)], { devices: 1 }),
   ),
 ]
 
@@ -1558,14 +1705,14 @@ const CUT: readonly BlindSpot[] = [
   ),
 ]
 
-/** The backup is from before the calendar, which two devices then add again. */
+/** A restore takes the calendar away, and two devices add it again. */
 const addedAgainByBoth = (...more: readonly Action[]) =>
   script([CALENDAR], 0, [
     backUpServer,
     add(0),
     sync(0),
     sync(1),
-    { a: "loseCalendar", n: 0, several: true },
+    restoreServer,
     addAgain(1),
     ...more,
     sync(1),
@@ -1580,7 +1727,6 @@ const REFUSED_CREATIONS: readonly BlindSpot[] = [
     addedAgainByBoth(
       tooLong,
       addAgain(0),
-      restoreServer,
       sync(0),
       type(0, "corrected"),
       sync(0),
@@ -1589,7 +1735,7 @@ const REFUSED_CREATIONS: readonly BlindSpot[] = [
   spot(
     "linkUnknown",
     "blind spot: a good link is refused once, with no refused value beside it",
-    addedAgainByBoth(addAgain(0), restoreServer, sync(0)),
+    addedAgainByBoth(addAgain(0), sync(0)),
   ),
   ...(
     [
@@ -1601,8 +1747,8 @@ const REFUSED_CREATIONS: readonly BlindSpot[] = [
       "refusedHoldsAll",
       `blind spot: a new ${name} has a refused title, and the account has a newer value beside it`,
       script([kind], 0, [
-        backUpServer,
         add(0),
+        backUpServer,
         sync(0),
         sync(1),
         tooLong,
@@ -2220,6 +2366,157 @@ const MOVED_LINES: readonly BlindSpot[] = [
   ),
 ]
 
+/** The one that typed first has its text in an open line, with the id of that text. */
+const BESIDE_WHAT_IS_BACK = [
+  ["besideClosed", "closed"],
+  ["besideHidden", "in no list"],
+  ["besideOtherText", "with the text that is back"],
+  ["besideOtherItem", "with the id of another item"],
+].map(([bug = "", how]) =>
+  spot(
+    bug,
+    `blind spot: a text typed while its event was brought back is in a line ${how}`,
+    typedWhileBroughtBack("typed first", "typed last"),
+  ),
+)
+
+/** `calendar_not_found` is only for a link whose calendar the server lost (D05). */
+const NOT_FOUND = [
+  spot(
+    "eventWithoutCalendar",
+    "blind spot: a new event is refused for a calendar",
+    script([EVENT], 0, [add(0), sync(0)]),
+  ),
+  spot(
+    "wrongLink",
+    "blind spot: a link of nobody is refused",
+    script([CALENDAR], 0, [add(0), sync(0)]),
+  ),
+  spot(
+    "refusalStays",
+    "blind spot: another device added the refused calendar again",
+    script([CALENDAR], 0, [
+      backUpServer,
+      add(0),
+      sync(0),
+      sync(1),
+      loseCalendar,
+      restoreServer,
+      sync(0),
+      addAgain(1),
+      sync(1),
+      sync(0),
+    ]),
+  ),
+]
+
+/** One restore takes a calendar, and the next one brings it back (D02, 3). */
+const BACK_AFTER_TWO_RESTORES = [
+  spot(
+    "ignoresEveryLink",
+    "blind spot: two restores after the lost answer about a link",
+    script([CALENDAR], 1, [
+      backUpServer,
+      loseCalendar,
+      sync(0),
+      addAgain(0),
+      backUpServer,
+      step(0, "loseAnswer"),
+      { a: "restoreServer", back: 1 },
+      restoreServer,
+      sync(0),
+    ]),
+  ),
+  spot(
+    "retryLosesLink",
+    "blind spot: two restores, and a refused calendar is renamed",
+    script([CALENDAR], 0, [
+      backUpServer,
+      add(0),
+      loseCalendar,
+      addAgain(0),
+      backUpServer,
+      { a: "restoreServer", back: 1 },
+      sync(0),
+      restoreServer,
+      type(0, "edited", calendarName),
+      sync(0),
+    ]),
+  ),
+]
+
+/** The account has the refused calendar, and the server lost it once more. */
+const REFUSED_THEN_LOST = spot(
+  "refusalStays",
+  "blind spot: another device added the refused calendar again, and its calendar is gone too",
+  script([CALENDAR], 0, [
+    backUpServer,
+    add(0),
+    sync(0),
+    sync(1),
+    loseCalendar,
+    restoreServer,
+    sync(0),
+    addAgain(1),
+    sync(1),
+    loseCalendar,
+    sync(0),
+  ]),
+)
+
+/**
+ * The first restore takes away the link of a calendar that was added again, and the
+ * second one brings it back: a whole comparison starts while it waits.
+ */
+const LINK_OF_TWO_RESTORES = spot(
+  "ownLinkDropped",
+  "blind spot: a link waits through two restores, and the second one brings it back",
+  script([CALENDAR], 1, [
+    loseCalendar,
+    sync(0),
+    backUpServer,
+    addAgain(0),
+    backUpServer,
+    { a: "restoreServer", back: 1 },
+    step(0),
+    restoreServer,
+    type(0, "edited", calendarName),
+    sync(0),
+    type(0, "again", calendarName),
+    sync(0),
+  ]),
+)
+
+/** Its event is gone, and the line of that event has the earlier text only. */
+const NOTHING_IS_BACK = spot(
+  "earlierTextOnly",
+  "blind spot: a second deletion, and the line of the event keeps the text of the first",
+  script(
+    [EVENT, TASK],
+    2,
+    [
+      typeTask(2, "typed first"),
+      sync(2),
+      backUpServer,
+      remove(0),
+      sync(0),
+      sync(2),
+      restoreServer,
+      sync(0),
+      sync(1),
+      sync(2),
+      typeTask(0, "typed last"),
+      sync(0),
+      sync(2),
+      remove(1),
+      sync(1),
+      sync(0),
+      sync(2),
+    ],
+    three,
+  ),
+)
+
 /** An edit answered `older` wrote nothing: its clock and its delay count for nothing (D02, 2). */
 const ANSWERED_OLDER = [
   spot(
@@ -2339,6 +2636,171 @@ const NEVER_LEFT = [
   ),
 ]
 
+/** Device 1 brings a task back in its event, types there, sends it and deletes both. */
+const typedInTheirTask = (...before: readonly Action[]) =>
+  script([EVENT, TASK], 2, [
+    typeTask(0, "9"),
+    sync(0),
+    remove(1, 1),
+    sync(1),
+    sync(0),
+    { a: "closeOffer", d: 1, n: 0 },
+    { a: "restoreOffer", d: 1, n: 0, closed: true },
+    remove(0),
+    bringBack(0),
+    ...before,
+    typeTask(1, "10"),
+    sync(1),
+    sync(0),
+    remove(1),
+  ])
+
+/** Only the text that went with the event counts for nothing. */
+const AFTER_ITS_DELETION = [
+  spot(
+    "lastArrivalWins",
+    "blind spot: a task is deleted here with its event, comes back from another device, and is typed again",
+    deletedUnsent(
+      sync(0),
+      sync(1),
+      typeTask(0, "a"),
+      wait(1),
+      typeTask(1, "11"),
+      sync(1),
+      sync(0),
+    ),
+  ),
+  spot(
+    "textNotSent",
+    "blind spot: a task is deleted here with its event, after a sync that did not send its text",
+    typedInTheirTask(),
+  ),
+  spot(
+    "textNotSent",
+    "blind spot: the same, and the account refuses the title of the event",
+    typedInTheirTask(type(1, makeRefused(1))),
+  ),
+  spot(
+    "textNotSent",
+    "blind spot: a full account refused a task, and has room when its text is typed again",
+    fullForTask(typeTask(1, "11"), sync(1)),
+  ),
+  spot(
+    // Seed 972101233 of the lines.
+    "orphanWithoutText",
+    "blind spot: two texts are typed offline in a task that comes back, and its event goes",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        sync(2),
+        remove(1, 1),
+        sync(1),
+        typeTask(0, "a"),
+        sync(0),
+        typeTask(2, "b"),
+        sync(2),
+        { a: "closeOffer", d: 2, n: 1 },
+        remove(0),
+        type(2, "c"),
+        { a: "closeOffer", d: 0, n: 2 },
+        { a: "restoreOffer", d: 2, n: 1, closed: true },
+        { a: "restoreOffer", d: 0, n: 0, closed: true },
+        typeTask(2, "d"),
+        typeTask(2, "e"),
+      ],
+      { devices: 3, page: 1 },
+    ),
+  ),
+]
+
+/** A line has all of its 30 days. */
+const THIRTY_DAYS = [
+  spot(
+    "lineEndsEarly",
+    "blind spot: a line has a few hours left, and a value of it waits elsewhere",
+    lastHours(708),
+  ),
+]
+
+/**
+ * Seed 552000647 the other way round. Device 2 has a line with its own text from before
+ * the restore. `synced`: it also read the last text before the deletion.
+ */
+const besideOlderLine = (...synced: readonly Action[]) =>
+  script(
+    [EVENT, TASK],
+    2,
+    [
+      backUpServer,
+      typeTask(0, "v0"),
+      sync(0),
+      typeTask(2, "typed first"),
+      remove(1),
+      sync(1),
+      bringBack(1),
+      sync(1),
+      sync(2),
+      restoreServer,
+      sync(0),
+      sync(1),
+      sync(2),
+      typeTask(0, "typed last"),
+      sync(0),
+      ...synced,
+      { a: "delete", d: 1, kind: 0, n: 1 },
+      sync(1),
+      sync(0),
+      sync(2),
+    ],
+    three,
+  )
+const HAD_ANOTHER_LINE = [
+  spot(
+    "besideWithoutLast",
+    "blind spot: a line stands beside the task that is back, and does not show the last text",
+    besideOlderLine(sync(2)),
+  ),
+  spot(
+    "besideWithoutLast",
+    "blind spot: a line from before a deletion, on a device that never had the last text",
+    besideOlderLine(),
+  ),
+]
+
+/** A row that waited for one creation does not speak for the next one. */
+const ADDED_AGAIN_LATER = spot(
+  "incompleteSpeaks",
+  "blind spot: a name that only waited hides the newer one of a calendar added again",
+  script(
+    [CALENDAR],
+    1,
+    [
+      backUpServer,
+      add(0, 0, 1),
+      sync(0),
+      sync(1),
+      type(1, "cal0 edit", calendarName),
+      sync(1),
+      onSecond(type(0, "A", calendarName)),
+      step(0),
+      onSecond(type(1, "B", calendarName)),
+      onSecond(loseCalendar),
+      { a: "addAgain", d: 0, n: 1, name: "C" },
+      restoreServer,
+      sync(0),
+      addAgain(1, 1),
+      sync(1),
+      sync(0),
+    ],
+    { page: 1, isSpread: true },
+  ),
+)
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -2374,8 +2836,18 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...RESTORED_LINES,
   ...JOINED_LINES,
   ...MOVED_LINES,
+  ...BESIDE_WHAT_IS_BACK,
+  NOTHING_IS_BACK,
+  ...NOT_FOUND,
+  ...BACK_AFTER_TWO_RESTORES,
+  REFUSED_THEN_LOST,
+  LINK_OF_TWO_RESTORES,
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,
   ...NEVER_LEFT,
+  ...AFTER_ITS_DELETION,
+  ...THIRTY_DAYS,
+  ...HAD_ANOTHER_LINE,
+  ADDED_AGAIN_LATER,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

@@ -1,5 +1,6 @@
 import {
   add,
+  backUpServer,
   CALENDAR,
   type Case,
   calendarName,
@@ -15,15 +16,21 @@ import {
 import type { Action } from "./script"
 
 // A calendar that was removed and added again since the backup, and then a
-// restore of the server: D02, loss 12. The server was backed up before the first
-// action, when every device showed the calendar `OLD`.
+// restore of the server: D02, loss 12. The backup has the new calendar, since the
+// device had just imported it, and an account that still shows the calendar `OLD`.
 
 const OLD = "calendar name 1"
 const calendars = (devices: number, ...actions: readonly Action[]) =>
   script([CALENDAR], 1, actions, { devices })
 
 /** Device 0 replaces the calendar, and the account has the new one. */
-const replaced = [remove(0), add(0), type(0, "new", calendarName), sync(0)]
+const replaced = [
+  remove(0),
+  add(0),
+  backUpServer,
+  type(0, "new", calendarName),
+  sync(0),
+]
 /** Device 1 replaces it as well, and says nothing. Device 2 renames the new one. */
 const renamedAfter = [
   remove(1),
@@ -93,9 +100,13 @@ export const RESTORED_CALENDARS: readonly Case[] = [
     "restored calendar: a removal that the account had before the restore takes nothing away",
     calendars(
       2,
+      remove(0),
+      add(0),
+      backUpServer,
       remove(1),
       sync(1),
-      ...replaced,
+      type(0, "new", calendarName),
+      sync(0),
       restoreServer,
       sync(0),
       sync(1),
@@ -108,6 +119,7 @@ export const RESTORED_CALENDARS: readonly Case[] = [
       2,
       remove(0),
       add(0),
+      backUpServer,
       type(0, "new", calendarName),
       step(0, "loseAnswer"),
       sync(1),

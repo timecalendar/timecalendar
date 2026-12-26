@@ -23,6 +23,7 @@ describe("the scripts written by hand", () => {
 
 /** They stop after some pages, so the size of a page is a part of the script. */
 const STOP_BETWEEN_PAGES = [
+  "restored line: its event is gone, and the deletion of the task comes a page later",
   "line: the other text was restored before, and a second restore deletes it again",
   "offer: a comparison closes the line of an event that came back, without a second request",
   "line: a task joins the event that is back, and the account has another text there",

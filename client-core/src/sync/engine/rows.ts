@@ -101,9 +101,21 @@ export const toEdits = (row: QueueRow): readonly QueueRow[] =>
   row.fields.map((field) => ({ ...row, action: "set", fields: [field] }))
 
 /**
+ * This row says all that the creation says of its fields: it is as recent, or its own
+ * value was refused. One that the account took already goes with its page, and one that
+ * only waited for the creation keeps its older time: neither says it.
+ */
+const speaksFor = ({ accepted, refused, at }: QueueRow, creation: QueueRow) =>
+  accepted === null &&
+  (refused.some(({ reason }) => reason !== "incomplete") ||
+    creation.at === null ||
+    (at !== null && at >= creation.at))
+
+/**
  * The rows of an item without this creation, which is over. A field typed again
- * since has its own edit. The others get one each, with the time and the place of
- * the creation: an older edit, sent again after a restore, stays before them.
+ * since has its own edit, and so has one whose earlier edit is as recent, or was
+ * refused. The others get one each, with the time and the place of the creation: an
+ * older edit, sent again after a restore, stays before them.
  */
 export function splitCreation(
   rows: readonly QueueRow[],
@@ -112,7 +124,9 @@ export function splitCreation(
 ): readonly QueueRow[] {
   const place = rows.indexOf(creation)
   const since = rows.slice(place + 1)
-  const isEdited = new Set(since.flatMap(({ fields }) => fields))
+  const before = rows.slice(0, place).filter((row) => speaksFor(row, creation))
+  const others = [...before, ...since]
+  const isEdited = new Set(others.flatMap(({ fields }) => fields))
   const own = toEdits(creation).filter(
     ({ fields: [field = ""] }) => !isEdited.has(field),
   )
