@@ -34,6 +34,7 @@ import {
   type Range,
   receive,
   receiveAll,
+  receiveBoth,
   type Row,
   tasksOfNewSeries,
   textOf,
@@ -54,6 +55,8 @@ const RANGE: Range = {
 /** The dates that an edit moves stay in the range. */
 const LAST_EDIT = new Date("2027-03-01")
 const FAMILIES = 400
+/** In several tests: one that plays them all takes too long on a slow machine. */
+const PER_TEST = 25
 const EDITS = 4
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -426,7 +429,7 @@ type Edited = Input & {
 
 /** The dates that the edit must not touch show exactly as before. */
 function checkOthers(edited: Edited) {
-  const { content, before, rows, row, answer, plan } = edited
+  const { content, before, rows, row, answer, plan, after } = edited
   const { series } = before
   const { day } = row.date
   const own = (one: Row) => one.date.event.id === plan.event
@@ -464,9 +467,22 @@ function checkOthers(edited: Edited) {
     isInFamily(family)(one) &&
     ((one.date.day ?? "") < first ||
       (next !== undefined && (one.date.day ?? "") >= next))
+  // A new repetition can start its part sooner, when no other date is in between.
+  const cut = plan.writes.find(
+    (write) =>
+      write.do === "create" &&
+      write.kind === "personalEvent" &&
+      write.fields.repeat,
+  )
+  const part = after.events.find(
+    ({ id }) => id === (answer === "following" ? cut?.record : series.id),
+  )
+  const start = part?.repeat ? startOf(part) : first
+  const isNew = ({ date }: Row) =>
+    (date.day ?? "") >= start && (date.day ?? "") < first
   const old = linesIn(before.rows.filter(isLeft), dateOf)
   const now = linesIn(
-    rows.filter((one) => isLeft(one)),
+    rows.filter((one) => isLeft(one) && !isNew(one)),
     dateOf,
   )
   return [...without(old, now), ...without(now, old)].map(
@@ -1008,6 +1024,31 @@ function checkScope(edited: Edited) {
   return faults
 }
 
+/**
+ * On its first date, "the following ones" are all of them. On its last one, they are
+ * this one alone.
+ */
+function checkOffered({ content, question, before, row, edit }: Edited) {
+  const { series, rows } = before
+  if (!series || edit.do === "own") return []
+  if (edit.do === "change" && edit.repeat !== undefined) return []
+  const names = rows
+    .filter(({ date }) => seriesOf(content, { date, tasks: [] }) === series)
+    .map(({ date }) => date.day ?? "")
+  const day = row.date.day ?? ""
+  const isBetween =
+    names.some((name) => name < day) && names.some((name) => name > day)
+  const isOffered = scopesOf(question).some(
+    ({ answer }) => answer === "following",
+  )
+  // A day that the others cannot follow is for this date only.
+  const isAsked = edit.do === "delete" || !edit.time
+  if (isOffered === isBetween || (!isOffered && !isAsked)) return []
+  return [
+    `the following ones are ${isOffered ? "" : "not "}offered on ${day}, one of ${names.join()}`,
+  ]
+}
+
 /** No event, mark or task takes the id of a deleted one. */
 function checkIds({ world, plan }: Edited) {
   const deleted = new Set(world.deleted)
@@ -1099,6 +1140,7 @@ const CHECKS = [
   checkUndo,
   checkOwnDate,
   checkReturn,
+  checkOffered,
   checkScope,
   checkIds,
   checkElsewhere,
@@ -1277,52 +1319,6 @@ const inBothOrders = (...[one, two]: Both): Both[] => [
   [one, two],
   [two, one],
 ]
-
-/** What the account holds once two devices wrote without having seen each other. */
-function receiveBoth(content: SeriesContent, [first, second]: Both) {
-  const typed = new Set(
-    first.flatMap((write) =>
-      write.do === "change" && write.by === "student"
-        ? Object.keys(write.fields).map((name) => `${write.record} ${name}`)
-        : [],
-    ),
-  )
-  return second.reduce(
-    (present, write) => {
-      const { do: action, kind, record } = write
-      const { events, tasks, marks } = present
-      const has =
-        kind === "dateMark"
-          ? marks.some(({ date }) => createIds().dateMark(date) === record)
-          : [...events, ...tasks].some(({ id }) => id === record)
-      if (action !== "create" && !has) return present
-      if (kind === "dateMark" && has) {
-        const { hidden } = write.fields
-        return receive(present, { ...write, do: "change", fields: { hidden } })
-      }
-      // Both made the same date an event of its own: the copies are the same.
-      if (action === "create" && has) return present
-      if (kind !== "personalEvent" || action === "create")
-        return receive(present, write)
-      if (action === "change") {
-        // What was typed on the other device wins over a repair.
-        const fields = Object.fromEntries(
-          Object.entries(write.fields).filter(
-            ([name]) =>
-              write.by === "student" || !typed.has(`${record} ${name}`),
-          ),
-        )
-        return receive(present, { ...write, fields })
-      }
-      const owned = tasks.filter(
-        ({ owner }) =>
-          "personalEvent" in owner && owner.personalEvent === record,
-      )
-      return receive(present, { ...write, tasks: owned.map(({ id }) => id) })
-    },
-    receiveAll(content, first),
-  )
-}
 
 /** Two devices each edit one of the parts: both edits hold, and no date comes back. */
 function checkBothAtOnce({ world, content, plan, twins }: Leaving) {
@@ -1636,10 +1632,17 @@ function playFamily(seed: number): string[] {
 }
 
 describe("random edits of random series", { timeout: 60_000 }, () => {
-  it("keep every rule", () => {
-    for (let seed = 1; seed <= FAMILIES; seed += 1)
+  const firsts = Array.from(
+    { length: FAMILIES / PER_TEST },
+    (_, rank) => rank * PER_TEST + 1,
+  )
+
+  it.each(firsts)("keep every rule, from %i", (first) => {
+    for (let seed = first; seed < first + PER_TEST; seed += 1)
       expect({ seed, faults: playFamily(seed) }).toEqual({ seed, faults: [] })
-    // The seeds still draw every kind of edit.
+  })
+
+  it("still draw every kind of edit", () => {
     expect(played.edits).toBeGreaterThan(FAMILIES * 2)
     for (const answer of ["this", "following", "all"])
       for (const action of ["change", "delete"])

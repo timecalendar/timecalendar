@@ -1,4 +1,4 @@
-import { type AnswerDates, datesOfAnswer } from "./answerDates"
+import { type AnswerDates, datesDeleted, datesOfAnswer } from "./answerDates"
 import { datesBetween, findDate } from "./dates"
 import type { ShownDate } from "./families"
 import type {
@@ -40,6 +40,8 @@ export type AskedQuestion = {
   date: Date
   /** What each answer is about. */
   dates: Partial<Record<SeriesAnswer, AnswerDates>>
+  /** What "Jamais" deletes, without the open date nor those that stay. */
+  deleted: AnswerDates | null
 }
 
 const ANSWERS = ["this", "following", "all"] as const
@@ -96,7 +98,10 @@ export function askAbout(
     const about = datesOfAnswer({ ...input, now: at }, answer)
     if (about) dates[answer] = about
   }
-  return { question, at, date, dates }
+  const isStop =
+    question.ask === "confirm" && question.sentence === "deleteFollowing"
+  const deleted = isStop ? datesDeleted({ ...input, now: at }) : null
+  return { question, at, date, dates, deleted }
 }
 
 /** Whether both name the same days. `planSeriesEdit` compares the questions themselves. */
@@ -105,7 +110,10 @@ export function saysSameDates(
   b: AskedQuestion,
   { isSameDay }: StudentClock,
 ): boolean {
-  const isSameAnswer = (one?: AnswerDates, other?: AnswerDates) => {
+  const isSameAnswer = (
+    one: AnswerDates | null = null,
+    other: AnswerDates | null = null,
+  ) => {
     if (!one || !other) return one === other
     const [last, otherLast] = [one.last, other.last]
     return (
@@ -118,6 +126,7 @@ export function saysSameDates(
   }
   return (
     isSameDay(a.date, b.date) &&
+    isSameAnswer(a.deleted, b.deleted) &&
     ANSWERS.every((answer) => isSameAnswer(a.dates[answer], b.dates[answer]))
   )
 }

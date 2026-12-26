@@ -179,6 +179,55 @@ export const receiveAll = (
   refused?: ReadonlySet<string>,
 ) => writes.reduce((before, write) => receive(before, write, refused), content)
 
+/** What the account holds once two devices wrote without having seen each other. */
+export function receiveBoth(
+  content: events.SeriesContent,
+  [first, second]: readonly [events.SeriesWrite[], events.SeriesWrite[]],
+) {
+  const typed = new Set(
+    first.flatMap((write) =>
+      write.do === "change" && write.by === "student"
+        ? Object.keys(write.fields).map((name) => `${write.record} ${name}`)
+        : [],
+    ),
+  )
+  return second.reduce(
+    (present, write) => {
+      const { do: action, kind, record } = write
+      const { events: all, tasks, marks } = present
+      const has =
+        kind === "dateMark"
+          ? marks.some(({ date }) => createIds().dateMark(date) === record)
+          : [...all, ...tasks].some(({ id }) => id === record)
+      if (action !== "create" && !has) return present
+      if (kind === "dateMark" && has) {
+        const { hidden } = write.fields
+        return receive(present, { ...write, do: "change", fields: { hidden } })
+      }
+      // Both made the same date an event of its own: the copies are the same.
+      if (action === "create" && has) return present
+      if (kind !== "personalEvent" || action === "create")
+        return receive(present, write)
+      if (action === "change") {
+        // What was typed on the other device wins over a repair.
+        const fields = Object.fromEntries(
+          Object.entries(write.fields).filter(
+            ([name]) =>
+              write.by === "student" || !typed.has(`${record} ${name}`),
+          ),
+        )
+        return receive(present, { ...write, fields })
+      }
+      const owned = tasks.filter(
+        ({ owner }) =>
+          "personalEvent" in owner && owner.personalEvent === record,
+      )
+      return receive(present, { ...write, tasks: owned.map(({ id }) => id) })
+    },
+    receiveAll(content, first),
+  )
+}
+
 /** The content without the tasks that these records delete by themselves. */
 export const withoutTasksOf = (
   content: events.SeriesContent,

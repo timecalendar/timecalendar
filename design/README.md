@@ -83,6 +83,9 @@ for text and 3:1 for shapes. Stories: `Components/*` and
 - `DateField` for a date: the field of the browser, with the day of the week written
   over its digits (`jeu. 15 oct. 2026`). The digits come back to be typed, in a field
   too narrow for the words, and in the high contrast mode.
+- `NumberStepper` for a small whole number: typed, or changed one by one with the
+  buttons on its sides. The word after the number says what is counted. A greater
+  number than the last one becomes the last one.
 - The search panel is no form field: a single line under it, focused or not.
 
 ### Sheets and questions
@@ -118,12 +121,16 @@ for text and 3:1 for shapes. Stories: `Components/*` and
 | `ChoiceRows`       | The question of a sheet: one line per answer, then a verb     | `Menu` for a setting that a button opens   |
 | `ColorSwatches`    | The color of a calendar, a subject or an event, and only that | No screen draws discs of its own           |
 
+Several days of the week have `WeekdayPicker`: one button per day, Monday first, and
+at least one stays picked.
+
 - What is picked is in ink: a line, a ring or a raised ground, with a dot or a
   check mark. The accent stays for the main button, so a choice never competes
   with the answer.
 - Each part is one stop of the Tab key, and the arrows move inside it. In
   `ChoiceRows` and `ColorSwatches`, a screen reader hears one choice among several
-  and the arrows pick. In `SegmentedControl` they move, and Space or Enter picks.
+  and the arrows pick. In `SegmentedControl` and `WeekdayPicker` they move, and Space
+  or Enter picks.
 - Every color has a name (`label`), which is what a screen reader says. The check
   mark is white, or in ink on a color too light for white (under 3:1).
 - `ColorSwatches` puts a color that is not in its choices first, and keeps it as
@@ -138,9 +145,11 @@ for text and 3:1 for shapes. Stories: `Components/*` and
 - `DetailRow` for a fact with its icon (when, where, who). The icons stand in one
   column, and the texts start on one line. The icon is hidden from a screen
   reader: the text must say the fact alone.
-- A form uses the same row for each of its groups, with `alignTo="field"`. With a
-  large text on a small phone, its icons go and the fields take their place: a date
-  and its button are whole at 320 px and 200 %.
+- A form uses the same row for each of its groups, with `alignTo="field"`. With
+  `hasGuide` a line goes from the icon to the end of a group of several fields, when
+  the first one makes the others appear. With a large text on a small phone, the
+  icons go and the fields take their place: a date and its button are whole at
+  320 px and 200 %.
 - Only what a student looks for first is bold: the date and the time.
 - A list without content shows one button with the verb (`Ajouter une tâche`), and
   no empty field. Its heading stays for screen readers.
