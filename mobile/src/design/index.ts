@@ -87,6 +87,7 @@ export {
   useIsPane,
   usePaneContext,
 } from "./layout/pane-context"
+export { type Reveal, useReveal } from "./layout/reveal"
 export { PageIntro, RootPage } from "./layout/root-page"
 export { groupedRadius } from "./list/grouped-shape"
 export { ListCell, type ListCellProps } from "./list/list-cell"
