@@ -16,8 +16,8 @@ import {
 export type EditOutcome = "saved" | "cancelled" | "changed"
 
 export interface EditPrompts {
-  /** The usual confirmation, for an event that shows once. */
-  confirmDeletion: () => Promise<boolean>
+  /** The usual confirmation, for an event that shows once. `tasks` go with it. */
+  confirmDeletion: (tasks: number) => Promise<boolean>
   /** `picked` is the answer to the question before, when the dates changed since. */
   askWhich: (
     asked: AskedQuestion,
@@ -63,7 +63,8 @@ export async function runEdit(
     if (asked.question.ask === "nothing") {
       // Never written without a word: it is not the date that the student saw.
       if (picked) return "changed"
-      if (removes && !(await confirmDeletion())) return "cancelled"
+      if (removes && !(await confirmDeletion(asked.question.tasks)))
+        return "cancelled"
       picked = asked.question.answer
     } else {
       picked = await askWhich(asked, picked)
