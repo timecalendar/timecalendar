@@ -3965,11 +3965,12 @@ export class Judge {
     if (!typed) return false
     const { heard, previous, value } = typed
     return (
-      this.#originsOf(typed.device).has(last.device) ||
+      last.holders.has(typed.device) ||
       previous === last.value ||
       value.normalize("NFC") === last.value.normalize("NFC") ||
       last.carriers.some(
-        ({ course }) =>
+        ({ course, isWritten }) =>
+          isWritten &&
           heard !== null &&
           course?.epoch === heard.epoch &&
           heard.position >= course.position,
@@ -3979,19 +3980,22 @@ export class Judge {
 
   /**
    * The texts that a later one may hide, although neither replaced the other (D02): the
-   * last one that the account had, and the last one that waits on each device.
+   * one that the account had when the item was deleted, whoever won there and also when a
+   * joining brought it, and the last one that waits on each device.
    */
-  #getHidden(writes: readonly Write[]): readonly Write[] {
-    const typed = writes.filter(({ isFill }) => !isFill)
+  #getHidden(account: number, writes: readonly Write[]): readonly Write[] {
     const waiting = new Map<number, Write>()
-    for (const one of typed) {
+    for (const one of writes.filter(({ isFill }) => !isFill)) {
       if (one.isSent) waiting.delete(one.device)
       else waiting.set(one.device, one)
     }
-    return [
-      ...typed.filter(({ isSent }) => isSent).slice(-1),
-      ...waiting.values(),
-    ]
+    const inAccount = writes.findLast((one) => {
+      const fields = this.#side(account).last.get(one.key)
+      return one.isSent && encode(fields?.[fieldOf(one)]) === one.value
+    })
+    const lastSent = writes.findLast((one) => one.isSent && !one.isFill)
+    const hidden = inAccount ?? lastSent
+    return [...(hidden ? [hidden] : []), ...waiting.values()]
   }
 
   /** A text that nobody saw before deleting its item is offered back. */
@@ -4012,12 +4016,14 @@ export class Judge {
       // Joining sends a text without a time: it is still the text of a student.
       const last = own.findLast(({ isFill }) => !isFill) ?? own.at(-1)
       if (!offered.includes(field) || !last) return []
-      return [...new Set([last, ...this.#getHidden(own)])].map((one) => ({
-        item,
-        field,
-        last: one,
-        latest: last,
-      }))
+      return [...new Set([last, ...this.#getHidden(account, own)])].map(
+        (one) => ({
+          item,
+          field,
+          last: one,
+          latest: last,
+        }),
+      )
     })
     for (const { item, field, last, latest } of texts) {
       const { value } = last

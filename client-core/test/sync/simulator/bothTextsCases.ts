@@ -7,6 +7,8 @@ import {
   canRead,
   type Case,
   clear,
+  clock,
+  clone,
   define,
   demand,
   downgrade,
@@ -16,6 +18,7 @@ import {
   note,
   remove,
   script,
+  signIn,
   sync,
   TASK,
   type,
@@ -344,6 +347,118 @@ const browserLeft = (name: string, first: readonly Action[]) =>
   )
 const toThere: Action = { a: "changeOwner", d: 0, n: 0, to: THERE }
 
+/** A text that one device types hides the one of the account, that it never received. */
+const HIDDEN = [
+  define(
+    "both texts: the judge misses the one of a phone behind that of its copy",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "start"),
+        sync(0),
+        sync(1),
+        sync(2),
+        clone(0),
+        type(3, "from the copy"),
+        type(0, "from the first phone"),
+        sync(0),
+        remove(2),
+        sync(2),
+        sync(3),
+      ],
+      { devices: 3 },
+    ),
+  ),
+  define(
+    "both texts: the judge misses a text that a joining brought",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "the same event"),
+        clone(0),
+        signIn(0),
+        sync(0),
+        signIn(1),
+        sync(1),
+        signIn(2),
+        sync(2),
+        type(3, "joined note", note),
+        signIn(3),
+        sync(3),
+        remove(2),
+        sync(2),
+        type(1, "typed later", note),
+        sync(1),
+      ],
+      { devices: 3, signedIn: false },
+    ),
+  ),
+  define(
+    "both texts: the judge misses one that was typed before the last and won",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "start"),
+        sync(0),
+        sync(1),
+        sync(2),
+        sync(3),
+        type(0, "typed first, and wins"),
+        type(1, "typed later, and loses"),
+        sync(1),
+        clock(0, -60),
+        sync(0),
+        remove(2),
+        sync(2),
+        type(3, "waits"),
+        sync(3),
+      ],
+      { devices: 4 },
+    ),
+  ),
+  define(
+    "both texts: the judge misses one that was refused first",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "start"),
+        sync(0),
+        sync(1),
+        sync(2),
+        type(0, "unseen"),
+        sync(0),
+        remove(2),
+        sync(2),
+        sync(0),
+        sync(1),
+        { a: "fillAccounts", isFull: true },
+        bringBack(0),
+        type(0, "refused first"),
+        sync(0),
+        { a: "fillAccounts", isFull: false },
+        bringBack(1),
+        sync(1),
+        sync(2),
+        type(0, "a note", note),
+        sync(0),
+        type(1, "waits"),
+        remove(2),
+        sync(2),
+        sync(1),
+      ],
+      { devices: 3 },
+    ),
+  ),
+].map((one) => ({ bug: "typedHidesOther", one }))
+
 /** Without a check of their own: the rules of the judge find the bug. */
 export const BOTH_TEXTS_SPOTS = [
   {
@@ -380,6 +495,7 @@ export const BOTH_TEXTS_SPOTS = [
       onThree(clearedBeforeDownload),
     ),
   },
+  ...HIDDEN,
 ]
 
 export const BOTH_TEXTS: readonly Case[] = [
