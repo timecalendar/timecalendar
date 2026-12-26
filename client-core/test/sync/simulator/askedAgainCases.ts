@@ -1,6 +1,8 @@
 import {
   add,
+  backUpServer,
   bringBack,
+  bringBackText,
   type Case,
   clone,
   define,
@@ -8,7 +10,9 @@ import {
   EVENT,
   note,
   remove,
+  restoreServer,
   script,
+  signOut,
   step,
   sync,
   TASK,
@@ -41,6 +45,19 @@ const offersOpen =
       devices[d]?.offers,
     )
   }
+/** The line of this text waits for the account, and only that one says it. */
+const waitsWith =
+  (d: number, text: string) =>
+  ({ devices }: End): void => {
+    const lines = (devices[d]?.offers ?? []).filter(({ fields, tasks }) =>
+      JSON.stringify([fields, tasks]).includes(text),
+    )
+    demand(
+      lines.length === 1 && lines.every(({ restored }) => restored),
+      `one line with ${text} that waits on device ${d}`,
+      devices[d]?.offers,
+    )
+  }
 /** Device 1 deletes the task, and had not heard of the last text of device 0. */
 const deletedWith = (value: string) => [
   typeTask(0, value),
@@ -50,6 +67,98 @@ const deletedWith = (value: string) => [
 ]
 
 export const ASKED_AGAIN: readonly Case[] = [
+  // One press, and no line was ever closed by the student.
+  define(
+    "asked again: the event of the task is deleted before the account has it, and the line opens",
+    script([EVENT, TASK], 0, [
+      add(0),
+      add(0, 1),
+      sync(0),
+      sync(1),
+      ...deletedWith("typed"),
+      sync(0),
+      bringBack(0),
+      sync(0),
+      remove(1),
+      bringBack(1),
+      sync(1),
+    ]),
+    { check: offersOpen(1, "typed") },
+  ),
+  // Device 2 had not read "other", so its deletion brings it along. The line of device 0
+  // moves for it, and the title that it was giving back loses against "other".
+  define(
+    "asked again: another title takes the line, and the one asked for has an open line",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        type(0, "asked for"),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        sync(2),
+        typeTask(0, "typed"),
+        sync(0),
+        remove(1, 1),
+        sync(1),
+        sync(0),
+        remove(0),
+        type(1, "other"),
+        sync(1),
+        remove(2),
+        sync(2),
+        bringBack(0),
+        bringBackText(2, "other"),
+        sync(2),
+        sync(0),
+      ],
+      { devices: 3 },
+    ),
+    { check: offersOpen(0, "asked for") },
+  ),
+  // Device 0 has a line of "asked" from before the restore, and the same title again in
+  // the event that the restore gave back. It asks for both, and "other" comes with the
+  // deletion of that event: both lines become one, and both texts are on the screen.
+  define(
+    "asked again: two lines that wait become one, and it waits too",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        sync(2),
+        backUpServer,
+        type(1, "before"),
+        type(0, "asked"),
+        sync(1),
+        remove(2),
+        sync(2),
+        sync(0),
+        bringBackText(0, "before"),
+        remove(0),
+        restoreServer,
+        sync(0),
+        typeTask(0, "typed"),
+        remove(1, 1),
+        sync(1),
+        sync(0),
+        type(0, "asked"),
+        remove(0),
+        type(1, "other"),
+        sync(1),
+        bringBackText(0, "asked"),
+        bringBack(0),
+        step(0),
+        signOut(0),
+      ],
+      { devices: 3, page: 1 },
+    ),
+    { check: waitsWith(0, "asked") },
+  ),
   // Only the task comes back: device 0 brought the event back with another title. "A closed
   // line does not wait" (`design.md`), so nothing holds the text after these 30 days.
   define(

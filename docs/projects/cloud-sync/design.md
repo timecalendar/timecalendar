@@ -444,7 +444,8 @@ work as follows.
   did not touch still is. A refusal changes nothing: the text is on the screen, marked as refused.
 - When a part cannot come back, because another device already wrote it, the line is closed and stays listed. Without an
   account nobody answers, and [Restaurer] ends the line at once.
-- A deletion that adds to a `restored` line, or moves it, makes it an ordinary line again.
+- A deletion that adds to a `restored` line, or moves it, makes it an ordinary line again, open and with 30 new days, because
+  the student did not close it. When it joins another line that waits for the account too, it waits with that line.
 - A line never loses its text to a newer one, with one exception (D02, loss 10). An item that is offered may live again, then be
   deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, open or
   closed as it was, with the date of its first offer. Its id is made from its texts, so it is the same on every device that holds
@@ -481,6 +482,10 @@ work as follows.
   line. After these 30 days nothing more is owed. When the student presses [Restaurer] while this same text is being sent
   already, the line becomes `restored`. A line that the student closed stays closed, whatever the account answers, also when
   the line moves to another event, unless they press [Restaurer] on it.
+- The student may also bring back the same text from another line, or only a part of a line may come back. When that text leaves
+  the screen before the account has it, it can stay in the closed line. Nothing announces it again: it is under "Textes
+  supprimés" until the 30 days of that line end. When these 30 days end before the account has answered, and only a part of the
+  line had come back, that text is gone.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. Only an open or a `restored` line whose own text is waiting to be sent stays longer: when this text loses, the line

@@ -141,6 +141,13 @@ export const getItems = (offer: OfferedText): readonly LocalRecord[] => [
 const getLater = (one: Instant, other: Instant): Instant =>
   Date.parse(one) < Date.parse(other) ? other : one
 
+/**
+ * The student closed it. A line that waits for the account is stored as closed too, but
+ * they asked for its text.
+ */
+const isShut = ({ closed, restored }: OfferedText): boolean =>
+  closed && !restored
+
 type Lines = {
   offer: (offer: OfferedText) => void
   dropOffer: (offer: RecordRef) => void
@@ -160,9 +167,10 @@ type NewLine = {
 /**
  * Offers the new line, and never loses an earlier text for it. The earlier text
  * of a task stays in the line of its event, as one more task. No text is in two
- * lines. A line that was brought back is an ordinary one again: a text that
- * joins it, or the id that it moves to, is on no screen. Only a closed one that
- * joins a line that waits for the account waits with it.
+ * lines. A line that was brought back is an ordinary one again, open and with 30
+ * new days: a text that joins it, or the id that it moves to, is on no screen, and
+ * the student did not close it. Only one that joins another line that waits for the
+ * account waits with it, and so does a closed one.
  */
 export function offerOver(
   lines: Lines,
@@ -202,13 +210,18 @@ export function offerOver(
       tasks: [],
       restored: false,
     }
-    const isClosed = present.closed && closed
+    const isClosed = there?.restored
+      ? present.closed
+      : isShut(present) && closed
     const moved = {
       ...present,
       record,
       fields: keepFamily(present),
       tasks,
-      offeredAt: getLater(present.offeredAt, offeredAt),
+      offeredAt:
+        present.restored && !isClosed
+          ? now
+          : getLater(present.offeredAt, offeredAt),
       closed: isClosed,
       restored: isClosed && restored,
     }
@@ -240,13 +253,15 @@ export function offerOver(
         ({ kind, fields }) => kind === item.kind && !isOtherText(item, fields),
       ),
   )
+  const isAsked = olds.some(({ restored }) => restored)
   lines.offer({
     ...line,
     ...(olds.length > 0 && {
-      offeredAt: isNew
-        ? now
-        : olds.map(({ offeredAt }) => offeredAt).reduce(getLater),
-      closed: !isNew && olds.every(({ closed }) => closed),
+      offeredAt:
+        isNew || isAsked
+          ? now
+          : olds.map(({ offeredAt }) => offeredAt).reduce(getLater),
+      closed: !isNew && olds.every(isShut),
     }),
     restored: false,
   })
