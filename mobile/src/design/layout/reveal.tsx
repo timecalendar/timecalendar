@@ -31,8 +31,6 @@ type Box = { top: number; bottom: number }
 // What lies over the scroller, from its own edges.
 type Covered = { top: number; bottom: number }
 
-type Request = { part: Part }
-
 // The time of an animated scroll of the system.
 const SCROLL_MS = 350
 
@@ -54,10 +52,11 @@ const RevealContext = createContext<Reveal>((_part, onRevealed) =>
  * is there gets the time to close first, for the part often opens as a field is left.
  *
  * `onRevealed` runs once the page is still, and at once when nothing has to move or
- * when no KeyboardSafeActionLayout is around. It does not run for a part that is gone
- * by then, nor twice when the same part asks again meanwhile. An inline calendar of
- * the system waits for it: opened at the edge of the screen, it adds the room of the
- * home indicator to its own height and keeps it.
+ * when no KeyboardSafeActionLayout is around. When several parts ask meanwhile, the
+ * page goes to the last one, and each part that is still there gets one answer at the
+ * end: that of its last call. An inline calendar of the system waits for it: opened at
+ * the edge of the screen, it adds the room of the home indicator to its own height and
+ * keeps it.
  */
 export const useReveal = (): Reveal => useContext(RevealContext)
 
@@ -76,25 +75,28 @@ export function RevealProvider({
 }: RevealProviderProps) {
   const systemBar = useContext(SafeAreaInsetsContext)?.bottom ?? 0
   const header = useHeaderOverlapInset()
-  const newest = useRef<Request | null>(null)
+  const newest = useRef<symbol | null>(null)
+  const waiting = useRef(new Map<Part, () => void>())
+  const lastScroll = useRef<Promise<void> | null>(null)
   const reveal: Reveal = (part, onRevealed) => {
     if (!part) return
-    const request = { part }
+    const request = Symbol()
     newest.current = request
-    // The page goes to the last part that asked. Another one, still there, gets its
-    // answer all the same.
+    if (onRevealed) waiting.current.set(part, onRevealed)
     const isLast = () => newest.current === request
-    const isOver = () =>
-      !part.isConnected || (!isLast() && newest.current?.part === part)
     const covered = () => ({
       top: header,
       bottom: reachesScreenEdge ? coveredAtScreenEdge(systemBar) : 0,
     })
     void revealIn(scroller, part, {
       covered,
-      isWanted: () => isLast() && !isOver(),
+      lastScroll,
+      isWanted: () => isLast() && part.isConnected,
     }).then(() => {
-      if (!isOver()) onRevealed?.()
+      if (!isLast()) return
+      const answers = [...waiting.current]
+      waiting.current.clear()
+      for (const [asked, answer] of answers) if (asked.isConnected) answer()
     })
   }
   return <RevealContext value={reveal}>{children}</RevealContext>
@@ -114,11 +116,21 @@ function coveredAtScreenEdge(systemBar: number): number {
 async function revealIn(
   scroller: RefObject<ScrollViewInstance | null>,
   part: Part,
-  { covered, isWanted }: { covered: () => Covered; isWanted: () => boolean },
+  {
+    covered,
+    lastScroll,
+    isWanted,
+  }: {
+    covered: () => Covered
+    lastScroll: RefObject<Promise<void> | null>
+    isWanted: () => boolean
+  },
 ): Promise<void> {
+  // A page that still moves for another part has no true measure either.
   const [reducedMotion] = await Promise.all([
     prefersReducedMotion(),
     keyboardAtRest(),
+    lastScroll.current,
   ])
   const page = scroller.current
   const viewport = page?.getNativeScrollRef()
@@ -138,7 +150,9 @@ async function revealIn(
   if (distance <= 0) return
   const animated = !reducedMotion
   page.scrollTo({ y: frame.top - inner.top + distance, animated })
-  if (animated) await wait(SCROLL_MS)
+  if (!animated) return
+  lastScroll.current = wait(SCROLL_MS)
+  await lastScroll.current
 }
 
 // The page moves back by itself while the keyboard closes, so a measure is true only

@@ -270,6 +270,63 @@ describe.each(["ios" as const, "android" as const])(
       expect(second).toHaveBeenCalledTimes(1)
     })
 
+    it.each([
+      ["has to be scrolled to", { top: 900, height: 300 }, 2],
+      ["shows already", { top: 100, height: 100 }, 1],
+    ])(
+      "waits for the page to be still when a second part %s",
+      async (_case, box, scrolls) => {
+        await renderForm()
+        const answers: string[] = []
+        const part = placed({ top: 500, height: 300 })
+        await ask(part, () => answers.push("first, asked before"))
+        await later(10)
+        await ask(part, () => answers.push("first"))
+        await later(10)
+        await ask(placed(box), () => answers.push("second"))
+        // The scroll for the first part ends 350 ms after it began.
+        await later(329)
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+        expect(answers).toEqual([])
+        await later(1)
+        expect(scrollTo).toHaveBeenCalledTimes(scrolls)
+        if (scrolls === 2) {
+          expect(answers).toEqual([])
+          await later(350)
+        }
+        expect(answers).toEqual(["first", "second"])
+        await later(1000)
+        expect(answers).toEqual(["first", "second"])
+        expect(scrollTo).toHaveBeenCalledTimes(scrolls)
+      },
+    )
+
+    it("does not answer a part again for one that opens later", async () => {
+      await renderForm()
+      const first = jest.fn()
+      const second = jest.fn()
+      await open({ top: 500, height: 300 }, first)
+      await later(1000)
+      await open({ top: 500, height: 300 }, second)
+      await later(1000)
+      expect(first).toHaveBeenCalledTimes(1)
+      expect(second).toHaveBeenCalledTimes(1)
+    })
+
+    it("answers a part whose follower goes away", async () => {
+      await renderForm()
+      const first = jest.fn()
+      const second = jest.fn()
+      const gone = placed({ top: 900, height: 300 })
+      await open({ top: 500, height: 300 }, first)
+      await later(100)
+      await ask(gone, second)
+      gone.isConnected = false
+      await later(1000)
+      expect(first).toHaveBeenCalledTimes(1)
+      expect(second).not.toHaveBeenCalled()
+    })
+
     it("counts no bar above an action region", async () => {
       await renderForm(<View />)
       await open({ top: 500, height: 300 })
