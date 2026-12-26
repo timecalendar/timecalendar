@@ -56,16 +56,17 @@ wake() { flag proof-message -bool true; [ "${HOLD:-1}" = 0 ] || flag proof-hold 
 stop() { local p; p="$(pid)"; case "$1" in system) kill -9 "$p" ;; hand) $S terminate "$UDID" "$ID" ;; esac; sleep 2; }
 begin() { echo; echo "##### $1"; }
 
-if [ "${PLAY:-starts}" = taps ]; then . "$HERE/taps.sh"; exit 0; fi
+if [ "${PLAY:-starts}" = taps ]; then . "$HERE/taps.sh"; sleep 40; for f in ~/Library/Logs/DiagnosticReports/*imeCal*.ips; do [ -f "$f" ] && python3 "$HERE/crash.py" "$f"; done; exit 0; fi
 if [ "$PLAY" = crash ]; then . "$HERE/crash.sh"; exit 0; fi
 
 begin "first launch"
 open_app; sleep 15; shot first
 if [ "${UPDATES:-0}" = 1 ]; then stop hand; open_app; sleep 12; cat /tmp/server.log | cut -c1-120 | sort | uniq -c | head; fi
 
-begin "suspended"; away; clear_steps; push; sleep 6; steps; open_app; sleep 4; shot suspended
+begin "in memory, message of simctl"; away; clear_steps; push; sleep 6; steps
+begin "in memory, message given to the app"; open_app; sleep 3; away; clear_steps; flag proof-message -bool true; sleep 6; steps; open_app; sleep 4; steps; shot suspended
 begin "stopped by the system, no window"; away; stop system; clear_steps; wake; sleep 10; echo "  pid '$(pid)'"; steps
-begin "then opened"; open_app; sleep 5; steps; shot after-start; unhold
+begin "then opened"; open_app; sleep 5; steps; shot after-start; sleep 8; shot after-start-later; steps; unhold
 begin "stopped by the system, iOS connects a window"; away; stop system; clear_steps; HOLD=0 wake; sleep 10; steps; open_app; sleep 4; steps; shot background-window
 begin "closed by hand, no message given (control)"; away; stop hand; clear_steps; push; sleep 6; echo "  pid '$(pid)'"; steps; open_app; sleep 5; shot by-hand
 for wait in 0 0.4 1 2; do
@@ -77,5 +78,6 @@ if [ "${UPDATES:-0}" = 1 ]; then
   begin "opened while the bundle is not known"; away; stop system; clear_steps
   flag proof-delay -float 8; wake; sleep 4; open_app; sleep 2; shot waiting; sleep 9; steps; shot waited; unhold
 fi
-begin "crashes"; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i timecal || echo "  none"
-begin "windows"; $S spawn "$UDID" log show --last 6m --style compact --predicate 'eventMessage CONTAINS "PROOF "' 2>/dev/null | grep -v "launch options" | cut -c1-23,60-220 | tail -40
+begin "crashes"; sleep 40; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i timecal || echo "  none"
+for f in ~/Library/Logs/DiagnosticReports/*imeCal*.ips; do [ -f "$f" ] && python3 "$HERE/crash.py" "$f"; done
+begin "windows"; $S spawn "$UDID" log show --last 9m --style compact --predicate 'eventMessage CONTAINS "PROOF "' 2>/dev/null | grep -v "launch options" | cut -c1-23,60-220 | tail -40
