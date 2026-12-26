@@ -285,6 +285,13 @@ const makeAgain = async (write: Write, day: string) => {
   await write(undo)
 }
 
+type EditElsewhere = {
+  what: string
+  /** Two days later. */
+  moves: boolean
+  change: (write: Write, day: string) => Promise<unknown>
+}
+
 describe.each(OTHER_PLACES)("a date of two parts, %s", (name, open) => {
   const PARTS = [
     {
@@ -300,19 +307,22 @@ describe.each(OTHER_PLACES)("a date of two parts, %s", (name, open) => {
       later: "10-30",
     },
   ]
-  const EDITS = [
+  const EDITS: EditElsewhere[] = [
     { what: "gets a task", moves: false, change: giveTask },
     { what: "gets another title", moves: false, change: giveTitle },
     {
       what: "goes to another day",
       moves: true,
-      change: (write: Write, day: string) =>
-        edit(write, day, moveBy(2), "this"),
+      change: (write, day) => edit(write, day, moveBy(2), "this"),
     },
   ]
   const cases = PARTS.flatMap((of) => EDITS.map((by) => ({ ...of, ...by })))
   // Only an account gives another id to what an undo brings back.
-  const again = { what: "is made again", moves: false, change: makeAgain }
+  const again: EditElsewhere = {
+    what: "is made again",
+    moves: false,
+    change: makeAgain,
+  }
   if (name === "in an account") cases.push({ ...PARTS[0]!, ...again })
 
   it.each(cases)(
