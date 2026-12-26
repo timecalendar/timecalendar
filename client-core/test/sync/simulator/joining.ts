@@ -746,14 +746,18 @@ export function checkOffers(
           !one.isHidden &&
           (was.isHidden || one.closed === was.closed)
     // The limit of `design.md`: a line that the student closed, or that came back in
-    // part, keeps the text without a notice.
-    const wasClosed = listed.some(
-      (one) =>
-        one.key === restored &&
-        one.ownText === was.ownText &&
-        one.closed &&
-        !one.isHidden,
-    )
+    // part, keeps the text without a notice, once the account took it from the screen.
+    const wasClosed =
+      isAdded &&
+      joining.deleted.has(restored) &&
+      !after.dump.has(restored) &&
+      listed.some(
+        (one) =>
+          one.key === restored &&
+          one.ownText === was.ownText &&
+          one.closed &&
+          !one.isHidden,
+      )
     // Its text was on the screen under this id. The account deleted that item, so
     // the student sees the text in the line of it (D02).
     const isLineOfShown = (one: (typeof now)[number]) =>
@@ -776,6 +780,8 @@ export function checkOffers(
       ({ kind, record }) => kind === was.kind && record === was.record,
     )
     if (!areKept || !line || line.closed === was.closed) continue
+    // The student did not close it: a deletion of this join may open it (`design.md`).
+    if (was.restored) continue
     if (!line.closed || !isBack(was))
       fail(
         `the line of ${was.kind}/${was.record} is no longer as the student left it`,
