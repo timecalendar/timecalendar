@@ -1412,6 +1412,28 @@ export class Judge {
         "OFFER",
         `device ${device} showed ${left.value}, which waited for its answer, and has no line of 30 days for it now`,
       )
+    // A line that never offered this text "starts its 30 days again" (`design.md`). One
+    // that is closed says what the screen has, and keeps its date.
+    const offered = before.flatMap(textsOf)
+    const isNew = ({ kind, name, value }: Text) =>
+      value !== NOTHING &&
+      !isEmptyText(value) &&
+      !offered.some(
+        (one) => one.kind === kind && one.name === name && one.value === value,
+      )
+    const aged = offers
+      .filter(
+        ({ offeredAt, closed }) =>
+          !closed &&
+          this.#leastShown(device, this.#now()) - Date.parse(offeredAt) > DAY,
+      )
+      .flatMap(textsOf)
+      .find(isNew)
+    if (aged)
+      throw new Violation(
+        "OFFER",
+        `device ${device} offers ${aged.value} for the first time, in a line that began more than a day ago`,
+      )
     // Closed or not, a line has its 30 days.
     // A text that waits keeps its line, and what else is there has had them too.
     const over = before
@@ -2748,9 +2770,18 @@ export class Judge {
     }
     // The student asked for this text back: its item is what the list names. What
     // the student wrote over it since is no loss, and `keepsAsked` sees any other.
-    // What the account has already is in no list.
     const taken = this.#taken.get(device) ?? []
-    const { live: held } = this.#side(account)
+    // What the next sign-in shows is in no list. A task without its event is on the
+    // screen too (edge case 124), unless the account deleted that event.
+    const { live: held, dead } = this.#side(account)
+    const isShownNext = (key: string, name: string, value: string) => {
+      const fields = held.get(key)?.fields
+      const event = eventOf(fields ?? {})
+      return (
+        encode(fields?.[name]) === value &&
+        !(event && dead.has(this.#itemOf(event)))
+      )
+    }
     const isItemTold = (item: LocalRecord) => {
       const texts = getTextsOf(item)
       const ids = [item.record, getEarlierId(item)]
@@ -2766,7 +2797,7 @@ export class Judge {
           texts.some(
             ({ name, value }) =>
               encode(dump.get(key)?.fields[name]) === value &&
-              encode(held.get(key)?.fields[name]) !== value,
+              !isShownNext(key, name, value),
           ),
       )
       return isTaken && !isShownUntold
@@ -2820,7 +2851,6 @@ export class Judge {
       )
     // The account deleted it, or its event, and it left the screen: nothing waits
     // any more. Its text is in an offer, which `#onlyOffered` looks at.
-    const { dead } = this.#side(account)
     const isOver = ({ what, key }: Write) =>
       !dump.has(key) &&
       [key, ...this.#ownersOf(what.slice(0, what.lastIndexOf(".")))].some(

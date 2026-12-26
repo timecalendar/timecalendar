@@ -23,6 +23,7 @@ import {
   type,
   wait,
 } from "./cases"
+import { isAlone } from "./movedToDeletedCases"
 import type { Action, Script } from "./script"
 
 // Stories of random scripts that end well, although the judge once refused them. Then
@@ -274,6 +275,7 @@ const ACCEPTED: readonly Case[] = [
     script([EVENT, TASK], 0, [
       add(0, event),
       add(0, task),
+      write(0, "old"),
       sync(0),
       sync(1),
       remove(0, event),
@@ -282,8 +284,11 @@ const ACCEPTED: readonly Case[] = [
       sync(1),
       bringBack(1),
       { a: "signOut", d: 1, mode: "remove", online: true },
+      // A clean device now. The event was named, and the task is on the screen.
+      signIn(1),
+      sync(1),
     ]),
-    { accepts: ["refused"] },
+    { accepts: ["refused"], check: isAlone(0, 0, 1) },
   ),
   titles(
     "clock: a line ends after 30 days of a phone that is two days ahead",
@@ -428,6 +433,24 @@ export const SEED_SPOTS: readonly Spot[] = [
       ],
       {},
       three,
+    ),
+  },
+  {
+    bug: "lastTold",
+    one: define(
+      "brought back: a student leaves before the event and its task are sent",
+      script([EVENT, TASK], 0, [
+        add(0, event),
+        add(0, task),
+        sync(0),
+        sync(1),
+        remove(0, event),
+        sync(0),
+        type(1, "typed"),
+        sync(1),
+        bringBack(1),
+        { a: "signOut", d: 1, mode: "remove", online: false },
+      ]),
     ),
   },
   {
