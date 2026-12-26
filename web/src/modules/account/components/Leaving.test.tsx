@@ -8,8 +8,15 @@ import {
   REFUSED,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import { toast } from "sonner"
 import { describe, expect, it, vi } from "vitest"
+import type { StoredEvents } from "@/modules/calendar/business/eventDates"
+import {
+  BASKET,
+  hideDate,
+  ON_FRIDAY,
+} from "@/modules/calendar/testing/weeklySeries"
 import type { Rest } from "@/modules/sync/session/accountSession"
 import {
   dialog,
@@ -24,7 +31,7 @@ import {
 } from "../testing/accountTests"
 import type { AccountSession } from "../data/accountSource"
 import { NO_REST } from "../testing/fakeAccount"
-import { openUnsentItems } from "../testing/unsentItems"
+import { openStoredSeries, openUnsentItems } from "../testing/unsentItems"
 
 const tooMany = (waiting: number) => ({
   ...NOT_IN_ACCOUNT,
@@ -419,6 +426,100 @@ describe("the list of what would be lost", () => {
     open({ state: STATES.upToDate, offers: [{ ...event!, fields }] })
     const line = await within(await askToSignOut()).findByRole("listitem")
     expect(line).toHaveTextContent(/Dentiste Ven. 20 mars .* Tous les jeudis/)
+  })
+
+  describe("the dates of a series", () => {
+    const markOf = (day: string) => ({
+      kind: "dateMark",
+      record: getDerivedId("dateMark", BASKET.id, day),
+    })
+    const CHANGED = { kind: "personalEvent", record: ON_FRIDAY.id }
+    const REMOVED_DAY = "2026-11-05"
+    const removed = [hideDate(REMOVED_DAY)]
+    const askWith = async (
+      stored: Partial<StoredEvents>,
+      waiting: readonly { kind: string; record: string }[],
+    ) => {
+      const close = await openStoredSeries(stored)
+      const notInAccount = {
+        ...NOT_IN_ACCOUNT,
+        waiting,
+        refused: [],
+        count: waiting.length,
+      }
+      open({ state: STATES.waiting, notInAccount })
+      const question = within(await askToSignOut())
+      await question.findByText(/ dans votre compte\. Si vous continuez/)
+      const lines = question
+        .queryAllByRole("listitem")
+        .map(({ textContent }) => textContent)
+      return { question, lines, close }
+    }
+
+    it("names a removed date and a changed one, on the day that the student saw", async () => {
+      const { question, lines, close } = await askWith(
+        {
+          rows: [BASKET, ON_FRIDAY],
+          marks: [hideDate("2026-10-22"), ...removed],
+        },
+        [CHANGED, markOf("2026-10-22"), markOf(REMOVED_DAY)],
+      )
+      expect(lines).toEqual([
+        expect.stringMatching(/^Événement personnel : Basket\nVen\. 23 oct/),
+        expect.stringMatching(/^Date modifiée : Basket\nJeu\. 22 oct/),
+        expect.stringMatching(/^Date supprimée : Basket\nJeu\. 5 nov/),
+      ])
+      expect(question.queryByText(/^Et \d/)).toBeNull()
+      // It gives a clipboard to the page.
+      userEvent.setup()
+      await press("Copier les textes")
+      // The student typed the event. Alone, the name of a removed date says nothing.
+      const copied = await navigator.clipboard.readText()
+      expect(copied).toMatch(/^Basket\nVen\. 23 oct/)
+      expect(copied).not.toMatch(/22 oct|nov/)
+      await close()
+    })
+
+    const repeat = { ...BASKET.repeat!, shift: 1 }
+    const time = {
+      start: "2026-10-16T16:30:00.000Z",
+      end: "2026-10-16T18:00:00.000Z",
+    }
+    it.each<[string, StoredEvents["rows"], RegExp]>([
+      [
+        "a series that was moved to Fridays",
+        [{ ...BASKET, time, repeat: { ...repeat, from: "2026-10-16" } }],
+        /^Date supprimée : Basket\nVen\. 6 nov/,
+      ],
+      [
+        "a rule of a later version",
+        [{ ...BASKET, repeat: { pattern: "laterPattern" } }],
+        /^Date supprimée : Basket$/,
+      ],
+      ["a series that is gone", [], /^Date supprimée$/],
+    ])("has the words for %s", async (_, rows, line) => {
+      const stored = { rows, marks: removed }
+      const waiting = [markOf(REMOVED_DAY)]
+      const { question, lines, close } = await askWith(stored, waiting)
+      expect(lines).toEqual([expect.stringMatching(line)])
+      expect(
+        question.queryByRole("button", { name: "Copier les textes" }),
+      ).toBeNull()
+      await close()
+    })
+
+    it("only counts a date that is back", async () => {
+      const { question, lines, close } = await askWith(
+        {
+          rows: [BASKET, ON_FRIDAY],
+          marks: [{ ...hideDate(REMOVED_DAY), hidden: false }],
+        },
+        [CHANGED, markOf(REMOVED_DAY)],
+      )
+      expect(lines).toHaveLength(1)
+      question.getByText("Et 1 autre modification.")
+      await close()
+    })
   })
 
   const others = (count: number) =>

@@ -20,6 +20,7 @@ import {
   listDates,
   nextDates,
   type PersonalEventRow,
+  replacedDates,
   storedEvents,
 } from "./dates"
 
@@ -209,6 +210,22 @@ it("reads each date of a series once for its tasks", () => {
   expect(rows).toHaveLength(1 + changed.length)
   // Once for its date, and once for the copy at the hours of that date.
   expect(reads.count).toBeLessThanOrEqual(2 * changed.length)
+})
+
+it.each([
+  ["a rule that it reads", BASKET],
+  ["a rule of a later version", { ...BASKET, repeat: '{"pattern":"later"}' }],
+])("tells a changed date from a removed one, with %s", (_, series) => {
+  const mark = { event: "basket", hidden: true, fieldStates: null }
+  expect(
+    replacedDates(
+      [series, DENTIST, ON_FRIDAY],
+      [
+        { ...mark, id: "changed", day: "2026-10-22" },
+        { ...mark, id: "removed", day: "2026-11-05" },
+      ],
+    ),
+  ).toEqual(new Set(["changed"]))
 })
 
 it("does not look for a series again while the rows are the same", () => {

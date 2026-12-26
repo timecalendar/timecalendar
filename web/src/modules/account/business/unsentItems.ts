@@ -9,30 +9,37 @@ import {
 import { formatClassDate } from "@/modules/calendar/business/dateHelpers"
 import type { RepeatWords } from "@/modules/calendar/business/useRepeatWords"
 import type { WorkspaceStore } from "@/modules/calendar/store/calendarStore"
+import { markLabel, readMark } from "./markedDates"
 
 /** An item of this browser that the account does not have, as it is read. */
 export type UnsentItem = {
   id: string
-  /** One that this version may not know. */
-  kind: string
+  /** What it is. Null for a kind that this version does not know. */
+  label: Label | null
+  /** Empty for a date whose event is gone. */
   name: string
   text: string
 }
 
+type DateLabel = ReturnType<typeof markLabel>
+type Label = Exclude<KindName, "dateMark"> | DateLabel
+
 type Workspace = Pick<
   WorkspaceStore,
-  "calendars" | "subjects" | "classMarks" | "personalEvents" | "tasks"
+  | "calendars"
+  | "subjects"
+  | "classMarks"
+  | "personalEvents"
+  | "tasks"
+  | "dateMarks"
 >
-type Read = Pick<UnsentItem, "name" | "text">
+type Read = Pick<UnsentItem, "name" | "text"> & { label?: DateLabel }
 
 const lines = (...texts: (string | null | undefined)[]) =>
   texts.filter(Boolean).join("\n")
 
-/** A removed date has no text to copy: it is only counted. */
-type ReadKind = Exclude<KindName, "dateMark">
-
 const READERS: Record<
-  ReadKind,
+  KindName,
   (
     workspace: Workspace,
     record: string,
@@ -73,11 +80,28 @@ const READERS: Record<
     const task = tasks.find(({ id }) => id === record)
     return task && { name: task.text, text: "" }
   },
+  dateMark: ({ dateMarks, personalEvents }, record) => {
+    const mark = dateMarks.find(({ id }) => id === record)
+    // A date that is back is only counted: it shows like the others.
+    if (!mark?.hidden) return undefined
+    const { event, date, isReplaced } = readMark(personalEvents, mark)
+    return {
+      label: markLabel({ isReplaced }),
+      name: event?.row.title ?? "",
+      text: date
+        ? formatClassDate({
+            start: date.startsAt.toISOString(),
+            end: date.endsAt.toISOString(),
+          })
+        : "",
+    }
+  },
 }
 
-/** What is not read here has nothing to copy. */
-export const isRead = (kind: string): kind is ReadKind =>
-  Object.hasOwn(READERS, kind)
+const isRead = (kind: string): kind is KindName => Object.hasOwn(READERS, kind)
+
+const labelOf = (kind: string) =>
+  isRead(kind) && kind !== "dateMark" ? kind : null
 
 /** The workspace has it no more: the offer itself holds an event or a task. */
 export const readOffer = (
@@ -111,16 +135,22 @@ export const readUnsentItems = (
   const items = [
     ...[...waiting, ...refused].flatMap(({ kind, record }) => {
       const read = isRead(kind) && READERS[kind](workspace, record, repeatWords)
-      return read ? [{ id: `${kind} ${record}`, kind, ...read }] : []
+      return read
+        ? [{ id: `${kind} ${record}`, label: labelOf(kind), ...read }]
+        : []
     }),
     ...offered.map((offer) => ({
       id: `${offer.kind} ${offer.record}`,
-      kind: offer.kind,
+      label: labelOf(offer.kind),
       ...readOffer(offer, repeatWords),
     })),
   ]
   return [...new Map(items.map((item) => [item.id, item])).values()]
 }
 
+/** The student typed nothing on a date that is removed or changed. */
 export const toCopy = (items: readonly UnsentItem[]) =>
-  items.map(({ name, text }) => lines(name, text)).join("\n\n")
+  items
+    .filter(({ label }) => label !== "removedDate" && label !== "changedDate")
+    .map(({ name, text }) => lines(name, text))
+    .join("\n\n")

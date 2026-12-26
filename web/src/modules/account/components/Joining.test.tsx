@@ -9,9 +9,15 @@ import {
   STATES,
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { i18n } from "@/lib/i18n"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
+import {
+  BASKET,
+  hideDate,
+  ON_FRIDAY,
+} from "@/modules/calendar/testing/weeklySeries"
 import {
   dialog,
   gonePage,
@@ -24,7 +30,7 @@ import {
   reload,
 } from "../testing/accountTests"
 import { NO_REST } from "../testing/fakeAccount"
-import { openUnsentItems } from "../testing/unsentItems"
+import { openStoredSeries, openUnsentItems } from "../testing/unsentItems"
 
 /** The box is unticked, in a browser that had a calendar. */
 const comesBack = {
@@ -408,13 +414,50 @@ describe("joining", () => {
     await press("Ajouter")
     await press("Comparer")
     expect(await dialog("Comparer")).toHaveTextContent(
-      "Date d’un événement · Masqué",
+      "Date d’un événement · Date supprimée",
     )
+  })
+
+  it("does not call a date removed when an event replaces it", async () => {
+    const close = await openStoredSeries({
+      rows: [BASKET, ON_FRIDAY],
+      marks: [hideDate("2026-10-22"), hideDate("2026-11-05")],
+    })
+    const markOf = (day: string) => ({
+      ...HIDDEN,
+      name: "Basket",
+      record: getDerivedId("dateMark", BASKET.id, day),
+    })
+    const days = ["2026-10-22", "2026-11-05"]
+    arriving({ step: "ask", sheet: SHEETS.full }, days.map(markOf))
+    await press("Ajouter")
+    await press("Comparer")
+    const lines = within(await dialog("Comparer")).getAllByRole("listitem")
+    const values = "Dans ce navigateurOuiDans votre compteNon"
+    expect(lines.map(({ textContent }) => textContent)).toEqual([
+      `Basket · Date modifiée${values}`,
+      `Basket · Date supprimée${values}`,
+    ])
+    await close()
+  })
+
+  it("says that dates can differ when the rule does not", async () => {
+    // Another part has the rule that differs.
+    const rule = { ...RULE, record: "other" }
+    arriving({ step: "ask", sheet: SHEETS.full }, [rule, PART])
+    await press("Ajouter")
+    await press("Comparer")
+    const lines = within(await dialog("Comparer")).getAllByRole("listitem")
+    expect(lines.map(({ textContent }) => textContent)).toEqual([
+      expect.stringMatching(/^Badminton · RépétitionDans ce navigateur/),
+      "Badminton · RépétitionDans votre compte, une date de cet événement peut être en trop ou manquer. Vérifiez votre calendrier.",
+    ])
   })
 
   it("says once what it has no words for, and shows no code", async () => {
     const other = { ...PART, field: "ofALaterVersion" }
-    arriving({ step: "ask", sheet: SHEETS.full }, [PART, other])
+    const another = { ...PART, field: "ofALaterVersionToo" }
+    arriving({ step: "ask", sheet: SHEETS.full }, [other, another])
     await press("Ajouter")
     await press("Comparer")
     const values = await dialog("Comparer")
@@ -442,27 +485,25 @@ describe("joining", () => {
       said: "2 éléments sont différents ici. Votre compte garde ses valeurs.",
       compare: "Comparer",
       rule: "Badminton · RépétitionDans ce navigateurRépétition non prise en charge par cette versionDans votre compteAucun",
-      part: "Badminton · Autre informationDifférent",
-      date: "Date d’un événement · MasquéDans ce navigateurOuiDans votre compteNon",
+      date: "Date d’un événement · Date suppriméeDans ce navigateurOuiDans votre compteNon",
     },
     {
       language: "en",
       said: "2 items are different here. Your account keeps its values.",
       compare: "Compare",
       rule: "Badminton · RepeatIn this browserThis version does not support this repeatIn your accountNone",
-      part: "Badminton · Other informationDifferent",
-      date: "Date of an event · HiddenIn this browserYesIn your accountNo",
+      date: "Date of an event · Deleted dateIn this browserYesIn your accountNo",
     },
   ])(
-    "has the same words before the answer ($language)",
-    async ({ language, said, compare, rule, part, date }) => {
+    "has the same words before the answer, and one line for a rule and its part ($language)",
+    async ({ language, said, compare, rule, date }) => {
       await act(() => i18n.changeLanguage(language))
       const notKept = [RULE, PART, { ...HIDDEN, name: null }]
       arriving({ step: "ask", sheet: { ...SHEETS.full, notKept } })
       expect(await screen.findByText(said)).toBeVisible()
       await press(compare)
       const lines = within(await dialog(compare)).getAllByRole("listitem")
-      expect(lines.map((line) => line.textContent)).toEqual([rule, part, date])
+      expect(lines.map((line) => line.textContent)).toEqual([rule, date])
     },
   )
 

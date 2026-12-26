@@ -82,6 +82,7 @@
     "no": "Non",
     "other": "Différent",
     "dateOfEvent": "Date d’un événement",
+    "otherDates": "Dans votre compte, une date de cet événement peut être en trop ou manquer. Vérifiez votre calendrier.",
     "fields": {
       "name": "Nom",
       "title": "Nom",
@@ -93,6 +94,8 @@
       "visible": "Visible",
       "time": "Horaire",
       "repeat": "Répétition",
+      "removedDate": "Date supprimée",
+      "changedDate": "Date modifiée",
       "location": "Lieu",
       "description": "Description",
       "text": "Texte",
@@ -165,6 +168,8 @@
       "subject": "Matière : {name}",
       "classMark": "Cours : {name}",
       "personalEvent": "Événement personnel : {name}",
+      "removedDate": "Date supprimée : {name}",
+      "changedDate": "Date modifiée : {name}",
       "task": "Tâche : {name}"
     },
     "others": "{count, plural, one {Et # autre modification.} other {Et # autres modifications.}}",

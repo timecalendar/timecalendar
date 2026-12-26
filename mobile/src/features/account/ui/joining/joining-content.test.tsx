@@ -41,6 +41,12 @@ jest.mock("@/features/calendar/data", () => ({
   useSyncCalendars: () => ({ sync: mockSync }),
 }))
 
+const mockReplacedDates = new Set<string>()
+jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
+  useReplacedDates: () => mockReplacedDates,
+}))
+
 const mockRouter = jest.mocked(router)
 const RESULT = { contents: SHEETS.full.inAccount, differences: DIFFERENCES }
 const ASK = { step: "ask", sheet: SHEETS.empty } as const satisfies JoinStep
@@ -449,7 +455,8 @@ describe("the list of differences", () => {
   it("names a date whose event is not there", async () => {
     await openWith(HIDDEN)
     expect(screen.getByText("Date of an event")).toBeOnTheScreen()
-    expect(screen.getByText("On this phone: Hidden")).toBeOnTheScreen()
+    expect(screen.getByText("Deleted date")).toBeOnTheScreen()
+    expect(screen.getByText("On this phone: Yes")).toBeOnTheScreen()
   })
 
   it("says once what it has no words for", async () => {
@@ -462,18 +469,20 @@ describe("the list of differences", () => {
       inAccount: null,
     } as const
     const inAccount = { event: "3f0a", day: "2026-10-27" }
-    await openWith(rule, {
-      ...rule,
-      field: "partOf",
-      onDevice: null,
-      inAccount,
-    })
+    const later = { ...rule, field: "ofALaterVersion" }
+    await openWith(
+      rule,
+      { ...rule, field: "partOf", onDevice: null, inAccount },
+      later,
+      { ...later, field: "ofALaterVersionToo" },
+    )
     expect(screen.getAllByText("Badminton")).toHaveLength(1)
-    // The rule is told, the date that an event replaced is not.
-    expect(screen.getByText("Repeat")).toBeOnTheScreen()
+    // The line of the rule tells the date that an event replaced too.
+    expect(screen.getAllByText("Repeat")).toHaveLength(1)
     expect(
       screen.getByText(/This version does not support this repeat$/),
     ).toBeOnTheScreen()
+    expect(screen.queryByText(/may be extra or missing/)).toBeNull()
     expect(screen.getAllByText("Other information")).toHaveLength(1)
     expect(screen.getAllByText(/Different$/)).toHaveLength(1)
   })

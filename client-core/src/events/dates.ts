@@ -3,6 +3,7 @@ import {
   type DatedContent,
   type DatedEvent,
   familyOf,
+  gives,
   nameOf,
   openContent,
   readDateOf,
@@ -156,6 +157,46 @@ export function givenDates<E extends DatedEvent>(
       if (day !== null)
         found.set(event.id, dateOn(one, numberOfDay(day) + one.repeat.shift))
   return found
+}
+
+/** What a mark says to a student. A mark alone only has the name of a date. */
+export type MarkedDate<E extends DatedEvent> = {
+  /** The series, or the event that replaces the date when that is all there is left. */
+  event: E | null
+  /**
+   * The day and the hours that the series would give, which are not those of the name once
+   * it was moved. Null when no rule that this version can read gives this date.
+   */
+  date: ShownDate<E> | null
+  /** An event of its own holds the date: the student changed it, and did not remove it. */
+  isReplaced: boolean
+}
+
+export function markedDate<E extends DatedEvent>(
+  content: DatedContent<E>,
+  { event: family, day }: DateOf,
+  clock: ZoneClock,
+): MarkedDate<E> {
+  const { events } = content
+  const own = events.find(({ repeat, partOf }) => {
+    const name = repeat ? null : readDateOf(partOf)
+    return name?.event === family && name.day === day
+  })
+  const series = openContent(content, clock).series.find(
+    (one) => one.family === family && gives(one, day),
+  )
+  const event =
+    series?.event ??
+    events.find(({ id }) => id === family) ??
+    events.find((one) => one.repeat && familyOf(one) === family) ??
+    own
+  return {
+    event: event ?? null,
+    date: series
+      ? dateOn(series, numberOfDay(day) + series.repeat.shift)
+      : null,
+    isReplaced: own !== undefined,
+  }
 }
 
 /**

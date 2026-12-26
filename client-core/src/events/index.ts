@@ -16,6 +16,8 @@ export {
   findDate,
   firstDate,
   givenDates,
+  type MarkedDate,
+  markedDate,
   nextDate,
   unsureDates,
 } from "./dates"

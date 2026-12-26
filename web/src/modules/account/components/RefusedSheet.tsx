@@ -32,7 +32,7 @@ export function RefusedSheet({ open, onClose }: RefusedSheetProps) {
               variant="label"
               sx={{ overflowWrap: "anywhere" }}
             >
-              {item.name}
+              {item.kind === "dateMark" ? t("compare.dateOfEvent") : item.name}
             </Typography>
             <Typography>
               {t(refusalOf(item, isMissing(item)), {

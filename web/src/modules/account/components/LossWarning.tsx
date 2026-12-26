@@ -8,7 +8,7 @@ import { AppButton } from "@timecalendar/design/components"
 import { useCopy } from "@/lib/useCopy"
 import { useRepeatWords } from "@/modules/calendar/business/useRepeatWords"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
-import { isRead, readUnsentItems, toCopy } from "../business/unsentItems"
+import { readUnsentItems, toCopy } from "../business/unsentItems"
 import type { Loss } from "../business/useLosing"
 
 export type LossWarningProps = {
@@ -30,8 +30,16 @@ export function LossWarning({ ref, loss }: LossWarningProps) {
   )
 
   if (!loss?.count) return null
+  const titleOf = (label: (typeof items)[number]["label"], name: string) => {
+    if (!label) return name
+    // Only a date can have no name, once its event is gone.
+    if (!name && (label === "removedDate" || label === "changedDate"))
+      return t(`compare.fields.${label}`)
+    return t(`signOut.item.${label}`, { name })
+  }
   // Deletions, other pages and the copy set aside have no name here.
   const others = loss.count - items.length
+  const texts = toCopy(items)
   return (
     <Stack spacing={3}>
       <Alert id={countId} ref={ref} severity="warning" tabIndex={-1}>
@@ -51,15 +59,13 @@ export function LossWarning({ ref, loss }: LossWarningProps) {
               spacing={2}
               sx={{ listStyle: "none", m: 0, p: 0 }}
             >
-              {items.map(({ id, kind, name, text }) => (
+              {items.map(({ id, label, name, text }) => (
                 <Typography
                   key={id}
                   component="li"
                   sx={{ overflowWrap: "anywhere", whiteSpace: "pre-line" }}
                 >
-                  <strong>
-                    {isRead(kind) ? t(`signOut.item.${kind}`, { name }) : name}
-                  </strong>
+                  <strong>{titleOf(label, name)}</strong>
                   {text && `\n${text}`}
                 </Typography>
               ))}
@@ -69,17 +75,19 @@ export function LossWarning({ ref, loss }: LossWarningProps) {
           {others > 0 && (
             <Typography>{t("signOut.others", { count: others })}</Typography>
           )}
-          <AppButton
-            variant="text"
-            onClick={() =>
-              void copyText(toCopy(items), {
-                success: t("signOut.copied"),
-                error: t("details.copyFailed", { ns: "calendar" }),
-              })
-            }
-          >
-            {t("signOut.copy")}
-          </AppButton>
+          {texts && (
+            <AppButton
+              variant="text"
+              onClick={() =>
+                void copyText(texts, {
+                  success: t("signOut.copied"),
+                  error: t("details.copyFailed", { ns: "calendar" }),
+                })
+              }
+            >
+              {t("signOut.copy")}
+            </AppButton>
+          )}
         </Stack>
       )}
     </Stack>

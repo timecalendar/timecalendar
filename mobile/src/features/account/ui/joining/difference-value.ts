@@ -21,7 +21,7 @@ type FieldName = {
 
 /**
  * The school's own title, the copy of a class and an order are never told. The date that
- * an event replaced, or that was removed, is told as another information.
+ * an event replaced has a sentence, and the one of a mark never changes.
  */
 type FieldWithoutWords = "rawTitle" | "class" | "position" | "partOf" | "date"
 
@@ -59,9 +59,33 @@ export type ValueFormat = {
 
 export const hasWords = (field: string): boolean => field in FIELD_KEYS
 
-export function getFieldName(field: string, t: TFunction): string {
+type Difference = Pick<FieldDifference, "kind" | "field">
+
+const isMark = ({ kind, field }: Difference) =>
+  kind === "dateMark" && field === "hidden"
+
+/** `isReplaced`: the date of a mark is an event of its own, so it was not removed. */
+export function getFieldName(
+  difference: Difference,
+  isReplaced: boolean,
+  t: TFunction,
+): string {
+  if (isMark(difference))
+    return t(
+      isReplaced
+        ? "account.joining.field.changedDate"
+        : "account.joining.field.removedDate",
+    )
+  const { field } = difference
+  if (field === "partOf") return t(FIELD_KEYS.repeat)
   const names: Readonly<Record<string, ParseKeys>> = FIELD_KEYS
   return t(names[field] ?? "account.joining.field.other")
+}
+
+/** In place of both values, when the student could read neither. */
+export function getSentence(field: string, t: TFunction): string | null {
+  if (field === "partOf") return t("account.joining.value.otherDates")
+  return hasWords(field) ? null : t("account.joining.value.other")
 }
 
 type JsonObject = { readonly [name: string]: Json }
@@ -98,11 +122,12 @@ function getOwnerText(
 
 /** One value as the student knows it from the other screens. */
 export function getValueText(
-  { field }: Pick<FieldDifference, "field">,
+  difference: Difference,
   value: Json,
   format: ValueFormat,
 ): string {
   const { t } = format
+  const { field } = difference
   const other = t("account.joining.value.other")
   if (value === null || value === "") return t("account.joining.value.empty")
   if (field === "exam")
@@ -116,6 +141,10 @@ export function getValueText(
       : t("account.joining.value.otherColor", { color: value })
   }
   if (typeof value === "boolean") {
+    if (isMark(difference))
+      return value
+        ? t("account.joining.value.yes")
+        : t("account.joining.value.no")
     if (field === "done")
       return value
         ? t("account.joining.value.done")

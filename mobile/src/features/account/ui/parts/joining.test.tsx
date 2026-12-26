@@ -15,6 +15,10 @@ import { AccountContent } from "@/features/account/ui/account-content"
 import { DifferencesContent } from "@/features/account/ui/joining/differences-content"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 
+jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
+  useReplacedDates: () => new Set(),
+}))
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,

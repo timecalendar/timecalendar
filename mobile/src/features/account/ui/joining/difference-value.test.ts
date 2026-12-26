@@ -50,11 +50,24 @@ it.each<[field: string, value: Json, text: string]>([
   ],
   ["partOf", { event: "3f0a", day: "2026-10-27" }, "Different"],
 ])("tells %s %j as %s", (field, value, text) => {
-  expect(getValueText({ field }, value, format)).toBe(text)
+  expect(getValueText({ kind: "personalEvent", field }, value, format)).toBe(
+    text,
+  )
+})
+
+it("says yes or no of a date that was removed or changed", () => {
+  const mark = { kind: "dateMark", field: "hidden" } as const
+  expect(getValueText(mark, true, format)).toBe("Yes")
+  expect(getValueText(mark, false, format)).toBe("No")
+  expect(getFieldName(mark, false, i18n.t)).toBe("Deleted date")
+  expect(getFieldName(mark, true, i18n.t)).toBe("Changed date")
 })
 
 it("names the fields, and a field of a newer version", () => {
-  expect(getFieldName("color", i18n.t)).toBe("Colour")
-  expect(getFieldName("repeat", i18n.t)).toBe("Repeat")
-  expect(getFieldName("later", i18n.t)).toBe("Other information")
+  const nameOf = (field: string) =>
+    getFieldName({ kind: "personalEvent", field }, false, i18n.t)
+  expect(nameOf("color")).toBe("Colour")
+  expect(nameOf("repeat")).toBe("Repeat")
+  expect(nameOf("partOf")).toBe("Repeat")
+  expect(nameOf("later")).toBe("Other information")
 })

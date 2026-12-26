@@ -50,6 +50,17 @@ describe("the items that the account refused", () => {
     ])
   })
 
+  it("names a date that the student removed", async () => {
+    const mark = { ...refusedFor("account_full"), kind: "dateMark", name: "" }
+    open(stateOf([mark]))
+    await openSheet()
+    await press("Voir")
+    const list = await dialog(/n’est pas synchronisé/)
+    expect(within(list).getByRole("listitem")).toHaveTextContent(
+      /^Date d’un événementVotre compte est plein\./,
+    )
+  })
+
   it.each([
     [
       "missing here too",

@@ -21,7 +21,10 @@ export function RefusedRows({
     <ListSection>
       {items.map((item) => {
         const row = {
-          label: item.name,
+          label:
+            item.kind === "dateMark"
+              ? t("account.joining.dateOfEvent")
+              : item.name,
           subtitle: t(getRefusedText(item)),
           testID: `${testID}-${item.record}`,
         }

@@ -9,6 +9,7 @@ import {
   firstDate,
   givenDates,
   intlClock,
+  markedDate,
   nextDate,
   readRepeat,
   type Repeat,
@@ -260,6 +261,19 @@ export function listDates(
     return date ? atDate(event, date) : []
   })
   return [...others, ...lines]
+}
+
+/** The ids of the marks whose date is an event of its own: the student changed it. */
+export function replacedDates(
+  rows: readonly PersonalEventRow[],
+  marks: readonly (typeof dateMarks.$inferSelect)[],
+): ReadonlySet<string> {
+  const content = { events: split(rows).inSeries, marks: [] }
+  return new Set(
+    marks
+      .filter((mark) => markedDate(content, mark, intlClock).isReplaced)
+      .map(({ id }) => id),
+  )
 }
 
 interface FirstDates {

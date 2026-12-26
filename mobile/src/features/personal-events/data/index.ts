@@ -27,6 +27,7 @@ export {
   usePersonalEventRows,
   usePersonalEventRowsInRange,
   usePersonalEvents,
+  useReplacedDates,
 } from "./hooks"
 export { onMovedDate, type SayMoved, tellAfter, tellMoved } from "./moved-dates"
 export { canHoldDate, isReadOnly, UnknownRuleError } from "./read-only"

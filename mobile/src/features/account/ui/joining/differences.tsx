@@ -22,6 +22,7 @@ import { PageRhythm, Spacing } from "@/theme"
 
 import {
   getFieldName,
+  getSentence,
   getValueText,
   hasWords,
   type ValueFormat,
@@ -37,13 +38,19 @@ type Item = {
 
 function groupByItem(differences: readonly FieldDifference[]): Item[] {
   const items = new Map<string, Item>()
+  const toKey = ({ kind, record }: FieldDifference) => `${kind}:${record}`
+  const repeating = new Set(
+    differences.filter(({ field }) => field === "repeat").map(toKey),
+  )
   for (const difference of differences) {
-    const { kind, record, name } = difference
-    const key = `${kind}:${record}`
+    const { field, name } = difference
+    const key = toKey(difference)
+    // Nobody can read a series by its id. The line of the rule already says it.
+    if (field === "partOf" && repeating.has(key)) continue
     const before = items.get(key)?.fields ?? []
     // All that has no words is said once.
     const isSaid =
-      !hasWords(difference.field) && before.some((one) => !hasWords(one.field))
+      !hasWords(field) && before.some((one) => !hasWords(one.field))
     const fields = isSaid ? before : [...before, difference]
     items.set(key, { key, name: items.get(key)?.name ?? name, fields })
   }
@@ -54,10 +61,13 @@ function groupByItem(differences: readonly FieldDifference[]): Item[] {
 export function JoiningDifferences({
   intro,
   differences,
+  replacedDates,
   device,
 }: {
   intro: string
   differences: readonly FieldDifference[]
+  /** The records of the marks whose date is an event of its own. */
+  replacedDates: ReadonlySet<string>
   device: DeviceKind
 }) {
   const { t, i18n } = useTranslation()
@@ -92,9 +102,13 @@ export function JoiningDifferences({
                 >
                   <View style={styles.field}>
                     <ThemedText type="headline">
-                      {getFieldName(difference.field, t)}
+                      {getFieldName(
+                        difference,
+                        replacedDates.has(difference.record),
+                        t,
+                      )}
                     </ThemedText>
-                    {hasWords(difference.field) ? (
+                    {getSentence(difference.field, t) === null ? (
                       <>
                         <Value
                           side={onDevice}
@@ -111,7 +125,7 @@ export function JoiningDifferences({
                       </>
                     ) : (
                       <ThemedText>
-                        {t("account.joining.value.other")}
+                        {getSentence(difference.field, t)}
                       </ThemedText>
                     )}
                   </View>

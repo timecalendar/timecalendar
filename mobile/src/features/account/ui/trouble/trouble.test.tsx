@@ -246,6 +246,12 @@ describe("the refused items", () => {
     expect(screen.queryByTestId("account-item-notice")).toBeNull()
   })
 
+  it("names a date that the student removed", async () => {
+    const mark = { ...refusedFor("account_full", "dateMark"), name: "" }
+    await open(<RefusedContent />, withRefused([mark]))
+    expect(screen.getByText("Date of an event")).toBeOnTheScreen()
+  })
+
   it("reads nothing while no item is refused", async () => {
     const client = createStandInClient({ state: STATES.upToDate })
     const listRefused = jest.spyOn(client, "listRefused")

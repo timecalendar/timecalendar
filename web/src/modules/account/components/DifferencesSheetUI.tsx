@@ -4,6 +4,7 @@ import Typography from "@mui/material/Typography"
 import type { FieldDifference } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { ResponsiveSheet } from "@timecalendar/design/components"
+import { markLabel } from "../business/markedDates"
 import { DifferenceValueUI } from "./DifferenceValueUI"
 
 const FIELDS = [
@@ -22,36 +23,60 @@ const FIELDS = [
   "text",
   "done",
 ] as const
-
-/** This version has no words for the others, such as the name of a date. */
-const labelOf = (field: string) =>
-  FIELDS.find((each) => each === field) ?? "other"
+type Label = (typeof FIELDS)[number] | ReturnType<typeof markLabel> | "other"
 
 export type DifferencesSheetUIProps = {
   open: boolean
   differences: readonly FieldDifference[]
+  /** The records of the marks whose date is an event of its own. */
+  replacedDates: ReadonlySet<string>
   onClose: () => void
+}
+
+const keyOf = ({ kind, record }: FieldDifference) => `${kind} ${record}`
+
+/** One line for each label of an item: all that has no words is one. */
+function toLines(
+  differences: readonly FieldDifference[],
+  replacedDates: ReadonlySet<string>,
+): ReadonlyMap<string, FieldDifference & { label: Label }> {
+  const repeating = new Set(
+    differences.filter(({ field }) => field === "repeat").map(keyOf),
+  )
+  const labelOf = ({ kind, record, field }: FieldDifference): Label => {
+    if (kind === "dateMark" && field === "hidden")
+      return markLabel({ isReplaced: replacedDates.has(record) })
+    if (field === "partOf") return "repeat"
+    return FIELDS.find((each) => each === field) ?? "other"
+  }
+  return new Map(
+    differences
+      // Nobody can read a series by its id. The line of the rule already says it.
+      .filter((one) => one.field !== "partOf" || !repeating.has(keyOf(one)))
+      .map((one) => {
+        const label = labelOf(one)
+        return [`${keyOf(one)} ${label}`, { ...one, label }]
+      }),
+  )
 }
 
 /** Both values of each field that differed. The one of the account was kept. */
 export function DifferencesSheetUI({
   open,
   differences,
+  replacedDates,
   onClose,
 }: DifferencesSheetUIProps) {
   const { t } = useTranslation("account")
-  // All that has no words is one line of its item.
-  const lines = new Map(
-    differences.map((one) => [
-      `${one.kind} ${one.record} ${labelOf(one.field)}`,
-      one,
-    ]),
-  )
+  const lines = toLines(differences, replacedDates)
   return (
     <ResponsiveSheet open={open} onClose={onClose} title={t("compare.title")}>
       <Stack component="ul" spacing={4} sx={{ listStyle: "none", m: 0, p: 0 }}>
-        {[...lines].map(([key, { name, field, ...values }]) => {
-          const label = labelOf(field)
+        {[...lines].map(([key, { name, field, label, ...values }]) => {
+          const sentence =
+            field === "partOf"
+              ? t("compare.otherDates")
+              : label === "other" && t("compare.other")
           return (
             <li key={key}>
               <Typography
@@ -61,8 +86,8 @@ export function DifferencesSheetUI({
               >
                 {`${name ?? t("compare.dateOfEvent")} · ${t(`compare.fields.${label}`)}`}
               </Typography>
-              {label === "other" ? (
-                <Typography>{t("compare.other")}</Typography>
+              {sentence ? (
+                <Typography>{sentence}</Typography>
               ) : (
                 <Box
                   component="dl"

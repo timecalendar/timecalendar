@@ -28,6 +28,7 @@ type Props = ComponentProps<typeof JoiningQuestion>
 type Story = GalleryStory<Props>
 
 const nothing = () => undefined
+const NO_DATES: ReadonlySet<string> = new Set()
 
 /** One subject with another name and another note. */
 const NOT_KEPT: readonly FieldDifference[] = [
@@ -79,6 +80,7 @@ const meta: GalleryMeta<Props> = {
     "End",
     "EndWaiting",
     "Differences",
+    "SeriesDifferences",
     "Failures",
     "FailureAfterClose",
   ],
@@ -172,6 +174,7 @@ function NotKeptDifferencesFixture() {
     <JoiningDifferences
       intro={getNotKeptText(differences, t)}
       differences={differences}
+      replacedDates={NO_DATES}
       device="phone"
     />
   )
@@ -217,6 +220,7 @@ function DifferencesFixture() {
     <JoiningDifferences
       intro={t("account.joining.compareIntro")}
       differences={DIFFERENCES}
+      replacedDates={NO_DATES}
       device="phone"
     />
   )
@@ -227,6 +231,43 @@ export const Differences: Story = {
   render: () => <DifferencesFixture />,
 }
 
+const REPLACED = "date-22"
+const SERIES_DATE = {
+  kind: "dateMark",
+  name: "Basket",
+  field: "hidden",
+  onDevice: true,
+  inAccount: false,
+} as const
+const SERIES_DIFFERENCES: readonly FieldDifference[] = [
+  {
+    kind: "personalEvent",
+    record: "practice",
+    name: "Basket",
+    field: "partOf",
+    onDevice: null,
+    inAccount: { event: "3f0a", day: "2026-10-22" },
+  },
+  { ...SERIES_DATE, record: REPLACED },
+  { ...SERIES_DATE, record: "date-05" },
+]
+
+function SeriesDifferencesFixture() {
+  const { t } = useTranslation()
+  return (
+    <JoiningDifferences
+      intro={t("account.joining.compareIntro")}
+      differences={SERIES_DIFFERENCES}
+      replacedDates={new Set([REPLACED])}
+      device="phone"
+    />
+  )
+}
+
+export const SeriesDifferences: Story = {
+  name: "gallery.account.joining.story.seriesDifferences",
+  render: () => <SeriesDifferencesFixture />,
+}
 const REASONS: readonly JoiningFailure[] = [
   "offline",
   "unavailable",

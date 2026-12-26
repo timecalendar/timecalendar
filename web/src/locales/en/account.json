@@ -82,6 +82,7 @@
     "no": "No",
     "other": "Different",
     "dateOfEvent": "Date of an event",
+    "otherDates": "In your account, one date of this event may be extra or missing. Check your calendar.",
     "fields": {
       "name": "Name",
       "title": "Name",
@@ -93,6 +94,8 @@
       "visible": "Visible",
       "time": "Time",
       "repeat": "Repeat",
+      "removedDate": "Deleted date",
+      "changedDate": "Changed date",
       "location": "Place",
       "description": "Description",
       "text": "Text",
@@ -165,6 +168,8 @@
       "subject": "Subject: {name}",
       "classMark": "Class: {name}",
       "personalEvent": "Personal event: {name}",
+      "removedDate": "Deleted date: {name}",
+      "changedDate": "Changed date: {name}",
       "task": "Task: {name}"
     },
     "others": "{count, plural, one {And # other change.} other {And # other changes.}}",
