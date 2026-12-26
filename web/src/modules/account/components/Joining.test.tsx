@@ -12,6 +12,7 @@ import {
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { i18n } from "@/lib/i18n"
+import type { StoredEvents } from "@/modules/calendar/business/eventDates"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import {
   BASKET,
@@ -435,9 +436,41 @@ describe("joining", () => {
     const lines = within(await dialog("Comparer")).getAllByRole("listitem")
     const values = "Dans ce navigateurOuiDans votre compteNon"
     expect(lines.map(({ textContent }) => textContent)).toEqual([
-      `Basket · Date modifiée${values}`,
-      `Basket · Date supprimée${values}`,
+      `Basket · Date modifiée : jeu. 22 oct. 2026${values}`,
+      `Basket · Date supprimée : jeu. 5 nov. 2026${values}`,
     ])
+    await close()
+  })
+
+  const time = {
+    start: "2026-10-16T16:30:00.000Z",
+    end: "2026-10-16T18:00:00.000Z",
+  }
+  const moved = { ...BASKET.repeat!, shift: 1, from: "2026-10-16" }
+  it.each<[string, StoredEvents["rows"], string]>([
+    [
+      "the day that the student saw, once the series is on Fridays",
+      [{ ...BASKET, time, repeat: moved }],
+      "Date supprimée : ven. 6 nov. 2026",
+    ],
+    [
+      "no day, with a rule of a later version",
+      [{ ...BASKET, repeat: { pattern: "laterPattern" } }],
+      "Date supprimée",
+    ],
+    ["no day, once the series is gone", [], "Date supprimée"],
+  ])("says of a removed date %s", async (_, rows, label) => {
+    const day = "2026-11-05"
+    const close = await openStoredSeries({ rows, marks: [hideDate(day)] })
+    const record = getDerivedId("dateMark", BASKET.id, day)
+    const mark = { ...HIDDEN, name: "Basket", record }
+    arriving({ step: "ask", sheet: SHEETS.full }, [mark])
+    await press("Ajouter")
+    await press("Comparer")
+    const sheet = within(await dialog("Comparer"))
+    expect(sheet.getByRole("heading", { level: 3 }).textContent).toBe(
+      `Basket · ${label}`,
+    )
     await close()
   })
 

@@ -263,16 +263,25 @@ export function listDates(
   return [...others, ...lines]
 }
 
-/** The ids of the marks whose date is an event of its own: the student changed it. */
-export function replacedDates(
+/** What a student knows of the date of a mark. */
+export interface MarkedDay {
+  /** The date is an event of its own: the student changed it, and did not remove it. */
+  isReplaced: boolean
+  /** When it showed in its series. Null when no rule that this version reads gives it. */
+  startsAt: Date | null
+}
+
+/** By the id of the mark. */
+export function markedDays(
   rows: readonly PersonalEventRow[],
   marks: readonly (typeof dateMarks.$inferSelect)[],
-): ReadonlySet<string> {
+): ReadonlyMap<string, MarkedDay> {
   const content = { events: split(rows).inSeries, marks: [] }
-  return new Set(
-    marks.flatMap((mark) =>
-      markedDate(content, mark, intlClock).isReplaced ? [mark.id] : [],
-    ),
+  return new Map(
+    marks.map((mark) => {
+      const { isReplaced, date } = markedDate(content, mark, intlClock)
+      return [mark.id, { isReplaced, startsAt: date?.startsAt ?? null }]
+    }),
   )
 }
 

@@ -17,6 +17,7 @@ import { router } from "expo-router"
 import { AccountProvider } from "@/features/account/data"
 import { getJoining } from "@/features/account/data/joining"
 import { SyncStoppedNotice } from "@/features/account/ui/trouble/sync-stopped"
+import type { MarkedDay } from "@/features/personal-events/data"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 
 import { DifferencesContent } from "./differences-content"
@@ -41,10 +42,10 @@ jest.mock("@/features/calendar/data", () => ({
   useSyncCalendars: () => ({ sync: mockSync }),
 }))
 
-const mockReplacedDates = new Set<string>()
+const mockMarkedDays = new Map<string, MarkedDay>()
 jest.mock("@/features/personal-events/data", () => ({
   ...jest.requireActual<object>("@/features/personal-events/data"),
-  useReplacedDates: () => mockReplacedDates,
+  useMarkedDays: () => mockMarkedDays,
 }))
 
 const mockRouter = jest.mocked(router)

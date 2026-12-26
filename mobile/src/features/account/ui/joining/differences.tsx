@@ -16,6 +16,7 @@ import {
   useDeviceName,
 } from "@/features/account/ui/shared/device"
 import { resolveLocale } from "@/features/calendar/data"
+import type { MarkedDay } from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { PageRhythm, Spacing } from "@/theme"
@@ -61,13 +62,13 @@ function groupByItem(differences: readonly FieldDifference[]): Item[] {
 export function JoiningDifferences({
   intro,
   differences,
-  replacedDates,
+  markedDays,
   device,
 }: {
   intro: string
   differences: readonly FieldDifference[]
-  /** The records of the marks whose date is an event of its own. */
-  replacedDates: ReadonlySet<string>
+  /** By the record of a mark. */
+  markedDays: ReadonlyMap<string, MarkedDay>
   device: DeviceKind
 }) {
   const { t, i18n } = useTranslation()
@@ -104,8 +105,8 @@ export function JoiningDifferences({
                     <ThemedText type="headline">
                       {getFieldName(
                         difference,
-                        replacedDates.has(difference.record),
-                        t,
+                        markedDays.get(difference.record),
+                        format,
                       )}
                     </ThemedText>
                     {getSentence(difference.field, t) === null ? (

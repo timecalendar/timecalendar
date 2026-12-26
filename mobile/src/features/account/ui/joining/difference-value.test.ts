@@ -59,13 +59,24 @@ it("says yes or no of a date that was removed or changed", () => {
   const mark = { kind: "dateMark", field: "hidden" } as const
   expect(getValueText(mark, true, format)).toBe("Yes")
   expect(getValueText(mark, false, format)).toBe("No")
-  expect(getFieldName(mark, false, i18n.t)).toBe("Deleted date")
-  expect(getFieldName(mark, true, i18n.t)).toBe("Changed date")
+})
+
+it("names a date that was removed or changed, with the day when it is known", () => {
+  const mark = { kind: "dateMark", field: "hidden" } as const
+  // Friday in Paris, still Thursday in UTC.
+  const startsAt = new Date("2026-11-05T23:30:00Z")
+  const nameOf = (isReplaced: boolean, day: Date | null) =>
+    getFieldName(mark, { isReplaced, startsAt: day }, format)
+  expect(nameOf(false, startsAt)).toBe("Deleted date: Fri, Nov 6, 2026")
+  expect(nameOf(true, startsAt)).toBe("Changed date: Fri, Nov 6, 2026")
+  expect(nameOf(false, null)).toBe("Deleted date")
+  expect(nameOf(true, null)).toBe("Changed date")
+  expect(getFieldName(mark, undefined, format)).toBe("Deleted date")
 })
 
 it("names the fields, and a field of a newer version", () => {
   const nameOf = (field: string) =>
-    getFieldName({ kind: "personalEvent", field }, false, i18n.t)
+    getFieldName({ kind: "personalEvent", field }, undefined, format)
   expect(nameOf("color")).toBe("Colour")
   expect(nameOf("repeat")).toBe("Repeat")
   expect(nameOf("partOf")).toBe("Repeat")

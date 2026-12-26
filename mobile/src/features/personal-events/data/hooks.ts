@@ -6,9 +6,10 @@ import {
   eventAtDate,
   hasOtherTexts,
   listDates,
+  type MarkedDay,
+  markedDays,
   nextDates,
   type PersonalEventRow,
-  replacedDates,
   storedEvents,
 } from "./dates"
 import {
@@ -67,11 +68,11 @@ export function usePersonalEvents(now: Date): PersonalEvent[] {
   return listDates(stored, now).map(rowToEvent)
 }
 
-/** The ids of the marks of the changed dates. Those of the removed ones are not there. */
-export function useReplacedDates(): ReadonlySet<string> {
+/** What became of each date that has a mark, and its day, by the id of the mark. */
+export function useMarkedDays(): ReadonlyMap<string, MarkedDay> {
   const events = useLiveQuery(db.select().from(personalEvents))
   const marks = useLiveQuery(selectDateMarks())
-  return replacedDates(events.data, marks.data)
+  return markedDays(events.data, marks.data)
 }
 
 export function usePersonalEventRowsInRange(range: { from: Date; to: Date }) {

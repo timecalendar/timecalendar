@@ -10,7 +10,7 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { saveEvents } from "@/test-support/task-database"
 import { BASKET, ON_FRIDAY } from "@/test-support/weekly-series"
 
-import { useReplacedDates } from "./hooks"
+import { useMarkedDays } from "./hooks"
 
 // The page that compares two devices reads what became of a date while it is open.
 
@@ -34,11 +34,29 @@ it("follows the changed dates of the database", async () => {
   })
   const marks = [markOf("2026-10-22"), markOf("2026-11-05")]
   saveEvents({ rows: [BASKET], marks })
-  const { result } = await renderHook(() => useReplacedDates())
-  expect(result.current).toEqual(new Set())
+  const { result } = await renderHook(() => useMarkedDays())
+  const thursday = {
+    isReplaced: false,
+    startsAt: new Date("2026-10-22T16:30:00.000Z"),
+  }
+  const removed = {
+    isReplaced: false,
+    startsAt: new Date("2026-11-05T17:30:00.000Z"),
+  }
+  expect(result.current).toEqual(
+    new Map([
+      ["basket 2026-10-22", thursday],
+      ["basket 2026-11-05", removed],
+    ]),
+  )
   // Friday, in place of the practice of the 22nd.
   await act(() => saveEvents({ rows: [BASKET, ON_FRIDAY], marks }))
   await waitFor(() =>
-    expect(result.current).toEqual(new Set(["basket 2026-10-22"])),
+    expect(result.current).toEqual(
+      new Map([
+        ["basket 2026-10-22", { ...thursday, isReplaced: true }],
+        ["basket 2026-11-05", removed],
+      ]),
+    ),
   )
 })

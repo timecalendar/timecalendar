@@ -7,7 +7,7 @@ import { AppButton } from "@timecalendar/design/components"
 import { keepsNothing } from "../business/accountState"
 import { countItems, haveNamedFields } from "../business/differences"
 import { holdsNothing } from "../business/joiningSheet"
-import { useReplacedDates } from "../business/markedDates"
+import { useMarkedDates } from "../business/markedDates"
 import { useAccount, useAccountSheet } from "../data/accountContext"
 import { CalendarOfBefore } from "./CalendarOfBefore"
 import { ContentsLineUI } from "./ContentsLineUI"
@@ -30,7 +30,7 @@ export function JoinedPanel({ result }: { result: JoinResult }) {
     : keepsNothing(state)
       ? "doneUnsaved"
       : "done"
-  const replacedDates = useReplacedDates()
+  const markedDates = useMarkedDates()
   const count = countItems(differences)
   const what = haveNamedFields(differences)
     ? "joining.differentSubjects"
@@ -62,7 +62,7 @@ export function JoinedPanel({ result }: { result: JoinResult }) {
       <DifferencesSheetUI
         open={comparing}
         differences={differences}
-        replacedDates={replacedDates}
+        markedDates={markedDates}
         onClose={() => setComparing(false)}
       />
     </Stack>

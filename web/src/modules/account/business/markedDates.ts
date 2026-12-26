@@ -17,27 +17,30 @@ import type { DateMarkRow } from "@/modules/calendar/store/workspaceRows"
 export const markLabel = ({ isReplaced }: { isReplaced: boolean }) =>
   isReplaced ? "changedDate" : "removedDate"
 
-export const readMark = (
-  events: WorkspaceStore["personalEvents"],
-  { date }: Pick<DateMarkRow, "date">,
-): MarkedDate<ReturnType<typeof toDatedEvent>> =>
-  markedDate(
-    { events: events.filter(isInSeries).map(toDatedEvent), marks: [] },
-    date,
-    intlClock,
-  )
+type Marked = MarkedDate<ReturnType<typeof toDatedEvent>>
 
-/** The records of the marks whose date is an event of its own. */
-export function useReplacedDates(): ReadonlySet<string> {
+/** Reads the marks of these events. */
+export function markReader(
+  events: WorkspaceStore["personalEvents"],
+): (mark: Pick<DateMarkRow, "date">) => Marked {
+  const content = {
+    events: events.filter(isInSeries).map(toDatedEvent),
+    marks: [],
+  }
+  return ({ date }) => markedDate(content, date, intlClock)
+}
+
+/** By the record of a mark. */
+export type MarkedDates = ReadonlyMap<
+  string,
+  Pick<Marked, "date" | "isReplaced">
+>
+
+export function useMarkedDates(): MarkedDates {
   const events = useWorkspaceStore((state) => state.personalEvents)
   const marks = useWorkspaceStore((state) => state.dateMarks)
-  return useMemo(
-    () =>
-      new Set(
-        marks
-          .filter((mark) => readMark(events, mark).isReplaced)
-          .map(({ id }) => id),
-      ),
-    [events, marks],
-  )
+  return useMemo(() => {
+    const read = markReader(events)
+    return new Map(marks.map((mark) => [mark.id, read(mark)]))
+  }, [events, marks])
 }

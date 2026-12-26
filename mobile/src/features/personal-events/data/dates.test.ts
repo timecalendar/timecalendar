@@ -18,9 +18,9 @@ import {
   firstDates,
   hasOtherTexts,
   listDates,
+  markedDays,
   nextDates,
   type PersonalEventRow,
-  replacedDates,
   storedEvents,
 } from "./dates"
 
@@ -212,20 +212,46 @@ it("reads each date of a series once for its tasks", () => {
   expect(reads.count).toBeLessThanOrEqual(2 * changed.length)
 })
 
-it.each([
-  ["a rule that it reads", BASKET],
-  ["a rule of a later version", { ...BASKET, repeat: '{"pattern":"later"}' }],
-])("tells a changed date from a removed one, with %s", (_, series) => {
+it.each<[string, PersonalEventRow, (string | null)[]]>([
+  [
+    "a rule that it reads",
+    BASKET,
+    ["2026-10-22T16:30:00.000Z", "2026-11-05T17:30:00.000Z"],
+  ],
+  [
+    "a series that was moved to Fridays",
+    {
+      ...BASKET,
+      startsAt: "2026-10-16T16:30:00.000Z",
+      endsAt: "2026-10-16T18:00:00.000Z",
+      repeat: otherRule({ from: "2026-10-16", shift: 1 }),
+    },
+    ["2026-10-23T16:30:00.000Z", "2026-11-06T17:30:00.000Z"],
+  ],
+  [
+    "a rule of a later version",
+    { ...BASKET, repeat: '{"pattern":"later"}' },
+    [null, null],
+  ],
+])("tells a changed date from a removed one, with %s", (_, series, days) => {
   const mark = { event: "basket", hidden: true, fieldStates: null }
   expect(
-    replacedDates(
+    markedDays(
       [series, DENTIST, ON_FRIDAY],
       [
         { ...mark, id: "changed", day: "2026-10-22" },
         { ...mark, id: "removed", day: "2026-11-05" },
       ],
     ),
-  ).toEqual(new Set(["changed"]))
+  ).toEqual(
+    new Map(
+      ["changed", "removed"].map((id, index) => {
+        const day = days[index]
+        const startsAt = day ? new Date(day) : null
+        return [id, { isReplaced: id === "changed", startsAt }]
+      }),
+    ),
+  )
 })
 
 it("does not look for a series again while the rows are the same", () => {

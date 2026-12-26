@@ -4,7 +4,8 @@ import Typography from "@mui/material/Typography"
 import type { FieldDifference } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { ResponsiveSheet } from "@timecalendar/design/components"
-import { markLabel } from "../business/markedDates"
+import { type MarkedDates, markLabel } from "../business/markedDates"
+import { dayOfYearOf } from "../business/moments"
 import { DifferenceValueUI } from "./DifferenceValueUI"
 
 const FIELDS = [
@@ -23,13 +24,17 @@ const FIELDS = [
   "text",
   "done",
 ] as const
-type Label = (typeof FIELDS)[number] | ReturnType<typeof markLabel> | "other"
+type Label = (typeof FIELDS)[number] | "other"
+type Line = FieldDifference & {
+  label: Label | ReturnType<typeof markLabel>
+  /** The day of a mark. Null when nothing here gives it. */
+  day?: Date | null | undefined
+}
 
 export type DifferencesSheetUIProps = {
   open: boolean
   differences: readonly FieldDifference[]
-  /** The records of the marks whose date is an event of its own. */
-  replacedDates: ReadonlySet<string>
+  markedDates: MarkedDates
   onClose: () => void
 }
 
@@ -38,24 +43,31 @@ const keyOf = ({ kind, record }: FieldDifference) => `${kind} ${record}`
 /** One line for each label of an item: all that has no words is one. */
 function toLines(
   differences: readonly FieldDifference[],
-  replacedDates: ReadonlySet<string>,
-): ReadonlyMap<string, FieldDifference & { label: Label }> {
+  markedDates: MarkedDates,
+): ReadonlyMap<string, Line> {
   const repeating = new Set(
     differences.filter(({ field }) => field === "repeat").map(keyOf),
   )
-  const labelOf = ({ kind, record, field }: FieldDifference): Label => {
-    if (kind === "dateMark" && field === "hidden")
-      return markLabel({ isReplaced: replacedDates.has(record) })
-    if (field === "partOf") return "repeat"
-    return FIELDS.find((each) => each === field) ?? "other"
+  const readLabel = ({
+    kind,
+    record,
+    field,
+  }: FieldDifference): Pick<Line, "label" | "day"> => {
+    if (kind === "dateMark" && field === "hidden") {
+      const marked = markedDates.get(record)
+      const label = markLabel({ isReplaced: marked?.isReplaced ?? false })
+      return { label, day: marked?.date?.startsAt ?? null }
+    }
+    if (field === "partOf") return { label: "repeat" }
+    return { label: FIELDS.find((each) => each === field) ?? "other" }
   }
   return new Map(
     differences
       // Nobody can read a series by its id. The line of the rule already says it.
       .filter((one) => one.field !== "partOf" || !repeating.has(keyOf(one)))
       .map((one) => {
-        const label = labelOf(one)
-        return [`${keyOf(one)} ${label}`, { ...one, label }]
+        const read = readLabel(one)
+        return [`${keyOf(one)} ${read.label}`, { ...one, ...read }]
       }),
   )
 }
@@ -64,15 +76,20 @@ function toLines(
 export function DifferencesSheetUI({
   open,
   differences,
-  replacedDates,
+  markedDates,
   onClose,
 }: DifferencesSheetUIProps) {
-  const { t } = useTranslation("account")
-  const lines = toLines(differences, replacedDates)
+  const { t, i18n } = useTranslation("account")
+  const lines = toLines(differences, markedDates)
+  const labelText = ({ label, day }: Pick<Line, "label" | "day">) => {
+    if (!day || (label !== "removedDate" && label !== "changedDate"))
+      return t(`compare.fields.${label}`)
+    return t(`compare.${label}On`, { day: dayOfYearOf(day, i18n.language) })
+  }
   return (
     <ResponsiveSheet open={open} onClose={onClose} title={t("compare.title")}>
       <Stack component="ul" spacing={4} sx={{ listStyle: "none", m: 0, p: 0 }}>
-        {[...lines].map(([key, { name, field, label, ...values }]) => {
+        {[...lines].map(([key, { name, field, label, day, ...values }]) => {
           const sentence =
             field === "partOf"
               ? t("compare.otherDates")
@@ -84,7 +101,7 @@ export function DifferencesSheetUI({
                 variant="label"
                 sx={{ overflowWrap: "anywhere" }}
               >
-                {`${name ?? t("compare.dateOfEvent")} · ${t(`compare.fields.${label}`)}`}
+                {`${name ?? t("compare.dateOfEvent")} · ${labelText({ label, day })}`}
               </Typography>
               {sentence ? (
                 <Typography>{sentence}</Typography>

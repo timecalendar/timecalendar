@@ -15,6 +15,7 @@ import { FilterChipRow } from "@/components/chrome"
 import { ListCell, ListSection } from "@/design"
 import type { GalleryMeta, GalleryStory } from "@/design/gallery"
 import type { JoiningFailure } from "@/features/account/data/joining"
+import type { MarkedDay } from "@/features/personal-events/data"
 import { Spacing } from "@/theme"
 
 import { JoiningDifferences } from "./differences"
@@ -28,7 +29,7 @@ type Props = ComponentProps<typeof JoiningQuestion>
 type Story = GalleryStory<Props>
 
 const nothing = () => undefined
-const NO_DATES: ReadonlySet<string> = new Set()
+const NO_DAYS: ReadonlyMap<string, MarkedDay> = new Map()
 
 /** One subject with another name and another note. */
 const NOT_KEPT: readonly FieldDifference[] = [
@@ -174,7 +175,7 @@ function NotKeptDifferencesFixture() {
     <JoiningDifferences
       intro={getNotKeptText(differences, t)}
       differences={differences}
-      replacedDates={NO_DATES}
+      markedDays={NO_DAYS}
       device="phone"
     />
   )
@@ -220,7 +221,7 @@ function DifferencesFixture() {
     <JoiningDifferences
       intro={t("account.joining.compareIntro")}
       differences={DIFFERENCES}
-      replacedDates={NO_DATES}
+      markedDays={NO_DAYS}
       device="phone"
     />
   )
@@ -231,7 +232,6 @@ export const Differences: Story = {
   render: () => <DifferencesFixture />,
 }
 
-const REPLACED = "date-22"
 const SERIES_DATE = {
   kind: "dateMark",
   name: "Basket",
@@ -248,9 +248,20 @@ const SERIES_DIFFERENCES: readonly FieldDifference[] = [
     onDevice: null,
     inAccount: { event: "3f0a", day: "2026-10-22" },
   },
-  { ...SERIES_DATE, record: REPLACED },
-  { ...SERIES_DATE, record: "date-05" },
+  { ...SERIES_DATE, record: "changed" },
+  { ...SERIES_DATE, record: "removed" },
 ]
+
+const SERIES_DAYS: ReadonlyMap<string, MarkedDay> = new Map([
+  [
+    "changed",
+    { isReplaced: true, startsAt: new Date("2026-10-22T16:30:00.000Z") },
+  ],
+  [
+    "removed",
+    { isReplaced: false, startsAt: new Date("2026-11-05T17:30:00.000Z") },
+  ],
+])
 
 function SeriesDifferencesFixture() {
   const { t } = useTranslation()
@@ -258,7 +269,7 @@ function SeriesDifferencesFixture() {
     <JoiningDifferences
       intro={t("account.joining.compareIntro")}
       differences={SERIES_DIFFERENCES}
-      replacedDates={new Set([REPLACED])}
+      markedDays={SERIES_DAYS}
       device="phone"
     />
   )
@@ -268,6 +279,7 @@ export const SeriesDifferences: Story = {
   name: "gallery.account.joining.story.seriesDifferences",
   render: () => <SeriesDifferencesFixture />,
 }
+
 const REASONS: readonly JoiningFailure[] = [
   "offline",
   "unavailable",

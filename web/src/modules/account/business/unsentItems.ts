@@ -9,7 +9,7 @@ import {
 import { formatClassDate } from "@/modules/calendar/business/dateHelpers"
 import type { RepeatWords } from "@/modules/calendar/business/useRepeatWords"
 import type { WorkspaceStore } from "@/modules/calendar/store/calendarStore"
-import { markLabel, readMark } from "./markedDates"
+import { markLabel, markReader } from "./markedDates"
 
 /** An item of this browser that the account does not have, as it is read. */
 export type UnsentItem = {
@@ -84,7 +84,7 @@ const READERS: Record<
     const mark = dateMarks.find(({ id }) => id === record)
     // A date that is back is only counted: it shows like the others.
     if (!mark?.hidden) return undefined
-    const { event, date, isReplaced } = readMark(personalEvents, mark)
+    const { event, date, isReplaced } = markReader(personalEvents)(mark)
     return {
       label: markLabel({ isReplaced }),
       name: event?.row.title ?? "",

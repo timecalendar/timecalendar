@@ -9,9 +9,10 @@ import {
   type AppLocale,
   formatEventDateRange,
   formatFullDateTime,
+  formatShortDay,
 } from "@/features/calendar/data"
 import { repeatText } from "@/features/calendar/data/repeat-words"
-import { readRule } from "@/features/personal-events/data"
+import { type MarkedDay, readRule } from "@/features/personal-events/data"
 import { SWATCH_NAME_KEYS } from "@/features/personal-events/ui/color-swatch-presets"
 import { SUBJECT_SWATCH_NAME_KEYS } from "@/features/subject-customization/ui/subject-palette"
 
@@ -59,23 +60,28 @@ export type ValueFormat = {
 
 export const hasWords = (field: string): boolean => field in FIELD_KEYS
 
+const NO_DAY: MarkedDay = { isReplaced: false, startsAt: null }
+
 type Difference = Pick<FieldDifference, "kind" | "field">
 
 const isMark = ({ kind, field }: Difference) =>
   kind === "dateMark" && field === "hidden"
 
-/** `isReplaced`: the date of a mark is an event of its own, so it was not removed. */
+/** `marked`: what the mark of a date says. None for another item, or without the mark. */
 export function getFieldName(
   difference: Difference,
-  isReplaced: boolean,
-  t: TFunction,
+  marked: MarkedDay | undefined,
+  { t, locale, zone }: Omit<ValueFormat, "uses24HourClock">,
 ): string {
-  if (isMark(difference))
-    return t(
-      isReplaced
-        ? "account.joining.field.changedDate"
-        : "account.joining.field.removedDate",
-    )
+  if (isMark(difference)) {
+    const { isReplaced, startsAt } = marked ?? NO_DAY
+    const key = isReplaced
+      ? "account.joining.field.changedDate"
+      : "account.joining.field.removedDate"
+    return startsAt
+      ? t(`${key}On`, { day: formatShortDay(startsAt, locale, zone) })
+      : t(key)
+  }
   const { field } = difference
   if (field === "partOf") return t(FIELD_KEYS.repeat)
   const names: Readonly<Record<string, ParseKeys>> = FIELD_KEYS

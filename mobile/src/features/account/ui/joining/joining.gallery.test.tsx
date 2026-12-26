@@ -92,8 +92,8 @@ describe("for a screen reader", () => {
     const mark = ["On this phone: Yes", "In your account: No"]
     expect(texts.slice(1)).toEqual([
       ...["Basket", "Repeat", sentence],
-      ...["Basket", "Changed date", ...mark],
-      ...["Basket", "Deleted date", ...mark],
+      ...["Basket", "Changed date: Thu, Oct 22, 2026", ...mark],
+      ...["Basket", "Deleted date: Thu, Nov 5, 2026", ...mark],
     ])
   })
 

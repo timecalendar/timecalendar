@@ -13,7 +13,7 @@ import {
   useJoiningState,
 } from "@/features/account/data/joining"
 import { DEVICE_KIND } from "@/features/account/ui/shared/device"
-import { useReplacedDates } from "@/features/personal-events/data"
+import { useMarkedDays } from "@/features/personal-events/data"
 
 import { JoiningDifferences } from "./differences"
 import { getNotKeptText } from "./differences-text"
@@ -40,7 +40,7 @@ export function DifferencesContent({ client }: { client: SyncClient }) {
   const joining = getJoining(client)
   const state = useJoiningState(joining)
   const differences = getDifferences(state)
-  const replacedDates = useReplacedDates()
+  const markedDays = useMarkedDays()
   const isHere = state.step === "done" || differences.length > 0
   useEffect(() => {
     if (!isHere) close()
@@ -68,7 +68,7 @@ export function DifferencesContent({ client }: { client: SyncClient }) {
               : getNotKeptText(differences, t)
           }
           differences={differences}
-          replacedDates={replacedDates}
+          markedDays={markedDays}
           device={DEVICE_KIND}
         />
       ) : null}

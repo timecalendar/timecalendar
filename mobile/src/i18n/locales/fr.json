@@ -785,6 +785,8 @@
   "account.joining.field.repeat": "Répétition",
   "account.joining.field.removedDate": "Date supprimée",
   "account.joining.field.changedDate": "Date modifiée",
+  "account.joining.field.removedDateOn": "Date supprimée : {{day}}",
+  "account.joining.field.changedDateOn": "Date modifiée : {{day}}",
   "account.joining.field.location": "Lieu",
   "account.joining.field.description": "Description",
   "account.joining.field.text": "Texte",

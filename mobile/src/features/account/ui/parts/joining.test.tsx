@@ -17,7 +17,7 @@ import { stackToolbarMock } from "@/test-support/stack-toolbar"
 
 jest.mock("@/features/personal-events/data", () => ({
   ...jest.requireActual<object>("@/features/personal-events/data"),
-  useReplacedDates: () => new Set(),
+  useMarkedDays: () => new Map(),
 }))
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },

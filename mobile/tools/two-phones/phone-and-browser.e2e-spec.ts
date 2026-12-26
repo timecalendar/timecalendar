@@ -162,6 +162,8 @@ const onPhone: Hands = {
       startsAt,
       endsAt,
       exportedAt: new Date(),
+      location: undefined,
+      description: undefined,
     })
     return uid
   },

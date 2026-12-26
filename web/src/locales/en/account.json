@@ -83,6 +83,8 @@
     "other": "Different",
     "dateOfEvent": "Date of an event",
     "otherDates": "In your account, one date of this event may be extra or missing. Check your calendar.",
+    "removedDateOn": "Deleted date: {day}",
+    "changedDateOn": "Changed date: {day}",
     "fields": {
       "name": "Name",
       "title": "Name",
