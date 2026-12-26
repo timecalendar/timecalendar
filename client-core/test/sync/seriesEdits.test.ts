@@ -13,6 +13,7 @@ import {
   type SeriesIds,
   type SeriesTask,
   type SeriesWrite,
+  type Weekday,
 } from "../../src/events"
 import type {
   AnyChange,
@@ -526,6 +527,247 @@ const CASES: {
     ],
   },
 ]
+
+describe("a new rule that starts on an earlier day, and another device", () => {
+  const series = item(kind, EVENT, PRACTICE)
+  const content = contentOf([series])
+  const october = (day: number) => ({ event: EVENT, day: `2026-10-${day}` })
+  const gym = ["10-08 18:30 Basket, Gymnase"]
+  const at = (location: string, ...days: number[]) =>
+    days.map((day) => `10-${day} 18:30 Basket, ${location}`)
+  /** Two days a week, from an earlier day than the one that is open. */
+  const back = (
+    day: number,
+    to: number,
+    weekdays: Weekday[],
+    location: string,
+  ): SeriesEdit => ({
+    do: "change",
+    form: formOf(practiceOn(day), { ...practiceOn(to), location }),
+    repeat: { weekdays },
+  })
+  const into = (day: number, location: string): SeriesEdit => ({
+    do: "change",
+    form: formOf(practiceOn(day), { location }),
+  })
+  /** On Thursday the 15th: Mondays and Thursdays, from Monday the 12th. */
+  const earlier = {
+    letter: "b",
+    at: AT,
+    writes: edited(
+      content,
+      october(15),
+      back(15, 12, [1, 4], "Salle A"),
+      "following",
+    ),
+  }
+
+  const OTHERS: {
+    name: string
+    open: number
+    edit: SeriesEdit
+    answer: SeriesAnswer
+    calendar: string[]
+  }[] = [
+    {
+      name: "cuts on the open date: the new rule shows until the day before",
+      open: 15,
+      edit: into(15, "Salle B"),
+      answer: "following",
+      calendar: [...gym, ...at("Salle A", 12), ...at("Salle B", 15, 22, 29)],
+    },
+    {
+      name: "cuts on a later date",
+      open: 22,
+      edit: into(22, "Salle B"),
+      answer: "following",
+      calendar: [
+        ...gym,
+        ...at("Salle A", 12, 15, 19),
+        ...at("Salle B", 22, 29),
+      ],
+    },
+    {
+      name: "starts on another earlier day",
+      open: 15,
+      edit: back(15, 13, [2, 4], "Salle B"),
+      answer: "following",
+      calendar: [
+        ...gym,
+        ...at("Salle A", 12),
+        ...at("Salle B", 13, 15, 20, 22, 27, 29),
+      ],
+    },
+    {
+      name: "starts on the same earlier day: both show",
+      open: 15,
+      edit: back(15, 12, [1, 4], "Salle B"),
+      answer: "following",
+      calendar: [
+        ...gym,
+        ...[12, 15, 19, 22, 26, 29].flatMap((day) => [
+          ...at("Salle A", day),
+          ...at("Salle B", day),
+        ]),
+      ],
+    },
+    {
+      name: "starts from a later date on a day after the open one",
+      open: 22,
+      edit: back(22, 19, [1, 4], "Salle B"),
+      answer: "following",
+      calendar: [
+        ...gym,
+        ...at("Salle A", 12, 15),
+        ...at("Salle B", 19, 22, 26, 29),
+      ],
+    },
+    {
+      name: "changes the open date alone",
+      open: 15,
+      edit: into(15, "Salle B"),
+      answer: "this",
+      calendar: [
+        ...gym,
+        ...at("Salle A", 12),
+        ...at("Salle B", 15),
+        ...at("Salle A", 19, 22, 26, 29),
+      ],
+    },
+    {
+      name: "deletes the open date alone",
+      open: 15,
+      edit: { do: "delete" },
+      answer: "this",
+      calendar: [...gym, ...at("Salle A", 12, 19, 22, 26, 29)],
+    },
+    {
+      name: "deletes the following ones",
+      open: 15,
+      edit: { do: "delete" },
+      answer: "following",
+      calendar: [...gym, ...at("Salle A", 12, 15, 19, 22, 26, 29)],
+    },
+    {
+      name: "deletes the series",
+      open: 15,
+      edit: { do: "delete" },
+      answer: "all",
+      calendar: at("Salle A", 12, 15, 19, 22, 26, 29),
+    },
+    {
+      name: "changes the whole series",
+      open: 15,
+      edit: into(15, "Salle B"),
+      answer: "all",
+      calendar: [
+        "10-08 18:30 Basket, Salle B",
+        ...at("Salle A", 12, 15, 19, 22, 26, 29),
+      ],
+    },
+  ]
+  const CASES = OTHERS.flatMap(({ name, open, edit, answer, calendar }) => {
+    const writes = edited(content, october(open), edit, answer, "c")
+    return inBothOrders(earlier, { letter: "c", at: MEANWHILE, writes }).map(
+      (order) => ({ ...order, name: `${name}, ${order.name}`, calendar }),
+    )
+  })
+
+  it.each(CASES)("that $name", ({ edits, calendar }) => {
+    expect(calendarOf(receiveInTurn([series], edits)).toSorted()).toEqual(
+      calendar,
+    )
+  })
+
+  describe("on the first date of a part", () => {
+    const PART = id("a", 1)
+    const records = [
+      series,
+      item(kind, PART, {
+        ...PRACTICE,
+        time: plain(practiceOn(22)),
+        repeat: { ...RULE, from: "2026-10-22" },
+        partOf: OCTOBER_22,
+      }),
+    ]
+    const both = contentOf(records)
+    const open = { event: PART, day: OCTOBER_22.day }
+    /** On Thursday the 22nd: Mondays and Thursdays, from Monday the 19th. */
+    const sooner = (when: string) => ({
+      letter: "b",
+      at: when,
+      writes: edited(both, open, back(22, 19, [1, 4], "Salle A"), "all"),
+    })
+    const other = (letter: string, writes: SeriesWrite[], when = AT) => ({
+      letter,
+      at: when,
+      writes,
+    })
+
+    it.each(
+      inBothOrders(
+        sooner(AT),
+        other(
+          "c",
+          edited(both, october(15), into(15, "Salle B"), "following", "c"),
+        ),
+      ),
+    )("starts after a cut of the part before it: $name", ({ edits }) => {
+      expect(calendarOf(receiveInTurn(records, edits))).toEqual([
+        ...gym,
+        ...at("Salle B", 15),
+        ...at("Salle A", 19, 22, 26, 29),
+      ])
+    })
+
+    it.each(
+      inBothOrders(
+        sooner(AT),
+        other("c", edited(both, open, { do: "delete" }, "this", "c")),
+      ),
+    )("starts on it once its old day is deleted: $name", ({ edits }) => {
+      expect(calendarOf(receiveInTurn(records, edits))).toEqual([
+        ...gym,
+        ...at("Gymnase", 15),
+        ...at("Salle A", 19, 26, 29),
+      ])
+    })
+
+    const untilThe24th = edited(
+      both,
+      open,
+      {
+        do: "change",
+        form: formOf(practiceOn(22)),
+        repeat: { until: "2026-10-24" },
+      },
+      "all",
+      "c",
+    )
+
+    it.each(inBothOrders(sooner(MEANWHILE), other("c", untilThe24th)))(
+      "keeps the rule that was typed last, here the new one: $name",
+      ({ edits }) => {
+        expect(calendarOf(receiveInTurn(records, edits))).toEqual([
+          ...gym,
+          ...at("Gymnase", 15),
+          ...at("Salle A", 19, 22, 26, 29),
+        ])
+      },
+    )
+
+    it.each(inBothOrders(sooner(AT), other("c", untilThe24th, MEANWHILE)))(
+      "keeps the rule that was typed last, here the other end: $name",
+      ({ edits }) => {
+        expect(calendarOf(receiveInTurn(records, edits))).toEqual([
+          ...gym,
+          ...at("Gymnase", 15),
+          ...at("Salle A", 22),
+        ])
+      },
+    )
+  })
+})
 
 describe("two devices that change a series with two parts of the same day", () => {
   it.each(CASES)("$name", ({ records, edits, now }) => {

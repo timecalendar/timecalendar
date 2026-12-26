@@ -426,7 +426,7 @@ type Edited = Input & {
 
 /** The dates that the edit must not touch show exactly as before. */
 function checkOthers(edited: Edited) {
-  const { content, before, rows, row, answer, plan } = edited
+  const { content, before, rows, row, answer, plan, after } = edited
   const { series } = before
   const { day } = row.date
   const own = (one: Row) => one.date.event.id === plan.event
@@ -464,9 +464,22 @@ function checkOthers(edited: Edited) {
     isInFamily(family)(one) &&
     ((one.date.day ?? "") < first ||
       (next !== undefined && (one.date.day ?? "") >= next))
+  // A new repetition can start its part sooner, when no other date is in between.
+  const cut = plan.writes.find(
+    (write) =>
+      write.do === "create" &&
+      write.kind === "personalEvent" &&
+      write.fields.repeat,
+  )
+  const part = after.events.find(
+    ({ id }) => id === (answer === "following" ? cut?.record : series.id),
+  )
+  const start = part?.repeat ? startOf(part) : first
+  const isNew = ({ date }: Row) =>
+    (date.day ?? "") >= start && (date.day ?? "") < first
   const old = linesIn(before.rows.filter(isLeft), dateOf)
   const now = linesIn(
-    rows.filter((one) => isLeft(one)),
+    rows.filter((one) => isLeft(one) && !isNew(one)),
     dateOf,
   )
   return [...without(old, now), ...without(now, old)].map(

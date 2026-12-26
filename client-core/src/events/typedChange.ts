@@ -81,6 +81,10 @@ function wallTimeOf(time: EventTime, clock: WallClock) {
   }
 }
 
+/** The day on screen, on the clock of the rule. */
+export const dayShown = (time: EventTime, clock: WallClock): number =>
+  wallTimeOf(time, clock).day
+
 /** The first picked day from this one on. */
 function firstPicked(weekdays: readonly Weekday[], from: number): number {
   for (let day = from; day < from + 7; day += 1)
@@ -187,7 +191,7 @@ const hasOwnTime = (opened: DateOfSeries): boolean =>
 export const dayOnForm = (opened: DateOfSeries, saved: EventTime): number =>
   hasOwnTime(opened)
     ? numberOf(opened.series, opened.day)
-    : wallTimeOf(saved, opened.series.clock).day
+    : dayShown(saved, opened.series.clock)
 
 const endIn = ({ until, times }: RuleChange): RuleChange => ({
   ...(until !== undefined && { until }),
@@ -212,7 +216,7 @@ export function readChange(
   const isElsewhere = hasOwnTime(opened)
   // A new repetition starts on the day of the form, also when the series was moved
   // elsewhere meanwhile, but not on one that its days of the week leave out.
-  const next = isRepetitionNew ? wallTimeOf(onForm, clock).day : day + days
+  const next = isRepetitionNew ? dayShown(onForm, clock) : day + days
   const isFollowed =
     !isElsewhere &&
     (isRepetitionNew

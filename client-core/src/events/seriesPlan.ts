@@ -278,7 +278,7 @@ function changeSeveral(
     id = writes.createSeries({
       ...fieldsOf(next.event),
       time: timeOfSeries(next),
-      partOf: nameIn(series, day),
+      partOf: nameIn(series, startOf(next)),
     })
     if (isAboutTasks(opened, answer))
       writes.moveTasks(series.event.id, id, false)
@@ -290,6 +290,8 @@ function changeSeveral(
       {
         ...texts,
         ...(isTimeChanged && { time: timeOfSeries(next) }),
+        // A part names its first date, which can be an earlier one now.
+        ...(series.event.partOf && { partOf: nameIn(series, startOf(next)) }),
         repeat: next.repeat,
       },
       "student",

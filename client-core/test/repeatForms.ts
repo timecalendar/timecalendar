@@ -38,21 +38,18 @@ const partWith = (content: SeriesContent, family: string, day: Day) =>
     .sort((a, b) => (nameOfStart(a) < nameOfStart(b) ? -1 : 1))
     .findLast((event) => nameOfStart(event) <= day)
 
-function rowsOf(
-  content: SeriesContent,
-  part: SeriesEvent,
-  range: { from: Date; to: Date },
-): Row[] {
-  const family = familyOf(part)
-  return datesBetween(content, range, clock).filter(
-    ({ event, day }) =>
+const isIn =
+  (content: SeriesContent, part: SeriesEvent) =>
+  ({ event, day }: Row) => {
+    const family = familyOf(part)
+    return (
       event.id === part.id ||
       (!event.repeat &&
         day !== null &&
         familyOf(event) === family &&
-        partWith(content, family, day)?.id === part.id),
-  )
-}
+        partWith(content, family, day)?.id === part.id)
+    )
+  }
 
 const read = (rows: readonly Row[]): Shown => ({
   count: rows.length,
@@ -77,7 +74,12 @@ function savedBy(
 ): Shown {
   const { content, open } = input
   if (!open) throw new Error("A new event has no answer")
-  const edit = { do: "change", form: input.form, repeat: form.edit } as const
+  const { edit: repeat } = form
+  const edit = {
+    do: "change",
+    form: input.form,
+    ...(repeat && { repeat }),
+  } as const
   const asked = { content, open, edit, clock }
   const question = questionOfSeriesEdit(asked)
   const ids = createIds()
@@ -102,19 +104,22 @@ function savedBy(
       : partWith(content, familyOf(opened as SeriesEvent), open.day))
   if (!part) throw new Error("The part of the open date is gone")
   const start = input.form.saved.startsAt
-  const rows = rowsOf(after, find(part.id) as SeriesEvent, rangeOf(form, start))
-  // The date that is open now: an event of its own, or one that the series gives.
-  const isStart = ({ startsAt }: Row) => startsAt.getTime() === start.getTime()
-  const from =
-    (own?.repeat
-      ? rows.find((row) => row.event === own && isStart(row))?.day
-      : readDateOf(own?.partOf)?.day) ?? open.day
-  const left = rows.filter(
-    ({ day }) => cut || !from || (day !== null && day >= from),
+  const rows = datesBetween(after, rangeOf(form, start), clock)
+  const opening = rows.find(
+    ({ event, startsAt }) =>
+      event === own && startsAt.getTime() === start.getTime(),
   )
-  if (left.length > 0) return read(left)
-  // The others end before it: it stays, once.
-  return { count: 1, last: start, next: [start] }
+  const from = opening?.day ?? open.day
+  const isLeft = isIn(after, find(part.id) as SeriesEvent)
+  return read(
+    rows.filter(
+      (row) =>
+        // Also when the picked days leave it out: it stays, and is the first one.
+        row === opening ||
+        (isLeft(row) &&
+          (cut || !from || (row.day !== null && row.day >= from))),
+    ),
+  )
 }
 
 function savedNew(input: RepeatFormInput, form: RepeatForm): Shown | null {
@@ -179,18 +184,4 @@ export function faultsOf(input: RepeatFormInput): {
       faults.push(`the last date is on the end: ${isLast}`)
   }
   return { faults, answers }
-}
-
-/**
- * The one family where the two answers show other dates: the open date goes to an earlier
- * day in the same save as new days of the week.
- */
-export function isMovedBack(input: RepeatFormInput): boolean {
-  const { opened, saved } = input.form
-  const { edit } = readRepeatForm(input)
-  return (
-    input.open?.day != null &&
-    (edit?.weekdays ?? []).length > 0 &&
-    saved.startsAt < opened.startsAt
-  )
 }

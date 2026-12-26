@@ -743,6 +743,12 @@ const form = readRepeatForm({
   day that they name: "Tous les jeudis" for a practice moved once to a Friday.
 - `rule` is for `summaryOfRepeat`. `first`, `skips`, `stops`, `dates` and `next` are the
   sentences around it, null or empty when there is nothing to say.
+- On an earlier day than the open date, a new repetition starts on the day of the form: its
+  first date takes the name of that day. When another date shows between the two, or was
+  changed there, it stays, and the open date alone goes before it. "Tous" is then offered
+  only when it gives the same dates.
+- The open date is always the first one, also when the picked days leave it out: "3 fois" is
+  that date and two more. Once is then an error, for nothing would repeat.
 - The words are true for each answer that is offered. A number of times is kept as `times`
   in `edit`, and `planSeriesEdit` turns it into a day for the answer, with the dates that
   the series has at that moment. The answers can store other days, but their last date is
@@ -753,7 +759,10 @@ const form = readRepeatForm({
   exists with `edit` as the `repeat` of its `SeriesEdit`. `isChanged` tells the form that
   closing it would lose something.
 - The page of a custom rule holds a `RepeatDraft`, from `draftOf` to `choiceOfDraft`. Its
-  sentence is what `readRepeatForm` answers for that choice, without an end.
+  sentence is what `readRepeatForm` answers for that choice.
+- Under "Supprimer les dates suivantes ?", `deleted` in what `askAbout` gives has the first
+  and the last date that go, and `deleted` in its question their number. The open date is
+  not one of them, nor are those that stay. `planAnswer` writes nothing once they changed.
 - `defaultRepeatEnd` is the day that "À une date" starts with, and `isUsefulRepeatEnd` says
   whether to offer the day of the last class.
 

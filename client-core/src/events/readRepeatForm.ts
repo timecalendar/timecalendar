@@ -12,7 +12,7 @@ import { changeSeries } from "./changedSeries"
 import { openContent, type Series } from "./families"
 import type { EventFormValues } from "./form"
 import { openForEdit } from "./leavingPart"
-import { type DatesLeft, datesLeft, withChangedDates } from "./leftDates"
+import { type DatesLeft, datesLeft, leftBy } from "./leftDates"
 import type { DateOfSeries } from "./openDate"
 import { type Repeat, REPEAT_LIMITS } from "./repeat"
 import {
@@ -107,30 +107,20 @@ const readerOfSeries =
   (
     opened: DateOfSeries,
     form: RepeatFormInput["form"],
-    clock: ZoneClock,
+    context: Parameters<typeof changeSeries>[2],
   ): ReadRule =>
   (repeat) => {
-    const change = changeSeries(opened, { form, repeat }, clock)
+    const change = changeSeries(opened, { form, repeat }, context)
     // The rule stays, and only this date can take its new time: the others keep theirs.
     const isLeftAlone = change.isTimeLeft && !change.isRuleChanged
     const series = isLeftAlone
       ? opened.series
       : (change.following ?? change.all)
-    // When the others end before it, the open date stays, once.
-    const alone = () => {
-      const { startsAt } = form.saved
-      const lastDay = dayOfNumber(dayIn(startsAt, opened.series.clock))
-      const dates = { count: 1, last: startsAt, lastDay }
-      return { next: [startsAt], dates }
-    }
+    const left = series && datesLeft(leftBy(opened, change, series))
     return {
       rule: ruleOnForm(opened, change),
       day: dayOfNumber(change.day),
-      left: series && {
-        ...(datesLeft(withChangedDates(opened, change, series), change.day) ??
-          alone()),
-        series,
-      },
+      left: series && left ? { ...left, series } : null,
     }
   }
 
@@ -145,7 +135,8 @@ const readerOfLone =
     const [series] = first
       ? openContent({ events: [first], marks: [] }, clock).series
       : []
-    const left = series && datesLeft(series, series.first)
+    const left =
+      series && datesLeft({ series, from: series.first, beside: null })
     return {
       rule: words?.repeat ?? null,
       day,
@@ -178,7 +169,7 @@ function openForm({ content, open, zone, clock, ...input }: RepeatFormInput) {
     const { repeat, clock: own } = opened.series
     const start = dayOfNumber(dayIn(form.saved.startsAt, own))
     const day = dayOfNumber(dayOnForm(opened, form.saved))
-    const read = readerOfSeries(opened, form, clock)
+    const read = readerOfSeries(opened, form, { all: found.all, clock })
     return { form, found, repeat, start, day, read }
   }
   const time = timeOf(form.saved)
@@ -296,8 +287,9 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
     !isSameChoice(choice, had) || wrongEnd !== null || isEndChanged
 
   const errorWithoutDates = (): RepeatFormError => {
-    if (end.by === "times" && read({ ...parts, until: null }).left)
-      return "tooManyTimes"
+    // Once is the open date alone, when the picked days leave it out.
+    const isMore = end.by === "times" && end.times > 1
+    if (isMore && read({ ...parts, until: null }).left) return "tooManyTimes"
     return end.by === "date" && end.day !== null && end.day < start
       ? "endBeforeStart"
       : "noDates"

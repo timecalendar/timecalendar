@@ -1,4 +1,4 @@
-import { countDates } from "./answerDates"
+import { countDates, countDeleted } from "./answerDates"
 import { changeSeries, type SeriesChange } from "./changedSeries"
 import { gives, readDateOf, type Series } from "./families"
 import { openForEdit } from "./leavingPart"
@@ -45,9 +45,16 @@ export type SeriesQuestion =
     })
   | (SeriesScope & {
       ask: "confirm"
-      sentence: "changeAll" | "changeFollowing" | "deleteFollowing"
+      sentence: "changeAll" | "changeFollowing"
       /** Dates that the student changed, or that have tasks, stay after a new rule. */
       hasDatesThatStay: boolean
+    })
+  | (SeriesScope & {
+      ask: "confirm"
+      sentence: "deleteFollowing"
+      hasDatesThatStay: boolean
+      /** How many go: not the open one, nor those that stay. Null without an end. */
+      deleted: number | null
     })
   | {
       ask: "choose"
@@ -183,6 +190,7 @@ function askAbout(
         hasDatesThatStay: opened.series.changed.some(
           ({ day }) => day !== null && day > opened.day,
         ),
+        deleted: countDeleted(opened),
       }
     : nothing(scope("following"))
 }
@@ -222,7 +230,7 @@ export function considerEdit(
   }
   const change =
     edit.do === "change" && edit.repeat !== null
-      ? changeSeries(opened, edit, clock)
+      ? changeSeries(opened, edit, { all, clock })
       : null
   return { question: askAbout(opened, all, edit, change, scope), change }
 }

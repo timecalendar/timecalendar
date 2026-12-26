@@ -19,7 +19,7 @@ import {
   type ShownDate,
   type Weekday,
 } from "../src/events"
-import { faultsOf, isMovedBack } from "./repeatForms"
+import { faultsOf } from "./repeatForms"
 import { clock, createIds, receiveAll } from "./seriesEdits"
 import { createRandom, type Random } from "./sync/simulator/script"
 
@@ -205,7 +205,7 @@ function inputIn(
     open: isNew ? null : openOf(row),
     form: { opened, saved },
     repeat: {
-      ...(isChoice && { choice: choiceIn(random, repeat) }),
+      ...(isChoice && { choice: choiceIn(random, repeat as Repeat | null) }),
       ...(random.isTrue(0.75) && { end: endIn(random, saved.startsAt) }),
     },
     zone,
@@ -238,10 +238,6 @@ describe("random forms", () => {
       for (let left = FORMS; left > 0; left -= 1) {
         const input = inputIn(content, random, zone)
         if (!input) continue
-        if (isMovedBack(input)) {
-          count("moved back")
-          continue
-        }
         const found = faultsOf(input)
         const { error } = readRepeatForm(input)
         count(error ?? (input.open ? found.answers.join() : "new"))
