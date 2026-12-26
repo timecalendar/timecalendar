@@ -105,9 +105,8 @@ export function useTaskEditing() {
   const drafts = useRef(new Map<string, Draft>())
   /** By `newTextKeyOf` their event. */
   const newTexts = useRef(new Map<string, NewText>())
-  /** The dates of the texts that are being added, one after the other. */
+  /** The dates of the texts that are being added. */
   const adding = useRef(new Set<OnDate>())
-  const lastAdded = useRef<Promise<unknown>>(Promise.resolve())
   /** The tasks being edited, as they were when the edit began. */
   const [edited, setEdited] = useState<readonly Task[]>([])
   /** How many new texts were saved while their field still shows them. */
@@ -171,19 +170,13 @@ export function useTaskEditing() {
       const kept = newTexts.current.get(key)
       if (!kept || validateTaskText(kept.text)) return null
       newTexts.current.delete(key)
-      const place = { on: isLeft ? kept.on : placeOn(event) }
       const typed = { on: kept.on }
-      adding.current.add(place).add(typed)
-      // The task before can give the date an event of its own.
-      const before = lastAdded.current
-      const write = async () => {
-        await before
-        return workspaceActions.addTask(event, kept.text, place.on)
-      }
-      const saving = write()
-      lastAdded.current = saving
-      const saved = await saving
-      adding.current.delete(place)
+      adding.current.add(typed)
+      const saved = await workspaceActions.addTask(
+        event,
+        kept.text,
+        isLeft ? kept.on : undefined,
+      )
       adding.current.delete(typed)
       if (saved?.value) return saved
       const since = newTexts.current.get(key)
@@ -294,21 +287,25 @@ export function useTaskEditing() {
         const own = [...drafts.current].filter(
           ([, draft]) => draft.place === placeKeyOf(place),
         )
+        // One message is for all that waits here, and says it once: the student then knows.
+        let isTold = false
+        const isKnown = (kept: Draft | NewText) => {
+          if (isTold && kept.on) kept.isTold = true
+          return kept.isTold && !isBack(kept.on)
+        }
         for (const [id, draft] of own) {
           const error = validateTaskText(draft.text)
-          const isKnown = draft.isTold && !isSaved(draft) && !isBack(draft.on)
           if (error === "textRequired") cancel(id)
-          else if (isKnown) continue
+          else if (!isSaved(draft) && isKnown(draft)) continue
           else if (error) left.hasTooLong = true
-          else await save(id)
+          else if (!(await save(id))) isTold ||= draft.isTold === true
         }
         if (place === "page") return left
         const error = validateTaskText(newTextOf(place))
         if (error === "textTooLong") left.hasTooLong = true
         const kept = newTexts.current.get(newTextKeyOf(place))
-        // Once the student knows that it waits, a closing says it no more.
-        const isKnown = kept?.isTold && !isBack(kept.on)
-        if (!error && !isKnown) left.added = await add(place, true)
+        if (!error && !(kept && isKnown(kept)))
+          left.added = await add(place, true)
         return left
       },
     }

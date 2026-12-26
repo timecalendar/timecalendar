@@ -124,15 +124,27 @@ export function useEventSelection(
   useEffect(() => {
     latest.current = { events, place: placeOf(selected) }
   })
+  const { open, session } = selected
+  const goneSince = useRef<{ session: number; time: number }>(null)
   useEffect(() => {
-    if (!isClosing) return
-    const timer = setTimeout(() => {
+    const close = () => {
       const { events: now, place } = latest.current
       const hasChanged = Boolean(place && isStillThere(now, place))
       setSelected((current) => ({ ...current, open: false, hasChanged }))
-    }, GONE_AFTER_MS)
+    }
+    const since = goneSince.current
+    if (!isClosing) {
+      goneSince.current = null
+      // Back too late: the timer of a tab in the background stops, or runs late.
+      const isLate =
+        since?.session === session && Date.now() - since.time >= GONE_AFTER_MS
+      if (open && isLate) close()
+      return
+    }
+    goneSince.current = { session, time: Date.now() }
+    const timer = setTimeout(close, GONE_AFTER_MS)
     return () => clearTimeout(timer)
-  }, [isClosing])
+  }, [isClosing, open, session])
 
   const openEvent = useCallback((event: WorkspaceEvent) => {
     const { calendars, eventCache, moves: past } = useWorkspaceStore.getState()

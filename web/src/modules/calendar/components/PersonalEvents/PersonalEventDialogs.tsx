@@ -7,7 +7,6 @@ import { useFocusFallback } from "../../business/useFocusFallback"
 import type { PersonalEventFormControls } from "../../business/usePersonalEventForm"
 import type { WorkspaceTasks } from "../../business/tasks"
 import { useIsMobile } from "../../business/useIsMobile"
-import { eventInterval } from "../../business/dateHelpers"
 import { movedBy, seenDateOf } from "../../business/personalEvents"
 import { isInSeries } from "../../business/repeats"
 import { useSavedMessage } from "../../business/useSavedMessage"
@@ -86,16 +85,15 @@ export function PersonalEventDialogs({
     if (unsaved === "tooLong") toast.error(t("tasks.tooLongKept"))
     if (unsaved) return
     const { personalEvents, moves } = useWorkspaceStore.getState()
+    // The first task of a date, just saved, gives it an event of its own.
+    const on = movedBy(seenDateOf(id, shown), moves.slice(before.length))
+    if (!on) return
     const isDate =
       shown.day !== undefined ||
       personalEvents.some((row) => row.id === id && isInSeries(row))
-    if (isDate) {
-      // The first task of a date, just saved, gives it an event of its own.
-      const on = movedBy(seenDateOf(id, shown), moves.slice(before.length))
-      return on ? series.start({ ...on, edit: { do: "delete" } }) : undefined
-    }
-    const { start } = eventInterval(shown)
-    const saved = await workspaceActions.removePersonalEvent(id, start)
+    if (isDate) return series.start({ ...on, edit: { do: "delete" } })
+    const { event: now, shownAt } = on
+    const saved = await workspaceActions.removePersonalEvent(now, shownAt)
     if (saved) finishRemoval(t("personalEvents.removed"), saved.undo)
   }
   const remove = async () => {

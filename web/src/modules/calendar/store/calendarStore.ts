@@ -10,6 +10,7 @@ import type {
 } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
+import { movedBy, seenDateOf } from "../business/personalEvents"
 import type { Task, TaskTarget } from "../business/tasks"
 import {
   ACCOUNT_STORAGE_KEY,
@@ -47,6 +48,7 @@ import * as seriesEdits from "./seriesEdits"
 import * as taskEdits from "./taskEdits"
 import {
   ClosedCalendarError,
+  EventChangedError,
   failureOf,
   NotJoinedError,
   OutdatedPageError,
@@ -570,6 +572,7 @@ export async function closeWorkspace() {
   if (shown) close(shown)
   shown = null
   opened = null
+  lastEdit = Promise.resolve()
   setState(INITIAL, true)
 }
 
@@ -610,12 +613,43 @@ const undoOnce = (takeBack: WorkspaceWork<unknown>) => {
   }
 }
 
+/** The edits of the student are written one after the other, in their order. */
+let lastEdit: Promise<unknown> = Promise.resolve()
+
 /**
  * Saves a student's edit. Every write of the screens goes through here.
  * Resolves to null when it could not be saved: the student is then told, and
  * the screens keep showing what is really saved. Refused on an emptied page.
  */
-export async function saveEdit<R>(
+export function saveEdit<R>(
+  work: WorkspaceWork<R>,
+): Promise<SavedEdit<R> | null> {
+  const saving = lastEdit.then(() => saveNow(work))
+  lastEdit = saving.catch(() => undefined)
+  return saving
+}
+
+/**
+ * Where a date is now, that the student saw when `heard` moves were known. An edit that was
+ * still being written then can have put it elsewhere. Null when it deleted the date.
+ */
+const whereNow = (seen: SeenDate, heard: number) =>
+  movedBy(seen, getState().moves.slice(heard))
+
+/** Saves an edit of a date from where it is once the edits before are written. */
+function saveOnDate<R>(
+  seen: SeenDate,
+  workOn: (now: SeenDate) => WorkspaceWork<R>,
+  heard = getState().moves.length,
+) {
+  return saveEdit(async (tx) => {
+    const now = whereNow(seen, heard)
+    if (!now) throw new EventChangedError()
+    return workOn(now)(tx)
+  })
+}
+
+async function saveNow<R>(
   work: WorkspaceWork<R>,
 ): Promise<SavedEdit<R> | null> {
   const calendar = await openWorkspace()
@@ -718,6 +752,19 @@ async function replaceMissingCalendar(
   return { value, undo: undo && undoOnce(undo) }
 }
 
+/** How many moves were known when each question was asked for. */
+const askedWhen = new WeakMap<AskedQuestion, number>()
+
+/** What to ask about an edit. Its value is null when the edit cannot be written. */
+async function askSeries(request: SeriesRequest) {
+  const { length } = getState().moves
+  const saved = await saveOnDate(request, (now) =>
+    seriesEdits.askSeries({ ...request, ...now }),
+  )
+  if (saved?.value) askedWhen.set(saved.value, length)
+  return saved
+}
+
 /**
  * Writes an edit of one date of a series, the following ones or all of them. Says what to
  * ask again when the series changed since the question.
@@ -727,7 +774,11 @@ async function editSeries(
   asked: AskedQuestion,
   answer: SeriesAnswer,
 ) {
-  const saved = await saveEdit(seriesEdits.editSeries(request, asked, answer))
+  const saved = await saveOnDate(
+    request,
+    (now) => seriesEdits.editSeries({ ...request, ...now }, asked, answer),
+    askedWhen.get(asked),
+  )
   if (!saved) return null
   const result = saved.value
   if (result.status === "changed") return result
@@ -782,23 +833,43 @@ export const workspaceActions = {
     saveEdit(edits.changePersonalEvent(id, changes)),
   /** `shownAt` is where the student saw it: it stays when it is no longer on that day. */
   removePersonalEvent: (id: string, shownAt?: Date) =>
-    saveEdit(edits.removePersonalEvent(id, shownAt)),
-  /** Its value is null when the edit cannot be written. */
-  askSeries: (request: SeriesRequest) =>
-    saveEdit(seriesEdits.askSeries(request)),
+    shownAt
+      ? saveOnDate({ event: id, isOnce: true, shownAt, name: null }, (now) =>
+          edits.removePersonalEvent(now.event, now.shownAt),
+        )
+      : saveEdit(edits.removePersonalEvent(id)),
+  askSeries,
   editSeries,
   /** An edit was not written: its event is no longer what the student saw. */
   sayEventChanged: () => setState({ failure: { reason: "eventChanged" } }),
   /** Its value is false when no copy can be made of this class. */
-  addTask: (target: TaskTarget, text: string, on?: SeenDate) =>
-    saveEdit(taskEdits.addTask(target, text, getState().eventCache, on)),
+  addTask: (
+    target: TaskTarget,
+    text: string,
+    /** Where it was typed, when it was left there and not submitted. */
+    on?: SeenDate,
+  ) => {
+    const { eventCache } = getState()
+    const { personalId } = target
+    const add = (now?: SeenDate) =>
+      taskEdits.addTask(target, text, eventCache, now)
+    return personalId === undefined
+      ? saveEdit(add())
+      : saveOnDate(on ?? seenDateOf(personalId, target), add)
+  },
   /** `on` is where the task shows, for one of an event of the student. */
   saveTaskText: (
     task: Task,
     text: string,
     again?: string,
     on?: SeenDate | null,
-  ) => saveEdit(taskEdits.saveTaskText(task, text, again, on)),
+  ) => {
+    const { length } = getState().moves
+    return saveEdit((tx) => {
+      const now = on ? whereNow(on, length) : null
+      return taskEdits.saveTaskText(task, text, again, now)(tx)
+    })
+  },
   setTaskDone: (id: string, done: boolean) =>
     saveEdit(taskEdits.setTaskDone(id, done)),
   moveTask: (target: TaskTarget, id: string, direction: "down" | "up") =>

@@ -567,6 +567,30 @@ describe("an event and its day", () => {
     rerender(events)
     expect(result.current.open).toBe(false)
   })
+
+  // The timers of a tab in the background stop, or run late.
+  it.each([
+    [300, true],
+    [900, false],
+  ])(
+    "counts the %i ms without its date while the tab sleeps",
+    (time, isOpen) => {
+      const { result, rerender } = openDetails()
+      const marks = [hideDate("2026-11-12")]
+      rerender(read({ ...WEEKLY_SERIES, marks }))
+      vi.setSystemTime(Date.now() + time)
+      rerender(events)
+      expect(result.current.open).toBe(isOpen)
+      expect(result.current.hasChanged).toBe(!isOpen)
+      pass()
+      expect(result.current.open).toBe(isOpen)
+
+      // A date opened after is another one, with a wait of its own.
+      act(() => result.current.openEvent(result.current.selectedEvent!))
+      expect(result.current.open).toBe(true)
+      expect(result.current.hasChanged).toBe(false)
+    },
+  )
 })
 
 describe("the tasks of a series", () => {

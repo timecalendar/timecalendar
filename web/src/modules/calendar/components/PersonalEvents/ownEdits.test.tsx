@@ -27,6 +27,7 @@ import { renderWithProviders } from "@/test/render"
 import { storeContent } from "../../../sync/testing/seriesContent"
 import {
   BASKETS,
+  deletion,
   edit,
   linesOf,
   type Write,
@@ -114,11 +115,13 @@ afterAll(() => void vi.unstubAllEnvs())
 describe.each(OTHER_PLACES)("a text that waits, %s", (_name, open) => {
   let write: Write
   let settle: () => Promise<void>
-  let elsewhere: Awaited<ReturnType<typeof openElsewhere>>["elsewhere"]
+  type Page = Awaited<ReturnType<typeof openElsewhere>>
+  let elsewhere: Page["elsewhere"]
+  let slowDown: Page["slowDown"]
   beforeEach(async () => {
     toast.dismiss()
     const reported = vi.spyOn(console, "error").mockReturnValue()
-    ;({ write, settle, elsewhere } = await openElsewhere(open))
+    ;({ write, settle, elsewhere, slowDown } = await openElsewhere(open))
     return () => reported.mockRestore()
   })
   const show = async (
@@ -219,5 +222,70 @@ describe.each(OTHER_PLACES)("a text that waits, %s", (_name, open) => {
     expect(withTasks()).toEqual([])
     await undo("Événement supprimé")
     await waitFor(() => expect(withTasks()).toEqual(["10-29 Basket Water"]))
+  })
+
+  it("is told once with the text of a task, when both lose their date", async () => {
+    await show(BASKETS, "")
+    await elsewhere(() => write(addTask(dateOn("2026-10-29"), "Ball")))
+    await userEvent.click(tileOn("Jeudi 29 octobre"))
+    await userEvent.type(await newField(), "Water")
+    await click("Modifier : Ball")
+    await userEvent.type(await field("Tâche"), " shoes")
+    await elsewhere(() => edit(write, "10-29", deletion, "this"))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await screen.findByText(NOT_SAVED)
+    await settle()
+    expect(screen.getAllByText(NOT_SAVED)).toHaveLength(1)
+    expect(withTasks()).toEqual([])
+  })
+
+  it("is saved with the one before while the storage is slow", async () => {
+    await show(BASKETS, "Jeudi 29 octobre")
+    await click("Ajouter une tâche")
+    const goOn = slowDown()
+    await userEvent.type(await newField(), "Shoes{Enter}")
+    await userEvent.type(await newField(), "Socks{Enter}")
+    await userEvent.type(await newField(), "Water")
+    await close()
+    await goOn()
+    await waitFor(() => expect(withTasks()).toHaveLength(1))
+    const [line] = withTasks()
+    // In no order here.
+    expect(line!.split(" ").toSorted()).toEqual(
+      ["10-29", "Basket", "Shoes", "Socks", "Water"].toSorted(),
+    )
+    expect(screen.queryByText(NOT_SAVED)).toBeNull()
+  })
+
+  it("is there for a deletion pressed while the storage is slow", async () => {
+    await show(BASKETS, "Jeudi 29 octobre")
+    await click("Ajouter une tâche")
+    const goOn = slowDown()
+    await userEvent.type(await newField(), "Shoes{Enter}")
+    await click("Supprimer")
+    await goOn()
+    await screen.findByRole("radio", { name: "Cet événement" })
+    await userEvent.click(await button("Supprimer"))
+    await screen.findByText("Événement supprimé")
+    expect(lines()).not.toContain("10-29 Basket")
+    expect(withTasks()).toEqual([])
+    expect(screen.queryByText(NOT_SAVED)).toBeNull()
+  })
+
+  it("is there for a form saved while the storage is slow", async () => {
+    await show(BASKETS, "Jeudi 29 octobre")
+    await click("Ajouter une tâche")
+    const goOn = slowDown()
+    await userEvent.type(await newField(), "Shoes{Enter}")
+    await click("Modifier")
+    const title = await field("Titre")
+    await userEvent.clear(title)
+    await userEvent.type(title, "Handball")
+    await click("Enregistrer")
+    await goOn()
+    await screen.findByRole("radio", { name: "Cet événement" })
+    await click("Enregistrer")
+    await waitFor(() => expect(withTasks()).toEqual(["10-29 Handball Shoes"]))
+    expect(screen.queryByText(NOT_SAVED)).toBeNull()
   })
 })
