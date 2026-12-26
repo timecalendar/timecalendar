@@ -1081,6 +1081,10 @@ export interface SyncDeleteChange {
   /** Ids of earlier changes this one replaces, the oldest first. The server reads the last 500. */
   replaces?: string[]
   delete: true
+  /** Only for a task whose event the student deleted, and not the task itself. `at` is the time of its move to that event. When the task was moved later elsewhere, it stays, and the result is `older`. Ignored on any other change. */
+  withEvent?: true
+  /** Only for an event: the ids of the tasks that the device showed on it, also when there are none. The server reads the first 500. A task of the event that is not in the list counts as not seen, and is offered back with the event. Without the list, only `seen` decides. Never a reason to refuse the change. Ignored on any other change. */
+  tasks?: string[]
 }
 
 export type SyncChange = SyncSetChange | SyncDeleteChange
@@ -1183,7 +1187,7 @@ export interface SyncRefusal {
 }
 
 /**
- * `older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
+ * `older`: every field was changed later elsewhere, and those values stay, or the task of a deletion with `withEvent` was moved later, and it stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
  */
 export type SyncResultStatus =
   (typeof SyncResultStatus)[keyof typeof SyncResultStatus]
@@ -1199,7 +1203,7 @@ export const SyncResultStatus = {
 export interface SyncResult {
   /** The id of the change. */
   id: string
-  /** `older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`. */
+  /** `older`: every field was changed later elsewhere, and those values stay, or the task of a deletion with `withEvent` was moved later, and it stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`. */
   status: SyncResultStatus
   /**
    * With `ok`, `older` (the value that stays) and `gone` (the deletion).

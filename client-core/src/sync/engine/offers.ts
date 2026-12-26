@@ -2,6 +2,7 @@ import {
   type AnyRecord,
   type Fields,
   type Instant,
+  type Json,
   type LocalRecord,
   type OfferedText,
   type QueueEdit,
@@ -193,12 +194,36 @@ function lose(draft: Draft, marker: Marker, isLeft = false): Lost {
   }
 }
 
+/** These changes are over, and the account still has their item: the rest of it stays. */
+function loseChanges(
+  draft: Draft,
+  { kind, record }: RecordRef,
+  over: ReadonlySet<string>,
+  find: Find,
+): Lost {
+  const ref = { kind, record }
+  const fields = draft.record(ref)?.fields ?? null
+  const rows = draft.rowsOf(ref).filter(({ id }) => over.has(id))
+  const own = getOwnTexts(kind, rows, fields ?? {})
+  draft.unqueue(rows)
+  return {
+    ref,
+    fields,
+    // The account may have the same text, and a later change may keep another one here.
+    isMissed: isOtherText({ ...ref, fields: own }, find(ref) ?? {}),
+    isDeletedHere: false,
+    held: null,
+  }
+}
+
 const toTasks = (lost: readonly Lost[]): readonly LocalRecord[] =>
   lost.flatMap(({ ref, fields }) => (fields ? [{ ...ref, fields }] : []))
 
 export type Deletions = {
   readonly draft: Draft
   readonly deleted: readonly Marker[]
+  /** Changes that are over, of items that the account still has. */
+  readonly over?: readonly (RecordRef & { readonly id: string })[]
   /** What this device shows of an item, with what comes with these deletions. */
   readonly find: (ref: RecordRef) => Fields | undefined
   /** The item as the account has it, when it comes with these deletions. */
@@ -333,7 +358,14 @@ function offerTask(deletions: Deletions, task: Lost): void {
 
 /** Removes the items deleted in the account, and offers back their texts. */
 export function applyDeletions(deletions: Deletions): void {
-  const { draft, deleted, findComing, isCut = false } = deletions
+  const {
+    draft,
+    deleted,
+    over = [],
+    find,
+    findComing,
+    isCut = false,
+  } = deletions
   const lost = deleted.map((marker) => lose(draft, marker))
   const events = lost.filter(({ ref }) => ref.kind === "personalEvent")
   const isEvent = new Set(events.map(({ ref }) => ref.record))
@@ -378,15 +410,20 @@ export function applyDeletions(deletions: Deletions): void {
       lose(draft, { kind, record }, isLeft({ kind, record })),
     )
 
-  const all = [...lost, ...orphans]
+  const isOver = new Set(over.map(({ id }) => id))
+  const living = [...new Map(over.map((ref) => [keyOf(ref), ref])).values()]
+    .map((ref) => loseChanges(draft, ref, isOver, find))
+    .filter(({ isMissed }) => isMissed)
+  const all = [...lost, ...orphans, ...living]
   for (const event of events)
     offerEvent(
       deletions,
       event,
       all.filter((task) => ownerOf(task) === event.ref.record),
     )
+  // An event that the account still has keeps its tasks, and is offered alone too.
   for (const item of all)
-    if (item.ref.kind !== "personalEvent" && !isKnown.has(ownerOf(item) ?? ""))
+    if (!events.includes(item) && !isKnown.has(ownerOf(item) ?? ""))
       offerTask(deletions, item)
 }
 
@@ -489,7 +526,7 @@ export function getRefsToExpire(
     ({ closed, restored }) => !closed || restored,
   )
   if (open.length === 0 || !hasAccount(snapshot.memory)) return []
-  // The 30 days go on for a text that the account refused.
+  // The 30 days of an open line go on for a text that the account refused.
   const sending = getSending(
     snapshot.queue.filter(({ refused }) => refused.length === 0),
   )
@@ -502,17 +539,23 @@ export function getRefsToExpire(
 
 /**
  * The lines whose 30 days are over. One of a text that is sent waits, when it is
- * open or was brought back.
+ * open or was brought back. One that was brought back also waits for a refused text.
  */
 export function getExpiredOffers(
   snapshot: Expiring & Pick<Snapshot, "records">,
   now: number,
 ): readonly OfferedText[] {
+  const over = getOver(snapshot, now)
+  if (over.length === 0) return []
   const refs = new Set(getRefsToExpire(snapshot, now).map(keyOf))
   const sending = getFieldsOf(snapshot.records, refs)
-  return getOver(snapshot, now).filter((offer) => {
+  // A `restored` line is in no list, and its refused text may still lose.
+  const awaited = over.some(({ restored }) => restored)
+    ? getSending(hasAccount(snapshot.memory) ? snapshot.queue : [])
+    : new Map<string, RecordRef>()
+  return over.filter((offer) => {
     // One text of it may be rewritten, and another one still on its way.
-    if (offer.restored) return !isAwaited(getItems(offer), refs)
+    if (offer.restored) return !isAwaited(getItems(offer), awaited)
     if (offer.closed) return true
     return !getItems(offer).some((item) => isSending(item, sending))
   })
@@ -602,55 +645,79 @@ function moveUnread(
   return left
 }
 
+/** What a page tells about the texts that were brought back, before it takes it away. */
+type Closing = Before & {
+  /**
+   * What the account has of the items that go with an event deleted here. The screen keeps
+   * another text of them until then.
+   */
+  readonly keptBack?: ReadonlyMap<string, Fields | undefined>
+  /** The fields of each change where this answer says that the account keeps another value. */
+  readonly notTaken?: ReadonlyMap<string, readonly string[]>
+}
+
+type OneText = readonly [name: string, value: Json]
+
+function groupByItem<T extends RecordRef>(all: readonly T[]) {
+  const groups = new Map<string, T[]>()
+  for (const one of all) {
+    const same = groups.get(keyOf(one))
+    if (same) same.push(one)
+    else groups.set(keyOf(one), [one])
+  }
+  return (ref: RecordRef): readonly T[] => groups.get(keyOf(ref)) ?? []
+}
+
 /**
  * A text that was brought back, and that this page or download replaced: the
  * account had another one first. One text is enough, because the student may have
  * rewritten the others. An item that is gone has a line already, as any other
- * that is deleted. But the account may have accepted the item without this text:
- * then its row no longer names it, and the deletion says nothing of it. A row for one
- * field, as of a repair or of a value that an older app held, says nothing of the
- * others while it names its own.
+ * that is deleted. But when the account kept another text, that line has the other one or
+ * none. Only the answer says it, on this page or on an earlier one: then the row waits
+ * without the name of this text. A row for one field, as of a repair or of a value that an
+ * older app held, says nothing of the others while it names its own.
  */
 function getIsLost(
-  { records, queue }: Before,
+  { records, queue, keptBack, notTaken }: Closing,
   find: Find,
   offers: readonly OfferedText[],
 ): (item: LocalRecord) => boolean {
   const sent = getFieldsOf(records, getSending(queue))
   if (sent.size === 0) return () => false
+  const rowsOf = groupByItem(queue.filter(({ at }) => at === null))
+  const isNotTaken = (ref: RecordRef, name: string) =>
+    rowsOf(ref).some(({ id }) => notTaken?.get(id)?.includes(name))
   const isLeftOut = (ref: RecordRef, name: string) =>
-    queue.some(
+    isNotTaken(ref, name) ||
+    rowsOf(ref).some(
       (row) =>
-        keyOf(row) === keyOf(ref) &&
-        row.at === null &&
         row.accepted !== null &&
         // A repair is about one field. While it names that one, it was taken.
         (row.action === "create" || row.fields.length === 0) &&
         !row.fields.includes(name),
     )
-  // After a restore of the server, the line of the item has it.
-  const isOffered = (item: LocalRecord, ref: RecordRef) =>
-    offers
-      .flatMap(getItems)
-      .some(
-        (one) => keyOf(one) === keyOf(ref) && !isOtherText(item, one.fields),
-      )
+  const linesOf = groupByItem(offers.flatMap(getItems))
+  const isIn = (fields: Fields | undefined, [name, value]: OneText) =>
+    fields !== undefined && isSame(name, value, fields[name] ?? null)
+  // The screen has it, and the account too when the screen keeps another text of the item.
+  const isKept = (ref: RecordRef, text: OneText) => {
+    const here = find(ref)
+    return isIn(here, text) && isIn(keptBack?.get(keyOf(ref)) ?? here, text)
+  }
+  const hasLost = (ref: RecordRef, text: OneText) => {
+    if (!isIn(sent.get(keyOf(ref)), text)) return false
+    if (find(ref)) return true
+    // After a restore of the server, the line of the item has it.
+    const isOffered = linesOf(ref).some(({ fields }) => isIn(fields, text))
+    return isLeftOut(ref, text[0]) && !isOffered
+  }
   return (item) => {
     const refs = [restoredRef(item), besideRef(item)]
-    const now = refs.map(find)
-    return refs.some((ref, index) => {
-      const before = sent.get(keyOf(ref))
-      if (!before) return false
-      return getTexts(item).some(([name, value]) => {
-        const isIn = (fields: Fields | undefined) =>
-          fields !== undefined && isSame(name, value, fields[name] ?? null)
-        if (!isIn(before) || now.some(isIn)) return false
-        return (
-          now[index] !== undefined ||
-          (isLeftOut(ref, name) && !isOffered(item, ref))
-        )
-      })
-    })
+    return getTexts(item).some(
+      (text) =>
+        !refs.some((ref) => isKept(ref, text)) &&
+        refs.some((ref) => hasLost(ref, text)),
+    )
   }
 }
 
@@ -666,7 +733,7 @@ function getIsLost(
 export function closeRestored(
   draft: Pick<Draft, "offers" | "offer" | "dropOffer" | "queue">,
   find: Find,
-  before: Before,
+  before: Closing,
 ): void {
   const { offers, queue } = draft
   if (offers.length === 0) return

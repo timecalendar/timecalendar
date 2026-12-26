@@ -286,14 +286,21 @@ class Server {
       ...(isLive(present) ? [present] : []),
       ...tasks.toSorted((a, b) => (a.record < b.record ? -1 : 1)),
     ]
-    const hasUnseen = items.some((item) =>
-      [
-        ...KINDS[item.kind as KindName].offeredBack,
-        ...(item === present ? [] : ["owner"]),
-      ].some(
-        (name) =>
-          (item.fields[name]?.version ?? 0) > this.#seenBy(change, item, name),
-      ),
+    // Without a list, only `seen` decides.
+    const shown = change.tasks?.slice(0, ACCOUNT_LIMITS.shownTasks)
+    const isNotShown = (item: LiveRecord) =>
+      item !== present && shown?.includes(item.record) === false
+    const hasUnseen = items.some(
+      (item) =>
+        isNotShown(item) ||
+        [
+          ...KINDS[item.kind as KindName].offeredBack,
+          ...(item === present ? [] : ["owner"]),
+        ].some(
+          (name) =>
+            (item.fields[name]?.version ?? 0) >
+            this.#seenBy(change, item, name),
+        ),
     )
     const [version = 0] = items.map((item) =>
       this.#mark(item.kind, item.record, hasUnseen ? item.fields : undefined),
@@ -304,6 +311,15 @@ class Server {
   #delete(change: AnyChange, kind: KindName): Outcome {
     if (!KINDS[kind].deletable) return refuseAll("not_deletable")
     const present = this.#find(kind, change.record)
+    const owner =
+      change.withEvent && kind === "task" && isLive(present)
+        ? present.fields["owner"]
+        : undefined
+    // It goes with its event, and another device moved it later: it stays there.
+    if (owner && isLive(present)) {
+      const { older } = this.#decide(change, { owner: owner.value }, present)
+      if (older.length > 0) return { status: "older", version: owner.version }
+    }
     const isDeleted = present !== undefined && !isLive(present)
     const version = isDeleted ? present.version : this.#remove(change, kind)
     return { status: "ok", version }

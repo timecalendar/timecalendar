@@ -888,7 +888,12 @@ describe("the texts offered back", () => {
     ["stay while their text waits for its answer", [], {}, 1],
     ["are forgotten when their text was refused", [FULL], {}, 0],
     ["stay once brought back, while their text waits", [], back, 1],
-    ["are forgotten once brought back and refused", [FULL], back, 0],
+    [
+      "stay once brought back, while the account refuses their text",
+      [FULL],
+      back,
+      1,
+    ],
     ["are forgotten when the student closed them", [], { closed: true }, 0],
   ])("%s, 31 days later", async (_, refused, more, left) => {
     const line = { ...offer(more), ...task("sent"), tasks: [] }

@@ -128,11 +128,34 @@ describe("queueEdit", () => {
         row: row({
           id: "new-1",
           action: "delete",
-          fields: [],
+          fields: ["t"],
           replaces: ["title", "text"],
         }),
       },
     ])
+  })
+
+  it.each([
+    ["the tasks that the screen showed on it", 2, ["t0", "t1"]],
+    ["no task, when there was none", 0, []],
+    ["the first 500 only", 501, Array.from({ length: 500 }, (_, n) => `t${n}`)],
+  ])("names in the deletion of an event %s", (_, count, fields) => {
+    const tasks = Array.from({ length: count }, (_, n) => task("read", `t${n}`))
+    const operations = queueEdit(
+      { do: "delete", kind: "personalEvent", record: EVENT },
+      withContext({ records: [event(), ...tasks] }),
+    )
+    expect(rowsOf(operations)).toEqual([
+      row({ id: "new-1", action: "delete", fields }),
+    ])
+  })
+
+  it("names nothing in the deletion of a task", () => {
+    const operations = queueEdit(
+      { do: "delete", kind: "task", record: "t" },
+      withContext({ records: [event(), task("read", "t")] }),
+    )
+    expect(rowsOf(operations)).toMatchObject([{ record: "t", fields: [] }])
   })
 
   it("records no deletion while signed out with the data", () => {
@@ -433,8 +456,9 @@ describe("queueEdit, for a calendar that is added again", () => {
 
 describe("queueEdit, for a task that moved from an event to another one", () => {
   const OTHER = "30000000-0000-4000-8000-000000000003"
+  const MOVED = iso(NOW - 2000)
   const ofTask = (more: Partial<QueueRow>) =>
-    row({ kind: "task", record: "t", fields: ["owner"], ...more })
+    row({ kind: "task", record: "t", fields: ["owner"], at: MOVED, ...more })
   const deletion = (more: Partial<QueueRow>) =>
     row({ action: "delete", fields: [], ...more })
   const deleteEvent = (rows: readonly QueueRow[]) =>
@@ -466,6 +490,7 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
         do: "queue",
         row: deletion({
           id: "new-1",
+          fields: ["t"],
           seen: 7,
           replaces: ["title", "text", "move"],
         }),
@@ -474,6 +499,8 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
         do: "queue",
         row: deletion({
           id: "new-2",
+          fields: ["owner"],
+          at: MOVED,
           kind: "task",
           record: "t",
           seen: 7,
@@ -489,12 +516,66 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
       ofTask({ id: "move" }),
     ]
     expect(rowsOf(deleteEvent(rows))).toEqual([
-      deletion({ id: "new-1", seen: 7, replaces: ["repair", "move"] }),
+      deletion({
+        id: "new-1",
+        fields: ["t"],
+        seen: 7,
+        replaces: ["repair", "move"],
+      }),
       deletion({
         id: "new-2",
+        fields: ["owner"],
+        at: MOVED,
         kind: "task",
         record: "t",
         seen: 41,
+        replaces: ["move"],
+      }),
+    ])
+  })
+
+  // A repair has no time: it only fills, and any other owner in the account is later.
+  it.each([MOVED, null])("gives it the time of that move: %s", (at) => {
+    const rows = [
+      ofTask({ id: "text", fields: ["text"], at: iso(NOW - 1000) }),
+      ofTask({ id: "move", at }),
+    ]
+    expect(rowsOf(deleteEvent(rows))).toMatchObject([
+      { kind: "personalEvent", fields: ["t"], at: iso(NOW) },
+      { kind: "task", fields: ["owner"], at },
+    ])
+  })
+
+  // That deletion names `owner` for its time only: it holds no value to keep.
+  it("is replaced whole when the task is created again without an event", () => {
+    const rows = [
+      ofTask({ id: "gone", action: "delete" }),
+      ofTask({ id: "owner" }),
+    ]
+    const create = {
+      do: "create",
+      kind: "task",
+      record: "t",
+      fields: { text: "Shoes" },
+    } as const
+    expect(
+      rowsOf(queueEdit(create, withContext({ rows, records: [] }))),
+    ).toMatchObject([{ replaces: ["gone"] }])
+  })
+
+  it("does not say so of a task that the student deletes itself", () => {
+    const operations = queueEdit(
+      { do: "delete", kind: "task", record: "t" },
+      withContext({
+        rows: [ofTask({ id: "move" })],
+        records: [event(), task("Shoes", "t")],
+      }),
+    )
+    expect(rowsOf(operations)).toEqual([
+      deletion({
+        id: "new-1",
+        kind: "task",
+        record: "t",
         replaces: ["move"],
       }),
     ])
@@ -517,12 +598,18 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
       { do: "unqueue", ids: ["new", "move"] },
       {
         do: "queue",
-        row: deletion({ id: "new-1", replaces: ["new", "move"] }),
+        row: deletion({
+          id: "new-1",
+          fields: ["t"],
+          replaces: ["new", "move"],
+        }),
       },
       {
         do: "queue",
         row: deletion({
           id: "new-2",
+          fields: ["owner"],
+          at: MOVED,
           kind: "task",
           record: "t",
           replaces: ["new", "move"],
@@ -552,7 +639,11 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
       { do: "unqueue", ids: ["refused", "move"] },
       {
         do: "queue",
-        row: ofTask({ id: "new-1", replaces: ["refused", "move"] }),
+        row: ofTask({
+          id: "new-1",
+          at: iso(NOW),
+          replaces: ["refused", "move"],
+        }),
       },
     ])
   })

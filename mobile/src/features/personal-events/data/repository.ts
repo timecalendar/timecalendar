@@ -4,6 +4,7 @@ import {
   dateToIso,
   db,
   eq,
+  eventOfPartOf,
   gt,
   gte,
   inArray,
@@ -43,6 +44,18 @@ const inSeries = () => {
     inArray(personalEvents.uid, idsWhere(isNotNull(personalEvents.partOf))),
   )
 }
+
+// The events that a changed date names, also when they repeat no more: "Never" on the first
+// date keeps that event beside the changed one, and an edit of one looks for the other. A
+// read of a range does not ask for it, or the event would show outside of its days.
+const isNamed = () =>
+  inArray(
+    trimmedId(personalEvents.uid),
+    db
+      .select({ event: eventOfPartOf(personalEvents.partOf) })
+      .from(personalEvents)
+      .where(isNotNull(personalEvents.partOf)),
+  )
 
 /** The dates that the student removed from their series. */
 export const selectDateMarks = (reader: Pick<Transaction, "select"> = db) =>
@@ -115,7 +128,7 @@ export async function create({
 }
 
 // The row of one event, also when an older version stored its id with spaces around it.
-// Every series comes with it.
+// Every series comes with it, and the events that the changed dates name.
 export function selectPersonalEventRow(
   uid: string,
   reader: Pick<Transaction, "select"> = db,
@@ -129,6 +142,7 @@ export function selectPersonalEventRow(
         eq(personalEvents.uid, trimmed),
         eq(trimmedId(personalEvents.uid), trimmed),
         inSeries(),
+        isNamed(),
       ),
     )
 }

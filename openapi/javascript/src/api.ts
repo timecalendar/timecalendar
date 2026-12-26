@@ -963,6 +963,14 @@ export interface SyncDeleteChange {
      */
     'replaces'?: Array<string>;
     'delete': boolean;
+    /**
+     * Only for a task whose event the student deleted, and not the task itself. `at` is the time of its move to that event. When the task was moved later elsewhere, it stays, and the result is `older`. Ignored on any other change.
+     */
+    'withEvent'?: boolean;
+    /**
+     * Only for an event: the ids of the tasks that the device showed on it, also when there are none. The server reads the first 500. A task of the event that is not in the list counts as not seen, and is offered back with the event. Without the list, only `seen` decides. Never a reason to refuse the change. Ignored on any other change.
+     */
+    'tasks'?: Array<string>;
 }
 export interface SyncDeletedRecord {
     /**
@@ -1066,7 +1074,7 @@ export interface SyncResult {
      */
     'id': string;
     /**
-     * `older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
+     * `older`: every field was changed later elsewhere, and those values stay, or the task of a deletion with `withEvent` was moved later, and it stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
      */
     'status': SyncResultStatusEnum;
     /**

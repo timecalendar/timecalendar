@@ -26,7 +26,8 @@ import type { End } from "./world"
 
 // A task leaves an event, and another device deletes that event with the task still in
 // it. The deletion takes only the tasks that the account has there (D02): one that left
-// before stays, and one that leaves later is gone.
+// before stays, and one that leaves later is gone. `withEventCases.ts` has the
+// exception: a task that had just come there, and that another device moved later.
 
 const [event, task] = [0, 1]
 /** The events, in the order of their creation. */
@@ -167,8 +168,11 @@ export const MOVED_AWAY: readonly Case[] = [
       sync(0),
       sync(1),
     ],
-    null,
-    ["lostDevice"],
+    // Its move is gone, but the deletion does not name it: the event comes back with it.
+    all(
+      offers(0, "personalEvent", 1, "Here", "old"),
+      offers(1, "personalEvent", 1, "Here", "old"),
+    ),
   ),
   // An old request with the first event comes a second time.
   devices(

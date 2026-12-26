@@ -168,3 +168,57 @@ describe("the moves of the tasks and the deletions of the events", () => {
     expect(count).toBeGreaterThan(100)
   })
 })
+
+// The deletion of a task lists its owner when the task goes only because its event does.
+it("says of a deletion that its task goes with its event, and of no other one", () => {
+  const isDeleted = { action: "delete" as const, record: "gone" }
+  const queue = [
+    ofTask("with its event", "gone", isDeleted),
+    ofTask("by itself", "gone", { ...isDeleted, fields: [] }),
+    ofTask("move", "task"),
+  ]
+  const { changes } = getOutgoing(
+    { queue, records: [task("task", "task", "A")] },
+    Number.POSITIVE_INFINITY,
+  )
+  const flags = changes.map((one) => [
+    one.id,
+    "withEvent" in one && one.withEvent,
+  ])
+  expect(flags).toEqual([
+    ["with its event", true],
+    ["by itself", false],
+    ["move", false],
+  ])
+})
+
+it("sends the tasks that an event showed with its deletion, also when there were none", () => {
+  const deletion = (id: string, fields: readonly string[], more = {}) => ({
+    ...ofTask(id, id, { action: "delete", fields }),
+    kind: "personalEvent" as const,
+    ...more,
+  })
+  const queue = [
+    deletion("two", ["a", "b"]),
+    deletion("none", []),
+    // The id of a task is any text, also the name of a field.
+    deletion("odd", ["owner"]),
+    ofTask("task", "task", { action: "delete", fields: [] }),
+  ]
+  const { changes } = getOutgoing(
+    { queue, records: [] },
+    Number.POSITIVE_INFINITY,
+  )
+  expect(
+    changes.map((one) => ({
+      id: one.id,
+      tasks: "tasks" in one && one.tasks,
+      withEvent: "withEvent" in one,
+    })),
+  ).toEqual([
+    { id: "two", tasks: ["a", "b"], withEvent: false },
+    { id: "none", tasks: [], withEvent: false },
+    { id: "odd", tasks: ["owner"], withEvent: false },
+    { id: "task", tasks: false, withEvent: false },
+  ])
+})

@@ -253,6 +253,11 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
 - `at` is always there, null for a repair. `replaces` is optional and lists the oldest ids first. An edit never names a
   creation that waits, and names a finished one only after a merge (below).
 - A change carries `set` or `"delete": true`. The creation of a calendar carries `link` beside `set`.
+  The deletion of a task carries `"withEvent": true` when the student deleted its event and not the task itself (see
+  Deletions). The server ignores it on any other change.
+  The deletion of an event carries `tasks`, the ids of the tasks that the device showed on it, also when there are none.
+  The server reads at most 500. A task of the event that is not in the list counts as not seen. Without the list, only
+  `seen` decides. The list is never a reason to refuse the change, and the server ignores it on any other change.
 - A change of a calendar that the account already has may carry `link` too: this is how a student adds again a calendar that
   the server no longer has, or gives a new link to one that stopped. The server uses it only when it no longer has the
   calendar behind this subscription, or when that calendar stopped (its refresh failed for 5 days, on 3 different days, with
@@ -311,8 +316,8 @@ The server, in one transaction:
 | `status` of a change | Meaning | With |
 | --- | --- | --- |
 | `ok` | Applied, or already applied before. Deleting what is already deleted is `ok` too | `version`. `older`, the names of the fields where the value of the account stays. `refused`, the optional fields left out of a creation |
-| `older` | Changed later elsewhere, and that value stays | `version` of that value. `refused`, if any |
-| `gone` | The item is deleted. The device offers the text back | `version` of the deletion |
+| `older` | Changed later elsewhere, and that value stays. Also the deletion of a task with `withEvent`, when another device moved the task later: nothing is deleted | `version` of that value. `refused`, if any |
+| `gone` | The item is deleted. The device offers the text back. When the account still has the item, `gone` speaks only of the change that it names: that change leaves, its text is offered unless the item still shows it, and the item with its other waiting changes stays | `version` of the deletion |
 | `merged` | This calendar is already in the account. When it was created or added again, the fields the account never had were filled from this one. An edit applied nothing | `into`, the id that stays. `older` and `refused`, as with `ok` |
 | `refused` | Nothing was applied | `refused`, a list of `{ "field", "reason" }`. `field` is null for the whole item. A refused creation gives every reason, the one of the whole item first |
 
@@ -337,17 +342,24 @@ refused change is not remembered: sent again, it is decided again.
 
 - `discarded` is the whole item as it was. It accompanies a deletion that threw away a text the deleting device had
   not seen: the `text` of a task, or the `title`, `time`, `location`, `description` or `repeat` of an event
-  ([D02](decisions/D02-conflict-rules.md)). An event and its tasks count together: one such text among them, or a task
-  moved to the event since the device last looked, and the event and every task deleted with it all carry `discarded`. A
+  ([D02](decisions/D02-conflict-rules.md)). An event and its tasks count together: one such text among them, a task
+  moved to the event since the device last looked, or a task that is not in `tasks`, and the event and every task deleted
+  with it all carry `discarded`. A
   move does not count when the task is deleted by its own id. Every device receives it with the deletion. It disappears
   with the text of the item, after 30 days.
 - `discardedVersions` comes with `discarded`: for each field, the version it was written with. A field written by the change
   that deletes the item, as in a move to a deleted event, has the version of the marker.
 - Deleting an event deletes the tasks the account has for it: the event first, then each task by id, each with its own version.
   The device sends one deletion, the one of the event. Its `replaces` holds the ids waiting on the event and on its tasks.
+  Its `tasks` names the tasks that the device showed on the event, also when there are none. A device may have read that a
+  task is there and not show it: its own change of that task hides it, or its tables were emptied.
   A task that moved to this event is still on another one for the account until the account takes that move. Before that, the
   device deletes it by its own id too, with its own `seen`, also when the creation of the task waits: that creation may have
   arrived, and only its answer be lost. For a task that the account never had, this leaves a marker.
+  This deletion carries `withEvent`, and its `at` is the time of that move. When the account has an `owner` that this
+  device had not seen, and that was typed after that move, the task is not deleted. The answer is `older`, with the task
+  as it is, and the task stays there on every device. In every other case it is a deletion like any other. A task that the
+  student deletes itself never carries `withEvent`.
   The queue keeps only the latest move of a task, which can be behind the deletion of the event that the task left. So in a
   request, the waiting move of a task to a class, or to an event without a waiting deletion, goes before the first deletion of
   an event: otherwise the account would delete the task with the event it left. Nothing else changes place: the deletions keep
@@ -440,6 +452,13 @@ work as follows.
   while the deletion of its item still waits is thrown away by that deletion, and is offered again as it was last typed, in
   an open line. The rest of the line goes once this device has read what the account keeps for each of its items. An answer
   alone is not enough, because the text that stays may come on a later page.
+- It also gets that line when its item is deleted before this device knows that the text lost: this device deletes the event
+  that another one moved the task to, or another device deletes the item while the answer is lost. Such a deletion only brings
+  the text that the account kept. The answer names the fields that the account did not take, also when both texts were the
+  same. So the student may see one line too many, for a text that they deleted on another device, or, as the hour of an event
+  counts as a text, with a title that they rewrote.
+- Until the event is gone, the screen shows the item as it was. What the account has of it only says that a text was replaced,
+  never that a text is on the screen: a line does not close for it.
 - A text that the student rewrote or deleted after [Restaurer] is not offered again, unless a later deletion opens its line, as
   below. Another text of the same item that they did not touch still is. A refusal changes nothing: the text is on the screen,
   marked as refused.
@@ -488,18 +507,21 @@ work as follows.
   have sent another text of it first, and that one stays: the text that lost then has a line of its own. A refusal does not
   end the line: the refused text is sent again later, whole or one field at a time, and may lose then. So the line stays its
   30 days, or until the student closes it, and the text is shown twice meanwhile: on the screen, marked as refused, and in the
-  line. After these 30 days nothing more is owed. When the student presses [Restaurer] while this same text is being sent
-  already, the line becomes `restored`. A line that the student closed stays closed, whatever the account answers, also when
-  the line moves to another event, unless they press [Restaurer] on it.
+  line. After these 30 days an open line ends, and nothing more is owed (D02, loss 15). A `restored` line is in no list, so it
+  stays as long as its text is refused: when that text loses, the line starts its 30 days then. When the student presses
+  [Restaurer] while this same text is being sent already, the line becomes `restored`. A line that the student closed stays
+  closed, whatever the account answers, also when the line moves to another event, unless they press [Restaurer] on it.
 - The student may also bring back the same text from another line, or only a part of a line may come back. When that text leaves
   the screen before the account has it, it can stay in the closed line. Nothing announces it again: it is under "Textes
   supprimés" until the 30 days of that line end. When these 30 days end before the account has answered, and only a part of the
   line had come back, that text is gone.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
-  without an account. Only an open or a `restored` line whose own text is waiting to be sent stays longer: when this text loses, the line
-  starts its 30 days then. A closed line does not wait, and neither does a line whose text was changed since. A device that
-  signed out and kept its data still holds the queue, and sends it when the student comes back: its line waits too.
+  without an account. Only an open or a `restored` line whose own text is waiting to be sent, or a `restored` one whose text
+  was refused, stays longer: when this text loses, the line starts its 30 days then. A closed line does not wait, and neither
+  does an open line whose text was changed since. A `restored` line does wait until the account has answered about its items.
+  A device that signed out and kept its data still holds the queue, and sends it when the student comes back: its line
+  waits too.
   [Restaurer] and [Fermer] work without an account: the item is created on the device, nothing is queued, and it enters the
   next account like any other item.
 - At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join
@@ -835,3 +857,9 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a task whose event the account no longer knows, edge case 124): approved by advisor (Claude Opus 5.6
   xhigh, task advisor-eventless-task, round 1), 2026-12-26, verdict `approve_with_edits`; mandate: "auto until the end";
   evidence `main` at `3e38d7cb7`, #980 at `1b70d60f1`
+- Design, amendment (a task that goes only because its event does, `withEvent`): approved by advisor (Claude Opus 5.6
+  xhigh, task cloud-sync-server-1-advisor-moved-task, round 1), 2026-12-26, verdict `approve_with_edits`, required edits
+  applied; mandate: "auto until the end"; evidence `main` at `9f1be8882`
+- Design, amendment (the deletion of an event names its tasks, `tasks`): approved by advisor (Claude Opus 5.6 xhigh, task
+  93f77451-b3dc-4964-acdb-7c01836b1caf, round 1), 2026-12-26, verdict `revise`, option C chosen; mandate: "auto until the
+  end"

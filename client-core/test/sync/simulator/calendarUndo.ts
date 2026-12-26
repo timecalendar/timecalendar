@@ -1,5 +1,5 @@
 import type { Fields, LocalRecord } from "../../../src/sync/contract"
-import { keyOfDate, partOfIn } from "./calendar"
+import { addDays, keyOfDate, partOfIn } from "./calendar"
 import type { Records, Screen } from "./calendarStep"
 import { toText } from "./toText"
 
@@ -19,6 +19,20 @@ const contentOf = ({ kind, fields }: LocalRecord) => {
 }
 
 /**
+ * The edit took this part out of its family, where the next part stopped it. Its own rule
+ * says that end since, and the undo leaves it out of the family.
+ */
+function ruleOfItsOwn({ before, after }: Edit, key: string): Fields {
+  const [was, is] = [before.records.get(key), after.records.get(key)]
+  const part = before.parts.find(({ record }) => record === was?.record)
+  const hasLeft = is && partOfIn(was?.fields ?? {}) && !partOfIn(is.fields)
+  if (!hasLeft || !part?.end) return {}
+  const until = addDays(part.end, -1)
+  const isCut = !part.rule.until || until < part.rule.until
+  return isCut ? { repeat: { ...part.rule, until } } : {}
+}
+
+/**
  * What the item had before the edit. An event that the edit made for one date stays, and
  * shows what the date showed.
  */
@@ -28,7 +42,8 @@ function fieldsBefore(
 ): Fields | undefined {
   const date = partOfIn(after.records.get(key)?.fields ?? {})
   const old = before.records.get(key)
-  if (old || !date) return old?.fields
+  if (old) return { ...old.fields, ...ruleOfItsOwn({ before, after }, key) }
+  if (!date) return undefined
   const name = keyOfDate({ event: "", date })
   const shown = before.calendar.dates.find((one) => keyOfDate(one) === name)
   if (!shown) return undefined
@@ -77,8 +92,10 @@ export function checkUndo(
   const changed = [...undo.before].flatMap(([key, { fields }]) => {
     const now = undo.after.get(key)?.fields
     if (!now) {
-      const isMade =
-        edit.after.records.has(key) && !edit.before.records.has(key)
+      // Not with what another device wrote on it since.
+      const made = edit.after.records.get(key)
+      const isAsMade = toText(made?.fields ?? null) === toText(fields)
+      const isMade = !edit.before.records.has(key) && isAsMade
       return isMade ? [] : [`${key} is gone`]
     }
     return [...new Set([...Object.keys(fields), ...Object.keys(now)])]

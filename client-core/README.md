@@ -343,7 +343,9 @@ sent again goes where there is no value and no edit, and says that it replaces n
   both answers of the student: a task goes back to the event that met, and a date to
   the family that met.
 - A series counts as one event. A changed date counts only when nothing else is added,
-  and a mark never: marks alone open no question, and still go to the account.
+  and a mark never: marks alone open no question. A mark goes to the account when an event
+  of its family is there or on the device. Otherwise it goes away with the joining: it
+  hides nothing, and it can be about the series of another student.
 - An event that comes back under a new id says its family (`keepFamily`): the first
   series that it was, and the day it had. Its marks and later series name that family.
 
@@ -783,9 +785,11 @@ of where it was typed, and is saved by itself only there. `name` is only for the
 to show that text again: never to choose where to write.
 
 A page that adds what was typed when its event is gone asks `stateOfSeen` first. After
-`changed`, something of it still shows, and adding it again would make two of them. An
-event that showed once can repeat since and have lost its id, by an undo or because its
-first part was deleted: any date of its family on the day on screen is something of it.
+`changed`, something of it still shows, and adding it again would make two of them. Its
+event can name a family since: it repeats, or an edit separated two parts of one day. Any
+date of that family on the day on screen is something of it, also under another id. On
+another day, only its name says it. "Changed" where nothing is certain costs a tap, and
+"gone" by mistake makes two events.
 
 `test/openDateCases.ts` has the cases, and each app plays them on its store too.
 `test/seenDateRounds.ts` plays random edits. Its judge copies what the student saw, and asks

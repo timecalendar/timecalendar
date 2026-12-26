@@ -815,6 +815,27 @@ describe("all the events, for a new rule from an earlier day", () => {
     expect(faultsOf(input)).toEqual({ faults: [], answers: ["following"] })
   })
 
+  it("is offered when a date that was moved before still hides its old day", () => {
+    const moved = eventOf("own", "10-13", {
+      partOf: { event: "basket", day: "2026-10-15" },
+    })
+    const where = {
+      content: thursdays({ until: "2026-10-29" }, [moved]),
+      open: { event: "own", day: "2026-10-15" },
+      opened: "10-13",
+      saved: "10-13",
+    }
+    const choice = { ...week, weekdays: [1, 4] } as const
+    const input = inputOf({ choice, end: times(3) }, where)
+    expect(readRepeatForm(input).next).toEqual(
+      ["10-13", "10-19", "10-22"].map((date) => at(date)),
+    )
+    expect(faultsOf(input)).toEqual({
+      faults: [],
+      answers: ["following", "all"],
+    })
+  })
+
   it("is offered when both give the same dates", () => {
     const where = { ...onSaturday, content: thursdays(until29) }
     const input = inputOf({ choice: { ...week, weekdays: [6] } }, where)

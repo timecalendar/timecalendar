@@ -96,7 +96,9 @@ on the other phone. Nothing waits for a fixed time, and nothing is tried twice.
 After each edit the script reads the record of the event in the database of the server
 (`two-devices/lib/account.sh`), so a phone that shows its own copy cannot pass for a
 sync. The nightly job then plays `tools/two-phones`: phones without screens on the
-same server, for a restore of the database, a switch turned off and a deletion.
+same server, for a restore of the database, a switch turned off and a deletion. A job of
+its own plays a phone without a screen and a real browser on one account, with no emulator
+([README](../tools/two-phones/README.md)).
 
 Sign-in is played on Android only. GitHub's Macs are too small for two simulators and
 have no Docker for the login server. The commits of #918 hold an unfinished start of a
@@ -215,5 +217,7 @@ explicit ref or SHA. Every run resolves one immutable commit, builds the server
 image and runs both platforms against it; nothing is skipped. The Android app is built
 once, for the three journeys and for the two phones, which are two jobs: a fault in one
 does not hide the other. Android and iOS retain Maestro debug output and server logs on
-failure. The job of the two phones always keeps its videos (`two-phones`). Native results are health
+failure. The job of the two phones always keeps its videos (`two-phones`). The one of the
+phone and the browser keeps the Playwright traces and the logs of the servers when it fails
+(`phone-and-browser`), and says in its summary which commit it ran. Native results are health
 evidence; ordinary pull requests rely on the static and lower-level gates above.

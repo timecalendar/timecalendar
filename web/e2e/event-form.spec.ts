@@ -101,23 +101,29 @@ test("moves the end with the start, from when a field is left", async ({
   await page.keyboard.press("Backspace")
   await expect(start).toHaveValue("")
   await end.focus()
-  await page.keyboard.type("1000p")
-  await expect(end).toHaveValue("22:00")
+  // The same on a clock of 12 hours and on one of 24.
+  await page.keyboard.type("1000a")
+  await expect(end).toHaveValue("10:00")
   await start.focus()
-  await page.keyboard.type("0800p")
-  await expect(start).toHaveValue("20:00")
-  await expect(end).toHaveValue("22:00")
+  await page.keyboard.type("0800a")
+  await expect(start).toHaveValue("08:00")
+  await expect(end).toHaveValue("10:00")
   await field(page, "Lieu").focus()
   // From here it lasts two hours.
   await start.focus()
   await page.keyboard.press("ArrowUp")
-  await expect(start).toHaveValue("21:00")
-  await expect(end).toHaveValue("23:00")
+  await expect(start).toHaveValue("09:00")
+  await expect(end).toHaveValue("11:00")
   await page.keyboard.press("Enter")
   await expect(form(page)).toBeHidden()
-  await expect(
-    page.getByRole("main").getByText("Garde", { exact: true }).first(),
-  ).toBeVisible()
+  await page
+    .getByRole("main")
+    .getByText("Garde", { exact: true })
+    .first()
+    .click()
+  await expect(page.getByRole("dialog", { name: "Garde" })).toContainText(
+    "09:00 – 11:00",
+  )
 })
 
 test("says the day of the week until the date is typed", async ({ page }) => {

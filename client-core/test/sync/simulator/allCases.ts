@@ -8,6 +8,10 @@ import { CLOSED_LINE_CASES } from "./closedLineCases"
 import { RESTORED_LINE_CASES } from "./restoredLineCases"
 import { DELETED_TEXT_CASES } from "./deletedTextCases"
 import { EXCUSE_CASES } from "./excuseCases"
+import { GONE_DATES } from "./goneDateCases"
+import { WITH_EVENT } from "./withEventCases"
+import { SHOWN_TASKS } from "./shownTaskCases"
+import { GONE_WITH_EVENT } from "./goneWithEventCases"
 import { JOINING_CASES } from "./joiningCases"
 import { LATE_PAGES, PARTS_OF_CREATIONS } from "./latePageCases"
 import { JOINING_RULE_CASES } from "./joiningRuleCases"
@@ -38,6 +42,7 @@ import { SERIES_ACCEPTED_CASES } from "./seriesAcceptedCases"
 import { SERIES_HIDDEN_CASES } from "./seriesHiddenCases"
 import { SERIES_RARE_CASES } from "./seriesRareCases"
 import { SERIES_SEED_CASES } from "./seriesSeedCases"
+import { FREED_DAY_CASES } from "./freedDayCases"
 import { SERIES_PLAN_CASES } from "./seriesPlanCases"
 import { SERIES_FAMILY_CASES } from "./seriesFamilyCases"
 import { UNKNOWN_CASES } from "./unknownCases"
@@ -54,6 +59,10 @@ export const ALL_CASES = [
   ...RESTORED_LINE_CASES,
   ...DELETED_TEXT_CASES,
   ...EXCUSE_CASES,
+  ...GONE_DATES,
+  ...WITH_EVENT,
+  ...SHOWN_TASKS,
+  ...GONE_WITH_EVENT,
   ...JOINING_CASES,
   ...JOINING_RULE_CASES,
   ...LINE_CASES,
@@ -80,6 +89,7 @@ export const ALL_CASES = [
   ...SERIES_ACCEPTED_CASES,
   ...SERIES_RARE_CASES,
   ...SERIES_SEED_CASES,
+  ...FREED_DAY_CASES,
   ...SERIES_PLAN_CASES,
   ...SERIES_CUT_CASES,
   ...SERIES_FAMILY_CASES,

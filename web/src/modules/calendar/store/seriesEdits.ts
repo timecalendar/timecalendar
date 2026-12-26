@@ -2,6 +2,7 @@ import {
   askAbout,
   type AskedQuestion,
   type DateOf,
+  type EventFields,
   eventsOfDate,
   familyOf,
   findDate,
@@ -23,13 +24,20 @@ import {
   type SeriesWrite,
   shownAfter,
   shownAfterUndo,
+  stateOfSeen,
 } from "@timecalendar/client-core/events"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import { browserClock } from "../business/dateHelpers"
 import { eventFieldsOfRow } from "../business/personalEvents"
 import { rowOfTask } from "../business/tasks"
 import { UndoRefusedError } from "./storeErrors"
-import { newId, rowTime } from "./workspaceEdits"
+import {
+  addPersonalEvent,
+  changePersonalEvent,
+  type NewEventFields,
+  newId,
+  rowTime,
+} from "./workspaceEdits"
 import type { DateMarkRow, PersonalEventRow, TaskRow } from "./workspaceRows"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
@@ -173,7 +181,7 @@ type Left = {
 async function readLeft(
   tx: WorkspaceTransaction,
   edited: SeriesEvent,
-  { writes, undo }: SeriesPlan,
+  { writes, undo }: Pick<SeriesPlan, "undo" | "writes">,
 ): Promise<Left> {
   const content = await readContent(tx)
   const written = new Set(writes.map(({ record }) => record))
@@ -208,7 +216,8 @@ const undoSeries =
   (
     undo: readonly SeriesWrite[],
     left: Left,
-    { from, to, event }: EditedDate,
+    /** Nothing for an edit that only adds: no date was there before. */
+    edited?: EditedDate,
   ): WorkspaceWork<void> =>
   async (tx) => {
     const places = placesOf(await readContent(tx), left.families)
@@ -256,10 +265,75 @@ const undoSeries =
       if (prepared) ready.push(prepared)
     }
     await applyWrites(tx, ready)
-    if (!to || !event) return
+    if (!edited?.to || !edited.event) return
+    const { from, to, event } = edited
     const content = await readContent(tx)
     const again = shownAfterUndo(content, from, event, browserClock)
     tx.moved({ from: to, to: again })
+  }
+
+/**
+ * Changes an event that shows once, as the student saw it. False when it is not that one any
+ * more: it can repeat since, and all of its dates would change without a word.
+ */
+export const changeOnce =
+  (seen: SeenDate, changes: Partial<EventFields>): WorkspaceWork<boolean> =>
+  async (tx) => {
+    const date = findShown(await readContent(tx), seen, browserClock)
+    if (!date || date.event.repeat) return false
+    return changePersonalEvent(date.event.id, changes)(tx)
+  }
+
+/**
+ * Whether the series of a date is there, with or without that date: the one that it names,
+ * or the one that its own event started since, when another place made it repeat. After
+ * "Jamais", an event still names the series before.
+ */
+export const hasSeriesOf = (
+  { events }: SeriesContent,
+  { event: id, name }: SeenDate,
+): boolean =>
+  events.some((event) => {
+    const family = familyOf(event)
+    return event.repeat && (family === id || family === name?.event)
+  })
+
+/** An event that is gone, and is added again. */
+export type LostEvent = {
+  seen: SeenDate
+  /** The rule is the one of its series, which must be gone too. */
+  withItsSeries: boolean
+}
+
+/**
+ * Adds again an event that is gone, and nothing (null) while something of it shows: its
+ * date, or its series when that one would be added too. The screen can hear of it later.
+ */
+export const whenGone =
+  <R>(
+    { seen, withItsSeries }: LostEvent,
+    add: WorkspaceWork<R>,
+  ): WorkspaceWork<R | null> =>
+  async (tx) => {
+    const content = await readContent(tx)
+    const { is } = stateOfSeen(content, seen, browserClock)
+    if (is !== "gone") return null
+    return withItsSeries && hasSeriesOf(content, seen) ? null : add(tx)
+  }
+
+/** Adds an event that repeats, and gives what takes it back while nothing of it changed. */
+export const addSeries =
+  (
+    fields: NewEventFields,
+  ): WorkspaceWork<{ id: string; undo: WorkspaceWork<void> }> =>
+  async (tx) => {
+    const id = await addPersonalEvent(fields)(tx)
+    const undo: SeriesWrite[] = [
+      { do: "delete", kind: "personalEvent", record: id, tasks: [] },
+    ]
+    const added = (await readContent(tx)).events.find((one) => one.id === id)!
+    const left = await readLeft(tx, added, { writes: [], undo })
+    return { id, undo: undoSeries(undo, left) }
   }
 
 export type SeriesResult =

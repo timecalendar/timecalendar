@@ -71,6 +71,8 @@ export function askWhich(
 export const askToConfirm = (
   sentence: Extract<SeriesQuestion, { ask: "confirm" }>["sentence"],
   hasDatesThatStay = false,
+  /** What "Jamais" deletes, or null when every date that follows stays. */
+  deleted: Omit<Scope, "tasks"> | null = null,
 ): AskedQuestion => {
   const asked = {
     ask: "confirm",
@@ -88,8 +90,8 @@ export const askToConfirm = (
     }
   return {
     ...ASKED_ON,
-    question: { ...asked, sentence, deleted: null },
+    question: { ...asked, sentence, deleted: deleted ? deleted.dates : 0 },
     dates: {},
-    deleted: datesFrom("2026-11-05", null),
+    deleted: deleted?.about ?? null,
   }
 }

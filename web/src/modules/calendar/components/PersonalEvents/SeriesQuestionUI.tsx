@@ -4,6 +4,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { ChoiceRows } from "@timecalendar/design/components"
 import {
+  type AnswerDates,
   type AskedQuestion,
   scopeOf,
   scopesOf,
@@ -26,7 +27,7 @@ export type SeriesQuestionUIProps = {
 
 /** Which dates of a series an edit is for. */
 export function SeriesQuestionUI({
-  asked: { question, dates },
+  asked: { question, dates, deleted },
   answer,
   onChange,
   onConfirm,
@@ -38,8 +39,11 @@ export function SeriesQuestionUI({
   const tasks = scopeOf(question, answer)?.tasks ?? 0
   const keepsDates = question.ask !== "nothing" && question.hasDatesThatStay
 
-  const hintOf = (one: SeriesAnswer, count: number | null): ReactNode[] => {
-    const about = dates[one]
+  /** The days, then how many events when there are several. */
+  const linesOf = (
+    about: AnswerDates | null = null,
+    count: number | null = null,
+  ): ReactNode[] => {
     if (!about) return []
     const text = datesText(t, language, about)
     if (count === null || count === 1) return [text]
@@ -59,6 +63,12 @@ export function SeriesQuestionUI({
     ]
   }
 
+  // Empty when every date that follows stays.
+  const deletedLines =
+    question.ask === "confirm" && question.sentence === "deleteFollowing"
+      ? linesOf(deleted, question.deleted)
+      : []
+
   return (
     <Stack spacing={3} sx={{ pt: 3, pb: 2 }}>
       {hasChanged && (
@@ -74,11 +84,18 @@ export function SeriesQuestionUI({
           choices={scopesOf(question).map((scope) => ({
             value: scope.answer,
             label: t(`personalEvents.scope.${scope.answer}`),
-            hint: hintOf(scope.answer, scope.dates),
+            hint: linesOf(dates[scope.answer], scope.dates),
           }))}
           autoFocus
           onEnter={onConfirm}
         />
+      )}
+      {deletedLines.length > 0 && (
+        <Typography component="div">
+          {deletedLines.map((line, rank) => (
+            <div key={rank}>{line}</div>
+          ))}
+        </Typography>
       )}
       {keepsDates && <Typography>{t("personalEvents.scope.kept")}</Typography>}
       {/* Always there: a screen reader says what changes in it. */}

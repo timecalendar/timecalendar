@@ -27,7 +27,7 @@ describe("the examples of client-core/examples/sync.json", () => {
   }
 
   it("are all here", () => {
-    expect(EXCHANGES).toHaveLength(60)
+    expect(EXCHANGES).toHaveLength(62)
   })
 
   it.each(EXCHANGES.map((example) => [example.name, example] as const))(

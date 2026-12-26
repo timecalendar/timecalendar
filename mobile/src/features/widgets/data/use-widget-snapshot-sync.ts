@@ -9,7 +9,6 @@ import {
   eventRoute,
   parseExamOverrides,
   resolveLocale,
-  startOfDayInZone,
   useCalendarEventsSnapshot,
   useExamOverrides,
 } from "@/features/calendar/data"
@@ -25,10 +24,8 @@ import {
 import {
   buildWidgetSnapshot,
   selectWidgetEvents,
-  WIDGET_SNAPSHOT_HORIZON_DAYS,
+  widgetRange,
 } from "./snapshot"
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 const nativeSink: WidgetSnapshotSink = { setSnapshot }
 
@@ -67,13 +64,7 @@ export function useWidgetSnapshotSync({
   const timeZone = useDisplayZone()
   const now = useForegroundNow()
 
-  // From the start of the day, so a return on the same day reads nothing again. Two days
-  // more than the horizon: `now` can be a day of 25 hours later than that start.
-  const from = startOfDayInZone(now, timeZone)
-  const source = useCalendarEventsSnapshot({
-    from,
-    to: new Date(from.getTime() + (WIDGET_SNAPSHOT_HORIZON_DAYS + 2) * DAY_MS),
-  })
+  const source = useCalendarEventsSnapshot(widgetRange(now, timeZone))
   const selected = selectWidgetEvents(source.events, now)
   const selectedUids = selected.map((event) => event.id)
   const checklistProgress = useChecklistProgress(

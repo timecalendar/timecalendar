@@ -22,6 +22,10 @@
       "id": "qr-code",
       "title": "Le scan du QR code ne fonctionne pas"
     },
+    "repeat": {
+      "id": "repeter",
+      "title": "Répéter un événement personnel"
+    },
     "lostNotes": {
       "id": "notes-perdues",
       "title": "Je ne retrouve pas mes notes ou mes tâches"
@@ -88,6 +92,15 @@
   },
   "qrCode": {
     "body": "La caméra sert uniquement à lire le QR code d’un calendrier : l’image n’est ni enregistrée ni envoyée. Si l’accès à la caméra a été refusé, l’écran de scan propose d’ouvrir les réglages de l’appareil pour l’autoriser. Vous pouvez aussi toujours coller le lien iCal à la place."
+  },
+  "repeat": {
+    "intro": "Sur le site, un événement que vous ajoutez vous-même peut se répéter : un entraînement, une réunion, un stage.",
+    "items": {
+      "start": "Ouvrez <app>Nouvel événement</app>, ou modifiez un événement que vous avez ajouté, puis choisissez <app>Répéter</app>. Avec <app>Personnaliser…</app>, vous choisissez plusieurs jours, ou une semaine sur deux.",
+      "end": "<app>Fin de la répétition</app> arrête l’événement à une date ou après un nombre de fois. Vous pouvez choisir la date du dernier cours de votre emploi du temps quand elle est proposée.",
+      "change": "Quand vous modifiez ou supprimez une date, TimeCalendar vous demande si le changement concerne <app>Cet événement</app>, <app>Cet événement et les suivants</app> ou <app>Tous les événements</app>.",
+      "stop": "Pour arrêter une répétition, ouvrez le dernier événement à garder, touchez <app>Modifier</app>, puis choisissez <app>Jamais</app> sous <app>Répéter</app>. Les dates suivantes sont supprimées, sauf celles que vous avez modifiées ou qui ont des tâches."
+    }
   },
   "lostNotes": {
     "intro": "Sans compte, vos notes, vos tâches et vos événements personnels sont enregistrés uniquement sur l’appareil où vous les avez écrits. Désinstaller l’application, ou vider les données du site dans votre navigateur, les efface. Nous n’en avons pas de copie, mais la sauvegarde de votre téléphone (iCloud ou Google) peut en contenir une. Avec un compte, vérifiez ces points :",

@@ -8,6 +8,7 @@ import type {
 } from "../../../src/sync/contract"
 import { createSyncClient, queueEdit } from "../../../src/sync/engine"
 import { createMemoryStorage, IDENTITIES } from "../../../src/sync/testing"
+import { ALGEBRA_CLASS } from "../examples/data"
 import { createModel } from "../simulator/server"
 import { FIELDS, iso, NOW, OFFLINE, ok, SERVER } from "./device"
 
@@ -18,6 +19,8 @@ import { FIELDS, iso, NOW, OFFLINE, ok, SERVER } from "./device"
 const { person } = IDENTITIES.google
 const REFUSED: Json = { classId: "" }
 const on = (event: string): Json => ({ personalEvent: event })
+const CLASS: Json = { class: ALGEBRA_CLASS }
+const OTHER_CLASS: Json = { class: { ...ALGEBRA_CLASS, uid: "other" } }
 const create = (event: string): Edit => ({
   do: "create",
   kind: "personalEvent",
@@ -277,6 +280,56 @@ describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
       await readOwners("task")
       expect(await first.readOfferedTexts()).toEqual(["important"])
     }
+  })
+
+  // The account never had the move to B, whose deletion takes the task along (D02).
+  it.each([
+    ["an event", on("C")],
+    ["its first event", on("A")],
+    ["a class", CLASS],
+    ["another class", OTHER_CLASS],
+  ])(
+    "stays on %s, where another device moved it later than the deleted event",
+    async (_name, owner) => {
+      for (const how of ["offline", "answer lost", "deleted meanwhile"]) {
+        const { first, second, readOwners } = await createDevices(pageSize)
+        if (how === "deleted meanwhile") {
+          await first.save(move("task", on("B")))
+          await first.syncOnce(remove("B"))
+        } else {
+          await first.save(move("task", on("B")))
+          if (how === "answer lost") await first.loseAnswer()
+          await first.save(remove("B"))
+        }
+        await second.sync()
+        // To its first event: from another one, else nothing changes there.
+        await second.save(move("task", on("D")), move("task", owner))
+        await second.sync()
+        // The deletion is sent once more.
+        await first.loseAnswer()
+        expect(await readOwners("task")).toEqual([owner, owner, owner])
+        for (const device of [first, second])
+          expect(await device.readLines()).toEqual([])
+      }
+    },
+  )
+
+  it("goes with the deleted event, when another device moved it earlier", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
+    await second.save(move("task", CLASS))
+    await second.sync()
+    await first.save(move("task", on("B")), remove("B"))
+    expect(await readOwners("task")).toEqual(GONE)
+    for (const device of [first, second])
+      expect(await device.readLines()).toEqual([])
+  })
+
+  it("goes when the student deletes it, wherever another device moved it later", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
+    await first.save(move("task", on("B")), removeTask("task"), remove("B"))
+    await second.save(move("task", CLASS))
+    await second.sync()
+    expect(await readOwners("task")).toEqual(GONE)
   })
 
   // The deletion of the task had not seen this text, and the later one of its event had.

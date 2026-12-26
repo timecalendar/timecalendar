@@ -267,8 +267,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "hasTextBeside(kind, own, {})",
-        "hasTextBeside(kind, { ...own, repeat: null, until: null }, {})",
+        "|| hasTextBeside(kind, own, {})",
+        "|| hasTextBeside(kind, { ...own, repeat: null, until: null }, {})",
       ],
     ],
   },
