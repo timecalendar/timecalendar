@@ -386,7 +386,7 @@ export const RESTORED_VALUES: readonly Case[] = [
     { accepts: ["restore"], check: ends("personalEvent", "waits") },
   ),
   define(
-    // Seed 1020145: D02, loss 1. The "no" of device 0 has a wrong time and is in
+    // Seed 1020145: D02, loss 2. The "no" of device 0 has a wrong time and is in
     // the backup. Device 1 typed "no" as well, and never sent it.
     "restored value: the clock was put back before the exam mark was sent, and the other device had typed the same",
     script([MARK], 1, [

@@ -1,19 +1,30 @@
-import { type ComponentProps, useState } from "react"
+import { type ComponentProps, type ComponentRef, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { StyleSheet, View } from "react-native"
 
 import {
   Button,
   KeyboardSafeActionLayout,
+  ListCell,
+  ListRow,
+  ListSection,
   PageIntro,
   RootPage,
   TextField,
   ThemedText,
+  useReveal,
 } from "@/design"
 import type { GalleryMeta, GalleryStory } from "@/design/gallery"
+import { Spacing } from "@/theme"
 
 type Story = GalleryStory<ComponentProps<typeof KeyboardSafeActionLayout>>
 
 const LONG_FIELDS = 4
+
+const LINES = 9
+
+// About the height of a calendar of the system.
+const PART_HEIGHT = 320
 
 function Field({ label, testID }: { label: string; testID: string }) {
   const [value, setValue] = useState("")
@@ -87,11 +98,66 @@ function LongStringsFixture() {
   )
 }
 
+function OpenedPart() {
+  const { t } = useTranslation()
+  const reveal = useReveal()
+  const room = useRef<ComponentRef<typeof View>>(null)
+  return (
+    <ListCell testID="gallery-keyboard-layout-part-cell">
+      <View
+        ref={room}
+        testID="gallery-keyboard-layout-part"
+        style={styles.part}
+        onLayout={() => reveal(room.current)}
+      >
+        <ThemedText>{t("gallery.keyboardSafeActionLayout.part")}</ThemedText>
+      </View>
+    </ListCell>
+  )
+}
+
+function OpensInPlaceFixture() {
+  const { t } = useTranslation()
+  const [isOpen, setIsOpen] = useState(false)
+  return (
+    <RootPage scrollsUnderHeader>
+      {() => (
+        <KeyboardSafeActionLayout testID="gallery-keyboard-layout">
+          <ListSection>
+            {Array.from({ length: LINES }, (_, index) => (
+              <ListRow
+                key={index}
+                testID={`gallery-keyboard-layout-line-${index + 1}`}
+                label={t("gallery.keyboardSafeActionLayout.line", {
+                  number: index + 1,
+                })}
+              />
+            ))}
+          </ListSection>
+          <ListSection>
+            <ListRow
+              testID="gallery-keyboard-layout-open"
+              label={t("gallery.keyboardSafeActionLayout.open")}
+              expanded={isOpen}
+              onPress={() => setIsOpen(!isOpen)}
+            />
+            {isOpen ? <OpenedPart /> : null}
+          </ListSection>
+        </KeyboardSafeActionLayout>
+      )}
+    </RootPage>
+  )
+}
+
+const styles = StyleSheet.create({
+  part: { minHeight: PART_HEIGHT, paddingVertical: Spacing.three },
+})
+
 const meta: GalleryMeta<ComponentProps<typeof KeyboardSafeActionLayout>> = {
   id: "keyboard-safe-action-layout",
   title: "gallery.keyboardSafeActionLayout.title",
   component: KeyboardSafeActionLayout,
-  stories: ["Default", "FillsViewport", "LongStrings"],
+  stories: ["Default", "FillsViewport", "LongStrings", "OpensInPlace"],
 }
 
 export default meta
@@ -109,4 +175,9 @@ export const FillsViewport: Story = {
 export const LongStrings: Story = {
   name: "gallery.keyboardSafeActionLayout.story.longStrings",
   render: () => <LongStringsFixture />,
+}
+
+export const OpensInPlace: Story = {
+  name: "gallery.keyboardSafeActionLayout.story.opensInPlace",
+  render: () => <OpensInPlaceFixture />,
 }

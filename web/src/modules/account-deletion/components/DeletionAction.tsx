@@ -1,4 +1,5 @@
 import Box from "@mui/material/Box"
+import { useHydrated } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import type { SignInNotice } from "@/lib/session/returnPath"
 import { SectionUI } from "@/modules/privacy-policy/components/SectionUI"
@@ -22,6 +23,8 @@ export type DeletionActionProps = {
 export function DeletionAction({ lang, state, notice }: DeletionActionProps) {
   const { t } = useTranslation("accountDeletion", { lng: lang })
   const { outcome, removal, dialog, ...actions } = useDeletion(state, notice)
+  // The server draws the buttons before the page can hear a click.
+  const isReady = useHydrated()
   const isDeleted = outcome === "deleted" || outcome === "deletedApple"
   return (
     <SectionUI id="delete" title={t("action.title")}>
@@ -37,7 +40,11 @@ export function DeletionAction({ lang, state, notice }: DeletionActionProps) {
         <>
           {!outcome && <p>{t("notice.unavailable")}</p>}
           <Box>
-            <AppButton variant="outlined" onClick={actions.retry}>
+            <AppButton
+              variant="outlined"
+              onClick={actions.retry}
+              disabled={!isReady}
+            >
               {t("action.retry")}
             </AppButton>
           </Box>
@@ -51,6 +58,7 @@ export function DeletionAction({ lang, state, notice }: DeletionActionProps) {
           lang={lang}
           address={state.address}
           account={state.account.status}
+          isReady={isReady}
           isSigningOut={actions.isSigningOut}
           onDelete={actions.open}
           onSignOut={actions.signOut}

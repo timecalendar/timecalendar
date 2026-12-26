@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto"
+import { mkdtempSync } from "node:fs"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { KEYCLOAK_URL } from "../../../../server/keycloak/tokens.mjs"
 import { databaseUrl, takeDatabase } from "./postgres"
@@ -6,7 +8,8 @@ import { freePort, startProcess } from "./process"
 import { forgetKeys, REDIS_URL } from "./redis"
 import { startWay } from "./way"
 
-// Our real server, built, for one worker: a database and Redis keys of its own.
+// Our real server, built, for one worker: a database, Redis keys and a folder of
+// its own.
 
 const SERVER = new URL("../../../../server/", import.meta.url)
 
@@ -26,8 +29,10 @@ export async function startRealServer(
   const server = await startProcess({
     name: "server",
     port,
-    cwd: fileURLToPath(SERVER),
-    main: "dist/main.js",
+    // It writes the export guides in the folder where it starts. Two servers in
+    // one folder stop each other: `version_exists`.
+    cwd: mkdtempSync(join(process.env.ACCOUNT_E2E_DIRECTORY ?? "", "server-")),
+    main: fileURLToPath(new URL("dist/main.js", SERVER)),
     path: "/health",
     env: {
       // Set by globalSetup.

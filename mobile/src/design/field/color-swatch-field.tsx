@@ -16,6 +16,8 @@ import { FieldChrome, type TextFieldLayoutStyle } from "./text-field"
 
 export type ColorSwatchOption = { color: string; label: string }
 
+export type ColorSwatchSize = "regular" | "small"
+
 export type ColorSwatchFieldProps = {
   label: string
   options: readonly ColorSwatchOption[]
@@ -26,6 +28,9 @@ export type ColorSwatchFieldProps = {
   disabled?: boolean
   // `grouped` sets the label as the quiet caption of a ListCell.
   variant?: FieldVariant
+  // `small` is for a form that already shows the color somewhere else, as the
+  // card of an event in a sheet: the circles take less room on their line.
+  size?: ColorSwatchSize
   style?: StyleProp<TextFieldLayoutStyle>
 }
 
@@ -36,10 +41,29 @@ export type ColorSwatchFieldProps = {
 // touch target.
 export const SwatchSize = 32
 const RING_WIDTH = 2
-const RING_GAP = 2
-const RING_OFFSET = -(RING_WIDTH + RING_GAP)
-const CHECK_SIZE = 16
-const HIT_SLOP = (MinTouchTarget - SwatchSize) / 2
+
+function swatchMeasures(swatch: number, ringGap: number, check: number) {
+  const ringReach = RING_WIDTH + ringGap
+  return {
+    circle: { width: swatch, height: swatch },
+    ring: {
+      top: -ringReach,
+      left: -ringReach,
+      right: -ringReach,
+      bottom: -ringReach,
+    },
+    ringReach,
+    check,
+    hitSlop: (MinTouchTarget - swatch) / 2,
+  }
+}
+
+// The small circle keeps a wider gap: a thin ring close to a small circle reads
+// as one thick edge.
+const Measures: Record<ColorSwatchSize, ReturnType<typeof swatchMeasures>> = {
+  regular: swatchMeasures(SwatchSize, 2, 16),
+  small: swatchMeasures(28, 3, 14),
+}
 
 const swatchTestID = (testID: string, color: string) => `${testID}-${color}`
 
@@ -52,8 +76,10 @@ export function ColorSwatchField({
   error,
   disabled = false,
   variant = "boxed",
+  size = "regular",
   style,
 }: ColorSwatchFieldProps) {
+  const measures = Measures[size]
   const theme = useTheme()
   const ios = Platform.OS === "ios"
 
@@ -67,18 +93,29 @@ export function ColorSwatchField({
       style={style}
     >
       <View
-        style={[styles.row, variant === "grouped" && styles.groupedRow]}
+        style={[
+          styles.row,
+          {
+            paddingVertical: measures.ringReach,
+            paddingHorizontal: measures.ringReach,
+          },
+          variant === "grouped" && styles.groupedRow,
+        ]}
         accessibilityRole="radiogroup"
       >
         {options.map((option) => {
           const selected = option.color === value
           return (
-            <View key={option.color} style={styles.slot}>
+            <View key={option.color} style={measures.circle}>
               {selected ? (
                 <View
                   testID={`${swatchTestID(testID, option.color)}-ring`}
                   pointerEvents="none"
-                  style={[styles.ring, { borderColor: option.color }]}
+                  style={[
+                    styles.ring,
+                    measures.ring,
+                    { borderColor: option.color },
+                  ]}
                 />
               ) : null}
               <Pressable
@@ -91,7 +128,7 @@ export function ColorSwatchField({
                 accessibilityLabel={option.label}
                 accessibilityHint={fieldErrorHint(error)}
                 disabled={disabled}
-                hitSlop={HIT_SLOP}
+                hitSlop={measures.hitSlop}
                 onPress={() => {
                   haptics.selection()
                   onChange(option.color)
@@ -104,6 +141,7 @@ export function ColorSwatchField({
                 style={({ pressed }) =>
                   StyleSheet.flatten([
                     styles.swatch,
+                    measures.circle,
                     {
                       backgroundColor: option.color,
                       opacity:
@@ -116,7 +154,7 @@ export function ColorSwatchField({
                   <Icon
                     ios="checkmark"
                     android="check"
-                    size={CHECK_SIZE}
+                    size={measures.check}
                     scaling="fixed"
                     iosWeight="bold"
                     color={theme.onPrimary}
@@ -137,8 +175,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: Spacing.three,
-    paddingVertical: -RING_OFFSET,
-    paddingHorizontal: -RING_OFFSET,
   },
   groupedRow: {
     justifyContent: "space-between",
@@ -146,22 +182,12 @@ const styles = StyleSheet.create({
     rowGap: Spacing.three,
     paddingHorizontal: 0,
   },
-  slot: {
-    width: SwatchSize,
-    height: SwatchSize,
-  },
   ring: {
     position: "absolute",
-    top: RING_OFFSET,
-    left: RING_OFFSET,
-    right: RING_OFFSET,
-    bottom: RING_OFFSET,
     borderRadius: Radii.pill,
     borderWidth: RING_WIDTH,
   },
   swatch: {
-    width: SwatchSize,
-    height: SwatchSize,
     borderRadius: Radii.pill,
     alignItems: "center",
     justifyContent: "center",

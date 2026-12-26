@@ -6,6 +6,10 @@ export const Colors = {
     background: "#ffffff",
     backgroundGrouped: "#F2F2F7",
     surfaceGrouped: "#ffffff",
+    backgroundSheet: "#F2F2F7",
+    surfaceSheet: "#ffffff",
+    selectedSheet: "#E0E1E6",
+    separatorSheet: "#C6C6C8",
     backgroundElement: "#F0F0F3",
     backgroundSelected: "#E0E1E6",
     textSecondary: "#60646C",
@@ -49,6 +53,10 @@ export const Colors = {
     background: "#000000",
     backgroundGrouped: "#000000",
     surfaceGrouped: "#1C1C1E",
+    backgroundSheet: "#1C1C1E",
+    surfaceSheet: "#2C2C2E",
+    selectedSheet: "#3A3A3C",
+    separatorSheet: "#444446",
     backgroundElement: "#212225",
     backgroundSelected: "#2E3135",
     textSecondary: "#B0B4BA",
@@ -189,6 +197,20 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - outline on surfaceGrouped → 4.01:1 light / 4.50:1 dark (UI ✅)
  *   - destructive, error, positive, informational, onPrimarySoft: rows in contrast.ts
  *
+ *   SHEET SURFACES: the same hierarchy inside a sheet of iPhone. In dark the system
+ *   lifts a sheet above the page behind it, so each grey is one step lighter than
+ *   on a grouped page; in light the two are the same. `RootPage surface="sheet"`
+ *   paints `backgroundSheet`, its cards `surfaceSheet`, a pressed row
+ *   `selectedSheet` and the line between two rows `separatorSheet`.
+ *   - text on backgroundSheet → 18.82:1 light / 17.01:1 dark (body AAA)
+ *   - textSecondary on backgroundSheet → 5.32:1 light / 8.17:1 dark (body ✅)
+ *   - text on surfaceSheet → 21:1 light / 13.94:1 dark (body AAA)
+ *   - textSecondary on surfaceSheet → 5.94:1 light / 6.69:1 dark (body ✅)
+ *   - outline on surfaceSheet → 4.01:1 light / 3.68:1 dark (UI ✅)
+ *   - actionText on surfaceSheet → 5.87:1 light / 4.18:1 dark: UI only. Words in
+ *     the brand pink do not go on the card of a sheet; `onPrimarySoft` is the pink
+ *     that carries words there (5.23:1 dark on its wash).
+ *
  *   ERROR SURFACE — the ErrorNotice wash: iOS systemRed at 12% (light, #FF3B30)
  *   and 20% (dark, #FF453A), composited over the page before the ratio is taken.
  *   `onErrorSurface` carries the notice copy, `error` its warning glyph (3:1 UI):
@@ -216,11 +238,12 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - `destructiveAction` is the label of an action that deletes, on iPhone. Read it
  *     through `useDestructiveTextColor()`. It is the red that the system itself
  *     draws under Increase Contrast, so it has no second value for that setting:
- *       destructiveAction light #D70015 on background / surfaceGrouped #fff → 5.38:1 (body ✅)
- *       destructiveAction light #D70015 on backgroundGrouped #F2F2F7 → 4.82:1 (body ✅)
+ *       destructiveAction light #D70015 on background / surfaceGrouped / surfaceSheet #fff → 5.38:1 (body ✅)
+ *       destructiveAction light #D70015 on backgroundGrouped / backgroundSheet #F2F2F7 → 4.82:1 (body ✅)
  *       destructiveAction light #D70015 on backgroundElement #F0F0F3 → 4.73:1 (body ✅)
  *       destructiveAction dark #FF6961 on background / backgroundGrouped #000 → 7.44:1 (body AAA)
- *       destructiveAction dark #FF6961 on surfaceGrouped #1C1C1E → 6.03:1 (body ✅)
+ *       destructiveAction dark #FF6961 on surfaceGrouped / backgroundSheet #1C1C1E → 6.03:1 (body ✅)
+ *       destructiveAction dark #FF6961 on surfaceSheet #2C2C2E → 4.94:1 (body ✅)
  *       destructiveAction dark #FF6961 on backgroundElement #212225 → 5.64:1 (body ✅)
  *   - Solid destructive fill (swipe actions) mirrors `primaryStrong`/`onPrimary`:
  *     `onDestructive` (#fff) on `destructiveStrong` (#D32F2F) → 4.98:1 (body ✅, both schemes);
@@ -275,6 +298,7 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  * - `separator` — hairline list separators + the logo-chip stroke; matches the
  *   platform separator (UIKit .separator flattened: light #C6C6C8, dark #38383A).
  *   Decorative redundancy (rows are separated by layout), exempt from 3:1.
+ *   `separatorSheet` is the same line on the card of a sheet, exempt too.
  * - `textTertiary` — the iOS disclosure-indicator tint (UIKit .tertiaryLabel:
  *   rgba(60,60,67,.3) / rgba(235,235,245,.3)). The chevron is a redundant
  *   affordance (the whole row is the accessible button), exempt from 3:1.
@@ -339,6 +363,14 @@ export const ListGeometry = {
     headerIconRadius: 20,
     trailingGap: Spacing.two,
     groupedRadius: { glass: 16, legacy: 10 },
+    // A form inside a sheet follows the lists of the system: from iOS 26 on,
+    // taller rows and rounder cards. A row that holds a control of the system
+    // (a date, a menu) keeps the same height as a row of text.
+    sheet: {
+      rowMinHeight: 52,
+      rowPaddingVertical: Spacing.two,
+      groupedRadius: { glass: 26, legacy: 10 },
+    },
   },
   android: {
     rowMinHeight: 48,
