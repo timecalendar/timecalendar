@@ -211,6 +211,29 @@ describe("an event that ends the same day", () => {
   })
 })
 
+describe("a save that is refused", () => {
+  it.each([
+    ["Heure de fin", "18:30", WRONG, "Heure de fin"],
+    ["Heure de début", "", MISSING, "Date de début"],
+  ])(
+    "goes to the title first, then to a wrong time (%s)",
+    async (label, hour, message, firstWrong) => {
+      open(at(10, 15, 18, 30), at(10, 15, 20))
+      set("Titre", "")
+      set(label, hour)
+      await click("Enregistrer")
+      expect(await screen.findByText("Un titre est requis.")).toBeVisible()
+      expect(screen.getByText(message)).toBeVisible()
+      expect(field("Titre")).toHaveFocus()
+
+      set("Titre", "Garde")
+      await click("Enregistrer")
+      await waitFor(() => expect(field(firstWrong)).toHaveFocus())
+      expect(save).not.toHaveBeenCalled()
+    },
+  )
+})
+
 describe("an event that ends another day", () => {
   it("opens with two dates, and moves with its start", async () => {
     open(at(10, 16, 18), at(10, 18, 16))

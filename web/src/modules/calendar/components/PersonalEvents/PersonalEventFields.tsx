@@ -72,9 +72,10 @@ export function PersonalEventFields({
   repeat,
 }: PersonalEventFieldsProps) {
   const { t } = useTranslation("calendar")
+  // In the order of the screen: a refused save goes to the first wrong field.
+  const title = useTextOfForm("title", control, formEvent)
   const startsAt = useController({ control, name: "startsAt" })
   const endsAt = useController({ control, name: "endsAt" })
-  const title = useTextOfForm("title", control, formEvent)
   const location = useTextOfForm("location", control, formEvent)
   const color = useTextOfForm("color", control, formEvent)
   const description = useTextOfForm("description", control, formEvent)
