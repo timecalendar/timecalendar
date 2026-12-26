@@ -21,13 +21,52 @@ env:
   EXPO_PUBLIC_API_URL: http://10.0.2.2:3005
 
 jobs:
+  # The counting build of run 51949166755 left an empty database. This says why, and
+  # nothing is built again when it does start.
+  try:
+    name: Try the build there is
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      sound: ${{ steps.try.outcome }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-counting
+          path: apps/counting
+          run-id: 51949166755
+          github-token: ${{ github.token }}
+      - &kvm
+        name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Try
+        id: try
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: python3 mobile/proof/speed.py /tmp/proof "$PWD/apps" try 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: try-counting
+          path: /tmp/proof
+          retention-days: 7
+
   build:
     name: Build (${{ matrix.kind }})
+    needs: try
+    if: ${{ needs.try.outputs.sound != 'success' }}
     strategy:
+      fail-fast: false
       matrix:
-        # `plain` has the React of a release: the true waits. `counting` has the one that
-        # says what each part takes.
-        kind: [plain, counting]
+        # The two halves of what the first counting build changed in React.
+        kind: [profiling, wrapped]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -45,8 +84,7 @@ jobs:
       - name: Put the timers in the app
         run: python3 mobile/proof/instrument.py
       - name: Take the React that counts
-        if: ${{ matrix.kind == 'counting' }}
-        run: python3 mobile/proof/patch_renderer.py mobile/node_modules/react-native
+        run: python3 mobile/proof/patch_renderer.py mobile/node_modules/react-native ${{ matrix.kind }}
       - uses: gradle/actions/setup-gradle@v6
       - name: Prebuild Android (dev variant)
         working-directory: ./mobile
@@ -66,37 +104,48 @@ jobs:
           retention-days: 3
 
   measure:
-    name: Measure (${{ matrix.kind }}, ${{ matrix.order }})
-    needs: build
+    name: Measure (counting, ${{ matrix.order }})
+    needs: [try, build]
+    if: ${{ !cancelled() && needs.try.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        kind: [plain, counting]
         order: [forwards, backwards]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
+        if: ${{ needs.try.outputs.sound == 'success' }}
         with:
-          name: android-${{ matrix.kind }}
-          path: apps
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+          name: android-counting
+          path: apps/counting
+          run-id: 51949166755
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        if: ${{ needs.try.outputs.sound != 'success' }}
+        continue-on-error: true
+        with:
+          name: android-profiling
+          path: apps/profiling
+      - uses: actions/download-artifact@v8
+        if: ${{ needs.try.outputs.sound != 'success' }}
+        continue-on-error: true
+        with:
+          name: android-wrapped
+          path: apps/wrapped
+      - *kvm
       - name: Measure
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           profile: pixel_6
-          script: python3 mobile/proof/speed.py /tmp/proof "$PWD/apps/app-release.apk" "${{ matrix.order }}" 7
+          script: python3 mobile/proof/speed.py /tmp/proof "$PWD/apps" "${{ matrix.order }}" 7
       - name: Keep the numbers
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: arrival-speed-${{ matrix.kind }}-${{ matrix.order }}
+          name: arrival-speed-counting-${{ matrix.order }}
           path: /tmp/proof
           retention-days: 7

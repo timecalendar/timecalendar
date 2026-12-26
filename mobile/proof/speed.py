@@ -1,5 +1,6 @@
 """How long a touch waits, on one emulator. Proof only, never merged.
-Usage: speed.py OUT APK forwards|backwards STARTS"""
+Usage: speed.py OUT APPS try|forwards|backwards STARTS
+Of the builds in APPS, takes the first one that starts, and keeps what the others said."""
 import json
 import re
 import sqlite3
@@ -10,7 +11,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-out, apk, order, starts = Path(sys.argv[1]), sys.argv[2], sys.argv[3], int(sys.argv[4])
+out, apps, order, starts = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], int(sys.argv[4])
 APP = "fr.samuelprak.timecalendar.dev"
 DATA = f"/data/data/{APP}/files/SQLite"
 out.mkdir(parents=True, exist_ok=True)
@@ -28,23 +29,45 @@ stop = lambda: shell(f"am force-stop {APP}")
 iso = lambda at: at.strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
-def seed():
-    """The data of the developer screen, which also sets the clock of the app."""
-    adb("root"); adb("wait-for-device")
-    time.sleep(3)
-    shell("settings put global hide_error_dialogs 1")
-    adb("install", "-r", apk)
-    shell(f"am start -W -a android.intent.action.VIEW -d 'timecalendar-dev://dev-screenshot?locale=fr&theme=light&screen=home' {APP}")
-    time.sleep(40)
-    stop()
+def read_seed():
+    """The database of the app, once its classes are in it."""
     to = out / "seed"
     to.mkdir(exist_ok=True)
     for name in ("db", "db-wal", "db-shm"):
+        (to / f"timecalendar.{name}").unlink(missing_ok=True)
         adb("pull", f"{DATA}/timecalendar.{name}", str(to), check=False)
+    if not (to / "timecalendar.db").exists():
+        return None
     db = sqlite3.connect(to / "timecalendar.db")
-    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    db.close()
-    return to / "timecalendar.db"
+    try:
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        return to / "timecalendar.db" if db.execute("SELECT count(*) FROM calendar_events").fetchone()[0] else None
+    except sqlite3.DatabaseError:
+        return None
+    finally:
+        db.close()
+
+
+def seed(kind, apk):
+    """The data of the developer screen, which also sets the clock of the app. None when
+    this build does not start: its log says why."""
+    adb("uninstall", APP, check=False)
+    adb("install", "-r", str(apk))
+    adb("logcat", "-c")
+    shell(f"am start -W -a android.intent.action.VIEW -d 'timecalendar-dev://dev-screenshot?locale=fr&theme=light&screen=home' {APP}")
+    for _ in range(12):
+        time.sleep(10)
+        if read_seed():
+            time.sleep(15)
+            stop()
+            return read_seed()
+    log = adb("logcat", "-d", "-v", "epoch")
+    (out / f"{kind}-does-not-start.log").write_text(log)
+    (out / f"{kind}-does-not-start.png").write_bytes(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+    print(f"{kind}: no classes after 120 s. Files:", shell(f"ls -l {DATA}", check=False), "process:", shell(f"pidof {APP}", check=False), flush=True)
+    said = [line for line in log.splitlines() if re.search(r"ReactNativeJS|AndroidRuntime|FATAL|JavascriptException|hermes|DEBUG  *:|libc  *:", line)]
+    print("\n".join(line[:600] for line in said[:80]), flush=True)
+    return None
 
 
 def push(file):
@@ -122,7 +145,18 @@ def grouped(launches):
     return by_name
 
 
-seeded = seed()
+adb("root"); adb("wait-for-device")
+time.sleep(3)
+shell("settings put global hide_error_dialogs 1")
+seeded = None
+for kind in ("counting", "profiling", "wrapped"):
+    for apk in (apps / kind).glob("*.apk"):
+        seeded = seeded or seed(kind, apk)
+        if seeded and not (out / "build.txt").exists():
+            (out / "build.txt").write_text(kind)
+            print("Measured build:", kind, flush=True)
+if not seeded:
+    raise SystemExit("No build starts")
 files = {"few": (500, 0), "series": (500, 60), "many": (5000, 0)}
 for case, (classes, series) in files.items():
     files[case] = out / f"with-{case}.db"
@@ -132,6 +166,12 @@ shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS", check=False)
 shell("logcat -G 8M", check=False)
 
 activity = shell(f"cmd package resolve-activity --brief {APP}").split()[-1]
+if order == "try":
+    launch(activity, files["few"])
+    lines = launch(activity, files["few"])
+    (out / "try.json").write_text(json.dumps(lines))
+    print(len(lines), "lines, the last one:", str(lines[-1:])[:200])
+    raise SystemExit(0 if lines and lines[-1][1] == "add-task-sheet" else "It did not say everything")
 results = {}
 for case in files if order == "forwards" else reversed(files):
     # The first start is not counted: Android still prepares the app.
