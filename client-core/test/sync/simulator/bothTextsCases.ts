@@ -831,6 +831,42 @@ const TYPED_OVER_THEN_BACK = define(
   },
 )
 
+/**
+ * Seed 85000590 of the lines. Device 0 types over a text that it has seen, and the newer
+ * one gets a line of its own beside the task that is back. That one is deleted again.
+ */
+const besideThenDeleted = (name: string, ...last: readonly Action[]) =>
+  define(
+    `both texts: the newer one has a line of its own, and ${name}`,
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        sync(2),
+        typeTask(1, "seen"),
+        sync(1),
+        sync(0),
+        remove(2),
+        step(2),
+        typeTask(1, "brought back"),
+        sync(1),
+        bringBack(1),
+        sync(1),
+        typeTask(0, "typed over it"),
+        ...last,
+      ],
+      { devices: 3 },
+    ),
+  )
+const BESIDE_THEN_DELETED = [
+  besideThenDeleted("the task that is back is deleted", remove(1, 1)),
+  besideThenDeleted("the event that is back is deleted", sync(0), remove(0)),
+]
+
 /** Without a check of their own: the rules of the judge find the bug. */
 export const BOTH_TEXTS_SPOTS = [
   { bug: "typedSawHidden", one: TYPED_OVER_REPAIR },
@@ -1014,6 +1050,7 @@ export const BOTH_TEXTS: readonly Case[] = [
   ANSWER_LOST,
   JOINED_THEN_DELETED,
   TYPED_OVER_THEN_BACK,
+  ...BESIDE_THEN_DELETED,
   ...BOTH_TEXTS_SPOTS.map(({ one }) => one),
   ...TASKS,
   ...EVENTS,
