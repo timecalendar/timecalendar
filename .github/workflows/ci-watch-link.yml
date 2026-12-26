@@ -1,0 +1,39 @@
+name: CI watch link
+
+# The Swift rules of mobile/modules/watch-link, with a false session. A Mac, because
+# Foundation on Linux has no compression. It builds no app and takes about a minute.
+on:
+  push:
+    paths:
+      - "mobile/modules/watch-link/ios/**"
+      - "mobile/modules/watch-link/tests/**"
+      - ".github/workflows/ci-watch-link.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test-watch-link:
+    name: Test the link with the watch
+    runs-on: macos-26
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: mobile/modules/watch-link
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v7
+
+      - name: Test the rules with a false session
+        run: |
+          swiftc ios/WatchEnvelope.swift ios/WatchLinkCore.swift tests/main.swift -o "$RUNNER_TEMP/watch-link"
+          "$RUNNER_TEMP/watch-link"
+
+      - name: Check the part around the session of Apple
+        run: |
+          xcrun -sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios16.4-simulator \
+            ios/WatchEnvelope.swift ios/WatchLinkCore.swift ios/PhoneWatchLink.swift

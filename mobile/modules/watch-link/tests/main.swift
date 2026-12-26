@@ -1,0 +1,322 @@
+import Foundation
+
+// The rules of the link with a false session, without a watch. ci-watch-link.yml runs it:
+//   swiftc ios/WatchEnvelope.swift ios/WatchLinkCore.swift tests/main.swift -o /tmp/t && /tmp/t
+
+final class FalseSession: WatchSession {
+  var isActivated = true
+  var isPaired = true
+  var isWatchAppInstalled = true
+  var isComplicationEnabled = true
+  var isReachable = true
+  var remainingComplicationUserInfoTransfers = 50
+  var receivedApplicationContext: [String: Any] = [:]
+
+  var activations = 0
+  var contexts: [[String: Any]] = []
+  var messages: [[String: Any]] = []
+  var faces: [[String: Any]] = []
+  var contextError: Error?
+  var failMessage: ((Error) -> Void)?
+
+  var sendings: [Int] { [contexts.count, messages.count, faces.count] }
+
+  func activate() { activations += 1 }
+  func updateApplicationContext(_ message: [String: Any]) throws {
+    if let contextError { throw contextError }
+    contexts.append(message)
+  }
+  func sendMessage(_ message: [String: Any], onFailure: @escaping (Error) -> Void) {
+    messages.append(message)
+    failMessage = onFailure
+  }
+  func wakeFace(_ message: [String: Any]) { faces.append(message) }
+}
+
+final class Listener: WatchLinkListener {
+  var states: [WatchState] = []
+  var failures: [WatchSendFailure] = []
+  var steps: [String] = []
+
+  func watchStateChanged(_ state: WatchState) { states.append(state) }
+  func watchSendFailed(_ failure: WatchSendFailure) { failures.append(failure) }
+  func watchStepsArrived(_ steps: String) { self.steps.append(steps) }
+}
+
+func error(_ code: Int) -> Error {
+  NSError(domain: "WCErrorDomain", code: code, userInfo: [NSLocalizedDescriptionKey: "Maths B12"])
+}
+
+/// Letters that do not compress below their own size by more than a half.
+func randomText(_ count: Int) -> String {
+  var seed: UInt64 = 42
+  let letters = Array("abcdefghijklmnopqrstuvwxyz0123456789éàç\"{}:,")
+  return String((0..<count).map { _ -> Character in
+    seed = seed &* 6364136223846793005 &+ 1442695040888963407
+    return letters[Int(seed >> 33) % letters.count]
+  })
+}
+
+var passed = 0
+func test(_ name: String, _ body: (FalseSession, WatchLinkCore, Listener) throws -> Void) rethrows {
+  let session = FalseSession()
+  var clock = 1_000.0
+  let link = WatchLinkCore(session: session, now: {
+    clock += 1
+    return Date(timeIntervalSince1970: clock)
+  })
+  let listener = Listener()
+  link.listener = listener
+  current = name
+  try body(session, link, listener)
+  passed += 1
+}
+
+var current = ""
+func expect<T: Equatable>(_ value: T, _ expected: T, line: UInt = #line) {
+  guard value == expected else {
+    print("\(current) (line \(line)): got \(value), expected \(expected)")
+    exit(1)
+  }
+}
+
+test("not supported") { _, _, _ in
+  let link = WatchLinkCore(session: nil)
+  link.start()
+  expect(link.currentState(), WatchState(isSettled: true))
+  expect(link.faceUpdatesLeft(), 0)
+  expect(link.send("a", wakesFace: true), WatchSendResult(status: .noWatch))
+  expect(link.receivedSteps(), nil)
+}
+
+test("every way, with the same bytes") { session, link, _ in
+  let result = link.send("Maths", wakesFace: true)
+  expect(result.status, .sent)
+  expect(result.sentBy, [.context, .message, .face])
+  expect(result.failures, [])
+  for message in session.contexts + session.messages + session.faces {
+    expect(WatchEnvelope.open(message), "Maths")
+    expect((message["data"] as? Data)?.count, result.bytes)
+  }
+}
+
+test("the same document twice is two contexts, or the system drops the second") { session, link, _ in
+  _ = link.send("Maths", wakesFace: false)
+  _ = link.send("Maths", wakesFace: false)
+  expect(NSDictionary(dictionary: session.contexts[0]).isEqual(to: session.contexts[1]), false)
+  expect(session.contexts[0]["data"] as? Data, session.contexts[1]["data"] as? Data)
+}
+
+for (name, remove) in [
+  ("no watch", { (session: FalseSession) in session.isPaired = false }),
+  ("no app on the watch", { (session: FalseSession) in session.isWatchAppInstalled = false })
+] {
+  test(name) { session, link, listener in
+    remove(session)
+    expect(link.send("Maths", wakesFace: true), WatchSendResult(status: .noWatch))
+    expect(session.sendings, [0, 0, 0])
+    expect(link.currentState().isAppInstalled, false)
+    expect(link.currentState().isWidgetOnFace, false)
+    expect(link.currentState().isReachable, false)
+    expect(listener.failures, [])
+  }
+}
+
+test("not reachable") { session, link, _ in
+  session.isReachable = false
+  expect(link.send("Maths", wakesFace: true).sentBy, [.context, .face])
+  expect(session.sendings, [1, 0, 1])
+}
+
+test("the face is woken only when asked, with our widget and some budget") { session, link, _ in
+  expect(link.send("Maths", wakesFace: false).sentBy, [.context, .message])
+  session.remainingComplicationUserInfoTransfers = 0
+  expect(link.send("Maths", wakesFace: true).sentBy, [.context, .message])
+  session.remainingComplicationUserInfoTransfers = 1
+  session.isComplicationEnabled = false
+  expect(link.send("Maths", wakesFace: true).sentBy, [.context, .message])
+  expect(session.faces.count, 0)
+}
+
+test("before the activation, only the newest document waits") { session, link, listener in
+  session.isActivated = false
+  link.start()
+  expect(session.activations, 1)
+  expect(link.currentState(), WatchState())
+  expect(link.faceUpdatesLeft(), 0)
+  expect(link.receivedSteps(), nil)
+  expect(link.send("old", wakesFace: true).status, .waiting)
+  expect(link.send("new", wakesFace: false).status, .waiting)
+  expect(session.sendings, [0, 0, 0])
+
+  session.isActivated = true
+  link.activationEnded(nil)
+  // The old one had to wake the face, so the new one does.
+  expect(session.sendings, [1, 1, 1])
+  expect(WatchEnvelope.open(session.contexts[0]), "new")
+  expect(listener.states.map(\.isAppInstalled), [true])
+  expect(session.activations, 1)
+
+  link.activationEnded(nil)
+  expect(session.sendings, [1, 1, 1])
+}
+
+test("a document that waited never follows a newer one") { session, link, _ in
+  session.isActivated = false
+  _ = link.send("old", wakesFace: true)
+  session.isActivated = true
+  expect(link.send("new", wakesFace: false).sentBy, [.context, .message, .face])
+  link.activationEnded(nil)
+  expect(session.contexts.map { WatchEnvelope.open($0) }, ["new"])
+}
+
+test("a document that waited is forgotten without a watch") { session, link, listener in
+  session.isActivated = false
+  _ = link.send("Maths", wakesFace: true)
+  session.isActivated = true
+  session.isPaired = false
+  link.activationEnded(nil)
+  session.isPaired = true
+  link.stateChanged()
+  link.activationEnded(nil)
+  expect(session.sendings, [0, 0, 0])
+  expect(listener.failures, [])
+}
+
+test("an activation that fails says no watch, and is tried again") { session, link, listener in
+  session.isActivated = false
+  link.start()
+  link.activationEnded(error(7004))
+  expect(listener.states, [WatchState(isSettled: true)])
+  // Nothing was lost: no error for the many students without a watch.
+  expect(listener.failures, [])
+  expect(link.currentState(), WatchState(isSettled: true))
+  expect(session.activations, 2)
+
+  expect(link.send("Maths", wakesFace: false).status, .waiting)
+  expect(session.activations, 3)
+  link.activationEnded(error(7004))
+  expect(listener.failures, [WatchSendFailure(.activation, error(7004))])
+  expect(listener.states.count, 1)
+
+  session.isActivated = true
+  link.activationEnded(nil)
+  expect(session.sendings, [1, 1, 0])
+  _ = link.currentState()
+  expect(session.activations, 3)
+}
+
+test("another watch") { session, link, listener in
+  link.stateChanged()
+  session.isActivated = false
+  link.stateChanged()
+  expect(link.send("Maths", wakesFace: false).status, .waiting)
+  // Not before the first session is closed.
+  expect(session.activations, 0)
+  link.deactivated()
+  expect(session.activations, 1)
+  session.isActivated = true
+  link.activationEnded(nil)
+  expect(session.sendings, [1, 1, 0])
+  expect(listener.states.map(\.isSettled), [true, false, true])
+}
+
+test("one event for each change, none without a change") { session, link, listener in
+  link.stateChanged()
+  link.stateChanged()
+  session.isReachable = false
+  link.stateChanged()
+  session.isComplicationEnabled = false
+  link.stateChanged()
+  session.isWatchAppInstalled = false
+  link.stateChanged()
+  session.isPaired = false
+  link.stateChanged()
+  session.remainingComplicationUserInfoTransfers = 3
+  link.stateChanged()
+  expect(listener.states, [
+    WatchState(isSettled: true, isPaired: true, isAppInstalled: true, isWidgetOnFace: true, isReachable: true),
+    WatchState(isSettled: true, isPaired: true, isAppInstalled: true, isWidgetOnFace: true),
+    WatchState(isSettled: true, isPaired: true, isAppInstalled: true),
+    WatchState(isSettled: true, isPaired: true),
+    WatchState(isSettled: true)
+  ])
+}
+
+test("a failure of each way does not stop the others") { session, link, listener in
+  session.contextError = error(7006)
+  let result = link.send("Maths", wakesFace: true)
+  expect(result.status, .sent)
+  expect(result.sentBy, [.message, .face])
+  expect(result.failures, [WatchSendFailure(.context, error(7006))])
+  // The number alone: the text of an error could hold a class.
+  expect(result.failures[0].code, "WCErrorDomain 7006")
+
+  session.failMessage?(error(7007))
+  link.sendFailed(.face, error(7014))
+  expect(listener.failures.map(\.step), [.message, .face])
+
+  session.isReachable = false
+  expect(link.send("Maths", wakesFace: false).status, .failed)
+}
+
+test("a late failure of a document that waited is told by an event") { session, link, listener in
+  session.isActivated = false
+  _ = link.send("Maths", wakesFace: false)
+  session.isActivated = true
+  session.contextError = error(7006)
+  link.activationEnded(nil)
+  expect(listener.failures, [WatchSendFailure(.context, error(7006))])
+}
+
+test("a document above the limit does not leave, and says its size") { session, link, _ in
+  let text = randomText(200_000)
+  let bytes = try! WatchEnvelope.compress(text).count
+  expect(bytes > WatchLinkCore.maximumBytes, true)
+  expect(link.send(text, wakesFace: true), WatchSendResult(status: .tooLarge, bytes: bytes))
+  expect(session.sendings, [0, 0, 0])
+}
+
+test("the bytes that arrive are the bytes that were given") { session, link, _ in
+  // The three sizes of the ticket, once compressed.
+  for (count, kilobytes) in [(1_390, 1), (41_800, 30), (83_400, 60)] {
+    let text = randomText(count)
+    let result = link.send(text, wakesFace: true)
+    expect(result.status, .sent)
+    expect(Int((Double(result.bytes) / 1024).rounded()), kilobytes)
+    for message in [session.contexts.last!, session.messages.last!, session.faces.last!] {
+      // What the system does between the two devices.
+      let wire = try! PropertyListSerialization.data(fromPropertyList: message, format: .binary, options: 0)
+      expect(wire.count < 65_536, true)
+      let arrived = try! PropertyListSerialization.propertyList(from: wire, format: nil) as! [String: Any]
+      expect(WatchEnvelope.open(arrived), text)
+    }
+  }
+}
+
+test("a text compressed elsewhere is read: raw DEFLATE, without a header") { _, _, _ in
+  // node -p 'zlib.deflateRawSync("Maths, Maths, Maths é").toString("base64")'
+  let data = Data(base64Encoded: "800sySjWUfBFohQOrwQA")!
+  expect(WatchEnvelope.open(["format": 1, "data": data, "sentAt": 0]), "Maths, Maths, Maths é")
+}
+
+test("the steps of the watch, before and after the app asks") { session, link, listener in
+  expect(link.receivedSteps(), nil)
+  let message = WatchEnvelope.pack(try! WatchEnvelope.compress("stored"), sentAt: Date())
+  session.receivedApplicationContext = message
+  expect(link.receivedSteps(), "stored")
+  link.received(message)
+  expect(listener.steps, ["stored"])
+}
+
+test("something else than our format is left alone") { session, link, listener in
+  let data = try! WatchEnvelope.compress("stored")
+  for message in [[:], ["format": 2, "data": data], ["format": 1], ["format": 1, "data": Data([1, 2, 3])]] as [[String: Any]] {
+    session.receivedApplicationContext = message
+    expect(link.receivedSteps(), nil)
+    link.received(message)
+  }
+  expect(listener.steps, [])
+}
+
+print("\(passed) tests of the watch link passed")
