@@ -1616,7 +1616,7 @@ const deletions: Exchange[] = [
       "This device had read everything, but it did not show the second task on the event: it had moved it elsewhere, and that move was lost. The deletion names the first task only, so the second one counts as not seen, whatever `seen` says. The event and both tasks carry their content.",
     before: server(41, [
       stored("personalEvent", EVENT, 30, DENTIST),
-      stored("task", EVENT_TASK, 30, VITALE),
+      stored("task", EVENT_TASK, 31, VITALE),
       stored("task", id("a", 3), 41, { ...VITALE, position: "k" }),
     ]),
     request: request(41, [
@@ -1648,7 +1648,7 @@ const deletions: Exchange[] = [
           version: 43,
           deleted: true,
           discarded: VITALE,
-          discardedVersions: writtenAt(30, VITALE),
+          discardedVersions: writtenAt(31, VITALE),
         },
         {
           kind: "task",

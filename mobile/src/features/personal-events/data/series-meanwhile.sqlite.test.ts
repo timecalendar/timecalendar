@@ -362,6 +362,7 @@ describe("an event that shows once", () => {
   })
 
   it("is deleted with its tasks, without a question", async () => {
+    const [card] = readTaskRows().keys()
     const request = requestOn("10-27", deletion)
     const asked = ask(request)
     expect(asked.question.ask).toBe("nothing")
@@ -372,7 +373,8 @@ describe("an event that shows once", () => {
     expect(await snapshot()).toMatchObject({
       tasks: [],
       events: [],
-      queue: [`delete personalEvent ${DENTIST.uid}`],
+      // With the task that was on the screen.
+      queue: [`delete personalEvent ${DENTIST.uid} ${card}`],
     })
     expect(askSeries(request, ZONE)).toEqual({ status: "gone" })
   })

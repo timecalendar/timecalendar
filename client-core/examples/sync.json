@@ -4064,28 +4064,28 @@
           {
             "kind": "task",
             "record": "aaaa0001-0000-4000-8000-000000000001",
-            "version": 30,
+            "version": 31,
             "fields": {
               "owner": {
                 "value": {
                   "personalEvent": "eeee0001-0000-4000-8000-000000000001"
                 },
-                "version": 30,
+                "version": 31,
                 "typed": "2026-09-28T10:00:00Z"
               },
               "text": {
                 "value": "Apporter la carte Vitale",
-                "version": 30,
+                "version": 31,
                 "typed": "2026-09-28T10:00:00Z"
               },
               "done": {
                 "value": false,
-                "version": 30,
+                "version": 31,
                 "typed": "2026-09-28T10:00:00Z"
               },
               "position": {
                 "value": "V",
-                "version": 30,
+                "version": 31,
                 "typed": "2026-09-28T10:00:00Z"
               }
             }
@@ -4188,10 +4188,10 @@
               "position": "V"
             },
             "discardedVersions": {
-              "owner": 30,
-              "text": 30,
-              "done": 30,
-              "position": 30
+              "owner": 31,
+              "text": 31,
+              "done": 31,
+              "position": 31
             }
           },
           {
