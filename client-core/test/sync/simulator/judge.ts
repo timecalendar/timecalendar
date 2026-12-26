@@ -1507,7 +1507,7 @@ export class Judge {
     const over = before
       .filter(isOver)
       .flatMap(textsOf)
-      .filter((text) => !isWaiting(text))
+      .filter((text) => !isWaiting({ ...text, isBack: false }))
     const open = before.filter((one) => !one.closed && !isOver(one))
     // Like `stillOffers`, they may be about another account.
     if (over.length > 0)
