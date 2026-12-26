@@ -174,6 +174,26 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "eventNotGivenBack",
+    what: "after a restore, a device drops the event that the account lacks",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/compare.ts",
+        "  })\n  sendMissing(plan, account)\n",
+        `  })
+  sendMissing(plan, account)
+  if (isRestored)
+    for (const [key, { kind }] of [...plan.records]) {
+      const isKnown = account.live.has(key) || account.deleted.has(key)
+      if (kind !== "personalEvent" || isKnown) continue
+      plan.rows.delete(key)
+      plan.records.delete(key)
+    }\n`,
+      ],
+    ],
+  },
+  {
     name: "deletionNotWaiting",
     what: "a sign-out says nothing of a deletion that never reached the account",
     research: [],

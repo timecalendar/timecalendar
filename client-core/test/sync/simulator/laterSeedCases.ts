@@ -1,6 +1,7 @@
 import {
   add,
   addAgain,
+  addAgainDuring,
   backUpServer,
   bringBack,
   CALENDAR,
@@ -127,6 +128,33 @@ const moved = (name: string, last: readonly Action[]) =>
       ],
       three,
     ),
+  )
+
+const LEAVES: Action = { a: "signOut", d: 1, mode: "remove", online: true }
+/** The backup has the task on its new event, and not this event yet. */
+const movedAndRestored = (
+  name: string,
+  before: readonly Action[],
+  accepts: Case["accepts"] = [],
+) =>
+  define(
+    `a restore between a task and its event: ${name}`,
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(B, task),
+        add(B, event),
+        move(B, 0),
+        step(B),
+        sync(A),
+        sync(B),
+        ...before,
+        restoreServer,
+      ],
+      { isCut: true },
+    ),
+    { accepts },
   )
 
 /** B moves the task to a new event, and a restore of the server takes both. */
@@ -435,6 +463,26 @@ const ACCEPTED: readonly Case[] = [
   ]),
   // Seed 720100440 of `--edits`: loss 1 of D02, nobody read "Studio" on the laptop.
   isUnderCopy,
+  // Seed 2026129894. The link of the copy waits, and its calendar merges into the one
+  // that the first phone gave: loss 7 of D02.
+  define(
+    "added again: a link waits on a calendar that merges into another one",
+    script([CALENDAR], 1, [
+      add(B),
+      restoreServer,
+      add(A),
+      clone(B),
+      addAgain(B, 1),
+      addAgain(C, 1),
+    ]),
+  ),
+  // Seed 2026137169 of `--moves`. A never read the event, and only B could give it back.
+  movedAndRestored("its phone signed out before", [LEAVES], ["restore"]),
+  movedAndRestored(
+    "its phone keeps it, signed out",
+    [{ ...LEAVES, mode: "keep" }],
+    ["notSentYet"],
+  ),
 ]
 
 const ITEM_BESIDE = [rename(B, "asked"), bringBack(A)]
@@ -549,6 +597,26 @@ export const LATER_SEED_SPOTS: readonly { bug: string; one: Case }[] = [
   },
   // Not a text that arrived, and that no waiting value of its field covers.
   { bug: "arrivedNotShown", one: isNotUnderTitle },
+  // Not a link whose calendar is still there.
+  {
+    bug: "pageOverLink",
+    one: define(
+      "added again: a page brings the link of another phone while this one waits",
+      script([CALENDAR], 1, [
+        loseCalendar,
+        addAgain(B),
+        sync(B),
+        addAgainDuring(A),
+        sync(A),
+      ]),
+      { accepts: ["secondLink"] },
+    ),
+  },
+  // Not an event that a phone of this account can still give back.
+  {
+    bug: "eventNotGivenBack",
+    one: movedAndRestored("its phone is still there", []),
+  },
   // Not a link of the same account.
   {
     bug: "ignoresEveryLink",

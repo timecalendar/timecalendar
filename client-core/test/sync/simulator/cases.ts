@@ -3841,7 +3841,7 @@ export const calendarName = 0
 /** Another edit of the calendar, so that a page brings it without a calendar. */
 const RENAMED_ELSEWHERE = [type(1, "elsewhere", calendarName), sync(1)]
 /** The student adds the calendar again while a page is on its way. */
-const addAgainDuring = (d: number): Action => ({
+export const addAgainDuring = (d: number): Action => ({
   a: "slow",
   d,
   e: d,

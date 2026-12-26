@@ -1924,6 +1924,17 @@ export class Judge {
         writes.delete(what)
         continue
       }
+      // Its calendar went into the one that another device had added again, and that
+      // one stays with its link.
+      if (
+        isLink(write) &&
+        this.#merged.get(write.key)?.side === side &&
+        is === this.#valueIn(side.live, what)
+      ) {
+        write.isIgnored = true
+        writes.delete(what)
+        continue
+      }
       // The account deleted the item, and says so on a later page. The device has
       // the typed value in a line already.
       const isOffered = offers
@@ -3377,19 +3388,22 @@ export class Judge {
   }
 
   /**
-   * Why the account never had this event: it was on the phone that made it only. That one
-   * was lost or erased, its student removed the data or joined another account, or it is
-   * still signed out.
+   * Why the account does not have this event: it never had it, or a restore took it away,
+   * and it was on the phone that made it only. That one was lost or erased, its student
+   * removed the data or joined another account, or it is still signed out.
    */
-  #whyNeverSent(account: number, event: string): Exception | null {
+  #whyOnPhoneOnly(account: number, event: string): Exception | null {
     const writes = [...this.#writes.values()]
       .flat()
       .filter((write) => write.key === event && write.account === account)
-    const isOnPhoneOnly = ({ excuse, isSent, arrivedAt }: Write) =>
-      excuse !== null &&
-      ["lostDevice", "removed", "joined", "notSentYet"].includes(excuse) &&
-      !isSent &&
-      arrivedAt.length === 0
+    const reasons = ["lostDevice", "removed", "joined", "notSentYet"]
+    const isOnPhoneOnly = (write: Write) =>
+      write.excuse !== null &&
+      (this.#isForgotten(write)
+        ? [...reasons, "unheard", "restore"].includes(write.excuse)
+        : reasons.includes(write.excuse) &&
+          !write.isSent &&
+          write.arrivedAt.length === 0)
     return writes.every(isOnPhoneOnly) ? (writes[0]?.excuse ?? null) : null
   }
 
@@ -3469,7 +3483,7 @@ export class Judge {
             ? "taskAlone"
             : isMovedAlone
               ? "movedAlone"
-              : this.#whyNeverSent(account, event)
+              : this.#whyOnPhoneOnly(account, event)
         if (side.reached.has(event) || why === null)
           throw new Violation(
             "NO EVENT",
