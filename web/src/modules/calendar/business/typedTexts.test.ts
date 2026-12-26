@@ -30,6 +30,7 @@ import { openElsewhere, OTHER_PLACES } from "../testing/elsewhere"
 import { BASKET } from "../testing/weeklySeries"
 import type { WorkspaceEvent } from "../types"
 import { datesInRange } from "./eventDates"
+import { seenDateOf } from "./personalEvents"
 import { buildTaskList } from "./taskList"
 import type { Task } from "./tasks"
 import { useTaskEditing } from "./useTaskEditing"
@@ -178,8 +179,6 @@ type Case = {
   name: string
   /** The date goes: what is typed is not saved, and its details close. */
   remove?: SeriesAnswer
-  /** Another event shows the date now, on this day, and its details stay open. */
-  openOn?: string
   next: (undo: Undo | undefined) => Promise<unknown>
   shown: string[]
   saved: string[]
@@ -218,9 +217,10 @@ const cases: Case[] = [
   },
   {
     name: "moved them all by 7 days",
+    // The field goes with the name. The text goes to the day where it was typed.
     next: () => edit(write, "10-15", moveBy(7), "all"),
     shown: ["11-05"],
-    saved: ["11-05 Basket: Shoes"],
+    saved: ["10-29 Basket: Shoes"],
   },
   {
     name: "changed this one and the following ones",
@@ -229,37 +229,16 @@ const cases: Case[] = [
     saved: [],
   },
   {
-    name: "changed this one and the following ones, with its details open",
-    next: () => edit(write, "10-29", rename, "following"),
-    openOn: "10-29",
-    shown: ["10-29"],
-    saved: ["10-29 Handball: Shoes"],
-  },
-  {
     name: "chose that it never repeats after this one",
     next: endThere,
     shown: ["10-29"],
     saved: [],
   },
   {
-    name: "chose that it never repeats after this one, with its details open",
-    next: endThere,
-    openOn: "10-29",
-    shown: ["10-29"],
-    saved: ["10-29 Basket: Shoes"],
-  },
-  {
     name: "moved this one alone",
     next: () => edit(write, "10-29", moveBy(1), "this"),
     shown: ["10-30"],
     saved: [],
-  },
-  {
-    name: "moved this one alone, with its details open",
-    next: () => edit(write, "10-29", moveBy(1), "this"),
-    openOn: "10-30",
-    shown: ["10-30"],
-    saved: ["10-30 Basket: Shoes"],
   },
   {
     name: "and a third one both cut the series there",
@@ -273,7 +252,7 @@ describeBoth(
   "a new task typed on 29 October, once another place changed it",
   () => {
     it.each(cases)("$name", async (one) => {
-      const { on, type, close, closeAll, shown, editing } = screen
+      const { on, type, close, closeAll, shown } = screen
       await storeWeekly()
       if (one.hasTask) await addTasks("10-29", "Ball")
       type("10-29", "Shoes")
@@ -286,14 +265,16 @@ describeBoth(
         expect(isTold()).toBe(true)
       }
       await elsewhere(() => one.next(undo))
-      if (one.openOn) editing.follow(opened, on(one.openOn))
       expect(shown()).toEqual(one.shown)
       forget()
       await closeAll()
       expect(saved()).toEqual(one.saved)
-      // Shown and not saved: the student is told, and can still submit it.
+      // Shown and not saved: the student is told once, and can still submit it.
       const isSaved = one.saved.some((text) => text.endsWith("Shoes"))
-      expect(isTold()).toBe(one.shown.length > 0 && !isSaved)
+      expect(isTold()).toBe(one.shown.length > 0 && !isSaved && !one.remove)
+      forget()
+      await closeAll()
+      expect(isTold()).toBe(false)
     })
 
     it("does not lose the text of a deleted date that moved meanwhile", async () => {
@@ -314,7 +295,7 @@ describeBoth(
       )
       expect(shown()).toEqual(["11-05"])
       await closeAll()
-      expect(saved()).toEqual(["11-05 Basket: Shoes"])
+      expect(saved()).toEqual(["10-29 Basket: Shoes"])
     })
 
     it("goes to the date on screen when the student submits it", async () => {
@@ -365,9 +346,10 @@ describeBoth("a new task typed on one of two parts that have this date", () => {
     )
     await close(opened)
     expect(isTold()).toBe(true)
+    // Once is enough: the student knows that it waits.
     forget()
     await close(on("10-28"))
-    expect(isTold()).toBe(true)
+    expect(isTold()).toBe(false)
     expect(saved()).toEqual([])
     expect(shown()).toEqual(["10-28"])
   })
@@ -383,7 +365,7 @@ describeBoth("a new task typed on one of two parts that have this date", () => {
     expect(on("11-05").title).toBe("Handball")
     forget()
     await close(on("10-28"))
-    expect(isTold()).toBe(true)
+    expect(isTold()).toBe(false)
     expect(saved()).toEqual([])
     expect(shown()).toEqual(["10-28"])
 
@@ -563,7 +545,8 @@ describeBoth("a new task, on one device alone", () => {
     const asked = await ask(write, request)
     await act(async () => {
       const done = await workspaceActions.editSeries(request, asked, answer)
-      expect(done?.status).toBe("saved")
+      if (done?.status !== "saved") throw new Error("Not saved")
+      if (done.shown) screen.editing.carry(request, done.shown)
     })
     await settle()
   }
@@ -645,7 +628,9 @@ describeBoth("a new task, on one device alone", () => {
       })
     })
     await settle()
-    editing.follow(opened, on("10-16"))
+    const moved = on("10-16")
+    editing.carry(seenDateOf(BASKET.id, opened), seenDateOf(BASKET.id, moved))
+    editing.follow(opened, moved)
     expect(shown()).toEqual(["10-16"])
     await close(on("10-16"))
     expect(saved()).toEqual(["10-16 Basket: Shoes"])

@@ -4,6 +4,7 @@ import {
   scopeOf,
   type SeriesAnswer,
   type SeriesDeed,
+  type SeenDate,
   type SeriesRequest,
 } from "@timecalendar/client-core/events"
 import {
@@ -15,7 +16,7 @@ import {
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { useToast } from "@/lib/useToast"
+import { browserClock } from "../../business/dateHelpers"
 import { doneMessage, questionTitle } from "../../business/scopeWords"
 import type { EventSelection } from "../../business/useEventSelection"
 import { workspaceActions } from "../../store/calendarStore"
@@ -30,13 +31,23 @@ export type SheetPage = {
   onBack: () => void
 }
 
+/** What stays on a date that is edited here: its details, and what is typed there. */
+export type SeriesFollower = {
+  /** Null once it is deleted. */
+  follow: (next: SeenDate | null, from: SeenDate) => void
+  /** After the undo of that edit. */
+  goBack: EventSelection["goBack"]
+}
+
 export type SeriesQuestionOptions = {
   deed: SeriesDeed
   /** What the event is called on the page under the question. */
   title: string
   /** The question goes away with this opening of the sheet. */
   session: number
-  selection: Pick<EventSelection, "follow" | "goBack">
+  /** The date as the sheet under the question shows it now. */
+  seen: SeenDate | null
+  selection: SeriesFollower
   onSaved: (message: string, undo: () => Promise<unknown>) => void
 }
 
@@ -62,6 +73,7 @@ export function useSeriesQuestion({
   deed,
   title,
   session,
+  seen,
   selection,
   onSaved,
 }: SeriesQuestionOptions): {
@@ -72,7 +84,6 @@ export function useSeriesQuestion({
   openerRef: RefObject<HTMLButtonElement | null>
 } {
   const { t } = useTranslation("calendar")
-  const toast = useToast()
   const titleId = useId()
   const openerRef = useRef<HTMLButtonElement>(null)
   const isWriting = useRef(false)
@@ -98,6 +109,12 @@ export function useSeriesQuestion({
     setBacks((count) => count + 1)
   }
 
+  /** The question stays on its day, and the date can have another event since. */
+  const latestOf = (request: SeriesRequest): SeriesRequest =>
+    seen && browserClock.isSameDay(seen.shownAt, request.shownAt)
+      ? { ...request, ...seen }
+      : request
+
   const write = async (
     request: SeriesRequest,
     asked: AskedQuestion,
@@ -109,7 +126,7 @@ export function useSeriesQuestion({
     if (!result) return
     if (result.status === "saved") {
       const { shown, undo } = result
-      selection.follow(shown)
+      selection.follow(shown, request)
       const scope = scopeOf(asked.question, answer) ?? { dates: 1 }
       return onSaved(doneMessage(t, deed, scope), async () => {
         if ((await undo()) && shown) selection.goBack(shown, request)
@@ -126,7 +143,7 @@ export function useSeriesQuestion({
         isNew: true,
       })
     // Never written without a word: it is not the date that the student saw.
-    toast.error(t("storage.notSaved.eventChanged"))
+    workspaceActions.sayEventChanged()
     goBack()
   }
 
@@ -134,7 +151,7 @@ export function useSeriesQuestion({
     const saved = await workspaceActions.askSeries(request)
     if (!saved) return
     const asked = saved.value
-    if (!asked) return toast.error(t("storage.notSaved.eventChanged"))
+    if (!asked) return workspaceActions.sayEventChanged()
     const answer = pickIn(asked.question)
     if (asked.question.ask === "nothing")
       return write(request, asked, answer, 0)
@@ -144,7 +161,7 @@ export function useSeriesQuestion({
   const confirm = async ({ request, asked, answer, times, isNew }: Pending) => {
     if (isWriting.current || isNew) return
     isWriting.current = true
-    await write(request, asked, answer, times)
+    await write(latestOf(request), asked, answer, times)
     isWriting.current = false
   }
 

@@ -732,9 +732,11 @@ export const workspaceActions = {
   askSeries: (request: SeriesRequest) =>
     saveEdit(seriesEdits.askSeries(request)),
   editSeries,
+  /** An edit was not written: its event is no longer what the student saw. */
+  sayEventChanged: () => setState({ failure: { reason: "eventChanged" } }),
   /** Its value is false when no copy can be made of this class. */
-  addTask: (target: TaskTarget, text: string, leftOn?: string) =>
-    saveEdit(taskEdits.addTask(target, text, getState().eventCache, leftOn)),
+  addTask: (target: TaskTarget, text: string, on?: SeenDate) =>
+    saveEdit(taskEdits.addTask(target, text, getState().eventCache, on)),
   /** `on` is where the task shows, for one of an event of the student. */
   saveTaskText: (
     task: Task,

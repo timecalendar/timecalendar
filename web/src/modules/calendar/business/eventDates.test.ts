@@ -463,9 +463,9 @@ describe("an event and its day", () => {
 
   // 25 October has 25 hours in Paris, and two dates of a series that is in UTC.
   it.each([
-    ["stay on its date once it repeats from there", "2026-10-24T22:30:00.000Z"],
-    ["are gone once it repeats from another day", "2026-10-25T22:30:00.000Z"],
-  ] as const)("%s", (_, start) => {
+    ["from there", "2026-10-24T22:30:00.000Z", "2026-10-24"],
+    ["from the day before", "2026-10-25T22:30:00.000Z", "2026-10-25"],
+  ] as const)("stay on its date once it repeats %s", (_, start, day) => {
     const once = { ...DENTIST, time: { start, end: start } }
     const { once: shown } = read({ rows: [once], marks: [] })
     const hook = renderHook(
@@ -486,16 +486,15 @@ describe("an event and its day", () => {
     }
     hook.rerender(read({ rows: [daily], marks: [] }))
     pass()
-    expect(hook.result.current.isGone).toBe(start !== first)
-    expect(hook.result.current.selectedEvent?.day).toBe(
-      start === first ? "2026-10-24" : undefined,
-    )
+    expect(hook.result.current.isGone).toBe(false)
+    expect(hook.result.current.selectedEvent).toMatchObject({ day, start })
   })
 
   // The timetable hears of the marks and of the events one after the other.
   it("stays open while a date gets its own event, and while an undo takes it back", () => {
     const { result, rerender } = openDetails()
     const day = "2026-11-12"
+    const partOf = { event: BASKET.id, day }
     const time = {
       start: "2026-11-12T17:30:00.000Z",
       end: "2026-11-12T19:00:00.000Z",
@@ -506,12 +505,17 @@ describe("an event and its day", () => {
       title: "Match",
       time,
       repeat: null,
-      partOf: { event: "basket", day },
+      partOf,
     }
     const { rows, marks } = WEEKLY_SERIES
     const hidden = [...marks, hideDate(day)]
-    const shownAt = new Date(time.start)
-    const next = { open: { event: "own", day }, family: BASKET.id, shownAt }
+    const before = {
+      event: BASKET.id,
+      isOnce: false,
+      shownAt: new Date(time.start),
+      name: partOf,
+    }
+    const next = { ...before, event: "own", isOnce: true }
     act(() => result.current.follow(next))
     rerender(read({ rows, marks: hidden }))
     expect(result.current.open).toBe(true)
@@ -520,6 +524,7 @@ describe("an event and its day", () => {
     expect(result.current.open).toBe(true)
     expect(result.current.selectedEvent?.title).toBe("Match")
 
+    act(() => result.current.goBack(next, before))
     rerender(read({ rows, marks: hidden }))
     expect(result.current.open).toBe(true)
     rerender(events)

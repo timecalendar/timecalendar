@@ -28,6 +28,7 @@ import {
   type Write,
 } from "../../sync/testing/seriesElsewhere"
 import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
+import { askSeries } from "../store/seriesEdits"
 import { addTask } from "../store/taskEdits"
 import { openElsewhere, OTHER_PLACES } from "../testing/elsewhere"
 import { BASKET, DENTIST } from "../testing/weeklySeries"
@@ -111,9 +112,15 @@ const show = () => {
         .filter(({ start }) => start.startsWith(day))
         .map(({ title }) => title),
     isGone: () => result.current.selection.isGone,
-    follow: (next: SeenDate | null) => result.current.selection.follow(next),
-    goBack: (from: SeenDate, to: SeenDate) =>
-      result.current.selection.goBack(from, to),
+    /** An edit of this page, and its undo. */
+    follow: (next: SeenDate | null, from: SeenDate) => {
+      if (next) result.current.editing.carry(from, next)
+      result.current.selection.follow(next)
+    },
+    goBack: (from: SeenDate, to: SeenDate) => {
+      result.current.editing.carry(from, to)
+      result.current.selection.goBack(from, to)
+    },
     /** Where the details are. */
     place: () => `${selected().start.slice(5, 16)} ${selected().title}`,
     type: (text: string) => result.current.editing.typeNew(selected(), text),
@@ -192,7 +199,7 @@ describe.each(OTHER_PLACES)("the open details, %s", (_name, open) => {
     }
   })
 
-  it("go on with the date when it got its own event, and then all moved", async () => {
+  it("follow the date, and save no text of another day by itself", async () => {
     await store(THURSDAY)
     screen.openOn("2026-10-22")
     screen.type("Shoes")
@@ -204,20 +211,24 @@ describe.each(OTHER_PLACES)("the open details, %s", (_name, open) => {
     expect(screen.place()).toBe("10-29T17:30 Basket")
     expect(screen.isGone()).toBe(false)
     await screen.leave()
-    expect(saved()).toEqual(["10-29 Basket: Ball", "10-29 Basket: Shoes"])
+    expect(saved()).toEqual(["10-29 Basket: Ball"])
+    expect(isTold()).toBe(true)
+    expect(screen.typed()).toBe("Shoes")
   })
 
   it.each([
-    ["2026-10-15", "10-15T19:30 Basket"],
-    ["2026-10-29", "10-29T20:30 Basket"],
+    ["2026-10-15", 0, "10-15T16:30 Basket"],
+    ["2026-10-29", 0, "10-29T17:30 Basket"],
+    ["2026-10-15", 3, "10-15T19:30 Basket"],
+    ["2026-10-29", 3, "10-29T20:30 Basket"],
   ])(
-    "stay on %s when the student stops it here with other hours, and after the undo",
-    async (day, place) => {
+    "stay on %s when the student stops it here, %s hours later, and after the undo",
+    async (day, hours, place) => {
       await store(BASKETS)
       screen.openOn(day)
       const before = screen.place()
       screen.type("Shoes")
-      const request = await requestOn(write, day.slice(5), stopAt(3))
+      const request = await requestOn(write, day.slice(5), stopAt(hours))
       const asked = await ask(write, request)
       const undo = await act(async () => {
         const result = await workspaceActions.editSeries(
@@ -226,7 +237,7 @@ describe.each(OTHER_PLACES)("the open details, %s", (_name, open) => {
           "following",
         )
         if (result?.status !== "saved") throw new Error("Not saved")
-        screen.follow(result.shown)
+        screen.follow(result.shown, request)
         return result.undo
       })
       await settle()
@@ -267,7 +278,7 @@ describe.each(OTHER_PLACES)("the open details, %s", (_name, open) => {
         workspaceActions.editSeries(request, asked, "following"),
       )
       if (result?.status !== "saved") throw new Error("Not saved")
-      act(() => screen.follow(result.shown))
+      act(() => screen.follow(result.shown, request))
       await settle()
       expect(screen.place()).not.toMatch(/^10-15/)
 
@@ -283,7 +294,7 @@ describe.each(OTHER_PLACES)("the open details, %s", (_name, open) => {
     },
   )
 
-  it("never go to another date once their part is stopped and the first one goes on", async () => {
+  it("are gone once their part is stopped, although the first one goes on", async () => {
     await store(BASKETS)
     await elsewhere(() => edit(write, "10-22", rename, "following"))
     screen.openOn("2026-10-29")
@@ -293,32 +304,22 @@ describe.each(OTHER_PLACES)("the open details, %s", (_name, open) => {
       await edit(write, "10-22", stopAt(0), "following")
       await goOnElsewhere()
     })
-    expect(screen.place()).toBe("10-29T17:30 Basket")
+    // The first series has a date on that day: it is another event.
+    expect(screen.titlesOn("2026-10-29")).toEqual(["Basket"])
+    expect(screen.isGone()).toBe(true)
     await screen.leave()
-    expect(saved()).toEqual(["10-29 Basket: Shoes"])
-
-    const asked = await ask(write, removal)
-    await act(async () => {
-      await workspaceActions.editSeries(removal, asked, "this")
-    })
-    await settle()
-    expect(screen.titlesOn("2026-10-22")).toEqual(["Handball"])
-    expect(screen.titlesOn("2026-10-29")).toEqual([])
+    expect(saved()).toEqual([])
+    expect(isTold()).toBe(true)
+    // An answer that was asked before is for nothing any more.
+    expect((await write(askSeries(removal))).value).toBeNull()
   })
 
-  it("stay on the date that is left when it is stopped elsewhere", async () => {
+  it.each([
+    ["it is the date that is left", "2026-10-24T22:30"],
+    ["another date of the same day is left", "2026-10-25T22:30"],
+  ])("are gone when it is stopped elsewhere and %s", async (_what, start) => {
     await store(DAILY)
-    screen.openOn("2026-10-24T22:30")
-    await elsewhere(stopElsewhere)
-    expect(screen.isGone()).toBe(false)
-    screen.type("Shoes")
-    await screen.leave()
-    expect(saved()).toEqual(["10-24 Basket: Shoes"])
-  })
-
-  it("are gone when another date of the same day is left", async () => {
-    await store(DAILY)
-    screen.openOn("2026-10-25T22:30")
+    screen.openOn(start)
     screen.type("Shoes")
     await elsewhere(stopElsewhere)
     expect(screen.isGone()).toBe(true)

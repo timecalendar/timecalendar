@@ -1,12 +1,16 @@
 import type { SeenDate, SeriesContent } from "@timecalendar/client-core/events"
 import { describe, expect, it } from "vitest"
+import {
+  lineOf,
+  OPEN_DATE_CASES,
+  playCase,
+} from "../../../../../client-core/test/openDateCases"
 import { playRounds } from "../../../../../client-core/test/seenDateRounds"
 import {
   dateStillShown,
   type StoredEvents,
 } from "../../calendar/business/eventDates"
 import { seenDateOf } from "../../calendar/business/personalEvents"
-import type { TaskTarget } from "../../calendar/business/tasks"
 import { EventChangedError } from "../../calendar/store/storeErrors"
 import { addTask } from "../../calendar/store/taskEdits"
 import { createMemoryBackend } from "../../calendar/store/workspaceBackend"
@@ -16,11 +20,12 @@ import { makeEventData } from "../../calendar/testing/workspace"
 import { readRows, storeContent } from "../testing/seriesContent"
 import type { Write } from "../testing/seriesElsewhere"
 
-// A date is open, and random edits of its series arrive. The details that follow it, and
-// a task typed on it, each find that date again in the real store, or nothing.
+// A date is open, and edits of its series arrive. The details that follow it, and a task
+// that was typed on it, each find that date again in the real store, or nothing.
 
 const env = import.meta.env as Record<string, string | undefined>
 const ROUNDS = Number(env.VITE_RANDOM_ROUNDS ?? 150)
+const FIRST = Number(env.VITE_RANDOM_FIRST ?? 1)
 const TEXT = "Shoes"
 
 async function openStore(content: SeriesContent) {
@@ -39,30 +44,24 @@ const readStored = async (write: Write): Promise<StoredEvents> => {
 }
 
 /** Where the details are. */
-function follow(stored: StoredEvents, seen: SeenDate) {
-  const shown = dateStillShown(readTimetableOf(stored).events, seen)
+function follow(stored: StoredEvents, seen: SeenDate, isAway: boolean) {
+  const shown = dateStillShown(readTimetableOf(stored).events, seen, isAway)
   const event = shown?.personalId
   if (!event) return null
-  const startsAt = new Date(shown.start)
-  return { event, startsAt, seen: seenDateOf(event, shown) }
+  const { title, start } = shown
+  const startsAt = new Date(start)
+  return { event, title, startsAt, seen: seenDateOf(event, shown) }
 }
 
-/** When the event that got the task starts. Null when it is refused. */
-async function placeOfTask(
-  write: Write,
-  { open, family, shownAt }: SeenDate,
-): Promise<Date | null> {
-  const start = shownAt.toISOString()
-  const target: TaskTarget & { personalId: string } = {
+/** When the event starts that a text left there is saved to. Null when it is refused. */
+async function placeOfTask(write: Write, seen: SeenDate): Promise<Date | null> {
+  const start = seen.shownAt.toISOString()
+  const target = {
     ...makeEventData({ start, end: start }),
-    personalId: open.event,
-    ...(open.day && {
-      day: open.day,
-      dateOf: { event: family, day: open.day },
-    }),
+    personalId: seen.event,
   }
   try {
-    await write(addTask(target, TEXT))
+    await write(addTask(target, TEXT, undefined, seen))
   } catch (error) {
     if (error instanceof EventChangedError) return null
     throw error
@@ -76,15 +75,30 @@ async function placeOfTask(
   return event!.time.startsAt
 }
 
+describe.each(OPEN_DATE_CASES)("an open date: $name", (one) => {
+  it.each(["inOne", "apart", "quickly"] as const)("%s", async (how) => {
+    const shown = await playCase(one, how, async (content, seen, isAway) => {
+      const write = await openStore(content)
+      const found = follow(await readStored(write), seen, isAway)
+      return (
+        found && {
+          line: lineOf(found.title, found.startsAt),
+          seen: found.seen,
+        }
+      )
+    })
+    expect(shown).toBe(one.shown[how])
+  })
+})
+
 describe("an open date, after random edits", { timeout: 60_000 }, () => {
-  it("is the one with its name, for the details and for a task", async () => {
+  it("is what the student saw, for the details and for a task", async () => {
     const { faults, count } = await playRounds(
-      ROUNDS,
-      async (content, seen) => {
+      { first: FIRST, rounds: ROUNDS },
+      async (content, seen, isAway) => {
         const write = await openStore(content)
-        const found = follow(await readStored(write), seen)
-        expect(await placeOfTask(write, seen)).toEqual(found?.startsAt ?? null)
-        return found
+        const found = follow(await readStored(write), seen, isAway)
+        return found && { ...found, saved: await placeOfTask(write, seen) }
       },
     )
     expect(faults.slice(0, 3)).toEqual([])

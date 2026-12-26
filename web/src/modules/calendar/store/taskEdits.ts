@@ -20,7 +20,7 @@ import {
   type Task,
   type TaskTarget,
 } from "../business/tasks"
-import { holdDate, idsShowing, isOnlyDate } from "./seriesEdits"
+import { holdDate, isOnlyDate } from "./seriesEdits"
 import { EventChangedError } from "./storeErrors"
 import { hasOwner, newId } from "./workspaceEdits"
 import { type EventCache, mergeTimetables } from "./workspaceView"
@@ -28,26 +28,6 @@ import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
 // Every edit of a task, as work for the one write function. `held` are the
 // timetables of this tab, which a full storage did not save.
-
-/**
- * Throws unless a new task goes to its own event. One that is left in its field goes only
- * to the event that it was typed on, while that one shows the date. One that the student
- * submits goes to the date on screen, unless two other events show it since: nobody knows
- * which one took its place.
- */
-async function checkEvent(
-  tx: WorkspaceTransaction,
-  { personalId, dateOf }: TaskTarget & { personalId: string },
-  leftOn: string | undefined,
-) {
-  const shown = dateOf ? await idsShowing(tx, dateOf) : [personalId]
-  const isShown = shown.includes(personalId)
-  const isRight =
-    leftOn === undefined
-      ? isShown || shown.length < 2
-      : isShown && leftOn === personalId
-  if (!isRight) throw new EventChangedError()
-}
 
 async function readTasks(tx: WorkspaceTransaction, held: EventCache = {}) {
   const calendars = await tx.all("calendars")
@@ -73,16 +53,16 @@ const savePositions = async (
 }
 
 /**
- * The event of the student that a task is for, at the date of the screen. A date that a
- * series gives becomes one. Throws when the event is gone, or left that date: a task never
- * goes to an event that is not there.
+ * The event of the student that a task is for, at the date `on` or at the one of the
+ * screen. A date that a series gives becomes one. Throws when that date is gone, or is on
+ * another day: nothing is asked, so a task never goes where the student did not see it.
  */
 async function findEvent(
   tx: WorkspaceTransaction,
   { personalId, ...shown }: TaskTarget & { personalId: string },
-  leftOn: string | undefined,
+  on: SeenDate | undefined,
 ): Promise<string> {
-  const event = await holdDate(tx, seenDateOf(personalId, shown), leftOn)
+  const event = await holdDate(tx, on ?? seenDateOf(personalId, shown))
   if (!event) throw new EventChangedError()
   return event
 }
@@ -96,13 +76,13 @@ async function findPlace(
   id: string,
   shown: TaskTarget,
   held?: EventCache,
-  leftOn?: string,
+  on?: SeenDate,
 ) {
   const { personalId } = shown
   const event =
     personalId === undefined
       ? null
-      : await findEvent(tx, { ...shown, personalId }, leftOn)
+      : await findEvent(tx, { ...shown, personalId }, on)
   const target = event ? { ...shown, personalId: event } : shown
   const { tasksOf, timetable } = await readTasks(tx, held)
   const others = tasksOf(target).filter((task) => task.id !== id)
@@ -128,16 +108,13 @@ export const addTask =
     target: TaskTarget,
     typed: string,
     held?: EventCache,
-    /** The event that it was typed on, when it was left there and not submitted. */
-    leftOn?: string,
+    /** The date that it was typed on, when it was left there and not submitted. */
+    on?: SeenDate,
   ): WorkspaceWork<boolean> =>
   async (tx) => {
     if (validateTaskText(typed)) return false
-    const { personalId } = target
-    if (personalId !== undefined)
-      await checkEvent(tx, { ...target, personalId }, leftOn)
     const id = newId()
-    const place = await findPlace(tx, id, target, held, leftOn)
+    const place = await findPlace(tx, id, target, held, on)
     if (!place) return false
     const { owner, position, moved } = place
     await savePositions(tx, moved)
@@ -149,8 +126,8 @@ export const addTask =
 /**
  * Changes the text of a task, as the screen shows it. One that was removed while
  * the student typed is added again, as `again`: what is typed is never lost. Not when the
- * event of the student that had it on the date `on` is gone too, or shows another date: the
- * text then stays in its field.
+ * event of the student that had it on the date `on` is gone too, or is not on that day any
+ * more: the text then stays in its field.
  */
 export const saveTaskText =
   (

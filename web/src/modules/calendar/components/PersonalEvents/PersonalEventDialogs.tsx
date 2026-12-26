@@ -17,7 +17,8 @@ import type { WorkspaceEvent } from "../../types"
 import { EventTasks } from "../Tasks/EventTasks"
 import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
 import { PersonalEventEditor } from "./PersonalEventEditor"
-import { useSeriesQuestion } from "./useSeriesQuestion"
+import { useChangedMessage } from "./useChangedMessage"
+import { type SeriesFollower, useSeriesQuestion } from "./useSeriesQuestion"
 
 export type PersonalEventDialogsProps = {
   selection: EventSelection
@@ -56,6 +57,22 @@ export function PersonalEventDialogs({
 
   useFocusFallback(mainRef, open || form.form?.open === true)
 
+  // The form has its own message, over the details.
+  useChangedMessage(
+    selection,
+    () => !form.form?.open && !(event && taskEditing.isWaiting(event)),
+  )
+  const follower: SeriesFollower = {
+    follow: (next, from) => {
+      if (next) taskEditing.carry(from, next)
+      selection.follow(next)
+    },
+    goBack: (from, to) => {
+      taskEditing.carry(from, to)
+      selection.goBack(from, to)
+    },
+  }
+
   const [isRemoving, setRemoving] = useState(false)
   const finishRemoval = (message: string, undo: () => Promise<unknown>) => {
     closeEvent()
@@ -67,7 +84,8 @@ export function PersonalEventDialogs({
     deed: "remove",
     title: event?.title ?? "",
     session: selection.session,
-    selection,
+    seen: event?.personalId ? seenDateOf(event.personalId, event) : null,
+    selection: follower,
     onSaved: finishRemoval,
   })
   const removeWithTasks = async (shown: WorkspaceEvent, id: string) => {
@@ -124,7 +142,7 @@ export function PersonalEventDialogs({
         <PersonalEventEditor
           key={form.form.session}
           form={form.form}
-          selection={selection}
+          selection={follower}
           onClose={form.close}
           onPlaced={onPlaced}
         />

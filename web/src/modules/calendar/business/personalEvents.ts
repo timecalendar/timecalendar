@@ -24,11 +24,16 @@ export const keyOfDate = ({ id, day }: EventDate) =>
 /** What a screen keeps of a date that it shows, to find that one again and no other. */
 export const seenDateOf = (
   id: string,
-  { day, dateOf, start }: Pick<WorkspaceEvent, "day" | "dateOf" | "start">,
+  {
+    dateOf,
+    repeat,
+    start,
+  }: Pick<WorkspaceEvent, "dateOf" | "repeat" | "start">,
 ): SeenDate => ({
-  open: { event: id, day: day ?? null },
-  family: day === undefined ? id : (dateOf?.event ?? id),
+  event: id,
+  isOnce: !repeat || repeat.isOwn,
   shownAt: new Date(start),
+  name: dateOf ?? null,
 })
 
 /** An event of the student's own, as the form reads it. */

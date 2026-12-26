@@ -268,9 +268,10 @@ it("refuses to change or to delete one date for the whole series", async () => {
 
 it("deletes the following dates for the other devices, and brings them back", async () => {
   const request: SeriesRequest = {
-    open: { event: SERIES, day: "2027-02-01" },
-    family: SERIES,
+    event: SERIES,
+    isOnce: false,
     shownAt: new Date("2027-02-01T08:00:00Z"),
+    name: { event: SERIES, day: "2027-02-01" },
     edit: { do: "delete" },
   }
   const asked = await page.actions.askSeries(request)

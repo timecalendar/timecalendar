@@ -1,4 +1,4 @@
-import type { SeenDate } from "@timecalendar/client-core/events"
+import { isSameSeen, type SeenDate } from "@timecalendar/client-core/events"
 import {
   cleanTaskText,
   validateTaskText,
@@ -9,10 +9,11 @@ import {
   useWorkspaceStore,
   workspaceActions,
 } from "../store/calendarStore"
-import { dateOfTasks } from "../store/seriesEdits"
+import { dateOfTasks, findOnDay } from "../store/seriesEdits"
 import { newId } from "../store/workspaceEdits"
 import type { WorkspaceEvent } from "../types"
-import { keyOfDate } from "./personalEvents"
+import { browserClock } from "./dateHelpers"
+import { keyOfDate, seenDateOf } from "./personalEvents"
 import type { Task } from "./tasks"
 
 /** Where a text is typed: the page of the tasks, or the details of an event. */
@@ -20,8 +21,9 @@ export type TaskPlace = WorkspaceEvent | "page"
 const placeKeyOf = (place: TaskPlace) => (place === "page" ? place : place.key)
 
 /**
- * Where a new text is kept. A date of a series is known by its name: an undo gives it
- * another id, and a move another day. Any other event is known by its id.
+ * The field that shows a new text again. A date of a series is known by its name: an undo
+ * gives it another id, and a move another day. Any other event is known by its id. It never
+ * says where the text is saved.
  */
 const newTextKeyOf = ({ key, personalId, dateOf }: WorkspaceEvent) =>
   personalId === undefined
@@ -30,8 +32,13 @@ const newTextKeyOf = ({ key, personalId, dateOf }: WorkspaceEvent) =>
         dateOf ? { id: dateOf.event, day: dateOf.day } : { id: personalId },
       )
 
-/** `on` is the event that it was typed on, as long as its details stay open. */
-type NewText = { text: string; on: string | undefined }
+type NewText = {
+  text: string
+  /** The date that it was typed on, for an event of the student: it is saved there alone. */
+  on: SeenDate | undefined
+  /** The student knows that it waits in its field. */
+  isTold?: boolean
+}
 
 type Draft = {
   text: string
@@ -42,12 +49,23 @@ type Draft = {
   saving?: { text: string; done: Promise<boolean> }
   /** Its id once saved, when another tab removed the task meanwhile. */
   newId: string
+  isTold?: boolean
 }
 
 const dateOf = ({ owner }: Task) =>
   "personalEvent" in owner
     ? dateOfTasks(useWorkspaceStore.getState(), owner.personalEvent)
     : null
+
+/** Whether a text that waits can be saved by itself: its date is there again, on its day. */
+const isBack = (on: SeenDate | null | undefined) =>
+  Boolean(on && findOnDay(useWorkspaceStore.getState(), on))
+
+/** Whether the last edit was refused because its event is no longer what was seen. */
+const wasRefused = () =>
+  useWorkspaceStore.getState().failure?.reason === "eventChanged"
+
+const { isSameDay } = browserClock
 
 /** The tasks of an event can also be edited in the page. */
 const isOfEvent = ({ place, task: { owner } }: Draft, event: WorkspaceEvent) =>
@@ -113,7 +131,10 @@ export function useTaskEditing() {
           draft.on,
         )
         delete draft.saving
-        if (!saved?.value) return false
+        if (!saved?.value) {
+          draft.isTold = saved === null && wasRefused()
+          return false
+        }
         draft.task = { ...task, text: cleanTaskText(text) }
         // Not when the student went on typing, or gave it up, meanwhile.
         if (draft.text === text && drafts.current.get(id) === draft) cancel(id)
@@ -127,14 +148,15 @@ export function useTaskEditing() {
       newTexts.current.get(newTextKeyOf(event))?.text ?? ""
 
     /**
-     * Null when it is not saved: the text goes back to its field. What the student
-     * submits goes to the event on screen, and what is left there only to the one it was
-     * typed on.
+     * Null when it is not saved: the text goes back to its field. What the student submits
+     * goes to the date on screen, and what is left there only to the one it was typed on.
+     * Once the student knows that it waits, a closing says it no more.
      */
     const add = async (event: WorkspaceEvent, isLeft = false) => {
       const key = newTextKeyOf(event)
       const kept = newTexts.current.get(key)
       if (!kept || validateTaskText(kept.text)) return null
+      if (isLeft && kept.isTold && !isBack(kept.on)) return null
       newTexts.current.delete(key)
       const saved = await workspaceActions.addTask(
         event,
@@ -144,7 +166,8 @@ export function useTaskEditing() {
       if (saved?.value) return saved
       const since = newTexts.current.get(key)
       const text = since ? `${kept.text}\n${since.text}` : kept.text
-      newTexts.current.set(key, { ...kept, text })
+      const isTold = saved === null && wasRefused()
+      newTexts.current.set(key, { on: kept.on, text, isTold })
       return null
     }
 
@@ -162,7 +185,9 @@ export function useTaskEditing() {
       },
       type: (id: string, text: string) => {
         const draft = drafts.current.get(id)
-        if (draft) draft.text = text
+        if (!draft) return
+        draft.text = text
+        delete draft.isTold
       },
       textOf: (id: string) => drafts.current.get(id)?.text ?? "",
       cancel,
@@ -170,23 +195,59 @@ export function useTaskEditing() {
       typeNew: (event: WorkspaceEvent, text: string) => {
         const key = newTextKeyOf(event)
         if (text === "") newTexts.current.delete(key)
-        else newTexts.current.set(key, { text, on: event.personalId })
+        else {
+          const { personalId: id } = event
+          const on = id === undefined ? undefined : seenDateOf(id, event)
+          newTexts.current.set(key, { text, on })
+        }
       },
-      /** The open event has another id or another name: what is typed goes with it. */
+      /** Whether closing this event would say that a text of it is not saved. */
+      isWaiting: (event: WorkspaceEvent) => {
+        const kept = newTexts.current.get(newTextKeyOf(event))
+        const edits = [...drafts.current.values()].filter(
+          (draft) => draft.place === event.key && !isSaved(draft),
+        )
+        return [...(kept ? [kept] : []), ...edits].some(({ isTold }) => !isTold)
+      },
+      /** The student moved a date here, or took that back: what was typed there goes too. */
+      carry: (from: SeenDate, to: SeenDate) => {
+        const isThere = (on: SeenDate | null | undefined) =>
+          on &&
+          isSameSeen(on, from, browserClock) &&
+          isSameDay(on.shownAt, from.shownAt)
+        for (const draft of drafts.current.values())
+          if (isThere(draft.on)) draft.on = to
+        for (const [key, kept] of newTexts.current)
+          if (isThere(kept.on)) newTexts.current.set(key, { ...kept, on: to })
+      },
+      /**
+       * The open event is somewhere else, or has another id or name: what is typed shows
+       * there. It is saved there by itself only on the same day.
+       */
       follow: (from: WorkspaceEvent, to: WorkspaceEvent) => {
         for (const draft of drafts.current.values())
           if (draft.place === from.key) {
+            const { on } = draft
+            const now = dateOf(draft.task)
             draft.place = to.key
-            draft.on = dateOf(draft.task) ?? draft.on
+            if (now && (!on || isSameDay(on.shownAt, now.shownAt)))
+              draft.on = now
           }
         const [old, key] = [newTextKeyOf(from), newTextKeyOf(to)]
         const kept = newTexts.current.get(old)
         if (!kept || (old !== key && newTexts.current.has(key))) return
         newTexts.current.delete(old)
-        // What was typed on another event, and is only shown here, stays its own.
-        const isTypedHere = kept.on === from.personalId
-        const on = isTypedHere ? to.personalId : kept.on
-        newTexts.current.set(key, { ...kept, on })
+        const { personalId: was } = from
+        const { personalId: id } = to
+        const next = id === undefined ? undefined : seenDateOf(id, to)
+        // What was typed on another date, and is only shown here, stays its own.
+        const isIt =
+          was !== undefined &&
+          kept.on &&
+          next &&
+          isSameSeen(kept.on, seenDateOf(was, from), browserClock) &&
+          isSameDay(kept.on.shownAt, next.shownAt)
+        newTexts.current.set(key, isIt ? { ...kept, on: next } : kept)
       },
       newTextOf,
       add: (event: WorkspaceEvent) => add(event),
@@ -227,7 +288,9 @@ export function useTaskEditing() {
         )
         for (const [id, draft] of own) {
           const error = validateTaskText(draft.text)
+          const isKnown = draft.isTold && !isSaved(draft) && !isBack(draft.on)
           if (error === "textRequired") cancel(id)
+          else if (isKnown) continue
           else if (error) left.hasTooLong = true
           else await save(id)
         }

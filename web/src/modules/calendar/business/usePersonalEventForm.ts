@@ -9,8 +9,9 @@ import {
 } from "@timecalendar/client-core/events"
 import { useState } from "react"
 import { useWorkspaceStore } from "../store/calendarStore"
-import { browserClock, seriesContentOf } from "../store/seriesEdits"
+import { seriesContentOf } from "../store/seriesEdits"
 import type { WorkspaceEvent } from "../types"
+import { browserClock } from "./dateHelpers"
 import { eventFieldsOfRow, newEventStart, seenDateOf } from "./personalEvents"
 import { isInSeries } from "./repeats"
 

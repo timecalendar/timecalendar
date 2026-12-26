@@ -176,9 +176,10 @@ describe("an event that repeats", () => {
 
     // Deleted, it leaves a mark: a device that knows the zone does not show it again.
     const request = {
-      open: { event: ON_FRIDAY.id, day: null },
-      family: ON_FRIDAY.id,
+      event: ON_FRIDAY.id,
+      isOnce: true,
       shownAt: new Date(ON_FRIDAY.time.start),
+      name: null,
       edit: { do: "delete" as const },
     }
     const asked = (await workspaceActions.askSeries(request))?.value

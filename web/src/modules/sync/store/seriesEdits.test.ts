@@ -1,7 +1,6 @@
 import "fake-indexeddb/auto"
 import {
   dateFormValuesOf,
-  familyOf,
   findDate,
   seenOf,
   type SeriesContent,
@@ -86,9 +85,8 @@ async function play(example: Example, until = example.steps.length) {
     const date = findDate(before, open, clock)
     // The date of one example is hidden: it showed at midnight, for all that it matters.
     const shownAt = date?.startsAt ?? new Date(`${open.day}T00:00`)
-    const event = before.events.find(({ id }) => id === open.event)
-    const family = event && open.day !== null ? familyOf(event) : open.event
-    const request: SeriesRequest = { open, family, shownAt, edit }
+    const hidden = { event: open.event, isOnce: false, shownAt, name: null }
+    const request: SeriesRequest = { ...(date ? seenOf(date) : hidden), edit }
     const { value: asked } = await browser.write(askSeries(request))
     const at = new Date()
     const { value: result } = await browser.write(
