@@ -75,7 +75,7 @@ Three agents at most: one on what is shared, then one on the phone and one on th
   production. The review notes of that version name "Répéter".
 - [x] Before the value of either app opens, an event that is deleted offers back each task that another device had moved to it since. It is a rule of the
   server, done by Cloud sync (#975): a change of a series moves tasks by itself, so this becomes ordinary.
-- [ ] Before the value of either app opens, a task moved to an event already deleted is offered back too, and the server in production has this rule. The rule is on `main` (#979).
+- [x] Before the value of either app opens, a task moved to an event already deleted is offered back too, and the server in production has this rule (#979, in production since 2026-12-26).
 - [x] Before the value of either app opens, a mark of a hidden date whose series exists neither on the device nor in the account no longer enters the account when a device joins it (#1021).
 - [ ] Before the value of either app opens, every part of the same day leaves the family when one of them is edited ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
   (on `main`, #1013).
