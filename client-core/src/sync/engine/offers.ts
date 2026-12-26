@@ -509,11 +509,15 @@ export function getExpiredOffers(
   snapshot: Expiring & Pick<Snapshot, "records">,
   now: number,
 ): readonly OfferedText[] {
+  const over = getOver(snapshot, now)
+  if (over.length === 0) return []
   const refs = new Set(getRefsToExpire(snapshot, now).map(keyOf))
   const sending = getFieldsOf(snapshot.records, refs)
   // A `restored` line is in no list, and its refused text may still lose.
-  const awaited = getSending(hasAccount(snapshot.memory) ? snapshot.queue : [])
-  return getOver(snapshot, now).filter((offer) => {
+  const awaited = over.some(({ restored }) => restored)
+    ? getSending(hasAccount(snapshot.memory) ? snapshot.queue : [])
+    : new Map<string, RecordRef>()
+  return over.filter((offer) => {
     // One text of it may be rewritten, and another one still on its way.
     if (offer.restored) return !isAwaited(getItems(offer), awaited)
     if (offer.closed) return true
