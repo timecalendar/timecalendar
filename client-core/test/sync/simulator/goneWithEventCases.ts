@@ -33,7 +33,7 @@ import type { End } from "./world"
 // that the account kept, so nothing says later which one lost.
 
 /** All the texts in the list of this device, each as often as it is there. */
-const lists =
+export const lists =
   (d: number, ...texts: readonly string[]) =>
   ({ devices }: End): void => {
     const found = (devices[d]?.offers ?? [])

@@ -451,8 +451,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         "src/sync/engine/offers.ts",
-        "      if (!isAwaitedAnywhere(items, waiting, findCopies)) draft.dropOffer(offer)\n",
-        "      if (!isAwaitedAnywhere(items, waiting, findCopies)) {\n        draft.dropOffer(offer)\n        if (Date.parse(before.now) - Date.parse(offer.offeredAt) > DAYS_OFFERED * DAY) for (const one of draft.offers) if (!one.restored) draft.dropOffer(one)\n      }\n",
+        "      if (!isAwaitedAnywhere(items, waiting, alone)) draft.dropOffer(offer)\n",
+        "      if (!isAwaitedAnywhere(items, waiting, alone)) {\n        draft.dropOffer(offer)\n        if (Date.parse(before.now) - Date.parse(offer.offeredAt) > DAYS_OFFERED * DAY) for (const one of draft.offers) if (!one.restored) draft.dropOffer(one)\n      }\n",
       ],
     ],
   },
@@ -2475,7 +2475,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "const isEnded = isBack && !isAwaited(getItems(line), getSending(draft.queue))",
+        "const isEnded = isBack && !isAwaitedAnywhere(getItems(line), waiting, alone)",
         "const isEnded = missing.length === 0",
       ],
     ],
@@ -2487,7 +2487,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "const isEnded = isBack && !isAwaited(getItems(line), getSending(draft.queue))",
+        "const isEnded = isBack && !isAwaitedAnywhere(getItems(line), waiting, alone)",
         "const isEnded = isBack",
       ],
     ],
@@ -3717,7 +3717,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "if (offer.restored)\n      return !isAwaitedAnywhere(getItems(offer), refs, findCopies)",
+        "if (offer.restored) return !isAwaitedAnywhere(getItems(offer), refs, alone)",
         "if (offer.restored) return true",
       ],
     ],

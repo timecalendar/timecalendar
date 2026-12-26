@@ -124,7 +124,7 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     patches: [
       [
         OFFERS,
-        "isAwaited(items, sending) || items.some((item) => findCopies(item).length > 0)",
+        "isAwaited(items, sending) ||\n  [...getTextKeys(items)].some((text) => alone.has(text))",
         "isAwaited(items, sending)",
       ],
     ],
@@ -133,7 +133,51 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     name: "losesTheFirstOfTwo",
     what: "a text was brought back twice, and nobody sees that the first item lost it",
     research: [],
-    patches: [[OFFERS, ", ...findCopies(item)]", "]"]],
+    patches: [[OFFERS, "lostAlone.has(getTextKey(item.kind, text)) ||", ""]],
+  },
+  {
+    name: "lostUnsaid",
+    what: "a text that was brought back loses, and it is offered nowhere",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "const lost = items.filter(isLost)",
+        "const lost: LocalRecord[] = []",
+      ],
+    ],
+  },
+  {
+    name: "lostWhereAnotherShowsIt",
+    what: "a text loses, and another item with the same text hides the loss",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "!refs.some((ref) => isIn(find(ref), text)) &&",
+        "![...refs, ...records].some((ref) => isIn(find(ref), text)) &&",
+      ],
+    ],
+  },
+  {
+    name: "waitsForAllTexts",
+    what: "a text was brought back twice, and its line waits for the first item only while that one shows all of its texts",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "[...getTextKeys(items)].some((text) => alone.has(text))",
+        "[...getTextKeys(items)].every((text) => alone.has(text))",
+      ],
+    ],
+  },
+  {
+    name: "opensForEveryItem",
+    what: "a text loses in an item that has a line, and the line of another item with it opens too",
+    research: [],
+    patches: [
+      [OFFERS, "waiting.filter((one) => !withLine.has(keyOf(one)))", "waiting"],
+    ],
   },
   {
     name: "closesOpenWhenBesideExists",

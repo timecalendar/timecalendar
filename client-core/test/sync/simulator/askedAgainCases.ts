@@ -215,7 +215,7 @@ const refusedOnce: readonly Action[] = [
 ]
 
 /** Device 0 has deleted "asked", and the account has "other" of that event. */
-const otherIsThere: readonly Action[] = [
+export const otherIsThere: readonly Action[] = [
   add(0),
   add(0, 1),
   sync(0),
@@ -241,7 +241,7 @@ const againAndChanged: readonly Action[] = [
   sync(0),
 ]
 /** [Restaurer] while a request of the device is on its way. */
-const pressDuring = (d: number): Action => ({
+export const pressDuring = (d: number): Action => ({
   a: "slow",
   d,
   e: d,

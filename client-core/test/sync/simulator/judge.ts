@@ -200,9 +200,10 @@ type Text = {
 }
 /**
  * One that was brought back waits only with its items. The student may have typed the
- * same text in another one, where a later edit takes its place (D02, loss 1).
+ * same text in another one, where a later edit takes its place (D02, loss 1). Once it has
+ * lost it is owed, whatever that other item shows.
  */
-type OnScreen = Text & { readonly isBack: boolean }
+type OnScreen = Text & { readonly isBack: boolean; readonly isOwed: boolean }
 /** The changes that one answer settled, once the device has written it. */
 type Told = { readonly at: number; readonly ids: readonly string[] }
 /** When a clock was changed, and by how much: more than 0 is forward. */
@@ -764,7 +765,11 @@ export class Judge {
    * This text was on that screen before. Whoever types over it there or deletes its item
    * saw it, wherever it came from and whatever was typed since: no line owes it to them.
    */
-  #wasShown(device: number, { what, value }: Write, before: number): boolean {
+  #wasShown(
+    device: number,
+    { what, value }: Pick<Write, "what" | "value">,
+    before: number,
+  ): boolean {
     const at = this.#shown.get(device)?.get(`${what} ${value}`)
     return at !== undefined && at < before
   }
@@ -1431,50 +1436,65 @@ export class Judge {
         .flatMap(textsOf)
         .map((text) => ({
           ...text,
-          isBack: isWaiting({ ...text, isBack: true }),
+          isBack: isWaiting({ ...text, isBack: true, isOwed: false }),
+          isOwed: false,
         })),
-    ].filter(isWaiting)
+    ].filter((text) => text.isOwed || isWaiting(text))
     const isIn = (all: readonly Omit<LocalRecord, "record">[], text: Text) =>
       all.some(
         ({ kind, fields }) =>
           kind === text.kind && encode(fields[text.name]) === text.value,
       )
-    // The answer may be lost. The account had this text of this item then, and the device
-    // that deleted it had read it: a deletion offers what it "threw away" (`design.md`).
-    const isKnownToDeleter = (text: OnScreen) =>
-      getWaiting(text).every(([key]) =>
-        this.#deletions.some(
-          (one) =>
-            one.key === key &&
-            one.device !== device &&
-            encode(one.shown[text.name]) === text.value &&
-            encode(this.#side(one.account).last.get(key)?.[text.name]) ===
-              text.value,
-        ),
+    // The answer may be lost. The account took this text, another device read it there and
+    // deleted the item: a deletion offers what it "threw away" (`design.md`), so nothing
+    // when that student had typed another one since. A restore may bring the item back.
+    const isKnownToDeleter = ({ name, value }: Text, key: string) =>
+      !dump.has(key) &&
+      this.#deletions.some(
+        (one) =>
+          one.key === key &&
+          one.device !== device &&
+          one.undoneAt.length === 0 &&
+          this.#side(one.account).dead.has(key) &&
+          this.#wasShown(one.device, { what: `${key}.${name}`, value }, one.at),
       )
-    // From then on it is owed when it leaves the screen, whatever item still shows it.
+    const isBackIn = (items: readonly LocalRecord[], { name, value }: Text) =>
+      items
+        .flatMap(getRestoredKeys)
+        .some((key) => encode(dump.get(key)?.fields[name]) === value)
     const hasLost = (text: OnScreen) =>
+      text.isBack &&
       !was.isStudent &&
-      !isKnownToDeleter(text) &&
+      // Another item that was brought back shows it too, and may still lose it.
+      !isBackIn(this.#taken.get(device) ?? [], text) &&
       getWaiting(text).some(
-        ([key]) => encode(dump.get(key)?.fields[text.name]) !== text.value,
-      )
-    if (was !== NOWHERE)
-      this.#onScreen.set(
-        device,
-        waiting.map((text) => ({
-          ...text,
-          isBack: text.isBack && !hasLost(text),
-        })),
+        ([key, one]) =>
+          encode(dump.get(key)?.fields[text.name]) !== text.value &&
+          !isKnownToDeleter(text, key) &&
+          // It was deleted, and is back from there: an item of the account like another.
+          !isBackIn([one], text),
       )
     // "Such a line is `closed` too, and is in no list" (`design.md`).
     const shown = offers.filter((one) => !one.restored && !isOver(one))
+    const isGone = (text: OnScreen) =>
+      !isIn([...dump.values()], text) && !isIn(itemsOf(shown), text)
     const left = waiting.find(
       (text) =>
-        !isIn([...dump.values()], text) &&
-        !isIn(itemsOf(shown), text) &&
-        !isKnownToDeleter(text),
+        isGone(text) &&
+        (text.isOwed ||
+          !getWaiting(text).every(([key]) => isKnownToDeleter(text, key))),
     )
+    if (was !== NOWHERE)
+      this.#onScreen.set(
+        device,
+        waiting
+          .map((text) => ({ ...text, isOwed: text.isOwed || hasLost(text) }))
+          // A line says it from now on, or the student typed over it.
+          .filter(
+            (text) =>
+              !text.isOwed || !(isIn(itemsOf(shown), text) || isGone(text)),
+          ),
+      )
     if (left && !was.isStudent)
       throw new Violation(
         "OFFER",
@@ -1507,7 +1527,7 @@ export class Judge {
     const over = before
       .filter(isOver)
       .flatMap(textsOf)
-      .filter((text) => !isWaiting({ ...text, isBack: false }))
+      .filter((text) => !isWaiting({ ...text, isBack: false, isOwed: false }))
     const open = before.filter((one) => !one.closed && !isOver(one))
     // Like `stillOffers`, they may be about another account.
     if (over.length > 0)
