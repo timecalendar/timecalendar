@@ -1,7 +1,10 @@
 import {
   type Day,
+  DEFAULT_REPEAT_TIMES,
+  defaultRepeatEnd,
   presetOf,
   presetsOn,
+  type RepeatEnd,
   type RepeatForm,
   type RepeatPreset,
 } from "@timecalendar/client-core/events"
@@ -11,6 +14,7 @@ import {
   type AppLocale,
   dateInText,
   formatPartOfDay,
+  formatShortDay,
   formatWholeDay,
   rankInMonth,
   repeatText,
@@ -147,4 +151,72 @@ export function repeatNotes(
         : t("personalEvents.repeat.stops"),
     )
   return { texts, isError: false }
+}
+
+export const END_KINDS = [
+  "never",
+  "date",
+  "times",
+] as const satisfies readonly RepeatEnd["by"][]
+
+/** What a kind of end proposes. The one that is picked already keeps what it has. */
+export function endOfKind(
+  kind: RepeatEnd["by"],
+  { end, day }: Pick<RepeatForm, "end" | "day">,
+): RepeatEnd {
+  if (kind === end.by) return end
+  if (kind === "date") return { by: "date", day: defaultRepeatEnd(day) }
+  if (kind === "times") return { by: "times", times: DEFAULT_REPEAT_TIMES }
+  return { by: "never" }
+}
+
+/** A day at noon in UTC, to write it with a formatter of dates. */
+const noonOf = (day: Day) => new Date(`${day}T12:00:00Z`)
+
+/** A day of an end, on the button that changes it: "ven. 15 janv. 2027". */
+export const shortEndDay = (day: Day, { locale }: Reader): string =>
+  formatShortDay(noonOf(day), locale, "UTC")
+
+/** What the line of the end says on Android: "Jamais", the date or "Après 10 fois". */
+export function endLineText(end: RepeatEnd, { t, locale }: Reader): string {
+  if (end.by === "times")
+    return t("personalEvents.repeat.end.afterCount", { count: end.times })
+  return end.by === "date" && end.day !== null
+    ? formatWholeDay(noonOf(end.day), locale, "UTC")
+    : t("personalEvents.repeat.end.never")
+}
+
+/** What the end gives. The last date is `strong`, and closes its line. */
+export interface EndNote {
+  text: string
+  strong?: string | undefined
+  /** It keeps the form from being saved. */
+  isError: boolean
+}
+
+export const plainEndNote = ({ text, strong = "" }: EndNote): string =>
+  text + strong
+
+/**
+ * Under the end: how many events it gives and the last one, or what is wrong with it.
+ * `formatDay` writes the last date, whose month is short on an iPhone.
+ */
+export function endNote(
+  { end, dates, error }: RepeatForm,
+  { t, locale, zone }: Reader,
+  formatDay = formatWholeDay,
+): EndNote | null {
+  // "noDates" is said under "Répéter".
+  if (error !== null && error !== "noDates")
+    return { text: t(`personalEvents.repeat.end.${error}`), isError: true }
+  if (!dates || end.by === "never") return null
+  const events = t("personalEvents.scope.events", { count: dates.count })
+  if (end.by === "date" && dates.isLastOnEnd)
+    return { text: events, isError: false }
+  const last = t("personalEvents.repeat.end.last")
+  return {
+    text: end.by === "date" ? `${events} · ${last}` : last,
+    strong: formatDay(dates.last, locale, zone),
+    isError: false,
+  }
 }

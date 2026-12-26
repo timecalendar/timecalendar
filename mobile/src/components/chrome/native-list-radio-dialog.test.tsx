@@ -1,9 +1,10 @@
 import { fireEvent, render } from "@testing-library/react-native"
 import type { ComponentProps } from "react"
+import { Text } from "react-native"
 
 import { usePlatform } from "@/test-support/platform"
 import { Colors } from "@/theme"
-import { composite } from "@/theme/contrast"
+import { composite, contrastRatio } from "@/theme/contrast"
 
 import { NativeListRadioDialog } from "./native-list-radio-dialog"
 
@@ -159,6 +160,66 @@ describe("NativeListRadioDialog on android", () => {
     expect(answer).toHaveTextContent("AMonday3 events, 1 over")
     expect(view.getByText("Monday").props.color).toBe(
       Colors.light.textSecondary,
+    )
+  })
+
+  describe("with what an answer needs", () => {
+    const withField = (props: Parameters<typeof dialog>[0] = {}) =>
+      dialog({
+        confirmLabel: "OK",
+        options: [
+          { label: "A", value: "a" },
+          {
+            label: "B",
+            value: "b",
+            content: <Text testID="field">field</Text>,
+            hint: [{ text: "Wrong", isError: true }],
+          },
+        ],
+        ...props,
+      })
+
+    it("shows it under the picked answer alone, with its lines", async () => {
+      const view = await render(withField())
+      expect(view.getByTestId("field")).toBeOnTheScreen()
+      expect(view.getByText("Wrong").props.color).toBe(Colors.light.error)
+      await fireEvent.press(view.getByTestId("dialog-a"))
+      expect(view.queryByTestId("field")).toBeNull()
+      expect(view.queryByText("Wrong")).toBeNull()
+      await fireEvent.press(view.getByTestId("dialog-b"))
+      expect(view.getByTestId("field")).toBeOnTheScreen()
+    })
+
+    it("keeps it out of the button that the answer is", async () => {
+      const view = await render(withField())
+      const answer = view.getByTestId("dialog-b")
+      expect(answer).toBeSelected()
+      expect(answer).not.toContainElement(view.getByTestId("field"))
+      expect(view.getByTestId("dialog-options")).toContainElement(
+        view.getByTestId("field"),
+      )
+    })
+
+    it("makes room for the keyboard", async () => {
+      const types = (view: Awaited<ReturnType<typeof render>>) =>
+        view.getByTestId("dialog").props.modifierTypes as string[]
+      const view = await render(withField())
+      expect(types(view)).toContain("imePadding")
+      await view.rerender(dialog())
+      expect(types(view)).not.toContain("imePadding")
+    })
+
+    it.each(["light", "dark"] as const)(
+      "is readable on the tint in %s",
+      (scheme) => {
+        const theme = Colors[scheme]
+        const ground =
+          scheme === "light" ? theme.background : theme.backgroundElement
+        const tint = composite(theme.primarySoft, ground)
+        for (const text of [theme.error, theme.textSecondary, theme.text])
+          expect(contrastRatio(text, tint)).toBeGreaterThanOrEqual(4.5)
+        expect(contrastRatio(theme.outline, tint)).toBeGreaterThanOrEqual(3)
+      },
     )
   })
 

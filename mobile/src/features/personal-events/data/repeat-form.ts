@@ -81,13 +81,16 @@ const read = (
     clock: intlClock,
   })
 
+/** What a read of the repetition needs to know of the date. */
+export type DateToRead = Pick<DateOfForm, "inRows" | "isNewEvent" | "isDeleted">
+
 /**
  * How the event of the form repeats, with what the student picked. A date that was deleted
  * is saved as a new event: with the repetition that the form shows when its series is gone
  * too, and without any when the series is still there.
  */
 export function readRepeatOf(
-  shown: DateOfForm | null,
+  shown: DateToRead | null,
   form: TypedEvent,
   picked: RepeatValues,
   zone: string,
@@ -100,7 +103,7 @@ export function readRepeatOf(
 
 /** Whether the form has to say that its changes are for this date alone. */
 export function isOnlyThisDate(
-  shown: DateOfForm | null,
+  shown: Pick<DateOfForm, "inRows" | "isNewEvent" | "isAway"> | null,
   opened: EventFormValues,
   time: EventTime,
   repeat: RepeatForm["edit"],

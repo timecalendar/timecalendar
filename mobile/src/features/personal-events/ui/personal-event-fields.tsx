@@ -25,9 +25,7 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { SWATCH_NAME_KEYS, SWATCH_PRESETS } from "./color-swatch-presets"
 import { PersonalEventLayoutAndroid } from "./personal-event-layout-android"
 import { PersonalEventLayoutIos } from "./personal-event-layout-ios"
-import { repeatNotes } from "./repeat/repeat-form-words"
-import { RepeatLine } from "./repeat/repeat-line"
-import { RepeatNotes } from "./repeat/repeat-notes"
+import { repeatParts } from "./repeat/repeat-parts"
 import type { FormRepeat } from "./repeat/use-form-repeat"
 
 export type UpdateEventFormValue = <K extends keyof EventFormValues>(
@@ -93,8 +91,6 @@ export function PersonalEventFields({
   }
 
   const reader = { t, locale, zone: displayZone }
-  const repeatNote = repeat && repeatNotes(repeat.form, reader)
-
   const Layout = ios ? PersonalEventLayoutIos : PersonalEventLayoutAndroid
   return (
     <Layout
@@ -160,22 +156,7 @@ export function PersonalEventFields({
       timeNote={
         isOnlyThisDate ? t("personalEvents.scope.onlyThisDate") : undefined
       }
-      repeat={
-        repeat &&
-        repeatNote && {
-          line: (
-            <RepeatLine
-              repeat={repeat}
-              notes={repeatNote.texts.join(" ")}
-              reader={reader}
-            />
-          ),
-          notes:
-            repeatNote.texts.length > 0 ? (
-              <RepeatNotes notes={repeatNote} />
-            ) : null,
-        }
-      }
+      repeat={repeat && repeatParts(repeat, reader)}
       color={
         <ColorSwatchField
           testID="color-swatch"

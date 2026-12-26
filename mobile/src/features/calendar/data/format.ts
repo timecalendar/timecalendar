@@ -221,15 +221,18 @@ const SHORT_DAYS = {
   en: "EEE, MMM d, yyyy",
 } as const satisfies Record<AppLocale, string>
 
-/** A day of any year inside a line: "jeu. 5 nov. 2026" / "Thu, Nov 5, 2026". */
+/** A day of any year inside a line: "jeu. 1er oct. 2026" / "Thu, Oct 1, 2026". */
 export function formatShortDay(
   day: Date,
   locale: AppLocale,
   zone: string,
 ): string {
-  return formatInTimeZone(day, zone, SHORT_DAYS[locale], {
-    locale: LOCALES[locale],
-  })
+  return withRank(
+    formatInTimeZone(day, zone, SHORT_DAYS[locale], {
+      locale: LOCALES[locale],
+    }),
+    locale,
+  )
 }
 
 const WHOLE_DAYS = {

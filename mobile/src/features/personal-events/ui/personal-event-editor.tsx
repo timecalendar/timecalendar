@@ -24,7 +24,6 @@ import {
 import {
   type DateOfForm,
   isDateLeft,
-  isOnlyThisDate,
   type PersonalEvent,
   useDateOfForm,
 } from "@/features/personal-events/data"
@@ -46,7 +45,7 @@ import {
   PersonalEventFields,
   type UpdateEventFormValue,
 } from "./personal-event-fields"
-import { useFormRepeat } from "./repeat/use-form-repeat"
+import { useFormRepeat, useIsOnlyThisDate } from "./repeat/use-form-repeat"
 import { useDiscardChangesGuard } from "./use-discard-changes-guard"
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -183,6 +182,10 @@ export function PersonalEventEditor({
     time,
     zone: displayZone,
   })
+  const isOnlyThisDate = useIsOnlyThisDate(
+    { shown, opened: initial, time },
+    repeat?.form.edit,
+  )
   const { start, question, failure } = usePersonalEventEdit({ shown })
   const dirty =
     isEventFormDirty(values, initial) || repeat?.form.isChanged === true
@@ -292,12 +295,7 @@ export function PersonalEventEditor({
               />
             )
           }
-          isOnlyThisDate={isOnlyThisDate(
-            shown,
-            initial,
-            time,
-            repeat?.form.edit,
-          )}
+          isOnlyThisDate={isOnlyThisDate}
           repeat={repeat}
           autoFocusTitle={existing === undefined && initial.title.length === 0}
           locale={locale}

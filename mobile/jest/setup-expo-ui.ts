@@ -757,7 +757,12 @@ jest.mock("@expo/ui/swift-ui", () => {
         accessible: true,
         accessibilityRole: "adjustable",
         accessibilityLabel: props.label,
-        accessibilityValue: { now: value, min: props.min, max: props.max },
+        accessibilityValue: {
+          now: value,
+          min: props.min,
+          max: props.max,
+          text: modifierValue(props.modifiers, "accessibilityValue"),
+        },
         accessibilityActions: [{ name: "increment" }, { name: "decrement" }],
         onAccessibilityAction: (event: {
           nativeEvent: { actionName: string }
@@ -895,6 +900,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       View,
       {
         testID: testID(props.modifiers),
+        modifierTypes: props.modifiers?.map((modifier) => modifier.$type),
         properties: props.properties,
         padding: modifierOf(props.modifiers, "padding"),
         margin: props.modifiers?.find(
@@ -1113,6 +1119,8 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     )
   }
   const Button = TextButton
+  const OutlinedButton = TextButton
+  const Shape = { RoundedCorner: () => null }
   // The anchored M3 menu: the trigger always renders, the items only while
   // `expanded`, mirroring the Compose popup.
   function DropdownMenu(props: {
@@ -1492,11 +1500,13 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     IconButton,
     LazyColumn,
     ListItem,
+    OutlinedButton,
     OutlinedTextField,
     RadioButton,
     RNHostView,
     Row,
     SegmentedButton,
+    Shape,
     SingleChoiceSegmentedButtonRow,
     Switch,
     Text,

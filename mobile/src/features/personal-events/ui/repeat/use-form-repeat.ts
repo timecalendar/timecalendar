@@ -4,10 +4,17 @@ import type {
   RepeatForm,
   RepeatValues,
 } from "@timecalendar/client-core/events"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
 import { useIsRepeatOffered } from "@/features/account/data"
-import { type DateOfForm, readRepeatOf } from "@/features/personal-events/data"
+import {
+  type DateOfForm,
+  isOnlyThisDate,
+  readRepeatOf,
+} from "@/features/personal-events/data"
+
+/** A list that the form opens itself. */
+export type RepeatList = "choice" | "end"
 
 export interface FormRepeat {
   /** What the student picked since the form opened. */
@@ -15,30 +22,63 @@ export interface FormRepeat {
   onPick: (picked: RepeatValues) => void
   /** What it gives. */
   form: RepeatForm
-  /** The list of the choices is open, where the form opens it itself. */
-  isListOpen: boolean
-  onOpenList: (isOpen: boolean) => void
+  /** What another pick would give. */
+  read: (picked: RepeatValues) => RepeatForm
+  openList: RepeatList | null
+  onOpenList: (list: RepeatList | null) => void
   /** Another one closes what the system has open, such as the menu of an iPhone. */
   openKey: string
+}
+
+interface TypedTime {
+  shown: DateOfForm | null
+  opened: EventFormValues
+  time: EventTime
+  zone: string
+}
+
+/**
+ * Reads the repetition for the hours of the form. Each read goes through every event that
+ * an edit can reach, so it waits for new hours, a pick or an arrival: a letter of the title
+ * runs none. The memos are written out, since a build without the compiler needs them too.
+ */
+function useReader({ shown, opened, time, zone }: TypedTime) {
+  const { startsAt, endsAt } = time
+  const isNew = shown === null
+  const { inRows = null, isNewEvent = false, isDeleted = false } = shown ?? {}
+  return useMemo(() => {
+    const date = isNew ? null : { inRows, isNewEvent, isDeleted }
+    const typed = { opened, saved: { ...opened, startsAt, endsAt } }
+    return (picked: RepeatValues) => readRepeatOf(date, typed, picked, zone)
+  }, [isNew, inRows, isNewEvent, isDeleted, opened, startsAt, endsAt, zone])
+}
+
+/** Whether the form says that its changes are for this date alone. */
+export function useIsOnlyThisDate(
+  { shown, opened, time }: Omit<TypedTime, "zone">,
+  edit: RepeatForm["edit"],
+): boolean {
+  const { startsAt, endsAt } = time
+  const { inRows = null, isNewEvent = false, isAway = false } = shown ?? {}
+  return useMemo(
+    () =>
+      isOnlyThisDate(
+        { inRows, isNewEvent, isAway },
+        opened,
+        { startsAt, endsAt },
+        edit,
+      ),
+    [inRows, isNewEvent, isAway, opened, startsAt, endsAt, edit],
+  )
 }
 
 /**
  * What is picked under "Répéter". Null when the event does not repeat and this version, or
  * the server, does not offer it: a series can always be changed and stopped.
  */
-export function useFormRepeat({
-  shown,
-  opened,
-  time: { startsAt, endsAt },
-  zone,
-}: {
-  shown: DateOfForm | null
-  opened: EventFormValues
-  time: EventTime
-  zone: string
-}): FormRepeat | null {
+export function useFormRepeat(typed: TypedTime): FormRepeat | null {
   const [picked, setPicked] = useState<RepeatValues>({})
-  const [isListOpen, setListOpen] = useState(false)
+  const [openList, setOpenList] = useState<RepeatList | null>(null)
 
   // The line does not go away under the finger of the student.
   const isOffered = useIsRepeatOffered()
@@ -47,24 +87,34 @@ export function useFormRepeat({
 
   // Added again, the date is a new event: what was picked was about its series. Nothing
   // stays open either, where the choices of before would be one touch away.
-  const isNewEvent = shown?.isNewEvent === true
+  const isNewEvent = typed.shown?.isNewEvent === true
   const [wasNewEvent, setWasNewEvent] = useState(isNewEvent)
   if (isNewEvent && !wasNewEvent) {
     setWasNewEvent(true)
     setPicked({})
-    setListOpen(false)
+    setOpenList(null)
   }
 
-  const typed = { opened, saved: { ...opened, startsAt, endsAt } }
-  const canRepeat =
-    wasOffered || readRepeatOf(shown, typed, {}, zone).choice !== null
-  if (!canRepeat) return null
-  return {
-    picked,
-    onPick: setPicked,
-    form: readRepeatOf(shown, typed, picked, zone),
-    isListOpen,
-    onOpenList: setListOpen,
-    openKey: isNewEvent ? "new" : "own",
-  }
+  const read = useReader(typed)
+  const canRepeat = useMemo(
+    () => wasOffered || read({}).choice !== null,
+    [wasOffered, read],
+  )
+  const form = useMemo(
+    () => (canRepeat ? read(picked) : null),
+    [canRepeat, read, picked],
+  )
+  // The line of the end goes away with the rule, and would come back with its dialog.
+  if (openList === "end" && form?.choice === null) setOpenList(null)
+  return (
+    form && {
+      picked,
+      onPick: setPicked,
+      form,
+      read,
+      openList,
+      onOpenList: setOpenList,
+      openKey: isNewEvent ? "new" : "own",
+    }
+  )
 }

@@ -2,15 +2,25 @@ import {
   intlClock,
   readRepeatForm,
   type RepeatChoice,
+  type RepeatEnd,
   type RepeatForm,
 } from "@timecalendar/client-core/events"
 import { fromZonedTime } from "date-fns-tz"
 
+import { formatShortDay } from "@/features/calendar/data"
 import i18n from "@/i18n"
 
-import { repeatLineText, repeatNotes, repeatOptions } from "./repeat-form-words"
+import {
+  endLineText,
+  endNote,
+  plainEndNote,
+  repeatLineText,
+  repeatNotes,
+  repeatOptions,
+  shortEndDay,
+} from "./repeat-form-words"
 
-// The sentences of R1 in `docs/projects/repeating-events/screens.md`.
+// The sentences of R1 and R2 in `docs/projects/repeating-events/screens.md`.
 
 const ZONE = "Europe/Paris"
 const LANGUAGES = ["fr", "en"] as const
@@ -29,7 +39,11 @@ const every = (
 ): RepeatChoice => ({ every: count, unit, weekdays })
 
 /** The form of a new event on this day. */
-function formOn(day: string, choice: RepeatChoice | null = null) {
+function formOn(
+  day: string,
+  choice: RepeatChoice | null = null,
+  end?: RepeatEnd,
+) {
   const opened = {
     title: "",
     color: "#E91E63",
@@ -42,7 +56,7 @@ function formOn(day: string, choice: RepeatChoice | null = null) {
     content: { events: [], marks: [], tasks: [] },
     open: null,
     form: { opened, saved: opened },
-    repeat: { choice },
+    repeat: { choice, ...(end && { end }) },
     zone: ZONE,
     clock: intlClock,
   })
@@ -233,5 +247,98 @@ describe("what to know about it", () => {
       ["No dates with this repeat. Change the days or the end."],
     )
     expect(repeatNotes(form, reader("en")).isError).toBe(true)
+  })
+})
+
+describe("the end", () => {
+  const WEEKLY = every(1, "week")
+  const until = (day: string | null): RepeatEnd => ({ by: "date", day })
+  const after = (times: number): RepeatEnd => ({ by: "times", times })
+  const note = (locale: Language, end: RepeatEnd, choice = WEEKLY) => {
+    const said = endNote(formOn(THURSDAY, choice, end), reader(locale))
+    return said && plainEndNote(said)
+  }
+
+  it.each<[RepeatEnd, string, string]>([
+    [{ by: "never" }, "Jamais", "Never"],
+    [until("2026-10-01"), "jeu. 1er octobre 2026", "Thu, Oct 1, 2026"],
+    [after(10), "Après 10 fois", "After 10 times"],
+    [after(1), "Après 1 fois", "After 1 time"],
+  ])("is said on the line of Android: %j", (end, fr, en) => {
+    expect(endLineText(end, reader("fr"))).toBe(fr)
+    expect(endLineText(end, reader("en"))).toBe(en)
+  })
+
+  it("is short on the button of its date", () => {
+    expect(shortEndDay("2027-01-01", reader("fr"))).toBe("ven. 1er janv. 2027")
+    expect(shortEndDay("2027-01-01", reader("en"))).toBe("Fri, Jan 1, 2027")
+  })
+
+  it.each<[string, RepeatEnd, string | null, string | null]>([
+    ["nothing without an end", { by: "never" }, null, null],
+    [
+      "how many events, when the last one is on that day",
+      until("2026-12-17"),
+      "10 événements",
+      "10 events",
+    ],
+    [
+      "how many events and the last date, when it is before",
+      until("2026-12-20"),
+      "10 événements · Dernière date : jeu. 17 décembre 2026",
+      "10 events · Last date: Thu, Dec 17, 2026",
+    ],
+    ["one event", until("2026-10-15"), "1 événement", "1 event"],
+    [
+      "the last date of a number of times",
+      after(10),
+      "Dernière date : jeu. 17 décembre 2026",
+      "Last date: Thu, Dec 17, 2026",
+    ],
+    [
+      "a last date on the first of a month",
+      after(8),
+      "Dernière date : jeu. 3 décembre 2026",
+      "Last date: Thu, Dec 3, 2026",
+    ],
+    [
+      "that a date is missing",
+      until(null),
+      "Indiquez une date.",
+      "Enter a date.",
+    ],
+    [
+      "that it is before the start",
+      until("2026-10-14"),
+      "La fin doit être après le début.",
+      "The end must be after the start.",
+    ],
+  ])("says %s", (_, end, fr, en) => {
+    expect(note("fr", end)).toBe(fr)
+    expect(note("en", end)).toBe(en)
+  })
+
+  it("says that a number is too large, after 2199", () => {
+    const yearly = every(1, "year")
+    expect(note("fr", after(365), yearly)).toBe(
+      "Choisissez un nombre plus petit.",
+    )
+    expect(note("en", after(365), yearly)).toBe("Choose a smaller number.")
+    const form = formOn(THURSDAY, yearly, after(365))
+    expect(endNote(form, reader("en"))?.isError).toBe(true)
+  })
+
+  it("has a short month on iPhone, and the last date apart", () => {
+    const form = formOn(THURSDAY, WEEKLY, after(12))
+    expect(endNote(form, reader("fr"), formatShortDay)).toEqual({
+      text: "Dernière date : ",
+      strong: "jeu. 31 déc. 2026",
+      isError: false,
+    })
+  })
+
+  it("says nothing twice when no date is left", () => {
+    const form = { ...formOn(THURSDAY, WEEKLY, after(2)), dates: null }
+    expect(endNote({ ...form, error: "noDates" }, reader("en"))).toBeNull()
   })
 })

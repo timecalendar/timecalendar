@@ -63,6 +63,12 @@ export function PersonalEventLayoutAndroid({
             {repeat.notes ? <FormRow>{repeat.notes}</FormRow> : null}
           </View>
         ) : null}
+        {repeat?.end?.line}
+        {repeat ? (
+          <View accessibilityLiveRegion="polite">
+            {repeat.end?.note ? <FormRow>{repeat.end.note}</FormRow> : null}
+          </View>
+        ) : null}
       </FormGroup>
       <FormGroup testID="personal-event-section-place">
         <FormRow icon="location_on" testID="personal-event-location-cell">

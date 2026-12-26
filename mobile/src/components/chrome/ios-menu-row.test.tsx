@@ -1,10 +1,10 @@
-import { fireEvent, render } from "@testing-library/react-native"
+import { fireEvent, render, renderHook } from "@testing-library/react-native"
 
 import { renderStory } from "@/test-support/gallery"
 import { usePlatform } from "@/test-support/platform"
 import { Colors } from "@/theme"
 
-import { IosMenuRow } from "./ios-menu-row"
+import { IosMenuRow, useIosMenuRowIndent } from "./ios-menu-row"
 import * as fixture from "./ios-menu-row.gallery"
 
 let mockFontScale = 1
@@ -103,6 +103,25 @@ describe("a row with a menu on iPhone", () => {
     mockFontScale = 2
     expect(alignment(await render(row()))).toBe("leading")
   })
+
+  // What stands under a row lines up with its name.
+  it.each([
+    [1, 36],
+    [1.3, 43.2],
+    [2, 0],
+  ])(
+    "starts its name at the same place as what follows, at %s",
+    async (scale, indent) => {
+      mockFontScale = scale
+      const { result } = await renderHook(useIosMenuRowIndent)
+      expect(result.current).toBeCloseTo(indent)
+      const view = await render(row())
+      const { queryAllByTestId } = view
+      expect(queryAllByTestId("swiftui-image-repeat")).toHaveLength(
+        indent > 0 ? 1 : 0,
+      )
+    },
+  )
 
   it("follows the pick in the gallery", async () => {
     const view = await renderStory(fixture.Default)

@@ -2,7 +2,6 @@ import {
   REPEAT_PRESETS,
   type RepeatChoice,
 } from "@timecalendar/client-core/events"
-import { useState } from "react"
 import { Keyboard, Platform } from "react-native"
 
 import {
@@ -11,7 +10,6 @@ import {
   NativeListRadioDialog,
 } from "@/components/chrome"
 import { FormChoiceRow } from "@/design"
-import { useErrorAnnouncement } from "@/hooks/use-error-announcement"
 
 import {
   type Reader,
@@ -21,6 +19,7 @@ import {
   type RepeatOptionValue,
 } from "./repeat-form-words"
 import type { FormRepeat } from "./use-form-repeat"
+import { useSpokenChange } from "./use-spoken-change"
 
 const TEST_ID = "personal-event-repeat"
 
@@ -50,9 +49,8 @@ export function RepeatLine({
   reader: Reader
 }) {
   const { t } = reader
-  const [firstNotes] = useState(notes)
-  useErrorAnnouncement(notes === firstNotes ? undefined : notes)
-  const { form, picked: values, onPick, isListOpen, onOpenList } = repeat
+  useSpokenChange(notes)
+  const { form, picked: values, onPick, openList, onOpenList } = repeat
   const { options, picked } = repeatOptions(form, reader)
   const label = t("personalEvents.repeat.label")
   const valueLabel = repeatLineText(form, reader)
@@ -88,11 +86,11 @@ export function RepeatLine({
         value={valueLabel}
         onPress={() => {
           Keyboard.dismiss()
-          onOpenList(true)
+          onOpenList("choice")
         }}
       />
       <NativeListRadioDialog<RepeatOptionValue>
-        visible={isListOpen}
+        visible={openList === "choice"}
         title={label}
         cancelLabel={t("personalEvents.form.cancel")}
         value={picked}
@@ -103,10 +101,10 @@ export function RepeatLine({
         }))}
         testID={`${TEST_ID}-choices`}
         onSelect={(value) => {
-          onOpenList(false)
+          onOpenList(null)
           pick(value)
         }}
-        onDismiss={() => onOpenList(false)}
+        onDismiss={() => onOpenList(null)}
       />
     </>
   )

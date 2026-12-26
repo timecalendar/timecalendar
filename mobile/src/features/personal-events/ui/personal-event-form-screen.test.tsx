@@ -582,7 +582,8 @@ describe("PersonalEventFormScreen", () => {
       const view = await render(<PersonalEventFormScreen />)
       expect(view.queryByText(says)).toBeNull()
       mockIsOnlyThisDate = true
-      await view.rerender(<PersonalEventFormScreen />)
+      // Only new hours ask again.
+      await fireEvent.press(view.getByTestId("personal-event-start-picker"))
       expect(view.getByText(says)).toBeOnTheScreen()
       expect(
         within(view.getByTestId("personal-event-section-time")).queryByText(

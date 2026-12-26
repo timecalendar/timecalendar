@@ -24,7 +24,7 @@ import {
   shapes,
 } from "@expo/ui/swift-ui/modifiers"
 import { Fragment } from "react"
-import { StyleSheet } from "react-native"
+import { StyleSheet, useWindowDimensions } from "react-native"
 
 import type { NativeIcon } from "@/components/chrome/native-icons"
 import { useRowGeometry } from "@/design/list/grouped-shape"
@@ -58,6 +58,16 @@ const ICON_GAP = 12
 const VALUE_GAP = 8
 
 /**
+ * Where the names of these rows start, from the padding of the row: what goes on under a
+ * row lines up with it. The largest text needs the room, and has no icon.
+ */
+export function useIosMenuRowIndent(): number {
+  const { fontScale } = useWindowDimensions()
+  const isLarge = useIsAccessibilityTextSize()
+  return isLarge ? 0 : ICON_WIDTH * fontScale + ICON_GAP
+}
+
+/**
  * iPhone: a row that opens a menu of the system, with its icon, its name and what is picked.
  * It goes in a `ListCell` without padding, so that the whole row takes the tap. Give it
  * another `key` to close an open menu. Android has a dialog for this.
@@ -74,6 +84,7 @@ export function IosMenuRow<Value extends string>({
   const theme = useTheme()
   const { rowMinHeight, rowPaddingVertical } = useRowGeometry()
   const isLarge = useIsAccessibilityTextSize()
+  const iconWidth = useIosMenuRowIndent() - ICON_GAP
   const name = (
     <Text
       modifiers={[
@@ -121,13 +132,13 @@ export function IosMenuRow<Value extends string>({
               contentShape(shapes.rectangle()),
             ]}
           >
-            {icon ? (
+            {icon && !isLarge ? (
               <Image
                 systemName={icon}
                 modifiers={[
                   font({ textStyle: "body" }),
                   foregroundStyle(theme.textSecondary),
-                  frame({ minWidth: ICON_WIDTH }),
+                  frame({ width: iconWidth }),
                   accessibilityHidden(),
                 ]}
               />
