@@ -29,7 +29,8 @@ every date, on the phone and on the website. Today they type it again every week
   T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959), what the server and the sync engine do with a task moved to a deleted event (#979, #980), and the questions about a date, shared by both apps (#987)
 - On `main` too, used by no screen yet: the parts of the phone form for T06 (#995)
 - In review: T04 second part (#977) with T05 (#990), T09 second part (#992)
-- In progress: the simulator of T03 with series on several devices, the new look of the phone form (T06, first part)
+- In review too: the simulator of T03 with series on several devices (#1007)
+- In progress: the new look of the phone form (T06, first part)
 - Next: the second part of T10, then "Répéter" on the phone (T06, second part), as the [roadmap](roadmap.md#what-may-be-merged-when) allows
 
 ## Approval log
@@ -157,3 +158,6 @@ every date, on the phone and on the website. Today they type it again every week
   accepted with changes, all applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `309c73774250`
 - `screens.md`, amendment (the words when the open event changed): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-open-date, round 5), 2026-12-26, verdict
   accepted with changes, all applied; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `81fbfe71382c`
+- Design, amendment (ten cases of two devices accepted without a repair, news asked when an event is opened; the exact copy leaves the search of an open screen, as the verdict of round 5 asks
+  when a review finds a hole in it): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-ten-risks, round 6), 2026-12-26, verdict
+  `approve_with_edits`, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `1aa7044fd158`

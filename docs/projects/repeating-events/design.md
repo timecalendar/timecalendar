@@ -40,10 +40,10 @@ flowchart LR
 - **The name of a date never says on which event an open screen acts.** Another device can give the same name to another event. Details, a pick, a question or a form keep what they last showed:
   the id of the event, whether it happened once, and its time. One search in `client-core` answers for what is shown and for what is written:
   - An event that happened once is found by its id, while it happens once. One that starts to repeat is found on the day that was on screen.
-  - A date of a series is found by the id of its series, on the same day of the student: a new hour is followed. A changed date with that name is let in only when it is an exact copy of what the
-    series gives. A cut before that date, or a change of that date alone, closes the screen.
+  - A date of a series is found by the id of its series, on the same day of the student: a new hour is followed. A cut before that date made elsewhere, or anything
+    that makes that date an event of its own there, such as a first task, closes the screen. The student opens it again.
   - The edit of the student, and its undo, say themselves which date the screen shows next.
-  - A date that is missing may come back during half a second, as the same id or its copy at the same time. After that only the student opens it again.
+  - A date that is missing may come back during half a second, as the same id at the same time. After that only the student opens it again.
   - What is written without a question goes only to the day that was on screen: a new task, a text left in a field, a deletion.
 - **`client-core/src/events/` holds the functions that matter,** and both apps call them:
   - `datesBetween({ events, marks }, range, clock)` gives `{ event, day, startsAt, endsAt }` for each date that touches a range, where `event` is the record to read and `day` the name of the date.
@@ -256,6 +256,17 @@ code on newer data. An older website would leave the browsers already updated re
   - One makes an ordinary event repeat, then deletes its first date or moves it after the next one, and the other, which has seen neither, adds a task to that event or types on it: the task shows on
     the first date that is left, and a title, a place or notes on the dates of the series. Nothing is lost. The same for a date kept by "Jamais" that starts to repeat again,
     whichever device makes it repeat, also for what was typed in the same save as "Jamais", and when the other device deleted that date with the following ones.
+  - In the other cases, each title, place, note and task is still on a date or offered back, but a date is wrong or shows twice. The student sees it once both devices have synced.
+    **A change made for all the dates is missing on some of them:** the other device had just cut the series, and the new part keeps the old title, place, notes, day or hour. The student opens a date of
+    that part and makes the change again for all. **The day, the hour or the repetition is the one of the other device:** the last one typed stays, also an hour replaced by a new day, and the other one is
+    not offered back. Dates deleted with the following ones can then show again, a date brought back by an undo can go again, and a date changed alone, such as an exam, can keep the day that the series
+    lost. When one device makes an event repeat, or chooses "Jamais", while the other moves it, the day can come from one and the hour from the other. The student sets it again. **A part shows after its
+    series was deleted:** the other device had just made it. A date changed alone shows there as an ordinary one, without its own hour or its exam mark. The student deletes that part. **A date, a part or
+    the whole series shows twice:** both devices took the same date out of the series, both brought back what they had deleted, or both changed one of two parts that start on the same day. The student
+    looks at the notes and the tasks of both, and deletes one. After the server comes back from a backup, a changed date can also miss a change made for all.
+  - None of this needs a lost network. An app or a page that stays on the screen asks for news only when it comes back to the front, after its own edit, or when the network returns: a website left open
+    beside a phone can miss a change for hours. Asking for news when the student opens a personal event makes this rare. It is a pull request of its own ([T09](epics/E01-repeating-events/T09-web-form.md)),
+    before "Répéter" opens on the website, and 4.0.0 does not wait for it.
 - **A device that changes all the dates cannot update a changed date that another device has just made offline.** It keeps the earlier title, day, hour, place or
   notes, even when the student only added a task to it. When that date is the only one that stays, for example after a task and "Jamais" on it, what was typed for the series is lost and is not offered back.
 - **One device deletes the series or the following dates while another, without a network, changes one of these dates or adds a task to it.** If the date was not an event of its own yet, it stays as a simple event.
@@ -298,3 +309,6 @@ code on newer data. An older website would leave the browsers already updated re
   both accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `bd633e22ee61` (without this section)
 - Design, amendment (which event an open screen acts on): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-open-date, round 5), 2026-12-26, verdict
   accepted with changes, all applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `309c73774250` (without this section)
+- Design, amendment (ten cases of two devices accepted without a repair, news asked when an event is opened; the exact copy leaves the search of an open screen, as the verdict of round 5 asks
+  when a review finds a hole in it): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-ten-risks, round 6), 2026-12-26, verdict
+  `approve_with_edits`, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `1aa7044fd158` (without this section)
