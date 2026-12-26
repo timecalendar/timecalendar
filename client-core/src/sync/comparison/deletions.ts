@@ -8,7 +8,12 @@ import type {
   RecordRef,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
-import { getReplacing, hasTextBeside, offerOver } from "../engine/earlierOffers"
+import {
+  getReplacing,
+  getTexts,
+  hasTextBeside,
+  offerOver,
+} from "../engine/earlierOffers"
 import { groupTasks, type InAccount, type Plan } from "./plan"
 import { getEventOf, has, isOfferedField, keyOf, textsOf } from "./values"
 
@@ -289,6 +294,9 @@ function offerBack({ plan, account, now }: Context, lost: Lost[]) {
     if (!item.isUnseen) continue
     // Only a kind with a text to lose has something to offer.
     if (!textsOf(item.kind).some((name) => has(item.fields, name))) continue
+    // Nobody misses a text that is empty, unless the deletion brought the item.
+    const { discarded } = account.deleted.get(keyOf(item)) ?? {}
+    if (!discarded && getTexts(item).length === 0) continue
     const event =
       item.kind === "personalEvent"
         ? item.record

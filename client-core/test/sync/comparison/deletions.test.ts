@@ -175,6 +175,34 @@ describe("an item that the account deleted", () => {
     },
   )
 
+  it.each([
+    { how: "deleted alone", ref: task, fields: REPORT, gone: task },
+    { how: "of a deleted event", ref: eventTask, fields: VITALE, gone: event },
+  ])(
+    "offers a new task $how only with a text",
+    async ({ ref, fields, gone }) => {
+      const textsFor = async (text: string | null) => {
+        const { after } = await compareWith(
+          {
+            records: [
+              item("personalEvent", EVENT, DENTIST),
+              item("task", ref.record, { ...fields, text }),
+            ],
+            queue: [row(ref, "new", Object.keys(fields), { action: "create" })],
+            memory: memory(),
+          },
+          account(55, [marker(gone, 55)]),
+        )
+        return after.offers
+          .flatMap((one) => [one, ...one.tasks])
+          .flatMap((one) => (one.kind === "task" ? [one.fields["text"]] : []))
+      }
+      expect(await textsFor("typed here")).toEqual(["typed here"])
+      expect(await textsFor("")).toEqual([])
+      expect(await textsFor(null)).toEqual([])
+    },
+  )
+
   it("counts a creation that waits, also when it names only empty values", async () => {
     const offerFor = async (action: "create" | "set") => {
       const { after } = await compareWith(
