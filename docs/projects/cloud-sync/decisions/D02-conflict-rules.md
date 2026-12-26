@@ -159,18 +159,19 @@ all. A task deleted for itself is offered alone.
    of the creation replaces the later one.
 3. After a restore of the server, two devices hold different values of one field. A device that holds the value of the
    backup, or one from before it, sends nothing. Among the others, a change that still waits on a device wins over a
-   value that another device gives back, even one typed later, unless the backup held a value typed after that change.
-   Between two values given back, the first one to sync decides, even when its value is not the last one typed. So when
-   the student had changed a value and then put the old one back, the value in between can return, for example on a task
-   ticked by mistake. If the restore command was forgotten, a value written since the restore can also be replaced. When
-   the server is restored again, from a newer backup than at the last restore that a device heard of, this device gives
-   back only what did not change between the two backups. For the rest, the value of the newer backup stays, even when
-   this device had a later one. A restore that this device had not heard of does not count. A calendar added, or added
-   again, after the backup can be gone from the account too. If the backup has a living calendar in its place, that one
-   is back. Otherwise the student adds it again. An app that was not updated
-   cannot send a field or a kind that came after it for an item that the account has: it only keeps it. So when the
-   backup holds an earlier value of such a field, and the later one is left only on devices with such an app, the
-   earlier value stays, also after their update.
+   value that another device gives back, even one typed later, unless the backup held, with its time, a value typed
+   after that change. A value that a device had given back before that backup, or had brought when it joined, has no
+   time of its own: only that of the value that it replaced, if any. Between two values given back, the first one to
+   sync decides, even when its value is not the last one typed. So when the student had changed a value and then put the
+   old one back, the value in between can return, for example on a task ticked by mistake. If the restore command was
+   forgotten, a value written since the restore can also be replaced. When the server is restored again, from a newer
+   backup than at the last restore that a device heard of, this device gives back only what did not change between the
+   two backups. For the rest, the value of the newer backup stays, even when this device had a later one. A restore that
+   this device had not heard of does not count. A calendar added, or added again, after the backup can be gone from the
+   account too. If the backup has a living calendar in its place, that one is back. Otherwise the student adds it again.
+   An app that was not updated cannot send a field or a kind that came after it for an item that the account has: it
+   only keeps it. So when the backup holds an earlier value of such a field, and the later one is left only on devices
+   with such an app, the earlier value stays, also after their update.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged. This is also true when the
    account had the new value only inside the creation of the item. A text brought back with [Restaurer] is such a change
    until the account has it. If the items of the device are damaged before that, its line goes too.
@@ -409,3 +410,5 @@ A new loss is sorted in this order:
   mandate: "auto until the end"; evidence #1005 at `fe2cf49e2`
 - loss 2 (c): approved with edits by advisor (Claude Opus 5.6 xhigh, task `cloud-sync-server-1-advisor-line-limit`, round 1),
   2026-12-26
+- loss 3 (a value in the backup without its time): approved with edits by advisor (Claude Opus 5.6 xhigh, task
+  `cloud-sync-server-1-advisor-moved-text`, round 1), 2026-12-26

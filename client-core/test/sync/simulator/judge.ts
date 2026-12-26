@@ -2709,16 +2709,22 @@ export class Judge {
     const restores = account === null ? [] : this.#side(account).restores
     const last = restores.at(-1)
     if (!last || isSent) return null
-    const spans = getSpans(restores.slice(0, -1), last.backUp.at)
-    // The same value may have been typed again after the backup. One that only came
-    // back from another device has no time there, and wins over nothing (D02, 3).
+    // The same value may have been typed again after the backup.
     const saved = (this.#writes.get(what) ?? []).findLast(
-      (one) =>
-        one.at <= last.backUp.at &&
-        this.#holds(last.backUp.live, one) &&
-        one.arrivedAt.some((time) => isIn(spans, time)),
+      (one) => one.at <= last.backUp.at && this.#isTimed(one, restores),
     )
     return saved && saved.at > at ? saved : null
+  }
+
+  /**
+   * The backup of the last restore has this value with its time. One that a device had
+   * only given back before that backup has no time there: it wins over nothing (D02, 3).
+   */
+  #isTimed(write: Write, restores: readonly Restored[]): boolean {
+    const last = restores.at(-1)
+    if (!last || !this.#holds(last.backUp.live, write)) return false
+    const spans = getSpans(restores.slice(0, -1), last.backUp.at)
+    return write.arrivedAt.some((time) => isIn(spans, time))
   }
 
   /** One of them did, and the account took it: the first one to sync decides. */
@@ -3224,9 +3230,12 @@ export class Judge {
         }
         if (write.account === account && write.isSent && !isInBackup)
           write.isTakenAway = true
-        // The account had it until now. When the backup has it too, with its time, none
-        // of these takes its place (`#savedAfter`).
-        if (write.account === account && this.#holds(side.live, write))
+        // The account had it until now, and the backup does not, or only without its time.
+        if (
+          write.account === account &&
+          this.#holds(side.live, write) &&
+          !this.#isTimed(write, side.restores)
+        )
           olderWaiting = writes.filter(
             (one) =>
               one.value !== write.value &&

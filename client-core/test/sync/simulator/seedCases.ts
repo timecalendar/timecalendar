@@ -352,6 +352,27 @@ const ACCEPTED: readonly Case[] = [
     ),
     { accepts: ["restore"], check: ends("personalEvent", "second") },
   ),
+  // Its device never got the answer: it sends the title again, with its time.
+  define(
+    "sent without an answer: two restores, and its device is still there with the later title",
+    script(
+      [EVENT],
+      1,
+      [
+        backUpServer,
+        type(1, "second"),
+        type(0, "third"),
+        step(0, "loseAnswer"),
+        sync(2),
+        restoreServer,
+        sync(2),
+        backUpServer,
+        restoreServer,
+      ],
+      three,
+    ),
+    { check: ends("personalEvent", "third") },
+  ),
   // D02, 2 (c), then the same without the clock.
   unheard(
     "added again: a creation goes once more after its clock was set back, and hides a new name",
