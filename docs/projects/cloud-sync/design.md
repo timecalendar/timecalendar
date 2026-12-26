@@ -446,8 +446,11 @@ work as follows.
   copy that has a line of its own says nothing in this one.
 - It also gets that line when its item is deleted before this device knows that the text lost: this device deletes the event
   that another one moved the task to, or another device deletes the item while the answer is lost. Such a deletion only brings
-  the text that the account kept. The server does not say when both texts were the same, so the student may see one line too
-  many, for a text that they deleted on another device.
+  the text that the account kept. The answer names the fields that the account did not take, also when both texts were the
+  same. So the student may see one line too many, for a text that they deleted on another device, or, as the hour of an event
+  counts as a text, with a title that they rewrote.
+- Until the event is gone, the screen shows the item as it was. What the account has of it only says that a text was replaced,
+  never that a text is on the screen: a line does not close for it.
 - A text that the student rewrote or deleted after [Restaurer] is not offered again, unless a later deletion opens its line, as
   below. Another text of the same item that they did not touch still is. A refusal changes nothing: the text is on the screen,
   marked as refused.

@@ -154,8 +154,8 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     patches: [
       [
         OFFERS,
-        "!refs.some((ref) => isIn(find(ref), text)) &&",
-        "![...refs, ...records].some((ref) => isIn(find(ref), text)) &&",
+        "!refs.some((ref) => isKept(ref, text)) &&",
+        "![...refs, ...records].some((ref) => isKept(ref, text)) &&",
       ],
     ],
   },

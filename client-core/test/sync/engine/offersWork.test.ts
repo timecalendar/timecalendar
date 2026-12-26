@@ -219,8 +219,10 @@ describe("the work to close the lines", () => {
     const [small, large] = [20, 40].map((size) => {
       const { snapshot, getLooks } = makeGone(size)
       const draft = new Draft({ ...snapshot, queue: [], records: [] })
-      const answered = new Set<string>()
-      closeRestored(draft, () => undefined, { ...snapshot, answered, now })
+      const notTaken = new Map(
+        snapshot.queue.map((one) => [one.id, one.fields]),
+      )
+      closeRestored(draft, () => undefined, { ...snapshot, notTaken, now })
       expect(draft.offers).toHaveLength(size)
       return getLooks()
     })

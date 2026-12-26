@@ -352,6 +352,23 @@ export function getRefsToAnswer(
   ]
 }
 
+/** The fields of each change where the account keeps another value, as this answer says. */
+const getNotTaken = (
+  queue: readonly QueueRow[],
+  results: readonly ChangeResult[],
+): ReadonlyMap<string, readonly string[]> => {
+  const answers = new Map(results.map((result) => [result.id, result]))
+  return new Map(
+    queue.flatMap(({ id, fields }) => {
+      const answer = answers.get(id)
+      if (answer?.status === "older") return [[id, fields] as const]
+      return answer?.status === "ok" && answer.older
+        ? [[id, answer.older] as const]
+        : []
+    }),
+  )
+}
+
 /**
  * What one page changes on this device, in one transaction with its position.
  * `snapshot` was read after the answer: the student may have written meanwhile.
@@ -369,7 +386,6 @@ export function applyPage(
   const told = new Set(records.map(keyOf))
   const context = { draft, newId, comes, told }
   const gone = applyResults(context, changes, results)
-  const answered = new Set(draft.queue.map(({ id }) => id))
   for (const { record, mergedInto } of records)
     if (mergedInto !== undefined) mergeCalendar(context, record, mergedInto)
 
@@ -412,7 +428,7 @@ export function applyPage(
     records: snapshot.records,
     queue: snapshot.queue,
     keptBack,
-    answered,
+    notTaken: getNotTaken(snapshot.queue, results),
     now,
   })
   return draft.getOperations()
