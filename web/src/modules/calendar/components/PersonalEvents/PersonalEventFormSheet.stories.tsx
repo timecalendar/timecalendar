@@ -183,7 +183,22 @@ export const NewOnASmallPhone: Story = {
 
 /** Another tab removed the event while the form was open. */
 export const Gone: Story = {
-  args: { mode: "edit", initialValues: existing, gone: true },
+  args: { mode: "edit", initialValues: existing, notice: "gone" },
+}
+
+/** Another tab changed the event: what is typed stays, and nothing can be saved. */
+export const Changed: Story = {
+  args: { mode: "edit", initialValues: existing, notice: "changed" },
+  play: async () => {
+    await expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Cet événement a changé. Rouvrez-le pour continuer.",
+    )
+  },
+}
+
+export const ChangedInDarkEnglishOnAPhone: Story = {
+  args: Changed.args!,
+  globals: { scheme: "dark", language: "en", ...phone },
 }
 
 /** A date of a series that has its own hours keeps them for itself. */
