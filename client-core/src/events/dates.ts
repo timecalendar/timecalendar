@@ -81,23 +81,28 @@ const lastDayAt = <E extends DatedEvent>(
   instant: Date,
 ) => Math.floor((clock.shownAt(instant.getTime()) - start) / DAY_MS) + 1
 
+/** Whether a date shows in a range: what goes on when it starts, and not what ends there. */
+export const touches = <E extends DatedEvent>(
+  date: ShownDate<E>,
+  { from, to }: { from: Date; to: Date },
+): boolean => date.startsAt < to && !isOver(date, from)
+
 /**
  * Every date to show that touches a range, in order: those of the series, and the
  * events that do not repeat. A range far from the start of a series costs the same.
  */
 export function datesBetween<E extends DatedEvent>(
   content: DatedContent<E>,
-  { from, to }: { from: Date; to: Date },
+  range: { from: Date; to: Date },
   clock: ZoneClock,
 ): ShownDate<E>[] {
   const { series, alone } = openContent(content, clock)
   const dates = [...alone]
+  const { from, to } = range
   for (const one of series)
     for (const date of datesOf(one, firstDayAt(one, from), lastDayAt(one, to)))
       dates.push(date)
-  return dates
-    .filter((date) => date.startsAt < to && !isOver(date, from))
-    .sort(byStart)
+  return dates.filter((date) => touches(date, range)).sort(byStart)
 }
 
 /**

@@ -17,6 +17,7 @@ import {
   type ShownDate,
   stateOfSeen,
   type StudentClock,
+  touches,
   unsureDates,
 } from "@timecalendar/client-core/events"
 import { formatInTimeZone } from "date-fns-tz"
@@ -151,6 +152,24 @@ function withSeries(events: readonly DatedRow[]): DatedRow[] {
   })
 }
 
+interface SortedRows {
+  repeating: readonly PersonalEventRow[]
+  others: readonly PersonalEventRow[]
+}
+
+const sorted = new WeakMap<readonly PersonalEventRow[], SortedRows>()
+
+function sortRows(rows: readonly PersonalEventRow[]): SortedRows {
+  const known = sorted.get(rows)
+  if (known) return known
+  const repeating: PersonalEventRow[] = []
+  const others: PersonalEventRow[] = []
+  for (const row of rows) (isInSeries(row) ? repeating : others).push(row)
+  const read = { repeating, others }
+  sorted.set(rows, read)
+  return read
+}
+
 interface SplitRows {
   inSeries: readonly DatedRow[]
   others: readonly PersonalEventRow[]
@@ -165,12 +184,8 @@ const splits = new WeakMap<readonly PersonalEventRow[], SplitRows>()
 function split(rows: readonly PersonalEventRow[]): SplitRows {
   const known = splits.get(rows)
   if (known) return known
-  const inSeries: DatedRow[] = []
-  const others: PersonalEventRow[] = []
-  for (const row of rows)
-    if (isInSeries(row)) inSeries.push(toDatedEvent(row))
-    else others.push(row)
-  const read = { inSeries: withSeries(inSeries), others }
+  const { repeating, others } = sortRows(rows)
+  const read = { inSeries: withSeries(repeating.map(toDatedEvent)), others }
   splits.set(rows, read)
   return read
 }
@@ -190,6 +205,72 @@ const atDate = (
 const toRow = (date: ShownDate<DatedRow>): PersonalEventRow =>
   atDate(date.event, date)
 
+interface Range {
+  from: Date
+  to: Date
+}
+
+/** The dates of all the series between two instants, each with its row. */
+interface KeptDates extends Range {
+  dates: readonly { date: ShownDate<DatedRow>; row: PersonalEventRow }[]
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+/** Home, the reminders, the widgets and the tasks ask from the start of today, up to 30 days. */
+const READ_AHEAD_MS = 35 * DAY_MS
+/** The pages of the calendar around today, and those around a far week. */
+const MAX_KEPT_RANGES = 3
+/**
+ * The six chunks of 28 days that the calendar can hold, and an hour for the clocks. Agenda
+ * can ask for years: that is given back and not kept, or each small read goes through it.
+ */
+const MAX_KEPT_MS = 169 * DAY_MS
+
+const covers = (one: Range, other: Range): boolean =>
+  one.from <= other.from && one.to >= other.to
+
+let kept: { content: string; ranges: readonly KeptDates[] } | undefined
+
+/**
+ * The dates of the series in a range, computed once for all the screens and services that
+ * ask after a change. They are kept under everything they are made from: the whole row of
+ * every series, part and changed date, and every mark. So nobody can get an old date, also
+ * when a read comes before SQLite tells of a write. The hours come from the zone of each
+ * rule: the zone of the student and the day only change the range.
+ */
+function seriesDatesIn(
+  repeating: readonly PersonalEventRow[],
+  marks: readonly DateMark[],
+  range: Range,
+): PersonalEventRow[] {
+  // SQLite gives the same rows in another order for another range.
+  const rows = [...repeating].sort((a, b) => (a.uid < b.uid ? -1 : 1))
+  const content = JSON.stringify([rows, marks])
+  if (kept?.content !== content) kept = { content, ranges: [] }
+  let found = kept.ranges.find((one) => covers(one, range))
+  if (!found) {
+    const from = range.from
+    const to = new Date(
+      Math.max(range.to.getTime(), from.getTime() + READ_AHEAD_MS),
+    )
+    const events = withSeries(rows.map(toDatedEvent))
+    const dates = datesBetween({ events, marks }, { from, to }, intlClock)
+    found = {
+      from,
+      to,
+      dates: dates.map((date) => ({ date, row: toRow(date) })),
+    }
+    if (to.getTime() - from.getTime() <= MAX_KEPT_MS) {
+      const others = kept.ranges.filter((one) => !covers({ from, to }, one))
+      kept = { content, ranges: [found, ...others].slice(0, MAX_KEPT_RANGES) }
+    }
+  }
+  const shown: PersonalEventRow[] = []
+  for (const { date, row } of found.dates)
+    if (touches(date, range)) shown.push(row)
+  return shown
+}
+
 /**
  * Every date that touches a range. The rows that do not repeat are given back as they
  * are: the read of the database already chose them. Without a series this costs nothing,
@@ -197,12 +278,24 @@ const toRow = (date: ShownDate<DatedRow>): PersonalEventRow =>
  */
 export function datesInRange(
   stored: StoredEvents,
-  range: { from: Date; to: Date },
+  range: Range,
 ): readonly PersonalEventRow[] {
-  const { inSeries, others } = split(stored.rows)
-  if (inSeries.length === 0) return stored.rows
-  const content = { events: inSeries, marks: stored.marks }
-  return [...others, ...datesBetween(content, range, intlClock).map(toRow)]
+  const { repeating, others } = sortRows(stored.rows)
+  if (repeating.length === 0) return stored.rows
+  return [...others, ...seriesDatesIn(repeating, stored.marks, range)]
+}
+
+/**
+ * The same for rows that were just read, as the calendar does after each change: without
+ * a series, nothing stays in memory. A screen that opens has no row before its first read,
+ * so it must not empty what the others share.
+ */
+export function readDatesInRange(
+  stored: StoredEvents,
+  range: Range,
+): readonly PersonalEventRow[] {
+  if (!stored.rows.some(isInSeries)) kept = undefined
+  return datesInRange(stored, range)
 }
 
 /**

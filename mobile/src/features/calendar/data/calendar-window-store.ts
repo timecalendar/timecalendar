@@ -86,7 +86,7 @@ const EMPTY_CHECKLIST: ChecklistProgressMap = new Map()
 // after an unrelated table write (a checklist tick, another chunk's rows) decodes
 // FRESH objects for the same content; comparing structurally keeps the chunk's
 // revision, so every cached page presentation over it stays valid.
-function sameValue(left: unknown, right: unknown): boolean {
+export function sameValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true
   if (left instanceof Date || right instanceof Date) {
     return (
