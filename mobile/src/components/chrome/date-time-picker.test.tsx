@@ -4,12 +4,23 @@ import type { ComponentProps } from "react"
 import { DateTimePicker } from "@/components/chrome"
 import { usePlatform } from "@/test-support/platform"
 
+let mockFontScale = 1
 let mockPicked = new Date(Date.UTC(2030, 0, 5))
 const mockEvents = new Map<string, unknown>()
 const mockDescribing = (date: Date) => ({
   timestamp: date.getTime(),
   utcOffset: -date.getTimezoneOffset(),
 })
+
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({
+    width: 390,
+    height: 844,
+    scale: 3,
+    fontScale: mockFontScale,
+  }),
+}))
 
 // The Compose date picker reads its value as a UTC-midnight day and confirms
 // one, whatever the device zone (DatePickerView.kt, pinned in
@@ -316,6 +327,48 @@ describe("on iOS with the leading alignment or a label", () => {
     expect(host.props.matchContents).toBe(true)
     expect(host.props.alignment).toBe("trailing")
     expect(typesOf(modifiers)).not.toContain("frame")
+  })
+
+  describe("with a large text", () => {
+    beforeEach(() => {
+      mockFontScale = 2
+    })
+    afterEach(() => {
+      mockFontScale = 1
+    })
+
+    it("puts the time under the day, and both report a whole date", async () => {
+      const onValueChange = jest.fn()
+      const view = await renderComposed({
+        mode: "datetime",
+        alignment: "trailing",
+        accessibilityLabel: "Starts",
+        onValueChange,
+      })
+      const stack = view.getByTestId("swiftui-vstack")
+      const parts = [
+        ["picker", ["date"]],
+        ["picker-time", ["hourAndMinute"]],
+      ] as const
+      for (const [index, [id, components]] of parts.entries()) {
+        const part = view.getByTestId(id)
+        expect(stack).toContainElement(part)
+        expect(part.props.displayedComponents).toEqual(components)
+        expect(part.props.accessibilityLabel).toBe("Starts")
+        await fireEvent.press(part)
+        expect(onValueChange).toHaveBeenCalledTimes(index + 1)
+        expect(onValueChange.mock.lastCall?.[1]).toEqual(PICKED)
+      }
+    })
+
+    it.each([
+      ["a day alone", { mode: "date", alignment: "trailing" }],
+      ["a picker as wide as its row", { mode: "datetime" }],
+    ] as const)("keeps one picker for %s", async (_name, props) => {
+      const view = await renderComposed(props)
+      expect(view.queryByTestId("swiftui-vstack")).toBeNull()
+      expect(view.queryByTestId("picker-time")).toBeNull()
+    })
   })
 
   it("stretches a leading picker's host and matches only its height", async () => {

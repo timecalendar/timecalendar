@@ -2,7 +2,7 @@ import { act, fireEvent, render } from "@testing-library/react-native"
 import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz"
 import * as Localization from "expo-localization"
 import { useState } from "react"
-import { StyleSheet } from "react-native"
+import { Keyboard, StyleSheet } from "react-native"
 
 import { setThemePreference } from "@/features/settings/prefs"
 import { usePlatform } from "@/test-support/platform"
@@ -88,6 +88,7 @@ const INITIAL = new Date("2026-01-01T00:00:00.000Z")
 const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const NOUMEA = "Pacific/Noumea"
 
+const mockDismissKeyboard = jest.spyOn(Keyboard, "dismiss")
 const mockUseCalendars = jest.spyOn(Localization, "useCalendars")
 
 function deviceClock(uses24hourClock: boolean | null) {
@@ -100,6 +101,7 @@ const formatIn = (zone: string) => (date: Date) =>
   formatInTimeZone(date, zone, "yyyy-MM-dd HH:mm")
 
 beforeEach(() => {
+  mockDismissKeyboard.mockClear()
   deviceClock(true)
 })
 
@@ -155,6 +157,15 @@ describe("DateTimeField on iOS", () => {
         .some((node) => node.props.children === "Starts"),
     ).toBe(true)
     expect(view.getByTestId("field-error")).toHaveTextContent("Too early")
+  })
+
+  it("closes the keyboard once the finger leaves the picker", async () => {
+    const view = await render(<Field variant="grouped" />)
+    const picker = view.getByTestId("field")
+    await fireEvent(picker, "touchStart")
+    expect(mockDismissKeyboard).not.toHaveBeenCalled()
+    await fireEvent(picker, "touchEnd")
+    expect(mockDismissKeyboard).toHaveBeenCalledTimes(1)
   })
 
   it("lines the picker up with the label and names it by the label", async () => {
@@ -311,6 +322,12 @@ describe.each([DEVICE_ZONE, NOUMEA])(
       expect(onChange).toHaveBeenCalledTimes(1)
     })
 
+    it("closes the keyboard before it opens a dialog", async () => {
+      const { press } = await renderField()
+      await press("field")
+      expect(mockDismissKeyboard).toHaveBeenCalledTimes(1)
+    })
+
     describe("as two pills when given date and time formatters", () => {
       const pills = {
         variant: "grouped" as const,
@@ -342,6 +359,17 @@ describe.each([DEVICE_ZONE, NOUMEA])(
           expect(minHeight + top + bottom).toBeGreaterThanOrEqual(48)
         }
       })
+
+      it.each(["date", "time"])(
+        "closes the keyboard before the %s dialog",
+        async (part) => {
+          const { getByTestId, press } = await renderField(pills)
+          expect(mockDismissKeyboard).not.toHaveBeenCalled()
+          await press(`field-${part}`)
+          expect(mockDismissKeyboard).toHaveBeenCalledTimes(1)
+          expect(getByTestId(`${part}-confirm`)).toBeOnTheScreen()
+        },
+      )
 
       it("changes only the time through the time dialog", async () => {
         const { getByTestId, queryByTestId, onChange, press } =

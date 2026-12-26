@@ -1,6 +1,7 @@
 import { fromZonedTime, toZonedTime } from "date-fns-tz"
 import { type ReactNode, useState } from "react"
 import {
+  Keyboard,
   Platform,
   Pressable,
   type StyleProp,
@@ -74,6 +75,10 @@ export function DateTimeField(props: DateTimeFieldProps) {
   )
 }
 
+// A text field that keeps the focus leaves the keyboard over the picker, and brings it
+// back when the picker closes.
+const dismissKeyboard = () => Keyboard.dismiss()
+
 // The native picker follows the OS scheme, not the Settings override.
 function useThemeVariant() {
   return useColorScheme() === "dark" ? "dark" : "light"
@@ -113,7 +118,13 @@ function IosDateTimeField({
       testID={testID}
       style={style}
     >
-      {grouped ? <View style={styles.trailingPicker}>{picker}</View> : picker}
+      {/* The system does not say when its picker opens: a touch that ends on it does. */}
+      <View
+        onTouchEnd={dismissKeyboard}
+        style={grouped && styles.trailingPicker}
+      >
+        {picker}
+      </View>
     </Container>
   )
 }
@@ -179,7 +190,10 @@ function AndroidPillsField({
             accessibilityLabel={`${label}, ${pill.text}`}
             error={error}
             disabled={disabled}
-            onPress={() => setStep({ kind: pill.opens })}
+            onPress={() => {
+              dismissKeyboard()
+              setStep({ kind: pill.opens })
+            }}
           />
         ))}
       </View>
@@ -280,7 +294,10 @@ function AndroidChainedField({
         accessibilityHint={fieldErrorHint(error)}
         accessibilityState={{ disabled }}
         disabled={disabled}
-        onPress={() => setStep({ kind: "date" })}
+        onPress={() => {
+          dismissKeyboard()
+          setStep({ kind: "date" })
+        }}
         style={StyleSheet.flatten([
           ...box.style,
           styles.row,
