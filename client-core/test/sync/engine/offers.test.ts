@@ -638,21 +638,20 @@ describe("the line of a text that came back beside another one", () => {
   describe("when the first item with its text still waits", () => {
     const first = eventOf("asked", restoredEvent)
     const later = Date.parse(NOW) + 31 * 24 * 60 * 60 * 1000
-    /** The account has the second item, which the student has changed since. */
-    const changeSecond = () =>
-      read(
-        bringBack(
-          offerOf(asked.fields, { ...line, tasks: [], closed: false }),
-          {
-            records: [first],
-            queue: [creationOf(first, { fields: ["title"] })],
-          },
-        ),
-        (draft) => {
-          draft.unqueue(draft.queue.filter(({ record }) => record === beside))
-          draft.put(eventOf("changed", beside))
+    /** The student changed the second item, and the account has answered about it. */
+    const changeSecond = () => {
+      const draft = bringBack(
+        offerOf(asked.fields, { ...line, tasks: [], closed: false }),
+        {
+          records: [first],
+          queue: [creationOf(first, { fields: ["title"] })],
         },
       )
+      draft.put(eventOf("changed", beside))
+      return read(draft, (page) =>
+        page.unqueue(page.queue.filter(({ record }) => record === beside)),
+      )
+    }
 
     it("waits for that one too, also after 30 days", () => {
       const draft = changeSecond()
@@ -674,6 +673,21 @@ describe("the line of a text that came back beside another one", () => {
       expect(lost.offers).toMatchObject([
         { fields: asked.fields, closed: false, restored: false },
       ])
+    })
+
+    it("waits for that one when both of its own items show other texts", () => {
+      // The text comes back under a new id, which no line knows.
+      const others = [getRestoredId(line), beside].map((record) =>
+        eventOf("theirs", record),
+      )
+      const draft = bringBack(
+        offerOf(asked.fields, { ...line, tasks: [], closed: false }),
+        {
+          records: [eventOf("asked", "first"), ...others],
+          queue: [creationOf(eventOf("asked", "first"), { fields: ["title"] })],
+        },
+      )
+      expect(draft.offers).toMatchObject([{ closed: true, restored: true }])
     })
 
     it("waits no more when the student changed that one too", () => {

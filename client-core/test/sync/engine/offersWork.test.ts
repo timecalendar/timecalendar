@@ -24,31 +24,39 @@ const now = iso(NOW)
 
 function countLooks() {
   let looks = 0
-  const watch = <T extends RecordRef>(one: T): T =>
-    Object.defineProperty({ ...one }, "kind", {
-      enumerable: true,
-      get: () => {
-        looks += 1
-        return one.kind
-      },
-    })
+  const watch = <T extends RecordRef>(one: T): T => {
+    const watched = { ...one }
+    // Its texts too: many items may have the same title.
+    for (const name of ["kind", "fields"] as const) {
+      const value = (one as T & { fields?: unknown })[name]
+      if (value === undefined) continue
+      Object.defineProperty(watched, name, {
+        enumerable: true,
+        get: () => {
+          looks += 1
+          return value
+        },
+      })
+    }
+    return watched
+  }
   return { watch, getLooks: () => looks }
 }
 
 /** `size` lines, as many waiting changes, and ten times as many items. */
-function makeDevice(size: number) {
+function makeDevice(size: number, make = task) {
   const { watch, getLooks } = countLooks()
   const records: LocalRecord[] = []
   const offers: OfferedText[] = []
   const queue: QueueRow[] = []
   for (let rank = 0; rank < size; rank += 1) {
-    const old = task(`text ${rank}`, `old ${rank}`)
+    const old = make(`text ${rank}`, `old ${rank}`)
     // Three lines of four wait for an answer: an open one, one that was brought back, and
     // one that waits only for another item with its text. The last one was closed by the
     // student. In these two, another text is there.
     const isSent = rank % 4 < 2
     const isTwice = rank % 4 === 2
-    const restored = task(
+    const restored = make(
       isSent ? `text ${rank}` : `newer ${rank}`,
       getRestoredId(old),
     )
@@ -63,11 +71,11 @@ function makeDevice(size: number) {
     })
     const creation = isSent
       ? restored
-      : task(isTwice ? `text ${rank}` : "other", `created ${rank}`)
+      : make(isTwice ? `text ${rank}` : "other", `created ${rank}`)
     if (!isSent) records.push(creation)
     queue.push(
       row({
-        kind: "task",
+        kind: creation.kind,
         record: creation.record,
         id: `change ${rank}`,
         action: "create",
@@ -178,10 +186,28 @@ const WORK: readonly (readonly [string, (device: Device) => void])[] = [
   ],
 ]
 
+/** Two dates of a series, or two evenings of the same sport: only the note differs. */
+const sameTitle = (description: string, record: string): LocalRecord => ({
+  kind: "personalEvent",
+  record,
+  fields: { title: "Sport", description },
+})
+
 describe("the work to close the lines", () => {
-  it.each(WORK)("grows like the data for %s", (_, work) => {
+  it.each(
+    [task, sameTitle].flatMap((make) =>
+      WORK.map(
+        ([name, work]) =>
+          [
+            make === task ? name : `${name}, with one title`,
+            work,
+            make,
+          ] as const,
+      ),
+    ),
+  )("grows like the data for %s", (_, work, make) => {
     const [small, large] = [20, 40].map((size) => {
-      const device = makeDevice(size)
+      const device = makeDevice(size, make)
       work(device)
       return device.getLooks()
     })

@@ -440,8 +440,10 @@ work as follows.
   while the deletion of its item still waits is thrown away by that deletion, and is offered again as it was last typed, in
   an open line. The rest of the line goes once this device has read what the account keeps for each of its items. An answer
   alone is not enough, because the text that stays may come on a later page. When the student brought the same text back
-  twice, the line of the second copy waits for the first one too. When a copy loses this text and no other copy shows it, the
-  text is offered again, in an open line with 30 new days.
+  twice from one line, that line is about the second copy, and no line is about the first one. So it waits for the first one
+  too, for each of its texts by itself: the student may have changed the note of one copy and the title of the other. When the
+  first copy loses a text that the second one does not show, that text is offered again, in an open line with 30 new days. A
+  copy that has a line of its own says nothing in this one.
 - It also gets that line when its item is deleted before this device knows that the text lost: this device deletes the event
   that another one moved the task to, or another device deletes the item while the answer is lost. Such a deletion only brings
   the text that the account kept. The server does not say when both texts were the same, so the student may see one line too
