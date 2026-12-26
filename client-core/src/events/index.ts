@@ -1,6 +1,8 @@
+export { type AnswerDates, datesOfAnswer } from "./answerDates"
 export { DEFAULT_EVENT_COLOR, EVENT_COLORS } from "./colors"
 export {
   datesBetween,
+  eventsOfDate,
   findDate,
   firstDate,
   givenDates,
@@ -16,7 +18,15 @@ export {
   roundUpToHalfHour,
   withStart,
 } from "./defaults"
-export type { DatedContent, DatedEvent, DateMark, ShownDate } from "./families"
+export {
+  type DatedContent,
+  type DatedEvent,
+  type DateMark,
+  familyOf,
+  firstNameOf,
+  readDateOf,
+  type ShownDate,
+} from "./families"
 export {
   changedEventFields,
   type EventFields,
@@ -55,5 +65,6 @@ export {
   type SeriesQuestion,
   type SeriesScope,
 } from "./seriesQuestion"
+export { isSame as isSameValue } from "./seriesWrites"
 export { type RepeatSummary, summaryOfRepeat } from "./summary"
 export { intlClock, type ZoneClock } from "./zones"

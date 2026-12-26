@@ -1,4 +1,4 @@
-import { datesOf } from "./dates"
+import { countDates } from "./answerDates"
 import { gives, readDateOf, type Series } from "./families"
 import { openForEdit } from "./leavingPart"
 import {
@@ -9,7 +9,6 @@ import {
   hasAfter,
   hasBefore,
   isAboutTasks,
-  numberOf,
   previousOf,
   startOf,
 } from "./openDate"
@@ -89,17 +88,12 @@ function scopeOf(
   const holder = isAboutTasks(opened, answer) ? series.event : null
   if (answer === "this")
     return { answer, dates: 1, tasks: tasksOf(own, holder) }
-  const isAll = answer === "all"
-  const from = isAll ? Number.NEGATIVE_INFINITY : numberOf(series, day)
-  const changed = changedOf(series).filter((date) => isAll || date.day >= day)
-  const isEndless =
-    series.repeat.until === null && series.last === Number.POSITIVE_INFINITY
+  const changed = changedOf(series).filter(
+    (date) => answer === "all" || date.day >= day,
+  )
   return {
     answer,
-    dates: isEndless
-      ? null
-      : [...datesOf(series, from, Number.POSITIVE_INFINITY)].length +
-        changed.length,
+    dates: countDates(opened, answer),
     tasks: tasksOf(holder, ...changed.map(({ event }) => event)),
   }
 }

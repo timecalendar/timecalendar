@@ -1,8 +1,8 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
 
 // Basketball, every Thursday from 15 October to 17 December 2026. The practice of 22
-// October is moved to Friday 23, and the one of 5 November is removed. Nothing on the
-// website makes a series yet: another device of the student did.
+// October is moved to Friday 23, and the one of 5 November is removed: 9 are left. Nothing
+// on the website makes a series yet: another device of the student did.
 
 const expect = baseExpect.configure({ timeout: 10_000 })
 test.use({ timezoneId: "Europe/Paris" })
@@ -92,9 +92,6 @@ test("shows a series on its days, with its rule in the details", async ({
   await expect(details(page)).toContainText(/vendredi 23 octobre/i)
   await expect(details(page)).toContainText(RULE)
   await expect(details(page)).toContainText("Modifié pour cette date")
-  // Nothing changes a date yet.
-  for (const name of ["Modifier", "Supprimer"])
-    await expect(details(page).getByRole("button", { name })).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(details(page)).toBeHidden()
 
@@ -134,4 +131,125 @@ test("keeps the symbol out of a tile that is too small", async ({ page }) => {
   })
   await expect(symbol.locator("svg")).toBeHidden()
   await expect(symbol).toBeAttached()
+})
+
+// Everything below is done with the keyboard only.
+
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true })
+const radio = (page: Page, name: string) => page.getByRole("radio", { name })
+/** "Cet événement", where the question starts. */
+const first = (page: Page) => page.getByRole("radio").first()
+
+/** What takes the focus of the keyboard for an event of the week. */
+const tile = (page: Page) =>
+  page.locator("[tabindex='0']", { has: page.locator(".tc-event-tile") }).last()
+const title = (page: Page) => page.getByRole("heading", { level: 1 })
+
+/** Presses Tab until the focus is on the button, as a student without a mouse does. */
+async function tabTo(page: Page, name: string) {
+  for (let presses = 0; presses < 30; presses++) {
+    await page.keyboard.press("Tab")
+    const isThere = await button(page, name).evaluate(
+      (found) => found === document.activeElement,
+    )
+    if (isThere) return
+  }
+  throw new Error(`Tab does not reach ${name}`)
+}
+
+/** The details of Thursday 29 October, two dates after the first one. */
+async function openThe29th(page: Page) {
+  await open(page)
+  await goOn(page).press("Enter")
+  await expect(title(page)).toContainText("26")
+  await tile(page).press("Enter")
+  await expect(details(page)).toContainText(/jeudi 29 octobre/i)
+}
+
+/** How many events show in each week, from the one of 19 October on. */
+async function expectWeeks(page: Page, counts: readonly number[]) {
+  await page.goto("/app")
+  for (const [week, count] of counts.entries()) {
+    if (week > 0) {
+      const before = await title(page).textContent()
+      await goOn(page).click()
+      await expect(title(page)).not.toHaveText(before!)
+    }
+    await expect(tiles(page)).toHaveCount(count)
+  }
+}
+
+const undo = async (page: Page, message: string) => {
+  const notice = page.locator("[data-sonner-toast]", { hasText: message })
+  await expect(notice).toBeVisible()
+  await notice.getByRole("button", { name: "Annuler" }).press("Enter")
+}
+
+test("deletes the following dates, and brings them back", async ({ page }) => {
+  await openThe29th(page)
+  await tabTo(page, "Supprimer")
+  await page.keyboard.press("Enter")
+  await expect(page.getByText("Supprimer « Basket » ?")).toBeVisible()
+  await expect(first(page)).toBeFocused()
+
+  // Escape gives the details back, on the button that asked.
+  await page.keyboard.press("Escape")
+  await expect(button(page, "Supprimer")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(first(page)).toBeFocused()
+  await page.keyboard.press("ArrowDown")
+  await expect(radio(page, "Cet événement et les suivants")).toBeChecked()
+  await expect(button(page, "Supprimer 7 événements")).toBeVisible()
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(tiles(page)).toHaveCount(0)
+
+  await undo(page, "Événements supprimés")
+  await expect(tiles(page)).toHaveCount(1)
+  await expectWeeks(page, [1, 1, 0, 1, 1, 1, 1, 1, 1, 0])
+})
+
+test("changes one date, then all of them, and takes both back", async ({
+  page,
+}) => {
+  await openThe29th(page)
+  const rename = async (title: string) => {
+    await tabTo(page, "Modifier")
+    await page.keyboard.press("Enter")
+    await page.getByRole("textbox", { name: "Titre" }).fill(title)
+    await page.keyboard.press("Enter")
+    await expect(page.getByText(/^Modifier « .+ » \?$/)).toBeVisible()
+  }
+  const shown = page.getByRole("dialog", { name: "Match" })
+
+  await rename("Match")
+  // Escape gives the form back, with what was typed.
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("textbox", { name: "Titre" })).toHaveValue(
+    "Match",
+  )
+  await expect(button(page, "Enregistrer")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(first(page)).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(shown).toContainText(/jeudi 29 octobre/i)
+  await expect(shown).toContainText("Modifié pour cette date")
+  await undo(page, "Événement modifié")
+  await expect(details(page)).toBeVisible()
+  await expect(details(page)).not.toContainText("Modifié")
+
+  await rename("Match")
+  await expect(first(page)).toBeFocused()
+  await page.keyboard.press("ArrowUp")
+  await expect(radio(page, "Tous les événements")).toBeChecked()
+  await page.keyboard.press("Enter")
+  await expect(shown).toContainText(/jeudi 29 octobre/i)
+  await expect(shown).not.toContainText("Modifié pour cette date")
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Période précédente" }).press("Enter")
+  // The date that has its own day too.
+  await expect(tiles(page)).toContainText("Match")
+  await undo(page, "Événements modifiés")
+  await expect(tiles(page)).toContainText("Basket")
 })

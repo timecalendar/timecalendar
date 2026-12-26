@@ -7,7 +7,7 @@ import type { TFunction } from "i18next"
 
 type Translate = TFunction<"calendar">
 
-const localeOf = (language: string) =>
+export const localeOf = (language: string) =>
   language.startsWith("en") ? "en-US" : "fr-FR"
 
 const nameOf = (

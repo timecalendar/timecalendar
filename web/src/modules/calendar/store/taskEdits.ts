@@ -6,6 +6,7 @@ import {
   placeTask,
   validateTaskText,
 } from "@timecalendar/client-core/tasks"
+import { addDays, isSameDay, startOfDay } from "date-fns"
 import {
   asSchoolGives,
   canCopy,
@@ -18,12 +19,34 @@ import {
   type Task,
   type TaskTarget,
 } from "../business/tasks"
-import { newId, RepeatingEventError, repeatOf } from "./workspaceEdits"
+import { findDateOn, holdDate, idsShowing } from "./seriesEdits"
+import { EventChangedError } from "./storeErrors"
+import { hasOwner, newId, repeatOf } from "./workspaceEdits"
 import { type EventCache, mergeTimetables } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
 // Every edit of a task, as work for the one write function. `held` are the
 // timetables of this tab, which a full storage did not save.
+
+/**
+ * Throws unless a new task goes to its own event. One that is left in its field goes only
+ * to the event that it was typed on, while that one shows the date. One that the student
+ * submits goes to the date on screen, unless two other events show it since: nobody knows
+ * which one took its place.
+ */
+async function checkEvent(
+  tx: WorkspaceTransaction,
+  { personalId, dateOf }: TaskTarget & { personalId: string },
+  leftOn: string | undefined,
+) {
+  const shown = dateOf ? await idsShowing(tx, dateOf) : [personalId]
+  const isShown = shown.includes(personalId)
+  const isRight =
+    leftOn === undefined
+      ? isShown || shown.length < 2
+      : isShown && leftOn === personalId
+  if (!isRight) throw new EventChangedError()
+}
 
 async function readTasks(tx: WorkspaceTransaction, held: EventCache = {}) {
   const calendars = await tx.all("calendars")
@@ -49,16 +72,49 @@ const savePositions = async (
 }
 
 /**
- * The end of the list of a class or an event, and what makes a task belong to it.
- * Null when no copy can be made of the class. Throws for a series: its tasks are on its
- * first date, and the student typed for another one. A changed date has its own.
+ * The event of the student that a task is for, at the date of the screen. A date that a
+ * series gives becomes one. Throws when the event is gone, or left that date: a task never
+ * goes to an event that is not there.
+ */
+async function findEvent(
+  tx: WorkspaceTransaction,
+  { personalId: id, day, start }: TaskTarget & { personalId: string },
+): Promise<string> {
+  const repeat = await repeatOf(tx, id)
+  if (repeat?.isOwn) return id
+  if (repeat) {
+    const from = startOfDay(start)
+    const open =
+      day === undefined
+        ? await findDateOn(tx, id, { from, to: addDays(from, 1) })
+        : { event: id, day }
+    const own = open && (await holdDate(tx, open))
+    if (own) return own
+    throw new EventChangedError()
+  }
+  // The series repeats no more, and what is left of it can be on another day.
+  const row = await tx.get("personalEvents", id)
+  const isHere = row && (day === undefined || isSameDay(row.time.start, start))
+  if (!isHere) throw new EventChangedError()
+  return id
+}
+
+/**
+ * The end of the list of a class or an event, and what makes a task belong to it. Null
+ * when no copy can be made of the class.
  */
 async function findPlace(
   tx: WorkspaceTransaction,
   id: string,
-  target: TaskTarget,
+  shown: TaskTarget,
   held?: EventCache,
 ) {
+  const { personalId } = shown
+  const event =
+    personalId === undefined
+      ? null
+      : await findEvent(tx, { ...shown, personalId })
+  const target = event ? { ...shown, personalId: event } : shown
   const { tasksOf, timetable } = await readTasks(tx, held)
   const others = tasksOf(target).filter((task) => task.id !== id)
   const placed = placeTask(others, id, others.length)
@@ -67,11 +123,7 @@ async function findPlace(
     /** The other tasks to save, when there was no room. */
     moved: placed.filter((task) => task.id !== id),
   }
-  if (target.personalId !== undefined) {
-    const repeat = await repeatOf(tx, target.personalId)
-    if (repeat && !repeat.isOwn) throw new RepeatingEventError()
-    return { ...place, owner: target.personalId }
-  }
+  if (event) return { ...place, owner: event }
   // The screen can be older than a refresh that moved the class.
   const now = findClassNow(asSchoolGives(target), timetable)
   const owner = canCopy(now) ? copyClass(now, timetable) : null
@@ -87,9 +139,14 @@ export const addTask =
     target: TaskTarget,
     typed: string,
     held?: EventCache,
+    /** The event that it was typed on, when it was left there and not submitted. */
+    leftOn?: string,
   ): WorkspaceWork<boolean> =>
   async (tx) => {
     if (validateTaskText(typed)) return false
+    const { personalId } = target
+    if (personalId !== undefined)
+      await checkEvent(tx, { ...target, personalId }, leftOn)
     const id = newId()
     const place = await findPlace(tx, id, target, held)
     if (!place) return false
@@ -102,7 +159,8 @@ export const addTask =
 
 /**
  * Changes the text of a task, as the screen shows it. One that was removed while
- * the student typed is added again, as `again`: what is typed is never lost.
+ * the student typed is added again, as `again`: what is typed is never lost. Not when its
+ * event is gone too, or repeats: the text then stays in its field.
  */
 export const saveTaskText =
   (shown: Task, typed: string, again = newId()): WorkspaceWork<boolean> =>
@@ -114,7 +172,14 @@ export const saveTaskText =
         await tx.set("tasks", id, { text })
         return true
       }
-    await tx.add("tasks", { ...rowOfTask(shown), id: again, text })
+    const row = { ...rowOfTask(shown), id: again, text }
+    // The tasks of a series show on its first date, which can be another one since.
+    const { owner } = row
+    const repeat =
+      typeof owner === "string" ? await repeatOf(tx, owner) : undefined
+    const isOnce = !repeat || repeat.isOwn
+    if (!isOnce || !(await hasOwner(tx, row))) throw new EventChangedError()
+    await tx.add("tasks", row)
     return true
   }
 

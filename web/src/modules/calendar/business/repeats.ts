@@ -19,7 +19,8 @@ export const toDatedEvent = (row: PersonalEventRow): StoredEvent => ({
   row,
 })
 
-const isInSeries = ({ repeat, partOf }: PersonalEventRow) =>
+/** Its dates go by the rules of a series, also for one that no series gives any more. */
+export const isInSeries = ({ repeat, partOf }: PersonalEventRow) =>
   Boolean(repeat ?? partOf)
 
 type Texts = Pick<PersonalEventRow, "title" | "location" | "description">

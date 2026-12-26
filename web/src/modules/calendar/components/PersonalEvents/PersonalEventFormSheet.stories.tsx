@@ -118,6 +118,11 @@ export const Gone: Story = {
   args: { mode: "edit", initialValues: existing, gone: true },
 }
 
+/** A date of a series that has its own hours keeps them for itself. */
+export const OnlyThisDate: Story = {
+  args: { mode: "edit", initialValues: existing, isOnlyThisDate: () => true },
+}
+
 /** Closing asks first once something is typed. */
 export const AsksBeforeDiscarding: Story = {
   play: async ({ args }) => {
