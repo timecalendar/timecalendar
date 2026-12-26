@@ -116,6 +116,10 @@ export const ID_PADDING =
 export const trimmedId = (column: AnySQLiteColumn): SQL<string> =>
   sql<string>`trim(${column}, ${ID_PADDING})`
 
+/** The series that a changed date names, written as in `personal_events_part_of_idx`. */
+export const eventOfPartOf = (column: AnySQLiteColumn): SQL<string> =>
+  sql<string>`(${column} ->> 'event')`
+
 const isText = (value: unknown) => typeof value === "string"
 const isYesOrNo = (value: unknown) => typeof value === "boolean"
 const isExamMark = (value: unknown) =>

@@ -186,6 +186,7 @@ export type {
   TaskOwner,
 } from "./record-kinds"
 export {
+  eventOfPartOf,
   ID_PADDING,
   readFields,
   readJsonObject,
