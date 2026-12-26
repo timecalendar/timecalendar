@@ -95,7 +95,7 @@ function BackgroundStepsSection() {
         .reverse()
         .map(({ name, at }, index) => (
           <NativeListRow
-            key={`${at}-${index}`}
+            key={`${at}-${name}`}
             kind="value"
             label={name}
             value={new Date(at).toISOString().slice(5, 23).replace("T", " ")}
