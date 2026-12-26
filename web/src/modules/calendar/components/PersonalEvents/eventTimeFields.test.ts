@@ -539,6 +539,16 @@ describe("an end that was typed, when the event changes while the day is missing
       [end("19:30"), day0, later, day(16)],
       "16 20:00 > 19:30",
     ],
+    [
+      "typed while the day is missing, it stays when a start is typed too",
+      [day0, end("23:00"), now([16, 18], [16, 20]), start("20:00"), day(16)],
+      "16 20:00 > 23:00",
+    ],
+    [
+      "its date typed while the day is missing, it stays with another day",
+      [toggle, day0, end("2026-10-20"), now([16, 18], [16, 20]), day(17)],
+      "17 18:00 > 20 19:00",
+    ],
   ])("%s", (_, steps, expected) => {
     expect(after(oneDay(), steps)).toBe(expected)
   })
