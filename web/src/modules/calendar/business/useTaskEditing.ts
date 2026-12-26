@@ -36,6 +36,21 @@ const newTextKeyOf = ({ key, personalId, dateOf }: WorkspaceEvent) =>
         dateOf ? { id: dateOf.event, day: dateOf.day } : { id: personalId },
       )
 
+/**
+ * Whether the text was typed on this very date, when its series has another family since. Two
+ * parts of a series that start on the same day have the same names, until an edit of one of
+ * them makes each a family of its own.
+ */
+const isTypedOn = (
+  { on }: NewText,
+  { personalId, dateOf, start }: WorkspaceEvent,
+) =>
+  Boolean(on?.name && dateOf) &&
+  // The part, whose id is the name of the new family, or its changed date.
+  (on?.event === dateOf?.event || on?.event === personalId) &&
+  on?.name?.day === dateOf?.day &&
+  on?.shownAt.getTime() === Date.parse(start)
+
 /** What an edit of this page takes with the date that it moves. */
 type OnDate = { on: SeenDate | undefined }
 
@@ -103,7 +118,7 @@ export type LeftTexts = {
  */
 export function useTaskEditing() {
   const drafts = useRef(new Map<string, Draft>())
-  /** By `newTextKeyOf` their event. */
+  /** By `newTextKeyOf` their event, as it was then. */
   const newTexts = useRef(new Map<string, NewText>())
   /** The dates of the texts that are being added. */
   const adding = useRef(new Set<OnDate>())
@@ -158,18 +173,28 @@ export function useTaskEditing() {
       return draft.saving.done
     }
 
+    /** The key of the text that the field of this event shows. */
+    const keptKeyOf = (event: WorkspaceEvent) => {
+      const key = newTextKeyOf(event)
+      if (newTexts.current.has(key)) return key
+      const kept = [...newTexts.current].find(([, text]) =>
+        isTypedOn(text, event),
+      )
+      return kept?.[0] ?? key
+    }
+
     const newTextOf = (event: WorkspaceEvent) =>
-      newTexts.current.get(newTextKeyOf(event))?.text ?? ""
+      newTexts.current.get(keptKeyOf(event))?.text ?? ""
 
     /**
      * Null when it is not saved: the text goes back to its field. What the student submits
      * goes to the date on screen, and what is only left there to the one it was typed on.
      */
     const add = async (event: WorkspaceEvent, isLeft = false) => {
-      const key = newTextKeyOf(event)
-      const kept = newTexts.current.get(key)
+      const old = keptKeyOf(event)
+      const kept = newTexts.current.get(old)
       if (!kept || validateTaskText(kept.text)) return null
-      newTexts.current.delete(key)
+      newTexts.current.delete(old)
       const typed = { on: kept.on }
       adding.current.add(typed)
       const saved = await workspaceActions.addTask(
@@ -179,6 +204,7 @@ export function useTaskEditing() {
       )
       adding.current.delete(typed)
       if (saved?.value) return saved
+      const key = newTextKeyOf(event)
       const since = newTexts.current.get(key)
       const text = since ? `${kept.text}\n${since.text}` : kept.text
       const isTold = saved === null && wasRefused()
@@ -208,15 +234,16 @@ export function useTaskEditing() {
       cancel,
       save,
       typeNew: (event: WorkspaceEvent, text: string) => {
-        const key = newTextKeyOf(event)
-        if (text === "") newTexts.current.delete(key)
-        else {
-          newTexts.current.set(key, { text, on: placeOn(event) })
-        }
+        newTexts.current.delete(keptKeyOf(event))
+        if (text !== "")
+          newTexts.current.set(newTextKeyOf(event), {
+            text,
+            on: placeOn(event),
+          })
       },
       /** Whether closing this event would say that a text of it is not saved. */
       isWaiting: (event: WorkspaceEvent) => {
-        const kept = newTexts.current.get(newTextKeyOf(event))
+        const kept = newTexts.current.get(keptKeyOf(event))
         const edits = [...drafts.current.values()].filter(
           (draft) => draft.place === event.key && !isSaved(draft),
         )
@@ -235,7 +262,7 @@ export function useTaskEditing() {
             if (now && (!on || isSameDay(on.shownAt, now.shownAt)))
               draft.on = now
           }
-        const [old, key] = [newTextKeyOf(from), newTextKeyOf(to)]
+        const [old, key] = [keptKeyOf(from), newTextKeyOf(to)]
         const kept = newTexts.current.get(old)
         if (!kept || (old !== key && newTexts.current.has(key))) return
         newTexts.current.delete(old)
@@ -303,7 +330,7 @@ export function useTaskEditing() {
         if (place === "page") return left
         const error = validateTaskText(newTextOf(place))
         if (error === "textTooLong") left.hasTooLong = true
-        const kept = newTexts.current.get(newTextKeyOf(place))
+        const kept = newTexts.current.get(keptKeyOf(place))
         if (!error && !(kept && isKnown(kept)))
           left.added = await add(place, true)
         return left

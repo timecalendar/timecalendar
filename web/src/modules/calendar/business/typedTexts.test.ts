@@ -401,6 +401,121 @@ describeBoth("a new task typed on one of two parts that have this date", () => {
   })
 })
 
+describeBoth("a new task typed on a part that has another name since", () => {
+  beforeEach(async () => {
+    await storeWeekly()
+    await elsewhere(cutTwice)
+  })
+
+  /** Its date became an event of its own too: the open details lost it. */
+  const loseSwimming = async () => {
+    const { on, type, close, shown } = screen
+    type("10-28", "Goggles")
+    const opened = on("10-28", "Swimming")
+    await elsewhere(async () => {
+      await remove("all")
+      const request = await requestOn(write, "10-28", deletion)
+      await write(
+        addTask(
+          { ...opened, personalId: request.event },
+          "Towel",
+          undefined,
+          request,
+        ),
+      )
+    })
+    await close(opened)
+    expect(isTold()).toBe(true)
+    expect(saved()).toEqual(["10-28 Swimming: Towel"])
+    expect(shown()).toEqual(["10-28"])
+    forget()
+  }
+
+  it("is in its field there, and is saved when the student submits it", async () => {
+    await loseSwimming()
+    // Closing the details again saves nothing: the student decides.
+    await screen.close(screen.on("10-28"))
+    expect(isTold()).toBe(false)
+    expect(saved()).toEqual(["10-28 Swimming: Towel"])
+    await screen.save(screen.on("10-28"))
+    expect(saved()).toEqual([
+      "10-28 Swimming: Goggles",
+      "10-28 Swimming: Towel",
+    ])
+    expect(screen.shown()).toEqual([])
+  })
+
+  it("stays in its field while the student goes on typing", async () => {
+    await loseSwimming()
+    screen.type("10-28", "Goggles and cap")
+    expect(screen.shown()).toEqual(["10-28"])
+    await screen.close(screen.on("10-28"))
+    expect(saved()).toEqual([
+      "10-28 Swimming: Goggles and cap",
+      "10-28 Swimming: Towel",
+    ])
+    expect(screen.shown()).toEqual([])
+  })
+
+  it("goes away when the student empties the field", async () => {
+    await loseSwimming()
+    screen.type("10-28", "")
+    expect(screen.shown()).toEqual([])
+  })
+
+  it("is in its field on a changed date, which only its own had", async () => {
+    const handball = screen.on("10-29", "Handball").personalId!
+    const repeat = { ...WEEKLY!, from: "2026-10-29", until: "2026-10-29" }
+    await elsewhere(() =>
+      write(async (tx) => {
+        await tx.set("personalEvents", handball, { repeat })
+        const rows = await tx.all("personalEvents")
+        const swimming = rows.find(({ title }) => title === "Swimming")!
+        await tx.add("personalEvents", {
+          ...swimming,
+          id: "changed",
+          title: "Swimming final",
+          time: {
+            start: "2026-11-04T17:30:00.000Z",
+            end: "2026-11-04T19:00:00.000Z",
+          },
+          repeat: null,
+          partOf: { event: BASKET.id, day: "2026-11-05" },
+        })
+      }),
+    )
+    const name = screen.on("11-04").dateOf
+    screen.type("11-04", "Goggles")
+    await elsewhere(() => remove("all"))
+    expect(screen.on("11-04").dateOf).not.toEqual(name)
+    expect(screen.shown()).toEqual(["11-04"])
+    await screen.save(screen.on("11-04"))
+    expect(saved()).toEqual(["11-04 Swimming final: Goggles"])
+  })
+
+  it("is not in its field once it starts at another hour", async () => {
+    await loseSwimming()
+    await elsewhere(() =>
+      edit(
+        write,
+        "10-28",
+        (opened) => ({
+          do: "change",
+          form: {
+            opened,
+            saved: {
+              ...opened,
+              startsAt: new Date(opened.startsAt.getTime() - 3_600_000),
+            },
+          },
+        }),
+        "this",
+      ),
+    )
+    expect(screen.shown()).toEqual([])
+  })
+})
+
 describeBoth("a new task, while the screen is older than what is saved", () => {
   beforeEach(storeWeekly)
   /** Saved in this browser already: the write reads it, and the screen did not. */
