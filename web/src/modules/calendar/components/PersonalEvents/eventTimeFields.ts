@@ -243,9 +243,14 @@ export function withTimeNow(
     next.end = momentAt(isAsItIs ? there.endsAt : withStart(now, value).endsAt)
   } else if (isMoved) next.end = momentAt(next.asked.endsAt)
 
-  const from = isEndKept ? fields.from : { ...now, isEndDateAsked: false }
   const shown = { ...next, day, nights, beforeToggle: null }
-  return isWhole(next.start) ? measured(shown) : { ...shown, from }
+  if (isWhole(next.start)) return measured(shown)
+  if (!isEndKept) return { ...shown, from: { ...now, isEndDateAsked: false } }
+  // Its hour followed while its day is missing: the end that was typed stays where it is.
+  const onDay = typed(next.start, { date: day })
+  const isFollowed = !isStartTyped && isWhole(onDay)
+  const { from } = isFollowed ? measured({ ...shown, start: onDay }) : fields
+  return { ...shown, from }
 }
 
 export const withEndText = (

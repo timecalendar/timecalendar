@@ -510,9 +510,41 @@ describe("an event that goes to another day while its form is open", () => {
   })
 })
 
-describe("an event that gets other hours while its form is open", () => {
-  const later = now([16, 20], [16, 22])
+const later = now([16, 20], [16, 22])
 
+describe("an end that was typed, when the event changes while the day is missing", () => {
+  it.each<[string, Step[], string]>([
+    [
+      "it stays where it is once the day is back",
+      [end("23:00"), day0, later, day(16)],
+      "16 20:00 > 23:00",
+    ],
+    [
+      "the same on the night after",
+      [end("02:00"), toggle, day0, later, day(16)],
+      "16 20:00 > 17 02:00",
+    ],
+    [
+      "the same, and then another day",
+      [end("23:00"), day0, later, day(17)],
+      "17 20:00 > 23:00",
+    ],
+    [
+      "the same, and the event goes to another day",
+      [end("23:00"), day0, now([19, 20], [19, 22]), day(19, 19)],
+      "19 20:00 > 23:00",
+    ],
+    [
+      "the same, and the event starts after the end that was typed",
+      [end("19:30"), day0, later, day(16)],
+      "16 20:00 > 19:30",
+    ],
+  ])("%s", (_, steps, expected) => {
+    expect(after(oneDay(), steps)).toBe(expected)
+  })
+})
+
+describe("an event that gets other hours while its form is open", () => {
   it.each<[string, Step[], string]>([
     ["nothing typed: it follows", [later], "16 20:00 > 22:00"],
     [
