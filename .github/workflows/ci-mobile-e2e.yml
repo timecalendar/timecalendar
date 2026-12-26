@@ -3,8 +3,8 @@ name: CI mobile E2E
 # Native mobile end-to-end (Maestro on a real emulator/simulator). This is a
 # daily/manual health signal, not a pull-request gate. Every scheduled and
 # manual run resolves one immutable commit, builds the server image and runs
-# both platforms, and two Android phones on one account, against it; nothing is
-# skipped, so a run's conclusion is the lane's real state.
+# both platforms, two Android phones on one account, and a phone and a browser on one
+# account, against it; nothing is skipped, so a run's conclusion is the lane's real state.
 #
 # This workflow is self-contained: it builds its own server image (cache-from
 # type=gha — a fast cache hit when ci-build-deploy already built it for this
@@ -378,6 +378,75 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: two-phones
+          path: ${{ env.OUTPUT }}
+          retention-days: 7
+
+  # A phone without its screen and a real browser on one account
+  # (mobile/tools/two-phones/). The script types with the modules of the website, which only
+  # the development server has: `pnpm worker up` starts it, with the server and the login.
+  e2e-mobile-phone-and-browser:
+    name: Run a phone and a browser on one account
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TARGET_SHA: ${{ needs.prepare.outputs.target_sha }}
+      OUTPUT: ${{ github.workspace }}/phone-and-browser
+    steps:
+      - name: Say which commit is tested
+        run: echo "A phone and a browser on one account, at commit \`$TARGET_SHA\`" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The runner gives these ports to its own connections too, by chance.
+      - name: Keep the ports of our services free
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=37291-37295
+
+      - name: Checkout selected target
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TARGET_SHA }}
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      # `pnpm worker` is in the root package. It installs what is missing.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --filter "{.}" --filter "mobile..." --filter "@timecalendar/web..." --filter "@timecalendar/timecalendar..."
+
+      - name: Install the browser
+        run: pnpm --filter @timecalendar/web exec playwright install --with-deps --only-shell chromium
+
+      - name: Start the website, the server and the login server
+        run: |
+          pnpm worker up
+          jq -r '"WEB_URL=\(.services.frontend.origin)",
+            "API_URL=\(.services.backend.url)",
+            "DATABASE_URL=\(.resources.db.url)"' .worker/runtime.json >> "$GITHUB_ENV"
+
+      - name: Share an account between a phone and a browser
+        working-directory: ./mobile
+        env:
+          TRACES: ${{ env.OUTPUT }}
+        run: pnpm exec jest --config tools/two-phones/jest.config.js --runInBand tools/two-phones/phone-and-browser.e2e-spec.ts
+
+      # Also when the job is out of time. Only the logs: a key is beside them.
+      - name: Save the logs of the servers
+        if: ${{ !success() }}
+        run: |
+          mkdir -p "$OUTPUT"
+          cp .worker/*.log "$OUTPUT" || true
+
+      - name: Upload the traces and the logs
+        if: ${{ !success() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: phone-and-browser
           path: ${{ env.OUTPUT }}
           retention-days: 7
 

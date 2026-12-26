@@ -38,12 +38,15 @@ import {
  *
  * The phone is the app without its screens (`phones.ts`). The browser is a real one, on the
  * website of `pnpm worker up`: its edits go through the store of its pages, and its dates
- * are read on the screen, in the agenda. `WEB_URL` is the "(browser)" address:
+ * are read on the screen, in the agenda. `WEB_URL` is the "(browser)" address. With `TRACES`,
+ * a folder, each test leaves there the Playwright trace of its browser. The nightly run of
+ * `ci-mobile-e2e.yml` keeps them when a test fails.
  *
  *     WEB_URL=<website> API_URL=<backend> DATABASE_URL=<its database> pnpm exec jest --config tools/two-phones/jest.config.js --runInBand tools/two-phones/phone-and-browser.e2e-spec.ts
  */
 
 const WEB_URL = process.env.WEB_URL ?? ""
+const TRACES = process.env.TRACES ?? ""
 /** Of every student that `tokens.mjs` makes. */
 const PASSWORD = "timecalendar-local"
 
@@ -205,6 +208,12 @@ type Page = {
   getByText: (text: string | RegExp) => Locator
   locator: (selector: string) => Locator
   screenshot: (options: { path: string }) => Promise<unknown>
+  context: () => {
+    tracing: {
+      start: (options: Record<string, boolean>) => Promise<void>
+      stop: (options: { path: string }) => Promise<void>
+    }
+  }
   close: () => Promise<void>
 }
 type Browser = {
@@ -224,6 +233,21 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser.close()
 })
+
+let closePage = () => Promise.resolve()
+/** A page of its own, in French, with its trace. */
+async function newPage(name: string): Promise<Page> {
+  const page = await browser.newPage({ locale: "fr-FR", timezoneId: "UTC" })
+  const { tracing } = page.context()
+  if (TRACES) await tracing.start({ screenshots: true, snapshots: true })
+  closePage = async () => {
+    if (TRACES) await tracing.stop({ path: path.join(TRACES, `${name}.zip`) })
+    await page.close()
+  }
+  return page
+}
+// Not at the end of the test: one that takes too long never comes to it.
+afterEach(() => closePage(), 60_000)
 
 const STORE = "/src/modules/calendar/store/calendarStore.ts"
 
@@ -449,7 +473,7 @@ it.each(["phone", "browser"] as const)(
   async (first) => {
     const { email } = signInAs()
     const phone: Phone = newPhone()
-    const page = await browser.newPage({ locale: "fr-FR", timezoneId: "UTC" })
+    const page = await newPage(`${first}-first`)
     await openCalendar(page)
     await typeOwnSeries(inBrowser(page), "Piano", PIANO)
     await typeLesson(inBrowser(page), 2, "Lunettes")
@@ -484,7 +508,6 @@ it.each(["phone", "browser"] as const)(
     }
     await until("the dates of the phone", isAllThere, 30_000).catch(() => {})
     expect(onTheScreen).toEqual(ALL)
-    await page.close()
   },
   300_000,
 )
