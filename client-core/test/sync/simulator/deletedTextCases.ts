@@ -19,7 +19,7 @@ import {
 import type { Action } from "./script"
 import type { End } from "./world"
 
-// Edge case 127: a student types a text and deletes it on the same device, before the
+// Edge case 128: a student types a text and deletes it on the same device, before the
 // account has it. Another device makes the item show again with the older text. Then the
 // controls: a text that the deleting device did not show, or that another one had, lives.
 

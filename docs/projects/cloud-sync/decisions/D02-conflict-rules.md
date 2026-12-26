@@ -233,7 +233,7 @@ the backup that the server was restored from.
 not have it, it goes with the item, as it would if this device were the only one, and it is not offered back. The same
 is true of a text typed in a task, when its event is deleted. Another device can then make the item show again with the
 older text of the account: it had moved the task to another event, it had changed the event, so that the deletion offers
-it back, or the item came back as above ([edge case 127](../edge-cases.md)). This never covers a text that the deleting
+it back, or the item came back as above ([edge case 128](../edge-cases.md)). This never covers a text that the deleting
 device did not show: the rules and the numbered losses above apply to that one.
 
 The simulator accepts these cases, and five that other documents settle:
@@ -244,7 +244,7 @@ The simulator accepts these cases, and five that other documents settle:
 - a task that comes without its event, from a device whose tables were emptied ([edge case 46](../edge-cases.md)), or that
   was moving it to an event deleted meanwhile ([edge case 124](../edge-cases.md));
 - what the student typed and then deleted on the same device, when the account does not have it
-  ([edge case 127](../edge-cases.md));
+  ([edge case 128](../edge-cases.md));
 - what the account refuses, which stays on its device ([edge case 72](../edge-cases.md)).
 
 It accepts no other. It does not play loss 14, because it gives the new epoch at each restore: a rehearsal does
@@ -425,6 +425,6 @@ A new loss is sorted in this order:
 - D02, amendment (loss 3, a value in the backup without its time): approved by advisor (Claude Opus 5.6 xhigh, task
   cloud-sync-server-1-advisor-moved-text, round 1), 2026-12-26, verdict `approve_with_edits`, required edits applied;
   mandate: "auto until the end"; evidence #1007 at `631699a95`, `main` at `2a572b732`
-- D02, amendment (a text deleted on the device where it was typed, edge case 127): approved by advisor (Claude Opus 5.6
+- D02, amendment (a text deleted on the device where it was typed, edge case 128): approved by advisor (Claude Opus 5.6
   xhigh, task cloud-sync-server-1-advisor-moved-text, round 1), 2026-12-26, verdict `approve_with_edits`, required edits
   applied; mandate: "auto until the end"; evidence #1007 at `631699a95`, `main` at `2a572b732`

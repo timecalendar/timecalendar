@@ -3952,7 +3952,7 @@ export class Judge {
    * leave either: a full account takes no new task. Nor did one that the student typed
    * over before the deletion, nor one that a restore of the server took, until the next
    * sync. When that one had taken the place of an earlier text before it was sent, the
-   * earlier one is gone with it (edge case 127).
+   * earlier one is gone with it (edge case 128).
    */
   #isDeletedUnsent(write: Write): boolean {
     const { account, at, what } = write
