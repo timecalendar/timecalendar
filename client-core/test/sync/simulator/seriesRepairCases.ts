@@ -124,7 +124,7 @@ const saysApart =
     )
     demand(
       toText(said) ===
-        toText(["copy,color,partOf,time,title", `typed,${field}`]),
+        toText(["copy,color,partOf,repeat,time,title", `typed,${field}`]),
       `a copy, then the ${field}`,
       said,
     )

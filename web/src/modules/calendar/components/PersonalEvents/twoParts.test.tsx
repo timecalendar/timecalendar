@@ -74,13 +74,12 @@ describe.each(OTHER_PLACES)("the open details of a date, %s", (_name, open) => {
       await isTold()
       useWorkspaceStore.setState({ failure: null })
 
-      // The text is still shown by the name of the date.
+      // Each part is a series of its own since: the text is of the one that is gone.
       await userEvent.click(tileOn("Mercredi 28 octobre"))
       expect(await screen.findByRole("dialog")).toHaveTextContent("Swimming")
-      expect(field()).toHaveValue("Handball shoes")
+      expect(screen.queryByDisplayValue("Handball shoes")).toBeNull()
       await userEvent.click(screen.getByRole("button", { name: "sheet.close" }))
       await isClosed()
-      // The student knows that it waits: once is enough.
       expect(useWorkspaceStore.getState()).toMatchObject({
         tasks: [],
         failure: null,

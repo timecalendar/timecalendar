@@ -2,8 +2,10 @@ import { type Plugin, runnerImport } from "vite"
 import { type App, loadOldApp } from "./apps"
 import { ASKED_AGAIN_BUGS } from "./askedAgainBugs"
 import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
+import { EXCUSE_BUGS } from "./excuseBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
+import { SERIES_EDIT_BUGS } from "./seriesEditBugs"
 import type { WorldOptions } from "./world"
 
 // The 54 bugs of the research (X06, `sim/x06-mutants.ts`), planted again in the
@@ -423,8 +425,10 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 /** Rules that are newer than the research: the contract, and what was found here. */
 export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
+  ...SERIES_EDIT_BUGS,
   ...MOVED_TO_DELETED_BUGS,
   ...ASKED_AGAIN_BUGS,
+  ...EXCUSE_BUGS,
   ...BOTH_TEXTS_BUGS,
   {
     name: "saysNothingNew",
@@ -878,6 +882,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/queueEdit.ts`,
         "? createAgain(creation, rows, changed, newId)",
         "? createAgain({ ...creation, at: context.now }, rows, changed, newId)",
+      ],
+    ],
+  },
+  {
+    name: "addedAgainNow",
+    what: "a calendar added again sends its waiting creation with the time of now",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "  if (creation)\n    return [\n      ...createAgain(creation, rows,",
+        "  if (creation)\n    return [\n      ...createAgain({ ...creation, at: now }, rows,",
       ],
     ],
   },
@@ -3905,6 +3921,44 @@ import { getEarlierId } from "../engine/earlierOffers"`,
       ],
     ],
   },
+  {
+    name: "signInDrops",
+    what: "a device that signs in again to the same account throws away the edits that waited",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "    ? { device: input.device, operations: [] }",
+        `    ? memory.status === "on"
+      ? { device: input.device, operations: [] }
+      : {
+          device: { ...input.device, queue: [] },
+          operations: [
+            {
+              do: "unqueue" as const,
+              ids: input.device.queue.map(({ id }) => id),
+            },
+          ],
+        }`,
+      ],
+    ],
+  },
+  {
+    name: "eventNotKept",
+    what: "the account says that it took an event whose task came first, and does not keep it",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "    const isSeveral = Object.keys(fields).length > 1 && older.length > 0",
+        `    const isOnIt = (one: Stored) =>
+      isLive(one) && ownerEventOf(valuesOf(one)) === record
+    if (!present && [...this.#account.records.values()].some(isOnIt))
+      this.#account.records.delete(keyOf(kind, record))
+    const isSeveral = Object.keys(fields).length > 1 && older.length > 0`,
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */
@@ -3930,6 +3984,8 @@ export function plant({ name, patches }: Bug) {
   return { plugin, check }
 }
 
+const OTHER_BUGS: readonly Bug[] = []
+
 /** The scripts that see the bug: the first one, or all of these. */
 export async function findBug(
   bug: Bug,
@@ -3947,8 +4003,16 @@ export async function findBug(
   const getOldApp = () => (oldApp ??= loadOldApp([plugin]))
   // The scripts written for one bug are the last ones. Those of repeating events load an
   // older app too: they go first for their own bugs, and last for the others.
-  const isFirst = ({ name }: { name: string }) =>
-    name.startsWith("series:") === SERIES_BUGS.includes(bug)
+  const getGroup = ({ name }: { name: string }) =>
+    name.startsWith("dates:")
+      ? SERIES_EDIT_BUGS
+      : name.startsWith("series:")
+        ? SERIES_BUGS
+        : OTHER_BUGS
+  const own =
+    [SERIES_EDIT_BUGS, SERIES_BUGS].find((bugs) => bugs.includes(bug)) ??
+    OTHER_BUGS
+  const isFirst = (one: { name: string }) => getGroup(one) === own
   const all = ALL_CASES.toReversed()
   const last = all.filter((one) => !isFirst(one))
   const scripts = [...all.filter(isFirst), ...last]

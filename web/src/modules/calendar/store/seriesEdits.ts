@@ -1,7 +1,9 @@
 import {
   askAbout,
   type AskedQuestion,
+  type DateOf,
   type EventFields,
+  eventsOfDate,
   familyOf,
   findDate,
   findShown,
@@ -423,6 +425,20 @@ export function dateOfTasks(rows: SeriesRows, id: string): SeenDate | null {
 export function findOnDay(rows: SeriesRows, seen: SeenDate) {
   const date = findShown(seriesContentOf(rows), seen, browserClock)
   return date && isOnDay(date, seen, browserClock) ? date : null
+}
+
+/** The ids of the events that show the date of this name: more than one when parts share it. */
+export const eventsNamed = (rows: SeriesRows, name: DateOf) =>
+  eventsOfDate(seriesContentOf(rows), name, intlClock).map(({ id }) => id)
+
+/**
+ * Whether this event is there apart from the date of this name, which another one shows: it
+ * shows a date of that name too, or it left that family.
+ */
+export function hasOwnDate(rows: SeriesRows, id: string, name: DateOf) {
+  const event = seriesContentOf(rows).events.find((one) => one.id === id)
+  if (!event) return false
+  return familyOf(event) !== name.event || eventsNamed(rows, name).includes(id)
 }
 
 /** Whether this event shows that date, and no other one. */
