@@ -336,7 +336,7 @@ refused change is not remembered: sent again, it is decided again.
 **Deletions**
 
 - `discarded` is the whole item as it was. It accompanies a deletion that threw away a text the deleting device had
-  not seen: the `text` of a task, or the `title`, `time`, `location` or `description` of an event
+  not seen: the `text` of a task, or the `title`, `time`, `location`, `description` or `repeat` of an event
   ([D02](decisions/D02-conflict-rules.md)). An event and its tasks count together: one such text among them, or a task
   moved to the event since the device last looked, and the event and every task deleted with it all carry `discarded`. A
   move does not count when the task is deleted by its own id. Every device receives it with the deletion. It disappears

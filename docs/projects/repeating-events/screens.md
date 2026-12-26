@@ -139,6 +139,9 @@ For a rule that this version does not know: "Répétition non prise en charge pa
 - On the first date, the second answer is not offered. When the open date is the only one of its series that shows, past dates included, nothing more is asked: it is saved or deleted like any event.
 - When a new rule leaves out dates that were changed or that have tasks: "Les dates que vous avez modifiées ou qui ont des tâches resteront." / "Dates you changed or that have tasks will stay."
 - The last three titles have one button, "Modifier" / "Change" or "Supprimer" / "Delete", and "Annuler".
+- "Supprimer les dates suivantes ?" says under its title which dates go, in the words used under an answer, without the open date and without those that stay: "Du 22 oct. au 17 déc. 2026", then "9 événements" on its own line;
+  "Jeu. 22 octobre 2026" for one; "À partir du 22 octobre 2026" without an end. In English: "Oct 22 to Dec 17, 2026" and "9 events", "Thu, Oct 22, 2026", "From October 22, 2026". On iPhone the same lines are the message of the
+  alert. When every following date stays, only the sentence about those that stay. The two other titles say no date: the form has just said the new ones.
 - The website then says "Événement supprimé" / "Event deleted", "Événements supprimés" / "Events deleted" or "Événements modifiés" / "Events changed", with "Annuler" / "Undo".
 
 ## R6. In the calendar and the lists
