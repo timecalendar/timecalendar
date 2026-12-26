@@ -514,7 +514,7 @@ describe.each([1, 2, 50])(
       await second.save(remove("B"))
       await second.sync()
       await first.syncOnce(...createAndMove)
-      model.restore()
+      model.restore(0)
       expect(await readOwners("new")).toEqual([on("B"), on("B"), on("B")])
       expect(await first.readLines()).toEqual([])
     })
