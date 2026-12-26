@@ -219,6 +219,14 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const READ_AHEAD_MS = 35 * DAY_MS
 /** The pages of the calendar around today, and those around a far week. */
 const MAX_KEPT_RANGES = 3
+/**
+ * The six chunks of 28 days that the calendar can hold, and an hour for the clocks. Agenda
+ * can ask for years: that is given back and not kept, or each small read goes through it.
+ */
+const MAX_KEPT_MS = 169 * DAY_MS
+
+const covers = (one: Range, other: Range): boolean =>
+  one.from <= other.from && one.to >= other.to
 
 let kept: { content: string; ranges: readonly KeptDates[] } | undefined
 
@@ -238,9 +246,7 @@ function seriesDatesIn(
   const rows = [...repeating].sort((a, b) => (a.uid < b.uid ? -1 : 1))
   const content = JSON.stringify([rows, marks])
   if (kept?.content !== content) kept = { content, ranges: [] }
-  let found = kept.ranges.find(
-    ({ from, to }) => from <= range.from && to >= range.to,
-  )
+  let found = kept.ranges.find((one) => covers(one, range))
   if (!found) {
     const from = range.from
     const to = new Date(
@@ -253,9 +259,9 @@ function seriesDatesIn(
       to,
       dates: dates.map((date) => ({ date, row: toRow(date) })),
     }
-    kept = {
-      content,
-      ranges: [found, ...kept.ranges].slice(0, MAX_KEPT_RANGES),
+    if (to.getTime() - from.getTime() <= MAX_KEPT_MS) {
+      const others = kept.ranges.filter((one) => !covers({ from, to }, one))
+      kept = { content, ranges: [found, ...others].slice(0, MAX_KEPT_RANGES) }
     }
   }
   return found.dates
@@ -273,7 +279,10 @@ export function datesInRange(
   range: Range,
 ): readonly PersonalEventRow[] {
   const { repeating, others } = sortRows(stored.rows)
-  if (repeating.length === 0) return stored.rows
+  if (repeating.length === 0) {
+    kept = undefined
+    return stored.rows
+  }
   return [...others, ...seriesDatesIn(repeating, stored.marks, range)]
 }
 
