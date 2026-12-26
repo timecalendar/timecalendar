@@ -45,7 +45,10 @@ const resolveConfig = (environment: ConfigEnvironment): ResolvedConfig => {
 }
 
 /** Makes the config read something else in one file. */
-const replaceFile = (name: string, content: () => string | Buffer) => {
+const replaceFile = (
+  name: string,
+  content: () => string | Buffer<ArrayBuffer>,
+) => {
   const read = fs.readFileSync
   jest.spyOn(fs, "readFileSync").mockImplementation((file, options) => {
     if (!String(file).endsWith(name)) return read(file, options)
