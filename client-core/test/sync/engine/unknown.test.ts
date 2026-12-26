@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import type { AnyRecord } from "../../../src/sync/contract"
 import { createDevice, event, EVENT, FIELDS, joined, page, row } from "./device"
 
 // Changes that only an update of the app can send: they wait, and hide nothing that
@@ -90,10 +91,11 @@ it("changes nothing when a deletion says the version of each value", async () =>
   const [own, typed] = [event({ description: DESCRIPTION }), { title: "Typed" }]
   const discarded = { ...FIELDS, title: "There" }
   const versions = Object.keys(discarded).map((name) => [name, 8] as const)
-  const outcomes = [
+  const answers: Pick<AnyRecord, "discardedVersions">[] = [
     {},
     { discardedVersions: Object.fromEntries(versions) },
-  ].map(async (more) => {
+  ]
+  const outcomes = answers.map(async (more) => {
     const waiting = row({ id: "waiting", fields: ["title"] })
     const device = await createDevice(
       joined({}, [{ ...own, fields: { ...own.fields, ...typed } }], [waiting]),
