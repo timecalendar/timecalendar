@@ -13,6 +13,7 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import {
   type CalendarWindowSnapshot,
   type PageEventFilter,
+  sameValue,
   selectPageEvents,
 } from "./calendar-window-store"
 import type { AppLocale } from "./format"
@@ -24,6 +25,7 @@ import {
   pagePresentationCacheKey,
   type PagePresentationEnvironment,
   type PagePresentationV1,
+  pageRows,
 } from "./page-presentation"
 import { chunkOfPage } from "./window-chunks"
 
@@ -50,8 +52,10 @@ const NO_CHECKLIST: Parameters<typeof buildPagePresentation>[0]["checklist"] =
   new Map()
 
 /**
- * The page's presentation from the cache, keyed by its chunk's status and
- * revision, so a cached page is returned without filtering its rows again.
+ * The page's presentation from the cache. A page whose chunk was not read again is
+ * returned without filtering its rows. After a read, it stays the same page when the
+ * whole events of its own days and their tasks are the same, so a change in one week does
+ * not build the others of its chunk again. All else it depends on is in its key.
  */
 export function presentPage(
   source: PagePresenterSource,
@@ -66,25 +70,27 @@ export function presentPage(
   const key = pagePresentationCacheKey({
     pageKey: pageKey(space, index),
     status,
-    rowsRevision:
-      entry === undefined || entry.status === "loading" ? 0 : entry.revision,
     filterRevision: source.filterRevision,
     calendarsRevision: snapshot.calendarsRevision,
     environment,
   })
-  return source.cache.getOrCreate(key, () => {
-    const page = held
-      ? { status: "loading" as const, events: [], checklist: NO_CHECKLIST }
-      : selectPageEvents(snapshot, space, index, source.filter)
-    return buildPagePresentation({
-      space,
-      index,
-      status: page.status,
-      events: page.events,
-      checklist: page.checklist,
-      environment,
-    })
-  })
+  const rowsRevision =
+    entry === undefined || entry.status === "loading" ? 0 : entry.revision
+  const cached = source.cache.getOrCreate(key, () => ({}))
+  if (cached.page?.rowsRevision === rowsRevision)
+    return cached.page.presentation
+
+  const { events, checklist } = held
+    ? { events: [], checklist: NO_CHECKLIST }
+    : selectPageEvents(snapshot, space, index, source.filter)
+  const input = { space, index, status, events, checklist, environment }
+  const rows = pageRows(input)
+  const presentation =
+    cached.page && sameValue(cached.page.rows, rows)
+      ? cached.page.presentation
+      : buildPagePresentation(input)
+  cached.page = { rowsRevision, rows, presentation }
+  return presentation
 }
 
 interface FilterState {
