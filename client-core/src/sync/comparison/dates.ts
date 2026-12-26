@@ -42,8 +42,8 @@ type Mark = {
 
 /**
  * What to say of a mark that differs: each side with its own events, and the title and
- * the day that the student finds after the joining. Neither when the two sides have
- * another title or another day for it: one of them would not know it by those.
+ * the day that the student finds after the joining. Not the one of them that the two sides
+ * do not agree on: one side would not know the date by it.
  */
 export function dateDifferences(sides: Sides, after: Items) {
   const onDevice = openMarks(sides.onDevice)
@@ -55,17 +55,19 @@ export function dateDifferences(sides: Sides, after: Items) {
     const read = name && { here: onDevice(name), there: inAccount(name) }
     const here = getState(mark.onDevice === true, !!read?.here.isReplaced)
     const there = getState(mark.inAccount === true, !!read?.there.isReplaced)
-    const isSameDate =
-      read &&
-      !differ(read.here.event?.title, read.there.event?.title) &&
-      !differ(read.here.dayOnScreen, read.there.dayOnScreen)
-    const marked = name && isSameDate ? joined(name) : null
-    const title = marked?.event?.title ?? ""
+    const marked = name && joined(name)
+    const isOtherTitle = differ(
+      read?.here.event?.title,
+      read?.there.event?.title,
+    )
+    const isOtherDay = differ(read?.here.dayOnScreen, read?.there.dayOnScreen)
+    const title = (!isOtherTitle && marked?.event?.title) || ""
+    const date = isOtherDay ? null : marked?.date
     return {
       // A blank one names nothing.
       name: title.trim() === "" ? null : title,
       date: {
-        startsAt: marked?.date?.startsAt.toISOString() ?? null,
+        startsAt: date?.startsAt.toISOString() ?? null,
         question: getQuestion(here, there),
         onDevice: here,
         inAccount: there,

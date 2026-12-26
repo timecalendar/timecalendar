@@ -179,12 +179,12 @@ it.each<[string, Items, object]>([
   [
     "of another day here",
     [series(HERE), onFridays(HERE, "Basket")],
-    { name: null, startsAt: null },
+    { name: "Basket", startsAt: null },
   ],
   [
     "of another title here",
     [series(HERE), later(HERE)],
-    { name: null, startsAt: null },
+    { name: null, startsAt },
   ],
   [
     "at another hour here, on the same day",
