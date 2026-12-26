@@ -1,6 +1,7 @@
 import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
 import { SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
 import type { ConfigContext, ExpoConfig } from "expo/config"
+import { createHash } from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 
@@ -184,6 +185,51 @@ const readStoredData = () => {
   return { syncFormat: SYNC_FORMAT, migration }
 }
 
+/**
+ * The Apple Watch app is in the builds of a channel when watch/channels.json says so
+ * (watch/README.md). `WATCH_APP=1` puts it in a build of the CI, which has no channel.
+ */
+const hasWatchApp = (channel: ReleaseOtaChannel | undefined): boolean => {
+  const isAsked = process.env.WATCH_APP === "1"
+  if (channel === undefined) return isAsked
+  if (isAsked)
+    throw new Error(
+      "WATCH_APP is for a build without a channel: a store build reads watch/channels.json",
+    )
+  // Read, because Expo hashes an import, also while the watch app is off.
+  const channels = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "watch/channels.json"), "utf8"),
+  ) as Record<string, unknown>
+  const isOn = channels[channel]
+  if (typeof isOn !== "boolean")
+    throw new Error(`watch/channels.json must say true or false for ${channel}`)
+  return isOn
+}
+
+// What the watch app is built from. Expo hashes the plugin itself.
+const WATCH_SOURCES = [
+  "app",
+  "widget",
+  "core/Package.swift",
+  "core/Sources",
+].map((source) => path.join(__dirname, "watch", source))
+
+/** The hash of the watch app: another watch app is another runtime version. */
+const hashWatchApp = (): string => {
+  const hash = createHash("sha1")
+  const add = (file: string) => {
+    if (path.basename(file).startsWith(".") || !fs.existsSync(file)) return
+    if (fs.statSync(file).isDirectory()) {
+      for (const name of fs.readdirSync(file).sort()) add(path.join(file, name))
+      return
+    }
+    hash.update(path.relative(__dirname, file))
+    hash.update(fs.readFileSync(file, "utf8"))
+  }
+  WATCH_SOURCES.forEach(add)
+  return hash.digest("hex")
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   // `perf` is the development identity's runtime in a profileable release APK
   // with its own id, so it installs beside `.dev` (mobile/perf/README.md).
@@ -193,6 +239,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const backendEnvironmentCapability = parseBackendEnvironmentCapability(
     process.env.BACKEND_ENVIRONMENT_CAPABILITY,
   )
+  const isWatchAppIn = hasWatchApp(otaChannel)
   const appId = isPerf
     ? PERF_APPLICATION_ID
     : isDev
@@ -344,6 +391,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         "./modules/schedule-widget/app.plugin.js",
         { ios: process.env.SCHEDULE_WIDGET_IOS !== "0" },
       ],
+      // The Apple Watch app and its widget. Listed only when they are in the build,
+      // because Expo hashes every plugin listed here, for both platforms.
+      ...(isWatchAppIn ? ["./watch/app.plugin.js"] : []),
       "./plugins/with-android-release-signing.js",
       // Android's sampled memory checker can freeze a cold start on x86_64.
       "./plugins/with-android-gwp-asan-off.js",
@@ -489,6 +539,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       perfVariant: isPerf,
       backendEnvironmentCapability,
       ...(!isDev && { storedData: readStoredData() }),
+      ...(isWatchAppIn && { watchApp: hashWatchApp() }),
     },
     updates:
       isDev || otaChannel === undefined
