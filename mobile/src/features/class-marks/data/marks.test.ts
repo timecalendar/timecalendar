@@ -2,6 +2,7 @@
 
 import { getIdOnlyMarkKey } from "@timecalendar/client-core/classes"
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
+import type { Fields } from "@timecalendar/client-core/sync"
 
 import {
   classMarks,
@@ -363,7 +364,7 @@ describe("a personal event", () => {
   })
 
   describe("whose mark was taken away, with an undo", () => {
-    const setElsewhere = (fields: Record<string, unknown>) =>
+    const setElsewhere = (fields: Fields) =>
       writeSyncOperations([
         { do: "put", kind: "personalEvent", record: "pers-1", fields },
       ])
