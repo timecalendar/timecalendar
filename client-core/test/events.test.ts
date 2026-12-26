@@ -106,8 +106,9 @@ describe("the form of an event that exists", () => {
 
   it("saves what was typed over the event, unless the event has all of it", () => {
     const opened = eventForm()
-    const typed = eventForm({ title: "Oral", location: " Salle 2 " })
-    const [first, now] = [eventForm({ title: "Oral" }), eventForm(typed)]
+    const [title, location] = ["Oral", " Salle 2 "]
+    const [first, now] = [eventForm({ title }), eventForm({ title, location })]
+    const typed = eventForm({ title, location })
     const save = { title: "Oral", location: "Salle 2" }
     expect(events.changesToSave(typed, { known: first, opened })).toEqual(save)
     expect(events.changesToSave(typed, { known: now, opened })).toEqual({})
