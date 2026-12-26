@@ -7,6 +7,10 @@ import {
   type ScrollViewInstance,
   View,
 } from "react-native"
+import {
+  KeyboardController,
+  KeyboardEvents,
+} from "react-native-keyboard-controller"
 import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
 import { usePlatform } from "@/test-support/platform"
@@ -24,6 +28,7 @@ const SCROLLED = 100
 const SYSTEM_BAR = 34
 
 const placed = ({ top, height }: Placed) => ({
+  isConnected: true,
   measureInWindow: (
     callback: (x: number, y: number, width: number, height: number) => void,
   ) => callback(0, top, 390, height),
@@ -43,6 +48,30 @@ function Bars({ children }: { children: ReactNode }) {
   )
 }
 
+let hideKeyboard: () => void
+
+// 300 points, over the end of the page.
+function showKeyboard() {
+  jest
+    .spyOn(Keyboard, "metrics")
+    .mockReturnValue({ screenX: 0, screenY: 400, width: 390, height: 300 })
+  jest.mocked(KeyboardController.isVisible).mockReturnValue(true)
+  const remove = jest.fn()
+  jest
+    .spyOn(KeyboardEvents, "addListener")
+    .mockImplementation((_name, listener) => {
+      // The metrics of React Native can still hold the old height at this moment.
+      hideKeyboard = () => {
+        jest.mocked(KeyboardController.isVisible).mockReturnValue(false)
+        listener({} as Parameters<typeof listener>[0])
+      }
+      return { remove } as unknown as ReturnType<
+        typeof KeyboardEvents.addListener
+      >
+    })
+  return { remove }
+}
+
 async function renderForm(actions?: ReactNode) {
   const { result } = await renderHook(useReveal, {
     wrapper: ({ children }: { children: ReactNode }) => (
@@ -56,12 +85,18 @@ async function renderForm(actions?: ReactNode) {
   reveal = result.current
 }
 
-async function open(part: Placed, onRevealed?: () => void) {
+const later = (milliseconds: number) =>
+  act(() => jest.advanceTimersByTimeAsync(milliseconds))
+
+async function ask(part: object, onRevealed?: () => void) {
   await act(async () => {
-    reveal(placed(part) as unknown as PartRef, onRevealed)
+    reveal(part as PartRef, onRevealed)
     await jest.advanceTimersByTimeAsync(0)
   })
 }
+
+const open = (part: Placed, onRevealed?: () => void) =>
+  ask(placed(part), onRevealed)
 
 describe.each(["ios" as const, "android" as const])(
   "a part that opens in a form on %s",
@@ -84,6 +119,7 @@ describe.each(["ios" as const, "android" as const])(
         .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
         .mockResolvedValue(false)
       jest.spyOn(Keyboard, "metrics").mockReturnValue(undefined)
+      jest.mocked(KeyboardController.isVisible).mockReturnValue(false)
     })
 
     afterEach(() => {
@@ -119,18 +155,119 @@ describe.each(["ios" as const, "android" as const])(
       })
     })
 
-    it("stays above a keyboard that lies over the page", async () => {
-      jest
-        .mocked(Keyboard.metrics)
-        .mockReturnValue({ screenX: 0, screenY: 400, width: 390, height: 300 })
+    it("stays above a keyboard that stays over the page", async () => {
+      const { remove } = showKeyboard()
       await renderForm()
       await open({ top: 350, height: 100 })
+      expect(scrollTo).not.toHaveBeenCalled()
+      await later(400)
+      expect(remove).toHaveBeenCalledTimes(1)
       // The keyboard of Android stands on the navigation bar.
       const covered = platform === "ios" ? 300 : 300 + SYSTEM_BAR
       expect(scrollTo).toHaveBeenCalledWith({
         y: SCROLLED + 450 + 24 - (PAGE.height - covered),
         animated: true,
       })
+    })
+
+    it("does not move for a keyboard that closes as the part opens", async () => {
+      const { remove } = showKeyboard()
+      await renderForm()
+      const onRevealed = jest.fn()
+      await open({ top: 350, height: 100 }, onRevealed)
+      await later(200)
+      hideKeyboard()
+      await later(0)
+      expect(onRevealed).toHaveBeenCalledTimes(1)
+      expect(remove).toHaveBeenCalledTimes(1)
+      await later(1000)
+      expect(scrollTo).not.toHaveBeenCalled()
+      expect(onRevealed).toHaveBeenCalledTimes(1)
+    })
+
+    it("counts no keyboard that closes while the system says how much moves", async () => {
+      showKeyboard()
+      let answer = (_reduced: boolean) => {}
+      jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+      )
+      await renderForm()
+      await open({ top: 350, height: 100 })
+      await later(400)
+      hideKeyboard()
+      answer(false)
+      await later(0)
+      expect(scrollTo).not.toHaveBeenCalled()
+    })
+
+    it("scrolls for the system bar only once the keyboard is gone", async () => {
+      showKeyboard()
+      await renderForm()
+      await open({ top: 500, height: 300 })
+      hideKeyboard()
+      await later(0)
+      expect(scrollTo).toHaveBeenCalledWith({
+        y: SCROLLED + 158,
+        animated: true,
+      })
+    })
+
+    it.each([
+      ["before the page moves", 0, 0],
+      ["while the page moves", 100, 1],
+    ])("drops a part that goes away %s", async (_case, after, scrolls) => {
+      let answer = (_reduced: boolean) => {}
+      jest.mocked(AccessibilityInfo.isReduceMotionEnabled).mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+      )
+      await renderForm()
+      const onRevealed = jest.fn()
+      const part = placed({ top: 500, height: 300 })
+      await ask(part, onRevealed)
+      if (after > 0) {
+        answer(false)
+        await later(after)
+      }
+      part.isConnected = false
+      answer(false)
+      await later(1000)
+      expect(scrollTo).toHaveBeenCalledTimes(scrolls)
+      expect(onRevealed).not.toHaveBeenCalled()
+    })
+
+    it("answers the last call only of a part that grows", async () => {
+      await renderForm()
+      const part = placed({ top: 500, height: 300 })
+      const first = jest.fn()
+      const second = jest.fn()
+      await ask(part, first)
+      await later(100)
+      await ask(part, second)
+      await later(1000)
+      expect(first).not.toHaveBeenCalled()
+      expect(second).toHaveBeenCalledTimes(1)
+    })
+
+    it("goes to the last of two parts, and answers both", async () => {
+      await renderForm()
+      const first = jest.fn()
+      const second = jest.fn()
+      await act(async () => {
+        reveal(placed({ top: 900, height: 300 }) as unknown as PartRef, first)
+        reveal(placed({ top: 500, height: 300 }) as unknown as PartRef, second)
+        await jest.advanceTimersByTimeAsync(1000)
+      })
+      expect(scrollTo).toHaveBeenCalledTimes(1)
+      expect(scrollTo).toHaveBeenCalledWith({
+        y: SCROLLED + 158,
+        animated: true,
+      })
+      expect(first).toHaveBeenCalledTimes(1)
+      expect(second).toHaveBeenCalledTimes(1)
     })
 
     it("counts no bar above an action region", async () => {
@@ -168,15 +305,15 @@ describe.each(["ios" as const, "android" as const])(
       expect(onRevealed).toHaveBeenCalledTimes(1)
     })
 
-    it("goes on when the part is gone before the measure", async () => {
+    it("does nothing for a part that is gone already", async () => {
       await renderForm()
       const onRevealed = jest.fn()
       await act(async () => {
         reveal(null, onRevealed)
-        await jest.advanceTimersByTimeAsync(0)
+        await jest.advanceTimersByTimeAsync(1000)
       })
       expect(scrollTo).not.toHaveBeenCalled()
-      expect(onRevealed).toHaveBeenCalledTimes(1)
+      expect(onRevealed).not.toHaveBeenCalled()
     })
 
     it("answers at once outside of a form", async () => {

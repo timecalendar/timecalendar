@@ -4,6 +4,7 @@ import {
   type ReactNode,
   type RefObject,
   useContext,
+  useRef,
 } from "react"
 import {
   AccessibilityInfo,
@@ -12,6 +13,10 @@ import {
   type ScrollViewInstance,
   type View,
 } from "react-native"
+import {
+  KeyboardController,
+  KeyboardEvents,
+} from "react-native-keyboard-controller"
 import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
 import { useHeaderOverlapInset } from "@/components/chrome"
@@ -26,8 +31,13 @@ type Box = { top: number; bottom: number }
 // What lies over the scroller, from its own edges.
 type Covered = { top: number; bottom: number }
 
+type Request = { part: Part }
+
 // The time of an animated scroll of the system.
 const SCROLL_MS = 350
+
+// Longer than a keyboard takes to close. One that is still there after it stays.
+const KEYBOARD_MS = 400
 
 const REVEAL_MARGIN = Spacing.four
 
@@ -40,11 +50,14 @@ const RevealContext = createContext<Reveal>((_part, onRevealed) =>
  * system does for a calendar in a form. A part that shows already does not move, and
  * one taller than the page shows its start.
  *
- * Call it from the `onLayout` of the part: its room exists by then. `onRevealed` runs
- * once the page is still, and at once when nothing has to move or when no
- * KeyboardSafeActionLayout is around. An inline calendar of the system waits for it:
- * opened at the edge of the screen, it adds the room of the home indicator to its own
- * height and keeps it.
+ * Call it from the `onLayout` of the part: its room exists by then. A keyboard that
+ * is there gets the time to close first, for the part often opens as a field is left.
+ *
+ * `onRevealed` runs once the page is still, and at once when nothing has to move or
+ * when no KeyboardSafeActionLayout is around. It does not run for a part that is gone
+ * by then, nor twice when the same part asks again meanwhile. An inline calendar of
+ * the system waits for it: opened at the edge of the screen, it adds the room of the
+ * home indicator to its own height and keeps it.
  */
 export const useReveal = (): Reveal => useContext(RevealContext)
 
@@ -63,11 +76,26 @@ export function RevealProvider({
 }: RevealProviderProps) {
   const systemBar = useContext(SafeAreaInsetsContext)?.bottom ?? 0
   const header = useHeaderOverlapInset()
+  const newest = useRef<Request | null>(null)
   const reveal: Reveal = (part, onRevealed) => {
-    const bottom = reachesScreenEdge ? coveredAtScreenEdge(systemBar) : 0
-    void revealIn(scroller.current, part, { top: header, bottom }).then(
-      onRevealed,
-    )
+    if (!part) return
+    const request = { part }
+    newest.current = request
+    // The page goes to the last part that asked. Another one, still there, gets its
+    // answer all the same.
+    const isLast = () => newest.current === request
+    const isOver = () =>
+      !part.isConnected || (!isLast() && newest.current?.part === part)
+    const covered = () => ({
+      top: header,
+      bottom: reachesScreenEdge ? coveredAtScreenEdge(systemBar) : 0,
+    })
+    void revealIn(scroller, part, {
+      covered,
+      isWanted: () => isLast() && !isOver(),
+    }).then(() => {
+      if (!isOver()) onRevealed?.()
+    })
   }
   return <RevealContext value={reveal}>{children}</RevealContext>
 }
@@ -75,32 +103,57 @@ export function RevealProvider({
 // iPhone counts the home indicator in the height of its keyboard, Android leaves the
 // navigation bar out of it.
 function coveredAtScreenEdge(systemBar: number): number {
-  const keyboard = Keyboard.metrics()?.height ?? 0
+  const keyboard = KeyboardController.isVisible()
+    ? (Keyboard.metrics()?.height ?? 0)
+    : 0
   return Platform.OS === "ios"
     ? Math.max(keyboard, systemBar)
     : keyboard + systemBar
 }
 
 async function revealIn(
-  scroller: ScrollViewInstance | null,
-  part: Part | null,
-  covered: Covered,
+  scroller: RefObject<ScrollViewInstance | null>,
+  part: Part,
+  { covered, isWanted }: { covered: () => Covered; isWanted: () => boolean },
 ): Promise<void> {
-  const viewport = scroller?.getNativeScrollRef()
-  const content = scroller?.getInnerViewRef()
-  if (!scroller || !viewport || !content || !part) return
-  const [page, inner, box] = await Promise.all([
+  const [reducedMotion] = await Promise.all([
+    prefersReducedMotion(),
+    keyboardAtRest(),
+  ])
+  const page = scroller.current
+  const viewport = page?.getNativeScrollRef()
+  const content = page?.getInnerViewRef()
+  if (!page || !viewport || !content || !isWanted()) return
+  const [frame, inner, box] = await Promise.all([
     boxOf(viewport),
     boxOf(content),
     boxOf(part),
   ])
-  const hidden = box.bottom + REVEAL_MARGIN - (page.bottom - covered.bottom)
-  const roomAbove = box.top - REVEAL_MARGIN - (page.top + covered.top)
+  if (!isWanted()) return
+  // Read last: nothing waits between what covers the page and the scroll.
+  const { top, bottom } = covered()
+  const hidden = box.bottom + REVEAL_MARGIN - (frame.bottom - bottom)
+  const roomAbove = box.top - REVEAL_MARGIN - (frame.top + top)
   const distance = Math.min(hidden, roomAbove)
   if (distance <= 0) return
-  const animated = !(await prefersReducedMotion())
-  scroller.scrollTo({ y: page.top - inner.top + distance, animated })
+  const animated = !reducedMotion
+  page.scrollTo({ y: frame.top - inner.top + distance, animated })
   if (animated) await wait(SCROLL_MS)
+}
+
+// The page moves back by itself while the keyboard closes, so a measure is true only
+// after the end of it.
+function keyboardAtRest(): Promise<void> {
+  if (!KeyboardController.isVisible()) return Promise.resolve()
+  return new Promise((resolve) => {
+    const end = () => {
+      clearTimeout(timer)
+      closed.remove()
+      resolve()
+    }
+    const closed = KeyboardEvents.addListener("keyboardDidHide", end)
+    const timer = setTimeout(end, KEYBOARD_MS)
+  })
 }
 
 function boxOf(view: Pick<Part, "measureInWindow">): Promise<Box> {
