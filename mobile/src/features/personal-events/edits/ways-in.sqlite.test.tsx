@@ -1,6 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import {
+  act,
   fireEvent,
   render,
   type RenderResult,
@@ -9,10 +10,13 @@ import {
 } from "@testing-library/react-native"
 import { setRenderResult } from "@testing-library/react-native/dist/screen"
 import type { ReactElement } from "react"
+import { Alert } from "react-native"
+import { GestureHandlerRootView } from "react-native-gesture-handler"
 
 import { useCalendarEventsSnapshot } from "@/features/calendar/data"
 import { AgendaList } from "@/features/calendar/ui/agenda-list"
 import { EventDetailsScreen } from "@/features/calendar/ui/event-details-screen"
+import { addTask } from "@/features/event-checklists/data"
 import PersonalEventFormScreen from "@/features/personal-events/ui/personal-event-form-screen"
 import { PersonalEventsList } from "@/features/personal-events/ui/personal-events-list"
 import {
@@ -25,8 +29,8 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { usePlatform } from "@/test-support/platform"
 import { linesShown } from "@/test-support/series-requests"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
-import { saveEvents } from "@/test-support/task-database"
-import { BASKET, dateKey } from "@/test-support/weekly-series"
+import { readTaskRows, saveEvents } from "@/test-support/task-database"
+import { BASKET, dateKey, DENTIST } from "@/test-support/weekly-series"
 
 // Each place where a date can be deleted, on the real database: all ask the same question,
 // and nothing is written before its answer.
@@ -60,7 +64,6 @@ jest.mock("@/features/settings/prefs", () => ({
 
 const NOW = new Date("2026-10-26T08:00:00Z")
 const THURSDAY = "2026-10-29"
-const KEY = dateKey(BASKET.uid, THURSDAY)
 
 let database: NodeExpoDatabase
 beforeAll(async () => {
@@ -108,12 +111,8 @@ const press = async (testID: string) => {
   )
 }
 
-const WAYS: [
-  string,
-  ReactElement,
-  string,
-  (page: RenderResult) => Promise<void>,
-][] = [
+type Way = [string, ReactElement, string, (page: RenderResult) => Promise<void>]
+const waysTo = (key: string): Way[] => [
   [
     "the details",
     <EventDetailsScreen key="details" />,
@@ -138,39 +137,75 @@ const WAYS: [
   [
     "a swipe in the list",
     <PersonalEventsList key="list" />,
-    `personal-event-row-${KEY}`,
-    () => press(`personal-event-swipe-${KEY}-delete`),
+    `personal-event-row-${key}`,
+    () => press(`personal-event-swipe-${key}-delete`),
   ],
   [
     "the menu of the list",
     <PersonalEventsList key="menu" />,
-    `personal-event-row-${KEY}`,
-    pressAction(`personal-event-row-${KEY}`),
+    `personal-event-row-${key}`,
+    pressAction(`personal-event-row-${key}`),
   ],
   [
     "the agenda",
     <Agenda key="agenda" />,
-    `agenda-event-${KEY}`,
-    pressAction(`agenda-event-${KEY}`),
+    `agenda-event-${key}`,
+    pressAction(`agenda-event-${key}`),
   ],
 ]
 
-describe.each(WAYS)("a deletion from %s", (_, page, shown, requestDelete) => {
-  usePlatform("android")
+const DATE_OF_SERIES = waysTo(dateKey(BASKET.uid, THURSDAY))
+describe.each(DATE_OF_SERIES)(
+  "a deletion from %s",
+  (_, page, shown, requestDelete) => {
+    usePlatform("android")
 
-  it("asks which dates, and writes the answer alone", async () => {
-    const view = await render(page)
-    await waitFor(() => screen.getByTestId(shown))
-    const before = dump(database)
-    await requestDelete(view)
-    expect(screen.getByTestId("personal-event-scope-this")).toHaveTextContent(
-      /Oct 29, 2026/u,
-    )
-    expect(dump(database)).toEqual(before)
-    expect(linesShown()).toHaveLength(10)
+    it("asks which dates, and writes the answer alone", async () => {
+      const view = await render(page)
+      await waitFor(() => screen.getByTestId(shown))
+      const before = dump(database)
+      await requestDelete(view)
+      expect(screen.getByTestId("personal-event-scope-this")).toHaveTextContent(
+        /Oct 29, 2026/u,
+      )
+      expect(dump(database)).toEqual(before)
+      expect(linesShown()).toHaveLength(10)
 
-    await press("personal-event-scope-confirm")
-    expect(linesShown()).toHaveLength(9)
-    expect(linesShown().filter((line) => line.startsWith("10-29"))).toEqual([])
-  })
-})
+      await press("personal-event-scope-confirm")
+      expect(linesShown()).toHaveLength(9)
+      expect(linesShown().filter((line) => line.startsWith("10-29"))).toEqual(
+        [],
+      )
+    })
+  },
+)
+
+describe.each(waysTo(DENTIST.uid))(
+  "a deletion of an event that shows once, from %s",
+  (_, page, shown, requestDelete) => {
+    usePlatform("android")
+
+    it("says that its tasks go too, and waits for the answer", async () => {
+      const alert = jest.spyOn(Alert, "alert").mockReset()
+      mockParams.mockReturnValue({ uid: DENTIST.uid })
+      saveEvents({ rows: [DENTIST], marks: [] })
+      addTask(DENTIST.uid, "Card")
+      const view = await render(
+        <GestureHandlerRootView>{page}</GestureHandlerRootView>,
+      )
+      await waitFor(() => screen.getByTestId(shown))
+      const before = dump(database)
+      await requestDelete(view)
+      expect(alert).toHaveBeenCalledTimes(1)
+      const [, message, buttons] = alert.mock.lastCall!
+      expect(message).toBe(
+        "This event will be permanently deleted.\n1 task will also be deleted.",
+      )
+      expect(dump(database)).toEqual(before)
+
+      await act(async () => buttons?.[1]?.onPress?.())
+      expect(readTaskRows().size).toBe(0)
+      expect(linesShown().some((line) => line.endsWith("Dentist"))).toBe(false)
+    })
+  },
+)
