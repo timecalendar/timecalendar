@@ -5,9 +5,12 @@ import {
   bringBack,
   CALENDAR,
   type Case,
+  clone,
   define,
+  edit,
   EVENT,
   loseCalendar,
+  MARK,
   remove,
   restoreServer,
   script,
@@ -19,6 +22,7 @@ import {
   type,
 } from "./cases"
 import type { Action } from "./script"
+import { CHANGED_DATE, DATE_MARK, SERIES } from "./series"
 
 // More stories of random scripts that end well, although the judge once refused them.
 // Then stories close to them, where the judge must find a planted bug: each one is
@@ -204,6 +208,41 @@ const twoAccounts = (name: string, actions: readonly Action[]) =>
     }),
   )
 
+/** A class marked as an exam on every device. Each `tick` says the other one: no, yes. */
+const MARKED = [add(A), sync(A), sync(B)]
+const tick = (d: number) => edit(d)
+const putBack = (d: number): Action => ({ a: "clock", d, minutes: -900 })
+const ticks = (
+  name: string,
+  actions: readonly Action[],
+  more: Parameters<typeof script>[3] = {},
+  accepts: Case["accepts"] = [],
+) =>
+  define(
+    `the mark of a class, changed again: ${name}`,
+    script([MARK], 0, [...MARKED, ...actions], more),
+    { accepts },
+  )
+
+/** The student cut a series twice on the same day, and changed that date. */
+const [aSeries, aDate] = [0, 1]
+const [cutOnSecond, onSecond] = [3, 2]
+const twoParts = define(
+  "the sheet of a joining: a changed date that two parts of a series give is an event",
+  script(
+    [SERIES, CHANGED_DATE, DATE_MARK],
+    0,
+    [
+      add(A, aSeries),
+      add(A, aSeries, cutOnSecond),
+      add(A, aSeries, cutOnSecond),
+      add(A, aDate, onSecond),
+      signIn(A),
+    ],
+    { signedIn: false },
+  ),
+)
+
 const ACCEPTED: readonly Case[] = [
   // Seed t1. B typed "other", and it stands in the item that A brought back beside.
   lineIsBack(
@@ -274,6 +313,27 @@ const ACCEPTED: readonly Case[] = [
       { ...three, page: 1 },
     ),
   ),
+  // Seed 640210445. The copy replaces a value that has a wrong time, and takes it over.
+  ticks(
+    "a copy takes over the wrong time of the first phone",
+    [
+      tick(B),
+      tick(A),
+      clone(B),
+      tick(C),
+      tick(A),
+      sync(A),
+      putBack(B),
+      tick(A),
+      sync(A),
+      sync(B),
+      sync(C),
+    ],
+    {},
+    ["clock"],
+  ),
+  // `--series` 640101735.
+  twoParts,
 ]
 
 const ITEM_BESIDE = [rename(B, "asked"), bringBack(A)]
@@ -353,6 +413,29 @@ export const LATER_SEED_SPOTS: readonly { bug: string; one: Case }[] = [
       remove(A, task, 1),
     ]),
   },
+  // Not the wrong time of the same value from a device that this one never heard of.
+  {
+    bug: "lastArrivalWins",
+    one: ticks(
+      "a wrong time that the last device never had",
+      [
+        sync(C),
+        tick(C),
+        tick(A),
+        putBack(A),
+        sync(A),
+        tick(C),
+        sync(B),
+        tick(B),
+        tick(B),
+        sync(B),
+        sync(C),
+      ],
+      three,
+    ),
+  },
+  // Not a date that one part gives, and not left out when two of them do.
+  { bug: "sharedDateNotCounted", one: twoParts },
   // Not a link of the same account.
   {
     bug: "ignoresEveryLink",

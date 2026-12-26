@@ -44,6 +44,23 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
     patches: [[LINES, IS_UNSEEN, "discardedVersions !== null,"]],
   },
   {
+    name: "sharedDateNotCounted",
+    what: "the sheet of a joining leaves out a changed date that two parts of a series give",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/families.ts",
+        "changed.map(({ event }) => event.id)),",
+        "changes.map(({ event }) => event.id)),",
+      ],
+      [
+        "src/sync/comparison/families.ts",
+        "series.flatMap(({ changed }) =>",
+        "series.flatMap(({ changes }) =>",
+      ],
+    ],
+  },
+  {
     name: "otherHidesTyped",
     what: "the text of the account takes the line, and the one typed here is in none",
     research: [],

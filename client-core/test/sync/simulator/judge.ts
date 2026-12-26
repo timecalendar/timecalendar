@@ -4338,10 +4338,13 @@ export class Judge {
       const { time, from } = this.#timeOf(write, carrier)
       if (time > latest.time) latest = { time, from }
     }
-    const under = (this.#writes.get(write.what) ?? []).findLast(
+    const same = (this.#writes.get(write.what) ?? []).filter(
       ({ value, at, account }) =>
         value === write.previous && at < write.at && account === write.account,
     )
+    // Yes and no come again: take the one of this device, or of the one it is a copy of.
+    const under =
+      same.findLast(({ holders }) => holders.has(write.device)) ?? same.at(-1)
     if (!under || written.every(({ isRepair }) => isRepair)) return latest
     // It takes the time over when it arrives, and not what comes later.
     const { time, from } = this.#latestTime(under, written.at(-1)?.at ?? by)

@@ -375,7 +375,8 @@ const isInSeries = (item: LocalRecord, all: readonly LocalRecord[]) => {
       ? [{ rule, from: place.day }]
       : []
   })
-  return family.some(({ rule, from }) => {
+  // Two parts of the same day may both give it: it is then a date of neither.
+  const parts = family.filter(({ rule, from }) => {
     const isOfNext = family.some(
       (next) => next.from > from && next.from <= date.day,
     )
@@ -383,6 +384,7 @@ const isInSeries = (item: LocalRecord, all: readonly LocalRecord[]) => {
     const day = moveDay(date, rule.shift)
     return rule.from <= day && day <= (rule.until ?? day)
   })
+  return parts.length === 1
 }
 /**
  * What the sheet says of these items. An emptied one is not counted, nor a date of a
