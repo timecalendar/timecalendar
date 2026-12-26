@@ -59,6 +59,7 @@ jest.mock("@/db", () => {
     // The row→domain mappers now live on the @/db seam — supply the real impls.
     ...jest.requireActual<object>("@/db/mappers"),
     trimmedId: (column: string) => `trimmed ${column}`,
+    eventOfPartOf: (column: string) => `event of ${column}`,
   }
 })
 
@@ -251,13 +252,14 @@ describe("useEventDetails", () => {
     // Routed onward under the trimmed uid, like every other surface.
     expect(result.current.event?.id).toBe("pers-1")
     // The personal lookup matches the exact uid OR the trimmed stored one,
-    // and takes the series too.
+    // and takes the series too, and the events that changed dates name.
     expect(mockWhere.personalEvents).toEqual({
       op: "or",
       terms: [
         { op: "eq", col: "personalEvents.uid", val: "pers-1" },
         { op: "eq", col: "trimmed personalEvents.uid", val: "pers-1" },
         expect.objectContaining({ op: "or" }),
+        { op: "inArray", col: "trimmed personalEvents.uid" },
       ],
     })
   })
