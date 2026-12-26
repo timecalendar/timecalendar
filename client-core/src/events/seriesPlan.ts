@@ -1,5 +1,4 @@
 import type { SeriesChange } from "./changedSeries"
-import { dateOn } from "./dates"
 import type { Day } from "./days"
 import { readDateOf, type Series } from "./families"
 import { type LeavingStep, openForEdit } from "./leavingPart"
@@ -204,29 +203,9 @@ function changeThis(
     nameIn(series, day),
     { ...series.event, time: timeOf(givenBySeries(opened)) },
     typed,
-    { hasTasks: isAboutTasks(opened, "this") },
+    isAboutTasks(opened, "this"),
   )
 }
-
-/**
- * The open date takes the place of another one, that a new rule gives. Its undo leaves
- * nothing there: the old rule does not give that date.
- */
-const replaceDate = (
-  opened: DateOfSeries,
-  { series, name }: { series: Series<SeriesEvent>; name: Day },
-  typed: Partial<SeriesEventFields>,
-  { writes }: Context,
-): string =>
-  writes.createChangedDate(
-    nameIn(series, name),
-    {
-      ...opened.series.event,
-      time: timeOf(dateOn(series, numberOf(series, name))),
-    },
-    typed,
-    { hasTasks: isAboutTasks(opened, "this"), isNew: true },
-  )
 
 function deleteThis(opened: DateOfSeries, context: Context) {
   const { series, day, own } = opened
@@ -319,22 +298,24 @@ function changeSeveral(
 
   // All of this before the series changes, so that no date is missing meanwhile.
   const isOnForm = isShownBy(next, onForm, isRepetitionNew ? undefined : day)
-  const name = newNameOf(opened, change, next)
-  const typed = { ...texts, time: onForm }
-  let kept: string | null = null
+  const kept =
+    own || isOnForm
+      ? null
+      : changeThis(opened, { ...texts, time: onForm }, context)
   if (own) {
+    const name = newNameOf(opened, change, next)
     if (name) writes.freeDate(own)
     const partOf = name && nameIn(series, name)
-    writes.changeEvent(own, { ...typed, ...(partOf && { partOf }) }, "student")
-  } else if (!isOnForm) {
-    kept = name
-      ? replaceDate(opened, { series: next, name }, typed, context)
-      : changeThis(opened, typed, context)
+    writes.changeEvent(
+      own,
+      { ...texts, time: onForm, ...(partOf && { partOf }) },
+      "student",
+    )
   }
 
   let { id } = series.event
   if (answer === "following") {
-    id = writes.createEvent({
+    id = writes.createSeries({
       ...fieldsOf(next.event),
       time: timeOfSeries(next),
       partOf: nameIn(series, startOf(next)),

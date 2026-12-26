@@ -37,7 +37,7 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     "a changed date shows beside the one that the series still gives",
     [
       WRITES,
-      "    if (isNew) this.hideDate(date)\n    else this.#writes.push(...this.#hide(date))\n    return id\n",
+      "    this.#writes.push(...this.#hide(date))\n    return id\n",
       "    return id\n",
     ],
   ),
@@ -46,8 +46,8 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     "the copy of the series in a changed date counts as typed there",
     [
       WRITES,
-      'do: "create", by: "repair", fields: event }',
-      'do: "create", by: "student", fields: event }',
+      '      record: id,\n      by: "repair",',
+      '      record: id,\n      by: "student",',
     ],
   ),
   bug(
@@ -101,8 +101,8 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     "the name that a changed date gets when all go to other days does not count as typed",
     [
       PLAN,
-      'writes.changeEvent(own, { ...typed, ...(partOf && { partOf }) }, "student")',
-      'writes.changeEvent(own, typed, "student")\n    if (partOf) writes.changeEvent(own, { partOf }, "repair")',
+      '{ ...texts, time: onForm, ...(partOf && { partOf }) },\n      "student",\n    )',
+      '{ ...texts, time: onForm },\n      "student",\n    )\n    if (partOf) writes.changeEvent(own, { partOf }, "repair")',
     ],
   ),
   bug(
@@ -127,7 +127,7 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
   bug(
     "firstTasksLeft",
     "the tasks of the first date stay on the series when it becomes an event",
-    [WRITES, "    if (hasTasks) this.moveTasks(copy.id, id, !isNew)\n", ""],
+    [WRITES, "    if (hasTasks) this.moveTasks(copy.id, id)\n", ""],
   ),
   // --- The dates that follow their series ---
   bug(
@@ -349,8 +349,8 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
   // --- The order of the records: what another device shows in between ---
   bug("markFirst", "the mark that hides a date goes before its changed date", [
     WRITES,
-    '    this.#add({ ...head, do: "create", by: "repair", fields: event }',
-    '    this.#writes.push(...this.#hide(date))\n    this.#add({ ...head, do: "create", by: "repair", fields: event }',
+    '    this.#writes.push({\n      do: "create",\n      kind: "personalEvent",\n      record: id,\n      by: "repair",\n',
+    '    this.#writes.push(...this.#hide(date), {\n      do: "create",\n      kind: "personalEvent",\n      record: id,\n      by: "repair",\n',
   ]),
   bug("datesFirst", "the changed dates are deleted before their series", [
     PLAN,
@@ -438,7 +438,7 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
       `    const { id, ...own } = event
     writes.moveTasks(
       id,
-      writes.createEvent({ ...own, ...fields, repeat: null, partOf: null }),
+      writes.createSeries({ ...own, ...fields, repeat: null, partOf: null }),
     )
     const later = (at: string) =>
       new Date(Date.parse(at) + 6048e5).toISOString()
@@ -458,8 +458,8 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     "the tasks of the first date go to any date that becomes an event",
     [
       WRITES,
-      "    if (hasTasks) this.moveTasks(copy.id, id, !isNew)\n",
-      "    void hasTasks\n    this.moveTasks(copy.id, id, !isNew)\n",
+      "    if (hasTasks) this.moveTasks(copy.id, id)\n",
+      "    void hasTasks\n    this.moveTasks(copy.id, id)\n",
     ],
   ),
 ]

@@ -52,6 +52,9 @@ export type TypedChange = {
   isRepetitionNew: boolean
 }
 
+/** Where the open date goes. */
+type NewPlace = Pick<TypedChange, "onForm" | "day">
+
 export const isSameTime = (a: EventTime, b: EventTime) =>
   a.startsAt.getTime() === b.startsAt.getTime() &&
   a.endsAt.getTime() === b.endsAt.getTime()
@@ -350,19 +353,19 @@ export function isShownBy(
 }
 
 /**
- * The date of a new repetition whose place the open date takes: the one on the day of the
- * form. With its old name, it would show beside that date, and hide an old one that the new
- * rule can still give. Null when it keeps its name. Their hours can differ, because the
- * clocks change during one of them.
+ * The date of a new repetition that the open date becomes, when it already was an event
+ * of its own. With its old name, it would leave the series, and hide an old date that the
+ * new rule can still give.
  */
 export function newNameOf(
   opened: DateOfSeries,
-  { day }: Pick<TypedChange, "day">,
+  { onForm, day }: NewPlace,
   next: Series<SeriesEvent>,
 ): Day | null {
   const name = nameOf(next.repeat, day)
-  const isGiven = gives(next, name) && !next.hidden.has(name)
-  return name !== opened.day && isGiven ? name : null
+  return opened.own && name !== opened.day && isShownBy(next, onForm, name)
+    ? name
+    : null
 }
 
 /** The rule from the open date on, for its words: nothing says that it leaves a date. */

@@ -7,6 +7,7 @@ import { daysOfRule, readRepeat } from "./repeat"
 import type { SeriesEdit, SeriesEvent } from "./seriesEdit"
 import {
   dayShown,
+  isShownBy,
   moveRule,
   newNameOf,
   readChange,
@@ -117,16 +118,16 @@ function isSameOnForm(
   { rest, all }: Record<"rest" | "all", Series<SeriesEvent>>,
 ): boolean {
   const { series, day, own } = opened
-  const { onForm } = typed
+  const { onForm, day: from } = typed
   if (!gives(all, nameOf(all.repeat, numberOfDay(rest.repeat.from))))
     return false
   // Between the day of the form and the open date, only one that starts by then has dates.
   const shown = dayShown(onForm, series.clock)
   if (rest.first <= shown) return true
   // The open date is the one of the series on the day of the form, or shows beside it.
-  const isOne = newNameOf(opened, typed, all) !== null
+  const isOne = from === shown && isShownBy(all, onForm)
   // An event of its own that keeps its old name still hides the old day.
-  const isKept = own !== null && !isOne
+  const isKept = own !== null && newNameOf(opened, typed, all) === null
   for (const number of daysOfRule(all.repeat, shown, numberOf(series, day))) {
     const name = nameOf(all.repeat, number)
     if (isKept && name === day) continue

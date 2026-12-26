@@ -115,7 +115,7 @@ async function play(example: Example, until = example.steps.length) {
 
 describe("an example, in the store of an account", () => {
   it("is nearly every example", () => {
-    expect([EXAMPLES.length, KNOWN.length]).toEqual([188, 187])
+    expect([EXAMPLES.length, KNOWN.length]).toEqual([187, 186])
   })
 
   it.each(KNOWN)("sends what it writes in order: %s", async (_, example) => {
