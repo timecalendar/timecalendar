@@ -39,7 +39,7 @@ story, planted bugs and new random scripts.
 | A copied phone hears that its item is gone | #1034 |
 | Unused accounts that nobody can write to | #930, three rounds of review |
 | Speed: the load script, its limits and the memory of production | #972, #976 |
-| Tests: faster suites, the judge, the written stories, the nightly run | #851, #944, #1003, #1006, #1011, #1012, #1014, #1025, #1033, #1039 |
+| Tests: faster suites, the judge, the written stories, the nightly run | #851, #944, #1003, #1006, #1011, #1012, #1014, #1025, #1033, #1039, #1042 |
 
 Closed without a merge, because each repair made a loss of its own: #988, #1000 and #1017. #1032 went into #1026.
 
