@@ -91,7 +91,6 @@ decision lives.
 
 ## Still open
 
-- The phone gives its link to the account whenever it holds one, also for a calendar the server had lost. Waits for #971.
 - The first planned night with two phones, 2026-12-26.
 - The integrated QA of [E01](../epics/E01-reliable-calendar/README.md) and [E03](../epics/E03-phones-share-an-account/README.md). E01 waits
   for five green nights, counted from 2026-12-25. E03 waits for T39.

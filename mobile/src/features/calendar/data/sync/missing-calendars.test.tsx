@@ -39,7 +39,7 @@ import { marksOfToday } from "@/test-support/class-marks-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { createTestQueryClient } from "@/test-support/query-client"
 import { refreshAnswer } from "@/test-support/refresh-answer"
-import { signIn } from "@/test-support/sync-memory"
+import { applyToPhone, signIn } from "@/test-support/sync-memory"
 import {
   insertOldTask,
   insertPersonalEvent,
@@ -584,6 +584,79 @@ describe("a missing calendar added again", () => {
     await remove("a")
     expect((await findAll()).map(({ id }) => id)).toEqual(["b"])
     expect(classes()).toEqual({ b: ["b-new"] })
+  })
+})
+
+// The account said that it has no calendar for this subscription: the phone forgets the
+// link. The student can still see the classes, and add the calendar again.
+describe("a calendar without a link any more", () => {
+  const forgetLink = (id: string) =>
+    applyToPhone({
+      do: "put",
+      kind: "calendar",
+      record: subscriptionOf(id),
+      fields: {},
+      calendar: null,
+    })
+  const askedTokens = () =>
+    mockFetch.mock.calls.map(([, { body }]) => JSON.parse(body).tokens)
+
+  beforeEach(async () => {
+    await hold("a", "b")
+    await signIn()
+    await forgetLink("a")
+    mockFetch.mockClear()
+  })
+
+  it("is not asked for, and stays missing with its classes", async () => {
+    await refresh(refreshAnswer([sent("b", ["b-new"])]))
+    expect(askedTokens()).toEqual([["token-b"]])
+    expect(await missingIds()).toEqual(["a"])
+    expect(classes()).toEqual({ a: ["a-old"], b: ["b-new"] })
+  })
+
+  it("asks nothing at all when it is the only one", async () => {
+    await remove("b")
+    expect(await refresh(refreshAnswer([]))).toEqual({ status: "no-calendars" })
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(classes()).toEqual({ a: ["a-old"] })
+  })
+
+  it("stays missing when the answer to an earlier refresh has it", async () => {
+    db.update(userCalendars)
+      .set({ token: "token-a", unavailableSince: null })
+      .where(eq(userCalendars.id, "a"))
+      .run()
+    mockFetch.mockImplementationOnce(async () => {
+      await forgetLink("a")
+      return refreshAnswer([sent("a", ["a-new"]), sent("b", ["b-old"])])
+    })
+    const { result } = await renderHook(() => useSyncCalendars(), {
+      wrapper: queries.wrapper,
+    })
+    await act(async () => void (await result.current.sync()))
+    expect(rowOf("a").token).toBe("")
+    expect(await missingIds()).toEqual(["a"])
+  })
+
+  it("takes a new link, and keeps its subscription and its classes", async () => {
+    const subscriptionId = subscriptionOf("a")
+    await expect(isAvailableAgain(subscriptionId)).resolves.toBe(false)
+    await expect(addAgain(subscriptionId, calendar("new"))).resolves.toBe(
+      "added",
+    )
+    expect(rowOf("new")).toMatchObject({
+      subscriptionId,
+      token: "token-new",
+      unavailableSince: null,
+    })
+    expect(classes()).toEqual({ new: ["a-old"], b: ["b-old"] })
+  })
+
+  it("is removed with its classes", async () => {
+    await remove("a")
+    expect((await findAll()).map(({ id }) => id)).toEqual(["b"])
+    expect(classes()).toEqual({ b: ["b-old"] })
   })
 })
 
