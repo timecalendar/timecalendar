@@ -100,8 +100,12 @@ export class SeriesRules {
   readonly met = { series: 0, changedDates: 0, marks: 0 }
 
   /** Whatever a student wrote: the only values that may ever be somewhere. */
-  typed(items: readonly { kind: string; fields?: Fields }[]): void {
-    for (const { kind, fields = {} } of items) {
+  typed(
+    items: readonly { do?: string; kind: string; fields?: Fields }[],
+  ): void {
+    for (const { do: action, kind, fields = {} } of items) {
+      if (action === "create" && fields.partOf && fields.repeat === undefined)
+        fail(`a new ${kind} has a name, and does not say whether it repeats`)
       if (isMark({ kind })) this.met.marks += 1
       else if (fields.repeat) this.met.series += 1
       else if (fields.partOf) this.met.changedDates += 1

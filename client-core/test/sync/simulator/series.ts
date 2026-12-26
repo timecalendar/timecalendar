@@ -141,7 +141,7 @@ export function addOfSeries(
   const [changed] = records.filter(isChangedDate)
   // It begins a family of its own, and no longer replaces its date (D03).
   if (having === "repeat" && changed && n === REPEATS_CHANGED_DATE) {
-    const fields = { repeat: value("repeat"), partOf: null }
+    const fields = { partOf: null, repeat: value("repeat") }
     return [{ do: "change", kind, record: changed.record, fields }]
   }
   const plain = records.find(
@@ -177,7 +177,7 @@ export function addOfSeries(
   // The student changes one field. The others only fill, so two devices that change the
   // same date keep both.
   const typed = n % 2 === 0 ? "title" : "time"
-  const copy = { ...copyOf(series), partOf: date }
+  const copy = { ...copyOf(series), partOf: date, repeat: null }
   return [
     { do: "create", kind, record, fields: copy, isRepair: true },
     { do: "change", kind, record, fields: { [typed]: value(typed) } },

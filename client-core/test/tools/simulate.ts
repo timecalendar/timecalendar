@@ -7,6 +7,7 @@ import {
   describeScript,
   drawCalendars,
   drawLines,
+  drawMoves,
   drawOffers,
   drawScript,
   type Script,
@@ -16,6 +17,7 @@ import { ALL_CASES as CASES } from "../sync/simulator/allCases"
 import type { Case } from "../sync/simulator/cases"
 import { runCase } from "../sync/simulator/runCase"
 import { getServerOptions } from "../sync/simulator/realServer"
+import { drawPlanned } from "../sync/simulator/plannedScript"
 import { drawHeld, drawSeries } from "../sync/simulator/seriesScript"
 import { runScript, type WorldOptions } from "../sync/simulator/world"
 
@@ -27,6 +29,8 @@ import { runScript, type WorldOptions } from "../sync/simulator/world"
 //   pnpm simulate --offers                about offers when the account changes
 //   pnpm simulate --series                about events that repeat
 //   pnpm simulate --held                  about what an app keeps until its update
+//   pnpm simulate --edits                 about dates that several devices change
+//   pnpm simulate --moves                 about tasks that go to another event
 //   pnpm simulate --calendars             about calendars that are added again
 //   pnpm simulate --lines                 about texts that several devices bring back
 //   pnpm simulate --case "contract 5"     one written by hand, step by step
@@ -54,6 +58,8 @@ const { values } = parseArgs({
     offers: { type: "boolean", default: false },
     series: { type: "boolean", default: false },
     held: { type: "boolean", default: false },
+    edits: { type: "boolean", default: false },
+    moves: { type: "boolean", default: false },
     calendars: { type: "boolean", default: false },
     lines: { type: "boolean", default: false },
     without: { type: "string", default: "" },
@@ -77,6 +83,8 @@ const options = {
 const drawAny = (seed: number): Script => {
   if (values.series) return drawSeries(seed)
   if (values.held) return drawHeld(seed)
+  if (values.edits) return drawPlanned(seed)
+  if (values.moves) return drawMoves(seed)
   if (values.calendars) return drawCalendars(seed)
   if (values.lines) return drawLines(seed)
   return values.offers ? drawOffers(seed) : drawScript(seed, options)
@@ -88,7 +96,22 @@ const drawSeed = (seed: number): Script => {
     : { ...drawn, kinds: values.kinds.split(",").map(Number) }
 }
 /** The options that change what a seed draws. */
-const DRAWN_WITH = `${values.offers ? " --offers" : ""}${values.series ? " --series" : ""}${values.held ? " --held" : ""}${values.calendars ? " --calendars" : ""}${values.lines ? " --lines" : ""}${values.kinds ? ` --kinds ${values.kinds}` : ""}`
+const DRAWN_WITH = [
+  ...(
+    [
+      "offers",
+      "series",
+      "held",
+      "edits",
+      "moves",
+      "calendars",
+      "lines",
+    ] as const
+  )
+    .filter((name) => values[name])
+    .map((name) => ` --${name}`),
+  values.kinds ? ` --kinds ${values.kinds}` : "",
+].join("")
 const server = getServerOptions({ isCompared: values.planted === undefined })
 /** In the folder of client-core, or in that of the server. */
 const replayWith = (options: string) =>
@@ -265,6 +288,7 @@ async function runMany() {
   const end = start + minutes * 60_000
   const used = new Map<Exception, number>()
   const met = { kept: 0, ended: 0 }
+  const left = new Map<string, number>()
   let failures = 0
   let done = 0
   while (done < most && failures < Number(values.most)) {
@@ -274,11 +298,14 @@ async function runMany() {
       failure,
       used: usedNow,
       offersMet,
+      calendarMet,
     } = await runScript(drawSeed(seed), server)
     met.kept += offersMet.kept
     met.ended += offersMet.ended
     for (const [name, count] of usedNow)
       used.set(name, (used.get(name) ?? 0) + count)
+    for (const [name, count] of calendarMet)
+      left.set(name, (left.get(name) ?? 0) + count)
     done += 1
     if (!failure) continue
     failures += 1
@@ -302,6 +329,8 @@ async function runMany() {
   print(`  offers at a joining: ${met.kept} stayed, ${met.ended} ended`)
   for (const [name, text] of Object.entries(EXCEPTIONS))
     print(`  accepted ${used.get(name as Exception) ?? 0} times. ${text}`)
+  for (const [name, count] of left)
+    print(`  left ${count} times in a calendar: ${name}`)
   // Nothing was played, so nothing is proven.
   if (failures > 0 || done === 0) process.exitCode = 1
 }
