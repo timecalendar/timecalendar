@@ -29,7 +29,6 @@ const bringClosedBack = (d: number, n = 0): Action => ({
   n,
   closed: true,
 })
-const closeNth = (d: number, n: number): Action => ({ ...closeLine(d), n })
 const typeIn = (d: number, n: number, value: string, kind = 1): Action => ({
   ...type(d, value),
   kind,
@@ -174,7 +173,7 @@ export const ASKED_AGAIN: readonly Case[] = [
       remove(2, 1),
       sync(2),
       sync(1),
-      closeNth(1, 2),
+      closeLine(1),
       bringClosedBack(1),
     ),
     { check: offersOpen(1, "task text 4") },
