@@ -3493,7 +3493,7 @@ export class Judge {
           (deletion) =>
             deletion.goneWith === null ||
             !isOnOthers(deletion) ||
-            deletion.isMoveWaiting,
+            (deletion.isMoveWaiting && !this.#isMoveBeaten(account, deletion)),
         )
         .map(({ item }) => item),
     )
@@ -3546,22 +3546,47 @@ export class Judge {
         write.value === encode(fields.owner),
     )
     const isWinner = (move: Write) =>
-      kept.length === 0 ||
-      kept.some(
-        (write) =>
-          move.at > write.at ||
-          move.isUncertain ||
-          write.isUncertain ||
-          this.#isByDelay(move, write) ||
-          this.#whyTimedLater(move, write) !== null ||
-          this.#isAfterForgotten(move, write),
-      )
+      kept.length === 0 || kept.some((write) => this.#couldWin(move, write))
     return owners.some(
       (move) =>
         // Also from another device, which gives it back after a restore.
         death.carried.get(move.what)?.has(move.value) === true &&
         isOnDeleted(JSON.parse(move.value) as Fields[string]) &&
         isWinner(move),
+    )
+  }
+
+  /** The time of this move, as the server counts it, may be the later one. */
+  #couldWin(move: Write, other: Write): boolean {
+    return (
+      move.at > other.at ||
+      move.isUncertain ||
+      other.isUncertain ||
+      this.#isByDelay(move, other) ||
+      this.#whyTimedLater(move, other) !== null ||
+      this.#isAfterForgotten(move, other)
+    )
+  }
+
+  /**
+   * The account had a later move of this task than the one that waited on the device
+   * that deleted its event: the task stays where that one put it (D02). What a restore
+   * took is given back without a time.
+   */
+  #isMoveBeaten(account: number, deletion: Deletion): boolean {
+    const { item, key, device, at } = deletion
+    const death = this.#side(account).deaths.get(key)
+    const owners = this.#writes.get(`${item}.owner`) ?? []
+    const move = owners.findLast(
+      (one) => one.holders.has(device) && one.at <= at,
+    )
+    if (!death || !move) return false
+    return owners.some(
+      (one) =>
+        one.account === account &&
+        one.arrivedAt.some((time) => time <= death.at) &&
+        !one.isTakenAway &&
+        !this.#couldWin(move, one),
     )
   }
 

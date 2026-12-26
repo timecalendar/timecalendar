@@ -370,6 +370,10 @@ export class ChangeApplier {
     const { kind: name, record } = change
     const present = this.work.find(name, record)
     if (present?.deletedAt) return { status: "ok", version: present.version }
+    const tools = this.toolsFor(change, kind.rules)
+    const other =
+      present && kind.actions.insteadOfDeletion?.(change, present, tools)
+    if (other) return other
     // Its tasks may be here without it: an event can be refused, and they not.
     const along = kind.actions.deletedWith?.(record) ?? []
     const items = present ? [present, ...along] : along

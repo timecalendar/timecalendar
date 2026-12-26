@@ -68,8 +68,10 @@ save({ value, typed: Math.max(typed, (stored?.typed ?? -1) + 1), version: ++acco
 - **A repair** is what a device sends again by itself after a restore or a first sign-in. Nobody typed it, so it
   never replaces something written since.
 
-**A deletion wins over a change,** whichever came first. A deleted id never comes back by a sync, and a deletion
-leaves a marker even for an item the server never knew. **The text it throws away is offered back:**
+**A deletion wins over a change,** whichever came first. There is one exception. A task that is deleted only because
+its event was deleted stays, when the account already has a later move of it to another event or class. A deleted id
+never comes back by a sync, and a deletion leaves a marker even for an item the server never knew. **The text it
+throws away is offered back:**
 
 | What happened | Who offers it back |
 | --- | --- |
@@ -428,3 +430,6 @@ A new loss is sorted in this order:
 - D02, amendment (a text deleted on the device where it was typed, edge case 128): approved by advisor (Claude Opus 5.6
   xhigh, task cloud-sync-server-1-advisor-moved-text, round 1), 2026-12-26, verdict `approve_with_edits`, required edits
   applied; mandate: "auto until the end"; evidence #1007 at `631699a95`, `main` at `2a572b732`
+- D02, amendment (a later move stays when the event that the task had gone to is deleted): approved by advisor (Claude
+  Opus 5.6 xhigh, task cloud-sync-server-1-advisor-moved-task, round 1), 2026-12-26, verdict `approve_with_edits`,
+  required edits applied; mandate: "auto until the end"; evidence `main` at `9f1be8882`

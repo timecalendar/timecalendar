@@ -14,6 +14,8 @@ export interface SyncChange {
   /** The last 500, the oldest first. */
   replaces: string[]
   isDeletion: boolean
+  /** The deletion of a task whose event the student deleted, and not the task itself. */
+  isWithEvent: boolean
   /** Null for a deletion. */
   set: Record<string, unknown> | null
   link: string | null
@@ -80,6 +82,8 @@ const readChange = (change: unknown): SyncChange | UnreadableChange | null => {
     seen,
     replaces: replaces.slice(-SYNC_LIMITS.replaces),
     isDeletion,
+    // Never a reason to refuse the change.
+    isWithEvent: isDeletion && change.withEvent === true,
     set: isDeletion ? null : (set as Values),
     link: link ?? null,
   }
