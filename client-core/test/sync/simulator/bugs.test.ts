@@ -5,6 +5,7 @@ import { BOTH_TEXTS_SPOTS } from "./bothTextsCases"
 import { findBug, getOrders, NEW_BUGS, RESEARCH_BUGS } from "./bugs"
 import { getBugsOf, PARTS } from "./playBugs"
 import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
+import { MOVED_LINE_SPOTS } from "./movedTaskCases"
 import { runCase } from "./runCase"
 import { SERIES_SPOTS } from "./seriesCases"
 import { SERIES_FAMILY_SPOTS } from "./seriesFamilyCases"
@@ -32,6 +33,7 @@ describe("the bugs planted in the engine and in the model", () => {
   const spots = [
     ...BLIND_SPOTS,
     ...BOTH_TEXTS_SPOTS,
+    ...MOVED_LINE_SPOTS,
     ...SERIES_SPOTS,
     ...SERIES_FAMILY_SPOTS,
     ...SERIES_REPAIR_SPOTS,
