@@ -1,3 +1,4 @@
+import { intlClock, onDayOf } from "@timecalendar/client-core/events"
 import { fromZonedTime, toZonedTime } from "date-fns-tz"
 import { type ReactNode, useState } from "react"
 import {
@@ -56,11 +57,17 @@ const onPicked =
   (commit: (date: Date) => void) => (_event: unknown, date: Date) =>
     commit(date)
 
-// The Compose dialogs can confirm with no selection, surfacing an invalid or
-// epoch Date; that is a cancel, not 1970.
-function isPickedDate(date: Date): boolean {
-  const time = date.getTime()
-  return Number.isFinite(time) && time !== 0
+// Expo lets no dialog confirm without a selection. An invalid Date is a cancel.
+const isPickedDate = (date: Date) => Number.isFinite(date.getTime())
+
+// The hour is read in the display zone alone: the device can skip it on this day. When the
+// display zone skips it, it moves forward.
+function onPickedDay(value: Date, picked: Date, zone: string): Date {
+  const noon = new Date(picked)
+  noon.setHours(12, 0, 0, 0)
+  const time = { startsAt: value, endsAt: value }
+  const day = fromZonedTime(noon, zone)
+  return onDayOf(time, day, { zone, clock: intlClock }).startsAt
 }
 
 // The chrome picker takes and reports device-local Dates (ADR 066); this field
@@ -340,6 +347,10 @@ function AndroidDialogs({
     close()
     if (isPickedDate(date)) onChange(fromZonedTime(date, zone))
   })
+  const commitDay = onPicked((day) => {
+    close()
+    if (isPickedDate(day)) onChange(onPickedDay(value, day, zone))
+  })
   const is24Hour = uses24HourClock !== null ? { is24Hour: uses24HourClock } : {}
   if (step.kind === "date-only") {
     return (
@@ -349,7 +360,7 @@ function AndroidDialogs({
         presentation="dialog"
         themeVariant={themeVariant}
         value={toZonedTime(value, zone)}
-        onValueChange={commit}
+        onValueChange={commitDay}
         onDismiss={close}
       />
     )

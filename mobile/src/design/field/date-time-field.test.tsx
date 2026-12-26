@@ -464,20 +464,26 @@ describe.each([DEVICE_ZONE, NOUMEA])(
       expectClosed(queryByTestId)
     })
 
-    it.each([
-      ["date", "invalid"],
-      ["date", "epoch"],
-      ["time", "invalid"],
-      ["time", "epoch"],
-    ])(
-      "ignores an %s dialog confirming an %s date",
-      async (emptyStep, kind) => {
+    it("takes the instant zero for any other day", async () => {
+      const { getByTestId, onChange, press } = await renderField()
+      await press("field")
+      await press("date-confirm-epoch")
+      expect(getByTestId("time-confirm")).toHaveTextContent(
+        new Date(0).toISOString(),
+      )
+      await press("time-confirm-epoch")
+      expect(onChange.mock.calls).toEqual([[fromZonedTime(new Date(0), zone)]])
+    })
+
+    it.each(["date", "time"])(
+      "ignores a %s dialog confirming an invalid date",
+      async (emptyStep) => {
         const { getByTestId, queryByTestId, onChange, press } =
           await renderField()
 
         await press("field")
         if (emptyStep === "time") await press("date-confirm")
-        await press(`${emptyStep}-confirm-${kind}`)
+        await press(`${emptyStep}-confirm-invalid`)
 
         expect(onChange).not.toHaveBeenCalled()
         expectClosed(queryByTestId)
