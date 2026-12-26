@@ -63,7 +63,7 @@ jobs:
         working-directory: mobile
         run: |
           node scripts/assert-ios-device-contract.mjs --self-test
-          node scripts/assert-ios-device-contract.mjs
+          node scripts/assert-ios-device-contract.mjs ios
 
       # As the release tool does it: every part must get the same number.
       - name: Set the build number
