@@ -569,7 +569,8 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
   hidden.
 - `untilAfterTimes` turns "10 times" into the day to save in `until`, or answers null
   when no rule could be saved with that end, after 2199 for example. It counts the days
-  of the rule, removed ones too unless its last argument says no for them.
+  of the rule, removed ones too unless `timesOn` answers 0 for them. For a series that
+  exists, give `times` to the edit instead: each answer then finds its own last day.
 - `summaryOfRepeat` says which sentence describes a rule, and each app writes it in its
   languages.
 - `src/events/zones.ts` is the only place that converts a time zone. It asks the
@@ -742,6 +743,12 @@ const form = readRepeatForm({
   day that they name: "Tous les jeudis" for a practice moved once to a Friday.
 - `rule` is for `summaryOfRepeat`. `first`, `skips`, `stops`, `dates` and `next` are the
   sentences around it, null or empty when there is nothing to say.
+- The words are true for each answer that is offered. A number of times is kept as `times`
+  in `edit`, and `planSeriesEdit` turns it into a day for the answer, with the dates that
+  the series has at that moment. The answers can store other days, but their last date is
+  the same.
+- A series cut in two ends, in the form, on the last date that its part shows, whatever its
+  rule holds. It is stored only when the student picks another end.
 - With an `error`, save nothing. Else a new event is saved with `created`, and an event that
   exists with `edit` as the `repeat` of its `SeriesEdit`. `isChanged` tells the form that
   closing it would lose something.

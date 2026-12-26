@@ -1,4 +1,5 @@
 import { countDates } from "./answerDates"
+import { changeSeries, type SeriesChange } from "./changedSeries"
 import { gives, readDateOf, type Series } from "./families"
 import { openForEdit } from "./leavingPart"
 import {
@@ -18,13 +19,7 @@ import type {
   SeriesEditInput,
   SeriesEvent,
 } from "./seriesEdit"
-import {
-  changeSeries,
-  newNameOf,
-  readFirstRule,
-  readForm,
-  type SeriesChange,
-} from "./typedChange"
+import { newNameOf, readFirstRule, readForm } from "./typedChange"
 import type { ZoneClock } from "./zones"
 
 /** What the screen tells about an answer. */

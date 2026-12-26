@@ -1,3 +1,4 @@
+import type { SeriesChange } from "./changedSeries"
 import type { Day } from "./days"
 import { readDateOf, type Series } from "./families"
 import { type LeavingStep, openForEdit } from "./leavingPart"
@@ -39,7 +40,6 @@ import {
   newNameOf,
   readFirstRule,
   readForm,
-  type SeriesChange,
   timeAfter,
   timeOf,
   timeOfSeries,
