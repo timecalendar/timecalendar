@@ -3,11 +3,15 @@ import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { ChoiceRows } from "@timecalendar/design/components"
-import type { SeriesAnswer } from "@timecalendar/client-core/events"
+import {
+  type AskedQuestion,
+  scopeOf,
+  scopesOf,
+  type SeriesAnswer,
+} from "@timecalendar/client-core/events"
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { datesText, scopeOf, scopesOf } from "../../business/scopeWords"
-import type { AskedQuestion } from "../../store/seriesEdits"
+import { datesText } from "../../business/scopeWords"
 
 export type SeriesQuestionUIProps = {
   asked: AskedQuestion

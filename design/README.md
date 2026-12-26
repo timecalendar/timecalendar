@@ -68,6 +68,9 @@ for text and 3:1 for shapes. Stories: `Components/*` and
 
 - `TextField` for every entry. The label stays in view, and the help or the
   error goes in `helperText`.
+- `TitleField` for the title of the thing that a form makes: typed at the size at
+  which it is read, with the color of the event beside it. One per form, at its top.
+  Its label is what an empty field shows, and a screen reader always has it.
 - The line of the focused field is in ink (`fg.default`). Red means an error, and
   only that: the line of a focused error field stays red and gets thicker.
 - Safari does not tell MUI that a date or time field has the focus. The theme
@@ -77,6 +80,9 @@ for text and 3:1 for shapes. Stories: `Components/*` and
 - Dates and times keep the field of the browser (`type="date"`, `type="time"`)
   with the icon of the theme. That icon is a background and never a mask, which
   would cut the ring that the browser draws around it for the keyboard.
+- `DateField` for a date: the field of the browser, with the day of the week written
+  over its digits (`jeu. 15 oct. 2026`). The digits come back to be typed, in a field
+  too narrow for the words, and in the high contrast mode.
 - The search panel is no form field: a single line under it, focused or not.
 
 ### Sheets and questions
@@ -132,6 +138,9 @@ for text and 3:1 for shapes. Stories: `Components/*` and
 - `DetailRow` for a fact with its icon (when, where, who). The icons stand in one
   column, and the texts start on one line. The icon is hidden from a screen
   reader: the text must say the fact alone.
+- A form uses the same row for each of its groups, with `alignTo="field"`. With a
+  large text on a small phone, its icons go and the fields take their place: a date
+  and its button are whole at 320 px and 200 %.
 - Only what a student looks for first is bold: the date and the time.
 - A list without content shows one button with the verb (`Ajouter une tâche`), and
   no empty field. Its heading stays for screen readers.

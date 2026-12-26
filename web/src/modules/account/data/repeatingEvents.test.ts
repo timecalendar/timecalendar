@@ -1,3 +1,4 @@
+import type { SeriesRequest } from "@timecalendar/client-core/events"
 import "fake-indexeddb/auto"
 import {
   type AnyChange,
@@ -13,7 +14,6 @@ import {
   datesInRange,
   splitEvents,
 } from "@/modules/calendar/business/eventDates"
-import type { SeriesRequest } from "@/modules/calendar/store/seriesEdits"
 import { DATABASE_NAME } from "@/modules/calendar/store/localDatabase"
 import {
   ACCOUNT_TABLES_1,

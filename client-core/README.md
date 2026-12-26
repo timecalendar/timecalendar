@@ -705,6 +705,26 @@ for (const write of plan.writes) save(write)
   its own stays one with the values of the series, and follows it again. What was deleted
   comes back under new ids. Its writes are saved and queued like the others.
 
+#### From the screen to the plan
+
+**An app has a screen before the question**, and other devices write while both are open.
+`src/events/askedEdit.ts` goes from the one to the other, and each app calls it in the
+transaction that writes. All of it takes a `StudentClock`: the clock, and `isSameDay` for the
+days that the student sees.
+
+| Function        | What it says                                                                         |
+| --------------- | ------------------------------------------------------------------------------------ |
+| `findShown`     | The date on screen, where it is now. Null when it is gone                            |
+| `followDate`    | Its name now: a cut can have given it to another series                              |
+| `askAbout`      | The question, with the days of each answer. Null when the edit cannot be written     |
+| `saysSameDates` | Whether two of these questions name the same days                                    |
+| `planAnswer`    | The plan of an answer. Null when the question would say other days now: ask it again |
+| `planOwnDate`   | The plan that gives a date an event of its own, before it gets a task                |
+| `shownAfter`    | The date that the edit leaves on screen                                              |
+
+A deletion that asks nothing is refused when the event is no longer on the day where the
+student saw it (`shownAt`).
+
 ### The examples
 
 `examples/repeats.json` holds one list for each function. An example has a `name`, and:
