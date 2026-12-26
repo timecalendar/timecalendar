@@ -43,6 +43,14 @@ import { BASKET, hideDate, ON_FRIDAY } from "../../testing/weeklySeries"
 vi.mock("../../data/repeatServerFns", () => ({
   readIsRepeatOffered: () => Promise.resolve(true),
 }))
+/** How long an event can be missing, longer than the real time where a slow run would miss it. */
+const missing = vi.hoisted(() => ({ time: 500 }))
+vi.mock("../../business/useEventSelection", async (original) => ({
+  ...(await original<object>()),
+  get GONE_AFTER_MS() {
+    return missing.time
+  },
+}))
 vi.setConfig({ testTimeout: 60_000 })
 configure({ asyncUtilTimeout: 10_000 })
 
@@ -60,15 +68,8 @@ const never: Parameters<typeof editSeries>[2] = (opened) => ({
 type Place = Awaited<ReturnType<typeof openElsewhere>>
 
 /** Opens the form of the 29th, and writes a new title and a new repetition there. */
-const typeInForm = async (
-  { write, elsewhere }: Place,
-  rows: readonly (typeof BASKET)[] = [BASKET],
-) => {
-  await elsewhere(() =>
-    write(async (tx) => {
-      for (const row of rows) await tx.add("personalEvents", row)
-    }),
-  )
+const typeInForm = async ({ write, elsewhere }: Place) => {
+  await elsewhere(() => write((tx) => tx.add("personalEvents", BASKET)))
   await openDate("2026-10-26", "Jeudi 29 octobre")
   await click("Modifier")
   await fill("Titre", "Match")
@@ -107,6 +108,7 @@ beforeAll(() => void vi.stubEnv("TZ", "Europe/Paris"))
 afterAll(() => void vi.unstubAllEnvs())
 beforeEach(() => {
   toast.dismiss()
+  missing.time = 500
   vi.setSystemTime(new Date("2026-10-14T08:00:00Z"))
   return () => vi.useRealTimers()
 })
@@ -203,6 +205,7 @@ describe.each(OTHER_PLACES)("a date that changed elsewhere, %s", (_, open) => {
 })
 
 it("loses nothing that was picked while its new event is on its way", async () => {
+  missing.time = 3000
   const place = await openElsewhere(OTHER_PLACES[0][1])
   const { write } = place
   await typeInForm(place)
@@ -235,7 +238,50 @@ it("loses nothing that was picked while its new event is on its way", async () =
   expect(shownDates()).toHaveLength(10)
 })
 
+describe("what is over the form", () => {
+  const renameElsewhere = ({ write, elsewhere }: Place) =>
+    elsewhere(() => editSeries(write, "10-29", rename, "this"))
+  const savesNothing = async () => {
+    const before = shownDates()
+    await questionTakesAnswers()
+    await click("Enregistrer")
+    await screen.findByText(NOT_SAVED)
+    expect(shownDates()).toEqual(before)
+    expect(field("Titre")).toHaveValue("Match")
+  }
+
+  it("the page of a custom rule stays, and its rule is not saved", async () => {
+    const place = await openElsewhere(OTHER_PLACES[0][1])
+    await typeInForm(place)
+    await pickRepeat(/^Personnaliser/)
+    await renameElsewhere(place)
+    await waitFor(() => expect(screen.getByText(CHANGED)).toBeInTheDocument())
+    await click("Appliquer")
+    expect(await repeatLine()).toHaveTextContent("Tous les jours")
+    await savesNothing()
+  })
+
+  it("the question is over, and gives the form back", async () => {
+    const place = await openElsewhere(OTHER_PLACES[0][1])
+    await typeInForm(place)
+    await click("Enregistrer")
+    await screen.findByText("Modifier « Basket » ?")
+    await renameElsewhere(place)
+    await waitFor(() => expect(screen.getByText(CHANGED)).toBeInTheDocument())
+    const before = shownDates()
+    await questionTakesAnswers()
+    await userEvent.keyboard("{Enter}")
+    await screen.findByText(NOT_SAVED)
+    expect(screen.queryByText("Modifier « Basket » ?")).toBeNull()
+    expect(shownDates()).toEqual(before)
+    toast.dismiss()
+    await waitFor(() => expect(screen.queryByText(NOT_SAVED)).toBeNull())
+    await savesNothing()
+  })
+})
+
 it("goes on with a date that is back at once", async () => {
+  missing.time = 1500
   const place = await openElsewhere(OTHER_PLACES[0][1])
   const { write } = place
   await typeInForm(place)
@@ -244,7 +290,8 @@ it("goes on with a date that is back at once", async () => {
   await act(() => write((tx) => tx.add("dateMarks", mark)))
   await waitFor(() => expect(shownDates()).toHaveLength(9))
   await act(() => write((tx) => tx.remove("dateMarks", mark.id)))
-  await questionTakesAnswers()
+  // Longer than it can be missing.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 1600)))
   stop()
   expect([...alerts]).toEqual([])
   await showsWhatWasTyped()

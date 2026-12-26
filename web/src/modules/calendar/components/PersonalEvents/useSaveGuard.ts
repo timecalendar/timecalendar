@@ -1,6 +1,6 @@
 import {
-  type FormEvent,
   type KeyboardEvent,
+  type SyntheticEvent,
   useCallback,
   useEffect,
   useRef,
@@ -34,7 +34,7 @@ export function useSaveGuard(isCovered: boolean) {
   return {
     wait,
     /** Gives whether the form can be saved now. */
-    takes: (event: FormEvent) => {
+    takes: (event: SyntheticEvent) => {
       const isTaken = performance.now() - backAt.current >= NEW_FOR_MS
       if (!isTaken) event.preventDefault()
       return isTaken

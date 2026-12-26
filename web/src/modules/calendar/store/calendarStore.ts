@@ -833,7 +833,9 @@ async function addPersonalEvent(
   lost: SeenDate | null = null,
 ): Promise<SavedEdit<string> | null> {
   const add = async <R>(work: WorkspaceWork<R>) => {
-    const saved = await saveEdit(lost ? seriesEdits.whenGone(lost, work) : work)
+    const saved = await saveEdit<R | null>(
+      lost ? seriesEdits.whenGone(lost, work) : work,
+    )
     if (saved?.value === null) sayEventChanged()
     return saved
   }

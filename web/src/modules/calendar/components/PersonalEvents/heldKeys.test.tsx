@@ -48,6 +48,14 @@ import { openTestWorkspace } from "../../testing/workspace"
 vi.mock("../../data/repeatServerFns", () => ({
   readIsRepeatOffered: () => Promise.resolve(true),
 }))
+/** How long an event can be missing, longer than the real time where a slow run would miss it. */
+const missing = vi.hoisted(() => ({ time: 500 }))
+vi.mock("../../business/useEventSelection", async (original) => ({
+  ...(await original<object>()),
+  get GONE_AFTER_MS() {
+    return missing.time
+  },
+}))
 vi.setConfig({ testTimeout: 60_000 })
 configure({ asyncUtilTimeout: 10_000 })
 
@@ -63,6 +71,7 @@ beforeAll(() => void vi.stubEnv("TZ", "Europe/Paris"))
 afterAll(() => void vi.unstubAllEnvs())
 beforeEach(async () => {
   toast.dismiss()
+  missing.time = 500
   vi.setSystemTime(new Date("2026-10-14T08:00:00Z"))
   otherTab = await openTestWorkspace()
   await act(() => storeSeries(otherTab, { rows: [BASKET] }))
@@ -117,6 +126,7 @@ const WAYS: [string, () => Promise<unknown>][] = [
     "a refusal without a question",
     async () => {
       // The screen has not said yet that the event is gone.
+      missing.time = 3000
       await deleteAll()
       const save = await saveButton()
       save.focus()
@@ -129,12 +139,17 @@ const WAYS: [string, () => Promise<unknown>][] = [
 
 describe.each(WAYS)("after %s", (_, back) => {
   it("a second press saves nothing, and a later one does", async () => {
+    // However slow this run is, the second press is right after the first one.
+    const clock = vi
+      .spyOn(performance, "now")
+      .mockReturnValue(performance.now())
     await back()
     expect(shownDates()).toEqual([])
     fireEvent.click(await saveButton())
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
     expect(shownDates()).toEqual([])
 
+    clock.mockRestore()
     await questionTakesAnswers()
     fireEvent.click(await saveButton())
     await formIsClosed()

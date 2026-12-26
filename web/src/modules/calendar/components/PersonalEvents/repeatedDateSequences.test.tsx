@@ -260,6 +260,7 @@ describe.each(sequences)("goes away: %s", (_, sequence) => {
     expect(screen.queryByText(question)).toBeNull()
     expect(await button("Enregistrer")).toHaveFocus()
     expect(shownDates()).toEqual(before)
+    await questionTakesAnswers()
     if (shows !== showsPicked) await savesWhatItShows()
     else if (question.startsWith("Modifier")) await savesWhatItShows()
     else expect(await repeatLine()).toHaveTextContent("Jamais")

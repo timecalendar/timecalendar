@@ -39,12 +39,10 @@ const events = () => useWorkspaceStore.getState().personalEvents
 
 const openForm = (initial: EventFormValues, event: string | null = null) => {
   const onClose = vi.fn()
-  const seen = event && {
-    event,
-    isOnce: true,
-    shownAt: initial.startsAt,
-    name: null,
-  }
+  const seen =
+    event === null
+      ? null
+      : { event, isOnce: true, shownAt: initial.startsAt, name: null }
   renderWithProviders(
     <PersonalEventEditor
       form={{ open: true, seen, initial, session: 1 }}
