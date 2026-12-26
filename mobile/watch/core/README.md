@@ -1,0 +1,31 @@
+# The rules of time
+
+What the watch shows at an instant, from the [document](../contract/README.md) of the iPhone.
+A Swift package with Foundation only. The rules come from
+[P01 and P02](../../../docs/projects/apple-watch/product.md) and
+[The rules of time](../../../docs/projects/apple-watch/design.md#the-rules-of-time).
+
+| Call                                    | Answer                                                                       |
+| --------------------------------------- | ---------------------------------------------------------------------------- |
+| `Arrival(data, stored: document)`       | What to do with a message. Only `.keep` replaces the stored file             |
+| `Reading(data)`                         | The stored file: a document, a newer version, or unreadable                  |
+| `Face(at: now, document)`               | What the face shows, and if the data is old                                  |
+| `FaceText(face, words)`                 | The same in words: hour, name, room, others, message, sentence for VoiceOver |
+| `FaceTimeline(from: now, document)`     | The first 60 changes of the face, and when to ask again                      |
+| `Agenda(at: now, document)`             | The days of the app, with their events and free periods                      |
+| `WatchWords(document, uses12HourClock)` | Hours, days and sentences in the language and the zone of the document       |
+
+`document` is null when the watch has received nothing.
+
+- **No date comes from the system.** Its words change with the version of watchOS, and the tests run
+  on Linux. `WatchWords` writes them, as `formatHomeDate` does on the iPhone.
+- **`Int` has 32 bits on many watches.** Milliseconds need `Int64`.
+- **A new case** is a moment in `../contract/examples/`, written by hand from the product, never
+  copied from the answer of the code.
+
+```sh
+swift test                                                                     # with Swift 6
+docker run --rm -v "$PWD/..:/w" -w /w/core swift:6.2-noble swift test          # without
+```
+
+`ci-watch-core.yml` runs them.

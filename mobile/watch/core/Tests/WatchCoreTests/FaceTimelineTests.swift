@@ -1,0 +1,117 @@
+import Foundation
+import Testing
+
+@testable import WatchCore
+
+@Suite struct FaceTimelineTests {
+  private let monday = instant("2026-12-14T00:00:00+01:00")
+
+  private func event(_ uid: String, _ start: Date, minutes: Double, isExam: Bool = false)
+    -> WatchEvent
+  {
+    WatchEvent(
+      uid: uid, title: uid, location: uid, startsAt: start, endsAt: start + minutes * 60,
+      color: "#3F51B5", isExam: isExam, teachers: [], tasksLeft: 0)
+  }
+
+  private func document(
+    _ events: [WatchEvent], through: Date, refreshedAt: Date? = nil, zone: String = "Europe/Paris"
+  ) -> WatchDocument {
+    WatchDocument(
+      revision: 1, language: .french, timeZone: TimeZone(identifier: zone)!, state: .ready,
+      through: through, refreshedAt: refreshedAt, events: events, allDay: [])
+  }
+
+  /// Everything here falls on a whole minute, so reading the face at every minute misses nothing.
+  @Test(arguments: 0..<200)
+  func theFaceChangesOnlyAtTheInstantsOfTheList(_ seed: Int) {
+    var random = SeededNumbers(seed: UInt64(seed))
+    let zones = ["Europe/Paris", "America/Santiago", "Asia/Kolkata", "Pacific/Kiritimati"]
+    let zone = zones.randomElement(using: &random)!
+    // A day before the clocks change in Paris, or in Santiago.
+    let start = instant(["2027-03-27T00:00:00Z", "2027-09-04T12:00:00Z"].randomElement(using: &random)!)
+    let minutes = 3 * 24 * 60
+    func moment() -> Date { start + Double(Int.random(in: 0..<minutes, using: &random)) * 60 }
+
+    let events = (0..<Int.random(in: 0...12, using: &random)).map { index in
+      // On a quarter of an hour, so that some begin together.
+      event(
+        "\(index)", start + Double(Int.random(in: 0..<(minutes / 15), using: &random)) * 15 * 60,
+        minutes: Double([5, 10, 15, 60, 90, 240, 1435].randomElement(using: &random)!),
+        isExam: Int.random(in: 0..<5, using: &random) == 0)
+    }
+    let document = document(
+      events, through: moment(), refreshedAt: moment() - 72 * 60 * 60, zone: zone)
+
+    let entries = FaceTimeline(from: start, document).entries
+    #expect(entries.count < FaceTimeline.longest)
+
+    var current = 0
+    for minute in 0...(minutes + 24 * 60) {
+      let now = start + Double(minute) * 60
+      if current + 1 < entries.count, entries[current + 1].date <= now { current += 1 }
+      let face = Face(at: now, document)
+      guard face == entries[current].face else {
+        Issue.record("\(now): the list does not have this change")
+        return
+      }
+    }
+    #expect(current == entries.count - 1)
+    #expect(zip(entries, entries.dropFirst()).allSatisfy { $0.date < $1.date })
+    #expect(zip(entries, entries.dropFirst()).allSatisfy { $0.face != $1.face })
+  }
+
+  @Test func givesTheFirst60AndAsksAgainAtHalfOfThem() {
+    // A class each hour: each one is announced, begins, and leaves after ten minutes.
+    let events = (0..<100).map { event("\($0)", monday + Double($0) * 3600, minutes: 50) }
+    let timeline = FaceTimeline(from: monday, document(events, through: monday + 14 * 86_400))
+    #expect(timeline.entries.count == 60)
+    #expect(timeline.askAgainAt == timeline.entries[30].date)
+    #expect(timeline.askAgainAt < monday + 86_400)
+  }
+
+  @Test func asksAgainAfterADayAtTheLatest() {
+    let later = event("later", monday + 5 * 86_400, minutes: 60)
+    #expect(
+      FaceTimeline(from: monday, document([later], through: monday + 14 * 86_400)).askAgainAt
+        == monday + 86_400)
+    #expect(FaceTimeline(from: monday, nil).askAgainAt == monday + 86_400)
+  }
+
+  @Test func withoutADocumentItSaysToOpenTheIPhone() {
+    let timeline = FaceTimeline(from: monday, nil)
+    #expect(timeline.entries.map(\.face.content) == [.nothingAhead(.openPhone(.nothingReceived))])
+    #expect(!timeline.entries[0].face.isOld)
+  }
+
+  /// The order of the document must not decide.
+  @Test func theFaceNeverHesitatesBetweenTwins() {
+    let twins = ["b", "a", "c"].map { event($0, monday + 3600, minutes: 60) }
+    for events in [twins, twins.reversed()] {
+      guard
+        case .nextToday(let choice) = Face(
+          at: monday, document(events, through: monday + 86_400)).content
+      else {
+        Issue.record("Not the next one")
+        return
+      }
+      #expect(choice.event.uid == "a")
+      #expect(choice.others == 2)
+    }
+  }
+}
+
+/// The same numbers at each run, so that a failure can be played again.
+struct SeededNumbers: RandomNumberGenerator {
+  private var state: UInt64
+  init(seed: UInt64) { state = seed }
+
+  /// SplitMix64
+  mutating func next() -> UInt64 {
+    state &+= 0x9E37_79B9_7F4A_7C15
+    var mixed = state
+    mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+    mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
+    return mixed ^ (mixed >> 31)
+  }
+}

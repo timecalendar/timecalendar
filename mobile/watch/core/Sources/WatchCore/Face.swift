@@ -1,0 +1,127 @@
+import Foundation
+
+/// What the watch face shows at one instant. The rules are the ones of P01 in
+/// `docs/projects/apple-watch/product.md`.
+public struct Face: Equatable, Sendable {
+  public enum Content: Equatable, Sendable {
+    /// Began less than 10 minutes ago, for a student who arrives late.
+    case justStarted(Choice)
+    /// The next one of today, even during another one.
+    case nextToday(Choice)
+    /// Nothing else begins today. The face shows the hour it ends.
+    case inProgress(Choice)
+    /// The first one of the next day that has one.
+    case nextDay(Choice, DayDistance)
+    case nothingAhead(Ending)
+  }
+
+  public let content: Content
+  /// The small sign beside the hour: no news from the school for three days.
+  public let isOld: Bool
+
+  /// `document` is null when the watch has received nothing.
+  public init(at now: Date, _ document: WatchDocument?) {
+    content = Self.content(at: now, document)
+    isOld = document?.isOld(at: now) ?? false
+  }
+
+  private static func content(at now: Date, _ document: WatchDocument?) -> Content {
+    guard let document, document.state == .ready else {
+      return .nothingAhead(Ending(at: now, document))
+    }
+    let today = document.day(of: now)
+    let inProgress = document.events.filter { $0.isInProgress(at: now) }
+    let ahead = document.events.filter { $0.startsAt > now }
+
+    let justStarted = inProgress.filter { now < $0.stopsBeingNew }
+    if let choice = Choice(lastToBeginOf: justStarted) { return .justStarted(choice) }
+
+    let laterToday = ahead.filter { document.day(of: $0.startsAt) == today }
+    if let choice = Choice(firstToBeginOf: laterToday) { return .nextToday(choice) }
+
+    if let choice = Choice(lastToBeginOf: inProgress) { return .inProgress(choice) }
+
+    if let choice = Choice(firstToBeginOf: ahead) {
+      let day = document.day(of: choice.event.startsAt)
+      return .nextDay(choice, DayDistance(from: today, to: day))
+    }
+    return .nothingAhead(Ending(at: now, document))
+  }
+}
+
+/// One event among those that begin at the same minute.
+public struct Choice: Equatable, Sendable {
+  public let event: WatchEvent
+  /// How many others begin with it.
+  public let others: Int
+
+  init?(firstToBeginOf events: [WatchEvent]) {
+    self.init(events, beginningAt: events.map(\.startMinute).min())
+  }
+
+  init?(lastToBeginOf events: [WatchEvent]) {
+    self.init(events, beginningAt: events.map(\.startMinute).max())
+  }
+
+  private init?(_ events: [WatchEvent], beginningAt minute: Double?) {
+    let together = events.filter { $0.startMinute == minute }
+    guard let event = together.min(by: WatchEvent.isChosenBefore) else { return nil }
+    self.event = event
+    others = together.count - 1
+  }
+}
+
+/// What to say when no event is left.
+public enum Ending: Equatable, Sendable {
+  /// This day is covered, and every day before it.
+  case noClass(through: Day)
+  case openPhone(Reason)
+
+  public enum Reason: Equatable, Sendable {
+    case nothingReceived, noCalendar, dataEnded
+  }
+
+  init(at now: Date, _ document: WatchDocument?) {
+    guard let document else {
+      self = .openPhone(.nothingReceived)
+      return
+    }
+    guard document.state == .ready else {
+      self = .openPhone(.noCalendar)
+      return
+    }
+    // A day that the document covers only in part is not covered.
+    let lastDay = document.day(of: document.through).adding(-1)
+    self = document.day(of: now) <= lastDay ? .noClass(through: lastDay) : .openPhone(.dataEnded)
+  }
+}
+
+extension WatchEvent {
+  /// At the minute it ends, it is over.
+  func isInProgress(at now: Date) -> Bool { startsAt <= now && now < endsAt }
+
+  var stopsBeingNew: Date { startsAt + 10 * 60 }
+
+  var startMinute: Double { (startsAt.timeIntervalSince1970 / 60).rounded(.down) }
+
+  /// Among events that begin together: an exam, then the one that ends first. The identifier
+  /// decides last, so that the face never hesitates.
+  static func isChosenBefore(_ one: WatchEvent, _ other: WatchEvent) -> Bool {
+    if one.isExam != other.isExam { return one.isExam }
+    if one.endsAt != other.endsAt { return one.endsAt < other.endsAt }
+    return one.uid < other.uid
+  }
+}
+
+extension WatchDocument {
+  /// The day of this instant, in the zone of the document.
+  public func day(of instant: Date) -> Day { Day(instant, in: timeZone) }
+
+  /// When the data becomes old: 72 hours without news from the school.
+  var becomesOldAt: Date? { refreshedAt.map { $0 + 72 * 60 * 60 } }
+
+  public func isOld(at now: Date) -> Bool {
+    guard let becomesOldAt else { return false }
+    return now >= becomesOldAt
+  }
+}

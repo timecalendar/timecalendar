@@ -1,0 +1,200 @@
+{
+  "about": "Classes that overlap, a class of five minutes, a room that is blank, and an event of 24 hours, which the iPhone puts in allDay.",
+  "document": {
+    "version": 1,
+    "revision": 1797000000000,
+    "locale": "fr",
+    "timeZone": "Europe/Paris",
+    "state": "ready",
+    "through": "2026-12-28T00:00:00+01:00",
+    "refreshedAt": null,
+    "events": [
+      {
+        "uid": "projet",
+        "title": "Projet",
+        "location": "Atelier",
+        "startsAt": "2026-12-14T08:00:00+01:00",
+        "endsAt": "2026-12-14T12:00:00+01:00",
+        "color": "#3F51B5",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "reunion",
+        "title": "Réunion",
+        "location": "B12",
+        "startsAt": "2026-12-14T09:00:00+01:00",
+        "endsAt": "2026-12-14T10:00:00+01:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "appel",
+        "title": "Appel",
+        "location": " ",
+        "startsAt": "2026-12-14T11:55:00+01:00",
+        "endsAt": "2026-12-14T12:00:00+01:00",
+        "color": "#FF9800",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "soutien",
+        "title": "Soutien",
+        "location": "B13",
+        "startsAt": "2026-12-14T11:55:00+01:00",
+        "endsAt": "2026-12-14T13:00:00+01:00",
+        "color": "#FF9800",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "tournoi",
+        "title": "Tournoi",
+        "location": "Stade",
+        "startsAt": "2026-12-14T14:00:00+01:00",
+        "endsAt": "2026-12-14T16:00:00+01:00",
+        "color": "#795548",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "sport",
+        "title": "Sport",
+        "location": "Gymnase",
+        "startsAt": "2026-12-14T14:30:00+01:00",
+        "endsAt": "2026-12-14T15:00:00+01:00",
+        "color": "#795548",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      }
+    ],
+    "allDay": [
+      {
+        "uid": "garde",
+        "title": "Garde de 24 heures",
+        "location": null,
+        "firstDay": "2026-12-14",
+        "dayAfterLast": "2026-12-16",
+        "color": "#607D8B",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      }
+    ]
+  },
+  "face": [
+    {
+      "at": "2026-12-14T08:30:00+01:00",
+      "why": "another class begins during this one",
+      "rule": "nextToday",
+      "rectangle": "09:00 | Réunion | B12",
+      "small": "09:00 | B12"
+    },
+    {
+      "at": "2026-12-14T09:05:00+01:00",
+      "why": "two classes in progress: the one that began last",
+      "rule": "justStarted",
+      "rectangle": "09:00 | Réunion | B12",
+      "small": "09:00 | B12"
+    },
+    {
+      "at": "2026-12-14T10:30:00+01:00",
+      "why": "two begin together: the one that ends first, and its blank room is no room",
+      "rule": "nextToday",
+      "rectangle": "11:55 | Appel | +1 autre cours",
+      "small": "11:55 | 2 cours"
+    },
+    {
+      "at": "2026-12-14T11:59:00+01:00",
+      "why": "during the class of five minutes",
+      "rule": "justStarted",
+      "rectangle": "11:55 | Appel | +1 autre cours",
+      "small": "11:55 | 2 cours"
+    },
+    {
+      "at": "2026-12-14T12:00:00+01:00",
+      "why": "it ended, and the other one began five minutes ago",
+      "rule": "justStarted",
+      "rectangle": "11:55 | Soutien | B13",
+      "small": "11:55 | B13"
+    },
+    {
+      "at": "2026-12-14T12:05:00+01:00",
+      "why": "ten minutes after they began",
+      "rule": "nextToday",
+      "rectangle": "14:00 | Tournoi | Stade",
+      "small": "14:00 | Stade"
+    },
+    {
+      "at": "2026-12-14T14:45:00+01:00",
+      "why": "two in progress and none after: the one that began last",
+      "rule": "inProgress",
+      "rectangle": "Jusqu’à 15:00 | Sport | Gymnase",
+      "small": "ends 15:00 | Gymnase"
+    },
+    {
+      "at": "2026-12-14T15:00:00+01:00",
+      "why": "it is over, and the other one goes on",
+      "rule": "inProgress",
+      "rectangle": "Jusqu’à 16:00 | Tournoi | Stade",
+      "small": "ends 16:00 | Stade"
+    },
+    {
+      "at": "2026-12-14T16:00:00+01:00",
+      "why": "the event of 24 hours never reaches the face",
+      "rule": "nothingAhead",
+      "rectangle": "Aucun cours jusqu’au 27 déc.",
+      "small": "Aucun cours jusqu’au 27 déc."
+    }
+  ],
+  "changesFrom": "2026-12-14T08:30:00+01:00",
+  "changes": [
+    "2026-12-14T09:00:00+01:00",
+    "2026-12-14T09:10:00+01:00",
+    "2026-12-14T11:55:00+01:00",
+    "2026-12-14T12:00:00+01:00",
+    "2026-12-14T12:05:00+01:00",
+    "2026-12-14T14:00:00+01:00",
+    "2026-12-14T14:10:00+01:00",
+    "2026-12-14T14:30:00+01:00",
+    "2026-12-14T14:40:00+01:00",
+    "2026-12-14T15:00:00+01:00",
+    "2026-12-14T16:00:00+01:00",
+    "2026-12-28T00:00:00+01:00"
+  ],
+  "list": [
+    {
+      "at": "2026-12-14T09:30:00+01:00",
+      "why": "a short class inside a long one leaves no free period",
+      "days": {
+        "Aujourd’hui": [
+          "Toute la journée | Garde de 24 heures",
+          "En cours | 08:00 – 12:00 | Projet | Atelier",
+          "En cours | 09:00 – 10:00 | Réunion | B12",
+          "11:55 – 12:00 | Appel",
+          "11:55 – 13:00 | Soutien | B13",
+          "1 h de libre",
+          "14:00 – 16:00 | Tournoi | Stade",
+          "14:30 – 15:00 | Sport | Gymnase"
+        ]
+      },
+      "ending": "Aucun cours jusqu’au 27 déc."
+    },
+    {
+      "at": "2026-12-15T09:00:00+01:00",
+      "why": "the second day of the event of 24 hours",
+      "days": {
+        "Aujourd’hui": ["Toute la journée | Garde de 24 heures"]
+      },
+      "ending": "Aucun cours jusqu’au 27 déc."
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+import Foundation
+
+/// The words, hours and days of the watch, with the terms of the iPhone app.
+///
+/// They are written here, not asked to the system: a new version of watchOS changes the dates that
+/// it writes, and the tests run on Linux.
+public struct WatchWords: Equatable, Sendable {
+  let language: Language
+  let timeZone: TimeZone
+  let uses12HourClock: Bool
+
+  /// As in the iPhone app, hours are "14:00" unless the student chose the 12-hour clock.
+  public init(_ document: WatchDocument, uses12HourClock: Bool = false) {
+    self.init(document.language, document.timeZone, uses12HourClock: uses12HourClock)
+  }
+
+  /// Before the first document, `language` is the one of the watch.
+  public init(_ language: Language, _ timeZone: TimeZone, uses12HourClock: Bool = false) {
+    self.language = language
+    self.timeZone = timeZone
+    self.uses12HourClock = uses12HourClock
+  }
+
+  func say(_ french: String, _ english: String) -> String {
+    language == .french ? french : english
+  }
+
+  // MARK: Hours
+
+  /// "14:00", or "2:00 PM"
+  public func hour(_ instant: Date) -> String {
+    let localSeconds =
+      instant.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: instant))
+    let minutes = Int((localSeconds / 60).rounded(.down).truncatingRemainder(dividingBy: 24 * 60))
+    let (hour, minute) = (minutes / 60, twoDigits(minutes % 60))
+    guard uses12HourClock else { return "\(twoDigits(hour)):\(minute)" }
+    return "\(hour % 12 == 0 ? 12 : hour % 12):\(minute) \(hour < 12 ? "AM" : "PM")"
+  }
+
+  /// "08:00 – 10:00"
+  public func hours(_ event: WatchEvent) -> String {
+    "\(hour(event.startsAt)) – \(hour(event.endsAt))"
+  }
+
+  /// "Jusqu’à 10:00"
+  public func until(_ instant: Date) -> String {
+    say("Jusqu’à \(hour(instant))", "Until \(hour(instant))")
+  }
+
+  /// The length of a free period: "2 h de libre", "1 h 45 de libre"
+  public func free(from: Date, to: Date) -> String {
+    let minutes = Int(to.timeIntervalSince(from) / 60)
+    let hours = "\(minutes / 60) h"
+    let length = minutes % 60 == 0 ? hours : "\(hours) \(twoDigits(minutes % 60))"
+    return say("\(length) de libre", "\(length) free")
+  }
+
+  private func twoDigits(_ number: Int) -> String { number < 10 ? "0\(number)" : "\(number)" }
+
+  // MARK: Days
+
+  /// "Demain", "Lundi", then "Lundi 21 déc." from seven days on.
+  public func name(of day: Day, _ distance: DayDistance) -> String {
+    switch distance {
+    case .today: say("Aujourd’hui", "Today")
+    case .tomorrow: say("Demain", "Tomorrow")
+    case .thisWeek: weekday(day)
+    case .later: "\(weekday(day)) \(date(day))"
+    }
+  }
+
+  /// For the small shapes: "Mar." for tomorrow too, and "Lun. 21 déc." from seven days on.
+  public func shortName(of day: Day, _ distance: DayDistance) -> String {
+    distance == .later ? "\(shortWeekday(day)) \(date(day))" : shortWeekday(day)
+  }
+
+  /// "21 déc."
+  public func date(_ day: Day) -> String {
+    let months = say(
+      "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.",
+      "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec")
+    return "\(day.dayOfMonth) \(word(day.month - 1, in: months))"
+  }
+
+  private func weekday(_ day: Day) -> String {
+    word(
+      day.weekday,
+      in: say(
+        "Dimanche Lundi Mardi Mercredi Jeudi Vendredi Samedi",
+        "Sunday Monday Tuesday Wednesday Thursday Friday Saturday"))
+  }
+
+  private func shortWeekday(_ day: Day) -> String {
+    word(
+      day.weekday,
+      in: say("Dim. Lun. Mar. Mer. Jeu. Ven. Sam.", "Sun Mon Tue Wed Thu Fri Sat"))
+  }
+
+  private func word(_ index: Int, in list: String) -> String {
+    String(list.split(separator: " ")[index])
+  }
+
+  // MARK: One event
+
+  public func title(_ title: String?) -> String {
+    Self.written(title) ?? say("Sans titre", "Untitled")
+  }
+
+  /// The room as the school wrote it, or null when there is none.
+  public func room(_ location: String?) -> String? { Self.written(location) }
+
+  private static func written(_ text: String?) -> String? {
+    let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
+  public var now: String { say("En cours", "Now") }
+  public var exam: String { say("Examen", "Exam") }
+  public var allDay: String { say("Toute la journée", "All day") }
+
+  /// "3 cours", for the small shapes when several begin together.
+  public func classes(_ count: Int) -> String {
+    say("\(count) cours", count == 1 ? "1 class" : "\(count) classes")
+  }
+
+  /// "+1 autre cours"
+  public func others(_ count: Int) -> String {
+    count == 1
+      ? say("+1 autre cours", "+1 more class")
+      : say("+\(count) autres cours", "+\(count) more classes")
+  }
+
+  /// "2 tâches"
+  public func tasks(_ count: Int) -> String {
+    count == 1 ? say("1 tâche", "1 task") : say("\(count) tâches", "\(count) tasks")
+  }
+
+  // MARK: Messages
+
+  public func ending(_ ending: Ending) -> String {
+    switch ending {
+    case .noClass(let day):
+      say("Aucun cours jusqu’au \(date(day))", "No classes through \(date(day))")
+    case .openPhone:
+      say("Ouvrez TimeCalendar sur l’iPhone", "Open TimeCalendar on your iPhone")
+    }
+  }
+
+  /// Said by VoiceOver for the sign of old data.
+  public var oldData: String { say("données anciennes", "old data") }
+
+  /// The full sentence of the app, with the day of the last news from the school.
+  public func notUpdated(since instant: Date) -> String {
+    let day = date(Day(instant, in: timeZone))
+    return say(
+      "Vos cours ne sont plus mis à jour depuis le \(day)",
+      "Your classes have not been updated since \(day)")
+  }
+
+  public var locked: String { say("Montre verrouillée", "Watch locked") }
+
+  public var needsUpdate: String {
+    say("Mettez à jour TimeCalendar sur la montre", "Update TimeCalendar on your watch")
+  }
+}
