@@ -419,9 +419,12 @@ A new loss is sorted in this order:
 - D02, no change of meaning (a short notice for a text of an event that was brought back, edge case 125): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-line-limit, round 1), 2026-12-26, verdict `approve_with_edits`;
   mandate: "auto until the end"; evidence #1005 at `fe2cf49e2`
-- loss 2 (c): approved with edits by advisor (Claude Opus 5.6 xhigh, task `cloud-sync-server-1-advisor-line-limit`, round 1),
-  2026-12-26
-- loss 3 (a value in the backup without its time): approved with edits by advisor (Claude Opus 5.6 xhigh, task
-  `cloud-sync-server-1-advisor-moved-text`, round 1), 2026-12-26
-- D02, amendment (a text deleted on the device where it was typed, edge case 127): approved with edits by advisor (Claude
-  Opus 5.6 xhigh, task `cloud-sync-server-1-advisor-moved-text`, round 1), 2026-12-26
+- D02, amendment (loss 2, case (c), the name of a calendar): approved by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-line-limit, round 1), 2026-12-26, verdict `approve_with_edits`, required edits applied;
+  mandate: "auto until the end"; evidence #1005 at `fe2cf49e2`
+- D02, amendment (loss 3, a value in the backup without its time): approved by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-moved-text, round 1), 2026-12-26, verdict `approve_with_edits`, required edits applied;
+  mandate: "auto until the end"; evidence #1007 at `631699a95`, `main` at `2a572b732`
+- D02, amendment (a text deleted on the device where it was typed, edge case 127): approved by advisor (Claude Opus 5.6
+  xhigh, task cloud-sync-server-1-advisor-moved-text, round 1), 2026-12-26, verdict `approve_with_edits`, required edits
+  applied; mandate: "auto until the end"; evidence #1007 at `631699a95`, `main` at `2a572b732`

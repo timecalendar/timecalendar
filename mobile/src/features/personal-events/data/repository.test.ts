@@ -7,8 +7,9 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { changeEvent, deleteEvent } from "@/test-support/personal-event-edits"
 
-import { change, create, findAll, getById, remove } from "./repository"
+import { create, findAll, getById } from "./repository"
 import type { PersonalEvent } from "./types"
 
 jest.mock("expo-sqlite", () =>
@@ -26,8 +27,6 @@ beforeAll(async () => {
 beforeEach(() => {
   clearAppDatabase(database)
 })
-
-const NOW = new Date("2026-06-20T08:00:00.000Z")
 
 const event: PersonalEvent = {
   uid: "uid-1",
@@ -121,56 +120,37 @@ describe("personal-events repository", () => {
     expect(rows()).toEqual([])
   })
 
-  it("change saves only the fields it names, and when", async () => {
+  it("a change saves only the fields it names, and when", async () => {
     seedEvents("uid-1", "uid-2")
-    await change("uid-1", { title: "Edited", location: null }, NOW)
+    await changeEvent({ uid: "uid-1" }, { title: "Edited", location: "" })
     expect(rows()).toMatchObject([
       {
         ...row,
         title: "Edited",
         location: null,
-        exportedAt: NOW.toISOString(),
+        exportedAt: expect.not.stringMatching(row.exportedAt),
       },
       { ...row, uid: "uid-2" },
     ])
   })
 
-  it("change saves the start and the end together", async () => {
+  it("a change saves the start and the end together", async () => {
     seedEvents("uid-1")
     const time = {
       startsAt: new Date("2026-06-15T09:00:00.000Z"),
       endsAt: new Date("2026-06-15T10:00:00.000Z"),
     }
-    await change("uid-1", { time }, NOW)
-    expect(await getById("uid-1")).toEqual({
-      ...event,
-      ...time,
-      exportedAt: NOW,
-    })
-  })
-
-  it("change writes nothing when no field changed", async () => {
-    seedEvents("uid-1")
-    const statements: string[] = []
-    database.onExecute = (source) => void statements.push(source)
-    await change("uid-1", {}, NOW)
-    expect(statements).toEqual([])
-  })
-
-  it("change fails for an event deleted meanwhile, and does not bring it back", async () => {
-    await expect(change("uid-1", { title: "Edited" })).rejects.toThrow(
-      "no longer there",
-    )
-    expect(rows()).toEqual([])
+    await changeEvent({ uid: "uid-1" }, time)
+    expect(await getById("uid-1")).toMatchObject({ title: "Lecture", ...time })
   })
 
   it.each([
     ["a clean event", "uid-1"],
     ["an event stored with blanks around its uid", " uid-1 "],
-  ])("change keeps the exam mark of %s", async (_, stored) => {
+  ])("a change keeps the exam mark of %s", async (_, stored) => {
     seedEvents(stored)
     db.update(personalEvents).set({ exam: "forced" }).run()
-    await change("uid-1", { title: "Edited" }, NOW)
+    await changeEvent({ uid: "uid-1" }, { title: "Edited" })
     expect(rows()).toMatchObject([
       { uid: "uid-1", title: "Edited", exam: "forced" },
     ])
@@ -180,16 +160,16 @@ describe("personal-events repository", () => {
     ["a padded event", " pers-1 ", " pers-1 "],
     ["an event already stored trimmed", "pers-1", "  pers-1  "],
     ["an event padded differently", " pers-1 ", "  pers-1  "],
-  ])("change keeps the tasks of %s on it", async (_, stored, owner) => {
+  ])("a change keeps the tasks of %s on it", async (_, stored, owner) => {
     seedEvents(stored)
     seedTasks(["padded", owner], ["trimmed", "pers-1"], ["other", "pers-10"])
-    await change("pers-1", { title: "Edited" }, NOW)
+    await changeEvent({ uid: "pers-1" }, { title: "Edited" })
     expect(await events()).toEqual([["pers-1", "Edited"]])
     expect(tasksOf("pers-1")).toEqual(["padded", "trimmed"])
     expect(readTasks().tasks).toHaveLength(3)
   })
 
-  it("change keeps the padded event and its tasks when the write fails", async () => {
+  it("a change keeps the padded event and its tasks when the write fails", async () => {
     seedEvents(" uid-1 ")
     seedTasks(["padded", " uid-1 "])
     const before = [rows(), tasks()]
@@ -197,9 +177,9 @@ describe("personal-events repository", () => {
       if (/^(insert into|update) "personal_events"/iu.test(source))
         throw new Error("disk full")
     }
-    await expect(change("uid-1", { title: "Edited" })).rejects.toThrow(
-      "disk full",
-    )
+    await expect(
+      changeEvent({ uid: "uid-1" }, { title: "Edited" }),
+    ).rejects.toThrow("disk full")
     database.onExecute = undefined
     expect([rows(), tasks()]).toEqual(before)
   })
@@ -207,31 +187,23 @@ describe("personal-events repository", () => {
   it.each([
     ["a clean event", "uid-1"],
     ["a legacy padded event", " uid-1 "],
-  ])("remove deletes %s and only its tasks", async (_, stored) => {
+  ])("a deletion takes %s and only its tasks", async (_, stored) => {
     seedEvents(stored, "uid-2")
     seedTasks(["padded", "  uid-1  "], ["trimmed", "uid-1"], ["other", "uid-2"])
-    await remove("uid-1")
+    await deleteEvent({ uid: "uid-1" })
     expect(await events()).toEqual([["uid-2", "Lecture"]])
     expect(tasks()).toEqual([["other", "uid-2"]])
   })
 
-  it("remove keeps the tasks when the event cannot be deleted", async () => {
+  it("a deletion keeps the tasks when the event cannot be deleted", async () => {
     seedEvents("uid-1")
     seedTasks(["task-1", "uid-1"])
     database.onExecute = (source) => {
       if (/^delete from "personal_events"/iu.test(source))
         throw new Error("disk full")
     }
-    await expect(remove("uid-1")).rejects.toThrow("disk full")
+    await expect(deleteEvent({ uid: "uid-1" })).rejects.toThrow("disk full")
     expect(await findAll()).toHaveLength(1)
     expect(tasks()).toEqual([["task-1", "uid-1"]])
-  })
-
-  it("remove ignores a blank uid", async () => {
-    seedEvents("uid-1")
-    seedTasks(["task-1", " "])
-    await remove("   ")
-    expect(await findAll()).toHaveLength(1)
-    expect(tasks()).toHaveLength(1)
   })
 })

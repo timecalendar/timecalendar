@@ -9,8 +9,9 @@ const mockFake = createFakeDb({
     },
     personalEvents: {
       pk: "uid",
-      columns: ["uid", "startsAt", "endsAt"],
+      columns: ["uid", "startsAt", "endsAt", "repeat", "partOf"],
     },
+    dateMarks: { pk: "id", columns: ["id"] },
   },
 })
 
@@ -276,7 +277,7 @@ describe("bounded local calendar repositories", () => {
     expect(personal.result.current).toMatchObject({
       ready: false,
       error: failure,
-      revision: "pending",
+      revision: "pending:0",
     })
   })
 })

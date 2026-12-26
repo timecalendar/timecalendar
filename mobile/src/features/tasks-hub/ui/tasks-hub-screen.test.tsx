@@ -11,6 +11,7 @@ import { Alert, StyleSheet } from "react-native"
 import { haptics, PaneProvider } from "@/design"
 import * as classMarks from "@/features/class-marks/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
+import type { EventSeries } from "@/features/personal-events"
 import {
   countdownFor,
   groupTasks,
@@ -31,6 +32,7 @@ import {
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
+import { dateKey, inSeries } from "@/test-support/weekly-series"
 import { Colors, PageRhythm, readableClassAccent } from "@/theme"
 import {
   useWorkspaceState,
@@ -58,9 +60,18 @@ jest.mock("@/features/tasks-hub/data", () => ({
 }))
 
 const mockPush = jest.fn()
+let mockLeave: (() => void) | undefined
 jest.mock("expo-router", () => ({
   router: { push: (href: unknown) => mockPush(href) },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+  // As on a screen that stays in front, until a test leaves it.
+  useFocusEffect: (effect: () => (() => void) | undefined) => {
+    const { useEffect } = jest.requireActual<typeof import("react")>("react")
+    useEffect(() => {
+      mockLeave = effect()
+      return mockLeave
+    }, [effect])
+  },
 }))
 
 // RN's Jest preset reports a 2x font scale, an accessibility text size; the
@@ -1021,27 +1032,34 @@ describe("TasksHubScreen", () => {
         ...hub([todayTask], [examOf(partiel)]),
         examSubjectCounts: new Map([["partiel bdd", 4]]),
       })
-      await act(async () => {
-        fireEvent(
-          view.getByTestId("tasks-hub-exam-partiel"),
-          "accessibilityAction",
-          {
-            nativeEvent: { actionName: "dismiss" },
-          },
-        )
-      })
+      const ask = () =>
+        act(async () => {
+          fireEvent(
+            view.getByTestId("tasks-hub-exam-partiel"),
+            "accessibilityAction",
+            { nativeEvent: { actionName: "dismiss" } },
+          )
+        })
+      const answer = (index: number) =>
+        act(async () => alert.mock.lastCall?.[2]?.[index]?.onPress?.())
+      await ask()
       expect(alert).toHaveBeenCalledTimes(1)
-      const buttons = alert.mock.lastCall?.[2]
-      await act(async () => {
-        buttons?.[1]?.onPress?.()
-      })
+
+      // The alert of the system stays when the screen goes: a late answer does nothing.
+      const mark = jest.spyOn(classMarks, "setClassExam")
+      await act(async () => mockLeave?.())
+      await answer(0)
+      await answer(1)
+      expect(mark).not.toHaveBeenCalled()
+      expect(getExams().dismissedSubjects).toEqual([])
+
+      await ask()
+      await answer(1)
       expect(getExams().dismissedSubjects).toEqual(["partiel bdd"])
 
       // The class as it was shown: a refresh can give its id to another one.
-      const mark = jest.spyOn(classMarks, "setClassExam")
-      await act(async () => {
-        buttons?.[0]?.onPress?.()
-      })
+      await ask()
+      await answer(0)
       expect(mark).toHaveBeenCalledWith(
         expect.objectContaining({
           uid: "partiel",
@@ -1052,6 +1070,78 @@ describe("TasksHubScreen", () => {
       )
       mark.mockRestore()
       alert.mockRestore()
+    })
+
+    describe("of an event that repeats", () => {
+      const DAY = "2026-12-17"
+      const practice = (values: Partial<EventSeries> = {}) =>
+        timedEvent("basket", `${DAY}T17:30:00Z`, `${DAY}T19:00:00Z`, {
+          identity: { source: "personal", uid: "basket", day: DAY },
+          userCalendarId: undefined,
+          series: inSeries(values),
+        })
+      const id = dateKey("basket", DAY)
+      const date = {
+        uid: "basket",
+        day: DAY,
+        isOnce: false,
+        family: "basket",
+        startsAt: new Date(`${DAY}T17:30:00Z`),
+        zone: ZONE,
+      }
+      const actionsOf = (view: Awaited<ReturnType<typeof renderHub>>) =>
+        view.getByTestId(`tasks-hub-exam-${id}`).props.accessibilityActions as
+          | { name: string }[]
+          | undefined
+
+      it.each([
+        ["manual-occurrence", false, null],
+        ["manual-occurrence", true, "dismissed"],
+        ["keyword", true, "dismissed"],
+      ] as const)(
+        "takes the exam (%s, detected: %s) off the date on screen",
+        async (source, autoDetected, exam) => {
+          const mark = jest.spyOn(classMarks, "setClassExam")
+          const view = await renderHub(
+            hub([], [{ ...examOf(practice()), source, autoDetected }]),
+          )
+          await act(async () => {
+            fireEvent(
+              view.getByTestId(`tasks-hub-exam-${id}`),
+              "accessibilityAction",
+              { nativeEvent: { actionName: "dismiss" } },
+            )
+          })
+          expect(mark.mock.lastCall).toEqual([date, exam])
+          mark.mockRestore()
+        },
+      )
+
+      it("gives the exam back to its date", async () => {
+        const mark = jest.spyOn(classMarks, "setClassExam")
+        const view = await renderHub({
+          ...hub([]),
+          dismissedExams: [
+            { ...examOf(practice()), source: "dismissed-occurrence" },
+          ],
+        })
+        await fireEvent.press(
+          view.getByTestId("tasks-hub-ignored-exams-toggle"),
+        )
+        await fireEvent.press(view.getByTestId("tasks-hub-restore-exam-basket"))
+        expect(mark.mock.lastCall).toEqual([date, null])
+        mark.mockRestore()
+      })
+
+      it("leaves the exam of a rule that this version does not know", async () => {
+        const known = await renderHub(hub([], [examOf(practice())]))
+        expect(actionsOf(known)).toHaveLength(1)
+        await cleanup()
+        const view = await renderHub(
+          hub([], [examOf(practice({ rule: null }))]),
+        )
+        expect(actionsOf(view) ?? []).toEqual([])
+      })
     })
 
     it("reveals and restores dismissed exams from the Ignored exams drawer", async () => {

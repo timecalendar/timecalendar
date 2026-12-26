@@ -1,12 +1,12 @@
 import type { TFunction } from "i18next"
 
-import { checklistProgressLabel } from "@/features/event-checklists"
 import type { EventAppearanceScheme } from "@/theme"
 
 import { projectCalendarAccessibilityEntries } from "./accessibility-projection"
 import { type AllDayTileV1, bucketAllDayTiles } from "./all-day-presentation"
 import type { PageStatus } from "./calendar-window-store"
 import { dayKeyToDate, shiftDayKey } from "./day-key"
+import { eventStateLabel } from "./event-state-label"
 import {
   type AppLocale,
   formatDayHeaderParts,
@@ -140,11 +140,14 @@ function pageFormatters(
 }
 
 function tileAccessibilityLabel(
-  tile: Pick<TimedTileV1, "title" | "location" | "checklist" | "canceled">,
+  tile: Pick<
+    TimedTileV1,
+    "title" | "location" | "checklist" | "canceled" | "repeats"
+  >,
   time: string,
   t: TFunction,
 ): string {
-  const progress = checklistProgressLabel(t, tile.checklist)
+  const progress = eventStateLabel(t, tile.checklist, tile.repeats)
   const label = t(
     progress === undefined
       ? "calendar.event.label"

@@ -5,13 +5,16 @@ import {
   type Day,
   type EventFormValues,
   familyOf,
-  findDate,
+  findShown,
   firstDate,
   intlClock,
-  type OpenDate,
+  isOnDay,
+  openOf,
   planSeriesEdit,
   questionOfSeriesEdit,
   type RuleChange,
+  type SeenDate,
+  seenOf,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEdit,
@@ -21,6 +24,7 @@ import {
   type SeriesTask,
   type SeriesWrite,
   type ShownDate,
+  type StudentClock,
 } from "../../../src/events"
 import type {
   Edit,
@@ -181,23 +185,24 @@ function fillForm(
 }
 
 export type Form = {
-  open: OpenDate
+  /** The date on screen when the form opened. */
+  seen: SeenDate
   edit: SeriesEdit
   /** Written beside it, on the event that then holds the date. */
   task: string | null
 }
 
 export function fill(shown: Shown, edit: DateEdit): Form {
-  const open = { event: shown.event.id, day: shown.day }
-  if (edit.do === "delete") return { open, edit, task: null }
+  const seen = seenOf(shown)
+  if (edit.do === "delete") return { seen, edit, task: null }
   if (edit.do === "exam")
-    return { open, edit: { do: "own", exam: edit.exam }, task: null }
-  if (edit.do === "task") return { open, edit: { do: "own" }, task: edit.text }
+    return { seen, edit: { do: "own", exam: edit.exam }, task: null }
+  if (edit.do === "task") return { seen, edit: { do: "own" }, task: edit.text }
   const opened = dateFormValuesOf(shown)
   const { repeat } = edit
   const isNew = !shown.event.repeat && shown.day === null
   return {
-    open,
+    seen,
     edit: {
       do: "change",
       form: { opened, saved: fillForm(opened, edit) },
@@ -209,19 +214,30 @@ export function fill(shown: Shown, edit: DateEdit): Form {
   }
 }
 
-/** The date can belong to another event since the form opened: a new part, for example. */
-const follow = (content: SeriesContent, open: OpenDate): OpenDate => {
-  const found = findDate(content, open, intlClock)
-  return found ? { event: found.event.id, day: found.day } : open
+const dayAt = (at: Date) => Math.floor(wallAt(at.getTime()) / DAY)
+const STUDENT: StudentClock = {
+  clock: intlClock,
+  isSameDay: (a, b) => dayAt(a) === dayAt(b),
+}
+
+/** Where the date on screen is now. Null when it is gone. */
+function findOpened(content: SeriesContent, { seen, edit }: Form) {
+  const found = findShown(content, seen, STUDENT)
+  // What can be written without a question goes only to the day on screen.
+  const isAsked = edit.do === "change"
+  return found && (isAsked || isOnDay(found, seen, STUDENT))
+    ? openOf(found)
+    : null
 }
 
 export function ask(
   records: readonly LocalRecord[],
-  { open, edit }: Form,
+  form: Form,
 ): SeriesQuestion | null {
   const content = contentOf(records)
-  const input = { content, open: follow(content, open), edit }
-  return questionOfSeriesEdit({ ...input, clock: intlClock })
+  const open = findOpened(content, form)
+  const input = { content, edit: form.edit, clock: intlClock }
+  return open && questionOfSeriesEdit({ ...input, open })
 }
 
 export const answersTo = (question: SeriesQuestion): SeriesAnswer[] =>
@@ -239,12 +255,15 @@ export type Plan = {
 /** In the transaction that writes, with what is stored then. Null: ask again. */
 export function plan(
   records: readonly LocalRecord[],
-  { open, edit, task }: Form,
+  form: Form,
   asked: { question: SeriesQuestion; answer: SeriesAnswer },
   newId: () => string,
 ): Plan | null {
   const content = contentOf(records)
-  const input = { content, open: follow(content, open), edit, ...asked }
+  const open = findOpened(content, form)
+  if (!open) return null
+  const { edit, task } = form
+  const input = { content, open, edit, ...asked }
   const ids = createIds(newId)
   const planned = planSeriesEdit({ ...input, clock: intlClock, ids })
   if (!planned) return null

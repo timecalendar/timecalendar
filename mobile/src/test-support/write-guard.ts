@@ -15,6 +15,7 @@ const TABLES = [
   "user_calendars",
   "subject_overrides",
   "class_marks",
+  "date_marks",
 ]
 
 /** The files that may write these tables. */

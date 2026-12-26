@@ -10,6 +10,8 @@ import {
   formatEventDateRange,
   formatFullDateTime,
 } from "@/features/calendar/data"
+import { repeatText } from "@/features/calendar/data/repeat-words"
+import { readRule } from "@/features/personal-events/data"
 import { SWATCH_NAME_KEYS } from "@/features/personal-events/ui/color-swatch-presets"
 import { SUBJECT_SWATCH_NAME_KEYS } from "@/features/subject-customization/ui/subject-palette"
 
@@ -18,16 +20,10 @@ type FieldName = {
 }[keyof FieldsByKind]
 
 /**
- * The school's own title, the copy of a class and an order are never told. This version
- * has no words yet for an event that repeats: its fields are told as another one.
+ * The school's own title, the copy of a class and an order are never told. The date that
+ * an event replaced, or that was removed, is told as another information.
  */
-type FieldWithoutWords =
-  | "rawTitle"
-  | "class"
-  | "position"
-  | "repeat"
-  | "partOf"
-  | "date"
+type FieldWithoutWords = "rawTitle" | "class" | "position" | "partOf" | "date"
 
 const FIELD_KEYS: Readonly<
   Record<Exclude<FieldName, FieldWithoutWords>, ParseKeys>
@@ -41,6 +37,7 @@ const FIELD_KEYS: Readonly<
   exam: "account.joining.field.exam",
   hidden: "account.joining.field.hidden",
   time: "account.joining.field.time",
+  repeat: "account.joining.field.repeat",
   location: "account.joining.field.location",
   description: "account.joining.field.description",
   text: "account.joining.field.text",
@@ -128,6 +125,7 @@ export function getValueText(
       : t("account.joining.value.hidden")
   }
   if (isObject(value)) {
+    if (field === "repeat") return repeatText(t, format.locale, readRule(value))
     const text =
       field === "time"
         ? getTimeText(value, format)

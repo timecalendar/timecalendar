@@ -6,7 +6,6 @@ import {
   updateName,
   updateNames,
 } from "@/features/calendar-sources/data/user-calendars/repository"
-import { change } from "@/features/personal-events/data"
 import {
   resetAllSubjectOverrides,
   saveSubjectOverride,
@@ -17,6 +16,7 @@ import {
   migrationsUpTo,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { changeEvent } from "@/test-support/personal-event-edits"
 
 import { db, readRecord, userCalendars } from "./index"
 import migrations from "./migrations/migrations"
@@ -159,7 +159,7 @@ describe.each([
     // The student edits one of each, one an event with blanks around its id.
     await updateName("cal-0", "Mine")
     await setVisible("cal-1", false)
-    await change("pers-1", { title: "Edited", location: null })
+    await changeEvent({ uid: "pers-1" }, { title: "Edited", location: "" })
     await saveSubjectOverride({ key: "ue1", rawTitle: "UE1", note: undefined })
 
     // Back on the build before, that writes whole rows.

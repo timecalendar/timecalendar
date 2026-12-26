@@ -1,8 +1,11 @@
 import {
+  type DateMove,
   type Day,
   DEFAULT_EVENT_START_HOUR,
+  isMovedBy,
   roundUpToHalfHour,
   type EventFields,
+  type SeenDate,
 } from "@timecalendar/client-core/events"
 import { hasExamKeyword } from "@timecalendar/client-core/exams"
 import { isSameDay, setHours } from "date-fns"
@@ -19,6 +22,31 @@ export type EventDate = { id: string; day?: Day | undefined }
  */
 export const keyOfDate = ({ id, day }: EventDate) =>
   day === undefined ? `personal:${id}` : `personal ${day}:${id}`
+
+/** What a screen keeps of a date that it shows, to find that one again and no other. */
+export const seenDateOf = (
+  id: string,
+  {
+    dateOf,
+    repeat,
+    start,
+  }: Pick<WorkspaceEvent, "dateOf" | "repeat" | "start">,
+): SeenDate => ({
+  event: id,
+  isOnce: !repeat || repeat.isOwn,
+  shownAt: new Date(start),
+  name: dateOf ?? null,
+})
+
+/** Where these edits of this page put a date, one after the other. Null once it is deleted. */
+export const movedBy = (
+  seen: SeenDate,
+  moves: readonly DateMove[],
+): SeenDate | null =>
+  moves.reduce<SeenDate | null>(
+    (on, move) => (on && isMovedBy(on, move) ? move.to : on),
+    seen,
+  )
 
 /** An event of the student's own, as the form reads it. */
 export const eventFieldsOfRow = (row: PersonalEventRow): EventFields => ({

@@ -27,7 +27,8 @@ export interface SearchIndex {
  * The offline search index: every synced and personal event, its checklist,
  * the hidden-event set, calendar visibility and the subject overrides (custom
  * name, emoji, color, note), decoded and folded once per data change. An event that
- * repeats is there once, at its next date after `now`. Whole-table reads are deliberate
+ * repeats is there once, at its next date after `now`, and at each date that holds tasks,
+ * for these tasks only. Whole-table reads are deliberate
  * and bounded by one student's timetable; they are mounted only while the search screen
  * is (storage.md → whole-table consumers). Each keystroke then searches the folded index
  * in memory, with no SQL on the typing path.
@@ -57,7 +58,8 @@ export function useSearchIndex(now: Date): SearchIndex {
   const documents = buildSearchDocuments({
     syncedRows: synced.data,
     personalRows: personal.rows,
-    checklistRows: [...tasks.byEvent.values()].flat().map(({ item }) => item),
+    taskRows: personal.taskRows,
+    tasksByDate: tasks.byDate,
     hidden: parseHiddenEvents(hiddenKey),
     visibleCalendarIds: new Set(
       visibleKey.length > 0 ? visibleKey.split("\n") : [],

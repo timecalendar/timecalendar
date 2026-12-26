@@ -7,17 +7,19 @@ import {
 } from "@testing-library/react-native"
 import { fromZonedTime } from "date-fns-tz"
 import * as Localization from "expo-localization"
-import { Alert, type AlertButton, StyleSheet } from "react-native"
+import { StyleSheet, Text } from "react-native"
 
 import { haptics } from "@/design"
 import {
   type PersonalEvent,
   usePersonalEvents,
 } from "@/features/personal-events/data"
+import { usePersonalEventEdit } from "@/features/personal-events/edits/use-personal-event-edit"
 import { setTimezonePreference, SETTINGS_KEYS } from "@/features/settings/prefs"
 import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
+import { inSeries } from "@/test-support/weekly-series"
 import { Layout, PageRhythm, resolveResponsiveLayout } from "@/theme"
 
 import { PersonalEventsList } from "./personal-events-list"
@@ -26,14 +28,16 @@ import { PersonalEventsList } from "./personal-events-list"
 // The iOS header item is asserted through Stack.Screen options because the
 // navigator chrome is outside the rendered tree.
 jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
   usePersonalEvents: jest.fn(),
 }))
 
 const mockPush = jest.fn()
 const mockScreenOptions = jest.fn()
-const mockRemove = jest.fn()
-jest.mock("@/features/personal-events/form", () => ({
-  useDeleteEvent: () => ({ remove: mockRemove, failed: false }),
+/** The question has its own test. */
+const mockStart = jest.fn()
+jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
+  usePersonalEventEdit: jest.fn(),
 }))
 
 jest.mock("expo-router", () => ({
@@ -94,7 +98,12 @@ describe("PersonalEventsList", () => {
   beforeEach(() => {
     mockPush.mockClear()
     mockScreenOptions.mockClear()
-    mockRemove.mockReset()
+    mockStart.mockReset().mockResolvedValue("saved")
+    jest.mocked(usePersonalEventEdit).mockReturnValue({
+      start: mockStart,
+      question: <Text>which dates?</Text>,
+      failure: null,
+    })
   })
 
   afterEach(async () => {
@@ -444,6 +453,53 @@ describe("PersonalEventsList", () => {
       expect(mockUsePersonalEvents).toHaveBeenCalledTimes(reads)
     })
 
+    describe("a series", () => {
+      const showSeries = (values = {}) => {
+        mockUsePersonalEvents.mockReturnValue([
+          event("weekly", "Basketball", "2099-01-01T10:00:00.000Z", {
+            day: "2099-01-01",
+            location: "Gym",
+            series: inSeries(values),
+          }),
+        ])
+        return render(<PersonalEventsList />)
+      }
+
+      it("is there once with its rule, and is edited at its next date", async () => {
+        await showSeries()
+        expect(
+          screen.getByText("Every Thursday until Dec 17, 2026"),
+        ).toBeOnTheScreen()
+        expect(screen.getByText("Gym")).toBeOnTheScreen()
+        const row = screen.getByRole("button", { name: "Basketball, repeats" })
+        expect(row.props.accessibilityHint).toBe("Opens the event to edit")
+        await fireEvent.press(row)
+        expect(mockPush).toHaveBeenCalledWith(
+          "/personal-event-form?uid=weekly&day=2099-01-01",
+        )
+        await fireEvent(row, "accessibilityAction", {
+          nativeEvent: { actionName: "delete" },
+        })
+        expect(mockStart).toHaveBeenCalledWith(
+          expect.objectContaining({
+            date: expect.objectContaining({ uid: "weekly", day: "2099-01-01" }),
+          }),
+        )
+      })
+
+      it("opens its details when this version cannot read its rule", async () => {
+        await showSeries({ rule: null })
+        const row = screen.getByRole("button", { name: "Basketball, repeats" })
+        expect(row.props.accessibilityHint).toBe("View details")
+        expect(row.props.accessibilityActions ?? []).toEqual([])
+        expect(screen.queryByText("Delete event")).toBeNull()
+        await fireEvent.press(row)
+        expect(mockPush).toHaveBeenCalledWith(
+          "/event-details/weekly?day=2099-01-01",
+        )
+      })
+    })
+
     it("searches title, location and description", async () => {
       await render(<PersonalEventsList />)
       expect(stackToolbarMock.searchBar?.placeholder).toBe(
@@ -474,38 +530,53 @@ describe("PersonalEventsList", () => {
       )
     })
 
-    it("deletes after confirming the swipe action, with warning then success haptics", async () => {
-      const alert = jest.spyOn(Alert, "alert")
-      const warning = jest.spyOn(haptics, "warning")
-      const success = jest.spyOn(haptics, "success")
-      mockRemove.mockResolvedValue(true)
-      await render(<PersonalEventsList />)
-      await fireEvent.press(
+    const pressSwipeDelete = () =>
+      fireEvent.press(
         screen.getByTestId("personal-event-swipe-future-soon-delete", {
           includeHiddenElements: true,
         }),
       )
-      expect(warning).toHaveBeenCalledTimes(1)
-      const [title, , buttons] = alert.mock.lastCall ?? []
-      expect(title).toBe("Delete event?")
-      expect(mockRemove).not.toHaveBeenCalled()
-      const confirm = (buttons as AlertButton[]).find(
-        (button) => button.style === "destructive",
-      )
-      await act(async () => {
-        await confirm?.onPress?.()
+
+    it.each([
+      ["saved", 1, 0],
+      ["cancelled", 0, 0],
+      ["failed", 0, 1],
+      ["changed", 0, 1],
+    ])(
+      "asks from the swipe action, and is felt: %s",
+      async (outcome, successes, errors) => {
+        const warning = jest.spyOn(haptics, "warning")
+        const success = jest.spyOn(haptics, "success")
+        const error = jest.spyOn(haptics, "error")
+        mockStart.mockResolvedValue(outcome)
+        await render(<PersonalEventsList />)
+        expect(screen.getByText("which dates?")).toBeOnTheScreen()
+        await pressSwipeDelete()
+        expect(mockStart).toHaveBeenCalledWith({
+          date: expect.objectContaining({ uid: "future-soon" }),
+          title: "Gym",
+          edit: { do: "delete" },
+        })
+        expect(warning).toHaveBeenCalledTimes(1)
+        expect(success).toHaveBeenCalledTimes(successes)
+        expect(error).toHaveBeenCalledTimes(errors)
+        for (const spy of [warning, success, error]) spy.mockRestore()
+      },
+    )
+
+    it("says that the event could not be deleted", async () => {
+      jest.mocked(usePersonalEventEdit).mockReturnValue({
+        start: mockStart,
+        question: null,
+        failure: { deed: "remove", reason: "failed" },
       })
-      expect(mockRemove).toHaveBeenCalledWith(
-        expect.objectContaining({ uid: "future-soon" }),
-      )
-      expect(success).toHaveBeenCalledTimes(1)
-      alert.mockRestore()
-      warning.mockRestore()
-      success.mockRestore()
+      await render(<PersonalEventsList />)
+      expect(
+        screen.getByTestId("personal-events-delete-error"),
+      ).toBeOnTheScreen()
     })
 
     it("exposes Edit and Delete as row accessibility actions", async () => {
-      const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {})
       await render(<PersonalEventsList />)
       const row = screen.getByTestId("personal-event-row-future-soon")
       expect(row.props.accessibilityActions).toEqual([
@@ -515,8 +586,7 @@ describe("PersonalEventsList", () => {
       await fireEvent(row, "accessibilityAction", {
         nativeEvent: { actionName: "delete" },
       })
-      expect(alert).toHaveBeenCalledTimes(1)
-      alert.mockRestore()
+      expect(mockStart).toHaveBeenCalledTimes(1)
     })
 
     describe("on iOS", () => {

@@ -8,7 +8,7 @@ import {
   readDateOf,
   type Series,
 } from "./families"
-import { REPEAT_LIMITS } from "./repeat"
+import { type DateOf, REPEAT_LIMITS } from "./repeat"
 import type {
   OpenDate,
   SeriesAnswer,
@@ -28,7 +28,14 @@ export type DateOfSeries = {
 }
 
 /** An event that shows once, or a series whose rule is not understood. */
-export type LoneEvent = { series: null; event: SeriesEvent }
+export type LoneEvent = {
+  series: null
+  event: SeriesEvent
+  /** The name of the date that it replaces in a series whose rule is not understood. */
+  unsure: DateOf | null
+  /** The one that it replaces in two series. It is a date of neither. */
+  shared: DateOf | null
+}
 
 export type Opened = DateOfSeries | LoneEvent
 
@@ -54,10 +61,8 @@ export function findOpenDate(
   open: OpenDate,
   clock: ZoneClock,
 ): Found | null {
-  const { series: all, alone } = openContent(content, clock)
-  // Two series that start on the same day can both hold it: each device takes the same one.
-  const byId = [...all].sort((a, b) => (a.event.id < b.event.id ? -1 : 1))
-  for (const series of byId) {
+  const { series: all, alone, unsure, shared } = openContent(content, clock)
+  for (const series of all) {
     const changed = series.changed.find(
       ({ event, day }) =>
         event.id === open.event ||
@@ -79,9 +84,14 @@ export function findOpenDate(
   // A series that repeats no more keeps its id, and is not the date that was open.
   const isSameDate =
     open.day === null || readDateOf(lone?.partOf)?.day === open.day
-  return lone && isSameDate
-    ? { opened: { series: null, event: lone }, all, content }
-    : null
+  if (!lone || !isSameDate) return null
+  const opened = {
+    series: null,
+    event: lone,
+    unsure: unsure.get(lone.id) ?? null,
+    shared: shared.get(lone.id) ?? null,
+  }
+  return { opened, all, content }
 }
 
 const isAnyOf = (dates: Iterable<unknown>) => {

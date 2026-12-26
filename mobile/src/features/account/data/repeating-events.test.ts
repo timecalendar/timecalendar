@@ -3,7 +3,6 @@ import {
   type AnyChange,
   type AnyRecord,
   type Fields,
-  PHONE_SYNC_FORMAT,
   SYNC_FORMAT,
   type SyncRequest,
 } from "@timecalendar/client-core/sync"
@@ -11,6 +10,7 @@ import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 
 import { syncStorage, writeStudentEdits } from "@/db"
+import { runMigrations } from "@/db/migrate"
 import {
   type AppUnderTest,
   openApp,
@@ -27,12 +27,13 @@ import {
 } from "@/test-support/app-database"
 import { resetLoginServer } from "@/test-support/login-server"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { withoutKnowing } from "@/test-support/older-version"
 
 import { eraseIdentity } from "./session/identity"
 
-// An event that repeats, written by a newer version on another device. This one has no
-// place for the rule, for the name of a date nor for a mark: it keeps them, shows
-// nothing of them, and gives them back when the server loses them.
+// An event that repeats, written on another device. The phone keeps the rule, the name of
+// a date and the marks in their place, and gives them back when the server loses them. The
+// version before had no place for them: the update moves what it kept aside.
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -141,7 +142,7 @@ beforeAll(async () => {
 })
 
 /** The phone joined an account, then another device wrote the series. */
-async function openPhoneWithSeries() {
+async function openPhoneWithSeries(records: Readonly<Record<string, Fields>>) {
   jest.useFakeTimers({ now: new Date("2026-12-24T09:00:00Z") })
   clearAppDatabase(database)
   resetLoginServer()
@@ -163,38 +164,27 @@ async function openPhoneWithSeries() {
   app.joining.leave()
   await sync()
   servers.model.backUp()
-  await writeElsewhere(ALL)
+  await writeElsewhere(records)
   await sync()
 }
 
-/** The number of this app, whatever the highest one of the contract is. */
-function checkFormat() {
-  const formats = new Set(sent().map(({ format }) => format))
-  expect([...formats]).toEqual([PHONE_SYNC_FORMAT])
-}
+const keptAside = () => readDisk(database).tables.sync_unknown
 
-beforeEach(openPhoneWithSeries)
+beforeEach(() => openPhoneWithSeries(ALL))
 afterEach(() => {
   app.stop()
-  checkFormat()
   jest.useRealTimers()
 })
 
-it("keeps what it has no place for as it came, away from the screens", async () => {
+it("has a place for the rule, the changed date and the mark", async () => {
   expect(await onPhone()).toEqual(ALL)
-  const tables = readDisk(database).tables
-  const kept = (tables.sync_unknown as { kind: string; record: string }[])
-    .map(({ kind, record }) => `${kind} ${record}`)
-    .sort()
-  expect(kept).toEqual(
-    [
-      `dateMark ${MARK}`,
-      `personalEvent ${CHANGED}`,
-      `personalEvent ${SERIES}`,
-    ].sort(),
-  )
-  const { sync_unknown: _, ...others } = tables
-  expect(JSON.stringify(others)).not.toMatch(/dateMark|partOf|Europe\/Paris/)
+  expect([...new Set(sent().map(({ format }) => format))]).toEqual([
+    SYNC_FORMAT,
+  ])
+  expect(keptAside()).toEqual([])
+  expect(readDisk(database).tables.date_marks).toEqual([
+    { id: MARK, ...DATE, hidden: 1, field_states: null },
+  ])
 })
 
 it("finds no difference when it downloads the account again, and says nothing", async () => {
@@ -252,4 +242,81 @@ it("gives the whole series and its marks back to a server that lost them", async
   // As repairs: they never replace what another device typed meanwhile.
   expect(changesSince(since).every(({ at }) => at === null)).toBe(true)
   expect(await onPhone()).toEqual(ALL)
+})
+
+describe("the update from the version before", () => {
+  /** What that version leaves on the phone: it says format 1, and shows no series. */
+  async function openOlderPhone() {
+    app.stop()
+    await withoutKnowing("dateMark", null, () =>
+      withoutKnowing("personalEvent", "repeat", () =>
+        withoutKnowing("personalEvent", "partOf", () =>
+          openPhoneWithSeries(ALL),
+        ),
+      ),
+    )
+    const { memory } = await syncStorage.read([])
+    database.sqlite
+      .prepare("UPDATE sync_state SET memory = ?")
+      .run(JSON.stringify({ ...memory, format: 1 }))
+    app.stop()
+    expect(keptAside()).toHaveLength(3)
+  }
+
+  /** The app opens again, updated. `isOnline` says whether an answer can come. */
+  async function openUpdated({ isOnline }: { isOnline: boolean }) {
+    if (!isOnline)
+      jest
+        .spyOn(globalThis, "fetch")
+        .mockRejectedValue(new TypeError("Network request failed"))
+    await runMigrations()
+    app = await openApp()
+    await settle()
+  }
+  const goOnline = () =>
+    jest
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input, init) =>
+        Promise.resolve(servers.serve(String(input), init)),
+      )
+
+  it("shows the series at the first start, without a network", async () => {
+    await openOlderPhone()
+    await openUpdated({ isOnline: false })
+    expect(keptAside()).toEqual([])
+    expect(await onPhone()).toEqual(ALL)
+    expect(readDisk(database).tables.date_marks).toHaveLength(1)
+    goOnline()
+  })
+
+  it("then downloads the account once, and a later rule stays", async () => {
+    await openOlderPhone()
+    await openUpdated({ isOnline: false })
+    // Typed while there is no network, and not lost by the download.
+    writeStudentEdits([
+      {
+        do: "change",
+        kind: "personalEvent",
+        record: SERIES,
+        fields: { title: "Handball" },
+      },
+    ])
+    goOnline()
+    const since = servers.requests.length
+    await sync()
+    await sync()
+    const starts = sent(since).filter(({ position }) => position === 0)
+    expect(starts).toHaveLength(1)
+    expect(changesSince(since).map(({ set }) => set)).toEqual([
+      { title: "Handball" },
+    ])
+    const repeat = { ...RULE, until: "2027-03-01" }
+    await writeElsewhere({ [SERIES]: { repeat } })
+    await sync()
+    await sync()
+    const all = { ...ALL, [SERIES]: { ...series, title: "Handball", repeat } }
+    expect(await onPhone()).toEqual(all)
+    expect(inAccount()).toEqual(all)
+    expect(keptAside()).toEqual([])
+  })
 })

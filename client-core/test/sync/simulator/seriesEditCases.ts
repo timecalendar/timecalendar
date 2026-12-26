@@ -559,6 +559,105 @@ const PARTS: readonly Case[] = [
   ),
 ]
 
+/**
+ * The laptop and the phone each cut the series on the second date. Both parts give the
+ * match, which was there before: it is an ordinary event, in both orders of their ids.
+ */
+const givenByTwo = (
+  name: string,
+  edits: readonly Action[],
+  dates: readonly string[],
+): Case[] => {
+  const judo = save(laptop, second, "following", {
+    title: "Judo",
+    hour: ["19:30", 60],
+  })
+  const karate = save(phone, second, "following", { title: "Karate" })
+  return [
+    { cuts: [judo, karate], first: "Judo" },
+    { cuts: [karate, judo], first: "Karate" },
+  ].map((order) =>
+    devices(
+      `both parts give a changed date, ${name}, and the id of ${order.first} comes first`,
+      [
+        save(laptop, fourth, "this", { title: "Match" }),
+        sync(laptop),
+        sync(phone),
+        ...order.cuts,
+        sync(laptop),
+        sync(phone),
+        sync(laptop),
+        ...edits,
+        sync(laptop),
+        sync(phone),
+      ],
+      shows("10-08 18:00 Club", ...dates),
+    ),
+  )
+}
+const [ofJudo, ofKarate] = [2, 1]
+
+const GIVEN_BY_TWO: readonly Case[] = [
+  ...givenByTwo(
+    "a new place for all of one part",
+    [save(laptop, ofJudo, "all", { place: "Pool" })],
+    [
+      "10-15 18:00 Karate",
+      "10-15 19:30 Judo, Pool",
+      "10-22 18:00 Karate",
+      "10-22 19:30 Judo, Pool",
+      "10-29 19:30 Match",
+      "11-05 18:00 Karate",
+      "11-05 19:30 Judo, Pool",
+    ],
+  ),
+  ...givenByTwo(
+    "one part is deleted, then the other one gets a new place",
+    [
+      task(laptop, fourth, "Racket"),
+      remove(laptop, ofKarate, "all"),
+      save(laptop, second, "all", { place: "Pool" }),
+    ],
+    [
+      "10-15 19:30 Judo, Pool",
+      "10-22 19:30 Judo, Pool",
+      "10-29 19:30 Match, [Racket]",
+      "11-05 19:30 Judo, Pool",
+    ],
+  ),
+  ...givenByTwo(
+    "it is deleted, and shows in neither",
+    [remove(laptop, fourth, "this")],
+    [
+      "10-15 18:00 Karate",
+      "10-15 19:30 Judo",
+      "10-22 18:00 Karate",
+      "10-22 19:30 Judo",
+      "11-05 18:00 Karate",
+      "11-05 19:30 Judo",
+    ],
+  ),
+  ...givenByTwo(
+    "it repeats, and neither shows a date of its own there",
+    [
+      save(laptop, fourth, "this", {
+        repeat: { unit: "day", every: 1, until: "2026-10-31" },
+      }),
+    ],
+    [
+      "10-15 18:00 Karate",
+      "10-15 19:30 Judo",
+      "10-22 18:00 Karate",
+      "10-22 19:30 Judo",
+      "10-29 19:30 Match",
+      "10-30 19:30 Match",
+      "10-31 19:30 Match",
+      "11-05 18:00 Karate",
+      "11-05 19:30 Judo",
+    ],
+  ),
+]
+
 const TICKET: readonly Case[] = [
   ...inBothOrders(
     "the laptop moves the series, and the phone hides one date",
@@ -701,6 +800,7 @@ export const SERIES_EDIT_CASES: readonly Case[] = [
   ...NEW_RISKS,
   ...ON_DELETED_START,
   ...PARTS,
+  ...GIVEN_BY_TWO,
   ...TICKET,
   ...ON_DELETED_DATE,
 ]

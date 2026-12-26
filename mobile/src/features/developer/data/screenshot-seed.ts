@@ -59,13 +59,20 @@ export async function seedScreenshotShowcase({
         .run()
     }
     writeDeviceData(
-      dataset.calendars.map((calendar) => ({
-        do: "create",
-        kind: "calendar",
-        record: newId(),
-        fields: { name: calendar.name, visible: true },
-        calendar,
-      })),
+      [
+        ...dataset.calendars.map((calendar) => ({
+          do: "create" as const,
+          kind: "calendar" as const,
+          record: newId(),
+          fields: { name: calendar.name, visible: true },
+          calendar,
+        })),
+        ...dataset.personalEvents.map((event) => ({
+          do: "create" as const,
+          kind: "personalEvent" as const,
+          ...event,
+        })),
+      ],
       { tx },
     )
     importTasks(

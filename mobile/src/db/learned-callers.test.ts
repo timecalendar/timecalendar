@@ -1,4 +1,8 @@
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 /** @jest-environment ./jest/node-environment.js */
+import { globSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+
 import {
   addAgain,
   nameToShare,
@@ -9,14 +13,26 @@ import {
 } from "@/features/calendar-sources/data/user-calendars/repository"
 import type { UserCalendar } from "@/features/calendar-sources/data/user-calendars/types"
 import { commitSync } from "@/features/calendar/data/sync/repository"
-import { hideSubject, startClassMarks } from "@/features/class-marks/data"
+import {
+  hideSubject,
+  setClassExam,
+  setSubjectExam,
+  startClassMarks,
+} from "@/features/class-marks/data"
 import {
   addTask,
+  attachTask,
   importTasks,
   readTasks,
   saveTaskOwnersAtStart,
   saveTaskPositionsAtStart,
 } from "@/features/event-checklists/data"
+import { getById, toSeenDate } from "@/features/personal-events/data"
+import {
+  askSeries,
+  EventChangedError,
+  holdDate,
+} from "@/features/personal-events/data/series-edits"
 import {
   resetAllSubjectOverrides,
   saveSubjectOverride,
@@ -29,6 +45,7 @@ import {
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { withoutKnowing } from "@/test-support/older-version"
+import { changeEvent, deleteEvent } from "@/test-support/personal-event-edits"
 import { applyToPhone, readQueue, signIn } from "@/test-support/sync-memory"
 import {
   classRow,
@@ -37,6 +54,7 @@ import {
   insertPersonalEvent,
   ownerOf,
 } from "@/test-support/task-database"
+import { BASKET_RULE } from "@/test-support/weekly-series"
 
 import { db, setTaskOrder, syncStorage, writeStudentEdits } from "./index"
 import { runMigrations } from "./migrate"
@@ -556,4 +574,107 @@ describe("a subject whose name at the school waits in a copy", () => {
     await resetAllSubjectOverrides()
     expect(await fieldsOf("subject", "maths")).toMatchObject({ note: null })
   })
+})
+
+describe("an event whose rule waits, after a start that never found room", () => {
+  const ON_SCREEN = {
+    uid: "event-1",
+    isOnce: true,
+    family: "event-1",
+    startsAt: new Date("2027-01-11T08:00:00Z"),
+    zone: "Europe/Paris",
+  }
+  const askDeletion = () => {
+    const request = {
+      ...toSeenDate(ON_SCREEN),
+      edit: { do: "delete" as const },
+    }
+    const { status } = askSeries(request, "Europe/Paris")
+    if (status !== "asked") throw new EventChangedError()
+  }
+
+  /** The event shows as one that is there once, with its task and without its rule. */
+  beforeEach(async () => {
+    await signIn()
+    await applyToPhone(
+      event("event-1"),
+      event("event-2"),
+      task("task-1", { position: "V" }),
+      task("task-2", { owner: { personalEvent: "event-2" }, position: "V" }),
+    )
+    await withoutKnowing("personalEvent", "repeat", () =>
+      applyToPhone({ ...event("event-1"), fields: { repeat: BASKET_RULE } }),
+    )
+    await withFullDisk(4, start)
+  })
+
+  const WRITES: [string, () => unknown][] = [
+    ["a deletion", () => deleteEvent({ uid: "event-1" })],
+    ["a change", () => changeEvent({ uid: "event-1" }, { title: "Mine" })],
+    ["the question of a deletion", async () => askDeletion()],
+    [
+      "an event of its own for its date",
+      async () => db.transaction((tx) => holdDate(tx, ON_SCREEN)),
+    ],
+    ["a new task on its date", async () => addTask(ON_SCREEN, "Shoes")],
+    [
+      "a task of another event on its date",
+      async () => attachTask("task-2", ON_SCREEN),
+    ],
+    ["an exam mark on its date", async () => setClassExam(ON_SCREEN, "forced")],
+    ["a new task", async () => addTask("event-1", "Shoes")],
+    ["a task of another event", async () => attachTask("task-2", "event-1")],
+    ["an exam mark", async () => setClassExam("event-1", "forced")],
+    [
+      "a mark on a subject that takes the place of its own",
+      async () => {
+        database.runSync(
+          "UPDATE personal_events SET exam = 'forced' WHERE uid = 'event-1'",
+        )
+        setSubjectExam(normalizeSubjectKey("Sport"), "forced", "event-1")
+      },
+    ],
+  ]
+
+  it.each(WRITES)("refuses %s, and leaves every date", async (_, write) => {
+    expect((await getById("event-1"))?.series).toBeUndefined()
+    const stored = tables().personal_events
+    await expect(write()).rejects.toThrow(/no longer shows this date/u)
+    expect(await readQueue()).toEqual([])
+    expect(tables().personal_events).toHaveLength(stored!.length)
+    expect(tables().checklist_items).toHaveLength(2)
+    await start()
+    expect((await getById("event-1"))?.series).toMatchObject({ isOwn: false })
+  })
+
+  it.each(WRITES)(
+    "writes nothing of %s while it finds no place",
+    async (_, write) => {
+      await withFullDisk(ONCE, () => expect(write()).rejects.toThrow())
+      expect(await readQueue()).toEqual([])
+      expect(tables().personal_events).toHaveLength(2)
+    },
+  )
+})
+
+// A new file that writes what the student did has to say here how it meets what waits.
+it("knows every file that writes an edit of the student", () => {
+  const root = join(__dirname, "..", "..")
+  const files = globSync("src/features/**/*.{ts,tsx}", { cwd: root }).filter(
+    (file) =>
+      !/\.test\.tsx?$/u.test(file) &&
+      readFileSync(join(root, file), "utf8").includes("writeStudentEdits("),
+  )
+  expect(files.sort()).toEqual([
+    "src/features/calendar-sources/data/user-calendars/repository.ts",
+    "src/features/class-marks/data/copies.ts",
+    "src/features/class-marks/data/import.ts",
+    "src/features/class-marks/data/store.ts",
+    "src/features/event-checklists/data/class-copies.ts",
+    "src/features/event-checklists/data/first-positions.ts",
+    "src/features/event-checklists/data/repository.ts",
+    "src/features/personal-events/data/repository.ts",
+    "src/features/personal-events/data/series-edits.ts",
+    "src/features/subject-customization/data/repository.ts",
+  ])
 })

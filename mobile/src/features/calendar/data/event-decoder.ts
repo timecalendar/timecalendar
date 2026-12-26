@@ -195,6 +195,7 @@ export function decodePersonalEventRows(
       tags: [],
       canceled: false,
       userCalendarId: undefined,
+      ...(row.series && { series: row.series }),
     }
   })
 }

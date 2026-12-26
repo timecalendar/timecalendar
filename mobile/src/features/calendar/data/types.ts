@@ -1,3 +1,5 @@
+import type { EventSeries } from "@/features/personal-events/data"
+
 import type { EventDate } from "./event-date"
 
 export type CalendarEventSource = "synced" | "personal"
@@ -27,6 +29,8 @@ interface CalendarEventBaseV1 {
   tags: readonly string[]
   canceled: boolean
   userCalendarId: string | undefined
+  /** Only for an event of the student that repeats, and for its changed dates. */
+  readonly series?: EventSeries | undefined
 }
 
 export interface TimedCalendarEventV1 extends CalendarEventBaseV1 {

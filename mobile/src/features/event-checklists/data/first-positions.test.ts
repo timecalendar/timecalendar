@@ -324,7 +324,7 @@ describe("a first start that was interrupted", () => {
   it("keeps it when a task is deleted, and brought back", () => {
     const undo = removeTask("z")
     expect(uuidsOf("C-0")).toEqual(["x", "y"])
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, "Europe/Paris")
     expect(uuidsOf("C-0")).toEqual(["x", "y", "z"])
     start()
     expect(uuidsOf("C-0")).toEqual(["x", "y", "z"])
