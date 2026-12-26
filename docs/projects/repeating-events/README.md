@@ -27,9 +27,10 @@ every date, on the phone and on the website. Today they type it again every week
 - Phase: delivery. The plan is on `main` since #886
 - On `main`: T01 (#906, #951, #964), T02 (#888), T03 first part (#947), T04 first part (#945), T07 (#963, #969), T08 (#974), T09 first part and the rules of its form (#982, #985), T10 first part (#970),
   T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959), what the server and the sync engine do with a task moved to a deleted event (#979, #980), and the questions about a date, shared by both apps (#987)
-- In review: T04 second part (#977) with T05 (#990), T09 second part (#992), and the parts of the phone form for T06 (#995)
-- In progress: the simulator of T03 with series on several devices
-- Next: the second part of T10, then T06, as the [roadmap](roadmap.md#what-may-be-merged-when) allows
+- On `main` too, used by no screen yet: the parts of the phone form for T06 (#995)
+- In review: T04 second part (#977) with T05 (#990), T09 second part (#992)
+- In progress: the simulator of T03 with series on several devices, the new look of the phone form (T06, first part)
+- Next: the second part of T10, then "Répéter" on the phone (T06, second part), as the [roadmap](roadmap.md#what-may-be-merged-when) allows
 
 ## Approval log
 
@@ -152,3 +153,7 @@ every date, on the phone and on the website. Today they type it again every week
   the repetition is picked again, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `696e7b03e1d2`
 - Design, amendment (two more ways to lose a text already hidden): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families-ab, round 4), 2026-12-26, verdict
   both accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `bd633e22ee61`
+- Design, amendment (which event an open screen acts on): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-open-date, round 5), 2026-12-26, verdict
+  accepted with changes, all applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `309c73774250`
+- `screens.md`, amendment (the words when the open event changed): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-open-date, round 5), 2026-12-26, verdict
+  accepted with changes, all applied; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `81fbfe71382c`

@@ -76,6 +76,8 @@ When the event repeats every month on the 29th, the 30th or the 31st, the senten
 
 When the open date goes away while its series is still there, because another tab or device deleted it or gave the series other days, the form stays open with what was typed. "Répéter" goes back to "Jamais", whatever was picked before, and its list or page closes if it was open. What is picked after that counts, as on a new event. Above the fields: "Cet événement n'existe plus, mais d'autres dates sont toujours là. Enregistrez-le pour l'ajouter de nouveau." / "This event no longer exists, but other dates are still there. Save it to add it again." If the date comes back, "Répéter" says again what its series says, unless the student picked something since. When the series is gone too, the form keeps its repetition and says: "Cet événement n'existe plus. Enregistrez-le pour l'ajouter de nouveau." / "This event no longer exists. Save it to add it again."
 
+When the open date is still in the calendar but belongs to another event now, for example after another device changed the following ones, saving writes nothing and what was typed stays. The message is the one of [R4](#r4-the-details). A form never closes by itself.
+
 When the repetition leaves no date, under the line, and nothing is saved: "Aucune date avec cette répétition. Changez les jours ou la fin." / "No dates with this repeat. Change the days or the end."
 
 On a date that already had its own day, "Répéter" names the day of the others: "Tous les jeudis" for a practice moved once to a Friday.
@@ -119,6 +121,13 @@ date shown is the one the student opened.
 A date whose title, day, hour, place or notes differ from the series says "Modifié pour cette date" / "Changed for this date" under its summary. A task alone does not.
 
 For a rule that this version does not know: "Répétition non prise en charge par cette version" / "This version does not support this repeat".
+
+When another tab or device changes the open event so that it cannot be followed ([Design](design.md)), the details close, one message at a time:
+
+| When | French | English |
+| --- | --- | --- |
+| Nothing was pressed or typed | Cet événement a changé. Rouvrez-le pour continuer. | This event has changed. Open it again to continue. |
+| Something pressed or typed was not saved | Cet événement a changé entre-temps. Votre modification n'a pas été enregistrée. | This event changed in the meantime. Your change was not saved. |
 
 ## R5. This event, the following ones, all
 

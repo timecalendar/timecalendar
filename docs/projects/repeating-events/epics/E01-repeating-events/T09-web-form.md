@@ -38,6 +38,7 @@ A student adds a series on the website, once the phone version that shows it is 
 - Storybook tests for the number field and the days with the keyboard.
 - The end follows the start and keeps the length of the event. The length is measured when the form opens, after each change of the end, and when a field of the start is left; typing in a start never changes it. A half typed
   start moves nothing for good, and a wrong or incomplete end stays as it is.
+- A cut made elsewhere while the form is open: saving writes nothing and what was typed stays. No event is added a second time.
 - The words of the form (number of dates, last date, next dates) are true for each answer that is offered, checked with random forms.
 
 ## Product QA

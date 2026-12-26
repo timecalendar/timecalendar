@@ -37,6 +37,14 @@ flowchart LR
 - **"This and the following" starts a second series that names the first one** ([D03](decisions/D03-this-following-all.md)). Each date belongs to
   one series only, by a rule of reading, whatever two devices did.
 - **A date has a name:** the first series and a day. Moving, cutting, deleting or bringing back a series rewrites no mark and no link. One change of the rule does: a changed date that is moved onto a date of the new rule takes its name ([D03](decisions/D03-this-following-all.md)).
+- **The name of a date never says on which event an open screen acts.** Another device can give the same name to another event. Details, a pick, a question or a form keep what they last showed:
+  the id of the event, whether it happened once, and its time. One search in `client-core` answers for what is shown and for what is written:
+  - An event that happened once is found by its id, while it happens once. One that starts to repeat is found on the day that was on screen.
+  - A date of a series is found by the id of its series, on the same day of the student: a new hour is followed. A changed date with that name is let in only when it is an exact copy of what the
+    series gives. A cut before that date, or a change of that date alone, closes the screen.
+  - The edit of the student, and its undo, say themselves which date the screen shows next.
+  - A date that is missing may come back during half a second, as the same id or its copy at the same time. After that only the student opens it again.
+  - What is written without a question goes only to the day that was on screen: a new task, a text left in a field, a deletion.
 - **`client-core/src/events/` holds the functions that matter,** and both apps call them:
   - `datesBetween({ events, marks }, range, clock)` gives `{ event, day, startsAt, endsAt }` for each date that touches a range, where `event` is the record to read and `day` the name of the date.
     `nextDate({ events, marks }, now, clock)` gives, for each event, its next date, or its last one. The reader can say which changed dates do not count for a series, because they have a line
@@ -288,3 +296,5 @@ code on newer data. An older website would leave the browsers already updated re
   the eight cases accepted without a repair, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `39927ce40a96` (without this section)
 - Design, amendment (two more ways to lose a text already hidden): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families-ab, round 4), 2026-12-26, verdict
   both accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `bd633e22ee61` (without this section)
+- Design, amendment (which event an open screen acts on): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-open-date, round 5), 2026-12-26, verdict
+  accepted with changes, all applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `309c73774250` (without this section)
