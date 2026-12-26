@@ -214,6 +214,63 @@ const refusedOnce: readonly Action[] = [
   sync(3),
 ]
 
+/** Device 0 has deleted "asked", and the account has "other" of that event. */
+const otherIsThere: readonly Action[] = [
+  add(0),
+  add(0, 1),
+  sync(0),
+  sync(1),
+  typeTask(0, "typed"),
+  remove(1, 1),
+  sync(1),
+  sync(0),
+  type(0, "asked"),
+  remove(0),
+  type(1, "other"),
+  sync(1),
+]
+/** The second item of "asked" is changed, and device 1 gives "other" to the first one. */
+const againAndChanged: readonly Action[] = [
+  bringBackText(0, "asked"),
+  { ...type(0, "changed"), n: 1 },
+  sync(1),
+  bringBack(1),
+  sync(1),
+  sync(0),
+  sync(1),
+  sync(0),
+]
+/** [Restaurer] while a request of the device is on its way. */
+const pressDuring = (d: number): Action => ({
+  a: "slow",
+  d,
+  e: d,
+  does: "press",
+  minutes: 0,
+  kind: 0,
+  n: 0,
+  field: 0,
+  fate: "ok",
+})
+
+/** As before, and the student typed the text in an item of its own too, which loses later. */
+const typedElsewhereToo: readonly Action[] = [
+  ...otherIsThere,
+  pressDuring(0),
+  bringBackText(0, "asked"),
+  { ...type(0, "changed"), n: 2 },
+  type(0, "asked"),
+  sync(1),
+  bringBack(1),
+  sync(1),
+  { a: "wait", hours: 1 },
+  type(1, "later"),
+  sync(1),
+  sync(0),
+  sync(1),
+  sync(0),
+]
+
 export const ASKED_AGAIN: readonly Case[] = [
   // One press, and no line was ever closed by the student.
   define(
@@ -558,6 +615,34 @@ export const ASKED_AGAIN: readonly Case[] = [
     ),
     { check: offersOpen(2, LONG) },
   ),
+  // The same, once the line of the event is gone: before that, the task joins that line.
+  define(
+    "asked again: the student deletes the task that came back after its event, and it stays deleted",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        add(0, 1),
+        sync(0),
+        sync(1),
+        ...deletedWith(LONG),
+        sync(0),
+        sync(2),
+        bringBack(0),
+        sync(0),
+        remove(1),
+        sync(1),
+        closeLine(2),
+        sync(2),
+        bringBack(2),
+        sync(2),
+        bringClosedBack(2, 2),
+        remove(2, 1),
+      ],
+      { devices: 3, page: 1 },
+    ),
+    { check: offersOpen(2, LONG) },
+  ),
   // The judge knows for a copy of a phone too what the student asked for there.
   define(
     "asked again: a copy of the phone says at the sign-out what it still offers",
@@ -774,6 +859,40 @@ export const ASKED_AGAIN: readonly Case[] = [
     ),
     { check: offersOpen(0, "asked") },
   ),
+  // The copy with another note is no copy of all its texts, so the line that waits does
+  // not see this one lose.
+  define(
+    "asked again: a line that waits does not say that the text beside was read, when one copy has another note",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0),
+        sync(0),
+        sync(2),
+        backUpServer,
+        ...write(0, "asked", "secret", true),
+        remove(2),
+        sync(2),
+        sync(0),
+        clone(0),
+        restoreServer,
+        sync(2),
+        step(0, "ok"),
+        step(0, "ok"),
+        type(0, "asked"),
+        remove(2),
+        sync(2),
+        bringBackText(0, "asked"),
+        { ...type(0, "plain", note), n: 1 },
+        bringBackText(3, "asked"),
+        change(3),
+        sync(3),
+      ],
+      { devices: 3 },
+    ),
+    { check: offersOpen(0, "asked") },
+  ),
   // The open line of the other item says "asked" since 22 days when this one loses. "With
   // 30 new days" (`design.md`): the student sees the text on the screen until now.
   define(
@@ -817,5 +936,61 @@ export const ASKED_AGAIN: readonly Case[] = [
       { devices: 3 },
     ),
     { check: offersOpen(0, "asked") },
+  ),
+  // Two devices and ordinary actions: the first item is still waiting when the student
+  // brings the same text back again, and changes the second one.
+  define(
+    "asked again: the same text is brought back twice around a full account, and the first item loses",
+    script([EVENT, TASK], 0, [
+      ...otherIsThere,
+      { a: "fillAccounts", isFull: true },
+      bringBack(0),
+      sync(0),
+      { a: "fillAccounts", isFull: false },
+      ...againAndChanged,
+    ]),
+    { check: offersOpen(0, "asked") },
+  ),
+  define(
+    "asked again: the same text is brought back twice, first during a request, and the first item loses",
+    script([EVENT, TASK], 0, [
+      ...otherIsThere,
+      pressDuring(0),
+      ...againAndChanged,
+    ]),
+    { check: offersOpen(0, "asked") },
+  ),
+  // The text in the item of its own must not hide that the one brought back was lost.
+  define(
+    "asked again: a text brought back twice is lost, while another item has the same text",
+    script([EVENT, TASK], 1, typedElsewhereToo),
+    { check: offersOpen(0, "asked") },
+  ),
+  define(
+    "asked again: a text brought back twice is lost between two pages, while another item has the same text",
+    script([EVENT, TASK], 1, typedElsewhereToo, { page: 1 }),
+    { check: offersOpen(0, "asked") },
+  ),
+  // The student who deleted it had read the text, so nobody is owed a line.
+  define(
+    "asked again: the account has the text, the answer is lost, and another device deletes it",
+    script(
+      [EVENT],
+      1,
+      [
+        type(0, "asked"),
+        sync(0),
+        remove(1),
+        sync(1),
+        sync(0),
+        bringBack(0),
+        step(0, "loseAnswer"),
+        sync(2),
+        remove(2),
+        sync(2),
+      ],
+      { devices: 3 },
+    ),
+    { check: hasNoLine(0) },
   ),
 ]

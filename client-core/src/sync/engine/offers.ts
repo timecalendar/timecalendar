@@ -2,6 +2,7 @@ import {
   type AnyRecord,
   type Fields,
   type Instant,
+  type Json,
   type LocalRecord,
   type OfferedText,
   type QueueEdit,
@@ -10,7 +11,12 @@ import {
   type Snapshot,
 } from "../contract"
 import { keepFamily } from "../comparison/families"
-import { isOfferedField, isSame } from "../comparison/values"
+import {
+  isOfferedField,
+  isSame,
+  toNormal,
+  toOrdered,
+} from "../comparison/values"
 import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
 import {
@@ -454,8 +460,45 @@ const isAwaited = (
     [restoredRef, besideRef].some((getRef) => sending.has(keyOf(getRef(item)))),
   )
 
-const getSendingFields = (queue: readonly QueueRow[], find: Find): Sending =>
-  new Map([...getSending(queue)].map(([key, ref]) => [key, find(ref)]))
+const getSendingFields = (
+  sending: ReadonlyMap<string, RecordRef>,
+  find: Find,
+): Sending => new Map([...sending].map(([key, ref]) => [key, find(ref)]))
+
+const getTextKey = (kind: string, [name, value]: readonly [string, Json]) =>
+  JSON.stringify([kind, name, toOrdered(toNormal(name, value))])
+
+/** The items that wait and show all the texts of this one, whatever their ids. */
+type FindCopies = (item: LocalRecord) => readonly LocalRecord[]
+
+/**
+ * The student may bring one text back twice. Then the line of the second item is the
+ * only one that says this text, and it waits for the first item too. Found by their
+ * texts, so that a line never looks at all that waits.
+ */
+function getFindCopies(waiting: readonly LocalRecord[]): FindCopies {
+  const byText = new Map<string, LocalRecord[]>()
+  for (const item of waiting)
+    for (const text of getTexts(item)) {
+      const key = getTextKey(item.kind, text)
+      const same = byText.get(key)
+      if (same) same.push(item)
+      else byText.set(key, [item])
+    }
+  return (item) => {
+    const [text] = getTexts(item)
+    const same = text && byText.get(getTextKey(item.kind, text))
+    return (same ?? []).filter(({ fields }) => !isOtherText(item, fields))
+  }
+}
+
+/** The account has not answered yet about these items, or about a copy of one. */
+const isAwaitedAnywhere = (
+  items: readonly LocalRecord[],
+  sending: Parameters<typeof isAwaited>[1],
+  findCopies: FindCopies,
+): boolean =>
+  isAwaited(items, sending) || items.some((item) => findCopies(item).length > 0)
 
 const getFieldsOf = (
   records: readonly LocalRecord[],
@@ -494,6 +537,8 @@ export function getRefsToExpire(
     snapshot.queue.filter(({ refused }) => refused.length === 0),
   )
   if (sending.size === 0) return []
+  // Which ones show a text that was brought back twice, only their fields say.
+  if (open.some(({ restored }) => restored)) return [...sending.values()]
   return [
     ...getItemRefs(open),
     ...open.flatMap(getItems).map(besideRef),
@@ -510,9 +555,13 @@ export function getExpiredOffers(
 ): readonly OfferedText[] {
   const refs = new Set(getRefsToExpire(snapshot, now).map(keyOf))
   const sending = getFieldsOf(snapshot.records, refs)
+  const findCopies = getFindCopies(
+    snapshot.records.filter((one) => refs.has(keyOf(one))),
+  )
   return getOver(snapshot, now).filter((offer) => {
     // One text of it may be rewritten, and another one still on its way.
-    if (offer.restored) return !isAwaited(getItems(offer), refs)
+    if (offer.restored)
+      return !isAwaitedAnywhere(getItems(offer), refs, findCopies)
     if (offer.closed) return true
     return !getItems(offer).some((item) => isSending(item, sending))
   })
@@ -618,6 +667,9 @@ function getIsLost(
 ): (item: LocalRecord) => boolean {
   const sent = getFieldsOf(records, getSending(queue))
   if (sent.size === 0) return () => false
+  const findCopies = getFindCopies(
+    records.filter((one) => sent.has(keyOf(one))),
+  )
   const isLeftOut = (ref: RecordRef, name: string) =>
     queue.some(
       (row) =>
@@ -636,7 +688,7 @@ function getIsLost(
         (one) => keyOf(one) === keyOf(ref) && !isOtherText(item, one.fields),
       )
   return (item) => {
-    const refs = [restoredRef(item), besideRef(item)]
+    const refs = [restoredRef(item), besideRef(item), ...findCopies(item)]
     const now = refs.map(find)
     return refs.some((ref, index) => {
       const before = sent.get(keyOf(ref))
@@ -661,7 +713,8 @@ function getIsLost(
  * that the account refused, keeps its line: it may still lose to another text.
  *
  * The line of a text that was brought back goes once the account has answered
- * about each of its items. A text that lost meanwhile has a line of its own.
+ * about each of its items, and about each other item that shows the same texts. A
+ * text that lost meanwhile has a line of its own.
  */
 export function closeRestored(
   draft: Pick<Draft, "offers" | "offer" | "dropOffer" | "queue">,
@@ -670,8 +723,10 @@ export function closeRestored(
 ): void {
   const { offers, queue } = draft
   if (offers.length === 0) return
-  const sending = getSendingFields(queue, find)
+  const waiting = getSending(queue)
+  const sending = getSendingFields(waiting, find)
   // Few pages ask it.
+  let findCopies: FindCopies | null = null
   let isRead: ReturnType<typeof getIsRead> | null = null
   let isLost: ReturnType<typeof getIsLost> | null = null
   let hasMoved = false
@@ -686,7 +741,14 @@ export function closeRestored(
       const lost = items.filter(isLost)
       const left = moveUnread(draft, offer, lost, find, page)
       hasMoved ||= lost.length > 0
-      if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)
+      findCopies ??= getFindCopies(
+        [...waiting.values()].map(({ kind, record }) => ({
+          kind,
+          record,
+          fields: find({ kind, record }) ?? {},
+        })),
+      )
+      if (!isAwaitedAnywhere(items, waiting, findCopies)) draft.dropOffer(offer)
       else if (left !== offer)
         draft.offer({ ...left, closed: true, restored: true })
       continue

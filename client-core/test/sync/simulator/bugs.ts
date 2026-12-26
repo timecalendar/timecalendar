@@ -449,8 +449,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         "src/sync/engine/offers.ts",
-        "      if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)\n",
-        "      if (!isAwaited(items, getSending(queue))) {\n        draft.dropOffer(offer)\n        if (Date.parse(before.now) - Date.parse(offer.offeredAt) > DAYS_OFFERED * DAY) for (const one of draft.offers) if (!one.restored) draft.dropOffer(one)\n      }\n",
+        "      if (!isAwaitedAnywhere(items, waiting, findCopies)) draft.dropOffer(offer)\n",
+        "      if (!isAwaitedAnywhere(items, waiting, findCopies)) {\n        draft.dropOffer(offer)\n        if (Date.parse(before.now) - Date.parse(offer.offeredAt) > DAYS_OFFERED * DAY) for (const one of draft.offers) if (!one.restored) draft.dropOffer(one)\n      }\n",
       ],
     ],
   },
@@ -3715,7 +3715,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "if (offer.restored) return !isAwaited(getItems(offer), refs)",
+        "if (offer.restored)\n      return !isAwaitedAnywhere(getItems(offer), refs, findCopies)",
         "if (offer.restored) return true",
       ],
     ],

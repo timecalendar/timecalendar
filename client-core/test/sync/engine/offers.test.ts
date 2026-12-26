@@ -635,6 +635,54 @@ describe("the line of a text that came back beside another one", () => {
     expect(after.offers.map(({ record }) => record)).toEqual([line.record])
   })
 
+  describe("when the first item with its text still waits", () => {
+    const first = eventOf("asked", restoredEvent)
+    const later = Date.parse(NOW) + 31 * 24 * 60 * 60 * 1000
+    /** The account has the second item, which the student has changed since. */
+    const changeSecond = () =>
+      read(
+        bringBack(
+          offerOf(asked.fields, { ...line, tasks: [], closed: false }),
+          {
+            records: [first],
+            queue: [creationOf(first, { fields: ["title"] })],
+          },
+        ),
+        (draft) => {
+          draft.unqueue(draft.queue.filter(({ record }) => record === beside))
+          draft.put(eventOf("changed", beside))
+        },
+      )
+
+    it("waits for that one too, also after 30 days", () => {
+      const draft = changeSecond()
+      const hidden = { ...at(line.record, "asked", []), restored: true }
+      expect(toLines(draft)).toEqual([hidden])
+      const memory = { status: "on" } as Snapshot["memory"]
+      const getExpired = (queue: readonly QueueRow[]) =>
+        getExpiredOffers({ ...toSnapshot(draft), queue, memory }, later)
+      expect(getExpired(draft.queue)).toEqual([])
+      expect(getExpired([])).toHaveLength(1)
+      expect(read(draft, (one) => one.unqueue(one.queue)).offers).toEqual([])
+    })
+
+    it("offers the text again when that one loses it", () => {
+      const lost = read(changeSecond(), (draft) => {
+        draft.unqueue(draft.queue)
+        draft.put(eventOf("theirs", restoredEvent))
+      })
+      expect(lost.offers).toMatchObject([
+        { fields: asked.fields, closed: false, restored: false },
+      ])
+    })
+
+    it("waits no more when the student changed that one too", () => {
+      const draft = changeSecond()
+      draft.put(eventOf("changed too", restoredEvent))
+      expect(read(draft, () => {}).offers).toEqual([])
+    })
+  })
+
   describe("when a line of the same text moves to its id", () => {
     const EARLIER = "2026-10-01T08:00:00.000Z"
     const present = offerOf(asked.fields, { tasks: [], offeredAt: EARLIER })

@@ -118,6 +118,24 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     patches: [[EARLIER, "isNew || isAsked || isLost", "isNew || isAsked"]],
   },
   {
+    name: "waitsForTheSecondOnly",
+    what: "a text was brought back twice, and its line goes before the account has answered about the first item",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "isAwaited(items, sending) || items.some((item) => findCopies(item).length > 0)",
+        "isAwaited(items, sending)",
+      ],
+    ],
+  },
+  {
+    name: "losesTheFirstOfTwo",
+    what: "a text was brought back twice, and nobody sees that the first item lost it",
+    research: [],
+    patches: [[OFFERS, ", ...findCopies(item)]", "]"]],
+  },
+  {
     name: "closesOpenWhenBesideExists",
     what: "an open line closes when the item of another line with the same text is back",
     research: [],
