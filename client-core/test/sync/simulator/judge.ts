@@ -2463,8 +2463,9 @@ export class Judge {
   #savedAfter({ what, at, account, isSent }: Write): Write | null {
     const last = account === null ? null : this.#side(account).restores.at(-1)
     if (!last || isSent) return null
-    const saved = (this.#writes.get(what) ?? []).findLast((one) =>
-      this.#holds(last.backUp.live, one),
+    // The same value may have been typed again after the backup.
+    const saved = (this.#writes.get(what) ?? []).findLast(
+      (one) => one.at <= last.backUp.at && this.#holds(last.backUp.live, one),
     )
     return saved && saved.at > at ? saved : null
   }
@@ -2894,22 +2895,11 @@ export class Judge {
       for (const write of writes.toReversed()) {
         const givers = ahead.filter((one) => canGive(one, write))
         const isLacked = !this.#hasField(dump, write.what)
-        // The backup has it, so nobody sends it: a change that waits on a device
-        // that signs in later wins over it (D02, 3).
-        const isBeatenLater =
-          this.#holds(dump, write) &&
-          out.some(
-            (one) =>
-              one.waiting.has(`${write.key}.${fieldOf(write)}`) &&
-              !this.#holds(one.dump, write),
-          )
         // A device that holds the value of the backup sends nothing (D02, 3).
-        const isAgreed =
-          !isBeatenLater &&
-          givers.every(
-            (one) =>
-              this.#holds(one.dump, write) || this.#isSilent(one, dump, write),
-          )
+        const isAgreed = givers.every(
+          (one) =>
+            this.#holds(one.dump, write) || this.#isSilent(one, dump, write),
+        )
         // A value comes again: the backup may hold the earlier one, and the value
         // in between comes back from a device that has it.
         const isInBackup =

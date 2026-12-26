@@ -3705,6 +3705,20 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "noteIsTitle",
+    what: "a note that is sent takes the place of the title too",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "return value === undefined ? [] : [[field, value] as const]",
+        `if (value && field === "description")
+        return [[field, value] as const, ["title", value] as const]
+      return value === undefined ? [] : [[field, value] as const]`,
+      ],
+    ],
+  },
+  {
     name: "deletionDropped",
     what: "the deletion of an item that was brought back is never sent",
     research: [],
