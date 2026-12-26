@@ -10,6 +10,7 @@ import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { getPublicEnv, isAccountOffered } from "@/lib/env"
 import { i18n } from "@/lib/i18n"
 import { readDeletionResult } from "@/modules/account-deletion/data/deletionResult"
+import { onNewsAsked } from "@/modules/calendar/store/accountNews"
 import { openWorkspace } from "@/modules/calendar/store/calendarStore"
 import {
   failureOf,
@@ -214,6 +215,7 @@ async function startClient(account: OpenAccount) {
     onError: report,
     isAway: document.hidden,
   })
+  const stopNews = onNewsAsked(runner.check)
 
   let wasSyncing = isSyncing(engine.getState().status)
   const stopState = engine.subscribe(() => {
@@ -266,6 +268,7 @@ async function startClient(account: OpenAccount) {
   const stopSession = subscribe(({ account: now, isSignedIn }) => {
     if (now !== account) {
       runner.stop()
+      stopNews()
       stopWatching()
       stopState()
       stopSession()

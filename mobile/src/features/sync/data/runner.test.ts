@@ -159,6 +159,21 @@ describe("the two seconds after an answer", () => {
 })
 
 describe("one at a time", () => {
+  it("asks once for each of ten events opened in a minute, and twice for ten at once", async () => {
+    const { runner, startedAt } = setUp()
+    const open = async (events: number, every: number) => {
+      const before = startedAt.length
+      for (let event = 0; event < events; event += 1) {
+        runner.check()
+        await pass(every)
+      }
+      await pass(10_000)
+      return startedAt.length - before
+    }
+    expect(await open(10, 6000)).toBe(10)
+    expect(await open(10, 150)).toBe(2)
+  })
+
   it("makes one request of two moments at once", async () => {
     const { runner, startedAt } = setUp()
     runner.check()

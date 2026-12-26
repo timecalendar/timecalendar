@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import {
   type EventDetails,
@@ -13,6 +13,7 @@ import {
   useFollowedDate,
 } from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
+import { checkAccount } from "@/features/sync/data/pull"
 
 /** What the student looks at. */
 interface Shown {
@@ -66,6 +67,13 @@ export function useShownEvent(uid: string | undefined, day?: string) {
     shown.start ? (row ? personalRowToEventDetails(row) : null) : read.event,
   )
   if (now !== state) setState(now)
+
+  // Another device can have changed it since. Nobody waits for the answer. What arrives
+  // leaves the start as it is: the same opening does not ask again.
+  const isOpen = now.start !== null
+  useEffect(() => {
+    if (isOpen) checkAccount()
+  }, [asked, isOpen])
 
   const base = {
     /** Where the screen is, for a question that is open over it. */
