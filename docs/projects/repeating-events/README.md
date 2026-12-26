@@ -148,3 +148,7 @@ every date, on the phone and on the website. Today they type it again every week
   the eight cases accepted without a repair, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `39927ce40a96`
 - D03, amendment (another part between the two days): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-part-between, round 3), 2026-12-26, verdict
   approved with the text of the advisor, applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `728ade462bf6`
+- `screens.md`, amendment (the open date goes away while its form is open): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families-ab, round 4), 2026-12-26, verdict
+  the repetition is picked again, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `696e7b03e1d2`
+- Design, amendment (two more ways to lose a text already hidden): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families-ab, round 4), 2026-12-26, verdict
+  both accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `bd633e22ee61`

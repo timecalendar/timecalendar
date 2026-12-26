@@ -241,8 +241,8 @@ code on newer data. An older website would leave the browsers already updated re
   - One takes back "starts to repeat" on a changed date, and the other, which has not seen it, changes the rule of that event afterwards: the event repeats and still names its date, so the
     first series stops the day before. The student deletes the second series and gives the first one its end back.
   - One changes a series, whole or from a date on, and the other, which has not seen it, takes away all the dates that would show the change: it deletes them one by one, makes each of them an event of
-    its own by a change, an exam or a task, or ends or cuts the series before them. What was typed shows nowhere and is not offered back. It is gone for good when the last date that shows is deleted, or
-    when the same field is typed again. One edit is enough when a single date would show it: the only date left in a series, also one kept by "Jamais" that another device makes repeat again, a new end on
+    its own by a change, an exam or a task, ends or cuts the series before them, or gives the whole series other days. What was typed shows nowhere and is not offered back. It is gone for good when the last date that shows is deleted,
+    when the first one gets "Jamais", or when the same field is typed again. One edit is enough when a single date would show it: the only date left in a series, also one kept by "Jamais" that another device makes repeat again, a new end on
     the open day, or later dates that all have their own title. An event made to repeat again on other days keeps the last rule typed, which can be the one of the other device: it can then have no date
     at all. With three devices, a task can stay on a series without a date: the page "Tâches" still lists it, under the title of its event.
   - One makes an ordinary event repeat, then deletes its first date or moves it after the next one, and the other, which has seen neither, adds a task to that event or types on it: the task shows on
@@ -286,3 +286,5 @@ code on newer data. An older website would leave the browsers already updated re
   both limits accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `560b38632d8c` (without this section)
 - Design, amendment (what two or three devices can lose on the dates of a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families, round 2), 2026-12-26, verdict
   the eight cases accepted without a repair, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `39927ce40a96` (without this section)
+- Design, amendment (two more ways to lose a text already hidden): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families-ab, round 4), 2026-12-26, verdict
+  both accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `bd633e22ee61` (without this section)

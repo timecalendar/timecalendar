@@ -74,6 +74,8 @@ them were changed or have tasks: "Les dates suivantes seront supprimées, sauf c
 
 When the event repeats every month on the 29th, the 30th or the 31st, the sentence of [R3](#r3-custom) stands under "Répéter" too, also when the day has just changed: "Les mois sans 29 sont ignorés." / "Months without a 29th are skipped." Every year on 29 February: "Les années sans 29 février sont ignorées." / "Years without a February 29 are skipped."
 
+When the open date goes away while its series is still there, because another tab or device deleted it or gave the series other days, the form stays open with what was typed. "Répéter" goes back to "Jamais", whatever was picked before, and its list or page closes if it was open. What is picked after that counts, as on a new event. Above the fields: "Cet événement n'existe plus, mais d'autres dates sont toujours là. Enregistrez-le pour l'ajouter de nouveau." / "This event no longer exists, but other dates are still there. Save it to add it again." If the date comes back, "Répéter" says again what its series says, unless the student picked something since. When the series is gone too, the form keeps its repetition and says: "Cet événement n'existe plus. Enregistrez-le pour l'ajouter de nouveau." / "This event no longer exists. Save it to add it again."
+
 When the repetition leaves no date, under the line, and nothing is saved: "Aucune date avec cette répétition. Changez les jours ou la fin." / "No dates with this repeat. Change the days or the end."
 
 On a date that already had its own day, "Répéter" names the day of the others: "Tous les jeudis" for a practice moved once to a Friday.
