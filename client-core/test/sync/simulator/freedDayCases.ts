@@ -6,9 +6,11 @@ import {
   first,
   fourth,
   laptop,
+  last,
   meets,
   never,
   phone,
+  plain,
   remove,
   save,
   second,
@@ -94,6 +96,51 @@ const DELETED_DAY: readonly Case[] = [
       meets("partOfDeletedSeries"),
     ),
   ),
+]
+
+/** Nothing is lost here, but no name of the judge tells these stories: it refuses them. */
+const WITHOUT_NAME: readonly Case[] = [
+  {
+    ...devices(
+      "a deletion taken back long before says nothing of a date that a later end gives back",
+      [
+        remove(phone, second, "following"),
+        undo(phone),
+        ...syncBoth,
+        save(laptop, third, "this", { title: "Match" }),
+        ...syncAll,
+        remove(laptop, third, "this"),
+        remove(phone, third, "following"),
+        save(phone, first, 0, { repeat: { until: last } }),
+        ...syncAll,
+      ],
+      null,
+    ),
+    breaks: "CALENDAR",
+  },
+  {
+    ...devices(
+      "a changed date is deleted here, and its event repeats every other week there: nobody chose Jamais",
+      [
+        save(phone, 0, 0, { ...weekly, days: -2 }),
+        sync(phone),
+        sync(laptop),
+        match,
+        undo(phone),
+        sync(phone),
+        sync(laptop),
+        remove(laptop, 0, 0),
+        save(phone, 0, 0, {
+          repeat: { unit: "week", every: 2, until: last },
+          days: -2,
+        }),
+        ...syncBoth,
+      ],
+      null,
+      { start: { ...plain, day: "2026-10-10" } },
+    ),
+    breaks: "CALENDAR",
+  },
 ]
 
 const tablet = 2
@@ -238,6 +285,28 @@ export const FREED_DAY_CASES: readonly Case[] = [
     all(whole, meets()),
   ),
   devices(
+    "a task on a date here, and there Jamais on it, then every week again on other days: the task is on the first of them",
+    [
+      task(laptop, second, "Books"),
+      save(phone, second, "following", never),
+      save(phone, second, 0, weekly),
+      save(phone, second, "all", { repeat: { weekdays: [1, 2] } }),
+      ...syncAll,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-19 18:00 Club, [Books]",
+        "10-20 18:00 Club",
+        "10-26 18:00 Club",
+        "10-27 18:00 Club",
+        "11-02 18:00 Club",
+        "11-03 18:00 Club",
+      ),
+      meets("ownDateRuled"),
+    ),
+  ),
+  devices(
     "a date is changed here, and kept two days later by Jamais there: it is deleted, Jamais is taken back, and its day stays empty",
     [
       ...bothShow({
@@ -350,6 +419,7 @@ export const FREED_DAY_CASES: readonly Case[] = [
     ),
   ),
   ...DELETED_DAY,
+  ...WITHOUT_NAME,
   ...HELD_DAY,
   ...OF_TWO_PARTS,
   LEAVES_WITH_DATE,

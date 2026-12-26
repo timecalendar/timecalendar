@@ -372,18 +372,39 @@ const findPicked = (weekdays: readonly number[] | null, from: Day): Day =>
     .find((day) => weekdays?.includes(weekdayOf(numberOf(day)))) ?? from
 
 /**
+ * The day that a new rule counts from: the one of the form, when the others can follow it.
+ * A date that was moved alone keeps the day that the series gives it.
+ */
+function dayCounted(
+  opened: ShownDate,
+  part: Part | undefined,
+  weekdays: readonly number[] | null,
+  day: Day,
+) {
+  const given =
+    part && opened.date ? timeOn(part, opened.date.day).startsAt : null
+  const seriesDay =
+    given === null ? null : dayOf(Math.floor(wallAt(given) / DAY))
+  const isPicked = weekdays?.includes(weekdayOf(numberOf(day))) ?? true
+  const hasOwnTime =
+    given !== null && !opened.isRepeated && opened.startsAt !== given
+  const isOfSeries = seriesDay !== null && (hasOwnTime || !isPicked)
+  return { seriesDay, hasOwnTime, counted: isOfSeries ? seriesDay : day }
+}
+
+/**
  * The new rule gives no date: its first one is after its end, or where the next part
- * begins, or each one was deleted alone. The open one counts, also as an event of its own.
- * Or nothing says its unit.
+ * begins, or each one was deleted alone. The open date is the first one, also when it is an
+ * event of its own. Or nothing says its unit.
  */
 export function isWithoutDate(
   now: Screen,
-  { series, date, isRepeated }: ShownDate,
+  opened: ShownDate,
   edit: PlannedEdit["edit"],
 ): boolean {
   if (edit.do !== "change" || !edit.repeat) return false
   const { repeat, form } = edit
-  const part = now.parts.find(({ record }) => series.includes(record))
+  const part = now.parts.find(({ record }) => opened.series.includes(record))
   const unit = repeat.unit ?? part?.rule.unit
   if (!unit) return true
   const old = unit === part?.rule.unit ? part.rule : null
@@ -391,7 +412,8 @@ export function isWithoutDate(
     unit === "week" ? (repeat.weekdays ?? old?.weekdays ?? null) : null
   const until =
     repeat.until === undefined ? (part?.rule.until ?? null) : repeat.until
-  const from = findPicked(weekdays, readTyped(form).day)
+  const { counted } = dayCounted(opened, part, weekdays, readTyped(form).day)
+  const from = findPicked(weekdays, counted)
   if (until && until < from) return true
   if (!part) return false
   const { family, rule: before } = part
@@ -399,7 +421,7 @@ export function isWithoutDate(
   const rule = { ...before, from, unit, every, weekdays, until }
   const start = addDays(from, -before.shift)
   return namesOf({ ...part, rule, start }).every((day) => {
-    const isOpen = !isRepeated && day === date?.day
+    const isOpen = !opened.isRepeated && day === start
     return !isOpen && isHidden(now, { event: family, day })
   })
 }
@@ -420,17 +442,12 @@ function checkRule(
     unit === "week"
       ? (change.weekdays ?? (isCounted ? old?.weekdays : null) ?? null)
       : null
-  // The day that counts for the others: the one of the form, when they can follow it.
-  const given =
-    part && opened.date ? timeOn(part, opened.date.day).startsAt : null
-  const seriesDay =
-    given === null ? null : dayOf(Math.floor(wallAt(given) / DAY))
-  const typedWeekday = weekdayOf(numberOf(typed.day))
-  const isPicked = weekdays?.some((one) => one === typedWeekday) ?? true
-  const hasOwnTime =
-    given !== null && !opened.isRepeated && opened.startsAt !== given
-  const counted =
-    seriesDay !== null && (hasOwnTime || !isPicked) ? seriesDay : typed.day
+  const { seriesDay, hasOwnTime, counted } = dayCounted(
+    opened,
+    part,
+    weekdays,
+    typed.day,
+  )
   // The weeks count from the first picked day, as the form does with its own.
   const anchor = findPicked(weekdays, counted)
   const rule: Repeat = {
