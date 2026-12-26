@@ -4,6 +4,7 @@ import { checkTexts } from "./calendarTexts"
 import { keyOfDate, readDate, type ShownDate } from "./calendar"
 import {
   checkEdit,
+  checkHidden,
   findAfter,
   findOpen,
   formNow,
@@ -199,15 +200,22 @@ export class CalendarJudge {
   wrote(
     device: number,
     did: Did,
-    records: { readonly before: Records; readonly after: Records },
-    waits: ReadonlySet<string>,
+    saved: {
+      readonly before: Records
+      readonly after: Records
+      readonly waits: ReadonlySet<string>
+      readonly sent: ReadonlySet<string> | null
+    },
   ): void {
-    const [before, after] = [screenOf(records.before), screenOf(records.after)]
+    const [before, after] = [screenOf(saved.before), screenOf(saved.after)]
     const last = this.#logs.findLast(
       (one) => one.device === device && one.did.do === "edit",
     )
     if (did.do === "edit") {
-      const faults = checkEdit(before, after, did)
+      const faults = [
+        ...checkEdit(before, after, did),
+        ...(saved.sent ? checkHidden(before, after, did, saved.sent) : []),
+      ]
       if (faults.length > 0)
         fail(`device ${device}, ${toText(did)}: ${faults.join("; ")}`)
     }
@@ -251,7 +259,7 @@ export class CalendarJudge {
       device,
       did,
       seen,
-      waits,
+      waits: saved.waits,
       before,
       after,
       open: open ?? null,
@@ -261,7 +269,7 @@ export class CalendarJudge {
     const lost = this.#logs.slice(0, this.#forgotten)
     this.#contest(
       lost.filter((one) => !seen.has(one.id)),
-      [writtenIn(records)],
+      [writtenIn(saved)],
     )
   }
 

@@ -542,7 +542,8 @@ export async function writeWorkspace<R>(
  *
  * Refused when an event that it would change is in a series now, made elsewhere since:
  * the undo is of one date, and would write them all. A deleted event still comes back.
- * Refused too when it would give a task to an event that is gone.
+ * Refused too when it would give a task to an event that is gone, or take away an event
+ * with a task that was added to it since.
  */
 export const undoWork = (
   changes: readonly ItemChange[],
@@ -578,8 +579,14 @@ export const undoWork = (
         if (table === "tasks") writtenTasks.push(removed)
         await tx.add(table, removed as object as WorkspaceRows[typeof table])
       } else if (change.type === "add") {
-        if (isSameRow(row, renamed(change.key, change.row)))
-          await tx.remove(table, key)
+        if (!isSameRow(row, renamed(change.key, change.row))) continue
+        // The tasks of the same edit are gone already.
+        if (
+          table === "personalEvents" &&
+          (await tx.all("tasks")).some(({ owner }) => owner === key)
+        )
+          throw new UndoRefusedError()
+        await tx.remove(table, key)
       } else if (row) {
         const restored: Fields = Object.fromEntries(
           Object.entries(change.before).filter(([name]) =>

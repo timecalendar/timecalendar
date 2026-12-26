@@ -660,7 +660,9 @@ for (const write of plan.writes) save(write)
 
 - **`content` is what `datesBetween` is given**, with the `tasks` of these events. Give it
   every event of the family, whatever the dates on screen: a part that is missing would
-  not be cut or deleted with the others.
+  not be cut or deleted with the others. Leave out a place, a note or an exam mark that
+  nobody ever set: null says that a student emptied it. The plan copies an event as it is,
+  and an empty note could replace the one that another device typed on that date.
 - **`form` is all that the form showed, and nothing to compute.** Start it with
   `dateFormValuesOf(shown)`, keep these values, and give them with those of the save, also
   when nothing was typed. The record of a series holds the time of its first date: a form

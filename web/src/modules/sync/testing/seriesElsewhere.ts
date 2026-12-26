@@ -75,7 +75,14 @@ const change =
     do: "change",
     form: { opened, saved: { ...opened, ...changes(opened) } },
   })
-export const rename = change(() => ({ title: "Handball" }))
+export const renameTo = (title: string) => change(() => ({ title }))
+export const rename = renameTo("Handball")
+/** "Jamais": the dates that follow are deleted. */
+export const stopHere = (opened: EventFormValues): SeriesEdit => ({
+  do: "change",
+  form: { opened, saved: opened },
+  repeat: null,
+})
 export const moveBy = (days: number) =>
   change(({ startsAt, endsAt }) => ({
     startsAt: new Date(startsAt.getTime() + days * DAY_MS),

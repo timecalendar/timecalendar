@@ -7,6 +7,7 @@ import path from "node:path"
 import { promisify } from "node:util"
 
 import journal from "./src/db/migrations/meta/_journal.json"
+import channels from "./watch/channels.json"
 
 // The runtime version is the hash that the command of the builds and of the updates
 // gives. It must change with the shape of the data that this version writes.
@@ -27,6 +28,16 @@ const FORMAT: Change = {
   from: `SYNC_FORMAT = ${SYNC_FORMAT}`,
   to: `SYNC_FORMAT = ${SYNC_FORMAT + 1}`,
 }
+const watch = (isOn: boolean): Change => ({
+  file: "watch/channels.json",
+  from: `"production": ${channels.production}`,
+  to: `"production": ${isOn}`,
+})
+const WATCH_CODE: Change = {
+  file: "watch/app/TimeCalendarWatchApp.swift",
+  from: "import SwiftUI",
+  to: "import SwiftUI // changed",
+}
 
 let folder: string
 let preload: string
@@ -37,13 +48,17 @@ beforeAll(() => {
   fs.writeFileSync(
     preload,
     `const fs = require("node:fs")
-     const { file, from, to } = JSON.parse(process.env.TEST_CHANGE)
+     const changes = JSON.parse(process.env.TEST_CHANGES)
      const read = fs.readFileSync
      fs.readFileSync = (path, ...rest) => {
        const content = read(path, ...rest)
-       return String(path).endsWith(file) && typeof content === "string"
-         ? content.replace(from, to)
-         : content
+       const here = changes.filter(({ file }) => String(path).endsWith(file))
+       if (here.length === 0) return content
+       const changed = here.reduce(
+         (text, { from, to }) => text.replace(from, to),
+         String(content),
+       )
+       return typeof content === "string" ? changed : Buffer.from(changed)
      }`,
   )
 })
@@ -51,13 +66,13 @@ afterAll(() => fs.rmSync(folder, { recursive: true }))
 
 type Fingerprint = {
   hash: string
-  sources: { id?: string; contents?: string }[]
+  sources: { id?: string; filePath?: string; contents?: string }[]
 }
 
 async function readRuntime(
   platform: string,
   environment: Record<string, string>,
-  change = NOTHING,
+  ...changes: Change[]
 ) {
   const { stdout } = await promisify(execFile)(
     process.execPath,
@@ -73,7 +88,7 @@ async function readRuntime(
         ...process.env,
         ...environment,
         NODE_OPTIONS: `--require ${preload}`,
-        TEST_CHANGE: JSON.stringify(change),
+        TEST_CHANGES: JSON.stringify(changes),
       },
       maxBuffer: 32 * 1024 * 1024,
     },
@@ -81,7 +96,10 @@ async function readRuntime(
   const { hash, sources } = JSON.parse(stdout) as Fingerprint
   const config = sources.find(({ id }) => id === "expoConfig")?.contents ?? "{}"
   const { extra } = JSON.parse(config) as { extra?: { storedData?: unknown } }
-  return { hash, storedData: extra?.storedData }
+  const watchFiles = sources.filter(({ filePath }) =>
+    filePath?.startsWith("watch/"),
+  )
+  return { hash, storedData: extra?.storedData, watchFiles }
 }
 
 const PRODUCTION = {
@@ -114,5 +132,18 @@ describe.each(["ios", "android"])("the runtime version on %s", (platform) => {
     )
     expect(now?.storedData).toBeUndefined()
     expect(migrated).toEqual(now)
+  }, 60_000)
+
+  // Android has no watch app, but Expo hashes the whole config for both platforms.
+  it("follows the watch app only when it is in the build", async () => {
+    const [off, offChanged, on, onChanged] = await Promise.all([
+      readRuntime(platform, PRODUCTION, watch(false)),
+      readRuntime(platform, PRODUCTION, watch(false), WATCH_CODE),
+      readRuntime(platform, PRODUCTION, watch(true)),
+      readRuntime(platform, PRODUCTION, watch(true), WATCH_CODE),
+    ])
+    expect(off.watchFiles).toEqual([])
+    expect(offChanged).toEqual(off)
+    expect(new Set([off, on, onChanged].map(({ hash }) => hash)).size).toBe(3)
   }, 60_000)
 })

@@ -281,6 +281,39 @@ describe("devices with the engine of the apps", () => {
     ])
   })
 
+  // The deletion of a changed date says again that its date is hidden.
+  it.each([
+    { name: "an account", storedBytes: null },
+    { name: "a full account", storedBytes: SYNC_LIMITS.accountBytes },
+  ])(
+    "keeps in $name a value said again after another device replaced it",
+    async ({ storedBytes }) => {
+      const first = await openDevice()
+      const second = await openDevice()
+      await first.save([addEvent("event"), setTitle("event", "Match")])
+      await first.sync()
+      await second.sync()
+      if (storedBytes !== null)
+        await test.db.query(
+          `UPDATE "account" SET "storedBytes" = $1 WHERE "id" = $2`,
+          [storedBytes, student.id],
+        )
+
+      await second.save([setTitle("event", "Club")])
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      // One edit of an app: it saves no value that is there already.
+      await first.save([setTitle("event", "Club"), setTitle("event", "Match")])
+      for (const device of [first, second, first]) await device.sync()
+
+      for (const device of [first, second]) {
+        expect(await itemsOf(device)).toMatchObject([
+          { record: "event", fields: { title: "Match" } },
+        ])
+        expect((await device.read()).queue).toEqual([])
+      }
+    },
+  )
+
   // D02, loss 13, and what support can still do then (`server/README.md`).
   it("gives back a calendar removed on a device that had not received a copy", async () => {
     const { token, id } = await calendarFactory().create()

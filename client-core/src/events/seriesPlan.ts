@@ -30,12 +30,7 @@ import type {
   SeriesWrite,
 } from "./seriesEdit"
 import { considerEdit, type SeriesQuestion } from "./seriesQuestion"
-import {
-  deleteMovedTasks,
-  fieldsOf,
-  isSame,
-  SeriesWrites,
-} from "./seriesWrites"
+import { copyOf, deleteMovedTasks, isSame, SeriesWrites } from "./seriesWrites"
 import {
   isSameTime,
   isShownBy,
@@ -154,7 +149,7 @@ function planLoneEvent(
   if (edit.do === "delete") {
     const partOf = event.repeat ? readDateOf(event.partOf) : null
     if (partOf) endPrevious(partOf.event, partOf.day, context)
-    if (hidden) writes.hideDate(hidden)
+    if (hidden) writes.hideLeftDate(hidden)
     // That one stays for the date, and its series gives it again when "Jamais" is taken back.
     else if (!partOf && isKeptBeside(event, context)) writes.freeDate(event)
     writes.deleteEvent(event)
@@ -173,7 +168,7 @@ function planLoneEvent(
   if (edit.repeat) {
     const first = readFirstRule(event, onForm, edit.repeat, clock)
     if (!first) return null
-    if (hidden) writes.hideDate(hidden)
+    if (hidden) writes.hideLeftDate(hidden)
     writes.keepIdOf(event)
     fields.time = first.time
     startsAt = first.startsAt
@@ -214,7 +209,7 @@ function deleteThis(opened: DateOfSeries, context: Context) {
   // Before the date goes: the next one would show them.
   if (isAboutTasks(opened, "this")) writes.deleteTasks(series.event.id)
   if (own) {
-    writes.hideDate(date)
+    writes.hideLeftDate(date)
     writes.deleteEvent(own)
   } else writes.hideDate(date)
 }
@@ -316,7 +311,7 @@ function changeSeveral(
   let { id } = series.event
   if (answer === "following") {
     id = writes.createSeries({
-      ...fieldsOf(next.event),
+      ...copyOf(next.event),
       time: timeOfSeries(next),
       partOf: nameIn(series, startOf(next)),
     })
@@ -367,7 +362,8 @@ function followSeries(
   },
 ): Partial<SeriesEventFields> {
   const kept = TEXTS.filter(
-    (name) => texts[name] !== undefined && event[name] === series.event[name],
+    (name) =>
+      texts[name] !== undefined && isSame(event[name], series.event[name]),
   )
   const time = timeAfter(event, day, { series, next })
   return {

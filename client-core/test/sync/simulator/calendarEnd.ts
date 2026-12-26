@@ -59,6 +59,8 @@ export const ACCEPTED = {
     "design: one device chose Jamais on the first date, and another made a part of the series: a date of it that was deleted shows again",
   deletedDateBack:
     "design: a device deleted a date of a series, another deleted the series without having seen that, and one of the two took its deletion of the series back: the date shows again",
+  deletedDateInPart:
+    "design: a device deleted a date that was an event of its own, and another, which had not seen that, deleted the series or the following dates later: a part that it did not know shows the date again",
   startHidden:
     "design: a device made an event repeat, then deleted or moved its first date, and another one had written on that event: it shows on the next dates",
   serverRestored:
@@ -88,7 +90,7 @@ export const ACCEPTED = {
   undoneMeanwhile:
     "new risk: two devices deleted one date, or its series, and one took it back, or brought it back from the offer: the date shows, twice when both did",
   detachedPart:
-    "new risk: a part left another one of the same day, while a second device cut it or made one of its dates an event of its own: these dates show twice",
+    "new risk: a part left another one of the same day, while a second device cut it, changed its rule or made one of its dates an event of its own: these dates show twice, or under the name of that part alone",
   twoEvents:
     "new risk: two devices took one date out of the series under two ids: it shows twice",
 } as const
@@ -628,14 +630,20 @@ class End {
             this.#isOffered(edit, event, key),
         ) ?? false
     const written = edits.filter(({ isWritten }) => isWritten)
-    // Or the student hid this date afterwards, with what was typed on it.
+    // Or the student hid this date afterwards, with what was typed on it, and it stayed so.
+    const isBackSince = ({ id }: Entry) =>
+      this.#logs.some(
+        ({ did, seen, was, is }) =>
+          did.do === "undo" && seen.has(id) && !was.has(key) && is.has(key),
+      )
     const isHidden = ({ id, is }: Entry) =>
       this.#logs.some(
         (one) =>
           one.seen.has(id) &&
           is.has(key) &&
           one.was.has(key) &&
-          !one.is.has(key),
+          !one.is.has(key) &&
+          !isBackSince(one),
       )
     const left = (written.length > 0 ? lastOf(written) : brought).filter(
       (one) => !isGone(one) && !isHidden(one),
@@ -703,6 +711,7 @@ class End {
     if (last.length === 0)
       return [`${key} has ${name} ${value}, which nobody typed`]
     const isAccepted = last.every((edit) => {
+      if (edit.shown.has(value)) return true
       const others = edits.filter((one) => isConcurrent(one, edit))
       // Both typed on one event: the last one stays, as in any event.
       const isBeaten = others.some((one) =>
@@ -936,6 +945,7 @@ class End {
       if (lost.length > 0 || shows.length === 0) return lost
       // A deleted date is hidden in each part, whoever made it.
       if (own.length === 0 && hides.some(isDeletion)) return []
+      if (shows.every((edit) => this.#isRenamed(key, edit))) return []
       if (own.length === 0 && hides.length > 0) {
         const isEndedOver = (undo: Entry, end: Entry) =>
           givesBack(undo, key) &&
@@ -1014,6 +1024,13 @@ class End {
   #checkHidden(key: string, hides: readonly Entry[]): string[] {
     // A new day or a new rule moves the event with all that is on it.
     if (!hides.some(isDeletion)) return []
+    // It hid nothing: a restore gave back the very event that it deleted.
+    const isTakenAway = (event: string) =>
+      hides.every(
+        (one) =>
+          !isDeletion(one) ||
+          (has(one.before, event) && !has(one.after, event)),
+      )
     return this.#logs
       .filter((one) => isUnseenBy(hides, one))
       .flatMap((edit) =>
@@ -1022,6 +1039,7 @@ class End {
             ({ event, isRepeated }) =>
               !isRepeated &&
               has(this.#now, event) &&
+              !isTakenAway(event) &&
               !this.#isAcceptedOn(edit, event) &&
               !isCopyOn(edit, event) &&
               this.#isTypedOn(edit, event) &&
@@ -1213,9 +1231,12 @@ class End {
       (dates.get(key) ?? NONE).map(({ event }) => event)
     const carriers = this.#carriersOf(key, date.event)
     if (this.#isBack(date)) return this.#accept("serverRestored")
-    if (this.#isGivenBack(key, date)) return this.#accept("hiddenDateBack")
+    if (this.#isGivenBack(key, date, last))
+      return this.#accept("hiddenDateBack")
     if (last.every(isDeletion) && this.#isBackWithOthers(key, date.event))
       return this.#accept("deletedDateBack")
+    if (last.every(isDeletion) && this.#isBackInPart(key, date))
+      return this.#accept("deletedDateInPart")
     const part = this.#now.parts.find(({ record }) => record === date.event)
     /** Another part of now starts on the same day, and this device did not have both. */
     const isTwinOf = (seen: Screen) =>
@@ -1339,19 +1360,63 @@ class End {
     )
   }
 
-  /** Another device had made the part that gives this date, unseen. */
-  #isGivenBack(key: string, { event, date }: ShownDate): boolean {
+  /**
+   * Each time that this date was deleted alone, it was an event of its own, and another device,
+   * which had not seen that, deleted the series or the following dates later. The date became
+   * visible with it, in a part that this device did not know. A date that is deleted last stays
+   * deleted.
+   */
+  #isBackInPart(key: string, { event, isRepeated }: ShownDate): boolean {
+    const alone = this.#logs.filter(
+      (one) =>
+        isDeletion(one) &&
+        one.did.do === "edit" &&
+        one.did.answer === "this" &&
+        one.was.has(key),
+    )
+    const showsLater = (one: Entry, other: Entry) =>
+      isDeletion(other) &&
+      (isAllDeleted(other) || isCut(other)) &&
+      other.id > one.id &&
+      isConcurrent(one, other) &&
+      !has(other.before, event) &&
+      this.#isHidden(other.before, key) &&
+      !this.#isHidden(other.after, key)
+    return (
+      isRepeated &&
+      alone.length > 0 &&
+      alone.every(
+        (one) =>
+          one.was.get(key)?.every((date) => !date.isRepeated) &&
+          this.#logs.some((other) => showsLater(one, other)),
+      )
+    )
+  }
+
+  /**
+   * "Jamais" gives this date back, and another device had made the part that shows it, unseen.
+   * The date was deleted before that part was made, or in it. Who deletes it with "Jamais"
+   * on the screen does not see it again.
+   */
+  #isGivenBack(
+    key: string,
+    { event, date }: ShownDate,
+    last: readonly Entry[],
+  ): boolean {
     if (!date || (this.#dates.get(key) ?? NONE).length !== 1) return false
+    const isDeletedInIt = last.some(
+      (edit) => isDeletion(edit) && has(edit.before, event),
+    )
     const makers = this.#logs.filter(
       ({ before, after, was }) =>
         !has(before, event) &&
         Boolean(fieldsIn(after, event)?.repeat) &&
-        this.#isHidden(before, key) &&
-        !was.has(key),
+        (isDeletedInIt || (this.#isHidden(before, key) && !was.has(key))),
     )
     return this.#logs.some(
       (one) =>
         this.#showsHidden(one, key) &&
+        last.every(({ seen }) => !seen.has(one.id)) &&
         makers.some((maker) => isConcurrent(maker, one)),
     )
   }
@@ -1525,6 +1590,27 @@ class End {
         this.#makesPartFor(other, key) ||
         (isOwn(other.is) && !isOwn(other.was)),
     )
+  }
+
+  /**
+   * A part left another one of the same day, while a second device gave it a rule on these
+   * days. They have the name of that part alone since, each once and at the same hour.
+   */
+  #isRenamed(key: string, edit: Entry): boolean {
+    const given = edit.is.get(key) ?? NONE
+    const isThere = ({ event, isRepeated, startsAt, endsAt }: ShownDate) =>
+      isRepeated &&
+      this.#changesRule(edit, event) &&
+      this.#logs.some(
+        (one) => isConcurrent(one, edit) && leavesFamily(one, event),
+      ) &&
+      this.#now.calendar.dates.filter(
+        (date) =>
+          date.event === event &&
+          date.startsAt === startsAt &&
+          date.endsAt === endsAt,
+      ).length === 1
+    return given.every(isThere) && this.#accept("detachedPart")
   }
 
   #changesRule({ before, after }: Entry, event: string): boolean {
@@ -1751,7 +1837,9 @@ class End {
       items.some(hasTyped) ||
       offers.some(
         (line) =>
-          OFFERED.every((name) => name in line.fields) && hasTyped(line),
+          // An event without a place or a note was never given one.
+          OFFERED.every((name) => name in line.fields || !(name in fields)) &&
+          hasTyped(line),
       )
     )
   }
@@ -1919,7 +2007,8 @@ class End {
     const ruleIn = (screen: Screen) =>
       fieldsIn(screen, given.event)?.repeat as Repeat | null | undefined
     const starters = this.#logs.filter(
-      ({ before, after }) => ruleIn(before) === null && ruleIn(after),
+      ({ before, after }) =>
+        has(before, given.event) && !ruleIn(before) && ruleIn(after),
     )
     const maker = this.#logs.find(
       ({ before, after }) => !has(before, own.event) && has(after, own.event),

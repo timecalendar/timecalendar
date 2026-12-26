@@ -74,10 +74,12 @@ export type Sent = {
   kind: string
   record: string
   fields?: object
+  /** Those that a deleted event takes with it. */
+  tasks?: readonly string[]
   by?: string
 }
 
-/** A queue, without the ids. */
+/** A queue, without the ids. A deletion says how many tasks it names. */
 export const linesOfQueue = (
   queue: readonly Pick<QueueRow, "action" | "kind" | "fields" | "at">[],
 ) =>
@@ -85,7 +87,7 @@ export const linesOfQueue = (
     [
       action,
       kind,
-      action === "delete" ? "" : fields.toSorted().join(),
+      action === "delete" ? fields.length : fields.toSorted().join(),
       at === null && action !== "delete" ? "repair" : "typed",
     ].join(" "),
   )
@@ -96,10 +98,14 @@ export const linesOfQueue = (
  */
 export const wantedQueue = (writes: readonly Sent[]) =>
   writes.flatMap(
-    ({ do: action, kind, record, fields = {}, by = "student" }, rank) => {
+    (
+      { do: action, kind, record, fields = {}, tasks = [], by = "student" },
+      rank,
+    ) => {
       const later = writes.slice(rank + 1).filter((it) => it.record === record)
       const who = by === "repair" ? "repair" : "typed"
       const names = Object.keys(fields)
+      if (action === "delete") return `delete ${kind} ${tasks.length} ${who}`
       if (action !== "change")
         return `${action} ${kind} ${names.toSorted().join()} ${who}`
       return names

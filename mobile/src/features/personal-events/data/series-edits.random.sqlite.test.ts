@@ -76,8 +76,6 @@ function drawFamily(random: Random): SeriesContent {
     color: "#E91E63",
     time: { startsAt, endsAt: new Date(startsAt.getTime() + 2.5 * HOUR_MS) },
     location: "Gymnase",
-    description: null,
-    exam: null,
     repeat: {
       from,
       shift: 0,

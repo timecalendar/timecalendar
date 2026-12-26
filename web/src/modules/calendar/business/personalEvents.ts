@@ -4,7 +4,6 @@ import {
   DEFAULT_EVENT_START_HOUR,
   isMovedBy,
   roundUpToHalfHour,
-  type EventFields,
   type SeenDate,
 } from "@timecalendar/client-core/events"
 import { hasExamKeyword } from "@timecalendar/client-core/exams"
@@ -47,18 +46,6 @@ export const movedBy = (
     (on, move) => (on && isMovedBy(on, move) ? move.to : on),
     seen,
   )
-
-/** An event of the student's own, as the form reads it. */
-export const eventFieldsOfRow = (row: PersonalEventRow): EventFields => ({
-  title: row.title,
-  color: row.color,
-  time: {
-    startsAt: new Date(row.time.start),
-    endsAt: new Date(row.time.end),
-  },
-  location: row.location ?? null,
-  description: row.description ?? null,
-})
 
 const isExam = ({ exam, title }: PersonalEventRow) =>
   exam === "forced" || (exam !== "dismissed" && hasExamKeyword(title))

@@ -7,7 +7,11 @@ import { fileURLToPath } from "node:url"
 const require = createRequire(import.meta.url)
 const plist = require("@expo/plist").default
 const xcode = require("xcode")
+const { addWatchTargets } = require("../watch/app.plugin.js")
 
+const SDK_PROJECT = fileURLToPath(
+  new URL("../plugins/__fixtures__/sdk58/project.pbxproj", import.meta.url),
+)
 const APPLICATION_PRODUCT_TYPE = "com.apple.product-type.application"
 const IPAD_ORIENTATIONS_KEY = "UISupportedInterfaceOrientations~ipad"
 const GENERIC_ORIENTATIONS_KEY = "UISupportedInterfaceOrientations"
@@ -47,6 +51,23 @@ const targetBuildConfigurations = (project, target) => {
     )
     return configuration
   })
+}
+
+/** The iPhone app. The Apple Watch app has the same product type and another SDK. */
+export const findApplicationTarget = (project) => {
+  const targets = Object.values(project.pbxNativeTargetSection()).filter(
+    (target) =>
+      unquote(target.productType) === APPLICATION_PRODUCT_TYPE &&
+      targetBuildConfigurations(project, target).every(
+        ({ buildSettings }) => unquote(buildSettings.SDKROOT) !== "watchos",
+      ),
+  )
+  assert.equal(
+    targets.length,
+    1,
+    `Expected one iPhone application target, found ${targets.length}`,
+  )
+  return targets[0]
 }
 
 export const verifyTargetConfigurations = (configurations) => {
@@ -196,16 +217,8 @@ export const verifyGeneratedProject = (iosRoot) => {
   const project = xcode.project(findProjectFile(iosRoot))
   project.parseSync()
 
-  const applicationTarget = project.getTarget(APPLICATION_PRODUCT_TYPE)
-  assert.ok(
-    applicationTarget,
-    "Generated Xcode project has no application target",
-  )
-
-  const configurations = targetBuildConfigurations(
-    project,
-    applicationTarget.target,
-  )
+  const applicationTarget = findApplicationTarget(project)
+  const configurations = targetBuildConfigurations(project, applicationTarget)
   const { family, plistPath } = verifyTargetConfigurations(configurations)
   const resolvedPlistPath = resolvePlistPath(iosRoot, plistPath)
   assert.ok(
@@ -251,7 +264,7 @@ export const verifyGeneratedProject = (iosRoot) => {
   )
   verifyAppDelegateFirebase(fs.readFileSync(appDelegatePath, "utf8"))
 
-  console.log(`Application target: ${unquote(applicationTarget.target.name)}`)
+  console.log(`Application target: ${unquote(applicationTarget.name)}`)
   console.log(`TARGETED_DEVICE_FAMILY=${family}`)
   console.log(`UIRequiresFullScreen=${infoPlist.UIRequiresFullScreen}`)
   console.log("FirebaseApp.configure()=present")
@@ -452,6 +465,21 @@ const runSelfTest = () => {
       }),
     /must not be used for tracking/,
   )
+
+  // The watch app is an application too, whatever the order of the targets.
+  const project = xcode.project(SDK_PROJECT)
+  project.parseSync()
+  const phone = findApplicationTarget(project)
+  addWatchTargets(project, {
+    bundleIdentifier: "com.example.app",
+    files: { TimeCalendarWatch: [], TimeCalendarWatchWidget: [] },
+  })
+  project.getFirstProject().firstProject.targets.reverse()
+  assert.equal(
+    unquote(project.getTarget(APPLICATION_PRODUCT_TYPE).target.name),
+    "TimeCalendarWatch",
+  )
+  assert.equal(findApplicationTarget(project), phone)
 
   verifyAppDelegateFirebase("FirebaseApp.configure()")
   assert.throws(

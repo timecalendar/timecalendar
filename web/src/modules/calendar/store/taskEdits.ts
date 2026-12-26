@@ -110,10 +110,10 @@ export const addTask =
     held?: EventCache,
     /** The date that it was typed on, when it was left there and not submitted. */
     on?: SeenDate,
+    id = newId(),
   ): WorkspaceWork<boolean> =>
   async (tx) => {
     if (validateTaskText(typed)) return false
-    const id = newId()
     const place = await findPlace(tx, id, target, held, on)
     if (!place) return false
     const { owner, position, moved } = place
