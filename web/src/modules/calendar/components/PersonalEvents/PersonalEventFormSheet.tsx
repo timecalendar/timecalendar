@@ -2,7 +2,7 @@ import Alert from "@mui/material/Alert"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { type Ref, useId, useMemo, useState } from "react"
+import { type Ref, useId, useMemo, useRef, useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import {
@@ -60,6 +60,8 @@ export type PersonalEventFormSheetProps = {
     helpers: FormHelpers<EventFormValues>,
     /** Null while the form shows nothing of it. */
     repeat: RepeatForm | null,
+    /** The day that another one was typed over: the event can be on that one since. */
+    replacedDay: Date | null,
   ) => Promise<void>
   onClose: () => void
 }
@@ -82,6 +84,7 @@ export function PersonalEventFormSheet({
   const formId = useId()
   const schema = useMemo(() => createEventFormSchema(t), [t])
   const [asksToDiscard, setAsksToDiscard] = useState(false)
+  const replacedDay = useRef<Date | null>(null)
   const {
     control,
     handleSubmit,
@@ -122,13 +125,14 @@ export function PersonalEventFormSheet({
   const submit = async (values: EventFormValues) => {
     const read = repeat.readWith(values)
     if (read?.error) return repeat.focusError()
-    await onSubmit(values, { setError, reset }, read)
+    await onSubmit(values, { setError, reset }, read, replacedDay.current)
     guard.wait()
   }
 
   const checkTime = () => void trigger(["startsAt", "endsAt"])
 
-  const changeTime = (time: EventTime) => {
+  const changeTime = (time: EventTime, typedOver: Date | null) => {
+    replacedDay.current = typedOver
     setValue("startsAt", time.startsAt)
     setValue("endsAt", time.endsAt)
     if (isSubmitted || errors.startsAt || errors.endsAt) checkTime()

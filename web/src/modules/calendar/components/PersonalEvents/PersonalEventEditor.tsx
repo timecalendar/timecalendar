@@ -7,6 +7,7 @@ import {
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
+import { onDayOf } from "../../business/formDay"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
@@ -96,6 +97,7 @@ export function PersonalEventEditor({
     values: EventFormValues,
     _: FormHelpers<EventFormValues>,
     repeat: RepeatForm | null,
+    replacedDay: Date | null,
   ) => {
     if (!open) return
     // What is typed stays, and nothing is added a second time.
@@ -109,9 +111,10 @@ export function PersonalEventEditor({
     const isRepeatChanged = repeat?.isChanged === true
     if (!isRepeatChanged && Object.keys(changes).length === 0) return onClose()
     if (isOfSeries || isRepeatChanged) {
+      const opened = replacedDay ? onDayOf(initial, replacedDay) : initial
       const isSaved = await series.start({
         ...now,
-        edit: changeOf({ opened: initial, saved: values }, repeat?.edit),
+        edit: changeOf({ opened, saved: values }, repeat?.edit),
       })
       // The details follow the date of a series, and nothing follows a lone event.
       const placed = repeat?.first ?? changes.time?.startsAt

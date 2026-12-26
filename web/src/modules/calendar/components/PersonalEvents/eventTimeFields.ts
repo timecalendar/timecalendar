@@ -1,8 +1,11 @@
 import { withStart, type EventTime } from "@timecalendar/client-core/events"
+import { onDayOf } from "../../business/formDay"
 import {
-  dayAfter,
   dayOf,
+  daysAfter,
+  daysBetween,
   fromDateTimeText,
+  noonOf,
   toDateTimeText,
   type DateTimeText,
 } from "./dateTimeText"
@@ -25,8 +28,17 @@ export type EventTimeFields = {
   end: Moment
   /** The day of the start, or the last one it had while its date is half typed. */
   day: string
+  /**
+   * The day of the event that the student typed another one over. Null once it is typed
+   * back, and not when the event comes to the same day meanwhile.
+   */
+  replacedDay: string | null
   /** The student asked for the date of the end, or typed in it. */
   isEndDateAsked: boolean
+  /** The date of the end was typed, and is not as many days after the start as it was. */
+  isEndDateTyped: boolean
+  /** The days from the start to the end when the form opened. */
+  nights: number
   /**
    * The event whose duration the end keeps when the start changes. A browser reads
    * the "1" of "18" as an hour too, so what is typed in the start never changes it:
@@ -34,7 +46,10 @@ export type EventTimeFields = {
    */
   from: (EventTime & { isEndDateAsked: boolean }) | null
   /** Before the second date was opened or closed. Lost once a time changes. */
-  beforeToggle: Pick<EventTimeFields, "end" | "isEndDateAsked" | "from"> | null
+  beforeToggle: Pick<
+    EventTimeFields,
+    "end" | "isEndDateAsked" | "isEndDateTyped" | "from"
+  > | null
 }
 
 export const isWhole = ({ value }: Moment) => !Number.isNaN(value.getTime())
@@ -71,15 +86,21 @@ const measured = (fields: EventTimeFields): EventTimeFields => {
   }
 }
 
-export const fieldsOf = ({ startsAt, endsAt }: EventTime): EventTimeFields =>
-  measured({
-    start: momentAt(startsAt),
-    end: momentAt(endsAt),
-    day: toDateTimeText(startsAt).date,
+export const fieldsOf = ({ startsAt, endsAt }: EventTime): EventTimeFields => {
+  const [start, end] = [momentAt(startsAt), momentAt(endsAt)]
+  const day = start.text.date
+  return measured({
+    start,
+    end,
+    day,
+    replacedDay: null,
     isEndDateAsked: false,
+    isEndDateTyped: false,
+    nights: daysBetween(day, end.text.date),
     from: null,
     beforeToggle: null,
   })
+}
 
 /** A field was left: what it shows is what the student wants. */
 export const withFieldLeft = (fields: EventTimeFields): EventTimeFields =>
@@ -117,6 +138,50 @@ export function withStartText(
   }
 }
 
+/** The student typed in the date of the start, while the event is on this day. */
+export function withDayTyped(
+  fields: EventTimeFields,
+  date: string,
+  eventDay: string,
+): EventTimeFields {
+  const before = fields.replacedDay ?? eventDay
+  // Typed back, it can still be another one than that of an event that moved meanwhile.
+  const left = date === before ? eventDay : before
+  return {
+    ...withStartText(fields, { date }),
+    replacedDay: date === left ? null : left,
+  }
+}
+
+/** The event is on this day now. What nobody typed goes there with its hours. */
+export function withDayMoved(
+  fields: EventTimeFields,
+  eventDay: string,
+): EventTimeFields {
+  const { start, end, day, from, replacedDay, isEndDateTyped } = fields
+  if (replacedDay !== null || eventDay === day) return fields
+  const days = daysBetween(day, eventDay)
+  const noon = noonOf(eventDay)
+  const next = {
+    ...fields,
+    day: eventDay,
+    from: from && onDayOf(from, noon),
+    beforeToggle: null,
+  }
+  if (isWhole(start) && isWhole(end) && !isEndDateTyped) {
+    const time = { startsAt: start.value, endsAt: end.value }
+    const { startsAt, endsAt } = onDayOf(time, noon)
+    return { ...next, start: momentAt(startsAt), end: momentAt(endsAt) }
+  }
+  const moved = typed(start, { date: eventDay })
+  if (isEndDateTyped) return measured({ ...next, start: moved })
+  return {
+    ...next,
+    start: moved,
+    end: typed(end, { date: daysAfter(end.text.date, days) }),
+  }
+}
+
 export const withEndText = (
   fields: EventTimeFields,
   part: Partial<DateTimeText>,
@@ -126,6 +191,10 @@ export const withEndText = (
     end: typed(fields.end, part),
     // It stays under the hand that types the day of the start in it.
     isEndDateAsked: fields.isEndDateAsked || part.date !== undefined,
+    isEndDateTyped:
+      part.date === undefined
+        ? fields.isEndDateTyped
+        : daysBetween(fields.day, part.date) !== fields.nights,
     beforeToggle: null,
   })
 
@@ -134,13 +203,15 @@ export const withEndText = (
  * same day. A second press gives back exactly what was there.
  */
 export function withEndDateToggled(fields: EventTimeFields): EventTimeFields {
-  const { end, day, isEndDateAsked, from, beforeToggle } = fields
+  const { end, day, isEndDateAsked, isEndDateTyped, from, beforeToggle } =
+    fields
   if (beforeToggle) return { ...fields, ...beforeToggle, beforeToggle: null }
   const opens = !hasEndDate(fields)
   return measured({
     ...fields,
-    end: typed(end, { date: opens ? dayAfter(day) : day }),
+    end: typed(end, { date: opens ? daysAfter(day, 1) : day }),
     isEndDateAsked: opens,
-    beforeToggle: { end, isEndDateAsked, from },
+    isEndDateTyped: false,
+    beforeToggle: { end, isEndDateAsked, isEndDateTyped, from },
   })
 }
