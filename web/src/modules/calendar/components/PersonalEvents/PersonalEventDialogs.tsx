@@ -83,10 +83,14 @@ export function PersonalEventDialogs({
   })
   const removeWithTasks = async (shown: WorkspaceEvent, id: string) => {
     const { moves: before } = useWorkspaceStore.getState()
+    // Read at the press: what comes on screen after it was not seen.
+    const seenTasks = [
+      ...tasks.tasksOf(shown).map((task) => task.id),
+      ...taskEditing.typedFor(shown),
+    ]
     const unsaved = await taskEditing.saveAll(shown)
     if (unsaved === "tooLong") toast.error(t("tasks.tooLongKept"))
     if (unsaved) return
-    const seenTasks = taskEditing.seenWith(tasks.tasksOf(shown))
     const { personalEvents, moves } = useWorkspaceStore.getState()
     // The first task of a date, just saved, gives it an event of its own.
     const on = movedBy(seenDateOf(id, shown), moves.slice(before.length))

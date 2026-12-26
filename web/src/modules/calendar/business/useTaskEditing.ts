@@ -45,6 +45,8 @@ const newTextKeyOf = ({ key, personalId, dateOf }: WorkspaceEvent) =>
 type OnDate = { on: SeenDate | undefined }
 
 type NewText = OnDate & {
+  /** The one of its task, once saved. */
+  id: string
   /** `newTextKeyOf` the date where it was typed or submitted last. */
   key: string
   text: string
@@ -140,10 +142,8 @@ export type LeftTexts = {
 export function useTaskEditing() {
   const drafts = useRef(new Map<string, Draft>())
   const newTexts = useRef(new Set<NewText>())
-  /** The dates of the texts that are being added. */
-  const adding = useRef(new Set<OnDate>())
-  /** The tasks that this page makes, also before the screen shows them. */
-  const made = useRef(new Set<string>())
+  /** The texts that are being added: no list shows them yet. */
+  const adding = useRef(new Set<NewText>())
   /** The tasks being edited, as they were when the edit began. */
   const [edited, setEdited] = useState<readonly Task[]>([])
   /** How many new texts were saved while their field still shows them. */
@@ -152,12 +152,6 @@ export function useTaskEditing() {
   const actions = useMemo(() => {
     const publish = () =>
       setEdited([...drafts.current.values()].map(({ task }) => task))
-
-    const makeId = () => {
-      const id = newId()
-      made.current.add(id)
-      return id
-    }
 
     const cancel = (id: string) => {
       if (drafts.current.delete(id)) publish()
@@ -225,7 +219,7 @@ export function useTaskEditing() {
         event,
         kept.text,
         isLeft ? kept.on : undefined,
-        makeId(),
+        kept.id,
       )
       adding.current.delete(kept)
       if (saved?.value) return saved
@@ -250,7 +244,7 @@ export function useTaskEditing() {
           on: dateOf(task),
           place: placeKeyOf(place),
           text: task.text,
-          newId: makeId(),
+          newId: newId(),
         })
         publish()
       },
@@ -268,6 +262,7 @@ export function useTaskEditing() {
         if (kept) newTexts.current.delete(kept)
         if (text !== "")
           newTexts.current.add({
+            id: newId(),
             key: newTextKeyOf(event),
             text,
             on: placeOn(event),
@@ -321,11 +316,19 @@ export function useTaskEditing() {
         kept.isShared ||= isShared(to)
       },
       newTextOf,
-      /** What the student knows of the tasks on screen: also those that they just typed. */
-      seenWith: (shown: readonly Task[]): string[] => [
-        ...shown.map(({ id }) => id),
-        ...made.current,
-      ],
+      /** The tasks that this page adds or replaces for this event, and no list shows yet. */
+      typedFor: (event: WorkspaceEvent): string[] => {
+        const added = [...newTexts.current, ...adding.current].filter((text) =>
+          isTextOf(text, event),
+        )
+        const replaced = [...drafts.current.values()].filter((draft) =>
+          isOfEvent(draft, event),
+        )
+        return [
+          ...added.map(({ id }) => id),
+          ...replaced.map((draft) => draft.newId),
+        ]
+      },
       add: (event: WorkspaceEvent) => add(event),
       /**
        * Saves what is being typed for an event before it is removed, so that its
