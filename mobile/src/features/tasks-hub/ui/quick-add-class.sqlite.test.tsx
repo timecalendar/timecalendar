@@ -1,0 +1,337 @@
+/** @jest-environment ./jest/node-environment.js */
+
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
+import { router } from "expo-router"
+
+import { commitSync } from "@/features/calendar/data/sync/repository"
+import { saveTaskPositionsAtStart } from "@/features/event-checklists"
+import { readTasks } from "@/features/event-checklists/data"
+import { GONE_AFTER_MS } from "@/features/personal-events/data"
+import { saveSubjectOverride } from "@/features/subject-customization/data"
+import i18n from "@/i18n"
+import {
+  clearAppDatabase,
+  dump,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import {
+  classRow,
+  insertCalendars,
+  insertOldTask,
+  screensToFollow,
+} from "@/test-support/task-database"
+
+import { QuickAddTaskScreen } from "./quick-add-task-screen"
+
+// The sheet of a task on the real database, when a refresh of the timetable changes the
+// class that is picked. Schools give the id of a class to another one.
+
+const mockParams = jest.fn((): object => ({}))
+jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("expo-router", () => ({
+  router: { back: jest.fn() },
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+  useFocusEffect: jest.fn(),
+  useLocalSearchParams: () => mockParams(),
+}))
+jest.mock("@/features/settings/prefs", () => ({
+  ...jest.requireActual<object>("@/features/settings/prefs"),
+  useDisplayZone: () => "Europe/Paris",
+}))
+
+type Row = ReturnType<typeof classRow>
+
+const on = (day: number) => ({
+  start: `2026-10-${day}T09:00:00.000Z`,
+  end: `2026-10-${day}T10:00:00.000Z`,
+})
+const ALGEBRA = classRow({
+  uid: "C-1",
+  title: "Algebra",
+  location: "A1",
+  ...on(27),
+})
+const HISTORY = classRow({
+  uid: "C-2",
+  title: "History",
+  location: "B2",
+  ...on(28),
+})
+const moved = (row: Row, day: number): Row => {
+  const { start: startsAt, end: endsAt } = on(day)
+  return { ...row, startsAt, endsAt }
+}
+const EXCHANGED = [
+  { ...ALGEBRA, uid: "C-2" },
+  { ...HISTORY, uid: "C-1" },
+]
+
+let database: NodeExpoDatabase
+beforeAll(async () => {
+  await i18n.changeLanguage("en")
+  database = await migrateAppDatabase()
+})
+beforeEach(async () => {
+  jest.useFakeTimers({
+    now: new Date("2026-10-26T08:00:00Z"),
+    doNotFake: ["queueMicrotask", "nextTick", "setTimeout", "setImmediate"],
+  })
+  jest.clearAllMocks()
+  clearAppDatabase(database)
+  insertCalendars("cal-1", "cal-2")
+  await commitSync([ALGEBRA, HISTORY])
+  insertOldTask("lost-1", "gone", 1, "Shoes")
+  saveTaskPositionsAtStart()
+})
+afterEach(() => jest.useRealTimers())
+
+const rowOf = (uid: string) => `task-add-event-${uid}`
+
+async function open() {
+  const view = await render(<QuickAddTaskScreen />)
+  await waitFor(() => view.getByTestId(rowOf("C-1")))
+  const button = () => view.getByTestId("toolbar-button-checkmark")
+  const input = () => view.getByTestId("task-add-content-input")
+  return {
+    view,
+    pick: (uid: string) => fireEvent.press(view.getByTestId(rowOf(uid))),
+    type: (text: string) => fireEvent.changeText(input(), text),
+    refresh: (rows: readonly Row[]) =>
+      act(async () => {
+        await commitSync(rows)
+        await screensToFollow()
+      }),
+    save: () =>
+      act(async () => {
+        void fireEvent.press(button())
+        await screensToFollow()
+      }),
+    /** "Save" is pressed before the sheet shows what the refresh brought. */
+    saveDuring: async (rows: readonly Row[]) => {
+      const pressed = button()
+      await act(async () => {
+        void commitSync(rows)
+        void fireEvent.press(pressed)
+        await screensToFollow()
+      })
+    },
+    /** The rows that are ticked: one at most. */
+    ticked: () =>
+      view
+        .getAllByTestId(/^task-add-event-/u)
+        .filter((row) => row.props.accessibilityState?.selected)
+        .map((row) => String(row.props.testID)),
+    /** Nothing can be saved until the student picks again. */
+    waits: () => {
+      expect(button()).toBeDisabled()
+      expect(input()).toHaveProp("value", "Water")
+    },
+    notice: () => view.queryByTestId("task-add-error"),
+  }
+}
+
+/** A class that is missing for that long never comes back by itself. */
+const tooLong = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, GONE_AFTER_MS + 50))
+  })
+
+/** The class that shows the task "Water" today, with its id. */
+const classWithTask = () =>
+  readTasks().tasks.flatMap(({ item, savedClass, place }) =>
+    item.content === "Water"
+      ? [
+          [
+            item.eventUid,
+            savedClass?.title,
+            place === "notFound" ? place : "found",
+          ],
+        ]
+      : [],
+  )
+
+describe.each<[string, { eventUid?: string; task?: string }]>([
+  ["a new task", {}],
+  ["a task that lost its class", { task: "lost-1" }],
+  ["a new task on a class that was given", { eventUid: "C-1" }],
+  [
+    "a lost task on a class that was given",
+    { task: "lost-1", eventUid: "C-1" },
+  ],
+])("%s", (_name, params) => {
+  beforeEach(() => mockParams.mockReturnValue(params))
+
+  /** Algebra is picked, by the student or by the page before, and the text is typed. */
+  async function openOnAlgebra() {
+    const sheet = await open()
+    if (!params.eventUid) await sheet.pick("C-1")
+    await sheet.type("Water")
+    expect(sheet.ticked()).toEqual([rowOf("C-1")])
+    return sheet
+  }
+
+  it.each<[string, Row[], string]>([
+    ["two classes exchange their ids", EXCHANGED, "C-2"],
+    [
+      "they are at the same hour",
+      EXCHANGED.map((row) => moved(row, 27)),
+      "C-2",
+    ],
+    [
+      "the class has a new id, and nothing has the old one",
+      [{ ...ALGEBRA, uid: "C-9" }, HISTORY],
+      "C-9",
+    ],
+    [
+      "the class has a new id and a new room",
+      [{ ...ALGEBRA, uid: "C-9", location: "Z9" }, HISTORY],
+      "C-9",
+    ],
+    ["the class moves", [moved(ALGEBRA, 29), HISTORY], "C-1"],
+    ["the class has a new room", [{ ...ALGEBRA, location: "Z9" }], "C-1"],
+    ["nothing changes", [ALGEBRA, HISTORY], "C-1"],
+  ])("follows its class when %s", async (_, rows, uid) => {
+    const { refresh, save, ticked, notice } = await openOnAlgebra()
+    await refresh(rows)
+    expect(ticked()).toEqual([rowOf(uid)])
+    await tooLong()
+    expect(ticked()).toEqual([rowOf(uid)])
+    expect(notice()).toBeNull()
+    await save()
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
+  })
+
+  it.each<[string, Row[], string]>([
+    ["two classes exchange their ids", EXCHANGED, "C-2"],
+    ["the class moves", [moved(ALGEBRA, 29), HISTORY], "C-1"],
+    ["nothing changes", [ALGEBRA, HISTORY], "C-1"],
+  ])(
+    "goes to its class when it is saved before the sheet shows that %s",
+    async (_, rows, uid) => {
+      const { saveDuring } = await openOnAlgebra()
+      await saveDuring(rows)
+      expect(router.back).toHaveBeenCalledTimes(1)
+      expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
+    },
+  )
+
+  const LOST: [string, Row[]][] = [
+    ["another class has its id", [{ ...HISTORY, uid: "C-1" }]],
+    [
+      "its calendar has two others like it",
+      ["C-7", "C-8"].map((uid) => ({ ...ALGEBRA, uid, location: uid })),
+    ],
+    [
+      "two classes come with its id, and it is the second one",
+      [{ ...HISTORY, uid: "C-1" }, ALGEBRA],
+    ],
+    [
+      "the same class is in another calendar alone",
+      [HISTORY, { ...ALGEBRA, uid: "C-9", userCalendarId: "cal-2" }],
+    ],
+  ]
+
+  it.each(LOST)(
+    "goes nowhere when the class is gone and %s",
+    async (_, rows) => {
+      const { refresh, pick, save, ticked, waits } = await openOnAlgebra()
+      await refresh(rows)
+      expect(ticked()).toEqual([])
+      waits()
+      await tooLong()
+      waits()
+      const before = dump(database)
+      await save()
+      expect(dump(database)).toEqual(before)
+
+      const [again] = rows
+      await pick(again!.uid)
+      await save()
+      expect(router.back).toHaveBeenCalledTimes(1)
+      expect(classWithTask()).toEqual([[again!.uid, again!.title, "found"]])
+    },
+  )
+
+  it.each(LOST)(
+    "goes nowhere when it is saved before the sheet shows that the class is gone and %s",
+    async (_, rows) => {
+      const { saveDuring, notice, waits } = await openOnAlgebra()
+      await saveDuring(rows)
+      expect(router.back).not.toHaveBeenCalled()
+      expect(classWithTask()).toEqual([])
+      waits()
+      expect(notice()).toHaveTextContent(
+        "This event changed in the meantime. Your change was not saved.",
+      )
+    },
+  )
+
+  it("says that the class changed when its row shows another one", async () => {
+    const { refresh, pick, notice } = await openOnAlgebra()
+    await refresh([{ ...HISTORY, uid: "C-1" }])
+    await tooLong()
+    expect(notice()).toHaveTextContent(
+      "This event has changed. Open it again to continue.",
+    )
+    await pick("C-1")
+    expect(notice()).toBeNull()
+  })
+
+  const TWINS = [ALGEBRA, { ...ALGEBRA, uid: "C-3", location: "B2" }]
+  it.each<[string, Row[], string]>([
+    [
+      "in its room, when both have a new id",
+      TWINS.map((row, index) => ({ ...row, uid: `N-${index}` })).reverse(),
+      "N-0",
+    ],
+    // As a task that is saved already: the id comes before the room.
+    [
+      "with its id, when both change rooms",
+      TWINS.map((row) => ({
+        ...row,
+        location: row.location === "A1" ? "B2" : "A1",
+      })),
+      "C-1",
+    ],
+  ])(
+    "stays on the one of two classes with the same name and hour that is %s",
+    async (_, rows, uid) => {
+      await commitSync(TWINS)
+      const { refresh, save, ticked } = await openOnAlgebra()
+      await refresh(rows)
+      expect(ticked()).toEqual([rowOf(uid)])
+      await save()
+      expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
+    },
+  )
+
+  it("follows a class that the student gave another name", async () => {
+    await saveSubjectOverride({
+      key: "algebra",
+      rawTitle: "Algebra",
+      customTitle: "Maths",
+    })
+    const { refresh, saveDuring, ticked, view } = await openOnAlgebra()
+    expect(view.getByText("Maths")).toBeOnTheScreen()
+    await refresh(EXCHANGED)
+    expect(ticked()).toEqual([rowOf("C-2")])
+    await saveDuring([ALGEBRA, HISTORY])
+    expect(classWithTask()).toEqual([["C-1", "Algebra", "found"]])
+  })
+
+  // The rule of the saved tasks takes it for the same class under a new name.
+  it("stays on a class that has another title at the same hour", async () => {
+    const { refresh, save, ticked } = await openOnAlgebra()
+    await refresh([{ ...ALGEBRA, title: "Algebra 2" }, HISTORY])
+    expect(ticked()).toEqual([rowOf("C-1")])
+    await save()
+    expect(classWithTask()).toEqual([["C-1", "Algebra 2", "found"]])
+  })
+})

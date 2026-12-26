@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react-native"
 import { router, useLocalSearchParams } from "expo-router"
 
 import { haptics } from "@/design"
+import type { CalendarEvent } from "@/features/calendar/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   groupTasks,
@@ -27,6 +28,10 @@ jest.mock("@/features/tasks-hub/data", () => ({
   useTasksHub: jest.fn(),
   useTaskActions: jest.fn(),
 }))
+jest.mock("@/features/calendar-sources/data", () => ({
+  ...jest.requireActual<object>("@/features/calendar-sources/data"),
+  useUserCalendarsSnapshot: () => ({ calendars: [{ id: "cal-1" }] }),
+}))
 // The date on the real database: `quick-add-elsewhere.sqlite.test.tsx`.
 jest.mock("@/features/personal-events/data", () => ({
   ...jest.requireActual<object>("@/features/personal-events/data"),
@@ -47,6 +52,10 @@ const mockBack = router.back as jest.Mock
 
 const ZONE = "Europe/Paris"
 const NOW = new Date("2026-12-14T09:00:00Z")
+
+/** A class goes to the write as the sheet shows it, not by its id alone. */
+const asShown = ({ id, title, startsAt }: CalendarEvent): unknown =>
+  expect.objectContaining({ uid: id, title, start: startsAt.toISOString() })
 const bdd = timedEvent(
   "td-bdd",
   "2026-12-14T12:30:00Z",
@@ -143,7 +152,7 @@ describe("QuickAddTaskScreen", () => {
     await act(async () => {
       fireEvent.press(addButton(view))
     })
-    expect(addTask).toHaveBeenCalledWith("cm-res", "Rendre le TP")
+    expect(addTask).toHaveBeenCalledWith(asShown(reseaux), "Rendre le TP")
     expect(haptics.success).toHaveBeenCalled()
     expect(mockBack).toHaveBeenCalled()
   })
@@ -191,7 +200,7 @@ describe("QuickAddTaskScreen", () => {
     await act(async () => {
       fireEvent.press(addButton(view))
     })
-    expect(addTask).toHaveBeenCalledWith("td-bdd", "Lire")
+    expect(addTask).toHaveBeenCalledWith(asShown(bdd), "Lire")
   })
 
   it("keeps the sheet open on a failed write", async () => {
@@ -296,7 +305,7 @@ describe("QuickAddTaskScreen", () => {
     await act(async () => {
       fireEvent.press(addButton(view))
     })
-    expect(addTask).toHaveBeenCalledWith("cm-far", "Préparer le TP")
+    expect(addTask).toHaveBeenCalledWith(asShown(far), "Préparer le TP")
   })
 
   it.each(["header", "footer"])(
@@ -380,7 +389,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      target: "cm-res",
+      target: asShown(reseaux),
     })
     expect(onAttached).toHaveBeenCalledWith({ uuid: "lost-1", undo: EDITS })
     expect(addTask).not.toHaveBeenCalled()
@@ -417,7 +426,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      target: "td-bdd",
+      target: asShown(bdd),
     })
   })
 
@@ -429,7 +438,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      target: "td-bdd",
+      target: asShown(bdd),
     })
 
     await fireEvent.changeText(

@@ -1,3 +1,4 @@
+import { findClass, type SavedClass } from "@timecalendar/client-core/classes"
 import {
   compareTasks,
   type PlacedTask,
@@ -47,8 +48,11 @@ import type { ChecklistItem } from "./types"
 /** What takes an edit back. It goes to `undoTaskEdit` whole. */
 export type TaskUndo = readonly StudentEdit[]
 
-/** The id of a class, or a date of an event of the student as the screen shows it. */
-export type TaskTarget = string | DateToHold
+/** What a page shows: the id of a class, or a date of an event of the student. */
+export type TargetOfPage = string | DateToHold
+
+/** What the student picks in a list gives the class as it was shown, not its id alone. */
+export type TaskTarget = TargetOfPage | SavedClass
 
 /**
  * One transaction reads the lists, looks at the event and writes. What an account sent to
@@ -172,10 +176,12 @@ function findEventOwner(tx: Transaction, uid: string): TaskOwner | null {
   return { uid, owner: { personalEvent: uid } }
 }
 
-/** Throws when the class that the student picks in a list is gone. */
-export function refuseMissingClass(target: TaskTarget): void {
-  if (typeof target === "string" && !findClassOwner(target.trim()))
-    throw new EventChangedError()
+/** The class that the student saw, by the rule of the saved tasks: its id can be another's. */
+function findShownClassOwner(shown: SavedClass): TaskOwner {
+  const found = findClass(shown, readTimetable().index)
+  const owner = found && findClassOwner(found.events[0].uid.trim())
+  if (!owner) throw new EventChangedError()
+  return owner
 }
 
 /** What has a task that the student puts on this class or date. */
@@ -185,6 +191,7 @@ function findOwner(
   say: SayMoved,
 ): TaskOwner {
   if (typeof target !== "string") {
+    if (!("zone" in target)) return findShownClassOwner(target)
     // Never a class that has the same id since: the student saw the event.
     const uid = holdDate(tx, target, say)
     return { uid, owner: { personalEvent: uid } }
@@ -270,7 +277,7 @@ export const setTaskDone = (uuid: string, done: boolean): TaskUndo =>
 /** A task as a screen shows it, and where. */
 export interface ShownTask {
   item: ChecklistItem
-  target: TaskTarget
+  target: TargetOfPage
 }
 
 /**

@@ -17,7 +17,6 @@ export {
 export {
   addTask,
   attachTask,
-  refuseMissingClass,
   removeTask,
   reorderTasks,
   setTaskDone,
@@ -35,4 +34,5 @@ export {
   type TasksSnapshot,
   useTasks,
 } from "./tasks"
+export { indexStudentClasses } from "./timetable"
 export type { ChecklistItem } from "./types"

@@ -30,10 +30,10 @@ export interface StudentTimetable {
 }
 
 /** Finds the classes of these calendars, and those of the ones they replaced. */
-export function indexStudentClasses(
-  events: readonly StudentClass[],
+export function indexStudentClasses<T extends TimetableClass>(
+  events: readonly T[],
   calendars: readonly { id: string }[],
-): Timetable<StudentClass> {
+): Timetable<T> {
   const index = indexTimetable(events, calendars)
   const replaced = readReplacedCalendars()
   if (replaced.size === 0) return index
