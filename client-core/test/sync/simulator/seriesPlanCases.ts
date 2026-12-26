@@ -215,6 +215,24 @@ export const SERIES_PLAN_CASES: readonly Case[] = [
       "11-05 18:00 Judo, Pool",
     ],
   ),
+  alone(
+    "the open date goes to a new part before the answer, and nothing is written",
+    [
+      save(phone, second, "following", { place: "Pool" }),
+      sync(phone),
+      {
+        ...save(laptop, third, "this", { title: "Judo" }),
+        opened: [sync(laptop)],
+      },
+    ],
+    [
+      "10-08 18:00 Club",
+      "10-15 18:00 Club, Pool",
+      "10-22 18:00 Club, Pool",
+      "10-29 18:00 Club, Pool",
+      "11-05 18:00 Club, Pool",
+    ],
+  ),
   // --- The undo ---
   alone(
     "the following dates are deleted with a changed one, and taken back",
