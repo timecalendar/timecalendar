@@ -170,15 +170,6 @@ const changesOf = (page: Page, before: Buffer, after: Buffer) =>
     [before, after].map((picture) => picture.toString("base64")),
   )
 
-/**
- * Each part of a date or a time takes the focus, then its button, which is the only
- * one that takes it away from the field itself.
- */
-async function tabToButton(page: Page, field: Locator) {
-  while (await field.evaluate((input) => input.matches(":focus")))
-    await page.keyboard.press("Tab")
-}
-
 for (const label of ["Date de début", "Heure de début"])
   test(`shows where the keyboard is on the icon of « ${label} »`, async ({
     page,
@@ -196,7 +187,10 @@ for (const label of ["Date de début", "Heure de début"])
       })
     await field.focus()
     const before = await icon()
-    await tabToButton(page, field)
+    // Each part of the value takes the focus, then the icon, which is the only
+    // one that takes it away from the field itself.
+    while (await field.evaluate((input) => input.matches(":focus")))
+      await page.keyboard.press("Tab")
     expect(
       await field.evaluate((input) => input.matches(":focus-within")),
     ).toBe(true)
@@ -227,8 +221,8 @@ test("keeps the button of a date whole with a large text on a small phone", asyn
   const before = await end()
   await field.focus()
   const changes = async () => changesOf(page, before, await end())
-  // Each part of the date takes the focus, then the button.
-  await tabToButton(page, field)
+  // The month and the year, then the button. Firefox does not say that it has the focus.
+  for (let part = 0; part < 3; part += 1) await page.keyboard.press("Tab")
   await expect.poll(async () => (await changes()).points).toBeGreaterThan(80)
   const ring = await changes()
   // Its ring is whole: some ground of the field is left on each side.
