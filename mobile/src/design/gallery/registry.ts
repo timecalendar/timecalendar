@@ -1,3 +1,4 @@
+import * as androidNumberField from "@/components/chrome/android-number-field.gallery"
 import * as dateTimePicker from "@/components/chrome/date-time-picker.gallery"
 import * as floatingAction from "@/components/chrome/floating-action.gallery"
 import * as glassSurface from "@/components/chrome/glass-surface.gallery"
@@ -70,6 +71,7 @@ export const galleryModules: readonly GalleryModule[] = [
   headerToolbar,
   floatingAction,
   dateTimePicker,
+  androidNumberField,
   glassSurface,
   designTokens,
 ]
