@@ -87,7 +87,7 @@
     },
     {
       "at": "2027-03-28T23:59:00+02:00",
-      "why": "23 hours after midnight, still Sunday",
+      "why": "one minute before the end of a Sunday of 23 hours",
       "rule": "nextDay",
       "rectangle": "Demain 08:00 | Algorithmique | B204",
       "small": "Lun. 08:00 | B204"

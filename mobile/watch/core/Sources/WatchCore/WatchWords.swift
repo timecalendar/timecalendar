@@ -141,9 +141,12 @@ public struct WatchWords: Equatable, Sendable {
     switch ending {
     case .noClass(let day):
       say("Aucun cours jusqu’au \(date(day))", "No classes through \(date(day))")
-    case .openPhone:
-      say("Ouvrez TimeCalendar sur l’iPhone", "Open TimeCalendar on your iPhone")
+    case .openPhone: openPhone
     }
+  }
+
+  public var openPhone: String {
+    say("Ouvrez TimeCalendar sur l’iPhone", "Open TimeCalendar on your iPhone")
   }
 
   /// Said by VoiceOver for the sign of old data.

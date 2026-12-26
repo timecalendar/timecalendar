@@ -5,9 +5,6 @@ import Testing
 
 @Suite struct ReadingTests {
   private let stored = Example.named("day-of-classes").document!
-  /// Later than the revision of the example, in a few hours.
-  private let now = instant("2026-12-14T07:30:00+01:00")
-
   /// The stored document as bytes, with one text replaced.
   private func bytes(_ text: String = "", _ replacement: String = "") throws -> Data {
     let file = Example.folder.appendingPathComponent("day-of-classes.json")
@@ -30,7 +27,7 @@ import Testing
 
   @Test func aNewerDocumentReplacesTheStoredOne() throws {
     let next = stored.revision + 1
-    guard case .keep(let document) = Arrival(try revision(next), stored: stored, at: now) else {
+    guard case .keep(let document) = Arrival(try revision(next), stored: stored) else {
       Issue.record("Not kept")
       return
     }
@@ -39,12 +36,12 @@ import Testing
   }
 
   @Test func theFirstDocumentIsKept() throws {
-    #expect(Arrival(try bytes(), stored: nil, at: now) == .keep(stored))
+    #expect(Arrival(try bytes(), stored: nil) == .keep(stored))
   }
 
   @Test func anOlderOneOrTheSameChangesNothing() throws {
-    #expect(Arrival(try revision(stored.revision - 1), stored: stored, at: now) == .notNewer)
-    #expect(Arrival(try bytes(), stored: stored, at: now) == .notNewer)
+    #expect(Arrival(try revision(stored.revision - 1), stored: stored) == .notNewer)
+    #expect(Arrival(try bytes(), stored: stored) == .notNewer)
   }
 
   @Test func classesDoNotComeBackAfterTheDataWasErased() throws {
@@ -53,28 +50,28 @@ import Testing
       Issue.record("Not read")
       return
     }
-    #expect(Arrival(try revision(empty.revision - 1), stored: empty, at: now) == .notNewer)
+    #expect(Arrival(try revision(empty.revision - 1), stored: empty) == .notNewer)
     #expect(Face(at: instant("2026-12-14T07:30:00+01:00"), empty).content
       == .nothingAhead(.openPhone(.noCalendar)))
   }
 
   @Test func aVersionOfTomorrowAsksForAnUpdate() {
     let other = Data(#"{"version":2,"revision":"another shape"}"#.utf8)
-    #expect(Arrival(other, stored: stored, at: now) == .needsUpdate)
-    #expect(Arrival(other, stored: nil, at: now) == .needsUpdate)
+    #expect(Arrival(other, stored: stored) == .needsUpdate)
+    #expect(Arrival(other, stored: nil) == .needsUpdate)
   }
 
   @Test func aBrokenFileIsNeverKept() throws {
     let whole = try bytes()
-    #expect(Arrival(Data(), stored: stored, at: now) == .unreadable)
-    #expect(Arrival(whole.prefix(whole.count / 2), stored: stored, at: now) == .unreadable)
-    #expect(Arrival(Data("{}".utf8), stored: stored, at: now) == .unreadable)
+    #expect(Arrival(Data(), stored: stored) == .unreadable)
+    #expect(Arrival(whole.prefix(whole.count / 2), stored: stored) == .unreadable)
+    #expect(Arrival(Data("{}".utf8), stored: stored) == .unreadable)
   }
 
   @Test(arguments: [0, -1])
   func aVersionThatNeverExistedIsNotKept(_ version: Int) throws {
     let other = try bytes("\"version\":1", "\"version\":\(version)")
-    #expect(Arrival(other, stored: nil, at: now) == .unreadable)
+    #expect(Arrival(other, stored: nil) == .unreadable)
   }
 
   @Test(arguments: [
@@ -87,7 +84,7 @@ import Testing
     ("\"location\"", "\"forgotten\""),
   ])
   func aFieldThatIsNotUnderstoodRefusesTheDocument(_ text: String, _ replacement: String) throws {
-    #expect(Arrival(try bytes(text, replacement), stored: nil, at: now) == .unreadable)
+    #expect(Arrival(try bytes(text, replacement), stored: nil) == .unreadable)
   }
 
   @Test(arguments: ["title", "location", "firstDay"])
@@ -109,50 +106,75 @@ import Testing
     #expect(Reading(try bytes("2026-12-14T08:00:00+01:00", date)) == .unreadable)
   }
 
-  /// One bad line of a school must not freeze the watch on its last document.
-  @Test(arguments: [
-    ("it ends when it begins", "2026-12-14T08:00:00+01:00", "2026-12-14T08:00:00+01:00"),
-    ("it ends before it begins", "2026-12-14T08:00:00+01:00", "2026-12-14T07:00:00+01:00"),
-    ("it lasts 24 hours", "2026-12-14T08:00:00+01:00", "2026-12-15T08:00:00+01:00"),
-    ("it begins at the end of the data", "2026-12-28T00:00:00+01:00", "2026-12-28T01:00:00+01:00"),
-    ("it begins after the end", "2026-12-28T08:00:00+01:00", "2026-12-28T09:00:00+01:00"),
-  ])
-  func anEventWithBrokenHoursIsLeftOut(_ why: String, _ start: String, _ end: String) throws {
+  /// The example with other hours for its first class, or with an all-day event.
+  private func changed(_ start: String, _ end: String) throws -> WatchDocument? {
     let written = String(decoding: try bytes("2026-12-14T08:00:00+01:00", start), as: UTF8.self)
       .replacingOccurrences(of: "2026-12-14T10:00:00+01:00", with: end)
-    guard case .document(let document) = Reading(Data(written.utf8)) else {
-      Issue.record("Refused")
+    guard case .document(let document) = Reading(Data(written.utf8)) else { return nil }
+    return document
+  }
+
+  private func withAllDay(_ first: String, _ dayAfterLast: String) throws -> WatchDocument? {
+    let event = allDayEvent(first: first, dayAfterLast: dayAfterLast)
+    let written = try bytes("\"allDay\":[]", "\"allDay\":[\(event)]")
+    guard case .document(let document) = Reading(written) else { return nil }
+    return document
+  }
+
+  /// One bad line of a school must not freeze the watch, and must not make its days look free.
+  @Test(arguments: [
+    ("2026-12-14T08:00:00+01:00", "2026-12-14T07:00:00+01:00", ["2026-12-14"]),
+    // One of the two is wrong, and nobody knows which.
+    ("2026-12-20T08:00:00+01:00", "2026-12-16T09:00:00+01:00", ["2026-12-16", "2026-12-20"]),
+    ("2027-12-14T08:00:00+01:00", "2026-12-14T10:00:00+01:00", ["2026-12-14"]),
+    // 24 hours, then until midnight, which is not a part of the next day.
+    ("2026-12-14T08:00:00+01:00", "2026-12-15T08:00:00+01:00", ["2026-12-14", "2026-12-15"]),
+    ("2026-12-14T00:00:00+01:00", "2026-12-16T00:00:00+01:00", ["2026-12-14", "2026-12-15"]),
+    // After the end of the data, those days are not known anyway.
+    ("2026-12-26T08:00:00+01:00", "2036-12-26T08:00:00+01:00", ["2026-12-26", "2026-12-27"]),
+  ])
+  func anEventWithBadHoursIsLeftOutButItsDaysAreNotCertain(
+    _ start: String, _ end: String, _ days: [String]
+  ) throws {
+    let document = try #require(try changed(start, end))
+    #expect(document.events == Array(stored.events.dropFirst()))
+    #expect(document.notCertain(from: Day("2026-12-01")!) == days.map { Day($0)! })
+  }
+
+  @Test(arguments: [
+    ("2026-12-15", "2026-12-15", ["2026-12-15"]),
+    ("2026-12-20", "2026-12-17", ["2026-12-16", "2026-12-20"]),
+  ])
+  func anAllDayEventWithBadDaysToo(_ first: String, _ after: String, _ days: [String]) throws {
+    let document = try #require(try withAllDay(first, after))
+    #expect(document.allDay.isEmpty)
+    #expect(document.notCertain(from: Day("2026-12-01")!) == days.map { Day($0)! })
+  }
+
+  @Test func whatBeginsAtTheEndOfTheDataIsLeftOut() throws {
+    for start in ["2026-12-28T00:00:00+01:00", "2026-12-28T08:00:00+01:00"] {
+      let document = try #require(try changed(start, "2026-12-28T09:00:00+01:00"))
+      #expect(document.events == Array(stored.events.dropFirst()))
+      #expect(document.notCertain(from: Day("2026-12-01")!).isEmpty)
+    }
+    #expect(try withAllDay("2026-12-28", "2026-12-29") == stored)
+  }
+
+  @Test func anEventThatEndsWhenItBeginsIsKept() throws {
+    let start = "2026-12-14T08:00:00+01:00"
+    let document = try #require(try changed(start, start))
+    #expect(document.events.count == stored.events.count)
+    #expect(document.notCertain(from: Day("2026-12-01")!).isEmpty)
+  }
+
+  /// A clock that was far ahead is repaired by the iPhone, never by the watch.
+  @Test func aLowerRevisionIsNeverKeptEvenAfterOneOfTheFuture() throws {
+    guard case .document(let future) = Reading(try revision(stored.revision * 2)) else {
+      Issue.record("Not read")
       return
     }
-    #expect(document.events == Array(stored.events.dropFirst()))
-  }
-
-  @Test(arguments: [("2026-12-15", "2026-12-15"), ("2026-12-28", "2026-12-29")])
-  func anAllDayEventWithBrokenDaysIsLeftOut(_ first: String, _ dayAfterLast: String) throws {
-    let event = allDayEvent(first: first, dayAfterLast: dayAfterLast)
-    #expect(Reading(try bytes("\"allDay\":[]", "\"allDay\":[\(event)]")) == .document(stored))
-  }
-
-  // MARK: An iPhone whose clock was far ahead, then a new one
-
-  private func milliseconds(_ date: Date) -> Int64 { Int64(date.timeIntervalSince1970 * 1000) }
-  private let day: Int64 = 24 * 60 * 60 * 1000
-
-  private func isKept(_ received: Int64, after stored: Int64) throws -> Bool {
-    guard case .document(let document) = Reading(try revision(stored)) else { return false }
-    if case .keep = Arrival(try revision(received), stored: document, at: now) { return true }
-    return false
-  }
-
-  @Test func aDocumentOfTodayReplacesOneOfTheFuture() throws {
-    let today = milliseconds(now)
-    #expect(try isKept(today, after: today + 400 * day))
-    #expect(try isKept(today + day, after: today + day + 1))
-    // Up to a day ahead, the clocks only disagree: the order stays.
-    #expect(try !isKept(today, after: today + day))
-    // Two of the future keep their order.
-    #expect(try !isKept(today + day + 1, after: today + 400 * day))
-    #expect(try isKept(today + 401 * day, after: today + 400 * day))
+    #expect(Arrival(try bytes(), stored: future) == .notNewer)
+    #expect(Arrival(try revision(future.revision + 1), stored: future) != .notNewer)
   }
 
   @Test(arguments: [

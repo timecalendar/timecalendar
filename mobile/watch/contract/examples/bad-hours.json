@@ -1,0 +1,162 @@
+{
+  "about": "What a school can write by mistake. The deadline of 11:00 ends when it begins, as in the app of the iPhone. The exam of Tuesday ends before it begins: nobody knows its hours, so Tuesday is never said to be free.",
+  "document": {
+    "version": 1,
+    "revision": 1797000000000,
+    "locale": "fr",
+    "timeZone": "Europe/Paris",
+    "state": "ready",
+    "through": "2026-12-28T00:00:00+01:00",
+    "refreshedAt": null,
+    "events": [
+      {
+        "uid": "algo",
+        "title": "Algorithmique",
+        "location": "B204",
+        "startsAt": "2026-12-14T08:00:00+01:00",
+        "endsAt": "2026-12-14T10:00:00+01:00",
+        "color": "#3F51B5",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "rendu",
+        "title": "Rendu du projet",
+        "location": "B12",
+        "startsAt": "2026-12-14T11:00:00+01:00",
+        "endsAt": "2026-12-14T11:00:00+01:00",
+        "color": "#FF9800",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "analyse",
+        "title": "Analyse",
+        "location": "Amphi A",
+        "startsAt": "2026-12-14T12:00:00+01:00",
+        "endsAt": "2026-12-14T13:00:00+01:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "droit",
+        "title": "Droit",
+        "location": "Amphi B",
+        "startsAt": "2026-12-15T08:00:00+01:00",
+        "endsAt": "2026-12-15T09:00:00+01:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "partiel",
+        "title": "Partiel de physique",
+        "location": "C112",
+        "startsAt": "2026-12-15T11:00:00+01:00",
+        "endsAt": "2026-12-15T10:00:00+01:00",
+        "color": "#E91E63",
+        "isExam": true,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "anglais",
+        "title": "Anglais",
+        "location": "B101",
+        "startsAt": "2026-12-15T14:00:00+01:00",
+        "endsAt": "2026-12-15T15:00:00+01:00",
+        "color": "#795548",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      }
+    ],
+    "allDay": []
+  },
+  "face": [
+    {
+      "at": "2026-12-14T10:59:00+01:00",
+      "why": "the deadline is next until its hour",
+      "rule": "nextToday",
+      "rectangle": "11:00 | Rendu du projet | B12",
+      "small": "11:00 | B12"
+    },
+    {
+      "at": "2026-12-14T11:00:00+01:00",
+      "why": "it is over when it begins",
+      "rule": "nextToday",
+      "rectangle": "12:00 | Analyse | Amphi A",
+      "small": "12:00 | Amphi A"
+    },
+    {
+      "at": "2026-12-14T13:00:00+01:00",
+      "why": "the known class of tomorrow",
+      "rule": "nextDay",
+      "rectangle": "Demain 08:00 | Droit | Amphi B",
+      "small": "Mar. 08:00 | Amphi B"
+    },
+    {
+      "at": "2026-12-15T15:00:00+01:00",
+      "why": "no known class is left, and the exam could still come",
+      "rule": "nothingAhead",
+      "rectangle": "Ouvrez TimeCalendar sur l’iPhone",
+      "small": "Ouvrez TimeCalendar sur l’iPhone"
+    },
+    {
+      "at": "2026-12-16T00:00:00+01:00",
+      "why": "the days after are certain",
+      "rule": "nothingAhead",
+      "rectangle": "Aucun cours jusqu’au 27 déc.",
+      "small": "Aucun cours jusqu’au 27 déc."
+    }
+  ],
+  "changesFrom": "2026-12-14T09:00:00+01:00",
+  "changes": [
+    "2026-12-14T11:00:00+01:00",
+    "2026-12-14T12:00:00+01:00",
+    "2026-12-14T12:10:00+01:00",
+    "2026-12-14T13:00:00+01:00",
+    "2026-12-15T00:00:00+01:00",
+    "2026-12-15T08:00:00+01:00",
+    "2026-12-15T08:10:00+01:00",
+    "2026-12-15T14:00:00+01:00",
+    "2026-12-15T14:10:00+01:00",
+    "2026-12-15T15:00:00+01:00",
+    "2026-12-16T00:00:00+01:00",
+    "2026-12-28T00:00:00+01:00"
+  ],
+  "list": [
+    {
+      "at": "2026-12-14T09:00:00+01:00",
+      "why": "a free period stops at the deadline, and Tuesday has none",
+      "days": {
+        "Aujourd’hui": [
+          "En cours | 08:00 – 10:00 | Algorithmique | B204",
+          "1 h de libre",
+          "11:00 – 11:00 | Rendu du projet | B12",
+          "1 h de libre",
+          "12:00 – 13:00 | Analyse | Amphi A"
+        ],
+        "Demain": [
+          "08:00 – 09:00 | Droit | Amphi B",
+          "14:00 – 15:00 | Anglais | B101",
+          "Ouvrez TimeCalendar sur l’iPhone"
+        ]
+      },
+      "ending": "Aucun cours jusqu’au 14 déc."
+    },
+    {
+      "at": "2026-12-15T16:00:00+01:00",
+      "why": "the known classes are over, but the day is still not certain",
+      "days": {
+        "Aujourd’hui": ["Ouvrez TimeCalendar sur l’iPhone"]
+      },
+      "ending": "Ouvrez TimeCalendar sur l’iPhone"
+    }
+  ]
+}

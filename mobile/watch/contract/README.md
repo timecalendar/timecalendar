@@ -50,17 +50,26 @@ exams, tasks). The watch applies only the rules of time.
   is fine. **Days** have no hour and no zone. A date that does not exist, or text after a date,
   refuses the whole document.
 - **`revision`** is the clock of the iPhone in milliseconds, or the last one plus one if that is
-  larger. The watch keeps the higher of two documents, with one exception: when the one it has is
-  more than one day ahead of its own clock, one that is not that far ahead replaces it. An iPhone
-  whose date was once wrong, and whose app was installed again, is heard this way.
+  larger. The watch keeps a document only if its revision is higher than the one it has, with no
+  exception: a late copy never brings classes back.
+- **A revision of the future** is repaired by the iPhone, never by the watch. It is left by an iPhone
+  whose date was once wrong and whose app was then installed again.
+  - The watch (T07, through the module of T09): the context that it sends back holds `kept`, the
+    revision of the stored document, also after it refused one. The key is absent when nothing is
+    stored. It needs `Int64`.
+  - The iPhone (T06): it reads it as `keptRevision` in `getWatchState()`. Its next revision is the
+    largest of its clock, its own last one plus one, and `keptRevision` plus one. When
+    `keptRevision` is higher than its own last one, it sends again.
 - **`through`** is the first instant that is not covered, and must be a midnight of `timeZone`. "No
   class" is said only for whole days: with an end at 15:00, the watch does not count that day.
 - **`refreshedAt`** makes the sign of old data appear 72 hours later. It never orders two documents.
-- **`events`** have hours, end after they begin, and last less than 24 hours. The ones of 24 hours
-  or more go to `allDay`, and never reach the watch face. An `allDay` event has one day or more.
-- **The iPhone never sends** an event that ends when it begins or before, nor one that begins at
-  `through` or after. The watch leaves out an event that breaks this rule or the one above, and
-  keeps the others: one bad line of a school must not freeze the watch.
+- **`events`** have hours, last less than 24 hours, and begin before `through`. The ones of 24 hours
+  or more go to `allDay`, and never reach the watch face. An event that ends when it begins, such
+  as a deadline or an oral, is a normal one: it is next until its hour, and never in progress.
+- **An event with wrong hours** ends before it begins. An `allDay` event is wrong when
+  `dayAfterLast` is not after `firstDay`. The iPhone does not hide it: it sends it as it is, until
+  both of its days are over. The watch leaves it out, and says neither that these days are free nor
+  that they have a free period. It does the same if an event of 24 hours or more is in `events`.
 - **`empty`** has no event. Its other fields are still there: put the instant of the sending in
   `through`.
 - **`version`** is exactly 1. With a higher one, the watch keeps what it has and asks for an update

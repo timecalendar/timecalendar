@@ -73,12 +73,14 @@ public struct Choice: Equatable, Sendable {
 
 /// What to say when no event is left.
 public enum Ending: Equatable, Sendable {
-  /// This day is covered, and every day before it.
+  /// This day is covered and certain, and every day before it.
   case noClass(through: Day)
   case openPhone(Reason)
 
   public enum Reason: Equatable, Sendable {
     case nothingReceived, noCalendar, dataEnded
+    /// The hours of an event of today are wrong in the data.
+    case notCertain
   }
 
   init(at now: Date, _ document: WatchDocument?) {
@@ -90,9 +92,17 @@ public enum Ending: Equatable, Sendable {
       self = .openPhone(.noCalendar)
       return
     }
+    let today = document.day(of: now)
     // A day that the document covers only in part is not covered.
-    let lastDay = document.day(of: document.through).adding(-1)
-    self = document.day(of: now) <= lastDay ? .noClass(through: lastDay) : .openPhone(.dataEnded)
+    let end = document.day(of: document.through)
+    let notCertain = document.notCertain(from: today).first
+    if today >= end {
+      self = .openPhone(.dataEnded)
+    } else if today == notCertain {
+      self = .openPhone(.notCertain)
+    } else {
+      self = .noClass(through: min(end, notCertain ?? end).adding(-1))
+    }
   }
 }
 
@@ -105,8 +115,11 @@ extension WatchEvent {
 
   var stopsBeingNew: Date { begins + 10 * 60 }
 
+  /// The end keeps its seconds. An event that ends when it begins is over at the minute it begins.
+  var ends: Date { endsAt == startsAt ? begins : endsAt }
+
   /// At the instant it ends, it is over.
-  func isInProgress(at now: Date) -> Bool { begins <= now && now < endsAt }
+  func isInProgress(at now: Date) -> Bool { begins <= now && now < ends }
 
   /// Among events that begin together: an exam, then the one that ends first. The identifier
   /// decides last, so that the face never hesitates.

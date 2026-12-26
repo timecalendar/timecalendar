@@ -22,6 +22,9 @@ public struct WatchDocument: Equatable, Sendable {
   public let refreshedAt: Date?
   public let events: [WatchEvent]
   public let allDay: [AllDayEvent]
+  /// The days of the events that were left out because their hours are wrong. The watch never
+  /// says that such a day is free.
+  let notCertain: [Range<Day>]
 }
 
 /// An event with hours, shorter than 24 hours.
@@ -153,13 +156,56 @@ extension WatchDocument: Decodable {
     // Here and in the events, null is an answer and missing is a mistake. `decode` with an
     // optional type sees the difference, and the reader that Swift writes does not.
     refreshedAt = try values.decode(Date?.self, forKey: .refreshedAt)
+
     // One bad line of a school must not freeze the watch: only this event is left out.
-    events = try values.decode([WatchEvent].self, forKey: .events).filter {
-      $0.startsAt < $0.endsAt && $0.endsAt < $0.startsAt + 24 * 60 * 60 && $0.startsAt < through
+    let allEvents = try values.decode([WatchEvent].self, forKey: .events)
+    let allAllDay = try values.decode([AllDayEvent].self, forKey: .allDay)
+    events = allEvents.filter { !$0.hasBadHours && $0.startsAt < through }
+    allDay = allAllDay.filter { !$0.hasBadDays && $0.firstDay.start(in: zone) < through }
+    notCertain =
+      allEvents.filter(\.hasBadHours).flatMap { $0.possibleDays(in: zone) }
+      + allAllDay.filter(\.hasBadDays).flatMap(\.possibleDays)
+  }
+}
+
+// MARK: - Events that are left out
+
+extension WatchEvent {
+  /// One that ends when it begins is good: a deadline, or an oral.
+  fileprivate var hasBadHours: Bool {
+    endsAt < startsAt || endsAt >= startsAt + 24 * 60 * 60
+  }
+
+  fileprivate func possibleDays(in zone: TimeZone) -> [Range<Day>] {
+    let first = Day(startsAt, in: zone)
+    // One of the two hours is wrong, and nobody knows which.
+    if endsAt < startsAt { return [first.alone, Day(endsAt, in: zone).alone] }
+    // Until midnight is not a part of the next day.
+    return [first..<Day(endsAt - 0.001, in: zone).adding(1)]
+  }
+}
+
+extension AllDayEvent {
+  fileprivate var hasBadDays: Bool { dayAfterLast <= firstDay }
+
+  fileprivate var possibleDays: [Range<Day>] {
+    dayAfterLast == firstDay ? [firstDay.alone] : [firstDay.alone, lastDay.alone]
+  }
+}
+
+extension Day {
+  fileprivate var alone: Range<Day> { self..<adding(1) }
+}
+
+extension WatchDocument {
+  /// The days that are not certain, from this one to the end of the data.
+  func notCertain(from today: Day) -> [Day] {
+    let end = day(of: through - 0.001).adding(1)
+    let days = notCertain.flatMap { range in
+      let first = max(range.lowerBound, today)
+      return (0..<max(0, first.days(until: min(range.upperBound, end)))).map(first.adding)
     }
-    allDay = try values.decode([AllDayEvent].self, forKey: .allDay).filter {
-      $0.firstDay < $0.dayAfterLast && $0.firstDay.start(in: zone) < through
-    }
+    return Set(days).sorted()
   }
 }
 
@@ -206,29 +252,22 @@ extension AllDayEvent: Decodable {
 /// What to do with a message from the iPhone. Only `keep` replaces the stored document.
 public enum Arrival: Equatable, Sendable {
   case keep(WatchDocument)
-  /// The stored one stays: this one is late, or was sent twice.
+  /// Not newer than the stored one: late, or sent twice.
   case notNewer
   /// Keep the stored document, and say to update the watch app.
   case needsUpdate
   case unreadable
 
-  public init(_ data: Data, stored: WatchDocument?, at now: Date) {
+  public init(_ data: Data, stored: WatchDocument?) {
     switch Reading(data) {
     case .newerVersion: self = .needsUpdate
     case .unreadable: self = .unreadable
     case .document(let received):
-      let isKept = stored.map { received.replaces($0, at: now) } ?? true
-      self = isKept ? .keep(received) : .notNewer
+      if let stored, received.revision <= stored.revision {
+        self = .notNewer
+      } else {
+        self = .keep(received)
+      }
     }
-  }
-}
-
-extension WatchDocument {
-  /// The higher revision wins. But a revision is a clock: one of the future, left by an iPhone
-  /// whose date was wrong, would refuse every document until then. It gives way to one of today.
-  func replaces(_ stored: WatchDocument, at now: Date) -> Bool {
-    let tomorrow = Int64((now.timeIntervalSince1970 + 24 * 60 * 60) * 1000)
-    if stored.revision > tomorrow && revision <= tomorrow { return true }
-    return revision > stored.revision
   }
 }

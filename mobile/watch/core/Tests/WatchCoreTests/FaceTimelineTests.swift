@@ -15,11 +15,13 @@ import Testing
   }
 
   private func document(
-    _ events: [WatchEvent], through: Date, refreshedAt: Date? = nil, zone: String = "Europe/Paris"
+    _ events: [WatchEvent], through: Date, refreshedAt: Date? = nil, zone: String = "Europe/Paris",
+    notCertain: [Range<Day>] = []
   ) -> WatchDocument {
     WatchDocument(
       revision: 1, language: .french, timeZone: TimeZone(identifier: zone)!, state: .ready,
-      through: through, refreshedAt: refreshedAt, events: events, allDay: [])
+      through: through, refreshedAt: refreshedAt, events: events, allDay: [],
+      notCertain: notCertain)
   }
 
   /// Everything here falls on a half minute, so reading the face at each of them misses nothing.
@@ -39,11 +41,13 @@ import Testing
         "\(index)",
         start + Double(Int.random(in: 0..<(minutes / 15), using: &random)) * 15 * 60
           + [0, 0, 30].randomElement(using: &random)!,
-        minutes: Double([5, 10, 15, 60, 90, 240, 1435].randomElement(using: &random)!),
+        minutes: Double([0, 5, 10, 15, 60, 90, 240, 1435].randomElement(using: &random)!),
         isExam: Int.random(in: 0..<5, using: &random) == 0)
     }
+    let badDay = Day(moment(), in: TimeZone(identifier: zone)!)
     let document = document(
-      events, through: moment(), refreshedAt: moment() - 72 * 60 * 60, zone: zone)
+      events, through: moment(), refreshedAt: moment() - 72 * 60 * 60, zone: zone,
+      notCertain: Bool.random(using: &random) ? [badDay..<badDay.adding(1)] : [])
 
     let entries = FaceTimeline(from: start, document).entries
     #expect(entries.count < FaceTimeline.longest)
@@ -111,6 +115,44 @@ import Testing
     }
     let entries = FaceTimeline(from: monday + 7.5 * 3600, document).entries
     #expect(entries.prefix(3).map(\.date) == [monday + 7.5 * 3600, eight, eight + 600])
+  }
+
+  /// Its hour is 11:00 on the face, so it leaves at 11:00:00 and is never in progress.
+  @Test func anEventThatEndsWhenItBeginsIsNeverInProgress() {
+    let eleven = monday + 11 * 3600
+    let document = document(
+      [event("oral", eleven + 30, minutes: 0), event("next", eleven + 7200, minutes: 60)],
+      through: monday + 14 * 86_400)
+    let entries = FaceTimeline(from: monday, document).entries.prefix(3)
+    #expect(entries.map(\.date) == [monday, eleven, eleven + 7200])
+    #expect(Agenda(at: eleven - 1, document).days[0].rows.count == 3)
+    #expect(Agenda(at: eleven, document).days[0].rows.count == 1)
+  }
+
+  @Test func noClassIsSaidUntilTheFirstDayThatIsNotCertain() {
+    let first = Day("2026-12-16")!
+    let document = document(
+      [], through: monday + 14 * 86_400, notCertain: [first..<first.adding(2)])
+    func content(_ days: Double) -> Face.Content { Face(at: monday + days * 86_400, document).content }
+    #expect(content(0) == .nothingAhead(.noClass(through: Day("2026-12-15")!)))
+    #expect(content(2) == .nothingAhead(.openPhone(.notCertain)))
+    #expect(content(3) == .nothingAhead(.openPhone(.notCertain)))
+    #expect(content(4) == .nothingAhead(.noClass(through: Day("2026-12-27")!)))
+  }
+
+  /// 07:00:20 to 08:00:01 is not an hour, though 08:00:59 would be.
+  @Test func aFreePeriodCountsFromTheMinuteOfTheStart() {
+    let eight = monday + 8 * 3600
+    func rows(_ end: Double) -> [AgendaRow] {
+      let events = [
+        event("before", eight - 7200, minutes: 60 + end / 60),
+        event("class", eight + 1, minutes: 60), event("exam", eight + 59, minutes: 60, isExam: true),
+      ]
+      return Agenda(at: monday, document(events, through: monday + 86_400)).days[0].rows
+    }
+    #expect(rows(20).count == 3)
+    #expect(rows(0).count == 4)
+    #expect(rows(0)[1] == .free(from: eight - 3600, to: eight))
   }
 
   /// The order of the document must not decide.

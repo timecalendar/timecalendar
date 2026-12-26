@@ -33,7 +33,7 @@ public struct FaceTimeline: Equatable, Sendable {
 extension WatchDocument {
   /// The next instant when the face could change. Null when it never changes again.
   func nextInstant(after now: Date) -> Date? {
-    var instants = events.flatMap { [$0.begins, $0.stopsBeingNew, $0.endsAt] }
+    var instants = events.flatMap { [$0.begins, $0.stopsBeingNew, $0.ends] }
     instants.append(day(of: through).start(in: timeZone))
     if let becomesOldAt { instants.append(becomesOldAt) }
     guard instants.contains(where: { $0 > now }) else { return nil }

@@ -72,6 +72,7 @@ extension AgendaDay {
       + rows.map { row in
         switch row {
         case .free(let from, let to): words.free(from: from, to: to)
+        case .notCertain: words.openPhone
         case .event(let event, let isInProgress):
           [
             isInProgress ? words.now : nil, words.hours(event), words.title(event.title),

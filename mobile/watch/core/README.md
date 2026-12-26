@@ -7,7 +7,7 @@ A Swift package with Foundation only. The rules come from
 
 | Call                                    | Answer                                                                       |
 | --------------------------------------- | ---------------------------------------------------------------------------- |
-| `Arrival(data, stored:, at: now)`       | What to do with a message. Only `.keep` replaces the stored file             |
+| `Arrival(data, stored: document)`       | What to do with a message. Only `.keep` replaces the stored file             |
 | `Reading(data)`                         | The stored file: a document, a newer version, or unreadable                  |
 | `Face(at: now, document)`               | What the face shows, and if the data is old                                  |
 | `FaceText(face, words)`                 | The same in words: hour, name, room, others, message, sentence for VoiceOver |
@@ -22,6 +22,9 @@ A Swift package with Foundation only. The rules come from
   with 60 changes, it can be a class that ended hours ago.
 - **Every rule counts from the minute.** An event that begins at 08:00:30 begins at 08:00 on the
   face, in the list and in the timeline. The end keeps its seconds.
+- **A day can be not certain.** An event with wrong hours is left out, but its day must not look
+  free: `Agenda` lists that day, also when nothing else is in it, with `AgendaRow.notCertain` as its
+  last line. T07 writes `WatchWords.openPhone` there.
 - **No date comes from the system.** `WatchWords` writes them as the Home screen of the iPhone does:
   in English, the system writes "Dec 1" and "8:00 AM" where the app writes "1 Dec" and "08:00". In
   French, both write the same.
