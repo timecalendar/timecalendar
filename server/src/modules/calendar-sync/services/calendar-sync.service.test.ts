@@ -753,32 +753,44 @@ describe("CalendarSyncService", () => {
       },
     )
 
-    it("counts a calendar that was read and not saved as an error", async () => {
-      const { id } = await calendarFactory().create({
-        syncPlannedAt: new Date(0),
-      })
-      const calendar = await dataSource
-        .getRepository(Calendar)
-        .findOneByOrFail({ id })
-      const add = jest.spyOn(metrics, "add")
-      const save = jest
-        .spyOn(contentRepository, "saveWithTransaction")
-        .mockRejectedValueOnce(new RangeError("persistence unavailable"))
+    it.each([
+      ["", false],
+      [", also after the deadline", true],
+    ])(
+      "counts a calendar that was read and not saved as an error%s",
+      async (_when, isLate) => {
+        const { id } = await calendarFactory().create({
+          syncPlannedAt: new Date(0),
+        })
+        const calendar = await dataSource
+          .getRepository(Calendar)
+          .findOneByOrFail({ id })
+        const controller = new AbortController()
+        const add = jest.spyOn(metrics, "add")
+        const save = jest
+          .spyOn(contentRepository, "saveWithTransaction")
+          .mockImplementationOnce(async () => {
+            if (isLate) controller.abort(new CalendarSyncAbortError("deadline"))
+            throw new RangeError("persistence unavailable")
+          })
 
-      await expect(service.sync(calendar)).rejects.toThrow(RangeError)
+        await expect(
+          service.sync(calendar, { signal: controller.signal }),
+        ).rejects.toThrow(RangeError)
 
-      expect(add.mock.calls).toEqual([
-        [
-          expect.objectContaining({
-            status: "error",
-            error_type: "RangeError",
-            action: "update",
-          }),
-        ],
-      ])
-      add.mockRestore()
-      save.mockRestore()
-    })
+        expect(add.mock.calls).toEqual([
+          [
+            expect.objectContaining({
+              status: "error",
+              error_type: "RangeError",
+              action: "update",
+            }),
+          ],
+        ])
+        add.mockRestore()
+        save.mockRestore()
+      },
+    )
 
     it("restores timestamps when cancellation happens before persistence", async () => {
       const original = await dataSource

@@ -278,8 +278,10 @@ export class CalendarSyncService {
             )
           } catch (error) {
             const isAbort = isCalendarSyncAbort(error, context.signal)
-            // A calendar that was read and not saved is not refreshed.
-            if (fetchedEvents.ok && !isAbort) count({ error })
+            // A calendar that was read and not saved is not refreshed. The
+            // database can also fail after the deadline, so only the error tells.
+            if (fetchedEvents.ok && !isCalendarSyncAbort(error))
+              count({ error })
             if (id && claimed && originalSyncPlannedAt && isAbort) {
               await this.calendarRepository.restoreSyncPlan(
                 id,
