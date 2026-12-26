@@ -255,6 +255,25 @@ describe("the choices of the line", () => {
     ])
   })
 
+  // In Paris the clocks skip 02:30 that Sunday, so the stored hours are those of 4 April.
+  it("show the first event, also when the clocks skip its hour", async () => {
+    await openNew()
+    await fill("Date de début", "2027-03-27")
+    await fill("Heure de début", "02:30")
+    await pickRepeat(/^Personnaliser/)
+    await click("Dimanche")
+    await click("Samedi")
+    await click("Appliquer")
+    expect(
+      await said("Le premier événement sera le dim. 28 mars 2027."),
+    ).toBeVisible()
+    await click("Enregistrer")
+    await isClosed()
+    expect(
+      await screen.findByRole("region", { name: "Dimanche 28 mars 2027" }),
+    ).toHaveTextContent("Basket")
+  })
+
   it.each([
     ["2027-01-29", /^Tous les mois/, "Les mois sans 29 sont ignorés."],
     ["2027-01-30", /^Tous les mois/, "Les mois sans 30 sont ignorés."],
@@ -365,6 +384,16 @@ describe("the end", () => {
     expect(await said("jeu. 7 janvier 2027")).toBeVisible()
   })
 
+  it("comes at the earliest on the day of this date, moved alone", async () => {
+    await storeBasket()
+    await openEdit("2026-10-19", "Vendredi 23 octobre")
+    expect(await repeatLine()).toHaveTextContent("Tous les jeudis")
+    await click("À une date")
+    expect(field("Jusqu’au")).toHaveAttribute("min", "2026-10-23")
+    await fill("Jusqu’au", "2026-10-22")
+    expect(await said("La fin doit être après le début.")).toBeVisible()
+  })
+
   it("says when nothing is left, and saves nothing", async () => {
     await openWeekly()
     await pickRepeat(/^Personnaliser/)
@@ -440,6 +469,15 @@ describe("the custom page", () => {
     expect(
       screen.getByRole("textbox", { name: "Répéter toutes les" }),
     ).toHaveValue("2")
+  })
+
+  it("says the years of the next dates when there are several", async () => {
+    await openNew()
+    await fill("Date de début", "2026-12-24")
+    await pickRepeat(/^Personnaliser/)
+    expect(
+      await said("jeu. 24 déc. 2026, jeu. 31 déc. 2026, jeu. 7 janv. 2027"),
+    ).toBeVisible()
   })
 
   it("changes nothing when it is left", async () => {

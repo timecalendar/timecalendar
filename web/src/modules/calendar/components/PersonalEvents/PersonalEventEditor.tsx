@@ -68,11 +68,8 @@ export function PersonalEventEditor({
   }
 
   /** Also the event that is gone: only once the form says so, and while it is true. */
-  const add = async (
-    values: EventFormValues,
-    created: RepeatForm["created"] = null,
-  ) => {
-    const fields = { ...eventFieldsOf(values), ...created }
+  const add = async (values: EventFormValues, repeat: RepeatForm | null) => {
+    const fields = { ...eventFieldsOf(values), ...repeat?.created }
     // Picked once the student knows that the other dates are there, a rule is another series.
     const withItsSeries = Boolean(fields.repeat) && !isNewEvent
     const saved = await workspaceActions.addPersonalEvent(
@@ -80,7 +77,7 @@ export function PersonalEventEditor({
       seen && { seen, withItsSeries },
     )
     if (!saved) return
-    onPlaced(fields.time.startsAt)
+    onPlaced(repeat?.first ?? fields.time.startsAt)
     finish(t("personalEvents.added"), saved.undo)
   }
 
@@ -103,7 +100,7 @@ export function PersonalEventEditor({
     // What is typed stays, and nothing is added a second time.
     if (state === "away" || state === "changed")
       return workspaceActions.sayEventChanged()
-    if (seen === null || state === "gone") return add(values, repeat?.created)
+    if (seen === null || state === "gone") return add(values, repeat)
     // The fields were checked meanwhile.
     const now = readSeen()
     if (!now) return workspaceActions.sayEventChanged()

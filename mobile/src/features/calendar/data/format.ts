@@ -257,13 +257,22 @@ const LISTED_DAYS = {
   en: "EEE MMM d",
 } as const satisfies Record<AppLocale, string>
 
-/** A near day in a list with commas: "jeu. 1er oct." / "Thu Oct 1". */
-export function formatListedDay(
-  day: Date,
+/**
+ * Days in a list with commas: "jeu. 1er oct., lun. 5 oct." / "Thu Oct 1, Mon Oct 5". Each has
+ * its year when they are not all in the same one: "jeu. 31 déc. 2026, jeu. 7 janv. 2027".
+ * A line ends between two of them, never inside one.
+ */
+export function formatListedDays(
+  days: readonly Date[],
   locale: AppLocale,
   zone: string,
 ): string {
-  return formatDayAs(day, LISTED_DAYS[locale], locale, zone)
+  const yearOf = (day: Date) => formatDayAs(day, "yyyy", locale, zone)
+  const isOneYear = new Set(days.map(yearOf)).size < 2
+  const pattern = LISTED_DAYS[locale] + (isOneYear ? "" : " yyyy")
+  return days
+    .map((day) => inOnePiece(formatDayAs(day, pattern, locale, zone)))
+    .join(", ")
 }
 
 export function formatDayMonth(

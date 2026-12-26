@@ -97,7 +97,7 @@ export {
   formatFullDateTime,
   formatFullDay,
   formatHourStartLabel,
-  formatListedDay,
+  formatListedDays,
   formatMonthYear,
   formatNarrowWeekday,
   formatPartOfDay,

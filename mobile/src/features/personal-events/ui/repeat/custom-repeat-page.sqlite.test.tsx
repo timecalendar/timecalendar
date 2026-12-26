@@ -228,11 +228,11 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
         ],
         months: [
           "Every 2 months on the 17th",
-          "Next dates: Thu Oct 17, Tue Dec 17, Mon Feb 17",
+          "Next dates: Thu Oct 17 2030, Tue Dec 17 2030, Mon Feb 17 2031",
         ],
         years: [
           "Every 2 years on October 17",
-          "Next dates: Thu Oct 17, Sun Oct 17, Tue Oct 17",
+          "Next dates: Thu Oct 17 2030, Sun Oct 17 2032, Tue Oct 17 2034",
         ],
       },
       {
@@ -252,11 +252,11 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
         ],
         months: [
           "Tous les 2 mois, le 17",
-          "Prochaines dates : jeu. 17 oct., mar. 17 déc., lun. 17 févr.",
+          "Prochaines dates : jeu. 17 oct. 2030, mar. 17 déc. 2030, lun. 17 févr. 2031",
         ],
         years: [
           "Tous les 2 ans, le 17 octobre",
-          "Prochaines dates : jeu. 17 oct., dim. 17 oct., mar. 17 oct.",
+          "Prochaines dates : jeu. 17 oct. 2030, dim. 17 oct. 2032, mar. 17 oct. 2034",
         ],
       },
     ])("in $language", async ({ language, title, ...texts }) => {
@@ -348,7 +348,7 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       await openPage()
       for (let count = 1; count < 20; count += 1) await step("increment")
       expect(summary()).toHaveTextContent(
-        "Every 20 years on October 17Next dates: Thu Oct 17, Mon Oct 17, Fri Oct 17",
+        "Every 20 years on October 17Next dates: Thu Oct 17 2030, Mon Oct 17 2050, Fri Oct 17 2070",
         { exact: true },
       )
       // The form keeps that end, and says what is wrong with it.
