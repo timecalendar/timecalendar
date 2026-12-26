@@ -77,6 +77,8 @@ Three agents at most: one on what is shared, then one on the phone and one on th
   server, done by Cloud sync (#975): a change of a series moves tasks by itself, so this becomes ordinary.
 - [ ] Before the value of either app opens, a task moved to an event already deleted is offered back too, and the server in production has this rule. The rule is on `main` (#979).
 - [ ] Before the value of either app opens, a mark of a hidden date whose series exists neither on the device nor in the account no longer enters the account when a device joins it.
+- [ ] Before the value of either app opens, what the student did not touch in the form is read again when it is saved ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
+  (last pull request of T03).
 - [ ] Before the value of the website opens, opening a personal event asks the account for news, on both apps (last pull request of T09).
 - [ ] If the details on Android are still behind Google Calendar on the built app, the owner has decided before the value of the phone opens.
 - [ ] The owner opens the value of the website, once a phone version with T05 and T10 is available to everyone in both stores.

@@ -39,6 +39,10 @@ The last date of a part that another part follows is a last date too.
 **What the student changed** is the difference between the form as it opened and as it was saved: some fields, an hour or a length, a number of days, all counted on the clock of the rule.
 Only that difference goes to the series. On a date renamed "Match", a new room for the following ones changes the room of the others, not their title.
 
+**What the student did not touch is read again when it is saved.** The open date has a day, a start and a length. Each one is what the student typed, or else what the date has at that moment. So a new
+title never brings back an hour that was changed elsewhere while the form was open. When a repetition starts or changes, the day stays the one of the form, because the words of the form name it.
+A changed date keeps its own day.
+
 **What each answer does**
 
 - **This event:** [D02](D02-a-changed-date-is-an-event.md). Deleting hides the day, and removes the changed event with its tasks if there is one.
@@ -151,3 +155,5 @@ asks before it deletes, as today.
   approved with the text of the advisor, applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `728ade462bf6` (without this section)
 - D03, amendment (a changed date that two parts give): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-two-owners, round 1), 2026-12-26, verdict
   `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `9af55db99b36` (without this section)
+- D03, amendment (what the student did not touch): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-untouched-hour, round 1), 2026-12-26, verdict
+  `approve_with_edits`, text of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `dd63aa770855` (without this section)
