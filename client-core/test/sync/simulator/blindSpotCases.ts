@@ -56,6 +56,7 @@ import {
   emptyNote,
   joinsChanged,
   otherColor,
+  typedOverLast,
   typedWhileBroughtBack,
 } from "./restoredLineCases"
 import type { Action } from "./script"
@@ -2379,6 +2380,20 @@ const BESIDE_WHAT_IS_BACK = [
   ),
 )
 
+/** The same, but device 2 had received the last text of the account, and typed over it. */
+const BESIDE_LAST = [
+  ["besideHidden", "in no list"],
+  ["besideOtherText", "with the text that is back"],
+  ["besideClosed", "that is closed"],
+  ["besideOtherItem", "with the id of another item"],
+].map(([bug = "", how]) =>
+  spot(
+    bug,
+    `blind spot: a text typed over the last one of the account is in a line ${how}`,
+    typedOverLast,
+  ),
+)
+
 /** `calendar_not_found` is only for a link whose calendar the server lost (D05). */
 const NOT_FOUND = [
   spot(
@@ -2836,6 +2851,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...JOINED_LINES,
   ...MOVED_LINES,
   ...BESIDE_WHAT_IS_BACK,
+  ...BESIDE_LAST,
   NOTHING_IS_BACK,
   ...NOT_FOUND,
   ...BACK_AFTER_TWO_RESTORES,

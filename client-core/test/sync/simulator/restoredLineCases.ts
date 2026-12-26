@@ -655,6 +655,20 @@ const noRule: readonly Action[] = [
 ]
 const otherSeriesColor = [edit(1, 2)]
 
+/** Device 1 deletes a task unseen, and the text of that task is in a line on it. */
+const lineOnDevice1: readonly Action[] = [
+  add(0, 1),
+  add(0, 1),
+  sync(0),
+  sync(1),
+  typeTask(0, "a line on device 1"),
+  sync(0),
+  remove(1, 1),
+  sync(1),
+  sync(0),
+  sync(2),
+]
+
 /**
  * Device 1 deletes an event and brings it back, while two devices type in its task.
  * Device 2 hears of the deletion and of the event that is back in one answer.
@@ -669,16 +683,7 @@ export const typedWhileBroughtBack = (
     1,
     [
       ...before,
-      add(0, 1),
-      add(0, 1),
-      sync(0),
-      sync(1),
-      typeTask(0, "a line on device 1"),
-      sync(0),
-      remove(1, 1),
-      sync(1),
-      sync(0),
-      sync(2),
+      ...lineOnDevice1,
       remove(1),
       typeTask(2, kept),
       typeTask(0, last),
@@ -686,6 +691,22 @@ export const typedWhileBroughtBack = (
     ],
     { devices: 3 },
   )
+/** The same, but device 2 has received the last text, and types over it. */
+export const typedOverLast: Script = script(
+  [EVENT, TASK],
+  1,
+  [
+    ...lineOnDevice1,
+    typeTask(0, "typed last"),
+    sync(0),
+    sync(2),
+    remove(1),
+    typeTask(2, "typed over it"),
+    bringBack(1),
+  ],
+  { devices: 3 },
+)
+
 /**
  * A text beside the item that is back has a line of its own (design.md). Device 2 never
  * received the last one: it offers both, in the line of their event.
