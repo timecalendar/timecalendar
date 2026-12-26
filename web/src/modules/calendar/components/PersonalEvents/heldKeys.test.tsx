@@ -157,6 +157,21 @@ describe.each(WAYS)("after %s", (_, back) => {
   })
 })
 
+it("a second click on the answer, while the sheet closes, says nothing", async () => {
+  await ask()
+  const confirm = (await saveButton()) as HTMLButtonElement
+  fireEvent.click(confirm)
+  await waitFor(() => expect(shownDates()).toContain("10-29 18:30 Match"))
+  const before = shownDates()
+  await screen.findByText(/^Événements? modifiés?$/)
+  expect(confirm).toBeInTheDocument()
+  fireEvent.click(confirm)
+  await formIsClosed()
+  await questionTakesAnswers()
+  expect(screen.queryByText(NOT_SAVED)).toBeNull()
+  expect(shownDates()).toEqual(before)
+})
+
 describe("a key that is held down", () => {
   const held = { key: "Enter", repeat: true }
   /** The browser presses the button, or saves the form, for a key that nobody refuses. */

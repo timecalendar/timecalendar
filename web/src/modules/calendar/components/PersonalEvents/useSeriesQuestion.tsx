@@ -48,8 +48,11 @@ export type SeriesQuestionOptions = {
   session: number
   /** The date as the sheet under the question shows it now. */
   seen: SeenDate | null
-  /** The date was lost: a question from before writes nothing, also once the date is back. */
-  isOver?: boolean
+  /**
+   * The date is not there now, or was lost: a question from before writes nothing. The
+   * write alone would take the date that came back in its place.
+   */
+  isOver: boolean
   selection: SeriesFollower
   onSaved: (message: string, undo: () => Promise<unknown>) => void
 }
@@ -74,7 +77,7 @@ export function useSeriesQuestion({
   title,
   session,
   seen,
-  isOver = false,
+  isOver,
   selection,
   onSaved,
 }: SeriesQuestionOptions): {
@@ -160,6 +163,7 @@ export function useSeriesQuestion({
   }
 
   const start = async (request: SeriesRequest) => {
+    isWriting.current = false
     const saved = await workspaceActions.askSeries(request)
     if (!saved) return false
     const asked = saved.value
@@ -187,8 +191,9 @@ export function useSeriesQuestion({
     // It stays until it is answered: closed at once, "Enregistrer" would take the press.
     if (isOver) return refuse()
     isWriting.current = true
-    await write(latestOf(request), asked, answer, times)
-    isWriting.current = false
+    // Once it is written, the page still shows while its sheet closes.
+    const isSaved = await write(latestOf(request), asked, answer, times)
+    isWriting.current = isSaved
   }
 
   const pageOf = (shown: Pending): SheetPage => {

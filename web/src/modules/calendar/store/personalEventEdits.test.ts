@@ -96,6 +96,7 @@ describe("the student's own events", () => {
       shownAt: new Date(ON_FRIDAY.time.start),
       name: { event: BASKET.id, day: "2026-10-22" },
     }
+    const FRIDAYS = { ...(BASKET.repeat as Repeat), from: "2026-10-23" }
     const store = (...events: PersonalEventRow[]) =>
       writeWorkspace(otherTab, async (tx) => {
         for (const row of events) await tx.add("personalEvents", row)
@@ -111,7 +112,8 @@ describe("the student's own events", () => {
     })
 
     it.each<[string, PersonalEventRow[]]>([
-      ["it repeats", [{ ...ON_FRIDAY, repeat: BASKET.repeat! }]],
+      ["it repeats from its day", [{ ...ON_FRIDAY, repeat: FRIDAYS }]],
+      ["it repeats on other days", [{ ...ON_FRIDAY, repeat: BASKET.repeat! }]],
       ["it is gone", [BASKET]],
     ])("do not change when %s", async (_, events) => {
       await store(...events)
@@ -127,7 +129,10 @@ describe("the student's own events", () => {
     ])(
       "are added again only when nothing is left of them, %s",
       async (_, rule) => {
-        const lost = { ...seen, event: "older-id" }
+        const lost = {
+          seen: { ...seen, event: "older-id" },
+          withItsSeries: "repeat" in rule,
+        }
         await store(ON_FRIDAY)
         const again = { ...fields, ...rule }
         expect(await workspaceActions.addPersonalEvent(again, lost)).toBeNull()
@@ -140,6 +145,15 @@ describe("the student's own events", () => {
         expect(rows()).toMatchObject([{ title: "Dentiste" }])
       },
     )
+
+    it("are not added again with a rule, while their series is there", async () => {
+      await store(BASKET)
+      const again = { ...fields, repeat: BASKET.repeat as Repeat }
+      const lost = { seen, withItsSeries: true }
+      expect(await workspaceActions.addPersonalEvent(again, lost)).toBeNull()
+      expect(rows()).toHaveLength(1)
+      expect(failure()).toEqual({ reason: "eventChanged" })
+    })
   })
 
   it("come back as the other tab left them when a removal is undone", async () => {

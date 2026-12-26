@@ -81,6 +81,7 @@ export function PersonalEventDialogs({
     title: event?.title ?? "",
     session: selection.session,
     seen: event?.personalId ? seenDateOf(event.personalId, event) : null,
+    isOver: isGone || !open,
     selection: HEARD,
     onSaved: finishRemoval,
   })

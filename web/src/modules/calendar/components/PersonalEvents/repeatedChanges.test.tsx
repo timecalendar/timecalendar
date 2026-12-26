@@ -272,6 +272,27 @@ describe("the rule of a series", () => {
     expect(shownDates().every((date) => date.endsWith("Match"))).toBe(true)
   })
 
+  // The cut gives these dates to another event, and the undo removes it.
+  it("gives the details their date back with the undo", async () => {
+    await editThe29th()
+    await fill("Titre", "Match")
+    await click("Enregistrer")
+    await title("Modifier « Basket » ?")
+    await questionTakesAnswers()
+    await answer("Cet événement et les suivants")
+    await click("Enregistrer")
+    await formIsClosed()
+    const details = await screen.findByRole("dialog")
+    await vi.waitFor(() => expect(details).toHaveTextContent("Match"))
+
+    await undo("Événements modifiés")
+    await vi.waitFor(() => expect(details).toHaveTextContent("Basket"))
+    // Longer than a date can be missing, and than the details take to close.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1200)))
+    expect(screen.getByRole("dialog")).toHaveTextContent(/jeudi 29 octobre/i)
+    expect(screen.getByRole("dialog")).toHaveTextContent("Basket")
+  })
+
   it("keeps what is picked when another tab changes the series", async () => {
     await editThe29th()
     await pickRepeat(/^Jamais/)

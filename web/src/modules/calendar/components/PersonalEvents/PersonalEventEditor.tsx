@@ -73,7 +73,12 @@ export function PersonalEventEditor({
     created: RepeatForm["created"] = null,
   ) => {
     const fields = { ...eventFieldsOf(values), ...created }
-    const saved = await workspaceActions.addPersonalEvent(fields, seen)
+    // Picked once the student knows that the other dates are there, a rule is another series.
+    const withItsSeries = Boolean(fields.repeat) && !isNewEvent
+    const saved = await workspaceActions.addPersonalEvent(
+      fields,
+      seen && { seen, withItsSeries },
+    )
     if (!saved) return
     onPlaced(fields.time.startsAt)
     finish(t("personalEvents.added"), saved.undo)
@@ -84,7 +89,7 @@ export function PersonalEventEditor({
     title: initial.title,
     session,
     seen,
-    isOver: state === "gone" || state === "changed",
+    isOver: state !== "found",
     selection,
     onSaved: finish,
   })

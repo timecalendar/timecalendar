@@ -830,7 +830,7 @@ const sayEventChanged = () => setState({ failure: { reason: "eventChanged" } })
  */
 async function addPersonalEvent(
   fields: edits.NewEventFields,
-  lost: SeenDate | null = null,
+  lost: seriesEdits.LostEvent | null = null,
 ): Promise<SavedEdit<string> | null> {
   const add = async <R>(work: WorkspaceWork<R>) => {
     const saved = await saveEdit<R | null>(

@@ -282,12 +282,35 @@ export const changeOnce =
     return changePersonalEvent(date.event.id, changes)(tx)
   }
 
-/** Adds again an event that is gone, and nothing (null) while something of it shows. */
+/** Whether the series of a date is there, with or without that date. */
+export const hasSeriesOf = (
+  { events }: SeriesContent,
+  { name }: SeenDate,
+): boolean =>
+  name !== null &&
+  events.some((event) => event.repeat && familyOf(event) === name.event)
+
+/** An event that is gone, and is added again. */
+export type LostEvent = {
+  seen: SeenDate
+  /** The rule is the one of its series, which must be gone too. */
+  withItsSeries: boolean
+}
+
+/**
+ * Adds again an event that is gone, and nothing (null) while something of it shows: its
+ * date, or its series when that one would be added too. The screen can hear of it later.
+ */
 export const whenGone =
-  <R>(seen: SeenDate, add: WorkspaceWork<R>): WorkspaceWork<R | null> =>
+  <R>(
+    { seen, withItsSeries }: LostEvent,
+    add: WorkspaceWork<R>,
+  ): WorkspaceWork<R | null> =>
   async (tx) => {
-    const { is } = stateOfSeen(await readContent(tx), seen, browserClock)
-    return is === "gone" ? add(tx) : null
+    const content = await readContent(tx)
+    const { is } = stateOfSeen(content, seen, browserClock)
+    if (is !== "gone") return null
+    return withItsSeries && hasSeriesOf(content, seen) ? null : add(tx)
   }
 
 /** Adds an event that repeats, and gives what takes it back while nothing of it changed. */

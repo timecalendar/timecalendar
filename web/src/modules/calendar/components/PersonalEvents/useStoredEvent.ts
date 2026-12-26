@@ -1,7 +1,6 @@
 import {
   type EventFormValues,
   type EventTime,
-  familyOf,
   findAgain,
   findShown,
   type OpenDate,
@@ -20,7 +19,7 @@ import { browserClock } from "../../business/dateHelpers"
 import { GONE_AFTER_MS } from "../../business/useEventSelection"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
 import { useWorkspaceStore } from "../../store/calendarStore"
-import { seriesContentOf } from "../../store/seriesEdits"
+import { hasSeriesOf, seriesContentOf } from "../../store/seriesEdits"
 
 export type EventForm = { opened: EventFormValues; saved: EventFormValues }
 
@@ -101,11 +100,7 @@ export function useStoredEvent({
   }, [content, seen, found, isLost])
   /** The date is gone, and its series is still there now. */
   const hasOtherDates = useMemo(
-    () =>
-      state === "gone" &&
-      content.events.some(
-        (event) => event.repeat && familyOf(event) === seen?.name?.event,
-      ),
+    () => state === "gone" && seen !== null && hasSeriesOf(content, seen),
     [state, content, seen],
   )
 
