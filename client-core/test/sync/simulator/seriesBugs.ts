@@ -406,6 +406,18 @@ export const SERIES_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "sentDayBefore",
+    what: "a request says that it was sent a day before, so its edits look typed just now",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "sentAt: this.#now(),",
+        "sentAt: new Date(Date.parse(this.#now()) - 864e5).toISOString(),",
+      ],
+    ],
+  },
+  {
     name: "followHides",
     what: "a changed date that follows its series says that it saw a value which was hidden there",
     research: [],

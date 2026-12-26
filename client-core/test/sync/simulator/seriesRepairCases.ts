@@ -3,6 +3,7 @@ import {
   add,
   bringBack,
   type Case,
+  clock,
   clone,
   define,
   demand,
@@ -399,6 +400,62 @@ const FOLLOWS_REFUSED = define(
   { check: every(counts(1, 1, 1), titled("short"), follows("color")) },
 )
 
+/**
+ * Device 0 types the same title in the date and in its series, and does not hear that
+ * the account has it. The date then follows the series with the time of that title. When
+ * a clock went back since, that time looks later than what device 1 typed (D02, 2).
+ */
+const followsUnheard = (
+  name: string,
+  actions: readonly Action[],
+  more: Partial<Omit<Case, "name" | "script">> = {},
+) =>
+  define(
+    `series: a date follows its series from a title that the account has, ${name}`,
+    devices(2, [
+      type(0, "Match", title, changed),
+      type(0, "Match", seriesTitle, series),
+      ...actions,
+    ]),
+    more,
+  )
+const DAY_BACK = -24 * 60
+const isWide = every(counts(1, 1, 1), titled("Wide"))
+const FOLLOWS_UNHEARD = [
+  followsUnheard(
+    "and a clock went back",
+    [
+      step(0, "loseAnswer"),
+      clock(0, DAY_BACK),
+      type(0, "Wide", seriesTitle, series),
+      type(1, "Later", title, changed),
+      ...last,
+    ],
+    { check: isWide, accepts: ["clock"] },
+  ),
+  followsUnheard(
+    "and the clock of a copied phone went back",
+    [
+      clone(0),
+      sync(0),
+      clock(2, DAY_BACK),
+      type(2, "Wide", seriesTitle, series),
+      type(1, "Later", title, changed),
+      sync(1),
+      sync(2),
+      sync(1),
+    ],
+    { check: isWide, accepts: ["clock"] },
+  ),
+]
+/** The judge alone has to see that the last title is lost. */
+const FOLLOWS_STEADY = followsUnheard("and no clock changed", [
+  step(0, "loseAnswer"),
+  type(0, "Wide", seriesTitle, series),
+  type(1, "Later", title, changed),
+  ...last,
+])
+
 /** The rows of this field that device 1 sent, each alone and with this time or none. */
 const sendsAlone =
   (kept: string, isTyped: boolean) =>
@@ -495,6 +552,8 @@ export const SERIES_REPAIR_CASES: readonly Case[] = [
   REFUSED,
   ...FOLLOWS_KNOWN,
   FOLLOWS_REFUSED,
+  ...FOLLOWS_UNHEARD,
+  FOLLOWS_STEADY,
 ]
 
 /** Another script may find the same bug: these have to find it. */
@@ -514,4 +573,5 @@ export const SERIES_REPAIR_SPOTS = [
   { bug: "followTakesCreation", one: FOLLOWS_KNOWN[0] },
   { bug: "followTakesCreation", one: FOLLOWS_KNOWN[1] },
   { bug: "splitLosesTime", one: FOLLOWS_REFUSED },
+  { bug: "sentDayBefore", one: FOLLOWS_STEADY },
 ].flatMap(({ bug, one }) => (one ? [{ bug, one }] : []))
