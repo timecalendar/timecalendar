@@ -717,7 +717,8 @@ export function checkOffers(
       .map(({ kind, record }) => `${kind}/${record}`),
   )
   // A live item has an offer of its own when the account deleted it.
-  const earlier = list(before.offers).filter(
+  const listed = list(before.offers)
+  const earlier = listed.filter(
     ({ key }) => !before.dump.has(key) && !settled.has(key),
   )
   for (const was of earlier) {
@@ -744,6 +745,15 @@ export function checkOffers(
         : one.text === was.movedText &&
           !one.isHidden &&
           (was.isHidden || one.closed === was.closed)
+    // The limit of `design.md`: a line that the student closed, or that came back in
+    // part, keeps the text without a notice.
+    const wasClosed = listed.some(
+      (one) =>
+        one.key === restored &&
+        one.ownText === was.ownText &&
+        one.closed &&
+        !one.isHidden,
+    )
     // Its text was on the screen under this id. The account deleted that item, so
     // the student sees the text in the line of it (D02).
     const isLineOfShown = (one: (typeof now)[number]) =>
@@ -751,7 +761,7 @@ export function checkOffers(
       before.dump.has(restored) &&
       one.key === restored &&
       one.ownText === was.ownText &&
-      !one.closed &&
+      (!one.closed || wasClosed) &&
       !one.isHidden
     if (!found.some(isSameLine) && !now.some(isLineOfShown))
       fail(`${key} is no longer offered`)

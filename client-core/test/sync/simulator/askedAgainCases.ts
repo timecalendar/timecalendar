@@ -215,6 +215,31 @@ export const ASKED_AGAIN: readonly Case[] = [
     ),
     { check: keepsClosed(0, "typed") },
   ),
+  define(
+    "asked again: a line with the same text was closed, and keeps it at the next join",
+    script(
+      [EVENT],
+      0,
+      [
+        backUpServer,
+        signIn(0),
+        ...lostTwice,
+        closeSecond,
+        bringBack(0),
+        restoreServer,
+        signIn(2),
+        sync(2),
+        bringBack(2),
+        sync(2),
+        remove(2),
+        sync(2),
+        signIn(0),
+        sync(0),
+      ],
+      { devices: 3, signedIn: false },
+    ),
+    { check: keepsClosed(0, "typed") },
+  ),
   // Only the task comes back: device 0 brought the event back with another title. "A closed
   // line does not wait" (`design.md`), so nothing holds the text after these 30 days.
   define(
