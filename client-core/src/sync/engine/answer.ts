@@ -396,12 +396,18 @@ export function applyPage(
     return { ...here, ...withoutFieldsOf(later, next.fields ?? {}) }
   }
   const deleted = records.filter(isDeletion)
+  const isDeleted = new Set(deleted.map(keyOf))
   // `gone` names one change, and its item comes with it. A copied phone may send one that
   // a deletion replaced on the other phone, while the account still has the item: then only
-  // this change is over. An item that does not come was deleted long ago.
+  // this change is over. An item that does not come was deleted long ago, or merged.
   applyDeletions({
     draft,
-    deleted: [...deleted, ...gone.filter((ref) => !told.has(keyOf(ref)))],
+    deleted: [
+      ...deleted,
+      ...gone.filter(
+        (ref) => !isDeleted.has(keyOf(ref)) && !comes.has(keyOf(ref)),
+      ),
+    ],
     over: gone.filter((ref) => comes.has(keyOf(ref))),
     find,
     findComing: (ref) => coming.get(keyOf(ref))?.fields,

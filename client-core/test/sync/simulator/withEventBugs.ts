@@ -72,8 +72,8 @@ export const WITH_EVENT_BUGS: readonly Bug[] = [
     patches: [
       [
         ANSWER,
-        "gone.filter((ref) => !told.has(keyOf(ref)))",
-        "gone.filter((ref) => !told.has(keyOf(ref)) || comes.has(keyOf(ref)))",
+        "(ref) => !isDeleted.has(keyOf(ref)) && !comes.has(keyOf(ref)),",
+        "(ref) => !isDeleted.has(keyOf(ref)),",
       ],
     ],
   },
@@ -96,9 +96,27 @@ export const WITH_EVENT_BUGS: readonly Bug[] = [
     patches: [
       [
         OFFERS,
-        "    isMissed: hasTextBeside(kind, own, {}),",
+        "    isMissed: isOtherText({ ...ref, fields: own }, find(ref) ?? {}),",
         "    isMissed: false,",
       ],
     ],
+  },
+  {
+    name: "goneOffersShown",
+    what: "a line offers the text of a change that is over, and that text is on the screen",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "    isMissed: isOtherText({ ...ref, fields: own }, find(ref) ?? {}),",
+        "    isMissed: hasTextBeside(kind, own, {}),",
+      ],
+    ],
+  },
+  {
+    name: "goneOffersLiving",
+    what: "the line of a deleted event holds a living task, for a change of it that is over",
+    research: [],
+    patches: [[OFFERS, "    .filter(({ isMissed }) => isMissed)\n", ""]],
   },
 ]
