@@ -224,7 +224,7 @@ const hashWatchApp = (): string => {
       return
     }
     hash.update(path.relative(__dirname, file))
-    hash.update(fs.readFileSync(file, "utf8"))
+    hash.update(fs.readFileSync(file))
   }
   WATCH_SOURCES.forEach(add)
   return hash.digest("hex")

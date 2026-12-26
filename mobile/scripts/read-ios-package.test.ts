@@ -1,5 +1,5 @@
 import plist from "@expo/plist"
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -9,6 +9,9 @@ import { checkPackage } from "./read-ios-package"
 const ID = "com.example.app"
 const GROUP = `group.${ID}`
 const GROUPS = "com.apple.security.application-groups"
+const APP_ID = "application-identifier"
+const TEAM_KEY = "com.apple.developer.team-identifier"
+const TEAM = "TEAM123456"
 const WIDGET = "PlugIns/TimeCalendarWidget.appex"
 const WATCH = "Watch/TimeCalendarWatch.app"
 const WATCH_WIDGET = `${WATCH}/PlugIns/TimeCalendarWatchWidget.appex`
@@ -21,8 +24,10 @@ type Part = {
   /** What the program contains beside its entitlements. */
   code?: string
   processors?: number[]
-  groups?: string[]
-  profile?: { id: string; groups: string[]; until: Date } | null
+  /** What the signature of each processor says otherwise. */
+  signatures?: Record<number, Record<string, unknown>>
+  /** What the profile says otherwise, or null for no profile. */
+  profile?: { until?: Date; [entitlement: string]: unknown } | null
 }
 
 const watchInfo = {
@@ -36,7 +41,7 @@ const widgetInfo = {
 }
 /** A complete app, with an identifier for each part. */
 const PARTS: Record<string, Part & { id: string }> = {
-  "": { id: ID, info: {}, code: "RCTBridge hermes" },
+  "": { id: ID, info: {}, code: "RCTBridge hermes", processors: [ARM64] },
   [WIDGET]: { id: `${ID}.TimeCalendarWidget`, info: widgetInfo },
   [WATCH]: {
     id: `${ID}.watchkitapp`,
@@ -63,24 +68,52 @@ afterEach(() => {
   fs.rmSync(folder, { recursive: true })
 })
 
-/** The start of a program made for these processors. */
-function header(processors: number[]): Buffer {
-  const head = Buffer.alloc(8 + 20 * processors.length)
-  head.writeUInt32BE(0xcafebabe)
-  head.writeUInt32BE(processors.length, 4)
-  processors.forEach((number, index) =>
-    head.writeUInt32BE(number, 8 + 20 * index),
+const words = (...numbers: number[]) => {
+  const buffer = Buffer.alloc(4 * numbers.length)
+  numbers.forEach((number, index) => buffer.writeUInt32LE(number, 4 * index))
+  return buffer
+}
+const bigWords = (...numbers: number[]) => words(...numbers).swap32()
+
+/** A program for one processor, with its signature at the end. */
+function thinProgram(processor: number, code: string, entitlements: object) {
+  const is64 = processor === ARM64
+  const header = words(
+    ...[is64 ? 0xfeedfacf : 0xfeedface, processor, 0, 2, 2, 32, 0],
+    ...(is64 ? [0] : []),
   )
-  return head
+  const body = Buffer.from(code.padEnd(64))
+  const start = header.length + 32 + body.length
+  const list = Buffer.from(plist.build(entitlements as never))
+  const requirements = bigWords(0xfade0c01, 12, 0)
+  const signature = Buffer.concat([
+    bigWords(0xfade0cc0, 48 + list.length, 2, 2, 28, 5, 40),
+    requirements,
+    bigWords(0xfade7171, 8 + list.length),
+    list,
+  ])
+  return Buffer.concat([
+    header,
+    words(0x1b, 16, 0, 0), // LC_UUID
+    words(0x1d, 16, start, signature.length), // LC_CODE_SIGNATURE
+    body,
+    signature,
+  ])
 }
 
-/** The entitlements as a signature holds them. */
-function signature(groups: string[]): Buffer {
-  const content = Buffer.from(plist.build({ [GROUPS]: groups }))
-  const head = Buffer.alloc(8)
-  head.writeUInt32BE(0xfade7171)
-  head.writeUInt32BE(content.length + 8, 4)
-  return Buffer.concat([head, content])
+/** One program file for several processors. */
+function fatProgram(programs: { processor: number; content: Buffer }[]) {
+  let start = 8 + 20 * programs.length
+  const parts = programs.map(({ processor, content }) => {
+    const part = bigWords(processor, 0, start, content.length, 0)
+    start += content.length
+    return part
+  })
+  return Buffer.concat([
+    bigWords(0xcafebabe, programs.length),
+    ...parts,
+    ...programs.map(({ content }) => content),
+  ])
 }
 
 /** Writes an app with these parts, each one changed as asked. */
@@ -90,20 +123,19 @@ function writeApp(
   app = path.join(folder, "TimeCalendar.app"),
 ) {
   for (const name of parts) {
-    const {
-      id,
-      info,
-      code = "",
-      processors = [ARM64_32, ARM64],
-      groups = [GROUP],
-    } = {
+    const { id, info, code, processors, signatures, profile } = {
+      code: "",
+      processors: [ARM64_32, ARM64],
+      signatures: {} as NonNullable<Part["signatures"]>,
+      profile: {},
       ...PARTS[name]!,
       ...changes[name],
     }
-    const profile =
-      changes[name]?.profile === undefined
-        ? { id: `TEAM123456.${id}`, groups: [GROUP], until: NEXT_YEAR }
-        : changes[name].profile
+    const entitlements = {
+      [APP_ID]: `${TEAM}.${id}`,
+      [TEAM_KEY]: TEAM,
+      [GROUPS]: [GROUP],
+    }
     const part = path.join(app, name)
     fs.mkdirSync(part, { recursive: true })
     const write = (file: string, content: string | Buffer) =>
@@ -119,30 +151,29 @@ function writeApp(
         ...info,
       }),
     )
-    // Two processors, so two signatures.
+    const programs = processors.map((processor) => ({
+      processor,
+      content: thinProgram(processor, code, {
+        ...entitlements,
+        ...signatures[processor],
+      }),
+    }))
     write(
       "Program",
-      Buffer.concat([
-        header(processors),
-        Buffer.from([0xfa, 0xde, 0x71, 0x71, 0, 0]),
-        Buffer.from(code),
-        signature(groups),
-        signature(groups),
-      ]),
+      programs.length === 1 ? programs[0]!.content : fatProgram(programs),
     )
     write("PrivacyInfo.xcprivacy", "")
     write("Assets.car", "")
-    if (profile)
+    if (profile) {
+      const { until = NEXT_YEAR, ...allowed } = profile
       write(
         "embedded.mobileprovision",
         `\u0000signed${plist.build({
-          ExpirationDate: profile.until,
-          Entitlements: {
-            "application-identifier": profile.id,
-            [GROUPS]: profile.groups,
-          },
-        })}signed`,
+          ExpirationDate: until,
+          Entitlements: { ...entitlements, ...allowed },
+        } as never)}signed`,
       )
+    }
   }
   return app
 }
@@ -222,45 +253,45 @@ it.each<[string, string, Partial<Part>, string]>([
     "it contains React Native",
   ],
   [
-    "no App Group",
+    "no App Group for old watches",
     WATCH_WIDGET,
-    { groups: [] },
-    `its entitlements do not have ${GROUP}`,
+    { signatures: { [ARM64_32]: { [GROUPS]: [] } } },
+    `its entitlements for arm64_32 do not have ${GROUP}`,
   ],
   [
-    "the profile of another part",
-    WATCH_WIDGET,
-    {
-      profile: {
-        id: `TEAM123456.${ID}.watchkitapp`,
-        groups: [GROUP],
-        until: NEXT_YEAR,
-      },
-    },
-    `its profile is not for ${ID}.watchkitapp.widget`,
+    "no App Group for new watches",
+    WATCH,
+    { signatures: { [ARM64]: { [GROUPS]: undefined } } },
+    `its entitlements for arm64 do not have ${GROUP}`,
+  ],
+  [
+    "a signature of another team",
+    WATCH,
+    { signatures: { [ARM64_32]: { [TEAM_KEY]: "OTHER67890" } } },
+    `its signature for arm64_32 says OTHER67890, and its profile ${TEAM}`,
+  ],
+  [
+    "a signature for another part",
+    WATCH,
+    { signatures: { [ARM64]: { [APP_ID]: `${TEAM}.${ID}` } } },
+    `its signature for arm64 says ${TEAM}.${ID}, and its profile ${TEAM}.${ID}.watchkitapp`,
+  ],
+  [
+    "a way to run without the iPhone app",
+    WATCH,
+    { info: { WKRunsIndependentlyOfCompanionApp: true } },
+    "it says that it works without the iPhone app",
   ],
   [
     "a profile without the App Group",
     WIDGET,
-    {
-      profile: {
-        id: `TEAM123456.${ID}.TimeCalendarWidget`,
-        groups: [],
-        until: NEXT_YEAR,
-      },
-    },
+    { profile: { [GROUPS]: [] } },
     `its profile does not have ${GROUP}`,
   ],
   [
     "an old profile",
     WATCH,
-    {
-      profile: {
-        id: `TEAM123456.${ID}.watchkitapp`,
-        groups: [GROUP],
-        until: new Date(0),
-      },
-    },
+    { profile: { until: new Date(0) } },
     "its profile is over",
   ],
 ])("refuses a part with %s", (_, part, change, problem) => {
@@ -268,6 +299,171 @@ it.each<[string, string, Partial<Part>, string]>([
   expect(checkPackage(app, { watch: true, signed: true })).toEqual([
     `${part}: ${problem}`,
   ])
+})
+
+it("refuses the profile of another part", () => {
+  const app = writeApp(ALL, {
+    [WATCH_WIDGET]: { profile: { [APP_ID]: `${TEAM}.${ID}.watchkitapp` } },
+  })
+  expect(checkPackage(app, { watch: true, signed: true })).toContain(
+    `${WATCH_WIDGET}: its profile is for ${TEAM}.${ID}.watchkitapp, not ${TEAM}.${ID}.watchkitapp.widget`,
+  )
+})
+
+// Its signature and its profile agree: only the iPhone app says that it is wrong.
+it("refuses a part that is all of another team", () => {
+  const OTHER = "OTHER67890"
+  const other = {
+    [APP_ID]: `${OTHER}.${ID}.watchkitapp`,
+    [TEAM_KEY]: OTHER,
+  }
+  const app = writeApp(ALL, {
+    [WATCH]: {
+      signatures: { [ARM64]: other, [ARM64_32]: other },
+      profile: other,
+    },
+  })
+  expect(checkPackage(app, { watch: true, signed: true })).toEqual([
+    `${WATCH}: its profile is for ${OTHER}.${ID}.watchkitapp, not ${TEAM}.${ID}.watchkitapp`,
+    `${WATCH}: its profile is of the team ${OTHER}, and the one of the iPhone app is of ${TEAM}`,
+  ])
+})
+
+it.each([
+  "Watch/Other.app",
+  "PlugIns/TimeCalendarWatch.app",
+  "Extensions/Other.appex",
+  "Frameworks/Some.framework/PlugIns/Other.appex",
+  `${WATCH_WIDGET}/Other.app`,
+])("refuses %s, which it does not know", (extra) => {
+  const app = writeApp(ALL)
+  fs.mkdirSync(path.join(app, extra), { recursive: true })
+  expect(checkPackage(app, { watch: true })).toEqual([
+    `${extra} must not be there`,
+  ])
+})
+
+describe("a file that is not a package", () => {
+  /** Runs the command, and gives its code and its lines of error. */
+  const run = (...args: string[]) => {
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [path.join(__dirname, "read-ios-package.js"), ...args],
+      { encoding: "utf8" },
+    )
+    return { status, stdout, lines: stderr.trimEnd().split("\n") }
+  }
+  const zip = (...options: string[]) => {
+    execFileSync("zip", ["-qr", ...options, "TimeCalendar.ipa", "Payload"], {
+      cwd: folder,
+    })
+    return path.join(folder, "TimeCalendar.ipa")
+  }
+  const payload = (name: string) => path.join(folder, "Payload", name)
+
+  it("ends with 0 or 1 for an app that it reads", () => {
+    const app = writeApp(PHONE_ONLY)
+    expect(run(app).status).toBe(0)
+    expect(run(app, "--watch")).toMatchObject({
+      status: 1,
+      lines: [
+        `::error::${WATCH} is missing`,
+        `::error::${WATCH_WIDGET} is missing`,
+      ],
+    })
+  })
+
+  it.each([[[]], [["a.ipa", "b.ipa"]], [["a.ipa", "--other"]], [["--build"]]])(
+    "says how to call it after %j",
+    (args) => {
+      expect(run(...args)).toEqual({
+        status: 2,
+        stdout: "",
+        lines: [expect.stringMatching(/^Usage: /)],
+      })
+    },
+  )
+
+  it.each<[string, () => string, string]>([
+    [
+      "that does not exist",
+      () => path.join(folder, "None.ipa"),
+      "unzip cannot open it",
+    ],
+    ["of another kind", () => __filename, "it is not an .app"],
+    [
+      "that is not a zip",
+      () => {
+        fs.writeFileSync(path.join(folder, "Text.ipa"), "text")
+        return path.join(folder, "Text.ipa")
+      },
+      "unzip cannot open it",
+    ],
+    [
+      "without an app",
+      () => {
+        fs.mkdirSync(payload("Empty"), { recursive: true })
+        return zip()
+      },
+      "it must have one app, in Payload, and it has none",
+    ],
+    [
+      "with two apps",
+      () => {
+        writeApp(PHONE_ONLY, {}, payload("One.app"))
+        writeApp(PHONE_ONLY, {}, payload("Two.app"))
+        return zip()
+      },
+      "it has Payload/One.app, Payload/Two.app",
+    ],
+    [
+      "with its app in another folder",
+      () => {
+        writeApp(PHONE_ONLY, {}, payload("Deep/One.app"))
+        return zip()
+      },
+      "it has Payload/Deep/One.app",
+    ],
+    [
+      "with a program that is text",
+      () => {
+        const app = writeApp(PHONE_ONLY, {}, payload("One.app"))
+        fs.writeFileSync(path.join(app, "Program"), "x".repeat(99))
+        return zip()
+      },
+      "Program is not a program",
+    ],
+    [
+      "with a link to the system",
+      () => {
+        const app = writeApp(PHONE_ONLY, {}, payload("One.app"))
+        fs.symlinkSync(__dirname, path.join(app, "Outside"))
+        return zip("-y")
+      },
+      "Payload/One.app/Outside is a link that leaves the package",
+    ],
+    [
+      "with a link to the folder above",
+      () => {
+        writeApp(PHONE_ONLY, {}, payload("One.app"))
+        fs.symlinkSync("../..", payload("Above"))
+        return zip("-y")
+      },
+      "Payload/Above is a link that leaves the package",
+    ],
+  ])("says in one line what is wrong with one %s", (_, make, reason) => {
+    expect(run(make())).toEqual({
+      status: 2,
+      stdout: "",
+      lines: [expect.stringContaining(reason)],
+    })
+  })
+
+  it("accepts a link inside the package", () => {
+    const app = writeApp(PHONE_ONLY, {}, payload("One.app"))
+    fs.symlinkSync("PrivacyInfo.xcprivacy", path.join(app, "Same"))
+    expect(run(zip("-y")).status).toBe(0)
+  })
 })
 
 it("asks for a profile only in a signed file", () => {

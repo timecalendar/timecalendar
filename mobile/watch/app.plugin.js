@@ -52,6 +52,10 @@ const FILE_TYPES = {
   ".xcprivacy": { type: "text.xml", phase: "Resources" },
 }
 
+// How the ids of our objects begin in the project file. `prebuild --no-clean` keeps
+// the project, and Expo changes every target in it, so ours are made again each time.
+const ID_PREFIX = "7C5A7C40"
+
 // Values of CopyFilesBuildPhase.dstSubfolderSpec.
 const PRODUCTS_DIRECTORY = 16
 const PLUGINS_DIRECTORY = 13
@@ -130,10 +134,31 @@ async function writeWatchFiles(platformProjectRoot, { icon, ...options }) {
   )
 }
 
+const isOurs = (id) => String(id).startsWith(ID_PREFIX)
+
+/** Removes every object of an earlier run, and what the others say of it. */
+function removeWatchTargets(project) {
+  const removeKeys = (section) => {
+    for (const key of Object.keys(section)) if (isOurs(key)) delete section[key]
+  }
+  for (const section of Object.values(project.hash.project.objects)) {
+    removeKeys(section)
+    for (const object of Object.values(section))
+      for (const [field, value] of Object.entries(object))
+        if (Array.isArray(value))
+          object[field] = value.filter((entry) => !isOurs(entry?.value))
+  }
+  const { attributes } = project.getFirstProject().firstProject
+  removeKeys(attributes?.TargetAttributes ?? {})
+}
+
 /** Adds one object to the project file, and gives the reference to it. */
 function addObject(project, isa, comment, fields) {
   const { objects } = project.hash.project
-  const value = project.generateUuid()
+  const ours = Object.values(objects).flatMap((section) =>
+    Object.keys(section).filter(isOurs),
+  )
+  const value = ID_PREFIX + String(ours.length).padStart(16, "0")
   objects[isa] = objects[isa] ?? {}
   objects[isa][value] = { isa, ...fields }
   objects[isa][`${value}_comment`] = comment
@@ -351,9 +376,9 @@ function linkPackage(project, { relativePath, product }) {
   }
 }
 
-/** Adds the watch app and its widget (idempotent: an existing target wins). */
+/** Adds the watch app and its widget, in the place of the ones of an earlier run. */
 function addWatchTargets(project, { bundleIdentifier, files }) {
-  if (findTarget(project, WATCH_APP.name)) return project
+  removeWatchTargets(project)
 
   const host = project.getFirstTarget().firstTarget
   const options = { bundleIdentifier, host: host.name }

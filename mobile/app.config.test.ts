@@ -45,13 +45,13 @@ const resolveConfig = (environment: ConfigEnvironment): ResolvedConfig => {
 }
 
 /** Makes the config read something else in one file. */
-const replaceFile = (name: string, content: () => string) => {
+const replaceFile = (name: string, content: () => string | Buffer) => {
   const read = fs.readFileSync
-  jest
-    .spyOn(fs, "readFileSync")
-    .mockImplementation((file, ...rest) =>
-      String(file).endsWith(name) ? content() : read(file, ...rest),
-    )
+  jest.spyOn(fs, "readFileSync").mockImplementation((file, options) => {
+    if (!String(file).endsWith(name)) return read(file, options)
+    const replaced = content()
+    return options ? replaced.toString() : replaced
+  })
 }
 
 afterEach(() => {
@@ -244,13 +244,18 @@ describe("Expo distribution configuration", () => {
         xcodeproj: "ios/TimeCalendar.xcodeproj",
         matchType: "appstore",
         exportMethod: "app-store",
-        extensions: [
-          {
-            target: "TimeCalendarWidget",
-            bundleIdentifier: "fr.samuelprak.timecalendar.TimeCalendarWidget",
-          },
-        ],
       })
+      // watch/app.plugin.test.ts says when the parts of the watch app are here too.
+      expect(
+        releaseConfig.channels[channel].ios.extensions.filter(
+          ({ target }) => !target.startsWith("TimeCalendarWatch"),
+        ),
+      ).toEqual([
+        {
+          target: "TimeCalendarWidget",
+          bundleIdentifier: "fr.samuelprak.timecalendar.TimeCalendarWidget",
+        },
+      ])
       // Both preview and production upload to Play's internal track first so
       // a production-channel build is verified on real devices before Play
       // promotion (never promoting a preview-channel build).
@@ -405,6 +410,16 @@ describe("Apple Watch app configuration", () => {
       expect(isOn(channel === "preview" ? "production" : "preview")).toBe(false)
     },
   )
+
+  it("hashes the bytes of a file, also when they are not text", () => {
+    const hashWith = (byte: number) => {
+      replaceFile("AppIcon.appiconset/Contents.json", () => Buffer.of(byte))
+      const { extra } = resolveConfig({ ...DEVELOPMENT, WATCH_APP: "1" })
+      jest.restoreAllMocks()
+      return extra!.watchApp as string
+    }
+    expect(hashWith(0xff)).not.toBe(hashWith(0xfe))
+  })
 
   it("stops a store build that asks for the watch app by hand", () => {
     expect(() =>

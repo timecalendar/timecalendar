@@ -1,5 +1,6 @@
 import plist from "@expo/plist"
 import type { ExpoConfig } from "expo/config"
+import { compileModsAsync, IOSConfig } from "expo/config-plugins"
 import fs from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -244,6 +245,77 @@ describe("the generated project", () => {
       const again = xcode.project(file).parseSync()
       expect(addWatch(again).writeSync()).toBe(once)
     })
+  })
+})
+
+// `prebuild --no-clean`: Expo changes the project that the last run left.
+describe("a second prebuild of the same project", () => {
+  const CONFIG: ExpoConfig = {
+    name: "HelloWorld",
+    slug: "hello",
+    icon: join(__dirname, "../assets/images/icon.png"),
+    ios: { bundleIdentifier: BUNDLE_ID, supportsTablet: true },
+  }
+
+  /** Runs the mods as Expo does, with the one that sets the devices of each target. */
+  async function prebuild(root: string, ios: ExpoConfig["ios"] = {}) {
+    const config = { ...CONFIG, ios: { ...CONFIG.ios, ...ios } }
+    await compileModsAsync(
+      IOSConfig.DeviceFamily.withDeviceFamily(plugin(config)),
+      { projectRoot: root, platforms: ["ios"] },
+    )
+    const file = join(root, "ios/HelloWorld.xcodeproj/project.pbxproj")
+    return { file, text: fs.readFileSync(file, "utf8") }
+  }
+
+  const withProject = (run: (root: string) => Promise<void>) =>
+    withFolder(async (root) => {
+      fs.mkdirSync(join(root, "ios/HelloWorld.xcodeproj"), { recursive: true })
+      fs.mkdirSync(join(root, "ios/HelloWorld"))
+      fs.writeFileSync(join(root, "ios/HelloWorld/AppDelegate.swift"), "")
+      fs.copyFileSync(
+        FIXTURE,
+        join(root, "ios/HelloWorld.xcodeproj/project.pbxproj"),
+      )
+      await run(root)
+    })
+
+  it("gives the same project", () =>
+    withProject(async (root) => {
+      const first = await prebuild(root)
+      const { file, text } = await prebuild(root)
+      expect(text).toBe(first.text)
+      const project = xcode.project(file).parseSync()
+      for (const name of [APP, WIDGET])
+        for (const settings of settingsOf(
+          project,
+          plugin.findTarget(project, name)!,
+        ))
+          expect(settings.TARGETED_DEVICE_FAMILY).toBe(4)
+    }))
+
+  it("follows another identifier", () =>
+    withProject(async (root) => {
+      await prebuild(root)
+      const { text } = await prebuild(root, {
+        bundleIdentifier: "com.example.other",
+      })
+      expect(text).toContain('"com.example.other.watchkitapp.widget"')
+      expect(text).not.toContain(`"${BUNDLE_ID}.watchkitapp`)
+    }))
+
+  it("follows the files", () => {
+    const project = addWatch(loadProject())
+    plugin.addWatchTargets(project, {
+      bundleIdentifier: BUNDLE_ID,
+      files: { ...FILES, [APP]: ["App.swift", "New.swift"] },
+    })
+    const app = plugin.findTarget(project, APP)!
+    expect(namesOf(phaseOf(project, app, "Sources").files)).toEqual([
+      "App.swift in Sources",
+      "New.swift in Sources",
+    ])
+    expect(project.writeSync()).not.toContain("DayList.swift")
   })
 })
 

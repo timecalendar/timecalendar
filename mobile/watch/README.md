@@ -19,6 +19,9 @@ What we build and why: `docs/projects/apple-watch/`.
   release tool does not sign them. `app.plugin.test.ts` fails while the two files disagree.
 - `WATCH_APP=1` puts the watch app in a build that has no channel: a development build or one of
   the CI. A build of a store channel refuses it.
+- After you turn it off for a local build, start from a new `ios/` folder: `expo prebuild` does it,
+  but `expo prebuild --no-clean` keeps the two targets. With the switch on, `--no-clean` brings them
+  up to date.
 - To run the iPhone journeys with the watch app in the build, start `ci-mobile-e2e.yml` by hand
   with `watch_app` on.
 
@@ -47,4 +50,19 @@ node mobile/scripts/read-ios-package.js TimeCalendar.ipa --signed          # iPh
 node mobile/scripts/read-ios-package.js TimeCalendar.ipa --signed --watch  # and the watch app
 ```
 
-A release run keeps its `.ipa` only when it does not send it to the store (`submit` off).
+It ends with 0 for a complete app, 1 for one that is not, and 2 when it cannot read the file.
+
+## Read the first signed file of a channel
+
+A release run keeps its `.ipa` only with `submit` off, and it refuses a commit that is not on
+`main`. So the pull request that turns a channel on cannot be tried on its branch. Once it is
+merged:
+
+1. Start `mobile-release.yaml` by hand on `main` for this channel, for `ios`, with `submit` off.
+2. Download its `.ipa`, and read it with `--signed --watch`.
+3. If it is complete, start the workflow again with `submit` on and the number of that run in
+   `artifact_run_id`: it sends the same file. If not, revert the pull request.
+
+In preview, the merge also starts a build that goes to TestFlight without this check, when the
+repository variable `MOBILE_OTA_AUTO_PREVIEW` is `true`. It has the same source, but it is not the
+file that you read.

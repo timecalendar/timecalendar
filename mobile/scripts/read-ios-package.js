@@ -7,6 +7,8 @@
 // --watch   the watch app and its widget must be there; without it, they must not
 // --signed  each part must have its profile, and the App Group in it
 // --build   the build number that each part must have
+//
+// Ends with 0 when the app is complete, 1 when it is not, 2 when it cannot be read.
 
 const { execFileSync } = require("node:child_process")
 const fs = require("node:fs")
@@ -20,13 +22,27 @@ const { PARTS } = require("../watch/app.plugin.js")
 // Reads the binary property lists too. It comes with `xcode`.
 const plist = createRequire(require.resolve("xcode"))("simple-plist")
 
+const USAGE =
+  "Usage: read-ios-package.js <.app | .xcarchive | .ipa> [--watch] [--signed] [--build <number>]"
+
 const GROUPS = "com.apple.security.application-groups"
+const APP_ID = "application-identifier"
+const TEAM = "com.apple.developer.team-identifier"
 const WIDGET_POINT = "com.apple.widgetkit-extension"
 // A name of React Native, Hermes and Expo that a program made with them contains.
 const REACT = ["RCTBridge", "hermes", "ExpoModulesCore"]
 
-// The numbers of arm64 and arm64_32: old watches need the program of 32 bits.
-const WATCH_PROCESSORS = [0x0100000c, 0x0200000c]
+// Old watches need the program of 32 bits.
+const WATCH_PROCESSORS = ["arm64", "arm64_32"]
+
+// Numbers of the format of programs, <mach-o/loader.h>, <mach-o/fat.h> and the
+// signatures of <kern/cs_blobs.h>.
+const FOR_SEVERAL = 0xcafebabe
+const HEADER_SIZES = { 0xfeedface: 28, 0xfeedfacf: 32 }
+const PROCESSORS = { 0x0100000c: "arm64", 0x0200000c: "arm64_32" }
+const CODE_SIGNATURE = 0x1d
+const SIGNATURE = 0xfade0cc0
+const ENTITLEMENTS_SLOT = 5
 
 const [watchApp, watchWidget] = PARTS
 const PHONE = [
@@ -54,25 +70,32 @@ const WATCH = [
 const list = (folder) =>
   fs.existsSync(folder) ? fs.readdirSync(folder).sort() : []
 
-/** Every app and extension inside `app`, as paths from it. */
-function findParts(app, inside = "") {
-  return ["PlugIns", "Watch"].flatMap((folder) =>
-    list(path.join(app, inside, folder))
-      .filter((name) => /\.(app|appex)$/.test(name))
-      .flatMap((name) => {
-        const part = path.posix.join(inside, folder, name)
-        return [part, ...findParts(app, part)]
-      }),
-  )
+/** Every file and folder of a package, as paths from it. `readdir` alone follows links. */
+function walk(root, folder = "") {
+  return fs
+    .readdirSync(path.join(root, folder), { withFileTypes: true })
+    .sort((a, b) => (a.name < b.name ? -1 : 1))
+    .flatMap((entry) => {
+      const inside = path.join(folder, entry.name)
+      const found = { path: inside, isLink: entry.isSymbolicLink() }
+      return entry.isDirectory() ? [found, ...walk(root, inside)] : [found]
+    })
 }
 
-/** The processors of a program made for several ones, and none for another. */
-function readProcessors(program) {
-  if (program.readUInt32BE(0) !== 0xcafebabe) return []
-  // Their count, then 20 bytes for each one, which begin with its number.
-  return Array.from({ length: program.readUInt32BE(4) }, (_, index) =>
-    program.readUInt32BE(8 + 20 * index),
+const findBundles = (root) =>
+  walk(root).flatMap(({ path: name }) =>
+    /\.(app|appex)$/.test(name) ? [name] : [],
   )
+
+/** Stops at a link to something that is not in the package. */
+function refuseLinksOutside(root) {
+  const inside = fs.realpathSync(root) + path.sep
+  for (const entry of walk(root)) {
+    if (!entry.isLink) continue
+    const link = path.join(root, entry.path)
+    if (!fs.existsSync(link) || !fs.realpathSync(link).startsWith(inside))
+      throw new Error(`${entry.path} is a link that leaves the package`)
+  }
 }
 
 /** The property list written inside another file, after `start`. */
@@ -81,18 +104,48 @@ function readEmbeddedPlist(content, start) {
   return plist.parse(content.subarray(start, end + "</plist>".length))
 }
 
-/** The entitlements in the signature of a program, one for each processor. */
+/** The program of each processor, from a file made for one or for several. */
+function readPrograms(file) {
+  const content = fs.readFileSync(file)
+  const programs =
+    content.readUInt32BE(0) === FOR_SEVERAL
+      ? // Their count, then for each one: number, kind, start, size, alignment.
+        Array.from({ length: content.readUInt32BE(4) }, (_, index) => {
+          const start = content.readUInt32BE(16 + 20 * index)
+          const size = content.readUInt32BE(20 + 20 * index)
+          return content.subarray(start, start + size)
+        })
+      : [content]
+  return programs.map((program) => {
+    if (!HEADER_SIZES[program.readUInt32LE(0)])
+      throw new Error(`${path.basename(file)} is not a program`)
+    const number = program.readUInt32LE(4)
+    return {
+      processor: PROCESSORS[number] ?? `processor ${number}`,
+      entitlements: readEntitlements(program),
+    }
+  })
+}
+
+/** The entitlements in the signature of a program made for one processor. */
 function readEntitlements(program) {
-  // The magic number of the entitlements, the length, then the property list.
-  const magic = Buffer.from("fade7171", "hex")
-  const found = []
-  let at = program.indexOf(magic)
-  while (at !== -1) {
-    if (program.subarray(at + 8, at + 13).toString() === "<?xml")
-      found.push(readEmbeddedPlist(program, at + 8))
-    at = program.indexOf(magic, at + 1)
+  let command = HEADER_SIZES[program.readUInt32LE(0)]
+  for (let left = program.readUInt32LE(16); left > 0; left -= 1) {
+    if (program.readUInt32LE(command) === CODE_SIGNATURE) {
+      const signature = program.subarray(program.readUInt32LE(command + 8))
+      if (signature.readUInt32BE(0) !== SIGNATURE) return {}
+      for (let index = 0; index < signature.readUInt32BE(8); index += 1)
+        if (signature.readUInt32BE(12 + 8 * index) === ENTITLEMENTS_SLOT)
+          // After a number and a length.
+          return readEmbeddedPlist(
+            signature,
+            signature.readUInt32BE(16 + 8 * index) + 8,
+          )
+      return {}
+    }
+    command += program.readUInt32LE(command + 4)
   }
-  return found
+  return {}
 }
 
 function readProfile(folder) {
@@ -102,8 +155,8 @@ function readProfile(folder) {
   return readEmbeddedPlist(content, content.indexOf("<?xml"))
 }
 
-/** What is wrong with one part, as sentences. */
-function checkPart(folder, part, { app, build, signed }) {
+/** What is wrong with one part. `owner` is the profile of the iPhone app. */
+function checkPart(folder, part, { app, owner, build, signed }) {
   const problems = []
   const need = (isRight, problem) => {
     if (!isRight) problems.push(problem)
@@ -112,7 +165,8 @@ function checkPart(folder, part, { app, build, signed }) {
   const id = `${app.CFBundleIdentifier}${part.id}`
   const group = appGroupFor(app.CFBundleIdentifier)
   const files = list(folder)
-  const program = fs.readFileSync(path.join(folder, info.CFBundleExecutable))
+  const file = path.join(folder, info.CFBundleExecutable)
+  const programs = readPrograms(file)
 
   need(
     info.CFBundleIdentifier === id,
@@ -147,16 +201,17 @@ function checkPart(folder, part, { app, build, signed }) {
       info.ITSAppUsesNonExemptEncryption === false,
       "it does not answer about encryption",
     )
-    const processors = readProcessors(program)
     need(
-      WATCH_PROCESSORS.every((number) => processors.includes(number)),
+      WATCH_PROCESSORS.every((name) =>
+        programs.some(({ processor }) => processor === name),
+      ),
       "it is not built for both 32-bit and 64-bit watches",
     )
     need(files.includes("PrivacyInfo.xcprivacy"), "it has no privacy manifest")
     need(
       !files.includes("Frameworks") &&
         !files.some((name) => name.endsWith(".jsbundle")) &&
-        !REACT.some((name) => program.includes(name)),
+        !REACT.some((name) => fs.readFileSync(file).includes(name)),
       "it contains React Native",
     )
     if (!part.isWidget) {
@@ -166,6 +221,10 @@ function checkPart(folder, part, { app, build, signed }) {
         "it does not name the iPhone app",
       )
       need(
+        info.WKRunsIndependentlyOfCompanionApp !== true,
+        "it says that it works without the iPhone app",
+      )
+      need(
         info.CFBundleIcons?.CFBundlePrimaryIcon?.CFBundleIconName ===
           "AppIcon" && files.includes("Assets.car"),
         "it has no icon",
@@ -173,23 +232,33 @@ function checkPart(folder, part, { app, build, signed }) {
     }
   }
 
-  const entitlements = readEntitlements(program)
-  need(
-    entitlements.length > 0 &&
-      entitlements.every((entry) => entry[GROUPS]?.includes(group)),
-    `its entitlements do not have ${group}`,
-  )
+  for (const { processor, entitlements } of programs)
+    need(
+      entitlements[GROUPS]?.includes(group),
+      `its entitlements for ${processor} do not have ${group}`,
+    )
 
   if (signed) {
     const profile = readProfile(folder)
     const allowed = profile?.Entitlements ?? {}
+    const [prefix] = owner[APP_ID]?.split(".") ?? []
     need(profile, "it has no profile")
     need(
-      allowed["application-identifier"]?.replace(/^[^.]+\./, "") === id,
-      `its profile is not for ${id}`,
+      allowed[APP_ID] === `${prefix}.${id}`,
+      `its profile is for ${allowed[APP_ID]}, not ${prefix}.${id}`,
+    )
+    need(
+      allowed[TEAM] && allowed[TEAM] === owner[TEAM],
+      `its profile is of the team ${allowed[TEAM]}, and the one of the iPhone app is of ${owner[TEAM]}`,
     )
     need(allowed[GROUPS]?.includes(group), `its profile does not have ${group}`)
     need(profile?.ExpirationDate > new Date(), "its profile is over")
+    for (const { processor, entitlements } of programs)
+      for (const key of [APP_ID, TEAM])
+        need(
+          entitlements[key] === allowed[key],
+          `its signature for ${processor} says ${entitlements[key]}, and its profile ${allowed[key]}`,
+        )
   }
   return { info, problems }
 }
@@ -197,8 +266,9 @@ function checkPart(folder, part, { app, build, signed }) {
 /** What is wrong with the whole app, one sentence each. Prints each part. */
 function checkApp(folder, { watch = false, signed = false, build } = {}) {
   const app = plist.parse(fs.readFileSync(path.join(folder, "Info.plist")))
+  const owner = readProfile(folder)?.Entitlements ?? {}
   const expected = watch ? [...PHONE, ...WATCH] : PHONE
-  const found = ["", ...findParts(folder)]
+  const found = ["", ...findBundles(folder)]
   const problems = found
     .filter((part) => !expected.some((other) => other.path === part))
     .map((part) => `${part} must not be there`)
@@ -210,6 +280,7 @@ function checkApp(folder, { watch = false, signed = false, build } = {}) {
     }
     const result = checkPart(path.join(folder, part.path), part, {
       app,
+      owner,
       build,
       signed,
     })
@@ -222,28 +293,46 @@ function checkApp(folder, { watch = false, signed = false, build } = {}) {
   return problems
 }
 
-const findApp = (folder) => {
-  const [name] = list(folder).filter((entry) => entry.endsWith(".app"))
-  if (!name) throw new Error(`No app in ${folder}`)
-  return path.join(folder, name)
+/** Checks the only app of a package, which must be in `place`. */
+function checkOnlyApp(root, place, options) {
+  refuseLinksOutside(root)
+  const found = findBundles(root).filter(
+    (name) => !/\.(app|appex)\//.test(name),
+  )
+  const [app] = found
+  if (found.length !== 1 || !/^[^/]+\.app$/.test(path.relative(place, app)))
+    throw new Error(
+      `it must have one app, in ${place}, and it has ${found.join(", ") || "none"}`,
+    )
+  return checkApp(path.join(root, app), options)
 }
 
 function checkPackage(file, options) {
   if (file.endsWith(".xcarchive"))
-    return checkApp(findApp(path.join(file, "Products/Applications")), options)
-  if (!file.endsWith(".ipa")) return checkApp(file, options)
+    return checkOnlyApp(path.join(file, "Products"), "Applications", options)
+  if (/\.app\/?$/.test(file)) {
+    refuseLinksOutside(file)
+    return checkApp(file, options)
+  }
+  if (!file.endsWith(".ipa"))
+    throw new Error("it is not an .app, an .xcarchive or an .ipa")
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ios-package-"))
   try {
-    execFileSync("unzip", ["-q", path.resolve(file), "-d", folder])
-    return checkApp(findApp(path.join(folder, "Payload")), options)
+    try {
+      execFileSync("unzip", ["-q", path.resolve(file), "-d", folder], {
+        stdio: "pipe",
+      })
+    } catch {
+      throw new Error("unzip cannot open it")
+    }
+    return checkOnlyApp(folder, "Payload", options)
   } finally {
     fs.rmSync(folder, { recursive: true, force: true })
   }
 }
 
-function main() {
-  const { parseArgs } = require("node:util")
-  const { positionals, values } = parseArgs({
+function readArguments() {
+  const { positionals, values } = require("node:util").parseArgs({
     allowPositionals: true,
     options: {
       watch: { type: "boolean" },
@@ -251,16 +340,28 @@ function main() {
       build: { type: "string" },
     },
   })
-  if (positionals.length !== 1) {
-    console.error(
-      "Usage: read-ios-package.js <.app | .xcarchive | .ipa> [--watch] [--signed] [--build <number>]",
-    )
+  if (positionals.length !== 1) throw new Error("One package")
+  return { file: positionals[0], options: values }
+}
+
+function main() {
+  let asked
+  try {
+    asked = readArguments()
+  } catch {
+    console.error(USAGE)
     return 2
   }
-  const problems = checkPackage(positionals[0], values)
-  for (const problem of problems) console.error(`::error::${problem}`)
-  if (problems.length === 0) console.log("The iPhone app is complete.")
-  return problems.length === 0 ? 0 : 1
+  try {
+    const problems = checkPackage(asked.file, asked.options)
+    for (const problem of problems) console.error(`::error::${problem}`)
+    if (problems.length === 0) console.log("The iPhone app is complete.")
+    return problems.length === 0 ? 0 : 1
+  } catch (error) {
+    const [reason] = String(error.message ?? error).split("\n")
+    console.error(`::error::Cannot read ${asked.file}: ${reason}`)
+    return 2
+  }
 }
 
 if (require.main === module) process.exitCode = main()
