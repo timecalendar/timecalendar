@@ -209,6 +209,10 @@ async function startClient(account: OpenAccount) {
     beginJoin: (identity) => run(() => engine.beginJoin(identity)),
     answerJoin: (choice) => run(() => engine.answerJoin(choice)),
   }
+  const started = { client, isFull: () => isFull }
+  // The page left this account while the engine was starting: nothing would stop what
+  // follows it.
+  if (getState().account !== account) return started
 
   const runner = createSyncRunner({
     client,
@@ -280,7 +284,7 @@ async function startClient(account: OpenAccount) {
     wasSignedIn = isSignedIn
   })
   runner.check()
-  return { client, isFull: () => isFull }
+  return started
 }
 
 /** For the account of this page. */
