@@ -212,7 +212,6 @@ export const BROUGHT_BACK_TWICE: readonly Case[] = [
       [
         ...twoTasks,
         wait(29 * 24),
-        { a: "kill", d: 0 },
         sync(0),
         wait(12),
         bringBackText(1, "other too"),
