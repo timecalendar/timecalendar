@@ -3,6 +3,7 @@ import type { Theme } from "@mui/material/styles"
 import TextField from "@mui/material/TextField"
 import { useId, type ChangeEventHandler, type Ref } from "react"
 import { EventColorBar } from "../EventColorBar/EventColorBar"
+import { unseen } from "../unseen"
 
 export type TitleFieldProps = {
   /** Read aloud, and shown while nothing is typed. */
@@ -19,16 +20,6 @@ export type TitleFieldProps = {
   required?: boolean
   autoFocus?: boolean
 }
-
-/** Only for screen readers. */
-const unseen = {
-  position: "absolute",
-  width: "1px",
-  height: "1px",
-  overflow: "hidden",
-  clipPath: "inset(50%)",
-  whiteSpace: "nowrap",
-} as const
 
 /** Of the bar and of the space after it: the title starts where the fields do. */
 const TITLE_START = "32px"
