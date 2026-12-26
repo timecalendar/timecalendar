@@ -30,10 +30,10 @@ jobs:
 
       - name: Test the rules with a false session
         run: |
-          swiftc ios/WatchEnvelope.swift ios/WatchLinkCore.swift tests/main.swift -o "$RUNNER_TEMP/watch-link"
+          swiftc ios/Watch{Build,Envelope,LinkCore}.swift tests/main.swift -o "$RUNNER_TEMP/watch-link"
           "$RUNNER_TEMP/watch-link"
 
       - name: Check the part around the session of Apple
         run: |
           xcrun -sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios16.4-simulator \
-            ios/WatchEnvelope.swift ios/WatchLinkCore.swift ios/PhoneWatchLink.swift
+            ios/Watch{Build,Envelope,LinkCore}.swift ios/PhoneWatchLink.swift

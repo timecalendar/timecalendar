@@ -5,8 +5,19 @@ import WatchConnectivity
 /// and JavaScript calls from another one, so everything goes through one queue.
 enum PhoneWatchLink {
   static let queue = DispatchQueue(label: "timecalendar.watch-link", qos: .utility)
-  static let link = WatchLinkCore(session: WCSession.isSupported() ? WCSession.default : nil)
+  static let link = WatchLinkCore(
+    session: WCSession.isSupported() ? WCSession.default : nil,
+    isTestBuild: { isTestBuild }
+  )
   private static let delegate = PhoneSessionDelegate()
+  /// Read once, and only when the watch gives steps.
+  private static let isTestBuild = WatchBuild.isForTests(config: embeddedConfig)
+
+  /// The config of Expo that this build holds, where expo-constants puts it.
+  private static var embeddedConfig: Data? {
+    Bundle.main.url(forResource: "EXConstants", withExtension: "bundle")
+      .flatMap { try? Data(contentsOf: $0.appendingPathComponent("app.config")) }
+  }
 
   /// Answers at once: the start of the app does not wait for the session.
   static func start() {
@@ -20,6 +31,12 @@ enum PhoneWatchLink {
 
 extension WCSession: WatchSession {
   var isActivated: Bool { activationState == .activated }
+  var waitingTransfers: [WatchTransfer] { outstandingUserInfoTransfers }
+
+  /// Apple says to not use the folder of a session that is not activated.
+  fileprivate var activeWatchFolder: URL? {
+    activationState == .notActivated ? nil : watchDirectoryURL
+  }
 
   func sendMessage(_ message: [String: Any], onFailure: @escaping (Error) -> Void) {
     sendMessage(message, replyHandler: nil) { error in
@@ -28,11 +45,11 @@ extension WCSession: WatchSession {
   }
 
   func wakeFace(_ message: [String: Any]) {
-    // Only the newest document matters to a watch that comes back.
-    outstandingUserInfoTransfers.forEach { $0.cancel() }
     transferCurrentComplicationUserInfo(message)
   }
 }
+
+extension WCSessionUserInfoTransfer: WatchTransfer {}
 
 private final class PhoneSessionDelegate: NSObject, WCSessionDelegate {
   func session(
@@ -40,11 +57,12 @@ private final class PhoneSessionDelegate: NSObject, WCSessionDelegate {
     activationDidCompleteWith activationState: WCSessionActivationState,
     error: Error?
   ) {
-    PhoneWatchLink.queue.async { PhoneWatchLink.link.activationEnded(error) }
+    let folder = session.activeWatchFolder
+    PhoneWatchLink.queue.async { PhoneWatchLink.link.activationEnded(error, folder: folder) }
   }
 
   func sessionDidBecomeInactive(_ session: WCSession) {
-    PhoneWatchLink.queue.async { PhoneWatchLink.link.stateChanged() }
+    stateChanged(session)
   }
 
   func sessionDidDeactivate(_ session: WCSession) {
@@ -53,15 +71,16 @@ private final class PhoneSessionDelegate: NSObject, WCSessionDelegate {
 
   /// Paired, app installed or removed, widget put on the face or taken off.
   func sessionWatchStateDidChange(_ session: WCSession) {
-    PhoneWatchLink.queue.async { PhoneWatchLink.link.stateChanged() }
+    stateChanged(session)
   }
 
   func sessionReachabilityDidChange(_ session: WCSession) {
-    PhoneWatchLink.queue.async { PhoneWatchLink.link.stateChanged() }
+    stateChanged(session)
   }
 
   func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
-    PhoneWatchLink.queue.async { PhoneWatchLink.link.received(applicationContext) }
+    let folder = session.activeWatchFolder
+    PhoneWatchLink.queue.async { PhoneWatchLink.link.received(applicationContext, folder: folder) }
   }
 
   func session(
@@ -70,7 +89,16 @@ private final class PhoneSessionDelegate: NSObject, WCSessionDelegate {
     error: Error?
   ) {
     // One that a newer document replaced is not a failure.
-    guard let error, userInfoTransfer.isCurrentComplicationInfo else { return }
+    guard
+      let error,
+      userInfoTransfer.isCurrentComplicationInfo,
+      WatchEnvelope.isOurs(userInfoTransfer.userInfo)
+    else { return }
     PhoneWatchLink.queue.async { PhoneWatchLink.link.sendFailed(.face, error) }
+  }
+
+  private func stateChanged(_ session: WCSession) {
+    let folder = session.activeWatchFolder
+    PhoneWatchLink.queue.async { PhoneWatchLink.link.stateChanged(folder: folder) }
   }
 }

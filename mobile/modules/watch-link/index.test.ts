@@ -86,6 +86,30 @@ it("gives the document as it is, and the answer as it is", async () => {
   expect(native.send).toHaveBeenCalledWith('{"é":1}', false)
 })
 
+it("never fails when the bridge does, and never says why", async () => {
+  const refused = new Error('Cannot read the argument {"title":"Maths"}')
+  native.send.mockRejectedValue(refused)
+  native.getState.mockRejectedValue(refused)
+  native.getSteps.mockRejectedValue(refused)
+  expect(await sendToWatch('{"title":"Maths"}', { wakesFace: true })).toEqual({
+    status: "failed",
+    bytes: 0,
+    sentBy: [],
+    failures: [],
+  })
+  // Not settled: this is not the answer of an iPhone without a watch.
+  expect(await getWatchState()).toEqual({
+    isSettled: false,
+    isPaired: false,
+    isAppInstalled: false,
+    isWidgetOnFace: false,
+    isReachable: false,
+    keptRevision: null,
+    faceUpdatesLeft: 0,
+  })
+  expect(await getWatchSteps()).toBeNull()
+})
+
 it("tells each change until it is removed", () => {
   const listener = jest.fn()
   const subscription = addWatchStateListener(listener)

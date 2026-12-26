@@ -9,12 +9,18 @@ protocol WatchSession: AnyObject {
   var isReachable: Bool { get }
   var remainingComplicationUserInfoTransfers: Int { get }
   var receivedApplicationContext: [String: Any] { get }
-  var watchDirectoryURL: URL? { get }
+  var waitingTransfers: [WatchTransfer] { get }
 
   func activate()
   func updateApplicationContext(_ message: [String: Any]) throws
   func sendMessage(_ message: [String: Any], onFailure: @escaping (Error) -> Void)
   func wakeFace(_ message: [String: Any])
+}
+
+/// Something given to the system that did not leave yet.
+protocol WatchTransfer {
+  var userInfo: [String: Any] { get }
+  func cancel()
 }
 
 struct WatchState: Equatable {
@@ -84,14 +90,26 @@ final class WatchLinkCore {
 
   /// Nil when the device cannot have a watch, as an iPad.
   private let session: WatchSession?
+  private let isTestBuild: () -> Bool
   private let now: () -> Date
+  private var lastSentAt: Int64 = 0
   private var activationFailed = false
   private var lastState = WatchState()
   /// The newest document given before the session was ready.
   private var waiting: (data: Data, wakesFace: Bool)?
+  /// The folder that iOS gives for the active watch alone. Nil without one.
+  private var folder: URL?
+  /// What the active watch holds. The file in its folder only brings it back at the next
+  /// start, so a file that cannot be written hides nothing.
+  private var keptRevision: Int64?
 
-  init(session: WatchSession?, now: @escaping () -> Date = Date.init) {
+  init(
+    session: WatchSession?,
+    isTestBuild: @escaping () -> Bool,
+    now: @escaping () -> Date = Date.init
+  ) {
     self.session = session
+    self.isTestBuild = isTestBuild
     self.now = now
   }
 
@@ -137,19 +155,23 @@ final class WatchLinkCore {
 
   /// The last steps that the watch recorded, also when they came before the app asked.
   func receivedSteps() -> String? {
-    guard let session, session.isActivated else { return nil }
+    guard let session, session.isActivated, isTestBuild() else { return nil }
     return WatchEnvelope.open(session.receivedApplicationContext)
   }
 
   // MARK: - Told by the session
 
-  func activationEnded(_ error: Error?) {
+  // The folder is the one of the moment when the session spoke. Read later, it could be
+  // the folder of another watch, or undefined.
+
+  func activationEnded(_ error: Error?, folder: URL?) {
     guard let session else { return }
+    follow(folder)
     activationFailed = !session.isActivated && error != nil
     if let error, activationFailed, waiting != nil {
       listener?.watchSendFailed(WatchSendFailure(.activation, error))
     }
-    stateChanged()
+    tellState()
     guard session.isActivated, let document = waiting else { return }
     waiting = nil
     guard readState().isAppInstalled else { return }
@@ -160,25 +182,31 @@ final class WatchLinkCore {
 
   /// The student changed watch: the next one needs an activation of its own.
   func deactivated() {
-    stateChanged()
+    follow(nil)
+    tellState()
     session?.activate()
   }
 
-  func stateChanged() {
-    let state = readState()
-    guard state != lastState else { return }
-    lastState = state
-    listener?.watchStateChanged(state)
+  func stateChanged(folder: URL?) {
+    follow(folder)
+    // The app was taken off this watch, with all it held.
+    if let session, session.isActivated, !readState().isAppInstalled { keptRevision = nil }
+    tellState()
   }
 
   func sendFailed(_ step: WatchSendFailure.Step, _ error: Error) {
     listener?.watchSendFailed(WatchSendFailure(step, error))
   }
 
-  func received(_ message: [String: Any]) {
-    remember(keptRevision: WatchEnvelope.keptRevision(message))
-    stateChanged()
-    guard let steps = WatchEnvelope.open(message) else { return }
+  func received(_ message: [String: Any], folder: URL?) {
+    if let folder {
+      let revision = WatchEnvelope.keptRevision(message)
+      // This one can come from the watch before.
+      if folder.path == self.folder?.path { keptRevision = revision }
+      Self.store(revision, in: folder)
+    }
+    tellState()
+    guard message["data"] != nil, isTestBuild(), let steps = WatchEnvelope.open(message) else { return }
     listener?.watchStepsArrived(steps)
   }
 
@@ -195,39 +223,57 @@ final class WatchLinkCore {
       isAppInstalled: isAppInstalled,
       isWidgetOnFace: isAppInstalled && session.isComplicationEnabled,
       isReachable: isAppInstalled && session.isReachable,
-      keptRevision: isAppInstalled ? readKeptRevision() : nil
+      keptRevision: isAppInstalled ? keptRevision : nil
     )
   }
 
-  // The folder that iOS gives for this watch alone, so another watch never gets the
-  // revision of this one.
-  private var keptRevisionFile: URL? {
-    session?.watchDirectoryURL?.appendingPathComponent("watch-link-kept-revision")
+  private func tellState() {
+    let state = readState()
+    guard state != lastState else { return }
+    lastState = state
+    listener?.watchStateChanged(state)
   }
 
-  private func readKeptRevision() -> Int64? {
-    guard let file = keptRevisionFile else { return nil }
-    return (try? String(contentsOf: file, encoding: .utf8)).flatMap { Int64($0) }
+  private func follow(_ folder: URL?) {
+    // By path: the same folder can come with or without a slash at its end.
+    guard folder?.path != self.folder?.path else { return }
+    self.folder = folder
+    keptRevision = folder.flatMap(Self.storedRevision)
   }
 
-  private func remember(keptRevision: Int64?) {
-    guard let file = keptRevisionFile else { return }
-    guard let keptRevision else {
+  private static func revisionFile(in folder: URL) -> URL {
+    folder.appendingPathComponent("watch-link-kept-revision")
+  }
+
+  private static func storedRevision(in folder: URL) -> Int64? {
+    (try? String(contentsOf: revisionFile(in: folder), encoding: .utf8))
+      .flatMap { Int64($0) }
+      .flatMap(WatchEnvelope.validRevision)
+  }
+
+  private static func store(_ revision: Int64?, in folder: URL) {
+    let file = revisionFile(in: folder)
+    guard let revision else {
       try? FileManager.default.removeItem(at: file)
       return
     }
-    try? FileManager.default.createDirectory(
-      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try? String(keptRevision).write(to: file, atomically: true, encoding: .utf8)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try? String(revision).write(to: file, atomically: true, encoding: .utf8)
   }
 
   private func retryActivation() {
     if activationFailed { session?.activate() }
   }
 
+  /// Never twice the same, also when the clock stands still or goes back.
+  private func nextSentAt() -> Int64 {
+    lastSentAt = max(Int64(now().timeIntervalSince1970 * 1000), lastSentAt + 1)
+    return lastSentAt
+  }
+
   /// One way that fails does not stop the others.
   private func deliver(_ data: Data, wakesFace: Bool, by session: WatchSession) -> WatchSendResult {
-    let message = WatchEnvelope.pack(data, sentAt: now())
+    let message = WatchEnvelope.pack(data, sentAt: nextSentAt())
     let state = readState()
     var result = WatchSendResult(status: .sent, bytes: data.count)
 
@@ -243,6 +289,8 @@ final class WatchLinkCore {
     }
     // Without budget the system would put it in a slow queue, after older documents.
     if wakesFace, state.isWidgetOnFace, faceUpdatesLeft() > 0 {
+      // Only the newest document matters to a watch that comes back.
+      session.waitingTransfers.filter { WatchEnvelope.isOurs($0.userInfo) }.forEach { $0.cancel() }
       session.wakeFace(message)
       result.sentBy.append(.face)
     }

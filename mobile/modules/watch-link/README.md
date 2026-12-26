@@ -11,6 +11,7 @@ part, and get the same answers from `index.ts`.
   changes when the watch does. It needs only Foundation, so it is tested with a false session.
 - `ios/PhoneWatchLink.swift` is the thin part around `WCSession`. Apple calls its delegate on a
   thread of its own, so every call goes through one queue.
+- `ios/WatchBuild.swift` says if this is a test build, from the config of Expo inside the app.
 - `ios/WatchLinkAppDelegateSubscriber.swift` starts the session when the app launches, also
   when a message starts it without a window. The launch does not wait for it.
 
@@ -32,6 +33,10 @@ becomes true, this watch may have nothing yet, or be another one: send the docum
 
 A failure is in the answer. One that comes later, or for a document that waited, comes to
 `addWatchSendFailureListener`. A code is a domain and a number, never the text of the error.
+When the bridge itself fails, the three calls still answer: `failed` without `failures`, a state
+that is not settled, and no steps.
+
+A new fast update of the face cancels the ones that this module still had waiting, and no other.
 
 ## The format, for the watch app
 
@@ -44,8 +49,8 @@ The three ways carry the same dictionary (`ios/WatchEnvelope.swift`):
 | `sentAt` | Int (64 bit) | the clock of the sender, in milliseconds. Not an order of documents |
 
 On watchOS, `(data as NSData).decompressed(using: .zlib)` reads it: `.zlib` is raw DEFLATE there.
-`sentAt` changes at each sending, because the system may not deliver a context equal to the last
-one. Apple does not document it.
+`sentAt` is never twice the same while the app runs, because the system may not deliver a context
+equal to the last one. Apple does not document it.
 
 They arrive in `session(_:didReceiveApplicationContext:)`, `session(_:didReceiveMessage:)`
 (without a reply handler) and `session(_:didReceiveUserInfo:)`. The last context is also in
@@ -53,11 +58,11 @@ They arrive in `session(_:didReceiveApplicationContext:)`, `session(_:didReceive
 
 **What the watch sends back,** by `updateApplicationContext` on the watch:
 
-| Key              | Type         | When                                                                      |
-| ---------------- | ------------ | ------------------------------------------------------------------------- |
-| `kept`           | Int (64 bit) | every build: the revision of the document it holds. Absent if it has none |
-| `sentAt`         | Int (64 bit) | every build: the clock of the watch, so that no two contexts are equal    |
-| `format`, `data` | as above     | test builds only: the steps that the watch recorded                       |
+| Key              | Type         | When                                                                       |
+| ---------------- | ------------ | -------------------------------------------------------------------------- |
+| `kept`           | Int (64 bit) | every build: the revision of the document it holds. Absent if it has none  |
+| `sentAt`         | Int (64 bit) | every build: the clock of the watch, so that no two contexts are equal     |
+| `format`, `data` | as above     | test builds only: the steps that the watch recorded, 1 MB at most unpacked |
 
 The system keeps only the last context, so each one has `kept`, and every step still wanted.
 The watch sends one when it stores a document, and when it refuses one: an iPhone that was
@@ -66,17 +71,20 @@ installed again knows nothing until then.
 - `getWatchState()` gives `keptRevision`, and the state event leaves when it changes. It is null
   without a watch, without our app on it, and for a value that is not a whole number from 1 to
   2^53 - 1.
-- `getWatchSteps()` and `addWatchStepsListener` give the steps, and nothing in a production build.
+- `getWatchSteps()` and `addWatchStepsListener` give the steps, and nothing in a production build,
+  which unpacks nothing that the watch sends. Above 1 MB there are no steps: 60 KB can hide 60 MB.
 
 **Another watch.** Apple does not say whose context `receivedApplicationContext` holds after the
 student changes watch. It does say that `watchDirectoryURL` is a folder for the active watch
-alone, which iOS deletes when the watch is unpaired or the app removed. So the revision is kept
-in that folder, and a watch never gets the one of another watch.
+alone, deleted when the watch is unpaired or the app removed, and undefined when the session is
+not activated. So the folder is read when Apple calls the delegate, and goes with the context to
+the queue: a context handled late stays with its own watch. The revision is kept in memory, and
+in that folder for the next start only. A file that cannot be written hides nothing.
 
 ## Tests
 
 - `tests/main.swift`: the rules and the format. `.github/workflows/ci-watch-link.yml` runs it on
   a Mac, because Foundation on Linux cannot compress, and checks the file around `WCSession`.
-- `index.test.ts`: the empty version, and the steps kept for test builds.
+- `index.test.ts`: the empty version, the steps kept for test builds, and a bridge that fails.
 
 The simulator does not support the fast update of the face. Only a real watch shows it.

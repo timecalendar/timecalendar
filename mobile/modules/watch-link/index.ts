@@ -36,7 +36,7 @@ export type WatchSendResult = {
    * - `tooLarge`: nothing left. Give a shorter document.
    * - `waiting`: the session is not ready. The newest document leaves by itself.
    * - `sent`: at least one way took it. `failures` names the others.
-   * - `failed`: no way took it.
+   * - `failed`: no way took it. Without `failures`, the native part gave no answer.
    */
   status: "noWatch" | "tooLarge" | "waiting" | "sent" | "failed"
   /** The size once compressed, 0 when nothing was compressed. */
@@ -69,6 +69,16 @@ const nativeModule = () =>
 
 const NO_SUBSCRIPTION: EventSubscription = { remove: () => {} }
 
+const NO_WATCH = {
+  isSettled: true,
+  isPaired: false,
+  isAppInstalled: false,
+  isWidgetOnFace: false,
+  isReachable: false,
+  keptRevision: null,
+  faceUpdatesLeft: 0,
+}
+
 const isTestBuild = () =>
   parseBackendEnvironmentCapability(
     Constants.expoConfig?.extra?.backendEnvironmentCapability,
@@ -78,17 +88,12 @@ const isTestBuild = () =>
 export async function getWatchState(): Promise<
   WatchState & { faceUpdatesLeft: number }
 > {
-  return (
-    (await nativeModule()?.getState()) ?? {
-      isSettled: true,
-      isPaired: false,
-      isAppInstalled: false,
-      isWidgetOnFace: false,
-      isReachable: false,
-      keptRevision: null,
-      faceUpdatesLeft: 0,
-    }
-  )
+  try {
+    return (await nativeModule()?.getState()) ?? NO_WATCH
+  } catch {
+    // Nothing was said about the watch, so "no watch" would be wrong.
+    return { ...NO_WATCH, isSettled: false }
+  }
 }
 
 /**
@@ -99,14 +104,18 @@ export async function sendToWatch(
   document: string,
   { wakesFace }: { wakesFace: boolean },
 ): Promise<WatchSendResult> {
-  return (
-    (await nativeModule()?.send(document, wakesFace)) ?? {
-      status: "noWatch",
-      bytes: 0,
-      sentBy: [],
-      failures: [],
-    }
-  )
+  const nothingSent = { bytes: 0, sentBy: [], failures: [] }
+  try {
+    return (
+      (await nativeModule()?.send(document, wakesFace)) ?? {
+        status: "noWatch",
+        ...nothingSent,
+      }
+    )
+  } catch {
+    // The error of the bridge can quote the document, so it stops here.
+    return { status: "failed", ...nothingSent }
+  }
 }
 
 export function addWatchStateListener(
@@ -129,7 +138,11 @@ export function addWatchSendFailureListener(
 /** The last steps that the watch recorded. Null outside the test builds. */
 export async function getWatchSteps(): Promise<string | null> {
   if (!isTestBuild()) return null
-  return (await nativeModule()?.getSteps()) ?? null
+  try {
+    return (await nativeModule()?.getSteps()) ?? null
+  } catch {
+    return null
+  }
 }
 
 /** Never called outside the test builds. */
