@@ -27,8 +27,8 @@ The proofs of each ticket were read by the orchestrator before the merge. R3 and
 
 Made beside the tickets: green phone checks asked before a production release (#764), another runtime version when the shape of the data
 changes (#884), the types and required fields of each sync format held by a test (#889), the simulator of the engine played on the phone's
-own storage (#950, #953), and a build cache of its own for each checkout (#978). Without the last one, a build could hold the pages of
-another checkout of the same computer.
+own storage (#950, #953), a build cache of its own for each checkout (#978), and the link of a calendar given whenever the phone holds one
+(#983). Without the build cache of its own, a build could hold the pages of another checkout of the same computer.
 
 ## Reviews
 
