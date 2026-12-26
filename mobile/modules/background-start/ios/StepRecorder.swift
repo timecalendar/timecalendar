@@ -15,14 +15,16 @@ enum StepRecorder {
     processStart = Date()
   }
 
-  static func messageReceived() {
+  /// iOS may connect a window even for a start in the background. Then the window
+  /// starts JavaScript, and the trial must be able to tell.
+  static func messageReceived(hasWindow: Bool) {
     lock.lock()
     defer { lock.unlock() }
     if !hasMessage, let processStart {
       append("process started", at: processStart)
     }
     hasMessage = true
-    append("message received", at: Date())
+    append(hasWindow ? "message received, window" : "message received, no window", at: Date())
   }
 
   static func record(_ name: String) {
