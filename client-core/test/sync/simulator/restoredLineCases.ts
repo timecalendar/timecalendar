@@ -28,7 +28,7 @@ import {
   type,
   wait,
 } from "./cases"
-import { erase, typeTask } from "./lineCases"
+import { closeLine, erase, typeTask } from "./lineCases"
 import { bothBringBack, hasNoLine, opensAfter } from "./lineEndCases"
 import type { Action, Script } from "./script"
 import { SERIES } from "./series"
@@ -716,6 +716,26 @@ const besideWhatIsBack = all(
   lines(0, "typed last"),
 )
 const BESIDE: readonly Case[] = [
+  define(
+    "restored line: the student closes the line beside the event that is back",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        ...lineOnDevice1,
+        remove(1),
+        type(2, "sent"),
+        sync(2),
+        type(2, "typed over it"),
+        bringBack(1),
+        sync(1),
+        sync(2),
+        closeLine(2),
+      ],
+      { devices: 3 },
+    ),
+    { check: offersNothing(2) },
+  ),
   define(
     "restored line: each device offers what it typed, beside the event that is back",
     typedWhileBroughtBack("typed first", "typed last"),

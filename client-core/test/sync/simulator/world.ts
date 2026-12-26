@@ -2461,8 +2461,9 @@ export class World {
         return this.#restoreOffer(device, action.n, action)
       case "closeOffer": {
         const offer = await this.#open(device, action.n)
-        if (offer)
-          await this.#run(device, 0, (client) => client.closeOffer(offer))
+        if (!offer) return
+        this.judge.closes(device.id, offer)
+        await this.#run(device, 0, (client) => client.closeOffer(offer))
         return
       }
       default:

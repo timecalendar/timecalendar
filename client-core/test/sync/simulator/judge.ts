@@ -6,6 +6,7 @@ import type {
   JoinResult,
   OfferedText,
   QueueRow,
+  RecordRef,
 } from "../../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
@@ -592,6 +593,8 @@ export class Judge {
   readonly #merged = new Map<string, Merge>()
   /** What the student brought back from the lines of each device. */
   readonly #taken = new Map<number, readonly LocalRecord[]>()
+  /** The lines that the student closed on each device. */
+  readonly #closed = new Map<number, readonly string[]>()
   /** Those texts, until the account has each of them. */
   #asked: readonly Asked[] = []
   /** The devices whose items were erased, until they have them all again. */
@@ -3533,6 +3536,17 @@ export class Judge {
     )
   }
 
+  /** The student closed this line, and not the engine. */
+  closes(device: number, line: RecordRef): void {
+    const lines = this.#closed.get(device) ?? []
+    this.#closed.set(device, [...lines, `${line.kind}/${line.record}`])
+  }
+
+  #isClosedByStudent = (device: number, { kind, record }: RecordRef) =>
+    [...this.#originsOf(device)].some((one) =>
+      this.#closed.get(one)?.includes(`${kind}/${record}`),
+    )
+
   /** The earliest time that the clock of this device has shown since then. */
   #leastShown(device: number, since: number): number {
     const changes = this.#clocks.get(device) ?? []
@@ -3981,7 +3995,8 @@ export class Judge {
   /**
    * The texts that a later one may hide, although neither replaced the other (D02): the
    * one that the account had when the item was deleted, whoever won there and also when a
-   * joining brought it, and the last one that waits on each device.
+   * joining brought it, and the last one that waits on each device. Not one that a later
+   * text of the account replaced, nor one that was replaced before a restore took it away.
    */
   #getHidden(account: number, writes: readonly Write[]): readonly Write[] {
     const waiting = new Map<number, Write>()
@@ -3995,7 +4010,18 @@ export class Judge {
     })
     const lastSent = writes.findLast((one) => one.isSent && !one.isFill)
     const hidden = inAccount ?? lastSent
-    return [...(hidden ? [hidden] : []), ...waiting.values()]
+    const isReplaced = (one: Write) =>
+      writes
+        .slice(writes.indexOf(one) + 1)
+        .some(
+          (later) =>
+            !later.isFill &&
+            (later.isSent || one.isTakenAway) &&
+            this.#hasReplaced(later, one),
+        )
+    return [...(hidden ? [hidden] : []), ...waiting.values()].filter(
+      (one) => !isReplaced(one),
+    )
   }
 
   /** A text that nobody saw before deleting its item is offered back. */
@@ -4112,12 +4138,12 @@ export class Judge {
             isOwn({ id, fields: one.fields }),
         ) ||
         // Beside the item that is back on this device, it has an open line of its
-        // own, with an id made from the text (design.md). A line that is older than
-        // this deletion does not count.
+        // own, with an id made from the text (design.md). The student may close it. A
+        // line that is older than this deletion does not count.
         (dump.has(restored) &&
           offers.some(
             (one) =>
-              !one.closed &&
+              !(one.closed && !this.#isClosedByStudent(id, one)) &&
               !one.restored &&
               Date.parse(one.offeredAt) >= this.#leastShown(id, first) &&
               one.kind === kind &&
