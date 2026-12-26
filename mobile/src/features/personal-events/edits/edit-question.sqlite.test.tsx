@@ -459,7 +459,7 @@ describe("on iPhone", () => {
     await render(<Harness />)
     await start("10-15", deletion)
     expect(lastSheet().options).toEqual({
-      title: "Supprimer « Basket » ?",
+      title: "Supprimer «\u00a0Basket\u00a0»\u00a0?",
       message: "Jeu. 15 octobre 2026\n4 des 14 événements sont passés.",
       options: [
         "Cet événement",
@@ -499,7 +499,9 @@ describe("on iPhone", () => {
     await render(<Harness />)
     const before = dump(database)
     await start("10-15", rename)
-    expect(lastSheet().options.title).toBe("Modifier « Basket » ?")
+    expect(lastSheet().options.title).toBe(
+      "Modifier «\u00a0Basket\u00a0»\u00a0?",
+    )
     expect(lastSheet().options.destructiveButtonIndex).toBeUndefined()
     await lastSheet().answer(3)
     expect(outcome).toBe("cancelled")

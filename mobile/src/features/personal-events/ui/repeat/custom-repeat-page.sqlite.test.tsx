@@ -15,6 +15,7 @@ import {
   Text,
 } from "react-native"
 
+import { inOnePiece } from "@/features/calendar/data"
 import { onMovedDate } from "@/features/personal-events/data"
 import {
   CustomRepeatScreen,
@@ -795,7 +796,7 @@ describe("on an iPhone", () => {
     announce.mockClear()
     await press(`${ID}-day-1`)
     expect(announce.mock.calls.map(([text]) => text)).toEqual([
-      "Every week on Monday and Thursday. Next dates: Thu Oct 17, Mon Oct 21, Thu Oct 24",
+      `Every week on Monday and Thursday. Next dates: ${inOnePiece("Thu Oct 17")}, ${inOnePiece("Mon Oct 21")}, ${inOnePiece("Thu Oct 24")}`,
     ])
   })
 })

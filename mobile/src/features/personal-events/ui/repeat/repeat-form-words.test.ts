@@ -7,7 +7,7 @@ import {
 } from "@timecalendar/client-core/events"
 import { fromZonedTime } from "date-fns-tz"
 
-import { formatShortDay } from "@/features/calendar/data"
+import { formatShortDay, inOnePiece } from "@/features/calendar/data"
 import i18n from "@/i18n"
 
 import {
@@ -194,8 +194,8 @@ describe("what to know about it", () => {
   it("is the first event, when the days leave out the start", () => {
     says(
       formOn("2026-10-13", every(1, "week", [4])),
-      ["Le premier événement sera le jeu. 15 octobre 2026."],
-      ["The first event will be on Thu, Oct 15, 2026."],
+      [`Le premier événement sera le ${inOnePiece("jeu. 15 octobre 2026")}.`],
+      [`The first event will be on ${inOnePiece("Thu, Oct 15, 2026")}.`],
     )
   })
 
@@ -310,21 +310,21 @@ describe("the end", () => {
     [
       "how many events and the last date, when it is before",
       until("2026-12-20"),
-      "10 événements · Dernière date : jeu. 17 décembre 2026",
-      "10 events · Last date: Thu, Dec 17, 2026",
+      `10 événements · Dernière date : ${inOnePiece("jeu. 17 décembre 2026")}`,
+      `10 events · Last date: ${inOnePiece("Thu, Dec 17, 2026")}`,
     ],
     ["one event", until("2026-10-15"), "1 événement", "1 event"],
     [
       "the last date of a number of times",
       after(10),
-      "Dernière date : jeu. 17 décembre 2026",
-      "Last date: Thu, Dec 17, 2026",
+      `Dernière date : ${inOnePiece("jeu. 17 décembre 2026")}`,
+      `Last date: ${inOnePiece("Thu, Dec 17, 2026")}`,
     ],
     [
       "a last date on the first of a month",
       after(8),
-      "Dernière date : jeu. 3 décembre 2026",
-      "Last date: Thu, Dec 3, 2026",
+      `Dernière date : ${inOnePiece("jeu. 3 décembre 2026")}`,
+      `Last date: ${inOnePiece("Thu, Dec 3, 2026")}`,
     ],
     [
       "that a date is missing",
@@ -357,7 +357,7 @@ describe("the end", () => {
     const form = formOn(THURSDAY, WEEKLY, after(12))
     expect(endNote(form, reader("fr"), formatShortDay)).toEqual({
       text: "Dernière date : ",
-      strong: "jeu. 31 déc. 2026",
+      strong: inOnePiece("jeu. 31 déc. 2026"),
       isError: false,
     })
   })

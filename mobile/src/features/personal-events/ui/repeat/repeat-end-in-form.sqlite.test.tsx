@@ -4,6 +4,7 @@ import { act, fireEvent } from "@testing-library/react-native"
 import * as events from "@timecalendar/client-core/events"
 import { AccessibilityInfo, Alert, Keyboard } from "react-native"
 
+import { inOnePiece } from "@/features/calendar/data"
 import { SETTINGS_KEYS } from "@/features/settings/prefs"
 import i18n from "@/i18n"
 import { setString } from "@/storage"
@@ -346,9 +347,9 @@ describe("on an iPhone", () => {
     await typeTimes(view, 11)
     await typeTimes(view, 10)
     expect(announce.mock.calls.map(([text]) => text)).toEqual([
-      "Last date: Thu, Dec 20, 2029",
-      "Last date: Thu, Dec 27, 2029",
-      "Last date: Thu, Dec 20, 2029",
+      `Last date: ${inOnePiece("Thu, Dec 20, 2029")}`,
+      `Last date: ${inOnePiece("Thu, Dec 27, 2029")}`,
+      `Last date: ${inOnePiece("Thu, Dec 20, 2029")}`,
     ])
   })
 })
@@ -484,8 +485,8 @@ describe("on Android", () => {
     await fireEvent.press(view.getByTestId(endId("times")))
     await fireEvent.press(view.getByTestId(endId("date")))
     expect(announce.mock.calls.map(([text]) => text)).toEqual([
-      "Last date: Thu, Dec 31, 2026",
-      "14 events · Last date: Thu, Jan 28, 2027",
+      `Last date: ${inOnePiece("Thu, Dec 31, 2026")}`,
+      `14 events · Last date: ${inOnePiece("Thu, Jan 28, 2027")}`,
     ])
   })
 

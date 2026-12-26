@@ -11,12 +11,14 @@ import {
   useMaterialColors,
 } from "@expo/ui/jetpack-compose"
 import {
+  align,
   background,
   clickable,
   clip,
   defaultMinSize,
   fillMaxWidth,
   imePadding,
+  onSizeChanged,
   padding,
   selectable,
   selectableGroup,
@@ -142,7 +144,8 @@ const strongStyle = { fontWeight: "bold" } as const
  * between the title and the buttons, which stay in view with the largest text. In a
  * short window (a turned phone, two apps side by side) the title scrolls with them:
  * Material gives the answers only what the title and the buttons leave, down to zero.
- * It is smaller there, so that an answer shows under it before any scroll.
+ * It is smaller there, so that an answer shows under it before any scroll. A divider
+ * under the answers says that they scroll, also when the last one in view is whole.
  */
 export function NativeListRadioDialog<Value extends string>(
   props: NativeListRadioDialogProps<Value>,
@@ -238,13 +241,7 @@ function RadioDialog<Value extends string>({
     >
       {short ? null : <AlertDialog.Title>{heading}</AlertDialog.Title>}
       <AlertDialog.Text>
-        <Column
-          modifiers={[
-            testID(`${dialogTestID}-options`),
-            fillMaxWidth(),
-            verticalScroll(),
-          ]}
-        >
+        <ScrollingBody testID={`${dialogTestID}-options`}>
           {short ? heading : null}
           <DialogBody
             notice={notice}
@@ -256,7 +253,7 @@ function RadioDialog<Value extends string>({
             testID={dialogTestID}
             onPick={pick}
           />
-        </Column>
+        </ScrollingBody>
       </AlertDialog.Text>
       <AlertDialog.DismissButton>
         <TextButton
@@ -282,6 +279,48 @@ function RadioDialog<Value extends string>({
         </AlertDialog.ConfirmButton>
       ) : null}
     </AlertDialog>
+  )
+}
+
+/** With a divider under what scrolls, when there is more than the room shows. */
+function ScrollingBody({
+  testID: bodyTestID,
+  children,
+}: {
+  testID: string
+  children: ReactNode
+}) {
+  const scheme = useResolvedScheme()
+  const [room, setRoom] = useState(0)
+  const [content, setContent] = useState(0)
+  return (
+    <Box>
+      <Column
+        modifiers={[
+          testID(bodyTestID),
+          fillMaxWidth(),
+          onSizeChanged(({ height }) => setRoom(height)),
+          verticalScroll(),
+        ]}
+      >
+        <Column
+          modifiers={[
+            testID(`${bodyTestID}-content`),
+            fillMaxWidth(),
+            onSizeChanged(({ height }) => setContent(height)),
+          ]}
+        >
+          {children}
+        </Column>
+      </Column>
+      {/* Heights in dp of whole pixels: less than one apart is the same. */}
+      {content - room >= 1 ? (
+        <HorizontalDivider
+          color={Colors[scheme].separator}
+          modifiers={[testID(`${bodyTestID}-scroll`), align("bottomCenter")]}
+        />
+      ) : null}
+    </Box>
   )
 }
 
@@ -361,10 +400,11 @@ function MoreLine({
   onPress,
 }: NativeListRadioDialogMore & { testID: string }) {
   const palette = useMaterialColors()
+  const scheme = useResolvedScheme()
   const { fontScale } = useWindowDimensions()
   return (
     <Column modifiers={[padding(0, DIVIDER_GAP, 0, 0)]}>
-      <HorizontalDivider color={palette.outlineVariant} />
+      <HorizontalDivider color={Colors[scheme].separator} />
       <Column modifiers={[padding(0, DIVIDER_GAP, 0, 0)]}>
         <Row
           verticalAlignment="center"
@@ -475,7 +515,12 @@ function HintLines({ lines }: { lines: readonly NativeListRadioDialogHint[] }) {
     >
       {text}
       {strong === undefined ? null : (
-        <MaterialText style={strongStyle}>{strong}</MaterialText>
+        <MaterialText
+          color={isError ? palette.error : palette.onSurface}
+          style={strongStyle}
+        >
+          {strong}
+        </MaterialText>
       )}
     </MaterialText>
   ))

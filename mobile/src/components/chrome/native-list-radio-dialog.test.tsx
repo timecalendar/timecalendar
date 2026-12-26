@@ -177,6 +177,30 @@ describe("NativeListRadioDialog on android", () => {
     expect(answers).not.toContainElement(view.getByTestId("dialog-confirm"))
   })
 
+  // With the largest text the last answer in view can be whole, and hide that more follows.
+  it("says with a divider that the answers scroll", async () => {
+    const view = await render(dialog())
+    const resize = async (id: string, height: number) =>
+      fireEvent(view.getByTestId(id), "sizeChanged", { width: 300, height })
+    const divider = () => view.queryByTestId("dialog-options-scroll")
+    expect(divider()).toBeNull()
+    await resize("dialog-options", 400)
+    await resize("dialog-options-content", 400.4)
+    expect(divider()).toBeNull()
+    await resize("dialog-options-content", 401)
+    expect(divider()).toHaveProp("color", Colors.light.separator)
+    expect(view.getByTestId("dialog-options")).not.toContainElement(divider())
+    await resize("dialog-options", 401)
+    expect(divider()).toBeNull()
+  })
+
+  it("draws the outline of what an answer needs as strong as a field", async () => {
+    const view = await render(dialog())
+    expect(view.getByTestId("compose-host").props.colorOverrides).toMatchObject(
+      { outlineVariant: Colors.light.outline },
+    )
+  })
+
   it("reads the small lines of an answer with it", async () => {
     const hint = [{ text: "Monday" }, { text: "3 events, ", strong: "1 over" }]
     const view = await render(
@@ -187,6 +211,7 @@ describe("NativeListRadioDialog on android", () => {
     expect(view.getByText("Monday").props.color).toBe(
       Colors.light.textSecondary,
     )
+    expect(view.getByText("1 over").props.color).toBe(Colors.light.text)
   })
 
   describe("with what an answer needs", () => {

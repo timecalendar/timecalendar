@@ -105,6 +105,7 @@ export {
   formatTime,
   formatTimeRange,
   formatWholeDay,
+  inOnePiece,
   resolveLocale,
 } from "./format"
 export { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"

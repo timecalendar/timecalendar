@@ -10,6 +10,7 @@ import {
   formatListedDay,
   formatNarrowWeekday,
   formatPartOfDay,
+  inOnePiece,
   repeatText,
 } from "@/features/calendar/data"
 
@@ -91,7 +92,7 @@ export function customRepeatSummary(
         ? t("personalEvents.repeat.page.next", {
             count: next.length,
             dates: next
-              .map((date) => formatListedDay(date, locale, zone))
+              .map((date) => inOnePiece(formatListedDay(date, locale, zone)))
               .join(", "),
           })
         : null,

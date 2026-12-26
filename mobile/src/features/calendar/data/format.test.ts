@@ -16,6 +16,7 @@ import {
   formatTime,
   formatTimeRange,
   formatWholeDay,
+  inOnePiece,
   resolveLocale,
   withRank,
 } from "./format"
@@ -90,6 +91,14 @@ describe("formatShortDay", () => {
     expect(formatShortDay(lateEvening, "en", "Pacific/Noumea")).toBe(
       "Tue, Jun 16, 2026",
     )
+  })
+})
+
+describe("inOnePiece", () => {
+  it("lets no line end inside a date", () => {
+    const date = inOnePiece("jeu. 29 octobre 2026")
+    expect(date.split(" ")).toHaveLength(1)
+    expect(date.split("\u00a0")).toEqual(["jeu.", "29", "octobre", "2026"])
   })
 })
 

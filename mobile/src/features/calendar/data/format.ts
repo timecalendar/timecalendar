@@ -235,6 +235,9 @@ export function formatShortDay(
   return formatDayAs(day, SHORT_DAYS[locale], locale, zone)
 }
 
+/** A date in the middle of a text: no line ends between "jeu. 29" and "oct.". */
+export const inOnePiece = (date: string) => date.replaceAll(" ", "\u00a0")
+
 const WHOLE_DAYS = {
   fr: "EEE d MMMM yyyy",
   en: "EEE, MMM d, yyyy",

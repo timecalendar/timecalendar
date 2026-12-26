@@ -808,6 +808,7 @@ jest.mock("@expo/ui/swift-ui", () => {
 jest.mock("@expo/ui/jetpack-compose/modifiers", () => {
   const modifier = (type: string, value?: unknown) => ({ $type: type, value })
   return {
+    align: (value: string) => modifier("align", value),
     background: (color: unknown) => modifier("background", color),
     clickable: (handler: () => void) => modifier("clickable", handler),
     clip: (shape: unknown) => modifier("clip", shape),
@@ -822,6 +823,7 @@ jest.mock("@expo/ui/jetpack-compose/modifiers", () => {
     horizontalScroll: () => modifier("horizontalScroll"),
     fillMaxSize: (value = 1) => modifier("fillMaxSize", value),
     imePadding: () => modifier("imePadding"),
+    onSizeChanged: (handler: unknown) => modifier("onSizeChanged", handler),
     offset: (x: number, y: number) => modifier("offset", { x, y }),
     selectable: (selected: boolean, handler: () => void, role?: string) =>
       modifier("selectable", { selected, handler, role }),
@@ -1185,8 +1187,14 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     TrailingIcon: Slot,
     SupportingText: Slot,
   })
-  function HorizontalDivider() {
-    return React.createElement(View, { testID: "compose-divider" })
+  function HorizontalDivider(props: {
+    color?: string
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    return React.createElement(View, {
+      testID: testID(props.modifiers) ?? "compose-divider",
+      color: props.color,
+    })
   }
   function LazyColumn(props: { children?: unknown; contentPadding?: unknown }) {
     return React.createElement(
@@ -1385,6 +1393,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       {
         testID: testID(props.modifiers),
         modifierTypes: props.modifiers?.map((modifier) => modifier.$type),
+        onSizeChanged: modifierOf(props.modifiers, "onSizeChanged"),
       },
       props.children,
     )

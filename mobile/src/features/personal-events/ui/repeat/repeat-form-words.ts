@@ -16,6 +16,7 @@ import {
   formatPartOfDay,
   formatShortDay,
   formatWholeDay,
+  inOnePiece,
   rankInMonth,
   repeatText,
 } from "@/features/calendar/data"
@@ -133,7 +134,7 @@ export function repeatNotes(
   if (first)
     texts.push(
       t("personalEvents.repeat.first", {
-        date: formatWholeDay(first, locale, zone),
+        date: inOnePiece(formatWholeDay(first, locale, zone)),
       }),
     )
   if (skips)
@@ -216,7 +217,7 @@ export function endNote(
   const last = t("personalEvents.repeat.end.last")
   return {
     text: end.by === "date" ? `${events} · ${last}` : last,
-    strong: formatDay(dates.last, locale, zone),
+    strong: inOnePiece(formatDay(dates.last, locale, zone)),
     isError: false,
   }
 }
