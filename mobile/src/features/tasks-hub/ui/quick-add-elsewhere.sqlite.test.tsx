@@ -10,7 +10,7 @@ import {
 import { router, useFocusEffect } from "expo-router"
 import { AppState } from "react-native"
 
-import { calendarEvents, db } from "@/db"
+import { calendarEvents, db, personalEvents } from "@/db"
 import { saveTaskPositionsAtStart } from "@/features/event-checklists"
 import { addTask, removeTask } from "@/features/event-checklists/data"
 import type { PersonalEventRow } from "@/features/personal-events"
@@ -573,6 +573,84 @@ describe.each([
       }
     },
   )
+})
+
+/** The reads of one event by a screen, which fail between `fail` and `work`. */
+function followReads(uid: string) {
+  const select = repository.selectPersonalEventRow
+  let fails = false
+  const read = jest
+    .spyOn(repository, "selectPersonalEventRow")
+    .mockImplementation((id, ...others) => {
+      const query = select(id, ...others)
+      if (id !== uid || others.length > 0) return query
+      const all = query.all.bind(query)
+      query.all = () => {
+        if (fails) throw new Error("cannot read")
+        return all()
+      }
+      return query
+    })
+  return {
+    fail: () => {
+      fails = true
+    },
+    work: () => {
+      fails = false
+    },
+    restore: () => read.mockRestore(),
+  }
+}
+
+// The list is read on its own, and its row has the name of the date on whatever day.
+describe("all the dates have moved, and the read of their series failed", () => {
+  let reads: ReturnType<typeof followReads>
+  beforeEach(() => {
+    reads = followReads(BASKET.uid)
+  })
+  afterEach(() => reads.restore())
+  const atThursday = `task-add-event-${dateKey(BASKET.uid, "2026-10-22")}`
+  it.each([
+    { by: "a week", hours: 168, picked: [atThursday], day: ["10-29"] },
+    { by: "a day", hours: 24, picked: [], day: [] },
+    { by: "an hour", hours: 1, picked: [THURSDAY], day: ["10-29"] },
+  ])(
+    "by $by: a task goes to the day that was picked, or waits",
+    async ({ hours, picked, day }) => {
+      mockParams.mockReturnValue({})
+      const { view, pick, type, save } = await open()
+      await pick(THURSDAY)
+      await type("Water")
+      reads.fail()
+      await elsewhere(() => editDates("10-29", moveHours(hours), "all"))
+      // No other day is ticked meanwhile.
+      expect(ticked(view)).toEqual(hours === 1 ? [THURSDAY] : [])
+      reads.work()
+      await elsewhere(() => {
+        const rows = db.select().from(personalEvents).all()
+        saveEvents({ rows: [...rows, DENTIST], marks: [] })
+      })
+      expect(ticked(view)).toEqual(picked)
+      await save()
+      const written = linesShown().filter((line) => line.includes("Water"))
+      expect(written).toEqual(day.map((one) => `${one} Basketball Water`))
+    },
+  )
+
+  it("writes nothing while it cannot be read, and says that it changed", async () => {
+    mockParams.mockReturnValue({})
+    const { view, pick, type, save, waits } = await open()
+    await pick(THURSDAY)
+    await type("Water")
+    reads.fail()
+    await elsewhere(() => editDates("10-29", moveBy(7), "all"))
+    const before = dump(database)
+    await save()
+    await tooLong()
+    waits("Water")
+    expect(view.getByTestId("task-add-error")).toHaveTextContent(CHANGED)
+    expect(dump(database)).toEqual(before)
+  })
 })
 
 it("keeps the text when the class that was picked is gone", async () => {

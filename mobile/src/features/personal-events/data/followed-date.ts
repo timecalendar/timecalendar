@@ -11,6 +11,7 @@ import {
   isStillThere,
   type PersonalEventRow,
   type StoredEvents,
+  studentClock,
   toDateOnScreen,
 } from "./dates"
 import { useStoredEventsOf } from "./hooks"
@@ -92,21 +93,38 @@ const rowOfList = (
   )
 
 /**
+ * What the list alone says. A class is where its row is. Of an event it says only whether
+ * the date is missing, and never moves it: its name can stand on another day by now.
+ */
+function findInList(
+  { date: last, isClass }: Following,
+  { list, zone }: Read,
+  mustBeSameMoment: boolean,
+): Found | undefined {
+  const now = rowOfList(list, last, isClass)
+  if (!now) return undefined
+  const { startsAt } = now.date
+  const isSameMoment = startsAt.getTime() === last.startsAt.getTime()
+  if (isClass) return isSameMoment || !mustBeSameMoment ? now : undefined
+  const isSameDay = studentClock(zone).isSameDay(startsAt, last.startsAt)
+  const isThere = isSameMoment || (!mustBeSameMoment && isSameDay)
+  return isThere ? { date: last } : undefined
+}
+
+/**
  * Where the date is now, on a screen that shows all dates or in its list. What was missing,
  * or moved by an edit of the student, is found at the very same moment alone. The list
  * speaks by itself for a class, and while the read of an event is not there.
  */
 function findNow(
-  { date: last, isClass }: Following,
-  { stored, ready, list, zone }: Read,
+  following: Following,
+  read: Read,
   mustBeSameMoment: boolean,
 ): Found | undefined {
-  if (isClass || !ready) {
-    const now = rowOfList(list, last, isClass)
-    const isSameMoment =
-      now?.date.startsAt.getTime() === last.startsAt.getTime()
-    return now && (isSameMoment || !mustBeSameMoment) ? now : undefined
-  }
+  const { stored, ready, list, zone } = read
+  if (following.isClass || !ready)
+    return findInList(following, read, mustBeSameMoment)
+  const last = following.date
   const row = dateStillShown(stored, last, zone, mustBeSameMoment)
   if (!row) return undefined
   const date = toDateOnScreen(rowToEvent(row))
@@ -153,10 +171,10 @@ function afterWait(
 /** Whether the student can open the date again, or pick it again in the list. */
 function isStillOffered(now: Following, read: Read): boolean {
   if (now.isClass) return false
+  if (!read.ready) return rowOfList(read.list, now.date) !== undefined
+  if (!isStillThere(read.stored, now.date, read.zone)) return false
   // An event that is over is not in the list any more.
   const isInList = findNow(now, read, false) !== undefined
-  if (!read.ready) return isInList
-  if (!isStillThere(read.stored, now.date, read.zone)) return false
   const isStored = findNow(now, { ...read, list: undefined }, false)
   return isInList || !isStored
 }
