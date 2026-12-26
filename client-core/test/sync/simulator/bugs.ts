@@ -3633,6 +3633,30 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "comesBackWithoutNote",
+    what: "[Restaurer] brings an event back without its note",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  draft.put({ ...ref, fields })",
+        "  const { description, ...rest } = fields\n  draft.put({ ...ref, fields: description ? { ...rest, description: null } : fields })",
+      ],
+    ],
+  },
+  {
+    name: "comesBackAlone",
+    what: "[Restaurer] brings the first item of a line back, and leaves the others in it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "for (const item of missing) restore(item, getRestoredId(item))",
+        "for (const item of missing.slice(0, 1)) restore(item, getRestoredId(item))",
+      ],
+    ],
+  },
+  {
     name: "partHidden",
     what: "a line is in no list, although a part of it could not come back",
     research: [],
