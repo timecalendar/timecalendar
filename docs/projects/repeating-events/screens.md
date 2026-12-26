@@ -175,7 +175,7 @@ When another tab or device changes the open event so that it cannot be followed 
 | A deleted date that a full account refused | Votre compte est plein. Cette date peut rester sur vos autres appareils. | Your account is full. This date may stay on your other devices. |
 | A changed date that a full account refused | Votre compte est plein. Cette date peut rester différente sur vos autres appareils. | Your account is full. This date may stay different on your other devices. |
 
-- The day is left out when no rule that this version can read gives it. The title is the one of the part that gives the date. It is left out when the series is gone or when the rule of that part cannot be read. In "Comparer", when the two sides do not agree on the title or the day of a date, the line is "Date d'un événement" / "Date of an event", without them.
+- The day is left out when no rule that this version can read gives it. The title is the one of the part that gives the date. It is left out when the series is gone or when the rule of that part cannot be read. In "Comparer", when the two sides do not agree on the title of a date, or on its day, the line leaves out the one they do not agree on.
 
 ## Accessibility
 
