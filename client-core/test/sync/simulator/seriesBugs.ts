@@ -663,9 +663,9 @@ import { KINDS } from "../contract"
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "const notKept = device.setAside ? plan.differences : []",
+        "const notKept = device.setAside ? differences : []",
         `const notKept = device.setAside
-    ? plan.differences.filter((one) => one.field !== "${field}")
+    ? differences.filter((one) => one.field !== "${field}")
     : []`,
       ],
     ],

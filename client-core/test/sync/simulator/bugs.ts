@@ -631,8 +631,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "(isFull || plan.differences.length > 0) && !device.setAside",
-        "isFull || plan.differences.length > 0",
+        "(isFull || differences.length > 0) && !device.setAside",
+        "isFull || differences.length > 0",
       ],
     ],
   },
@@ -1691,7 +1691,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "isFull || plan.differences.length > 0",
+        "isFull || differences.length > 0",
         "isFull",
       ],
     ],
@@ -1721,8 +1721,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "(isFull || plan.differences.length > 0) && !device.setAside",
-        "isFull && plan.differences.length === 0 && !device.setAside",
+        "(isFull || differences.length > 0) && !device.setAside",
+        "isFull && differences.length === 0 && !device.setAside",
       ],
     ],
   },
@@ -2912,8 +2912,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "device.setAside ? plan.differences : []",
-        "plan.differences",
+        "device.setAside ? differences : []",
+        "differences",
       ],
     ],
   },
@@ -3459,8 +3459,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "followMergedCalendars(plan, account)\n  applyDeletions",
-        "applyDeletions",
+        "followMergedCalendars(plan, account)\n  plan.keepSides(account)\n  applyDeletions",
+        "plan.keepSides(account)\n  applyDeletions",
       ],
     ],
   },
