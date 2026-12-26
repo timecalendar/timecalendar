@@ -389,8 +389,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "...(isRepair && asRepair(field, { position, own, before, leftOut })),",
-        "...(isRepair && { ...asRepair(field, { position, own, before, leftOut }), at: now }),",
+        "...(isRepair && asRepair(field, { position, own, leftOut })),",
+        "...(isRepair && { ...asRepair(field, { position, own, leftOut }), at: now }),",
       ],
     ],
   },
@@ -401,8 +401,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "...(isRepair && asRepair(field, { position, own, before, leftOut })),",
-        `...(isRepair && asRepair(field, { position, own, before, leftOut })),
+        "...(isRepair && asRepair(field, { position, own, leftOut })),",
+        `...(isRepair && asRepair(field, { position, own, leftOut })),
         ...(isRepair && getOwnCreation(own) && { at: now }),`,
       ],
     ],
@@ -470,7 +470,7 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
+        "at: own.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
         "at: null,",
       ],
     ],
