@@ -320,6 +320,27 @@ describe("while another device changes it", () => {
     await takesTask("10-29")
   })
 
+  it("closes when the date is back after the app slept", async () => {
+    await open()
+    await elsewhere("10-22", rename, "following")
+    await pass(150)
+    jest.setSystemTime(Date.now() + 2 * GONE_AFTER_MS)
+    await receive(BASKET)
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(alert.mock.calls).toEqual([[CHANGED]])
+  })
+
+  it("closes once, with one message, while its page is slow to go", async () => {
+    await open()
+    await elsewhere("10-22", rename, "following")
+    await closes(CHANGED)
+    await receive(BASKET)
+    await receive(BASKET, DENTIST)
+    await pass(GONE_AFTER_MS)
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(alert).toHaveBeenCalledTimes(1)
+  })
+
   it.each<[string, string, Parameters<typeof editDates>]>([
     ["its series is cut before it", CHANGED, ["10-22", rename, "following"]],
     ["that date changes alone", CHANGED, ["10-29", moveBy(1), "this"]],
@@ -452,6 +473,34 @@ describe("an edit of the student here", () => {
     await takesTask("10-29")
     expect(requestOn("10-29", deletion).event).toBe(event)
   })
+
+  // Between two real presses, the screen is always drawn again.
+  it.each([
+    ["Mark as exam", 0],
+    ["checklist-add", 1],
+  ])(
+    "writes on no other date when a press comes before it is drawn, %s first",
+    async (first, count) => {
+      await open()
+      const add = screen.getByTestId("checklist-add")
+      const edit =
+        first === "checklist-add"
+          ? add
+          : screen.getByRole("menuitem", { name: first })
+      await act(async () => {
+        await fireEvent.press(edit)
+        await fireEvent.press(add)
+      })
+      await staysOpen()
+      expect(screen.getByText(NOT_SAVED)).toBeTruthy()
+      const event = isOwn()
+      const held = () => readTasks().tasks.map(({ item }) => item.eventUid)
+      expect(held()).toEqual(Array(count).fill(event))
+
+      await fireEvent.press(add)
+      expect(held()).toEqual(Array(count + 1).fill(event))
+    },
+  )
 
   it("moves no other date of its day", async () => {
     // In UTC, 25 October has two dates of it in Paris: at 00:30 and at 23:30.

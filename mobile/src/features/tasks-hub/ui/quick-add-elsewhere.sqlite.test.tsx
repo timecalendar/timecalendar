@@ -120,6 +120,8 @@ const tooLong = () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, GONE_AFTER_MS + 50))
   })
+/** The app sleeps: the time goes by, and no timer runs. */
+const sleep = () => jest.setSystemTime(Date.now() + 2 * GONE_AFTER_MS)
 const CHANGED = "This event has changed. Open it again to continue."
 /** The rows that are ticked: one at most. */
 const ticked = (view: Awaited<ReturnType<typeof open>>["view"]) =>
@@ -320,6 +322,107 @@ describe.each([
     await save()
     expect(router.back).toHaveBeenCalledTimes(1)
     expect(linesShown()).toContain("10-29 Dentist Water")
+  })
+
+  it.each([
+    { back: "another day", days: 9, wait: "at once", isPicked: false },
+    { back: "its moment", days: 7, wait: "at once", isPicked: true },
+    { back: "its moment", days: 7, wait: "after a sleep", isPicked: false },
+  ])(
+    "that left the list and is back on $back $wait: picked is $isPicked",
+    async ({ days, wait, isPicked }) => {
+      await elsewhere(() => saveEvents({ rows: [BASKET, DENTIST], marks: [] }))
+      const { view, pick, type, save, waits } = await open()
+      const row = `task-add-event-${DENTIST.uid}`
+      await pick(row)
+      await type("Water")
+      await elsewhere(() => editDates("10-27", moveBy(-7), "this"))
+      waits("Water")
+      if (wait === "after a sleep") sleep()
+      await elsewhere(() => editDates("10-20", moveBy(days), "this"))
+      expect(ticked(view)).toEqual(isPicked ? [row] : [])
+      const before = dump(database)
+      await save()
+      if (isPicked) expect(linesShown()).toContain("10-27 Dentist Water")
+      else expect(dump(database)).toEqual(before)
+    },
+  )
+
+  it.each([
+    { day: "27", wait: "at once", isPicked: true },
+    { day: "29", wait: "at once", isPicked: false },
+    { day: "27", wait: "after a sleep", isPicked: false },
+  ])(
+    "for a class that is back on $day October $wait: picked is $isPicked",
+    async ({ day, wait, isPicked }) => {
+      const row = "task-add-event-C-1"
+      const insert = (date: string) =>
+        db
+          .insert(calendarEvents)
+          .values(
+            classRow({
+              uid: "C-1",
+              start: `2026-10-${date}T09:00:00.000Z`,
+              end: `2026-10-${date}T10:00:00.000Z`,
+            }),
+          )
+          .run()
+      insert("27")
+      const { view, pick, type, save, waits } = await open(row)
+      await pick(row)
+      await type("Water")
+      await elsewhere(() => db.delete(calendarEvents).run())
+      waits("Water")
+      if (wait === "after a sleep") sleep()
+      await elsewhere(() => insert(day))
+      expect(ticked(view)).toEqual(isPicked ? [row] : [])
+      const before = dump(database)
+      await save()
+      const added = [...readTaskRows().values()].filter(
+        ({ content }) => content === "Water",
+      )
+      if (isPicked) expect(added).toMatchObject([{ eventUid: "C-1" }])
+      else expect(dump(database)).toEqual(before)
+    },
+  )
+
+  it("is for a class that the school moves", async () => {
+    const row = "task-add-event-C-1"
+    db.insert(calendarEvents)
+      .values(
+        classRow({
+          uid: "C-1",
+          start: "2026-10-27T09:00:00.000Z",
+          end: "2026-10-27T10:00:00.000Z",
+        }),
+      )
+      .run()
+    const { view, pick, type, save } = await open(row)
+    await pick(row)
+    await type("Water")
+    await elsewhere(() =>
+      db
+        .update(calendarEvents)
+        .set({
+          startsAt: "2026-10-28T09:00:00.000Z",
+          endsAt: "2026-10-28T10:00:00.000Z",
+        })
+        .run(),
+    )
+    expect(ticked(view)).toEqual([row])
+    await save()
+    expect(router.back).toHaveBeenCalledTimes(1)
+  })
+
+  it("is saved once, also while its sheet is slow to close", async () => {
+    const { view, pick, type, save } = await open()
+    await pick(THURSDAY)
+    await type("Water")
+    await save()
+    await save()
+    await fireEvent.press(view.getByTestId("toolbar-button-xmark"))
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(linesShown()).toContain("10-29 Basketball Water")
   })
 
   it("stays when a task of the student here gives it an event of its own", async () => {

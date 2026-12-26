@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from "react"
+import { useEffect, useEffectEvent, useRef } from "react"
 
 /**
  * How long a date can be missing before its screen gives up on it. An edit from another
@@ -6,12 +6,25 @@ import { useEffect, useEffectEvent } from "react"
  */
 export const GONE_AFTER_MS = 500
 
-/** Tells when this one is missing for too long. Another object starts to wait again. */
-export function useWhenMissing(missing: object | null, onGone: () => void) {
-  const gone = useEffectEvent(onGone)
+/**
+ * Tells how a wait ends: too late, or with the date back in time. The clock decides, also
+ * when the date is back: a timer stops while the app sleeps. Another object starts to wait
+ * again.
+ */
+export function useWhenMissing(
+  missing: object | null,
+  isBack: boolean,
+  onEnd: (isTooLate: boolean) => void,
+) {
+  const end = useEffectEvent(onEnd)
+  const wait = useRef<{ missing: object; until: number }>(null)
   useEffect(() => {
     if (missing === null) return
-    const timer = setTimeout(() => gone(), GONE_AFTER_MS)
+    if (wait.current?.missing !== missing)
+      wait.current = { missing, until: Date.now() + GONE_AFTER_MS }
+    const left = wait.current.until - Date.now()
+    if (isBack) return end(left <= 0)
+    const timer = setTimeout(() => end(true), left)
     return () => clearTimeout(timer)
-  }, [missing])
+  }, [missing, isBack])
 }

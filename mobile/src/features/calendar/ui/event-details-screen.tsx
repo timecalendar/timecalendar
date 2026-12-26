@@ -167,7 +167,8 @@ function useUnsavedTexts(asked: string) {
 
 /**
  * The date of the details shows no more: they close, as soon as nothing is over them. No
- * other date takes its place.
+ * other date takes its place. Once for each opening: the page can be slow to go, and is
+ * drawn again meanwhile.
  */
 function useCloseWhenGone(
   isGone: boolean,
@@ -176,8 +177,14 @@ function useCloseWhenGone(
 ): void {
   const router = useRouter()
   const pane = usePaneContext()
+  const isClosed = useRef(false)
   useFocusEffect(() => {
-    if (!isGone) return
+    if (!isGone) {
+      isClosed.current = false
+      return
+    }
+    if (isClosed.current) return
+    isClosed.current = true
     if (pane.presentation === "pane") (onClose ?? pane.onClose)?.()
     else if (router.canGoBack()) router.back()
     else router.replace("/")

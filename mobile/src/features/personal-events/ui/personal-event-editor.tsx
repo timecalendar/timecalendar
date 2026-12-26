@@ -87,9 +87,12 @@ async function whileSaving(
   }
 }
 
-/** Whether a form that was away for too long is the only one that has its event. */
+/**
+ * Whether this form is the only one that has its event. The student has to be told first:
+ * what the database says since is no reason to add an event without a word.
+ */
 function isNothingLeft(shown: DateOfForm, zone: string): boolean {
-  if (!shown.isGone) return false
+  if (!shown.isDeleted) return false
   try {
     // Asked again now: an undo elsewhere can have put it back a moment ago.
     return !isDateLeft(shown.date, zone)

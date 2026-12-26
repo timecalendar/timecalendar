@@ -625,7 +625,7 @@ describe("asked from a list, which follows no date", () => {
     { date: { event: PRACTICE.uid, day }, hidden: true },
   ]
   /** The date goes, for longer than a screen waits, and all is as before. */
-  const goAndComeBack = async (ms: number) => {
+  const goAndComeBack = async (ms: number, isAsleep = false) => {
     const stored = { rows: [PRACTICE, DENTIST], marks: [] }
     for (const [content, wait] of [
       [{ rows: [PRACTICE], marks: hidden("2026-10-15") }, ms],
@@ -635,7 +635,9 @@ describe("asked from a list, which follows no date", () => {
         saveEvents(content)
         jest.advanceTimersByTime(0)
       })
-      await act(async () => jest.advanceTimersByTime(wait))
+      // An app that sleeps runs no timer.
+      if (isAsleep) jest.setSystemTime(Date.now() + wait)
+      else await act(async () => jest.advanceTimersByTime(wait))
     }
   }
   const answers = {
@@ -644,13 +646,18 @@ describe("asked from a list, which follows no date", () => {
   }
   beforeEach(() => saveEvents({ rows: [PRACTICE, DENTIST], marks: [] }))
 
-  it.each(["10-15", "10-27"] as const)(
-    "writes nothing once the date of %s was missing for too long",
-    async (day) => {
+  it.each([
+    ["10-15", "is awake"],
+    ["10-27", "is awake"],
+    ["10-15", "sleeps"],
+    ["10-27", "sleeps"],
+  ] as const)(
+    "writes nothing once the date of %s was missing for too long, while the app %s",
+    async (day, app) => {
       await render(<Harness />)
       await start(day, deletion)
       await act(async () => jest.advanceTimersByTime(0))
-      await goAndComeBack(GONE_AFTER_MS)
+      await goAndComeBack(GONE_AFTER_MS, app === "sleeps")
       const before = dump(database)
       await answers[day]()
       expect(outcome).toBe("changed")

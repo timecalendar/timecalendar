@@ -15,6 +15,7 @@ export {
 } from "./dates"
 export {
   type DateOfForm,
+  type DatesOfList,
   type DateToFollow,
   type FollowedDate,
   type LastShown,
@@ -51,7 +52,7 @@ export {
   refuseOtherDate,
 } from "./series-edits"
 export { type PersonalEvent, rowToEvent } from "./types"
-export { GONE_AFTER_MS, useWhenMissing } from "./use-when-missing"
+export { GONE_AFTER_MS } from "./use-when-missing"
 // The uid generator lives on the @/db seam (newId); re-exported here so form/ and
 // ui/ reach it through this data/ barrel (only data/ may import @/db — B-1).
 export { newId } from "@/db"

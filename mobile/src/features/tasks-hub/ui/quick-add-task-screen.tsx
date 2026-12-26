@@ -119,6 +119,8 @@ export function QuickAddTaskScreen() {
   const content = draft ?? saved
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
+  /** The sheet closes: nothing more is taken until it is gone. */
+  const isDone = useRef(false)
 
   const hasNewText = cleanTaskText(content) !== cleanTaskText(saved)
   const problem = validateTaskText(content)
@@ -147,8 +149,14 @@ export function QuickAddTaskScreen() {
     return undo !== undefined
   }
 
+  const close = () => {
+    if (isDone.current) return
+    isDone.current = true
+    router.back()
+  }
+
   const save = async () => {
-    if (!ready || savingRef.current) return
+    if (!ready || savingRef.current || isDone.current) return
     const ok = await whileSaving(savingRef, setSaving, write)
     if (!ok) {
       haptics.error()
@@ -158,7 +166,7 @@ export function QuickAddTaskScreen() {
     AccessibilityInfo.announceForAccessibility(
       t(isEdit ? "tasksHub.edit.success" : "tasksHub.quickAdd.success"),
     )
-    router.back()
+    close()
   }
 
   const days = groupPickerDays(pickerEvents, now, zone, locale)
@@ -178,7 +186,7 @@ export function QuickAddTaskScreen() {
         testID="task-add"
         cancel={{
           label: t("tasksHub.quickAdd.cancel"),
-          onPress: () => router.back(),
+          onPress: close,
           disabled: saving,
         }}
         save={{

@@ -415,6 +415,47 @@ describe("a date of a series", () => {
       expect(added).not.toBe(BASKET.uid)
     })
 
+    it("is not added before the form says that nothing is left", async () => {
+      const { view, type, save } = await open()
+      await type("Match")
+      await elsewhere("10-22", rename, "following")
+      await tooLong()
+      const says = () => view.getByTestId("personal-event-form-error")
+      expect(says()).toHaveTextContent(CHANGED)
+      // The form is not drawn again yet.
+      const tellScreens = holdChanges()
+      saveEvents({ rows: [BASKET], marks: HIDDEN })
+      const before = dump(database)
+      await save()
+      expect(dump(database)).toEqual(before)
+      expect(router.back).not.toHaveBeenCalled()
+      await act(async () => {
+        tellScreens()
+        await screensToFollow()
+      })
+      expect(says()).toHaveTextContent(GONE)
+      await save()
+      expect(router.back).toHaveBeenCalledTimes(1)
+      expect(linesShown()).toContain("10-29 Match")
+    })
+
+    it("counts the time while the app sleeps", async () => {
+      const { view, type, save } = await open()
+      await type("Match")
+      await receive([BASKET], HIDDEN)
+      const now = Date.now() + 1000
+      const clock = jest.spyOn(Date, "now").mockImplementation(() => now)
+      await receive([BASKET], [])
+      clock.mockRestore()
+      expect(view.getByTestId("personal-event-form-error")).toHaveTextContent(
+        CHANGED,
+      )
+      const before = dump(database)
+      await save()
+      expect(dump(database)).toEqual(before)
+      expect(router.back).not.toHaveBeenCalled()
+    })
+
     it("is not added beside the one that came back, also a moment before", async () => {
       const { view, type, save } = await open()
       await type("Match")
