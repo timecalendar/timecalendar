@@ -227,7 +227,8 @@ code on newer data. An older website would leave the browsers already updated re
 
 - Cloud sync is being finished while this is written. The first ticket checks the names and functions quoted here against `main`.
 - **Two devices that change one series before they sync** can leave a date to correct by hand:
-  - One deletes the following dates, the other cuts the series earlier: the second series stays until its own end.
+  - One deletes the following dates, the other cuts the series earlier: the second series stays until its own end. After "Jamais" on the first date, a date
+    deleted before can show again in that second series.
   - Both cut it from the same date: both new series show, and the student deletes one.
   - Both cut it, and one part covers all the days of the other: the covered part, its notes and its tasks show nowhere until the part that covers it goes. Its dates then appear, which can look
     like a deletion that did not work.
@@ -239,12 +240,16 @@ code on newer data. An older website would leave the browsers already updated re
     each with what was typed on it. The student deletes one. If the other device moved the date, both days show. If it removed the date, the date stays, once.
   - One takes back "starts to repeat" on a changed date, and the other, which has not seen it, changes the rule of that event afterwards: the event repeats and still names its date, so the
     first series stops the day before. The student deletes the second series and gives the first one its end back.
-  - One changes a series, whole or from a date on, and the other, which has not seen it, deletes one by one all the dates that would show the change, or makes each of them an event of its own, by a
-    change, an exam or a task: what was typed shows nowhere and is not offered back. One edit is enough when a single date would show it: the only date left in a series, also one kept by "Jamais" that
-    the other device makes repeat again, a new end on the open day, or later dates that all have their own title.
+  - One changes a series, whole or from a date on, and the other, which has not seen it, takes away all the dates that would show the change: it deletes them one by one, makes each of them an event of
+    its own by a change, an exam or a task, or ends or cuts the series before them. What was typed shows nowhere and is not offered back. It is gone for good when the last date that shows is deleted, or
+    when the same field is typed again. One edit is enough when a single date would show it: the only date left in a series, also one kept by "Jamais" that another device makes repeat again, a new end on
+    the open day, or later dates that all have their own title. An event made to repeat again on other days keeps the last rule typed, which can be the one of the other device: it can then have no date
+    at all. With three devices, a task can stay on a series without a date: the page "Tâches" still lists it, under the title of its event.
   - One makes an ordinary event repeat, then deletes its first date or moves it after the next one, and the other, which has seen neither, adds a task to that event or types on it: the task shows on
-    the first date that is left, and a title, a place or notes on the dates of the series. Nothing is lost. The same for a date kept by "Jamais" that starts to repeat again.
-- **A device that changes all the dates cannot update a changed date that another device has just made offline.** It keeps the earlier day, hour or place, even when the student only added a task to it.
+    the first date that is left, and a title, a place or notes on the dates of the series. Nothing is lost. The same for a date kept by "Jamais" that starts to repeat again,
+    whichever device makes it repeat, also for what was typed in the same save as "Jamais", and when the other device deleted that date with the following ones.
+- **A device that changes all the dates cannot update a changed date that another device has just made offline.** It keeps the earlier title, day, hour, place or
+  notes, even when the student only added a task to it. When that date is the only one that stays, for example after a task and "Jamais" on it, what was typed for the series is lost and is not offered back.
 - **One device deletes the series or the following dates while another, without a network, changes one of these dates or adds a task to it.** If the date was not an event of its own yet, it stays as a simple event.
   If it already was one, it is deleted with the others, like any event deleted on another device: its title, its day and hour, its place, its notes and its tasks are offered back
   ([D02 of Cloud sync](../cloud-sync/decisions/D02-conflict-rules.md)). A colour or an exam mark is not.
@@ -279,3 +284,5 @@ code on newer data. An older website would leave the browsers already updated re
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `cc2294da85d7` (without this section)
 - Design, amendment (what is typed on dates that another device takes away): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 1), 2026-12-26, verdict
   both limits accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `560b38632d8c` (without this section)
+- Design, amendment (what two or three devices can lose on the dates of a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families, round 2), 2026-12-26, verdict
+  the eight cases accepted without a repair, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `39927ce40a96` (without this section)
