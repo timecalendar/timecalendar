@@ -3698,7 +3698,7 @@ export class Judge {
   #isMetByDeletion(side: Side, write: Write, dump: Dump): boolean {
     if (fieldOf(write) !== "owner" || dump.has(write.key)) return false
     const event = eventOf({ owner: JSON.parse(write.value) as Json })
-    return event !== null && side.dead.has(event) && !dump.has(event)
+    return event !== null && side.dead.has(event)
   }
 
   /** A restore took the deletion of this item, and what was typed there by then. */

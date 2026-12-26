@@ -140,6 +140,18 @@ const ACCEPTED: readonly Case[] = [
     ],
     { accepts: ["refused", "restore"] },
   ),
+  titles(
+    "same value twice: a restore takes a title that another device sent and this one showed, and one that is refused hides it",
+    [
+      type(1, "Large"),
+      sync(1),
+      sync(0),
+      removeData(1),
+      restoreServer,
+      tooLong(0),
+    ],
+    { accepts: ["refused"] },
+  ),
   tasks(
     "same value twice: a restore takes a tick, and the other device is still signed out with its own",
     bothTick,
@@ -176,6 +188,19 @@ const ACCEPTED: readonly Case[] = [
       moveTo(1, HERE),
       restoreServer,
     ]),
+  ),
+  // The move was lost with the task, not with its event: the restore explains it.
+  tasks(
+    "move to a deleted event: the event is live, the task was deleted, and a restore brings it back",
+    [
+      backUpServer,
+      remove(1, task),
+      sync(1),
+      moveTo(0, THERE),
+      sync(0),
+      restoreServer,
+    ],
+    { accepts: ["restore", "restoredItem"] },
   ),
   tasks(
     "back by itself: a task follows its event, and gets another text there",
