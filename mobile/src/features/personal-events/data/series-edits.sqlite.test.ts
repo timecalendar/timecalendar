@@ -19,9 +19,9 @@ import {
   textOf,
 } from "@timecalendar/client-core/test/seriesEdits"
 import {
-  HOLDER,
   type Ids,
   KNOWN,
+  learnIds,
   linesOfQueue,
   named,
   rangeOf,
@@ -114,7 +114,7 @@ async function play(example: Example) {
     const asked: AskedQuestion = {
       ...(now.status === "asked"
         ? now.asked
-        : { at: new Date(), date: shownAt, dates: {} }),
+        : { at: new Date(), date: shownAt, dates: {}, deleted: null }),
       question: askedIn(step),
     }
     const result = editSeries(request, asked, step.answer, ZONE)
@@ -122,13 +122,7 @@ async function play(example: Example) {
     const after = readContent()
     results.push({ step, before, after, result, queue })
     settle()
-    // The names that the examples give to the ids of the store.
-    const shown = calendarOf(after, rangeOf(example))
-    step.calendar?.forEach((line, rank) => {
-      const name = HOLDER.exec(line)?.groups?.event
-      const id = shown[rank]?.date.event.id
-      if (name && id) chosen.set(name, id)
-    })
+    learnIds(chosen, example, step.calendar, after)
   }
   return results
 }
@@ -139,7 +133,7 @@ const READ = KNOWN.filter(isRead)
 
 describe("an example, in the database of the phone", () => {
   it("is nearly every example", () => {
-    expect([EXAMPLES.length, READ.length]).toEqual([176, 174])
+    expect([EXAMPLES.length, READ.length]).toEqual([186, 184])
   })
 
   it.each(READ)("shows the same calendar: %s", async (_, example) => {

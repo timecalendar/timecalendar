@@ -1,7 +1,14 @@
 import { isRepeat } from "./sync/dateParts"
 import { getDerivedId } from "../src/sync/engine"
 import type { QueueRow } from "../src/sync/contract"
-import { contentOf, type Example, EXAMPLES } from "./seriesEdits"
+import type { SeriesContent } from "../src/events"
+import {
+  calendarOf,
+  contentOf,
+  type Example,
+  EXAMPLES,
+  textOf,
+} from "./seriesEdits"
 
 // The examples of edits, for the tests of the store of an app: with ids that an account
 // takes, and what its queue then holds.
@@ -107,5 +114,24 @@ export const wantedQueue = (writes: readonly Sent[]) =>
   )
 
 /** The id at the end of a line of a calendar. */
-export const HOLDER = / \((?<event>.+?)(?: \d{4}-\d\d-\d\d)?\)$/u
+const HOLDER = / \((?<event>.+?)(?: \d{4}-\d\d-\d\d)?\)$/u
 export const withoutIds = (line: string) => line.replace(HOLDER, "")
+
+/**
+ * Gives to `chosen` the ids of the store behind the names of a calendar. Two dates at the
+ * same time are in the order of their ids, which is not the one of the names.
+ */
+export function learnIds(
+  chosen: Ids,
+  example: Example,
+  calendar: readonly string[] | null | undefined,
+  content: SeriesContent,
+): void {
+  const shown = calendarOf(content, rangeOf(example))
+  for (const line of calendar ?? []) {
+    const name = HOLDER.exec(line)?.groups?.event
+    const rank = shown.findIndex((one) => textOf(one) === withoutIds(line))
+    const [one] = rank < 0 ? [] : shown.splice(rank, 1)
+    if (name && one) chosen.set(name, one.date.event.id)
+  }
+}

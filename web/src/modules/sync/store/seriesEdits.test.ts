@@ -20,9 +20,9 @@ import {
   textOf,
 } from "../../../../../client-core/test/seriesEdits"
 import {
-  HOLDER,
   type Ids,
   KNOWN,
+  learnIds,
   linesOfQueue,
   named,
   rangeOf,
@@ -93,7 +93,7 @@ async function play(example: Example, until = example.steps.length) {
         request,
         // The dates of now, with the question of the example, which can be too old.
         {
-          ...(asked ?? { at, date: shownAt, dates: {} }),
+          ...(asked ?? { at, date: shownAt, dates: {}, deleted: null }),
           question: askedIn(step),
         },
         step.answer,
@@ -107,20 +107,14 @@ async function play(example: Example, until = example.steps.length) {
       queue: await queueOf(browser),
     })
     await server.settle([browser])
-    // The names that the examples give to the ids of the store.
-    const shown = calendarOf(await readContent(browser), rangeOf(example))
-    step.calendar?.forEach((line, rank) => {
-      const name = HOLDER.exec(line)?.groups?.event
-      const id = shown[rank]?.date.event.id
-      if (name && id) chosen.set(name, id)
-    })
+    learnIds(chosen, example, step.calendar, await readContent(browser))
   }
   return { ...server, browser, results }
 }
 
 describe("an example, in the store of an account", () => {
   it("is nearly every example", () => {
-    expect([EXAMPLES.length, KNOWN.length]).toEqual([176, 175])
+    expect([EXAMPLES.length, KNOWN.length]).toEqual([186, 185])
   })
 
   it.each(KNOWN)("sends what it writes in order: %s", async (_, example) => {

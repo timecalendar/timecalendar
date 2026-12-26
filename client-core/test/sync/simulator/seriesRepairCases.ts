@@ -3,6 +3,7 @@ import {
   add,
   bringBack,
   type Case,
+  clone,
   define,
   demand,
   downgrade,
@@ -15,6 +16,7 @@ import {
   sync,
   type,
   typeDuringAnswer,
+  undo,
   upgrade,
 } from "./cases"
 import { hasNoLine } from "./lineEndCases"
@@ -30,7 +32,7 @@ import type { End } from "./world"
 
 const [series, changed, mark, event] = [0, 1, 2, 3]
 const title = 0
-const [rule, seriesTitle, seriesHour] = [0, 1, 3]
+const [rule, seriesTitle, seriesColor, seriesHour] = [0, 1, 2, 3]
 const [place, note] = [1, 3]
 const hidden = 0
 /** The number of `add` for the first date, and for what is typed in it. */
@@ -346,6 +348,57 @@ const REFUSED = define(
   { check: every(counts(1, 1, 1), keeps(0, "time"), keeps(0, "title")) },
 )
 
+/**
+ * The student brought the date back at 10:00, so its title was typed then. The account
+ * has that creation, and device 0 does not know it. Its clock goes back one hour, and
+ * the date follows its series there: nobody typed "Wide" in it.
+ */
+const backAndKnown = (name: string, ...sent: readonly Action[]) =>
+  define(
+    `series: a date that was brought back follows its series, ${name}, and has a title elsewhere`,
+    devices(2, [
+      remove(0, changed),
+      sync(0),
+      undo(0),
+      ...sent,
+      sync(1),
+      type(1, "Match", title, changed),
+      sync(1),
+      { a: "clock", d: 0, minutes: -60 },
+      type(0, "Wide", seriesTitle, series),
+      sync(0),
+      sync(1),
+    ]),
+    { check: every(counts(1, 1, 1), titled("Match")) },
+  )
+const FOLLOWS_KNOWN = [
+  backAndKnown("its creation has no answer", step(0, "loseAnswer")),
+  backAndKnown("a copied phone sent it", clone(0), sync(2)),
+]
+/**
+ * The account refuses the date for its title, and has it from a copied phone with a
+ * shorter one. The colour of the date was typed with it, and follows the series since.
+ */
+const FOLLOWS_REFUSED = define(
+  "series: a date follows the colour of its series after a refusal, and comes from a copied phone",
+  devices(2, [
+    { a: "tooLong", d: 0, n: 1 },
+    remove(0, changed),
+    sync(0),
+    undo(0),
+    sync(0),
+    clone(0),
+    type(2, "short", title, changed),
+    sync(2),
+    sync(1),
+    edit(0, seriesColor, series),
+    sync(0),
+    sync(1),
+    sync(2),
+  ]),
+  { check: every(counts(1, 1, 1), titled("short"), follows("color")) },
+)
+
 /** The rows of this field that device 1 sent, each alone and with this time or none. */
 const sendsAlone =
   (kept: string, isTyped: boolean) =>
@@ -440,6 +493,8 @@ export const SERIES_REPAIR_CASES: readonly Case[] = [
   FOLLOWS_SENT_AGAIN,
   FOLLOWS_BROUGHT_BACK,
   REFUSED,
+  ...FOLLOWS_KNOWN,
+  FOLLOWS_REFUSED,
 ]
 
 /** Another script may find the same bug: these have to find it. */
@@ -456,4 +511,7 @@ export const SERIES_REPAIR_SPOTS = [
   { bug: "followLosesTime", one: FOLLOWS_TYPED[1] },
   { bug: "followTypedAfterCopy", one: FOLLOWS_SENT_AGAIN },
   { bug: "followTypedAfterCopy", one: FOLLOWS_BROUGHT_BACK },
+  { bug: "followTakesCreation", one: FOLLOWS_KNOWN[0] },
+  { bug: "followTakesCreation", one: FOLLOWS_KNOWN[1] },
+  { bug: "splitLosesTime", one: FOLLOWS_REFUSED },
 ].flatMap(({ bug, one }) => (one ? [{ bug, one }] : []))

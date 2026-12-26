@@ -6,6 +6,8 @@ export type DetailRowProps = {
   icon: ReactNode
   /** What the icon stands next to: the first line of a text, or a small field. */
   alignTo?: "text" | "field"
+  /** A line from the icon to the end of the content, which is all about one thing. */
+  hasGuide?: boolean
   children: ReactNode
 }
 
@@ -25,6 +27,7 @@ const IS_NARROW = "@container (max-width: calc(8rem + 64px))"
 export const DetailRow = ({
   icon,
   alignTo = "text",
+  hasGuide = false,
   children,
 }: DetailRowProps) => (
   <Box sx={{ containerType: alignTo === "field" ? "inline-size" : undefined }}>
@@ -41,6 +44,19 @@ export const DetailRow = ({
           color: "text.secondary",
           pt: alignTo === "field" ? BESIDE_FIELD : "2px",
           "& > svg": { fontSize: 20 },
+          ...(hasGuide && {
+            alignSelf: "stretch",
+            flexDirection: "column",
+            alignItems: "center",
+            "&::after": {
+              content: '""',
+              flex: 1,
+              mt: 2,
+              // A border, because the high contrast mode drops the grounds.
+              borderInlineStart: "2px solid",
+              borderColor: "border.strong",
+            },
+          }),
           ...(alignTo === "field" && { [IS_NARROW]: { display: "none" } }),
         }}
       >

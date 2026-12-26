@@ -1530,6 +1530,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "backUnderDeletion",
+    what: "a task is made again under an id whose deletion waits",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "find(restoredEvent) && !isDeleting",
+        "find(restoredEvent)",
+      ],
+    ],
+  },
+  {
     name: "newTextOld",
     what: "a new text of a task has the days that are left of its line",
     research: [],
@@ -1837,6 +1849,25 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "removesTheOther",
+    what: "the removal of a copy that the account refused removes the one that it has",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "        : this.#remove(change, kind, change.record)",
+        `        : this.#remove(
+            change,
+            kind,
+            (present ??
+              [...this.#account.records.values()].find(
+                (one) => kind === "calendar" && isLive(one) && one.kind === kind,
+              ))?.record ?? change.record,
+          )`,
+      ],
+    ],
+  },
+  {
     name: "nameOfFirst",
     what: "the removal of one of two copies gives the other one its first name",
     research: [],
@@ -2081,6 +2112,56 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/rows.ts`,
         "  if (!creation) return null\n",
         "  if (rows.length >= 0 || !creation) return null\n",
+      ],
+    ],
+  },
+  {
+    name: "silentAfterTwoRestores",
+    what: "after a second restore, a deletion throws away a text and nothing says it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "      isRestored && version > commonPoint && (isAhead || isUnknown),\n",
+        `      memory.restores.length === 0 &&
+      isRestored &&
+      version > commonPoint &&
+      (isAhead || isUnknown),
+`,
+      ],
+    ],
+  },
+  {
+    name: "silentInComparison",
+    what: "a whole comparison throws away the text of a deleted item, and nothing says it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        `      isUnseen:
+        rows.length > 0 ||
+        !marker ||
+        marker.discarded !== undefined ||
+        context.isUnseenAt(marker.version),
+`,
+        "      isUnseen: false,\n",
+      ],
+    ],
+  },
+  {
+    name: "shortNameRefused",
+    what: "a name that is not too long is refused as if it were",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "    if (isNewCalendar && link === undefined) {\n",
+        `    if (row.kind === "calendar" && row.fields.includes("name") && !isNewCalendar) {
+      outgoing.refused.push({ row, reason: "too_long" })
+      continue
+    }
+    if (isNewCalendar && link === undefined) {
+`,
       ],
     ],
   },
@@ -2496,8 +2577,20 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        'reason === "calendar_not_found" || field !== null',
-        'reason === "calendar_not_found" && field !== undefined',
+        '({ action, refused }) => action === "create" && refused.length > 0',
+        '({ action, refused }) => action === "create" && refused.length > 0 && refused.every(({ reason }) => reason === "calendar_not_found")',
+      ],
+    ],
+  },
+  {
+    name: "fullForEver",
+    what: "an item that a full account refused stays refused, although the account has it by now",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        '({ action, refused }) => action === "create" && refused.length > 0',
+        '({ action, refused }) => action === "create" && refused.length > 0 && !refused.some(({ reason }) => reason === "account_full")',
       ],
     ],
   },

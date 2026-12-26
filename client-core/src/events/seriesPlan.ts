@@ -1,3 +1,4 @@
+import type { SeriesChange } from "./changedSeries"
 import type { Day } from "./days"
 import { readDateOf, type Series } from "./families"
 import { type LeavingStep, openForEdit } from "./leavingPart"
@@ -35,13 +36,12 @@ import {
   SeriesWrites,
 } from "./seriesWrites"
 import {
-  dateIn,
   isSameTime,
   isShownBy,
   newNameOf,
   readFirstRule,
   readForm,
-  type SeriesChange,
+  timeAfter,
   timeOf,
   timeOfSeries,
 } from "./typedChange"
@@ -281,7 +281,7 @@ function changeSeveral(
     id = writes.createSeries({
       ...fieldsOf(next.event),
       time: timeOfSeries(next),
-      partOf: nameIn(series, day),
+      partOf: nameIn(series, startOf(next)),
     })
     if (isAboutTasks(opened, answer))
       writes.moveTasks(series.event.id, id, false)
@@ -293,6 +293,8 @@ function changeSeveral(
       {
         ...texts,
         ...(isTimeChanged && { time: timeOfSeries(next) }),
+        // A part names its first date, which can be an earlier one now.
+        ...(series.event.partOf && { partOf: nameIn(series, startOf(next)) }),
         repeat: next.repeat,
       },
       "student",
@@ -330,15 +332,10 @@ function followSeries(
   const kept = TEXTS.filter(
     (name) => texts[name] !== undefined && event[name] === series.event[name],
   )
-  const before = dateIn(series, day)
-  const after = dateIn(next, day)
+  const time = timeAfter(event, day, { series, next })
   return {
     ...Object.fromEntries(kept.map((name) => [name, texts[name]])),
-    ...(before &&
-      after &&
-      isSameTime(event.time, before) && {
-        time: timeOf(after),
-      }),
+    ...(time && { time }),
   }
 }
 
