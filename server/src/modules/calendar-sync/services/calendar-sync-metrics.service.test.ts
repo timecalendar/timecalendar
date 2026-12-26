@@ -29,7 +29,7 @@ describe("CalendarSyncMetricsService", () => {
       const add = mockInstruments.calendar_sync_fetch_outcome_total.add
       add.mockClear()
       service.recordFetchOutcome(classification, disposition, {
-        url: "https://edt.school.example/feed?token=secret",
+        url: "https://ade.univ-tours.fr/feed?token=secret",
         action: "update",
       })
       expect(add).toHaveBeenCalledTimes(1)
@@ -37,7 +37,7 @@ describe("CalendarSyncMetricsService", () => {
         classification,
         disposition,
         action: "update",
-        host: "edt.school.example",
+        host: "ade.univ-tours.fr",
       })
     },
   )
@@ -49,7 +49,7 @@ describe("CalendarSyncMetricsService", () => {
     attempt.mockClear()
     outcome.mockClear()
     service.recordAttempt()
-    // A new link that gave nothing proves no host: anybody can type one.
+    // Nobody knows this host, and it gave nothing.
     service.recordFetchOutcome("rate_limited", "transient_exhausted", {
       url: "https://typed.example/feed?token=secret",
       action: "create",

@@ -122,7 +122,7 @@ export class CalendarSyncMetricsService {
     disposition: CalendarFetchFinalDisposition,
     { url, action }: { url: string; action: "create" | "update" },
   ) {
-    // A calendar that was already saved comes from a host that gave one before.
+    // The link of a saved calendar worked before, also when it fails today.
     const isProven = action === "update" || classification === "success"
     this.fetchOutcomeCounter.add(1, {
       classification,

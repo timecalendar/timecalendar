@@ -529,19 +529,21 @@ The server sends its metrics every minute to the shared collector, when `OTEL_EN
 | Question | Metric | Labels |
 | --- | --- | --- |
 | Do the requests work, and how fast? | `traces_spanmetrics_calls_total`, `traces_spanmetrics_duration_milliseconds` | `http_route`, `http_status_code` |
-| Which school does not answer? | `calendar_sync_fetch_outcome_total` | `host`, `classification`, `action` |
+| Which school does not answer? | `calendar_sync_fetch_outcome_total` | `host`, `classification`, `disposition`, `action` |
 | Are the calendars saved? | `calendar_sync_total` | `school`, `domain`, `status`, `error_type`, `action` |
 | Do the jobs run? | `queue_jobs_completed_total`, `queue_jobs_failed_total`, `queue_job_duration_seconds` | `queue`, `job` |
 | Does work wait? | `queue_jobs` | `queue`, `state` |
-| Do alerts leave for the phones? | `notification_outbox_oldest_age_seconds`, `push_notifications_sent_total` | `frequency` |
+| Do alerts wait too long? | `notification_outbox_oldest_age_seconds` | `frequency` |
+| Do the push messages leave? | `push_notifications_sent_total` | `result`, `type`, `background` |
 
 Rules for a label:
 
 - Its values come from a list in the code. Never an id, a token, an address, a message or the raw path of a request.
-- `host` is the one exception. A student can paste any address, so a host has its own name only once it gave a calendar,
-  and one process keeps 300 at most. The others are `other`.
-- One metric has 1,500 label sets at most in one process. The new ones are then counted together, under
-  `otel_metric_overflow="true"`.
+- `host` is the one exception. A student can paste any address, also the one of a server at home. So a host that is not in
+  `KNOWN_ADE_HOSTS` has its own name only after 3 different links of it worked, and one process keeps 300 at most. The
+  others are `other`.
+- A counter has 1,500 label sets at most in one process. The new ones are then counted together, under
+  `otel_metric_overflow="true"`. For the other kinds, OpenTelemetry does the same at 2,000.
 
 How to read them:
 

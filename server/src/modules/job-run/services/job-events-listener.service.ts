@@ -1,7 +1,6 @@
-import { Injectable, Logger, type OnApplicationBootstrap } from "@nestjs/common"
-import { WorkerHost } from "@nestjs/bullmq"
-import { DiscoveryService } from "@nestjs/core"
-import type { Job, Worker } from "bullmq"
+import { Injectable, Logger } from "@nestjs/common"
+import { BullExplorer } from "@nestjs/bullmq/dist/bull.explorer"
+import { type Job, Worker } from "bullmq"
 import { inSeconds } from "config/observability/in-seconds"
 import meter from "config/observability/meter"
 
@@ -16,7 +15,7 @@ import meter from "config/observability/meter"
  * - A failure counts when no try is left.
  */
 @Injectable()
-export class JobEventsListenerService implements OnApplicationBootstrap {
+export class JobEventsListenerService {
   private readonly logger = new Logger(JobEventsListenerService.name)
 
   private readonly completedCounter = meter.createCounter(
@@ -33,18 +32,31 @@ export class JobEventsListenerService implements OnApplicationBootstrap {
     inSeconds("Duration of the last try of a queue job", [60, 120, 300, 600]),
   )
 
-  constructor(private readonly discovery: DiscoveryService) {}
+  private readonly workers: Worker[] = []
 
-  // The workers exist only after every onModuleInit.
-  onApplicationBootstrap() {
-    for (const { instance } of this.discovery.getProviders()) {
-      if (!(instance instanceof WorkerHost)) continue
-      const worker = instance.worker as Worker
-      worker.on("completed", (job) => this.handleCompleted(worker.name, job))
-      worker.on("failed", (job, error) =>
-        this.handleFailed(worker.name, job, error),
-      )
+  // A worker takes jobs as soon as Nest makes it, before the server is ready. So
+  // it is watched from its first instant, and no job of the start is missed.
+  constructor() {
+    const watch = (worker: Worker) => this.watch(worker)
+    BullExplorer.workerClass = class extends Worker {
+      constructor(...options: ConstructorParameters<typeof Worker>) {
+        super(...options)
+        watch(this)
+      }
     }
+  }
+
+  watch(worker: Worker) {
+    this.workers.push(worker)
+    worker.on("completed", (job) => this.handleCompleted(worker.name, job))
+    worker.on("failed", (job, error) =>
+      this.handleFailed(worker.name, job, error),
+    )
+  }
+
+  /** Takes no new job, and waits for the end of those that run. */
+  async stop() {
+    await Promise.all(this.workers.map((worker) => worker.close()))
   }
 
   handleCompleted(queue: string, job: Job) {

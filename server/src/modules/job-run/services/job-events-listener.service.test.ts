@@ -1,7 +1,5 @@
-import { WorkerHost } from "@nestjs/bullmq"
-import type { DiscoveryService } from "@nestjs/core"
 import { EventEmitter } from "node:events"
-import type { Job } from "bullmq"
+import type { Job, Worker } from "bullmq"
 import { JobEventsListenerService } from "modules/job-run/services/job-events-listener.service"
 
 type ServiceInternals = {
@@ -9,18 +7,6 @@ type ServiceInternals = {
   completedCounter: { add: jest.Mock }
   failedCounter: { add: jest.Mock }
   durationHistogram: { record: jest.Mock }
-}
-
-class Processor extends WorkerHost {
-  constructor(private readonly fake: EventEmitter) {
-    super()
-  }
-  get worker() {
-    return this.fake as never
-  }
-  process() {
-    return Promise.resolve()
-  }
 }
 
 const buildJob = (overrides: Partial<Job> = {}) =>
@@ -39,19 +25,13 @@ describe("JobEventsListenerService", () => {
 
   beforeEach(() => {
     worker = Object.assign(new EventEmitter(), { name: "sync" })
-    const service = new JobEventsListenerService({
-      getProviders: () => [
-        { instance: undefined },
-        { instance: {} },
-        { instance: new Processor(worker) },
-      ],
-    } as unknown as DiscoveryService)
+    const service = new JobEventsListenerService()
     internals = service as unknown as ServiceInternals
     internals.logger = { log: jest.fn(), error: jest.fn() }
     internals.completedCounter = { add: jest.fn() }
     internals.failedCounter = { add: jest.fn() }
     internals.durationHistogram = { record: jest.fn() }
-    service.onApplicationBootstrap()
+    service.watch(worker as unknown as Worker)
   })
 
   it("counts and times a job by its name, without a line in the logs", () => {

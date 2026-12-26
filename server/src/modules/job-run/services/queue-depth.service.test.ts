@@ -7,12 +7,16 @@ import { QueueDepthService } from "modules/job-run/services/queue-depth.service"
 describe("QueueDepthService", () => {
   const getJobCounts = jest.fn()
   const observe = jest.fn()
-  let read: ObservableCallback
+  let callbacks: ObservableCallback[]
+  const read = () =>
+    Promise.all(callbacks.map(async (callback) => callback({ observe })))
 
   beforeEach(() => {
+    observe.mockClear()
+    callbacks = []
     jest.spyOn(meter, "createObservableGauge").mockReturnValue({
       addCallback: (callback: ObservableCallback) => {
-        read = callback
+        callbacks.push(callback)
       },
       removeCallback: jest.fn(),
     })
@@ -31,9 +35,9 @@ describe("QueueDepthService", () => {
       ),
     )
 
-    await read({ observe })
+    await read()
 
-    expect(observe).toHaveBeenCalledTimes(3 * 5)
+    expect(observe).toHaveBeenCalledTimes(3 * 6)
     expect(observe).toHaveBeenCalledWith(7, {
       queue: "notifications",
       state: "waiting",
@@ -41,9 +45,15 @@ describe("QueueDepthService", () => {
     expect(observe).toHaveBeenCalledWith(0, { queue: "sync", state: "active" })
   })
 
-  it("breaks no other metric when Redis does not answer", async () => {
-    getJobCounts.mockRejectedValue(new Error("connection lost"))
+  it("still publishes the other queues when one does not answer", async () => {
+    getJobCounts.mockImplementation((token: string) =>
+      token === getQueueToken("sync")
+        ? Promise.reject(new Error("connection lost"))
+        : Promise.resolve({ waiting: 1 }),
+    )
 
-    await expect(read({ observe })).resolves.toBeUndefined()
+    await read()
+
+    expect(observe).toHaveBeenCalledTimes(2 * 6)
   })
 })

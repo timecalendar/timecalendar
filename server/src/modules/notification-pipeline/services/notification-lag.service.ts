@@ -4,14 +4,13 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common"
-import type { ObservableResult } from "@opentelemetry/api"
 import meter from "config/observability/meter"
+import { oneAtATime } from "config/observability/one-at-a-time"
 import { NotificationOutboxRepository } from "modules/notification-pipeline/repositories/notification-outbox.repository"
 
 /** Publishes how long the alerts of the students already wait. */
 @Injectable()
 export class NotificationLagService implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(NotificationLagService.name)
   private readonly gauge = meter.createObservableGauge(
     "notification_outbox_oldest_age_seconds",
     {
@@ -20,16 +19,13 @@ export class NotificationLagService implements OnModuleInit, OnModuleDestroy {
       unit: "s",
     },
   )
-  private readonly observe = async (result: ObservableResult) => {
-    try {
+  private readonly observe = oneAtATime(
+    new Logger(NotificationLagService.name),
+    async (result) => {
       for (const [frequency, age] of await this.repository.findOldestAges())
         result.observe(age, { frequency })
-    } catch (error) {
-      this.logger.warn(
-        `The age of the waiting alerts was not read: ${String(error)}`,
-      )
-    }
-  }
+    },
+  )
 
   constructor(private readonly repository: NotificationOutboxRepository) {}
 

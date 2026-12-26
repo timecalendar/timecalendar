@@ -1,4 +1,5 @@
 import { isIP } from "node:net"
+import { KNOWN_ADE_HOSTS } from "modules/import-failure/known-ade-hosts"
 
 export const REVIEWED_UPSTREAM_DOMAINS = [
   "ensea.fr",
@@ -16,43 +17,6 @@ export const REVIEWED_UPSTREAM_DOMAINS = [
   "univ-rennes1.fr",
   "univ-rouen.fr",
   "univ-st-etienne.fr",
-] as const
-
-/** The hosts with the most calendars. They always have their own series. */
-export const WATCHED_UPSTREAM_HOSTS = [
-  "ade-consult.univ-artois.fr",
-  "ade-edt.univ-lyon2.fr",
-  "ade-rennes.univ-rennes2.fr",
-  "ade-uga-ro-vs.grenet.fr",
-  "ade-usmb-ro.grenet.fr",
-  "ade-web-consult.univ-amu.fr",
-  "ade.bordeaux-inp.fr",
-  "ade.insa-rennes.fr",
-  "ade.parisnanterre.fr",
-  "ade.univ-brest.fr",
-  "ade.univ-tours.fr",
-  "adeapp.bordeaux-inp.fr",
-  "adecampus.uco.fr",
-  "adecampus.univ-rouen.fr",
-  "adeconsult.app.u-pariscite.fr",
-  "aderead.univ-orleans.fr",
-  "agenda-web-consult.univ-amu.fr",
-  "apps-int.insa-strasbourg.fr",
-  "edt-consult.univ-eiffel.fr",
-  "edt-v2.univ-nantes.fr",
-  "edt.inp-toulouse.fr",
-  "edt.univ-lyon1.fr",
-  "emploidutemps.univ-reunion.fr",
-  "mon-edt.u-pec.fr",
-  "monemploidutemps.unistra.fr",
-  "planning.univ-lemans.fr",
-  "planning.univ-rennes.fr",
-  "planning.univ-st-etienne.fr",
-  "plannings.ube.fr",
-  "proseconsult.umontpellier.fr",
-  "tempo.univ-rennes2.fr",
-  "upplanning.appli.univ-poitiers.fr",
-  "www.emploisdutemps.uha.fr",
 ] as const
 
 export type ReviewedUpstreamDomain = (typeof REVIEWED_UPSTREAM_DOMAINS)[number]
@@ -103,7 +67,7 @@ const isUnsafeAddress = (hostname: string) => {
 }
 
 const parseHostname = (input: string): string | undefined => {
-  const value = input.trim()
+  const value = input.trim().replace(/^webcal:/i, "https:")
   if (!value || value.length > MAX_UPSTREAM_INPUT_LENGTH) return undefined
 
   const hasScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(value)
@@ -143,21 +107,41 @@ export function classifyUpstreamDomain(input: string): UpstreamDomain {
 
 /** How many hosts one process keeps apart. About 130 are known schools. */
 const MAX_HOSTS = 300
+/** So many different links must work before a new host has a name. */
+const LINKS_OF_A_SCHOOL = 3
+const MAX_CANDIDATES = 1_000
+
+/** Schools that are not in KNOWN_ADE_HOSTS, and have many calendars. */
+const OTHER_BUSY_HOSTS = [
+  "adeapp.bordeaux-inp.fr",
+  "apps-int.insa-strasbourg.fr",
+  "edt-v2.univ-nantes.fr",
+  "monemploidutemps.unistra.fr",
+  "tempo.univ-rennes2.fr",
+]
 
 /**
  * The host of a calendar, as a label, to see a school that stops: many calendars
  * have no school, and a school can have several hosts. A student can paste any
- * address, so a new host counts by its name only once it gave a calendar
- * (`isProven`), and only while there is room. The rest is `other`.
+ * address, also the one of a server at home. So a host that nobody knows is
+ * `other`, until 3 different links of it gave a calendar (`isProven`), and while
+ * there is room.
  */
 export const boundHosts = () => {
-  const hosts = new Set<string>(WATCHED_UPSTREAM_HOSTS)
+  const hosts = new Set<string>([...KNOWN_ADE_HOSTS, ...OTHER_BUSY_HOSTS])
+  const candidates = new Map<string, Set<string>>()
 
   return (input: string, isProven: boolean): string => {
     const hostname = parseHostname(input)
     if (!hostname || isIP(hostname)) return "other"
     if (hosts.has(hostname)) return hostname
     if (!isProven || hosts.size >= MAX_HOSTS) return "other"
+
+    if (candidates.size >= MAX_CANDIDATES) candidates.clear()
+    const links = candidates.get(hostname) ?? new Set()
+    candidates.set(hostname, links.add(input))
+    if (links.size < LINKS_OF_A_SCHOOL) return "other"
+    candidates.delete(hostname)
     hosts.add(hostname)
     return hostname
   }

@@ -5,6 +5,7 @@ describe("classifyUpstreamDomain", () => {
     ["https://ensea.fr/feed", "ensea.fr"],
     ["ade.ensea.fr:8080", "ensea.fr"],
     ["HTTPS://ADE.UNIV-ROUEN.FR.:8443/feed", "univ-rouen.fr"],
+    ["webcal://ade.ensea.fr/feed", "ensea.fr"],
     ["https://ensea.fr.example.test/feed", "custom"],
     ["https://notensea.fr/feed", "custom"],
     ["https://calendar.example.test/feed", "custom"],
@@ -29,31 +30,43 @@ describe("classifyUpstreamDomain", () => {
 
 describe("boundHosts", () => {
   it.each([
-    ["https://ADE.univ-tours.fr/jsp/feed", false, "ade.univ-tours.fr"],
-    ["https://edt.school.example/feed", true, "edt.school.example"],
-    ["https://edt.school.example/feed", false, "other"],
-    ["https://ade.univ-tours.fr.example.test/feed", false, "other"],
-    ["https://user:secret@edt.school.example/feed", true, "other"],
-    ["https://93.184.216.34/feed", true, "other"],
-    ["http://10.2.3.4/feed", true, "other"],
-    ["not a host", true, "other"],
-  ])("names %s (proven: %s) %s", (input, isProven, expected) => {
-    expect(boundHosts()(input, isProven)).toBe(expected)
+    ["https://ADE.univ-tours.fr/jsp/feed", "ade.univ-tours.fr"],
+    ["webcal://ade.univ-tours.fr/jsp/feed", "ade.univ-tours.fr"],
+    ["https://ade.univ-tours.fr.example.test/feed", "other"],
+    ["not a host", "other"],
+  ])("names %s %s", (input, expected) => {
+    expect(boundHosts()(input, false)).toBe(expected)
   })
 
-  it("keeps the name of a host that gave a calendar once", () => {
+  it("names a new host after 3 different links of it worked", () => {
     const hostOf = boundHosts()
-    hostOf("https://edt.school.example/a", true)
-    expect(hostOf("https://edt.school.example/b", false)).toBe(
-      "edt.school.example",
-    )
+    const url = "https://edt.school.example/feed?id="
+    expect(hostOf(`${url}1`, true)).toBe("other")
+    // The calendar of one person, again and again.
+    for (let i = 0; i < 10; i++) expect(hostOf(`${url}1`, true)).toBe("other")
+    expect(hostOf(`${url}2`, true)).toBe("other")
+    expect(hostOf(`${url}3`, false)).toBe("other")
+    expect(hostOf(`${url}3`, true)).toBe("edt.school.example")
+    expect(hostOf(`${url}4`, false)).toBe("edt.school.example")
   })
 
-  it("keeps a bounded number of hosts, and always the busiest ones", () => {
+  it.each([
+    "https://user:secret@ensea.fr/",
+    "https://93.184.216.34/",
+    "http://10.2.3.4/",
+  ])("never names %s", (url) => {
+    const hostOf = boundHosts()
+    for (let i = 0; i < 5; i++) expect(hostOf(`${url}${i}`, true)).toBe("other")
+  })
+
+  it("keeps a bounded number of hosts, and always the known ones", () => {
     const hostOf = boundHosts()
     const labels = new Set<string>()
-    for (let i = 0; i < 2_000; i++)
-      labels.add(hostOf(`https://s${i}.example.test/feed`, true))
+    for (let i = 0; i < 6_000; i++)
+      labels.add(
+        hostOf(`https://s${Math.floor(i / 3)}.example.test/${i}`, true),
+      )
+    expect(labels.size).toBeGreaterThan(200)
     expect(labels.size).toBeLessThanOrEqual(300)
     expect(labels).toContain("other")
     expect(hostOf("https://ade.univ-tours.fr/feed", false)).toBe(

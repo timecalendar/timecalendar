@@ -6,13 +6,14 @@ import {
   type OnModuleInit,
 } from "@nestjs/common"
 import { ModuleRef } from "@nestjs/core"
-import type { ObservableResult } from "@opentelemetry/api"
 import type { Queue } from "bullmq"
 import meter from "config/observability/meter"
+import { oneAtATime } from "config/observability/one-at-a-time"
 import { ALL_QUEUE_NAMES } from "config/queues"
 
 const STATES = [
   "waiting",
+  "paused",
   "prioritized",
   "delayed",
   "active",
@@ -30,29 +31,24 @@ export class QueueDepthService implements OnModuleInit, OnModuleDestroy {
     description: "Jobs that a queue holds now, by state",
     unit: "{jobs}",
   })
-  private readonly observe = async (result: ObservableResult) => {
-    try {
-      await Promise.all(
-        ALL_QUEUE_NAMES.map(async (queue) => {
-          const counts = await this.moduleRef
-            .get<Queue>(getQueueToken(queue), { strict: false })
-            .getJobCounts(...STATES)
-          for (const state of STATES)
-            result.observe(counts[state] ?? 0, { queue, state })
-        }),
-      )
-    } catch (error) {
-      this.logger.warn(`The queues were not counted: ${String(error)}`)
-    }
-  }
+  // One reader per queue: a queue that does not answer hides no other.
+  private readonly observers = ALL_QUEUE_NAMES.map((queue) =>
+    oneAtATime(this.logger, async (result) => {
+      const counts = await this.moduleRef
+        .get<Queue>(getQueueToken(queue), { strict: false })
+        .getJobCounts(...STATES)
+      for (const state of STATES)
+        result.observe(counts[state] ?? 0, { queue, state })
+    }),
+  )
 
   constructor(private readonly moduleRef: ModuleRef) {}
 
   onModuleInit() {
-    this.gauge.addCallback(this.observe)
+    for (const observe of this.observers) this.gauge.addCallback(observe)
   }
 
   onModuleDestroy() {
-    this.gauge.removeCallback(this.observe)
+    for (const observe of this.observers) this.gauge.removeCallback(observe)
   }
 }
