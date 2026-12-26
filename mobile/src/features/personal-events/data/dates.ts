@@ -280,11 +280,21 @@ export function datesInRange(
   range: Range,
 ): readonly PersonalEventRow[] {
   const { repeating, others } = sortRows(stored.rows)
-  if (repeating.length === 0) {
-    kept = undefined
-    return stored.rows
-  }
+  if (repeating.length === 0) return stored.rows
   return [...others, ...seriesDatesIn(repeating, stored.marks, range)]
+}
+
+/**
+ * The same for rows that were just read, as the calendar does after each change: without
+ * a series, nothing stays in memory. A screen that opens has no row before its first read,
+ * so it must not empty what the others share.
+ */
+export function readDatesInRange(
+  stored: StoredEvents,
+  range: Range,
+): readonly PersonalEventRow[] {
+  if (!stored.rows.some(isInSeries)) kept = undefined
+  return datesInRange(stored, range)
 }
 
 /**

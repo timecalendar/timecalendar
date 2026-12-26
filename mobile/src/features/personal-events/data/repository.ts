@@ -17,10 +17,10 @@ import {
 } from "@/db"
 
 import {
-  datesInRange,
   eventAtDate,
   isInSeries,
   type PersonalEventRow,
+  readDatesInRange,
   storedEvents,
   type StoredEvents,
 } from "./dates"
@@ -162,4 +162,7 @@ export function selectPersonalEventRowsInRange(range: {
 
 /** The dates of a range, at once and not with a promise, for the pages of the calendar. */
 export const readPersonalEventRowsInRange = (range: { from: Date; to: Date }) =>
-  datesInRange(withMarks(selectPersonalEventRowsInRange(range).all()), range)
+  readDatesInRange(
+    withMarks(selectPersonalEventRowsInRange(range).all()),
+    range,
+  )

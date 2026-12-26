@@ -17,6 +17,7 @@ import {
 import {
   datesInRange,
   type PersonalEventRow,
+  readDatesInRange,
   type StoredEvents,
   toDatedEvent,
 } from "./dates"
@@ -178,7 +179,11 @@ describe("what stays in memory", () => {
   it("is nothing once the last series is deleted", () => {
     const rows = [{ ...BASKET, title: "Chess" }, DENTIST]
     datesInRange(readOf({ rows, marks: [] }), PAGES)
-    datesInRange(readOf({ rows: [DENTIST], marks: [] }), PAGES)
+    // A screen before its first read says nothing of the series.
+    datesInRange({ rows: [], marks: [] }, PAGES)
+    datesInRange(readOf({ rows, marks: [] }), PAGES)
+    expect(compute).toHaveBeenCalledTimes(1)
+    readDatesInRange(readOf({ rows: [DENTIST], marks: [] }), PAGES)
     datesInRange(readOf({ rows, marks: [] }), PAGES)
     expect(compute).toHaveBeenCalledTimes(2)
   })

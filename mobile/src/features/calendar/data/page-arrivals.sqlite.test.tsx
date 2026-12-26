@@ -1,9 +1,11 @@
 /** @jest-environment ./jest/node-environment.js */
 import { act, renderHook } from "@testing-library/react-native"
+import * as events from "@timecalendar/client-core/events"
 import type { SyncOperation } from "@timecalendar/client-core/sync"
 import { useEffect } from "react"
 
 import { calendarEvents, db, writeSyncOperations } from "@/db"
+import { usePersonalEventRowsInRange } from "@/features/personal-events"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -28,6 +30,12 @@ jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
 )
+jest.mock("@timecalendar/client-core/events", () => {
+  const real = jest.requireActual<typeof events>(
+    "@timecalendar/client-core/events",
+  )
+  return { ...real, datesBetween: jest.fn(real.datesBetween) }
+})
 jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
 
@@ -165,4 +173,33 @@ it("shows the hours of the new zone when the phone changes its own", async () =>
   expect(tiles(PAGE)).toEqual([])
   await moveTo("Europe/Paris")
   expect(tiles(PAGE)).toEqual([])
+})
+
+it("does not work out the dates again for a screen that opens over it", async () => {
+  const { page, receive } = await openCalendar()
+  await receive(markOf(true))
+  const compute = jest.mocked(events.datesBetween)
+  compute.mockClear()
+
+  // It has no row before its first read, which is not a student without a series.
+  const range = {
+    from: new Date("2026-11-02T00:00:00.000Z"),
+    to: new Date("2026-11-16T00:00:00.000Z"),
+  }
+  const { result } = await renderHook(() => usePersonalEventRowsInRange(range))
+  await act(() => new Promise((done) => setTimeout(done, 50)))
+  expect(result.current.rows.map((row) => eventKey(row))).toEqual([
+    dateKey("basket", "2026-11-12"),
+  ])
+  await receive(
+    eventOf("dentist", {
+      title: "Dentist",
+      time: {
+        startsAt: "2026-11-03T09:00:00.000Z",
+        endsAt: "2026-11-03T10:00:00.000Z",
+      },
+    }),
+  )
+  expect(page(PAGE).columns.flatMap(({ tiles }) => tiles)).toHaveLength(1)
+  expect(compute).not.toHaveBeenCalled()
 })
