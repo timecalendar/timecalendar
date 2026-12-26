@@ -10,7 +10,7 @@ mkdir -p "$W/Probe.app"
 xcrun -sdk iphonesimulator swiftc -parse-as-library -module-name Probe -swift-version 5 \
   -target arm64-apple-ios17.0-simulator App.swift -o "$W/Probe.app/Probe" \
   -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker "$PWD/entitlements.plist" || exit 1
-VARIANTS="message fetch all once"
+VARIANTS="fetch early"
 variant() { # name, background modes
   cp -R "$W/Probe.app" "$W/$1.app"
   python3 - "$W/$1.app/Info.plist" "$1" "$2" <<'PY'
@@ -19,16 +19,14 @@ out, name, modes = sys.argv[1:]
 p = plistlib.load(open("Info.plist", "rb"))
 p["CFBundleIdentifier"] = "app.example.probe." + name
 p["UIBackgroundModes"] = modes.split()
-if name == "once": p["RegistersOnce"] = True
+if name == "early": p["RegistersEarly"] = True
 plistlib.dump(p, open(out, "wb"))
 PY
   codesign -s - -f "$W/$1.app"
 }
 ALL="remote-notification fetch processing audio location voip external-accessory bluetooth-central bluetooth-peripheral"
-variant message "remote-notification"
 variant fetch "remote-notification fetch"
-variant all "$ALL"
-variant once "$ALL"
+variant early "remote-notification fetch"
 
 UDID="$(xcrun simctl list devices available --json | python3 -c '
 import json,re,sys
@@ -47,26 +45,20 @@ for v in $VARIANTS; do xcrun simctl install "$UDID" "$W/$v.app"; done
 
 file() { echo "$(xcrun simctl get_app_container "$UDID" "app.example.probe.$1" data)/Documents/steps.txt"; }
 pid() { xcrun simctl spawn "$UDID" launchctl list | awk -v id="app.example.probe.$1" 'index($3, id) { print $1 }'; }
-for how in suspended kill9 terminate; do
-  for kind in silent alert; do
-    for v in $VARIANTS; do xcrun simctl launch "$UDID" "app.example.probe.$v" >/dev/null; sleep 2; done
-    xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null; sleep 6
-    for v in $VARIANTS; do
-      case "$how" in
-        kill9) kill -9 "$(pid $v)" ;;
-        terminate) xcrun simctl terminate "$UDID" "app.example.probe.$v" ;;
-      esac
-    done
-    sleep 2
-    for v in $VARIANTS; do rm -f "$(file $v)"; done
-    alert=''; [ $kind = silent ] || alert='"alert":{"title":"a","body":"b"},'
-    echo "{\"aps\":{$alert\"content-available\":1},\"gcm.message_id\":\"1\"}" > "$W/p.apns"
-    for v in $VARIANTS; do xcrun simctl push "$UDID" "app.example.probe.$v" "$W/p.apns" >/dev/null; done
-    sleep 9
-    for v in $VARIANTS; do echo "##### $how, $kind, $v: pid '$(pid $v)'"; cat "$(file $v)" 2>/dev/null; done
+echo '{"aps":{"content-available":1},"gcm.message_id":"1","word":"probeword"}' > "$W/p.apns"
+play() { # state
+  for v in $VARIANTS; do
+    rm -f "$(file $v)"; xcrun simctl push "$UDID" "app.example.probe.$v" "$W/p.apns"; sleep 5
+    echo "##### $1, $v: pid '$(pid $v)'"; cat "$(file $v)" 2>/dev/null
+    echo "--- log"
+    xcrun simctl spawn "$UDID" log show --last 6s --info --debug --style compact --predicate \
+      "process == 'CoreSimulatorBridge' OR (process == 'Probe' AND (subsystem CONTAINS 'UIKit' OR subsystem CONTAINS 'UserNotif' OR eventMessage CONTAINS[c] 'notification')) OR (process == 'SpringBoard' AND category == 'RemoteNotifications') OR eventMessage CONTAINS 'on-device' OR eventMessage CONTAINS 'probeword'" \
+      2>/dev/null | cut -c1-330 | head -45
   done
-done
-echo "##### system"
-xcrun simctl spawn "$UDID" log show --last 4m --style compact \
-  --predicate "(process == 'SpringBoard' OR process == 'CoreSimulatorBridge') AND (eventMessage CONTAINS 'UIBackgroundMode' OR eventMessage CONTAINS[c] 'content-available' OR eventMessage CONTAINS 'ActivateSuspended')" \
-  2>/dev/null | cut -c1-400 | head -60
+}
+for v in $VARIANTS; do xcrun simctl launch "$UDID" "app.example.probe.$v" >/dev/null; sleep 4; cat "$(file $v)"; done
+play "one open, one behind"
+xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null; sleep 6
+play suspended
+for v in $VARIANTS; do kill -9 "$(pid $v)"; done; sleep 2
+play stopped
