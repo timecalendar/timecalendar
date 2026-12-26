@@ -54,7 +54,7 @@ play() {
   rm -f "$(file $v)"; echo "##### $1"; a="$(wc -l < "$W/stream.log" | tr -d " ")"
   xcrun simctl push "$UDID" "app.example.probe.$v" "$W/p.apns"; sleep 6
   cat "$(file $v)" 2>/dev/null; echo "--- log"
-  tail -n "+$a" "$W/stream.log" | grep -iE "CoreSimulatorBridge|notif|push|remote|content-avail|on-device|probeword|BSAction" | cut -c12-24,30-330 | head -60
+  tail -n "+$a" "$W/stream.log" | grep -vE "launchservices|CFBundle|\[com.apple.xpc:|defaults:" | grep -iE "CoreSimulatorBridge|notif|push|remote|content-avail|on-device|probeword|BSAction" | cut -c12-24,30-330 | awk "NR<=70"
 }
 xcrun simctl launch "$UDID" "app.example.probe.$v" >/dev/null; sleep 5; cat "$(file $v)"; play open
 xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null; sleep 6; play suspended
