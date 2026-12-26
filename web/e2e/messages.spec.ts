@@ -90,3 +90,47 @@ test("the focus goes back to the form when the message goes away", async ({
   await page.keyboard.press("Tab")
   await expect(title(page)).toBeFocused()
 })
+
+test("Tab goes through two messages before it is back in the form", async ({
+  page,
+}) => {
+  await openFormWithMessage(page)
+  await title(page).fill("Natation")
+  await page.keyboard.press("Enter")
+  await expect(form(page)).toBeHidden()
+  await expect(message(page)).toHaveCount(2)
+  await page.getByRole("button", { name: "Nouvel événement" }).click()
+  await expect(title(page)).toBeFocused()
+  await message(page).first().hover()
+
+  const [newest, oldest] = [undo(page).first(), undo(page).last()]
+  const close = form(page).getByRole("button", { name: "Fermer" })
+  const save = form(page).getByRole("button", { name: "Enregistrer" })
+  await page.keyboard.press("Shift+Tab")
+  await expect(close).toBeFocused()
+  for (const stop of [oldest, newest, save]) {
+    await page.keyboard.press("Shift+Tab")
+    await expect(stop).toBeFocused()
+  }
+  for (const stop of [newest, oldest, close]) {
+    await page.keyboard.press("Tab")
+    await expect(stop).toBeFocused()
+  }
+})
+
+test("the keyboard reaches a message while a menu is open", async ({
+  page,
+}) => {
+  await openFormWithMessage(page)
+  await page.keyboard.press("Escape")
+  await expect(form(page)).toBeHidden()
+  await page.getByRole("button", { name: "Menu", exact: true }).press("Enter")
+  const dark = page.getByRole("menuitemradio", { name: "Sombre" })
+  await expect(dark).toBeVisible()
+  // To the messages, then to the first one, then to its button.
+  await page.keyboard.press("Alt+t")
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Tab")
+  await expect(undo(page)).toBeFocused()
+  await expect(dark).toBeVisible()
+})

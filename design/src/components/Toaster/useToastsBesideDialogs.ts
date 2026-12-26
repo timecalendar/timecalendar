@@ -3,28 +3,29 @@ import { setMessageHeight } from "./messageHeight"
 
 const DIALOG = '[aria-modal="true"]'
 const TOASTS = "[data-sonner-toaster]"
-const ACTION = `${TOASTS} [data-removed="false"] [data-action]`
+const ACTION = `${TOASTS} [data-removed="false"][data-visible="true"] [data-action]`
+
+/** The buttons of the toasts, from the newest one. */
+const actions = () => Array.from(document.querySelectorAll<HTMLElement>(ACTION))
 
 /**
  * MUI puts these elements around what an open dialog holds: one that gets the
- * focus gives it to the first control, or to the last one with Shift.
+ * focus gives it to the first control, or to the last one with Shift. A menu has
+ * them too, and is left alone. The dialog opened last has the focus.
  */
-const EDGES = { start: "sentinelStart", end: "sentinelEnd" }
-
-/** The dialog opened last is the one that has the focus. */
-const edgeOfDialog = (edge: string) =>
+const edgeOfDialog = (edge: "sentinelStart" | "sentinelEnd") =>
   Array.from(
     document.querySelectorAll<HTMLElement>(
-      `[data-testid="${edge}"][tabindex="0"]`,
+      `.MuiModal-root:has(${DIALOG}) > [data-testid="${edge}"][tabindex="0"]`,
     ),
   ).at(-1)
 
 /**
  * A dialog keeps the focus inside, and hides the rest of the page from screen
- * readers, the toasts too. With this, a toast is still said, and its button is
- * one more stop of the dialog: between its last control and its first one, both
- * ways. Tab goes there at once when the focus is on the dialog itself, which is
- * where it goes when what was pressed is gone.
+ * readers, the toasts too. With this, a toast is still said, and the buttons of
+ * the toasts are stops of the dialog: between its last control and its first
+ * one, both ways. Tab goes there at once when the focus is on the dialog itself,
+ * which is where it goes when what was pressed is gone.
  * The listeners come before those of the dialogs, which open later.
  */
 export function useToastsBesideDialogs() {
@@ -32,10 +33,6 @@ export function useToastsBesideDialogs() {
 
   useEffect(() => {
     let isBackwards = false
-
-    const actionBesideDialog = () =>
-      document.querySelector(DIALOG) &&
-      document.querySelector<HTMLElement>(ACTION)
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Tab") return
@@ -45,22 +42,34 @@ export function useToastsBesideDialogs() {
       const isOnDialog = Array.from(document.querySelectorAll(DIALOG)).some(
         (dialog) => activeElement?.contains(dialog),
       )
-      const action = isOnDialog && actionBesideDialog()
+      const action = isOnDialog && actions()[0]
       if (!action) return
       event.preventDefault()
       event.stopImmediatePropagation()
       action.focus()
     }
 
-    // From a toast the browser would go to the page behind the dialog. This one
-    // comes after the listeners of the dialog, which note the way Tab goes.
+    // From the last toast the browser would go to the page behind the dialog. This
+    // one comes after the listeners of the dialog, which note the way Tab goes.
     const onToastKeyDown = (event: KeyboardEvent) => {
       const { activeElement } = document
       if (event.key !== "Tab" || !(activeElement instanceof HTMLElement)) return
       if (!activeElement.closest(TOASTS)) return
-      const edge = edgeOfDialog(isBackwards ? EDGES.end : EDGES.start)
+      const edge = edgeOfDialog(isBackwards ? "sentinelEnd" : "sentinelStart")
       if (!edge) return
       event.preventDefault()
+      const isNext = (action: HTMLElement) =>
+        activeElement.compareDocumentPosition(action) &
+        (isBackwards
+          ? Node.DOCUMENT_POSITION_PRECEDING
+          : Node.DOCUMENT_POSITION_FOLLOWING)
+      const next = isBackwards
+        ? actions().findLast(isNext)
+        : actions().find(isNext)
+      if (next) {
+        next.focus()
+        return
+      }
       // Sonner gives the focus back to what had it before, so that comes first.
       activeElement.blur()
       edge.focus()
@@ -75,9 +84,11 @@ export function useToastsBesideDialogs() {
         return
       }
       // The edge that Tab meets on its way out of the dialog.
-      const edge = isBackwards ? EDGES.start : EDGES.end
-      if (target.dataset.testid !== edge) return
-      const action = actionBesideDialog()
+      if (
+        target !== edgeOfDialog(isBackwards ? "sentinelStart" : "sentinelEnd")
+      )
+        return
+      const action = actions().at(isBackwards ? -1 : 0)
       if (!action || !(relatedTarget instanceof HTMLElement)) return
       event.stopImmediatePropagation()
       // The toast gives the focus back to what had it before.
