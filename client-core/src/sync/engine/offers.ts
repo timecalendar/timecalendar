@@ -2,6 +2,7 @@ import {
   type AnyRecord,
   type Fields,
   type Instant,
+  type Json,
   type LocalRecord,
   type OfferedText,
   type QueueEdit,
@@ -613,6 +614,8 @@ type Closing = Before & {
   readonly notTaken?: ReadonlyMap<string, readonly string[]>
 }
 
+type OneText = readonly [name: string, value: Json]
+
 function groupByItem<T extends RecordRef>(all: readonly T[]) {
   const groups = new Map<string, T[]>()
   for (const one of all) {
@@ -651,30 +654,28 @@ function getIsLost(
         (row.action === "create" || row.fields.length === 0) &&
         !row.fields.includes(name),
     )
-  // After a restore of the server, the line of the item has it.
   const linesOf = groupByItem(offers.flatMap(getItems))
-  const isOffered = (ref: RecordRef, isIn: (fields: Fields) => boolean) =>
-    linesOf(ref).some(({ fields }) => isIn(fields))
+  const isIn = (fields: Fields | undefined, [name, value]: OneText) =>
+    fields !== undefined && isSame(name, value, fields[name] ?? null)
+  // The screen has it, and the account too when the screen keeps another text of the item.
+  const isKept = (ref: RecordRef, text: OneText) => {
+    const here = find(ref)
+    return isIn(here, text) && isIn(keptBack?.get(keyOf(ref)) ?? here, text)
+  }
+  const hasLost = (ref: RecordRef, text: OneText) => {
+    if (!isIn(sent.get(keyOf(ref)), text)) return false
+    if (find(ref)) return true
+    // After a restore of the server, the line of the item has it.
+    const isOffered = linesOf(ref).some(({ fields }) => isIn(fields, text))
+    return isLeftOut(ref, text[0]) && !isOffered
+  }
   return (item) => {
     const refs = [restoredRef(item), besideRef(item)]
-    // The text of the screen, and that of the account when the screen keeps another one.
-    const now = refs.map((ref) => {
-      const here = find(ref)
-      return here && [here, keptBack?.get(keyOf(ref)) ?? here]
-    })
-    return refs.some((ref, index) => {
-      const before = sent.get(keyOf(ref))
-      if (!before) return false
-      return getTexts(item).some(([name, value]) => {
-        const isIn = (fields: Fields) =>
-          isSame(name, value, fields[name] ?? null)
-        if (!isIn(before) || now.some((both) => both?.every(isIn))) return false
-        return (
-          now[index] !== undefined ||
-          (isLeftOut(ref, name) && !isOffered(ref, isIn))
-        )
-      })
-    })
+    return getTexts(item).some(
+      (text) =>
+        !refs.some((ref) => isKept(ref, text)) &&
+        refs.some((ref) => hasLost(ref, text)),
+    )
   }
 }
 

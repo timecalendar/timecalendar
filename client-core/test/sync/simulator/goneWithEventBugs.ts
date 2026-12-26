@@ -6,8 +6,9 @@ import type { Bug } from "./bugs"
 const ANSWER = "src/sync/engine/answer.ts"
 const OFFERS = "src/sync/engine/offers.ts"
 
-/** The text of the screen, with that of the account when the screen keeps another one. */
-const BOTH = "return here && [here, keptBack?.get(keyOf(ref)) ?? here]"
+/** The text is on the screen, and the account has it when the screen keeps another one. */
+const KEPT =
+  "return isIn(here, text) && isIn(keptBack?.get(keyOf(ref)) ?? here, text)"
 
 export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
   {
@@ -44,10 +45,9 @@ export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
     patches: [
       [
         OFFERS,
-        BOTH,
+        KEPT,
         `const kept = keptBack?.get(keyOf(ref))
-      const one = here ?? kept
-      return one && [one, kept ?? one]`,
+    return isIn(here ?? kept, text) && isIn(kept ?? here, text)`,
       ],
     ],
   },
@@ -56,7 +56,11 @@ export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
     what: "the screen shows another text beside, and the one that goes with its event counts as if it were there",
     research: [],
     patches: [
-      [OFFERS, BOTH, "return here && [keptBack?.get(keyOf(ref)) ?? here]"],
+      [
+        OFFERS,
+        KEPT,
+        "return here !== undefined && isIn(keptBack?.get(keyOf(ref)) ?? here, text)",
+      ],
     ],
   },
   {
@@ -66,7 +70,7 @@ export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
     patches: [
       [
         OFFERS,
-        "linesOf(ref).some(({ fields }) => isIn(fields))",
+        "linesOf(ref).some(({ fields }) => isIn(fields, text))",
         "linesOf(ref).length > 0",
       ],
     ],
@@ -99,6 +103,6 @@ export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
     name: "replacedUnsaid",
     what: "the account took the change of a copied phone, and nothing says that the text of this one is replaced",
     research: [],
-    patches: [[OFFERS, "now[index] !== undefined ||", ""]],
+    patches: [[OFFERS, "if (find(ref)) return true", ""]],
   },
 ]
