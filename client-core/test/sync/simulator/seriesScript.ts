@@ -3,6 +3,7 @@ import {
   type ActionName,
   createRandom,
   drawOne,
+  pressDuringRequests,
   type Random,
   type Script,
 } from "./script"
@@ -115,7 +116,10 @@ export function drawSeries(
     kinds: [...kinds, ...others],
     shared: random.upTo(4),
     page: random.pick([2, 4, 1000]),
-    actions: Array.from({ length: 5 + random.upTo(35) }, draw).flat(),
+    actions: pressDuringRequests(
+      seed,
+      Array.from({ length: 5 + random.upTo(35) }, draw).flat(),
+    ),
   }
 }
 
@@ -233,12 +237,12 @@ export function drawHeld(
     kinds: [...kinds, EVENT, TASK],
     shared: 0,
     page: random.pick([2, 1000]),
-    actions: [
+    actions: pressDuringRequests(seed, [
       ...begin,
       ...maybe(0.8, enter(0, account), sync(0)),
       ...some(5, onOld),
       ...maybe(0.7, { a: "upgrade", d: 1, first: true }),
       ...some(3, onOld),
-    ],
+    ]),
   }
 }
