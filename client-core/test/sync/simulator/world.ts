@@ -31,9 +31,16 @@ import { isExpired } from "../../../src/sync/engine/offers"
 import { normalizeSubjectKey } from "../../../src/subjects"
 import { createMemoryStorage } from "../../../src/sync/testing"
 import { type App, getOldApp, NEW_APP, STORING_APP } from "./apps"
-import { ownerIn } from "./calendar"
+import { keyOfDate, ownerIn } from "./calendar"
 import { CalendarJudge, type Did } from "./calendarJudge"
-import { findChosen, screenOf } from "./calendarStep"
+import {
+  checkEdit,
+  findChosen,
+  findStill,
+  isWithoutDate,
+  screenOf,
+  type Screen,
+} from "./calendarStep"
 import { getCommonPoint } from "./commonPoint"
 import { EditRules } from "./editRules"
 import { addInvented, INVENTED_CHOICES, INVENTED_FIELD } from "./invented"
@@ -68,11 +75,13 @@ import {
   answersTo,
   ask,
   fill,
+  type Form,
   newEvent,
   type NewEvent,
   pickDate,
   plan,
   type Plan,
+  type Shown,
   takeBack,
 } from "./plannedEdits"
 import {
@@ -425,7 +434,7 @@ type Device = {
 }
 
 type UndoEdit = {
-  /** It never writes in the account of another person. */
+  /** It never writes in the account of another person. Null: before the student joined. */
   readonly account: number | null
   readonly done: Plan
   /** The records as the edit left them. */
@@ -733,7 +742,10 @@ export class World {
     { operations, revision, decidedAt }: Decided,
   ) {
     const before = await this.#dump(device)
-    const { offers, queue } = await device.disk.storage.read([])
+    const { offers, queue, memory } = await device.disk.storage.read([])
+    const isJoining = operations.some(
+      (one) => one.do === "remember" && one.memory.account !== memory?.account,
+    )
     const dropped = await this.#droppedBefore(device, operations)
     const closed = await this.#closedDeletions(device, operations)
     const isEnd = operations.some(
@@ -816,7 +828,7 @@ export class World {
           device.answered,
         )
         device.answered = []
-        this.series.keeps(`device ${device.id}`, before, after)
+        this.series.keeps(`device ${device.id}`, before, after, { isJoining })
       })
     }
     if (held) {
@@ -1564,7 +1576,7 @@ export class World {
     for (const action of opened) await this.#act(action)
     for (let times = 1; times <= MOST_ASKED; times += 1) {
       const question = ask(await read(), form)
-      if (!question) return
+      if (!question) return this.#isGivenUp(await read(), shown, form)
       const offered = answersTo(question)
       const chosen =
         typeof answer === "number"
@@ -1582,18 +1594,35 @@ export class World {
       const planned = plans.at(-1)
       // The content changed under the question: the app asks again.
       if (!planned) continue
-      if (!saved) return
-      const { account } = device
-      device.undoEdit = { account, done: planned, left: saved.after }
       const { edit: typed, task } = form
-      if (this.calendar) {
+      const chosenIn = (screen: Screen) => {
         const opening = screenOf(new Map(then.map((one) => [keyOf(one), one])))
         const on = { event: shown.event.id, startsAt: shown.startsAt.getTime() }
-        const open = findChosen(opening, on, screenOf(saved.before))
+        const open = findChosen(opening, on, screen)
         if (!open) throw new Violation("CALENDAR", "the open date is gone")
-        const did = { open, edit: typed, task, answer: chosen }
-        this.#tell(device, { do: "edit", ...did }, saved)
+        return { open, edit: typed, task, answer: chosen }
       }
+      if (!saved) {
+        // Nothing to write: the calendar reads already as the student typed it.
+        const now = screenOf(
+          new Map((await read()).map((one) => [keyOf(one), one])),
+        )
+        const faults = this.calendar ? checkEdit(now, now, chosenIn(now)) : []
+        if (faults.length > 0)
+          throw new Violation(
+            "CALENDAR",
+            `nothing is written: ${faults.join("; ")}`,
+          )
+        return
+      }
+      const { account } = device
+      device.undoEdit = { account, done: planned, left: saved.after }
+      if (this.calendar)
+        this.#tell(
+          device,
+          { do: "edit", ...chosenIn(screenOf(saved.before)) },
+          saved,
+        )
       this.#forget(device, saved)
       return
     }
@@ -1609,13 +1638,34 @@ export class World {
   async #undoEdit(device: Device): Promise<void> {
     const { undoEdit: last, account } = device
     device.undoEdit = null
-    if (!last || last.account !== account) return
+    if (!last || (last.account ?? account) !== account) return
     const saved = await this.#write(device, (records) =>
       takeBack(last.done, last.left, records),
     )
     if (!saved) return
     this.#tell(device, { do: "undo" }, saved)
     this.#forget(device, saved)
+  }
+
+  /** The app writes nothing: the date that was open must be gone from its day. */
+  #isGivenUp(
+    records: readonly LocalRecord[],
+    { event, startsAt }: Shown,
+    { edit }: Form,
+  ): void {
+    if (!this.calendar) return
+    const now = screenOf(new Map(records.map((one) => [keyOf(one), one])))
+    const seen = {
+      event: event.id,
+      isRepeated: Boolean(event.repeat),
+      startsAt: startsAt.getTime(),
+    }
+    const still = findStill(now, seen, edit.do === "change")
+    if (still && !isWithoutDate(now, still, edit))
+      throw new Violation(
+        "CALENDAR",
+        `${JSON.stringify(edit)} writes nothing, and its date still shows: ${keyOfDate(still)}`,
+      )
   }
 
   /** In a script written by hand, an edit that does nothing is a mistake. */

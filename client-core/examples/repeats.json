@@ -10954,21 +10954,7 @@
             {
               "do": "change",
               "kind": "dateMark",
-              "record": "mark of basket 2026-10-08",
-              "by": "student",
-              "fields": { "hidden": false }
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
               "record": "mark of basket 2026-10-15",
-              "by": "student",
-              "fields": { "hidden": false }
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
-              "record": "mark of basket 2026-10-22",
               "by": "student",
               "fields": { "hidden": false }
             }
@@ -10981,21 +10967,7 @@
             {
               "do": "change",
               "kind": "dateMark",
-              "record": "mark of basket 2026-10-22",
-              "by": "student",
-              "fields": { "hidden": true }
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
               "record": "mark of basket 2026-10-15",
-              "by": "student",
-              "fields": { "hidden": true }
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
-              "record": "mark of basket 2026-10-08",
               "by": "student",
               "fields": { "hidden": true }
             },
@@ -16041,13 +16013,6 @@
               "record": "basket",
               "by": "student",
               "fields": { "repeat": null }
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
-              "record": "mark of basket 2026-10-29",
-              "by": "student",
-              "fields": { "hidden": false }
             }
           ],
           "calendar": [
@@ -21087,13 +21052,6 @@
               "kind": "personalEvent",
               "record": "basket",
               "tasks": []
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
-              "record": "mark of basket 2026-10-08",
-              "by": "student",
-              "fields": { "hidden": false }
             }
           ],
           "calendar": [

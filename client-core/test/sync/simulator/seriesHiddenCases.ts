@@ -2,6 +2,7 @@ import { all, type Case, restoreServer, sync } from "./cases"
 import type { Action } from "./script"
 import {
   devices,
+  exam,
   first,
   fourth,
   inBothOrders,
@@ -25,13 +26,6 @@ import {
 // What one device types on dates that another one takes away: where the student still reads
 // it, and the few cases of `design.md` where it shows nowhere, or on the next date.
 
-const exam = (d: number, on: string): Action => ({
-  a: "editDate",
-  d,
-  on,
-  answer: "this",
-  edit: { do: "exam", exam: "yes" },
-})
 const fourDays: Action = {
   a: "addEvent",
   d: laptop,
@@ -92,6 +86,80 @@ const TYPED_ONCE: readonly Case[] = [
         "10-29 18:00 Club, Stadium, [Ball]",
       ),
       meets("typedOnce"),
+    ),
+  ),
+]
+
+const again: Action = save(laptop, first, 0, {
+  repeat: { unit: "week", until: second },
+})
+/** The student typed it, and made the event repeat later. Another device had seen neither. */
+const TYPED_THEN_RULED: readonly Case[] = [
+  devices(
+    "notes on the date that Jamais kept here, which repeats again later, and there that date goes and the next one has a new place",
+    [
+      save(laptop, first, "following", never),
+      save(laptop, first, 0, water),
+      again,
+      remove(phone, first, "this"),
+      save(phone, second, "this", pool),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(shows("10-15 18:00 Club, Pool"), meets("typedOnce")),
+  ),
+  devices(
+    "the same, and the other device leaves the second date",
+    [
+      save(laptop, first, "following", never),
+      save(laptop, first, 0, water),
+      again,
+      remove(phone, first, "this"),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(shows("10-15 18:00 Club, Bring water"), meets("startHidden")),
+  ),
+]
+
+/** A date is deleted here, and a new rule moves it there. */
+const MOVED: readonly Case[] = [
+  ...inBothOrders(
+    "a date gets another hour and is deleted here, and it is an exam there, before the series goes to Saturday",
+    {
+      laptop: [
+        save(laptop, third, "this", { hour: ["20:00", 90] }),
+        remove(laptop, third, "this"),
+      ],
+      phone: [
+        exam(phone, third),
+        save(phone, third, "all", { repeat: { weekdays: [6] } }),
+      ],
+    },
+    all(
+      shows(
+        "10-10 18:00 Club",
+        "10-17 18:00 Club",
+        "10-24 18:00 Club",
+        "10-31 18:00 Club",
+      ),
+      meets("deletedThenMoved"),
+    ),
+  ),
+  ...inBothOrders(
+    "a date of the series is deleted here, and all go to Saturday from that date there",
+    {
+      laptop: [remove(laptop, third, "this")],
+      phone: [save(phone, third, "all", { repeat: { weekdays: [6] } })],
+    },
+    all(
+      shows(
+        "10-10 18:00 Club",
+        "10-17 18:00 Club",
+        "10-24 18:00 Club",
+        "10-31 18:00 Club",
+      ),
+      meets(),
     ),
   ),
 ]
@@ -280,6 +348,45 @@ const NOWHERE: readonly Case[] = [
         ),
         meets("hiddenMeanwhile"),
       ),
+    ),
+  ),
+  ...inBothOrders(
+    "notes with Jamais on an event that repeats again here, where all but one date go, and that one has a new place there",
+    {
+      laptop: [
+        save(laptop, first, "following", { ...never, ...water }),
+        save(laptop, first, 0, { repeat: { unit: "week", until: second } }),
+        remove(laptop, first, "this"),
+      ],
+      phone: [save(phone, second, "this", pool)],
+    },
+    all(shows("10-15 18:00 Club, Pool"), meets("hiddenMeanwhile")),
+  ),
+  ...inBothOrders(
+    "a task then a place and a new end on one date here, and that date repeats with another place there",
+    {
+      laptop: [
+        task(laptop, second, "Racket"),
+        save(laptop, second, "following", {
+          place: "Stadium",
+          repeat: { until: second },
+        }),
+      ],
+      phone: [
+        save(phone, second, "following", never),
+        save(phone, second, 0, {
+          ...pool,
+          repeat: { unit: "week", until: third },
+        }),
+      ],
+    },
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-15 18:00 Club, Pool, [Racket]",
+        "10-22 18:00 Club, Pool",
+      ),
+      meets("hiddenMeanwhile"),
     ),
   ),
   // The exam copied the title, and the account keeps the copy that came first.
@@ -615,6 +722,8 @@ const UNCUT: readonly Case[] = [
 export const SERIES_HIDDEN_CASES: readonly Case[] = [
   ...UNCUT,
   ...TYPED_ONCE,
+  ...TYPED_THEN_RULED,
+  ...MOVED,
   ...LAST_DATE,
   ...NOWHERE,
   ...NEXT_DATE,

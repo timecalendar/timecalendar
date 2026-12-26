@@ -49,6 +49,11 @@ const hidden: Item = {
   record: "mark",
   fields: { date: { event: "club", day: FIRST }, hidden: true },
 }
+const nextHidden: Item = {
+  kind: "dateMark",
+  record: "next",
+  fields: { date: { event: "club", day: "2026-10-22" }, hidden: true },
+}
 const racket: Item = {
   kind: "task",
   record: "task",
@@ -80,7 +85,7 @@ type Step = {
   after: Records
   did?: Did
 }
-function read(steps: readonly Step[], end: Records) {
+function read(steps: readonly Step[], end: Records, keyOf = keyOfDate) {
   const logs = steps.map(({ device, seen, before, after, did }, id): Log => {
     const [was, is] = [screenOf(before), screenOf(after)]
     return {
@@ -98,10 +103,10 @@ function read(steps: readonly Step[], end: Records) {
   const story = {
     logs,
     forgotten: 0,
-    contested: new Set<number>(),
+    contested: new Map(),
     wasFull: false,
   }
-  const { faults } = checkTexts(story, devices, keyOfDate, met)
+  const { faults } = checkTexts(story, devices, keyOf, met)
   return { faults, met: [...met.keys()] }
 }
 
@@ -153,6 +158,73 @@ describe("a task on a date that nobody shows", () => {
     ]))
   it("refuses it when the third one had the task on its screen", () =>
     expect(tellWith({ device: 2, seen: [0, 1] }).faults).not.toEqual([]))
+
+  // Two devices: the first one types the task, then changes the series after its date.
+  const tellCut = ({
+    typedOn = null as string | null,
+    cutter = 0,
+    answer = "following",
+    hasSeen = false,
+    remover = 1,
+  }) => {
+    const next = part("Yoga")
+    const did = (text: string | null, how: string) =>
+      ({
+        do: "edit",
+        open: { event: "club", day: typedOn && FIRST },
+        answer: how,
+        edit: { do: "own" },
+        task: text,
+      }) as Did
+    return read(
+      [
+        { device: 0, seen: [], before: all, after: recordsOf(club(typedOn)) },
+        {
+          device: 0,
+          seen: [0],
+          before: recordsOf(club(typedOn)),
+          after: recordsOf(club(typedOn), racket),
+          did: did("Racket", "this"),
+        },
+        {
+          device: 1,
+          seen: [],
+          before: recordsOf(club(null)),
+          after: recordsOf(club(LAST)),
+        },
+        {
+          device: cutter,
+          seen: [0, 1, 2],
+          before: recordsOf(club(LAST), racket),
+          after: recordsOf(club(LAST), next, racket),
+          did: did(null, answer),
+        },
+        {
+          device: remover,
+          seen: hasSeen ? [0, 1, 2] : [2],
+          before: recordsOf(club(LAST)),
+          after: recordsOf(club(LAST), hidden),
+        },
+      ],
+      recordsOf(club(LAST), hidden, next, racket),
+    )
+  }
+  it("accepts it when the device that typed it cut the series after that date", () =>
+    expect(tellCut({})).toEqual({ faults: [], met: ["taskHidden"] }))
+  it.each([
+    ["the event repeated when it was typed", { typedOn: "2026-11-05" }],
+    ["another device made that cut", { cutter: 1 }],
+    ["the part was not made by a choice of the next dates", { answer: "all" }],
+    ["the device that deleted the date had read it", { hasSeen: true }],
+    [
+      "the device that typed it deleted the date",
+      { hasSeen: true, remover: 0 },
+    ],
+  ])("refuses it when %s", (_, fact) =>
+    expect(tellCut(fact).faults).toContain(
+      '"Racket", typed by 1 in text, shows nowhere',
+    ),
+  )
 })
 
 describe("a title on a series that nobody shows", () => {
@@ -261,6 +333,168 @@ describe("a title on an event that shows once, and repeats elsewhere", () => {
     expect(
       read([...steps.slice(0, 2), { ...making, seen: [0, 1] }], end).faults,
     ).toEqual(lost))
+})
+
+describe("a title on an event that shows once, and repeats later on that device", () => {
+  const typed = recordsOf(club(null, "Judo"))
+  const ruled = recordsOf(club(DAY_BEFORE_SECOND, "Judo"))
+  const series = recordsOf(club(DAY_BEFORE_SECOND))
+  const untitled = recordsOf(club(DAY_BEFORE_SECOND), hidden)
+  const end = recordsOf(club(DAY_BEFORE_SECOND, "Judo"), hidden)
+  const typing: Step = {
+    device: 0,
+    seen: [],
+    before: recordsOf(club(null)),
+    after: typed,
+    did: {
+      do: "edit",
+      open: { event: "club", day: null },
+      answer: "this",
+      edit: {
+        do: "change",
+        form: { opened: formOf("Club"), saved: formOf("Judo") },
+      },
+      task: null,
+    },
+  }
+  const ruling: Step = { device: 0, seen: [0], before: typed, after: ruled }
+  const hiding: Step = {
+    device: 1,
+    seen: [],
+    before: series,
+    after: untitled,
+  }
+
+  it("accepts it when another device took the date away unseen", () =>
+    expect(read([typing, ruling, hiding], end)).toEqual({
+      faults: [],
+      met: ["typedOnce"],
+    }))
+  it("needs no excuse when the student had read the title there", () => {
+    const known = { ...hiding, seen: [0, 1], before: ruled, after: end }
+    expect(read([typing, ruling, known], end)).toEqual({ faults: [], met: [] })
+  })
+  it("refuses it when nobody took the date away", () =>
+    expect(read([typing, ruling], end).faults).toEqual([
+      '"Judo", typed by 0 in title, shows nowhere',
+    ]))
+  it("refuses it when a write took the title away", () =>
+    expect(read([typing, ruling, hiding], untitled).faults).toEqual([
+      '"Judo", typed by 0 in title, is lost',
+    ]))
+})
+
+/** A new title, typed on the first device. */
+const typing = (
+  before: Records,
+  after: Records,
+  [opened, saved]: readonly [string, string],
+): Omit<Step, "seen"> => ({
+  device: 0,
+  before,
+  after,
+  did: {
+    do: "edit",
+    open,
+    answer: "following",
+    edit: {
+      do: "change",
+      form: { opened: formOf(opened), saved: formOf(saved) },
+    },
+    task: null,
+  },
+})
+
+describe("a title typed with Jamais on an event that repeats again", () => {
+  const once = recordsOf(club(null, "Judo"))
+  const again = recordsOf(club(LAST, "Judo"))
+  const left = recordsOf(club(LAST, "Judo"), hidden)
+  const own: Item = {
+    ...part("Club"),
+    record: "own",
+    fields: { ...part("Club").fields, repeat: null },
+  }
+  const steps: Step[] = [
+    {
+      ...typing(recordsOf(club(LAST)), once, ["Club", "Judo"]),
+      seen: [],
+    },
+    { device: 0, before: once, after: again, seen: [0] },
+    {
+      device: 0,
+      before: again,
+      after: left,
+      seen: [0, 1],
+      did: {
+        do: "edit",
+        open,
+        answer: "this",
+        edit: { do: "delete" },
+        task: null,
+      },
+    },
+  ]
+  const changing: Step = {
+    device: 1,
+    seen: [],
+    before: recordsOf(club(LAST)),
+    after: recordsOf(club(LAST), own),
+    did: {
+      do: "edit",
+      open: { event: "club", day: "2026-10-15" },
+      answer: "this",
+      edit: { do: "own" },
+      task: null,
+    },
+  }
+  // The event names no date until it repeats: it is its first one.
+  const tell = (all: readonly Step[]) =>
+    read(all, recordsOf(club(LAST, "Judo"), hidden, own), (date) =>
+      keyOfDate(date.date ? date : { ...date, date: open }),
+    )
+
+  it("accepts it when the last date is an event of its own elsewhere", () =>
+    expect(tell([...steps, changing])).toEqual({
+      faults: [],
+      met: ["hiddenMeanwhile"],
+    }))
+  it("refuses it when nobody took the last date away", () =>
+    expect(tell(steps).faults).toEqual([
+      '"Judo", typed by 0 in title, shows nowhere',
+    ]))
+})
+
+describe("a title for a part, whose first date has another one later", () => {
+  const own = (title: string): Item => ({
+    ...part(title),
+    record: "own",
+    fields: { ...part(title).fields, repeat: null },
+  })
+  const [was, end] = [recordsOf(own("Club")), recordsOf(own("Yoga"))]
+  const tell = (until: string) => {
+    const { fields } = part("Judo")
+    const judo: Item = {
+      ...part("Judo"),
+      fields: { ...fields, repeat: { ...(fields.repeat as object), until } },
+    }
+    return read(
+      [
+        {
+          ...typing(was, recordsOf(own("Judo"), judo), ["Club", "Judo"]),
+          seen: [],
+        },
+        { ...typing(was, end, ["Club", "Yoga"]), device: 1, seen: [] },
+      ],
+      recordsOf(own("Yoga"), judo, nextHidden),
+    )
+  }
+
+  it("accepts it when the part had no other date", () =>
+    expect(tell(LAST)).toEqual({ faults: [], met: ["hiddenMeanwhile"] }))
+  it("refuses it when the next date is away, and nobody took it", () =>
+    expect(tell("2026-10-22").faults).toEqual([
+      '"Judo", typed by 0 in title, shows nowhere',
+    ]))
 })
 
 it("refuses a title that left a date by itself, beside an earlier part", () => {

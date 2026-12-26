@@ -9,7 +9,7 @@ import { type DateOf, readRepeat } from "../../events/repeat"
 import type { Fields, Json, LocalRecord } from "../contract"
 import { getDerivedId } from "../engine/derivedIds"
 import type { InAccount, Plan } from "./plan"
-import { isObject, keyOf, knownFieldsOf, textOf } from "./values"
+import { holdsUnknown, isObject, keyOf, knownFieldsOf, textOf } from "./values"
 
 // A family is a first series and all that names it: its later series, its changed dates
 // and the marks of its dates (`src/events/families.ts`).
@@ -112,6 +112,23 @@ export const getFamiliesInAccount = ({ live, deleted }: InAccount) =>
       fields: discarded,
     })),
   ])
+
+/**
+ * The marks that only this device has, and whose family has no event left, here or in the
+ * account. Such a mark hides nothing, and it can be about the series of another student.
+ */
+export function dropLostMarks(plan: Plan, { live }: InAccount) {
+  const items = [...plan.records.values(), ...live.values()]
+  const events = items.filter(({ kind }) => kind === EVENT)
+  const ids = events.map(({ record }) => record)
+  const families = new Set([...ids, ...getAllNamed(events)])
+  for (const item of plan.listRecords()) {
+    const key = keyOf(item)
+    if (item.kind !== MARK || live.has(key) || holdsUnknown(item)) continue
+    const family = getNamed(item)
+    if (family !== null && !families.has(family)) plan.remove(key)
+  }
+}
 
 /**
  * What a family of this device is in the account. A date has a name `days` later there

@@ -13,6 +13,7 @@ import { isKnownKind, KINDS } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import type { App } from "./apps"
+import { hasFamily } from "./series"
 import { toText } from "./toText"
 
 // The judge knows what each student did and saw, and nothing of the messages. It
@@ -2503,9 +2504,17 @@ export class Judge {
           value === null ||
           !value,
       )
+    // A mark says nothing without its series, and the account has that one.
+    const { live } = this.#side(account)
+    const isOfSeriesThere = ({ kind, fields }: LocalRecord) =>
+      kind === "dateMark" && hasFamily(live, fields)
     this.allows(
       account,
-      new Map([...dump].filter(([, record]) => isEmptied(record))),
+      new Map(
+        [...dump].filter(
+          ([, record]) => isEmptied(record) || isOfSeriesThere(record),
+        ),
+      ),
     )
   }
 
@@ -2969,7 +2978,10 @@ export class Judge {
           // Another calendar at this address, removed before anybody had it.
           !this.#isRemoved(account, one.key) &&
           !(this.#writes.get(one.what) ?? []).some(
-            (later) => later.at > one.at && this.#holds(live, later),
+            // What only follows a series loses to what a student typed before it too.
+            (other) =>
+              (other.at > one.at || (one.isFill && !other.isFill)) &&
+              this.#holds(live, other),
           ),
       )
       if (missing)
@@ -3311,12 +3323,6 @@ export class Judge {
       this.#holds(one.dump, write)
     const isSentAgain = (write: Write) =>
       [...ahead, ...out].some((one) => isQueuedOn(one, write))
-    // It goes again with its time, so no value that comes back takes its place.
-    const waits = (write: Write) =>
-      waiting.has(write) ||
-      [...ahead, ...out].some(
-        (one) => one.device === write.device && isQueuedOn(one, write),
-      )
     // It had lost to a later value, which the restore meets now.
     const lostToLater = (write: Write, writes: readonly Write[]) =>
       write.isCompared &&
@@ -3326,6 +3332,22 @@ export class Judge {
           one.acceptedAt.some((at) => at > (write.acceptedAt.at(-1) ?? 0)) &&
           wasThere(one),
       )
+    // The device shows and sends these words because its student typed them again since.
+    const isTypedAgain = (write: Write, writes: readonly Write[]) =>
+      lostToLater(write, writes) &&
+      writes.some(
+        (one) =>
+          one.at > write.at &&
+          one.device === write.device &&
+          one.value === write.value,
+      )
+    // It goes again with its time, so no value that comes back takes its place.
+    const waits = (write: Write, writes: readonly Write[]) =>
+      waiting.has(write) ||
+      (!isTypedAgain(write, writes) &&
+        [...ahead, ...out].some(
+          (one) => one.device === write.device && isQueuedOn(one, write),
+        ))
     const spans = getSpans(side.restores, backUp.at)
     for (const writes of this.#writes.values()) {
       let isTaken = false
@@ -3360,11 +3382,12 @@ export class Judge {
           this.#holds(dump, write) && this.#holds(side.live, write) && isAgreed
         const isKept =
           write.account !== account ||
-          waits(write) ||
+          waits(write, writes) ||
           isInBackup ||
           isSame ||
           // No device gives a link back by itself.
           (!isLink(write) &&
+            !isTypedAgain(write, writes) &&
             [...givers, ...out.filter((one) => canGive(one, write))].some(
               // An older version sends what the account lacks, once it is updated.
               (one) =>
@@ -3406,7 +3429,7 @@ export class Judge {
                 ? isSentAgain(one)
                 : everybody.some((held) => this.#holds(held, one))),
           )
-        if (write.account === account && !waits(write))
+        if (write.account === account && !waits(write, writes))
           this.#meet(
             write,
             olderWaiting.filter(({ at }) => at < write.at),

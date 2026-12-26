@@ -19,7 +19,7 @@ import {
   placeOf,
 } from "./joining"
 import { type Dump, Violation } from "./judge"
-import { markOf } from "./series"
+import { hasFamily, markOf } from "./series"
 import { toText } from "./toText"
 
 // What the judge asks of repeating events, besides what it asks of every field: a
@@ -92,6 +92,8 @@ export class SeriesRules {
   readonly #began = new Set<string>()
   /** The series that a series is when it comes back, by the id that it has then. */
   readonly #cameFrom = new Map<string, string>()
+  /** Those that came back and repeated, on any device. */
+  readonly #backAsSeries = new Set<string>()
   /** The rules of the series of each family, and those that a joining made of them. */
   readonly #rules: { family: string; rule: Repeat; isMoved: boolean }[] = []
   /** What each device held a moment ago. */
@@ -214,14 +216,18 @@ export class SeriesRules {
     )
   }
 
-  /** A series that came back names the first date of the family that it began. */
+  /**
+   * A series that came back names the first date of the family that it began, also after
+   * "Jamais" on it.
+   */
   #isBack({ record, fields }: LocalRecord): boolean {
-    if (!fields.repeat || !this.#began.has(toText(fields.partOf ?? null)))
-      return false
+    if (!this.#began.has(toText(fields.partOf ?? null))) return false
     const { event } = fields.partOf as DateOf
     let one = this.#cameFrom.get(record)
     while (one !== undefined && one !== event) one = this.#cameFrom.get(one)
-    return one === event
+    if (one !== event) return false
+    if (fields.repeat) this.#backAsSeries.add(record)
+    return this.#backAsSeries.has(record)
   }
 
   /** On a device or in an account, at any moment. */
@@ -255,11 +261,21 @@ export class SeriesRules {
     }
   }
 
-  /** Nobody deletes a mark, so a download or a request never takes one away. */
-  keeps(where: string, before: Dump, after: Dump): void {
-    for (const [key, item] of before)
-      if (isMark(item) && !after.has(key))
-        fail(`${where} had ${key}, and nobody deletes a mark`)
+  /**
+   * Nobody deletes a mark, so a download or a request never takes one away. Only a joining
+   * leaves out those whose family has no event on the device. See `checkAdded`.
+   */
+  keeps(
+    where: string,
+    before: Dump,
+    after: Dump,
+    { isJoining = false } = {},
+  ): void {
+    for (const [key, item] of before) {
+      if (!isMark(item) || after.has(key)) continue
+      if (isJoining && !hasFamily(before, item.fields)) continue
+      fail(`${where} had ${key}, and nobody deletes a mark`)
+    }
   }
 
   /**
