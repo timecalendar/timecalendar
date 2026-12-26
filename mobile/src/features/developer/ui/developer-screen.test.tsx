@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react-native"
 import { router } from "expo-router"
 import type { ReactNode } from "react"
+import { Share } from "react-native"
 
 import { NativeTextEntryDialog } from "@/components/chrome"
 import { usePlatform } from "@/test-support/platform"
@@ -54,6 +55,15 @@ jest.mock("@/features/event-checklists/data", () => ({
   }),
 }))
 
+let mockRecords = true
+jest.mock("@/features/background-refresh", () => ({
+  recordsBackgroundSteps: () => mockRecords,
+  getBackgroundSteps: () => [
+    { name: "message received", at: Date.UTC(2026, 11, 26, 10, 0, 1, 250) },
+    { name: "handler called", at: Date.UTC(2026, 11, 26, 10, 0, 3, 500) },
+  ],
+}))
+
 const mockPush = router.push as jest.Mock
 
 const developerIds = [
@@ -62,6 +72,7 @@ const developerIds = [
   "developer-dev-import",
   "developer-gallery",
   "developer-section-tasks",
+  "developer-section-background",
 ]
 
 async function press(testID: string) {
@@ -82,6 +93,7 @@ async function type(value: string) {
 beforeEach(() => {
   mockCapability = "development"
   mockDevVariant = true
+  mockRecords = true
   mockPush.mockReset()
   mockSwitch.mockReset()
 })
@@ -140,6 +152,31 @@ describe.each(["ios", "android"] as const)(
               ).length
           : screen.queryAllByText(count).length
       expect([rowsWith("0"), rowsWith("1"), rowsWith("2")]).toEqual([4, 2, 1])
+    })
+
+    it("lists the background steps, newest first, and exports them all", async () => {
+      const share = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: "sharedAction" })
+      await render(<DeveloperScreen />)
+      expect(screen.getByTestId("developer-background-step-0")).toBeTruthy()
+      expect(
+        screen
+          .getAllByText(/^(message received|handler called)$/u)
+          .map((node) => node.props.children),
+      ).toEqual(["handler called", "message received"])
+      await press("developer-background-export")
+      expect(share).toHaveBeenCalledWith({
+        message:
+          "2026-12-26T10:00:01.250Z message received\n2026-12-26T10:00:03.500Z handler called",
+      })
+      share.mockRestore()
+    })
+
+    it("shows no background steps in a build that does not record them", async () => {
+      mockRecords = false
+      await render(<DeveloperScreen />)
+      expect(screen.queryByTestId("developer-section-background")).toBeNull()
     })
 
     it("opens the component gallery", async () => {

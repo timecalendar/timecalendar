@@ -190,6 +190,10 @@ describe("Expo distribution configuration", () => {
       expect(config.extra?.eas).toBeUndefined()
       expect(JSON.stringify(config)).not.toContain("expo.dev")
       expect(config.extra?.backendEnvironmentCapability).toBe(channel)
+      // The recorder of the background steps is for test builds only.
+      expect(config.ios?.infoPlist?.RecordsBackgroundSteps).toBe(
+        channel !== "production",
+      )
     },
   )
 

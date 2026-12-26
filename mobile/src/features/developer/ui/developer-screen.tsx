@@ -1,6 +1,7 @@
 import { Redirect, router, Stack } from "expo-router"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Share } from "react-native"
 
 import {
   NativeList,
@@ -9,6 +10,10 @@ import {
   NativeTextEntryDialog,
 } from "@/components/chrome"
 import { isDevVariant } from "@/config/variant"
+import {
+  getBackgroundSteps,
+  recordsBackgroundSteps,
+} from "@/features/background-refresh"
 import { isDeveloperSurfaceEnabled } from "@/features/developer/access"
 import { countTaskPlaces, TASK_PLACES } from "@/features/developer/data"
 import {
@@ -36,6 +41,9 @@ const devImportDialogIds = {
   submit: devImportDialogSelectors.submit.testID,
 } as const
 
+// The export has them all.
+const SHOWN_STEPS = 50
+
 /** How each task of this phone was found. The counts stay on this screen. */
 function TaskPlacesSection() {
   const { t } = useTranslation()
@@ -54,6 +62,46 @@ function TaskPlacesSection() {
           testID={`developer-tasks-${place}`}
         />
       ))}
+    </NativeListSection>
+  )
+}
+
+/** What the app did for the messages that came in the background, newest first. */
+function BackgroundStepsSection() {
+  const { t } = useTranslation()
+  const [steps] = useState(getBackgroundSteps)
+
+  const exportSteps = () => {
+    const lines = steps.map(
+      ({ name, at }) => `${new Date(at).toISOString()} ${name}`,
+    )
+    void Share.share({ message: lines.join("\n") }).catch(() => undefined)
+  }
+
+  return (
+    <NativeListSection
+      title={t("developer.background.title")}
+      testID="developer-section-background"
+    >
+      <NativeListRow
+        kind="action"
+        label={t("developer.background.export")}
+        icon={{ ios: "square.and.arrow.up", android: "share" }}
+        onPress={exportSteps}
+        testID="developer-background-export"
+      />
+      {steps
+        .slice(-SHOWN_STEPS)
+        .reverse()
+        .map(({ name, at }, index) => (
+          <NativeListRow
+            key={`${at}-${index}`}
+            kind="value"
+            label={name}
+            value={new Date(at).toISOString().slice(5, 23).replace("T", " ")}
+            testID={`developer-background-step-${index}`}
+          />
+        ))}
     </NativeListSection>
   )
 }
@@ -106,6 +154,7 @@ export function DeveloperScreen() {
           />
         </NativeListSection>
         <TaskPlacesSection />
+        {recordsBackgroundSteps() ? <BackgroundStepsSection /> : null}
       </NativeList>
       <EnvironmentSelectorDialog selector={environmentSelector} />
       {importOpen ? (
