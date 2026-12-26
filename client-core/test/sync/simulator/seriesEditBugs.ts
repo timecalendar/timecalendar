@@ -51,6 +51,11 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     ],
   ),
   bug(
+    "jamaisShowsLaterPart",
+    '"Jamais" on the first series shows a date that was deleted in the part after it',
+    [PLAN, " && number <= series.last && !isHeld(day)", " && !isHeld(day)"],
+  ),
+  bug(
     "undoShowsDate",
     "to take back the deletion of a changed date shows the one of the series too",
     [

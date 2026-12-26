@@ -103,21 +103,6 @@ const DELETED_DAY: readonly Case[] = [
 const WITHOUT_NAME: readonly Case[] = [
   {
     ...devices(
-      "a date of a new part is deleted here, then Jamais shows it again there",
-      [
-        save(laptop, second, "following", { title: "Judo" }),
-        save(laptop, second, "this", { title: "Match" }),
-        remove(phone, second, "this"),
-        remove(laptop, second, "this"),
-        jamais,
-        ...syncAll,
-      ],
-      null,
-    ),
-    breaks: "CALENDAR",
-  },
-  {
-    ...devices(
       "a deletion taken back long before says nothing of a date that a later end gives back",
       [
         remove(phone, second, "following"),
@@ -220,6 +205,7 @@ const matchHere = [
 ]
 const shownThere = [remove(phone, second, "this"), jamais]
 const removeSecond = remove(laptop, second, "this")
+const lastJamais = [jamais, ...syncAll]
 const judo = ["10-22 18:00 Judo", "10-29 18:00 Judo", "11-05 18:00 Judo"]
 const DELETED_LAST: readonly Case[] = [
   ...[
@@ -246,6 +232,19 @@ const DELETED_LAST: readonly Case[] = [
       shows("10-08 18:00 Club", "10-15 18:00 Match", ...judo),
       meets("partMadeMeanwhile", "twoCuts"),
     ),
+  ),
+  devices(
+    "a date of a new part is deleted here, and Jamais, which has not seen that, shows it there",
+    [...matchHere, remove(phone, second, "this"), removeSecond, ...lastJamais],
+    all(
+      shows("10-08 18:00 Club", "10-15 18:00 Judo", ...judo),
+      meets("twoCuts", "hiddenDateBack"),
+    ),
+  ),
+  devices(
+    "a date of a new part is deleted here, and Jamais, which has seen that, leaves it deleted",
+    [...matchHere, removeSecond, ...syncAll, ...lastJamais],
+    all(shows("10-08 18:00 Club", ...judo), meets()),
   ),
   devices(
     "the first date is shown again there, then its changed one is deleted here: it stays deleted",

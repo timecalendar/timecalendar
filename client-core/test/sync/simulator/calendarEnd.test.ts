@@ -378,6 +378,54 @@ describe("a deleted date shows again, and two devices changed the rule", () => {
     ))
 })
 
+describe("a date is deleted in a new part, and Jamais gives it back", () => {
+  const { repeat: _, ...fields } = club(LAST).fields
+  const series = recordsOf(club(LAST))
+  const cut = recordsOf(club(FIRST), judo(LAST))
+  const shown: Item = {
+    ...hide(THIRD),
+    fields: { ...hide(THIRD).fields, hidden: false },
+  }
+  const once: Item = { ...club(LAST), fields }
+  const end = recordsOf(once, judo(LAST), shown)
+  /** The steps that the deletion in the part, and Jamais, had seen of the other device. */
+  const play = (deletion: number[], ofJamais: number[]) => {
+    const steps: Step[] = [
+      { did: { do: "other" }, before: recordsOf(), after: series },
+      { did: save("Judo"), before: series, after: cut, seen: [0] },
+      {
+        did: remove(THIRD),
+        on: THIRD,
+        before: series,
+        after: recordsOf(club(LAST), hide(THIRD)),
+        seen: [0],
+      },
+      {
+        did: remove(THIRD),
+        on: THIRD,
+        before: cut,
+        after: recordsOf(club(FIRST), judo(LAST), hide(THIRD)),
+        seen: [0, 1, ...deletion],
+      },
+      {
+        did: jamais,
+        before: recordsOf(club(LAST), hide(THIRD)),
+        after: recordsOf(once, shown),
+        seen: [0, 2, ...ofJamais],
+      },
+    ]
+    return read(steps, end).faults.join()
+  }
+  const again = `${THIRD} shows again`
+
+  it("accepts it when neither had seen the other", () =>
+    expect(play([], [])).not.toContain(again))
+  it("refuses it when Jamais had seen the part and its deletion", () =>
+    expect(play([], [1, 3])).toContain(again))
+  it("refuses it when the deletion had seen Jamais", () =>
+    expect(play([2, 4], [])).toContain(again))
+})
+
 describe("an event shows once again, beside a date of it that was changed alone", () => {
   const { repeat: _, ...fields } = club(LAST).fields
   const once = recordsOf({ ...club(LAST), fields })

@@ -1229,7 +1229,8 @@ class End {
       (dates.get(key) ?? NONE).map(({ event }) => event)
     const carriers = this.#carriersOf(key, date.event)
     if (this.#isBack(date)) return this.#accept("serverRestored")
-    if (this.#isGivenBack(key, date)) return this.#accept("hiddenDateBack")
+    if (this.#isGivenBack(key, date, last))
+      return this.#accept("hiddenDateBack")
     if (last.every(isDeletion) && this.#isBackWithOthers(key, date.event))
       return this.#accept("deletedDateBack")
     const part = this.#now.parts.find(({ record }) => record === date.event)
@@ -1355,19 +1356,30 @@ class End {
     )
   }
 
-  /** Another device had made the part that gives this date, unseen. */
-  #isGivenBack(key: string, { event, date }: ShownDate): boolean {
+  /**
+   * "Jamais" gives this date back, and another device had made the part that shows it, unseen.
+   * The date was deleted before that part was made, or in it. Who deletes it with "Jamais"
+   * on the screen does not see it again.
+   */
+  #isGivenBack(
+    key: string,
+    { event, date }: ShownDate,
+    last: readonly Entry[],
+  ): boolean {
     if (!date || (this.#dates.get(key) ?? NONE).length !== 1) return false
+    const isDeletedInIt = last.some(
+      (edit) => isDeletion(edit) && has(edit.before, event),
+    )
     const makers = this.#logs.filter(
       ({ before, after, was }) =>
         !has(before, event) &&
         Boolean(fieldsIn(after, event)?.repeat) &&
-        this.#isHidden(before, key) &&
-        !was.has(key),
+        (isDeletedInIt || (this.#isHidden(before, key) && !was.has(key))),
     )
     return this.#logs.some(
       (one) =>
         this.#showsHidden(one, key) &&
+        last.every(({ seen }) => !seen.has(one.id)) &&
         makers.some((maker) => isConcurrent(maker, one)),
     )
   }
