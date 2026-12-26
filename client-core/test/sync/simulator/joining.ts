@@ -360,15 +360,20 @@ function listLacking(joining: Joining): string[] {
 type Told = Omit<Contents, "calendars"> & {
   readonly calendars: readonly Json[]
 }
-/** Every rule of a script gives each day between two, so its days say it all. */
+/**
+ * Every rule of a script gives each day between two, so its days say it all. A series
+ * that came later "shows the names from its own day" (design of the repeating events),
+ * also with a rule from before it. The next one gives the days that this one leaves.
+ */
 const isInSeries = (item: LocalRecord, all: readonly LocalRecord[]) => {
-  const date = item.fields.partOf as DateOf | null | undefined
+  const date = partOf(item)
   if (!date || item.fields.repeat) return false
-  return all.some(({ record, fields }) => {
-    const rule = fields.repeat as Repeat | null | undefined
-    const family = (fields.partOf as DateOf | null | undefined)?.event ?? record
-    if (!rule || family !== date.event) return false
-    return rule.from <= date.day && date.day <= (rule.until ?? date.day)
+  return all.some((one) => {
+    const rule = one.fields.repeat as Repeat | null | undefined
+    const named = partOf(one)
+    if (!rule || (named?.event ?? one.record) !== date.event) return false
+    const first = named && named.day > rule.from ? named.day : rule.from
+    return first <= date.day && date.day <= (rule.until ?? date.day)
   })
 }
 /**

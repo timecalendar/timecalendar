@@ -587,6 +587,18 @@ import { KINDS } from "../contract"
     ],
   },
   {
+    name: "earlierDateNotCounted",
+    what: "the sheet of a joining leaves out a changed date from before the day of its series",
+    research: [],
+    patches: [
+      [
+        "src/events/families.ts",
+        "    first: numberOfDay(from) + repeat.shift,",
+        "    first: Number.NEGATIVE_INFINITY,",
+      ],
+    ],
+  },
+  {
     name: "lastDateNotCounted",
     what: "all that a joining adds is a changed date, and the sheet says nothing of it",
     research: [],
