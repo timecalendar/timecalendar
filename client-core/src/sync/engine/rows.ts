@@ -32,6 +32,24 @@ export const isOnlyHere = (row: QueueRow): boolean => row.accepted === null
 export const isLaterThan = (row: QueueRow, version: number): boolean =>
   row.accepted === null || row.accepted > version
 
+/**
+ * Whether this device had received this version of a field when a value that waits was
+ * typed there. The server compares the same two numbers. An older one gives no version,
+ * so nobody can say it.
+ */
+export const isSeenBy = (
+  rows: readonly QueueRow[],
+  field: string,
+  version: number | undefined,
+): boolean =>
+  version !== undefined &&
+  rows
+    .filter(isOnlyHere)
+    .some(
+      ({ at, fields, seen }) =>
+        at !== null && fields.includes(field) && seen >= version,
+    )
+
 /** A repair has no time: it is before everything that a student typed. */
 export const timeOf = ({ at }: QueueRow): number =>
   at === null ? 0 : Date.parse(at)

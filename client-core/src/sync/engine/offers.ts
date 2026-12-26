@@ -16,7 +16,9 @@ import { getRestoredId } from "./derivedIds"
 import {
   getEarlierId,
   getItems,
+  getReplacing,
   getTexts,
+  hasTextBeside,
   isOtherText,
   joinTasks,
   offerOver,
@@ -137,39 +139,43 @@ type Lost = {
   /** A text that the student may miss. */
   readonly isMissed: boolean
   readonly isDeletedHere: boolean
-  /** As this device shows it, with a text that it was sending back. */
+  /** As this device shows it, with a text that has a line of its own. */
   readonly held: LocalRecord | null
 }
 
-/** The fields typed on this device that the account does not have. */
-function getOwnTexts(rows: readonly QueueRow[], fields: Fields): Fields {
+/** The fields typed on this device that the account does not have, and what it cleared. */
+function getOwnTexts(
+  kind: string,
+  rows: readonly QueueRow[],
+  fields: Fields,
+): Fields {
   const names = rows.filter(isOnlyHere).flatMap((row) => row.fields)
   return Object.fromEntries(
     Object.entries(fields).filter(
-      ([name, value]) => names.includes(name) && value !== null,
+      ([name, value]) =>
+        names.includes(name) && (value !== null || isOfferedField(kind, name)),
     ),
   )
 }
 
-function lose(
-  draft: Draft,
-  { kind, record, discarded }: RecordRef & Pick<AnyRecord, "discarded">,
-  isLeft = false,
-): Lost {
+/** What the account says of an item that it deleted. */
+type Marker = RecordRef & Pick<AnyRecord, "discarded" | "discardedVersions">
+
+function lose(draft: Draft, marker: Marker, isLeft = false): Lost {
+  const { kind, record, discarded } = marker
   const ref = { kind, record }
   const local = draft.record(ref)?.fields
   const rows = draft.rowsOf(ref)
-  const own = getOwnTexts(rows, local ?? {})
+  const own = getOwnTexts(kind, rows, local ?? {})
   // A repair wins over nothing, here as on the server.
   const typed = getOwnTexts(
+    kind,
     rows.filter(({ at }) => at !== null),
     local ?? {},
   )
-  const isMissed = (name: string) => isOfferedField(kind, name)
+  const replacing = getReplacing({ typed, rows }, kind, marker)
   // The deletion carries the whole item, so it lacks nothing by mistake.
-  const isHeld =
-    discarded !== undefined &&
-    Object.keys(own).some((name) => isMissed(name) && !(name in typed))
+  const isHeld = discarded !== undefined && hasTextBeside(kind, own, replacing)
   if (!isLeft) {
     draft.unqueue(rows)
     draft.remove(ref)
@@ -178,9 +184,9 @@ function lose(
     ref,
     fields:
       local || discarded
-        ? { ...(!isHeld && local), ...discarded, ...typed }
+        ? { ...(!isHeld && local), ...discarded, ...replacing }
         : null,
-    isMissed: discarded !== undefined || Object.keys(own).some(isMissed),
+    isMissed: discarded !== undefined || hasTextBeside(kind, own, {}),
     isDeletedHere: rows.some(({ action }) => action === "delete"),
     held: local && isHeld ? { ...ref, fields: local } : null,
   }
@@ -191,7 +197,7 @@ const toTasks = (lost: readonly Lost[]): readonly LocalRecord[] =>
 
 export type Deletions = {
   readonly draft: Draft
-  readonly deleted: readonly (RecordRef & Pick<AnyRecord, "discarded">)[]
+  readonly deleted: readonly Marker[]
   /** What this device shows of an item, with what comes with these deletions. */
   readonly find: (ref: RecordRef) => Fields | undefined
   /** The item as the account has it, when it comes with these deletions. */

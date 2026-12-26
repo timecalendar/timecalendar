@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { ALL_CASES } from "./allCases"
+import { BOTH_TEXTS } from "./bothTextsCases"
 import type { Case } from "./cases"
 import { CLOSED_LINE_CASES } from "./closedLineCases"
 import { RESTORED_LINE_CASES } from "./restoredLineCases"
@@ -57,7 +58,8 @@ describe.each([1, 1000])("the same scripts, in pages of %i", (page) => {
 
 // In pages of 1, the account takes an edit and a deletion in two messages.
 describe.each([1, 2, 50])("a task that changed event, in pages of %i", (page) =>
-  it.each([...MOVED_TASKS, ...MOVED_TO_DELETED])("$name", (one) =>
-    play({ ...one, script: { ...one.script, page } }),
+  it.each([...MOVED_TASKS, ...MOVED_TO_DELETED, ...BOTH_TEXTS])(
+    "$name",
+    (one) => play({ ...one, script: { ...one.script, page } }),
   ),
 )

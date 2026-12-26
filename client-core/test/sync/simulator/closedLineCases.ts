@@ -2,12 +2,14 @@ import {
   add,
   all,
   bringBack,
+  bringBackText,
   canRead,
   type Case,
   define,
   demand,
   EVENT,
   hasTitle,
+  holds,
   remove,
   script,
   signIn,
@@ -58,6 +60,42 @@ const hasBothAndNoLine = ({ devices }: End): void => {
   demand(records.length === 2, "the event and its task on device 0", records)
 }
 
+/** Device 0 types "v2" in a task that device 2 deletes without having seen "v1". */
+const withThird = (...received: readonly Action[]) =>
+  script(
+    [EVENT, TASK],
+    0,
+    [
+      add(0),
+      add(0, 1),
+      sync(0),
+      sync(1),
+      sync(2),
+      typeTask(1, "v1"),
+      sync(1),
+      ...received,
+      remove(2, 1),
+      sync(2),
+      sync(1),
+      typeTask(0, "v2"),
+      sync(0),
+      closeLine(0),
+      type(2, "newer"),
+      sync(2),
+      sync(0),
+      remove(0),
+      sync(0),
+      closeLine(0),
+      sync(1),
+      bringBack(1),
+      bringBack(1),
+      sync(1),
+      bringBackClosed(0),
+      sync(0),
+    ],
+    { devices: 3, page: 10 },
+  )
+
 const TASKS: readonly Case[] = [
   define(
     "closed line: a task joins the closed line of its event, and the text loses",
@@ -92,39 +130,13 @@ const TASKS: readonly Case[] = [
   ),
   define(
     "closed line: a third device had another text, and the account never had this one",
-    script(
-      [EVENT, TASK],
-      0,
-      [
-        add(0),
-        add(0, 1),
-        sync(0),
-        sync(1),
-        sync(2),
-        typeTask(1, "v1"),
-        sync(1),
-        remove(2, 1),
-        sync(2),
-        sync(1),
-        typeTask(0, "v2"),
-        sync(0),
-        closeLine(0),
-        type(2, "newer"),
-        sync(2),
-        sync(0),
-        remove(0),
-        sync(0),
-        closeLine(0),
-        sync(1),
-        bringBack(1),
-        bringBack(1),
-        sync(1),
-        bringBackClosed(0),
-        sync(0),
-      ],
-      { devices: 3, page: 10 },
-    ),
+    withThird(sync(0)),
     { check: canRead(0, "v2") },
+  ),
+  define(
+    "closed line: a third device had another text, that this one never received",
+    withThird(),
+    { check: holds("task", { text: "v1" }, { text: "v2" }) },
   ),
 ]
 
@@ -155,8 +167,8 @@ const LOSES = define(
   { check: canRead(0, "v2") },
 )
 
-const BESIDE = define(
-  "closed line: two devices bring a text back beside another, and one edits it",
+/** Device 0 types "v2" in an event that device 2 deletes without having seen "v1". */
+const bothBack = (...received: readonly Action[]) =>
   script(
     [EVENT],
     0,
@@ -167,12 +179,13 @@ const BESIDE = define(
       sync(2),
       type(1, "v1"),
       sync(1),
+      ...received,
       remove(2),
       sync(2),
       sync(1),
       type(0, "v2"),
       sync(0),
-      bringBack(0),
+      bringBackText(0, "v2"),
       sync(0),
       sync(1),
       sync(2),
@@ -183,9 +196,19 @@ const BESIDE = define(
       sync(2),
     ],
     { devices: 3, page: 10 },
+  )
+const BESIDE: readonly Case[] = [
+  define(
+    "closed line: two devices bring a text back beside another, and one edits it",
+    bothBack(sync(0)),
+    { check: all(canRead(2, "v1"), hasTitle("personalEvent", "v2")) },
   ),
-  { check: all(canRead(2, "v1"), hasTitle("personalEvent", "v2")) },
-)
+  define(
+    "closed line: only the text typed here comes back, and another device edits it",
+    bothBack(),
+    { check: all(holds("personalEvent", { title: "v3" }), canRead(0, "v1")) },
+  ),
+]
 
 /** Device 0 loses "same text", leaves the account, and types it in the next one. */
 const inNextAccount = (left: Action): Case["script"] =>
@@ -234,6 +257,6 @@ const NEXT_ACCOUNT: readonly Case[] = [
 export const CLOSED_LINE_CASES: readonly Case[] = [
   ...TASKS,
   LOSES,
-  BESIDE,
+  ...BESIDE,
   ...NEXT_ACCOUNT,
 ]

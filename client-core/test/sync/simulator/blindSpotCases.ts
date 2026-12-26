@@ -56,6 +56,8 @@ import {
   emptyNote,
   joinsChanged,
   otherColor,
+  typedOverLast,
+  typedOverLastTwice,
   typedWhileBroughtBack,
 } from "./restoredLineCases"
 import type { Action } from "./script"
@@ -2368,16 +2370,35 @@ const MOVED_LINES: readonly BlindSpot[] = [
 
 /** The one that typed first has its text in an open line, with the id of that text. */
 const BESIDE_WHAT_IS_BACK = [
-  ["besideClosed", "closed"],
   ["besideHidden", "in no list"],
   ["besideOtherText", "with the text that is back"],
-  ["besideOtherItem", "with the id of another item"],
+  ["besideWithoutLast", "without the last text of the account"],
 ].map(([bug = "", how]) =>
   spot(
     bug,
     `blind spot: a text typed while its event was brought back is in a line ${how}`,
     typedWhileBroughtBack("typed first", "typed last"),
   ),
+)
+
+/** The same, but device 2 had received the last text of the account, and typed over it. */
+const BESIDE_LAST = [
+  ["besideHidden", "in no list"],
+  ["besideOtherText", "with the text that is back"],
+  ["besideClosed", "that is closed"],
+  ["besideOtherItem", "with the id of another item"],
+].map(([bug = "", how]) =>
+  spot(
+    bug,
+    `blind spot: a text typed over the last one of the account is in a line ${how}`,
+    typedOverLast,
+  ),
+)
+
+const CLOSED_BEFORE = spot(
+  "besideClosed",
+  "blind spot: the student closed a line with the same id, before a restore of the server",
+  typedOverLastTwice,
 )
 
 /** `calendar_not_found` is only for a link whose calendar the server lost (D05). */
@@ -2806,12 +2827,12 @@ const besideOlderLine = (...synced: readonly Action[]) =>
   )
 const HAD_ANOTHER_LINE = [
   spot(
-    "besideWithoutLast",
+    "earlierTextOnly",
     "blind spot: a line stands beside the task that is back, and does not show the last text",
     besideOlderLine(sync(2)),
   ),
   spot(
-    "besideWithoutLast",
+    "earlierTextOnly",
     "blind spot: a line from before a deletion, on a device that never had the last text",
     besideOlderLine(),
   ),
@@ -2882,6 +2903,8 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...JOINED_LINES,
   ...MOVED_LINES,
   ...BESIDE_WHAT_IS_BACK,
+  ...BESIDE_LAST,
+  CLOSED_BEFORE,
   NOTHING_IS_BACK,
   ...NOT_FOUND,
   ...BACK_AFTER_TWO_RESTORES,

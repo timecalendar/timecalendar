@@ -8,7 +8,12 @@ import type {
   RecordRef,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
-import { offerOver } from "../engine/earlierOffers"
+import {
+  getReplacing,
+  getTexts,
+  hasTextBeside,
+  offerOver,
+} from "../engine/earlierOffers"
 import { groupTasks, type InAccount, type Plan } from "./plan"
 import { getEventOf, has, isOfferedField, keyOf, textsOf } from "./values"
 
@@ -60,11 +65,31 @@ const canBeRemoved = (kind: string, rows: readonly QueueRow[]) =>
 const getTypedFields = (rows: readonly QueueRow[]) =>
   rows.filter(({ at }) => at !== null).flatMap(({ fields }) => fields)
 
-/** It only gives back that something was cleared: nobody misses that, as in a page. */
-const isClearedOnly = ({ action, at, fields }: QueueRow, item: LocalRecord) =>
-  action === "set" &&
-  at === null &&
-  fields.every((name) => (item.fields[name] ?? null) === null)
+const getTyped = (item: LocalRecord, rows: readonly QueueRow[]): Fields => {
+  const names = getTypedFields(rows)
+  return Object.fromEntries(
+    Object.entries(item.fields).filter(([name]) => names.includes(name)),
+  )
+}
+
+/**
+ * It only says that a text is empty now, or gives back that something was cleared: nobody
+ * misses that, as in a page.
+ */
+const isClearedOnly = ({ action, at, fields }: QueueRow, item: LocalRecord) => {
+  const values = Object.fromEntries(
+    fields.map((name) => [name, item.fields[name] ?? null]),
+  )
+  return (
+    action === "set" &&
+    !hasTextBeside(item.kind, values, {}) &&
+    fields.every(
+      (name) =>
+        isOfferedField(item.kind, name) ||
+        (at === null && values[name] === null),
+    )
+  )
+}
 
 /** This device gives back a text that a restore took. */
 const isSentBack = (rows: readonly QueueRow[]) =>
@@ -74,23 +99,19 @@ const isSentBack = (rows: readonly QueueRow[]) =>
   )
 
 /**
- * The last text of the account, with what was typed here and never sent. The
- * deletion carries the whole item. So when this device's own text has a line of
- * its own, nothing of it goes into this one.
+ * The last text of the account, with what was typed here in its place. The deletion
+ * carries the whole item. So when this device's own text has a line of its own, nothing
+ * that it only shows goes into this one.
  */
 function getLastText(
   { fields }: LocalRecord,
-  rows: readonly QueueRow[],
+  replacing: Fields,
   { marker, isHeld }: { marker: AnyRecord | undefined; isHeld: boolean },
 ): Fields {
-  const names = getTypedFields(rows)
-  const typedHere = Object.entries(fields).filter(([name]) =>
-    names.includes(name),
-  )
   return {
     ...(!(isHeld && marker?.discarded) && fields),
     ...marker?.discarded,
-    ...Object.fromEntries(typedHere),
+    ...replacing,
   }
 }
 
@@ -131,19 +152,29 @@ export function applyDeletions(context: Context) {
   }
   for (const item of plan.listRecords()) {
     const key = keyOf(item)
-    const rows = plan.rowsOf(key).filter((row) => !isClearedOnly(row, item))
+    const all = plan.rowsOf(key)
+    const rows = all.filter((row) => !isClearedOnly(row, item))
     const marker = account.deleted.get(key)
     if (!marker && !isGoneWithEvent(item)) continue
-    if (!canBeRemoved(item.kind, rows)) continue
+    if (!canBeRemoved(item.kind, all)) continue
     const hasOtherText =
       marker?.discarded !== undefined && context.isUnseenAt(marker.version)
-    if (hasOtherText) sayOtherText(plan, item, rows, marker.discarded)
-    const isHeld = context.areBothOffered && (hasOtherText || isSentBack(rows))
+    if (hasOtherText) sayOtherText(plan, item, all, marker.discarded)
+    // What was cleared counts here: it replaces a text that this device had received.
+    const typed = getTyped(item, all)
+    const replacing = getReplacing(
+      { typed, rows: all },
+      item.kind,
+      marker ?? {},
+    )
+    const isHeld =
+      hasTextBeside(item.kind, typed, replacing) ||
+      (context.areBothOffered && (hasOtherText || isSentBack(rows)))
     lost.push({
       ...(isHeld && { held: item }),
       kind: item.kind,
       record: item.record,
-      fields: getLastText(item, rows, { marker, isHeld }),
+      fields: getLastText(item, replacing, { marker, isHeld }),
       deletedHere: rows.some(isDeletion),
       isUnseen:
         rows.length > 0 ||
@@ -263,6 +294,9 @@ function offerBack({ plan, account, now }: Context, lost: Lost[]) {
     if (!item.isUnseen) continue
     // Only a kind with a text to lose has something to offer.
     if (!textsOf(item.kind).some((name) => has(item.fields, name))) continue
+    // Nobody misses a text that is empty, unless the deletion brought the item.
+    const { discarded } = account.deleted.get(keyOf(item)) ?? {}
+    if (!discarded && getTexts(item).length === 0) continue
     const event =
       item.kind === "personalEvent"
         ? item.record

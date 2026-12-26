@@ -195,17 +195,25 @@ describe("the messages of the contract, on a device", () => {
 
       // Each text thrown away elsewhere can be read, or was restored already. The
       // device that sent its own text to a deleted item offers that one: it holds it
-      // (table of D02), and the other devices offer the one of the account.
+      // (table of D02), and the other devices offer the one of the account. It offers
+      // both when it had never received the one of the account.
       const offered = JSON.stringify([offers, records])
       for (const deletion of answer.records) {
-        const shown = new Map(Object.entries(deletion.discarded ?? {}))
-        for (const change of request.changes)
-          if (nameOf(change) === nameOf(deletion) && change.at !== null)
-            for (const [name, value] of Object.entries(change.set ?? {}))
-              shown.set(name, value)
-        for (const name of ["title", "text"])
-          if (deletion.discarded?.[name])
-            expect(offered).toContain(JSON.stringify(shown.get(name)))
+        const { discarded = {}, discardedVersions = {} } = deletion
+        for (const name of ["title", "text"]) {
+          const texts = new Set([discarded[name]].filter(Boolean))
+          for (const change of request.changes) {
+            const typed = change.set?.[name]
+            if (nameOf(change) !== nameOf(deletion) || change.at === null)
+              continue
+            if (texts.size === 0 || typed === undefined) continue
+            if (change.seen >= (discardedVersions[name] ?? Infinity))
+              texts.clear()
+            texts.add(typed)
+          }
+          for (const text of texts)
+            expect(offered).toContain(JSON.stringify(text))
+        }
       }
 
       // What was answered is never sent again under the same id.

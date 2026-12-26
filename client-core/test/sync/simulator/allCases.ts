@@ -1,6 +1,7 @@
 import { ASKED_AGAIN } from "./askedAgainCases"
 import { BETWEEN_PAGES } from "./betweenPagesCases"
 import { BLIND_SPOT_CASES } from "./blindSpotCases"
+import { BOTH_TEXTS } from "./bothTextsCases"
 import { CASES } from "./cases"
 import { CUT_CREATIONS } from "./cutCreationCases"
 import { CLOSED_LINE_CASES } from "./closedLineCases"
@@ -35,6 +36,7 @@ export const ALL_CASES = [
   ...ASKED_AGAIN,
   ...BETWEEN_PAGES,
   ...BLIND_SPOT_CASES,
+  ...BOTH_TEXTS,
   ...CASES,
   ...CLOSED_LINE_CASES,
   ...RESTORED_LINE_CASES,

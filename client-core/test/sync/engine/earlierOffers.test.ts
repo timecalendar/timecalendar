@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
-import type { Fields, OfferedText } from "../../../src/sync/contract"
-import { offerOver } from "../../../src/sync/engine/earlierOffers"
+import type { Fields, OfferedText, QueueRow } from "../../../src/sync/contract"
+import {
+  getReplacing,
+  hasTextBeside,
+  offerOver,
+} from "../../../src/sync/engine/earlierOffers"
 
 const RECORD = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
 const NOW = "2026-10-20T08:00:00.000Z"
@@ -140,5 +144,98 @@ describe("two texts for one item", () => {
       expect.arrayContaining([first, second]),
     )
     expect(lines).toHaveLength(2)
+  })
+})
+
+describe("what was typed here, when a deletion brings another text", () => {
+  const waiting = (more: Partial<QueueRow> = {}): QueueRow => ({
+    kind: "personalEvent",
+    record: RECORD,
+    id: "waiting",
+    action: "set",
+    fields: ["title", "description", "color"],
+    at: NOW,
+    seen: 5,
+    replaces: [],
+    accepted: null,
+    refused: [],
+    ...more,
+  })
+  const typed: Fields = {
+    title: "here",
+    description: "here",
+    color: "#000001",
+  }
+  const there = { title: "there", description: "there", color: "#000002" }
+  const at = (title: number, description: number) => ({
+    title,
+    description,
+    color: 9,
+  })
+  const getNames = (
+    marker: Parameters<typeof getReplacing>[2],
+    { rows = [waiting()], own = typed } = {},
+  ) => Object.keys(getReplacing({ typed: own, rows }, "personalEvent", marker))
+
+  it("replaces each text that this device had received, and no other", () => {
+    const names = (title: number, description: number) =>
+      getNames({ discarded: there, discardedVersions: at(title, description) })
+    expect(names(5, 5)).toEqual(["title", "description", "color"])
+    expect(names(6, 5)).toEqual(["description", "color"])
+    expect(names(5, 6)).toEqual(["title", "color"])
+    // A color is not a text: the one chosen here stays in the line of the item.
+    expect(names(6, 6)).toEqual(["color"])
+  })
+
+  it("replaces no other text of a server that says no versions", () => {
+    expect(getNames({ discarded: there })).toEqual(["color"])
+    expect(getNames({})).toEqual(["title", "description", "color"])
+  })
+
+  it("counts what a student typed over this field, and nothing else", () => {
+    const discardedVersions = at(6, 5)
+    const namesWith = (more: Partial<QueueRow>) =>
+      getNames(
+        { discarded: there, discardedVersions },
+        { rows: [waiting(), waiting({ id: "later", seen: 6, ...more })] },
+      )
+    expect(namesWith({})).toContain("title")
+    expect(namesWith({ at: null })).not.toContain("title")
+    expect(namesWith({ fields: ["color"] })).not.toContain("title")
+    // Its value came to the account, and another one waits.
+    expect(namesWith({ accepted: 7 })).not.toContain("title")
+  })
+
+  it("does not say one text twice", () => {
+    const own = { title: "Cafe\u0301" }
+    const discarded = { title: "Caf\u00e9" }
+    expect(getNames({ discarded }, { own })).toEqual(["title"])
+  })
+
+  it("counts a text that was cleared here as typed, and never as a text", () => {
+    const own = { title: "here", description: null }
+    const marker = { discarded: there, discardedVersions: at(5, 5) }
+    const rows = [waiting()]
+    const replacing = getReplacing(
+      { typed: own, rows },
+      "personalEvent",
+      marker,
+    )
+    expect(replacing).toEqual(own)
+    expect(hasTextBeside("personalEvent", own, {})).toBe(true)
+    expect(hasTextBeside("personalEvent", own, { title: "here" })).toBe(false)
+    const empty = { description: "", color: "#000001" }
+    expect(hasTextBeside("personalEvent", empty, {})).toBe(false)
+  })
+
+  it("loses no text to a field that was cleared here", () => {
+    const own = { title: "here", description: null }
+    const discarded = { title: "here", description: "there" }
+    expect(getNames({ discarded }, { own })).toEqual(["title"])
+    // Nor does a cleared one of the account take the place of what was typed.
+    expect(getNames({ discarded: own }, { own: discarded })).toEqual([
+      "title",
+      "description",
+    ])
   })
 })

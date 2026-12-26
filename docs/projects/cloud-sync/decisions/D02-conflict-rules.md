@@ -85,11 +85,15 @@ computed from the old ones. Two devices that both restore therefore write the sa
 so an edit made after the first restore stays. A device that receives the item closes its own line once every task it
 offers exists there.
 
-An item that is offered can live again, after a restore of the server or because it was deleted while signed out, and then
-be deleted with another text. A restore can also take a text that a device still shows. Nothing says which text was typed
-last, so the device offers each of them, in a line of its own with its own 30 days, and never the same text of one item in
-two lines. [Restaurer] on an earlier line creates an item of its own. Two devices that restore the same earlier text write
-the same item. A text that was brought back and lost to another one is offered again.
+An item that is offered can live again, after a restore of the server or because it was deleted while signed out, and
+then be deleted with another text. A restore can also take a text that a device still shows. Nothing says which text was
+typed last, so the device offers each of them, in a line of its own with its own 30 days, and never the same text of one
+item in two lines. The same is true when a deletion brings a text that this device had never received, while another
+text of the same field, typed here, still waits. The device offers both: the text of the account in the line of the
+item, as on the other devices, and the one typed here beside it. A text that this device had received before the new one
+was typed is replaced, as by any edit, and gets no line. [Restaurer] on an earlier line creates an item of its own. Two
+devices that restore the same earlier text write the same item. A text that was brought back and lost to another one is
+offered again.
 
 A phone or tablet that keeps its data keeps its offers for the rest of their 30 days: after signing out with "keep",
 after the account was deleted, and when the same student joins an account again, whatever the answer on the sheet. When
@@ -352,6 +356,10 @@ It accepts no other. It does not play loss 14, because it gives the new epoch at
 - D02, amendment (a task moved to an event already deleted is deleted too, and offered back): approved by advisor (Claude
   Opus 5.6 xhigh, task repeat-gate-move-to-deleted, round 1), 2026-12-25, verdict `approve option 1`, all texts applied;
   mandate: "hey can we go further and auto until the end this project"; evidence `main` at `3a2d69963`
+- D02, amendment (a deletion brings a text that this device never received, and another one typed here waits: both are
+  offered): approved by advisor (Claude Opus 5.6 xhigh, task advisor-two-texts, round 1), 2026-12-26, verdict
+  `approve_with_edits`; mandate: "auto until the end"; evidence `main` at `3a2d69963`, #979 at
+  `2216f071f`
 - D02, amendment (a task whose event the account no longer knows, edge case 124): approved by advisor (Claude Opus 5.6 xhigh,
   task advisor-eventless-task, round 1), 2026-12-26, verdict `approve_with_edits`; mandate: "auto until the end"; evidence
   `main` at `3e38d7cb7`, #980 at `1b70d60f1`

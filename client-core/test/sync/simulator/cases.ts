@@ -117,6 +117,13 @@ export const bringBack = (d: number, n = 0): Action => ({
   d,
   n,
 })
+/** Brings the line back that says this text. */
+export const bringBackText = (d: number, text: string): Action => ({
+  a: "restoreOffer",
+  d,
+  n: 0,
+  text,
+})
 export const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
 export const step = (
   d: number,
@@ -2630,7 +2637,7 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { page: 2, isSpread: true, devices: 3 },
     ),
-    { check: offers(1, "personalEvent", 1, "typed here") },
+    { check: offers(1, "personalEvent", 2, "older", "typed here") },
   ),
   define(
     "between pages: a page with results brings a merge, and not the calendar that stays",
@@ -2665,14 +2672,18 @@ const FROM_RANDOM: readonly Case[] = [
         sync(2),
         sync(0),
         sync(1),
-        bringBack(1),
+        bringBackText(1, "typed first"),
         sync(1),
         sync(0),
       ],
       { devices: 3 },
     ),
     {
-      check: all(hasTitle("personalEvent", "typed first"), canRead(0, "later")),
+      check: all(
+        hasTitle("personalEvent", "typed first"),
+        canRead(0, "typed later"),
+        canRead(1, "typed later"),
+      ),
     },
   ),
   define(
@@ -3362,7 +3373,7 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { page: 1, devices: 3 },
     ),
-    { check: offers(1, "personalEvent", 1, "typed here") },
+    { check: offers(1, "personalEvent", 2, "older", "typed here") },
   ),
   define(
     "random: a restore takes a second yes, and its only device removes its data",

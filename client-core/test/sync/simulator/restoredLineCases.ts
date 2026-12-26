@@ -2,6 +2,7 @@ import type { AnyChange } from "../../../src/sync/contract"
 import {
   add,
   all,
+  backUpServer,
   bringBack,
   canRead,
   type Case,
@@ -30,7 +31,7 @@ import {
   type,
   wait,
 } from "./cases"
-import { erase, typeTask } from "./lineCases"
+import { closeLine, erase, typeTask } from "./lineCases"
 import { bothBringBack, hasNoLine, opensAfter } from "./lineEndCases"
 import type { Action, Script } from "./script"
 import { SERIES } from "./series"
@@ -516,6 +517,39 @@ const LEAVING: readonly Case[] = [
     ]),
   ),
 ]
+/** Devices 0 and 2 type the same words over "v1", which device 1 had never seen. */
+const sameWords = (...received: readonly Action[]) =>
+  script(
+    [EVENT],
+    0,
+    [
+      add(0),
+      sync(0),
+      sync(1),
+      sync(2),
+      type(0, "v1"),
+      sync(0),
+      ...received,
+      remove(1),
+      sync(1),
+      type(0, "typed"),
+      sync(0),
+      type(2, "typed"),
+      sync(2),
+      bringBack(1),
+      sync(1),
+      sync(0),
+      sync(2),
+      bringClosedBack(0),
+      bringClosedBack(2),
+      { ...type(2, "changed"), n: 1 },
+      sync(2),
+      ...opensAfter(0, 31),
+      sync(0),
+    ],
+    { devices: 3 },
+  )
+
 const PAGES: readonly Case[] = [
   define(
     // The phone has the text in a line, and the older one on its screen for a page.
@@ -558,36 +592,18 @@ const PAGES: readonly Case[] = [
   define(
     // Device 2 typed the same words, and its line gives them the same id.
     "restored line: a text beside another one waits for more than 30 days",
-    script(
-      [EVENT],
-      0,
-      [
-        add(0),
-        sync(0),
-        sync(1),
-        sync(2),
-        type(0, "v1"),
-        sync(0),
-        remove(1),
-        sync(1),
-        type(0, "typed"),
-        sync(0),
-        type(2, "typed"),
-        sync(2),
-        bringBack(1),
-        sync(1),
-        sync(0),
-        sync(2),
-        bringClosedBack(0),
-        bringClosedBack(2),
-        { ...type(2, "changed"), n: 1 },
-        sync(2),
-        ...opensAfter(0, 31),
-        sync(0),
-      ],
-      { devices: 3 },
-    ),
+    sameWords(sync(2)),
     { check: canRead(0, "typed") },
+  ),
+  define(
+    "restored line: device 2 never received the text beside its own, and nobody loses one",
+    sameWords(),
+    {
+      check: all(
+        holds("personalEvent", { title: "changed" }, { title: "typed" }),
+        offersNothing(0, 1, 2),
+      ),
+    },
   ),
   define(
     "restored line: the task loses at once, and its event a page later",
@@ -724,6 +740,18 @@ const noRule: readonly Action[] = [
 ]
 const otherSeriesColor = [edit(1, 2)]
 
+/** Device 1 deletes a task unseen, and the text of that task is in a line on it. */
+const withTwoTasks = [add(0, 1), add(0, 1), sync(0), sync(1)]
+const lineOfOne = [
+  typeTask(0, "a line on device 1"),
+  sync(0),
+  remove(1, 1),
+  sync(1),
+  sync(0),
+  sync(2),
+]
+const lineOnDevice1: readonly Action[] = [...withTwoTasks, ...lineOfOne]
+
 /**
  * Device 1 deletes an event and brings it back, while two devices type in its task.
  * Device 2 hears of the deletion and of the event that is back in one answer.
@@ -738,16 +766,7 @@ export const typedWhileBroughtBack = (
     1,
     [
       ...before,
-      add(0, 1),
-      add(0, 1),
-      sync(0),
-      sync(1),
-      typeTask(0, "a line on device 1"),
-      sync(0),
-      remove(1, 1),
-      sync(1),
-      sync(0),
-      sync(2),
+      ...lineOnDevice1,
       remove(1),
       typeTask(2, kept),
       typeTask(0, last),
@@ -755,17 +774,86 @@ export const typedWhileBroughtBack = (
     ],
     { devices: 3 },
   )
-/** A text beside the item that is back has a line of its own (design.md). */
+/** The same, but device 2 has received the last text, and types over it. */
+const typesOverLast = (last: string): readonly Action[] => [
+  ...lineOfOne,
+  typeTask(0, last),
+  sync(0),
+  sync(2),
+  remove(1),
+  typeTask(2, "typed over it"),
+  bringBack(1),
+]
+export const typedOverLast: Script = script(
+  [EVENT, TASK],
+  1,
+  [...withTwoTasks, ...typesOverLast("typed last")],
+  { devices: 3 },
+)
+const allSync = [sync(0), sync(1), sync(2)]
+/** All of it twice, after a restore. The student closed the line the first time only. */
+export const typedOverLastTwice: Script = script(
+  [EVENT, TASK],
+  1,
+  [
+    ...withTwoTasks,
+    sync(2),
+    backUpServer,
+    ...typesOverLast("typed last"),
+    sync(1),
+    sync(2),
+    closeLine(2),
+    wait(31 * 24),
+    ...allSync,
+    restoreServer,
+    ...[0, 1, 2].map((d): Action => ({ a: "wipe", d })),
+    ...allSync,
+    ...typesOverLast("typed last again"),
+    sync(1),
+    sync(2),
+    sync(2),
+  ],
+  { devices: 3 },
+)
+
+/**
+ * A text beside the item that is back has a line of its own (design.md). Device 2 never
+ * received the last one: it offers both, in the line of their event.
+ */
+const besideWhatIsBack = all(
+  offers(2, "personalEvent", 3, "typed first", "typed last"),
+  lines(0, "typed last"),
+)
 const BESIDE: readonly Case[] = [
+  define(
+    "restored line: the student closes the line beside the event that is back",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        ...lineOnDevice1,
+        remove(1),
+        type(2, "sent"),
+        sync(2),
+        type(2, "typed over it"),
+        bringBack(1),
+        sync(1),
+        sync(2),
+        closeLine(2),
+      ],
+      { devices: 3 },
+    ),
+    { check: offersNothing(2) },
+  ),
   define(
     "restored line: each device offers what it typed, beside the event that is back",
     typedWhileBroughtBack("typed first", "typed last"),
-    { check: all(lines(2, "typed first"), lines(0, "typed last")) },
+    { check: besideWhatIsBack },
   ),
   define(
     "restored line: the same, and the clock of device 2 is 60 minutes behind",
     typedWhileBroughtBack("typed first", "typed last", clock(2, -60)),
-    { check: all(lines(2, "typed first"), lines(0, "typed last")) },
+    { check: besideWhatIsBack },
   ),
 ]
 

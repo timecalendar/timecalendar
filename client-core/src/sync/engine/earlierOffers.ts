@@ -1,9 +1,11 @@
 import {
+  type AnyRecord,
   type Fields,
   type Instant,
   type Json,
   type LocalRecord,
   type OfferedText,
+  type QueueRow,
   type RecordRef,
 } from "../contract"
 import { keepFamily } from "../comparison/families"
@@ -15,13 +17,14 @@ import {
   toOrdered,
 } from "../comparison/values"
 import { getDerivedId } from "./derivedIds"
-import { keyOf } from "./rows"
+import { isSeenBy, keyOf } from "./rows"
 
 // After a restore of the server, one item may have two texts that a deletion
 // throws away: the one that this device offers already, or still shows, and the
 // one of the account. Nothing says which was typed last, and each may be the only
 // copy. So both stay (D02): the newer one in the line of the item, the earlier
-// one in a line of its own, with an id made from its text.
+// one in a line of its own, with an id made from its text. The same is true of a text
+// of the account that this device never received, while another one typed here waits.
 
 /**
  * The texts of an item, by name. A cleared one is like one never written. A value
@@ -47,6 +50,44 @@ export function getTexts(item: LocalRecord): readonly [string, Json][] {
 export const isOtherText = (item: LocalRecord, other: Fields): boolean =>
   getTexts(item).some(
     ([name, value]) => !isSame(name, value, other[name] ?? null),
+  )
+
+/**
+ * What was typed here, but for each text that waits while the deletion brings another
+ * one that this device had not received. That one is not replaced: both are offered. To
+ * clear a text is to type too, and only replaces a text that was received.
+ */
+export function getReplacing(
+  { typed, rows }: { typed: Fields; rows: readonly QueueRow[] },
+  kind: string,
+  {
+    discarded = {},
+    discardedVersions,
+  }: Pick<AnyRecord, "discarded" | "discardedVersions">,
+): Fields {
+  const unseen = getTexts({ kind, record: "", fields: discarded }).filter(
+    ([name, value]) =>
+      name in typed &&
+      !isSame(name, value, typed[name] ?? null) &&
+      !isSeenBy(rows, name, discardedVersions?.[name]),
+  )
+  const names = new Set(unseen.map(([name]) => name))
+  return Object.fromEntries(
+    Object.entries(typed).filter(([name]) => !names.has(name)),
+  )
+}
+
+/**
+ * One of these texts of this device has no place in the line of the item, and needs a
+ * line of its own. Never one that was cleared: nobody misses what is empty.
+ */
+export const hasTextBeside = (
+  kind: string,
+  own: Fields,
+  replacing: Fields,
+): boolean =>
+  getTexts({ kind, record: "", fields: own }).some(
+    ([name]) => !(name in replacing),
   )
 
 /** The same on every device that offers this text, like a restored id. */
