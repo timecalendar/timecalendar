@@ -40,7 +40,8 @@ const onDay = (
 /**
  * What the form holds. Its date can go to another day while it is open: what nobody typed
  * goes there with it, by the rules of `client-core`. An event that shows once does not move
- * its form. The memos are written out, since a build without the compiler needs them too.
+ * its form. The memos are written out, as in `use-form-repeat.ts`: its reader must get the
+ * same moments and the same `opened` while a text is typed, also without the compiler.
  */
 export function useFormValues(
   first: EventFormValues,
@@ -68,7 +69,6 @@ export function useFormValues(
     const formClock = { zone, clock: intlClock }
     return onDay(first, isDated, dayKeyToDate(replacedDay, zone), formClock)
   }, [replacedDay, initial, first, isDated, zone])
-  const values = useMemo(() => ({ ...texts, ...time }), [texts, time])
 
   const update: UpdateEventFormValue = (key, value) => {
     if (key !== "startsAt" && key !== "endsAt")
@@ -79,5 +79,5 @@ export function useFormValues(
       pick(previous, value as Date, new Date(eventStart), formClock),
     )
   }
-  return { values, time, initial, opened, update }
+  return { values: { ...texts, ...time }, time, initial, opened, update }
 }
