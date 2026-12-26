@@ -317,7 +317,7 @@ describe("a text of Swimming, when Handball starts at the same time", () => {
   // Each part has a date of its own there, with the task that it got.
   it.each([
     { what: "looked at", shoes: "elsewhere", keys: "", saved: "Shoes" },
-    { what: "typed on", shoes: "elsewhere", keys: "!", saved: "Shoes !" },
+    { what: "typed on", shoes: "elsewhere", keys: "!", saved: "! Shoes" },
     {
       what: "typed on and emptied",
       shoes: "elsewhere",
@@ -327,7 +327,7 @@ describe("a text of Swimming, when Handball starts at the same time", () => {
     { what: "submitted", shoes: "elsewhere", keys: "{Enter}", saved: "Shoes" },
     { what: "looked at", shoes: "nowhere", keys: "", saved: "" },
     { what: "looked at", shoes: "here", keys: "", saved: "Shoes" },
-    { what: "typed on", shoes: "here", keys: "!", saved: "Shoes !" },
+    { what: "typed on", shoes: "here", keys: "!", saved: "! Shoes" },
     {
       what: "typed on and emptied",
       shoes: "here",
@@ -350,6 +350,11 @@ describe("a text of Swimming, when Handball starts at the same time", () => {
       const shown = typed()
       if (keys !== "") await typeOnHandball(keys)
       await close()
+      // What closing saves is written before it is sent.
+      const saves = ["Towel", ...saved.split(" ")].filter(Boolean)
+      await waitFor(() =>
+        expect(useWorkspaceStore.getState().tasks).toHaveLength(saves.length),
+      )
       await settle()
       await open(HANDBALL, "Swimming")
       expect({ onHandball: shown, onSwimming: typed() }).toEqual({
@@ -357,7 +362,9 @@ describe("a text of Swimming, when Handball starts at the same time", () => {
         onSwimming: "Goggles",
       })
       const lines = linesOf(await read(write))
-      expect(lines).toContain(`10-29 Handball ${saved}`.trimEnd())
+      // The rows come in the order of their ids.
+      const handball = lines.find((line) => line.startsWith("10-29 Handball"))
+      expect(handball?.split(" ").slice(2).toSorted().join(" ")).toBe(saved)
       expect(lines).toContain("10-29 Swimming Towel")
     },
   )
