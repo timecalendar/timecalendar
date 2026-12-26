@@ -11,6 +11,7 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { applyToPhone, signIn } from "@/test-support/sync-memory"
 
 import {
+  addAgain,
   findAll,
   getById,
   getByToken,
@@ -310,56 +311,117 @@ describe("user-calendars repository", () => {
 })
 
 describe("a calendar of an older version, which has the shared name alone", () => {
-  const receive = async (fields: Fields, server?: CalendarOnServer) => {
+  const receive = async (fields: Fields, server?: CalendarOnServer | null) => {
     const [record] = subscriptions()
     await applyToPhone({
       do: "put",
       kind: "calendar",
       record: record!,
       fields,
-      ...(server && { calendar: server }),
+      ...(server !== undefined && { calendar: server }),
     })
   }
   const share = () => nameToShare(subscriptions()[0]!)
+  const forgetAccount = () => applyToPhone({ do: "erase", parts: ["memory"] })
+  const HOLDERS: [string, () => Promise<void>][] = [
+    ["signed in", async () => undefined],
+    ["after keeping the data", () => signIn({ status: "kept" })],
+    ["when the phone forgot the account", forgetAccount],
+  ]
   beforeEach(async () => {
     seed()
     saveSubscriptionsAtStart()
     await signIn()
   })
 
-  describe.each<[string, () => Promise<void>]>([
-    ["signed in", async () => undefined],
-    ["after keeping the data", () => signIn({ status: "kept" })],
-    [
-      "when the phone forgot the account",
-      () => applyToPhone({ do: "erase", parts: ["memory"] }),
-    ],
-  ])("when the account brings the student's name, %s", (_, arrive) => {
-    beforeEach(async () => {
-      await receive({ name: "Private" })
-      await arrive()
-    })
-
-    it("shares the name that it had", async () => {
-      expect(rows()[0]).toMatchObject({ name: "Private" })
-      expect(await share()).toBe("ENSEEIHT")
-    })
-
-    it("shares it after a second rename too", async () => {
-      await setOwnName("cal-1", "Private again")
-      expect(rows()[0]).toMatchObject({ name: "Private again" })
-      expect(await share()).toBe("ENSEEIHT")
-    })
-
-    it.each<[string, () => Promise<void>]>([
-      ["a refresh", () => updateNames([{ id: "cal-1", name: "Refreshed" }])],
-      ["an import", () => upsert({ ...calendar, name: "Refreshed" })],
-    ])("keeps both names apart in %s", async (_, write) => {
-      await write()
-      expect(rows()[0]).toMatchObject({
-        name: "Private",
-        serverName: "Refreshed",
+  describe.each(HOLDERS)(
+    "when the account brings the student's name, %s",
+    (_, arrive) => {
+      beforeEach(async () => {
+        await receive({ name: "Private" })
+        await arrive()
       })
+
+      it("shares the name that it had", async () => {
+        expect(rows()[0]).toMatchObject({ name: "Private" })
+        expect(await share()).toBe("ENSEEIHT")
+      })
+
+      it("shares it after a second rename too", async () => {
+        await setOwnName("cal-1", "Private again")
+        expect(rows()[0]).toMatchObject({ name: "Private again" })
+        expect(await share()).toBe("ENSEEIHT")
+      })
+
+      it.each<[string, () => Promise<void>]>([
+        ["a refresh", () => updateNames([{ id: "cal-1", name: "Refreshed" }])],
+        ["an import", () => upsert({ ...calendar, name: "Refreshed" })],
+      ])("keeps both names apart in %s", async (_, write) => {
+        await write()
+        expect(rows()[0]).toMatchObject({
+          name: "Private",
+          serverName: "Refreshed",
+        })
+      })
+    },
+  )
+
+  // The phone forgets the link then. Without a link, `name` alone would be the student's.
+  describe.each(HOLDERS)(
+    "when the account has no calendar for it, %s",
+    (_, arrive) => {
+      const isGone = { token: "", serverName: "ENSEEIHT" }
+
+      it("shares the name that it had", async () => {
+        await receive({}, null)
+        await arrive()
+        expect(rows()[0]).toMatchObject({ name: "ENSEEIHT", ...isGone })
+        expect(await share()).toBe("ENSEEIHT")
+      })
+
+      it("shares it after a rename too", async () => {
+        await receive({}, null)
+        await arrive()
+        await setOwnName("cal-1", "Private")
+        expect(rows()[0]).toMatchObject({ name: "Private", ...isGone })
+        expect(await share()).toBe("ENSEEIHT")
+      })
+
+      it("shares it when the student's name comes in the same answer, or later", async () => {
+        await receive({ name: "Private" }, null)
+        expect(rows()[0]).toMatchObject({ name: "Private", ...isGone })
+        await receive({ name: "Private again" }, null)
+        await arrive()
+        expect(rows()[0]).toMatchObject({ name: "Private again", ...isGone })
+        expect(await share()).toBe("ENSEEIHT")
+      })
+
+      it("never shares the student's name of one that came without a link", async () => {
+        const facts = { name: "Private", token: "", serverName: null }
+        db.update(userCalendars).set(facts).run()
+        await receive({}, null)
+        await receive({ name: "Private again" }, null)
+        await arrive()
+        expect(rows()[0]).toMatchObject({ ...facts, name: "Private again" })
+        expect(await share()).toBe("")
+      })
+    },
+  )
+
+  it("follows the server when it is added again and the phone forgot the account", async () => {
+    await receive({}, null)
+    await forgetAccount()
+    const added = {
+      ...calendar,
+      id: "cal-3",
+      token: "tok-3",
+      name: "Refreshed",
+    }
+    expect(await addAgain(subscriptions()[0]!, added)).toBe("added")
+    expect(rows().find(({ id }) => id === "cal-3")).toMatchObject({
+      name: "Refreshed",
+      serverName: "Refreshed",
+      token: "tok-3",
     })
   })
 

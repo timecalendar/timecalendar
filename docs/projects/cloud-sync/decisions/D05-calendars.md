@@ -59,7 +59,10 @@ plus a link to the server calendar.**
   old calendar no longer exists. After a restore, no device sends a link by itself for a subscription that the account
   still has: the student adds it again. When the account has this subscription without a calendar, and a device that
   added it again has no link to give, that creation ends. What the student typed is sent, each value with its own time.
-  The student adds the calendar again.
+  The student adds the calendar again. A phone gives its link whenever it holds one. Its own mark "no longer available"
+  changes what the student sees, never what the account is told. When the account says that it has no calendar, the phone
+  forgets the old link and keeps the classes, so a refresh cannot show the calendar as working here only. If the account
+  has the calendar again, its link comes back with it.
 - **A new link for a calendar that stopped keeps the subscription too.** A school can cancel a link while our server still
   has the calendar. When its refresh has failed for 5 days, on 3 different days, with no success since, it counts as
   stopped, and a change with the token of another calendar that did not stop replaces it, by the same rules. Without this,
