@@ -13,6 +13,11 @@ it("keeps what several devices type on the dates of one series", async () => {
   }
 }, 60_000)
 
+it("lets an edit write nothing when its new rule only gives another changed date", async () => {
+  const { failure } = await runScript(drawPlanned(520000616))
+  expect(failure).toBeNull()
+})
+
 // `pnpm simulate --moves` runs other seeds.
 it("keeps a task that goes to another event while others change them", async () => {
   for (let seed = 1; seed <= SCRIPTS; seed += 1) {
