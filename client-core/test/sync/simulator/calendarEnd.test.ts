@@ -107,7 +107,7 @@ const changed = (day: string, on = day): Item => {
     fields: { title: "Club", partOf, ...fields },
   }
 }
-const typeOn = (day: string): Did => ({
+const typeOn = (day: string): Extract<Did, { do: "edit" }> => ({
   do: "edit",
   open: { event: "club", day },
   answer: "this",
