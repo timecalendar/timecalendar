@@ -1,0 +1,69 @@
+name: Proof watch T01 app
+on:
+  push:
+    branches: ["proof/watch-t01-app"]
+permissions:
+  contents: read
+concurrency:
+  group: proof-watch-t01-app-${{ github.sha }}
+env:
+  APP_VARIANT: development
+  BACKEND_ENVIRONMENT_CAPABILITY: development
+  EXPO_PUBLIC_API_URL: http://localhost:3005
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --filter "mobile..."
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods
+          key: cocoapods-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: cocoapods-
+      - run: python3 proof/patch-native.py
+      - working-directory: ./mobile
+        run: pnpm exec expo prebuild --platform ios --clean
+      - run: python3 proof/patch-scene.py
+      # Only the new pod and what it needs: a mistake in it shows early.
+      - name: Build the new pod
+        working-directory: ./mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace *.xcworkspace -scheme BackgroundStart -configuration Release -sdk iphonesimulator \
+            -derivedDataPath build ARCHS=arm64 CODE_SIGN_IDENTITY=- build > /tmp/pod.log 2>&1 \
+            || { grep -E "error:|BUILD FAILED" /tmp/pod.log | sort -u | head -40; exit 1; }
+      - name: Build the app
+        working-directory: ./mobile/ios
+        run: |
+          W="$(ls -d *.xcworkspace)"
+          xcodebuild -workspace "$W" -scheme "${W%.xcworkspace}" -configuration Release -sdk iphonesimulator \
+            -derivedDataPath build ARCHS=arm64 CODE_SIGN_IDENTITY=- build > /tmp/app.log 2>&1 \
+            || { grep -E "error:|BUILD FAILED" /tmp/app.log | sort -u | head -40; exit 1; }
+          mkdir -p /tmp/out && cp -R build/Build/Products/Release-iphonesimulator/*.app /tmp/out/
+      # The same app, with one other word in its JavaScript, as the update.
+      - name: Export the update
+        working-directory: ./mobile
+        run: |
+          sed -i '' 's/"handler called"/"handler called in the update"/' src/features/background-refresh/data/messages.ts
+          pnpm exec expo export --platform ios --output-dir /tmp/out/update
+          pnpm exec expo config --type public --json > /tmp/out/config.json
+      - run: tar -C /tmp/out -czf /tmp/out.tgz .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.runner }}
+          path: /tmp/out.tgz
+          retention-days: 2
