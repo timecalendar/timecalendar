@@ -122,7 +122,7 @@ export function JoiningDifferences({
                     <ThemedText type="headline">
                       {getFieldName(difference, format)}
                     </ThemedText>
-                    {getSentence(difference.field, t) === null ? (
+                    {getSentence(difference, t) === null ? (
                       <>
                         <Value
                           side={onDevice}
@@ -138,9 +138,7 @@ export function JoiningDifferences({
                         />
                       </>
                     ) : (
-                      <ThemedText>
-                        {getSentence(difference.field, t)}
-                      </ThemedText>
+                      <ThemedText>{getSentence(difference, t)}</ThemedText>
                     )}
                   </View>
                 </ListCell>

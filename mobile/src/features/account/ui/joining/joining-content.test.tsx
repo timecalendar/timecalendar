@@ -488,6 +488,21 @@ describe("the list of differences", () => {
     expect(screen.getByText("In your account: Deleted")).toBeOnTheScreen()
   })
 
+  it("says that dates can differ when each side has an event for one", async () => {
+    const date = {
+      startsAt: "2026-10-29T17:30:00.000Z",
+      question: "changed",
+      onDevice: "changed",
+      inAccount: "changed",
+    } as const
+    await openWith({ ...HIDDEN, name: "Basket", date })
+    expect(
+      screen.getByText("Changed date: Thu, Oct 29, 2026"),
+    ).toBeOnTheScreen()
+    expect(screen.getByText(/may be extra or missing/)).toBeOnTheScreen()
+    expect(screen.queryByText(/On this phone: /)).toBeNull()
+  })
+
   it.each([
     ["with the series it comes from", [PART]],
     ["alone", []],

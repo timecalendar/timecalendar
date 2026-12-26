@@ -76,8 +76,12 @@ export function getFieldName(
 }
 
 /** In place of both values, when the student could read neither. */
-export function getSentence(field: string, t: TFunction): string | null {
-  if (field === "partOf") return t("account.joining.value.otherDates")
+export function getSentence(
+  { field, date }: Pick<FieldDifference, "field" | "date">,
+  t: TFunction,
+): string | null {
+  const isBoth = date !== undefined && date.onDevice === date.inAccount
+  if (field === "partOf" || isBoth) return t("account.joining.value.otherDates")
   return hasWords(field) ? null : t("account.joining.value.other")
 }
 

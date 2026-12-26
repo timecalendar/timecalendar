@@ -63,15 +63,15 @@ export type FieldDifference = {
 export type DateState = "shown" | "removed" | "changed"
 
 /**
- * A date of a series that the two sides do not show in the same way. Each state is the
- * one before the joining, when the dates of both sides had not met yet.
+ * What each side did of a date, before the joining. Both can be "changed": each side has an
+ * event of its own for this date, and nobody can say which one to look for.
  */
 export type DateDifference = {
   /** When its series gives it. Null when no series here gives it any more. */
   readonly startsAt: string | null
   /**
-   * What only one side did: each value is yes, or no for "shown". Null when one side
-   * removed the date and the other changed it: each value then says its own state.
+   * What happened to the date: each value is yes, or no for "shown". Null when one side
+   * removed it and the other changed it: each value then says its own state.
    */
   readonly question: "removed" | "changed" | null
   readonly onDevice: DateState

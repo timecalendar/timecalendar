@@ -460,6 +460,16 @@ describe("joining", () => {
       },
       "DateDans ce navigateurSuppriméeDans votre compteModifiée",
     ],
+    [
+      // Each side has an event of its own for it.
+      {
+        startsAt,
+        question: "changed",
+        onDevice: "changed",
+        inAccount: "changed",
+      },
+      "Date modifiée : jeu. 5 nov. 2026Dans votre compte, une date de cet événement peut être en trop ou manquer. Vérifiez votre calendrier.",
+    ],
   ])("says what each side did of a date: %j", async (date, line) => {
     // What this browser holds by then is another thing: the account is in it.
     const close = await openStoredSeries({

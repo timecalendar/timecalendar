@@ -115,13 +115,20 @@ it.each<[string, Items, Items, object]>([
   expect(await join(here, there)).toEqual([{ ...BASKET, ...states }])
 })
 
-it("is quiet when the date is an event of its own on both sides", async () => {
+it("still says a date that is an event of its own on both sides", async () => {
   expect(
     await join(
       [series(HERE), mark(HERE, true), moved(HERE)],
       [series(HERE), mark(HERE, false), moved(HERE)],
     ),
-  ).toEqual([])
+  ).toEqual([
+    {
+      ...BASKET,
+      question: "changed",
+      onDevice: "changed",
+      inAccount: "changed",
+    },
+  ])
 })
 
 it.each<[string, Items, object]>([

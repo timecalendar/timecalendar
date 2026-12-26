@@ -182,12 +182,11 @@ export class Plan {
   /** Read at the end: the events that name a date may come after it. */
   getDifferences(): readonly FieldDifference[] {
     let readDate: ReturnType<typeof dateDifferences> | undefined
-    return this.#differences.flatMap(({ kept, ...one }) => {
+    return this.#differences.map(({ kept, ...one }) => {
       if (one.kind !== "dateMark")
-        return [{ ...one, name: getName(one.kind, one.field, kept) }]
+        return { ...one, name: getName(one.kind, one.field, kept) }
       readDate ??= dateDifferences(this.#sides, this.listRecords())
-      const said = readDate({ ...one, fields: kept })
-      return said ? [{ ...one, ...said }] : []
+      return { ...one, ...readDate({ ...one, fields: kept }) }
     })
   }
 

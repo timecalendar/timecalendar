@@ -111,7 +111,7 @@ export function DifferencesSheetUI({
         {[...lines].map(([key, line]) => {
           const { name, field, label, date } = line
           const sentence =
-            field === "partOf"
+            field === "partOf" || (date && date.onDevice === date.inAccount)
               ? t("compare.otherDates")
               : label === "other" && t("compare.other")
           return (
