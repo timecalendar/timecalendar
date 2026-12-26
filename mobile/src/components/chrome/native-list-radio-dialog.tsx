@@ -2,7 +2,6 @@ import {
   AlertDialog,
   Box,
   Column,
-  type Host as ComposeHost,
   RadioButton,
   Row,
   Text as MaterialText,
@@ -22,18 +21,15 @@ import {
   verticalScroll,
   weight,
 } from "@expo/ui/jetpack-compose/modifiers"
-import { type ComponentProps, useState } from "react"
+import { useState } from "react"
 import { Platform, useWindowDimensions } from "react-native"
 
-import {
-  SeededComposeHost,
-  useResolvedScheme,
-} from "@/components/chrome/compose-host"
+import { useDialogColorRoles } from "@/components/chrome/compose-app-colors"
+import { SeededComposeHost } from "@/components/chrome/compose-host"
 import { composeOuterMargin } from "@/components/chrome/compose-outer-margin"
 import { composeSemantics } from "@/components/chrome/compose-semantics"
 import { useAssertOutsideNativeList } from "@/components/chrome/native-list-context"
-import { Colors, isAccessibilityTextSize } from "@/theme"
-import { composite } from "@/theme/contrast"
+import { isAccessibilityTextSize } from "@/theme"
 
 type NativeListRadioDialogOption<Value extends string> = {
   label: string
@@ -57,10 +53,6 @@ type NativeListRadioDialogProps<Value extends string> = {
   onDismiss: () => void
 }
 
-type ColorRoles = NonNullable<
-  ComponentProps<typeof ComposeHost>["colorOverrides"]
->
-
 const EDGE_MARGIN = 24
 // The largest text and a short window need the room.
 const LARGE_TEXT_EDGE_MARGIN = 12
@@ -79,24 +71,6 @@ const RADIO_SIZE = 24
 const labelStyle = { typography: "bodyLarge", letterSpacing: 0 } as const
 
 /**
- * The tokens of the app in the roles that this dialog draws. The palette grown from
- * the brand color makes the whole dialog pink, where a tint behind one row is lost.
- */
-function colorRolesOf(scheme: "light" | "dark"): ColorRoles {
-  const theme = Colors[scheme]
-  const ground = scheme === "light" ? theme.background : theme.backgroundElement
-  return {
-    primary: theme.actionText,
-    onSurface: theme.text,
-    onSurfaceVariant: theme.textSecondary,
-    surfaceContainerHigh: ground,
-    secondaryContainer: composite(theme.primarySoft, ground) as `#${string}`,
-  }
-}
-
-const colorRoles = { light: colorRolesOf("light"), dark: colorRolesOf("dark") }
-
-/**
  * Android: one choice among a few, in a dialog. Use it for a setting with a short
  * list, and for a question with several answers (then with `confirmLabel`). iPhone
  * takes a menu, a page or an alert of the system instead, and draws nothing here.
@@ -112,10 +86,10 @@ export function NativeListRadioDialog<Value extends string>(
   props: NativeListRadioDialogProps<Value>,
 ) {
   useAssertOutsideNativeList("NativeListRadioDialog")
-  const scheme = useResolvedScheme()
+  const colorRoles = useDialogColorRoles()
   if (!props.visible || Platform.OS === "ios") return null
   return (
-    <SeededComposeHost matchContents colorOverrides={colorRoles[scheme]}>
+    <SeededComposeHost matchContents colorOverrides={colorRoles}>
       <RadioDialog {...props} />
     </SeededComposeHost>
   )
