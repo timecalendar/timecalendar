@@ -159,15 +159,6 @@ describe("DateTimeField on iOS", () => {
     expect(view.getByTestId("field-error")).toHaveTextContent("Too early")
   })
 
-  it("closes the keyboard once the finger leaves the picker", async () => {
-    const view = await render(<Field variant="grouped" />)
-    const picker = view.getByTestId("field")
-    await fireEvent(picker, "touchStart")
-    expect(mockDismissKeyboard).not.toHaveBeenCalled()
-    await fireEvent(picker, "touchEnd")
-    expect(mockDismissKeyboard).toHaveBeenCalledTimes(1)
-  })
-
   it("lines the picker up with the label and names it by the label", async () => {
     const view = await render(<Field />)
     const picker = view.getByTestId("field")

@@ -75,8 +75,8 @@ export function DateTimeField(props: DateTimeFieldProps) {
   )
 }
 
-// A text field that keeps the focus leaves the keyboard over the picker, and brings it
-// back when the picker closes.
+// Android: a text field that keeps the focus brings the keyboard back when the dialog
+// closes. An iPhone puts it away by itself.
 const dismissKeyboard = () => Keyboard.dismiss()
 
 // The native picker follows the OS scheme, not the Settings override.
@@ -118,13 +118,7 @@ function IosDateTimeField({
       testID={testID}
       style={style}
     >
-      {/* The system does not say when its picker opens: a touch that ends on it does. */}
-      <View
-        onTouchEnd={dismissKeyboard}
-        style={grouped && styles.trailingPicker}
-      >
-        {picker}
-      </View>
+      {grouped ? <View style={styles.trailingPicker}>{picker}</View> : picker}
     </Container>
   )
 }

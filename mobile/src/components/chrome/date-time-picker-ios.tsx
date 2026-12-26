@@ -1,9 +1,4 @@
-import {
-  DatePicker,
-  type DatePickerProps,
-  Host,
-  VStack,
-} from "@expo/ui/swift-ui"
+import { DatePicker, type DatePickerProps, Host } from "@expo/ui/swift-ui"
 import {
   datePickerStyle,
   disabled as disabledModifier,
@@ -13,8 +8,6 @@ import {
   type ModifierConfig,
   tint,
 } from "@expo/ui/swift-ui/modifiers"
-
-import { useIsAccessibilityTextSize } from "@/theme"
 
 import type { DateTimePickerProps } from "./date-time-picker"
 
@@ -26,13 +19,6 @@ const DISPLAYED_COMPONENTS = {
   NonNullable<DateTimePickerProps["mode"]>,
   DatePickerProps["displayedComponents"]
 >
-
-// Between a day and the time under it.
-const STACK_GAP = 8
-const STACK = [
-  { part: "date", suffix: "" },
-  { part: "time", suffix: "-time" },
-] as const
 
 function pickerStyle(display: DateTimePickerProps["display"]) {
   switch (display) {
@@ -113,11 +99,7 @@ export function IosDateTimePicker({
   alignment,
   accessibilityLabel,
 }: DateTimePickerProps) {
-  const largeText = useIsAccessibilityTextSize()
   const hugs = alignment === "trailing"
-  // The system keeps the day and the time on one line at every size of the text, so
-  // with a large one the time would leave the card. It then goes under the day.
-  const stacked = hugs && largeText && mode === "datetime"
   const modifiers = pickerModifiers({
     display,
     accentColor,
@@ -138,31 +120,6 @@ export function IosDateTimePicker({
     else onChange?.({ type: "set", nativeEvent }, date)
   }
 
-  const pickerOf = (
-    part: keyof typeof DISPLAYED_COMPONENTS,
-    partTestID = testID,
-  ) => (
-    <DatePicker
-      key={part}
-      selection={value}
-      displayedComponents={[...DISPLAYED_COMPONENTS[part]]}
-      {...(minimumDate || maximumDate
-        ? {
-            range: {
-              ...(minimumDate ? { start: minimumDate } : {}),
-              ...(maximumDate ? { end: maximumDate } : {}),
-            },
-          }
-        : {})}
-      {...(accessibilityLabel !== undefined
-        ? { title: accessibilityLabel }
-        : {})}
-      {...(partTestID !== undefined ? { testID: partTestID } : {})}
-      onDateChange={onDateChange}
-      modifiers={modifiers}
-    />
-  )
-
   return (
     <Host
       matchContents={hugs ? true : { vertical: true }}
@@ -170,15 +127,24 @@ export function IosDateTimePicker({
       style={style}
       ignoreSafeArea="all"
     >
-      {stacked ? (
-        <VStack alignment="trailing" spacing={STACK_GAP}>
-          {STACK.map(({ part, suffix }) =>
-            pickerOf(part, testID && `${testID}${suffix}`),
-          )}
-        </VStack>
-      ) : (
-        pickerOf(mode)
-      )}
+      <DatePicker
+        selection={value}
+        displayedComponents={[...DISPLAYED_COMPONENTS[mode]]}
+        {...(minimumDate || maximumDate
+          ? {
+              range: {
+                ...(minimumDate ? { start: minimumDate } : {}),
+                ...(maximumDate ? { end: maximumDate } : {}),
+              },
+            }
+          : {})}
+        {...(accessibilityLabel !== undefined
+          ? { title: accessibilityLabel }
+          : {})}
+        {...(testID !== undefined ? { testID } : {})}
+        onDateChange={onDateChange}
+        modifiers={modifiers}
+      />
     </Host>
   )
 }
