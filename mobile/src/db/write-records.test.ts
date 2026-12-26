@@ -984,18 +984,24 @@ describe("what the server says about a calendar", () => {
 
   it("keeps a calendar that the server no longer has, until it is back", () => {
     student(newCalendar("sub-1"))
+    addClass("class-1", "cal-1")
     device(change("sub-1", null))
     expect(calendarRow()).toMatchObject({
       id: "cal-1",
-      token: "tok-1",
+      // Else a refresh could show it as working on this phone alone.
+      token: "",
       unavailableSince: now.toISOString(),
     })
+    expect(classes()).toEqual([["class-1", "cal-1"]])
     writeDeviceData([change("sub-1", null)], {
       now: new Date("2027-01-01T00:00:00.000Z"),
     })
     expect(calendarRow()?.unavailableSince).toBe(now.toISOString())
     device(change("sub-1", onServer))
-    expect(calendarRow()?.unavailableSince).toBeNull()
+    expect(calendarRow()).toMatchObject({
+      token: "tok-1",
+      unavailableSince: null,
+    })
   })
 
   it("saves a calendar of the account that the server never gave", () => {

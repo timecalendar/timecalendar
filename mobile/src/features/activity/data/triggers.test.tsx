@@ -96,7 +96,7 @@ const AS_OF = "2026-06-16T11:59:00.000Z"
 
 const heldCalendar = {
   id: "cal-1",
-  token: "tok_123",
+  token: "token-cal-1",
   name: "L3 Informatique",
   schoolName: undefined,
   schoolId: undefined,
@@ -107,7 +107,7 @@ const heldCalendar = {
 
 const syncResponse = refreshAnswer([
   {
-    calendar: { id: "cal-1", token: "tok_123", name: "L3 Informatique" },
+    calendar: { id: "cal-1", token: "token-cal-1", name: "L3 Informatique" },
     events: [],
   },
 ])
@@ -310,7 +310,11 @@ describe("a notification around a return to the app", () => {
   const timetable = (title: string) =>
     refreshAnswer([
       {
-        calendar: { id: "cal-1", token: "tok_123", name: "L3 Informatique" },
+        calendar: {
+          id: "cal-1",
+          token: "token-cal-1",
+          name: "L3 Informatique",
+        },
         events: [
           {
             uid: "ev-1",

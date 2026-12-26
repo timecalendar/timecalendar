@@ -542,6 +542,7 @@ function besideFields(edit: Save, row: Row | undefined, now: string): Row {
   return withoutUndefined({
     ...(calendar && { ...serverColumns(calendar), unavailableSince: null }),
     ...(calendar === null && {
+      token: "",
       unavailableSince: row?.unavailableSince ?? now,
     }),
     ...(!isFilled && edit.details),
@@ -551,11 +552,12 @@ function besideFields(edit: Save, row: Row | undefined, now: string): Row {
 /**
  * An older version kept the shared name of a calendar in `name` alone. It stays beside
  * the first other name: an import of the link sends it, and never the student's own.
- * Without a token the calendar came from an account, and its name is the student's.
+ * Without a token the calendar came from an account, and its name is the student's. So
+ * the shared one is also kept when the token goes.
  */
-const keptSharedName = (kind: RecordKind, row: Row, patch: Row): Row =>
+const keptSharedName = (kind: RecordKind, row: Row, update: Row): Row =>
   kind === "calendar" &&
-  "name" in patch &&
+  ("name" in update || update.token === "") &&
   row.serverName === null &&
   row.token !== ""
     ? { serverName: row.name }
@@ -884,7 +886,7 @@ function save(context: Context, edit: Save): Outcome {
   const update = {
     ...(row[idName] === record ? {} : { [idName]: record }),
     ...patch,
-    ...keptSharedName(kind, row, patch),
+    ...keptSharedName(kind, row, { ...patch, ...beside }),
     ...(changed && !isRepair ? touched(kind, now) : {}),
     ...beside,
   }
