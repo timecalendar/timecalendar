@@ -63,18 +63,21 @@ const bundleIdOf = (part, bundleIdentifier) =>
 
 /** The files of one folder that Xcode builds, folders inside it included. */
 async function listFiles(folder, prefix = "") {
-  const files = []
   const entries = await fs.readdir(path.join(folder, prefix), {
     withFileTypes: true,
   })
-  for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    if (entry.name.startsWith(".")) continue
-    const file = path.posix.join(prefix, entry.name)
-    if (FILE_TYPES[path.extname(entry.name)]) files.push(file)
-    else if (entry.isDirectory()) files.push(...(await listFiles(folder, file)))
-    else throw new Error(`withWatchApp: add the type of ${file} to FILE_TYPES`)
-  }
-  return files
+  const files = await Promise.all(
+    entries
+      .filter(({ name }) => !name.startsWith("."))
+      .sort((a, b) => (a.name < b.name ? -1 : 1))
+      .map((entry) => {
+        const file = path.posix.join(prefix, entry.name)
+        if (FILE_TYPES[path.extname(entry.name)]) return file
+        if (entry.isDirectory()) return listFiles(folder, file)
+        throw new Error(`withWatchApp: add the type of ${file} to FILE_TYPES`)
+      }),
+  )
+  return files.flat()
 }
 
 function infoPlists({ displayName, bundleIdentifier, version, buildNumber }) {
