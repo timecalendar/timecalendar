@@ -1435,7 +1435,7 @@ export class Judge {
         })),
       )
     const isWaiting = ({ kind, name, value }: Text) =>
-      value !== NOTHING &&
+      !isEmptyText(value) &&
       [...was.dump].some(
         ([key, one]) =>
           one.kind === kind &&

@@ -229,6 +229,21 @@ const joinsWithTaskBack = (...change: readonly Action[]) =>
     signIn(1),
   ])
 
+/** After a restore, two devices type in two tasks of an event that one of them deletes. */
+const typedOnBoth = (value: string) => [
+  add(0),
+  add(0, task),
+  add(0, task, 1),
+  sync(0),
+  sync(1),
+  backUpServer,
+  restoreServer,
+  remove(1),
+  { ...write(0, "gamma"), n: 1 },
+  write(1, value),
+  { ...moveTo(0, 0), n: 1 },
+]
+
 const ACCEPTED: readonly Case[] = [
   tasks(
     "beaten before a restore: the device that has the winner gives it back",
@@ -649,6 +664,10 @@ const ACCEPTED: readonly Case[] = [
     ],
     { check: holds("task") },
   ),
+  define(
+    "a task whose text was emptied waits, and the event deleted here comes back with it",
+    script([EVENT, TASK], 0, typedOnBoth(""), { page: 2 }),
+  ),
   // `--moves` 967004136. The first tab decides to write the line, the request of the
   // other one takes 200 ms, and the line is written after it: its 30 days are new.
   define(
@@ -957,6 +976,13 @@ export const SEED_SPOTS: readonly Spot[] = [
         restoreServer,
       ],
       {},
+    ),
+  },
+  {
+    bug: "offeredTaskReplaced",
+    one: define(
+      "a task with a new text waits, and the event deleted here comes back with it",
+      script([EVENT, TASK], 0, typedOnBoth("beta"), { page: 2 }),
     ),
   },
   {
