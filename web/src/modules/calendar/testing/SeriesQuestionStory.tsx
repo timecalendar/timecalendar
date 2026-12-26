@@ -1,15 +1,15 @@
 import { ResponsiveSheet } from "@timecalendar/design/components"
-import type { SeriesAnswer } from "@timecalendar/client-core/events"
+import {
+  type AskedQuestion,
+  pickIn,
+  type SeriesAnswer,
+  type SeriesDeed,
+} from "@timecalendar/client-core/events"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import {
-  questionTitle,
-  scopesOf,
-  type SeriesDeed,
-} from "../business/scopeWords"
+import { questionTitle } from "../business/scopeWords"
 import { SeriesAnswersUI } from "../components/PersonalEvents/SeriesAnswersUI"
 import { SeriesQuestionUI } from "../components/PersonalEvents/SeriesQuestionUI"
-import type { AskedQuestion } from "../store/seriesEdits"
 
 export type SeriesQuestionStoryProps = {
   asked: AskedQuestion
@@ -30,7 +30,7 @@ export function SeriesQuestionStory({
   const { t } = useTranslation("calendar")
   const titleId = useId()
   const { question } = asked
-  const [answer, setAnswer] = useState(scopesOf(question)[0]?.answer ?? "this")
+  const [answer, setAnswer] = useState(pickIn(question))
   const confirm = () => onConfirm(answer)
   return (
     <ResponsiveSheet

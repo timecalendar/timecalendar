@@ -3,6 +3,7 @@ import {
   dateFormValuesOf,
   findDate,
   type SeriesContent,
+  type SeriesRequest,
   type SeriesWrite,
 } from "@timecalendar/client-core/events"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
@@ -20,11 +21,7 @@ import {
   textOf,
 } from "../../../../../client-core/test/seriesEdits"
 import { isRepeat } from "../../../../../client-core/test/sync/dateParts"
-import {
-  askSeries,
-  editSeries,
-  type SeriesRequest,
-} from "../../calendar/store/seriesEdits"
+import { askSeries, editSeries } from "../../calendar/store/seriesEdits"
 import { openServer } from "../testing/oneServer"
 import { readContent, readRows, storeContent } from "../testing/seriesContent"
 

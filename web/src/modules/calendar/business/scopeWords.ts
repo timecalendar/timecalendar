@@ -1,8 +1,11 @@
-import type {
-  AnswerDates,
-  SeriesAnswer,
-  SeriesQuestion,
-  SeriesScope,
+import {
+  type AnswerDates,
+  isRemoval,
+  scopeOf,
+  type SeriesAnswer,
+  type SeriesDeed,
+  type SeriesQuestion,
+  type SeriesScope,
 } from "@timecalendar/client-core/events"
 import type { TFunction } from "i18next"
 import { localeOf } from "./repeatWords"
@@ -11,20 +14,6 @@ import { localeOf } from "./repeatWords"
 // what each answer is about.
 
 type Translate = TFunction<"calendar">
-
-/** What the student asked for. */
-export type SeriesDeed = "change" | "remove"
-
-export const scopesOf = (question: SeriesQuestion): readonly SeriesScope[] =>
-  question.ask === "choose" ? question.answers : [question]
-
-export const scopeOf = (question: SeriesQuestion, answer: SeriesAnswer) =>
-  scopesOf(question).find((scope) => scope.answer === answer)
-
-/** "Jamais" is a change of the rule, and it deletes the dates that follow. */
-export const isRemoval = (question: SeriesQuestion, deed: SeriesDeed) =>
-  deed === "remove" ||
-  (question.ask === "confirm" && question.sentence === "deleteFollowing")
 
 export const questionTitle = (
   t: Translate,

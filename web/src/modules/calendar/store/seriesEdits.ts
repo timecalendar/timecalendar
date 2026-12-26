@@ -1,26 +1,25 @@
 import {
-  type AnswerDates,
+  askAbout,
+  type AskedQuestion,
   datesBetween,
   type DateOf,
-  datesOfAnswer,
   eventsOfDate,
   familyOf,
-  findDate,
   intlClock,
   isSameValue,
   type OpenDate,
-  planSeriesEdit,
-  questionOfSeriesEdit,
+  planAnswer,
+  planOwnDate,
   type SeriesAnswer,
   type SeriesContent,
-  type SeriesEdit,
   type SeriesEvent,
   type SeriesEventFields,
   type SeriesIds,
   type SeriesPlan,
-  type SeriesQuestion,
+  type SeriesRequest,
   type SeriesWrite,
-  type ShownDate,
+  shownAfter,
+  type StudentClock,
 } from "@timecalendar/client-core/events"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import { isSameDay } from "date-fns"
@@ -70,101 +69,14 @@ const readContent = async (tx: WorkspaceTransaction) =>
     tasks: await tx.all("tasks"),
   })
 
-/** What the student does, and on which date. */
-export type SeriesRequest = {
-  open: OpenDate
-  /** When this date started on the screen. */
-  shownAt: Date
-  edit: SeriesEdit
-}
-
-/** A question and all that it says, from the same rows. */
-export type AskedQuestion = {
-  question: SeriesQuestion
-  /** When it was asked: what is over is counted at that moment. */
-  at: Date
-  /** The start of the open date. */
-  date: Date
-  /** What each answer is about. */
-  dates: Partial<Record<SeriesAnswer, AnswerDates>>
-}
-
-const ANSWERS = ["this", "following", "all"] as const
-
-const answersOf = (question: SeriesQuestion): readonly SeriesAnswer[] =>
-  question.ask === "choose"
-    ? question.answers.map(({ answer }) => answer)
-    : [question.answer]
-
-/**
- * The date of the screen, where it is now. A series that repeats no more keeps its id, and
- * its only event can be on another day: that is not the date that was open.
- */
-export function findShown(
-  content: SeriesContent,
-  { open, shownAt }: Pick<SeriesRequest, "open" | "shownAt">,
-): ShownDate<SeriesEvent> | null {
-  const date = findDate(content, open, intlClock)
-  const isElsewhere =
-    open.day !== null &&
-    date?.day === null &&
-    !isSameDay(date.startsAt, shownAt)
-  return date && !isElsewhere ? date : null
-}
-
-/** The date can be in another series since, when its own was cut elsewhere. */
-const followDate = (
-  open: OpenDate,
-  { event, day }: ShownDate<SeriesEvent>,
-): OpenDate =>
-  open.day !== null && day !== null ? { event: event.id, day } : open
-
-/** Null when the edit cannot be written: often, the date shows no more. */
-export function askAbout(
-  content: SeriesContent,
-  request: SeriesRequest,
-  at = new Date(),
-): AskedQuestion | null {
-  const shown = findShown(content, request)
-  if (!shown) return null
-  const open = followDate(request.open, shown)
-  const input = { open, edit: request.edit, content, clock: intlClock }
-  const question = questionOfSeriesEdit(input)
-  if (!question) return null
-  const date = shown.startsAt
-  // Deleted without a word, it must be on the day that the student saw.
-  const isUnseen = request.edit.do === "delete" && question.ask === "nothing"
-  if (isUnseen && !isSameDay(date, request.shownAt)) return null
-  const dates: AskedQuestion["dates"] = {}
-  for (const answer of answersOf(question))
-    dates[answer] = datesOfAnswer({ ...input, now: at }, answer) ?? undefined
-  return { question, at, date, dates }
-}
-
-/** Whether both name the same days. `planSeriesEdit` compares the questions themselves. */
-function saysSameDates(a: AskedQuestion, b: AskedQuestion) {
-  const isSameAnswer = (one?: AnswerDates, other?: AnswerDates) => {
-    if (!one || !other) return one === other
-    const [last, otherLast] = [one.last, other.last]
-    return (
-      isSameDay(one.first.startsAt, other.first.startsAt) &&
-      (last && otherLast
-        ? isSameDay(last.startsAt, otherLast.startsAt)
-        : last === otherLast) &&
-      one.past === other.past
-    )
-  }
-  return (
-    isSameDay(a.date, b.date) &&
-    ANSWERS.every((answer) => isSameAnswer(a.dates[answer], b.dates[answer]))
-  )
-}
+/** The clock of the browser, and its days. */
+export const browserClock: StudentClock = { clock: intlClock, isSameDay }
 
 /** What to ask before an edit is written. */
 export const askSeries =
   (request: SeriesRequest): WorkspaceWork<AskedQuestion | null> =>
   async (tx) =>
-    askAbout(await readContent(tx), request)
+    askAbout(await readContent(tx), request, browserClock, new Date())
 
 const createIds = (): SeriesIds => ({
   dateMark: ({ event, day }) => getDerivedId("dateMark", event, day),
@@ -346,22 +258,6 @@ export type SeriesResult =
       asked: AskedQuestion | null
     }
 
-/** The date that an edit leaves open, by the event that holds it now. */
-function shownAfter(
-  content: SeriesContent,
-  event: string,
-  { open, edit }: SeriesRequest,
-): OpenDate {
-  if (edit.do !== "change") return { ...open, event }
-  const { startsAt, endsAt } = edit.form.saved
-  const range = { from: startsAt, to: new Date(endsAt.getTime() + 1) }
-  const date = datesBetween(content, range, intlClock).find(
-    (one) =>
-      one.event.id === event && one.startsAt.getTime() === startsAt.getTime(),
-  )
-  return { event, day: date ? date.day : open.day }
-}
-
 /**
  * Writes an edit with the answer of the student, and gives what takes all of it back. When
  * the dates or the tasks are no longer those that the question told, it writes nothing.
@@ -374,58 +270,39 @@ export const editSeries =
   ): WorkspaceWork<SeriesResult> =>
   async (tx) => {
     const content = await readContent(tx)
-    const date = findShown(content, request)
-    const { edit } = request
-    const now = askAbout(content, request, asked.at)
-    const plan =
-      date &&
-      now &&
-      saysSameDates(asked, now) &&
-      planSeriesEdit({
-        open: followDate(request.open, date),
-        edit,
-        content,
-        clock: intlClock,
-        question: asked.question,
-        answer,
-        ids: createIds(),
-      })
-    if (!plan) return { status: "changed", asked: askAbout(content, request) }
+    const answered = planAnswer(
+      content,
+      request,
+      { asked, answer, ids: createIds() },
+      browserClock,
+    )
+    if (!answered)
+      return {
+        status: "changed",
+        asked: askAbout(content, request, browserClock, new Date()),
+      }
+    const { plan, date } = answered
     await applyWrites(tx, plan.writes)
     const left = await readLeft(tx, date.event, plan)
     const shown =
       plan.event === null
         ? null
-        : shownAfter(await readContent(tx), plan.event, request)
+        : shownAfter(await readContent(tx), plan.event, request, intlClock)
     return { status: "saved", shown, undo: undoSeries(plan.undo, left) }
   }
 
 /**
  * The event that a task of this date belongs to. A date that a series gives becomes an
- * event of its own first: the tasks of a series show on its first date. The undo of the
- * task leaves it so, and nothing of it shows. Null when the date shows no more.
+ * event of its own first, and the undo of the task leaves it so: nothing of it shows. Null
+ * when the date shows no more.
  */
 export async function holdDate(
   tx: WorkspaceTransaction,
   open: OpenDate,
 ): Promise<string | null> {
+  const ids = createIds()
   const content = await readContent(tx)
-  const date = findDate(content, open, intlClock)
-  if (!date) return null
-  const input = {
-    open: followDate(open, date),
-    edit: { do: "own" } as const,
-    content,
-    clock: intlClock,
-  }
-  const question = questionOfSeriesEdit(input)
-  if (!question || question.ask === "choose") return null
-  const plan = planSeriesEdit({
-    ...input,
-    question,
-    answer: question.answer,
-    ids: createIds(),
-  })
+  const plan = planOwnDate(content, open, { clock: intlClock, ids })
   if (!plan) return null
   await applyWrites(tx.withoutUndo, plan.writes)
   return plan.event
