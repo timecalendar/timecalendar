@@ -3,8 +3,9 @@ import { HttpAdapterHost } from "@nestjs/core"
 import { JobEventsListenerService } from "modules/job-run/services/job-events-listener.service"
 import { shutdownObservability } from "./tracer"
 
-// Kubernetes kills the pod after 30 seconds, and the last export needs 5.
-const MAX_WAIT_MS = 10_000
+// An import can wait 13 seconds for a school. Kubernetes kills the pod after 30,
+// and the last export needs 5.
+const MAX_WAIT_MS = 15_000
 
 @Injectable()
 export class ObservabilityLifecycleService implements BeforeApplicationShutdown {

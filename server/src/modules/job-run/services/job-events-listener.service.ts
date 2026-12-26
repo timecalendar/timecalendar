@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { BullExplorer } from "@nestjs/bullmq/dist/bull.explorer"
+import { BullModule } from "@nestjs/bullmq"
 import { type Job, Worker } from "bullmq"
 import { inSeconds } from "config/observability/in-seconds"
 import meter from "config/observability/meter"
@@ -38,7 +38,7 @@ export class JobEventsListenerService {
   // it is watched from its first instant, and no job of the start is missed.
   constructor() {
     const watch = (worker: Worker) => this.watch(worker)
-    BullExplorer.workerClass = class extends Worker {
+    BullModule.workerClass = class extends Worker {
       constructor(...options: ConstructorParameters<typeof Worker>) {
         super(...options)
         watch(this)

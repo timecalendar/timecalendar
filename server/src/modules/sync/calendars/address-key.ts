@@ -12,7 +12,7 @@ export interface CalendarSource {
  * The same address written in two ways. `http` and `https` stay different, and
  * so do two orders of the same parameters: when in doubt, two calendars.
  */
-const cleanAddress = (url: string): string => {
+export const cleanAddress = (url: string): string => {
   const address = url.trim().replace(/^webcal:/iu, "https:")
   if (!URL.canParse(address)) return address
   const parsed = new URL(address)

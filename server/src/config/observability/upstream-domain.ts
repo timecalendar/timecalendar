@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto"
 import { isIP } from "node:net"
 import { KNOWN_ADE_HOSTS } from "modules/import-failure/known-ade-hosts"
+import { cleanAddress } from "modules/sync/calendars/address-key"
 
 export const REVIEWED_UPSTREAM_DOMAINS = [
   "ensea.fr",
@@ -120,6 +122,10 @@ const OTHER_BUSY_HOSTS = [
   "tempo.univ-rennes2.fr",
 ]
 
+/** A link can hold a password, and the server keeps this one in memory. */
+const digestOf = (link: string) =>
+  createHash("sha256").update(cleanAddress(link)).digest("base64")
+
 /**
  * The host of a calendar, as a label, to see a school that stops: many calendars
  * have no school, and a school can have several hosts. A student can paste any
@@ -139,7 +145,7 @@ export const boundHosts = () => {
 
     if (candidates.size >= MAX_CANDIDATES) candidates.clear()
     const links = candidates.get(hostname) ?? new Set()
-    candidates.set(hostname, links.add(input))
+    candidates.set(hostname, links.add(digestOf(input)))
     if (links.size < LINKS_OF_A_SCHOOL) return "other"
     candidates.delete(hostname)
     hosts.add(hostname)

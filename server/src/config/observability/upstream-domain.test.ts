@@ -42,8 +42,15 @@ describe("boundHosts", () => {
     const hostOf = boundHosts()
     const url = "https://edt.school.example/feed?id="
     expect(hostOf(`${url}1`, true)).toBe("other")
-    // The calendar of one person, again and again.
-    for (let i = 0; i < 10; i++) expect(hostOf(`${url}1`, true)).toBe("other")
+    // The calendar of one person, again and again, also written in other ways.
+    for (const same of [
+      `${url}1`,
+      `${url}1#cal`,
+      ` ${url}1`,
+      "webcal://edt.school.example/feed?id=1",
+      "https://EDT.school.example:443/feed?id=1",
+    ])
+      expect(hostOf(same, true)).toBe("other")
     expect(hostOf(`${url}2`, true)).toBe("other")
     expect(hostOf(`${url}3`, false)).toBe("other")
     expect(hostOf(`${url}3`, true)).toBe("edt.school.example")
