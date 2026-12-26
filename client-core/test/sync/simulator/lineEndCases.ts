@@ -11,6 +11,7 @@ import {
   edit,
   EVENT,
   hasTitle,
+  holds,
   lines,
   offers,
   offersNothing,
@@ -179,7 +180,11 @@ const REFUSED: readonly Case[] = [
       erase(1),
       sync(0),
     ),
-    { breaks: "OFFER" },
+    {
+      breaks: "OFFER",
+      // Its smallest page holds the event with its task, so the text wins there.
+      checkOnServer: all(hasNoLine(0), holds("task", { text: "v2" })),
+    },
   ),
 ]
 
