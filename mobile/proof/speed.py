@@ -1,6 +1,6 @@
 """How long a touch waits, on one emulator. Proof only, never merged.
-Usage: speed.py OUT APPS try|forwards|backwards STARTS
-Of the builds in APPS, takes the first one that starts, and keeps what the others said."""
+Usage: speed.py OUT APPS forwards|backwards STARTS
+Both builds, APPS/before and APPS/repaired, on the same emulator and the same data."""
 import json
 import re
 import sqlite3
@@ -148,15 +148,10 @@ def grouped(launches):
 adb("root"); adb("wait-for-device")
 time.sleep(3)
 shell("settings put global hide_error_dialogs 1")
-seeded = None
-for kind in ("plain", "counting", "profiling", "wrapped"):
-    for apk in (apps / kind).glob("*.apk"):
-        seeded = seeded or seed(kind, apk)
-        if seeded and not (out / "build.txt").exists():
-            (out / "build.txt").write_text(kind)
-            print("Measured build:", kind, flush=True)
+builds = {kind: next((apps / kind).glob("*.apk")) for kind in ("before", "repaired")}
+seeded = seed("before", builds["before"])
 if not seeded:
-    raise SystemExit("No build starts")
+    raise SystemExit("The build does not start")
 files = {"few": (500, 0), "series": (500, 60), "many": (5000, 0)}
 for case, (classes, series) in files.items():
     files[case] = out / f"with-{case}.db"
@@ -166,22 +161,20 @@ shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS", check=False)
 shell("logcat -G 8M", check=False)
 
 activity = shell(f"cmd package resolve-activity --brief {APP}").split()[-1]
-if order == "try":
-    launch(activity, files["few"])
-    lines = launch(activity, files["few"])
-    (out / "try.json").write_text(json.dumps(lines))
-    print(len(lines), "lines, the last one:", str(lines[-1:])[:200])
-    raise SystemExit(0 if lines and lines[-1][1] == "add-task-sheet" else "It did not say everything")
-results = {}
-for case in files if order == "forwards" else reversed(files):
-    # The first start is not counted: Android still prepares the app.
-    launch(activity, files[case])
-    results[case] = [launch(activity, files[case]) for _ in range(starts)]
-    (out / f"{case}.png").write_bytes(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
-    (out / "results.json").write_text(json.dumps(results))
-    print(f"\n{case}: median (worst) of the longest wait, of all the work, of the write", flush=True)
-    for name, values in grouped(results[case]).items():
-        cells = [f"{statistics.median(v[key] for v in values):7.1f} ({max(v[key] for v in values):.0f})" for key in ("longest", "ready", "write")]
-        print(f"{name:22} {len(values):3}", *cells, flush=True)
-if not all(lines and lines[-1][1] == "add-task-sheet" for case in results for lines in results[case]):
+forwards = order == "forwards"
+results = {kind: {} for kind in builds}
+for case in files if forwards else reversed(files):
+    for kind in builds if forwards else reversed(builds):
+        adb("install", "-r", str(builds[kind]))
+        # Two starts are not counted: Android still prepares the app that was just installed.
+        for _ in range(2):
+            launch(activity, files[case])
+        results[kind][case] = [launch(activity, files[case]) for _ in range(starts)]
+        (out / f"{case}-{kind}.png").write_bytes(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+        (out / "results.json").write_text(json.dumps(results))
+        print(f"\n{case}, {kind}: median (worst) of the longest wait, of all the work, of the write", flush=True)
+        for name, values in grouped(results[kind][case]).items():
+            cells = [f"{statistics.median(v[key] for v in values):7.1f} ({max(v[key] for v in values):.0f})" for key in ("longest", "ready", "write")]
+            print(f"{name:22} {len(values):3}", *cells, flush=True)
+if not all(lines and lines[-1][1] == "add-task-sheet" for cases in results.values() for found in cases.values() for lines in found):
     raise SystemExit("A start did not say everything")
