@@ -44,7 +44,9 @@ starts.
   effect.
 - `seen`: the account counter up to which the device had read everything at that moment, or the version of its own last
   accepted change to that field, if that is higher. When an answer accepts a change, the rows still waiting on the same field take its
-  version. A device that had seen a value, or had written it itself, always replaces it, whatever the clocks say.
+  version. When a change of the same field still waits on the device, `seen` is no higher than the one of that change:
+  the screen kept what waits, so the student never saw what came since. A device that had seen a value, or had written it
+  itself, always replaces it, whatever the clocks say.
 
 **What counts as seen, for one field of one record.** The server takes the highest of `seen` and the versions really written on
 that field by the edits this change replaces, and by the changes before it in the same request, new or repeated. An edit answered
@@ -144,8 +146,9 @@ all. A task deleted for itself is offered alone.
    a later change that had seen the earlier one, when one of the three reasons above is also there. (a) The account knew
    the earlier change: it had accepted it, or the later one had replaced it before it was sent. A device that never got
    that answer, the phone itself or a copy of it, sends the earlier change, or the later one that replaced it, more than
-   180 days later, when the server has forgotten the id of the earlier one. The same happens without the 180 days when
-   the later change replaced more than 500 others, because the server reads only 500 ids. (b) An item was edited before
+   180 days later, when the server has forgotten the id of the earlier one, also when the device had read its own first
+   change back from the account while that change still waited. The same happens without the 180 days when the later change
+   replaced more than 500 others, because the server reads only 500 ids. (b) An item was edited before
    the account had it: a new item, a calendar added again, or an item given back after a restore. The account received
    the creation with the edited value in one request, and the edit itself in a later one. Another device read the value
    from the creation, and changed it before it had received the edit itself.
@@ -363,3 +366,6 @@ It accepts no other. It does not play loss 14, because it gives the new epoch at
 - D02, amendment (a task whose event the account no longer knows, edge case 124): approved by advisor (Claude Opus 5.6 xhigh,
   task advisor-eventless-task, round 1), 2026-12-26, verdict `approve_with_edits`; mandate: "auto until the end"; evidence
   `main` at `3e38d7cb7`, #980 at `1b70d60f1`
+- D02, amendment (`seen` counts nothing that came while a change of the same field waited, and loss 2(a) with it): approved by
+  advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-hidden-value-r1, round 1), 2026-12-26, verdict
+  `approve_with_edits`; mandate: "auto until the end"; evidence #984 at `51b64db51`

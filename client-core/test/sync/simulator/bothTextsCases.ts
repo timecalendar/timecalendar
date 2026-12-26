@@ -24,7 +24,9 @@ import {
   step,
   sync,
   TASK,
+  tooLong,
   type,
+  typeDuringAnswer,
   upgrade,
 } from "./cases"
 import { makeRefused } from "./judge"
@@ -794,7 +796,78 @@ export const BOTH_TEXTS_SPOTS = [
   ...BACK_WITHOUT_NOTE,
 ]
 
+/** The text of the account comes while one typed here waits, and it is typed again. */
+const accountText = [type(0, "account"), sync(0)]
+const TYPED_TWICE: readonly Case[] = [
+  three(
+    "one that a first edit hid is not replaced by a second one",
+    [
+      ...accountText,
+      typeDuringAnswer(1, "local 1"),
+      type(1, "local 2"),
+      remove(2),
+      sync(2),
+    ],
+    all(show(1, ["account", "old"], ["local 2"]), show(0, ["account", "old"])),
+  ),
+  three(
+    "one that a refused edit hid is not replaced by its correction",
+    [
+      tooLong(1),
+      sync(1),
+      ...accountText,
+      sync(1),
+      type(1, "local 2"),
+      remove(2),
+      sync(2),
+    ],
+    all(show(1, ["account", "old"], ["local 2"]), show(0, ["account", "old"])),
+  ),
+  three(
+    "one that a first edit hid in a full download is not replaced by a second one",
+    [
+      downgrade(1),
+      sync(1),
+      ...accountText,
+      type(1, "local 1"),
+      upgrade(1),
+      typeDuringAnswer(1, "local 2"),
+      type(1, "local 3"),
+      remove(2),
+      sync(2),
+    ],
+    all(show(1, ["account", "old"], ["local 3"]), show(0, ["account", "old"])),
+  ),
+  three(
+    "one that two edits hid is offered everywhere when the same device deletes the item",
+    [
+      ...accountText,
+      typeDuringAnswer(1, "local 1"),
+      type(1, "local 2"),
+      remove(1),
+    ],
+    all(
+      show(0, ["account", "old"]),
+      show(1, ["account", "old"]),
+      show(2, ["account", "old"]),
+    ),
+  ),
+  three(
+    "one that was received before two edits is replaced by them",
+    [
+      ...accountText,
+      sync(1),
+      type(1, "local 1"),
+      type(1, "local 2"),
+      remove(2),
+      sync(2),
+    ],
+    all(show(1, ["local 2", "old"]), show(0, ["account", "old"])),
+  ),
+]
+
 export const BOTH_TEXTS: readonly Case[] = [
+  ...TYPED_TWICE,
   ...BOTH_TEXTS_SPOTS.map(({ one }) => one),
   ...TASKS,
   ...EVENTS,

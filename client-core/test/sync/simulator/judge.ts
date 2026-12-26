@@ -67,6 +67,13 @@ export const EXCEPTIONS = {
 } as const
 export type Exception = keyof typeof EXCEPTIONS
 
+/**
+ * What the device had received when nothing of this field waited there yet. A page that
+ * comes later is not on the screen, which keeps what waits.
+ */
+const getRead = ({ heard, over }: Write): Heard | null =>
+  over ? getRead(over) : heard
+
 export class Violation extends Error {
   readonly rule: string
   constructor(rule: string, message: string) {
@@ -102,6 +109,8 @@ type Write = {
   replaced: Write | null
   /** That one, or the creation that still waited for its answer. */
   under: Write | null
+  /** What this device had typed there, and waited for its answer, also when the account had it. */
+  over: Write | null
   /** A clock was changed before it was sent. */
   isUncertain: boolean
   /**
@@ -827,6 +836,7 @@ export class Judge {
       isFill = false,
       heard = null,
       creations = new Set(),
+      waits = new Set(),
       others = [],
     }: {
       isSignedIn?: boolean
@@ -834,6 +844,8 @@ export class Judge {
       heard?: Heard | null
       /** The fields of the creations that this device has no answer for. */
       creations?: ReadonlySet<string>
+      /** All the fields that this device has no answer for. */
+      waits?: ReadonlySet<string>
       /** What the other devices of the account show. */
       others?: readonly Dump[]
     } = {},
@@ -893,6 +905,9 @@ export class Judge {
           broughtAt: null,
           replaced,
           under,
+          over: waits.has(`${key}.${field}`)
+            ? (replaced ?? this.#findOwn(device, what, previous))
+            : null,
           isUncertain: creation !== null && !isKnown,
           goesWith: isKnown ? creation : null,
           isClockChanged: false,
@@ -2137,6 +2152,7 @@ export class Judge {
           broughtAt: null,
           replaced: null,
           under: null,
+          over: null,
           isUncertain: false,
           goesWith: null,
           isClockChanged: false,
@@ -3700,7 +3716,7 @@ export class Judge {
     const itself = first.carriers.find(({ id }) => id !== creation?.id)
     if (!creation || !itself || itself.at <= creation.at) return false
     if (later.device === first.device) return false
-    const { heard } = later
+    const heard = getRead(later)
     const hasReceived =
       heard === null ||
       heard.epoch !== itself.course?.epoch ||
@@ -3857,7 +3873,8 @@ export class Judge {
    * between the two does not count: a change tells "up to which the device had read
    * everything at that moment" (D02, `seen`).
    */
-  #hasReceived({ heard }: Write, earlier: Write, sent: Carrier): boolean {
+  #hasReceived(later: Write, earlier: Write, sent: Carrier): boolean {
+    const heard = getRead(later)
     // One that arrives again before the 180 days does nothing.
     const last = earlier.carriers.findLast(
       (one) => one.at < sent.at && this.#isNew(earlier, one),
@@ -4091,7 +4108,8 @@ export class Judge {
    */
   #hasReplaced(typed: Write | undefined, last: Write): boolean {
     if (!typed) return false
-    const { heard, previous, value } = typed
+    const { previous, value } = typed
+    const heard = getRead(typed)
     return (
       last.holders.has(typed.device) ||
       previous === last.value ||

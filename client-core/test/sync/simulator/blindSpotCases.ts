@@ -2052,27 +2052,6 @@ const NO_TIME_TO_COMPARE = ["firstWins", "firstArrivalStays"].map((bug) =>
 const NOT_AS_FAR_AS_IT_WAS = [
   spot(
     "positionStays",
-    "blind spot: a device reads all again before it types, and the server forgets the ids",
-    script(
-      [EVENT],
-      0,
-      [
-        add(1),
-        type(1, "A"),
-        step(1),
-        { a: "replay", n: 0 },
-        upgrade(1),
-        step(1),
-        type(1, "B"),
-        clock(1, 60),
-        { a: "forget" },
-        sync(1),
-      ],
-      { isCut: true, oldApp: true },
-    ),
-  ),
-  spot(
-    "positionStays",
     "blind spot: another device reads all again before it types, with a wrong clock",
     script(
       [EVENT],

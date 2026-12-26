@@ -48,6 +48,8 @@ describe("queueEdit in the storage in memory", () => {
 })
 
 describe("queueEdit", () => {
+  const REFUSED = [{ field: "title", reason: "too_long" }] as const
+
   it("names one field in each row, with a time and what the device had seen", () => {
     const rows = rowsOf(
       queueEdit(
@@ -78,6 +80,20 @@ describe("queueEdit", () => {
     } as const
     const [other] = rowsOf(queueEdit(color, withContext({ rows })))
     expect(other).toMatchObject({ seen: 41, replaces: [] })
+  })
+
+  // `MEMORY` is at 41, and the screen keeps what waits.
+  it.each([
+    ["one that waits", { seen: 7 }, 7],
+    ["one that was refused", { seen: 7, refused: REFUSED }, 7],
+    ["one whose page did not come", { seen: 7, accepted: 42 }, 42],
+    ["one whose page came", { seen: 7, accepted: 12 }, 41],
+    ["a creation that waits", { action: "create", seen: 7 }, 7],
+    ["one of another field", { fields: ["color"], seen: 7 }, 41],
+  ] as const)("typed over %s, says what the screen showed", (_, more, seen) => {
+    const rows = [row({ id: "first", ...more })]
+    const [title] = rowsOf(queueEdit(setTitle("a"), withContext({ rows })))
+    expect(title).toMatchObject({ at: iso(NOW), seen })
   })
 
   it("never names a creation that waits", () => {
@@ -283,6 +299,9 @@ describe("queueEdit, for what the device writes by itself", () => {
       const rows = [row({ id: "creation", ...creation, fields, accepted })]
       const [repair] = rowsOf(queueEdit(follow, withContext({ rows })))
       expect(repair).toMatchObject({ fields: ["title"], at: null, seen })
+      // What the student types saw no more than that either.
+      const [typed] = rowsOf(queueEdit(setTitle("a"), withContext({ rows })))
+      expect(typed).toMatchObject({ fields: ["title"], at: iso(NOW), seen })
     },
   )
 
@@ -384,7 +403,7 @@ describe("queueEdit, for a calendar that is added again", () => {
         fields: ["color"],
         replaces: expect.any(Array) as string[],
       }),
-      waiting({ id: "new-3", fields: ["visible"], at: iso(NOW), seen: 41 }),
+      waiting({ id: "new-3", fields: ["visible"], at: iso(NOW) }),
     ])
   })
 

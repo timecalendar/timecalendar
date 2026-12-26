@@ -86,8 +86,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "seen: Math.max(position, getOwnVersion(rows, field))",
-        "seen: position",
+        "          getOwnVersion(own, field),\n        ),",
+        "          isRepair ? getOwnVersion(own, field) : 0,\n        ),",
       ],
     ],
   },
@@ -340,8 +340,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "        at: now,\n        seen: Math.max",
-        "        at: rows.find((row) => isAbout(row, field))?.at ?? now,\n        seen: Math.max",
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: isRepair ? getRepairTime(before) : (rows.find((row) => isAbout(row, field))?.at ?? now),",
       ],
     ],
   },
@@ -1807,8 +1807,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "seen: Math.max(position, getOwnVersion(rows, field))",
-        "seen: getOwnVersion(rows, field)",
+        "Math.min(getSeen(position, own), ",
+        "Math.min(isRepair ? getSeen(position, own) : 0, ",
       ],
     ],
   },

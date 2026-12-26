@@ -1120,6 +1120,7 @@ export class World {
             isFill: isFill || isRepair,
             heard: this.#getHeard(device.disk),
             creations: toWaiting(queue.filter(isCreation)),
+            waits: toWaiting(queue),
             others: others.map(({ dump }) => dump),
           })
         }

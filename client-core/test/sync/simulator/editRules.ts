@@ -123,13 +123,6 @@ export class EditRules {
     const creation = waiting.find(({ action }) => action === "create")
     const beside =
       creation && !replaces.includes(creation.id) ? creation.id : null
-    if (!isRepair)
-      return {
-        at: Date.parse(now),
-        seen: Math.max(position, written),
-        creation: beside,
-        epoch,
-      }
     const leftOut = rows.filter(
       ({ action, accepted, fields }) =>
         action === "create" &&
@@ -146,7 +139,7 @@ export class EditRules {
       (own, index) => waiting[index] !== creation && own?.at != null,
     )
     return {
-      at: typed?.at ?? null,
+      at: isRepair ? (typed?.at ?? null) : Date.parse(now),
       seen: Math.max(hidden, written),
       creation: beside ?? owns.find((own) => own?.creation)?.creation ?? null,
       epoch,
