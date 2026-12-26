@@ -12,8 +12,11 @@ jobs:
       fail-fast: false
       matrix:
         runner: [macos-26, xcode-27]
+        apsd: ["on", "off"]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - run: ./proof/run.sh
+        env:
+          APSD: ${{ matrix.apsd }}

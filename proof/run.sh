@@ -20,7 +20,11 @@ for r,ds in json.load(sys.stdin)["devices"].items():
   m=re.search(r"iOS-([0-9-]+)$",r)
   if m: c+=[(tuple(map(int,m[1].split("-"))),d["name"],d["udid"]) for d in ds if "iPhone" in d["name"]]
 v=max(x[0] for x in c); print(sorted(x for x in c if x[0]==v)[0][2])')"
-boot() { xcrun simctl boot "$UDID"; ../mobile/e2e/quiesce-ios-simulator.sh "$UDID" >/dev/null || echo "quiesce failed"; sleep 15; }
+boot() {
+  xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null
+  [ "${APSD:-on}" = on ] || ../mobile/e2e/quiesce-ios-simulator.sh "$UDID" >/dev/null || echo "quiesce failed"
+  sleep 15
+}
 boot
 xcrun simctl install "$UDID" "$W/Probe.app"
 
