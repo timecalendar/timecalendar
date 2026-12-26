@@ -1644,14 +1644,28 @@ describe("joining an account", () => {
       const mark = (hidden: boolean): LocalRecord => ({
         kind: "dateMark",
         record: "30000000-0000-4000-8000-000000000009",
-        fields: { date: { event: EVENT, day: "2026-10-27" }, hidden },
+        fields: { date: { event: EVENT, day: "2026-10-30" }, hidden },
       })
+      const weekly = (color: string) =>
+        event({
+          title: "Basket",
+          color,
+          repeat: {
+            from: "2026-10-02",
+            shift: 0,
+            every: 1,
+            unit: "week",
+            weekdays: null,
+            until: null,
+            zone: "Europe/Paris",
+          },
+        })
       const device = await createDevice(
         [
           { do: "put", ...NOTES },
           { do: "setAside", ...setAside },
           { do: "erase", parts: ["records"] },
-          { do: "put", ...event({ title: "Before" }) },
+          { do: "put", ...weekly("#445566") },
           { do: "put", ...mark(true) },
         ],
         {
@@ -1659,7 +1673,7 @@ describe("joining an account", () => {
           network: { readAccount: readAccount(ok(OPEN)) },
         },
       )
-      const [one, two] = [event({ title: "Now" }), mark(false)]
+      const [one, two] = [weekly("#112233"), mark(false)]
       const pages = isFirst ? [one, two] : [two, one]
       const serve = () =>
         device.answer(
@@ -1677,7 +1691,7 @@ describe("joining an account", () => {
       serve()
       const { notKept } = await askStep(device.client.beginJoin(IDENTITY))
       expect(notKept).toHaveLength(2)
-      expect(notKept.map(({ name }) => name)).toEqual(["Now", "Now"])
+      expect(notKept.map(({ name }) => name)).toEqual(["Basket", "Basket"])
       serve()
       expect(await device.client.answerJoin("add")).toMatchObject({
         step: "done",

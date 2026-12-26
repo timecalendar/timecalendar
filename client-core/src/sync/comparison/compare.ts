@@ -49,6 +49,7 @@ function resume(
   )
   const plan = new Plan(device, queue, commonPoint, newId)
   followMergedCalendars(plan, account)
+  plan.keepSides(account)
   applyDeletions({
     plan,
     account,
@@ -71,7 +72,7 @@ function resume(
   })
   return {
     sheet: null,
-    differences: plan.differences,
+    differences: plan.getDifferences(),
     add: plan.getOperations(),
     doNotAdd: [],
   }
@@ -115,6 +116,7 @@ function join({
   joinSameCalendars(plan, account, calendarMatches)
   followMergedCalendars(plan, account)
   joinEqualEvents(plan, account)
+  plan.keepSides(account)
   // The lines stay with both answers, and their events are those of the account.
   const renamedOffers = plan.getOfferOperations()
   applyDeletions({
@@ -141,8 +143,9 @@ function join({
 
   const lacked = missing.filter(({ item }) => isWorthAsking(item))
   const isStarted = download !== null && status === "open"
+  const differences = plan.getDifferences()
   // A second copy is never made: after [Add] these values would be nowhere.
-  const notKept = device.setAside ? plan.differences : []
+  const notKept = device.setAside ? differences : []
   const isAsked =
     !isStarted ||
     lacked.length > 0 ||
@@ -158,7 +161,7 @@ function join({
   // What the device holds is then in the account, or waits to be sent. Only
   // [Do not add] replaces an older copy, and the sheet says so (D04). An account
   // whose items are all deleted may also have another text than this device.
-  const isCopied = (isFull || plan.differences.length > 0) && !device.setAside
+  const isCopied = (isFull || differences.length > 0) && !device.setAside
   return {
     sheet: isAsked
       ? {
@@ -171,7 +174,7 @@ function join({
           notKept,
         }
       : null,
-    differences: plan.differences,
+    differences,
     add: [...(isCopied ? copy : []), ...plan.getOperations()],
     // Also without a sheet: the student may have refused on an earlier one, and
     // this download then holds nothing more to ask about.

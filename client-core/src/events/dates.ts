@@ -1,8 +1,10 @@
-import { type Day, DAY_MS, isDay, numberOfDay } from "./days"
+import { type Day, DAY_MS, dayOfNumber, isDay, numberOfDay } from "./days"
 import {
+  covers,
   type DatedContent,
   type DatedEvent,
   familyOf,
+  gives,
   nameOf,
   openContent,
   readDateOf,
@@ -156,6 +158,63 @@ export function givenDates<E extends DatedEvent>(
       if (day !== null)
         found.set(event.id, dateOn(one, numberOfDay(day) + one.repeat.shift))
   return found
+}
+
+const keyOf = ({ event, day }: DateOf) => `${day} ${event}`
+
+/** What a mark says to a student. A mark alone only has the name of a date. */
+export type MarkedDate<E extends DatedEvent> = {
+  /**
+   * The part of the series that covers the date, whose title is the one that the student
+   * saw there. Null when it is gone or ended before, or when nobody can say which part it
+   * is: no title is better than the one of another activity.
+   */
+  event: E | null
+  /**
+   * The day and the hours that the series would give, which are not those of the name once
+   * it was moved. Null when no rule that this version can read gives this date.
+   */
+  date: ShownDate<E> | null
+  /** The day of `date` on screen, by the clock of its rule. */
+  dayOnScreen: Day | null
+  /** An event of its own holds the date: the student changed it, and did not remove it. */
+  isReplaced: boolean
+}
+
+const only = <T>(items: readonly T[]): T | undefined =>
+  items.length === 1 ? items[0] : undefined
+
+/** Reads the marks of these events, however many: the series are opened once. */
+export function markReader<E extends DatedEvent>(
+  content: DatedContent<E>,
+  clock: ZoneClock,
+): (name: DateOf) => MarkedDate<E> {
+  const { series, isUnread } = openContent(content, clock)
+  const families = new Map<string, Series<E>[]>()
+  for (const one of series) {
+    const parts = families.get(one.family)
+    if (parts) parts.push(one)
+    else families.set(one.family, [one])
+  }
+  const replaced = new Set(
+    content.events.flatMap(({ repeat, partOf }) => {
+      const name = repeat ? null : readDateOf(partOf)
+      return name ? [keyOf(name)] : []
+    }),
+  )
+  return (name) => {
+    const parts = isUnread(name) ? [] : (families.get(name.event) ?? [])
+    const covering = parts.filter((part) => covers(part, name.day))
+    // Two parts can start on one day. Then the one that gives the date is meant.
+    const giving = only(covering.filter((part) => gives(part, name.day)))
+    const day = giving && numberOfDay(name.day) + giving.repeat.shift
+    return {
+      event: (giving ?? only(covering))?.event ?? null,
+      date: giving && day !== undefined ? dateOn(giving, day) : null,
+      dayOnScreen: day === undefined ? null : dayOfNumber(day),
+      isReplaced: replaced.has(keyOf(name)),
+    }
+  }
 }
 
 /**

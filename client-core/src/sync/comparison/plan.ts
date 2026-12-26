@@ -13,6 +13,7 @@ import type {
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
 import { sendRefused, splitCreation } from "../engine/rows"
+import { dateDifferences, type Sides } from "./dates"
 import {
   getEventOf,
   has,
@@ -25,7 +26,9 @@ import {
 } from "./values"
 
 /** `kept`: the fields that name the item. */
-type Unnamed = Omit<FieldDifference, "name"> & { readonly kept: Fields }
+type Unnamed = Omit<FieldDifference, "name" | "date"> & {
+  readonly kept: Fields
+}
 
 /**
  * What the device will hold. The rules write here, and `getOperations` compares
@@ -44,6 +47,7 @@ export class Plan {
   readonly #moves: { from: string; to: string }[] = []
   readonly #offers = new Map<string, OfferedText | null>()
   readonly #seenByRepairs: number
+  #sides: Sides = { onDevice: [], inAccount: [] }
 
   constructor(
     device: Snapshot,
@@ -167,24 +171,23 @@ export class Plan {
     this.#differences.push({ kind, record, field, onDevice, inAccount, kept })
   }
 
-  /** Read at the end: the event that names a date may come after it. */
-  get differences(): readonly FieldDifference[] {
-    return this.#differences.map(({ kept, ...one }) => ({
-      ...one,
-      name:
-        one.kind === "dateMark"
-          ? this.#getEventName(kept)
-          : getName(one.kind, one.field, kept),
-    }))
+  /** Before the deletions and the values of the account change what is here. */
+  keepSides(account: InAccount) {
+    this.#sides = {
+      onDevice: this.listRecords(),
+      inAccount: [...account.live.values()],
+    }
   }
 
-  /** The mark of a date has no text: the student knows its event. */
-  #getEventName({ date }: Fields): string | null {
-    const { event } = (date ?? {}) as { readonly event?: Json }
-    const ref = { kind: "personalEvent", record: textOf(event) }
-    const title = textOf(this.records.get(keyOf(ref))?.fields["title"])
-    // A blank one names nothing.
-    return title.trim() === "" ? null : title
+  /** Read at the end: the events that name a date may come after it. */
+  getDifferences(): readonly FieldDifference[] {
+    let readDate: ReturnType<typeof dateDifferences> | undefined
+    return this.#differences.map(({ kept, ...one }) => {
+      if (one.kind !== "dateMark")
+        return { ...one, name: getName(one.kind, one.field, kept) }
+      readDate ??= dateDifferences(this.#sides, this.listRecords())
+      return { ...one, ...readDate({ ...one, fields: kept }) }
+    })
   }
 
   getOperations(): SyncOperation[] {

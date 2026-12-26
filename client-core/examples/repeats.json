@@ -7783,6 +7783,13 @@
               "fields": { "partOf": null }
             },
             {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "twin22",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
               "do": "create",
               "kind": "personalEvent",
               "record": "date of part22 2026-10-29",
@@ -7809,10 +7816,10 @@
               "fields": { "title": "Match" }
             },
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of part22 2026-10-29",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "part22", "day": "2026-10-29" },
                 "hidden": true
@@ -7937,6 +7944,13 @@
               "do": "change",
               "kind": "personalEvent",
               "record": "twin22toNovember",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "part22toNovember",
               "by": "repair",
               "fields": { "partOf": null }
             },
@@ -12076,6 +12090,13 @@
             {
               "do": "change",
               "kind": "personalEvent",
+              "record": "part22",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
               "record": "friday23",
               "by": "student",
               "fields": { "repeat": null }
@@ -12313,10 +12334,17 @@
               "fields": { "partOf": null }
             },
             {
-              "do": "create",
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "twin22",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
               "kind": "dateMark",
               "record": "mark of part22 2026-10-22",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "part22", "day": "2026-10-22" },
                 "hidden": true
@@ -12400,6 +12428,13 @@
               "do": "change",
               "kind": "personalEvent",
               "record": "part22",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "twin22",
               "by": "repair",
               "fields": { "partOf": null }
             },
@@ -18590,6 +18625,13 @@
               "fields": { "partOf": null }
             },
             {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "partB",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
               "do": "create",
               "kind": "personalEvent",
               "record": "date of partA 2026-10-15",
@@ -18616,10 +18658,10 @@
               "fields": { "description": "Apporter les maillots" }
             },
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of partA 2026-10-15",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "partA", "day": "2026-10-15" },
                 "hidden": true
@@ -18781,6 +18823,13 @@
               "fields": { "partOf": null }
             },
             {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "partC",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
               "do": "create",
               "kind": "personalEvent",
               "record": "date of partA 2026-10-15",
@@ -18807,10 +18856,10 @@
               "fields": { "description": "Apporter les maillots" }
             },
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of partA 2026-10-15",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "partA", "day": "2026-10-15" },
                 "hidden": true
@@ -19044,6 +19093,23 @@
               "fields": { "partOf": null }
             },
             {
+              "kind": "dateMark",
+              "record": "mark of partC 2026-10-15",
+              "by": "student",
+              "do": "create",
+              "fields": {
+                "date": { "event": "partC", "day": "2026-10-15" },
+                "hidden": true
+              }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "partC",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
               "do": "delete",
               "kind": "personalEvent",
               "record": "partA",
@@ -19176,6 +19242,30 @@
               "do": "change",
               "kind": "personalEvent",
               "record": "partA",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "partC",
+              "by": "repair",
+              "fields": {
+                "repeat": {
+                  "from": "2026-10-12",
+                  "shift": 0,
+                  "every": 1,
+                  "unit": "week",
+                  "weekdays": [1, 4],
+                  "until": "2026-10-18",
+                  "zone": "Europe/Paris"
+                }
+              }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "partC",
               "by": "repair",
               "fields": { "partOf": null }
             },
