@@ -1,6 +1,7 @@
 import { forwardRef } from "react"
 import { StyleSheet } from "react-native"
 import PagerView, {
+  type PageScrollStateChangedNativeEvent,
   type PagerViewOnPageSelectedEvent,
 } from "react-native-pager-view"
 
@@ -10,16 +11,21 @@ import { WelcomePage } from "./welcome-pages"
 type WelcomePagerProps = {
   illustrationHeight: number
   onPageSelected: (event: PagerViewOnPageSelectedEvent) => void
+  onPageScrollStateChanged: (event: PageScrollStateChangedNativeEvent) => void
 }
 
 export const WelcomePager = forwardRef<PagerView, WelcomePagerProps>(
-  function WelcomePager({ illustrationHeight, onPageSelected }, ref) {
+  function WelcomePager(
+    { illustrationHeight, onPageSelected, onPageScrollStateChanged },
+    ref,
+  ) {
     return (
       <PagerView
         ref={ref}
         testID="onboarding-pager"
         initialPage={0}
         onPageSelected={onPageSelected}
+        onPageScrollStateChanged={onPageScrollStateChanged}
         style={styles.pager}
       >
         {WELCOME_PAGES.map((page) => (
