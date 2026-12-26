@@ -47,7 +47,7 @@ func error(_ code: Int) -> Error {
   NSError(domain: "WCErrorDomain", code: code, userInfo: [NSLocalizedDescriptionKey: "Maths B12"])
 }
 
-/// Letters that do not compress below their own size by more than a half.
+/// Letters without order, so the compressed size follows the number of letters.
 func randomText(_ count: Int) -> String {
   var seed: UInt64 = 42
   let letters = Array("abcdefghijklmnopqrstuvwxyz0123456789éàç\"{}:,")
@@ -55,6 +55,19 @@ func randomText(_ count: Int) -> String {
     seed = seed &* 6364136223846793005 &+ 1442695040888963407
     return letters[Int(seed >> 33) % letters.count]
   })
+}
+
+/// The longest text, by steps of ten letters, that fits in this size.
+func randomText(compressedTo bytes: Int) -> String {
+  let text = randomText(bytes * 2)
+  var fits = 0
+  var tooLong = bytes / 5
+  while tooLong - fits > 1 {
+    let middle = (fits + tooLong) / 2
+    let size = try! WatchEnvelope.compress(String(text.prefix(middle * 10))).count
+    if size <= bytes { fits = middle } else { tooLong = middle }
+  }
+  return String(text.prefix(fits * 10))
 }
 
 var passed = 0
@@ -279,11 +292,11 @@ test("a document above the limit does not leave, and says its size") { session, 
 
 test("the bytes that arrive are the bytes that were given") { session, link, _ in
   // The three sizes of the ticket, once compressed.
-  for (count, kilobytes) in [(1_390, 1), (41_800, 30), (83_400, 60)] {
-    let text = randomText(count)
+  for kilobytes in [1, 30, 60] {
+    let text = randomText(compressedTo: kilobytes * 1024)
     let result = link.send(text, wakesFace: true)
     expect(result.status, .sent)
-    expect(Int((Double(result.bytes) / 1024).rounded()), kilobytes)
+    expect(result.bytes > kilobytes * 1000 && result.bytes <= kilobytes * 1024, true)
     for message in [session.contexts.last!, session.messages.last!, session.faces.last!] {
       // What the system does between the two devices.
       let wire = try! PropertyListSerialization.data(fromPropertyList: message, format: .binary, options: 0)
