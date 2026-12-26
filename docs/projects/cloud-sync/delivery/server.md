@@ -1,52 +1,81 @@
 # Delivery receipt: engine and server
 
-Run `cloud-sync-server-1`, generation 1. Backend: T3 Code delegated tasks, at most 3 workers at once. The mandate is in the
+Run `cloud-sync-server-1`, 2026-12-24 to 2026-12-26. Backend: T3 Code delegated tasks, at most 3 workers at once. The mandate is in the
 [README](../README.md#delivery), the order and the reviews are in the [roadmap](../roadmap.md).
 
-| Ticket | Depends on | Status | Attempt | Pull request | Merged as | Review |
-| --- | --- | --- | --- | --- | --- | --- |
-| T50 | T04 | merged | 1 | #741 | `0920a76a` | R1, round 1: `change needed`, corrections C1 to C10 |
-| T51 | none | merged at `692bb9a0`, all 23 checks green | 1 | #745 | `b0d4eeb9` | R1, round 1 on `c52cc6c6`: `change needed`, tables good |
-| T50 corrections | T50 | merged | 1 | #749 | `e4b9b4cb` | Check of the first head: `change needed`, repaired and read by the orchestrator |
-| `exam` on `personalEvent` | T50 | merged | 1 | #754 | `da026ca2` | Read by the orchestrator |
-| Add a missing calendar again, contract | T50 | merged | 1 | #794 | `7cce4234` | Advisor on the decision, below |
-| T19 | T50 | merged, proofs read by the orchestrator at `f1a2ac3f`, 40,000 scripts with new seeds and the 58 bugs played again | 1 | #780 | `a998a42f` | R2 |
-| T19, add a missing calendar again | #780, #811 | open at `7102215b`, 800,000 scripts and the 62 bugs, code read by the orchestrator. Waits for #811 | 1 | #812 | | R2 |
-| T42 | T50 | merged, proofs read by the orchestrator at `3345917a` | 1 | #755 | `4b163648` | R2 |
-| T20 | T50, T51 | merged, code and proofs read by the orchestrator at `b888819d`, tested again on the latest main | 1 | #769 | `61ee40937` | R2 |
-| T16 | T51, T53 | merged, proofs read by the orchestrator at `98932e6c` | 1 | #768 | `a5b84a02` | R2 |
-| T17 | T51, T53 | merged, proofs read by the orchestrator at `8909066d` | 1 | #783 | `c7c226bf` | R2 |
-| T21 | T50, T51 | merged, code and proofs read by the orchestrator at `1cf79b8a` | 1 | #797 | `4e8e03a9` | R2 |
-| T36 | T51 | building from `4e8e03a9` | 1 | | | R8. Its platform part before it is handed over |
-| T54 | T19, T42, T16, T20, T21 | building from `c7c226bf`: first the half with the model, then the real server | 1 | | | Its own, before the merge |
-| Leaving an account that may lack what was sent, found by T54 | #780 | in checks at `5c306473`, code read by the orchestrator, the failing script of T19 passes on it | 1 | #811 | | T54 |
-| R2 review, round 1 | the six tickets of the group | done: `change needed`, seven findings, below | 1 | | | |
-| R2 review, rounds 2 and 3: each request reaches only its own account, cost of one person | round 1 | round 2 declined by Codex without reading anything. Round 3 by Gemini 4 Neon, running on `4e8e03a9` | 2 | | | |
-| R2 repairs, server | R2 | in checks | 1 | #813 | | R2, last round |
-| An account named that exists nowhere, contract | none | this pull request, tests of both paths | 1 | | | R2, last round |
-| R2 repairs, engine | #812 | building | 1 | | | R2, last round |
+**State: the ten tickets are on `main`, and so is every repair that was needed before accounts open. The switches are off
+everywhere until T39.** What another thread still has to do is in [Before accounts open](#before-accounts-open).
 
-Request keys: `cloud-sync-server-1-<ticket>-a<attempt>`, and `-review-r<round>` for reviews.
+## Tickets
 
-**Next action:** merge #811, then #812. Give the findings of R2 to T54. Then the last round of R2 on the repairs.
-
-## Code only
-
-This thread and its workers write code only. Production, the cluster, the shared login server, real secrets, consoles and spending belong to
-the thread "Sign-in setup".
-
-- A pull request in the platform repository (T36) is written, tested with stand-ins and reviewed here, then handed over with its link, what it
-  changes and what to run after the merge. This thread never merges it.
-- A new secret or setting is read by name, tested with a fake value, and the feature stays off without it. The setup thread receives the name
-  and the purpose.
-- A ticket is finished when its code is merged or handed over.
-
-| Run still open, done by the setup thread | Ticket | Handed over | Result |
+| Ticket | Pull request | Merged as | Review |
 | --- | --- | --- | --- |
-| Each support workflow, once on preprod | T36 | not yet | |
-| Monthly job for unused accounts, on preprod | T17 | not yet | |
-| Warning mail from the real sender | T17 | not yet | |
-| Withdrawal at Apple with a real token | T17 | not yet | |
+| T50, the sync contract | #741, corrected by #749, #754, #794 | `0920a76a` | R1: `change needed`, corrections C1 to C10 in #749 |
+| T51, tables and routes | #745 | `b0d4eeb9` | R1: `change needed`, repaired |
+| T42, one comparison repairs and joins | #755 | `4b163648` | R2 |
+| T16, an account starts when asked | #768 | `a5b84a02` | R2 |
+| T20, the server keeps the records | #769 | `61ee4093` | R2 |
+| T19, the engine and its simulator | #780, #812 | `a998a42f` | R2 |
+| T17, deleting an account | #783 | `c7c226bf` | R2 |
+| T21, calendars that others may share | #797 | `4e8e03a9` | R2 |
+| T36, support without reading notes | #817 | `9c85ce3e` | R8: repaired in #844 by the thread "Login". The platform part was reviewed here and merged by the setup thread |
+| T54, joining and leaving, with the model | #824, #860 | `3b89b364` | Its own, three rounds |
+| T54, the stricter judge | #871 | `973889b9` | Its own, two rounds |
+| T54, the scripts on the real server | #934 | `72bff579` | Its own, two rounds |
+
+## Repairs after the tickets
+
+The random scripts and the reviews found stories where a text could be lost or come back. Each one below was repaired with a written
+story, planted bugs and new random scripts.
+
+| Group | Pull requests |
+| --- | --- |
+| Findings of R2, first rounds | #811, #813, #816, #818, #820, #821, #827, #828, #831, #832, #840, #842, #846 |
+| Whose data it is: joining, leaving, a person's own account | #891, #893, #896, #905, #912 |
+| A text thrown away, brought back, or offered twice | #926, #933, #952, #981, #984, #986, #998, #1005, #1019 |
+| Older versions of the app, and what a full account refused | #955, #997 |
+| Calendars after a restore | #971 |
+| Tasks and events that move or are deleted | #975, #979, #1008, #1026, #1036 |
+| A copied phone hears that its item is gone | #1034 |
+| Unused accounts that nobody can write to | #930, three rounds of review |
+| Speed: the load script, its limits and the memory of production | #972, #976 |
+| Tests: faster suites, the judge, the written stories, the nightly run | #851, #944, #1003, #1006, #1011, #1012, #1014, #1025, #1033, #1039, #1042 |
+
+Closed without a merge, because each repair made a loss of its own: #988, #1000 and #1017. #1032 went into #1026.
+
+**Reviews.** R2 took 14 rounds. Round 2 was declined by Codex without reading anything; the rounds from 3 on are by Gemini 4 Neon,
+always another model than the author. After R2, each repair that touches what a student can lose had an independent review before its
+merge. Changes of tests only were read by the orchestrator.
+
+## How it is proven
+
+- About 1,900 written stories run on the model and on the real server, together with planted bugs that the checks must find.
+- Each night, `nightly-sync-simulation.yml` plays new random scripts for an hour and opens an issue when one fails. A red night is
+  sorted with the rule of [D02](../decisions/D02-conflict-rules.md): only ordinary actions, repaired before accounts open; one rare thing,
+  repaired unless a decision accepts it; two rare things, a number in D02.
+- The load on GitHub runners, with each server held to the memory of production: all 18 limits met, highest memory 589 MiB.
+
+## Before accounts open
+
+| What | Who | State |
+| --- | --- | --- |
+| The production **server** runs `af39a0b0f` or later (#1026, #1034 and #1036), **before** the apps | Setup thread | open |
+| The website and the store build where accounts open come from `af39a0b0f` or later | Setup thread, phone thread | open |
+| A changed date keeps a note, a place and an exam mark that were never set absent, instead of empty. Else an empty note that nobody typed can hide a real one, when two devices change the same date or after a restore of the server | Repeating events | open |
+| A failed run of the job for unused accounts reaches a person, before `UNUSED_ACCOUNTS_CRON` is set | Setup thread | open |
+| `SYNC_CLEANUP_CRON` is set before sync is switched on | Setup thread | open |
+| T39 switches accounts on in preprod | Setup thread | open |
+| Before "Everyone, phones": alert 7 "Sync slow", and a look at a busy weekday of January | Setup thread | open |
+
+| Run on preprod, done by the setup thread | Ticket | Result |
+| --- | --- | --- |
+| Each support workflow once | T36 | Passed. No text, address or login id in 23 logs |
+| Look-up by support code, and a confirmed bring-back | T36 | Passed on `c4a43ebe`, with items written in the database |
+| Bring-back, new epoch and replay of the deletions, each sent twice | T36 | Passed on `c4a43ebe`: the second time changes nothing |
+| Bring-back with a real phone | T36 | open, after T39 |
+| Rehearsal of a restore | T37 | open, with T37 |
+| Daily job for unused accounts, and its warning mail from the real sender | T17 | open |
+| Withdrawal at Apple with a real token | T17 | open |
 
 | Setting needed | Purpose | Ticket | Sent to the setup thread |
 | --- | --- | --- | --- |
@@ -57,86 +86,35 @@ the thread "Sign-in setup".
 | `ACCOUNT_KEPT_LOGINS` | Logins no job erases | T17 | yes |
 | `ACCOUNT_DELETION_HASH_KEY`, `DELETION_RECORD_S3_URL` | The deletion records | T17 | yes |
 | `ACCOUNT_SMTP_URL`, `ACCOUNT_SMTP_FROM` | The mail about an unused account | T17 | yes |
-| `ACCOUNT_DELETION_CRON`, `UNUSED_ACCOUNTS_CRON`, `UNUSED_LOGINS_CRON` | The jobs of deletion. Empty: never | T17 | yes |
+| `ACCOUNT_DELETION_CRON`, `UNUSED_ACCOUNTS_CRON`, `UNUSED_LOGINS_CRON` | The jobs of deletion, **daily**. Empty: never | T17 | yes |
 | `SYNC_CLEANUP_CRON` | The daily cleanup of sync. Empty: never | T20 | yes |
 
-## Facts from other threads
+This thread wrote code only. The values, the cluster and the consoles belong to the setup thread.
 
-- T53 is merged as `85e3c7b1` (#743): `pnpm worker up` starts a local Keycloak, a mailbox and stand-ins for Google and Apple, described in
-  `server/README.md`. T16 and T17 run against it, so test tokens are not needed as a replacement.
-- T16: an access token carries several audiences. The guard checks that `app` is in the list.
-- T17: the Apple token is read with the client `account-deletion` through version 2 of Keycloak's route, with the token of the second sign-in,
-  after the same checks as any other token. The role `read-token` is not used. #746 corrects D07, T16 and T17: read them after its merge.
-- #747 repaired the login server: `node server/keycloak/tokens.mjs --new --method google|apple` works. A worker removes each test realm it makes
-  with `--drop-realm`. Nobody starts or stops the shared login containers with `docker compose`, nor uses `--reset-realm`, which removes
-  everybody's local students and sessions.
+## After accounts are open
 
-- T02 (#752): after a change of `openapi.json`, run `./openapi/generate-web-client.sh` and commit the result. CI replays recorded requests of
-  the installed apps and compares the API with the released one. A wanted break is one line in `openapi/released/accepted-breaks.txt`.
-- T35 (#763): `web/src/modules/privacy-policy/retention.test.ts` compares the privacy policy with the `RETENTION_*` constants of the server. A
-  ticket that adds one replaces `waitsFor` by `constant` there and updates `published-texts.md`, in the same pull request.
-- `calendar-sync-telemetry.test.ts`, "keeps every request child bounded", failed once and then passed. Seen again: tell "Login, operations and texts".
-
-- T39, from T16: `OIDC_ISSUER`, `OIDC_AUDIENCE` and `OIDC_CLIENTS` go in the deployment values of each environment, under
-  `components.backend.env`: preprod and production use the company chart, not `k8s/timecalendar`. #775 (`dfa24dbcf`) added them to
-  `k8s/timecalendar`, which deploys nothing today, so it has no effect. T17 and T20 add nothing to that chart; their settings go to
-  "Sign-in setup" as a list. The four flags must exist in Flipt before Flipt is enabled for an environment.
-- #782 (`436d1953c`): `GET /v1/account` answers during a pause and for a blocked account, because the website needs the id to delete (D11). Announced to Phone,
-  Website and T19. T17: after the erasing transaction is committed, no refusal code; `410 ACCOUNT_DELETED` on a repeat means it is gone.
-- With the next pull request: `server/src/modules/feature-flag/README.md` line 80 also names the `k8s/timecalendar` chart, correct it.
-
-- From T20: `RETENTION_DELETED_ITEM_TEXTS_DAYS` (30) and `RETENTION_ACCEPTED_CHANGES_DAYS` (180) have safe values when absent.
-  `SYNC_CLEANUP_CRON` must be set before sync is switched on. T54 calls `SyncService.sync(account, body, now)`. A browser cannot read
-  `Retry-After` from our API, because CORS does not expose it: given to T21.
+- A mark of one date that a full account refused never leaves the device again. Two ways are known: the engine sends it again when
+  there is room, or the server counts it as an edit of its series. The advisor decides.
+- A device attaches a task to another event after a second device deleted the first event with its tasks: the task goes without a word on
+  the device that attached it. Accepted, because the text was on the screen of the one who deleted. It could be offered back there.
+- `deleteTasks` and `deleteMovedTasks` in `client-core/src/events/seriesWrites.ts` do not say `withEvent`. No screen moves a task of a
+  living event today. A screen that does needs that flag first.
 
 ## Verdicts
 
-- Corrections C1 to C10 of the sync contract: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
-  cloud-sync-server-1-advisor-contract-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `0920a76a`. All edits taken. Two
-  proposals changed: a deletion of a merged calendar is not redirected, and edits are applied on the last page only.
-- Adding again a calendar that the server no longer has: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
-  cloud-sync-server-1-advisor-calendar-link-r1, round 1), 2026-12-24. Recorded in D02, D05 and `design.md` by #794.
-- Four findings of the simulator (pages, sent again, damaged device, two copies): `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
-  cloud-sync-server-1-advisor-simulator-findings-r1, round 1), 2026-12-24. Recorded in the same documents by #780.
-- Three rare cases after a restore, found by T54: `approve_with_edits` by advisor (Claude Opus 5.6 xhigh, task
-  cloud-sync-server-1-advisor-leaving-r1, round 1), 2026-12-24; mandate: "auto until the end". (1) An account named that exists nowhere is
-  `ACCOUNT_NOT_STARTED`: recorded in `design.md`. (2) #811 stays as it is, without one more sentence on the screen. (3) Two backups restored in
-  the wrong order can lose a later value: accepted, with a strict exception in the simulator, recorded in D02 and D11 by T54.
-- To hand over: a stale tab that signs out can end the session of the next person. The web sign-out names the person (T34, T57).
+All by advisor (Claude Opus 5.6 xhigh); mandate: "auto until the end". The verdicts on the merge rules are recorded in
+[D02](../decisions/D02-conflict-rules.md), those on calendars in D05 and those on restores in D11. Only these have no other home:
 
-## Notes from T51 for the tickets after it
-
-- T16: look at `closed_account` again after inserting an account, because a deletion can happen at the same moment. The configuration answer
-  depends on the version header and is cached: send `Vary`. When the login server is down, answer 503 without a code of ours: the device tries later.
-- T16 and T17: starting and deleting an account wait for each other by login, also when no account row exists yet, and look again after the lock.
-- T17: constants for the account (24 months), the warning (30 days before), `closed_account` (400 days, and 1 day for the person) and a login
-  without an account (30 days). The published text promises 30 days between the email and the deletion: the job erases only when both the 24
-  months and 30 days since the email have passed, because the 24th month can have 28 days. The test of T35 compares days, so the period in
-  months needs one more line there.
-- T20 and T21: a calendar in `/v1/sync` is a `CalendarOnServer`, where `schoolId` can be null. Never send null through `CalendarForPublic`: the
-  installed Flutter app reads that field as never null, and the routes of today leave it out.
-- T20: the number of full downloads counts only what the server sees by itself (position 0, other epoch, difference of count). The document can say which
-  names come with each status of a result.
-- T19 adds two shared storage cases (30 in all): calls take effect in the order they were made, and the task of a removed event stays with its
-  new owner. Told to "Phone" and "Website".
-- T54, from T42: the result of the comparison holds `offer` and `dropOffer`, and `doNotAdd` erases the offers. The engine does not create them a
-  second time. An account erased by a restore is known only by `stopped.reason`. The engine checks `memory.server` itself. Rows moved to a merged
-  calendar use `newId` until T19 exports its id function. Closing an offer once its event is back is done in T54. Speed on a real phone is not
-  measured: 10,000 items took 107 to 537 ms with `node --jitless`.
-- R2, from T17: after a long pause, an account already warned can be deleted at the first run. After a restore of the database, the job for
-  unused logins could erase the login of an account that the restore lost.
-- R2, from T21: the yearly job deletes links of removed calendars. Look at its locks beside a deletion of an account.
-- T36, from T17: call `AccountDeletionService.finish(id)` and `deleteNow({ id, issuer, subject })`.
-- T36, from T21: to bring back a removed calendar, clear `deletedAt` on the record and on its `account_calendar` row, under the lock of the
-  account, within 30 days. The unique index refuses it if the same calendar was added again. When the calendar left the server, the item shows none.
-- R2, from T42: edge case 6 (one group through two links) has no test of its own. It gives two calendars, as case 7.
-- T36: two accounts can have the same support code. The command shows both and asks for more.
-- T27, phone thread: the generated client loses `Retry-After`.
+- Corrections C1 to C10 of the contract: `approve_with_edits` (task cloud-sync-server-1-advisor-contract-r1), 2026-12-24.
+- The load to prove, 60 requests a second for ten minutes and 1,000 devices within five seconds: `approve_with_edits` (task
+  cloud-sync-server-1-advisor-load-target-r1), 2026-12-24. What a miss means, and when the memory is proven: three more rounds (tasks
+  cloud-sync-server-1-advisor-load-missed-r1, -r2 and cloud-sync-server-1-advisor-load-r4), 2026-12-25.
+- An unused account whose mailbox is full: `approve_with_edits` (task cloud-sync-server-1-advisor-full-mailbox-r1), 2026-12-25.
+- A web tab left open that signs out can end the session of the next person: accepted, the sign-out names the person.
 
 ## R2, round 1
 
-Reviewer: Codex, `gpt-6.3-astra`, high, on `4e8e03a9`, task `cloud-sync-server-1-R2-review-r1`. Verdict: not ready for real students
-before the repairs. The switches stay off.
+Codex, `gpt-6.3-astra`, high, on `4e8e03a9`. Kept because it says who acts after a restore.
 
 | Finding | Decision |
 | --- | --- |
@@ -149,4 +127,4 @@ before the repairs. The switches stay off.
 | A login can stay after the replay of deletions | Accepted: it holds no content, and the job of unused logins erases it. In the procedure of T36 |
 | A pause during the 30 days of a warning | #813 |
 | The job of unused logins after a restore | Off before the server opens again: procedure of T36 |
-| Edge case 6 has no test of its own | T54 |
+| Edge case 6 has no test of its own | Written in T54 |

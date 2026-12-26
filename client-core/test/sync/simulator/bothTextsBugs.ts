@@ -194,6 +194,18 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "newColorLost",
+    what: "the account does not keep the colour of a new calendar",
+    research: [],
+    patches: [
+      [
+        "test/sync/simulator/server.ts",
+        "([name]) => !isRefused(name)),",
+        '([name]) => !isRefused(name) && (present || name !== "color")),',
+      ],
+    ],
+  },
+  {
     name: "deletionNotWaiting",
     what: "a sign-out says nothing of a deletion that never reached the account",
     research: [],
