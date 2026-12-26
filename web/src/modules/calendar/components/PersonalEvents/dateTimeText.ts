@@ -1,4 +1,4 @@
-import { format } from "date-fns"
+import { addDays, format } from "date-fns"
 
 /** The values of a native date field and a native time field. */
 export type DateTimeText = { date: string; time: string }
@@ -19,3 +19,13 @@ export function fromDateTimeText({ date, time }: DateTimeText): Date {
   const value = new Date(`${date}T${time}`)
   return value.getFullYear() >= 1000 ? value : new Date(Number.NaN)
 }
+
+const noonOf = (date: string) => fromDateTimeText({ date, time: "12:00" })
+
+/** The day in a date field, or null while it is incomplete. */
+export const dayOf = ({ date }: Pick<DateTimeText, "date">): string | null =>
+  Number.isNaN(noonOf(date).getTime()) ? null : date
+
+/** The day after a day in the text of its field. */
+export const dayAfter = (day: string): string =>
+  toDateTimeText(addDays(noonOf(day), 1)).date

@@ -2,12 +2,11 @@ import Alert from "@mui/material/Alert"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { type Ref, useId, useMemo, useRef, useState } from "react"
+import { type Ref, useId, useMemo, useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import {
   isEventFormDirty,
-  withStart,
   type EventFormValues,
   type EventTime,
 } from "@timecalendar/client-core/events"
@@ -58,7 +57,6 @@ export function PersonalEventFormSheet({
   const schema = useMemo(() => createEventFormSchema(t), [t])
   const [initial] = useState(initialValues)
   const [asksToDiscard, setAsksToDiscard] = useState(false)
-  const lastStart = useRef(initial.startsAt)
   const {
     control,
     handleSubmit,
@@ -67,7 +65,7 @@ export function PersonalEventFormSheet({
     setError,
     reset,
     trigger,
-    formState: { isSubmitted, isSubmitting },
+    formState: { errors, isSubmitted, isSubmitting },
   } = useForm<EventFormValues>({
     resolver: zodResolver(schema),
     defaultValues: initial,
@@ -84,14 +82,12 @@ export function PersonalEventFormSheet({
     else onClose()
   }
 
-  const changeTime = (field: "startsAt" | "endsAt", value: Date) => {
-    if (field === "startsAt" && !isInvalidDate(value)) {
-      const before = { ...getValues(), startsAt: lastStart.current }
-      setValue("endsAt", withStart(before, value).endsAt)
-      lastStart.current = value
-    }
-    setValue(field, value)
-    if (isSubmitted) void trigger(["startsAt", "endsAt"])
+  const checkTime = () => void trigger(["startsAt", "endsAt"])
+
+  const changeTime = (time: EventTime) => {
+    setValue("startsAt", time.startsAt)
+    setValue("endsAt", time.endsAt)
+    if (isSubmitted || errors.startsAt || errors.endsAt) checkTime()
   }
 
   return (
@@ -99,7 +95,9 @@ export function PersonalEventFormSheet({
       <ResponsiveSheet
         open={open}
         onClose={question ? question.onBack : requestClose}
-        width={480}
+        width={544}
+        // The title that is typed is the one to read.
+        quietTitle={!question}
         title={
           question ? question.title : t(`personalEvents.form.${mode}Title`)
         }
@@ -149,6 +147,7 @@ export function PersonalEventFormSheet({
             <PersonalEventFields
               control={control}
               onChangeTime={changeTime}
+              onEndsSameDay={checkTime}
               timeNote={isAlone ? t("personalEvents.form.onlyThisDate") : null}
             />
           </Stack>

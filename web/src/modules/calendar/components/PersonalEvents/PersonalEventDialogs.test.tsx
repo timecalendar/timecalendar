@@ -130,11 +130,9 @@ describe("a new event", () => {
     await click("new")
     set("Titre", "Soirée")
     set("Heure de début", "22:00")
-    expect([value("Date de fin"), value("Heure de fin")]).toEqual([
-      "2027-01-11",
-      "23:00",
-    ])
-    set("Date de fin", "2027-01-12")
+    expect(value("Heure de fin")).toBe("23:00")
+    await click("Finit un autre jour")
+    expect(value("Date de fin")).toBe("2027-01-12")
     set("Heure de fin", "02:00")
     set("Date de début", "2027-01-15")
     await click("Enregistrer")
@@ -179,10 +177,16 @@ describe("a new event", () => {
     for (const year of ["0002", "0020", "0202"])
       set("Date de début", `${year}-02-11`)
     expect(value("Date de début")).toBe("0202-02-11")
-    expect(value("Date de fin")).toBe("2027-01-11")
-    set("Date de début", "2028-02-11")
-    expect(value("Date de fin")).toBe("2028-02-11")
     expect(value("Heure de fin")).toBe("10:00")
+    set("Date de début", "2028-02-11")
+    expect(screen.queryByLabelText("Date de fin")).toBeNull()
+    set("Titre", "Sport")
+    await click("Enregistrer")
+    await waitFor(() =>
+      expect(localTimes()).toEqual([
+        [new Date(2028, 1, 11, 9), new Date(2028, 1, 11, 10)],
+      ]),
+    )
   })
 
   it("asks before losing what is typed", async () => {

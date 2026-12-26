@@ -45,7 +45,12 @@ jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
 // coordinator's own policy, which coordinator.test.ts owns. The wiring is proven
 // unmocked, end to end, in activity/data/triggers.test.tsx.
 jest.mock("@/features/activity", () => ({ refreshNewestPage: jest.fn() }))
-jest.spyOn(repository, "commitSync").mockResolvedValue({ written: 0 })
+/** The phone still holds every link that was asked for: it takes all that came. */
+const takeAll: typeof repository.commitSync = async (rows, answer) => ({
+  written: rows.length,
+  received: answer!.received,
+})
+jest.spyOn(repository, "commitSync").mockImplementation(takeAll)
 
 const mockFetch = customFetch as jest.Mock
 const mockFindAll = findAllUserCalendars as jest.Mock
@@ -105,7 +110,7 @@ const syncResponse = refreshAnswer([
 beforeEach(() => {
   resetCalendarSyncCoordinatorForTests()
   jest.clearAllMocks()
-  mockReplaceAll.mockResolvedValue({ written: 1 })
+  mockReplaceAll.mockImplementation(takeAll)
   mockFindAll.mockResolvedValue([calendarToken])
   mockUpdateNames.mockResolvedValue(undefined)
   mockRefreshActivity.mockResolvedValue({ status: "updated" })
