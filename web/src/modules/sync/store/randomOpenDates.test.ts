@@ -5,7 +5,10 @@ import {
   OPEN_DATE_CASES,
   playCase,
 } from "../../../../../client-core/test/openDateCases"
-import { playRounds } from "../../../../../client-core/test/seenDateRounds"
+import {
+  type Found,
+  playRounds,
+} from "../../../../../client-core/test/seenDateRounds"
 import {
   dateStillShown,
   type StoredEvents,
@@ -56,8 +59,11 @@ function follow(stored: StoredEvents, seen: SeenDate, isAway: boolean) {
   return { event, title, startsAt, seen: seenDateOf(event, shown) }
 }
 
-/** When the event starts that a text left there is saved to. Null when it is refused. */
-async function placeOfTask(write: Write, seen: SeenDate): Promise<Date | null> {
+/** The event that holds a text left there once it is saved. Null when it is refused. */
+async function placeOfTask(
+  write: Write,
+  seen: SeenDate,
+): Promise<Found["saved"]> {
   const start = seen.shownAt.toISOString()
   const target = {
     ...makeEventData({ start, end: start }),
@@ -74,8 +80,8 @@ async function placeOfTask(write: Write, seen: SeenDate): Promise<Date | null> {
   const event = after.events.find(
     ({ id }) =>
       "personalEvent" in task.owner && id === task.owner.personalEvent,
-  )
-  return event!.time.startsAt
+  )!
+  return { event: event.id, title: event.title, startsAt: event.time.startsAt }
 }
 
 describe.each(OPEN_DATE_CASES)("an open date: $name", (one) => {

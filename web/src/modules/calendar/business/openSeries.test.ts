@@ -2,7 +2,6 @@ import "fake-indexeddb/auto"
 import { act, renderHook } from "@testing-library/react"
 import type {
   EventFormValues,
-  SeenDate,
   SeriesContent,
   SeriesEdit,
 } from "@timecalendar/client-core/events"
@@ -29,7 +28,6 @@ import {
 } from "../../sync/testing/seriesElsewhere"
 import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
 import { askSeries } from "../store/seriesEdits"
-import { addTask } from "../store/taskEdits"
 import { openElsewhere, OTHER_PLACES } from "../testing/elsewhere"
 import { BASKET, DENTIST } from "../testing/weeklySeries"
 import { datesInRange } from "./eventDates"
@@ -112,19 +110,16 @@ const show = () => {
         .filter(({ start }) => start.startsWith(day))
         .map(({ title }) => title),
     isGone: () => result.current.selection.isGone,
-    /** An edit of this page, and its undo. */
-    follow: (next: SeenDate | null, from: SeenDate) => {
-      if (next) result.current.editing.carry(from, next)
-      result.current.selection.follow(next)
-    },
-    goBack: (from: SeenDate, to: SeenDate) => {
-      result.current.editing.carry(from, to)
-      result.current.selection.goBack(from, to)
-    },
     /** Where the details are. */
     place: () => `${selected().start.slice(5, 16)} ${selected().title}`,
     type: (text: string) => result.current.editing.typeNew(selected(), text),
     typed: () => result.current.editing.newTextOf(selected()),
+    submit: async () => {
+      await act(async () => {
+        await result.current.editing.add(selected())
+      })
+      await settle()
+    },
     leave: async () => {
       await act(async () => {
         await result.current.editing.leave(selected())
@@ -205,15 +200,16 @@ describe.each(OTHER_PLACES)("the open details, %s", (_name, open) => {
     screen.type("Shoes")
     await elsewhere(repeatIt)
     expect(screen.place()).toBe("10-22T16:30 Basket")
-    const target = { ...screen.selected() }
-    await elsewhere(() => write(addTask(target, "Ball")))
+    // Its first task gives it an event of its own, which shows once.
+    await screen.submit()
+    screen.type("Water")
     await elsewhere(() => edit(write, "10-29", moveBy(7), "all"))
     expect(screen.place()).toBe("10-29T17:30 Basket")
     expect(screen.isGone()).toBe(false)
     await screen.leave()
-    expect(saved()).toEqual(["10-29 Basket: Ball"])
+    expect(saved()).toEqual(["10-29 Basket: Shoes"])
     expect(isTold()).toBe(true)
-    expect(screen.typed()).toBe("Shoes")
+    expect(screen.typed()).toBe("Water")
   })
 
   it.each([
@@ -237,7 +233,6 @@ describe.each(OTHER_PLACES)("the open details, %s", (_name, open) => {
           "following",
         )
         if (result?.status !== "saved") throw new Error("Not saved")
-        screen.follow(result.shown, request)
         return result.undo
       })
       await settle()
@@ -278,14 +273,12 @@ describe.each(OTHER_PLACES)("the open details, %s", (_name, open) => {
         workspaceActions.editSeries(request, asked, "following"),
       )
       if (result?.status !== "saved") throw new Error("Not saved")
-      act(() => screen.follow(result.shown, request))
       await settle()
       expect(screen.place()).not.toMatch(/^10-15/)
 
       expect(await act(() => result.undo())).toBe(true)
       if (isSynced)
         await elsewhere(() => write((tx) => tx.add("personalEvents", DENTIST)))
-      act(() => screen.goBack(result.shown!, request))
       await settle()
       expect(screen.place()).toBe("10-15T16:30 Basket")
       expect(screen.isGone()).toBe(false)

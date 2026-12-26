@@ -20,6 +20,7 @@ import {
   type SeriesRequest,
   type SeriesWrite,
   shownAfter,
+  shownAfterUndo,
 } from "@timecalendar/client-core/events"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import { browserClock } from "../business/dateHelpers"
@@ -185,6 +186,15 @@ async function readLeft(
   return { families, places: placesOf(content, families), rows }
 }
 
+/** The date that an edit was about. */
+type EditedDate = {
+  from: SeenDate
+  /** Where the edit left it. */
+  to: SeenDate | null
+  /** The event that the plan put it in. */
+  event: string | null
+}
+
 /**
  * All of the edit is taken back, or nothing is: half of an undo would leave a date twice or
  * none. What its writes give depends on the whole family, so it is refused once an event or
@@ -193,7 +203,11 @@ async function readLeft(
  * delete holds them: with one of its own since, it stays, and the undo is refused.
  */
 const undoSeries =
-  (undo: readonly SeriesWrite[], left: Left): WorkspaceWork<void> =>
+  (
+    undo: readonly SeriesWrite[],
+    left: Left,
+    { from, to, event }: EditedDate,
+  ): WorkspaceWork<void> =>
   async (tx) => {
     const places = placesOf(await readContent(tx), left.families)
     const isInPlace =
@@ -240,6 +254,10 @@ const undoSeries =
       if (prepared) ready.push(prepared)
     }
     await applyWrites(tx, ready)
+    if (!to || !event) return
+    const content = await readContent(tx)
+    const again = shownAfterUndo(content, from, event, browserClock)
+    tx.moved({ from: to, to: again })
   }
 
 export type SeriesResult =
@@ -291,7 +309,10 @@ export const editSeries =
             { day: date.day, edit: request.edit },
             intlClock,
           )
-    return { status: "saved", shown, undo: undoSeries(plan.undo, left) }
+    // The screen can be older than what is stored: it goes there from where it is.
+    for (const from of [seenOf(date), request]) tx.moved({ from, to: shown })
+    const edited = { from: seenOf(date), to: shown, event: plan.event }
+    return { status: "saved", shown, undo: undoSeries(plan.undo, left, edited) }
   }
 
 /**
@@ -305,8 +326,15 @@ export async function holdDate(
 ): Promise<string | null> {
   const content = await readContent(tx)
   const plan = planOwnDate(content, seen, browserClock, createIds())
-  if (!plan) return null
+  if (!plan?.event) return null
   await applyWrites(tx.withoutUndo, plan.writes)
+  const from = findShown(content, seen, browserClock)
+  if (from && from.event.id !== plan.event) {
+    const edited = { day: from.day, edit: { do: "own" } } as const
+    const now = await readContent(tx)
+    const to = shownAfter(now, plan.event, edited, intlClock)
+    tx.moved({ from: seenOf(from), to })
+  }
   return plan.event
 }
 

@@ -1,6 +1,7 @@
 import {
   datesBetween,
   type DatedContent,
+  type DatedEvent,
   familyOf,
   findAgain,
   findDate,
@@ -10,7 +11,6 @@ import {
   nextDate,
   readDateOf,
   type SeenDate,
-  type SeenEvent,
   type ShownDate,
   stateOfSeen,
 } from "@timecalendar/client-core/events"
@@ -26,7 +26,6 @@ import {
 } from "./dateHelpers"
 import {
   type EventDate,
-  eventFieldsOfRow,
   keyOfDate,
   toPersonalWorkspaceEvent,
 } from "./personalEvents"
@@ -44,7 +43,7 @@ export type StoredEvents = {
   marks: readonly Omit<DateMarkRow, "id">[]
 }
 
-type SeriesEvent = SeenEvent & { event: WorkspaceEvent }
+type SeriesEvent = DatedEvent & { event: WorkspaceEvent }
 
 /** What the timetable can show, whatever the days on screen. */
 export type TimetableEvents = {
@@ -78,8 +77,6 @@ export function splitEvents(
     const repeat = repeats.get(row.id)
     events.push({
       ...toDatedEvent(row),
-      ...eventFieldsOfRow(row),
-      exam: row.exam,
       event: repeat ? { ...event, repeat } : event,
     })
   }
@@ -187,8 +184,6 @@ export function eventAtDate(
 const datedOnce = (id: string, event: WorkspaceEvent): SeriesEvent => ({
   id,
   time: { startsAt: new Date(event.start), endsAt: new Date(event.end) },
-  title: event.title,
-  color: event.color,
   event,
 })
 

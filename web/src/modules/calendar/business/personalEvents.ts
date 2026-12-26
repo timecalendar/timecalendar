@@ -1,6 +1,8 @@
 import {
+  type DateMove,
   type Day,
   DEFAULT_EVENT_START_HOUR,
+  isMovedBy,
   roundUpToHalfHour,
   type EventFields,
   type SeenDate,
@@ -35,6 +37,16 @@ export const seenDateOf = (
   shownAt: new Date(start),
   name: dateOf ?? null,
 })
+
+/** Where these edits of this page put a date, one after the other. Null once it is deleted. */
+export const movedBy = (
+  seen: SeenDate,
+  moves: readonly DateMove[],
+): SeenDate | null =>
+  moves.reduce<SeenDate | null>(
+    (on, move) => (on && isMovedBy(on, move) ? move.to : on),
+    seen,
+  )
 
 /** An event of the student's own, as the form reads it. */
 export const eventFieldsOfRow = (row: PersonalEventRow): EventFields => ({

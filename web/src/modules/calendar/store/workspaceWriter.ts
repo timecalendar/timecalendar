@@ -1,3 +1,4 @@
+import type { DateMove, SeenDate } from "@timecalendar/client-core/events"
 import { subjectKeyOf } from "../business/longTitles"
 import { fillClassCopies } from "./classMarkEdits"
 import {
@@ -26,11 +27,12 @@ import {
   type Verdicts,
 } from "./missingAt"
 import { ClosedCalendarError, UndoRefusedError } from "./storeErrors"
-import { hasOwner, newId, repeatOf } from "./workspaceEdits"
+import { hasOwner, newId, onceAt, repeatOf } from "./workspaceEdits"
 import {
   type CalendarRow,
   keyOf,
   type ItemTable,
+  type PersonalEventRow,
   type SupportTable,
   type TimetableRow,
   type WorkspaceRows,
@@ -129,6 +131,8 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
    * twice, each time in its place, for a work whose order counts for the other devices.
    */
   separate: () => void
+  /** Says where the edit puts a date: what is open on it goes there too, once it is saved. */
+  moved: (move: DateMove) => void
   /** The same transaction, for changes that the undo of the edit must leave. */
   readonly withoutUndo: WorkspaceTransaction
 }
@@ -262,7 +266,7 @@ type Draft = ReturnType<typeof openDraft<WorkspaceRows>> &
 
 const recordInto = (
   draft: Draft,
-  changes: ItemChange[],
+  { changes, moves }: { changes: ItemChange[]; moves: DateMove[] },
   isAccount: boolean,
   held: () => EventCache,
 ): WorkspaceTransaction => {
@@ -400,8 +404,9 @@ const recordInto = (
       draft.separate()
       draft.separateWriters()
     },
+    moved: (move) => void moves.push(move),
     get withoutUndo() {
-      return recordInto(draft, [], isAccount, held)
+      return recordInto(draft, { changes: [], moves }, isAccount, held)
     },
   }
 }
@@ -436,7 +441,13 @@ export async function writeWorkspace<R>(
   const { comparison, search, ...result } = await backend.transaction(
     async (tables) => {
       const draft = { ...openDraft(tables, keyOf), ...openRepairs(tables) }
-      const unrecorded = recordInto(draft, [], isAccount, held)
+      const moves: DateMove[] = []
+      const unrecorded = recordInto(
+        draft,
+        { changes: [], moves },
+        isAccount,
+        held,
+      )
       if (!isAccount && (await readGiven(unrecorded)))
         throw new ClosedCalendarError()
       let comparison = isAccount
@@ -447,7 +458,9 @@ export async function writeWorkspace<R>(
         fillClassCopies(unrecorded, known, held(), newerMarksOf)
       let search = await fillCopies(searches.get(backend))
       const changes: ItemChange[] = []
-      const value = await work(recordInto(draft, changes, isAccount, held))
+      const value = await work(
+        recordInto(draft, { changes, moves }, isAccount, held),
+      )
       // The edit can make room for a calendar of the same block.
       if (comparison?.isWaiting)
         comparison = await importLegacyBlock(
@@ -493,6 +506,7 @@ export async function writeWorkspace<R>(
         search,
         value,
         changes,
+        moves,
         withTimetables,
         /** The old block cannot be read, and may hold calendars. */
         isBlockMissing: !isAccount && !comparison && calendars.length === 0,
@@ -557,6 +571,12 @@ export const undoWork = (
           ),
         )
         if (table === "tasks") writtenTasks.push(restored)
+        if (table === "personalEvents" && restored.time) {
+          const [from, to] = [change.after, change.before].map(({ time }) =>
+            onceAt(key, time as PersonalEventRow["time"]),
+          ) as [SeenDate, SeenDate]
+          tx.moved({ from, to })
+        }
         await tx.set(table, key, restored)
       }
     }

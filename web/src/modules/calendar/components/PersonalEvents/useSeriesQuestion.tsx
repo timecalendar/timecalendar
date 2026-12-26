@@ -18,7 +18,6 @@ import {
 import { useTranslation } from "react-i18next"
 import { browserClock } from "../../business/dateHelpers"
 import { doneMessage, questionTitle } from "../../business/scopeWords"
-import type { EventSelection } from "../../business/useEventSelection"
 import { workspaceActions } from "../../store/calendarStore"
 import { SeriesAnswersUI } from "./SeriesAnswersUI"
 import { SeriesQuestionUI } from "./SeriesQuestionUI"
@@ -36,7 +35,7 @@ export type SeriesFollower = {
   /** Null once it is deleted. */
   follow: (next: SeenDate | null, from: SeenDate) => void
   /** After the undo of that edit. */
-  goBack: EventSelection["goBack"]
+  goBack: (from: SeenDate, to: SeenDate) => void
 }
 
 export type SeriesQuestionOptions = {

@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react"
-import type { Day } from "@timecalendar/client-core/events"
+import type { DateMove, Day } from "@timecalendar/client-core/events"
 import { startOfDay } from "date-fns"
 import {
   afterAll,
@@ -516,7 +516,14 @@ describe("an event and its day", () => {
       name: partOf,
     }
     const next = { ...before, event: "own", isOnce: true }
-    act(() => result.current.follow(next))
+    /** What the store says with an edit, or with its undo. */
+    const say = (move: DateMove) =>
+      act(() =>
+        useWorkspaceStore.setState(({ moves }) => ({
+          moves: [...moves, move],
+        })),
+      )
+    say({ from: before, to: next })
     rerender(read({ rows, marks: hidden }))
     expect(result.current.open).toBe(true)
     rerender(read({ rows: [...rows, own], marks: hidden }))
@@ -524,7 +531,7 @@ describe("an event and its day", () => {
     expect(result.current.open).toBe(true)
     expect(result.current.selectedEvent?.title).toBe("Match")
 
-    act(() => result.current.goBack(next, before))
+    say({ from: next, to: before })
     rerender(read({ rows, marks: hidden }))
     expect(result.current.open).toBe(true)
     rerender(events)

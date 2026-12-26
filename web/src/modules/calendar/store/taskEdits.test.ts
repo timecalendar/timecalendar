@@ -436,16 +436,17 @@ describe("a task typed for a date of an event that repeats", () => {
     useWorkspaceStore
       .getState()
       .personalEvents.filter(({ id }) => id !== BASKET.id)
-  const dates = () => {
+  const shownDates = () => {
     const { events } = workspace()
     const range = {
       start: new Date("2026-10-01"),
       end: new Date("2027-01-01"),
     }
-    return datesInRange(events, range)
-      .filter(({ personalId }) => personalId !== undefined)
-      .map(({ start }) => start.slice(0, 10))
+    return datesInRange(events, range).filter(
+      ({ personalId }) => personalId !== undefined,
+    )
   }
+  const dates = () => shownDates().map(({ start }) => start.slice(0, 10))
 
   it("gives this date an event of its own, and nothing else moves", async () => {
     await open()
@@ -470,8 +471,11 @@ describe("a task typed for a date of an event that repeats", () => {
     expect(await savedRows()).toMatchObject([{ owner: own!.id, text: "Balle" }])
     expect(dates()).toEqual(before)
 
-    // The next one goes to the same event.
-    await workspaceActions.addTask(practice("2026-10-29"), "Gourde")
+    // The next one goes to the event that the first one moved the screen to.
+    const { to } = useWorkspaceStore.getState().moves.at(-1)!
+    expect(to?.event).toBe(own!.id)
+    const next = shownDates().find(({ personalId }) => personalId === own!.id)!
+    await workspaceActions.addTask(next, "Gourde")
     expect(changedDates()).toHaveLength(1)
     expect((await savedRows()).map(({ owner }) => owner)).toEqual([
       own!.id,

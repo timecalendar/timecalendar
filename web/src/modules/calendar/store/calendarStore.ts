@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react"
 import { create } from "zustand"
 import type {
   AskedQuestion,
+  DateMove,
   EventFields,
   SeenDate,
   SeriesAnswer,
@@ -99,6 +100,11 @@ export type WorkspaceStore = WorkspaceState & {
   dateMarks: DateMarkRow[]
   /** In no order. */
   tasks: TaskRow[]
+  /**
+   * Where each edit of this page put the date that it was about, the last one at the end:
+   * what is open on that date goes there. They come with the rows of the edit, never after.
+   */
+  moves: readonly DateMove[]
   /** Until "ready", an empty workspace only means that it is not known yet. */
   status: "loading" | "ready"
   storage: StorageMode
@@ -119,6 +125,7 @@ const INITIAL: WorkspaceStore = {
   personalEvents: [],
   dateMarks: [],
   tasks: [],
+  moves: [],
   status: "loading",
   storage: "saved",
   outdated: false,
@@ -133,11 +140,19 @@ export const useWorkspaceStore = create<WorkspaceStore>()(() => INITIAL)
 
 const { setState, getState } = useWorkspaceStore
 
+type Release = (moves?: readonly DateMove[]) => void
+const none = () => {}
+
 /** A calendar that this page opened. The screens show nothing of it at first. */
 type OpenedCalendar = {
   backend: WorkspaceBackend
   /** Puts it on the screens, all at once. */
   show: () => void
+  /**
+   * An edit is being written: the screens hear of nothing until the function that it gives
+   * is called, with what the edit moved.
+   */
+  hold: () => Release
   /** Stops following it. The database stays open until `backend.close`. */
   stop: () => void
 }
@@ -168,10 +183,15 @@ function mirror(backend: WorkspaceBackend) {
   const stops: (() => void)[] = []
   const unread = new Set<WorkspaceTable>()
   let isRead = false
+  /** What the screens did not hear of yet, while `writing` edits are being written. */
+  let writing = 0
+  let changedTables = new Set<ShownTable>()
+  let newMoves: DateMove[] = []
   /** Without `changed`, all of it takes the place of what is on the screens. */
   const publish = (
-    changed: ShownTable | null,
+    changed: ReadonlySet<ShownTable> | null,
     others: Partial<WorkspaceStore> = {},
+    moves: readonly DateMove[] = [],
   ) => {
     if (!hasAll(rows)) return
     const { calendars, subjects, classMarks, timetables } = rows
@@ -179,26 +199,27 @@ function mirror(backend: WorkspaceBackend) {
     setState((state) => {
       const next: Partial<WorkspaceStore> = {
         ...others,
+        ...(moves.length > 0 && { moves: [...state.moves, ...moves] }),
         status: "ready",
         readFailed: unread.size > 0,
       }
-      if (all || changed === "calendars")
+      if (all || changed.has("calendars"))
         next.calendars = withVerdicts(
           toSavedCalendars(calendars),
           heardOf(backend),
         )
-      if (all || changed === "subjects")
+      if (all || changed.has("subjects"))
         next.subjects = toSubjectRules(subjects)
-      if (all || changed === "subjects")
+      if (all || changed.has("subjects"))
         next.hiddenSubjects = toHiddenSubjects(subjects)
-      if (all || changed === "classMarks") next.classMarks = classMarks
-      if (all || changed === "subjects" || changed === "classMarks")
+      if (all || changed.has("classMarks")) next.classMarks = classMarks
+      if (all || changed.has("subjects") || changed.has("classMarks"))
         next.examOverrides = toExamOverrides(subjects, classMarks)
-      if (all || changed === "personalEvents")
+      if (all || changed.has("personalEvents"))
         next.personalEvents = rows.personalEvents
-      if (all || changed === "dateMarks") next.dateMarks = rows.dateMarks
-      if (all || changed === "tasks") next.tasks = rows.tasks
-      if (all || changed === "timetables")
+      if (all || changed.has("dateMarks")) next.dateMarks = rows.dateMarks
+      if (all || changed.has("tasks")) next.tasks = rows.tasks
+      if (all || changed.has("timetables"))
         next.eventCache = mergeTimetables(
           timetables,
           all ? {} : state.eventCache,
@@ -206,6 +227,14 @@ function mirror(backend: WorkspaceBackend) {
         )
       return next
     })
+  }
+  const publishNew = () => {
+    if (!isRead || writing > 0) return
+    if (changedTables.size === 0 && newMoves.length === 0) return
+    const [changed, moves] = [changedTables, newMoves]
+    changedTables = new Set()
+    newMoves = []
+    publish(changed, {}, moves)
   }
   /** Once everything is read: whether there is a calendar. */
   const loaded = new Promise<boolean>((resolve, reject) => {
@@ -216,7 +245,8 @@ function mirror(backend: WorkspaceBackend) {
           (next) => {
             Object.assign(rows, { [table]: next })
             unread.delete(table)
-            if (isRead) publish(table)
+            if (isRead) changedTables.add(table)
+            publishNew()
             if (hasAll(rows)) resolve(rows.calendars.length > 0)
           },
           (error) => {
@@ -239,7 +269,19 @@ function mirror(backend: WorkspaceBackend) {
       isRead = true
       publish(null, others)
     },
-    stop: () => stops.forEach((stop) => stop()),
+    hold: (): Release => {
+      writing += 1
+      return (moves = []) => {
+        writing -= 1
+        newMoves.push(...moves)
+        publishNew()
+      }
+    },
+    stop: () => {
+      // An edit can still be under way.
+      isRead = false
+      stops.forEach((stop) => stop())
+    },
   }
 }
 
@@ -462,6 +504,7 @@ async function prepare(opening: WorkspaceBackend): Promise<OpenedCalendar> {
       backend.onShown?.()
       unfollowOthers = follow(backend)
     },
+    hold: () => view?.hold() ?? none,
     stop: () => {
       unfollowOthers()
       unfollow?.()
@@ -510,7 +553,12 @@ export function openWorkspace(
 /** Takes everything off the screens at once, for as long as this page is open. */
 export function emptyWorkspace() {
   if (shown) close(shown)
-  shown = { backend: createEmptyBackend(), show: () => {}, stop: () => {} }
+  shown = {
+    backend: createEmptyBackend(),
+    show: none,
+    hold: () => none,
+    stop: none,
+  }
   opened = Promise.resolve(shown)
   const { outdated } = getState()
   setState({ ...INITIAL, outdated, preferences: readPreferences() })
@@ -570,10 +618,15 @@ const undoOnce = (takeBack: WorkspaceWork<unknown>) => {
 export async function saveEdit<R>(
   work: WorkspaceWork<R>,
 ): Promise<SavedEdit<R> | null> {
-  const { backend } = await openWorkspace()
+  const calendar = await openWorkspace()
+  const { backend } = calendar
+  const release = calendar.hold()
+  let moves: readonly DateMove[] = []
   try {
     if (!isShown(backend)) throw new ClosedCalendarError()
-    const { value, changes } = await write(backend, work)
+    const written = await write(backend, work)
+    const { value, changes } = written
+    moves = written.moves
     if (backend.account && changes.some(staysHere)) setState({ keptHere: {} })
     return { value, undo: undoOnce(undoWork(changes)) }
   } catch (error) {
@@ -588,6 +641,8 @@ export async function saveEdit<R>(
     if (reason !== "outdated") reportStoreError("edit", error)
     setState({ failure: { reason } })
     return null
+  } finally {
+    release(moves)
   }
 }
 

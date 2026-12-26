@@ -30,7 +30,6 @@ import { openElsewhere, OTHER_PLACES } from "../testing/elsewhere"
 import { BASKET } from "../testing/weeklySeries"
 import type { WorkspaceEvent } from "../types"
 import { datesInRange } from "./eventDates"
-import { seenDateOf } from "./personalEvents"
 import { buildTaskList } from "./taskList"
 import type { Task } from "./tasks"
 import { useTaskEditing } from "./useTaskEditing"
@@ -265,6 +264,8 @@ describeBoth(
         expect(isTold()).toBe(true)
       }
       await elsewhere(() => one.next(undo))
+      // Only an edit of this page says where it puts a date.
+      expect(useWorkspaceStore.getState().moves).toEqual([])
       expect(shown()).toEqual(one.shown)
       forget()
       await closeAll()
@@ -310,16 +311,29 @@ describeBoth(
       expect(saved()).toEqual(["10-28 Swimming: Shoes"])
     })
 
-    it("goes away with the date on screen when the student deletes it", async () => {
+    it("holds back the removal of a date where it was not typed", async () => {
       const { on, type, canDelete, shown } = screen
       await storeWeekly()
       type("10-29", "Shoes")
       const undo = await elsewhere(() => remove("all"))
       await elsewhere(() => write(undo))
+      // The student is told at each press.
+      for (const _press of [1, 2]) {
+        forget()
+        expect(await canDelete(on("10-29"))).toBe(false)
+        expect(isTold()).toBe(true)
+      }
+      expect(shown()).toEqual(["10-29"])
+      expect(saved()).toEqual([])
+      forget()
+      await screen.close(on("10-29"))
+      expect(isTold()).toBe(false)
+      // Typed there, it goes with that date.
+      type("10-29", "Ball")
       expect(await canDelete(on("10-29"))).toBe(true)
       await settle()
       expect(shown()).toEqual([])
-      expect(saved()).toEqual(["10-29 Basket: Shoes"])
+      expect(saved()).toEqual(["10-29 Basket: Ball"])
     })
   },
 )
@@ -546,10 +560,61 @@ describeBoth("a new task, on one device alone", () => {
     await act(async () => {
       const done = await workspaceActions.editSeries(request, asked, answer)
       if (done?.status !== "saved") throw new Error("Not saved")
-      if (done.shown) screen.editing.carry(request, done.shown)
+      undoLast = done.undo
     })
     await settle()
   }
+  let undoLast: () => Promise<boolean>
+  const undoHere = async () => {
+    await act(async () => {
+      expect(await undoLast()).toBe(true)
+    })
+    await settle()
+  }
+
+  it("goes with its own date, typed between two edits of the same one", async () => {
+    const { on, type, editing, close } = screen
+    await storeWeekly()
+    await editHere("10-29", moveBy(1), "this")
+    type("10-30", "Shoes")
+    const opened = on("10-30")
+    await editHere("10-30", moveBy(1), "this")
+    editing.follow(opened, on("10-31"))
+    await close(on("10-31"))
+    expect(saved()).toEqual(["10-31 Basket: Shoes"])
+  })
+
+  it("stays on its own date, typed between two edits of another one", async () => {
+    const { type, closeAll } = screen
+    await storeWeekly()
+    await editHere("10-15", rename, "this")
+    type("10-29", "Shoes")
+    await editHere("10-15", moveBy(1), "this")
+    await closeAll()
+    expect(saved()).toEqual(["10-29 Basket: Shoes"])
+  })
+
+  // After a move by a week, another date shows on the day of the first one.
+  it.each([
+    { typedOn: "11-05", savedOn: "10-29" },
+    { typedOn: "10-29", savedOn: "10-29" },
+    { typedOn: "11-12", savedOn: "11-12" },
+  ])(
+    "typed on $typedOn between an edit and its undo, is saved on $savedOn",
+    async ({ typedOn, savedOn }) => {
+      const { on, type, close, days } = screen
+      await storeWeekly()
+      await editHere("10-29", moveBy(7), "all")
+      expect(days()).not.toContain("10-15")
+      const opened = on(typedOn)
+      type(typedOn, "Shoes")
+      await undoHere()
+      expect(days()).toContain("10-15")
+      // The page that is left, whatever its field shows since.
+      await close(opened)
+      expect(saved()).toEqual([`${savedOn} Basket: Shoes`])
+    },
+  )
 
   it("is saved with the one before, which gave the date its own event", async () => {
     const { on, type, editing, close } = screen
@@ -629,7 +694,6 @@ describeBoth("a new task, on one device alone", () => {
     })
     await settle()
     const moved = on("10-16")
-    editing.carry(seenDateOf(BASKET.id, opened), seenDateOf(BASKET.id, moved))
     editing.follow(opened, moved)
     expect(shown()).toEqual(["10-16"])
     await close(on("10-16"))

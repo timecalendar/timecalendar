@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { isSameSeen, type SeenDate } from "@timecalendar/client-core/events"
+import { type DateMove, type SeenDate } from "@timecalendar/client-core/events"
 import { useWorkspaceStore } from "../store/calendarStore"
 import type { WorkspaceEvent } from "../types"
 import { hasTwin } from "./classMarks"
-import { browserClock, eventInterval } from "./dateHelpers"
+import { eventInterval } from "./dateHelpers"
 import {
   dateStillShown,
   isStillThere,
   type TimetableEvents,
 } from "./eventDates"
-import { seenDateOf } from "./personalEvents"
+import { movedBy, seenDateOf } from "./personalEvents"
 
 type Selected = {
   /** The date as it was shown last. */
@@ -17,8 +17,10 @@ type Selected = {
   open: boolean
   /** Counts the openings: what the details hold goes away with its own. */
   session: number
-  /** The date as an edit left it, or its undo, until the timetable has it. */
+  /** Where an edit of this page put the date, or its undo, until the timetable has it. */
   next?: SeenDate | undefined
+  /** How many of the `moves` of the store it heard. */
+  heard: number
   /** It was missing at the last look: only the very same date can come back. */
   isAway: boolean
   /** The details closed by themselves, although something of their date still shows. */
@@ -31,6 +33,20 @@ type Selected = {
  * that takes its place is there.
  */
 const GONE_AFTER_MS = 500
+
+const placeOf = ({ event, next }: Pick<Selected, "event" | "next">) =>
+  next ?? (event?.personalId ? seenDateOf(event.personalId, event) : undefined)
+
+/** The details, with what the edits of this page said since. */
+function afterMoves(selected: Selected, moves: readonly DateMove[]): Selected {
+  if (selected.heard === moves.length) return selected
+  const now = { ...selected, heard: moves.length }
+  const place = placeOf(selected)
+  if (!place) return now
+  const next = movedBy(place, moves.slice(selected.heard))
+  if (next === place) return now
+  return next ? { ...now, next } : { ...now, open: false }
+}
 
 /** What is selected, as it is now. Nothing once it is gone. */
 const latestOf = (
@@ -45,21 +61,25 @@ const latestOf = (
 /**
  * The course shown in the detail sheet. The sheet keeps its event while it
  * closes, and follows the event's latest version (a renamed subject, an exam
- * override) while it is open. It closes when an event of the student is
- * removed, or when its day shows no more.
+ * override) while it is open. An edit of this page says where its date is now, and
+ * another place never does: it then closes when its event is removed, or when its day
+ * shows no more.
  */
 export function useEventSelection(
   events: TimetableEvents,
   goTo: (date: Date) => void,
 ) {
-  const [selected, setSelected] = useState<Selected>({
+  const moves = useWorkspaceStore((state) => state.moves)
+  const [kept, setSelected] = useState<Selected>({
     event: null,
     open: false,
     session: 0,
+    heard: 0,
     isAway: false,
     hasChanged: false,
   })
 
+  const selected = useMemo(() => afterMoves(kept, moves), [kept, moves])
   const { selectedEvent, isGone, moved, isAway } = useMemo(() => {
     const { event, next, isAway: wasAway } = selected
     if (!event)
@@ -69,9 +89,11 @@ export function useEventSelection(
         moved: undefined,
         isAway: false,
       }
-    // The timetable of before the edit can still be there.
-    const edited = next && dateStillShown(events, next, true)
-    const latest = edited ?? latestOf(events, event, wasAway)
+    // After an edit of this page, the date is only there: the timetable of before can still
+    // have it at its first place, and another date can be there since.
+    const latest = next
+      ? dateStillShown(events, next, true)
+      : latestOf(events, event, wasAway)
     const isMoved =
       latest?.personalId !== undefined &&
       (latest.key !== event.key ||
@@ -80,7 +102,7 @@ export function useEventSelection(
     const isMissing = !latest && event.personalId !== undefined
     return {
       // The next change is about this event, on this day.
-      moved: edited || isMoved ? latest : undefined,
+      moved: (latest && next) || isMoved ? latest : undefined,
       selectedEvent: latest ? { ...latest, hadTwin: event.hadTwin } : event,
       isGone: isMissing,
       isAway: isMissing,
@@ -89,7 +111,8 @@ export function useEventSelection(
 
   if (moved)
     setSelected({ ...selected, event: moved, next: undefined, isAway: false })
-  else if (isAway !== selected.isAway) setSelected({ ...selected, isAway })
+  else if (isAway !== selected.isAway || selected !== kept)
+    setSelected({ ...selected, isAway })
 
   const closeEvent = useCallback(
     () => setSelected((current) => ({ ...current, open: false })),
@@ -97,23 +120,22 @@ export function useEventSelection(
   )
   // Removed in another tab: an undo there must not open the details again here.
   const isClosing = isGone && selected.open
-  const latest = useRef({ events, event: selected.event })
+  const latest = useRef({ events, place: placeOf(selected) })
   useEffect(() => {
-    latest.current = { events, event: selected.event }
+    latest.current = { events, place: placeOf(selected) }
   })
   useEffect(() => {
     if (!isClosing) return
     const timer = setTimeout(() => {
-      const { event, events: now } = latest.current
-      const seen = event?.personalId && seenDateOf(event.personalId, event)
-      const hasChanged = Boolean(seen && isStillThere(now, seen))
+      const { events: now, place } = latest.current
+      const hasChanged = Boolean(place && isStillThere(now, place))
       setSelected((current) => ({ ...current, open: false, hasChanged }))
     }, GONE_AFTER_MS)
     return () => clearTimeout(timer)
   }, [isClosing])
 
   const openEvent = useCallback((event: WorkspaceEvent) => {
-    const { calendars, eventCache } = useWorkspaceStore.getState()
+    const { calendars, eventCache, moves: past } = useWorkspaceStore.getState()
     const opened =
       event.personalId === undefined
         ? { ...event, hadTwin: hasTwin(event, calendars, eventCache) }
@@ -122,32 +144,11 @@ export function useEventSelection(
       event: opened,
       open: true,
       session: session + 1,
+      heard: past.length,
       isAway: false,
       hasChanged: false,
     }))
   }, [])
-  const follow = useCallback(
-    (next: SeenDate | null) =>
-      setSelected((current) => ({
-        ...current,
-        open: current.open && next !== null,
-        next: next ?? undefined,
-      })),
-    [],
-  )
-  const goBack = useCallback(
-    (from: SeenDate, to: SeenDate) =>
-      setSelected((current) => {
-        const { event, next } = current
-        const id = event?.personalId
-        const last = next ?? (id && event ? seenDateOf(id, event) : undefined)
-        // Other details can be open since.
-        return last && isSameSeen(last, from, browserClock)
-          ? { ...current, next: to }
-          : current
-      }),
-    [],
-  )
   // Search, the next course card: show the course's day, then its details.
   const revealEvent = useCallback(
     (event: WorkspaceEvent) => {
@@ -165,10 +166,6 @@ export function useEventSelection(
     isGone,
     /** The details closed by themselves, and the student can open that event again. */
     hasChanged: selected.hasChanged,
-    /** After an edit of the open date: where it is now. Null closes its details. */
-    follow,
-    /** After the undo of that edit: the date takes its first name again. */
-    goBack,
     openEvent,
     closeEvent,
     revealEvent,

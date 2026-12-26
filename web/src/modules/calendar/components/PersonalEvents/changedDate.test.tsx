@@ -28,7 +28,7 @@ import { seriesContentOf } from "../../store/seriesEdits"
 import { addTask } from "../../store/taskEdits"
 import { openElsewhere, OTHER_PLACES } from "../../testing/elsewhere"
 import { SeriesPage, tileOn } from "../../testing/SeriesPage"
-import { button, click, dateOn } from "../../testing/seriesScreen"
+import { click, dateOn } from "../../testing/seriesScreen"
 import { BASKET } from "../../testing/weeklySeries"
 
 // The date of 29 October is open, in its details, its form or the question, when another
@@ -75,10 +75,6 @@ describe.each(OTHER_PLACES)("a date that changes, %s", (_name, open) => {
   /** The first task gives the date an event of its own. */
   const addBall = () =>
     elsewhere(() => write(addTask(dateOn("2026-10-29"), "Ball")))
-  const isFormClosed = () =>
-    waitFor(() =>
-      expect(screen.queryByRole("textbox", { name: "Titre" })).toBeNull(),
-    )
 
   it("has other hours: its details follow, and say nothing", async () => {
     await elsewhere(() =>
@@ -129,52 +125,30 @@ describe.each(OTHER_PLACES)("a date that changes, %s", (_name, open) => {
     )
   })
 
-  it("closes under its form, which stays with what was typed", async () => {
+  it.each([
+    ["is in another part", cut],
+    // The first task on another device gives it another event.
+    ["has a task and an event of its own", addBall],
+  ])("%s: its form stays with what was typed", async (_what, change) => {
     await click("Modifier")
     await userEvent.type(await titleField(), " de rue")
-    await cut()
+    await change()
     await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1))
     expect(await titleField()).toHaveValue("Basket de rue")
     expect(screen.queryByText(CHANGED)).toBeNull()
   })
 
-  it("has a task and an event of its own: its form saves there", async () => {
-    await click("Modifier")
-    await userEvent.type(await titleField(), " de rue")
-    await addBall()
-    await click("Enregistrer")
-    await screen.findByRole("radio", { name: "Cet événement" })
-    await userEvent.keyboard("{Enter}")
-    await isFormClosed()
-    await waitFor(() =>
-      expect(shownLines()).toEqual([
-        ...named(THURSDAYS.slice(0, 2)),
-        "10-29 Basket de rue Ball",
-        ...named(THURSDAYS.slice(3)),
-      ]),
-    )
-  })
-
-  it("has a task and an event of its own: the question deletes that one", async () => {
+  it("has a task and an event of its own: the question closes, and deletes nothing", async () => {
     await click("Supprimer")
     await screen.findByRole("radio", { name: "Cet événement" })
     await addBall()
-    // The question says how many tasks go: it is asked again.
-    await click("Supprimer")
-    await screen.findByText(
-      "Ces événements ont changé entre-temps. Vérifiez votre choix.",
-    )
-    const confirm = await button("Supprimer")
-    await waitFor(() =>
-      expect(confirm).toHaveAttribute("aria-disabled", "false"),
-    )
-    await userEvent.click(confirm)
     await isClosed()
-    await waitFor(() =>
-      expect(shownLines()).toEqual(
-        named(THURSDAYS.filter((day) => day !== "10-29")),
-      ),
-    )
+    expect(await screen.findAllByText(CHANGED)).toHaveLength(1)
+    expect(shownLines()).toEqual([
+      ...named(THURSDAYS.slice(0, 2)),
+      "10-29 Basket Ball",
+      ...named(THURSDAYS.slice(3)),
+    ])
   })
 })
 
