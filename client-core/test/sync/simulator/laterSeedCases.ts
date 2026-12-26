@@ -267,6 +267,16 @@ const isDateAgain = define(
   ),
 )
 
+/**
+ * A sign-out, when a restore of the server took the task of an event from the account.
+ * The deletion of the task still waits on this device.
+ */
+const leaves = (name: string, actions: readonly Action[]) =>
+  define(
+    `a sign-out after a restore: ${name}`,
+    script([EVENT, TASK], 0, [add(A, event), add(A, task), ...actions]),
+  )
+
 const ACCEPTED: readonly Case[] = [
   // Seed t1. B typed "other", and it stands in the item that A brought back beside.
   lineIsBack(
@@ -359,6 +369,18 @@ const ACCEPTED: readonly Case[] = [
   // `--series` 640101735, then 895400947.
   twoParts,
   isDateAgain,
+  // Seed 302743074 of `--moves`. The copy deletes both, and the account has neither.
+  leaves("another device deleted the event and its task", [
+    clone(A),
+    remove(A, task),
+    sync(A),
+    restoreServer,
+    sync(A),
+    remove(A, event),
+    sync(A),
+    remove(2, event),
+    { ...signOut(2), online: true },
+  ]),
 ]
 
 const ITEM_BESIDE = [rename(B, "asked"), bringBack(A)]
@@ -462,6 +484,17 @@ export const LATER_SEED_SPOTS: readonly { bug: string; one: Case }[] = [
   // Not a date that one part gives, and not left out when two of them do.
   { bug: "sharedDateNotCounted", one: twoParts },
   { bug: "addedAsHere", one: isDateAgain },
+  // Not a task that the account lacks while it still has the event.
+  {
+    bug: "deletionNotWaiting",
+    one: leaves("the deletion of the task alone waits", [
+      sync(A),
+      sync(B),
+      restoreServer,
+      remove(B, task),
+      signOut(B),
+    ]),
+  },
   // Not a link of the same account.
   {
     bug: "ignoresEveryLink",

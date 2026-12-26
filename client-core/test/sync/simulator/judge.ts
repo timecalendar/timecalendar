@@ -2989,8 +2989,11 @@ export class Judge {
     // It had lost already when another device deleted the item.
     const isOver = ({ what, value, key }: Write) =>
       dead.has(this.#itemOf(key)) && this.#valueIn(dump, what) !== value
+    // Another device deleted the event, and a restore took the task from the account.
+    const isDone = ({ key, goneWith }: Deletion) =>
+      goneWith !== null && dead.has(goneWith) && !live.has(key)
     return (
-      deletions.size === 0 &&
+      [...deletions].every(isDone) &&
       [...writes].every(
         ([what, write]) =>
           this.#valueIn(dump, what) === this.#valueIn(live, what) ||

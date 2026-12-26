@@ -156,4 +156,21 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
       ],
     ],
   },
+  {
+    name: "deletionNotWaiting",
+    what: "a sign-out says nothing of a deletion that never reached the account",
+    research: [],
+    patches: [
+      [
+        "src/sync/engine/client.ts",
+        "    queue.map((row) => ({ ...row, accepted: null })),\n",
+        "    queue.filter(({ action }) => action !== 'delete'),\n",
+      ],
+      [
+        "src/sync/engine/client.ts",
+        "  const gone = isInNoAccount ? [] : deletions\n",
+        "  const gone: typeof deletions = []\n",
+      ],
+    ],
+  },
 ]
