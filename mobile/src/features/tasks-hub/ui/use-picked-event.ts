@@ -2,56 +2,74 @@ import { useState } from "react"
 
 import {
   type CalendarEvent,
-  eventKey,
   toDateShown,
+  toPickedClass,
 } from "@/features/calendar/data"
 import {
+  findPickedClass,
+  type PickedClass,
+} from "@/features/event-checklists/data"
+import {
   type DateToFollow,
-  toDateOnScreen,
   useFollowedDate,
 } from "@/features/personal-events/data"
 
-/** A row of the list, to follow. */
-function toFollow(event: CalendarEvent, zone: string): DateToFollow {
-  const date = toDateShown(event, zone)
-  if (date) return { date }
-  const { identity, startsAt } = event
-  return {
-    date: toDateOnScreen({ uid: identity.uid, day: undefined, startsAt }),
-    isClass: true,
+/** A date of an event of the student, or a class as the list showed it last. */
+interface Picked {
+  date?: DateToFollow
+  schoolClass?: PickedClass
+}
+
+/** The rows of the list, to find the one that is picked. */
+function readRows(events: readonly CalendarEvent[], zone: string) {
+  const dates: (DateToFollow & { event: CalendarEvent })[] = []
+  const classes: (PickedClass & { event: CalendarEvent })[] = []
+  for (const event of events) {
+    const date = toDateShown(event, zone)
+    if (date) dates.push({ date, event })
+    else classes.push({ ...toPickedClass(event), event })
   }
+  return { dates, classes }
 }
 
 /**
- * What has the task: a row of the list, or nothing. It is followed while the list changes,
- * as the details follow their date. Once it is gone, or over, nothing is picked, also when a
- * class has its id or when it comes back later. `hasChanged`: the student can pick it again.
+ * What has the task: a row of the list, or nothing. A date is followed while the list
+ * changes, as the details follow theirs: once it is gone, or over, it is not picked any more,
+ * also when it comes back later. A class is picked while the list has the one that the
+ * student saw. `hasChanged`: the student can pick it again.
  */
 export function usePickedEvent(
   events: readonly CalendarEvent[],
   pinnedUid: string | undefined,
   zone: string,
 ) {
-  const [start, setStart] = useState<DateToFollow | null>(null)
-  const pick = (event: CalendarEvent) => setStart(toFollow(event, zone))
+  const [picked, setPicked] = useState<Picked | null>(null)
+  const pick = (event: CalendarEvent) => {
+    const date = toDateShown(event, zone)
+    setPicked(date ? { date: { date } } : { schoolClass: toPickedClass(event) })
+  }
   // For an event that repeats, its next date is the one ticked.
   const pinned = events.find(({ identity }) => identity.uid === pinnedUid)
-  if (!start && pinned) pick(pinned)
+  if (!picked && pinned) pick(pinned)
 
-  const list = events.map((event) => toFollow(event, zone))
-  const followed = useFollowedDate(start, zone, list)
-  const place = followed?.isAway ? undefined : followed
-  const event = events.find(
-    ({ identity }) =>
-      place &&
-      (identity.source !== "personal") === (place.isClass === true) &&
-      eventKey(identity) ===
-        eventKey({ uid: place.date.uid, day: place.date.day }),
-  )
+  const { dates, classes } = readRows(events, zone)
+  const followed = useFollowedDate(picked?.date ?? null, zone, dates)
+  const day = followed?.isAway ? undefined : followed?.date
+  const last = picked?.schoolClass
+  const found = last && findPickedClass(last, classes)
+  // Another class can take its id, or its room, at the next refresh.
+  if (found && (found.uid !== last.uid || found.location !== last.location))
+    pick(found.event)
+
+  const row =
+    found ??
+    dates.find(({ date }) => date.uid === day?.uid && date.day === day.day)
   return {
-    event,
-    isGone: start !== null && !event,
-    hasChanged: followed?.gone != null && followed.isStillThere,
+    event: row?.event,
+    isGone: picked !== null && !row,
+    hasChanged: last
+      ? !found && classes.some(({ uid }) => uid === last.uid)
+      : followed?.gone != null && followed.isStillThere,
     pick,
   }
 }

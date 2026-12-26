@@ -37,8 +37,9 @@ import {
   saveTaskPositions,
   saveTaskPositionsAtStart,
 } from "./first-positions"
+import { isAsShown, type PickedClass } from "./picked-class"
 import { loadTasks } from "./tasks"
-import { copyPresentClass, readTimetable } from "./timetable"
+import { copyPresentClass, loadTimetable } from "./timetable"
 import type { ChecklistItem } from "./types"
 
 // Every edit of a task by the student, through the one function that writes them. A
@@ -47,8 +48,11 @@ import type { ChecklistItem } from "./types"
 /** What takes an edit back. It goes to `undoTaskEdit` whole. */
 export type TaskUndo = readonly StudentEdit[]
 
-/** The id of a class, or a date of an event of the student as the screen shows it. */
-export type TaskTarget = string | DateToHold
+/**
+ * The id of a class on its page, a class picked in a list, or a date of an event of the
+ * student: these two as the screen shows them.
+ */
+export type TaskTarget = string | PickedClass | DateToHold
 
 /**
  * One transaction reads the lists, looks at the event and writes. What an account sent to
@@ -160,8 +164,14 @@ interface TaskOwner {
   owner: RecordFields["task"]["owner"]
 }
 
-const findClassOwner = (uid: string): TaskOwner | null => {
-  const copy = copyPresentClass(readTimetable(), uid)
+// A write reads the timetable of its transaction: the one that is kept waits for SQLite to
+// tell of a change, which can come later.
+function findClassOwner(
+  tx: Transaction,
+  uid: string,
+  timetable = loadTimetable(tx),
+): TaskOwner | null {
+  const copy = copyPresentClass(timetable, uid)
   return copy && { uid, owner: { class: copy } }
 }
 
@@ -172,10 +182,17 @@ function findEventOwner(tx: Transaction, uid: string): TaskOwner | null {
   return { uid, owner: { personalEvent: uid } }
 }
 
-/** Throws when the class that the student picks in a list is gone. */
-export function refuseMissingClass(target: TaskTarget): void {
-  if (typeof target === "string" && !findClassOwner(target.trim()))
-    throw new EventChangedError()
+/**
+ * The class that was picked in a list, when it is still as the sheet shows it. No other one
+ * is looked for: here are also those that the student hid. The sheet finds it again.
+ */
+function findPickedClassOwner(tx: Transaction, picked: PickedClass): TaskOwner {
+  const timetable = loadTimetable(tx)
+  const now = timetable.classes.get(picked.uid)
+  const owner =
+    now && isAsShown(picked, now) && findClassOwner(tx, picked.uid, timetable)
+  if (!owner) throw new EventChangedError()
+  return owner
 }
 
 /** What has a task that the student puts on this class or date. */
@@ -185,6 +202,7 @@ function findOwner(
   say: SayMoved,
 ): TaskOwner {
   if (typeof target !== "string") {
+    if (!("zone" in target)) return findPickedClassOwner(tx, target)
     // Never a class that has the same id since: the student saw the event.
     const uid = holdDate(tx, target, say)
     return { uid, owner: { personalEvent: uid } }
@@ -192,7 +210,7 @@ function findOwner(
   const eventUid = target.trim()
   return (
     // When both have the id, the page of this id shows the class (`useEventDetails`).
-    findClassOwner(eventUid) ??
+    findClassOwner(tx, eventUid) ??
     findEventOwner(tx, eventUid) ?? {
       uid: eventUid,
       // A refresh took the class away while its screen was open: the task is kept, and
@@ -300,8 +318,8 @@ function makeTaskAgain({ item, target }: ShownTask, text: string): TaskUndo {
   const uuid = newId()
   const undo = editLists((tx) => {
     const found =
-      typeof target === "string"
-        ? findClassOwner(item.eventUid)
+      typeof target === "string" || !("zone" in target)
+        ? findClassOwner(tx, item.eventUid)
         : isOnlyDate(tx, item.eventUid, target)
           ? findEventOwner(tx, item.eventUid)
           : null

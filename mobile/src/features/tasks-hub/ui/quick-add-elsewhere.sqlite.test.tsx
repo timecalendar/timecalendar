@@ -352,7 +352,8 @@ describe.each([
   it.each([
     { day: "27", wait: "at once", isPicked: true },
     { day: "29", wait: "at once", isPicked: false },
-    { day: "27", wait: "after a sleep", isPicked: false },
+    // The student sees the same class again: no time makes it another one.
+    { day: "27", wait: "after a sleep", isPicked: true },
   ])(
     "for a class that is back on $day October $wait: picked is $isPicked",
     async ({ day, wait, isPicked }) => {
@@ -387,7 +388,7 @@ describe.each([
     },
   )
 
-  it("is for a class that the school moves", async () => {
+  it("is for no class that the school moves", async () => {
     const row = "task-add-event-C-1"
     db.insert(calendarEvents)
       .values(
@@ -398,7 +399,7 @@ describe.each([
         }),
       )
       .run()
-    const { view, pick, type, save } = await open(row)
+    const { view, pick, type, save, waits } = await open(row)
     await pick(row)
     await type("Water")
     await elsewhere(() =>
@@ -410,7 +411,10 @@ describe.each([
         })
         .run(),
     )
-    expect(ticked(view)).toEqual([row])
+    expect(ticked(view)).toEqual([])
+    waits("Water")
+    expect(view.getByTestId("task-add-error")).toHaveTextContent(CHANGED)
+    await pick(row)
     await save()
     expect(router.back).toHaveBeenCalledTimes(1)
   })
@@ -542,7 +546,15 @@ describe.each([
     { day: "27", wait: "after half a second", isPicked: false },
   ]
   it.each(
-    kinds.flatMap((one) => returns.map((other) => ({ ...one, ...other }))),
+    kinds.flatMap((one) =>
+      returns.map((other) => ({
+        ...one,
+        ...other,
+        // The same class is the one that was picked, whenever it is back.
+        isPicked:
+          other.isPicked || (one.kind === "a class" && other.day === "27"),
+      })),
+    ),
   )(
     "$kind that left the list and is back on $day October $wait: picked is $isPicked",
     async ({ uid, insert, remove, day, wait, isPicked }) => {
