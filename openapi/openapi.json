@@ -2038,6 +2038,10 @@
             "type": "string",
             "description": "IANA timezone used to render event times. Defaults to `Europe/Paris`."
           },
+          "refreshesInBackground": {
+            "type": "boolean",
+            "description": "The app can refresh the timetable when a message starts it in the\nbackground. Defaults to `false`."
+          },
           "clientGeneration": {
             "type": "number",
             "description": "Monotonic client intent generation used as an ordering fence so a delayed\nor timed-out PUT cannot recreate a subscription after a newer unsubscribe.",
@@ -3022,6 +3026,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "background": {
+            "type": "boolean",
+            "description": "The app refreshes without the student. The answer is what the server has\nsaved: it asks no school and does not count the calendars as opened."
           }
         },
         "required": [

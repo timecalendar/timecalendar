@@ -37,6 +37,10 @@ export class NotificationSubscription {
   @Column({ type: "varchar", default: "Europe/Paris" })
   timezone: string
 
+  /** The app of this phone can refresh itself when a message starts it. */
+  @Column({ type: "boolean", default: false })
+  refreshesInBackground: boolean
+
   @Column({ type: "bigint", nullable: true })
   lastClientGeneration: string | null
 
