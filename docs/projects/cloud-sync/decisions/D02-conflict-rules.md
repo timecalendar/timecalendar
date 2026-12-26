@@ -371,6 +371,6 @@ It accepts no other. It does not play loss 14, because it gives the new epoch at
   advisor (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-hidden-value-r1, round 1), 2026-12-26, verdict
   `approve_with_edits`; mandate: "auto until the end"; evidence #984 at `51b64db51`
 - D02, no change of meaning (a deletion opens a line that waits for the account): approved by advisor (Claude Opus 5.6 xhigh, task
-  advisor-asked-again, round 1), 2026-12-26, verdict `revise`; limit in `design.md`: a text that is in a closed line too, or
+  cloud-sync-server-1-advisor-asked-again-r1, round 1), 2026-12-26, verdict `revise`; limit in `design.md`: a text that is in a closed line too, or
   that came back as a part of one, stays there without a notice, and is gone when only a part had come back and the 30 days of
   that line end before the account answers; mandate: "auto until the end"; evidence `main` at `bea2e9988`
