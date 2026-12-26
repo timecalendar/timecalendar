@@ -85,9 +85,10 @@ jest.mock("@expo/ui", () => {
 // onValueChange(changeEvent, picked), matching the real prop shape (value, mode,
 // onValueChange, testID). It follows the native contract it stands in for: the
 // event is built from the picked Date as @expo/ui's buildChangeEvent does; the
-// Android date picker (mode "date" or "datetime") confirms the UTC-midnight day
-// 5 January, as Compose does (ADR 066), a day no fixture opens on so every pick
-// is observable; every other picker confirms 2030-01-02T03:04Z.
+// Android date picker (mode "date" or "datetime") confirms the local day
+// 5 January 2030 at the value's time of day, as @expo/ui does, a day no fixture
+// opens on so every pick is observable; every other picker confirms
+// 2030-01-02T03:04Z.
 jest.mock("@expo/ui/community/datetime-picker", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react")
@@ -95,7 +96,11 @@ jest.mock("@expo/ui/community/datetime-picker", () => {
   const { Platform, Pressable, Text } = require("react-native")
 
   const FIXED_DATE = new Date("2030-01-02T03:04:00.000Z")
-  const COMPOSE_DAY = new Date(Date.UTC(2030, 0, 5))
+  const onPickedDay = (value: Date) => {
+    const date = new Date(value)
+    date.setFullYear(2030, 0, 5)
+    return date
+  }
 
   function DateTimePicker(props: {
     testID?: string
@@ -107,7 +112,7 @@ jest.mock("@expo/ui/community/datetime-picker", () => {
     const { testID, value, disabled, onValueChange, ...rest } = props
     const picked =
       Platform.OS === "android" && props.mode !== "time"
-        ? COMPOSE_DAY
+        ? onPickedDay(value)
         : FIXED_DATE
     return React.createElement(
       Pressable,
