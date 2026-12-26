@@ -86,6 +86,23 @@ const RESTORED: readonly Case[] = [
     { accepts: ["restoredItem"] },
   ),
   devices(
+    "the server comes back from a backup of before a rule, whose first date was changed alone",
+    [
+      save(laptop, first, 0, weekly),
+      sync(laptop),
+      save(laptop, first, "this", { title: "Match" }),
+      restoreServer,
+      sync(phone),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(
+      shows("10-08 18:00 Club", "10-08 18:00 Match"),
+      meets("serverRestored"),
+    ),
+    { start: plain, accepts: ["restore"] },
+  ),
+  devices(
     "the server comes back from a backup, a new title is given back too late, and the event is deleted",
     [
       judo,

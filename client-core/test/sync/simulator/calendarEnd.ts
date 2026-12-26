@@ -1642,6 +1642,25 @@ class End {
     })
   }
 
+  /**
+   * A device made this event repeat, then changed this date alone. A restore took the rule
+   * back, and the event shows once again.
+   */
+  #isRuleForgotten(
+    { event, isRepeated }: ShownDate,
+    last: readonly Entry[],
+  ): boolean {
+    const rule = toText(fieldsIn(this.#now, event)?.repeat ?? null)
+    const makers = this.#logs.filter((one) => {
+      const made = this.#ruleOf(one, event)
+      return made !== null && made !== rule && this.#contested.has(one.id)
+    })
+    return (
+      !isRepeated &&
+      last.every((edit) => makers.some((one) => knows(edit, one)))
+    )
+  }
+
   #isTwice(
     key: string,
     shown: readonly ShownDate[],
@@ -1654,6 +1673,8 @@ class End {
     )
     if (this.#areTwins(series)) return this.#accept("sameDayParts")
     if (shown.some((date) => this.#isBack(date)))
+      return this.#accept("serverRestored")
+    if (shown.some((date) => this.#isRuleForgotten(date, last)))
       return this.#accept("serverRestored")
     if (this.#isRuleReplaced(key, last)) return this.#accept("ruleReplaced")
     // A changed date names the series that its part has left since.

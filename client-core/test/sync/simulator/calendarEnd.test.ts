@@ -123,7 +123,15 @@ type Step = {
   /** The day of the open date. The first one when it is not said. */
   on?: string
 }
-function read(steps: readonly Step[], end: Records) {
+/** The judge follows an event that begins to repeat, or stops: it is the first date. */
+const keyOf: typeof keyOfDate = (date) =>
+  keyOfDate(date).replace(/^club$/, `club ${FIRST}`)
+
+function read(
+  steps: readonly Step[],
+  end: Records,
+  contested: readonly number[] = [],
+) {
   const logs = steps.map(({ did, before, after, seen = [], on }, id): Log => {
     const was = screenOf(before)
     const { dates } = was.calendar
@@ -142,14 +150,14 @@ function read(steps: readonly Step[], end: Records) {
   })
   const story = {
     logs,
-    forgotten: 0,
-    contested: new Set<number>(),
+    forgotten: contested.length,
+    contested: new Set(contested),
     wasFull: false,
   }
   const devices = [{ id: 0, records: end, offers: [] }]
   const met: Met = new Map()
-  const { faults, accepted } = checkTexts(story, devices, keyOfDate, met)
-  const args = [screenOf(end), keyOfDate, met, accepted] as const
+  const { faults, accepted } = checkTexts(story, devices, keyOf, met)
+  const args = [screenOf(end), keyOf, met, accepted] as const
   return {
     faults: [...faults, ...checkDates(story, devices, ...args)],
     met: [...met.keys()],
@@ -323,5 +331,30 @@ describe("a deleted date shows again, and two devices changed the rule", () => {
   it("refuses it when nobody gave it back", () =>
     expect(read(stories(true), end).faults).toContain(
       `club ${SECOND} shows again (1)`,
+    ))
+})
+
+describe("an event shows once again, beside a date of it that was changed alone", () => {
+  const { repeat: _, ...fields } = club(LAST).fields
+  const once = recordsOf({ ...club(LAST), fields })
+  const series = recordsOf(club(LAST))
+  const steps: Step[] = [
+    { did: { do: "other" }, before: recordsOf(), after: once },
+    { did: save("Club"), before: once, after: series, seen: [0] },
+    {
+      did: { ...typeOn(FIRST), task: null },
+      before: series,
+      after: recordsOf(club(LAST), changed(FIRST)),
+      seen: [0, 1],
+    },
+  ]
+  const end = recordsOf({ ...club(LAST), fields }, changed(FIRST))
+
+  it("accepts it when a restore can have taken the rule back", () =>
+    expect(read(steps, end, [0, 1]).faults).toEqual([]))
+
+  it("refuses it when no other device had another rule", () =>
+    expect(read(steps, end, [0]).faults).toContain(
+      `club ${FIRST} shows twice (2)`,
     ))
 })
