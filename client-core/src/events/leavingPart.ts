@@ -50,12 +50,13 @@ function partsToLeave(
   )
   const starts = series.starts.filter((day) => day === start).length
   if (starts - others.filter(isEmpty).length < 2) return []
-  // Without a part that starts there, a series that cannot hold an end would go on.
+  // Without a part that starts there, a series that cannot hold an end would go on. The
+  // open one then leaves alone. The first series never does: it stays, and is enough.
   const canAllLeave = previousOf(family, start, all).every(
     (one) =>
       dayBefore(one, start) >= one.repeat.from && canEndBefore(one, start),
   )
-  if (!canAllLeave) return [series.event.id]
+  if (!canAllLeave && series.event.id !== family) return [series.event.id]
   return [series, ...others.filter((other) => !isEmpty(other))].flatMap(
     ({ event }) => (event.id === family ? [] : [event.id]),
   )

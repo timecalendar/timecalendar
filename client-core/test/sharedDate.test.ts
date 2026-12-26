@@ -4,6 +4,7 @@ import {
   planAnswer,
   readRepeatForm,
   type RepeatValues,
+  type RuleChange,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEdit,
@@ -63,14 +64,22 @@ const ORDERS: [string, Titles][] = [
   ["the id of Swimming comes first", ["part 2", "part 1"]],
 ]
 
-function write(
+function planWrites(
   content: SeriesContent,
   request: SeriesRequest,
   answer: SeriesAnswer,
 ) {
   const given = { asked: ask(content, request), answer, ids: createIds() }
-  const planned = planAnswer(content, request, given, STUDENT)
-  return planned && receiveAll(content, planned.plan.writes)
+  return planAnswer(content, request, given, STUDENT)?.plan.writes ?? null
+}
+
+function write(
+  content: SeriesContent,
+  request: SeriesRequest,
+  answer: SeriesAnswer,
+) {
+  const writes = planWrites(content, request, answer)
+  return writes && receiveAll(content, writes)
 }
 
 /** What changed on the screen: the lines that went, and those that came. */
@@ -378,5 +387,193 @@ describe.each(ORDERS)("an edit that arrives late, %s", (_, titles) => {
       expect(datesOf("Swimming", after)).toEqual(withRoom(swimming))
       expect(linesOf(after).join()).not.toContain("Socks")
     })
+  })
+})
+
+// Chess goes on Saturdays from a day where other parts start before the next Saturday.
+// Its rule then has no day of its own, and cannot end before they start: it shows only
+// the date that its form had.
+const [basket] = BASKETS.events
+const repeat = { ...basket!.repeat!, unit: "day", until: "2026-10-24" }
+const daily: SeriesContent = { ...BASKETS, events: [{ ...basket!, repeat }] }
+const SATURDAYS: RuleChange = { unit: "week", weekdays: [6] }
+const PARTS = ["Swimming", "Handball", "Volley"]
+type Edit = [
+  day: string,
+  answer: SeriesAnswer,
+  title?: string,
+  rule?: RuleChange,
+]
+
+/** What one device writes, which saw only its own edits. Without a title, it deletes. */
+const writesOf = (edits: Edit[], name = "") => {
+  let content = daily
+  return edits.flatMap(([day, answer, title, rule]) => {
+    const { edit, ...open } = title
+      ? changeOn(content, day, 0, title)
+      : requestOn(content, day)
+    const request = {
+      ...open,
+      edit: edit.do === "change" && rule ? { ...edit, repeat: rule } : edit,
+    }
+    const ids = { ...createIds(), newId: () => name }
+    const given = { asked: ask(content, request), answer, ids }
+    const { writes } = planAnswer(content, request, given, STUDENT)!.plan
+    content = receiveAll(content, writes)
+    return writes
+  })
+}
+const partFrom = (day: string, title: string, rule?: RuleChange) =>
+  writesOf([[day, "following", title, rule]], title)
+const partsFrom = (day: string, titles: readonly string[]) =>
+  titles.flatMap((title) => partFrom(day, title))
+
+/** What this part gives on that day, beside the others. */
+const requestIn = (
+  content: SeriesContent,
+  title: string,
+  day: string,
+  edit?: SeriesEdit,
+) => {
+  const events = content.events.filter((event) => event.title === title)
+  return requestOn({ ...content, events }, day, edit)
+}
+const renameIn = (content: SeriesContent, title: string, day: string) => {
+  const events = content.events.filter((event) => event.title === title)
+  return changeOn({ ...content, events }, day, 0, "Match")
+}
+/** Only these lines of this part go, and its other lines come when it is renamed. */
+const expectOnly = (
+  before: SeriesContent,
+  after: SeriesContent,
+  lines: string[],
+  title: string,
+  isRenamed: boolean,
+) =>
+  expect(differenceOf(before, after)).toEqual({
+    gone: lines,
+    added: isRenamed ? lines.map((line) => line.replace(title, "Match")) : [],
+  })
+
+describe("a part that others cover", () => {
+  describe("beside the first series", () => {
+    // The first two dates of Basket are removed, then it goes on every other day.
+    const first = writesOf([
+      ["2026-10-15", "this"],
+      ["2026-10-16", "this"],
+      ["2026-10-17", "all", "Basket", { every: 2, unit: "day" }],
+    ])
+    const shared = (titles: readonly string[]) =>
+      receiveBoth(daily, [
+        first,
+        [
+          ...partFrom("2026-10-16", "Chess", SATURDAYS),
+          ...partsFrom("2026-10-17", titles),
+        ],
+      ])
+
+    describe.each([[["Swimming"]], [["Swimming", "Handball"]]])(
+      "and %j",
+      (titles) => {
+        const content = shared(titles)
+
+        it("shows only the date of its form", () => {
+          expect(datesOf("Chess", content)).toHaveLength(1)
+          expect(datesOf("Basket", content)).toHaveLength(4)
+          for (const title of titles)
+            expect(datesOf(title, content)).toHaveLength(8)
+        })
+
+        describe.each(["Basket", ...titles])("when %s is open", (title) => {
+          const lines = datesOf(title, content)
+          const from19 = lines.filter((line) => line >= "2026-10-19")
+          const on19 = from19.slice(0, 1)
+
+          it.each<[SeriesAnswer, string[]]>([
+            ["this", on19],
+            ["following", from19],
+            ["all", lines],
+          ])("a new title for %s changes no other date", (answer, changed) => {
+            const request = renameIn(content, title, "2026-10-19")
+            const after = write(content, request, answer)!
+            expectOnly(content, after, changed, title, true)
+          })
+
+          it.each<[SeriesAnswer, string[]]>([
+            ["this", on19],
+            ["following", from19],
+          ])("a deletion of %s takes no other date", (answer, changed) => {
+            const request = requestIn(content, title, "2026-10-19")
+            const after = write(content, request, answer)!
+            expectOnly(content, after, changed, title, false)
+          })
+        })
+
+        // As without the other parts: what covers it goes.
+        it("shows its dates once all those of Basket are deleted", () => {
+          const request = requestIn(content, "Basket", "2026-10-19")
+          const after = write(content, request, "all")!
+          const { gone, added } = differenceOf(content, after)
+          expect(gone).toEqual(datesOf("Basket", content))
+          expect(added).toEqual([
+            expect.stringMatching(/^2026-10-17T.*: Chess/),
+            expect.stringMatching(/^2026-10-24T.*: Chess/),
+          ])
+        })
+      },
+    )
+  })
+
+  describe("before two parts of one day", () => {
+    const content = receiveAll(daily, [
+      ...partFrom("2026-10-16", "Chess", SATURDAYS),
+      ...partsFrom("2026-10-17", ["Swimming", "Handball"]),
+    ])
+
+    it.each(["Swimming", "Handball"])(
+      "stays covered by the other one when %s is changed or deleted",
+      (title) => {
+        const lines = datesOf(title, content)
+        expect(lines).toHaveLength(8)
+        const rename = renameIn(content, title, "2026-10-19")
+        expectOnly(content, write(content, rename, "all")!, lines, title, true)
+        const remove = requestIn(content, title, "2026-10-19")
+        expectOnly(content, write(content, remove, "all")!, lines, title, false)
+      },
+    )
+  })
+
+  describe("beside three parts of its day", () => {
+    // The date of its form has the name of theirs on the 19th: it shows there instead.
+    const content = receiveAll(daily, [
+      ...partFrom("2026-10-19", "Chess", SATURDAYS),
+      ...partsFrom("2026-10-19", PARTS),
+      ...partFrom("2026-10-22", "Judo"),
+    ])
+
+    it.each(PARTS)(
+      "stays as it is when %s is edited, and they leave",
+      (title) => {
+        const lines = datesOf(title, content)
+        expect(lines).toHaveLength(2)
+        const request = renameIn(content, title, "2026-10-20")
+        const after = write(content, request, "all")!
+        expectOnly(content, after, lines, title, true)
+
+        // A device that knew only Basket removed a date there: no part loses its own.
+        const late = receiveBoth(content, [
+          planWrites(content, request, "all")!,
+          writesOf([["2026-10-20", "this"]]),
+        ])
+        expect(linesOf(late)).toEqual(linesOf(after))
+
+        // Judo covers it, and not the three parts.
+        const judo = requestIn(after, "Judo", "2026-10-22")
+        expect(differenceOf(after, write(after, judo, "all")!)).toEqual({
+          gone: datesOf("Judo", after),
+          added: [expect.stringMatching(/^2026-10-24T.*: Chess/)],
+        })
+      },
+    )
   })
 })
