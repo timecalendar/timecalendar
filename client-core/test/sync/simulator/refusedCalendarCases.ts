@@ -10,6 +10,7 @@ import {
   demand,
   EVENT,
   holds,
+  remove,
   restoreServer,
   script,
   signIn,
@@ -211,6 +212,26 @@ const beforeUpdate = (...since: readonly Action[]) =>
     [signIn(1), signIn(0), backUpServer, ...withoutLink(), ...since],
     { signedIn: false, oldApp: true },
   )
+const ON_THE_OTHER = "typed on 2"
+const removedCopy = (...others: readonly Action[]) =>
+  signedIn(
+    3,
+    backUpServer,
+    add(0),
+    sync(0),
+    sync(1),
+    restoreServer,
+    add(2),
+    name(2, ON_THE_OTHER),
+    name(1, "typed on 1"),
+    ...others,
+    sync(0),
+    remove(0, 0, 0),
+    sync(0),
+    sync(1),
+    sync(2),
+    sync(0),
+  )
 const isHidden = all(nothingRefused, holds("calendar", { visible: false }))
 
 /**
@@ -358,5 +379,19 @@ export const REFUSED_THEN_RESTORED: readonly Case[] = [
     {
       check: all(nothingRefused, holds("calendar", { color: "#111111" })),
     },
+  ),
+  // Phone 0 and phone 1 have the calendar that the restore took, and phone 2 imports
+  // the same school link anew. The account refuses the first one, so phone 0 shows two
+  // copies. It removes that one: a name typed there goes with it, and the other stays
+  // with its own ("one of two copies of a calendar that the student removed", D02).
+  define(
+    "refused calendar: the student removes that copy, and a name typed later in it goes too",
+    removedCopy(sync(2)),
+    { accepts: ["duplicate"], check: isCalled(ON_THE_OTHER) },
+  ),
+  define(
+    "refused calendar: the student removes that copy, and the other keeps its later name",
+    removedCopy(sync(2), name(2, "later on 2")),
+    { accepts: ["duplicate"], check: isCalled("later on 2") },
   ),
 ]
