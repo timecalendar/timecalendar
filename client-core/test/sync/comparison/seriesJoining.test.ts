@@ -484,6 +484,51 @@ describe("a series that was moved to its days", () => {
   })
 })
 
+describe("a mark that only the device has", () => {
+  const mine = mark(HERE)
+  const joinMarks = async (
+    here: readonly LocalRecord[],
+    there: readonly LocalRecord[] = [],
+  ) => {
+    const { after, sent, result } = await join(here, there)
+    expect(idsOf(sent.records, "dateMark")).toEqual(
+      idsOf(after.records, "dateMark"),
+    )
+    return { marks: idsOf(after.records, "dateMark"), sheet: result.sheet }
+  }
+
+  it.each([
+    ["the first series", event(HERE, SERIES)],
+    ["a later series", member(THERE, HERE, { repeat: RULE })],
+    ["a changed date", member(THERE, HERE)],
+  ])("goes to an account that has %s", async (_, one) => {
+    const { marks, sheet } = await joinMarks([mine], [one])
+    expect(marks).toEqual([mine.record])
+    expect(sheet).toBeNull()
+  })
+  it("goes to the account with the changed date that names its family", async () => {
+    const { marks } = await joinMarks([mine, member(THERE, HERE)])
+    expect(marks).toEqual([mine.record])
+  })
+  it("goes away, without a question, when its family has no event left", async () => {
+    const other = event(THERE, SERIES)
+    for (const there of [[], [other], [other, mark(THERE)]]) {
+      const { marks, sheet } = await joinMarks([mine], there)
+      expect(marks).toEqual(idsOf(there, "dateMark"))
+      expect(sheet).toBeNull()
+    }
+  })
+  it("stays when this version cannot read all of it", async () => {
+    const fields = { ...mine.fields, invented: "?" }
+    const { marks } = await joinMarks([{ ...mine, fields }])
+    expect(marks).toEqual([mine.record])
+  })
+  it("stays when the account has it too", async () => {
+    const { marks } = await joinMarks([mine], [mine])
+    expect(marks).toEqual([mine.record])
+  })
+})
+
 // A title of spaces says nothing to the student, so the screen has no name to show.
 it.each(["", "  "])(
   "a date has no name when the title is %j",
@@ -582,6 +627,7 @@ it("gives the same calendar when the series had other days at first", async () =
 
 const EVENTS = "src/sync/comparison/events.ts"
 const FAMILIES = "src/sync/comparison/families.ts"
+const COMPARE = "src/sync/comparison/compare.ts"
 const PUT_EVENT = "      plan.put({ ...item, fields })\n      continue\n"
 const BUGS: readonly Bug[] = [
   {
@@ -663,10 +709,15 @@ const BUGS: readonly Bug[] = [
     patches: [
       [
         FAMILIES,
-        "    plan.remove(keyOf(item))\n",
-        "    if (item.kind === MARK) continue\n    plan.remove(keyOf(item))\n",
+        "    plan.remove(keyOf(item))\n    plan.put(",
+        "    if (item.kind === MARK) continue\n    plan.remove(keyOf(item))\n    plan.put(",
       ],
     ],
+  },
+  {
+    name: "allLonelyMarksStay",
+    what: "a mark whose family has no event left goes to the account",
+    patches: [[COMPARE, "  dropLostMarks(plan, account)\n", ""]],
   },
   {
     name: "markIdKept",

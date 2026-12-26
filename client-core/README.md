@@ -343,7 +343,9 @@ sent again goes where there is no value and no edit, and says that it replaces n
   both answers of the student: a task goes back to the event that met, and a date to
   the family that met.
 - A series counts as one event. A changed date counts only when nothing else is added,
-  and a mark never: marks alone open no question, and still go to the account.
+  and a mark never: marks alone open no question. A mark goes to the account when an event
+  of its family is there or on the device. Otherwise it goes away with the joining: it
+  hides nothing, and it can be about the series of another student.
 - An event that comes back under a new id says its family (`keepFamily`): the first
   series that it was, and the day it had. Its marks and later series name that family.
 

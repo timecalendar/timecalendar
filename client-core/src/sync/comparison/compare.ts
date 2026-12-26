@@ -14,6 +14,7 @@ import { followMergedCalendars, joinSameCalendars } from "./calendars"
 import { countAdded, countContents } from "./contents"
 import { applyDeletions } from "./deletions"
 import { joinEqualEvents } from "./events"
+import { dropLostMarks } from "./families"
 import { readHistory, settleRow } from "./history"
 import { isWorthAsking, mergeAccount, sendMissing } from "./items"
 import { type InAccount, Plan, readAccount } from "./plan"
@@ -109,6 +110,8 @@ function join({
   const { live } = account
   // Rows of another account, or of a deleted one, are never sent to this one.
   const plan = new Plan(device, [], download?.position ?? 0, newId)
+  // First: a series that a deletion takes away now can come back from its line.
+  dropLostMarks(plan, account)
   joinSameCalendars(plan, account, calendarMatches)
   followMergedCalendars(plan, account)
   joinEqualEvents(plan, account)
