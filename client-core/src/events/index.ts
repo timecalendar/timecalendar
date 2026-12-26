@@ -19,6 +19,7 @@ export {
   type MarkedDate,
   markReader,
   nextDate,
+  touches,
   unsureDates,
 } from "./dates"
 export type { Day, Weekday } from "./days"

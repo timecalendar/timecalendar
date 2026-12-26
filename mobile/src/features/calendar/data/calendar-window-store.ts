@@ -62,6 +62,10 @@ export interface CalendarWindowSnapshot {
 export interface CalendarWindowStore {
   subscribe(listener: () => void): () => void
   getSnapshot(): CalendarWindowSnapshot
+  /** For a draw that shows the calendar: it first reads what a hidden one put off. */
+  getShownSnapshot(): CalendarWindowSnapshot
+  /** A hidden calendar puts off what it reads after a change. Shown at first. */
+  setShown(isShown: boolean): void
   /** Makes the chunks around `center` resident, reading the missing ones. */
   ensure(space: PageSpace, center: PageIndex): void
   /** Re-reads every resident chunk in one batch, keeping previous rows. */
@@ -86,7 +90,7 @@ const EMPTY_CHECKLIST: ChecklistProgressMap = new Map()
 // after an unrelated table write (a checklist tick, another chunk's rows) decodes
 // FRESH objects for the same content; comparing structurally keeps the chunk's
 // revision, so every cached page presentation over it stays valid.
-function sameValue(left: unknown, right: unknown): boolean {
+export function sameValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true
   if (left instanceof Date || right instanceof Date) {
     return (
@@ -151,6 +155,8 @@ function publicEntry(entry: MutableEntry): ChunkEntry {
 export function createCalendarWindowStore(options: {
   reader: CalendarWindowReader
   subscribeToChanges: (listener: () => void) => () => void
+  /** Runs the last work it was given, later. Without it, nothing is put off. */
+  later?: { wait: (work: () => void) => void; cancel: () => void } | undefined
   displayZone: string
   firstWeekday: FirstWeekday
   onRejectedRows?: (
@@ -169,6 +175,9 @@ export function createCalendarWindowStore(options: {
   let calendarsRevision = 0
   let calendarsSeq = 0
   let seq = 0
+  let isShown = true
+  let isBehind = false
+  let isDrawing = false
   let snapshot = buildSnapshot()
 
   function buildSnapshot(): CalendarWindowSnapshot {
@@ -185,6 +194,8 @@ export function createCalendarWindowStore(options: {
 
   function publish(): void {
     snapshot = buildSnapshot()
+    // React asked for it, and takes it from there.
+    if (isDrawing) return
     for (const listener of [...listeners]) listener()
   }
 
@@ -315,6 +326,20 @@ export function createCalendarWindowStore(options: {
     if (resident.length > 0) refreshSilently()
   }
 
+  function onChange(): void {
+    if (isShown || options.later === undefined) {
+      reReadResident()
+      return
+    }
+    isBehind = true
+    options.later.wait(() => {
+      isBehind = false
+      reReadResident()
+      // A draw that React gave up may have read the change without showing it.
+      publish()
+    })
+  }
+
   function isInFlight(entry: MutableEntry): boolean {
     return entry.requestedSeq !== entry.settledSeq
   }
@@ -325,6 +350,19 @@ export function createCalendarWindowStore(options: {
       return () => listeners.delete(listener)
     },
     getSnapshot: () => snapshot,
+    getShownSnapshot() {
+      if (isBehind) {
+        isBehind = false
+        isDrawing = true
+        reReadResident()
+        isDrawing = false
+      }
+      return snapshot
+    },
+    setShown(next) {
+      isShown = next
+      if (isShown) options.later?.cancel()
+    },
     ensure(space, center) {
       if (space.firstWeekday !== firstWeekday) {
         throw new RangeError("Page space firstWeekday differs from the store")
@@ -364,9 +402,12 @@ export function createCalendarWindowStore(options: {
       publish()
     },
     connect() {
-      const disconnect = options.subscribeToChanges(reReadResident)
+      const disconnect = options.subscribeToChanges(onChange)
       reReadResident()
-      return disconnect
+      return () => {
+        disconnect()
+        options.later?.cancel()
+      }
     },
   }
 }

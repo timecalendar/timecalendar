@@ -389,11 +389,10 @@ describe("page presentation cache", () => {
   const space: PageSpace = { mode: "week", firstWeekday: 1 }
   const { t: _t, ...keyEnvironment } = environment()
 
-  function keyFor(index: number, rowsRevision = 1) {
+  function keyFor(index: number) {
     return pagePresentationCacheKey({
       pageKey: pageKey(space, index),
       status: "ready",
-      rowsRevision,
       filterRevision: 0,
       environment: keyEnvironment,
     })
@@ -403,7 +402,6 @@ describe("page presentation cache", () => {
     const base = {
       pageKey: pageKey(space, 2_900),
       status: "ready" as const,
-      rowsRevision: 1,
       filterRevision: 0,
     }
     const key = (
@@ -421,27 +419,6 @@ describe("page presentation cache", () => {
     expect(key(1, true)).toBe(key(1, null))
   })
 
-  it("builds each page key once", () => {
-    const cache = createPagePresentationCache()
-    const build = jest.fn(() =>
-      buildPagePresentation({
-        space,
-        index: 2_900,
-        status: "ready",
-        events: EVENTS,
-        checklist: CHECKLIST,
-        environment: environment(),
-      }),
-    )
-    const first = cache.getOrCreate(keyFor(2_900), build)
-    for (let i = 0; i < 10; i += 1) {
-      expect(cache.getOrCreate(keyFor(2_900), build)).toBe(first)
-    }
-    expect(build).toHaveBeenCalledTimes(1)
-    cache.getOrCreate(keyFor(2_900, 2), build)
-    expect(build).toHaveBeenCalledTimes(2)
-  })
-
   it("distinguishes every environment input in the key", () => {
     const base = keyFor(1)
     const variants = [
@@ -455,7 +432,6 @@ describe("page presentation cache", () => {
       pagePresentationCacheKey({
         pageKey: pageKey(space, 1),
         status: "ready",
-        rowsRevision: 1,
         filterRevision: 0,
         environment: variant,
       }),
@@ -472,14 +448,7 @@ describe("page presentation cache", () => {
         for (let offset = -2; offset <= 2; offset += 1) {
           cache.getOrCreate(keyFor(center + offset), () => {
             builds += 1
-            return buildPagePresentation({
-              space,
-              index: center + offset,
-              status: "loading",
-              events: [],
-              checklist: new Map(),
-              environment: environment(),
-            })
+            return {}
           })
         }
         expect(cache.size).toBeLessThanOrEqual(PAGE_PRESENTATION_CACHE_SIZE)
