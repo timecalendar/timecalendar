@@ -137,6 +137,41 @@ const erased = (name: string, last: readonly Action[]) =>
     ]),
   )
 
+const restoreLine = (d: number, n = 0): Action => ({
+  a: "restoreOffer",
+  d,
+  n,
+})
+
+/** C deletes a task that A typed in, and A brings it back. B had typed meanwhile. */
+const copyIsDeleted = (name: string, last: readonly Action[]) =>
+  define(
+    `the item that came back is deleted: ${name}`,
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(A, task),
+        sync(A),
+        sync(B),
+        sync(C),
+        write(A, "first"),
+        sync(A),
+        remove(C, task),
+        sync(C),
+        sync(A),
+        write(B, "typed"),
+        bringBack(A),
+        sync(A),
+        ...last,
+        sync(A),
+        sync(B),
+        sync(A),
+      ],
+      three,
+    ),
+  )
+
 const TWO_BACKUPS = [
   add(A),
   type(A, "zero"),
@@ -208,6 +243,37 @@ const ACCEPTED: readonly Case[] = [
     signOut(A),
     signIn(A, 1),
   ]),
+  // Seed 886402596 of `--lines`. "typed" stood in the task that came back on every device.
+  define(
+    "the item that came back is deleted: with the text of another device on the screen",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(A, event),
+        add(A, task),
+        sync(A),
+        sync(B),
+        write(A, "first"),
+        sync(A),
+        remove(B, task),
+        sync(B),
+        sync(A),
+        remove(A, event),
+        sync(C),
+        restoreLine(C, 2),
+        write(C, "typed"),
+        rename(C, "New", 2),
+        sync(C),
+        restoreLine(A),
+        write(A, "mine"),
+        sync(A),
+        sync(C),
+        remove(A, event),
+      ],
+      { ...three, page: 1 },
+    ),
+  ),
 ]
 
 const ITEM_BESIDE = [rename(B, "asked"), bringBack(A)]
@@ -272,6 +338,20 @@ export const LATER_SEED_SPOTS: readonly { bug: string; one: Case }[] = [
   {
     bug: "commonPointTwo",
     one: twoRestores("another device had the newer value", WITH_DELETION),
+  },
+  // Not when it had another text on the screen, and not another item with this text.
+  {
+    bug: "otherHidesTyped",
+    one: copyIsDeleted("with another text on the screen", [remove(A, task)]),
+  },
+  {
+    bug: "otherHidesTyped",
+    one: copyIsDeleted("another task had that text", [
+      add(A, task),
+      write(A, "typed", 1),
+      sync(A),
+      remove(A, task, 1),
+    ]),
   },
   // Not a link of the same account.
   {

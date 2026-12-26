@@ -4789,9 +4789,13 @@ export class Judge {
           // A restore took this one, and the text was typed in what came back.
           !(one.excuse === "restoredItem" && one.at < last.at),
       )
-      const isSeen = itsDeletions.some(
-        (one) => one.item === item && encode(one.shown[field]) === value,
-      )
+      const [kind = "", record = ""] = last.key.split("/")
+      const restored = `${kind}/${getRestoredId({ kind, record })}`
+      const showsIt = (one: Deletion) => encode(one.shown[field]) === value
+      const isSeen =
+        itsDeletions.some((one) => one.item === item && showsIt(one)) ||
+        // It came back from its line, and was deleted with this text on the screen.
+        deleted.some((one) => one.item === restored && showsIt(one))
       if (isSeen || itsDeletions.length === 0) continue
       const first = Math.min(...itsDeletions.map(({ at }) => at))
       // Whoever deleted it had typed another one in its place, or had it on the screen
@@ -4875,8 +4879,6 @@ export class Judge {
           )
         )
       }
-      const [kind = "", record = ""] = last.key.split("/")
-      const restored = `${kind}/${getRestoredId({ kind, record })}`
       const hasIt = ({ dump, offers }: Holding) =>
         toText(getListed(offers)).includes(value) ||
         [...dump.values()].some((one) => encode(one.fields[field]) === value)
