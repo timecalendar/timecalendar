@@ -37,7 +37,7 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     "a changed date shows beside the one that the series still gives",
     [
       WRITES,
-      "    this.#writes.push(...this.#hide(date))\n    return id\n",
+      "    if (isNew) this.hideDate(date)\n    else this.#writes.push(...this.#hide(date))\n    return id\n",
       "    return id\n",
     ],
   ),
@@ -46,8 +46,8 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     "the copy of the series in a changed date counts as typed there",
     [
       WRITES,
-      '      record: id,\n      by: "repair",',
-      '      record: id,\n      by: "student",',
+      'do: "create", by: "repair", fields: event }',
+      'do: "create", by: "student", fields: event }',
     ],
   ),
   bug(
@@ -127,7 +127,7 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
   bug(
     "firstTasksLeft",
     "the tasks of the first date stay on the series when it becomes an event",
-    [WRITES, "    if (hasTasks) this.moveTasks(copy.id, id)\n", ""],
+    [WRITES, "    if (hasTasks) this.moveTasks(copy.id, id, !isNew)\n", ""],
   ),
   // --- The dates that follow their series ---
   bug(
@@ -349,8 +349,8 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
   // --- The order of the records: what another device shows in between ---
   bug("markFirst", "the mark that hides a date goes before its changed date", [
     WRITES,
-    '    this.#writes.push({\n      do: "create",\n      kind: "personalEvent",\n      record: id,\n      by: "repair",\n',
-    '    this.#writes.push(...this.#hide(date), {\n      do: "create",\n      kind: "personalEvent",\n      record: id,\n      by: "repair",\n',
+    '    this.#add({ ...head, do: "create", by: "repair", fields: event }',
+    '    this.#writes.push(...this.#hide(date))\n    this.#add({ ...head, do: "create", by: "repair", fields: event }',
   ]),
   bug("datesFirst", "the changed dates are deleted before their series", [
     PLAN,
@@ -458,8 +458,8 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     "the tasks of the first date go to any date that becomes an event",
     [
       WRITES,
-      "    if (hasTasks) this.moveTasks(copy.id, id)\n",
-      "    void hasTasks\n    this.moveTasks(copy.id, id)\n",
+      "    if (hasTasks) this.moveTasks(copy.id, id, !isNew)\n",
+      "    void hasTasks\n    this.moveTasks(copy.id, id, !isNew)\n",
     ],
   ),
 ]
