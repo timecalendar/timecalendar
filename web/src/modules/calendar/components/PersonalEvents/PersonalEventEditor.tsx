@@ -2,13 +2,11 @@ import {
   changedEventFields,
   eventFieldsOf,
   type EventFormValues,
-  onDayOf,
   type RepeatForm,
 } from "@timecalendar/client-core/events"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
-import { browserClock } from "../../business/dateHelpers"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { workspaceActions } from "../../store/calendarStore"
@@ -45,6 +43,7 @@ export function PersonalEventEditor({
     state,
     seen,
     initial,
+    openedOn,
     readSeen,
     isOfSeries,
     hasOtherDates,
@@ -98,7 +97,7 @@ export function PersonalEventEditor({
     values: EventFormValues,
     _: FormHelpers<EventFormValues>,
     repeat: RepeatForm | null,
-    replacedDay: Date | null,
+    opened: EventFormValues,
   ) => {
     if (!open) return
     // What is typed stays, and nothing is added a second time.
@@ -112,9 +111,6 @@ export function PersonalEventEditor({
     const isRepeatChanged = repeat?.isChanged === true
     if (!isRepeatChanged && Object.keys(changes).length === 0) return onClose()
     if (isOfSeries || isRepeatChanged) {
-      const opened = replacedDay
-        ? onDayOf(initial, replacedDay, browserClock)
-        : initial
       const isSaved = await series.start({
         ...now,
         edit: changeOf({ opened, saved: values }, repeat?.edit),
@@ -137,6 +133,7 @@ export function PersonalEventEditor({
       open={open}
       mode={seen === null ? "new" : "edit"}
       initialValues={initial}
+      openedOn={openedOn}
       notice={open ? notice : null}
       isNewEvent={isNewEvent}
       isOnlyThisDate={isOnlyThisDate}

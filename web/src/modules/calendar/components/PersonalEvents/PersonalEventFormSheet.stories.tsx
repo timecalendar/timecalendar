@@ -50,6 +50,7 @@ export const New: Story = {
         }),
         expect.anything(),
         null,
+        args.initialValues,
       ),
     )
   },

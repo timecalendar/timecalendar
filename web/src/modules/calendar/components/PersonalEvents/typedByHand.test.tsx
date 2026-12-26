@@ -57,11 +57,12 @@ const storedNight = () => {
   const { title, time } = personalEvents.find(({ id }) => id === NIGHT)!
   return { title, ...time }
 }
+/** One date for the start and the end when it is the same day. */
+const valueOf = (label: string) =>
+  screen.queryByLabelText(label)?.getAttribute("value") ?? ""
 const itShows = (texts: string) =>
   waitFor(() =>
-    expect(
-      LABELS.map((label) => field(label).getAttribute("value")).join(" "),
-    ).toBe(texts),
+    expect(LABELS.map((label) => valueOf(label)).join(" ")).toBe(texts),
   )
 /** Asks nothing: this date had left the others. */
 const saves = async () => {
@@ -219,3 +220,76 @@ describe.each(OTHER_PLACES)("what was typed by hand, %s", (_name, open) => {
     await screen.findByText("Abandonner les modifications ?")
   })
 })
+
+describe.each(OTHER_PLACES)(
+  "the night when the clocks change, %s",
+  (_, open) => {
+    const inMarch = (day: number, start: string, end: string) => ({
+      start: `2027-03-${day}T${start}:00.000Z`,
+      end: `2027-03-${day}T${end}:00.000Z`,
+    })
+    const series = {
+      ...BASKET,
+      repeat: { ...BASKET.repeat, from: "2027-03-11", until: "2027-04-15" },
+      time: inMarch(11, "16:30", "18:00"),
+    }
+    const own = {
+      ...ON_FRIDAY,
+      id: NIGHT,
+      partOf: { event: series.id, day: "2027-03-25" },
+      time: inMarch(26, "01:15", "02:45"),
+    }
+    let moveTo: (day: number) => Promise<void>
+    beforeEach(async () => {
+      toast.dismiss()
+      const { write, elsewhere } = await openElsewhere(open)
+      const personalEvents = [series, own]
+      const content = { personalEvents, dateMarks: [], tasks: [] }
+      await elsewhere(() => write(storeContent(seriesContentOf(content))))
+      moveTo = async (day) => {
+        const time = inMarch(day, "08:00", "10:00")
+        await elsewhere(() =>
+          write((tx) => tx.set("personalEvents", NIGHT, { time })),
+        )
+      }
+      await openDate("2027-03-22", "Vendredi 26 mars 2027")
+      await click("Modifier")
+      await itShows("2027-03-26 02:15  03:45")
+    })
+
+    // No 02:15 on Sunday 28.
+    it.each([28, 29])(
+      "keeps no old hour: typed the 27th, moved to %i",
+      async (day) => {
+        await fill("Date de début", "2027-03-27")
+        await moveTo(day)
+        await questionTakesAnswers()
+        await screen.findByText(ONLY_THIS_DATE)
+        await saves()
+        await waitFor(() =>
+          expect(storedNight()).toEqual({
+            title: "Basket",
+            ...inMarch(27, "09:00", "11:00"),
+          }),
+        )
+      },
+    )
+
+    it("keeps no old hour: an end typed on the way", async () => {
+      await moveTo(28)
+      await itShows("2027-03-28 03:15  03:45")
+      await fill("Heure de fin", "05:00")
+      await moveTo(29)
+      await itShows("2027-03-29 02:15  05:00")
+      await questionTakesAnswers()
+      await saves()
+      // The start of now, and the length on screen.
+      await waitFor(() =>
+        expect(storedNight()).toEqual({
+          title: "Basket",
+          ...inMarch(29, "08:00", "10:45"),
+        }),
+      )
+    })
+  },
+)

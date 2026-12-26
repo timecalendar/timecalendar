@@ -96,15 +96,26 @@ export const daysBetween = (from: Day, to: Day): number =>
 
 /**
  * What an open form shows once its event is on the day of this moment. What nobody typed
- * goes there with its hours: the start, and the end as many days after it as it was.
+ * goes there with its hours: the start, and the end as many days after it as it was. An
+ * hour that is still the one of `first`, what the form opened with, is taken from there:
+ * the clocks can have skipped it on the day before this one.
  */
 export function withEventMoved<T extends EventTime>(
   time: T,
+  first: EventTime,
   { replacedDay, isEndDayTyped }: TypedDays,
   day: Date,
   formClock: FormClock,
 ): T {
   if (replacedDay !== null) return time
+  const [before, after] = [time.startsAt, day].map((moment) =>
+    onDayOf(first, moment, formClock),
+  ) as [EventTime, EventTime]
   const moved = onDayOf(time, day, formClock)
-  return isEndDayTyped ? { ...moved, endsAt: time.endsAt } : moved
+  const goes = (name: keyof EventTime) =>
+    time[name].getTime() === before[name].getTime() ? after[name] : moved[name]
+  const startsAt = goes("startsAt")
+  const endsAt = isEndDayTyped ? time.endsAt : goes("endsAt")
+  const isTurned = !isEndDayTyped && endsAt <= startsAt
+  return { ...moved, startsAt, endsAt: isTurned ? moved.endsAt : endsAt }
 }

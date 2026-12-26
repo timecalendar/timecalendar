@@ -20,6 +20,8 @@ import {
 /** What a date field and a time field show for one moment. */
 type Moment = {
   text: DateTimeText
+  /** The one that was asked for: a day when the clocks skip it shows another. */
+  hour: string
   /** An invalid date while the fields are incomplete. */
   value: Date
   /**
@@ -31,6 +33,8 @@ type Moment = {
 
 /** The fields of the start and the end of an event, as the form shows them. */
 export type EventTimeFields = TypedDays & {
+  /** What the form opened with. */
+  first: EventTime
   start: Moment
   end: Moment
   /** The day of the start, or the last one it had while its date is half typed. */
@@ -54,23 +58,25 @@ export type EventTimeFields = TypedDays & {
 
 export const isWhole = ({ value }: Moment) => !Number.isNaN(value.getTime())
 
-const momentAt = (value: Date): Moment => ({
-  text: toDateTimeText(value),
-  value,
-  known: value,
-})
+function momentAt(value: Date): Moment {
+  const text = toDateTimeText(value)
+  return { text, hour: text.time, value, known: value }
+}
 
 /** A moment after a change of its fields. What is half typed stays in them. */
-function typed({ text, known }: Moment, part: Partial<DateTimeText>): Moment {
-  const next = { ...text, ...part }
+function typed(
+  { text, hour, known }: Moment,
+  part: Partial<DateTimeText>,
+): Moment {
+  const next = { date: text.date, time: hour, ...part }
   const { date, time } = toDateTimeText(known)
   const isKnown = next.date === date && next.time === time
-  const moment = { value: isKnown ? known : fromDateTimeText(next), known }
+  const value = isKnown ? known : fromDateTimeText(next)
   return {
-    ...moment,
-    text: Number.isNaN(moment.value.getTime())
-      ? next
-      : toDateTimeText(moment.value),
+    text: Number.isNaN(value.getTime()) ? next : toDateTimeText(value),
+    hour: next.time,
+    value,
+    known,
   }
 }
 
@@ -86,10 +92,11 @@ const measured = (fields: EventTimeFields): EventTimeFields => {
   }
 }
 
-export const fieldsOf = ({ startsAt, endsAt }: EventTime): EventTimeFields => {
-  const [start, end] = [momentAt(startsAt), momentAt(endsAt)]
+export const fieldsOf = (first: EventTime): EventTimeFields => {
+  const [start, end] = [momentAt(first.startsAt), momentAt(first.endsAt)]
   const day = start.text.date
   return measured({
+    first,
     start,
     end,
     day,
@@ -155,26 +162,31 @@ export function withDayMoved(
   fields: EventTimeFields,
   eventDay: string,
 ): EventTimeFields {
-  const { start, end, day, from, replacedDay, isEndDayTyped } = fields
+  const { first, start, end, day, from, replacedDay, isEndDayTyped } = fields
   if (replacedDay !== null || eventDay === day) return fields
-  const noon = noonOf(eventDay)
+  const moved = <T extends EventTime>(time: T, days: TypedDays) =>
+    withEventMoved(time, first, days, noonOf(eventDay), browserClock)
   const next = {
     ...fields,
     day: eventDay,
-    from: from && onDayOf(from, noon, browserClock),
+    from: from && moved(from, { replacedDay, isEndDayTyped: false }),
     beforeToggle: null,
   }
-  if (isWhole(start) && isWhole(end)) {
-    const time = { startsAt: start.value, endsAt: end.value }
-    const moved = withEventMoved(time, fields, noon, browserClock)
-    next.start = momentAt(moved.startsAt)
-    next.end = momentAt(moved.endsAt)
-  } else {
-    const days = daysBetween(day, eventDay)
-    next.start = typed(start, { date: eventDay })
-    if (!isEndDayTyped)
-      next.end = typed(end, { date: daysAfter(end.text.date, days) })
-  }
+  // The other one is half typed: it goes as it was when the form opened.
+  const before = onDayOf(first, noonOf(day), browserClock)
+  const time = moved(
+    {
+      startsAt: isWhole(start) ? start.value : before.startsAt,
+      endsAt: isWhole(end) ? end.value : before.endsAt,
+    },
+    fields,
+  )
+  const date = daysAfter(end.text.date, daysBetween(day, eventDay))
+  next.start = isWhole(start)
+    ? momentAt(time.startsAt)
+    : typed(start, { date: eventDay })
+  if (isWhole(end)) next.end = momentAt(time.endsAt)
+  else if (!isEndDayTyped) next.end = typed(end, { date })
   return isEndDayTyped ? measured(next) : next
 }
 

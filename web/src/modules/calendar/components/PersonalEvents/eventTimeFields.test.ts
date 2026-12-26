@@ -485,3 +485,71 @@ describe("an event that goes to another day while its form is open", () => {
     )
   })
 })
+
+// No 02:15 on Sunday 28 March 2027: the clocks go from 02:00 to 03:00.
+describe("an hour that a day does not have", () => {
+  const friday = () =>
+    fieldsOf({
+      startsAt: new Date(2027, 2, 26, 2, 15),
+      endsAt: new Date(2027, 2, 26, 3, 45),
+    })
+  const typedDay =
+    (day: number): Step =>
+    (fields) =>
+      withDayTyped(fields, `2027-03-${day}`, "2027-03-26")
+  const movedTo =
+    (day: number): Step =>
+    (fields) =>
+      withDayMoved(fields, `2027-03-${day}`)
+
+  it.each<[string, Step[], string]>([
+    ["typed: the next one shows", [typedDay(28)], "28 03:15 > 04:45"],
+    [
+      "typed on the way to another: it is there again",
+      [typedDay(27), typedDay(28), typedDay(29)],
+      "29 02:15 > 03:45",
+    ],
+    [
+      "the same, the field left between",
+      [typedDay(28), leave, typedDay(29)],
+      "29 02:15 > 03:45",
+    ],
+    [
+      "typed, then another hour",
+      [typedDay(28), start("04:00"), typedDay(29)],
+      "29 04:00 > 05:30",
+    ],
+    [
+      "typed on the way back to its own",
+      [typedDay(28), typedDay(26)],
+      "26 02:15 > 03:45",
+    ],
+    [
+      "where the event goes, then to another",
+      [movedTo(28), movedTo(29)],
+      "29 02:15 > 03:45",
+    ],
+    [
+      "where the event goes, and an end typed there",
+      [movedTo(28), end("05:00"), movedTo(29)],
+      "29 02:15 > 05:00",
+    ],
+    [
+      "the same, then another start: the event keeps the duration on screen",
+      [movedTo(28), end("05:00"), movedTo(29), start("04:15")],
+      "29 04:15 > 07:00",
+    ],
+    [
+      "the same, with the hour of the end half typed",
+      [movedTo(28), noEnd, movedTo(29)],
+      "29 02:15 > --",
+    ],
+    [
+      "the same, with the hour of the start half typed",
+      [movedTo(28), noStart("time"), movedTo(29), start("10:00")],
+      "29 10:00 > 11:30",
+    ],
+  ])("%s", (_, steps, expected) => {
+    expect(after(friday(), steps)).toBe(expected)
+  })
+})

@@ -1,7 +1,6 @@
 import {
   type DateMove,
   type EventFormValues,
-  type EventTime,
   findAgain,
   findShown,
   isOfSeries,
@@ -17,7 +16,7 @@ import {
   type SeriesContent,
   stateOfSeen,
 } from "@timecalendar/client-core/events"
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { browserClock } from "../../business/dateHelpers"
 import { movedBy } from "../../business/personalEvents"
 import { GONE_AFTER_MS } from "../../business/useEventSelection"
@@ -157,10 +156,15 @@ export function useStoredEvent({
   /** Its other dates, or those that it has since the form opened. */
   const isDated = seen !== null && isOfSeries(seen)
   const day = isDated ? seen.shownAt.getTime() : null
+  /** What the form opened with, on this day. Moved twice, an hour can become another one. */
+  const openedOn = useCallback(
+    (moment: Date) =>
+      isDated ? onDayOf(initial, moment, browserClock) : initial,
+    [initial, isDated],
+  )
   const now = useMemo(
-    () =>
-      day === null ? initial : onDayOf(initial, new Date(day), browserClock),
-    [initial, day],
+    () => (day === null ? initial : openedOn(new Date(day))),
+    [initial, day, openedOn],
   )
   return useMemo(() => {
     const read = (
@@ -184,13 +188,13 @@ export function useStoredEvent({
         seen && movedBy(seen, useWorkspaceStore.getState().moves.slice(heard)),
       /** What the form opened with, on the day where its date is now. */
       initial: now,
+      openedOn,
       isOfSeries: isDated,
       hasOtherDates,
       isNewEvent,
       /** Whether the other dates of its series stay as they are. */
-      isOnlyThisDate: (time: EventTime, repeat: RepeatForm["edit"]) => {
+      isOnlyThisDate: (form: EventForm, repeat: RepeatForm["edit"]) => {
         if (state === "changed" || !shown || !isDated) return false
-        const form = { opened: now, saved: { ...now, ...time } }
         const question = questionOfSeriesEdit({
           ...shown,
           edit: changeOf(form, repeat),
@@ -219,5 +223,6 @@ export function useStoredEvent({
     isNewEvent,
     heard,
     now,
+    openedOn,
   ])
 }

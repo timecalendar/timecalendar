@@ -753,10 +753,13 @@ The form keeps two things that the student typed, `TypedDays`, and starts with
   start as when the form opened: `daysBetween` counts them.
 
 When the event goes to another day, `withEventMoved` gives what the form shows: a day that
-nobody typed goes there with its hours, and the end with the start. On save, `opened` is what
-the form opened with, by `onDayOf` on the `replacedDay` when there is one. Without that, a
-day typed on the day where the event now is would not look typed. `withDayOf` does the same
-for a form that waits behind a question. Only a date for which `isOfSeries` is true follows.
+nobody typed goes there with its hours, and the end with the start. `opened` is what the form
+first opened with, by `onDayOf` on the `replacedDay`, or on the day of the event when there is
+none. Without that, a day typed on the day where the event now is would not look typed. Give
+the same `opened` to the lines of the form, to the question and to the save. Always start from
+the first values: moved to a day when the clocks skip its hour, and from there to another one,
+02:15 is 03:15, and looks typed. `withDayOf` moves a form that waits behind a question. Only a
+date for which `isOfSeries` is true follows.
 
 #### From the screen to the plan
 

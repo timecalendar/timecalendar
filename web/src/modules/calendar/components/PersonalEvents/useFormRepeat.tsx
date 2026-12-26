@@ -34,7 +34,7 @@ export type EventRepeating = {
 
 export type FormRepeatOptions = {
   repeating: EventRepeating | null
-  initial: EventFormValues
+  opened: EventFormValues
   time: EventTime
   /** The date is gone, and its series was there without it since. */
   isNewEvent: boolean
@@ -46,7 +46,7 @@ export type FormRepeatOptions = {
 /** What is typed under "Répéter", its lines and its pages. Nothing while it does not show. */
 export function useFormRepeat({
   repeating,
-  initial,
+  opened,
   time: { startsAt, endsAt },
   isNewEvent,
   formId,
@@ -101,18 +101,17 @@ export function useFormRepeat({
   const read = repeating?.read
   const readForm = useMemo(() => {
     if (!read) return null
-    const saved = { ...initial, startsAt, endsAt }
-    const canRepeat =
-      wasOffered || read({ opened: initial, saved }, {}).choice !== null
+    const saved = { ...opened, startsAt, endsAt }
+    const canRepeat = wasOffered || read({ opened, saved }, {}).choice !== null
     return canRepeat
       ? (values: RepeatValues, typed = saved) =>
-          read({ opened: initial, saved: typed }, values)
+          read({ opened, saved: typed }, values)
       : null
-  }, [read, initial, startsAt, endsAt, wasOffered])
+  }, [read, opened, startsAt, endsAt, wasOffered])
   const form = useMemo(() => readForm?.(picked) ?? null, [readForm, picked])
 
   const shown = repeating && readForm && form && { repeating, readForm, form }
-  const start = isInvalidDate(startsAt) ? initial.startsAt : startsAt
+  const start = isInvalidDate(startsAt) ? opened.startsAt : startsAt
 
   return {
     form,
