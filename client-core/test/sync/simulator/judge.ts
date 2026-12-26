@@ -657,6 +657,8 @@ export class Judge {
   readonly #copies = new Map<number, number>()
   /** Of the calendars that the server does not have now. */
   readonly #lostLinks = new Set<string>()
+  /** The links that a device still had when it joined an account without them. */
+  readonly #heldLinks: { what: string; value: string; at: number }[] = []
   /** When the clock of each device was changed. A copy has the one it came with. */
   readonly #clocks = new Map<number, readonly ClockChange[]>()
   /** Each time that 180 days went by. */
@@ -763,7 +765,7 @@ export class Judge {
 
   /**
    * The link of a calendar that a restore of the server brought back, in the
-   * account or on a device that starts the account again, and why no later one took
+   * account or on a device that starts or joins the account, and why no later one took
    * its place: it came when the calendar was there (D02, 7), its own calendar went
    * with the restore, or it never left its device. The restores of the other account
    * count too: a device takes its calendars from one to the other. An address with no
@@ -776,12 +778,19 @@ export class Judge {
     link: string,
     writes: readonly Write[],
   ): readonly Exception[] | null {
+    const isHeldAfter = (restoredAt: number) =>
+      this.#heldLinks.some(
+        (one) =>
+          one.what === what && one.value === link && one.at >= restoredAt,
+      )
     const had = this.#sides
       .flatMap(({ restores }) => restores)
-      .some(({ before, backUp, holders }) =>
-        [before, backUp.live, ...holders.map(({ dump }) => dump)].some(
-          (one) => this.#valueIn(one, what) === link,
-        ),
+      .some(
+        ({ at, before, backUp, holders }) =>
+          isHeldAfter(at) ||
+          [before, backUp.live, ...holders.map(({ dump }) => dump)].some(
+            (one) => this.#valueIn(one, what) === link,
+          ),
       )
     if (!isLink({ what }) || !had) return null
     const used: Exception[] = []
@@ -1150,6 +1159,52 @@ export class Judge {
       [offer, ...offer.tasks],
       (item, text) => !isFromAccount(item, text),
     )
+  }
+
+  /**
+   * Right after [Restaurer]. An item that this made shows every value of its line. The
+   * texts of each item asked for are on the screen. Or another text stands in its place,
+   * and they stay in a line that the student can open. `asked`: some of `offered`.
+   */
+  showsLines(
+    device: number,
+    offered: readonly OfferedText[],
+    asked: readonly OfferedText[],
+    before: Dump,
+    { dump, offers }: Holding,
+  ): void {
+    const itemsOf = (lines: readonly OfferedText[]) =>
+      lines.flatMap((line) => [line, ...line.tasks])
+    const isWhole = (item: LocalRecord, shown: LocalRecord) =>
+      Object.entries(item.fields).every(
+        ([name, value]) =>
+          // Its event has another id now.
+          name === "owner" || encode(shown.fields[name]) === encode(value),
+      )
+    const items = itemsOf(offered)
+    for (const [key, shown] of dump) {
+      const lines = items.filter((item) => getRestoredKeys(item).includes(key))
+      if (before.has(key) || lines.length === 0) continue
+      if (!lines.some((item) => isWhole(item, shown)))
+        throw new Violation(
+          "OFFER",
+          `device ${device} brings ${key} back as ${toText(shown.fields)}, and its line had ${toText(lines[0]?.fields)}`,
+        )
+    }
+    const left = itemsOf(offers.filter(({ restored }) => !restored))
+    for (const item of itemsOf(asked)) {
+      const hasTexts = (one: Omit<LocalRecord, "record">) =>
+        one.kind === item.kind &&
+        getTextsOf(item).every(
+          ({ name, value }) => encode(one.fields[name]) === value,
+        )
+      const isInItsPlace = dump.has(getRestoredKeys(item)[0] ?? "")
+      if (![...dump.values(), ...(isInItsPlace ? left : [])].some(hasTexts))
+        throw new Violation(
+          "OFFER",
+          `the student of device ${device} asks for ${item.kind}/${item.record}, which does not come back`,
+        )
+    }
   }
 
   /**
@@ -2223,6 +2278,13 @@ export class Judge {
     for (const [key, record] of after) {
       const name = this.#nameOf(key, record)
       side.known.add(name)
+      const link = { what: `${name}.${LINK}`, value: encode(linkOf(record)) }
+      if (
+        link.value !== NOTHING &&
+        this.#valueIn(before, link.what) === link.value &&
+        this.#valueIn(live, link.what) === NOTHING
+      )
+        this.#heldLinks.push({ ...link, at: this.#now() })
       for (const [field, one] of Object.entries(record.fields)) {
         const what = `${name}.${field}`
         const value = encode(one)
@@ -2961,6 +3023,7 @@ export class Judge {
           one.acceptedAt.some((at) => at > (write.acceptedAt.at(-1) ?? 0)) &&
           wasThere(one),
       )
+    const spans = getSpans(side.restores, backUp.at)
     for (const writes of this.#writes.values()) {
       let isTaken = false
       let olderWaiting: readonly Write[] = []
@@ -2975,9 +3038,11 @@ export class Judge {
         )
         // A value comes again: the backup may hold the earlier one, and the value
         // in between comes back from a device that has it.
+        // The one that the account had by then is there, whoever typed it again.
         const isInBackup =
           this.#holds(dump, write) &&
-          writes.filter(({ value }) => value === write.value).length === 1
+          (writes.filter(({ value }) => value === write.value).length === 1 ||
+            write.enteredAt.some((at) => isIn(spans, at)))
         const isSame =
           this.#holds(dump, write) && this.#holds(side.live, write) && isAgreed
         const isKept =
@@ -3055,7 +3120,6 @@ export class Judge {
     side.reached = new Set(backUp.reached)
     side.live = dump
     // The account forgot these merges, and a device still has the calendar.
-    const spans = getSpans(side.restores, backUp.at)
     for (const [key, merge] of this.#merged)
       if (
         merge.side === side &&
