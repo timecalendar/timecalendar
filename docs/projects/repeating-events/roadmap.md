@@ -85,6 +85,8 @@ Three agents at most: one on what is shared, then one on the phone and one on th
   (on `main`, #1037).
 - [ ] Before the value of either app opens, a day that the student typed is the one that is saved when another device
   moved the event meanwhile, also when the calendar shows another time zone than the one of the series, in the build of the phone too.
+- [ ] Before the value of either app opens, a date changed alone and a part made by a cut keep a place, a note and an exam mark that nobody ever set as never set, in the build of
+  the phone too: an empty one would win over a note typed elsewhere after the server goes back to a backup.
 - [x] Before the value of the website opens, opening a personal event asks the account for news, on both apps (on `main`, #1035).
 - [ ] If the details on Android are still behind Google Calendar on the built app, the owner has decided before the value of the phone opens.
 - [ ] The owner opens the value of the website, once a phone version with T05 and T10 is available to everyone in both stores.
