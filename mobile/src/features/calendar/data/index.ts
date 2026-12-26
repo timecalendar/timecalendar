@@ -151,7 +151,7 @@ export {
   toClassShown,
   toDateShown,
   toExamTarget,
-  toSchoolClass,
+  toPickedClass,
   toTaskTarget,
 } from "./shown-class"
 export {

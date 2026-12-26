@@ -14,7 +14,7 @@ export {
   readChecklistProgress,
   useChecklistProgress,
 } from "./progress"
-export { findPickedClass } from "./picked-class"
+export { findPickedClass, type PickedClass } from "./picked-class"
 export {
   addTask,
   attachTask,

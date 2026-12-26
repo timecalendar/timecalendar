@@ -3,6 +3,7 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
 import { router } from "expo-router"
 
+import { db, eq, userCalendars } from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { saveTaskPositionsAtStart } from "@/features/event-checklists"
 import { readTasks } from "@/features/event-checklists/data"
@@ -32,6 +33,7 @@ import { QuickAddTaskScreen } from "./quick-add-task-screen"
 // class that is picked. Schools give the id of a class to another one.
 
 const mockParams = jest.fn((): object => ({}))
+const mockZone = jest.fn(() => "Europe/Paris")
 jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -46,7 +48,7 @@ jest.mock("expo-router", () => ({
 }))
 jest.mock("@/features/settings/prefs", () => ({
   ...jest.requireActual<object>("@/features/settings/prefs"),
-  useDisplayZone: () => "Europe/Paris",
+  useDisplayZone: () => mockZone(),
 }))
 
 type Row = ReturnType<typeof classRow>
@@ -87,6 +89,7 @@ beforeEach(async () => {
     doNotFake: ["queueMicrotask", "nextTick", "setTimeout", "setImmediate"],
   })
   jest.clearAllMocks()
+  mockZone.mockReturnValue("Europe/Paris")
   clearAppDatabase(database)
   insertCalendars("cal-1", "cal-2")
   await commitSync([ALGEBRA, HISTORY])
@@ -206,11 +209,6 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
       "N-1",
     ],
     ["the class has a new room", [{ ...ALGEBRA, location: "Z9" }], "C-1"],
-    [
-      "the same class is in another calendar alone",
-      [HISTORY, { ...ALGEBRA, uid: "C-9", userCalendarId: "cal-2" }],
-      "C-9",
-    ],
     ["nothing changes", [ALGEBRA, HISTORY], "C-1"],
   ]
 
@@ -254,6 +252,10 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
     [
       "two classes come with its id, and it is the second one",
       [{ ...HISTORY, uid: "C-1" }, ALGEBRA],
+    ],
+    [
+      "only another calendar has it",
+      [{ ...ALGEBRA, uid: "C-9", userCalendarId: "cal-2" }, HISTORY],
     ],
     ["it is at another hour", [moved(ALGEBRA, 29), HISTORY]],
     ["it has another title", [{ ...ALGEBRA, title: "Algebra 2" }, HISTORY]],
@@ -370,6 +372,7 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
     ["another class", [{ ...HISTORY, uid: "C-1" }]],
     ["another hour", [moved(ALGEBRA, 29)]],
     ["another title", [{ ...ALGEBRA, title: "Algebra 2" }]],
+    ["another calendar", [{ ...ALGEBRA, userCalendarId: "cal-2" }]],
   ])("says that the class changed when its row shows %s", async (_, rows) => {
     const { refresh, pick, notice } = await openOnAlgebra()
     await refresh(rows)
@@ -452,6 +455,106 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
         }),
       )
       expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
+    },
+  )
+
+  /** The same class in the other calendar, that comes first in the answer of the server. */
+  const ELSEWHERE = { ...ALGEBRA, uid: "A-2", userCalendarId: "cal-2" }
+  it.each(
+    [
+      {
+        name: "gets a new room",
+        isOn: false,
+        rows: [ELSEWHERE, { ...ALGEBRA, location: "B2" }],
+        uid: "C-1",
+      },
+      {
+        name: "gets a new id like every class",
+        isOn: false,
+        rows: [
+          { ...ELSEWHERE, uid: "N-2" },
+          { ...ALGEBRA, uid: "N-1" },
+        ],
+        uid: "N-1",
+      },
+      {
+        name: "gets a new id like every class",
+        isOn: true,
+        rows: [
+          { ...ELSEWHERE, uid: "N-2" },
+          { ...ALGEBRA, uid: "N-1" },
+        ],
+        uid: "N-1",
+      },
+      { name: "is gone", isOn: false, rows: [ELSEWHERE, HISTORY] },
+      { name: "is gone", isOn: true, rows: [ELSEWHERE, HISTORY] },
+    ].flatMap((one) =>
+      (["refresh", "saveDuring", "saveUntold"] as const).map((press) => ({
+        ...one,
+        press,
+      })),
+    ),
+  )(
+    "never goes to the same class of another calendar (on: $isOn) when its own $name ($press)",
+    async ({ isOn, rows, uid, press }) => {
+      db.update(userCalendars)
+        .set({ visible: isOn })
+        .where(eq(userCalendars.id, "cal-2"))
+        .run()
+      await commitSync([ELSEWHERE, ALGEBRA])
+      const sheet = await openOnAlgebra()
+      expect(sheet.view.queryAllByTestId(rowOf("A-2"))).toHaveLength(
+        isOn ? 1 : 0,
+      )
+      await sheet[press](rows)
+      if (press === "refresh") {
+        expect(sheet.ticked()).toEqual(uid ? [rowOf(uid)] : [])
+        await sheet.save()
+      }
+      expect(classWithTask()).toEqual(uid ? [[uid, "Algebra", "found"]] : [])
+      if (!uid) sheet.waits()
+    },
+  )
+
+  // Both are saved at the same instant: 20:00 on October 27 in Montréal, and all of the 28th.
+  const EVENING = {
+    ...ALGEBRA,
+    startsAt: "2026-10-28T00:00:00.000Z",
+    endsAt: "2026-10-28T01:00:00.000Z",
+  }
+  const ALL_DAY = {
+    ...EVENING,
+    allDay: true,
+    endsAt: "2026-10-29T00:00:00.000Z",
+  }
+  it.each(
+    [
+      { name: "an evening class", picked: EVENING, other: ALL_DAY },
+      { name: "an all-day class", picked: ALL_DAY, other: EVENING },
+    ].flatMap((one) =>
+      (["refresh", "saveDuring", "saveUntold"] as const).map((press) => ({
+        ...one,
+        press,
+      })),
+    ),
+  )(
+    "keeps $name apart from the other that starts at the same instant ($press)",
+    async ({ picked, other, press }) => {
+      mockZone.mockReturnValue("America/Toronto")
+      await commitSync([{ ...other, uid: "A-2" }, picked])
+      const sheet = await openOnAlgebra()
+      await sheet.refresh([
+        { ...other, uid: "N-2" },
+        { ...picked, uid: "N-1" },
+      ])
+      expect(sheet.ticked()).toEqual([rowOf("N-1")])
+      await sheet[press]([{ ...other, uid: "N-2" }])
+      if (press === "refresh") {
+        expect(sheet.ticked()).toEqual([])
+        await sheet.save()
+      }
+      expect(classWithTask()).toEqual([])
+      sheet.waits()
     },
   )
 

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react-native"
 import { router, useLocalSearchParams } from "expo-router"
 
 import { haptics } from "@/design"
-import { toSchoolClass } from "@/features/calendar/data"
+import { toPickedClass } from "@/features/calendar/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   groupTasks,
@@ -144,7 +144,7 @@ describe("QuickAddTaskScreen", () => {
     await act(async () => {
       fireEvent.press(addButton(view))
     })
-    expect(addTask).toHaveBeenCalledWith(toSchoolClass(reseaux), "Rendre le TP")
+    expect(addTask).toHaveBeenCalledWith(toPickedClass(reseaux), "Rendre le TP")
     expect(haptics.success).toHaveBeenCalled()
     expect(mockBack).toHaveBeenCalled()
   })
@@ -192,7 +192,7 @@ describe("QuickAddTaskScreen", () => {
     await act(async () => {
       fireEvent.press(addButton(view))
     })
-    expect(addTask).toHaveBeenCalledWith(toSchoolClass(bdd), "Lire")
+    expect(addTask).toHaveBeenCalledWith(toPickedClass(bdd), "Lire")
   })
 
   it("keeps the sheet open on a failed write", async () => {
@@ -297,7 +297,7 @@ describe("QuickAddTaskScreen", () => {
     await act(async () => {
       fireEvent.press(addButton(view))
     })
-    expect(addTask).toHaveBeenCalledWith(toSchoolClass(far), "Préparer le TP")
+    expect(addTask).toHaveBeenCalledWith(toPickedClass(far), "Préparer le TP")
   })
 
   it.each(["header", "footer"])(
@@ -381,7 +381,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      target: toSchoolClass(reseaux),
+      target: toPickedClass(reseaux),
     })
     expect(onAttached).toHaveBeenCalledWith({ uuid: "lost-1", undo: EDITS })
     expect(addTask).not.toHaveBeenCalled()
@@ -418,7 +418,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      target: toSchoolClass(bdd),
+      target: toPickedClass(bdd),
     })
   })
 
@@ -430,7 +430,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      target: toSchoolClass(bdd),
+      target: toPickedClass(bdd),
     })
 
     await fireEvent.changeText(

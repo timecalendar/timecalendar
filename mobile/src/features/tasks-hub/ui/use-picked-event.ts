@@ -1,12 +1,14 @@
-import type { TimetableClass } from "@timecalendar/client-core/classes"
 import { useState } from "react"
 
 import {
   type CalendarEvent,
   toDateShown,
-  toSchoolClass,
+  toPickedClass,
 } from "@/features/calendar/data"
-import { findPickedClass } from "@/features/event-checklists/data"
+import {
+  findPickedClass,
+  type PickedClass,
+} from "@/features/event-checklists/data"
 import {
   type DateToFollow,
   useFollowedDate,
@@ -15,17 +17,17 @@ import {
 /** A date of an event of the student, or a class as the list showed it last. */
 interface Picked {
   date?: DateToFollow
-  schoolClass?: TimetableClass
+  schoolClass?: PickedClass
 }
 
 /** The rows of the list, to find the one that is picked. */
 function readRows(events: readonly CalendarEvent[], zone: string) {
   const dates: (DateToFollow & { event: CalendarEvent })[] = []
-  const classes: (TimetableClass & { event: CalendarEvent })[] = []
+  const classes: (PickedClass & { event: CalendarEvent })[] = []
   for (const event of events) {
     const date = toDateShown(event, zone)
     if (date) dates.push({ date, event })
-    else classes.push({ ...toSchoolClass(event), event })
+    else classes.push({ ...toPickedClass(event), event })
   }
   return { dates, classes }
 }
@@ -44,7 +46,7 @@ export function usePickedEvent(
   const [picked, setPicked] = useState<Picked | null>(null)
   const pick = (event: CalendarEvent) => {
     const date = toDateShown(event, zone)
-    setPicked(date ? { date: { date } } : { schoolClass: toSchoolClass(event) })
+    setPicked(date ? { date: { date } } : { schoolClass: toPickedClass(event) })
   }
   // For an event that repeats, its next date is the one ticked.
   const pinned = events.find(({ identity }) => identity.uid === pinnedUid)

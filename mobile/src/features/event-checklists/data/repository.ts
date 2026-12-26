@@ -1,4 +1,3 @@
-import type { TimetableClass } from "@timecalendar/client-core/classes"
 import {
   compareTasks,
   type PlacedTask,
@@ -38,7 +37,7 @@ import {
   saveTaskPositions,
   saveTaskPositionsAtStart,
 } from "./first-positions"
-import { findPickedClass } from "./picked-class"
+import { findPickedClass, type PickedClass } from "./picked-class"
 import { loadTasks } from "./tasks"
 import { copyPresentClass, loadTimetable } from "./timetable"
 import type { ChecklistItem } from "./types"
@@ -53,7 +52,7 @@ export type TaskUndo = readonly StudentEdit[]
  * The id of a class on its page, a class picked in a list, or a date of an event of the
  * student: these two as the screen shows them.
  */
-export type TaskTarget = string | TimetableClass | DateToHold
+export type TaskTarget = string | PickedClass | DateToHold
 
 /**
  * One transaction reads the lists, looks at the event and writes. What an account sent to
@@ -184,10 +183,7 @@ function findEventOwner(tx: Transaction, uid: string): TaskOwner | null {
 }
 
 /** The class that was picked in a list: its id can be another's by now. */
-function findPickedClassOwner(
-  tx: Transaction,
-  picked: TimetableClass,
-): TaskOwner {
+function findPickedClassOwner(tx: Transaction, picked: PickedClass): TaskOwner {
   const timetable = loadTimetable(tx)
   const found = findPickedClass(picked, [...timetable.classes.values()])
   const owner = found && findClassOwner(tx, found.uid.trim(), timetable)

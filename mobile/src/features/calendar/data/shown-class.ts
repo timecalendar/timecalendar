@@ -1,7 +1,7 @@
 import type { TimetableClass } from "@timecalendar/client-core/classes"
 
 import type { ClassToMark, ExamTarget } from "@/features/class-marks/data"
-import type { TaskTarget } from "@/features/event-checklists/data"
+import type { PickedClass, TaskTarget } from "@/features/event-checklists/data"
 import {
   type DateToHold,
   toDateOnScreen,
@@ -17,12 +17,17 @@ const isOfStudent = (event: ShownEvent): boolean =>
   ("identity" in event ? event.identity.source : event.kind) === "personal"
 
 /** A class as the screen shows it, with the title of the school. */
-export const toSchoolClass = (event: ShownEvent): TimetableClass => ({
+const toSchoolClass = (event: ShownEvent): TimetableClass => ({
   uid: event.id,
   title: event.originalTitle ?? event.title ?? "",
   start: event.startsAt.toISOString(),
   location: event.location,
   calendarId: event.userCalendarId,
+})
+
+export const toPickedClass = (event: ShownEvent): PickedClass => ({
+  ...toSchoolClass(event),
+  allDay: event.allDay,
 })
 
 /**
@@ -47,4 +52,4 @@ export const toExamTarget = (event: ShownEvent, zone: string): ExamTarget =>
   toDateShown(event, zone) ?? toClassShown(event)
 
 export const toTaskTarget = (event: ShownEvent, zone: string): TaskTarget =>
-  toDateShown(event, zone) ?? toSchoolClass(event)
+  toDateShown(event, zone) ?? toPickedClass(event)
