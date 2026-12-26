@@ -14,10 +14,10 @@ export {
   readChecklistProgress,
   useChecklistProgress,
 } from "./progress"
+export { findPickedClass, type PickedClass } from "./picked-class"
 export {
   addTask,
   attachTask,
-  refuseMissingClass,
   removeTask,
   reorderTasks,
   setTaskDone,

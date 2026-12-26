@@ -26,8 +26,6 @@ import { useWhenMissing } from "./use-when-missing"
 /** A date to follow. Another object is another pick, also of the same date. */
 export interface DateToFollow {
   date: DateOnScreen
-  /** A class of the school: it is known by its id, and found in the list of the screen. */
-  isClass?: boolean | undefined
 }
 
 /** What a list offers. */
@@ -80,32 +78,22 @@ interface Found {
 }
 
 /** The row of the list that has this date, whatever its hour. */
-const rowOfList = (
-  list: DatesOfList | undefined,
-  date: DateOnScreen,
-  isClass = false,
-) =>
-  list?.find(
-    (one) =>
-      (one.isClass ?? false) === isClass &&
-      one.date.uid === date.uid &&
-      one.date.day === date.day,
-  )
+const rowOfList = (list: DatesOfList | undefined, date: DateOnScreen) =>
+  list?.find((one) => one.date.uid === date.uid && one.date.day === date.day)
 
 /**
- * What the list alone says. A class is where its row is. Of an event it says only whether
- * the date is missing, and never moves it: its name can stand on another day by now.
+ * What the list alone says: only whether the date is missing. It never moves the date, whose
+ * name can stand on another day by now.
  */
 function findInList(
-  { date: last, isClass }: Following,
+  { date: last }: Following,
   { list, zone }: Read,
   mustBeSameMoment: boolean,
 ): Found | undefined {
-  const now = rowOfList(list, last, isClass)
+  const now = rowOfList(list, last)
   if (!now) return undefined
   const { startsAt } = now.date
   const isSameMoment = startsAt.getTime() === last.startsAt.getTime()
-  if (isClass) return isSameMoment || !mustBeSameMoment ? now : undefined
   const isSameDay = studentClock(zone).isSameDay(startsAt, last.startsAt)
   const isThere = isSameMoment || (!mustBeSameMoment && isSameDay)
   return isThere ? { date: last } : undefined
@@ -114,7 +102,7 @@ function findInList(
 /**
  * Where the date is now, on a screen that shows all dates or in its list. What was missing,
  * or moved by an edit of the student, is found at the very same moment alone. The list
- * speaks by itself for a class, and while the read of an event is not there.
+ * speaks by itself while the read of the event is not there.
  */
 function findNow(
   following: Following,
@@ -122,8 +110,7 @@ function findNow(
   mustBeSameMoment: boolean,
 ): Found | undefined {
   const { stored, ready, list, zone } = read
-  if (following.isClass || !ready)
-    return findInList(following, read, mustBeSameMoment)
+  if (!ready) return findInList(following, read, mustBeSameMoment)
   const last = following.date
   const row = dateStillShown(stored, last, zone, mustBeSameMoment)
   if (!row) return undefined
@@ -170,7 +157,6 @@ function afterWait(
 
 /** Whether the student can open the date again, or pick it again in the list. */
 function isStillOffered(now: Following, read: Read): boolean {
-  if (now.isClass) return false
   if (!read.ready) return rowOfList(read.list, now.date) !== undefined
   if (!isStillThere(read.stored, now.date, read.zone)) return false
   // An event that is over is not in the list any more.
@@ -189,7 +175,7 @@ function afterMove(
   to: DateOnScreen,
   isTooLate: boolean,
 ): Following {
-  if (last.gone || last.isClass || !isMovedFrom(last.date, from)) return last
+  if (last.gone || !isMovedFrom(last.date, from)) return last
   return isTooLate
     ? { ...last, date: to, isAway: true, gone: { wasChanged: true } }
     : { ...last, date: to, isAway: false, isMoved: true }
