@@ -224,6 +224,10 @@ const toWaiting = (queue: readonly QueueRow[]): ReadonlySet<string> =>
       .filter(({ accepted }) => accepted === null)
       .flatMap((row) => row.fields.map((field) => `${keyOf(row)}.${field}`)),
   )
+const toWaits = (queue: readonly QueueRow[]) => ({
+  waiting: toWaiting(queue),
+  back: toWaiting(queue.filter(({ at }) => at === null)),
+})
 const isDeletion = (edit: Edit) => edit.do === "delete"
 const isCreation = ({ action }: QueueRow) => action === "create"
 const isIncomplete = ({ reason }: Refusal) => reason === "incomplete"
@@ -783,7 +787,7 @@ export class World {
       await this.#checkWrite(async () => {
         await this.#checkOffering(device, offers, {
           dump: before,
-          waiting: toWaiting(queue),
+          ...toWaits(queue),
           isStudent: false,
         })
         const now = await this.#holdingOf(device)
@@ -1215,7 +1219,7 @@ export class World {
         })
         await this.#checkOffering(device, offers, {
           dump: before,
-          waiting: toWaiting(queue),
+          ...toWaits(queue),
           isStudent: true,
         })
         return saved
@@ -2547,7 +2551,7 @@ export class World {
       client.restoreOffer(offer),
     )
     if (process) process.isStudent = false
-    const { memory, offers } = await device.disk.storage.read([])
+    const { memory, offers, queue } = await device.disk.storage.read([])
     const isStillThere = offers.some(
       (one) =>
         one.closed === isClosed && !one.restored && keyOf(one) === keyOf(offer),
@@ -2568,7 +2572,16 @@ export class World {
         ? { ...one, closed: false }
         : one,
     )
-    await this.#checkOffering(device, asked)
+    // From here on the text is on the screen, and waits for the account. Not when only a
+    // part came back: that line stays closed, and waits for nothing (D02, 15).
+    const isPart = offers.some(
+      (one) => one.closed && !one.restored && keyOf(one) === keyOf(offer),
+    )
+    await this.#checkOffering(
+      device,
+      asked,
+      isPart ? undefined : { dump: after, ...toWaits(queue), isStudent: true },
+    )
     if (run !== "killed")
       this.judge.showsLines(device.id, offered, [offer, ...ended], before, {
         dump: after,

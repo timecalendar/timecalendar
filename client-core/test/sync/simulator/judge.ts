@@ -198,6 +198,11 @@ type Text = {
   readonly name: string
   readonly value: string
 }
+/**
+ * One that was brought back waits only with its items. The student may have typed the
+ * same text in another one, where a later edit takes its place (D02, loss 1).
+ */
+type OnScreen = Text & { readonly isBack: boolean }
 /** The changes that one answer settled, once the device has written it. */
 type Told = { readonly at: number; readonly ids: readonly string[] }
 /** When a clock was changed, and by how much: more than 0 is forward. */
@@ -340,11 +345,14 @@ const canSay = (
 export type Before = {
   readonly dump: Dump
   readonly waiting: ReadonlySet<string>
+  /** Those without a time: a text that was brought back only fills. */
+  readonly back: ReadonlySet<string>
   readonly isStudent: boolean
 }
 const NOWHERE: Before = {
   dump: new Map(),
   waiting: new Set(),
+  back: new Set(),
   isStudent: true,
 }
 type Holding = {
@@ -677,7 +685,7 @@ export class Judge {
   readonly #forgottenAt: number[] = []
   readonly #told = new Map<number, readonly Told[]>()
   /** The texts of a line that are also in an item which waits for its answer. */
-  readonly #onScreen = new Map<number, readonly Text[]>()
+  readonly #onScreen = new Map<number, readonly OnScreen[]>()
   /** What `#findWaitingAlone` said when its data left the account. */
   readonly #leftAlone = new Map<number, readonly [string, string][]>()
   /** The devices that stopped holding their data, with what they had by then. */
@@ -1407,28 +1415,65 @@ export class Judge {
           value: encode(fields[name]),
         })),
       )
-    const isWaiting = ({ kind, name, value }: Text) =>
-      value !== NOTHING &&
-      [...was.dump].some(
+    const getWaiting = ({ kind, name, value, isBack }: OnScreen) =>
+      [...was.dump].filter(
         ([key, one]) =>
           one.kind === kind &&
           encode(one.fields[name]) === value &&
-          was.waiting.has(`${key}.${name}`),
+          (isBack ? was.back : was.waiting).has(`${key}.${name}`),
       )
+    const isWaiting = (text: OnScreen) =>
+      text.value !== NOTHING && getWaiting(text).length > 0
     const waiting = [
       ...(this.#onScreen.get(device) ?? []),
-      ...before.filter(({ closed }) => !closed).flatMap(textsOf),
+      ...before
+        .filter(({ closed }) => !closed)
+        .flatMap(textsOf)
+        .map((text) => ({
+          ...text,
+          isBack: isWaiting({ ...text, isBack: true }),
+        })),
     ].filter(isWaiting)
-    if (was !== NOWHERE) this.#onScreen.set(device, waiting)
     const isIn = (all: readonly Omit<LocalRecord, "record">[], text: Text) =>
       all.some(
         ({ kind, fields }) =>
           kind === text.kind && encode(fields[text.name]) === text.value,
       )
+    // The answer may be lost. The account had this text of this item then, and the device
+    // that deleted it had read it: a deletion offers what it "threw away" (`design.md`).
+    const isKnownToDeleter = (text: OnScreen) =>
+      getWaiting(text).every(([key]) =>
+        this.#deletions.some(
+          (one) =>
+            one.key === key &&
+            one.device !== device &&
+            encode(one.shown[text.name]) === text.value &&
+            encode(this.#side(one.account).last.get(key)?.[text.name]) ===
+              text.value,
+        ),
+      )
+    // From then on it is owed when it leaves the screen, whatever item still shows it.
+    const hasLost = (text: OnScreen) =>
+      !was.isStudent &&
+      !isKnownToDeleter(text) &&
+      getWaiting(text).some(
+        ([key]) => encode(dump.get(key)?.fields[text.name]) !== text.value,
+      )
+    if (was !== NOWHERE)
+      this.#onScreen.set(
+        device,
+        waiting.map((text) => ({
+          ...text,
+          isBack: text.isBack && !hasLost(text),
+        })),
+      )
+    // "Such a line is `closed` too, and is in no list" (`design.md`).
+    const shown = offers.filter((one) => !one.restored && !isOver(one))
     const left = waiting.find(
       (text) =>
         !isIn([...dump.values()], text) &&
-        !isIn(itemsOf(offers.filter((one) => !isOver(one))), text),
+        !isIn(itemsOf(shown), text) &&
+        !isKnownToDeleter(text),
     )
     if (left && !was.isStudent)
       throw new Violation(
