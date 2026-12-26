@@ -1724,7 +1724,9 @@ export class World {
     const result =
       step !== "killed" && step.step === "done" ? step.result : null
     if (isRefused) return checkNotAdded(joining, result, isCopySaid)
-    checkAdded(joining, result, sheet)
+    checkAdded(joining, result, sheet, (task, event) =>
+      this.judge.isMovedAlone(account, task, event),
+    )
     if (hasAnswered) this.judge.allows(account, before.dump)
     else this.judge.allowsEmptied(account, before.dump)
     if (isAgain)
@@ -2497,6 +2499,8 @@ export class World {
           if (action.does === "delete")
             return this.#delete(one, choice, action.n)
           if (action.does === "addAgain") return this.#addAgain(one, action.n)
+          if (action.does === "changeOwner")
+            return this.#changeOwner(one, action.n, action.field)
           return this.#edit(one, choice, action.n, action.field)
         }
         device.onTheWay = async () => {
