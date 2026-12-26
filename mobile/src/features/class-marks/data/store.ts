@@ -192,7 +192,10 @@ export function editMarks(
 /** Takes back one action, and nothing else. */
 export function undoMarks(edits: MarkUndo): void {
   if (edits.length === 0) return
-  writeStudentEdits(edits)
+  db.transaction((tx) => {
+    placeLearned(tx)
+    writeMarks(tx, edits)
+  })
   refresh()
 }
 

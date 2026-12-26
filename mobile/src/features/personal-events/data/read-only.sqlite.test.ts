@@ -1,7 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { dateMarks, db, personalEvents } from "@/db"
-import { setClassExam } from "@/features/class-marks/data"
+import { setClassExam, undoMarks } from "@/features/class-marks/data"
 import { addTask, attachTask } from "@/features/event-checklists/data"
 import {
   clearAppDatabase,
@@ -80,6 +80,28 @@ describe("a date of an event that repeats", () => {
       RepeatingEventError,
     )
     expect(dump(database)).toEqual(before)
+  })
+
+  it.each([
+    ["the mark that was taken away", "forced", null],
+    ["the state before the mark", null, "forced"],
+  ] as const)(
+    "does not get back %s when it was an event of its own",
+    (_, before, after) => {
+      setClassExam(DENTIST.uid, before)
+      const undo = setClassExam(DENTIST.uid, after)
+      // From another device, while the undo is still on screen.
+      saveEvents({ rows: [{ ...DENTIST, repeat: BASKET.repeat }], marks: [] })
+      const stored = dump(database)
+      expect(() => undoMarks(undo)).toThrow(RepeatingEventError)
+      expect(dump(database)).toEqual(stored)
+    },
+  )
+
+  it("gives back the mark of an event that is still on its own", () => {
+    setClassExam(DENTIST.uid, "forced")
+    undoMarks(setClassExam(DENTIST.uid, null))
+    expect(read(DENTIST.uid)?.exam).toBe("forced")
   })
 
   it("takes a task and an exam mark on a changed date, an event of its own", () => {
