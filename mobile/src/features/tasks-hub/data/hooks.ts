@@ -19,7 +19,6 @@ import {
   addTask as addTaskToEvent,
   attachTask,
   type ChecklistItem,
-  refuseMissingClass,
   removeTask as deleteTask,
   setTaskDone,
   setTaskText,
@@ -273,14 +272,12 @@ export function useTaskActions(): TaskActions {
       run("setChecked", async () => void setTaskDone(uuid, isChecked)),
     addTask: (target, content) =>
       run("add", async () => {
-        refuseMissingClass(target)
         addTaskToEvent(target, cleanTaskText(content))
       }),
     changeTask: (uuid, { content, target }) =>
       runWithUndo("change", () => {
         if (target === undefined)
           return setTaskText(uuid, cleanTaskText(content ?? ""))
-        refuseMissingClass(target)
         const text = content === undefined ? undefined : cleanTaskText(content)
         return attachTask(uuid, target, text)
       }),

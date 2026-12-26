@@ -9,7 +9,7 @@ import type {
 import { useEffect } from "react"
 import { AccessibilityInfo, ActionSheetIOS, Alert } from "react-native"
 
-import { addTask } from "@/features/event-checklists/data"
+import { addTask, setTaskDone } from "@/features/event-checklists/data"
 import {
   GONE_AFTER_MS,
   ofSeenDate,
@@ -33,7 +33,7 @@ import {
   requestOn,
   stopHere,
 } from "@/test-support/series-requests"
-import { saveEvents } from "@/test-support/task-database"
+import { readTaskRows, saveEvents } from "@/test-support/task-database"
 import { BASKET, DENTIST, otherRule } from "@/test-support/weekly-series"
 import { Colors } from "@/theme"
 
@@ -552,6 +552,30 @@ describe("an event that shows once", () => {
     await answer(1)
     expect(linesShown()).toEqual([])
   })
+
+  it.each([
+    ["fr", 1, "1 tâche sera aussi supprimée."],
+    ["fr", 2, "2 tâches seront aussi supprimées."],
+    ["en", 2, "2 tasks will also be deleted."],
+  ])(
+    "says in the confirmation that its tasks go too (%s, %i)",
+    async (language, count, words) => {
+      await i18n.changeLanguage(language)
+      const tasks = ["Card", "X-ray"].slice(0, count)
+      // One that is done goes too.
+      for (const text of tasks) setTaskDone(addTask(DENTIST.uid, text), true)
+      await render(<Harness />)
+      await start("10-27", deletion, "Dentist")
+      const [, message] = alert.mock.lastCall!
+      expect(message).toBe(
+        `${i18n.t("personalEvents.form.deleteConfirmation.message")}\n${words}`,
+      )
+      expect(readTaskRows().size).toBe(count)
+      await answer(1)
+      expect(linesShown()).toEqual([])
+      expect(readTaskRows().size).toBe(0)
+    },
+  )
 
   it("is not deleted by an answer to a page that is left", async () => {
     // An app cannot close an alert of the system.
