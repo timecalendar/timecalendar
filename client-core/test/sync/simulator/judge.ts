@@ -679,6 +679,7 @@ export class Judge {
   readonly #erased: { readonly device: number; readonly at: number }[] = []
   /** The device that a copy was made from. */
   readonly #copies = new Map<number, number>()
+  readonly #copiedAt = new Map<number, number>()
   /** Of the calendars that the server does not have now. */
   readonly #lostLinks = new Set<string>()
   /** The links that a device still had when it joined an account without them. */
@@ -1560,6 +1561,16 @@ export class Judge {
       write.isClockChanged = true
       write.isUncertain = true
     }
+  }
+
+  /** Typed on this device, or on the one it is a copy of, before the copy was made. */
+  #isTypedHere(device: number, write: Write): boolean {
+    let until = Infinity
+    for (const one of this.#originsOf(device)) {
+      if (one === write.device) return write.at <= until
+      until = Math.min(until, this.#copiedAt.get(one) ?? Infinity)
+    }
+    return false
   }
 
   /** The device, and those whose copy it is: it sends their edits too. */
@@ -2643,6 +2654,7 @@ export class Judge {
         heard: pending.heard,
       })
     this.#copies.set(to, from)
+    this.#copiedAt.set(to, this.#now())
     this.#shown.set(to, new Map(pending.shown))
     this.#show(to, dump)
     this.#clocks.set(to, pending.clocks)
@@ -3600,13 +3612,12 @@ export class Judge {
       (one) => one.holders.has(device) && one.at <= at,
     )
     if (!death || !move) return false
-    const origins = this.#originsOf(device)
     const isKnown = (one: Write) =>
-      (origins.has(one.device) && one.at <= move.at) ||
+      this.#isTypedHere(device, one) ||
       this.#hasReceived(move, one, { at, device })
-    const isGivenBack =
-      move.isTakenAway &&
-      move.carriers.some(({ id }) => this.#isTold(device, id, { by: at }))
+    const isGivenBack = move.carriers.some(({ id }) =>
+      this.#isTold(device, id, { by: at }),
+    )
     const typed =
       move.at + death.delay - this.#movedBy(device, move.at, death.at)
     const isLater = (one: Write) =>
