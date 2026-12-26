@@ -76,14 +76,15 @@ function toSeriesEvent(row: PersonalEventRow): SeriesEvent {
   const { row: _, repeat, partOf, ...event } = toDatedEvent(row)
   return {
     ...event,
-    // An event from before the series has neither, not even empty: the plan writes both.
-    ...("repeat" in fields && { repeat }),
-    ...("partOf" in fields && { partOf }),
     title: row.title,
     color: row.color,
-    location: location ?? null,
-    description: description ?? null,
-    exam: exam ? EXAMS[exam] : null,
+    // Null is one that the student emptied. What nobody ever set stays out: the plan copies
+    // it to other events, and writes null where it is needed.
+    ...(location !== undefined && { location }),
+    ...(description !== undefined && { description }),
+    ...(exam !== undefined && { exam: exam && EXAMS[exam] }),
+    ...("repeat" in fields && { repeat }),
+    ...("partOf" in fields && { partOf }),
   }
 }
 

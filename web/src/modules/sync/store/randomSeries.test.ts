@@ -65,8 +65,6 @@ function drawFamily(random: Random): SeriesContent {
       endsAt: new Date(startsAt.getTime() + 2.5 * HOUR_MS),
     },
     location: "Gymnase",
-    description: null,
-    exam: null,
     repeat: {
       from,
       shift: 0,

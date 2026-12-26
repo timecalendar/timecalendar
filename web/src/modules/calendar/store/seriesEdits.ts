@@ -28,7 +28,6 @@ import {
 } from "@timecalendar/client-core/events"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import { browserClock } from "../business/dateHelpers"
-import { eventFieldsOfRow } from "../business/personalEvents"
 import { rowOfTask } from "../business/tasks"
 import { UndoRefusedError } from "./storeErrors"
 import {
@@ -55,12 +54,18 @@ export type SeriesRows = {
 const EXAMS = { forced: "yes", dismissed: "no" } as const
 const EXAM_MARKS = { yes: "forced", no: "dismissed" } as const
 
-const toSeriesEvent = (row: PersonalEventRow): SeriesEvent => ({
-  ...eventFieldsOfRow(row),
-  id: row.id,
-  repeat: row.repeat,
-  partOf: row.partOf,
-  exam: row.exam && EXAMS[row.exam],
+/**
+ * Null is a field that the student emptied. What nobody ever set stays out: the plan copies
+ * it to other events, and writes null where it is needed.
+ */
+const toSeriesEvent = ({
+  time,
+  exam,
+  ...row
+}: PersonalEventRow): SeriesEvent => ({
+  ...row,
+  time: { startsAt: new Date(time.start), endsAt: new Date(time.end) },
+  ...(exam !== undefined && { exam: exam && EXAMS[exam] }),
 })
 
 export const seriesContentOf = (rows: SeriesRows): SeriesContent => ({
