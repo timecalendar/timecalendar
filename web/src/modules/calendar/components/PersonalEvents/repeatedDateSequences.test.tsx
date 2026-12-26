@@ -235,7 +235,7 @@ describe.each(sequences)("goes away: %s", (_, sequence) => {
       return
     }
     await saveIt()
-    expect(shownDates()).toHaveLength(saved)
+    expect(shownDates()).toHaveLength(saved!)
     expect(shownDates()).toContain("10-29 18:30 Basket")
   }
 

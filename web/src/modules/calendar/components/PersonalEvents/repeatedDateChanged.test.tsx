@@ -390,12 +390,13 @@ describe("a series that comes back under a new id", () => {
       editSeries(write, "10-15", deletion, "all"),
     )
     await screen.findByText(/^Cet événement n’existe plus\. Enregistrez-le/)
+    const written = await elsewhere(() => write(() => Promise.resolve()))
     await elsewhere(() =>
       write(async (tx) => {
         await undo(tx)
         const inside: Write = async (work) => ({
+          ...written,
           value: await work(tx),
-          changes: [],
         })
         await editSeries(inside, "10-29", deletion, "this")
       }),

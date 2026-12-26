@@ -1,4 +1,8 @@
-import type { EventFields } from "@timecalendar/client-core/events"
+import type {
+  EventFields,
+  Repeat,
+  SeenDate,
+} from "@timecalendar/client-core/events"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { repeatsOf } from "../business/repeats"
 import { BASKET, ON_FRIDAY } from "../testing/weeklySeries"
@@ -86,11 +90,11 @@ describe("the student's own events", () => {
   })
 
   describe("once another tab changed them, and before the screen heard of it", () => {
-    const seen = {
+    const seen: SeenDate = {
       event: ON_FRIDAY.id,
       isOnce: true,
       shownAt: new Date(ON_FRIDAY.time.start),
-      name: ON_FRIDAY.partOf!,
+      name: { event: BASKET.id, day: "2026-10-22" },
     }
     const store = (...events: PersonalEventRow[]) =>
       writeWorkspace(otherTab, async (tx) => {
@@ -117,9 +121,9 @@ describe("the student's own events", () => {
       expect(rows()).toEqual(before)
     })
 
-    it.each([
+    it.each<[string, { repeat?: Repeat }]>([
       ["alone", {}],
-      ["with a rule", { repeat: BASKET.repeat! }],
+      ["with a rule", { repeat: BASKET.repeat as Repeat }],
     ])(
       "are added again only when nothing is left of them, %s",
       async (_, rule) => {
