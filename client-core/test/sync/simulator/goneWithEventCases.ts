@@ -55,6 +55,7 @@ const lists =
     )
   }
 const [HERE, THERE] = [0, 1]
+const [TIME, NOTE] = [2, 3]
 /** The title of the second event of a script, as `add` writes it. */
 const there = "personalEvent title 4"
 const move = (d: number, n: number, to: number): Action => ({
@@ -123,6 +124,70 @@ const answerLost = (
     ...end,
   ])
 }
+/** The student closed this line, or it closed by itself. It still says the text. */
+const closedLine =
+  (d: number, text: string) =>
+  ({ devices }: End): void => {
+    const found = devices[d]?.offers ?? []
+    demand(
+      found.some(({ closed, fields }) => closed && fields["text"] === text),
+      `a closed line with ${text} on device ${d}`,
+      found,
+    )
+  }
+/**
+ * Three devices offer "asked", device 2 has brought the task back as "other", and device 1
+ * brought "asked" back beside it. The task beside goes to the event that device 0 deletes,
+ * and leaves it with another text before device 0 has said so.
+ */
+const leavesAgain = (
+  asks: readonly Action[],
+  ...beside: readonly Action[]
+): readonly Action[] => [
+  ...twoEvents,
+  typeTask(0, "asked"),
+  sync(0),
+  remove(2, 1),
+  sync(2),
+  sync(1),
+  sync(0),
+  ...asks,
+  bringBack(2),
+  typeTask(2, "other"),
+  sync(2),
+  sync(1),
+  { ...bringBackText(1, "asked"), closed: true },
+  ...beside,
+  move(1, 1, THERE),
+  sync(1),
+  removeDuring(0, 0, THERE),
+  move(1, 1, HERE),
+  { ...typeTask(1, "final"), n: 1 },
+  sync(1),
+  sync(0),
+]
+/** The account keeps the title and the hour of "old", and has no note yet. */
+const noteOnly = (...rewrites: readonly Action[]): readonly Action[] => [
+  add(0),
+  sync(0),
+  sync(1),
+  type(0, "old"),
+  sync(0),
+  remove(1),
+  sync(1),
+  type(0, "asked"),
+  type(0, "secret", NOTE),
+  sync(0),
+  bringBack(1),
+  sync(1),
+  bringBackText(0, "asked"),
+  ...rewrites,
+  step(0, "loseAnswer"),
+  sync(1),
+  remove(1),
+  sync(1),
+  sync(0),
+]
 const three = { devices: 3 }
 const tasks = [EVENT, TASK] as const
 
@@ -275,5 +340,172 @@ export const GONE_WITH_EVENT: readonly Case[] = [
     "gone with its event: the answer is lost, and the student rewrote the text before the item is deleted",
     answerLost([EVENT], type(0, "mine"), remove(1), sync(1), sync(0)),
     { check: lists(0, "mine") },
+  ),
+  // The item shows its old text here until its event is gone. The text that the account has
+  // is in the list already, and is on no screen.
+  define(
+    "gone with its event: the text in the list comes back on another event, and that event is deleted",
+    script(
+      tasks,
+      0,
+      [
+        add(0),
+        add(0),
+        add(0, 1),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        sync(2),
+        typeTask(0, "old"),
+        { ...typeTask(0, "beside"), n: 1 },
+        sync(0),
+        remove(2, 0, HERE),
+        sync(2),
+        sync(0),
+        sync(1),
+        bringBack(1),
+        typeTask(1, "asked"),
+        step(1),
+        sync(0),
+        typeTask(1, "old"),
+        move(1, 0, HERE),
+        sync(1),
+        removeDuring(0, 0, HERE),
+      ],
+      { ...three, page: 2 },
+    ),
+    { check: lists(0, there, "old") },
+  ),
+  // The text beside is the same one, and only the account has it there.
+  define(
+    "gone with its event: the same text is beside it on the deleted event, and leaves that event with another text",
+    script(tasks, 0, leavesAgain([bringBackText(0, "asked")]), three),
+    { check: closedLine(0, "asked") },
+  ),
+  define(
+    "gone with its event: the same, and this device shows another text beside it",
+    script(
+      tasks,
+      0,
+      leavesAgain(
+        [
+          { a: "fillAccounts", isFull: true },
+          bringBackText(0, "asked"),
+          sync(0),
+          { a: "fillAccounts", isFull: false },
+        ],
+        { ...typeTask(1, "mine"), n: 1 },
+        sync(1),
+        step(0),
+        { ...typeTask(1, "asked"), n: 1 },
+      ),
+      three,
+    ),
+    { check: lists(0, "asked") },
+  ),
+  // The answer names the fields that the account did not take.
+  define(
+    "gone with its event: the account took the note only, the answer is lost, and the item is deleted",
+    script([EVENT], 0, noteOnly()),
+    { check: lists(0, "asked") },
+  ),
+  define(
+    "gone with its event: the account took the note, the student rewrote the rest, and the item is deleted",
+    script(
+      [EVENT],
+      0,
+      noteOnly(type(0, "mine"), {
+        a: "edit",
+        d: 0,
+        kind: 0,
+        n: 0,
+        field: TIME,
+      }),
+    ),
+    { check: lists(0) },
+  ),
+  define(
+    "gone with its event: another event has the same title, and the one that lost has a line with its note",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        add(0),
+        sync(0),
+        sync(1),
+        sync(2),
+        type(0, "old"),
+        type(0, "secret", NOTE),
+        sync(0),
+        remove(1),
+        sync(1),
+        type(0, "asked"),
+        sync(0),
+        bringBack(1),
+        sync(1),
+        sync(2),
+        bringBackText(0, "asked"),
+        step(0, "loseAnswer"),
+        { ...type(1, "changed"), n: 1 },
+        type(1, "asked"),
+        sync(1),
+        remove(2),
+        remove(2),
+        sync(2),
+        sync(0),
+      ],
+      three,
+    ),
+    { check: lists(0, "asked", "asked", "changed") },
+  ),
+  define(
+    "gone with its event: the account took the text, another device rewrote it, and a third one deleted it",
+    script(
+      tasks,
+      0,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        sync(2),
+        typeTask(0, "asked"),
+        sync(0),
+        remove(1, 1),
+        sync(1),
+        sync(0),
+        bringBack(0),
+        step(0, "loseAnswer"),
+        sync(1),
+        sync(2),
+        typeTask(1, "renamed"),
+        sync(1),
+        remove(2, 1),
+        sync(2),
+        sync(0),
+      ],
+      three,
+    ),
+    { check: lists(0, "renamed") },
+  ),
+  // An old backup: both phones send one change, and the account answers for the first.
+  define(
+    "gone with its event: a copy of the phone rewrote the text before this one sent it",
+    script([EVENT], 0, [
+      add(0),
+      sync(0),
+      sync(1),
+      remove(1),
+      sync(1),
+      type(0, "asked"),
+      sync(0),
+      bringBack(0),
+      { a: "clone", d: 0 },
+      type(2, "mine"),
+      sync(2),
+      sync(0),
+    ]),
+    { check: lists(0, "asked") },
   ),
 ]
