@@ -17992,28 +17992,28 @@
             "hasDatesThatStay": false
           },
           "answer": "all",
-          "event": "new 1",
+          "event": "date of nightSundays 2027-03-29",
           "writes": [
             {
-              "do": "create",
               "kind": "personalEvent",
-              "record": "new 1",
-              "by": "student",
+              "record": "date of nightSundays 2027-03-29",
+              "do": "create",
+              "by": "repair",
               "fields": {
                 "title": "Veille",
                 "color": "#E91E63",
+                "time": {
+                  "startsAt": "2027-03-29T12:00:00.000Z",
+                  "endsAt": "2027-03-29T13:30:00.000Z"
+                },
                 "location": null,
                 "description": null,
                 "exam": null,
-                "time": {
-                  "startsAt": "2027-03-29T12:00:00.000Z",
-                  "endsAt": "2027-03-29T12:30:00.000Z"
-                },
+                "repeat": null,
                 "partOf": {
                   "event": "nightSundays",
                   "day": "2027-03-29"
-                },
-                "repeat": null
+                }
               }
             },
             {
@@ -18023,8 +18023,33 @@
               "by": "student",
               "fields": {
                 "owner": {
-                  "personalEvent": "new 1"
+                  "personalEvent": "date of nightSundays 2027-03-29"
                 }
+              }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "date of nightSundays 2027-03-29",
+              "by": "student",
+              "fields": {
+                "time": {
+                  "startsAt": "2027-03-29T12:00:00.000Z",
+                  "endsAt": "2027-03-29T12:30:00.000Z"
+                }
+              }
+            },
+            {
+              "kind": "dateMark",
+              "record": "mark of nightSundays 2027-03-29",
+              "by": "student",
+              "do": "create",
+              "fields": {
+                "date": {
+                  "event": "nightSundays",
+                  "day": "2027-03-29"
+                },
+                "hidden": true
               }
             },
             {
@@ -18050,7 +18075,7 @@
             }
           ],
           "calendar": [
-            "2027-03-29T12:00Z to 2027-03-29T12:30Z: Veille, no place [Radio] (new 1 2027-03-29)",
+            "2027-03-29T12:00Z to 2027-03-29T12:30Z: Veille, no place [Radio] (date of nightSundays 2027-03-29 2027-03-29)",
             "2027-03-31T12:00Z to 2027-03-31T13:30Z: Veille, no place (nightSundays 2027-03-31)",
             "2027-04-05T12:00Z to 2027-04-05T13:30Z: Veille, no place (nightSundays 2027-04-05)",
             "2027-04-07T12:00Z to 2027-04-07T13:30Z: Veille, no place (nightSundays 2027-04-07)"
@@ -18079,6 +18104,27 @@
             },
             {
               "do": "change",
+              "kind": "dateMark",
+              "record": "mark of nightSundays 2027-03-29",
+              "by": "student",
+              "fields": {
+                "hidden": false
+              }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "date of nightSundays 2027-03-29",
+              "by": "student",
+              "fields": {
+                "time": {
+                  "startsAt": "2027-03-29T12:00:00.000Z",
+                  "endsAt": "2027-03-29T13:30:00.000Z"
+                }
+              }
+            },
+            {
+              "do": "change",
               "kind": "task",
               "record": "radio",
               "by": "student",
@@ -18089,9 +18135,9 @@
               }
             },
             {
-              "do": "delete",
               "kind": "personalEvent",
-              "record": "new 1",
+              "record": "date of nightSundays 2027-03-29",
+              "do": "delete",
               "tasks": []
             }
           ]

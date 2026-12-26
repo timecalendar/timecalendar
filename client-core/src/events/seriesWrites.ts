@@ -147,13 +147,13 @@ export class SeriesWrites {
    * Makes a date an event of its own: a copy of the series, which only fills what is
    * missing, then what the student typed. An undo gives it the values of the series
    * again and leaves it there with its mark and its tasks, because its computed id could
-   * not be used again.
+   * not be used again. A new date did not show before: an undo takes all of it away.
    */
   createChangedDate(
     date: DateOf,
     copy: SeriesEvent,
     typed: EventWrite,
-    hasTasks: boolean,
+    { hasTasks, isNew = false }: { hasTasks: boolean; isNew?: boolean },
   ) {
     const computed = this.#ids.changedDate(date)
     const isTaken =
@@ -169,17 +169,15 @@ export class SeriesWrites {
       partOf: date,
       repeat: null,
     }
-    this.#writes.push({
-      do: "create",
-      kind: "personalEvent",
-      record: id,
-      by: "repair",
-      fields: event,
-    })
+    const head = { kind: "personalEvent", record: id } as const
+    this.#add({ ...head, do: "create", by: "repair", fields: event }, () =>
+      isNew ? [{ ...head, do: "delete", tasks: [] }] : [],
+    )
     // Before it moves: until they name it, they show on the first date of the series.
-    if (hasTasks) this.moveTasks(copy.id, id)
+    if (hasTasks) this.moveTasks(copy.id, id, !isNew)
     this.changeEvent({ ...event, id }, typed, "student")
-    this.#writes.push(...this.#hide(date))
+    if (isNew) this.hideDate(date)
+    else this.#writes.push(...this.#hide(date))
     return id
   }
 

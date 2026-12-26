@@ -20,6 +20,7 @@ import {
   createIds,
   detailsOf,
   receiveAll,
+  receiveBoth,
 } from "./seriesEdits"
 
 // The open date has a day, a start and a length: what the student typed, or else what the
@@ -364,7 +365,7 @@ const linesFrom = (content: SeriesContent, from: string, zone: string) => {
     hourCycle: "h23",
   })
   const read = (date: Date) => format.format(date).replace(",", "")
-  const range = { from: new Date(from), to: new Date(Date.parse(from) + 1e9) }
+  const range = { from: new Date(from), to: new Date(Date.parse(from) + 4e9) }
   return datesBetween(content, range, clock).map(
     ({ startsAt, endsAt }) => `${read(startsAt)}-${read(endsAt).slice(11)}`,
   )
@@ -463,6 +464,68 @@ describe("a date that the clocks make shorter or longer", () => {
       ).toEqual(linesFrom(content, from, zone).toSorted())
     },
   )
+
+  const ANSWERS = ["following", "all"] as const
+  const mondayIn = (content: SeriesContent) =>
+    linesFrom(content, "2027-03-29", PARIS.zone).filter((line) =>
+      line.startsWith("2027-03-29"),
+    )
+  const MONDAY = "2027-03-29 14:00-14:30"
+
+  it.each(ANSWERS)("is one Monday when two devices do it: %s", (answer) => {
+    const { content, open, edit } = onMondays(PARIS, false)
+    const { plan } = save(content, open, edit, answer)
+    const other = createIds()
+    const input = { content, open, edit, clock }
+    const elsewhere = planSeriesEdit({
+      ...input,
+      question: questionOfSeriesEdit(input)!,
+      answer,
+      ids: { ...other, newId: () => `there ${other.newId()}` },
+    })!
+    const both = receiveBoth(content, [plan.writes, elsewhere.writes])
+    expect(mondayIn(both)).toEqual([MONDAY])
+  })
+
+  it.each(ANSWERS)("is gone once its event alone is: %s", (answer) => {
+    const { content, open, edit } = onMondays(PARIS, false)
+    const { plan, after } = save(content, open, edit, answer)
+    expect(mondayIn(after)).toEqual([MONDAY])
+    const events = after.events.filter(({ id }) => id !== plan.event)
+    expect(mondayIn({ ...after, events })).toEqual([])
+  })
+
+  it.each(ANSWERS)("comes once more after an undo: %s", (answer) => {
+    const { content, open, edit } = onMondays(PARIS, false)
+    const first = save(content, open, edit, answer)
+    const undone = receiveAll(first.after, first.plan.undo)
+    const again = save(undone, open, edit, answer)
+    // A deleted id never comes back.
+    expect(again.plan.event).not.toBe(first.plan.event)
+    expect(mondayIn(again.after)).toEqual([MONDAY])
+  })
+
+  it("takes the tasks of the first date, and an undo gives them back", () => {
+    const { content: weeks, open, edit } = onMondays(PARIS, false)
+    // The series starts on the open date, which shows its tasks.
+    const basket = "basket"
+    const events = weeks.events.map((event) => ({
+      ...event,
+      repeat: { ...event.repeat!, from: PARIS.day },
+    }))
+    const task = {
+      id: "task",
+      owner: { personalEvent: basket },
+      text: "Racket",
+      position: "a",
+      done: false,
+    }
+    const content = { ...weeks, events, tasks: [task] } as SeriesContent
+    const { plan, after } = save(content, open, edit, "all")
+    expect(after.tasks[0]!.owner).toEqual({ personalEvent: plan.event })
+    const undone = receiveAll(after, plan.undo)
+    expect(undone.tasks).toEqual(content.tasks)
+  })
 })
 
 describe("an event that starts to repeat in the hour when the clocks change", () => {

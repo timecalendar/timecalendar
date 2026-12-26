@@ -1,4 +1,5 @@
 import type { SeriesChange } from "./changedSeries"
+import { dateOn } from "./dates"
 import type { Day } from "./days"
 import { readDateOf, type Series } from "./families"
 import { type LeavingStep, openForEdit } from "./leavingPart"
@@ -203,24 +204,29 @@ function changeThis(
     nameIn(series, day),
     { ...series.event, time: timeOf(givenBySeries(opened)) },
     typed,
-    isAboutTasks(opened, "this"),
+    { hasTasks: isAboutTasks(opened, "this") },
   )
 }
 
 /**
- * The open date takes the place of another one that a new rule gives. Not `changeThis`,
- * whose undo leaves the event there: the old rule does not give that date.
+ * The open date takes the place of another one, that a new rule gives. Its undo leaves
+ * nothing there: the old rule does not give that date.
  */
-function replaceDate(
+const replaceDate = (
   opened: DateOfSeries,
-  fields: Partial<SeriesEventFields>,
+  { series, name }: { series: Series<SeriesEvent>; name: Day },
+  typed: Partial<SeriesEventFields>,
   { writes }: Context,
-): string {
-  const { event } = opened.series
-  const id = writes.createEvent({ ...fieldsOf(event), ...fields, repeat: null })
-  if (isAboutTasks(opened, "this")) writes.moveTasks(event.id, id, false)
-  return id
-}
+): string =>
+  writes.createChangedDate(
+    nameIn(series, name),
+    {
+      ...opened.series.event,
+      time: timeOf(dateOn(series, numberOf(series, name))),
+    },
+    typed,
+    { hasTasks: isAboutTasks(opened, "this"), isNew: true },
+  )
 
 function deleteThis(opened: DateOfSeries, context: Context) {
   const { series, day, own } = opened
@@ -314,15 +320,15 @@ function changeSeveral(
   // All of this before the series changes, so that no date is missing meanwhile.
   const isOnForm = isShownBy(next, onForm, isRepetitionNew ? undefined : day)
   const name = newNameOf(opened, change, next)
-  const partOf = name && nameIn(series, name)
   const typed = { ...texts, time: onForm }
   let kept: string | null = null
   if (own) {
     if (name) writes.freeDate(own)
+    const partOf = name && nameIn(series, name)
     writes.changeEvent(own, { ...typed, ...(partOf && { partOf }) }, "student")
   } else if (!isOnForm) {
-    kept = partOf
-      ? replaceDate(opened, { ...typed, partOf }, context)
+    kept = name
+      ? replaceDate(opened, { series: next, name }, typed, context)
       : changeThis(opened, typed, context)
   }
 
