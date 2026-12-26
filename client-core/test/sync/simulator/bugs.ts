@@ -717,7 +717,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(isLeftOut(ref, name) && !isOffered(item, ref))",
+        "(isLeftOut(ref, name) && !isOffered(ref, isIn))",
         "false",
       ],
     ],
@@ -729,8 +729,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(isLeftOut(ref, name) && !isOffered(item, ref))",
-        "!isOffered(item, ref)",
+        "(isLeftOut(ref, name) && !isOffered(ref, isIn))",
+        "!isOffered(ref, isIn)",
       ],
     ],
   },
@@ -756,7 +756,7 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(isLeftOut(ref, name) && !isOffered(item, ref))",
+        "(isLeftOut(ref, name) && !isOffered(ref, isIn))",
         "isLeftOut(ref, name)",
       ],
     ],
