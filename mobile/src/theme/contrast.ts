@@ -107,6 +107,8 @@ const bothSchemes: PairRow[] = [
   ["destructiveAction", "backgroundElement", "body"],
   ["destructiveAction", "backgroundGrouped", "body"],
   ["destructiveAction", "surfaceGrouped", "body"],
+  ["destructiveAction", "backgroundSheet", "body"],
+  ["destructiveAction", "surfaceSheet", "body"],
   ["onPrimarySoft", "primarySoft", "body", "background"],
   ["onPrimarySoft", "primarySoft", "body", "backgroundElement"],
   ["onPrimarySoft", "primarySoft", "body", "homeHero"],
