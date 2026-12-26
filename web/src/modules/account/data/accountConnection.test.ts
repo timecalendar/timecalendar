@@ -2,6 +2,7 @@ import "fake-indexeddb/auto"
 import type { Json } from "@timecalendar/client-core/sync"
 import Dexie from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type * as Engine from "@timecalendar/client-core/sync/engine"
 import type { DeletionResult } from "@/modules/account-deletion/types/deletion"
 import { toPersonalWorkspaceEvent } from "@/modules/calendar/business/personalEvents"
 import { DATABASE_NAME } from "@/modules/calendar/store/localDatabase"
@@ -29,6 +30,7 @@ import {
 // What the screens ask, with the real storage, engine and connection of the
 // website. The model server of client-core stands behind the web server.
 
+const ENGINE = "@timecalendar/client-core/sync/engine"
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 const EVENT = {
@@ -58,6 +60,65 @@ afterEach(async () => {
   await newWorld()
   vi.useRealTimers()
   vi.restoreAllMocks()
+})
+
+/** Holds the engine of the next page just after its start, until `goOn`. */
+function holdStart() {
+  const started = Promise.withResolvers<void>()
+  const held = Promise.withResolvers<void>()
+  const onNewsAsked = vi.fn(() => () => {})
+  vi.doMock("@/modules/calendar/store/accountNews", () => ({
+    askForNews: () => {},
+    onNewsAsked,
+  }))
+  vi.doMock(ENGINE, async (original) => {
+    const engine = await original<typeof Engine>()
+    const createSyncClient: typeof engine.createSyncClient = (options) => {
+      const client = engine.createSyncClient(options)
+      const start = async () => {
+        await client.start()
+        started.resolve()
+        await held.promise
+      }
+      return { ...client, start }
+    }
+    return { ...engine, createSyncClient }
+  })
+  return { started: started.promise, goOn: held.resolve, onNewsAsked }
+}
+
+describe("a page that leaves its account while the engine starts", () => {
+  afterEach(() => {
+    vi.doUnmock("@/modules/calendar/store/accountNews")
+    vi.doUnmock(ENGINE)
+  })
+
+  it.each([
+    ["follows nothing for it", true, 0],
+    ["follows it when it stays", false, 1],
+  ])("%s", async (_, leaves, times) => {
+    await (await openJoined("A")).close()
+    const { started, goOn, onNewsAsked } = holdStart()
+    const countOf = (
+      { mock }: { mock: { calls: unknown[][] } },
+      name: string,
+    ) => mock.calls.filter(([type]) => type === name).length
+
+    const opened = openPage()
+    await started
+    const listen = vi.spyOn(window, "addEventListener")
+    const listenPage = vi.spyOn(document, "addEventListener")
+    const { useAccountSession } =
+      await import("@/modules/sync/session/accountSession")
+    if (leaves) useAccountSession.setState({ account: null })
+    goOn()
+    const page = await opened
+    await page.client.listOffers()
+
+    expect(onNewsAsked).toHaveBeenCalledTimes(times)
+    expect(countOf(listen, "online")).toBe(times)
+    expect(countOf(listenPage, "visibilitychange")).toBe(times)
+  })
 })
 
 describe("a browser without an account", () => {

@@ -10,6 +10,7 @@ import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { getPublicEnv, isAccountOffered } from "@/lib/env"
 import { i18n } from "@/lib/i18n"
 import { readDeletionResult } from "@/modules/account-deletion/data/deletionResult"
+import { onNewsAsked } from "@/modules/calendar/store/accountNews"
 import { openWorkspace } from "@/modules/calendar/store/calendarStore"
 import {
   failureOf,
@@ -208,12 +209,17 @@ async function startClient(account: OpenAccount) {
     beginJoin: (identity) => run(() => engine.beginJoin(identity)),
     answerJoin: (choice) => run(() => engine.answerJoin(choice)),
   }
+  const started = { client, isFull: () => isFull }
+  // The page left this account while the engine was starting: nothing would stop what
+  // follows it.
+  if (getState().account !== account) return started
 
   const runner = createSyncRunner({
     client,
     onError: report,
     isAway: document.hidden,
   })
+  const stopNews = onNewsAsked(runner.check)
 
   let wasSyncing = isSyncing(engine.getState().status)
   const stopState = engine.subscribe(() => {
@@ -266,6 +272,7 @@ async function startClient(account: OpenAccount) {
   const stopSession = subscribe(({ account: now, isSignedIn }) => {
     if (now !== account) {
       runner.stop()
+      stopNews()
       stopWatching()
       stopState()
       stopSession()
@@ -277,7 +284,7 @@ async function startClient(account: OpenAccount) {
     wasSignedIn = isSignedIn
   })
   runner.check()
-  return { client, isFull: () => isFull }
+  return started
 }
 
 /** For the account of this page. */

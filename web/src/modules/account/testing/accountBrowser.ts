@@ -1,6 +1,7 @@
-import { vi } from "vitest"
+import { expect, vi } from "vitest"
 import {
   type ErrorCode,
+  type Fields,
   type NetworkAnswer,
   type SignInIdentity,
   type SyncNetwork,
@@ -198,6 +199,37 @@ export const inAccount = (name: string, kind: string) =>
     .read(personOf(name))
     .filter((record) => record.kind === kind)
     .map(({ fields }) => fields as Record<string, unknown>)
+
+/** Another device of the student changes these items of the account, by record. */
+export function writeElsewhere(
+  name: string,
+  records: Readonly<Record<string, Fields>>,
+) {
+  const person = personOf(name)
+  const { answer } = world.model.readAccount(person) as {
+    answer: { account: { id: string } }
+  }
+  const { epoch, position } = world.model.getCourse(person)!
+  const at = new Date().toISOString()
+  const said = world.model.sync(person, {
+    account: answer.account.id,
+    epoch,
+    position,
+    sentAt: at,
+    format: SYNC_FORMAT,
+    changes: Object.entries(records).map(([record, set]) => ({
+      id: crypto.randomUUID(),
+      kind: "title" in set ? "personalEvent" : "dateMark",
+      record,
+      at,
+      seen: position,
+      set,
+    })),
+  })
+  expect(said).toMatchObject({
+    answer: { results: Object.keys(records).map(() => ({ status: "ok" })) },
+  })
+}
 
 let loading: Promise<unknown> = Promise.resolve()
 

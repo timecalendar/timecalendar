@@ -7,6 +7,7 @@ import {
   seenOf,
 } from "@timecalendar/client-core/events"
 import { useState } from "react"
+import { askForNews } from "../store/accountNews"
 import { useWorkspaceStore } from "../store/calendarStore"
 import { seriesContentOf } from "../store/seriesEdits"
 import type { WorkspaceEvent } from "../types"
@@ -45,7 +46,9 @@ export function usePersonalEventForm() {
       if (id === undefined) return
       const content = seriesContentOf(useWorkspaceStore.getState())
       const shown = findShown(content, seenDateOf(id, event), browserClock)
-      if (shown) show(seenOf(shown), dateFormValuesOf(shown))
+      if (!shown) return
+      show(seenOf(shown), dateFormValuesOf(shown))
+      askForNews()
     },
     close: () =>
       setForm((current) => (current ? { ...current, open: false } : null)),

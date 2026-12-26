@@ -6,6 +6,7 @@ import {
   getById,
   type PersonalEvent,
 } from "@/features/personal-events/data"
+import { askForNews } from "@/features/sync/data/pull"
 import { recordUnknownError } from "@/firebase"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
@@ -75,6 +76,9 @@ export function useEventToEdit(uid?: string, day?: string): EventToEdit {
             ? { uid, day, status: "not-found" }
             : { uid, day, status: "found", event: loaded },
         )
+        // Another device can have changed it since. The form does not wait for the
+        // answer. A link can also name a class, or nothing: this asks nothing then.
+        if (loaded !== undefined) askForNews()
       })
       .catch((error: unknown) => {
         recordUnknownError(error, "personal-events/loadEventToEdit")

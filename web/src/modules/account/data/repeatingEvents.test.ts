@@ -30,6 +30,7 @@ import {
   type Page,
   personOf,
   world,
+  writeElsewhere,
 } from "../testing/accountBrowser"
 
 // An event that repeats, written on another device. The website shows its dates, changes
@@ -109,34 +110,6 @@ let sent: SyncRequest<AnyChange>[]
 const changesSince = (since: number) =>
   sent.slice(since).flatMap(({ changes }) => changes)
 
-/** Another device of the student, with a version that shows events that repeat. */
-function writeElsewhere(records: Readonly<Record<string, Fields>>) {
-  const person = personOf("A")
-  const { answer } = world.model.readAccount(person) as {
-    answer: { account: { id: string } }
-  }
-  const { epoch, position } = world.model.getCourse(person)!
-  const at = new Date().toISOString()
-  const said = world.model.sync(person, {
-    account: answer.account.id,
-    epoch,
-    position,
-    sentAt: at,
-    format: SYNC_FORMAT,
-    changes: Object.entries(records).map(([record, set]) => ({
-      id: crypto.randomUUID(),
-      kind: "title" in set ? "personalEvent" : "dateMark",
-      record,
-      at,
-      seen: position,
-      set,
-    })),
-  })
-  expect(said).toMatchObject({
-    answer: { results: Object.keys(records).map(() => ({ status: "ok" })) },
-  })
-}
-
 /** The databases as the version before leaves them: a mark is in `otherKinds`. */
 async function goBackOneVersion() {
   const { databases } = JSON.parse(await readBrowserStorage()) as {
@@ -170,7 +143,7 @@ beforeEach(async () => {
   await newWorld()
   page = await openJoined("A")
   world.model.backUp()
-  writeElsewhere(ALL)
+  writeElsewhere("A", ALL)
   sent = []
   const { sync } = world.model
   vi.spyOn(world.model, "sync").mockImplementation((person, request) => {
@@ -202,11 +175,13 @@ it("shows every date, but the one that the student removed", async () => {
 it("hides a date when its mark comes alone", async () => {
   const day = "2027-02-01"
   const record = getDerivedId("dateMark", SERIES, day)
-  writeElsewhere({ [record]: { date: { event: SERIES, day }, hidden: true } })
+  writeElsewhere("A", {
+    [record]: { date: { event: SERIES, day }, hidden: true },
+  })
   await page.client.syncNow()
   expect(onScreen()).toEqual(SHOWN.filter((shown) => !shown.startsWith(day)))
   // The student takes the removal back.
-  writeElsewhere({ [record]: { hidden: false } })
+  writeElsewhere("A", { [record]: { hidden: false } })
   await page.client.syncNow()
   expect(onScreen()).toEqual(SHOWN)
 })
@@ -312,11 +287,11 @@ it("does not undo an edit on every date, once another device made the event repe
     color: "#112233",
     time: series.time!,
   }
-  writeElsewhere({ [id]: alone })
+  writeElsewhere("A", { [id]: alone })
   await page.client.syncNow()
   const saved = await page.actions.changePersonalEvent(id, { title: "Danse" })
   await page.client.syncNow()
-  writeElsewhere({ [id]: { title: "Danse", repeat: RULE } })
+  writeElsewhere("A", { [id]: { title: "Danse", repeat: RULE } })
   await page.client.syncNow()
 
   const since = sent.length
