@@ -156,6 +156,12 @@ describe("the generated project", () => {
         "Embed Watch Content",
       ])
       expect(phases[start + 2]).toBe("Bundle React Native code and images")
+
+      // Xcode calls a project malformed when two targets share a file.
+      const files = Object.values(project.hash.project.objects.PBXGroup!)
+        .flatMap(({ children = [] }) => children)
+        .map(({ value }) => value)
+      expect(files).toHaveLength(new Set(files).size)
     },
   )
 
@@ -208,7 +214,7 @@ describe("the generated project", () => {
     ])
     const paths = Object.values(project.hash.project.objects.PBXFileReference!)
     expect(paths).toContainEqual(
-      expect.objectContaining({ path: '"Days/DayList.swift"' }),
+      expect.objectContaining({ path: `"${APP}/Days/DayList.swift"` }),
     )
   })
 

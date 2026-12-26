@@ -136,10 +136,11 @@ jobs:
         run: |
           set -euo pipefail
           log="$RUNNER_TEMP/build.log"
+          # The target: Xcode builds the iPhone app too for a scheme of the watch app.
           xcodebuild build \
-            -project TimeCalendarDev.xcodeproj -scheme TimeCalendarWatch \
-            -configuration Release -destination 'generic/platform=watchOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            -project TimeCalendarDev.xcodeproj -target TimeCalendarWatch \
+            -configuration Release -sdk watchsimulator \
+            SYMROOT="$PWD/build" OBJROOT="$PWD/build/objects" CODE_SIGNING_ALLOWED=NO \
             > "$log" 2>&1 || {
               grep -n 'error:' "$log" | head -n 30
               tail -n 30 "$log"
@@ -149,7 +150,7 @@ jobs:
       - name: Start it on the oldest watchOS of this Mac
         run: |
           set -euo pipefail
-          app=mobile/ios/build/Build/Products/Release-watchsimulator/TimeCalendarWatch.app
+          app=mobile/ios/build/Release-watchsimulator/TimeCalendarWatch.app
           id="$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
           runtime="$(xcrun simctl list runtimes --json | jq -er '
             [.runtimes[] | select(.isAvailable and .platform == "watchOS")]

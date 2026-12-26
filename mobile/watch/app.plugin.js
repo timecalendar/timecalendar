@@ -211,7 +211,9 @@ function addTarget(project, part, { files, ...options }) {
       const reference = addObject(project, "PBXFileReference", name, {
         lastKnownFileType: type,
         name: quote(name),
-        path: quote(file),
+        // From ios/: `xcode` gives a file of another target with the same path
+        // the reference of this one, and each target has an Info.plist.
+        path: quote(`${part.name}/${file}`),
         sourceTree: '"<group>"',
       })
       if (phase)
@@ -226,7 +228,7 @@ function addTarget(project, part, { files, ...options }) {
   )
   const group = addObject(project, "PBXGroup", part.name, {
     children,
-    path: part.name,
+    name: part.name,
     sourceTree: '"<group>"',
   })
   const { firstProject } = project.getFirstProject()
