@@ -208,11 +208,18 @@ describe("AndroidNumberField", () => {
     expect(view.getByTestId("every").props.value).toBe("4")
   })
 
-  it("keeps the focused outline off the brand pink", async () => {
+  it("takes the colors of the app, with an outline that is not pink", async () => {
     const { view } = await open()
-    expect(view.getByTestId("times").props.colors).toEqual({
+    const field = view.getByTestId("times").props
+    expect(field.colors).toEqual({
       unfocusedIndicatorColor: Colors.light.outline,
       focusedIndicatorColor: Colors.light.text,
+      unfocusedTextColor: Colors.light.text,
+      focusedTextColor: Colors.light.text,
+      cursorColor: Colors.light.primary,
+    })
+    expect(field.textSelectionColors).toEqual({
+      handleColor: Colors.light.primary,
     })
   })
 

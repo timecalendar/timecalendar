@@ -884,6 +884,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       fields: Set<(value: string) => void>
     }
     colors?: unknown
+    textSelectionColors?: unknown
     enabled?: boolean
     onValueChange?: (value: string) => void
     onFocusChanged?: (focused: boolean) => void
@@ -926,6 +927,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
         accessibilityLabel:
           semantics?.contentDescription ?? fieldLabel(props.children),
         colors: props.colors,
+        textSelectionColors: props.textSelectionColors,
         selection,
         width: modifierOf(props.modifiers, "width"),
         onFocus: () => onFocusChanged?.(true),

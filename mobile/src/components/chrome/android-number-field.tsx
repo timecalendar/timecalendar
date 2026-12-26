@@ -129,7 +129,13 @@ export function AndroidNumberFieldContent({
         unfocusedIndicatorColor: theme.outline,
         // The brand pink around a field looks like an error.
         focusedIndicatorColor: theme.text,
+        // Left alone, Material draws these in tints of its own, a warm black and a brown.
+        unfocusedTextColor: theme.text,
+        focusedTextColor: theme.text,
+        cursorColor: theme.primary,
       }}
+      // The highlight follows the handle, lighter.
+      textSelectionColors={{ handleColor: theme.primary }}
       keyboardOptions={{ keyboardType: "number", imeAction: "done" }}
       keyboardActions={{ onDone: () => void field.current?.blur() }}
       onValueChange={type}
