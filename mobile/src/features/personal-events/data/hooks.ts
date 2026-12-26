@@ -1,6 +1,7 @@
 import { db, personalEvents, useLiveQuery } from "@/db"
 
 import {
+  datesForTasks,
   datesInRange,
   eventAtDate,
   hasOtherTexts,
@@ -41,12 +42,20 @@ function useStoredEvents({
   }
 }
 
-/** Every event once, for the search. A series is at its next date. */
+/**
+ * Every event once, for the search. A series is at its next date, and its tasks can be on
+ * another one: `taskRows` has every date that a task can be on.
+ */
 export function usePersonalEventRows(now: Date) {
   const { stored, error, ready } = useStoredEvents(
     useLiveQuery(db.select().from(personalEvents)),
   )
-  return { rows: nextDates(stored, now, hasOtherTexts), error, ready }
+  return {
+    rows: nextDates(stored, now, hasOtherTexts),
+    taskRows: datesForTasks(stored),
+    error,
+    ready,
+  }
 }
 
 /** Every event once, for the list of the student. */

@@ -30,7 +30,13 @@ import {
   useChecklistProgress,
 } from "@/features/event-checklists/data"
 import { nextActiveDay } from "@/features/home/data"
-import { useSearchIndex } from "@/features/search/data"
+import {
+  countHiddenPastMatches,
+  DEFAULT_SEARCH_FILTERS,
+  NO_SEARCH_FILTERS,
+  searchDocuments,
+  useSearchIndex,
+} from "@/features/search/data"
 import { useTasksHub } from "@/features/tasks-hub/data"
 import { onceForExams } from "@/features/tasks-hub/data/selectors"
 import { buildWidgetSnapshot } from "@/features/widgets/data/snapshot"
@@ -51,6 +57,7 @@ import {
   DENTIST,
   FIRST_FIVE_WEEKS,
   ON_FRIDAY,
+  replaces,
   WEEKLY_SERIES,
 } from "@/test-support/weekly-series"
 
@@ -310,6 +317,95 @@ describe("the lists that show a series once", () => {
     )
     // In the list the changed date also counts for its series.
     expect(await list()).toEqual([dateKey("basket", "2026-10-22"), friday])
+  })
+})
+
+describe("the search of a task", () => {
+  const FIRST = dateKey("basket", "2026-10-15")
+  const FRIDAY = dateKey("friday-23", "2026-10-22")
+
+  beforeEach(() => {
+    insertOldTask("shoes", "basket", 1, "Shoes")
+  })
+
+  const find = async (query: string, filters = NO_SEARCH_FILTERS) => {
+    const { result } = await renderHook(() => useSearchIndex(NOW))
+    const request = { query, filters, now: NOW, displayZone: ZONE }
+    const { documents } = result.current
+    return {
+      hits: searchDocuments(documents, request).sections.flatMap(
+        ({ group, hits }) =>
+          hits.map(({ document }) => [
+            group,
+            eventKey(document),
+            document.openTaskCount,
+          ]),
+      ),
+      past: countHiddenPastMatches(documents, request),
+    }
+  }
+  /** What the details show once the student opens that date. */
+  const tasksOn = async (uid: string, day: string) => {
+    const { result } = await renderHook(() => useChecklist(uid, day))
+    return result.current.map(({ content }) => content)
+  }
+
+  it("opens the date that holds the task, and not the next one", async () => {
+    expect(await find("shoes")).toMatchObject({ hits: [["tasks", FIRST, 1]] })
+    expect(await tasksOn("basket", "2026-10-15")).toEqual(["Shoes"])
+    expect(await tasksOn("friday-23", "2026-10-22")).toEqual([])
+  })
+
+  it("keeps one line for the title, with the tasks of that date only", async () => {
+    expect((await find("basketball")).hits).toEqual([["upcoming", FRIDAY, 0]])
+    // A word of the title with one of the task still asks for the task.
+    expect((await find("basketball shoes")).hits).toEqual([["tasks", FIRST, 1]])
+  })
+
+  it("says that a date in the past matches, and only for its task", async () => {
+    expect(await find("shoes", DEFAULT_SEARCH_FILTERS)).toEqual({
+      hits: [],
+      past: 1,
+    })
+    expect((await find("basketball", DEFAULT_SEARCH_FILTERS)).past).toBe(0)
+  })
+
+  it("lists the date that holds the task with the filter of the tasks", async () => {
+    const withTasks = { ...NO_SEARCH_FILTERS, withTasks: true }
+    expect((await find("", withTasks)).hits).toEqual([["past", FIRST, 1]])
+    const personal = { ...NO_SEARCH_FILTERS, personal: true }
+    expect((await find("", personal)).hits).toEqual([
+      ["upcoming", FRIDAY, 0],
+      ["upcoming", "dentist", 0],
+    ])
+  })
+
+  it("finds the task on a moved date, once the first date is hidden", async () => {
+    const date = { event: "basket", day: "2026-10-15" }
+    saveEvents({ ...WEEKLY_SERIES, marks: [{ date, hidden: true }] })
+    expect((await find("shoes")).hits).toEqual([["tasks", FRIDAY, 1]])
+    expect(await tasksOn("friday-23", "2026-10-22")).toEqual(["Shoes"])
+  })
+
+  it("finds a task of a later date that is an event of its own", async () => {
+    const later = {
+      ...BASKET,
+      uid: "own-29",
+      startsAt: "2026-10-29T17:30:00.000Z",
+      endsAt: "2026-10-29T19:00:00.000Z",
+      repeat: null,
+      partOf: replaces("2026-10-29"),
+    }
+    saveEvents({ ...WEEKLY_SERIES, rows: [...WEEKLY_SERIES.rows, later] })
+    insertOldTask("ball", "own-29", 1, "Ball")
+    insertOldTask("whistle", "own-29", 2, "Whistle")
+    const own = dateKey("own-29", "2026-10-29")
+    expect((await find("whistle")).hits).toEqual([["tasks", own, 2]])
+    // The title holds this word too, and the task is still found.
+    expect((await find("ball")).hits).toEqual([
+      ["upcoming", FRIDAY, 0],
+      ["tasks", own, 2],
+    ])
   })
 })
 

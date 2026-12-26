@@ -261,6 +261,20 @@ export function firstDates(stored: StoredEvents): FirstDates {
   return { rows: [...others, ...dated], shown }
 }
 
+/**
+ * The dates of the series that can have tasks: the first one that shows of each series, and
+ * each changed date.
+ */
+export function datesForTasks({
+  rows,
+  marks,
+}: StoredEvents): readonly PersonalEventRow[] {
+  const { inSeries } = split(rows)
+  if (inSeries.length === 0) return []
+  const found = firstDate({ events: inSeries, marks }, intlClock)
+  return [...new Set(found.values())].map(toRow)
+}
+
 /** What is said of the series of an event as it is stored. */
 export const seriesOf = (
   { rows }: StoredEvents,

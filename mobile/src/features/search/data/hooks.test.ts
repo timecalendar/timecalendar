@@ -38,7 +38,7 @@ jest.mock("@/db", () => ({
 }))
 type SearchTask = ReturnType<typeof checklistRow>
 let mockTasks: Pick<TasksSnapshot, "ready" | "error"> & {
-  byEvent: Map<string, { item: SearchTask }[]>
+  byDate: Map<string, { item: SearchTask }[]>
 }
 jest.mock("@/features/event-checklists/data", () => ({
   useTasks: () => mockTasks,
@@ -72,7 +72,7 @@ const mockCalendars = jest.mocked(useUserCalendarsSnapshot)
 beforeEach(() => {
   mockReads.clear()
   mockReads.set(mockTables.dateMarks, { data: [] })
-  mockTasks = { byEvent: new Map(), ready: true, error: undefined }
+  mockTasks = { byDate: new Map(), ready: true, error: undefined }
   mockSubjects = { map: new Map(), ready: true, signature: "" }
   mockHidden.mockReturnValue({ uidHiddenEvents: [], namedHiddenEvents: [] })
   mockCalendars.mockReturnValue({
@@ -106,7 +106,7 @@ describe("useSearchIndex", () => {
       ],
     })
     mockReads.set(mockTables.personalEvents, { data: [personalRow()] })
-    mockTasks.byEvent.set("shown", [
+    mockTasks.byDate.set("shown", [
       { item: checklistRow({ eventUid: "shown" }) },
     ])
     mockHidden.mockReturnValue({
