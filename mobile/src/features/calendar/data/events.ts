@@ -5,7 +5,7 @@ import {
   type UserCalendar,
   useUserCalendarsSnapshot,
 } from "@/features/calendar-sources/data"
-import { type HiddenEventsSet, readMarkBook } from "@/features/class-marks/data"
+import type { HiddenEventsSet } from "@/features/class-marks/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
 import {
   readPersonalEventRowsInRange,
@@ -224,7 +224,10 @@ function selectShownEvents(
  * The events that `useCalendarEventsSnapshot` gives, read once and without React. It
  * throws when the database cannot be read. Never call it while a screen draws.
  */
-export function readCalendarEvents(range: DateRange): readonly CalendarEvent[] {
+export function readCalendarEvents(
+  range: DateRange,
+  hidden: HiddenEventsSet,
+): readonly CalendarEvent[] {
   const fromDay = range.civilFromDay ?? utcDayKey(range.from)
   const toDay = range.civilToDay ?? utcDayKey(range.to)
   const synced = decodeSyncedEventRows(
@@ -237,7 +240,7 @@ export function readCalendarEvents(range: DateRange): readonly CalendarEvent[] {
     uniqueByUid(readPersonalEventRowsInRange(range)),
   )
   return selectShownEvents([...synced.accepted, ...personal.accepted], {
-    ...readMarkBook().hidden,
+    ...hidden,
     calendars: readUserCalendars(),
     subjects: toSubjectOverrideMap(readSubjectOverrides()),
     fromMs: range.from.getTime(),

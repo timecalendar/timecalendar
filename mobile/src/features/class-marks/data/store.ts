@@ -228,13 +228,15 @@ function subscribe(listener: () => void): () => void {
 export const getMarkBook = (): MarkBook => book
 
 /**
- * The same, without a screen: it reads the marks when nothing did yet, and throws when
- * they cannot be read. Never call it while a screen draws.
+ * The marks as the database has them now, for a read without a screen: the book of the
+ * screens stays the last good one when a read fails. This one throws then.
  */
 export function readMarkBook(): MarkBook {
-  connect()
-  if (!source) read()
-  return book
+  const rows = readMarkRows(db)
+  return buildMarkBook(
+    rows,
+    needsTimetable(rows) ? placeMarks(rows, loadTimetable()) : null,
+  )
 }
 
 export const useMarkBook = (): MarkBook =>

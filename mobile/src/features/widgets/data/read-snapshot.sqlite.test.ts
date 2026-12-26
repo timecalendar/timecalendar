@@ -9,6 +9,7 @@ import {
   setClassExam,
   setSubjectExam,
 } from "@/features/class-marks/data"
+import { addTask } from "@/features/event-checklists/data"
 import { setTimezonePreference } from "@/features/settings/prefs"
 import { saveSubjectOverride } from "@/features/subject-customization/data"
 import i18n from "@/i18n"
@@ -17,7 +18,10 @@ import {
   clientOf,
   migrateAppDatabase,
 } from "@/test-support/app-database"
-import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import {
+  holdChanges,
+  type NodeExpoDatabase,
+} from "@/test-support/node-expo-sqlite"
 import {
   classRow,
   insertCalendars,
@@ -38,6 +42,12 @@ jest.mock("expo-sqlite", () =>
 )
 jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("expo-crypto", () => ({
+  randomUUID: () =>
+    jest
+      .requireActual<typeof import("node:crypto")>("node:crypto")
+      .randomUUID(),
+}))
 
 /** A Monday morning, two weeks after the first practice of the weekly series. */
 const NOW = new Date("2026-10-26T05:00:00.000Z")
@@ -91,16 +101,36 @@ const rename = (title: string, edit: object) =>
 /** The database tells its changes on the next turn. */
 const turn = () => jest.advanceTimersByTimeAsync(0)
 
-/** What an open app gives to its widgets. */
-async function readFromHooks(): Promise<WidgetSnapshotV1> {
+/** Runs `read` while the database has not told its changes yet, as on a phone. */
+function beforeTheChangesAreTold<T>(read: () => T): T {
+  const tell = holdChanges()
+  try {
+    return read()
+  } finally {
+    tell()
+  }
+}
+
+/** An open app: `published` gives each snapshot that its widgets got. */
+async function openApp() {
   const setSnapshot = jest.fn((_json: string) => Promise.resolve())
   const { unmount } = await renderHook(() =>
     useWidgetSnapshotSync({ sink: { setSnapshot } }),
   )
-  await act(() => jest.advanceTimersByTimeAsync(WIDGET_PUBLISH_DEBOUNCE_MS * 2))
-  await unmount()
-  expect(setSnapshot).toHaveBeenCalledTimes(1)
-  return JSON.parse(setSnapshot.mock.calls[0]![0]) as WidgetSnapshotV1
+  const settle = () =>
+    act(() => jest.advanceTimersByTimeAsync(WIDGET_PUBLISH_DEBOUNCE_MS * 2))
+  await settle()
+  const published = () =>
+    setSnapshot.mock.calls.map(([json]) => JSON.parse(json) as WidgetSnapshotV1)
+  return { published, settle, unmount }
+}
+
+/** What an open app gives to its widgets. */
+async function readFromHooks(): Promise<WidgetSnapshotV1> {
+  const app = await openApp()
+  await app.unmount()
+  expect(app.published()).toHaveLength(1)
+  return app.published()[0]!
 }
 
 // First: no screen has read the marks in this file yet.
@@ -332,4 +362,119 @@ it("throws when the database cannot be read, and gives no empty widget", () => {
     if (source.includes('from "user_calendars"')) throw new Error("busy")
   }
   expect(() => readWidgetSnapshot()).toThrow()
+})
+
+it.each([
+  [
+    "on its new day when it is moved",
+    "2026-10-19T05:00:00.000Z",
+    [
+      // Not Thursday 22, at the same hour.
+      { title: "Basketball", startsAt: Date.parse("2026-10-23T16:30:00.000Z") },
+    ],
+  ],
+  // From Monday 2 to Monday 9: the practice of Thursday 5 is the only one.
+  ["nowhere when it is removed", "2026-11-02T05:00:00.000Z", []],
+])("gives a date of an event that repeats %s", async (_, monday, expected) => {
+  jest.setSystemTime(new Date(monday))
+  saveEvents(WEEKLY_SERIES)
+  await turn()
+
+  const snapshot = readWidgetSnapshot()
+
+  expect(snapshot.events).toEqual(
+    expected.map((event) => expect.objectContaining(event) as object),
+  )
+  expect(snapshot).toEqual(await readFromHooks())
+})
+
+it("hides a class at once, also when the marks could not be read after the edit", () => {
+  saveTwoClasses()
+  let isWritten = false
+  database.onExecute = (source) => {
+    if (source.startsWith('insert into "class_marks"')) isWritten = true
+    else if (isWritten && source.includes('from "class_marks"'))
+      throw new Error("busy")
+  }
+  hideClass("algebra")
+  expect(isWritten).toBe(true)
+
+  expect(() => readWidgetSnapshot()).toThrow()
+
+  database.onExecute = undefined
+  expect(readWidgetSnapshot().events).toEqual([
+    expect.objectContaining({ uid: "physics" }),
+  ])
+})
+
+it("counts a new task before the database tells it", async () => {
+  saveTwoClasses()
+  await turn()
+  readWidgetSnapshot()
+
+  const { events } = beforeTheChangesAreTold(() => {
+    addTask("algebra", "Read")
+    return readWidgetSnapshot()
+  })
+
+  expect(events).toMatchObject([
+    { uid: "algebra", pendingTasksCount: 1 },
+    { uid: "physics", pendingTasksCount: 0 },
+  ])
+})
+
+it("keeps the marks and the tasks of a class that the school made again, before the database tells it", async () => {
+  saveTwoClasses()
+  addTask("algebra", "Read")
+  setClassExam("algebra", "forced")
+  hideClass("physics")
+  await turn()
+  await readFromHooks()
+
+  const { events } = beforeTheChangesAreTold(() => {
+    db.delete(calendarEvents).run()
+    saveClass(10, { uid: "algebra-2", title: "Algebra" })
+    saveClass(12, { uid: "physics-2", title: "Physics" })
+    return readWidgetSnapshot()
+  })
+
+  expect(events).toMatchObject([
+    { uid: "algebra-2", pendingTasksCount: 1, isExam: true },
+  ])
+})
+
+it("gives at once what an app that was already open gives after the changes", async () => {
+  saveTwoClasses()
+  saveClass(14, { uid: "english", title: "English" })
+  addTask("physics", "Report")
+  await turn()
+  const app = await openApp()
+
+  // The screens hear of a mark at once, and of the rest a moment later.
+  const snapshot = await act(() =>
+    beforeTheChangesAreTold(() => {
+      hideClass("algebra")
+      setClassExam("physics", "forced")
+      addTask("physics", "Read")
+      saveEvents({ rows: [DENTIST], marks: [] })
+      db.update(calendarEvents)
+        .set({ location: "C7" })
+        .where(eq(calendarEvents.uid, "english"))
+        .run()
+      return readWidgetSnapshot()
+    }),
+  )
+  await app.settle()
+
+  expect(snapshot.events).toMatchObject([
+    { uid: "physics", pendingTasksCount: 2, isExam: true },
+    { uid: "english", location: "C7" },
+    { uid: "dentist" },
+  ])
+  expect(app.published().length).toBeGreaterThan(1)
+  expect(app.published().at(-1)).toEqual({
+    ...snapshot,
+    generatedAt: expect.any(Number) as number,
+  })
+  await app.unmount()
 })

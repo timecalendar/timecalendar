@@ -4,7 +4,7 @@ import {
   readMarkBook,
   resolveLocale,
 } from "@/features/calendar/data"
-import { readChecklistProgress } from "@/features/event-checklists"
+import { loadChecklistProgress } from "@/features/event-checklists"
 import {
   getTimezonePreference,
   resolveTimezone,
@@ -21,23 +21,23 @@ import {
 import { widgetEventPath } from "./use-widget-snapshot-sync"
 
 /**
- * The snapshot that `useWidgetSnapshotSync` publishes, read once and without React. It
- * throws when the database cannot be read: keep the last snapshot then. After a write, let
- * one turn pass first: the database tells its changes a moment later, and the tasks are
- * only read again then.
+ * The snapshot that `useWidgetSnapshotSync` publishes, read once and without React, from
+ * the database as it is now. It throws when the database cannot be read: keep the last
+ * snapshot then.
  */
 export function readWidgetSnapshot(now = new Date()): WidgetSnapshotV1 {
   const timeZone = resolveTimezone(getTimezonePreference())
-  const events = readCalendarEvents(widgetRange(now, timeZone))
+  const { hidden, exams } = readMarkBook()
+  const events = readCalendarEvents(widgetRange(now, timeZone), hidden)
   const selected = selectWidgetEvents(events, now)
   return buildWidgetSnapshot({
     now,
     events,
-    checklistProgress: readChecklistProgress(
+    checklistProgress: loadChecklistProgress(
       selected.map(({ identity }) => eventKey(identity)),
     ),
     examUids: readExamEventUids(selected.map(({ id }) => id)),
-    examOverrides: readMarkBook().exams,
+    examOverrides: exams,
     locale: resolveLocale(i18n.language),
     timeZone,
     eventPath: widgetEventPath,
