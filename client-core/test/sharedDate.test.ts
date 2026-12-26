@@ -402,7 +402,7 @@ type Edit = [
   day: string,
   answer: SeriesAnswer,
   title?: string,
-  rule?: RuleChange,
+  rule?: RuleChange | undefined,
 ]
 
 /** What one device writes, which saw only its own edits. Without a title, it deletes. */
