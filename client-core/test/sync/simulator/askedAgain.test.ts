@@ -37,7 +37,10 @@ const leave =
   ) =>
   () => {
     let now = START
-    const judge = new Judge(() => now)
+    const judge = new Judge(
+      () => now,
+      (token) => token,
+    )
     const first = lineOf("first")
     const dump = toDump(back("first"))
     const offers = [{ ...first, ...closed, restored: true }]
