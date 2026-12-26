@@ -22,7 +22,7 @@ import {
   type CalendarWindowStore,
   createCalendarWindowStore,
 } from "./calendar-window-store"
-import { cancelHiddenWork, waitForQuiet } from "./hidden-calendar"
+import { createHiddenWork } from "./hidden-calendar"
 import { createCalendarRejectionReporter } from "./rejection-diagnostics"
 import type { FirstWeekday } from "./week"
 
@@ -46,7 +46,7 @@ function createStore(
   return createCalendarWindowStore({
     reader,
     subscribeToChanges: subscribeToCalendarChanges,
-    later: { wait: waitForQuiet, cancel: cancelHiddenWork },
+    later: createHiddenWork(),
     displayZone: environment.displayZone,
     firstWeekday: environment.firstWeekday,
     onRejectedRows: (revision, counts) => reporter.report(revision, counts),

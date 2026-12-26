@@ -109,11 +109,20 @@ const everything = (
       : [one, ...everything((one.children ?? []) as never)],
   ) as never
 }
+/** The bar in front: a notification puts new tabs over the first ones. */
 const barOf = () =>
-  everything(screen.toJSON()).find(({ props }) => "navStateRequest" in props)
+  everything(screen.toJSON())
+    .filter(({ props }) => "navStateRequest" in props)
+    .at(-1)
 const selectedTab = () =>
   (barOf()?.props.navStateRequest as { selectedScreenKey: string } | undefined)
     ?.selectedScreenKey
+
+/** What each Calendar of the app shows, the one in front last. */
+const calendars = () =>
+  screen
+    .getAllByTestId("calendar", { includeHiddenElements: true })
+    .map(({ props }) => props.children as string)
 
 let isRendered = false
 /** The bar opens the tab by itself, before our code hears of the press. */
@@ -121,8 +130,7 @@ let isOpenInBar = false
 /** After each draw of our code. */
 function look(): void {
   if (!isRendered || !(isOpenInBar || selectedTab() === "calendar")) return
-  const text = screen.getByTestId("calendar", { includeHiddenElements: true })
-    .props.children as string
+  const text = calendars().at(-1)!
   if (seen.at(-1) !== text) seen.push(text)
 }
 
@@ -307,6 +315,39 @@ describe("Calendar under another screen", () => {
     await act(async () => router.push("/event-details/dentist"))
     await receive(eventAt("Doctor"))
     expect(draws).toEqual([])
+  })
+})
+
+describe("a second Calendar, opened by a notification", () => {
+  const openEvent = () => act(async () => router.push("/event-details/dentist"))
+  const openCalendar = () => act(async () => router.push("/calendar"))
+  const back = () => act(async () => router.back())
+
+  it("does not stop the first when both wait", async () => {
+    await openEvent()
+    await openCalendar()
+    await back()
+    expect(selectedTab()).toBe("(home)")
+    expect(calendars()).toEqual([OLD, OLD])
+    await receive(eventAt("Doctor"))
+    expect(calendars()).toEqual([OLD, OLD])
+    await pass(4_000)
+    expect(calendars()).toEqual([NEW, NEW])
+    await back()
+    await back()
+    expect(calendars()).toEqual([NEW])
+  })
+
+  it("does not stop the first when it opens or closes", async () => {
+    await openEvent()
+    await receive(eventAt("Doctor"))
+    await openCalendar()
+    expect(calendars()).toEqual([OLD, NEW])
+    await back()
+    await back()
+    expect(calendars()).toEqual([OLD])
+    await pass(2_000)
+    expect(calendars()).toEqual([NEW])
   })
 })
 

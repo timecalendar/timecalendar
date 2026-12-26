@@ -5,35 +5,58 @@
 /** Longer than any animation that a touch starts. */
 export const QUIET_MS = 2_000
 
-let work: (() => void) | undefined
+/** One for each Calendar that waits: a notification opens a second one over the first. */
+const waiting = new Map<object, () => void>()
 let timer: ReturnType<typeof setTimeout> | undefined
 
 function startTimer(): void {
   clearTimeout(timer)
-  timer = setTimeout(() => {
-    const due = work
-    cancelHiddenWork()
-    due?.()
-  }, QUIET_MS)
+  timer = setTimeout(workNow, QUIET_MS)
+}
+
+function workNow(): void {
+  timer = undefined
+  const failures: unknown[] = []
+  for (const [owner, work] of [...waiting]) {
+    // One of those before may have made this one leave.
+    if (!waiting.delete(owner)) continue
+    try {
+      work()
+    } catch (error) {
+      failures.push(error)
+    }
+  }
+  if (failures.length > 0) throw failures[0]
+}
+
+export interface HiddenWork {
+  wait: (work: () => void) => void
+  cancel: () => void
 }
 
 /**
- * Does `next` in a quiet moment. Several changes make one work: only a touch moves it, so
- * it comes even when changes never stop.
+ * The work that one Calendar puts off until a quiet moment, which all of them share.
+ * Several changes make one work: only a touch moves it, so it comes even when changes
+ * never stop.
  */
-export function waitForQuiet(next: () => void): void {
-  if (work === undefined) startTimer()
-  work = next
-}
-
-export function cancelHiddenWork(): void {
-  clearTimeout(timer)
-  timer = undefined
-  work = undefined
+export function createHiddenWork(): HiddenWork {
+  const owner = {}
+  return {
+    wait(work) {
+      waiting.set(owner, work)
+      if (timer === undefined) startTimer()
+    },
+    cancel() {
+      waiting.delete(owner)
+      if (waiting.size > 0) return
+      clearTimeout(timer)
+      timer = undefined
+    },
+  }
 }
 
 const noteTouch = (): void => {
-  if (work !== undefined) startTimer()
+  if (timer !== undefined) startTimer()
 }
 
 /**
