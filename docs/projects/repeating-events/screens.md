@@ -162,6 +162,18 @@ When another tab or device changes the open event so that it cannot be followed 
 - The list of personal events shows a series once, at its next date, with the summary under the title. A changed date has its own line when its title, its place or its notes differ. A series that ended is under "Passés".
 - The search shows a series once, at its next date. A changed date shows on its own when its title, its place or its notes differ.
 
+## R7. On the account screens
+
+| | French | English |
+| --- | --- | --- |
+| "Comparer", under "Répétition" / "Repeat", when the link of a changed date differs and no line "Répétition" says it already | Dans votre compte, une date de cet événement peut être en trop ou manquer. Vérifiez votre calendrier. | In your account, one date of this event may be extra or missing. Check your calendar. |
+| "Comparer", a date that nothing replaces, with Oui / Non | Basket · Date supprimée : jeu. 5 nov. 2026 | Basket · Deleted date: Thu, Nov 5, 2026 |
+| "Comparer", a date that an event replaces | Basket · Date modifiée : jeu. 5 nov. 2026 | Basket · Changed date: Thu, Nov 5, 2026 |
+| The list before signing out of the website, with the day and the hours on the line below | Date supprimée : Basket | Deleted date: Basket |
+| An item that the account refused | Date d'un événement | Date of an event |
+
+- The day is left out when no rule that this version can read gives it. The title is left out when the series is gone.
+
 ## Accessibility
 
 - The value of each line is read with its name: "Répéter, toutes les semaines".
