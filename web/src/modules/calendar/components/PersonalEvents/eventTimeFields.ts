@@ -167,9 +167,10 @@ export function withDayTyped(
   date: string,
   eventDay: string,
 ): EventTimeFields {
+  // The hours stay as they were asked for. Only an end whose day was typed moves for good.
+  const next = { ...withStartText(fields, { date }), asked: fields.asked }
   return {
-    ...withStartText(fields, { date }),
-    asked: fields.asked,
+    ...(fields.isEndDayTyped ? withAsked(["endsAt"], next) : next),
     replacedDay: replacedDayAfter(fields.replacedDay, date, eventDay),
   }
 }

@@ -431,6 +431,11 @@ describe("an event that goes to another day while its form is open", () => {
       "17 18:00 > 19 16:00",
     ],
     [
+      "the date of the end typed while the start is on another day",
+      [day(17), end("2026-10-21"), day(16), moved(15)],
+      "15 18:00 > 20 16:00",
+    ],
+    [
       "its day half typed: it stays half typed",
       [(fields) => withDayTyped(fields, "", "2026-10-16"), moved(9)],
       "-- 18:00 > 18 16:00",
