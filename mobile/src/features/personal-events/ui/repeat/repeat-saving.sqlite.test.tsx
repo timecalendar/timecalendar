@@ -1,7 +1,8 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { act, fireEvent } from "@testing-library/react-native"
-import { AccessibilityInfo } from "react-native"
+import { fireEvent } from "@testing-library/react-native"
+import { setRenderResult } from "@testing-library/react-native/dist/screen"
+import { AccessibilityInfo, ActionSheetIOS } from "react-native"
 
 import { addTask } from "@/features/event-checklists/data"
 import i18n from "@/i18n"
@@ -17,8 +18,10 @@ import {
   type NodeExpoDatabase,
 } from "@/test-support/node-expo-sqlite"
 import { usePlatform } from "@/test-support/platform"
-import { questionOn } from "@/test-support/question"
+import { pressTogether } from "@/test-support/press-together"
+import { questionOn, questionTakesAnswers } from "@/test-support/question"
 import {
+  type FormView,
   messageOf,
   openForm,
   receive,
@@ -109,6 +112,30 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
     return view
   }
 
+  const saveTwice = async (view: FormView) => {
+    const bar =
+      os === "android" &&
+      (await renderHeaderSide(stackToolbarMock.screenOptions, "right"))
+    const button = bar
+      ? bar.getByTestId("personal-event-save")
+      : view.getByTestId("toolbar-button-checkmark")
+    await pressTogether(button, button)
+    setRenderResult(view)
+  }
+  /** The disk is full for as long as `during` lasts. */
+  const withoutRoom = async (during: () => Promise<unknown>) => {
+    database.onExecute = (source) => {
+      if (/^(insert|update|delete) /iu.test(source))
+        throw new Error("disk full")
+    }
+    try {
+      await during()
+    } finally {
+      database.onExecute = undefined
+    }
+  }
+  const NOT_WRITTEN = /Could not save the event\./u
+
   const THURSDAYS = [
     "10-15 Basketball",
     "10-22 Basketball",
@@ -156,18 +183,22 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
     it("is added once for two quick presses", async () => {
       onNewEvent("2026-10-16")
       const view = await repeats("day", 2)
-      const bar =
-        os === "android" &&
-        (await renderHeaderSide(stackToolbarMock.screenOptions, "right"))
-      const button = bar
-        ? bar.getByTestId("personal-event-save")
-        : view.getByTestId("toolbar-button-checkmark")
-      await act(async () => {
-        void fireEvent.press(button)
-        void fireEvent.press(button)
-      })
+      await saveTwice(view)
       isClosed()
       expect(linesShown()).toEqual(["10-16 Chess", "10-17 Chess"])
+    })
+
+    it("starts to repeat once for two quick presses, without a question", async () => {
+      saveEvents({ rows: [DENTIST], marks: [] })
+      mockParams.mockReturnValue({ uid: DENTIST.uid })
+      const view = await repeats("week", 2)
+      const ask = jest.mocked(ActionSheetIOS.showActionSheetWithOptions)
+      ask.mockClear()
+      await saveTwice(view)
+      isClosed()
+      expect(question.isAsked(view)).toBe(false)
+      if (os === "ios") expect(ask).not.toHaveBeenCalled()
+      expect(linesShown()).toEqual(["10-27 Dentist", "11-03 Dentist"])
     })
 
     it("starts to repeat without a question, and keeps what is on its day", async () => {
@@ -207,6 +238,25 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       isOpen()
       says(view, "Every day")
       expect(dump(database)).toEqual(before)
+    })
+
+    it("can be saved again after Cancel, and after a failure", async () => {
+      onSeries("2026-10-29")
+      const view = await repeats("day", 3)
+      await save(view)
+      await question.answer(view, "cancel")
+      await questionTakesAnswers()
+      await save(view)
+      await withoutRoom(() => question.answer(view, "following"))
+      isOpen()
+      expect(messageOf(view)).toHaveTextContent(NOT_WRITTEN)
+      expect(linesShown()).toEqual(THURSDAYS)
+
+      await questionTakesAnswers()
+      await save(view)
+      await question.answer(view, "following")
+      isClosed()
+      expect(linesShown()).toHaveLength(5)
     })
 
     it("changes the following ones", async () => {
@@ -362,10 +412,54 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       if (question.isAsked(view)) throw new Error("A question about no date")
       isClosed()
       expect(linesShown()).toEqual(THURSDAYS)
+      // That date is an event of its own now, and its series ends before it.
+      const ends = readContent().events.map(({ time, repeat }) => ({
+        day: new Date(time.startsAt).toISOString().slice(0, 10),
+        until: repeat && "until" in repeat ? repeat.until : null,
+      }))
+      expect(ends).toHaveLength(2)
+      expect(ends).toEqual(
+        expect.arrayContaining([
+          { day: "2026-10-15", until: "2026-12-16" },
+          { day: "2026-12-17", until: null },
+        ]) as unknown[],
+      )
     })
   })
 
   describe("a date that went away", () => {
+    it.each([
+      [
+        "comes back with its series",
+        { rows: [BASKET], marks: [] },
+        /This event has changed\. Open it again/u,
+      ],
+      [
+        "stays away, and its series comes back",
+        { rows: [BASKET], marks: WITHOUT_THE_29TH },
+        /no longer exists, but other dates/u,
+      ],
+    ])(
+      "with its series, and could not be added again: says that it %s",
+      async (_, { rows, marks }, message) => {
+        onSeries("2026-10-29")
+        const view = await repeats("day", 3)
+        await receive([])
+        await tooLong()
+        expect(messageOf(view)).toHaveTextContent(/Save it to add it again/u)
+        await withoutRoom(() => save(view))
+        isOpen()
+        expect(messageOf(view)).toHaveTextContent(NOT_WRITTEN)
+        await receive(rows, marks)
+        await tooLong()
+        expect(messageOf(view)).toHaveTextContent(message)
+        // Gone once more: the old failure does not come back with it.
+        await receive([])
+        await tooLong()
+        expect(messageOf(view)).toHaveTextContent(/Save it to add it again/u)
+      },
+    )
+
     it("with its series: is added again with the rule of the form", async () => {
       onSeries("2026-10-29")
       const view = await repeats("day", 3)

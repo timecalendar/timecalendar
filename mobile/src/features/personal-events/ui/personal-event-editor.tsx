@@ -90,24 +90,56 @@ async function whileSaving<T>(
   }
 }
 
-/** Why the form is still there once the student saved or deleted, or what changed. */
-function failureKey(
-  notCreated: ReturnType<typeof useCreateEvent>["failure"],
-  failure: PersonalEventEditFailure | null,
-  shown: DateOfForm | null,
-) {
-  if (notCreated === "failed") return "personalEvents.form.error.saveFailed"
+/** What another device did to the event of the form. */
+function changeKey(shown: DateOfForm | null) {
   if (shown?.isDeleted)
     return shown.hasOtherDates
       ? "personalEvents.form.goneAloneHelp"
       : "personalEvents.form.goneHelp"
+  return shown?.isGone ? "personalEvents.changedElsewhere" : undefined
+}
+
+type ChangeKey = ReturnType<typeof changeKey>
+
+/** Why the form is still there once the student saved or deleted, or what changed. */
+function failureKey(
+  notCreated: ReturnType<typeof useCreateEvent>["failure"],
+  failure: PersonalEventEditFailure | null,
+  change: ChangeKey,
+) {
+  if (notCreated === "failed") return "personalEvents.form.error.saveFailed"
+  if (change && change !== "personalEvents.changedElsewhere") return change
   if (notCreated === "changed" || failure?.reason === "changed")
     return "personalEvents.scope.eventChanged"
-  if (shown?.isGone) return "personalEvents.changedElsewhere"
+  if (change) return change
   if (!failure) return undefined
   return failure.deed === "remove"
     ? "personalEvents.form.error.deleteFailed"
     : "personalEvents.form.error.saveFailed"
+}
+
+/**
+ * An event that could not be added is about the date as it was then: once another device
+ * changes that date, what it did is what the student must know.
+ */
+function useFailure(
+  notCreated: ReturnType<typeof useCreateEvent>["failure"],
+  failure: PersonalEventEditFailure | null,
+  shown: DateOfForm | null,
+) {
+  const change = changeKey(shown)
+  const [added, setAdded] = useState<{
+    change: ChangeKey
+    isOver: boolean
+  } | null>(null)
+  if (added && !added.isOver && added.change !== change)
+    setAdded({ change, isOver: true })
+  const isOver = notCreated === "failed" && added?.isOver === true
+  return {
+    failed: failureKey(isOver ? null : notCreated, failure, change),
+    onAdded: (lost: DateOfForm | null) =>
+      setAdded({ change: changeKey(lost), isOver: false }),
+  }
 }
 
 type PersonalEventEditorProps = {
@@ -175,6 +207,7 @@ export function PersonalEventEditor({
     repeat?.form.edit,
   )
   const { start, question, failure } = usePersonalEventEdit({ shown })
+  const { failed, onAdded } = useFailure(creation.failure, failure, shown)
   const dirty =
     isEventFormDirty(values, initial) || repeat?.form.isChanged === true
   const closeSheet = useCloseSheet()
@@ -206,6 +239,7 @@ export function PersonalEventEditor({
       ),
     )
     isDone.current = outcome === "saved"
+    onAdded(lost)
     return outcome
   }
 
@@ -275,8 +309,6 @@ export function PersonalEventEditor({
       closeSheet(openedFromEventDetails ? 2 : 1)
     } else if (outcome !== "cancelled") haptics.error()
   }
-
-  const failed = failureKey(creation.failure, failure, shown)
 
   return (
     <>
