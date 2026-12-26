@@ -628,14 +628,20 @@ class End {
             this.#isOffered(edit, event, key),
         ) ?? false
     const written = edits.filter(({ isWritten }) => isWritten)
-    // Or the student hid this date afterwards, with what was typed on it.
+    // Or the student hid this date afterwards, with what was typed on it, and it stayed so.
+    const isBackSince = ({ id }: Entry) =>
+      this.#logs.some(
+        ({ did, seen, was, is }) =>
+          did.do === "undo" && seen.has(id) && !was.has(key) && is.has(key),
+      )
     const isHidden = ({ id, is }: Entry) =>
       this.#logs.some(
         (one) =>
           one.seen.has(id) &&
           is.has(key) &&
           one.was.has(key) &&
-          !one.is.has(key),
+          !one.is.has(key) &&
+          !isBackSince(one),
       )
     const left = (written.length > 0 ? lastOf(written) : brought).filter(
       (one) => !isGone(one) && !isHidden(one),
@@ -703,6 +709,7 @@ class End {
     if (last.length === 0)
       return [`${key} has ${name} ${value}, which nobody typed`]
     const isAccepted = last.every((edit) => {
+      if (edit.shown.has(value)) return true
       const others = edits.filter((one) => isConcurrent(one, edit))
       // Both typed on one event: the last one stays, as in any event.
       const isBeaten = others.some((one) =>
@@ -1014,6 +1021,13 @@ class End {
   #checkHidden(key: string, hides: readonly Entry[]): string[] {
     // A new day or a new rule moves the event with all that is on it.
     if (!hides.some(isDeletion)) return []
+    // It hid nothing: a restore gave back the very event that it deleted.
+    const isTakenAway = (event: string) =>
+      hides.every(
+        (one) =>
+          !isDeletion(one) ||
+          (has(one.before, event) && !has(one.after, event)),
+      )
     return this.#logs
       .filter((one) => isUnseenBy(hides, one))
       .flatMap((edit) =>
@@ -1022,6 +1036,7 @@ class End {
             ({ event, isRepeated }) =>
               !isRepeated &&
               has(this.#now, event) &&
+              !isTakenAway(event) &&
               !this.#isAcceptedOn(edit, event) &&
               !isCopyOn(edit, event) &&
               this.#isTypedOn(edit, event) &&

@@ -294,6 +294,46 @@ describe("a task is on another date at the end", () => {
   })
 })
 
+describe("an end is taken back, and a part made elsewhere has the dates after it", () => {
+  // A part ends the series before it: that one stays as it is.
+  const part = (title: string): Item => ({
+    ...judo(LAST),
+    record: title,
+    fields: { ...judo(LAST).fields, title },
+  })
+  const series = recordsOf(club(LAST))
+  const chess = recordsOf(club(LAST, "Chess"))
+  const yoga = recordsOf(club(LAST), part("Yoga"))
+  const ended = recordsOf(club(SECOND, "Chess"))
+  const steps: Step[] = [
+    { did: { do: "other" }, before: recordsOf(), after: series },
+    { did: save("Yoga"), before: series, after: yoga, seen: [0] },
+    { did: undo, before: yoga, after: series, seen: [0, 1] },
+    { did: save("Chess"), before: series, after: chess, seen: [0] },
+    {
+      did: save("Club"),
+      before: series,
+      after: recordsOf(club(LAST), part("Club")),
+      seen: [0, 1, 2],
+    },
+    { did: save("Chess"), before: chess, after: ended, seen: [0, 3] },
+    { did: undo, before: ended, after: chess, seen: [0, 1, 2, 3, 5] },
+  ]
+
+  it("accepts that the part keeps its title", () => {
+    const end = recordsOf(club(LAST, "Chess"), part("Club"))
+    const { faults, met } = read(steps, end)
+    expect(faults).toEqual([])
+    expect(met).toEqual(["partMadeMeanwhile"])
+  })
+  it("refuses a title that was taken back before the part was made", () => {
+    const end = recordsOf(club(LAST, "Chess"), part("Yoga"))
+    expect(read(steps, end).faults.join()).toContain(
+      `club ${LAST} has title "Yoga", not "Club" (2) or "Chess" (3)`,
+    )
+  })
+})
+
 describe("a deleted date shows again, and two devices changed the rule", () => {
   const isHidden = (hidden: boolean): Item => ({
     ...hide(SECOND),
