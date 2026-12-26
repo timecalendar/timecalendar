@@ -217,6 +217,8 @@ all. A task deleted for itself is offered alone.
     the command is run late, the number of items differs, or an update brings a new field or kind. Only an item or a field
     that the account does not have at all stays, and is given back at that comparison. A text typed on another device since
     the restore is also lost, without an offer, when this device deletes the item without having received that text.
+15. A text of a line that came back only in part, when the 30 days of that line end before the account has answered, and the
+    text then loses to another one. It is not offered again.
 
 An item can also **come back**, which loses nothing, except for a calendar (loss 12): deleted while signed out
 ([D04](D04-joining-and-leaving.md)), or deleted after the backup that the server was restored from.
@@ -231,7 +233,24 @@ The simulator accepts these cases, and four that other documents settle:
 - what the account refuses, which stays on its device ([edge case 72](../edge-cases.md)).
 
 It accepts no other. It does not play loss 14, because it gives the new epoch at each restore: a rehearsal does
-(`mobile/tools/two-phones/restore.e2e-spec.ts`). A new case stops the work ([product.md](../product.md)).
+(`mobile/tools/two-phones/restore.e2e-spec.ts`).
+
+A new loss is sorted in this order:
+
+1. Find its shortest story first. Take out each rare thing by hand: a restore of the server, a copied phone, a changed
+   clock, a calendar that the server loses, emptied tables, more than 30 days without an answer. Try a full account, a cut
+   download and a press during a request in its place. The story decides, not the seed.
+2. When only actions of students and ordinary bad network are left (several devices, offline, any order, a lost answer, a
+   full account), it is repaired before accounts open, and after that in the next release.
+3. When two rare things are still needed, and the repair is not small and clear, it gets a number in the list above. Small
+   and clear means one function, no new stored value, a written case that fails without it, and no other written case that
+   changes. With one rare thing, it is repaired, unless a decision recorded here accepts it.
+4. A repair never brings a loss into a more common story than the one it repairs. When two reviews in a row find a new loss
+   made by the repair, it stops, and the loss gets a number.
+5. What loses no text, such as a short notice or one line too many, is an accepted case in
+   [edge-cases.md](../edge-cases.md).
+6. The shortest story stays as a written case with its accepted result. The nightly random run stays, and each new alarm is
+   sorted in the same way.
 
 ## Options considered
 
@@ -374,3 +393,13 @@ It accepts no other. It does not play loss 14, because it gives the new epoch at
   cloud-sync-server-1-advisor-asked-again-r1, round 1), 2026-12-26, verdict `revise`; limit in `design.md`: a text that is in a closed line too, or
   that came back as a part of one, stays there without a notice, and is gone when only a part had come back and the 30 days of
   that line end before the account answers; mandate: "auto until the end"; evidence `main` at `bea2e9988`
+- D02, no change of meaning yet (a text brought back twice before the account has answered, then one copy changed): advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-line-limit, round 1), 2026-12-26, verdict `revise`: the loss is
+  not accepted, and is repaired in the next pull request, before accounts open; mandate: "auto until the end"; evidence
+  #1005 at `fe2cf49e2`
+- D02, amendment (how a new loss is sorted, and loss 15): approved by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-line-limit, round 1), 2026-12-26, verdict `approve_with_edits`, all edits applied; mandate:
+  "auto until the end"; evidence #1005 at `fe2cf49e2`
+- D02, no change of meaning (a short notice for a text of an event that was brought back, edge case 125): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-line-limit, round 1), 2026-12-26, verdict `approve_with_edits`;
+  mandate: "auto until the end"; evidence #1005 at `fe2cf49e2`
