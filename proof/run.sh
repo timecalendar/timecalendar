@@ -46,19 +46,16 @@ for v in $VARIANTS; do xcrun simctl install "$UDID" "$W/$v.app"; done
 file() { echo "$(xcrun simctl get_app_container "$UDID" "app.example.probe.$1" data)/Documents/steps.txt"; }
 pid() { xcrun simctl spawn "$UDID" launchctl list | awk -v id="app.example.probe.$1" 'index($3, id) { print $1 }'; }
 echo '{"aps":{"content-available":1},"gcm.message_id":"1","word":"probeword"}' > "$W/p.apns"
-play() { # state
-  for v in $VARIANTS; do
-    rm -f "$(file $v)"; xcrun simctl push "$UDID" "app.example.probe.$v" "$W/p.apns"; sleep 5
-    echo "##### $1, $v: pid '$(pid $v)'"; cat "$(file $v)" 2>/dev/null
-    echo "--- log"
-    xcrun simctl spawn "$UDID" log show --last 6s --info --debug --style compact --predicate \
-      "process == 'CoreSimulatorBridge' OR (process == 'Probe' AND (subsystem CONTAINS 'UIKit' OR subsystem CONTAINS 'UserNotif' OR eventMessage CONTAINS[c] 'notification')) OR (process == 'SpringBoard' AND category == 'RemoteNotifications') OR eventMessage CONTAINS 'on-device' OR eventMessage CONTAINS 'probeword'" \
-      2>/dev/null | cut -c1-330 | head -45
-  done
+xcrun simctl spawn "$UDID" log stream --level debug --style compact --predicate \
+  "process == 'CoreSimulatorBridge' OR process == 'Probe' OR eventMessage CONTAINS 'on-device' OR eventMessage CONTAINS 'probeword' OR (eventMessage CONTAINS 'app.example.probe' AND subsystem CONTAINS 'UserNotif')" > "$W/stream.log" 2>/dev/null &
+sleep 3
+v=fetch
+play() {
+  rm -f "$(file $v)"; echo "##### $1"; a="$(wc -l < "$W/stream.log")"
+  xcrun simctl push "$UDID" "app.example.probe.$v" "$W/p.apns"; sleep 6
+  cat "$(file $v)" 2>/dev/null; echo "--- log"
+  tail -n "+$a" "$W/stream.log" | grep -iE "CoreSimulatorBridge|notif|push|remote|content-avail|on-device|probeword|BSAction" | cut -c12-24,30-330 | head -60
 }
-for v in $VARIANTS; do xcrun simctl launch "$UDID" "app.example.probe.$v" >/dev/null; sleep 4; cat "$(file $v)"; done
-play "one open, one behind"
-xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null; sleep 6
-play suspended
-for v in $VARIANTS; do kill -9 "$(pid $v)"; done; sleep 2
-play stopped
+xcrun simctl launch "$UDID" "app.example.probe.$v" >/dev/null; sleep 5; cat "$(file $v)"; play open
+xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null; sleep 6; play suspended
+kill -9 "$(pid $v)"; sleep 2; play stopped
