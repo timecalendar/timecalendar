@@ -24,6 +24,7 @@ import { MERGED_CALENDARS } from "./mergedCalendarCases"
 import { MOVED_AWAY } from "./movedAwayCases"
 import { MOVED_TASKS } from "./movedTaskCases"
 import { MOVED_BETWEEN_PAGES, MOVED_TO_DELETED } from "./movedToDeletedCases"
+import { NEVER_SET_CASES } from "./neverSetCases"
 import { NOT_KEPT_CASES } from "./notKeptCases"
 import { OFFER_CASES } from "./offerCases"
 import { PAGE_CUT_CASES } from "./pageCutCases"
@@ -70,6 +71,7 @@ export const ALL_CASES = [
   ...JOINING_RULE_CASES,
   ...LINE_CASES,
   ...LINE_END_CASES,
+  ...NEVER_SET_CASES,
   ...NOT_KEPT_CASES,
   ...OFFER_CASES,
   ...PAGE_CUT_CASES,

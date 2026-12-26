@@ -362,7 +362,7 @@ const TEXTS: readonly Case[] = [
       remove(phone, first, "all"),
       ...toLast,
     ],
-    all(shows("10-22 18:00 Club"), meets("copyLost")),
+    all(shows("10-22 18:00 Club, Bring water"), meets()),
   ),
   devices(
     "two dates left get a title here, then Jamais, and the first one goes, and Jamais on the last there",

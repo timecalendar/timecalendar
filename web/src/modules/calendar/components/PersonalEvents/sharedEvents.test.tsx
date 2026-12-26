@@ -10,8 +10,9 @@ import examples from "@timecalendar/client-core/examples/events.json"
 import { startOfDay } from "date-fns"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderWithProviders } from "@/test/render"
-import { eventFieldsOfRow, newEventStart } from "../../business/personalEvents"
+import { newEventStart } from "../../business/personalEvents"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import { seriesContentOf } from "../../store/seriesEdits"
 import { questionTakesAnswers } from "../../testing/seriesScreen"
 import { openTestWorkspace } from "../../testing/workspace"
 import { PersonalEventEditor } from "./PersonalEventEditor"
@@ -210,11 +211,11 @@ describe("the website's form, on the examples shared with the phone", () => {
       await questionTakesAnswers()
       await save()
       await waitFor(() => expect(onClose).toHaveBeenCalled())
-      const after = eventFieldsOfRow(events()[0]!)
+      const [after] = seriesContentOf(useWorkspaceStore.getState()).events
       expect(
-        Object.keys(after).filter(
+        Object.keys(elsewhere).filter(
           (name) =>
-            JSON.stringify(after[name as keyof EventFields]) !==
+            JSON.stringify(after?.[name as keyof EventFields]) !==
             JSON.stringify(elsewhere[name as keyof EventFields]),
         ),
       ).toEqual(saved)

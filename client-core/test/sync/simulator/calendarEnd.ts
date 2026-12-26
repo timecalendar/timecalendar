@@ -59,6 +59,8 @@ export const ACCEPTED = {
     "design: one device chose Jamais on the first date, and another made a part of the series: a date of it that was deleted shows again",
   deletedDateBack:
     "design: a device deleted a date of a series, another deleted the series without having seen that, and one of the two took its deletion of the series back: the date shows again",
+  deletedDateInPart:
+    "design: a device deleted a date that was an event of its own, and another, which had not seen that, deleted the series or the following dates later: a part that it did not know shows the date again",
   startHidden:
     "design: a device made an event repeat, then deleted or moved its first date, and another one had written on that event: it shows on the next dates",
   serverRestored:
@@ -1233,6 +1235,8 @@ class End {
       return this.#accept("hiddenDateBack")
     if (last.every(isDeletion) && this.#isBackWithOthers(key, date.event))
       return this.#accept("deletedDateBack")
+    if (last.every(isDeletion) && this.#isBackInPart(key, date))
+      return this.#accept("deletedDateInPart")
     const part = this.#now.parts.find(({ record }) => record === date.event)
     /** Another part of now starts on the same day, and this device did not have both. */
     const isTwinOf = (seen: Screen) =>
@@ -1353,6 +1357,39 @@ class End {
           return false
         return isBack || several.includes(undone)
       })
+    )
+  }
+
+  /**
+   * Each time that this date was deleted alone, it was an event of its own, and another device,
+   * which had not seen that, deleted the series or the following dates later. The date became
+   * visible with it, in a part that this device did not know. A date that is deleted last stays
+   * deleted.
+   */
+  #isBackInPart(key: string, { event, isRepeated }: ShownDate): boolean {
+    const alone = this.#logs.filter(
+      (one) =>
+        isDeletion(one) &&
+        one.did.do === "edit" &&
+        one.did.answer === "this" &&
+        one.was.has(key),
+    )
+    const showsLater = (one: Entry, other: Entry) =>
+      isDeletion(other) &&
+      (isAllDeleted(other) || isCut(other)) &&
+      other.id > one.id &&
+      isConcurrent(one, other) &&
+      !has(other.before, event) &&
+      this.#isHidden(other.before, key) &&
+      !this.#isHidden(other.after, key)
+    return (
+      isRepeated &&
+      alone.length > 0 &&
+      alone.every(
+        (one) =>
+          one.was.get(key)?.every((date) => !date.isRepeated) &&
+          this.#logs.some((other) => showsLater(one, other)),
+      )
     )
   }
 
@@ -1800,7 +1837,9 @@ class End {
       items.some(hasTyped) ||
       offers.some(
         (line) =>
-          OFFERED.every((name) => name in line.fields) && hasTyped(line),
+          // An event without a place or a note was never given one.
+          OFFERED.every((name) => name in line.fields || !(name in fields)) &&
+          hasTyped(line),
       )
     )
   }
@@ -1968,7 +2007,8 @@ class End {
     const ruleIn = (screen: Screen) =>
       fieldsIn(screen, given.event)?.repeat as Repeat | null | undefined
     const starters = this.#logs.filter(
-      ({ before, after }) => ruleIn(before) === null && ruleIn(after),
+      ({ before, after }) =>
+        has(before, given.event) && !ruleIn(before) && ruleIn(after),
     )
     const maker = this.#logs.find(
       ({ before, after }) => !has(before, own.event) && has(after, own.event),

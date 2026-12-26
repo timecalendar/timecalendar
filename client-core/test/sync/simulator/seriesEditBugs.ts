@@ -3,8 +3,8 @@ import type { Bug } from "./bugs"
 // What could go wrong when a student changes the dates of a series: in the records that
 // `planSeriesEdit` writes, and in what an app does with them. Each one is found by a
 // script of `seriesEditCases.ts`, `seriesPlanCases.ts`, `seriesCutCases.ts`,
-// `seriesHiddenCases.ts`, `seriesAcceptedCases.ts`, `seriesRareCases.ts` or
-// `freedDayCases.ts`.
+// `seriesHiddenCases.ts`, `seriesAcceptedCases.ts`, `seriesRareCases.ts`,
+// `neverSetCases.ts` or `freedDayCases.ts`.
 
 const PLAN = "src/events/seriesPlan.ts"
 const TYPED = "src/events/typedChange.ts"
@@ -187,7 +187,7 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     "a changed date takes the new title of its series in the place of its own",
     [
       PLAN,
-      "texts[name] !== undefined && event[name] === series.event[name]",
+      "texts[name] !== undefined && isSame(event[name], series.event[name])",
       "texts[name] !== undefined",
     ],
   ),
@@ -373,11 +373,7 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
   bug(
     "undoLosesFamily",
     "a series that an undo makes again does not say its family",
-    [
-      WRITES,
-      "fields: { ...fields, partOf: fields.partOf ?? partOf }",
-      "fields",
-    ],
+    [WRITES, "            ...(partOf && !event.partOf && { partOf }),\n", ""],
   ),
   bug("undoWithoutTasks", "an event that an undo makes again has no tasks", [
     WRITES,
@@ -505,4 +501,33 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
       "    void hasTasks\n    this.moveTasks(copy.id, id)\n",
     ],
   ),
+  // --- What nobody ever set, and what a student emptied ---
+  bug("copySaysEmptied", "a copy says that a student emptied what nobody set", [
+    WRITES,
+    "SeriesEvent): SeriesEventFields =>\n  fields\n",
+    "SeriesEvent): SeriesEventFields => ({ description: null, exam: null, ...fields })\n",
+  ]),
+  bug(
+    "copyForgetsEmptied",
+    "a copy does not say that a student emptied a field",
+    [
+      WRITES,
+      "SeriesEvent): SeriesEventFields =>\n  fields\n",
+      "SeriesEvent): SeriesEventFields =>\n  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null)) as never\n",
+    ],
+  ),
+  bug(
+    "emptiedKept",
+    "a changed date with an emptied note does not take the one of all",
+    [
+      PLAN,
+      "isSame(event[name], series.event[name])",
+      "event[name] === series.event[name]",
+    ],
+  ),
+  bug("firstTextStays", "an undo leaves a first note where it is", [
+    WRITES,
+    "[name, from[name] ?? null]",
+    "[name, from[name]]",
+  ]),
 ]

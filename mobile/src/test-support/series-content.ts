@@ -22,7 +22,7 @@ export function storeContent({ events, marks, tasks }: SeriesContent): void {
           startsAt: dateToIso(time.startsAt),
           endsAt: dateToIso(time.endsAt),
         },
-        exam: exam ? EXAMS[exam] : null,
+        ...(exam !== undefined && { exam: exam && EXAMS[exam] }),
         repeat: repeat as null,
         partOf: partOf as null,
       },

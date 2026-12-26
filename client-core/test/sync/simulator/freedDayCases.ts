@@ -99,6 +99,91 @@ const DELETED_DAY: readonly Case[] = [
   ),
 ]
 
+/** Seed 9113: the laptop deletes a changed date and makes a part, and the phone sees neither. */
+const deleteThird = remove(laptop, third, "this")
+const deleteAll = remove(phone, first, "all")
+const judoSince = save(laptop, second, "following", { title: "Judo" })
+const changeThird = [
+  save(laptop, third, "this", { title: "Match" }),
+  sync(laptop),
+  sync(phone),
+]
+const DELETED_IN_PART: readonly Case[] = [
+  ...[
+    { name: "laptop", syncs: syncAll },
+    { name: "phone", syncs: syncBoth },
+  ].map(({ name, syncs }) =>
+    devices(
+      `a changed date is deleted here before a new part, then all go there, and the ${name} syncs first: the part shows it again`,
+      [...changeThird, deleteThird, judoSince, deleteAll, ...syncs],
+      all(
+        shows(
+          "10-15 18:00 Judo",
+          "10-22 18:00 Judo",
+          "10-29 18:00 Judo",
+          "11-05 18:00 Judo",
+        ),
+        meets("partOfDeletedSeries", "deletedDateInPart"),
+      ),
+    ),
+  ),
+  devices(
+    "a changed date is deleted here before a new part, then the following ones go there: the part shows it again",
+    [
+      ...changeThird,
+      deleteThird,
+      judoSince,
+      remove(phone, second, "following"),
+      ...syncAll,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-15 18:00 Judo",
+        "10-22 18:00 Judo",
+        "10-29 18:00 Judo",
+        "11-05 18:00 Judo",
+      ),
+      meets("twoCuts", "deletedDateInPart"),
+    ),
+  ),
+  devices(
+    "the following ones go there, then a changed date is deleted here after a new part: it stays deleted",
+    [
+      ...changeThird,
+      remove(phone, second, "following"),
+      judoSince,
+      deleteThird,
+      ...syncAll,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-15 18:00 Judo",
+        "10-29 18:00 Judo",
+        "11-05 18:00 Judo",
+      ),
+      meets("twoCuts"),
+    ),
+  ),
+  devices(
+    "a date that never changed is deleted here before a new part, then all go there: it stays deleted",
+    [deleteThird, judoSince, deleteAll, ...syncAll],
+    all(
+      shows("10-15 18:00 Judo", "10-29 18:00 Judo", "11-05 18:00 Judo"),
+      meets("partOfDeletedSeries"),
+    ),
+  ),
+  devices(
+    "all go there, then a changed date is deleted here after a new part: it stays deleted",
+    [...changeThird, deleteAll, judoSince, deleteThird, ...syncAll],
+    all(
+      shows("10-15 18:00 Judo", "10-29 18:00 Judo", "11-05 18:00 Judo"),
+      meets("partOfDeletedSeries"),
+    ),
+  ),
+]
+
 /** Nothing is lost here, but no name of the judge tells these stories: it refuses them. */
 const WITHOUT_NAME: readonly Case[] = [
   {
@@ -275,6 +360,14 @@ export const FREED_DAY_SPOTS = [
     one: devices(
       "a date is shown again there, then its changed one is deleted here, for the judge alone",
       [...matchHere, ...shownThere, removeSecond, ...syncAll],
+      () => undefined,
+    ),
+  },
+  {
+    bug: "deletedDateNotSaid",
+    one: devices(
+      "all go there, then a changed date is deleted here, for the judge alone",
+      [...changeThird, deleteAll, judoSince, deleteThird, ...syncAll],
       () => undefined,
     ),
   },
@@ -560,6 +653,7 @@ export const FREED_DAY_CASES: readonly Case[] = [
     ),
   ),
   ...DELETED_DAY,
+  ...DELETED_IN_PART,
   ...WITHOUT_NAME,
   ...HELD_DAY,
   ...DELETED_LAST,

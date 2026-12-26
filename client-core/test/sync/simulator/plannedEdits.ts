@@ -307,21 +307,20 @@ export function newEvent(
         endsAt: new Date(startsAt + minutes * MINUTE).toISOString(),
       },
       location: "Gymnase",
-      description: null,
-      exam: null,
-      repeat: repeat
-        ? {
-            from: day,
-            shift: 0,
-            every,
-            unit,
-            // One day alone is the one of the date: no rule names it.
-            weekdays: weekdays && weekdays.length > 1 ? [...weekdays] : null,
-            until: until ?? null,
-            zone: "Europe/Paris",
-          }
-        : null,
-      partOf: null,
+      // Nothing for the note and the exam mark, as in the apps: a null says "cleared".
+      ...(repeat && {
+        repeat: {
+          from: day,
+          shift: 0,
+          every,
+          unit,
+          // One day alone is the one of the date: no rule names it.
+          weekdays: weekdays && weekdays.length > 1 ? [...weekdays] : null,
+          until: until ?? null,
+          zone: "Europe/Paris",
+        },
+        partOf: null,
+      }),
     },
   }
 }

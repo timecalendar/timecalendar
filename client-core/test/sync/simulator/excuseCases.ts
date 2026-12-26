@@ -808,23 +808,8 @@ const RULE_WITHOUT_DATE = devices(
   null,
 )
 
-/** No text is lost in these, and to know them the judge would have to excuse too much. */
+/** No text is lost in this one, and to know it the judge would have to excuse too much. */
 const SEEDS_REFUSED: readonly Case[] = [
-  {
-    ...devices(
-      "seed 322007115: a date of a new part moves here, is deleted alone, and shows again when all go there",
-      [
-        addTask(laptop, second, "Racket"),
-        save(phone, second, "following", { repeat: { unit: "day", every: 5 } }),
-        save(phone, second, "this", { days: 7 }),
-        removeDate(phone, third, "this"),
-        removeDate(laptop, first, "all"),
-        ...syncBoth,
-      ],
-      null,
-    ),
-    breaks: "CALENDAR",
-  },
   {
     ...devices(
       "seed 986000865: a changed first date repeats here, and moves with the series there: the first date is missing",
@@ -847,6 +832,18 @@ const ALLOWED: readonly Case[] = [
   { ...STILL_REFUSED, breaks: "CALENDAR" },
   { ...RULE_WITHOUT_DATE, breaks: "CALENDAR" },
   ...SEEDS_REFUSED,
+  devices(
+    "seed 322007115: a date of a new part moves here, is deleted alone, and shows again when all go there",
+    [
+      addTask(laptop, second, "Racket"),
+      save(phone, second, "following", { repeat: { unit: "day", every: 5 } }),
+      save(phone, second, "this", { days: 7 }),
+      removeDate(phone, third, "this"),
+      removeDate(laptop, first, "all"),
+      ...syncBoth,
+    ],
+    meets("deletedDateInPart"),
+  ),
   devices(
     "seed 322013516: notes are taken back here before a restore, and those of the other device stay",
     [

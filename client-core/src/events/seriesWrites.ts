@@ -39,16 +39,13 @@ export const isSame = (a: unknown, b: unknown): boolean => {
   )
 }
 
-/** What is stored now, with a null where nothing was ever set. */
-export const fieldsOf = ({
-  id: _,
-  ...event
-}: SeriesEvent): SeriesEventFields => ({
-  ...event,
-  exam: event.exam ?? null,
-  repeat: event.repeat ?? null,
-  partOf: event.partOf ?? null,
-})
+/**
+ * What another event gets of this one. What nobody ever set stays absent: a null says that
+ * a student emptied it. After a restore of the server, it would win over the note that
+ * another device gives back.
+ */
+export const copyOf = ({ id: _, ...fields }: SeriesEvent): SeriesEventFields =>
+  fields
 
 /**
  * A task that moves to an event which goes in the same edit is deleted instead, by its own
@@ -120,10 +117,10 @@ export class SeriesWrites {
 
   /**
    * Writes only what differs. A null counts where nothing was ever set: a joining could
-   * otherwise take an old value from another device.
+   * otherwise take an old value from another device. An undo writes it too, to take a first
+   * note away.
    */
   changeEvent(event: SeriesEvent, fields: EventWrite, by: WrittenBy) {
-    const before = fieldsOf(event)
     const names = FIELDS.filter(
       (name) =>
         fields[name] !== undefined &&
@@ -131,7 +128,7 @@ export class SeriesWrites {
     )
     if (names.length === 0) return
     const pick = (from: EventWrite, order: typeof names): EventWrite =>
-      Object.fromEntries(order.map((name) => [name, from[name]]))
+      Object.fromEntries(order.map((name) => [name, from[name] ?? null]))
     const head = {
       do: "change",
       kind: "personalEvent",
@@ -139,7 +136,7 @@ export class SeriesWrites {
       by,
     } as const
     this.#add({ ...head, fields: pick(fields, names) }, () => [
-      { ...head, fields: pick(before, [...names].reverse()) },
+      { ...head, fields: pick(event, [...names].reverse()) },
     ])
   }
 
@@ -163,7 +160,7 @@ export class SeriesWrites {
     const id = isTaken ? this.#ids.newId() : computed
     this.#made.add(id)
     const event = {
-      ...fieldsOf(copy),
+      ...copyOf(copy),
       // Always both. With `partOf` alone in the account, a joining could take the rule
       // from a device, and this date would become a series that ends the first one.
       partOf: date,
@@ -334,14 +331,16 @@ export class SeriesWrites {
     this.#add({ do: "delete", kind, record: event.id, tasks }, () => {
       const record = this.#ids.newId()
       this.#madeAgain.set(event.id, record)
-      const fields = fieldsOf(event)
       return [
         {
           do: "create",
           kind,
           record,
           by: "student",
-          fields: { ...fields, partOf: fields.partOf ?? partOf },
+          fields: {
+            ...copyOf(event),
+            ...(partOf && !event.partOf && { partOf }),
+          },
         },
         ...this.#makeTasksAgain(event.id, record),
       ]

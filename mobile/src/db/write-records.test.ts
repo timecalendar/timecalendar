@@ -337,6 +337,23 @@ describe("never set, and cleared", () => {
     expect(readRecord("personalEvent", "pers-1")).toEqual(eventFields)
   })
 
+  it("takes an empty one that was compared with the screen for an edit", () => {
+    student(newEvent("pers-1"))
+    const { records, undo } = student({
+      do: "change",
+      kind: "personalEvent",
+      record: "pers-1",
+      fields: { location: null },
+      isCompared: true,
+    })
+    expect(records[0]?.outcome).toBe("saved")
+    const emptied = { ...eventFields, location: null }
+    expect(readRecord("personalEvent", "pers-1")).toEqual(emptied)
+    // An account can have it already: nothing makes it "never set" again.
+    student(...undo)
+    expect(readRecord("personalEvent", "pers-1")).toEqual(emptied)
+  })
+
   it("records what an account says is cleared", () => {
     device(
       newEvent("pers-1", { location: null }),

@@ -9,9 +9,15 @@ import type { ZoneClock } from "./zones"
 
 export type EventTime = EventFields["time"]
 
-/** A personal event as it is stored, with every field of the account. */
+/**
+ * A personal event as it is stored, with every field of the account. A field that nobody
+ * ever set is absent, and never null: that is one that a student emptied.
+ */
 export type SeriesEvent = DatedEvent &
-  Omit<EventFields, "time"> & { exam?: ExamChoice | null | undefined }
+  Pick<EventFields, "title" | "color"> &
+  Partial<Pick<EventFields, "location" | "description">> & {
+    exam?: ExamChoice | null
+  }
 
 export type SeriesTask = { id: string } & FieldsByKind["task"]
 
@@ -83,11 +89,7 @@ export type SeriesIds = {
  */
 export type WrittenBy = "student" | "repair"
 
-export type SeriesEventFields = EventFields & {
-  exam: ExamChoice | null
-  repeat: object | null
-  partOf: object | null
-}
+export type SeriesEventFields = Omit<SeriesEvent, "id">
 
 /**
  * One record to write, with the names of the contract of the sync. The order of the
@@ -99,7 +101,7 @@ export type SeriesWrite =
       kind: "personalEvent"
       record: string
       by: WrittenBy
-      /** An event made again by an undo carries every field that it was given with. */
+      /** An event made again by an undo has every field that it had, and no other one. */
       fields: SeriesEventFields
     }
   | {
