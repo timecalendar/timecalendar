@@ -92,9 +92,12 @@ const FOLLOWED: StateOfDate = {
   isAway: false,
   isGone: false,
   isDeleted: false,
-  isOnlyThisDate: false,
+  hasOtherDates: false,
+  isNewEvent: false,
+  inRows: null,
 }
 let mockStateOfDate = FOLLOWED
+let mockIsOnlyThisDate = false
 // The date of the form is read from the real database in edited-elsewhere.sqlite.test.tsx.
 jest.mock("@/features/personal-events/data", () => {
   const actual = jest.requireActual<
@@ -102,7 +105,7 @@ jest.mock("@/features/personal-events/data", () => {
   >("@/features/personal-events/data")
   const useDateOfForm: typeof actual.useDateOfForm = (event) =>
     event ? { date: actual.toDateOnScreen(event), ...mockStateOfDate } : null
-  return { ...actual, useDateOfForm }
+  return { ...actual, useDateOfForm, isOnlyThisDate: () => mockIsOnlyThisDate }
 })
 jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
   usePersonalEventEdit: jest.fn(),
@@ -202,6 +205,7 @@ beforeEach(() => {
   mockCreate.mockClear().mockResolvedValue(true)
   mockStart.mockReset().mockResolvedValue("saved")
   mockStateOfDate = FOLLOWED
+  mockIsOnlyThisDate = false
   mockUseLocalSearchParams.mockReturnValue({})
   mockUseCreateEvent.mockReturnValue({ create: mockCreate, failed: false })
   mockUsePersonalEventEdit.mockReturnValue(editWith(null))
@@ -424,7 +428,7 @@ describe("PersonalEventFormScreen", () => {
     })
 
     it("says under the hours that they are for this date alone", async () => {
-      mockStateOfDate = { ...FOLLOWED, isOnlyThisDate: true }
+      mockIsOnlyThisDate = true
       useEditEvent()
       const view = await render(<PersonalEventFormScreen />)
       expect(
@@ -577,7 +581,7 @@ describe("PersonalEventFormScreen", () => {
       useEditEvent()
       const view = await render(<PersonalEventFormScreen />)
       expect(view.queryByText(says)).toBeNull()
-      mockStateOfDate = { ...FOLLOWED, isOnlyThisDate: true }
+      mockIsOnlyThisDate = true
       await view.rerender(<PersonalEventFormScreen />)
       expect(view.getByText(says)).toBeOnTheScreen()
       expect(

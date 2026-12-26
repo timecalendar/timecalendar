@@ -294,7 +294,8 @@ describe("a date of a series", () => {
     { date: { event: BASKET.uid, day: "2026-10-29" }, hidden: true },
   ]
   const CHANGED = "This event has changed. Open it again to continue."
-  const GONE = "This event no longer exists. Save it to add it again."
+  const GONE =
+    "This event no longer exists, but other dates are still there. Save it to add it again."
   const NOT_SAVED =
     "This event changed in the meantime. Your change was not saved."
 

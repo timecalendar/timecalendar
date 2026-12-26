@@ -13,6 +13,7 @@ import {
   formatShortDay,
   formatTime,
   formatTimeRange,
+  formatWholeDay,
   resolveLocale,
 } from "./format"
 
@@ -85,6 +86,30 @@ describe("formatShortDay", () => {
     const lateEvening = new Date("2026-06-15T23:30:00.000Z")
     expect(formatShortDay(lateEvening, "en", "Pacific/Noumea")).toBe(
       "Tue, Jun 16, 2026",
+    )
+  })
+})
+
+describe("formatWholeDay", () => {
+  it.each([
+    ["2026-10-15", "jeu. 15 octobre 2026", "Thu, Oct 15, 2026"],
+    ["2026-10-01", "jeu. 1er octobre 2026", "Thu, Oct 1, 2026"],
+    // Not the 21, the 31 or the year.
+    ["2026-10-21", "mer. 21 octobre 2026", "Wed, Oct 21, 2026"],
+    ["2026-10-31", "sam. 31 octobre 2026", "Sat, Oct 31, 2026"],
+  ])("names %s in a sentence", (day, fr, en) => {
+    const noon = new Date(`${day}T12:00:00.000Z`)
+    expect(formatWholeDay(noon, "fr", "Europe/Paris")).toBe(fr)
+    expect(formatWholeDay(noon, "en", "Europe/Paris")).toBe(en)
+  })
+
+  it("is the day in the display zone", () => {
+    const lateEvening = new Date("2026-09-30T22:30:00.000Z")
+    expect(formatWholeDay(lateEvening, "fr", "Europe/Paris")).toBe(
+      "jeu. 1er octobre 2026",
+    )
+    expect(formatWholeDay(lateEvening, "fr", "UTC")).toBe(
+      "mer. 30 septembre 2026",
     )
   })
 })

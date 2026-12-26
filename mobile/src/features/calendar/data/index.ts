@@ -73,7 +73,7 @@ export {
   useCalendarEventsSnapshot,
 } from "./events"
 export { isExamCalendarEvent, resolveExamCalendarEvent } from "./exam-detection"
-export { dateInText, repeatText } from "./repeat-words"
+export { dateInText, rankInMonth, repeatText } from "./repeat-words"
 export { encodeExamOverrides, parseExamOverrides } from "./exam-overrides"
 export {
   type ExamOverrideActions,
@@ -102,6 +102,7 @@ export {
   formatShortDay,
   formatTime,
   formatTimeRange,
+  formatWholeDay,
   resolveLocale,
 } from "./format"
 export { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"

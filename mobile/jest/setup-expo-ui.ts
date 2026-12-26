@@ -249,8 +249,11 @@ jest.mock("@expo/ui/swift-ui/modifiers", () => {
       modifier("multilineTextAlignment", value),
     background: (color: unknown, shape?: unknown) =>
       modifier("background", { color, shape }),
+    contentShape: (shape: unknown) => modifier("contentShape", shape),
+    layoutPriority: (value: number) => modifier("layoutPriority", value),
     shapes: {
       capsule: () => ({ shape: "capsule" }),
+      rectangle: () => ({ shape: "rectangle" }),
       roundedRectangle: (params: object) => ({
         shape: "roundedRectangle",
         ...params,
@@ -540,6 +543,47 @@ jest.mock("@expo/ui/swift-ui", () => {
       props.children,
     )
   }
+  // A menu that is closed has no items, and an item closes it.
+  const CloseMenu = React.createContext(null)
+  function Menu(props: {
+    label: unknown
+    children?: unknown
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    const [isOpen, setOpen] = React.useState(false)
+    return React.createElement(
+      View,
+      null,
+      React.createElement(
+        Pressable,
+        {
+          testID: modifierValue(props.modifiers, "accessibilityIdentifier"),
+          accessibilityRole: "button",
+          accessibilityLabel: modifierValue(
+            props.modifiers,
+            "accessibilityLabel",
+          ),
+          accessibilityValue: {
+            text: modifierValue(props.modifiers, "accessibilityValue"),
+          },
+          onPress: () => setOpen(true),
+        },
+        typeof props.label === "string"
+          ? React.createElement(NativeText, null, props.label)
+          : props.label,
+      ),
+      isOpen
+        ? React.createElement(
+            CloseMenu.Provider,
+            { value: () => setOpen(false) },
+            props.children,
+          )
+        : null,
+    )
+  }
+  function Divider() {
+    return React.createElement(View, { testID: "swiftui-divider" })
+  }
   function Toggle(props: {
     label?: string
     children?: unknown
@@ -547,6 +591,7 @@ jest.mock("@expo/ui/swift-ui", () => {
     onIsOnChange?: (value: boolean) => void
     modifiers?: { $type: string; value: unknown }[]
   }) {
+    const closeMenu = React.useContext(CloseMenu)
     return React.createElement(
       Pressable,
       {
@@ -554,7 +599,10 @@ jest.mock("@expo/ui/swift-ui", () => {
         accessibilityRole: "switch",
         accessibilityLabel: props.label,
         accessibilityState: { checked: props.isOn },
-        onPress: () => props.onIsOnChange?.(!props.isOn),
+        onPress: () => {
+          closeMenu?.()
+          props.onIsOnChange?.(!props.isOn)
+        },
         onValueChange: props.onIsOnChange,
       },
       props.children ?? React.createElement(NativeText, null, props.label),
@@ -731,12 +779,14 @@ jest.mock("@expo/ui/swift-ui", () => {
     BottomSheet,
     Button,
     DatePicker,
+    Divider,
     Form,
     Group,
     HStack,
     Host,
     Image,
     LabeledContent,
+    Menu,
     Picker,
     ProgressView,
     RNHostView,

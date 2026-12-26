@@ -44,6 +44,8 @@ type NativeListRadioDialogOption<Value extends string> = {
   label: string
   value: Value
   hint?: readonly NativeListRadioDialogHint[] | undefined
+  /** A few quiet words at the end of the line, or under it when there is no room. */
+  detail?: string | undefined
 }
 
 type NativeListRadioDialogProps<Value extends string> = {
@@ -87,6 +89,12 @@ const ROW_INSET = 8
 const ROW_PADDING = 12
 const LABEL_GAP = 12
 const RADIO_SIZE = 24
+const DETAIL_GAP = 12
+// The longest label and its detail on one line, "Toutes les 2 semaines" and "vendredi".
+const LINE_WITH_DETAIL = 240
+/** What a dialog leaves to that line: its margins, its padding, the row and its circle. */
+const AROUND_LINE =
+  2 * EDGE_MARGIN + 48 + 2 * ROW_INSET + RADIO_SIZE + LABEL_GAP
 
 const TEXT_GAP = 16
 
@@ -121,12 +129,13 @@ export function NativeListRadioDialog<Value extends string>(
 
 /** The room and the title for this window and this size of text. */
 function useDialogLayout() {
-  const { height, fontScale } = useWindowDimensions()
+  const { height, width, fontScale } = useWindowDimensions()
   const largeText = isAccessibilityTextSize(fontScale)
   const short = height < (largeText ? LARGE_TEXT_SHORT_WINDOW : SHORT_WINDOW)
   const shortTypography = largeText ? "titleSmall" : "titleMedium"
   return {
     short,
+    hasRoomForDetail: width - AROUND_LINE >= LINE_WITH_DETAIL * fontScale,
     titleTypography: short ? shortTypography : "headlineSmall",
     margins: [
       largeText ? LARGE_TEXT_EDGE_MARGIN : EDGE_MARGIN,
@@ -152,7 +161,8 @@ function RadioDialog<Value extends string>({
 }: NativeListRadioDialogProps<Value>) {
   const palette = useMaterialColors()
   const scheme = useResolvedScheme()
-  const { short, titleTypography, margins } = useDialogLayout()
+  const { short, hasRoomForDetail, titleTypography, margins } =
+    useDialogLayout()
   // Mounted only while visible, so each opening starts from `value`.
   const [pending, setPending] = useState(value)
   const confirms = confirmLabel !== undefined
@@ -192,6 +202,7 @@ function RadioDialog<Value extends string>({
           <DialogBody
             notice={notice}
             options={options}
+            hasRoomForDetail={hasRoomForDetail}
             notes={notes}
             selected={selected}
             testID={dialogTestID}
@@ -230,6 +241,7 @@ function RadioDialog<Value extends string>({
 function DialogBody<Value extends string>({
   notice,
   options,
+  hasRoomForDetail,
   notes = [],
   selected,
   testID: bodyTestID,
@@ -238,6 +250,7 @@ function DialogBody<Value extends string>({
   NativeListRadioDialogProps<Value>,
   "notice" | "options" | "notes" | "testID"
 > & {
+  hasRoomForDetail: boolean
   selected: Value
   onPick: (value: Value) => void
 }) {
@@ -262,6 +275,8 @@ function DialogBody<Value extends string>({
             key={option.value}
             label={option.label}
             hint={option.hint}
+            detail={option.detail}
+            hasRoomForDetail={hasRoomForDetail}
             selected={option.value === selected}
             testID={`${bodyTestID}-${option.value}`}
             onSelect={() => onPick(option.value)}
@@ -290,17 +305,25 @@ function DialogBody<Value extends string>({
 function RadioRow({
   label,
   hint = [],
+  detail,
+  hasRoomForDetail,
   selected,
   testID: rowTestID,
   onSelect,
 }: {
   label: string
   hint?: readonly NativeListRadioDialogHint[] | undefined
+  detail: string | undefined
+  hasRoomForDetail: boolean
   selected: boolean
   testID: string
   onSelect: () => void
 }) {
   const palette = useMaterialColors()
+  const lines =
+    detail === undefined || hasRoomForDetail
+      ? hint
+      : [{ text: detail }, ...hint]
   return (
     <Row
       verticalAlignment="top"
@@ -331,7 +354,7 @@ function RadioRow({
           <MaterialText color={palette.onSurface} style={labelStyle}>
             {label}
           </MaterialText>
-          {hint.map(({ text, strong }) => (
+          {lines.map(({ text, strong }) => (
             <MaterialText
               key={text}
               color={palette.onSurfaceVariant}
@@ -345,6 +368,17 @@ function RadioRow({
           ))}
         </Column>
       </Box>
+      {detail === undefined || !hasRoomForDetail ? null : (
+        <Box
+          contentAlignment="center"
+          modifiers={[padding(DETAIL_GAP, 0, ROW_INSET, 0)]}
+        >
+          <MaterialText style={labelStyle}>{""}</MaterialText>
+          <MaterialText color={palette.onSurfaceVariant} style={textStyle}>
+            {detail}
+          </MaterialText>
+        </Box>
+      )}
     </Row>
   )
 }

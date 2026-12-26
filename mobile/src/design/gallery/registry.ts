@@ -5,6 +5,7 @@ import * as floatingAction from "@/components/chrome/floating-action.gallery"
 import * as glassSurface from "@/components/chrome/glass-surface.gallery"
 import * as headerAction from "@/components/chrome/header-action.gallery"
 import * as headerToolbar from "@/components/chrome/header-toolbar.gallery"
+import * as iosMenuRow from "@/components/chrome/ios-menu-row.gallery"
 import * as menuView from "@/components/chrome/menu-view.gallery"
 import * as nativeListNumericEditor from "@/components/chrome/native-list-numeric-editor.gallery"
 import * as nativeList from "@/components/chrome/native-list.gallery"
@@ -69,6 +70,7 @@ export const galleryModules: readonly GalleryModule[] = [
   nativeTextEntryDialog,
   nativeListNumericEditor,
   menuView,
+  iosMenuRow,
   headerAction,
   sheetHeader,
   headerToolbar,

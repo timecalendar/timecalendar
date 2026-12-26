@@ -57,6 +57,12 @@ export function capitalized(text: string, locale: AppLocale): string {
   return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)
 }
 
+/** The first of a month is "1er" in French, which date-fns only writes alone. */
+const withRank = (text: string, locale: AppLocale): string =>
+  locale === "fr"
+    ? text.replace(/(^|\s)1(?=\s)/gu, (_, before: string) => `${before}1er`)
+    : text
+
 /** Formats a normalized 0–23 hour start from an explicit device preference. */
 export function formatHourStartLabel(
   hour: number,
@@ -224,6 +230,25 @@ export function formatShortDay(
   return formatInTimeZone(day, zone, SHORT_DAYS[locale], {
     locale: LOCALES[locale],
   })
+}
+
+const WHOLE_DAYS = {
+  fr: "EEE d MMMM yyyy",
+  en: "EEE, MMM d, yyyy",
+} as const satisfies Record<AppLocale, string>
+
+/** A day inside a sentence: "jeu. 1er octobre 2026" / "Thu, Oct 1, 2026". */
+export function formatWholeDay(
+  day: Date,
+  locale: AppLocale,
+  zone: string,
+): string {
+  return withRank(
+    formatInTimeZone(day, zone, WHOLE_DAYS[locale], {
+      locale: LOCALES[locale],
+    }),
+    locale,
+  )
 }
 
 export function formatDayMonth(

@@ -24,6 +24,7 @@ export function PersonalEventLayoutIos({
   start,
   end,
   timeNote,
+  repeat,
   color,
   notes,
   deletion,
@@ -67,6 +68,17 @@ export function PersonalEventLayoutIos({
             text={timeNote}
           />
         </View>
+      ) : null}
+
+      {repeat ? (
+        <ListSection
+          testID="personal-event-section-repeat"
+          footer={repeat.notes ?? undefined}
+        >
+          <ListCell testID="personal-event-repeat-cell" padded={false}>
+            {repeat.line}
+          </ListCell>
+        </ListSection>
       ) : null}
 
       <ListSection testID="personal-event-section-color">

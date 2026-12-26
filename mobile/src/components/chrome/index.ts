@@ -41,6 +41,11 @@ export {
   type HeaderToolbarAction,
   type HeaderToolbarProps,
 } from "@/components/chrome/header-toolbar"
+export {
+  IosMenuRow,
+  type IosMenuRowOption,
+  type IosMenuRowProps,
+} from "@/components/chrome/ios-menu-row"
 export { NativeTabs } from "@/components/chrome/native-tabs"
 export {
   NativeTextEntryDialog,

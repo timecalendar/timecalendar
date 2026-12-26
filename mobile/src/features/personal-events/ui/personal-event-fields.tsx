@@ -25,6 +25,10 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { SWATCH_NAME_KEYS, SWATCH_PRESETS } from "./color-swatch-presets"
 import { PersonalEventLayoutAndroid } from "./personal-event-layout-android"
 import { PersonalEventLayoutIos } from "./personal-event-layout-ios"
+import { repeatNotes } from "./repeat/repeat-form-words"
+import { RepeatLine } from "./repeat/repeat-line"
+import { RepeatNotes } from "./repeat/repeat-notes"
+import type { FormRepeat } from "./repeat/use-form-repeat"
 
 export type UpdateEventFormValue = <K extends keyof EventFormValues>(
   key: K,
@@ -40,6 +44,8 @@ type PersonalEventFieldsProps = {
   notice?: ReactNode
   /** The other dates of its series cannot follow these hours. */
   isOnlyThisDate: boolean
+  /** Null when the event cannot repeat. */
+  repeat: FormRepeat | null
   autoFocusTitle: boolean
   locale: AppLocale
   displayZone: string
@@ -61,6 +67,7 @@ export function PersonalEventFields({
   failure,
   notice,
   isOnlyThisDate,
+  repeat,
   autoFocusTitle,
   locale,
   displayZone,
@@ -84,6 +91,9 @@ export function PersonalEventFields({
     formatTime: (date: Date) =>
       formatClockTime(date, locale, displayZone, uses24HourClock),
   }
+
+  const reader = { t, locale, zone: displayZone }
+  const repeatNote = repeat && repeatNotes(repeat.form, reader)
 
   const Layout = ios ? PersonalEventLayoutIos : PersonalEventLayoutAndroid
   return (
@@ -149,6 +159,22 @@ export function PersonalEventFields({
       }
       timeNote={
         isOnlyThisDate ? t("personalEvents.scope.onlyThisDate") : undefined
+      }
+      repeat={
+        repeat &&
+        repeatNote && {
+          line: (
+            <RepeatLine
+              repeat={repeat}
+              notes={repeatNote.texts.join(" ")}
+              reader={reader}
+            />
+          ),
+          notes:
+            repeatNote.texts.length > 0 ? (
+              <RepeatNotes notes={repeatNote} />
+            ) : null,
+        }
       }
       color={
         <ColorSwatchField

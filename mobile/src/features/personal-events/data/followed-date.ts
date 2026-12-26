@@ -1,7 +1,4 @@
-import type {
-  EventFormValues,
-  EventTime,
-} from "@timecalendar/client-core/events"
+import { hasSeriesOf } from "@timecalendar/client-core/events"
 import { useEffect, useEffectEvent, useState } from "react"
 
 import {
@@ -12,11 +9,13 @@ import {
   type PersonalEventRow,
   type StoredEvents,
   studentClock,
+  toDatedEvent,
   toDateOnScreen,
+  toSeenDate,
 } from "./dates"
 import { useStoredEventsOf } from "./hooks"
 import { isMovedFrom, onMovedDate } from "./moved-dates"
-import { isOnlyThisDate } from "./series-edits"
+import { type DateInRows, findInRows, readInRows } from "./repeat-form"
 import { type PersonalEvent, rowToEvent } from "./types"
 import { useWhenMissing } from "./use-when-missing"
 
@@ -231,34 +230,78 @@ export interface DateOfForm extends LastShown {
   isGone: boolean
   /** Nothing of the date is left: saving adds what the form has as a new event. */
   isDeleted: boolean
-  /** Whether the form has to say that its changes are for this date alone. */
-  isOnlyThisDate: boolean
+  /** Its series is there without it now. */
+  hasOtherDates: boolean
+  /**
+   * Its series was there without it, at once or later: the form is the one of a new event.
+   * Also when the rest of the series goes away.
+   */
+  isNewEvent: boolean
+  /** The date with its series, as the rows had it last. */
+  inRows: DateInRows | null
 }
+
+/** What the form keeps of its date from one read to the next. */
+interface Kept extends Pick<DateOfForm, "inRows" | "isNewEvent"> {
+  from: { stored: StoredEvents; date: DateOnScreen } | null
+}
+
+const isSameRead = (a: StoredEvents, b: StoredEvents): boolean =>
+  a.rows === b.rows &&
+  a.marks.length === b.marks.length &&
+  a.marks.every((mark, index) => {
+    const other = b.marks[index]
+    return (
+      mark.hidden === other?.hidden &&
+      mark.date.event === other.date.event &&
+      mark.date.day === other.date.day
+    )
+  })
 
 export function useDateOfForm(
   event: PersonalEvent | undefined,
-  opened: EventFormValues,
-  time: EventTime,
   zone: string,
 ): DateOfForm | null {
   const [start] = useState(() => event && { date: toDateOnScreen(event) })
+  const [kept, setKept] = useState<Kept>(() => ({
+    from: null,
+    inRows: start ? readInRows(start.date, zone) : null,
+    isNewEvent: false,
+  }))
   const followed = useFollowedDate(start ?? null, zone)
   if (!start) return null
+  const { inRows, isNewEvent } = kept
   if (!followed)
     return {
       ...start,
       isAway: false,
       isGone: false,
       isDeleted: false,
-      isOnlyThisDate: false,
+      hasOtherDates: false,
+      isNewEvent,
+      inRows,
     }
   const { date, isAway, gone, row, stored } = followed
+  const isDeleted = gone !== null && !followed.isStillThere
+  const hasOtherDates =
+    isDeleted &&
+    hasSeriesOf({ events: stored.rows.map(toDatedEvent) }, toSeenDate(date))
+  const { from } = kept
+  const isRead = from?.date === date && isSameRead(from.stored, stored)
+  if (row && !isRead)
+    setKept({
+      ...kept,
+      from: { stored, date },
+      inRows: findInRows(stored, date, zone) ?? inRows,
+    })
+  else if (hasOtherDates && !isNewEvent) setKept({ ...kept, isNewEvent: true })
   return {
     date,
     isAway,
     isGone: gone !== null,
-    isDeleted: gone !== null && !followed.isStillThere,
-    isOnlyThisDate:
-      row !== undefined && isOnlyThisDate(stored, date, zone, opened, time),
+    isDeleted,
+    hasOtherDates,
+    isNewEvent,
+    inRows,
   }
 }

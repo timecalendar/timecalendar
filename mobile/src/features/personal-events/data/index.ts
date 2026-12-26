@@ -33,6 +33,12 @@ export {
 export { onMovedDate, type SayMoved, tellAfter, tellMoved } from "./moved-dates"
 export { canHoldDate, isReadOnly, UnknownRuleError } from "./read-only"
 export {
+  type DateInRows,
+  isOnlyThisDate,
+  readRepeatOf,
+  type TypedEvent,
+} from "./repeat-form"
+export {
   create,
   findAll,
   getById,

@@ -24,6 +24,7 @@ import {
 import {
   type DateOfForm,
   isDateLeft,
+  isOnlyThisDate,
   type PersonalEvent,
   useDateOfForm,
 } from "@/features/personal-events/data"
@@ -45,6 +46,7 @@ import {
   PersonalEventFields,
   type UpdateEventFormValue,
 } from "./personal-event-fields"
+import { useFormRepeat } from "./repeat/use-form-repeat"
 import { useDiscardChangesGuard } from "./use-discard-changes-guard"
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -111,7 +113,10 @@ function failureKey(
   shown: DateOfForm | null,
 ) {
   if (isCreateFailed) return "personalEvents.form.error.saveFailed"
-  if (shown?.isDeleted) return "personalEvents.form.goneHelp"
+  if (shown?.isDeleted)
+    return shown.hasOtherDates
+      ? "personalEvents.form.goneAloneHelp"
+      : "personalEvents.form.goneHelp"
   if (failure?.reason === "changed") return "personalEvents.scope.eventChanged"
   if (shown?.isGone) return "personalEvents.changedElsewhere"
   if (!failure) return undefined
@@ -171,9 +176,16 @@ export function PersonalEventEditor({
   const creation = useCreateEvent()
   const { startsAt, endsAt } = values
   const time = { startsAt, endsAt }
-  const shown = useDateOfForm(existing, initial, time, displayZone)
+  const shown = useDateOfForm(existing, displayZone)
+  const repeat = useFormRepeat({
+    shown,
+    opened: initial,
+    time,
+    zone: displayZone,
+  })
   const { start, question, failure } = usePersonalEventEdit({ shown })
-  const dirty = isEventFormDirty(values, initial)
+  const dirty =
+    isEventFormDirty(values, initial) || repeat?.form.isChanged === true
   const guard = useDiscardChangesGuard({ dirty, busy: saving })
 
   const update: UpdateEventFormValue = (key, value) => {
@@ -280,7 +292,13 @@ export function PersonalEventEditor({
               />
             )
           }
-          isOnlyThisDate={shown?.isOnlyThisDate === true}
+          isOnlyThisDate={isOnlyThisDate(
+            shown,
+            initial,
+            time,
+            repeat?.form.edit,
+          )}
+          repeat={repeat}
           autoFocusTitle={existing === undefined && initial.title.length === 0}
           locale={locale}
           displayZone={displayZone}

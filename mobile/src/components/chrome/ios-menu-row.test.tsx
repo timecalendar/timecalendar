@@ -1,0 +1,113 @@
+import { fireEvent, render } from "@testing-library/react-native"
+
+import { renderStory } from "@/test-support/gallery"
+import { usePlatform } from "@/test-support/platform"
+import { Colors } from "@/theme"
+
+import { IosMenuRow } from "./ios-menu-row"
+import * as fixture from "./ios-menu-row.gallery"
+
+let mockFontScale = 1
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({
+    width: 390,
+    height: 844,
+    scale: 3,
+    fontScale: mockFontScale,
+  }),
+}))
+afterEach(() => {
+  mockFontScale = 1
+})
+
+type Choice = "never" | "day" | "week"
+const pick = jest.fn<void, [Choice]>()
+beforeEach(() => pick.mockClear())
+
+const row = (openKey?: string) => (
+  <IosMenuRow<Choice>
+    key={openKey}
+    icon="repeat"
+    label="Repeat"
+    valueLabel="Every Thursday"
+    value="week"
+    groups={[
+      [{ value: "never", label: "Never" }],
+      [
+        { value: "day", label: "Every day" },
+        { value: "week", label: "Every week", subtitle: "Thursday" },
+      ],
+    ]}
+    onPick={pick}
+    testID="menu"
+  />
+)
+
+describe("a row with a menu on iPhone", () => {
+  usePlatform("ios")
+
+  it("is one button that says its name and what is picked", async () => {
+    const view = await render(row())
+    const button = view.getByRole("button", { name: "Repeat" })
+    expect(button).toHaveAccessibilityValue({ text: "Every Thursday" })
+    expect(view.getByText("Every Thursday").props.foreground).toBe(
+      Colors.light.textSecondary,
+    )
+    expect(view.queryByText("Every day")).toBeNull()
+  })
+
+  it("opens its groups, with a mark on the picked one and its second line", async () => {
+    const view = await render(row())
+    await fireEvent.press(view.getByTestId("menu"))
+    expect(view.getAllByTestId("swiftui-divider")).toHaveLength(1)
+    const isMarked = (value: Choice) =>
+      view.getByTestId(`menu-${value}`).props.accessibilityState.checked
+    expect([isMarked("never"), isMarked("day"), isMarked("week")]).toEqual([
+      false,
+      false,
+      true,
+    ])
+    expect(view.getByTestId("menu-week")).toHaveTextContent(
+      "Every weekThursday",
+    )
+    expect(view.getByTestId("menu-day")).toHaveTextContent("Every day")
+  })
+
+  it.each(["never", "week"] as const)(
+    "gives %s once and closes, also when it was picked already",
+    async (value) => {
+      const view = await render(row())
+      await fireEvent.press(view.getByTestId("menu"))
+      await fireEvent.press(view.getByTestId(`menu-${value}`))
+      expect(pick.mock.calls).toEqual([[value]])
+      expect(view.queryByTestId("menu-day")).toBeNull()
+    },
+  )
+
+  it("closes when it gets another key", async () => {
+    const view = await render(row("own"))
+    await fireEvent.press(view.getByTestId("menu"))
+    await view.rerender(row("own"))
+    expect(view.getByTestId("menu-day")).toBeOnTheScreen()
+    await view.rerender(row("new"))
+    expect(view.queryByTestId("menu-day")).toBeNull()
+  })
+
+  it("puts what is picked under the name with the largest text", async () => {
+    const alignment = (view: Awaited<ReturnType<typeof render>>) =>
+      view.getByText("Every Thursday").props.textAlign
+    const view = await render(row())
+    expect(alignment(view)).toBe("trailing")
+    await view.unmount()
+    mockFontScale = 2
+    expect(alignment(await render(row()))).toBe("leading")
+  })
+
+  it("follows the pick in the gallery", async () => {
+    const view = await renderStory(fixture.Default)
+    await fireEvent.press(view.getByTestId("gallery-ios-menu-row"))
+    await fireEvent.press(view.getByTestId("gallery-ios-menu-row-never"))
+    expect(view.getByText("Never")).toBeOnTheScreen()
+  })
+})

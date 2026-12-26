@@ -14,10 +14,11 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 
 let mockFontScale = 1
 let mockHeight = 640
+let mockWidth = 360
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   __esModule: true,
   default: () => ({
-    width: 360,
+    width: mockWidth,
     height: mockHeight,
     scale: 3,
     fontScale: mockFontScale,
@@ -28,6 +29,7 @@ afterEach(() => {
   mockScheme = "light"
   mockFontScale = 1
   mockHeight = 640
+  mockWidth = 360
 })
 
 const select = jest.fn()
@@ -158,6 +160,27 @@ describe("NativeListRadioDialog on android", () => {
     expect(view.getByText("Monday").props.color).toBe(
       Colors.light.textSecondary,
     )
+  })
+
+  // "Toutes les 2 semaines" and "vendredi" need 240 dp at the default size of the text.
+  it.each([
+    ["at the end of the line", 411, 1, 2],
+    ["under the label of a narrow window", 360, 1, 1],
+    ["under the label with large text", 411, 1.3, 1],
+    ["at the end of the line of a tablet with the largest text", 800, 2, 2],
+  ])("puts a detail %s", async (_, width, scale, columnsOfText) => {
+    mockWidth = width
+    mockFontScale = scale
+    const view = await render(
+      dialog({ options: [{ label: "A", value: "a", detail: "friday" }] }),
+    )
+    const answer = view.getByTestId("dialog-a")
+    expect(answer).toHaveTextContent("Afriday")
+    expect(view.getByText("friday").props.color).toBe(
+      Colors.light.textSecondary,
+    )
+    // The first child is the circle.
+    expect(answer.children).toHaveLength(1 + columnsOfText)
   })
 
   it("lets the caller follow the answer that is picked", async () => {

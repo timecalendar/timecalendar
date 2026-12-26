@@ -92,6 +92,8 @@ export { PageIntro, RootPage } from "./layout/root-page"
 export {
   FormActionRow,
   type FormActionRowProps,
+  FormChoiceRow,
+  type FormChoiceRowProps,
   FormGroup,
   type FormGroupProps,
   FormRow,
