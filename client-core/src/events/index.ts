@@ -2,8 +2,10 @@ export { type AnswerDates, datesOfAnswer } from "./answerDates"
 export {
   askAbout,
   type AskedQuestion,
+  findFollowed,
   findShown,
   followDate,
+  type LastSeen,
   planAnswer,
   planOwnDate,
   saysSameDates,

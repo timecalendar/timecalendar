@@ -3,7 +3,7 @@ import {
   type DatedEvent,
   type DateMark,
   findDate,
-  findShown,
+  findFollowed,
   firstDate,
   givenDates,
   intlClock,
@@ -345,13 +345,10 @@ export function dateStillShown(
   const { inSeries, others } = split(rows)
   const content = { events: [...inSeries, ...others.map(toDatedEvent)], marks }
   const student = studentClock(zone)
-  const names = last.day === undefined ? [last] : [last, { ...last, uid }]
-  for (const name of names) {
-    const own = rowOf(rows, name.uid)
-    if (own && !isInSeries(own) && name.day === undefined) return own
-    const open = { event: name.uid.trim(), day: name.day ?? null }
-    const date = findShown(content, { open, shownAt: startsAt }, student)
-    if (date) return toRow(date)
-  }
-  return undefined
+  const own = rowOf(rows, last.uid)
+  if (own && !isInSeries(own) && last.day === undefined) return own
+  const open = { event: last.uid.trim(), day: last.day ?? null }
+  const seen = { open, shownAt: startsAt, openedAs: uid.trim() }
+  const date = findFollowed(content, seen, student)
+  return date ? toRow(date) : undefined
 }

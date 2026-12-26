@@ -50,6 +50,13 @@ function isNameOf({ date, event }: Shown, name: EventDate): boolean {
 const canBeAway = ({ event, isMoved }: Shown): boolean =>
   event !== null && (event.series !== undefined || isMoved)
 
+/**
+ * The rows of before the student's edit can still be there: under the name of an event that
+ * repeats no more, they have a date with a day.
+ */
+const withoutOld = (event: EventDetails | null, { isMoved, date }: Shown) =>
+  isMoved && event?.day !== date.day ? null : event
+
 /** Tells when this date is missing for too long. */
 function useWhenMissing(date: string | null, onGone: () => void) {
   const gone = useEffectEvent(onGone)
@@ -86,7 +93,8 @@ export function useShownEvent(uid: string | undefined, day?: string) {
     isMoved ? undefined : placeOf(last, zone),
   )
 
-  const event = read.event?.kind === "personal" ? read.event : null
+  const found = withoutOld(read.event, shown)
+  const event = found?.kind === "personal" ? found : null
   const text = event && JSON.stringify(event)
   if (event && (text !== shown.text || isMoved || shown.isGone)) {
     setState({ asked, date, event, text, isMoved: false, isGone: false })
@@ -97,7 +105,7 @@ export function useShownEvent(uid: string | undefined, day?: string) {
   })
   useEffect(() => onMovedDate((from, to) => follow(from, to)), [])
 
-  const isAway = read.event === null && canBeAway(shown)
+  const isAway = found === null && canBeAway(shown)
   useWhenMissing(isAway && !read.loading ? asked : null, () =>
     setState((current) =>
       current.asked === asked ? { ...current, isGone: true } : current,

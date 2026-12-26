@@ -1,7 +1,8 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
-import { router } from "expo-router"
+import { router, useFocusEffect } from "expo-router"
+import { AppState } from "react-native"
 
 import { calendarEvents, db } from "@/db"
 import { saveTaskPositionsAtStart } from "@/features/event-checklists"
@@ -99,11 +100,6 @@ async function open() {
       const button = view.getByTestId("toolbar-button-checkmark")
       expect(button).toBeDisabled()
       expect(input()).toHaveProp("value", text)
-    },
-    keeps: (text: string) => {
-      expect(router.back).not.toHaveBeenCalled()
-      expect(input()).toHaveProp("value", text)
-      expect(view.getByTestId("task-add-error")).toBeOnTheScreen()
     },
   }
 }
@@ -258,15 +254,55 @@ it("keeps the text when the class that was picked is gone", async () => {
       }),
     )
     .run()
-  const { view, pick, save, keeps, type } = await open()
+  const { view, pick, save, waits, type } = await open()
   await waitFor(() => view.getByTestId("task-add-event-C-1"))
   await pick("task-add-event-C-1")
   await type("Shoes and water")
   await elsewhere(() => db.delete(calendarEvents).run())
+  waits("Shoes and water")
   await save()
-  keeps("Shoes and water")
+  expect(router.back).not.toHaveBeenCalled()
   expect(readTaskRows().get("lost-1")).toMatchObject({ content: "Shoes" })
 })
+
+it.each(["an event of the student", "a class"])(
+  "picks nothing once %s is over",
+  async (kind) => {
+    const time = {
+      start: "2026-10-26T07:00:00.000Z",
+      end: "2026-10-26T08:01:00.000Z",
+    }
+    if (kind === "a class")
+      db.insert(calendarEvents)
+        .values(classRow({ uid: "now", ...time }))
+        .run()
+    else {
+      const { start: startsAt, end: endsAt } = time
+      saveEvents({
+        rows: [BASKET, { ...DENTIST, uid: "now", startsAt, endsAt }],
+        marks: [],
+      })
+    }
+    AppState.currentState = "active"
+    const { view, pick, type, save, waits } = await open()
+    await pick("task-add-event-now")
+    await type("Shoes and water")
+    expect(view.getByTestId("toolbar-button-checkmark")).toBeEnabled()
+    // Two minutes later, when the clock of the list ticks.
+    await elsewhere(() => {
+      jest.setSystemTime(new Date("2026-10-26T08:02:00Z"))
+      const [readClock] = jest.mocked(useFocusEffect).mock.lastCall!
+      const stop = readClock()
+      if (typeof stop === "function") stop()
+    })
+    expect(view.queryByTestId("task-add-event-now")).toBeNull()
+    waits("Shoes and water")
+    const before = dump(database)
+    await save()
+    expect(dump(database)).toEqual(before)
+    expect(router.back).not.toHaveBeenCalled()
+  },
+)
 
 it("does not say that it worked when the task itself is gone", async () => {
   const { view, pick, type } = await open()

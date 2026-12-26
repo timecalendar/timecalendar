@@ -1,5 +1,5 @@
 import { type AnswerDates, datesOfAnswer } from "./answerDates"
-import { datesBetween, findSame } from "./dates"
+import { datesBetween, findDate, findSame } from "./dates"
 import type { DatedContent, DatedEvent, ShownDate } from "./families"
 import type {
   OpenDate,
@@ -31,6 +31,11 @@ export type SeriesRequest = {
   edit: SeriesEdit
 }
 
+/** Where open details saw their date last, and the event that they were opened on. */
+export type LastSeen = Pick<SeriesRequest, "open" | "shownAt"> & {
+  openedAs: string
+}
+
 /** A question and all that it says, from the same content. */
 export type AskedQuestion = {
   question: SeriesQuestion
@@ -51,19 +56,37 @@ const answersOf = (question: SeriesQuestion): readonly SeriesAnswer[] =>
 
 /**
  * The date of the screen, where it is now: every screen and every write asks it here. A
- * series that repeats no more keeps its id, and its only event can be on another day: that
- * is not the date that was open.
+ * series that repeats no more keeps its id, and nothing says which of its dates is left:
+ * it is the one that was open only when it starts at the same moment.
  */
 export function findShown<E extends DatedEvent>(
   content: DatedContent<E>,
   { open, shownAt }: Pick<SeriesRequest, "open" | "shownAt">,
-  { clock, isSameDay }: StudentClock,
+  { clock }: Pick<StudentClock, "clock">,
 ): ShownDate<E> | null {
   const date = findSame(content, { ...open, startedAt: shownAt }, clock)
   if (!date) return null
   const isSameDate =
-    open.day === null || date.day !== null || isSameDay(date.startsAt, shownAt)
+    open.day === null ||
+    date.day !== null ||
+    date.startsAt.getTime() === shownAt.getTime()
   return isSameDate ? date : null
+}
+
+/**
+ * The same for details that stay open, and follow the date at each change. It is where it
+ * was last, or in the event that was opened: an undo can remove its own event since.
+ */
+export function findFollowed<E extends DatedEvent>(
+  content: DatedContent<E>,
+  { openedAs, ...last }: LastSeen,
+  student: Pick<StudentClock, "clock">,
+): ShownDate<E> | null {
+  const { event, day } = last.open
+  const shown = findShown(content, last, student)
+  if (shown || day === null || event === openedAs) return shown
+  const first = { ...last, open: { event: openedAs, day } }
+  return findShown(content, first, student)
 }
 
 /** The date can be in another series since, when its own was cut elsewhere. */
@@ -159,7 +182,7 @@ export function planAnswer(
 export function planOwnDate(
   content: SeriesContent,
   shown: Pick<SeriesRequest, "open" | "shownAt">,
-  student: StudentClock,
+  student: Pick<StudentClock, "clock">,
   ids: SeriesIds,
 ): SeriesPlan | null {
   const date = findShown(content, shown, student)
@@ -183,9 +206,11 @@ export function shownAfter(
   if (edit.do !== "change") return { ...open, event }
   const { startsAt, endsAt } = edit.form.saved
   const range = { from: startsAt, to: new Date(endsAt.getTime() + 1) }
-  const date = datesBetween(content, range, clock).find(
+  const saved = datesBetween(content, range, clock).find(
     (one) =>
       one.event.id === event && one.startsAt.getTime() === startsAt.getTime(),
   )
+  // Another device can change the hours while the form is open.
+  const date = saved ?? findDate(content, { event, day: open.day }, clock)
   return { event, day: date ? date.day : open.day }
 }

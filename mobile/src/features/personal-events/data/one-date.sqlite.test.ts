@@ -495,32 +495,39 @@ describe("the undo of a removed task", () => {
   })
 
   describe("on the first date of a series that repeats no more", () => {
-    // Half past midnight in Paris is still the day before in UTC.
-    const startAt = (day: string) => ({
-      startsAt: `${day}T22:30:00.000Z`,
-      endsAt: `${day}T23:30:00.000Z`,
+    // Half past six in Paris is the next day in Auckland.
+    const inAuckland = otherRule({
+      from: "2026-10-16",
+      zone: "Pacific/Auckland",
     })
-    const removeAndStop = (day: string) => {
+    const removeAndStop = (startsAt: string, repeat = BASKET.repeat) => {
+      saveEvents({ rows: [{ ...BASKET, repeat }], marks: [] })
       // The event had it before it repeated.
       insertOldTask("ball", BASKET.uid, 1, "Ball")
       const undo = removeTask("ball")
       saveEvents({
-        rows: [{ ...BASKET, repeat: null, ...startAt(day) }],
+        rows: [{ ...BASKET, repeat: null, startsAt, endsAt: BASKET.endsAt }],
         marks: [],
       })
       return undo
     }
 
-    it("is refused once it is on the next day of the student", () => {
-      const undo = removeAndStop("2026-10-15")
+    it.each([
+      ["another hour", "2026-10-15T17:00:00.000Z"],
+      ["another day", "2026-10-14T16:30:00.000Z"],
+    ])("is refused once it is at %s", (_, startsAt) => {
+      const undo = removeAndStop(startsAt)
       const before = dump(database)
       expect(() => undoTaskEdit(undo)).toThrow(noLonger)
       expect(dump(database)).toEqual(before)
     })
 
-    it("puts it back while it is on the same day of the student", () => {
-      undoTaskEdit(removeAndStop("2026-10-14"))
-      expect(linesShown()).toEqual(["10-14 Basketball Ball"])
+    it.each([
+      ["Paris", BASKET.repeat],
+      ["Auckland", inAuckland],
+    ])("puts it back at the same moment, with a rule of %s", (_, repeat) => {
+      undoTaskEdit(removeAndStop(BASKET.startsAt, repeat))
+      expect(linesShown()).toEqual(["10-15 Basketball Ball"])
     })
   })
 
@@ -673,6 +680,39 @@ describe("is written nowhere", () => {
     } finally {
       database.onExecute = undefined
     }
+    expect(dump(database)).toEqual(before)
+  })
+})
+
+describe("a date of a series that repeats no more", () => {
+  // 25 October has 25 hours in Paris, and two dates of a series that is in UTC.
+  const FIRST = "2026-10-24T22:30:00.000Z"
+  const LAST = "2026-10-25T22:30:00.000Z"
+  const daily = {
+    ...BASKET,
+    startsAt: FIRST,
+    endsAt: "2026-10-24T22:45:00.000Z",
+    repeat: otherRule({ from: "2026-10-24", unit: "day", zone: "UTC" }),
+  }
+  const stop = () =>
+    saveEvents({ rows: [{ ...daily, repeat: null }], marks: [] })
+  /** What the screen showed, before "Never" on the first date came. */
+  const openThenStop = (day: string, start: string) => {
+    saveEvents({ rows: [daily], marks: [] })
+    const startsAt = new Date(start)
+    stop()
+    return { uid: daily.uid, day, startsAt, zone: ZONE }
+  }
+
+  it("takes a task when it is the one that is left", () => {
+    addTask(openThenStop("2026-10-24", FIRST), "Shoes")
+    expect(linesShown()).toEqual(["10-24 Basketball Shoes"])
+  })
+
+  it("takes none when it is another one on the same day", () => {
+    const target = openThenStop("2026-10-25", LAST)
+    const before = dump(database)
+    expect(() => addTask(target, "Shoes")).toThrow(noLonger)
     expect(dump(database)).toEqual(before)
   })
 })

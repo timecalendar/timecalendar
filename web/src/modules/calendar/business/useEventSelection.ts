@@ -6,14 +6,11 @@ import { hasTwin } from "./classMarks"
 import { eventInterval } from "./dateHelpers"
 import { dateStillShown, eventAtDate, type TimetableEvents } from "./eventDates"
 
-/** What is selected, as it is now. Nothing once it is gone. */
-const latestOf = (events: TimetableEvents, selected: WorkspaceEvent) =>
-  selected.personalId === undefined
-    ? events.once.find((event) => event.key === selected.key)
-    : dateStillShown(events, { ...selected, id: selected.personalId })
-
 type Selected = {
+  /** The date where it was last, by its event and its name. */
   event: WorkspaceEvent | null
+  /** The event of the student that was opened. */
+  openedId?: string | undefined
   open: boolean
   /** Counts the openings: what the details hold goes away with its own. */
   session: number
@@ -28,8 +25,26 @@ type Selected = {
  */
 const GONE_AFTER_MS = 500
 
-const findNext = (events: TimetableEvents, { next }: Selected) =>
-  next && eventAtDate(events, { id: next.event, day: next.day ?? undefined })
+/** What is selected, as it is now. Nothing once it is gone. */
+const latestOf = (
+  events: TimetableEvents,
+  event: WorkspaceEvent,
+  openedId: string | undefined,
+) =>
+  event.personalId === undefined
+    ? events.once.find(({ key }) => key === event.key)
+    : dateStillShown(events, { ...event, id: event.personalId }, openedId)
+
+/**
+ * The date that the edit named. The timetable of before the edit can still be there: under
+ * the name of an event that repeats no more, it has a date with a day.
+ */
+function findNext(events: TimetableEvents, { next }: Selected) {
+  if (!next) return undefined
+  const day = next.day ?? undefined
+  const date = eventAtDate(events, { id: next.event, day })
+  return date?.day === day ? date : undefined
+}
 
 /**
  * The course shown in the detail sheet. The sheet keeps its event while it
@@ -48,34 +63,22 @@ export function useEventSelection(
   })
 
   const { selectedEvent, isGone, moved } = useMemo(() => {
-    const { event } = selected
+    const { event, openedId } = selected
     if (!event) return { selectedEvent: null, isGone: false, moved: undefined }
     const next = findNext(events, selected)
-    const latest = next ?? latestOf(events, event)
+    const latest = next ?? latestOf(events, event, openedId)
     const isMoved =
       latest?.personalId !== undefined &&
-      latest.personalId === event.personalId &&
-      (latest.day !== event.day || latest.start !== event.start)
+      (latest.key !== event.key || latest.start !== event.start)
     return {
-      // The next change is about this day, and this name of its date.
+      // The next change is about this event, this day, and this name of its date.
       moved: next || isMoved ? latest : undefined,
       selectedEvent: latest ? { ...latest, hadTwin: event.hadTwin } : event,
       isGone: !latest && event.personalId !== undefined,
     }
   }, [events, selected])
 
-  if (moved) {
-    // An undo gives the date its first name again: the details keep it when it still leads
-    // to the same date.
-    const { event } = selected
-    const isSame = event && latestOf(events, event)?.key === moved.key
-    const isKept = selected.next !== undefined && isSame
-    setSelected({
-      ...selected,
-      event: isKept ? event : moved,
-      next: undefined,
-    })
-  }
+  if (moved) setSelected({ ...selected, event: moved, next: undefined })
 
   const closeEvent = useCallback(
     () => setSelected((current) => ({ ...current, open: false })),
@@ -97,6 +100,7 @@ export function useEventSelection(
         : event
     setSelected(({ session }) => ({
       event: opened,
+      openedId: event.personalId,
       open: true,
       session: session + 1,
     }))

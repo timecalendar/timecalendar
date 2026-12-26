@@ -78,10 +78,11 @@ const savePositions = async (
 async function findEvent(
   tx: WorkspaceTransaction,
   { personalId: id, day, start }: TaskTarget & { personalId: string },
+  leftOn: string | undefined,
 ): Promise<string> {
   if ((await repeatOf(tx, id))?.isOwn) return id
   const open = { event: id, day: day ?? null }
-  const event = await holdDate(tx, { open, shownAt: new Date(start) })
+  const event = await holdDate(tx, { open, shownAt: new Date(start) }, leftOn)
   if (!event) throw new EventChangedError()
   return event
 }
@@ -95,12 +96,13 @@ async function findPlace(
   id: string,
   shown: TaskTarget,
   held?: EventCache,
+  leftOn?: string,
 ) {
   const { personalId } = shown
   const event =
     personalId === undefined
       ? null
-      : await findEvent(tx, { ...shown, personalId })
+      : await findEvent(tx, { ...shown, personalId }, leftOn)
   const target = event ? { ...shown, personalId: event } : shown
   const { tasksOf, timetable } = await readTasks(tx, held)
   const others = tasksOf(target).filter((task) => task.id !== id)
@@ -135,7 +137,7 @@ export const addTask =
     if (personalId !== undefined)
       await checkEvent(tx, { ...target, personalId }, leftOn)
     const id = newId()
-    const place = await findPlace(tx, id, target, held)
+    const place = await findPlace(tx, id, target, held, leftOn)
     if (!place) return false
     const { owner, position, moved } = place
     await savePositions(tx, moved)

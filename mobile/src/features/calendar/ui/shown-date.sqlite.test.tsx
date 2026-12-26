@@ -19,12 +19,17 @@ import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { calendarEvents, db } from "@/db"
 import { EventDetailsScreen } from "@/features/calendar/ui/event-details-screen"
 import { addTask, readTasks } from "@/features/event-checklists/data"
+import { tellMoved } from "@/features/personal-events/edits/moved-dates"
+import { runEdit } from "@/features/personal-events/edits/run-edit"
 import {
   clearAppDatabase,
   dump,
   migrateAppDatabase,
 } from "@/test-support/app-database"
-import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import {
+  holdChanges,
+  type NodeExpoDatabase,
+} from "@/test-support/node-expo-sqlite"
 import {
   deletion,
   editDates,
@@ -149,6 +154,86 @@ it("never shows another date in the place of its own, and closes", async () => {
   expect(screen.queryByText("This event is no longer available.")).toBeNull()
   expect(dump(database)).toEqual(before)
   expect(recordError).not.toHaveBeenCalled()
+})
+
+/** "Never" with other hours, in the same form. */
+const stopAt = (hours: number) => (opened: EventFormValues) => {
+  const move = (time: Date) => new Date(time.getTime() + hours * 3_600_000)
+  const { startsAt, endsAt } = opened
+  const saved = { ...opened, startsAt: move(startsAt), endsAt: move(endsAt) }
+  return { do: "change", form: { opened, saved }, repeat: null } as const
+}
+
+describe.each(["10-15", "10-29"])("once it repeats no more, on %s", (day) => {
+  const text = `October ${day.slice(3)}`
+  beforeEach(() =>
+    mockParams.mockReturnValue({ uid: BASKET.uid, day: `2026-${day}` }),
+  )
+
+  it("shows it when the student did it here, with other hours", async () => {
+    await open()
+    const request = requestOn(day, stopAt(1))
+    const tellScreens = holdChanges()
+    await act(async () => {
+      const outcome = await runEdit(request, "Europe/Paris", {
+        confirmDeletion: async () => true,
+        askWhich: async () => "following",
+        onMoved: ({ event, day: name }) =>
+          tellMoved(
+            { uid: request.open.event, day: request.open.day ?? undefined },
+            { uid: event, day: name ?? undefined },
+          ),
+      })
+      expect(outcome).toBe("saved")
+    })
+    // The screen still has the rows of before.
+    shows(text)
+    await act(async () => {
+      tellScreens()
+      jest.advanceTimersByTime(0)
+    })
+    shows(text)
+    expect(hero()).toHaveTextContent(/19:30/)
+    await pass(GONE_AFTER_MS)
+    expect(router.back).not.toHaveBeenCalled()
+  })
+})
+
+describe("once it repeats no more elsewhere", () => {
+  const { startsAt, endsAt } = BASKET
+  // 18:30 in Paris is the next day in Auckland.
+  const repeat = otherRule({ from: "2026-10-16", zone: "Pacific/Auckland" })
+  beforeEach(() => {
+    mockParams.mockReturnValue({ uid: BASKET.uid, day: "2026-10-16" })
+    saveEvents({ rows: [{ ...BASKET, repeat }], marks: [] })
+  })
+  const stop = (hours: { startsAt: string; endsAt: string }) =>
+    act(async () => {
+      saveEvents({ rows: [{ ...BASKET, ...hours, repeat: null }], marks: [] })
+      jest.advanceTimersByTime(0)
+    })
+
+  it("stays, also when the clock of its rule is on another day", async () => {
+    await open()
+    shows("October 15")
+    await stop({ startsAt, endsAt })
+    expect(screen.queryByTestId("event-details-repeat")).toBeNull()
+    shows("October 15")
+    await fireEvent.press(screen.getByTestId("checklist-add"))
+    await act(async () => jest.advanceTimersByTime(0))
+    expect(readTasks().tasks).toHaveLength(1)
+    await pass(GONE_AFTER_MS)
+    expect(router.back).not.toHaveBeenCalled()
+  })
+
+  it("closes when its hours changed too: nobody can say that it is that date", async () => {
+    await open()
+    await stop({ startsAt: "2026-10-15T17:30:00.000Z", endsAt })
+    await fireEvent.press(screen.getByTestId("checklist-add"))
+    expect(readTasks().tasks).toEqual([])
+    await pass(GONE_AFTER_MS)
+    expect(router.back).toHaveBeenCalledTimes(1)
+  })
 })
 
 it("opens the calendar when there is no page to go back to", async () => {

@@ -4,6 +4,7 @@ import {
   dateFormValuesOf,
   datesBetween,
   familyOf,
+  findFollowed,
   findShown,
   planAnswer,
   type SeriesAnswer,
@@ -65,26 +66,42 @@ const dayIn = (zone: string, instant: Date) =>
 
 const datesOf = (content: SeriesContent) => datesBetween(content, RANGE, clock)
 
+const move = (time: Date, hours: number) =>
+  new Date(time.getTime() + hours * HOUR_MS)
+
 function pickEdit(
   random: Random,
   date: ShownDate<SeriesEvent>,
   target: Date,
-): SeriesEdit {
-  const kind = random.upTo(5)
-  if (kind === 0) return { do: "own" }
-  if (kind <= 2) return { do: "delete" }
+): { edit: SeriesEdit; answer: SeriesAnswer } {
+  const kind = random.upTo(7)
+  const answer = random.pick(ANSWERS)
+  if (kind === 0) return { edit: { do: "own" }, answer }
+  if (kind <= 2) return { edit: { do: "delete" }, answer }
   const opened = dateFormValuesOf(date)
+  if (kind === 3) {
+    // "Never", with the same hours or with other ones.
+    const form = { opened, saved: { ...opened } }
+    if (random.isTrue(0.3)) form.saved.startsAt = move(opened.startsAt, -1)
+    const edit: SeriesEdit = { do: "change", form, repeat: null }
+    return { edit, answer: "following" }
+  }
+  if (kind === 4) {
+    const startsAt = move(opened.startsAt, WEEK)
+    const saved = { ...opened, startsAt, endsAt: move(opened.endsAt, WEEK) }
+    return { edit: { do: "change", form: { opened, saved } }, answer: "all" }
+  }
   // Often to the day that is open, where it must not be taken for the open date.
-  const move = random.isTrue(0.4)
-    ? target.getTime() - opened.startsAt.getTime() - random.upTo(2) * HOUR_MS
-    : random.pick(HOURS) * HOUR_MS
+  const hours = random.isTrue(0.4)
+    ? (target.getTime() - opened.startsAt.getTime()) / HOUR_MS - random.upTo(2)
+    : random.pick(HOURS)
   const saved = {
     ...opened,
     title: random.pick(["Handball", "Swimming", opened.title]),
-    startsAt: new Date(opened.startsAt.getTime() + move),
-    endsAt: new Date(opened.endsAt.getTime() + move),
+    startsAt: move(opened.startsAt, hours),
+    endsAt: move(opened.endsAt, hours),
   }
-  return { do: "change", form: { opened, saved } }
+  return { edit: { do: "change", form: { opened, saved } }, answer }
 }
 
 let made = 0
@@ -98,16 +115,16 @@ function editAnyDate(
   const dates = datesOf(content)
   if (dates.length === 0) return content
   const date = random.pick(dates)
+  const { edit, answer: picked } = pickEdit(random, date, target)
   const request: SeriesRequest = {
     open: { event: date.event.id, day: date.day },
     shownAt: date.startsAt,
-    edit: pickEdit(random, date, target),
+    edit,
   }
   const asked = askAbout(content, request, STUDENT, NOW)
   if (!asked) return content
   const { question } = asked
-  const answer =
-    question.ask === "choose" ? random.pick(ANSWERS) : question.answer
+  const answer = question.ask === "choose" ? picked : question.answer
   const ids = { ...createIds(), newId: () => `made ${(made += 1)}` }
   const planned = planAnswer(content, request, { asked, answer, ids }, STUDENT)
   return planned ? receiveAll(content, planned.plan.writes) : content
@@ -116,10 +133,9 @@ function editAnyDate(
 /** The event starts to repeat, on its day or on another one, on any clock. */
 function repeatFrom(random: Random, event: SeriesEvent): SeriesEvent {
   const zone = random.pick(ZONES)
-  const later = random.pick([0, 0, 0, -WEEK, -24, 24]) * HOUR_MS
-  const move = (time: Date) => new Date(time.getTime() + later)
+  const later = random.pick([0, 0, 0, -WEEK, -24, 24])
   const { startsAt, endsAt } = event.time
-  const time = { startsAt: move(startsAt), endsAt: move(endsAt) }
+  const time = { startsAt: move(startsAt, later), endsAt: move(endsAt, later) }
   return {
     ...event,
     time,
@@ -154,92 +170,131 @@ const givenAt = (content: SeriesContent, family: string, instant: Date) =>
     marks: [],
   }).filter((date) => isThere(date, instant))
 
-function playRound(seed: number) {
+const familyIn = ({ events }: SeriesContent, event: string) => {
+  const own = events.find(({ id }) => id === event)
+  return own ? familyOf(own) : event
+}
+
+type Shown = Pick<SeriesRequest, "open" | "shownAt">
+const keyOf = ({ event, startsAt }: ShownDate<SeriesEvent>) =>
+  `${event.id} ${startsAt.toISOString()}`
+
+/** The date that was open, found by its name alone. "gone" when it can be two, or none. */
+function dateNamed(
+  now: SeriesContent,
+  { open, shownAt }: Shown,
+  family: string,
+): string {
+  const own = now.events.find(({ id }) => id === open.event)
+  // Nothing says the series of an event that is gone, but the first one names it.
+  if (!own && family !== open.event) return "gone"
+  const dates = datesOf(now)
+  const alone = dates.find(
+    ({ event, day }) => event.id === open.event && day === null,
+  )
+  // Known by its id. Once it repeats no more it says no day, and only the same moment
+  // tells that it is the date that was open.
+  if (alone) {
+    const isLeft = alone.startsAt.getTime() === shownAt.getTime()
+    return open.day === null || isLeft ? keyOf(alone) : "gone"
+  }
+  const given = open.day === null ? givenAt(now, family, shownAt) : []
+  const names = open.day === null ? given.map(({ day }) => day) : [open.day]
+  if (new Set(names).size !== 1) return "gone"
+  const named = dates.filter(
+    ({ event, day }) =>
+      familyOf(event) === family && day !== null && day === names[0],
+  )
+  const itself = named.filter(
+    ({ event }) =>
+      event.id === open.event &&
+      (open.day !== null || given.some((date) => date.event === event)),
+  )
+  const right = itself.length > 0 ? itself : named
+  return right.length === 1 ? keyOf(right[0]!) : "gone"
+}
+
+const count = { found: 0, gone: 0, decoys: 0, stopped: 0, followed: 0 }
+
+/** What is wrong in this round, if anything is. */
+function playRound(seed: number): string | null {
   const random = createRandom(seed)
   const startsAt = new Date(random.pick(STARTS))
-  const endsAt = new Date(startsAt.getTime() + HOUR_MS)
-  const event = { ...BASKET, time: { startsAt, endsAt }, repeat: null }
-  const alone = { ...BASKETS, events: [event as SeriesEvent] }
+  const event = { ...BASKET, time: { startsAt, endsAt: move(startsAt, 1) } }
+  const alone = { ...BASKETS, events: [{ ...event, repeat: null }] }
   const series = { ...BASKETS, events: [repeatFrom(random, event)] }
   const isOnce = random.isTrue(0.6)
   const before = isOnce ? alone : editAnyDate(random, series, startsAt)
   const dates = datesOf(before)
   if (dates.length === 0) return null
   const date = random.pick(dates)
-  const opened = {
-    open: { event: date.event.id, day: date.day },
+  const openedAs = date.event.id
+  let last: Shown = {
+    open: { event: openedAs, day: date.day },
     shownAt: date.startsAt,
   }
+  let family = familyOf(date.event)
 
   let now = isOnce ? series : before
-  for (let left = random.upTo(4); left > 0; left -= 1) {
-    const one = editAnyDate(random, now, date.startsAt)
-    // Another device can edit the same dates without knowing.
-    now = random.isTrue(0.4)
-      ? mergeOf(now, one, editAnyDate(random, now, date.startsAt))
-      : one
-  }
-  return { opened, family: familyOf(date.event), now }
-}
+  // The details stay open, and what other devices did arrives several times.
+  for (let step = 1; step <= 3; step += 1) {
+    for (let left = random.upTo(4); left > 0; left -= 1) {
+      const one = editAnyDate(random, now, last.shownAt)
+      // Another device can edit the same dates without knowing.
+      now = random.isTrue(0.4)
+        ? mergeOf(now, one, editAnyDate(random, now, last.shownAt))
+        : one
+    }
+    let wanted = dateNamed(now, last, family)
+    const shown = findShown(now, last, STUDENT)
+    const found = shown ? keyOf(shown) : "gone"
+    if (found !== wanted) return `${seed}.${step}: ${found} and not ${wanted}`
 
-const keyOf = ({ event, startsAt }: ShownDate<SeriesEvent>) =>
-  `${event.id} ${startsAt.toISOString()}`
+    const { day } = last.open
+    if (wanted === "gone" && day !== null)
+      wanted = dateNamed(
+        now,
+        { ...last, open: { event: openedAs, day } },
+        familyIn(now, openedAs),
+      )
+    const followed = findFollowed(now, { ...last, openedAs }, STUDENT)
+    const place = followed ? keyOf(followed) : "gone"
+    if (place !== wanted)
+      return `${seed}.${step}: follows to ${place} and not ${wanted}`
+
+    count[followed ? "found" : "gone"] += 1
+    const isDecoy = (other: ShownDate<SeriesEvent>) =>
+      familyOf(other.event) === family &&
+      STUDENT.isSameDay(other.startsAt, last.shownAt) &&
+      keyOf(other) !== place
+    if (datesOf(now).some(isDecoy)) count.decoys += 1
+    if (!followed) return null
+    if (day !== null && followed.day === null) count.stopped += 1
+    if (step > 1) count.followed += 1
+    last = {
+      open: { event: followed.event.id, day: followed.day },
+      shownAt: followed.startsAt,
+    }
+    family = familyOf(followed.event)
+  }
+  return null
+}
 
 describe(
   "the date that was open, after random edits",
   { timeout: 60_000 },
   () => {
     it("is the one with its name, or nothing", () => {
-      const count = { found: 0, gone: 0, decoys: 0 }
       const faults: string[] = []
       for (let seed = 1; seed <= ROUNDS; seed += 1) {
-        const round = playRound(seed)
-        if (!round) continue
-        const { opened, family, now } = round
-        const { open, shownAt } = opened
-        const shown = findShown(now, opened, STUDENT)
-        const given = open.day === null ? givenAt(now, family, shownAt) : []
-        const names =
-          open.day === null ? given.map(({ day }) => day) : [open.day]
-        const isOneName = new Set(names).size === 1
-        const dates = datesOf(now).filter(
-          (date) => familyOf(date.event) === family,
-        )
-        const named = dates.filter(
-          ({ day }) => day !== null && names[0] === day,
-        )
-        const itself = named.filter(
-          ({ event }) =>
-            event.id === open.event &&
-            (open.day !== null || given.some((date) => date.event === event)),
-        )
-        const right = itself.length > 0 ? itself : named
-        // Nothing says the series of an event that is gone, but the first one names it.
-        const isKnown =
-          family === open.event ||
-          now.events.some(({ id }) => id === open.event)
-        const wanted =
-          isKnown && isOneName && right.length === 1 ? keyOf(right[0]!) : "gone"
-        const found = shown ? keyOf(shown) : "gone"
-        // An event of its own that no rule gives any more is known by its id.
-        const isItself = shown?.day === null && shown.event.id === open.event
-        if (found !== wanted && !isItself)
-          faults.push(`${seed}: ${found} and not ${wanted}`)
-        count[shown ? "found" : "gone"] += 1
-        if (
-          dates.some(
-            (date) =>
-              STUDENT.isSameDay(date.startsAt, shownAt) &&
-              keyOf(date) !== found,
-          )
-        )
-          count.decoys += 1
+        const fault = playRound(seed)
+        if (fault) faults.push(fault)
       }
       expect(faults).toEqual([])
       // The run says nothing when all are gone, or when no other date can be taken.
-      expect(Math.min(count.found, count.gone, count.decoys)).toBeGreaterThan(
-        ROUNDS / 10,
-      )
+      const { stopped, ...often } = count
+      expect(Math.min(...Object.values(often))).toBeGreaterThan(ROUNDS / 10)
+      expect(stopped).toBeGreaterThan(0)
     })
   },
 )

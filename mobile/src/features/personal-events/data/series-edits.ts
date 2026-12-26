@@ -360,18 +360,14 @@ export function refuseManyDates(tx: Transaction, uid: string): void {
 export interface DateOfTasks {
   event: string
   date: Pick<SeriesRequest, "open" | "shownAt"> | null
-  /** That of its series, which says its day also once it repeats no more. */
-  zone: string | null
 }
 
 export function dateOfTasks(tx: Transaction, uid: string): DateOfTasks {
   const event = uid.trim()
-  const { stored, series } = readEvent(tx, event)
-  const content = seriesContentOf(tx, stored)
+  const content = seriesContentOf(tx, readEvent(tx, event).stored)
   const date = findDate(content, { event }, intlClock)
   return {
     event,
-    zone: series?.rule?.zone ?? null,
     date: date
       ? { open: { event, day: date.day }, shownAt: date.startsAt }
       : null,
@@ -381,14 +377,11 @@ export function dateOfTasks(tx: Transaction, uid: string): DateOfTasks {
 /** Throws unless the tasks of the event show on the same date as they did. */
 export function refuseOtherDate(
   tx: Transaction,
-  { event, date, zone }: DateOfTasks,
+  { event, date }: DateOfTasks,
 ): void {
-  const { stored, series } = readEvent(tx, event)
-  const content = seriesContentOf(tx, stored)
+  const content = seriesContentOf(tx, readEvent(tx, event).stored)
   const isThere = content.events.some(({ id }) => id === event)
-  // Only a series has days, and they are those of its zone.
-  const student = studentClock(zone ?? series?.rule?.zone ?? "UTC")
-  const before = date && findShown(content, date, student)
+  const before = date && findShown(content, date, { clock: intlClock })
   const now = findDate(content, { event }, intlClock)
   const isSame =
     before?.event.id === now?.event.id &&

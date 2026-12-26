@@ -398,13 +398,9 @@ describe("QuickAddTaskScreen on a task without a class", () => {
         <QuickAddTaskScreen />
       </>,
     )
-    changeTask.mockResolvedValue(undefined)
+    expect(addButton(view)).toBeDisabled()
     await save(view)
-    // The write decides, and the text stays.
-    expect(changeTask).toHaveBeenCalledWith("lost-1", {
-      content: "Rendre le TP 2",
-      target: "cm-res",
-    })
+    expect(changeTask).not.toHaveBeenCalled()
     expect(mockBack).not.toHaveBeenCalled()
     expect(view.getByTestId("task-add-content-input")).toHaveProp(
       "value",

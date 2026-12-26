@@ -716,6 +716,7 @@ days that the student sees. `shownAfter` takes the clock alone, and `followDate`
 | Function        | What it says                                                                         |
 | --------------- | ------------------------------------------------------------------------------------ |
 | `findShown`     | The date on screen, where it is now. Null when it is gone                            |
+| `findFollowed`  | The same for details that stay open, and follow it at each change                    |
 | `followDate`    | Its name now: a cut can have given it to another series                              |
 | `askAbout`      | The question, with the days of each answer. Null when the edit cannot be written     |
 | `saysSameDates` | Whether two of these questions name the same days, and count as many that are over   |
@@ -729,7 +730,10 @@ wherever it is now. An event that showed once had no name: once it repeats, its 
 one that a rule puts on the day of `shownAt`, on the clock of that rule and with the shift of
 that part. Another date that was moved to that day is never taken. It is gone when it was
 removed, when no rule puts a date there, or when two dates or two events could be it: a date
-that is gone by mistake costs one tap, and a task on the wrong date costs more.
+that is gone by mistake costs one tap, and a task on the wrong date costs more. A date of a
+series that repeats no more is the event that is left when it starts at the same moment, and
+is gone otherwise. A screen that stays open keeps where the date was last, its event, its name
+and its start, and asks `findFollowed` from there.
 `test/shownDates.test.ts` has the cases, and `test/randomShownDates.test.ts` plays random
 edits.
 

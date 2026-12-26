@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest"
 import {
+  findFollowed,
   findShown,
+  type LastSeen,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEvent,
   type SeriesRequest,
+  type ShownDate,
 } from "../src/events"
 import {
   BASKETS,
@@ -76,6 +79,16 @@ const DAILY = contentWith({
     endsAt: new Date("2026-10-24T22:45:00Z"),
   },
   repeat: { ...BASKET.repeat, from: "2026-10-24", unit: "day", zone: "UTC" },
+})
+
+/** "Never" on the first one. */
+const DAILY_ONCE: SeriesContent = {
+  ...DAILY,
+  events: [{ ...DAILY.events[0]!, repeat: null }],
+}
+const dailyAt = (shownAt: string): Shown => ({
+  open: { event: BASKET.id, day: shownAt.slice(0, 10) },
+  shownAt: new Date(shownAt),
 })
 
 /** On Sundays at 23:30, with the day that has 25 hours. */
@@ -276,7 +289,79 @@ const DATE_OF_A_SERIES: Case[] = [
     ALONE,
     GONE,
   ],
+  [
+    "the event shows once, at another hour",
+    datedOn(BASKETS, "2026-10-15"),
+    change(ALONE, "2026-10-15", 1, "this"),
+    GONE,
+  ],
+  [
+    "the event shows once on its day in Paris, and it was the other one",
+    dailyAt("2026-10-25T22:30:00Z"),
+    DAILY_ONCE,
+    GONE,
+  ],
+  [
+    "the event shows once, and it is that one, on another clock",
+    dailyAt("2026-10-24T22:30:00Z"),
+    DAILY_ONCE,
+    "2026-10-25 00:30 Basket",
+  ],
 ]
+
+/** The details stay open, and each edit arrives on its own. */
+const WITH_TASK = giveTask(BASKETS, "2026-10-22")
+const FOLLOWED: [string, Shown, SeriesContent[], string][] = [
+  [
+    "its date got a task, and then all moved by a week",
+    THURSDAY,
+    [WITH_TASK, change(WITH_TASK, "2026-10-15", WEEK, "all", "Basket")],
+    "2026-10-29 18:30 Basket",
+  ],
+  [
+    "its date got a task, and an undo took it back",
+    THURSDAY,
+    [WITH_TASK, BASKETS],
+    "2026-10-22 18:30 Basket",
+  ],
+  [
+    "it moved to another day, and an undo took it back",
+    THURSDAY,
+    [change(BASKETS, "2026-10-22", 48, "this"), BASKETS],
+    "2026-10-22 18:30 Basket",
+  ],
+  [
+    "the series was cut before it, and an undo took it back",
+    datedOn(BASKETS, "2026-10-29"),
+    [HANDBALL, BASKETS],
+    "2026-10-29 18:30 Basket",
+  ],
+  [
+    "its date got a task, and another one shows alone",
+    THURSDAY,
+    [WITH_TASK, ALONE],
+    GONE,
+  ],
+]
+
+/** What the details of both apps keep from one change to the next. */
+function followAll(
+  { open, shownAt }: Shown,
+  contents: readonly SeriesContent[],
+) {
+  let last: LastSeen = { open, shownAt, openedAs: open.event }
+  let shown: ShownDate<SeriesEvent> | null = null
+  for (const now of contents) {
+    shown = findFollowed(now, last, STUDENT)
+    if (shown)
+      last = {
+        ...last,
+        open: { event: shown.event.id, day: shown.day },
+        shownAt: shown.startsAt,
+      }
+  }
+  return shown
+}
 
 const check = (
   _: string,
@@ -286,11 +371,17 @@ const check = (
 ) => {
   const shown = findShown(now, opened, STUDENT)
   expect(shown ? textOf(shown.event, shown.startsAt) : GONE).toBe(wanted)
+  // Details that were just opened find the same.
+  expect(followAll(opened, [now])).toEqual(shown)
 }
 
 describe("the date that was open", () => {
   it.each(STARTED_TO_REPEAT)("started to repeat, and %s", check)
   it.each(DATE_OF_A_SERIES)("is one of a series, and %s", check)
+  it.each(FOLLOWED)("stays open while %s", (_, opened, contents, wanted) => {
+    const shown = followAll(opened, contents)
+    expect(shown ? textOf(shown.event, shown.startsAt) : GONE).toBe(wanted)
+  })
 
   it("is an event that shows once, wherever it is now", () => {
     const moved = findShown(ALONE, once("2026-10-29T17:30:00Z"), STUDENT)

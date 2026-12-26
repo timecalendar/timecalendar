@@ -428,6 +428,31 @@ describeBoth("a new task, while the screen is older than what is saved", () => {
     },
   )
 
+  it("is not saved on the event that its ordinary event became there", async () => {
+    await elsewhere(() =>
+      write((tx) => tx.set("personalEvents", BASKET.id, { repeat: null })),
+    )
+    screen.type("10-15", "Shoes")
+    const opened = screen.on("10-15")
+    await leaveLate(
+      async () => {
+        await write((tx) =>
+          tx.set("personalEvents", BASKET.id, { repeat: WEEKLY }),
+        )
+        await edit(write, "10-15", rename, "this")
+      },
+      "10-15",
+      "close",
+    )
+    expect(saved()).toEqual([])
+    expect(isTold()).toBe(true)
+    // It waits, and the student can still submit it there.
+    screen.editing.follow(opened, screen.on("10-15"))
+    expect(screen.shown()).toEqual(["10-15"])
+    await screen.save(screen.on("10-15"))
+    expect(saved()).toEqual(["10-15 Handball: Shoes"])
+  })
+
   it("is saved on none of two parts, when it saw the first one", async () => {
     screen.type("10-29", "Shoes")
     await elsewhere(() => edit(write, "10-29", rename, "following"))

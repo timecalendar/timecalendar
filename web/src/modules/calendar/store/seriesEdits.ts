@@ -4,6 +4,7 @@ import {
   type DateOf,
   eventsOfDate,
   familyOf,
+  findShown,
   intlClock,
   isSameValue,
   type OpenDate,
@@ -293,13 +294,16 @@ export const editSeries =
 /**
  * The event that a task of this date belongs to. A date that a series gives becomes an
  * event of its own first, and the undo of the task leaves it so: nothing of it shows. Null
- * when the date shows no more.
+ * when the date shows no more, or when it is in another event than `only`.
  */
 export async function holdDate(
   tx: WorkspaceTransaction,
   shown: Pick<SeriesRequest, "open" | "shownAt">,
+  only?: string,
 ): Promise<string | null> {
   const content = await readContent(tx)
+  const now = findShown(content, shown, browserClock)
+  if (only !== undefined && now?.event.id !== only) return null
   const plan = planOwnDate(content, shown, browserClock, createIds())
   if (!plan) return null
   await applyWrites(tx.withoutUndo, plan.writes)

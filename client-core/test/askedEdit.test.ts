@@ -7,6 +7,7 @@ import {
   planOwnDate,
   saysSameDates,
   type SeriesContent,
+  type SeriesEdit,
   type SeriesRequest,
   shownAfter,
 } from "../src/events"
@@ -254,6 +255,21 @@ describe("shownAfter", () => {
     expect(shownAfter(after, plan.event!, request, clock)).toEqual({
       event: "notes15",
       day: "2026-10-19",
+    })
+  })
+
+  it("gives no day once it repeats no more, also when its hours changed elsewhere", () => {
+    const { edit, ...opened } = changeOn(BASKETS, "2026-10-15", 0)
+    const request = { ...opened, edit: { ...edit, repeat: null } as SeriesEdit }
+    const elsewhere = changeOn(BASKETS, "2026-10-15", 1)
+    const before = editElsewhere(BASKETS, elsewhere, "all")
+    const asked = ask(before, request)
+    const given = { asked, answer: "following", ids: createIds() } as const
+    const { plan } = planAnswer(before, request, given, STUDENT)!
+    const after = receiveAll(before, plan.writes)
+    expect(shownAfter(after, plan.event!, request, clock)).toEqual({
+      event: "basket",
+      day: null,
     })
   })
 
