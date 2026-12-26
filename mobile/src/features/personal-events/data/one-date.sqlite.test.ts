@@ -12,6 +12,7 @@ import {
 } from "@/db"
 import {
   eventKey,
+  toDateShown,
   toExamTarget,
   toTaskTarget,
   useEventDetails,
@@ -110,7 +111,7 @@ async function openDetails(day: string, uid = BASKET.uid) {
   const { result } = await renderHook(() => {
     const { event } = useEventDetails(uid, day)
     const tasks = useChecklist(event?.id ?? uid, event?.day)
-    const target = event ? toTaskTarget(event, ZONE) : uid
+    const target = (event && toDateShown(event, ZONE)) ?? uid
     return {
       event,
       tasks,

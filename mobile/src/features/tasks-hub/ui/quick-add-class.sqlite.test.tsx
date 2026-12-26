@@ -326,6 +326,17 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
     expect(classWithTask()).toEqual([["C-1", "Algebra", "found"]])
   })
 
+  it("goes to a class that has no title", async () => {
+    const untitled = { ...ALGEBRA, title: "" }
+    await commitSync([untitled, HISTORY])
+    const { refresh, save, ticked } = await openOnAlgebra()
+    await refresh([moved(HISTORY, 29), untitled])
+    expect(ticked()).toEqual([rowOf("C-1")])
+    await save()
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(classWithTask()).toEqual([["C-1", "", "found"]])
+  })
+
   // The rule of the saved tasks takes it for the same class under a new name.
   it("stays on a class that has another title at the same hour", async () => {
     const { refresh, save, ticked } = await openOnAlgebra()

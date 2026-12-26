@@ -1,4 +1,4 @@
-import type { SavedClass } from "@timecalendar/client-core/classes"
+import type { TimetableClass } from "@timecalendar/client-core/classes"
 
 import type { ClassToMark, ExamTarget } from "@/features/class-marks/data"
 import type { TaskTarget } from "@/features/event-checklists/data"
@@ -17,14 +17,13 @@ const isOfStudent = (event: ShownEvent): boolean =>
   ("identity" in event ? event.identity.source : event.kind) === "personal"
 
 /** A class as the screen shows it, with the title of the school. */
-export const toSchoolClass = (event: ShownEvent) =>
-  ({
-    uid: event.id,
-    title: event.originalTitle ?? event.title,
-    start: event.startsAt.toISOString(),
-    location: event.location,
-    calendarId: event.userCalendarId,
-  }) satisfies SavedClass
+export const toSchoolClass = (event: ShownEvent): TimetableClass => ({
+  uid: event.id,
+  title: event.originalTitle ?? event.title ?? "",
+  start: event.startsAt.toISOString(),
+  location: event.location,
+  calendarId: event.userCalendarId,
+})
 
 /**
  * What a mark set from a screen names: the class as the screen shows it, so that a
