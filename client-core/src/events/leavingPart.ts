@@ -20,9 +20,10 @@ import type {
 } from "./seriesEdit"
 
 // Two devices can each start a part on the same day. The dates of both then have the same
-// names, and nothing stored says which part a mark or a changed date is about. So the one
-// that the student edits first leaves the family and becomes a series of its own. The first
-// series cannot, because its id is the name of the family: the other part leaves instead.
+// names, and nothing stored says which part a mark or a changed date is about. So the first
+// edit of one of them makes each of them a series of its own: what another device sends late
+// then reaches neither. The first series cannot leave, because its id is the name of the
+// family: the others do.
 
 export type LeavingStep =
   | { hide: DateOf }
@@ -36,23 +37,29 @@ const endBy = (repeat: Repeat, last: Day): Repeat =>
 const isEmpty = ({ repeat, first, last }: Series<SeriesEvent>) =>
   daysOfRule(repeat, first, last).next().done === true
 
-/** The next part that must leave before the open one is edited. */
-function partToLeave(
+/** The parts that must leave before the open one is edited, by their ids. */
+function partsToLeave(
   { series }: DateOfSeries,
   all: readonly Series<SeriesEvent>[],
-): Series<SeriesEvent> | undefined {
+): string[] {
+  const { family } = series
   const start = startOf(series)
   const others = all.filter(
     (other) =>
-      other !== series &&
-      other.family === series.family &&
-      startOf(other) === start,
+      other !== series && other.family === family && startOf(other) === start,
   )
   const starts = series.starts.filter((day) => day === start).length
-  if (starts - others.filter(isEmpty).length < 2) return undefined
-  return series.event.id === series.family
-    ? others.find((other) => !isEmpty(other))
-    : series
+  if (starts - others.filter(isEmpty).length < 2) return []
+  // Without a part that starts there, a series that cannot hold an end would go on. The
+  // open one then leaves alone. The first series never does: it stays, and is enough.
+  const canAllLeave = previousOf(family, start, all).every(
+    (one) =>
+      dayBefore(one, start) >= one.repeat.from && canEndBefore(one, start),
+  )
+  if (!canAllLeave && series.event.id !== family) return [series.event.id]
+  return [series, ...others.filter((other) => !isEmpty(other))].flatMap(
+    ({ event }) => (event.id === family ? [] : [event.id]),
+  )
 }
 
 /** In an order where every device shows the same calendar after each step. */
@@ -137,16 +144,16 @@ export function openForEdit({
   open,
   clock,
 }: SeriesEditInput): { found: Found; steps: LeavingStep[] } | null {
+  const found = findOpenDate(content, open, clock)
+  if (!found?.opened.series) return found && { found, steps: [] }
   const steps: LeavingStep[] = []
-  let found = findOpenDate(content, open, clock)
-  while (found) {
-    const { opened, all, content: current } = found
-    if (!opened.series) break
-    const part = partToLeave(opened, all)
-    if (!part) break
-    const next = stepsOf(part, found)
+  let now: Found | null = found
+  for (const id of partsToLeave(found.opened, found.all)) {
+    const part = now?.all.find(({ event }) => event.id === id)
+    if (!now || !part) continue
+    const next = stepsOf(part, now)
     steps.push(...next)
-    found = findOpenDate(next.reduce(take, current), open, clock)
+    now = findOpenDate(next.reduce(take, now.content), open, clock)
   }
-  return found && { found, steps }
+  return now && { found: now, steps }
 }
