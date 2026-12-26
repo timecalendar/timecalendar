@@ -172,6 +172,18 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "firstOfTwoAlwaysLost",
+    what: "a text was brought back twice, and the first item counts as one that lost it while it still shows it",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "!isKept(one, text) && hasLost(one, text)",
+        "hasLost(one, text)",
+      ],
+    ],
+  },
+  {
     name: "opensForEveryItem",
     what: "a text loses in an item that has a line, and the line of another item with it opens too",
     research: [],
