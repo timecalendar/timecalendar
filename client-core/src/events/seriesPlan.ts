@@ -34,13 +34,13 @@ import {
   SeriesWrites,
 } from "./seriesWrites"
 import {
-  dateIn,
   isSameTime,
   isShownBy,
   newNameOf,
   readFirstRule,
   readForm,
   type SeriesChange,
+  timeAfter,
   timeOf,
   timeOfSeries,
 } from "./typedChange"
@@ -327,15 +327,10 @@ function followSeries(
   const kept = TEXTS.filter(
     (name) => texts[name] !== undefined && event[name] === series.event[name],
   )
-  const before = dateIn(series, day)
-  const after = dateIn(next, day)
+  const time = timeAfter(event, day, { series, next })
   return {
     ...Object.fromEntries(kept.map((name) => [name, texts[name]])),
-    ...(before &&
-      after &&
-      isSameTime(event.time, before) && {
-        time: timeOf(after),
-      }),
+    ...(time && { time }),
   }
 }
 

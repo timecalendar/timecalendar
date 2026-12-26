@@ -182,27 +182,36 @@ function differenceOf(
   }
 }
 
+/** Whether the open date is already on another day or hour than the others. */
+const hasOwnTime = (opened: DateOfSeries): boolean =>
+  opened.own !== null && !isSameTime(opened.own.time, givenBySeries(opened))
+
+/** The day of a new repetition: the one of the form, unless the others have another one. */
+export const dayOnForm = (opened: DateOfSeries, saved: EventTime): number =>
+  hasOwnTime(opened)
+    ? numberOf(opened.series, opened.day)
+    : wallTimeOf(saved, opened.series.clock).day
+
 function readChange(
   opened: DateOfSeries,
   form: Change["form"],
   rule: RuleChange,
 ): TypedChange {
-  const { series, own } = opened
+  const { series } = opened
   const { repeat, clock } = series
   const { time, onForm } = readForm(form)
-  const given = givenBySeries(opened)
   const day = numberOf(series, opened.day)
   const { days, hours } = time
     ? differenceOf(series, time)
     : { days: 0, hours: null }
   const isRepetitionNew = hasNewRepetition(repeat, rule)
   const weekdays = weekdaysAfter(repeat, rule)
-  const hasOwnTime = own !== null && !isSameTime(own.time, given)
+  const isElsewhere = hasOwnTime(opened)
   // A new repetition starts on the day of the form, also when the series was moved
   // elsewhere meanwhile, but not on one that its days of the week leave out.
   const next = isRepetitionNew ? wallTimeOf(onForm, clock).day : day + days
   const isFollowed =
-    !hasOwnTime &&
+    !isElsewhere &&
     (isRepetitionNew
       ? next === day ||
         weekdays.length === 0 ||
@@ -215,7 +224,7 @@ function readChange(
     onForm,
     day: isFollowed ? next : day,
     days: moved,
-    hours: hasOwnTime ? null : hours,
+    hours: isElsewhere ? null : hours,
     // Days picked as they already were change nothing, also when the day moves.
     rule:
       isRepetitionNew || rule.until === undefined
@@ -268,6 +277,13 @@ export function newNameOf(
     ? name
     : null
 }
+
+/** The rule from the open date on, for its words: nothing says that it leaves a date. */
+export const ruleOnForm = (
+  { series }: DateOfSeries,
+  { day, days, rule }: TypedChange,
+): Repeat =>
+  withParts({ ...moveRule(series.repeat, days), from: dayOfNumber(day) }, rule)
 
 /** The series once it is changed, from the open date on or whole. */
 function seriesAfter(
@@ -353,6 +369,19 @@ export function timeOfSeries(series: Series<SeriesEvent>): EventTime {
 /** The date of the same name once the series is changed, if it still has one. */
 export const dateIn = (series: Series<SeriesEvent>, day: Day) =>
   gives(series, day) ? dateOn(series, numberOf(series, day)) : null
+
+/** The new time of a changed date that still had the one of its series. */
+export function timeAfter(
+  event: SeriesEvent,
+  day: Day,
+  { series, next }: Record<"series" | "next", Series<SeriesEvent>>,
+): EventTime | null {
+  const before = dateIn(series, day)
+  const after = dateIn(next, day)
+  return before && after && isSameTime(event.time, before)
+    ? timeOf(after)
+    : null
+}
 
 /** The rule of an event that starts to repeat, with its time if the picked days move it. */
 export function readFirstRule(
