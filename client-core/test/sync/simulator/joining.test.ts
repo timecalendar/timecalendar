@@ -5,9 +5,16 @@ import type {
   OfferedText,
   QueueRow,
 } from "../../../src/sync/contract"
+import { compare } from "../../../src/sync/comparison"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
-import { checkAdded, checkOffers, type GoneBy, type Joining } from "./joining"
+import {
+  checkAdded,
+  checkOffers,
+  checkQuestion,
+  type GoneBy,
+  type Joining,
+} from "./joining"
 import type { Dump } from "./judge"
 import { markOf } from "./series"
 
@@ -478,4 +485,109 @@ it("asks that a later series stays on its days in the family that its own one me
     later(EVENT.record, "2026-10-11", 1),
   ])
     expect(end(wrong)).toThrow("is gone from the device")
+})
+
+/** A series of one family, on each day between two. */
+const partFrom = (from: string, until: string, more: object = {}) => ({
+  title: "Swim",
+  repeat: { ...RULE, unit: "day", from, until, ...more },
+})
+const HOUR = {
+  startsAt: "2026-10-01T08:00:00Z",
+  endsAt: "2026-10-01T09:00:00Z",
+}
+const WHOLE = partFrom("2026-10-01", "2026-10-20")
+const inFamily = (day: string) => ({ partOf: { event: EVENT.record, day } })
+
+// No script cuts a series twice around a day, or moves one: the engine is asked alone.
+it.each([
+  [
+    "between two later series",
+    "2026-10-09",
+    [
+      WHOLE,
+      {
+        ...partFrom("2026-10-08", "2026-10-08"),
+        ...inFamily("2026-10-08"),
+      },
+      {
+        ...partFrom("2026-10-10", "2026-10-20"),
+        ...inFamily("2026-10-10"),
+      },
+    ],
+    4,
+  ],
+  [
+    "on the day of a later series, whose rule begins after it",
+    "2026-10-08",
+    [
+      WHOLE,
+      {
+        ...partFrom("2026-10-10", "2026-10-20"),
+        ...inFamily("2026-10-08"),
+      },
+    ],
+    3,
+  ],
+  [
+    "that opens a series moved to later days",
+    "2026-10-08",
+    [partFrom("2026-10-10", "2026-10-20", { shift: 2 })],
+    1,
+  ],
+  [
+    "from before a series moved to earlier days",
+    "2026-10-09",
+    [partFrom("2026-10-08", "2026-10-18", { shift: -2 })],
+    2,
+  ],
+] as const)("counts a changed date %s as the app does", (_, day, all, told) => {
+  const toEvent = (fields: LocalRecord["fields"], index: number) => ({
+    ...EVENT,
+    record: `00000000-0000-4000-8000-00000000000${index + 1}`,
+    fields: { time: HOUR, ...fields },
+  })
+  const records = [
+    ...all,
+    { title: "Match", repeat: null, ...inFamily(day) },
+  ].map(toEvent)
+  const { sheet } = compare({
+    device: {
+      memory: null,
+      records,
+      queue: [],
+      offers: [],
+      setAside: null,
+      download: null,
+      revision: 1,
+    },
+    download: { account: "account", epoch: "epoch", position: 0 },
+    downloaded: [],
+    account: "open",
+    person: "person",
+    calendarMatches: [],
+    now: LINE.offeredAt,
+    newId: () => "new",
+  })
+  const both = { dump: toDump(...records), queue: [], offers: [] }
+  const joining: Joining = {
+    before: both,
+    after: both,
+    account: toDump(),
+    deleted: new Set(),
+    setAside: null,
+    earlierCopy: null,
+    isCopyOver: false,
+    addressOf: (token) => token,
+    knows: () => true,
+  }
+  const end = (personalEvents: number) => () => {
+    if (!sheet) throw new Error("no question")
+    const onDevice = { ...sheet.onDevice, personalEvents }
+    const said = { ...sheet, onDevice }
+    checkQuestion(said, joining, { isOpen: true, isOther: false })
+  }
+  expect(sheet?.onDevice.personalEvents).toBe(told)
+  expect(end(told)).not.toThrow()
+  for (const wrong of [told - 1, told + 1]) expect(end(wrong)).toThrow("JOIN")
 })

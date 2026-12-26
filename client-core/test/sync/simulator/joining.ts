@@ -361,19 +361,26 @@ type Told = Omit<Contents, "calendars"> & {
   readonly calendars: readonly Json[]
 }
 /**
- * Every rule of a script gives each day between two, so its days say it all. A series
- * that came later "shows the names from its own day" (design of the repeating events),
- * also with a rule from before it. The next one gives the days that this one leaves.
+ * Every rule of a script gives each day between two, so its days say it all. "A series
+ * shows the names from its own day until the one before the next series of the family
+ * starts" (design of the repeating events), and its shift moves them to other days.
  */
 const isInSeries = (item: LocalRecord, all: readonly LocalRecord[]) => {
   const date = partOf(item)
   if (!date || item.fields.repeat) return false
-  return all.some((one) => {
-    const rule = one.fields.repeat as Repeat | null | undefined
-    const named = partOf(one)
-    if (!rule || (named?.event ?? one.record) !== date.event) return false
-    const first = named && named.day > rule.from ? named.day : rule.from
-    return first <= date.day && date.day <= (rule.until ?? date.day)
+  const family = all.flatMap((one) => {
+    const [rule, place] = [ruleOf(one), placeOf(one)]
+    return rule && place?.event === date.event
+      ? [{ rule, from: place.day }]
+      : []
+  })
+  return family.some(({ rule, from }) => {
+    const isOfNext = family.some(
+      (next) => next.from > from && next.from <= date.day,
+    )
+    if (date.day < from || isOfNext) return false
+    const day = moveDay(date, rule.shift)
+    return rule.from <= day && day <= (rule.until ?? day)
   })
 }
 /**
