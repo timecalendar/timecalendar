@@ -103,7 +103,8 @@ export function useShownEvent(uid: string | undefined, day?: string) {
   const [state, setState] = useState(opened)
   const shown = state.asked === asked ? state : opened
   const { date, gone } = shown
-  const read = useEventDetails(date.uid, date.day, lastOf(shown))
+  const last = lastOf(shown)
+  const read = useEventDetails(date.uid, date.day, last && { ...last, zone })
   const seen = seeRead(shown, read)
   const now = afterRead(shown, seen)
   if (now !== shown) setState(now)
@@ -137,7 +138,7 @@ export function useShownEvent(uid: string | undefined, day?: string) {
     ...read,
     ...(seen.isUnseen && { event: shown.event, loading: false }),
     /** Where the screen is, for a question that is open over it. */
-    shown: isOnScreen ? (lastOf(shown) ?? null) : null,
+    shown: isOnScreen ? (last ?? null) : null,
     isAway: isMissing,
     isGone: isMissing && gone !== null,
     hasChanged,

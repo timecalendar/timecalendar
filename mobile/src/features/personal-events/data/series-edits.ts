@@ -43,10 +43,6 @@ import {
   trimmedId,
   writeStudentEdits,
 } from "@/db"
-import {
-  getTimezonePreference,
-  resolveTimezone,
-} from "@/features/settings/prefs"
 
 import {
   type DateOnScreen,
@@ -368,18 +364,15 @@ export function dateOfTasks(tx: Transaction, uid: string): DateOfTasks {
   return { event, date: date ? seenOf(date) : null }
 }
 
-/** The clock of the student, for what no screen shows. */
-const studentClockNow = (): StudentClock =>
-  studentClock(resolveTimezone(getTimezonePreference()))
-
 /** Throws unless the tasks of the event show on the same date as they did. */
 export function refuseOtherDate(
   tx: Transaction,
   { event, date }: DateOfTasks,
+  zone: string,
 ): void {
   const content = seriesContentOf(tx, readEvent(tx, event).stored)
   const isThere = content.events.some(({ id }) => id === event)
-  const before = date && findShown(content, date, studentClockNow())
+  const before = date && findShown(content, date, studentClock(zone))
   const now = findDate(content, { event }, intlClock)
   const isSame =
     before?.event.id === now?.event.id &&

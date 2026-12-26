@@ -206,7 +206,7 @@ describe("the tasks of the old app", () => {
   it("still wait for it after the student removed one and took that back", async () => {
     insertCalendars("cal-1")
     importOne()
-    undoTaskEdit(removeTask("t1"))
+    undoTaskEdit(removeTask("t1"), "Europe/Paris")
     await commitSync([algebra])
     expect(placeOf("t1")).toBe(1)
   })
@@ -272,7 +272,7 @@ it("leaves the task where the student put it, and undo brings the old class back
   await commitSync([chemistry("C-2"), algebra])
   expect(readTasks().byEvent.get("C-2")?.[0]?.item.uuid).toBe("t1")
 
-  undoTaskEdit(undo)
+  undoTaskEdit(undo, "Europe/Paris")
   expect(readTasks().byEvent.get("C-1")?.[0]?.item.uuid).toBe("t1")
 })
 

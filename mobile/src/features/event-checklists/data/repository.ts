@@ -378,13 +378,14 @@ export function removeTask(shown: string): TaskUndo {
 /**
  * Takes an edit back, unless the date that showed the task shows no more: an event takes
  * its tasks with it when it is deleted, and none comes back without it, or elsewhere.
+ * `zone` is the one of the student.
  */
-export function undoTaskEdit(undo: TaskUndo): void {
+export function undoTaskEdit(undo: TaskUndo, zone: string): void {
   writeOrdered(undo, {
     check: (tx) => {
       placeLearned(tx)
       const before = dateBefore.get(undo)
-      if (before) refuseOtherDate(tx, before)
+      if (before) refuseOtherDate(tx, before, zone)
     },
   })
 }

@@ -15,6 +15,7 @@ export {
 } from "./dates"
 export {
   type DateOfForm,
+  type FollowedDate,
   type LastShown,
   useDateOfForm,
   usePersonalEventRow,

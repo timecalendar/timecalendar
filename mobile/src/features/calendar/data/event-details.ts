@@ -7,7 +7,7 @@ import { EventTypeEnum as EventTypeEnumValues } from "@/api/generated/timeCalend
 import { calendarEvents, db, eq, isoToDate, sql, useLiveQuery } from "@/db"
 import {
   type EventSeries,
-  type LastShown,
+  type FollowedDate,
   type PersonalEventRow,
   usePersonalEventRow,
 } from "@/features/personal-events/data"
@@ -199,7 +199,7 @@ export interface UseEventDetails {
 export function useEventDetails(
   uid: string | undefined,
   day?: string,
-  last?: LastShown,
+  last?: FollowedDate,
 ): UseEventDetails {
   const synced = useLiveQuery(
     db

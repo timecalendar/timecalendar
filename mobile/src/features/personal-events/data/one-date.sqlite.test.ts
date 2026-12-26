@@ -225,7 +225,7 @@ describe("a task", () => {
     expect(hub.withoutClass()).toEqual([])
     expect(linesShown()).toEqual(withTasks({ "10-22": "Water" }))
 
-    await inScreens(() => undoTaskEdit(undo))
+    await inScreens(() => undoTaskEdit(undo, ZONE))
     expect(hub.withoutClass()).toEqual(["lost"])
     expect(readTaskRows().get("lost")).toMatchObject({
       eventUid: "gone",
@@ -261,7 +261,7 @@ describe("a task", () => {
     const uuid = addTask(await dateOn("10-22"), "Shoes")
     const undo = attachTask(uuid, await dateOn("10-29"))
     expect(linesShown()).toEqual(withTasks({ "10-29": "Shoes" }))
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, ZONE)
     expect(linesShown()).toEqual(withTasks({ "10-22": "Shoes" }))
   })
 })
@@ -408,10 +408,10 @@ describe("the undo of a removed task", () => {
     const uuid = addTask(await dateOn("10-22"), "Shoes")
     const undo = removeTask(uuid)
     expect(linesShown()).toEqual(SHOWN)
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, ZONE)
     expect(linesShown()).toEqual(withTasks({ "10-22": "Shoes" }))
     const before = dump(database)
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, ZONE)
     expect(dump(database)).toEqual(before)
   })
 
@@ -420,14 +420,14 @@ describe("the undo of a removed task", () => {
     const undo = removeTask(uuid)
     editDates("10-22", deletion, "this")
     const before = dump(database)
-    expect(() => undoTaskEdit(undo)).toThrow(noLonger)
+    expect(() => undoTaskEdit(undo, ZONE)).toThrow(noLonger)
     expect(dump(database)).toEqual(before)
   })
 
   it("is refused when its event that shows once is gone since", async () => {
     const undo = removeTask(addTask(await dateOn("10-27"), "Card"))
     editDates("10-27", deletion, "this")
-    expect(() => undoTaskEdit(undo)).toThrow(noLonger)
+    expect(() => undoTaskEdit(undo, ZONE)).toThrow(noLonger)
     expect(readTasks().tasks).toEqual([])
   })
 
@@ -445,7 +445,7 @@ describe("the undo of a removed task", () => {
     const undo = removeTask("card")
     editDates("10-27", deletion, "this")
     const before = dump(database)
-    expect(() => undoTaskEdit(undo)).toThrow(noLonger)
+    expect(() => undoTaskEdit(undo, ZONE)).toThrow(noLonger)
     expect(dump(database)).toEqual(before)
   })
 
@@ -469,14 +469,14 @@ describe("the undo of a removed task", () => {
       },
     })
     const before = dump(database)
-    expect(() => undoTaskEdit(undo)).toThrow(noLonger)
+    expect(() => undoTaskEdit(undo, ZONE)).toThrow(noLonger)
     expect(dump(database)).toEqual(before)
   })
 
   it("puts it back when its event repeats from that date, or moved", async () => {
     const undo = removeTask(addTask(await dateOn("10-27"), "Card"))
     editDates("10-27", moveBy(1), "this")
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, ZONE)
     expect(linesShown()).toContain("10-28 Dentist Card")
 
     const again = removeTask([...readTaskRows().keys()][0]!)
@@ -490,7 +490,7 @@ describe("the undo of a removed task", () => {
         ),
       },
     })
-    undoTaskEdit(again)
+    undoTaskEdit(again, ZONE)
     expect(linesShown()).toContain("10-28 Dentist Card")
   })
 
@@ -515,7 +515,7 @@ describe("the undo of a removed task", () => {
     ])("is refused at %s", (_, startsAt) => {
       const undo = removeAndStop(startsAt)
       const before = dump(database)
-      expect(() => undoTaskEdit(undo)).toThrow(noLonger)
+      expect(() => undoTaskEdit(undo, ZONE)).toThrow(noLonger)
       expect(dump(database)).toEqual(before)
     })
   })

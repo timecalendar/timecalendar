@@ -1444,6 +1444,7 @@ describe("a date that leaves the screen", () => {
     expect(mockUseEventDetails).toHaveBeenLastCalledWith("pers-1", THURSDAY, {
       date: placeOf({ uid: "pers-1", day: THURSDAY }),
       isAway: false,
+      zone: "Etc/UTC",
     })
   })
 })

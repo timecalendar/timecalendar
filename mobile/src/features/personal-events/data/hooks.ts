@@ -5,7 +5,6 @@ import type {
 import { useState } from "react"
 
 import { db, personalEvents, useLiveQuery } from "@/db"
-import { useDisplayZone } from "@/features/settings/prefs"
 
 import {
   datesForTasks,
@@ -106,6 +105,11 @@ export interface LastShown {
   isAway: boolean
 }
 
+/** With the clock of the student, which only a screen can ask the settings for. */
+export interface FollowedDate extends LastShown {
+  zone: string
+}
+
 /**
  * The event that a link names, at its date. Once a screen shows it, `last` is that date:
  * the read finds it again, or nothing. `isStillThere`: something of it still shows, and the
@@ -114,21 +118,20 @@ export interface LastShown {
 export function usePersonalEventRow(
   uid: string | undefined,
   day: string | undefined,
-  last?: LastShown,
+  last?: FollowedDate,
 ) {
-  const zone = useDisplayZone()
   const id = last?.date.uid ?? uid ?? ""
   const { stored, error, ready } = useStoredEvents(
     useLiveQuery(selectPersonalEventRow(id), [id]),
   )
   const row = last
-    ? dateStillShown(stored, last.date, zone, last.isAway)
+    ? dateStillShown(stored, last.date, last.zone, last.isAway)
     : eventAtDate(stored, { uid: id, day })
   return {
     row,
     isStillThere:
       row !== undefined ||
-      (last !== undefined && isStillThere(stored, last.date, zone)),
+      (last !== undefined && isStillThere(stored, last.date, last.zone)),
     error,
     ready,
   }
@@ -147,8 +150,8 @@ export function useDateOfForm(
   event: PersonalEvent | undefined,
   opened: EventFormValues,
   time: EventTime,
+  zone: string,
 ): DateOfForm | null {
-  const zone = useDisplayZone()
   const [last, setLast] = useState<LastShown | null>(() =>
     event ? { date: toDateOnScreen(event), isAway: false } : null,
   )

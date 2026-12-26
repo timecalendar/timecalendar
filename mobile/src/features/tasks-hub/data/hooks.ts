@@ -258,6 +258,7 @@ export interface TaskActions {
 // tasks); a throw is recorded under "tasks-hub/<action>".
 export function useTaskActions(): TaskActions {
   const { run, failed, error } = useRecordedAction("tasks-hub")
+  const zone = useDisplayZone()
 
   const runWithUndo = async (action: string, write: () => TaskUndo) => {
     let undo: TaskUndo | undefined
@@ -284,7 +285,7 @@ export function useTaskActions(): TaskActions {
         return attachTask(uuid, target, text)
       }),
     removeTask: (uuid) => runWithUndo("remove", () => deleteTask(uuid)),
-    undoEdit: (undo) => run("undo", async () => undoTaskEdit(undo)),
+    undoEdit: (undo) => run("undo", async () => undoTaskEdit(undo, zone)),
     failed,
     hasChanged: error instanceof EventChangedError,
   }

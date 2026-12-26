@@ -147,10 +147,9 @@ export function PersonalEventEditor({
   // taken once the form closes. An edit has its own lock, while it asks and writes.
   const isDone = useRef(false)
   const creation = useCreateEvent()
-  const shown = useDateOfForm(existing, initial, {
-    startsAt: values.startsAt,
-    endsAt: values.endsAt,
-  })
+  const { startsAt, endsAt } = values
+  const time = { startsAt, endsAt }
+  const shown = useDateOfForm(existing, initial, time, displayZone)
   const { start, question, failure } = usePersonalEventEdit({ shown })
   const dirty = isEventFormDirty(values, initial)
   const guard = useDiscardChangesGuard({ dirty, busy: saving })

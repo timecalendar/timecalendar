@@ -33,7 +33,7 @@ function useFollowedDate(
   const { row, isStillThere, ready } = usePersonalEventRow(
     date?.uid,
     date?.day,
-    date && { date, isAway: state?.isAway === true },
+    date && { date, isAway: state?.isAway === true, zone },
   )
   const isMissing = date !== undefined && ready && !row && !state?.gone
   if (state && isMissing !== state.isAway && !state.gone)
