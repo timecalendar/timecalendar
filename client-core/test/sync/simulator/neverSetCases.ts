@@ -149,7 +149,7 @@ export const NEVER_SET_CASES: readonly Case[] = [
     "all get a note, with a changed date whose own note was emptied",
     [
       save(laptop, third, "this", { ...judo, ...water }),
-      save(laptop, third, "this", { notes: null }),
+      save(laptop, third, "this", { notes: "" }),
       save(laptop, first, "all", water),
       sync(laptop),
       sync(phone),
@@ -172,7 +172,7 @@ export const NEVER_SET_CASES: readonly Case[] = [
       sync(laptop),
       sync(phone),
       save(phone, third, "this", { place: "Stadium" }),
-      save(laptop, first, "all", { notes: null }),
+      save(laptop, first, "all", { notes: "" }),
       save(laptop, third, "this", { hour: ["19:00", 90] }),
       sync(laptop),
       sync(phone),
