@@ -412,6 +412,8 @@ type Remembered = Pending & {
   readonly shown: ReadonlyMap<string, number>
   readonly clocks: readonly ClockChange[]
   readonly told: readonly Told[]
+  readonly taken: readonly LocalRecord[]
+  readonly asked: readonly Asked[]
   /** The last restore that it had compared its data with. */
   readonly heard: Restored | undefined
 }
@@ -2326,6 +2328,8 @@ export class Judge {
       shown: new Map(this.#shown.get(device)),
       clocks: this.#clocks.get(device) ?? [],
       told: this.#told.get(device) ?? [],
+      taken: this.#taken.get(device) ?? [],
+      asked: this.#asked.filter((one) => one.device === device),
       heard:
         account === null
           ? undefined
@@ -2353,6 +2357,11 @@ export class Judge {
     this.#show(to, dump)
     this.#clocks.set(to, pending.clocks)
     this.#told.set(to, pending.told)
+    this.#taken.set(to, pending.taken)
+    this.#asked = [
+      ...this.#asked,
+      ...pending.asked.map((one) => ({ ...one, device: to })),
+    ]
     for (const write of [...this.#writes.values()].flat()) {
       if (write.holders.has(from) && this.#holds(dump, write))
         write.holders = new Set([...write.holders, to])
