@@ -522,11 +522,13 @@ describe("a mark that only the device has", () => {
     }
   })
   it("does not show a date again that the next device had deleted", async () => {
-    const { sent } = await join([mark(HERE, DAY, false)], [])
-    expect(sent.records).toEqual([])
-    const { after } = await join([event(HERE, SERIES), mine], sent.records)
-    const [kept] = after.records.filter(({ kind }) => kind === "dateMark")
-    expect(kept?.fields.hidden).toBe(true)
+    const first = await join([mark(HERE, DAY, false)], [])
+    expect(first.sent.records).toEqual([])
+    const { after } = await join(
+      [event(HERE, SERIES), mine],
+      first.after.records,
+    )
+    expect(find(after.records, mine)?.fields).toMatchObject({ hidden: true })
   })
   it("stays when this version cannot read all of it", async () => {
     const fields = { ...mine.fields, invented: "?" }
