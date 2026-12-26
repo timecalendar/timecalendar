@@ -21,11 +21,12 @@ import {
   DENTIST,
   ON_FRIDAY,
   otherRule,
+  replaces,
 } from "@/test-support/weekly-series"
 
 import { usePersonalEvents } from "./hooks"
 import { isReadOnly } from "./read-only"
-import { getById, remove } from "./repository"
+import { change, getById, remove } from "./repository"
 
 // A newer version, or a phone that knows another zone, wrote a rule that this one cannot
 // read: the first date shows, says so, and nothing of it is written.
@@ -99,5 +100,44 @@ describe.each([
       await expect(remove(uid)).rejects.toThrow("does not write")
     }
     expect(dump(database)).toEqual(before)
+  })
+})
+
+describe("a series cut on 22 October into a part whose zone this phone does not know", () => {
+  const PART = {
+    ...BASKET,
+    uid: "part",
+    startsAt: "2026-10-22T16:30:00.000Z",
+    endsAt: "2026-10-22T18:00:00.000Z",
+    repeat: otherRule({ from: "2026-10-22", zone: "Mars/Olympus" }),
+    partOf: replaces("2026-10-22"),
+  }
+  const movedFrom = (day: string) => ({
+    ...ON_FRIDAY,
+    uid: "moved",
+    partOf: replaces(day),
+  })
+
+  it("keeps a moved date of that part, which names the first series", async () => {
+    saveEvents({ rows: [BASKET, PART, movedFrom("2026-10-29")], marks: [] })
+    const before = dump(database)
+    expect((await getById("moved"))?.series).toEqual({
+      rule: null,
+      isOwn: true,
+      isChanged: false,
+    })
+    await expect(remove("moved")).rejects.toThrow("does not write")
+    await expect(change("moved", { title: "Match" })).rejects.toThrow(
+      "does not write",
+    )
+    expect(dump(database)).toEqual(before)
+  })
+
+  it("still reads the rule of a date from before the cut", async () => {
+    saveEvents({ rows: [BASKET, PART, movedFrom("2026-10-15")], marks: [] })
+    expect((await getById("moved"))?.series).toMatchObject({
+      rule: { zone: "Europe/Paris" },
+      isOwn: true,
+    })
   })
 })

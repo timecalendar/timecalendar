@@ -1,5 +1,6 @@
 import type { EventFields } from "@timecalendar/client-core/events"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { repeatsOf } from "../business/repeats"
 import { BASKET, ON_FRIDAY } from "../testing/weeklySeries"
 import { openTestWorkspace } from "../testing/workspace"
 import {
@@ -148,6 +149,44 @@ describe("an event that repeats", () => {
     expect(reported).toHaveBeenCalled()
     reported.mockRestore()
     expect(rows()).toEqual(before)
+  })
+
+  it("keeps a moved date of a later part whose zone this browser does not know", async () => {
+    const day = "2026-10-22"
+    const moved = { event: BASKET.id, day: "2026-10-29" }
+    await store(BASKET)
+    await store({
+      ...BASKET,
+      id: "part",
+      repeat: { ...BASKET.repeat, from: day, zone: "Mars/Olympus" },
+      partOf: { event: BASKET.id, day },
+    })
+    await store({ ...ON_FRIDAY, partOf: moved })
+    const repeats = repeatsOf(rows())
+    expect(repeats.get(ON_FRIDAY.id)).toEqual({
+      rule: null,
+      isOwn: true,
+      isChanged: false,
+    })
+    const reported = vi.spyOn(console, "error").mockReturnValue()
+    expect(
+      await workspaceActions.changePersonalEvent(ON_FRIDAY.id, { title }),
+    ).toBeNull()
+    reported.mockRestore()
+
+    // Deleted, it leaves a mark: a device that knows the zone does not show it again.
+    const request = {
+      open: { event: ON_FRIDAY.id, day: null },
+      shownAt: new Date(ON_FRIDAY.time.start),
+      edit: { do: "delete" as const },
+    }
+    const asked = (await workspaceActions.askSeries(request))?.value
+    expect(asked?.question).toMatchObject({ ask: "nothing", answer: "this" })
+    await workspaceActions.editSeries(request, asked!, "this")
+    expect(rows().map(({ id }) => id)).not.toContain(ON_FRIDAY.id)
+    expect(useWorkspaceStore.getState().dateMarks).toMatchObject([
+      { date: moved, hidden: true },
+    ])
   })
 
   it("stays when what is left of it is not on the day of the screen", async () => {

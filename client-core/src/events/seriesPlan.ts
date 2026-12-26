@@ -10,6 +10,7 @@ import {
   givenBySeries,
   hasBefore,
   isAboutTasks,
+  type LoneEvent,
   numberOf,
   previousOf,
   startOf,
@@ -112,7 +113,7 @@ function beginFamily(
 
 /** An event that shows once. */
 function planLoneEvent(
-  event: SeriesEvent,
+  { event, unsure }: LoneEvent,
   edit: SeriesEdit,
   context: Context,
 ): SeriesPlan | null {
@@ -120,6 +121,8 @@ function planLoneEvent(
   if (edit.do === "delete") {
     const partOf = event.repeat ? readDateOf(event.partOf) : null
     if (partOf) endPrevious(partOf.event, partOf.day, context)
+    // Where its rule is understood, the series would show the date again.
+    if (unsure) writes.hideDate(unsure)
     writes.deleteEvent(event)
     return writes.finish(null)
   }
@@ -358,7 +361,7 @@ function planOpenDate(
     return null
   const writes = new SeriesWrites(content, ids)
   const context: Context = { content, all, clock, ids, writes }
-  if (!opened.series) return planLoneEvent(opened.event, edit, context)
+  if (!opened.series) return planLoneEvent(opened, edit, context)
   // An event of its own takes them first: the edit can make another date the first one.
   const first = firstChangedOf(opened.series)
   if (first && !(edit.do === "delete" && answer === "all"))

@@ -160,6 +160,16 @@ export function givenDates<E extends DatedEvent>(
 }
 
 /**
+ * The changed dates of a part of a series whose rule this version cannot read, by id. The
+ * series can still give them on another device: do not call one an ordinary event, and
+ * change nothing of it but its tasks and its exam mark.
+ */
+export const unsureDates = <E extends DatedEvent>(
+  content: DatedContent<E>,
+  clock: ZoneClock,
+): ReadonlySet<string> => new Set(openContent(content, clock).unsure.keys())
+
+/**
  * The date that a link names, by the id of its event and its day. An event that shows once
  * is found whatever the day says: a link made before it left its series still opens it. A
  * date that the student changed since, or that is after a cut, is found where it is now.

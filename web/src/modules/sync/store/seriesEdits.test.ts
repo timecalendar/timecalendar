@@ -209,7 +209,7 @@ const withoutIds = (line: string) => line.replace(HOLDER, "")
 
 describe("an example, in the store of an account", () => {
   it("is nearly every example", () => {
-    expect([EXAMPLES.length, KNOWN.length]).toEqual([175, 174])
+    expect([EXAMPLES.length, KNOWN.length]).toEqual([176, 175])
   })
 
   it.each(KNOWN)("sends what it writes in order: %s", async (_, example) => {

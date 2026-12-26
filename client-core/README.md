@@ -564,6 +564,11 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
   never did.
 - An event whose start or end is damaged never shows. When it is a changed date, the
   series does not show that date either.
+- **A changed date must not be changed when nobody can read the series that covers its
+  name.** `unsureDates` gives these events, by their id. A changed date names the first
+  series of its family only, so the rule that counts can be the one of a later part. The
+  student can delete such a date: `planSeriesEdit` then marks its name as removed, or a
+  device that reads the rule would show it again.
 - A series cut in two is two series, and each shows its dates until the first one of the
   next. Two that start on the same date both show, so nothing the student typed is
   hidden.

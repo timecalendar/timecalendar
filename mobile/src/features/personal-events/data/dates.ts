@@ -7,10 +7,10 @@ import {
   givenDates,
   intlClock,
   nextDate,
-  readDateOf,
   readRepeat,
   type Repeat,
   type ShownDate,
+  unsureDates,
 } from "@timecalendar/client-core/events"
 
 import {
@@ -100,13 +100,15 @@ function withSeries(events: readonly DatedRow[]): DatedRow[] {
   const rules = new Map<string, Repeat | null>()
   for (const { id, repeat } of events)
     if (repeat) rules.set(id, readRule(repeat))
-  const given = givenDates({ events, marks: [] }, intlClock)
+  const content = { events, marks: [] }
+  const given = givenDates(content, intlClock)
+  const unsure = unsureDates(content, intlClock)
   return events.map((event) => {
     const { id, row, time } = event
     const date = given.get(id)
     const rule = rules.get(date ? date.event.id : id)
     if (rule === undefined)
-      return rules.get(readDateOf(event.partOf)?.event ?? "") === null
+      return unsure.has(id)
         ? { ...event, series: { rule: null, isOwn: true, isChanged: false } }
         : event
     const isChanged =

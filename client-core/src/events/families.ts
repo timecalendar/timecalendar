@@ -69,6 +69,8 @@ type Family<E> = {
   parts: Part<E>[]
   /** The name of the first date of each part, in order, also when its rule is unknown. */
   starts: Day[]
+  /** Those that this version cannot read. Null for a first series, which has no name. */
+  unread: Set<Day | null>
   hidden: Set<Day>
   changes: { event: E; day: Day }[]
 }
@@ -149,11 +151,22 @@ export const nameOf = ({ shift }: Repeat, day: number): Day =>
 export const firstNameOf = (repeat: Repeat): Day =>
   nameOf(repeat, numberOfDay(repeat.from))
 
+/** Whether the part that covers this name is one that this version cannot read. */
+const isCoveredByUnread = <E>({ starts, unread }: Family<E>, name: Day) =>
+  unread.has(starts.filter((day) => day <= name).at(-1) ?? null)
+
+type OpenContent<E extends DatedEvent> = {
+  series: Series<E>[]
+  alone: ShownDate<E>[]
+  /** The names of the changed dates that a part still gives or not: nobody can say here. */
+  unsure: Map<string, DateOf>
+}
+
 /** Every series, and `alone` the events that show once, at their own time. */
 export function openContent<E extends DatedEvent>(
   { events, marks }: DatedContent<E>,
   zoneClock: ZoneClock,
-): { series: Series<E>[]; alone: ShownDate<E>[] } {
+): OpenContent<E> {
   const clocks = new Map<string, WallClock | null>()
   const clockOf = (zone: string) => {
     let clock = clocks.get(zone)
@@ -167,7 +180,14 @@ export function openContent<E extends DatedEvent>(
   const openFamily = (id: string) => {
     let family = families.get(id)
     if (!family) {
-      family = { id, parts: [], starts: [], hidden: new Set(), changes: [] }
+      family = {
+        id,
+        parts: [],
+        starts: [],
+        unread: new Set(),
+        hidden: new Set(),
+        changes: [],
+      }
       families.set(id, family)
     }
     return family
@@ -186,7 +206,10 @@ export function openContent<E extends DatedEvent>(
       if (from) family.starts.push(from)
       if (repeat && clock && from)
         family.parts.push({ event, repeat, clock, from })
-      else if (!isDamaged) alone.push(itself(event, null))
+      else {
+        family.unread.add(from)
+        if (!isDamaged) alone.push(itself(event, null))
+      }
     } else if (partOf) {
       const family = openFamily(partOf.event)
       family.hidden.add(partOf.day)
@@ -197,6 +220,7 @@ export function openContent<E extends DatedEvent>(
     if (hidden) families.get(date.event)?.hidden.add(date.day)
 
   const series: Series<E>[] = []
+  const unsure: OpenContent<E>["unsure"] = new Map()
   for (const family of families.values()) {
     family.starts.sort()
     const own = family.parts.map((part) => openSeries(part, family))
@@ -205,9 +229,11 @@ export function openContent<E extends DatedEvent>(
       // Once no rule gives its name, it is an ordinary event.
       const date = itself(event, owners.length > 0 ? day : null)
       for (const { changed } of owners) changed.push(date)
+      if (owners.length === 0 && isCoveredByUnread(family, day))
+        unsure.set(event.id, { event: family.id, day })
       alone.push(date)
     }
     series.push(...own)
   }
-  return { series, alone }
+  return { series, alone, unsure }
 }
