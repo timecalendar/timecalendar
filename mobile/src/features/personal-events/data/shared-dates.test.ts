@@ -1,5 +1,7 @@
 import * as events from "@timecalendar/client-core/events"
+import { intlClock } from "@timecalendar/client-core/events"
 
+import { isoToDate } from "@/db"
 import { eventKey } from "@/features/calendar/data"
 import {
   BASKET,
@@ -12,7 +14,12 @@ import {
   WEEKLY_SERIES,
 } from "@/test-support/weekly-series"
 
-import { datesInRange, type PersonalEventRow, type StoredEvents } from "./dates"
+import {
+  datesInRange,
+  type PersonalEventRow,
+  type StoredEvents,
+  toDatedEvent,
+} from "./dates"
 
 // Six readers ask for the dates after each change. One of them computes the series, and
 // what it keeps must never answer for something else than what the database holds now.
@@ -29,14 +36,38 @@ beforeEach(() => compute.mockClear())
 /** A read of the database never gives the same objects twice. */
 const readOf = (stored: StoredEvents): StoredEvents => structuredClone(stored)
 
-const days = (from: string, to: string) => ({
+interface Range {
+  from: Date
+  to: Date
+}
+
+const days = (from: string, to: string): Range => ({
   from: new Date(from),
   to: new Date(to),
 })
 const PAGES = days("2026-09-14T00:00:00Z", "2026-12-07T00:00:00Z")
 
 const shown = (rows: readonly PersonalEventRow[]) =>
-  rows.map((row) => [eventKey(row), row.startsAt, row.endsAt, row.title])
+  rows.map((row) => [
+    eventKey(row),
+    isoToDate(row.startsAt),
+    isoToDate(row.endsAt),
+    row.title,
+    row.color,
+  ])
+
+/** The answer of `client-core` for the events in a series, on this range alone. */
+const computedAlone = ({ rows, marks }: StoredEvents, range: Range) =>
+  jest
+    .requireActual<typeof events>("@timecalendar/client-core/events")
+    .datesBetween({ events: rows.map(toDatedEvent), marks }, range, intlClock)
+    .map(({ event: { id, row }, day, startsAt, endsAt }) => [
+      eventKey({ uid: id, day }),
+      startsAt,
+      endsAt,
+      row.title,
+      row.color,
+    ])
 
 const keysOf = (stored: StoredEvents, range = PAGES) =>
   datesInRange(readOf(stored), range)
@@ -81,7 +112,7 @@ it("gives each reader the dates that it would have computed itself", () => {
     uid: "night",
     endsAt: "2026-10-17T04:00:00.000Z",
   }
-  const rows = [night, point, ...WEEKLY_SERIES.rows]
+  const rows = [night, point, BASKET, ON_FRIDAY]
   const stored = { ...WEEKLY_SERIES, rows }
   const hour = 60 * 60 * 1000
   const from = Date.parse("2026-10-13T16:30:00Z")
@@ -91,27 +122,66 @@ it("gives each reader the dates that it would have computed itself", () => {
     from: new Date(from + step * 1.5 * hour),
     to: new Date(from + step * 1.5 * hour + (step % 7) * 13.5 * hour),
   }))
-  const kept = asked.map((range) => shown(datesInRange(readOf(stored), range)))
+  const given = asked.map((range) => shown(datesInRange(readOf(stored), range)))
   expect(compute).toHaveBeenCalledTimes(1)
-  const alone = asked.map((range, index) => {
-    // A change of a series that never shows here: nothing is kept for it.
-    const other = {
-      ...BASKET,
-      uid: "other",
-      title: `Other ${index}`,
-      repeat: otherRule({ from: "2020-01-02", until: "2020-01-09" }),
-      startsAt: "2020-01-02T10:00:00.000Z",
-      endsAt: "2020-01-02T11:00:00.000Z",
-    }
-    return shown(
-      datesInRange(readOf({ ...stored, rows: [...rows, other] }), {
-        from: range.from,
-        to: range.to,
-      }),
+  expect(given).toEqual(asked.map((range) => computedAlone(stored, range)))
+})
+
+it("takes nothing from a range that starts later, or ends sooner", () => {
+  const asked = [
+    days("2026-11-10T00:00:00Z", "2026-11-17T00:00:00Z"),
+    days("2026-10-14T00:00:00Z", "2026-11-17T00:00:00Z"),
+    days("2026-11-10T00:00:00Z", "2026-12-20T00:00:00Z"),
+  ]
+  // Another title, so that nothing of the tests before is kept.
+  const rows = [{ ...BASKET, title: "Rugby" }]
+  const stored = { rows, marks: [] }
+  for (const range of asked)
+    expect(shown(datesInRange(readOf(stored), range))).toEqual(
+      computedAlone(stored, range),
     )
+})
+
+it("shows a date until it ends, and not in a range that ends when it starts", () => {
+  const stored = { rows: [BASKET], marks: [] }
+  const { startsAt, endsAt } = BASKET
+  const day = dateKey("basket", "2026-10-15")
+  datesInRange(readOf(stored), PAGES)
+  expect(keysOf(stored, days("2026-10-15T00:00:00Z", startsAt))).toEqual([])
+  expect(keysOf(stored, days(startsAt, endsAt))).toEqual([day])
+  expect(keysOf(stored, days(endsAt, "2026-10-16T00:00:00Z"))).toEqual([])
+})
+
+describe("what stays in memory", () => {
+  const YEAR = days("2026-09-14T00:00:00Z", "2027-09-14T00:00:00Z")
+
+  it("is not the year that Agenda asked for", () => {
+    const rows = [{ ...BASKET, title: "Judo" }]
+    datesInRange(readOf({ rows, marks: [] }), YEAR)
+    datesInRange(readOf({ rows, marks: [] }), PAGES)
+    expect(compute).toHaveBeenCalledTimes(2)
+    // The year did not take the place of what the others share.
+    datesInRange(readOf({ rows, marks: [] }), YEAR)
+    datesInRange(readOf({ rows, marks: [] }), PAGES)
+    expect(compute).toHaveBeenCalledTimes(3)
   })
-  expect(compute).toHaveBeenCalledTimes(1 + asked.length)
-  expect(kept).toEqual(alone)
+
+  it("is all that the calendar can hold", () => {
+    const rows = [{ ...BASKET, title: "Tennis" }]
+    // Six chunks, over the night of 25 October when the clocks go back.
+    const chunks = days("2026-09-13T22:00:00Z", "2027-02-28T23:00:00Z")
+    datesInRange(readOf({ rows, marks: [] }), chunks)
+    datesInRange(readOf({ rows, marks: [] }), PAGES)
+    expect(compute).toHaveBeenCalledTimes(1)
+  })
+
+  it("is nothing once the last series is deleted", () => {
+    const rows = [{ ...BASKET, title: "Chess" }, DENTIST]
+    datesInRange(readOf({ rows, marks: [] }), PAGES)
+    datesInRange(readOf({ rows: [DENTIST], marks: [] }), PAGES)
+    datesInRange(readOf({ rows, marks: [] }), PAGES)
+    expect(compute).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe("no old date after a change of", () => {
@@ -150,6 +220,18 @@ describe("no old date after a change of", () => {
       dateKey("basket", "2026-10-22"),
     ])
     expect(keysOf({ ...series, rows: [DENTIST] })).toEqual([])
+  })
+
+  it("the colour of the series alone", () => {
+    const coloursOf = (color: string) =>
+      new Set(
+        datesInRange(
+          readOf({ rows: [{ ...BASKET, color }], marks: [] }),
+          PAGES,
+        ).map((row) => row.color),
+      )
+    expect(coloursOf("#112233")).toEqual(new Set(["#112233"]))
+    expect(coloursOf("#445566")).toEqual(new Set(["#445566"]))
   })
 
   it("a mark alone, which hides a date or shows it again", () => {
