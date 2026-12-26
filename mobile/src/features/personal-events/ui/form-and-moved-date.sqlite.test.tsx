@@ -54,6 +54,8 @@ jest.mock("expo-router", () => ({
     .mockUseNavigation,
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
+/** The dialogs of Android have no id of their own. */
+const DIALOG = "picker-of-android"
 /** A picker that gives the moment of the test, and shows the one that it has. */
 jest.mock("@/components/chrome/date-time-picker", () => {
   const { Text } = jest.requireActual("react-native")
@@ -66,7 +68,11 @@ jest.mock("@/components/chrome/date-time-picker", () => {
       value: Date
       testID?: string
       onValueChange: (event: object, date: Date) => void
-    }) => <Text {...props}>{format(value, "yyyy-MM-dd HH:mm")}</Text>,
+    }) => (
+      <Text testID="picker-of-android" {...props}>
+        {format(value, "yyyy-MM-dd HH:mm")}
+      </Text>
+    ),
   }
 })
 
@@ -90,39 +96,54 @@ beforeEach(() => {
   setString(SETTINGS_KEYS.timezone, "Europe/Paris")
 })
 
+/** One for the whole file: a second one would take its questions. */
+const onIphone = questionOn("ios")
+
+const START = "personal-event-start-picker"
+const END = "personal-event-end-picker"
+
+const openOn = (rows: PersonalEventRow[], params: object) => {
+  saveEvents({ rows, marks: [] })
+  mockParams.mockReturnValue(params)
+  return openForm()
+}
+
+const receiveTime = (record: string, startsAt: string, endsAt: string) =>
+  act(async () => {
+    writeSyncOperations([
+      {
+        do: "put",
+        kind: "personalEvent",
+        record,
+        fields: { time: { startsAt, endsAt } },
+      },
+    ])
+    await screensToFollow()
+  })
+
+const stored = (uid = "night") => {
+  const { title, startsAt, endsAt } = db
+    .select()
+    .from(personalEvents)
+    .all()
+    .find((row) => row.uid === uid)!
+  return [title, startsAt, endsAt]
+}
+
 describe("a form whose date goes to another day", () => {
   usePlatform("ios")
-  const question = questionOn("ios")
+  const question = onIphone
   const { save } = repeatOn("ios")
   beforeEach(question.forget)
 
-  const openOn = (rows: PersonalEventRow[], params: object) => {
-    saveEvents({ rows, marks: [] })
-    mockParams.mockReturnValue(params)
-    return openForm()
-  }
   const openNight = () =>
     openOn([BASKET, DENTIST, NIGHT], { uid: "night", day: "2026-10-22" })
 
-  const receiveTime = (record: string, startsAt: string, endsAt: string) =>
-    act(async () => {
-      writeSyncOperations([
-        {
-          do: "put",
-          kind: "personalEvent",
-          record,
-          fields: { time: { startsAt, endsAt } },
-        },
-      ])
-      await screensToFollow()
-    })
   /** The same hours on another day before the clocks change: 23:30 to 01:00. */
   const nightOf = (day: number) =>
     [`2026-10-${day}T21:30:00.000Z`, `2026-10-${day}T23:00:00.000Z`] as const
   const moveTo = (day: number) => receiveTime("night", ...nightOf(day))
 
-  const START = "personal-event-start-picker"
-  const END = "personal-event-end-picker"
   /** "2026-10-23 23:30", as the student picks it. */
   const pick = (view: FormView, field: string, text: string) =>
     fireEvent(
@@ -137,14 +158,6 @@ describe("a form whose date goes to another day", () => {
   }
   const typeTitle = (view: FormView, title: string) =>
     fireEvent.changeText(view.getByTestId("personal-event-title-input"), title)
-  const stored = (uid = "night") => {
-    const { title, startsAt, endsAt } = db
-      .select()
-      .from(personalEvents)
-      .all()
-      .find((row) => row.uid === uid)!
-    return [title, startsAt, endsAt]
-  }
   /** Without a question: only this date has a new time. */
   const saves = async (view: FormView) => {
     await questionTakesAnswers()
@@ -245,17 +258,21 @@ describe("a form whose date goes to another day", () => {
     expect(closeSheet).toHaveBeenCalledTimes(1)
   })
 
-  it("takes the last of two moments that are picked before the form is drawn", async () => {
+  it("takes a start and an end that are picked before the form is drawn again", async () => {
     const view = await openNight()
-    const { onValueChange } = view.getByTestId(START).props as {
-      onValueChange: (event: object, date: Date) => void
-    }
+    const [start, end] = [START, END].map(
+      (field) =>
+        view.getByTestId(field).props as {
+          onValueChange: (event: object, date: Date) => void
+        },
+    )
     await act(async () => {
-      onValueChange({}, new Date("2026-10-22T23:30"))
-      onValueChange({}, new Date("2026-10-23T22:00"))
+      start?.onValueChange({}, new Date("2026-10-23T22:00"))
+      end?.onValueChange({}, new Date("2026-10-24T02:30"))
     })
+    shows(view, "2026-10-23 22:00", "2026-10-24 02:30")
     await moveTo(16)
-    shows(view, "2026-10-16 22:00", "2026-10-16 23:30")
+    shows(view, "2026-10-16 22:00", "2026-10-17 02:30")
   })
 
   it("deletes the date from the day where it is now", async () => {
@@ -347,5 +364,49 @@ describe("a form whose date goes to another day", () => {
       await saves(view)
       expect(stored()[1]).toBe("2027-03-28T08:00:00.000Z")
     })
+  })
+})
+
+describe.each(["ios", "android"] as const)("on %s", (os) => {
+  usePlatform(os)
+  const question = os === "ios" ? onIphone : questionOn(os)
+  const { save } = repeatOn(os)
+  beforeEach(question.forget)
+
+  /** On Android the day and the hour each open a dialog of their own. */
+  const pick = async (
+    view: FormView,
+    [field, part, text]: readonly [string, "date" | "time", string],
+  ) => {
+    if (os === "android")
+      await fireEvent.press(view.getByTestId(`${field}-${part}`))
+    const picker = view.getByTestId(os === "android" ? DIALOG : field)
+    await fireEvent(picker, "valueChange", {}, new Date(text))
+  }
+
+  it("keeps an end that is right again after other days were picked", async () => {
+    const morningOf = (day: number) =>
+      [`2026-10-${day}T08:30:00.000Z`, `2026-10-${day}T10:00:00.000Z`] as const
+    const [startsAt, endsAt] = morningOf(19)
+    const view = await openOn([BASKET, { ...NIGHT, startsAt, endsAt }], {
+      uid: "night",
+      day: "2026-10-22",
+    })
+    for (const one of [
+      [END, "time", "2026-10-19T09:00"],
+      [START, "date", "2026-10-18T10:30"],
+      [START, "date", "2026-10-19T10:30"],
+    ] as const)
+      await pick(view, one)
+    await receiveTime("night", ...morningOf(17))
+    await questionTakesAnswers()
+    await save(view)
+    expect(question.isAsked(view)).toBe(false)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
+    expect(stored()).toEqual([
+      "Basketball",
+      morningOf(17)[0],
+      "2026-10-18T07:00:00.000Z",
+    ])
   })
 })

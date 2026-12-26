@@ -43,7 +43,7 @@ Once every build in the stores can sign in, move these files over the older ones
 
 ## With repeating events
 
-The form of an event shows the line "Repeat" only while the server offers it (`repeat.offered` in the client configuration). It is closed today, so no listing speaks of it, and neither does "What's new" in the app. The review notes say that the line exists and that the server opens it, because Apple refuses hidden features (App Review Guidelines, 2.3.1). That stays true once it is open.
+The form of a new event, or of one that shows once, has the line "Repeat" only while the server offers it (`repeat.offered` in the client configuration). An event that repeats already always has it. The switch is closed today, so no listing speaks of it, and neither does "What's new" in the app. The review notes say that the line exists and that the server opens it, because Apple refuses hidden features (App Review Guidelines, 2.3.1). That stays true once it is open.
 
 With the first release after it opens, add this line to What's New (App Store) and to the release notes (Google Play):
 

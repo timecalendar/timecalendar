@@ -141,6 +141,19 @@ describe("an event that goes to another day while its form is open", () => {
     expect(play(twoDays, steps)).toBe(expected)
   })
 
+  it("keeps an end that is right again after another day was picked", () => {
+    const morning = event("2026-10-19 10:30", "2026-10-19 12:00")
+    const steps = [end("19 09:00"), start("18 10:30"), start("19 10:30")]
+    expect(play(morning, steps)).toBe("10-19 10:30 > 10-20 09:00")
+    expect(play(morning, [...steps, on(17)])).toBe("10-17 10:30 > 10-18 09:00")
+  })
+
+  it("keeps the duration when the end comes on the second of two hours", () => {
+    const night = event("2026-10-25 01:30", "2026-10-25 02:30")
+    const steps = [start("25 02:15"), on(26)]
+    expect(play(night, steps)).toBe("10-26 02:15 > 10-26 03:15")
+  })
+
   it("keeps the second of two hours when it is picked again", () => {
     const second: EventTime = {
       startsAt: new Date("2026-10-25T01:15:00Z"),

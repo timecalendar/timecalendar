@@ -23,9 +23,14 @@ export const openFormClock = ({ zone, clock }: FormClock) =>
 export const dayAt = (clock: WallClock, moment: Date) =>
   Math.floor(clock.shownAt(moment.getTime()) / DAY_MS)
 
-/** The same hour, so many days later. */
+/**
+ * The same hour, so many days later. On its own day, it is the same moment: an hour that comes
+ * twice, when the clocks go back, would become the first of the two.
+ */
 const daysLater = (clock: WallClock, moment: Date, days: number) =>
-  new Date(clock.instantOf(clock.shownAt(moment.getTime()) + days * DAY_MS))
+  days === 0
+    ? moment
+    : new Date(clock.instantOf(clock.shownAt(moment.getTime()) + days * DAY_MS))
 
 /** Whether this date is one of a series, or was. An event that shows once stays apart. */
 export const isOfSeries = ({ isOnce, name }: SeenDate): boolean =>

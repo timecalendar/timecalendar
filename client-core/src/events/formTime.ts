@@ -90,9 +90,12 @@ export function withStartPicked(
   })
   const left = withStart(shown, start.moment)
   const { startsAt, endsAt } = left
+  // An end that came before the start can be right again on this day: it is what was asked.
+  const isEndRight = shown.endsAt <= shown.startsAt && endsAt > startsAt
+  const isEndAsked = start.isHourTyped || form.isEndDayTyped || isEndRight
   const typed = {
     ...(start.isHourTyped && { startsAt }),
-    ...((start.isHourTyped || form.isEndDayTyped) && { endsAt }),
+    ...(isEndAsked && { endsAt }),
   }
   return {
     ...form,
