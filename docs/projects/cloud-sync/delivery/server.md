@@ -61,7 +61,7 @@ merge. Changes of tests only were read by the orchestrator.
 | --- | --- | --- |
 | The production **server** runs `af39a0b0f` or later (#1026, #1034 and #1036), **before** the apps | Setup thread | open |
 | The website and the store build where accounts open come from `af39a0b0f` or later | Setup thread, phone thread | open |
-| A changed date keeps a note, a place and an exam mark that were never set absent, instead of empty. Else a restore of the server can empty a note typed on that date | Repeating events | open |
+| A changed date keeps a note, a place and an exam mark that were never set absent, instead of empty. Else an empty note that nobody typed can hide a real one, when two devices change the same date or after a restore of the server | Repeating events | open |
 | A failed run of the job for unused accounts reaches a person, before `UNUSED_ACCOUNTS_CRON` is set | Setup thread | open |
 | `SYNC_CLEANUP_CRON` is set before sync is switched on | Setup thread | open |
 | T39 switches accounts on in preprod | Setup thread | open |
