@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 import {
   calendarEvents,
   checklistItems,
+  dateMarks,
   personalEvents,
   subscribeToTableChanges,
   userCalendars,
@@ -21,6 +22,7 @@ import type { FirstWeekday } from "./week"
 const OBSERVED_TABLES = [
   calendarEvents,
   personalEvents,
+  dateMarks,
   checklistItems,
   userCalendars,
 ]

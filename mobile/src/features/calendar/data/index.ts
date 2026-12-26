@@ -60,6 +60,7 @@ export {
   useEventDetails,
   useSubjectOccurrenceCount,
 } from "./event-details"
+export { eventStateLabel } from "./event-state-label"
 export { displayEventTitle } from "./event-title"
 export {
   type CalendarEventsSnapshot,
@@ -71,6 +72,7 @@ export {
   useCalendarEventsSnapshot,
 } from "./events"
 export { isExamCalendarEvent, resolveExamCalendarEvent } from "./exam-detection"
+export { repeatText } from "./repeat-words"
 export { encodeExamOverrides, parseExamOverrides } from "./exam-overrides"
 export {
   type ExamOverrideActions,

@@ -19,6 +19,7 @@ export {
   firstDate,
   givenDates,
   nextDate,
+  unsureDates,
 } from "./dates"
 export type { Day, Weekday } from "./days"
 export {

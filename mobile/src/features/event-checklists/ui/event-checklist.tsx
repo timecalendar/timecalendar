@@ -34,6 +34,10 @@ import {
   useChecklist,
   useChecklistActions,
 } from "@/features/event-checklists/data"
+import {
+  type EventSeries,
+  isWholeSeries,
+} from "@/features/personal-events/data"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
 import {
@@ -93,12 +97,18 @@ type RowCommand = "move-up" | "move-down" | "delete"
 export function EventChecklist({
   eventUid,
   day,
+  series,
   eventColor,
+  before,
   onReorderActiveChange,
 }: {
   eventUid: string
   /** The day in the name of a date of a series. */
   day?: string | undefined
+  /** For an event that repeats: its tasks are those of one date. */
+  series?: EventSeries | undefined
+  /** What parts the tasks from the facts, when there is something to part. */
+  before?: ReactNode
   /** Owning event hex color; tints the check rings to match Home & Tasks Hub. */
   eventColor?: string | undefined
   /** A row was lifted (true) or let go (false); the screen locks its scroll. */
@@ -137,11 +147,22 @@ export function EventChecklist({
   // The React Compiler keeps this stable (it only closes over a state setter).
   const onAutoFocused = () => setFocusUuid(undefined)
 
+  // A task added to the series would show on its first date, not on the one on screen.
+  const canAdd = !isWholeSeries({ series })
+  if (!canAdd && items.length === 0) return null
+
   const completed = items.filter((item) => item.isChecked).length
 
   return (
     <View testID="checklist-section">
-      <ChecklistHeading completed={completed} total={items.length} />
+      {before}
+      <ChecklistHeading
+        title={t(
+          series ? "eventChecklist.titleOfDate" : "eventChecklist.title",
+        )}
+        completed={completed}
+        total={items.length}
+      />
 
       {failed && (
         <ErrorNotice
@@ -176,7 +197,9 @@ export function EventChecklist({
             onRemove={() => remove(item.uuid)}
           />
         ))}
-        <AddItemRow key="checklist-add" color={tint.add} onAdd={onAdd} />
+        {canAdd ? (
+          <AddItemRow key="checklist-add" color={tint.add} onAdd={onAdd} />
+        ) : null}
       </ChecklistRows>
     </View>
   )
@@ -222,9 +245,11 @@ function useChecklistTint(eventColor: string | undefined): {
 
 /** The name of the list, then how many tasks are done. */
 function ChecklistHeading({
+  title,
   completed,
   total,
 }: {
+  title: string
   completed: number
   total: number
 }) {
@@ -258,7 +283,7 @@ function ChecklistHeading({
           style={styles.plainHeaderTitle}
           testID="checklist-title"
         >
-          {t("eventChecklist.title")}
+          {title}
         </ThemedText>
         {progress}
       </View>
@@ -268,7 +293,7 @@ function ChecklistHeading({
   return (
     <View style={styles.header}>
       <ListSectionHeader
-        title={t("eventChecklist.title")}
+        title={title}
         style={styles.headerTitle}
         testID="checklist-title"
       />

@@ -21,6 +21,7 @@ import { renderHeaderSide } from "@/test-support/header-actions"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
+import { inSeries } from "@/test-support/weekly-series"
 import { Colors, resolveResponsiveLayout } from "@/theme"
 
 import { DEFAULT_SWATCH, SWATCH_PRESETS } from "./color-swatch-presets"
@@ -680,6 +681,20 @@ describe("PersonalEventFormScreen", () => {
         "event/1@example.fr",
         undefined,
       )
+    })
+
+    it("does not edit an event that repeats, and leads back", async () => {
+      mockUseLocalSearchParams.mockReturnValue({ uid: editEvent.uid })
+      mockUseEventToEdit.mockReturnValue(
+        found({ ...editEvent, series: inSeries() }),
+      )
+      const view = await render(<PersonalEventFormScreen />)
+      expect(
+        view.getByText("This version does not support this repeat"),
+      ).toBeOnTheScreen()
+      expect(view.queryByDisplayValue("Old")).toBeNull()
+      await fireEvent.press(view.getByTestId("personal-event-form-go-back"))
+      expect(mockBack).toHaveBeenCalledTimes(1)
     })
 
     it("shows not-found instead of an editor for a deleted event — no duplicate on save (G3-M11)", async () => {

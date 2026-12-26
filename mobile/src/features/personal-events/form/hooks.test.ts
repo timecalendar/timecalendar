@@ -6,6 +6,7 @@ import {
   create,
   getById,
   remove as removeEvent,
+  RepeatingEventError,
 } from "@/features/personal-events/data"
 
 import { useDeleteEvent, useEventToEdit, useSaveEvent } from "./hooks"
@@ -16,6 +17,7 @@ import { useDeleteEvent, useEventToEdit, useSaveEvent } from "./hooks"
 // suite-wide by setup-firebase.ts — so asserting that mock proves the error
 // reaches the observability seam.
 jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
   create: jest.fn(),
   change: jest.fn(),
   remove: jest.fn(),
@@ -161,8 +163,9 @@ describe("useDeleteEvent", () => {
 describe("one date of an event that repeats", () => {
   const date = { uid: "u1", day: "2026-10-29" }
 
-  // Nothing can write one date yet: the other ones must stay as they are.
-  it("is refused rather than changing or deleting the whole event", async () => {
+  it("reports the change and the delete that the store refuses", async () => {
+    mockChange.mockRejectedValueOnce(new RepeatingEventError())
+    mockRemove.mockRejectedValueOnce(new RepeatingEventError())
     const { result } = await renderHook(() => ({
       save: useSaveEvent(),
       deletion: useDeleteEvent(),
@@ -173,8 +176,6 @@ describe("one date of an event that repeats", () => {
       )
       expect(await result.current.deletion.remove(date)).toBe(false)
     })
-    expect(mockChange).not.toHaveBeenCalled()
-    expect(mockRemove).not.toHaveBeenCalled()
     expect(result.current.save.failed).toBe(true)
     expect(result.current.deletion.failed).toBe(true)
   })

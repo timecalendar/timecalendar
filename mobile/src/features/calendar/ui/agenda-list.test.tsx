@@ -23,7 +23,7 @@ import type {
 import { useHideActions } from "@/features/hidden-events/data"
 import { useDeleteEvent } from "@/features/personal-events"
 import { usePlatform } from "@/test-support/platform"
-import { dateKey } from "@/test-support/weekly-series"
+import { dateKey, inSeries } from "@/test-support/weekly-series"
 import { Colors, Spacing, TypeRamp } from "@/theme"
 
 import {
@@ -375,6 +375,48 @@ describe("AgendaList row menu on android", () => {
       { name: "edit", label: "Edit" },
       { name: "delete", label: "Delete event" },
     ])
+  })
+
+  describe("an event that repeats", () => {
+    const practice = (isInSeries: boolean) =>
+      event("practice", "personal", {
+        ...(isInSeries && { series: inSeries() }),
+      })
+
+    it("has its symbol, and says that it repeats", async () => {
+      await renderAgenda([practice(true)])
+      expect(
+        screen.getByTestId("agenda-repeat-practice", {
+          includeHiddenElements: true,
+        }),
+      ).toBeOnTheScreen()
+      expect(
+        screen.getByTestId("agenda-event-practice").props.accessibilityLabel,
+      ).toMatch(/repeats/)
+    })
+
+    it("only opens: this version changes and deletes no date of it", async () => {
+      await renderAgenda([practice(true)])
+      expect(
+        screen.getByTestId("agenda-event-practice").props.accessibilityActions,
+      ).toEqual([])
+      await openRowMenu("practice")
+      expect(screen.getByTestId("menu-action-open")).toBeOnTheScreen()
+      expect(screen.queryByTestId("menu-action-edit")).toBeNull()
+      expect(screen.queryByTestId("menu-action-delete")).toBeNull()
+    })
+
+    it("draws nothing on an event that shows once", async () => {
+      await renderAgenda([practice(false)])
+      expect(
+        screen.queryByTestId("agenda-repeat-practice", {
+          includeHiddenElements: true,
+        }),
+      ).toBeNull()
+      expect(
+        screen.getByTestId("agenda-event-practice").props.accessibilityLabel,
+      ).not.toMatch(/repeats/)
+    })
   })
 
   it("extracts keys for both event rows and VirtualizedSectionList section header tokens", () => {

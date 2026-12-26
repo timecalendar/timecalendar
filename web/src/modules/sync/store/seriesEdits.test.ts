@@ -190,13 +190,15 @@ async function play(example: Example, until = example.steps.length) {
       queue: await queueOf(browser),
     })
     await server.settle([browser])
-    // The names that the examples give to the ids of the store.
+    // The names that the examples give to the ids of the store. Two dates at the same time
+    // are in the order of their ids, which is another one here.
     const shown = calendarOf(await readContent(browser), rangeOf(example))
-    step.calendar?.forEach((line, rank) => {
+    for (const line of step.calendar ?? []) {
       const name = HOLDER.exec(line)?.groups?.event
-      const id = shown[rank]?.date.event.id
-      if (name && id) chosen.set(name, id)
-    })
+      const rank = shown.findIndex((one) => textOf(one) === withoutIds(line))
+      const [one] = rank < 0 ? [] : shown.splice(rank, 1)
+      if (name && one) chosen.set(name, one.date.event.id)
+    }
   }
   return { ...server, browser, results }
 }
@@ -206,7 +208,7 @@ const withoutIds = (line: string) => line.replace(HOLDER, "")
 
 describe("an example, in the store of an account", () => {
   it("is nearly every example", () => {
-    expect([EXAMPLES.length, KNOWN.length]).toEqual([185, 184])
+    expect([EXAMPLES.length, KNOWN.length]).toEqual([186, 185])
   })
 
   it.each(KNOWN)("sends what it writes in order: %s", async (_, example) => {

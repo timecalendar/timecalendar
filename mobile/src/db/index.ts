@@ -162,6 +162,7 @@ export {
   calendarEvents,
   checklistItems,
   classMarks,
+  dateMarks,
   importedTexts,
   offeredTexts,
   personalEvents,
@@ -187,6 +188,7 @@ export type {
 export {
   ID_PADDING,
   readFields,
+  readJsonObject,
   readTaskOwner,
   trimmedId,
 } from "./record-kinds"

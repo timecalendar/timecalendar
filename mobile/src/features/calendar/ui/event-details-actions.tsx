@@ -23,7 +23,7 @@ import {
   toClassShown,
 } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
-import { useDeleteEvent } from "@/features/personal-events"
+import { isReadOnly, useDeleteEvent } from "@/features/personal-events"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
@@ -111,7 +111,11 @@ export function useEventDetailsToolbar(
       shareSection,
       ...(subjectSection ? [subjectSection] : []),
       ...(examSection.actions.length > 0 ? [examSection] : []),
-      event.kind === "personal" ? remove.section : hide.section,
+      ...(event.kind !== "personal"
+        ? [hide.section]
+        : isReadOnly(event)
+          ? []
+          : [remove.section]),
     ],
   }
 
@@ -121,6 +125,8 @@ export function useEventDetailsToolbar(
       failure: hide.failed ? "hide" : undefined,
     }
   }
+
+  if (isReadOnly(event)) return { toolbar: { menu }, failure: undefined }
 
   return {
     toolbar: {

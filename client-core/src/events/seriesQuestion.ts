@@ -10,6 +10,7 @@ import {
   hasAfter,
   hasBefore,
   isAboutTasks,
+  type LoneEvent,
   previousOf,
   startOf,
 } from "./openDate"
@@ -198,9 +199,12 @@ function askAbout(
     : nothing(scope("following"))
 }
 
-/** An event that shows once, or whose rule is not understood: that one is only deleted. */
+/**
+ * An event that shows once, or whose rule is not understood: that one is only deleted, and
+ * so is a changed date of such a series.
+ */
 function canEditLone(
-  event: SeriesEvent,
+  { event, unsure }: LoneEvent,
   all: Found["all"],
   edit: SeriesEdit,
   clock: ZoneClock,
@@ -214,7 +218,9 @@ function canEditLone(
       )
     )
   if (event.repeat) return false
-  if (edit.do === "own" || !edit.repeat) return true
+  if (edit.do === "own") return true
+  if (unsure) return false
+  if (!edit.repeat) return true
   const { onForm } = readForm(edit.form)
   return readFirstRule(event, onForm, edit.repeat, clock) !== null
 }
@@ -228,7 +234,7 @@ export function considerEdit(
   const { opened, all } = found
   const scope: ScopeOf = (answer) => scopeOf(found, edit, answer)
   if (!opened.series) {
-    const can = canEditLone(opened.event, all, edit, clock)
+    const can = canEditLone(opened, all, edit, clock)
     return { question: can ? nothing(scope("this")) : null, change: null }
   }
   const change =

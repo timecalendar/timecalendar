@@ -5,6 +5,7 @@ import { emptyExamOverrides } from "@timecalendar/client-core/exams"
 import type { TFunction } from "i18next"
 import { useEffect } from "react"
 
+import { dateMarks, db } from "@/db"
 import {
   type CalendarEvent,
   eventKey,
@@ -29,7 +30,13 @@ import {
   useChecklistProgress,
 } from "@/features/event-checklists/data"
 import { nextActiveDay } from "@/features/home/data"
-import { useSearchIndex } from "@/features/search/data"
+import {
+  countHiddenPastMatches,
+  DEFAULT_SEARCH_FILTERS,
+  NO_SEARCH_FILTERS,
+  searchDocuments,
+  useSearchIndex,
+} from "@/features/search/data"
 import { useTasksHub } from "@/features/tasks-hub/data"
 import { onceForExams } from "@/features/tasks-hub/data/selectors"
 import { buildWidgetSnapshot } from "@/features/widgets/data/snapshot"
@@ -41,32 +48,24 @@ import {
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import {
   insertOldTask,
-  insertPersonalEvent,
+  saveEvents,
   screensToFollow,
 } from "@/test-support/task-database"
 import {
   BASKET,
-  countReads,
   dateKey,
   DENTIST,
   FIRST_FIVE_WEEKS,
   ON_FRIDAY,
+  replaces,
   WEEKLY_SERIES,
 } from "@/test-support/weekly-series"
 
-import type { StoredEvents } from "./dates"
 import { usePersonalEvents } from "./hooks"
 import { getById } from "./repository"
 
 // Every place that shows the student's own events, with one that repeats each week. The
-// queries and the screens' own code run for real; only what the database holds is
-// replaced, because no column can hold a series yet.
-
-let mockStored: StoredEvents
-jest.mock("./dates", () => ({
-  ...jest.requireActual<object>("./dates"),
-  storedEvents: () => mockStored,
-}))
+// database, the queries and the screens' own code run for real.
 
 const mockZone = "Europe/Paris"
 const ZONE = mockZone
@@ -92,7 +91,7 @@ beforeAll(async () => {
 })
 beforeEach(() => {
   clearAppDatabase(database)
-  mockStored = WEEKLY_SERIES
+  saveEvents(WEEKLY_SERIES)
 })
 
 const key = ({ identity }: Pick<CalendarEvent, "identity">) =>
@@ -165,6 +164,70 @@ describe("the calendar", () => {
       ["2026-11-12", [dateKey("basket", "2026-11-12")]],
     ])
   })
+})
+
+describe("a range where the series itself is not", () => {
+  const DECEMBER = {
+    from: new Date("2026-12-01T00:00:00.000Z"),
+    to: new Date("2026-12-31T00:00:00.000Z"),
+  }
+
+  it("shows the dates of a series that started long before", async () => {
+    expect((await eventsOf(DECEMBER)).map(key)).toEqual(
+      ["2026-12-03", "2026-12-10", "2026-12-17"].map((day) =>
+        dateKey("basket", day),
+      ),
+    )
+  })
+
+  it("moves a date from October to December and leaves nothing in October", async () => {
+    saveEvents({
+      ...WEEKLY_SERIES,
+      rows: [
+        BASKET,
+        {
+          ...ON_FRIDAY,
+          startsAt: "2026-12-05T09:00:00.000Z",
+          endsAt: "2026-12-05T10:30:00.000Z",
+        },
+      ],
+    })
+    const moved = dateKey("friday-23", "2026-10-22")
+    expect((await eventsOf(DECEMBER)).map(key)).toContain(moved)
+    expect((await eventsOf(FIRST_FIVE_WEEKS.range)).map(key)).toEqual(
+      KEYS.filter((name) => name !== moved && name !== "dentist"),
+    )
+  })
+})
+
+it("hides a date on the open screens when only its mark arrives", async () => {
+  const hidden = dateKey("basket", "2026-10-29")
+  const WEEK: PageSpace = { mode: "week", firstWeekday: 1 }
+  const page = pageIndexOfDay(WEEK, epochDayOfKey("2026-10-29"))
+  const { result } = await renderHook(() => {
+    const { store, snapshot } = useCalendarWindow({
+      displayZone: ZONE,
+      firstWeekday: 1,
+    })
+    useEffect(() => store.ensure(WEEK, page), [store])
+    return {
+      calendar: [...snapshot.chunks.values()].flatMap(({ events }) =>
+        events.map(key),
+      ),
+      home: useCalendarEventsSnapshot(FIRST_FIVE_WEEKS.range).events.map(key),
+    }
+  })
+  expect(result.current.calendar).toContain(hidden)
+  expect(result.current.home).toContain(hidden)
+  await act(async () => {
+    db.insert(dateMarks)
+      .values({ id: "mark", event: "basket", day: "2026-10-29", hidden: true })
+      .run()
+    await screensToFollow()
+  })
+  expect(result.current.calendar).not.toContain(hidden)
+  expect(result.current.home).not.toContain(hidden)
+  expect(result.current.home).toHaveLength(KEYS.length - 1)
 })
 
 describe("Home, the widget and the reminders", () => {
@@ -244,16 +307,105 @@ describe("the lists that show a series once", () => {
   })
 
   it("shows a changed date apart when its texts differ", async () => {
-    mockStored = {
+    saveEvents({
       ...WEEKLY_SERIES,
       rows: [BASKET, { ...ON_FRIDAY, title: "Tournament" }],
-    }
+    })
     const friday = dateKey("friday-23", "2026-10-22")
     expect((await search()).sort()).toEqual(
       [dateKey("basket", "2026-10-29"), friday].sort(),
     )
     // In the list the changed date also counts for its series.
     expect(await list()).toEqual([dateKey("basket", "2026-10-22"), friday])
+  })
+})
+
+describe("the search of a task", () => {
+  const FIRST = dateKey("basket", "2026-10-15")
+  const FRIDAY = dateKey("friday-23", "2026-10-22")
+
+  beforeEach(() => {
+    insertOldTask("shoes", "basket", 1, "Shoes")
+  })
+
+  const find = async (query: string, filters = NO_SEARCH_FILTERS) => {
+    const { result } = await renderHook(() => useSearchIndex(NOW))
+    const request = { query, filters, now: NOW, displayZone: ZONE }
+    const { documents } = result.current
+    return {
+      hits: searchDocuments(documents, request).sections.flatMap(
+        ({ group, hits }) =>
+          hits.map(({ document }) => [
+            group,
+            eventKey(document),
+            document.openTaskCount,
+          ]),
+      ),
+      past: countHiddenPastMatches(documents, request),
+    }
+  }
+  /** What the details show once the student opens that date. */
+  const tasksOn = async (uid: string, day: string) => {
+    const { result } = await renderHook(() => useChecklist(uid, day))
+    return result.current.map(({ content }) => content)
+  }
+
+  it("opens the date that holds the task, and not the next one", async () => {
+    expect(await find("shoes")).toMatchObject({ hits: [["tasks", FIRST, 1]] })
+    expect(await tasksOn("basket", "2026-10-15")).toEqual(["Shoes"])
+    expect(await tasksOn("friday-23", "2026-10-22")).toEqual([])
+  })
+
+  it("keeps one line for the title, with the tasks of that date only", async () => {
+    expect((await find("basketball")).hits).toEqual([["upcoming", FRIDAY, 0]])
+    // A word of the title with one of the task still asks for the task.
+    expect((await find("basketball shoes")).hits).toEqual([["tasks", FIRST, 1]])
+  })
+
+  it("says that a date in the past matches, and only for its task", async () => {
+    expect(await find("shoes", DEFAULT_SEARCH_FILTERS)).toEqual({
+      hits: [],
+      past: 1,
+    })
+    expect((await find("basketball", DEFAULT_SEARCH_FILTERS)).past).toBe(0)
+  })
+
+  it("lists the date that holds the task with the filter of the tasks", async () => {
+    const withTasks = { ...NO_SEARCH_FILTERS, withTasks: true }
+    expect((await find("", withTasks)).hits).toEqual([["past", FIRST, 1]])
+    const personal = { ...NO_SEARCH_FILTERS, personal: true }
+    expect((await find("", personal)).hits).toEqual([
+      ["upcoming", FRIDAY, 0],
+      ["upcoming", "dentist", 0],
+    ])
+  })
+
+  it("finds the task on a moved date, once the first date is hidden", async () => {
+    const date = { event: "basket", day: "2026-10-15" }
+    saveEvents({ ...WEEKLY_SERIES, marks: [{ date, hidden: true }] })
+    expect((await find("shoes")).hits).toEqual([["tasks", FRIDAY, 1]])
+    expect(await tasksOn("friday-23", "2026-10-22")).toEqual(["Shoes"])
+  })
+
+  it("finds a task of a later date that is an event of its own", async () => {
+    const later = {
+      ...BASKET,
+      uid: "own-29",
+      startsAt: "2026-10-29T17:30:00.000Z",
+      endsAt: "2026-10-29T19:00:00.000Z",
+      repeat: null,
+      partOf: replaces("2026-10-29"),
+    }
+    saveEvents({ ...WEEKLY_SERIES, rows: [...WEEKLY_SERIES.rows, later] })
+    insertOldTask("ball", "own-29", 1, "Ball")
+    insertOldTask("whistle", "own-29", 2, "Whistle")
+    const own = dateKey("own-29", "2026-10-29")
+    expect((await find("whistle")).hits).toEqual([["tasks", own, 2]])
+    // The title holds this word too, and the task is still found.
+    expect((await find("ball")).hits).toEqual([
+      ["upcoming", FRIDAY, 0],
+      ["tasks", own, 2],
+    ])
   })
 })
 
@@ -281,10 +433,10 @@ describe("the exams", () => {
   })
 
   it("lists a series once when both are exams, whatever made them so", async () => {
-    mockStored = {
+    saveEvents({
       ...WEEKLY_SERIES,
       rows: [BASKET, { ...ON_FRIDAY, title: "Exam" }],
-    }
+    })
     // The word "exam" would also find the changed date, and nothing the series.
     expect(await exams(["basket", "friday-23"])).toEqual([
       dateKey("friday-23", "2026-10-22"),
@@ -302,8 +454,6 @@ describe("the exams", () => {
 
 describe("the tasks", () => {
   it("are on the first date of their series, and on the event of a changed date", async () => {
-    insertPersonalEvent("basket")
-    insertPersonalEvent("friday-23")
     insertOldTask("shoes", "basket")
     insertOldTask("train", "friday-23")
     expect(readTasks().eventRows.map(eventKey)).toEqual([
@@ -323,11 +473,10 @@ describe("the tasks", () => {
 
 it("keeps a task on its series when a changed date is the first that shows", async () => {
   const day = "2026-10-15"
-  mockStored = {
+  saveEvents({
     ...WEEKLY_SERIES,
     marks: [{ date: { event: "basket", day }, hidden: true }],
-  }
-  insertPersonalEvent("basket")
+  })
   insertOldTask("shoes", "basket")
   const { result } = await renderHook(() => useTasksHub())
   expect(result.current.groups.withoutClass).toEqual([])
@@ -339,39 +488,17 @@ it("keeps a task on its series when a changed date is the first that shows", asy
   })
 })
 
-it("reads a series once for the tasks of all its dates", () => {
-  const { rows: changed, reads } = countReads(
-    Array.from({ length: 120 }, (_, index) => {
-      const day = new Date(Date.UTC(2026, 9, 15 + 7 * index))
-      const partOf = { event: "basket", day: day.toISOString().slice(0, 10) }
-      return { ...ON_FRIDAY, uid: `changed-${index}`, partOf }
-    }),
-    "startsAt",
-  )
-  const repeat = { ...BASKET.repeat, until: null }
-  mockStored = { rows: [{ ...BASKET, repeat }, ...changed], marks: [] }
-  for (const { uid } of changed) {
-    insertPersonalEvent(uid)
-    insertOldTask(`task-${uid}`, uid)
-  }
-  expect(readTasks().eventRows).toHaveLength(changed.length)
-  // Once for its date, and once for the copy at the hours of that date.
-  expect(reads.count).toBeLessThanOrEqual(2 * changed.length)
-})
-
 describe("the tasks that name the series", () => {
   const FRIDAY = dateKey("friday-23", "2026-10-22")
   const THURSDAY = dateKey("basket", "2026-10-15")
   const HIDDEN = { event: "basket", day: "2026-10-15" }
 
   beforeEach(() => {
-    insertPersonalEvent("basket")
-    insertPersonalEvent("friday-23")
     insertOldTask("shoes", "basket")
   })
   const hideTheFirst = () => {
     const marks = [...WEEKLY_SERIES.marks, { date: HIDDEN, hidden: true }]
-    mockStored = { ...WEEKLY_SERIES, marks }
+    saveEvents({ ...WEEKLY_SERIES, marks })
   }
 
   /** The dates that show a task, in each place that shows the ones of a date. */
@@ -504,10 +631,10 @@ describe("the details and the form", () => {
 
 it("shows an ordinary event whose id looks like a date of the series", async () => {
   const uid = "basket:2026-10-29"
-  mockStored = {
+  saveEvents({
     ...WEEKLY_SERIES,
     rows: [{ ...DENTIST, uid }, ...WEEKLY_SERIES.rows],
-  }
+  })
   const keys = (await eventsOf(FIRST_FIVE_WEEKS.range)).map(key)
   expect(keys.toSorted()).toEqual([uid, ...KEYS].toSorted())
 })

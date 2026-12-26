@@ -402,6 +402,79 @@ describe("what a series gives for a changed date", () => {
   })
 })
 
+describe("a changed date whose series cannot be read here", () => {
+  const BASKET = eventOf("basket")
+  const part = (id: string, day: string | null, parts: object = {}) => ({
+    ...BASKET,
+    id,
+    repeat: { ...examples.rule, from: day ?? "2026-10-15", ...parts },
+    partOf: day === null ? null : { event: "basket", day },
+  })
+  const UNKNOWN = { zone: "Mars/Olympus" }
+  const changed = (day: string) => ({
+    ...BASKET,
+    id: `changed ${day}`,
+    repeat: null,
+    partOf: { event: "basket", day },
+  })
+  const unsureIn = (...series: events.DatedEvent[]) => {
+    const days = ["2026-10-08", "2026-10-15", "2026-10-29", "2026-11-05"]
+    const all = [...series, ...days.map(changed)]
+    return [all, all.toReversed()].map((content) =>
+      [...events.unsureDates({ events: content, marks: [] }, events.intlClock)]
+        .map((id) => id.replace("changed 2026-", ""))
+        .sort(),
+    )
+  }
+  const inBoth = (...days: string[]) => [days, days]
+
+  it("is one that a later part covers", () => {
+    expect(
+      unsureIn(part("basket", null), part("mars", "2026-10-22", UNKNOWN)),
+    ).toEqual(inBoth("10-29", "11-05"))
+  })
+
+  it("is one that the first series covers, until the next part", () => {
+    expect(
+      unsureIn(part("basket", null, UNKNOWN), part("next", "2026-10-22")),
+    ).toEqual(inBoth("10-08", "10-15"))
+  })
+
+  it("is one of a part in the middle, and none of the parts around it", () => {
+    expect(
+      unsureIn(
+        part("basket", null),
+        part("mars", "2026-10-29", UNKNOWN),
+        part("next", "2026-11-05"),
+      ),
+    ).toEqual(inBoth("10-29"))
+  })
+
+  it("is one of a part whose hours are damaged", () => {
+    const time = { startsAt: new Date("no"), endsAt: new Date("no") }
+    const damaged = { ...part("damaged", "2026-10-22"), time }
+    expect(unsureIn(part("basket", null), damaged)).toEqual(
+      inBoth("10-29", "11-05"),
+    )
+  })
+
+  it("is none that another part of the same day gives", () => {
+    expect(
+      unsureIn(
+        part("basket", null),
+        part("mars", "2026-10-22", UNKNOWN),
+        part("twin", "2026-10-22"),
+      ),
+    ).toEqual(inBoth())
+  })
+
+  it("is none of a series that is read, also after its end", () => {
+    const until = "2026-10-20"
+    expect(unsureIn(part("basket", null, { until }))).toEqual(inBoth())
+    expect(unsureIn()).toEqual(inBoth())
+  })
+})
+
 describe("the events that show a date, by its name", () => {
   const series = (id: string, partOf?: events.DateOf): events.DatedEvent => ({
     id,

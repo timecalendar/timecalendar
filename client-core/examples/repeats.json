@@ -3391,6 +3391,27 @@
         },
         "partOf": { "event": "basket", "day": "2026-10-22" }
       },
+      "atlantis22": {
+        "title": "Basket",
+        "color": "#E91E63",
+        "time": {
+          "startsAt": "2026-10-22T16:30:00.000Z",
+          "endsAt": "2026-10-22T18:00:00.000Z"
+        },
+        "location": "Salle B",
+        "description": null,
+        "exam": null,
+        "repeat": {
+          "from": "2026-10-22",
+          "shift": 0,
+          "every": 1,
+          "unit": "week",
+          "weekdays": null,
+          "until": "2026-10-29",
+          "zone": "Europe/Atlantis"
+        },
+        "partOf": { "event": "basket", "day": "2026-10-22" }
+      },
       "twin22": {
         "title": "Training",
         "color": "#E91E63",
@@ -6834,6 +6855,74 @@
           "calendar": [
             "2026-10-08T16:30Z to 2026-10-08T18:00Z: Basket, Gymnase (basket 2026-10-08)",
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Gymnase (basket 2026-10-15)"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a changed date of a part that is not understood is only deleted, and its date stays away",
+      "events": ["basket", "atlantis22", "room29"],
+      "marks": [],
+      "tasks": [],
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2026-11-15T00:00:00.000Z",
+      "steps": [
+        {
+          "open": { "event": "room29", "day": null },
+          "edit": {
+            "do": "change",
+            "form": {
+              "opened": {
+                "title": "Basket",
+                "startsAt": "2026-10-29T17:30:00.000Z",
+                "endsAt": "2026-10-29T19:00:00.000Z",
+                "color": "#E91E63",
+                "location": "Salle B",
+                "description": ""
+              },
+              "saved": { "title": "Match" }
+            }
+          },
+          "question": null,
+          "answer": "this",
+          "event": null,
+          "writes": null,
+          "calendar": null
+        },
+        {
+          "open": { "event": "room29", "day": null },
+          "edit": { "do": "delete" },
+          "question": {
+            "ask": "nothing",
+            "answer": "this",
+            "dates": 1,
+            "tasks": 0,
+            "sentence": null
+          },
+          "answer": "this",
+          "event": null,
+          "writes": [
+            {
+              "do": "create",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-29",
+              "by": "student",
+              "fields": {
+                "date": { "event": "basket", "day": "2026-10-29" },
+                "hidden": true
+              }
+            },
+            {
+              "do": "delete",
+              "kind": "personalEvent",
+              "record": "room29",
+              "tasks": []
+            }
+          ],
+          "calendar": [
+            "2026-10-08T16:30Z to 2026-10-08T18:00Z: Basket, Gymnase (basket 2026-10-08)",
+            "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Gymnase (basket 2026-10-15)",
+            "2026-10-22T16:30Z to 2026-10-22T18:00Z: Basket, Salle B (atlantis22)"
           ]
         }
       ]

@@ -4,26 +4,44 @@ import {
   type DateMark,
   findDate,
   firstDate,
+  givenDates,
   intlClock,
   nextDate,
+  readRepeat,
+  type Repeat,
   type ShownDate,
+  unsureDates,
 } from "@timecalendar/client-core/events"
 
-import { dateToIso, isoToDate, type personalEvents } from "@/db"
+import {
+  type dateMarks,
+  dateToIso,
+  isoToDate,
+  type personalEvents,
+  readJsonObject,
+} from "@/db"
 import type { EventDate } from "@/features/calendar/data"
 
 // The dates of the events of the student. A row is stored once, and an event that repeats
 // shows on many days: every screen gets rows from here, each at the hours of one date.
 // The dates come from `client-core`, and nothing in the app computes one.
-//
-// No row repeats yet: `repeat`, `partOf` and the marks have no column. Once they have one,
-// `PersonalEventRow`, `storedEvents` and `toDatedEvent` read them here, and the queries of
-// `repository.ts` that say so give the whole family of a series.
+
+/** What the screens say of an event that repeats, or of one date of it. */
+export interface EventSeries {
+  /** Null when this version cannot read the rule: only the first date shows. */
+  rule: Repeat | null
+  /** This date is an event of its own, which can have tasks. */
+  isOwn: boolean
+  /** Its texts or its hours are not those of the series. A task alone changes nothing. */
+  isChanged: boolean
+}
 
 /** A stored event, at the hours of one of its dates when a read below gave it. */
 export type PersonalEventRow = typeof personalEvents.$inferSelect &
-  Pick<DatedEvent, "repeat" | "partOf"> &
-  Pick<EventDate, "day">
+  Pick<EventDate, "day"> & {
+    /** Not there for an event that shows once. */
+    series?: EventSeries | undefined
+  }
 
 /** What the database holds. An event that repeats comes with its whole family. */
 export interface StoredEvents {
@@ -31,24 +49,76 @@ export interface StoredEvents {
   marks: readonly DateMark[]
 }
 
-const NO_MARKS: readonly DateMark[] = []
-
 export const storedEvents = (
   rows: readonly PersonalEventRow[],
-): StoredEvents => ({ rows, marks: NO_MARKS })
+  marks: readonly (typeof dateMarks.$inferSelect)[],
+): StoredEvents => ({
+  rows,
+  marks: marks.map(({ event, day, hidden }) => ({
+    date: { event, day },
+    hidden,
+  })),
+})
 
-type DatedRow = DatedEvent & { row: PersonalEventRow }
+type DatedRow = DatedEvent &
+  Pick<PersonalEventRow, "series"> & { row: PersonalEventRow }
+
+/** A damaged text is a rule that this version does not understand: the first date shows. */
+const readObject = (text: string | null): object | null =>
+  text ? (readJsonObject(text) ?? {}) : null
+
+/** The rule that `client-core` understands. Null when a newer version wrote it. */
+export const readRule = (repeat: object): Repeat | null =>
+  readRepeat(repeat, intlClock)
 
 const toDatedEvent = (row: PersonalEventRow): DatedRow => ({
   id: row.uid.trim(),
   time: { startsAt: isoToDate(row.startsAt), endsAt: isoToDate(row.endsAt) },
-  repeat: row.repeat,
-  partOf: row.partOf,
+  repeat: readObject(row.repeat),
+  partOf: readObject(row.partOf),
   row,
 })
 
 export const isInSeries = ({ repeat, partOf }: PersonalEventRow): boolean =>
   Boolean(repeat ?? partOf)
+
+/** Whether a list of titles shows a changed date apart from its series. */
+export const hasOtherTexts = (
+  a: PersonalEventRow,
+  b: PersonalEventRow,
+): boolean =>
+  a.title !== b.title ||
+  (a.location ?? "") !== (b.location ?? "") ||
+  (a.description ?? "") !== (b.description ?? "")
+
+/**
+ * The events with what is said of their series. An event that shows once has nothing, and
+ * neither does a changed date once its series does not give its day any more. A series that
+ * this version cannot read may still give it: deleted alone, it would come back elsewhere.
+ */
+function withSeries(events: readonly DatedRow[]): DatedRow[] {
+  const rules = new Map<string, Repeat | null>()
+  for (const { id, repeat } of events)
+    if (repeat) rules.set(id, readRule(repeat))
+  const content = { events, marks: [] }
+  const given = givenDates(content, intlClock)
+  const unsure = unsureDates(content, intlClock)
+  return events.map((event) => {
+    const { id, row, time } = event
+    const date = given.get(id)
+    const rule = rules.get(date ? date.event.id : id)
+    if (rule === undefined)
+      return unsure.has(id)
+        ? { ...event, series: { rule: null, isOwn: true, isChanged: false } }
+        : event
+    const isChanged =
+      date !== undefined &&
+      (hasOtherTexts(row, date.event.row) ||
+        time.startsAt.getTime() !== date.startsAt.getTime() ||
+        time.endsAt.getTime() !== date.endsAt.getTime())
+    return { ...event, series: { rule, isOwn: date !== undefined, isChanged } }
+  })
+}
 
 interface SplitRows {
   inSeries: readonly DatedRow[]
@@ -69,24 +139,25 @@ function split(rows: readonly PersonalEventRow[]): SplitRows {
   for (const row of rows)
     if (isInSeries(row)) inSeries.push(toDatedEvent(row))
     else others.push(row)
-  const read = { inSeries, others }
+  const read = { inSeries: withSeries(inSeries), others }
   splits.set(rows, read)
   return read
 }
 
 /** An event at the hours of a date, which can be the one of an event that replaced it. */
 const atDate = (
-  row: PersonalEventRow,
+  { row, series }: DatedRow,
   { day, startsAt, endsAt }: ShownDate<DatedRow>,
 ): PersonalEventRow => ({
   ...row,
+  ...(series && { series }),
   startsAt: dateToIso(startsAt),
   endsAt: dateToIso(endsAt),
   ...(day !== null && { day }),
 })
 
 const toRow = (date: ShownDate<DatedRow>): PersonalEventRow =>
-  atDate(date.event.row, date)
+  atDate(date.event, date)
 
 /**
  * Every date that touches a range. The rows that do not repeat are given back as they
@@ -154,9 +225,9 @@ export function listDates(
       return true
     },
   )
-  const lines = inSeries.flatMap(({ id, row }) => {
-    const date = inTheirSeries.has(id) ? undefined : found.get(id)
-    return date ? atDate(row, date) : []
+  const lines = inSeries.flatMap((event) => {
+    const date = inTheirSeries.has(event.id) ? undefined : found.get(event.id)
+    return date ? atDate(event, date) : []
   })
   return [...others, ...lines]
 }
@@ -178,25 +249,38 @@ export function firstDates(stored: StoredEvents): FirstDates {
   if (inSeries.length === 0) return { rows: stored.rows, shown }
   const content = { events: inSeries, marks: stored.marks }
   const found = firstDate(content, intlClock)
-  const dated = inSeries.map(({ id, row }) => {
+  const dated = inSeries.map((event) => {
+    const { id, row } = event
     const date = found.get(id)
     shown.set(
       id,
       date ? { uid: date.event.id, day: date.day ?? undefined } : null,
     )
-    return date ? atDate(row, date) : row
+    return date ? atDate(event, date) : row
   })
   return { rows: [...others, ...dated], shown }
 }
 
-/** Whether a list of titles shows a changed date apart from its series. */
-export const hasOtherTexts = (
-  a: PersonalEventRow,
-  b: PersonalEventRow,
-): boolean =>
-  a.title !== b.title ||
-  (a.location ?? "") !== (b.location ?? "") ||
-  (a.description ?? "") !== (b.description ?? "")
+/**
+ * The dates of the series that can have tasks: the first one that shows of each series, and
+ * each changed date.
+ */
+export function datesForTasks({
+  rows,
+  marks,
+}: StoredEvents): readonly PersonalEventRow[] {
+  const { inSeries } = split(rows)
+  if (inSeries.length === 0) return []
+  const found = firstDate({ events: inSeries, marks }, intlClock)
+  return [...new Set(found.values())].map(toRow)
+}
+
+/** What is said of the series of an event as it is stored. */
+export const seriesOf = (
+  { rows }: StoredEvents,
+  uid: string,
+): EventSeries | undefined =>
+  split(rows).inSeries.find(({ id }) => id === uid.trim())?.series
 
 /**
  * The event that a link, a reminder or the widget names, at its date. An event that does

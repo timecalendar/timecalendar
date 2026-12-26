@@ -38,6 +38,8 @@ function personal(overrides: Partial<PersonalRow> = {}): PersonalRow {
     description: " Notes ",
     exam: null,
     fieldStates: null,
+    repeat: null,
+    partOf: null,
     ...overrides,
   }
 }

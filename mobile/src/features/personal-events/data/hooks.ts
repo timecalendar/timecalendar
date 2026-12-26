@@ -1,14 +1,17 @@
 import { db, personalEvents, useLiveQuery } from "@/db"
 
 import {
+  datesForTasks,
   datesInRange,
   eventAtDate,
   hasOtherTexts,
   listDates,
   nextDates,
+  type PersonalEventRow,
   storedEvents,
 } from "./dates"
 import {
+  selectDateMarks,
   selectPersonalEventRow,
   selectPersonalEventRowsInRange,
 } from "./repository"
@@ -19,38 +22,67 @@ import { type PersonalEvent, rowToEvent } from "./types"
 // The dates are computed after the last hook, from texts and numbers: the React Compiler
 // then keeps them until a row changes, or the date that was asked.
 
-/** Every event once, for the search. A series is at its next date. */
-export function usePersonalEventRows(now: Date) {
-  const result = useLiveQuery(db.select().from(personalEvents))
+/** The events of a read with the removed dates of their series. */
+function useStoredEvents({
+  data,
+  error,
+  updatedAt,
+}: {
+  data: readonly PersonalEventRow[]
+  error: Error | undefined
+  updatedAt: Date | undefined
+}) {
+  const marks = useLiveQuery(selectDateMarks())
   return {
-    rows: nextDates(storedEvents(result.data), now, hasOtherTexts),
-    error: result.error,
-    ready: result.updatedAt !== undefined,
+    stored: storedEvents(data, marks.data),
+    error: error ?? marks.error,
+    // A date that was removed never shows for a moment.
+    ready: updatedAt !== undefined && marks.updatedAt !== undefined,
+    revision: `${updatedAt?.getTime() ?? "pending"}:${marks.updatedAt?.getTime() ?? "pending"}`,
+  }
+}
+
+/**
+ * Every event once, for the search. A series is at its next date, and its tasks can be on
+ * another one: `taskRows` has every date that a task can be on.
+ */
+export function usePersonalEventRows(now: Date) {
+  const { stored, error, ready } = useStoredEvents(
+    useLiveQuery(db.select().from(personalEvents)),
+  )
+  return {
+    rows: nextDates(stored, now, hasOtherTexts),
+    taskRows: datesForTasks(stored),
+    error,
+    ready,
   }
 }
 
 /** Every event once, for the list of the student. */
 export function usePersonalEvents(now: Date): PersonalEvent[] {
-  const { data } = useLiveQuery(db.select().from(personalEvents))
-  return listDates(storedEvents(data), now).map(rowToEvent)
+  const { stored } = useStoredEvents(
+    useLiveQuery(db.select().from(personalEvents)),
+  )
+  return listDates(stored, now).map(rowToEvent)
 }
 
 export function usePersonalEventRowsInRange(range: { from: Date; to: Date }) {
   const fromIso = range.from.toISOString()
   const toIso = range.to.toISOString()
-  const result = useLiveQuery(selectPersonalEventRowsInRange(range), [
-    `personal:${fromIso}:${toIso}`,
-  ])
-  const stored = storedEvents(result.data)
+  const { stored, error, ready, revision } = useStoredEvents(
+    useLiveQuery(selectPersonalEventRowsInRange(range), [
+      `personal:${fromIso}:${toIso}`,
+    ]),
+  )
   return {
     rows: datesInRange(stored, {
       from: new Date(fromIso),
       to: new Date(toIso),
     }),
     stored,
-    error: result.error,
-    ready: result.updatedAt !== undefined,
-    revision: `${result.updatedAt?.getTime() ?? "pending"}`,
+    error,
+    ready,
+    revision,
   }
 }
 
@@ -59,10 +91,8 @@ export function usePersonalEventRow(
   uid: string | undefined,
   day: string | undefined,
 ) {
-  const result = useLiveQuery(selectPersonalEventRow(uid ?? ""), [uid])
-  return {
-    row: eventAtDate(storedEvents(result.data), { uid: uid ?? "", day }),
-    error: result.error,
-    ready: result.updatedAt !== undefined,
-  }
+  const { stored, error, ready } = useStoredEvents(
+    useLiveQuery(selectPersonalEventRow(uid ?? ""), [uid]),
+  )
+  return { row: eventAtDate(stored, { uid: uid ?? "", day }), error, ready }
 }

@@ -1,10 +1,11 @@
 export {
   eventAtDate,
+  type EventSeries,
   firstDates,
   nextDates,
   type PersonalEventRow,
+  readRule,
   type StoredEvents,
-  storedEvents,
 } from "./dates"
 export {
   usePersonalEventRow,
@@ -12,13 +13,16 @@ export {
   usePersonalEventRowsInRange,
   usePersonalEvents,
 } from "./hooks"
+export { isReadOnly, isWholeSeries, RepeatingEventError } from "./read-only"
 export {
   change,
   create,
   findAll,
   getById,
   readPersonalEventRowsInRange,
+  refuseWholeSeries,
   remove,
+  withMarks,
 } from "./repository"
 export { type PersonalEvent, rowToEvent } from "./types"
 // The uid generator lives on the @/db seam (newId); re-exported here so form/ and

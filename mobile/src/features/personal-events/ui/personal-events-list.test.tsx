@@ -18,6 +18,7 @@ import { setTimezonePreference, SETTINGS_KEYS } from "@/features/settings/prefs"
 import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
+import { inSeries } from "@/test-support/weekly-series"
 import { Layout, PageRhythm, resolveResponsiveLayout } from "@/theme"
 
 import { PersonalEventsList } from "./personal-events-list"
@@ -26,6 +27,7 @@ import { PersonalEventsList } from "./personal-events-list"
 // The iOS header item is asserted through Stack.Screen options because the
 // navigator chrome is outside the rendered tree.
 jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
   usePersonalEvents: jest.fn(),
 }))
 
@@ -442,6 +444,30 @@ describe("PersonalEventsList", () => {
       expect(screen.queryByText("Event 1000")).toBeNull()
       expect(rows().length).toBeLessThan(400)
       expect(mockUsePersonalEvents).toHaveBeenCalledTimes(reads)
+    })
+
+    it("draws a series once with its rule, and opens the details of its date", async () => {
+      mockUsePersonalEvents.mockReturnValue([
+        event("weekly", "Basketball", "2099-01-01T10:00:00.000Z", {
+          day: "2099-01-01",
+          location: "Gym",
+          series: inSeries(),
+        }),
+      ])
+      await render(<PersonalEventsList />)
+      expect(
+        screen.getByText("Every Thursday until Dec 17, 2026"),
+      ).toBeOnTheScreen()
+      expect(screen.getByText("Gym")).toBeOnTheScreen()
+      const row = screen.getByRole("button", { name: "Basketball, repeats" })
+      expect(row.props.accessibilityHint).toBe("View details")
+      // Neither edited nor deleted from here: which dates it is about is not asked yet.
+      expect(row.props.accessibilityActions ?? []).toEqual([])
+      expect(screen.queryByText("Delete event")).toBeNull()
+      await fireEvent.press(row)
+      expect(mockPush).toHaveBeenCalledWith(
+        "/event-details/weekly?day=2099-01-01",
+      )
     })
 
     it("searches title, location and description", async () => {
