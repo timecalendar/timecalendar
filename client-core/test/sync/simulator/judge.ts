@@ -413,6 +413,12 @@ type Asked = {
   readonly name: string
   readonly value: string
   readonly offeredAt: string
+  /**
+   * The line waits for the account: it is `restored`, "once all its texts are on the
+   * screen". When only a part came back, it stays closed, and "a closed line does not
+   * wait" (`design.md`).
+   */
+  readonly waits: boolean
 }
 /** The student deletes the item with this text, or types over it: it is asked for no more. */
 const isRemovedHere = (
@@ -1140,7 +1146,7 @@ export class Judge {
             !writes.has(`${key}.${name}`),
         )
     this.#ask(
-      { device, account, offeredAt: offer.offeredAt },
+      { device, account, line: offer, after: after.dump },
       [offer, ...offer.tasks],
       (item, text) => !isFromAccount(item, text),
     )
@@ -1170,23 +1176,38 @@ export class Judge {
           )
         }),
       )
-      this.#ask({ device, account, offeredAt: offer.offeredAt }, back)
+      this.#ask({ device, account, line: offer, after }, back)
     }
   }
 
   /** The student has these texts on the screen again, and nobody loses one. */
   #ask(
-    from: Pick<Asked, "device" | "offeredAt"> & { account: number | null },
+    from: {
+      device: number
+      account: number | null
+      line: OfferedText
+      /** The screen after the press. */
+      after: Dump
+    },
     items: readonly LocalRecord[],
     isOnlyHere: (
       item: LocalRecord,
       text: Pick<Asked, "name" | "value">,
     ) => boolean = () => true,
   ): void {
-    const { device, account, offeredAt } = from
+    const { device, account, line, after } = from
     this.#taken.set(device, [...(this.#taken.get(device) ?? []), ...items])
     if (account === null) return
     this.#side(account).givenBack += toText(items)
+    const { offeredAt } = line
+    const waits = [line, ...line.tasks].every((item) =>
+      getTextsOf(item).every(({ name, value }) =>
+        [...after.values()].some(
+          ({ kind, fields }) =>
+            kind === item.kind && encode(fields[name]) === value,
+        ),
+      ),
+    )
     const texts = items.flatMap((item) =>
       getTextsOf(item)
         .filter((text) => isOnlyHere(item, text))
@@ -1196,6 +1217,7 @@ export class Judge {
           kind: item.kind,
           ...text,
           offeredAt,
+          waits,
         })),
     )
     this.#asked = [...this.#asked, ...texts]
@@ -1207,7 +1229,8 @@ export class Judge {
    * screen or in a line: for the 30 days of that line, or until the account had it.
    * A `restored` line does not count, because no student can read it.
    * Once it leaves the screen, a line has it, however old the first one was: "when this
-   * text loses, the line starts its 30 days then" (`design.md`).
+   * text loses, the line starts its 30 days then" (`design.md`). Not when only a part of
+   * the line came back: that line waits for nothing after its 30 days.
    */
   keepsAsked(device: number, before: Holding, after: Holding): void {
     const isIn = ({ dump, offers }: Holding, { kind, name, value }: Asked) =>
@@ -1219,7 +1242,7 @@ export class Judge {
       (one) =>
         one.device === device &&
         (this.#now() - Date.parse(one.offeredAt) <= 30 * DAY ||
-          isIn({ dump: before.dump, offers: [] }, one)) &&
+          (one.waits && isIn({ dump: before.dump, offers: [] }, one))) &&
         isIn(before, one) &&
         !isIn(after, one),
     )

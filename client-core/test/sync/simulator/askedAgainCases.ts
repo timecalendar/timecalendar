@@ -9,9 +9,11 @@ import {
   note,
   remove,
   script,
+  step,
   sync,
   TASK,
   type,
+  wait,
 } from "./cases"
 import { closeLine, typeTask } from "./lineCases"
 import { hasNoLine } from "./lineEndCases"
@@ -48,6 +50,36 @@ const deletedWith = (value: string) => [
 ]
 
 export const ASKED_AGAIN: readonly Case[] = [
+  // Only the task comes back: device 0 brought the event back with another title. "A closed
+  // line does not wait" (`design.md`), so nothing holds the text after these 30 days.
+  define(
+    "asked again: a part of a closed line comes back on its last day, and loses after it",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        add(0, 1),
+        typeTask(0, "asked"),
+        sync(0),
+        remove(1),
+        sync(1),
+        type(0, "other"),
+        sync(0),
+        bringBack(0),
+        closeLine(1),
+        step(0),
+        sync(1),
+        typeTask(0, "later"),
+        wait(30 * 24 - 1),
+        bringClosedBack(1),
+        sync(0),
+        wait(2),
+        sync(1),
+      ],
+      { page: 1 },
+    ),
+    { check: hasNoLine(1) },
+  ),
   // The deletion of the task that came back waits. Until it left, the text is
   // only offered: made again under this id, it would leave with the deletion.
   define(
