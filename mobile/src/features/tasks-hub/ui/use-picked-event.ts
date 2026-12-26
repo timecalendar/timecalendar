@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { type Dispatch, type SetStateAction, useState } from "react"
 
 import {
   type CalendarEvent,
@@ -23,6 +23,30 @@ interface Picked {
 const placeOf = ({ identity: { uid, day }, series, startsAt }: CalendarEvent) =>
   toDateOnScreen({ uid, day, series, startsAt })
 
+/** The date that was picked, followed while other devices write. A class has none. */
+function useFollowedDate(
+  state: Picked | undefined,
+  setState: Dispatch<SetStateAction<Picked | undefined>>,
+  zone: string,
+) {
+  const date = state && toDateShown(state.event, zone)
+  const { row, isStillThere, ready } = usePersonalEventRow(
+    date?.uid,
+    date?.day,
+    date && { date, isAway: state?.isAway === true },
+  )
+  const isMissing = date !== undefined && ready && !row && !state?.gone
+  if (state && isMissing !== state.isAway && !state.gone)
+    setState({ ...state, isAway: isMissing })
+  useWhenMissing(isMissing ? eventKey(date) : null, () =>
+    setState(
+      (current) =>
+        current && { ...current, gone: { hasChanged: isStillThere } },
+    ),
+  )
+  return { row: date && row, isMissing }
+}
+
 /**
  * What has the task: a row of the list, or nothing. An event of the student is found where
  * the write finds it: its date can be another event. Once it is gone, or over, nothing is
@@ -39,33 +63,17 @@ export function usePickedEvent(
   // For an event that repeats, its next date is the one ticked.
   const pinned = events.find(({ identity }) => identity.uid === pinnedUid)
   if (!state && pinned) pick(pinned)
-  const { event: picked, isAway = false, gone = null } = state ?? {}
-  const date = picked && toDateShown(picked, zone)
-  const { row, isStillThere, ready } = usePersonalEventRow(
-    date?.uid,
-    date?.day,
-    date && { date, isAway },
-  )
-  const isMissing = date !== undefined && ready && !row && !gone
-  if (state && isMissing !== isAway && !gone)
-    setState({ ...state, isAway: isMissing })
-  useWhenMissing(isMissing ? eventKey(date) : null, () =>
-    setState(
-      (current) =>
-        current && { ...current, gone: { hasChanged: isStillThere } },
-    ),
-  )
-  if (!picked || isMissing || gone)
+  const { row, isMissing } = useFollowedDate(state, setState, zone)
+  if (!state || isMissing || state.gone)
     return {
       event: undefined,
-      isGone: picked !== undefined,
-      hasChanged: gone?.hasChanged === true,
+      isGone: state !== undefined,
+      hasChanged: state?.gone?.hasChanged === true,
       pick,
     }
 
-  const key = eventKey(
-    date && row ? { uid: row.uid, day: row.day } : picked.identity,
-  )
+  const { event: picked } = state
+  const key = eventKey(row ? { uid: row.uid, day: row.day } : picked.identity)
   const now = events.find(
     ({ identity }) =>
       identity.source === picked.identity.source && eventKey(identity) === key,

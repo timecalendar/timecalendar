@@ -82,14 +82,15 @@ async function whileSaving(
   }
 }
 
-/** Why the sheet is still there, once the student saved. */
+/** Why the sheet is still there, once the student saved, or why nothing is picked. */
 function failureKey(
   { failed, hasChanged }: Pick<TaskActions, "failed" | "hasChanged">,
-  isEdit: boolean,
+  { isEdit, hasPickChanged }: { isEdit: boolean; hasPickChanged: boolean },
 ) {
-  if (!failed) return undefined
-  if (hasChanged) return "personalEvents.scope.eventChanged"
-  return isEdit ? "tasksHub.error.write" : "tasksHub.quickAdd.failure"
+  if (failed && hasChanged) return "personalEvents.scope.eventChanged"
+  if (failed)
+    return isEdit ? "tasksHub.error.write" : "tasksHub.quickAdd.failure"
+  return hasPickChanged ? "personalEvents.changedElsewhere" : undefined
 }
 
 export function QuickAddTaskScreen() {
@@ -112,9 +113,7 @@ export function QuickAddTaskScreen() {
   )
   const actions = useTaskActions()
   const { addTask, changeTask } = actions
-  const failure =
-    failureKey(actions, isEdit) ??
-    (hasChanged ? "personalEvents.changedElsewhere" : undefined)
+  const failure = failureKey(actions, { isEdit, hasPickChanged: hasChanged })
   const [draft, setDraft] = useState<string>()
   const saved = edited?.content ?? ""
   const content = draft ?? saved

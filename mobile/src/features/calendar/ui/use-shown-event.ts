@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useState } from "react"
 
 import {
   type EventDetails,
+  type UseEventDetails,
   eventKey,
   useEventDetails,
 } from "@/features/calendar/data"
@@ -56,6 +57,31 @@ function isOnDate(shown: Shown, date: DateOnScreen, zone: string): boolean {
   return isSameSeen(toSeenDate(last.date), toSeenDate(date), studentClock(zone))
 }
 
+/** What the read says of the date on screen. A read that is on its way says nothing. */
+function seeRead(shown: Shown, read: UseEventDetails) {
+  const found = shown.gone ? null : read.event
+  const isUnseen = found === null && shown.event !== null
+  return {
+    event: found?.kind === "personal" ? found : null,
+    isUnseen,
+    isMissing: isUnseen && !read.loading,
+  }
+}
+type Seen = ReturnType<typeof seeRead>
+
+/** What the student looks at after that read: the same object when nothing changed. */
+function afterRead(shown: Shown, { event, isMissing }: Seen): Shown {
+  if (!event)
+    return isMissing && !shown.isAway ? { ...shown, isAway: true } : shown
+  const text = JSON.stringify(event)
+  if (text === shown.text && !shown.next && !shown.isAway) return shown
+  return { ...shown, event, text, next: null, isAway: false }
+}
+
+/** An event that shows once and that is deleted. */
+const isDeleted = ({ event, next }: Shown, hasChanged: boolean) =>
+  !event?.series && !next && !hasChanged
+
 /**
  * The event of the details, which stay on the date that they show. They follow it, and no
  * other date ever takes its place. A date that is missing stays on screen for a moment:
@@ -76,18 +102,11 @@ export function useShownEvent(uid: string | undefined, day?: string) {
   }
   const [state, setState] = useState(opened)
   const shown = state.asked === asked ? state : opened
-  const { date, event: last, next, gone } = shown
+  const { date, gone } = shown
   const read = useEventDetails(date.uid, date.day, lastOf(shown))
-
-  const found = gone ? null : read.event
-  const event = found?.kind === "personal" ? found : null
-  const text = event && JSON.stringify(event)
-  const isUnseen = found === null && last !== null
-  // The read of the event that took its place says nothing yet.
-  const isMissing = isUnseen && !read.loading
-  if (event && (text !== shown.text || next || shown.isAway))
-    setState({ ...shown, event, text, next: null, isAway: false })
-  else if (isMissing && !shown.isAway) setState({ ...shown, isAway: true })
+  const seen = seeRead(shown, read)
+  const now = afterRead(shown, seen)
+  if (now !== shown) setState(now)
 
   const follow = useEffectEvent((from: DateOnScreen, to: DateOnScreen) => {
     if (isOnDate(shown, from, zone))
@@ -95,6 +114,7 @@ export function useShownEvent(uid: string | undefined, day?: string) {
   })
   useEffect(() => onMovedDate((from, to) => follow(from, to)), [])
 
+  const { isMissing } = seen
   const hasChanged = gone?.hasChanged ?? read.isStillThere === true
   useWhenMissing(isMissing ? asked : null, () =>
     setState((current) =>
@@ -102,16 +122,24 @@ export function useShownEvent(uid: string | undefined, day?: string) {
     ),
   )
 
-  // An event that shows once, which is deleted.
-  const isDeleted = isMissing && !last.series && !next && !hasChanged
-  const isAway = isMissing && !isDeleted
+  if (isMissing && isDeleted(shown, hasChanged))
+    return {
+      ...read,
+      event: null,
+      loading: false,
+      shown: null,
+      isAway: false,
+      isGone: false,
+      hasChanged,
+    }
+  const isOnScreen = seen.event !== null || seen.isUnseen
   return {
     ...read,
-    ...(isUnseen && { event: isDeleted ? null : last, loading: false }),
+    ...(seen.isUnseen && { event: shown.event, loading: false }),
     /** Where the screen is, for a question that is open over it. */
-    shown: event || (isUnseen && !isDeleted) ? (lastOf(shown) ?? null) : null,
-    isAway,
-    isGone: isAway && gone !== null,
+    shown: isOnScreen ? (lastOf(shown) ?? null) : null,
+    isAway: isMissing,
+    isGone: isMissing && gone !== null,
     hasChanged,
   }
 }
