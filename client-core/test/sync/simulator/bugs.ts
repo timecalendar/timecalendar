@@ -2540,6 +2540,40 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "oldTaskLines",
+    what: "a comparison ends the line of a task that got a newer text meanwhile",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        "const joined = plan.offers.filter(",
+        "const joined = linesBefore.filter(",
+      ],
+      [
+        `${COMPARISON}/deletions.ts`,
+        "  const offered = new Set<string>()\n",
+        `  const linesBefore = plan.offers
+  const offered = new Set<string>()
+`,
+      ],
+    ],
+  },
+  {
+    name: "oldLineDate",
+    what: "a comparison gives a new text the date of a line that is over",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        `  const findOffer = (key: string): OfferedText | undefined =>
+    plan.offers.find(`,
+        `  const once = plan.offers
+  const findOffer = (key: string): OfferedText | undefined =>
+    once.find(`,
+      ],
+    ],
+  },
+  {
     name: "mixedWithLine",
     what: "a comparison puts the note of an earlier line into the line of the other text",
     research: [],
