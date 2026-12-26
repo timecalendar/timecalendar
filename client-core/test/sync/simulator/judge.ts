@@ -3525,9 +3525,12 @@ export class Judge {
    * device, and the task is back from another one (`isBackElsewhere`). What is
    * typed in that task after the deletion counts as always. A sync that began
    * with this text and ended well had to send it. One that the account refused with
-   * its item did not leave either: a full account takes no new task.
+   * its item did not leave either: a full account takes no new task. Nor did one that
+   * the student typed over before the deletion.
    */
   #isDeletedUnsent(write: Write): boolean {
+    const isUnder = (one: Write | null): boolean =>
+      one !== null && (one === write || isUnder(one.replaced))
     const hadToLeave = (deletion: Deletion) =>
       this.#syncs.some(
         ({ device, account, from, to, refused }) =>
@@ -3543,7 +3546,7 @@ export class Judge {
       this.#deletions.some(
         (deletion) =>
           deletion.goneWith !== null &&
-          deletion.own.includes(write) &&
+          deletion.own.some(isUnder) &&
           !hadToLeave(deletion),
       )
     )

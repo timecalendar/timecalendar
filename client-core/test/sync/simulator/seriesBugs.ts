@@ -591,8 +591,8 @@ import { KINDS } from "../contract"
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
-        "at: own.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: isRepair ? getRepairTime(own) : now,",
       ],
     ],
   },

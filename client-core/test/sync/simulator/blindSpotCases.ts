@@ -2681,7 +2681,8 @@ const NEVER_LEFT = [
 ]
 
 /** Device 1 brings a task back in its event, types there, sends it and deletes both. */
-const typedInTheirTask = (...before: readonly Action[]) =>
+const typedInTheirTask = (...before: readonly Action[]) => typedAndSent(before)
+const typedAndSent = (before: readonly Action[], ...after: readonly Action[]) =>
   script([EVENT, TASK], 2, [
     typeTask(0, "9"),
     sync(0),
@@ -2696,6 +2697,7 @@ const typedInTheirTask = (...before: readonly Action[]) =>
     typeTask(1, "10"),
     sync(1),
     sync(0),
+    ...after,
     remove(1),
   ])
 
@@ -2718,6 +2720,11 @@ const AFTER_ITS_DELETION = [
     "textNotSent",
     "blind spot: a task is deleted here with its event, after a sync that did not send its text",
     typedInTheirTask(),
+  ),
+  spot(
+    "textNotSent",
+    "blind spot: the same, and another text is typed over it before the deletion",
+    typedAndSent([], typeTask(1, "11")),
   ),
   spot(
     "textNotSent",
