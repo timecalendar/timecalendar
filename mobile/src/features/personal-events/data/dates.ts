@@ -7,6 +7,7 @@ import {
   givenDates,
   intlClock,
   nextDate,
+  readDateOf,
   readRepeat,
   type Repeat,
   type ShownDate,
@@ -90,12 +91,6 @@ export const hasOtherTexts = (
   (a.location ?? "") !== (b.location ?? "") ||
   (a.description ?? "") !== (b.description ?? "")
 
-/** The event whose date this one replaced. */
-const replacedIn = ({ partOf }: DatedRow): string | undefined => {
-  const event = partOf && "event" in partOf ? partOf.event : undefined
-  return typeof event === "string" ? event : undefined
-}
-
 /**
  * The events with what is said of their series. An event that shows once has nothing, and
  * neither does a changed date once its series does not give its day any more. A series that
@@ -111,7 +106,7 @@ function withSeries(events: readonly DatedRow[]): DatedRow[] {
     const date = given.get(id)
     const rule = rules.get(date ? date.event.id : id)
     if (rule === undefined)
-      return rules.get(replacedIn(event) ?? "") === null
+      return rules.get(readDateOf(event.partOf)?.event ?? "") === null
         ? { ...event, series: { rule: null, isOwn: true, isChanged: false } }
         : event
     const isChanged =
