@@ -1,3 +1,4 @@
+import { ASKED_AGAIN } from "./askedAgainCases"
 import { BETWEEN_PAGES } from "./betweenPagesCases"
 import { BLIND_SPOT_CASES } from "./blindSpotCases"
 import { CASES } from "./cases"
@@ -31,6 +32,7 @@ import { SERIES_REPAIR_CASES } from "./seriesRepairCases"
 
 /** Every script written by hand. */
 export const ALL_CASES = [
+  ...ASKED_AGAIN,
   ...BETWEEN_PAGES,
   ...BLIND_SPOT_CASES,
   ...CASES,

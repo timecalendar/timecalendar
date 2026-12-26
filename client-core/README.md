@@ -109,7 +109,8 @@ writes the list in one transaction, or nothing.
   one that its own rows hide until their page comes. A field typed in the same
   transaction stays as typed, whichever of the two comes first. The id of a deleted item
   never comes back: while its deletion waits, `QueueEdit` refuses to make the item again
-  by itself, and the whole transaction with it. Give another id.
+  by itself, and the whole transaction with it. Give another id. The engine keeps to this
+  rule too: a task whose deletion waits is offered, and not made again with its event.
 - Unknown kinds and fields are kept as they came. `memory` can be one JSON column.
 - A stored exam mark is `"forced"` or `"dismissed"` in `classes`, and `"yes"` or
   `"no"` in the account: the storage of each app translates.

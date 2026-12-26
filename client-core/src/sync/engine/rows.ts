@@ -142,25 +142,18 @@ export function splitCreation(
 }
 
 /**
- * The account refused to create this item, because the server had lost its
- * calendar or because of a value, and has the item by now: another device gave it.
- * The creation is over. What waited only because of it is sent, each value with
- * its own time. A value that was refused itself stays so, alone. When the whole
- * item was refused, for a full account, it stays refused whatever else was. Null
- * when there is no such creation.
+ * The account refused to create this item, and has it by now: another device gave
+ * it. The creation is over, whatever refused it: a full account takes the edits of
+ * an item that it has. What waited only because of it is sent, each value with its
+ * own time. A value that was refused itself stays so, alone. Null when there is no
+ * such creation.
  */
 export function sendRefused(
   rows: readonly QueueRow[],
   newId: () => string,
 ): readonly QueueRow[] | null {
   const creation = rows.find(
-    ({ action, refused }) =>
-      action === "create" &&
-      refused.length > 0 &&
-      refused.every(
-        ({ field, reason }) =>
-          reason === "calendar_not_found" || field !== null,
-      ),
+    ({ action, refused }) => action === "create" && refused.length > 0,
   )
   if (!creation) return null
   const isBehind = ({ refused }: QueueRow) =>
