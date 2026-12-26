@@ -1,0 +1,135 @@
+{
+  "about": "The night of 28 March 2027 in Paris: 02:00 becomes 03:00, and Sunday has 23 hours.",
+  "document": {
+    "version": 1,
+    "revision": 1797000000000,
+    "locale": "fr",
+    "timeZone": "Europe/Paris",
+    "state": "ready",
+    "through": "2027-04-10T00:00:00+02:00",
+    "refreshedAt": null,
+    "events": [
+      {
+        "uid": "nuit",
+        "title": "Nuit de l’info",
+        "location": "Hall",
+        "startsAt": "2027-03-28T01:30:00+01:00",
+        "endsAt": "2027-03-28T03:30:00+02:00",
+        "color": "#3F51B5",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "soutien",
+        "title": "Soutien",
+        "location": "A1",
+        "startsAt": "2027-03-28T01:58:00+01:00",
+        "endsAt": "2027-03-28T03:20:00+02:00",
+        "color": "#FF9800",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "dimanche",
+        "title": "Révisions",
+        "location": "B204",
+        "startsAt": "2027-03-28T23:30:00+02:00",
+        "endsAt": "2027-03-28T23:59:00+02:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "lundi",
+        "title": "Algorithmique",
+        "location": "B204",
+        "startsAt": "2027-03-29T08:00:00+02:00",
+        "endsAt": "2027-03-29T10:00:00+02:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      }
+    ],
+    "allDay": []
+  },
+  "face": [
+    {
+      "at": "2027-03-27T23:59:00+01:00",
+      "why": "Saturday, one minute before midnight",
+      "rule": "nextDay",
+      "rectangle": "Demain 01:30 | Nuit de l’info | Hall",
+      "small": "Dim. 01:30 | Hall"
+    },
+    {
+      "at": "2027-03-28T00:00:00+01:00",
+      "why": "midnight, before the change",
+      "rule": "nextToday",
+      "rectangle": "01:30 | Nuit de l’info | Hall",
+      "small": "01:30 | Hall"
+    },
+    {
+      "at": "2027-03-28T03:07:00+02:00",
+      "why": "9 minutes after 01:58, though the clock says more than an hour",
+      "rule": "justStarted",
+      "rectangle": "01:58 | Soutien | A1",
+      "small": "01:58 | A1"
+    },
+    {
+      "at": "2027-03-28T03:08:00+02:00",
+      "why": "10 minutes after 01:58",
+      "rule": "nextToday",
+      "rectangle": "23:30 | Révisions | B204",
+      "small": "23:30 | B204"
+    },
+    {
+      "at": "2027-03-28T23:59:00+02:00",
+      "why": "one minute before the end of a Sunday of 23 hours",
+      "rule": "nextDay",
+      "rectangle": "Demain 08:00 | Algorithmique | B204",
+      "small": "Lun. 08:00 | B204"
+    },
+    {
+      "at": "2027-03-29T00:00:00+02:00",
+      "why": "midnight, after the change",
+      "rule": "nextToday",
+      "rectangle": "08:00 | Algorithmique | B204",
+      "small": "08:00 | B204"
+    }
+  ],
+  "changesFrom": "2027-03-27T23:59:00+01:00",
+  "changes": [
+    "2027-03-28T00:00:00+01:00",
+    "2027-03-28T01:30:00+01:00",
+    "2027-03-28T01:40:00+01:00",
+    "2027-03-28T01:58:00+01:00",
+    "2027-03-28T03:08:00+02:00",
+    "2027-03-28T23:30:00+02:00",
+    "2027-03-28T23:40:00+02:00",
+    "2027-03-28T23:59:00+02:00",
+    "2027-03-29T00:00:00+02:00",
+    "2027-03-29T08:00:00+02:00",
+    "2027-03-29T08:10:00+02:00",
+    "2027-03-29T10:00:00+02:00",
+    "2027-04-10T00:00:00+02:00"
+  ],
+  "list": [
+    {
+      "at": "2027-03-28T01:00:00+01:00",
+      "why": "01:30 to 03:30 is one hour",
+      "days": {
+        "Aujourd’hui": [
+          "01:30 – 03:30 | Nuit de l’info | Hall",
+          "01:58 – 03:20 | Soutien | A1",
+          "20 h de libre",
+          "23:30 – 23:59 | Révisions | B204"
+        ],
+        "Demain": ["08:00 – 10:00 | Algorithmique | B204"]
+      },
+      "ending": "Aucun cours jusqu’au 9 avr."
+    }
+  ]
+}

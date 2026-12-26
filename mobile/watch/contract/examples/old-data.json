@@ -1,0 +1,89 @@
+{
+  "about": "The school was last read on Monday at 08:30, and the document ends on Friday.",
+  "document": {
+    "version": 1,
+    "revision": 1797000000000,
+    "locale": "fr",
+    "timeZone": "Europe/Paris",
+    "state": "ready",
+    "through": "2026-12-19T00:00:00+01:00",
+    "refreshedAt": "2026-12-14T08:30:00+01:00",
+    "events": [
+      {
+        "uid": "algo",
+        "title": "Algorithmique",
+        "location": "B204",
+        "startsAt": "2026-12-17T08:00:00+01:00",
+        "endsAt": "2026-12-17T10:00:00+01:00",
+        "color": "#3F51B5",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "analyse",
+        "title": "Analyse",
+        "location": "Amphi A",
+        "startsAt": "2026-12-17T14:00:00+01:00",
+        "endsAt": "2026-12-17T16:00:00+01:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      }
+    ],
+    "allDay": []
+  },
+  "face": [
+    {
+      "at": "2026-12-17T08:29:00+01:00",
+      "why": "71 hours and 59 minutes without news",
+      "rule": "nextToday",
+      "rectangle": "14:00 | Analyse | Amphi A",
+      "small": "14:00 | Amphi A"
+    },
+    {
+      "at": "2026-12-17T08:30:00+01:00",
+      "why": "72 hours: the hour and the room stay, with the sign",
+      "rule": "nextToday",
+      "rectangle": "14:00 | Analyse | Amphi A | old",
+      "small": "14:00 | Amphi A"
+    },
+    {
+      "at": "2026-12-18T23:59:00+01:00",
+      "why": "the last covered day",
+      "rule": "nothingAhead",
+      "rectangle": "Aucun cours jusqu’au 18 déc. | old",
+      "small": "Aucun cours jusqu’au 18 déc."
+    },
+    {
+      "at": "2026-12-19T00:00:00+01:00",
+      "why": "the end of the document",
+      "rule": "nothingAhead",
+      "rectangle": "Ouvrez TimeCalendar sur l’iPhone | old",
+      "small": "Ouvrez TimeCalendar sur l’iPhone"
+    }
+  ],
+  "changesFrom": "2026-12-17T08:20:00+01:00",
+  "changes": [
+    "2026-12-17T08:30:00+01:00",
+    "2026-12-17T14:00:00+01:00",
+    "2026-12-17T14:10:00+01:00",
+    "2026-12-17T16:00:00+01:00",
+    "2026-12-19T00:00:00+01:00"
+  ],
+  "list": [
+    {
+      "at": "2026-12-17T09:00:00+01:00",
+      "why": "the list keeps its classes",
+      "days": {
+        "Aujourd’hui": [
+          "En cours | 08:00 – 10:00 | Algorithmique | B204",
+          "4 h de libre",
+          "14:00 – 16:00 | Analyse | Amphi A"
+        ]
+      },
+      "ending": "Aucun cours jusqu’au 18 déc."
+    }
+  ]
+}

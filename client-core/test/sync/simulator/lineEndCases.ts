@@ -181,8 +181,10 @@ const REFUSED: readonly Case[] = [
       sync(0),
     ),
     {
-      breaks: "OFFER",
+      accepts: ["lateDevice", "lineEnded"],
+      check: hasNoLine(0),
       // Its smallest page holds the event with its task, so the text wins there.
+      acceptsOnServer: ["lateDevice"],
       checkOnServer: all(hasNoLine(0), holds("task", { text: "v2" })),
     },
   ),

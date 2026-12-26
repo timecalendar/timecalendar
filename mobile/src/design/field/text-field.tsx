@@ -16,7 +16,11 @@ import {
 } from "react-native"
 
 import type { ButtonLayoutStyle } from "@/design/button/button"
-import { type FieldVariant, useFieldBoxStyle } from "@/design/field/field-box"
+import {
+  FieldInset,
+  type FieldVariant,
+  useFieldBoxStyle,
+} from "@/design/field/field-box"
 import { fieldErrorHint } from "@/design/field/field-error-hint"
 import { FieldError } from "@/design/status/error-surfaces"
 import { ThemedText } from "@/design/text/themed-text"
@@ -104,6 +108,43 @@ function useInputType(size: TextFieldSize) {
   }
 }
 
+// Without its focus, Android shows the end of a text that is longer than its line. The
+// name of an event is read from its start. With the focus, the caret is the system's.
+const TEXT_START = { start: 0, end: 0 }
+
+const startOfTitle = (size: TextFieldSize, focused: boolean) =>
+  size === "title" && Platform.OS === "android" && !focused
+    ? { selection: TEXT_START }
+    : undefined
+
+type InputHeight = {
+  box: ReturnType<typeof useFieldBoxStyle>
+  type: ReturnType<typeof useInputType>
+  // The space of its row that a grouped line without a label takes for the tap: a
+  // line of text is lower than a finger.
+  reach: number
+}
+
+function lineHeightStyle({ box, reach }: InputHeight, grouped: boolean) {
+  if (reach > 0) {
+    return { paddingVertical: reach, minHeight: MinTouchTarget }
+  }
+  return {
+    paddingVertical: box.inset.vertical - box.borderWidth,
+    // Under a label, a grouped single-line input leaves the row height to its
+    // ListCell: a second min height on top of the cell's padding would double the row.
+    minHeight: grouped ? undefined : MinTouchTarget,
+  }
+}
+
+const textAreaStyle = ({ box, type }: InputHeight) => ({
+  paddingVertical: box.inset.vertical - box.borderWidth,
+  minHeight:
+    MULTILINE_MIN_LINES * type.lineHeight * type.fontScale +
+    2 * box.inset.vertical,
+  lineHeight: type.lineHeight,
+})
+
 const derived = (testID: string | undefined, suffix: string) =>
   testID === undefined ? undefined : `${testID}-${suffix}`
 
@@ -114,6 +155,9 @@ type FieldChromeProps = {
   error?: string | null | undefined
   disabled?: boolean
   variant?: FieldVariant
+  // How far the control reaches over the space of its row, above and below. The
+  // field keeps its height, and nothing around it moves.
+  reach?: number
   testID?: string | undefined
   style?: StyleProp<TextFieldLayoutStyle>
   children: ReactNode
@@ -129,6 +173,7 @@ export function FieldChrome({
   error,
   disabled = false,
   variant = "boxed",
+  reach = 0,
   testID,
   style,
   children,
@@ -139,6 +184,9 @@ export function FieldChrome({
     <View
       style={StyleSheet.flatten([
         grouped ? styles.groupedRoot : styles.root,
+        // Android gives a touch to a child only inside its parent, so the field
+        // reaches out with its control.
+        reach > 0 && { paddingVertical: reach, marginVertical: -reach },
         style,
       ])}
     >
@@ -161,7 +209,14 @@ export function FieldChrome({
           failed to insert view … The specified child already has a parent".
           Keeping the wrapper native in both states makes the toggle a plain
           prop update with no re-parenting. */}
-      <View collapsable={false} style={dimmed}>
+      <View
+        collapsable={false}
+        style={
+          reach > 0
+            ? StyleSheet.flatten([dimmed, { marginVertical: -reach }])
+            : dimmed
+        }
+      >
         {children}
       </View>
       {helper ? (
@@ -211,6 +266,9 @@ export function TextField({
   const ios = Platform.OS === "ios"
   const box = useFieldBoxStyle({ focused, error: Boolean(error) }, variant)
   const grouped = variant === "grouped"
+  const reach =
+    grouped && !multiline && label.trim() === "" ? FieldInset.vertical : 0
+  const height = { box, type, reach }
 
   return (
     <FieldChrome
@@ -220,6 +278,7 @@ export function TextField({
       error={error}
       disabled={disabled}
       variant={variant}
+      reach={reach}
       testID={testID}
       style={style}
     >
@@ -227,6 +286,7 @@ export function TextField({
         <TextInput
           {...inputProps}
           {...type.limit}
+          {...startOfTitle(size, focused)}
           ref={ref}
           testID={testID}
           accessibilityLabel={accessibilityLabel}
@@ -254,17 +314,9 @@ export function TextField({
             color: theme.text,
             ...type.style,
             paddingHorizontal: box.inset.horizontal - box.borderWidth,
-            paddingVertical: box.inset.vertical - box.borderWidth,
-            // A grouped single-line input leaves the row height to its
-            // ListCell (44pt iOS / 48dp Android); a second min height on top
-            // of the cell's padding would double the row.
-            minHeight: multiline
-              ? MULTILINE_MIN_LINES * type.lineHeight * type.fontScale +
-                2 * box.inset.vertical
-              : grouped
-                ? undefined
-                : MinTouchTarget,
-            ...(multiline ? { lineHeight: type.lineHeight } : null),
+            ...(multiline
+              ? textAreaStyle(height)
+              : lineHeightStyle(height, grouped)),
           }}
         />
       </View>

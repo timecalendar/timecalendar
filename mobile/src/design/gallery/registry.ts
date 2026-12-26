@@ -23,6 +23,7 @@ import * as icon from "@/design/icon/icon.gallery"
 import * as adaptiveContent from "@/design/layout/adaptive-content.gallery"
 import * as keyboardSafeActionLayout from "@/design/layout/keyboard-safe-action-layout.gallery"
 import * as rootPage from "@/design/layout/root-page.gallery"
+import * as formRow from "@/design/list/form-row.gallery"
 import * as listCell from "@/design/list/list-cell.gallery"
 import * as listRow from "@/design/list/list-row.gallery"
 import * as listSection from "@/design/list/list-section.gallery"
@@ -56,6 +57,7 @@ export const galleryModules: readonly GalleryModule[] = [
   listRow,
   listSection,
   listCell,
+  formRow,
   plainRow,
   swipeableRow,
   separator,

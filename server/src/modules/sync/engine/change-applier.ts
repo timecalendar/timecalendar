@@ -130,7 +130,8 @@ export class ChangeApplier {
       outcome.version ??
       this.work.find(change.kind, change.record)?.version ??
       0
-    const status = change.isDeletion ? "gone" : "older"
+    const isGone = change.isDeletion || outcome.status === "gone"
+    const status = isGone ? "gone" : "older"
     for (const id of change.replaces)
       if (!this.work.findAccepted(id))
         this.work.accept({

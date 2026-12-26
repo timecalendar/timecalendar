@@ -1,0 +1,251 @@
+{
+  "about": "The table of moments of P01: five classes on Monday, two of them together, and one without a name on Tuesday.",
+  "document": {
+    "version": 1,
+    "revision": 1797000000000,
+    "locale": "fr",
+    "timeZone": "Europe/Paris",
+    "state": "ready",
+    "through": "2026-12-28T00:00:00+01:00",
+    "refreshedAt": "2026-12-14T06:30:00+01:00",
+    "events": [
+      {
+        "uid": "algo",
+        "title": "Algorithmique",
+        "location": "B204",
+        "startsAt": "2026-12-14T08:00:00+01:00",
+        "endsAt": "2026-12-14T10:00:00+01:00",
+        "color": "#3F51B5",
+        "isExam": false,
+        "teachers": ["Mme Exemple"],
+        "tasksLeft": 2
+      },
+      {
+        "uid": "analyse",
+        "title": "Analyse",
+        "location": "Amphi A",
+        "startsAt": "2026-12-14T10:15:00+01:00",
+        "endsAt": "2026-12-14T12:15:00+01:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "reseaux",
+        "title": "TP de réseaux",
+        "location": "Salle 206, Bât. Nautibus",
+        "startsAt": "2026-12-14T14:00:00+01:00",
+        "endsAt": "2026-12-14T15:30:00+01:00",
+        "color": "#FF9800",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "physique",
+        "title": "Partiel de physique",
+        "location": "C112",
+        "startsAt": "2026-12-14T14:00:00+01:00",
+        "endsAt": "2026-12-14T16:00:00+01:00",
+        "color": "#E91E63",
+        "isExam": true,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "anglais",
+        "title": "Anglais",
+        "location": null,
+        "startsAt": "2026-12-14T16:15:00+01:00",
+        "endsAt": "2026-12-14T17:30:00+01:00",
+        "color": "#795548",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "sans-titre",
+        "title": null,
+        "location": "B101",
+        "startsAt": "2026-12-15T09:00:00+01:00",
+        "endsAt": "2026-12-15T10:00:00+01:00",
+        "color": "#9C27B0",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      }
+    ],
+    "allDay": []
+  },
+  "face": [
+    {
+      "at": "2026-12-14T07:30:00+01:00",
+      "why": "before the first class",
+      "rule": "nextToday",
+      "rectangle": "08:00 | Algorithmique | B204",
+      "small": "08:00 | B204"
+    },
+    {
+      "at": "2026-12-14T08:00:00+01:00",
+      "why": "it begins",
+      "rule": "justStarted",
+      "rectangle": "08:00 | Algorithmique | B204",
+      "small": "08:00 | B204"
+    },
+    {
+      "at": "2026-12-14T08:09:00+01:00",
+      "why": "9 minutes after it began",
+      "rule": "justStarted",
+      "rectangle": "08:00 | Algorithmique | B204",
+      "small": "08:00 | B204"
+    },
+    {
+      "at": "2026-12-14T08:10:00+01:00",
+      "why": "10 minutes after: no longer less than ten",
+      "rule": "nextToday",
+      "rectangle": "10:15 | Analyse | Amphi A",
+      "small": "10:15 | Amphi A"
+    },
+    {
+      "at": "2026-12-14T08:11:00+01:00",
+      "why": "11 minutes after it began, during the class",
+      "rule": "nextToday",
+      "rectangle": "10:15 | Analyse | Amphi A",
+      "small": "10:15 | Amphi A"
+    },
+    {
+      "at": "2026-12-14T12:15:00+01:00",
+      "why": "a long free period. The exam comes first, also when it ends last, and says that there is another class",
+      "rule": "nextToday",
+      "rectangle": "14:00 | Partiel de physique | C112 | Examen | +1 autre cours",
+      "small": "14:00 | 2 cours"
+    },
+    {
+      "at": "2026-12-14T14:05:00+01:00",
+      "why": "two classes that began together",
+      "rule": "justStarted",
+      "rectangle": "14:00 | Partiel de physique | C112 | Examen | +1 autre cours",
+      "small": "14:00 | 2 cours"
+    },
+    {
+      "at": "2026-12-14T14:10:00+01:00",
+      "why": "the next class has no room",
+      "rule": "nextToday",
+      "rectangle": "16:15 | Anglais",
+      "small": "16:15"
+    },
+    {
+      "at": "2026-12-14T16:24:00+01:00",
+      "why": "the last class, just begun",
+      "rule": "justStarted",
+      "rectangle": "16:15 | Anglais",
+      "small": "16:15"
+    },
+    {
+      "at": "2026-12-14T16:25:00+01:00",
+      "why": "the last class: the hour it ends",
+      "rule": "inProgress",
+      "rectangle": "Jusqu’à 17:30 | Anglais",
+      "small": "ends 17:30"
+    },
+    {
+      "at": "2026-12-14T17:29:00+01:00",
+      "why": "its last minute",
+      "rule": "inProgress",
+      "rectangle": "Jusqu’à 17:30 | Anglais",
+      "small": "ends 17:30"
+    },
+    {
+      "at": "2026-12-14T17:30:00+01:00",
+      "why": "the evening. The class of tomorrow has no name",
+      "rule": "nextDay",
+      "rectangle": "Demain 09:00 | Sans titre | B101",
+      "small": "Mar. 09:00 | B101"
+    },
+    {
+      "at": "2026-12-15T00:00:00+01:00",
+      "why": "midnight: tomorrow is now today",
+      "rule": "nextToday",
+      "rectangle": "09:00 | Sans titre | B101",
+      "small": "09:00 | B101"
+    },
+    {
+      "at": "2026-12-15T10:00:00+01:00",
+      "why": "nothing is left",
+      "rule": "nothingAhead",
+      "rectangle": "Aucun cours jusqu’au 27 déc.",
+      "small": "Aucun cours jusqu’au 27 déc."
+    },
+    {
+      "at": "2026-12-28T00:00:00+01:00",
+      "why": "the data ran out",
+      "rule": "nothingAhead",
+      "rectangle": "Ouvrez TimeCalendar sur l’iPhone | old",
+      "small": "Ouvrez TimeCalendar sur l’iPhone"
+    }
+  ],
+  "changesFrom": "2026-12-14T07:30:00+01:00",
+  "changes": [
+    "2026-12-14T08:00:00+01:00",
+    "2026-12-14T08:10:00+01:00",
+    "2026-12-14T10:15:00+01:00",
+    "2026-12-14T10:25:00+01:00",
+    "2026-12-14T14:00:00+01:00",
+    "2026-12-14T14:10:00+01:00",
+    "2026-12-14T16:15:00+01:00",
+    "2026-12-14T16:25:00+01:00",
+    "2026-12-14T17:30:00+01:00",
+    "2026-12-15T00:00:00+01:00",
+    "2026-12-15T09:00:00+01:00",
+    "2026-12-15T09:10:00+01:00",
+    "2026-12-15T10:00:00+01:00",
+    "2026-12-17T06:30:00+01:00",
+    "2026-12-28T00:00:00+01:00"
+  ],
+  "list": [
+    {
+      "at": "2026-12-14T09:00:00+01:00",
+      "why": "during the first class",
+      "days": {
+        "Aujourd’hui": [
+          "En cours | 08:00 – 10:00 | Algorithmique | B204",
+          "10:15 – 12:15 | Analyse | Amphi A",
+          "1 h 45 de libre",
+          "14:00 – 16:00 | Partiel de physique | C112",
+          "14:00 – 15:30 | TP de réseaux | Salle 206, Bât. Nautibus",
+          "16:15 – 17:30 | Anglais"
+        ],
+        "Demain": ["09:00 – 10:00 | Sans titre | B101"]
+      },
+      "ending": "Aucun cours jusqu’au 27 déc."
+    },
+    {
+      "at": "2026-12-14T12:30:00+01:00",
+      "why": "a free period that has begun is not listed",
+      "days": {
+        "Aujourd’hui": [
+          "14:00 – 16:00 | Partiel de physique | C112",
+          "14:00 – 15:30 | TP de réseaux | Salle 206, Bât. Nautibus",
+          "16:15 – 17:30 | Anglais"
+        ],
+        "Demain": ["09:00 – 10:00 | Sans titre | B101"]
+      },
+      "ending": "Aucun cours jusqu’au 27 déc."
+    },
+    {
+      "at": "2026-12-14T20:00:00+01:00",
+      "why": "today is over, and tomorrow comes first",
+      "days": {
+        "Demain": ["09:00 – 10:00 | Sans titre | B101"]
+      },
+      "ending": "Aucun cours jusqu’au 27 déc."
+    },
+    {
+      "at": "2026-12-28T08:00:00+01:00",
+      "why": "the data ran out",
+      "days": {},
+      "ending": "Ouvrez TimeCalendar sur l’iPhone"
+    }
+  ]
+}

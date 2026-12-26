@@ -1620,6 +1620,8 @@
   "calendarSources.importFailure.checkStatus": "Check status",
   "calendarSources.importFailure.checkStatusHint": "Opens the TimeCalendar status page in the in-app browser",
   "calendarSources.untitled": "My timetable",
+  "gallery.formRow.title": "Form row",
+  "gallery.formRow.story.page": "A form on one page",
   "gallery.plainRow.title": "Plain row",
   "gallery.plainRow.story.page": "One plain page",
   "gallery.plainRow.place": "Gymnasium",

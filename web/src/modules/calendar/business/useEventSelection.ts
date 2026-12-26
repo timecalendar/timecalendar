@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { type DateMove, type SeenDate } from "@timecalendar/client-core/events"
+import { askForNews } from "../store/accountNews"
 import { useWorkspaceStore } from "../store/calendarStore"
 import type { WorkspaceEvent } from "../types"
 import { hasTwin } from "./classMarks"
@@ -160,6 +161,7 @@ export function useEventSelection(
       isAway: false,
       hasChanged: false,
     }))
+    if (event.personalId !== undefined) askForNews()
   }, [])
   // Search, the next course card: show the course's day, then its details.
   const revealEvent = useCallback(

@@ -233,6 +233,8 @@ const toWaiting = (queue: readonly QueueRow[]): ReadonlySet<string> =>
       .filter(({ accepted }) => accepted === null)
       .flatMap((row) => row.fields.map((field) => `${keyOf(row)}.${field}`)),
   )
+const toRefused = (queue: readonly QueueRow[]): ReadonlySet<string> =>
+  new Set(queue.filter(({ refused }) => refused.length > 0).map(keyOf))
 const isDeletion = (edit: Edit) => edit.do === "delete"
 const isCreation = ({ action }: QueueRow) => action === "create"
 const isIncomplete = ({ reason }: Refusal) => reason === "incomplete"
@@ -804,6 +806,7 @@ export class World {
         await this.#checkOffering(device, offers, {
           dump: before,
           waiting: toWaiting(queue),
+          refused: toRefused(queue),
           isStudent: false,
         })
         const now = await this.#holdingOf(device)
@@ -1240,6 +1243,7 @@ export class World {
         await this.#checkOffering(device, offers, {
           dump: before,
           waiting: toWaiting(queue),
+          refused: toRefused(queue),
           isStudent: true,
         })
         return saved
