@@ -12,7 +12,6 @@ import {
   type ShownDate,
 } from "@timecalendar/client-core/events"
 import { taskCountOf } from "@timecalendar/client-core/tasks"
-import { isSameDay } from "date-fns"
 import type { DateMarkRow, PersonalEventRow } from "../store/workspaceRows"
 import type { WorkspaceEvent } from "../types"
 import {
@@ -200,7 +199,7 @@ export function dateStillShown(
   const date = findFollowed(
     { ...series, events: [...series.events, ...alone] },
     last,
-    { clock: intlClock, isSameDay },
+    { clock: intlClock },
   )
   if (!date) return undefined
   return alone.includes(date.event) ? date.event.event : withTasks(events)(date)
