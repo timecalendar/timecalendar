@@ -1,10 +1,17 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
+import type {
+  EventFormValues,
+  SeriesAnswer,
+  SeriesEdit,
+} from "@timecalendar/client-core/events"
 import { router } from "expo-router"
 import { ActionSheetIOS, Alert } from "react-native"
 
 import { db, personalEvents, writeSyncOperations } from "@/db"
+import { addTask } from "@/features/event-checklists/data"
+import { ofSeenDate } from "@/features/personal-events/data"
 import i18n from "@/i18n"
 import {
   clearAppDatabase,
@@ -12,7 +19,15 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
-import { deletion, editDates, linesShown } from "@/test-support/series-requests"
+import {
+  deletion,
+  editDates,
+  linesShown,
+  moveHours,
+  rename,
+  requestOn,
+  stopHere,
+} from "@/test-support/series-requests"
 import {
   insertPersonalEvent,
   saveEvents,
@@ -210,29 +225,28 @@ describe("a date of a series", () => {
     expect(router.back).toHaveBeenCalledTimes(1)
   })
 
-  it("says it too when another device made a new series from an earlier date", async () => {
+  const elsewhere = (...edit: Parameters<typeof editDates>) =>
+    act(async () => {
+      expect(editDates(...edit).status).toBe("saved")
+      await screensToFollow()
+    })
+  /** Every Tuesday and Thursday from there: no date can change its day alone. */
+  const twiceAWeek = (opened: EventFormValues): SeriesEdit => ({
+    do: "change",
+    form: { opened, saved: opened },
+    repeat: {
+      every: 1,
+      unit: "week",
+      weekdays: [2, 4],
+      until: "2026-12-17",
+    },
+  })
+
+  it("says it too when another device gave its series other days", async () => {
     saveEvents({ rows: [BASKET], marks: [] })
     const { view, save } = await open()
     sheet.mockClear()
-    // Every Tuesday and Thursday from there: one of its dates cannot change its day alone.
-    await act(async () => {
-      const result = editDates(
-        "10-22",
-        (opened) => ({
-          do: "change",
-          form: { opened, saved: opened },
-          repeat: {
-            every: 1,
-            unit: "week",
-            weekdays: [2, 4],
-            until: "2026-12-17",
-          },
-        }),
-        "following",
-      )
-      expect(result.status).toBe("saved")
-      await screensToFollow()
-    })
+    await elsewhere("10-15", twiceAWeek, "all")
     await act(async () => {
       fireEvent.press(view.getByTestId("personal-event-start-picker"))
     })
@@ -240,6 +254,89 @@ describe("a date of a series", () => {
     await save()
     expect(sheet).not.toHaveBeenCalled()
     expect(router.back).toHaveBeenCalledTimes(1)
+  })
+
+  it("is saved with what its form shows, once all of them have other hours", async () => {
+    saveEvents({ rows: [BASKET], marks: [] })
+    const { type, save } = await open()
+    await type("Match")
+    await elsewhere("10-15", moveHours(2), "all")
+    await save()
+    await answer(0)
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(requestOn("10-29", deletion).shownAt).toEqual(
+      new Date(BASKET.startsAt.replace("10-15T16", "10-29T17")),
+    )
+    expect(linesShown()).toContain("10-29 Match")
+    expect(linesShown()).toContain("10-22 Basketball")
+    expect(requestOn("10-22", deletion).shownAt).toEqual(
+      new Date("2026-10-22T18:30:00.000Z"),
+    )
+  })
+
+  it("is saved on the event that its first task made of it", async () => {
+    saveEvents({ rows: [BASKET], marks: [] })
+    const { type, save } = await open()
+    await type("Match")
+    await act(async () => {
+      const zone = "Europe/Paris"
+      addTask({ ...ofSeenDate(requestOn("10-29", deletion)), zone }, "Shoes")
+      await screensToFollow()
+    })
+    await save()
+    await answer(0)
+    expect(router.back).toHaveBeenCalledTimes(1)
+    const lines = linesShown().filter((line) => line.startsWith("10-29"))
+    expect(lines).toEqual(["10-29 Match Shoes"])
+  })
+
+  // Case 1 and the cut: nothing but a name says that the new part has the same date.
+  it.each<[string, SeriesAnswer, (opened: EventFormValues) => SeriesEdit]>([
+    ["cut its series before it", "following", rename],
+    ["stopped its series before it", "following", stopHere],
+  ])(
+    "writes nothing once another device %s, and keeps what is typed",
+    async (_, picked, editOf) => {
+      saveEvents({ rows: [BASKET], marks: [] })
+      const { view, type, save } = await open()
+      await type("Match")
+      sheet.mockClear()
+      await elsewhere("10-22", editOf, picked)
+      const before = dump(database)
+      // As many times as the student presses: no second event beside the real one.
+      await save()
+      await save()
+      await act(async () => {
+        fireEvent.press(view.getByTestId("personal-event-delete"))
+      })
+      expect(dump(database)).toEqual(before)
+      expect(sheet).not.toHaveBeenCalled()
+      expect(router.back).not.toHaveBeenCalled()
+      expect(view.getByTestId("personal-event-title-input")).toHaveProp(
+        "value",
+        "Match",
+      )
+    },
+  )
+
+  // Added again as a new event, it would be there twice.
+  it.each<[string, string, Parameters<typeof editDates>]>([
+    ["its series was cut", "2026-10-29", ["10-22", rename, "following"]],
+    ["it alone is left", "2026-10-15", ["10-15", stopHere, "following"]],
+  ])("says that nothing was saved when %s", async (_, day, edit) => {
+    mockParams.mockReturnValue({ uid: BASKET.uid, day })
+    saveEvents({ rows: [BASKET], marks: [] })
+    const { view, type, save } = await open()
+    await type("Match")
+    await elsewhere(...edit)
+    expect(view.queryByTestId("personal-event-form-error")).toBeNull()
+    const before = dump(database)
+    await save()
+    expect(dump(database)).toEqual(before)
+    expect(router.back).not.toHaveBeenCalled()
+    expect(view.getByTestId("personal-event-form-error")).toHaveTextContent(
+      "This event changed in the meantime. Your change was not saved.",
+    )
   })
 
   it("does not say it of a date that shows no more", async () => {

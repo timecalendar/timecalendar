@@ -1068,6 +1068,7 @@
   "personalEvents.scope.confirmRemoveSeveral_one": "Supprimer {{count}} événement",
   "personalEvents.scope.confirmRemoveSeveral_other": "Supprimer {{count}} événements",
   "personalEvents.scope.onlyThisDate": "Vos changements ne concerneront que cet événement.",
+  "personalEvents.changedElsewhere": "Cet événement a changé. Rouvrez-le pour continuer.",
   "personalEvents.scope.eventChanged": "Cet événement a changé entre-temps. Votre modification n’a pas été enregistrée.",
   "personalEvents.color.name.pink": "Rose",
   "personalEvents.color.name.purple": "Violet",

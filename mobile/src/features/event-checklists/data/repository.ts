@@ -280,10 +280,12 @@ export function setTaskText(
   return makeTaskAgain(shown, text)
 }
 
-/** The same for a date that shows no more: only a task that is still there is changed. */
-export function setTextOfTaskLeft(uuid: string, text: string): void {
-  change(idNow(uuid), { text })
-}
+/**
+ * The same for a date that shows no more: only a task that is still there is changed. False
+ * when it is not, and the text is saved nowhere.
+ */
+export const setTextOfTaskLeft = (uuid: string, text: string): boolean =>
+  change(idNow(uuid), { text }).records[0]?.outcome !== "missing"
 
 function makeTaskAgain({ item, target }: ShownTask, text: string): TaskUndo {
   const uuid = newId()

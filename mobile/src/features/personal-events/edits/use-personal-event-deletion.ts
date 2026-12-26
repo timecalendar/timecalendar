@@ -1,10 +1,13 @@
 import type { ReactNode } from "react"
 
 import { haptics } from "@/design"
-import type { DateOnScreen } from "@/features/personal-events/data"
+import type { DateOnScreen, LastShown } from "@/features/personal-events/data"
 
 import type { EditOutcome } from "./run-edit"
-import { usePersonalEventEdit } from "./use-personal-event-edit"
+import {
+  type PersonalEventEditFailure,
+  usePersonalEventEdit,
+} from "./use-personal-event-edit"
 
 interface PersonalEventDeletion {
   /** Asks first, in any case. */
@@ -14,12 +17,14 @@ interface PersonalEventDeletion {
   ) => Promise<EditOutcome | "failed">
   /** Where the question of Android shows. */
   question: ReactNode
-  failed: boolean
+  /** Why the last one was not written. */
+  failure: PersonalEventEditFailure["reason"] | null
 }
 
 /** The "Delete" command of a menu, a swipe or a header. The form has its own row. */
 export function usePersonalEventDeletion(options?: {
   isAway: boolean
+  shown: LastShown | null
 }): PersonalEventDeletion {
   const { start, question, failure } = usePersonalEventEdit(options)
 
@@ -31,5 +36,5 @@ export function usePersonalEventDeletion(options?: {
     return outcome
   }
 
-  return { requestDelete, question, failed: failure !== null }
+  return { requestDelete, question, failure: failure?.reason ?? null }
 }

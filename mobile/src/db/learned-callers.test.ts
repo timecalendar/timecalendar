@@ -579,6 +579,7 @@ describe("a subject whose name at the school waits in a copy", () => {
 describe("an event whose rule waits, after a start that never found room", () => {
   const ON_SCREEN = {
     uid: "event-1",
+    isOnce: true,
     family: "event-1",
     startsAt: new Date("2027-01-11T08:00:00Z"),
     zone: "Europe/Paris",

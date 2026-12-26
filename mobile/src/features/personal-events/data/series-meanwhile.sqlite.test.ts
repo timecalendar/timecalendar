@@ -21,6 +21,7 @@ import {
   giveBackTheOthers,
   linesShown,
   moveBy,
+  moveHours,
   rename,
   requestOn,
   ZONE,
@@ -54,7 +55,6 @@ jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
 
 const THURSDAYS = ["10-15", "10-22", "10-29", "11-05", "11-12"]
-const FRIDAYS = ["10-16", "10-23", "10-30", "11-06", "11-13"]
 const named = (days: readonly string[], title = "Basketball") =>
   days.map((day) => `${day} ${title}`)
 
@@ -87,9 +87,16 @@ const ELSEWHERE: [string, () => unknown][] = [
   ["all is deleted", () => editDates("10-15", deletion, "all")],
 ]
 
-const isGone = ([name]: (typeof ELSEWHERE)[number]) =>
-  name === "its date is removed" || name === "all is deleted"
-const GONE = ELSEWHERE.filter(isGone)
+const isThere = ([name]: (typeof ELSEWHERE)[number]) =>
+  name === "the series is cut" || name === "one more date goes"
+const GONE: typeof ELSEWHERE = [
+  ...ELSEWHERE.filter((one) => !isThere(one)),
+  [
+    "the series is cut before it",
+    () => editDates("10-22", rename, "following"),
+  ],
+  ["it is changed", () => editDates("10-29", rename, "this")],
+]
 
 describe("the answer to a question, once", () => {
   it.each(ELSEWHERE)("%s, writes nothing", async (_, writeElsewhere) => {
@@ -129,19 +136,25 @@ describe("the answer to a question, once", () => {
     expect(linesShown()[0]).toBe("10-15 Basketball Ball")
   })
 
-  it("the days are others, is for the days that are asked again", () => {
+  it("the other days are others, is for the days that are asked again", () => {
     const request = requestOn("10-29", deletion)
     const asked = ask(request)
-    editDates("10-15", moveBy(1), "all")
-    const result = editSeries(request, asked, "this", ZONE)
+    editDates("11-12", deletion, "this")
+    const result = editSeries(request, asked, "following", ZONE)
     const again = result.status === "asked" ? result.asked : null
-    expect(linesShown()).toEqual(named(FRIDAYS))
-    const start = again?.dates.this?.first.startsAt.toISOString()
-    expect(start).toContain("2026-10-30")
-    // The student saw this one.
-    expect(editSeries(request, again!, "this", ZONE).status).toBe("saved")
+    const last = again?.dates.following?.last?.startsAt.toISOString()
+    expect(last).toContain("2026-11-05")
+    // The student saw these ones.
+    expect(editSeries(request, again!, "following", ZONE).status).toBe("saved")
+    expect(linesShown()).toEqual(named(THURSDAYS.slice(0, 2)))
+  })
+
+  it("the hours are others, is for the same day at its new hour", () => {
+    const request = requestOn("10-29", deletion)
+    editDates("10-15", moveHours(2), "all")
+    expect(editSeries(request, ask(request), "this", ZONE).status).toBe("saved")
     expect(linesShown()).toEqual(
-      named(FRIDAYS.filter((day) => day !== "10-30")),
+      named(THURSDAYS.filter((day) => day !== "10-29")),
     )
   })
 
@@ -198,7 +211,8 @@ const hold = (date: DateToHold) => db.transaction((tx) => holdDate(tx, date))
 
 describe("a date that takes a task or an exam mark", () => {
   it("becomes an event of its own, once, and nothing of it shows", () => {
-    const own = hold(dateOn("10-29"))
+    const opened = dateOn("10-29")
+    const own = hold(opened)
     expect(own).not.toBe(BASKET.uid)
     expect(eventsOf()).toHaveLength(2)
     expect(linesShown()).toEqual(named(THURSDAYS))
@@ -211,8 +225,7 @@ describe("a date that takes a task or an exam mark", () => {
       "11-12 Basketball",
     ])
     expect(hold(dateOn("10-29"))).toBe(own)
-    // By the name that a screen opened before still has.
-    const opened = { ...dateOn("10-29"), uid: BASKET.uid, day: "2026-10-29" }
+    // From a screen that still shows the date of the series.
     expect(hold(opened)).toBe(own)
     expect(eventsOf()).toHaveLength(2)
   })
@@ -226,22 +239,11 @@ describe("a date that takes a task or an exam mark", () => {
     expect(dump(database)).toEqual(before)
   })
 
-  it("is still the date of its name on another day", () => {
+  it("is still the date of its day at another hour", () => {
     const date = dateOn("10-29")
-    editDates("10-15", moveBy(1), "all")
+    editDates("10-15", moveHours(2), "all")
     addTask(hold(date), "Shoes")
-    expect(linesShown()[2]).toBe("10-30 Basketball Shoes")
-  })
-
-  it("is found in the part that has it since", () => {
-    const date = dateOn("11-05")
-    editDates("10-29", rename, "following")
-    const own = hold(date)
-    expect(eventsOf().find(({ uid }) => uid === own)?.title).toBe("Handball")
-    expect(linesShown()).toEqual([
-      ...named(THURSDAYS.slice(0, 2)),
-      ...named(THURSDAYS.slice(2), "Handball"),
-    ])
+    expect(linesShown()[2]).toBe("10-29 Basketball Shoes")
   })
 
   it("is refused once two devices cut the series there, and none is that event", async () => {
@@ -297,24 +299,20 @@ describe("a date that takes a task or an exam mark", () => {
 describe("a date whose part stops before it, while the first series goes on", () => {
   beforeEach(() => void cutOnThe22nd())
 
-  it("is the one that a deletion removes, asked before that", () => {
+  it("takes neither the deletion nor the task: it is not that event", () => {
     const request = requestOn("10-29", deletion)
+    const asked = ask(request)
+    const date = dateOn("10-29")
     giveBackTheOthers()
     expect(linesShown()).toEqual(
       expect.arrayContaining(["10-22 Handball", "10-29 Basketball"]),
     )
-    expect(editSeries(request, ask(request), "this", ZONE).status).toBe("saved")
-    expect(linesShown()).toContain("10-22 Handball")
-    expect(linesShown()).not.toContain("10-29 Basketball")
-  })
-
-  it("is the one that gets the task", () => {
-    const date = dateOn("10-29")
-    giveBackTheOthers()
-    addTask(date, "Shoes")
-    expect(linesShown()).toEqual(
-      expect.arrayContaining(["10-22 Handball", "10-29 Basketball Shoes"]),
-    )
+    const before = dump(database)
+    expect(editSeries(request, asked, "this", ZONE)).toEqual({
+      status: "changed",
+    })
+    expect(() => addTask(date, "Shoes")).toThrow(EventChangedError)
+    expect(dump(database)).toEqual(before)
   })
 })
 
@@ -390,7 +388,7 @@ describe("an event that shows once", () => {
     expect(linesShown()).toEqual(["10-29 Dentist Card"])
   })
 
-  it("stays once it repeats elsewhere", async () => {
+  it("is asked again once it repeats elsewhere", async () => {
     const request = requestOn("10-27", deletion)
     const asked = ask(request)
     await applyToPhone({
@@ -404,7 +402,10 @@ describe("an event that shows once", () => {
       },
     })
     const result = editSeries(request, asked, "this", ZONE)
-    expect(result).toEqual({ status: "changed" })
+    expect(result).toMatchObject({
+      status: "asked",
+      asked: { question: { ask: "choose" } },
+    })
     expect(linesShown()).toHaveLength(2)
   })
 })
@@ -416,9 +417,10 @@ describe("two events of an older version, whose ids differ by blanks", () => {
     endsAt: "2026-10-28T09:30:00.000Z",
   }
   const requestFor = (startsAt: string): SeriesRequest => ({
-    open: { event: "dentist", day: null },
-    family: "dentist",
+    event: "dentist",
+    isOnce: true,
     shownAt: new Date(startsAt),
+    name: null,
     edit: { do: "delete" },
   })
   const onScreen = ({ uid, startsAt }: PersonalEventRow): DateToHold => ({

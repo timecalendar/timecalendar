@@ -4,6 +4,7 @@ import {
   type SeriesAnswer,
   type SeriesDeed,
   type SeriesEdit,
+  type SeriesRequest,
 } from "@timecalendar/client-core/events"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -16,8 +17,10 @@ import {
 
 import { resolveLocale } from "@/features/calendar/data"
 import {
+  type LastShown,
   type DateOnScreen,
   ofSeenDate,
+  studentClock,
   toSeenDate,
 } from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
@@ -122,18 +125,41 @@ function askOnSheet(
   })
 }
 
-/** `isAway`: the event of the screen is missing, and nothing can be done with it. */
+interface EditOptions {
+  /** The event of the screen is missing, and nothing can be done with it. */
+  isAway?: boolean | undefined
+  /** The date of the screen, which follows it. A list has many, and says nothing. */
+  shown?: LastShown | null | undefined
+}
+
+/** The question stays on its day, and that date can be in another event since. */
+function latestOn(
+  shown: LastShown | null | undefined,
+  request: SeriesRequest,
+  zone: string,
+): SeriesRequest | null {
+  if (!shown) return request
+  if (shown.isAway) return null
+  const seen = toSeenDate(shown.date)
+  return studentClock(zone).isSameDay(seen.shownAt, request.shownAt)
+    ? { ...request, ...seen }
+    : request
+}
+
 export function usePersonalEventEdit({
   isAway,
-}: {
-  isAway?: boolean | undefined
-} = {}): PersonalEventEdit {
+  shown: shownNow,
+}: EditOptions = {}): PersonalEventEdit {
   const { t, i18n } = useTranslation()
   const zone = useDisplayZone()
   const reader: Reader = { t, locale: resolveLocale(i18n.language), zone }
   const [pending, setPending] = useState<Pending | null>(null)
   const [failure, setFailure] = useState<PersonalEventEditFailure | null>(null)
   const beginQuestion = useScreenQuestion({ isAway })
+  const latestShown = useRef(shownNow)
+  useEffect(() => {
+    latestShown.current = shownNow
+  })
   const lastQuestion = useRef<{ question: ScreenQuestion; at: number }>(null)
 
   const isNew = pending?.isNew === true
@@ -213,7 +239,9 @@ export function usePersonalEventEdit({
             return answer
           }),
         onWrite,
-        onMoved: (shown) => tellMoved(date, ofSeenDate(shown)),
+        latestOf: (one) => latestOn(latestShown.current, one, zone),
+        onMoved: (shown, from) =>
+          tellMoved(ofSeenDate(from), ofSeenDate(shown)),
       })
     } catch (error) {
       recordUnknownError(error, FAILED[deed])

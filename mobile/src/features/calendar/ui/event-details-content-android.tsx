@@ -47,6 +47,7 @@ export function EventDetailsContentAndroid({
   displayZone,
   isAway,
   onChecklistReorderActiveChange,
+  onUnsavedText,
 }: EventDetailsContentProps) {
   const { t } = useTranslation()
   const calendarName = useNameOfSeveralCalendars(event)
@@ -115,6 +116,7 @@ export function EventDetailsContentAndroid({
           </View>
         }
         onReorderActiveChange={onChecklistReorderActiveChange}
+        onUnsavedText={onUnsavedText}
       />
       <UpdatedLine
         event={event}

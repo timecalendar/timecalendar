@@ -1,8 +1,8 @@
 import {
   datesBetween,
-  type DatedEvent,
   type DateMark,
   familyOf,
+  findAgain,
   findDate,
   findShown,
   firstDate,
@@ -12,7 +12,9 @@ import {
   readRepeat,
   type Repeat,
   type SeenDate,
+  type SeenEvent,
   type ShownDate,
+  stateOfSeen,
   type StudentClock,
   unsureDates,
 } from "@timecalendar/client-core/events"
@@ -82,7 +84,7 @@ export function rowOf(
   )
 }
 
-type DatedRow = DatedEvent &
+type DatedRow = SeenEvent &
   Pick<PersonalEventRow, "series"> & { row: PersonalEventRow }
 
 /** A damaged text is a rule that this version does not understand: the first date shows. */
@@ -99,6 +101,11 @@ export const toDatedEvent = (row: PersonalEventRow): DatedRow => ({
   time: { startsAt: isoToDate(row.startsAt), endsAt: isoToDate(row.endsAt) },
   repeat: readObject(row.repeat),
   partOf: readObject(row.partOf),
+  title: row.title,
+  color: row.color,
+  location: row.location,
+  description: row.description,
+  exam: row.exam,
   row,
 })
 
@@ -335,8 +342,13 @@ export const studentClock = (zone: string): StudentClock => {
   return { clock: intlClock, isSameDay: (a, b) => dayOf(a) === dayOf(b) }
 }
 
-/** A date as a screen shows it: what every later read and every write of it names. */
+/**
+ * A date as a screen shows it: what every later read and every write of it finds again. The
+ * event and the start say which one it is, and the name only chooses the words.
+ */
 export interface DateOnScreen extends EventDate {
+  /** The event did not repeat, or it is a changed date. */
+  isOnce: boolean
   /** Half of its name: the first series of its family, or its own id when it has no day. */
   family: string
   startsAt: Date
@@ -353,42 +365,82 @@ export const toDateOnScreen = ({
 }): DateOnScreen => ({
   uid,
   day,
+  isOnce: !series || series.isOwn,
   family: day === undefined ? uid.trim() : (series?.family ?? uid.trim()),
   startsAt,
 })
+
+/** Whether both say the same of a date, for a screen that follows it. */
+export const isSamePlace = (a: DateOnScreen, b: DateOnScreen): boolean =>
+  a.uid === b.uid &&
+  a.day === b.day &&
+  a.isOnce === b.isOnce &&
+  a.family === b.family &&
+  a.startsAt.getTime() === b.startsAt.getTime()
 
 /** The same for the shared rules. */
 export const toSeenDate = ({
   uid,
   day,
+  isOnce,
   family,
   startsAt,
 }: DateOnScreen): SeenDate => ({
-  open: { event: uid.trim(), day: day ?? null },
-  family,
+  event: uid.trim(),
+  isOnce,
   shownAt: startsAt,
+  name: day === undefined ? null : { event: family, day },
 })
 
 export const ofSeenDate = ({
-  open: { event, day },
-  family,
+  event,
+  isOnce,
   shownAt,
+  name,
 }: SeenDate): DateOnScreen => ({
   uid: event,
-  day: day ?? undefined,
-  family,
+  day: name?.day,
+  isOnce,
+  family: name?.event ?? event,
   startsAt: shownAt,
 })
 
-/** The date that a screen shows already, where it is now. Never another date in its place. */
-export function dateStillShown(
-  { rows, marks }: StoredEvents,
-  last: DateOnScreen,
-): PersonalEventRow | undefined {
-  const own = rowOf(rows, last.uid)
-  const once = own && !isInSeries(own) ? [toDatedEvent(own)] : []
-  const content = { events: [...split(rows).inSeries, ...once], marks }
-  const date = findShown(content, toSeenDate(last), { clock: intlClock })
-  if (!date) return undefined
-  return date.event === once[0] ? own : toRow(date)
+/** The events where a date on screen can be. Of two ids that differ by blanks, one alone. */
+function contentAround({ rows, marks }: StoredEvents, uid: string) {
+  const own = rowOf(rows, uid)
+  const id = uid.trim()
+  const events = split(rows).inSeries.filter(
+    (event) => event.id !== id || event.row === own,
+  )
+  if (own && !isInSeries(own)) events.push(toDatedEvent(own))
+  return { events, marks }
 }
+
+/**
+ * The date that a screen shows already, where it is now. Never another date in its place.
+ * `isAway`: it was missing, so only the very same one can come back.
+ */
+export function dateStillShown(
+  stored: StoredEvents,
+  last: DateOnScreen,
+  zone: string,
+  isAway = false,
+): PersonalEventRow | undefined {
+  const find = isAway ? findAgain : findShown
+  const content = contentAround(stored, last.uid)
+  const date = find(content, toSeenDate(last), studentClock(zone))
+  if (!date) return undefined
+  return isInSeries(date.event.row) ? toRow(date) : date.event.row
+}
+
+/** Whether something of that date still shows, so that the student can open it again. */
+export const isStillThere = (
+  stored: StoredEvents,
+  last: DateOnScreen,
+  zone: string,
+): boolean =>
+  stateOfSeen(
+    contentAround(stored, last.uid),
+    toSeenDate(last),
+    studentClock(zone),
+  ).is !== "gone"

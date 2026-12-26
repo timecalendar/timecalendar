@@ -1,6 +1,12 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react-native"
 import { router, useFocusEffect } from "expo-router"
 import { AppState } from "react-native"
 
@@ -8,6 +14,7 @@ import { calendarEvents, db } from "@/db"
 import { saveTaskPositionsAtStart } from "@/features/event-checklists"
 import { removeTask } from "@/features/event-checklists/data"
 import type { PersonalEventRow } from "@/features/personal-events"
+import { GONE_AFTER_MS } from "@/features/personal-events/data"
 import i18n from "@/i18n"
 import {
   clearAppDatabase,
@@ -22,6 +29,8 @@ import {
   giveBackTheOthers,
   linesShown,
   moveBy,
+  moveHours,
+  rename,
   requestOn,
 } from "@/test-support/series-requests"
 import {
@@ -85,9 +94,9 @@ beforeEach(() => {
 })
 afterEach(() => jest.useRealTimers())
 
-async function open() {
+async function open(row = THURSDAY) {
   const view = await render(<QuickAddTaskScreen />)
-  await waitFor(() => view.getByTestId(THURSDAY))
+  await waitFor(() => view.getByTestId(row))
   const input = () => view.getByTestId("task-add-content-input")
   return {
     view,
@@ -106,6 +115,12 @@ async function open() {
     },
   }
 }
+/** A date that is missing for that long never comes back by itself. */
+const tooLong = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, GONE_AFTER_MS + 50))
+  })
+const CHANGED = "This event has changed. Open it again to continue."
 /** The rows that are ticked: one at most. */
 const ticked = (view: Awaited<ReturnType<typeof open>>["view"]) =>
   view
@@ -127,6 +142,10 @@ it("keeps the text when the date that was picked is deleted", async () => {
   // No other date is picked in its place.
   expect(ticked(view)).toEqual([])
   waits("Shoes and water")
+  await tooLong()
+  waits("Shoes and water")
+  // It is really gone: the list says enough.
+  expect(view.queryByTestId("task-add-error")).toBeNull()
   const before = dump(database)
   await save()
   expect(dump(database)).toEqual(before)
@@ -138,20 +157,58 @@ it("keeps the text when the date that was picked is deleted", async () => {
 })
 
 describe("the row of the date that was picked", () => {
-  it("follows the date to another day, twice", async () => {
-    const { view, pick, type, save } = await open()
-    await pick(THURSDAY)
+  it("follows an event of its own to another day, twice", async () => {
+    editDates("10-29", rename, "this")
+    const { view, pick, type, save } = await open(NEXT)
+    const [own] = view
+      .getAllByTestId(/^task-add-event-/u)
+      .filter((one) => within(one).queryByText("Handball"))
+    const row = String(own!.props.testID)
+    await pick(row)
     await type("Water bottle")
     for (const day of ["10-29", "10-30"]) {
       await elsewhere(() => editDates(day, moveBy(1), "this"))
-      expect(ticked(view)).toHaveLength(1)
+      expect(ticked(view)).toEqual([row])
     }
-    const [row] = ticked(view)
-    expect(row).not.toBe(THURSDAY)
-    expect(view.getByTestId(row!)).toHaveTextContent(/Basketball/)
     await save()
     expect(router.back).toHaveBeenCalledTimes(1)
-    expect(linesShown()).toContain("10-31 Basketball Water bottle")
+    expect(linesShown()).toContain("10-31 Handball Water bottle")
+  })
+
+  it("stays when all of them have new hours", async () => {
+    const { view, pick, type, save } = await open()
+    await pick(THURSDAY)
+    await type("Water bottle")
+    await elsewhere(() => editDates("10-15", moveHours(2), "all"))
+    expect(ticked(view)).toEqual([THURSDAY])
+    await save()
+    expect(linesShown()).toContain("10-29 Basketball Water bottle")
+  })
+
+  it.each<[string, () => unknown]>([
+    ["that date changes alone", () => editDates("10-29", moveBy(1), "this")],
+    ["its series is cut before it", cutOnThe22nd],
+  ])("is empty when %s, and says it", async (_, change) => {
+    const { view, pick, type, save, waits } = await open()
+    await pick(THURSDAY)
+    await type("Water bottle")
+    await elsewhere(change)
+    expect(ticked(view)).toEqual([])
+    waits("Water bottle")
+    await tooLong()
+    expect(view.getByTestId("task-add-error")).toHaveTextContent(CHANGED)
+    const before = dump(database)
+    await save()
+    expect(dump(database)).toEqual(before)
+    waits("Water bottle")
+
+    // It goes where the student picks it again, and the sentence with it.
+    await pick(
+      String(view.getAllByTestId(/^task-add-event-/u)[0]!.props.testID),
+    )
+    expect(view.queryByTestId("task-add-error")).toBeNull()
+    await save()
+    expect(router.back).toHaveBeenCalledTimes(1)
   })
 
   it("stays when the date only gets a task", async () => {
@@ -226,13 +283,21 @@ describe.each([
   })
 
   it("never goes to another date once its part stops and the first series goes on", async () => {
-    const { view, pick, type, save } = await open()
+    const { view, pick, type, save, waits } = await open()
     await elsewhere(cutOnThe22nd)
-    const { event: part } = requestOn("10-29", deletion).open
+    const { event: part } = requestOn("10-29", deletion)
     await pick(`task-add-event-${dateKey(part, "2026-10-29")}`)
     await type("Water")
+    // The first series has that date again, and only its name is the same.
     await elsewhere(giveBackTheOthers)
-    expect(ticked(view)).toEqual([THURSDAY])
+    expect(view.getByTestId(THURSDAY)).toBeOnTheScreen()
+    expect(ticked(view)).toEqual([])
+    waits("Water")
+    const before = dump(database)
+    await save()
+    expect(dump(database)).toEqual(before)
+
+    await pick(THURSDAY)
     await save()
     expect(router.back).toHaveBeenCalledTimes(1)
     expect(linesShown()).toEqual(

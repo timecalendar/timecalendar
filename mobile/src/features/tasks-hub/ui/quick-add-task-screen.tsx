@@ -43,6 +43,7 @@ import {
   eventWhen,
   joinParts,
   useTask,
+  type TaskActions,
   useTaskActions,
   useTasksHub,
 } from "@/features/tasks-hub/data"
@@ -81,6 +82,16 @@ async function whileSaving(
   }
 }
 
+/** Why the sheet is still there, once the student saved. */
+function failureKey(
+  { failed, hasChanged }: Pick<TaskActions, "failed" | "hasChanged">,
+  isEdit: boolean,
+) {
+  if (!failed) return undefined
+  if (hasChanged) return "personalEvents.scope.eventChanged"
+  return isEdit ? "tasksHub.error.write" : "tasksHub.quickAdd.failure"
+}
+
 export function QuickAddTaskScreen() {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
@@ -94,12 +105,16 @@ export function QuickAddTaskScreen() {
   const pinnedEventUid = eventUidFromParam(params.eventUid)
   // The preselected event stays pickable even past the picker's cap.
   const { pickerEvents, now, zone } = useTasksHub({ pinnedEventUid })
-  const { event, isGone, pick } = usePickedEvent(
+  const { event, isGone, hasChanged, pick } = usePickedEvent(
     pickerEvents,
     pinnedEventUid,
     zone,
   )
-  const { addTask, changeTask, failed } = useTaskActions()
+  const actions = useTaskActions()
+  const { addTask, changeTask } = actions
+  const failure =
+    failureKey(actions, isEdit) ??
+    (hasChanged ? "personalEvents.changedElsewhere" : undefined)
   const [draft, setDraft] = useState<string>()
   const saved = edited?.content ?? ""
   const content = draft ?? saved
@@ -203,14 +218,10 @@ export function QuickAddTaskScreen() {
             contentContainerStyle={[laneStyle, styles.content]}
             ListHeaderComponent={
               <>
-                {failed ? (
+                {failure ? (
                   <ErrorNotice
                     testID="task-add-error"
-                    message={t(
-                      isEdit
-                        ? "tasksHub.error.write"
-                        : "tasksHub.quickAdd.failure",
-                    )}
+                    message={t(failure)}
                     compact
                     style={styles.notice}
                   />

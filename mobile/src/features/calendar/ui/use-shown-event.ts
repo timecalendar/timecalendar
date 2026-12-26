@@ -8,16 +8,14 @@ import {
 } from "@/features/calendar/data"
 import {
   type DateOnScreen,
+  type LastShown,
+  studentClock,
   toDateOnScreen,
   toSeenDate,
+  useWhenMissing,
 } from "@/features/personal-events/data"
 import { onMovedDate } from "@/features/personal-events/edits"
-
-/**
- * How long a date of a series can be missing before its details close. An edit from another
- * device can hide the date just before the event that takes its place is there.
- */
-export const GONE_AFTER_MS = 500
+import { useDisplayZone } from "@/features/settings/prefs"
 
 /** What the student looks at. */
 interface Shown {
@@ -31,92 +29,89 @@ interface Shown {
   text: string | null
   /** The date as the student's own edit left it, until the rows have it. */
   next: DateOnScreen | null
-  /** The date is missing for too long. */
-  isGone: boolean
+  /** It was missing at the last look: only the very same date can come back. */
+  isAway: boolean
+  /**
+   * The date was missing for too long, and never comes back here. `hasChanged`: something of
+   * it still shows, and the student can open it again.
+   */
+  gone: { hasChanged: boolean } | null
 }
 
 /** Where the date is: every later read finds that one again, or nothing. */
-function placeOf({ event, next }: Shown): DateOnScreen | undefined {
-  if (next || !event) return next ?? undefined
+function lastOf({ event, next, isAway }: Shown): LastShown | undefined {
+  // The rows of before the student's edit can still be there.
+  if (next) return { date: next, isAway: true }
+  if (!event) return undefined
   const { id: uid, day, series, startsAt } = event
-  return toDateOnScreen({ uid, day, series, startsAt })
+  return { date: toDateOnScreen({ uid, day, series, startsAt }), isAway }
 }
 
 /** The link can still have the name that the date had in its series. */
-function isOnDate(shown: Shown, date: DateOnScreen): boolean {
+function isOnDate(shown: Shown, date: DateOnScreen, zone: string): boolean {
   const { uid, day } = shown.date
-  const place = placeOf(shown)
-  return (
-    (place !== undefined && isSameSeen(toSeenDate(place), toSeenDate(date))) ||
-    (uid !== undefined && eventKey({ uid, day }) === eventKey(date))
-  )
-}
-
-/** An event that shows once is said to be gone at once. */
-const canBeAway = ({ event, next }: Shown): boolean =>
-  event !== null && (event.series !== undefined || next !== null)
-
-/**
- * The rows of before the student's edit can still be there: under the name of an event that
- * repeats no more, they have a date with a day.
- */
-const withoutOld = (event: EventDetails | null, { next }: Shown) =>
-  next && event?.day !== next.day ? null : event
-
-/** Tells when this date is missing for too long. */
-function useWhenMissing(date: string | null, onGone: () => void) {
-  const gone = useEffectEvent(onGone)
-  useEffect(() => {
-    if (date === null) return
-    const timer = setTimeout(() => gone(), GONE_AFTER_MS)
-    return () => clearTimeout(timer)
-  }, [date])
+  const last = lastOf(shown)
+  if (!last)
+    return uid !== undefined && eventKey({ uid, day }) === eventKey(date)
+  return isSameSeen(toSeenDate(last.date), toSeenDate(date), studentClock(zone))
 }
 
 /**
- * The event of the details, which stay on the date that they show. When it is moved they
- * follow it, and no other date ever takes its place. A date of a series that is missing
- * stays on screen for a moment: nothing can be done with it then, and `isGone` says that
- * the details have to close.
+ * The event of the details, which stay on the date that they show. They follow it, and no
+ * other date ever takes its place. A date that is missing stays on screen for a moment:
+ * nothing can be done with it then, and `isGone` says that the details have to close. An
+ * event that shows once and that is deleted is said to be gone at once.
  */
 export function useShownEvent(uid: string | undefined, day?: string) {
   const asked = eventKey({ uid: uid ?? "", day })
+  const zone = useDisplayZone()
   const opened: Shown = {
     asked,
     date: { uid, day },
     event: null,
     text: null,
     next: null,
-    isGone: false,
+    isAway: false,
+    gone: null,
   }
   const [state, setState] = useState(opened)
   const shown = state.asked === asked ? state : opened
-  const { date, event: last, next } = shown
-  const read = useEventDetails(date.uid, date.day, placeOf(shown))
+  const { date, event: last, next, gone } = shown
+  const read = useEventDetails(date.uid, date.day, lastOf(shown))
 
-  const found = withoutOld(read.event, shown)
+  const found = gone ? null : read.event
   const event = found?.kind === "personal" ? found : null
   const text = event && JSON.stringify(event)
-  if (event && (text !== shown.text || next || shown.isGone)) {
-    setState({ asked, date, event, text, next: null, isGone: false })
-  }
+  const isUnseen = found === null && last !== null
+  // The read of the event that took its place says nothing yet.
+  const isMissing = isUnseen && !read.loading
+  if (event && (text !== shown.text || next || shown.isAway))
+    setState({ ...shown, event, text, next: null, isAway: false })
+  else if (isMissing && !shown.isAway) setState({ ...shown, isAway: true })
 
   const follow = useEffectEvent((from: DateOnScreen, to: DateOnScreen) => {
-    if (isOnDate(shown, from)) setState({ ...shown, date: to, next: to })
+    if (isOnDate(shown, from, zone))
+      setState({ ...shown, date: to, next: to, gone: null })
   })
   useEffect(() => onMovedDate((from, to) => follow(from, to)), [])
 
-  const isAway = found === null && canBeAway(shown)
-  useWhenMissing(isAway && !read.loading ? asked : null, () =>
+  const hasChanged = gone?.hasChanged ?? read.isStillThere === true
+  useWhenMissing(isMissing ? asked : null, () =>
     setState((current) =>
-      current.asked === asked ? { ...current, isGone: true } : current,
+      current.asked === asked ? { ...current, gone: { hasChanged } } : current,
     ),
   )
 
+  // An event that shows once, which is deleted.
+  const isDeleted = isMissing && !last.series && !next && !hasChanged
+  const isAway = isMissing && !isDeleted
   return {
     ...read,
-    ...(isAway && { event: last, loading: false }),
+    ...(isUnseen && { event: isDeleted ? null : last, loading: false }),
+    /** Where the screen is, for a question that is open over it. */
+    shown: event || (isUnseen && !isDeleted) ? (lastOf(shown) ?? null) : null,
     isAway,
-    isGone: isAway && shown.isGone,
+    isGone: isAway && gone !== null,
+    hasChanged,
   }
 }

@@ -494,14 +494,10 @@ describe("the undo of a removed task", () => {
     expect(linesShown()).toContain("10-28 Dentist Card")
   })
 
+  // It can be the date that was open, or another one that was moved there.
   describe("on the first date of a series that repeats no more", () => {
-    // Half past six in Paris is the next day in Auckland.
-    const inAuckland = otherRule({
-      from: "2026-10-16",
-      zone: "Pacific/Auckland",
-    })
-    const removeAndStop = (startsAt: string, repeat = BASKET.repeat) => {
-      saveEvents({ rows: [{ ...BASKET, repeat }], marks: [] })
+    const removeAndStop = (startsAt: string) => {
+      saveEvents({ rows: [BASKET], marks: [] })
       // The event had it before it repeated.
       insertOldTask("ball", BASKET.uid, 1, "Ball")
       const undo = removeTask("ball")
@@ -513,21 +509,14 @@ describe("the undo of a removed task", () => {
     }
 
     it.each([
+      ["the same hour", BASKET.startsAt],
       ["another hour", "2026-10-15T17:00:00.000Z"],
       ["another day", "2026-10-14T16:30:00.000Z"],
-    ])("is refused once it is at %s", (_, startsAt) => {
+    ])("is refused at %s", (_, startsAt) => {
       const undo = removeAndStop(startsAt)
       const before = dump(database)
       expect(() => undoTaskEdit(undo)).toThrow(noLonger)
       expect(dump(database)).toEqual(before)
-    })
-
-    it.each([
-      ["Paris", BASKET.repeat],
-      ["Auckland", inAuckland],
-    ])("puts it back at the same moment, with a rule of %s", (_, repeat) => {
-      undoTaskEdit(removeAndStop(BASKET.startsAt, repeat))
-      expect(linesShown()).toEqual(["10-15 Basketball Ball"])
     })
   })
 
@@ -629,16 +618,16 @@ describe("is written nowhere", () => {
       () => editDates("10-27", deletion, "this"),
     ],
     [
-      "the event started to repeat from another day",
+      "the event started to repeat on other days",
       "10-27",
       "no longer shows",
       () =>
         put(DENTIST.uid, {
           time: {
-            startsAt: "2026-10-20T08:00:00.000Z",
-            endsAt: "2026-10-20T08:30:00.000Z",
+            startsAt: "2026-10-21T08:00:00.000Z",
+            endsAt: "2026-10-21T08:30:00.000Z",
           },
-          repeat: JSON.parse(otherRule({ from: "2026-10-20" })),
+          repeat: JSON.parse(otherRule({ from: "2026-10-21" })),
         }),
     ],
     [
@@ -688,14 +677,28 @@ describe("is written nowhere", () => {
   })
 })
 
-it("is written on its day when the event started to repeat there", async () => {
-  const event = (await openHub()).on("10-27")
-  const repeat = otherRule({ from: "2026-10-27", until: "2026-11-03" })
-  saveEvents({ rows: [{ ...DENTIST, repeat }], marks: [] })
-  addTask(toTaskTarget(event, ZONE), "Shoes")
-  setClassExam(toExamTarget(event, ZONE), "forced")
-  expect(linesShown()).toEqual(["10-27 Dentist Shoes", "11-03 Dentist"])
-  expect((await openHub()).exams()).toEqual(["10-27"])
+describe("is written on its day when the event started to repeat", () => {
+  it.each([
+    ["there", "10-27", ["10-27 Dentist Shoes", "11-03 Dentist"]],
+    [
+      "a week before",
+      "10-20",
+      ["10-20 Dentist", "10-27 Dentist Shoes", "11-03 Dentist"],
+    ],
+  ])("%s", async (_, from, shown) => {
+    const event = (await openHub()).on("10-27")
+    const first = {
+      ...DENTIST,
+      startsAt: DENTIST.startsAt.replace("10-27", from),
+      endsAt: DENTIST.endsAt.replace("10-27", from),
+      repeat: otherRule({ from: `2026-${from}`, until: "2026-11-03" }),
+    }
+    saveEvents({ rows: [first], marks: [] })
+    addTask(toTaskTarget(event, ZONE), "Shoes")
+    setClassExam(toExamTarget(event, ZONE), "forced")
+    expect(linesShown()).toEqual(shown)
+    expect((await openHub()).exams()).toEqual(["10-27"])
+  })
 })
 
 describe("a date of a series that repeats no more", () => {
@@ -715,16 +718,16 @@ describe("a date of a series that repeats no more", () => {
     saveEvents({ rows: [daily], marks: [] })
     const startsAt = new Date(start)
     stop()
-    return { uid: daily.uid, day, family: daily.uid, startsAt, zone: ZONE }
+    const place = { uid: daily.uid, day, family: daily.uid, startsAt }
+    return { ...place, isOnce: false, zone: ZONE }
   }
 
-  it("takes a task when it is the one that is left", () => {
-    addTask(openThenStop("2026-10-24", FIRST), "Shoes")
-    expect(linesShown()).toEqual(["10-24 Basketball Shoes"])
-  })
-
-  it("takes none when it is another one on the same day", () => {
-    const target = openThenStop("2026-10-25", LAST)
+  // Its event became an ordinary one: only the name could say which date it was.
+  it.each([
+    ["the one that is left", "2026-10-24", FIRST],
+    ["another one on the same day", "2026-10-25", LAST],
+  ])("takes no task when it was %s", (_, day, start) => {
+    const target = openThenStop(day, start)
     const before = dump(database)
     expect(() => addTask(target, "Shoes")).toThrow(noLonger)
     expect(dump(database)).toEqual(before)

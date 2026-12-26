@@ -10,13 +10,17 @@ import {
 } from "@testing-library/react-native"
 import type { EventFormValues } from "@timecalendar/client-core/events"
 import { router } from "expo-router"
-import { Share } from "react-native"
+import { ActionSheetIOS, Alert, Share } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 
-import { calendarEvents, db } from "@/db"
+import { calendarEvents, checklistItems, db } from "@/db"
 import { EventDetailsScreen } from "@/features/calendar/ui/event-details-screen"
 import { addTask, readTasks } from "@/features/event-checklists/data"
-import { ofSeenDate } from "@/features/personal-events/data"
+import {
+  GONE_AFTER_MS,
+  ofSeenDate,
+  type PersonalEventRow,
+} from "@/features/personal-events/data"
 import { tellMoved } from "@/features/personal-events/edits/moved-dates"
 import { runEdit } from "@/features/personal-events/edits/run-edit"
 import {
@@ -35,6 +39,7 @@ import {
   giveBackTheOthers,
   linesShown,
   moveBy,
+  moveHours,
   rename,
   requestOn,
   stopHere,
@@ -44,9 +49,12 @@ import {
   insertCalendars,
   saveEvents,
 } from "@/test-support/task-database"
-import { BASKET, DENTIST, otherRule } from "@/test-support/weekly-series"
-
-import { GONE_AFTER_MS } from "./use-shown-event"
+import {
+  BASKET,
+  DENTIST,
+  otherRule,
+  replaces,
+} from "@/test-support/weekly-series"
 
 // The details stay on the date that they show, on the real database, while another device
 // changes its series.
@@ -82,6 +90,10 @@ jest.mock("@/features/settings/prefs", () => ({
 }))
 
 const share = jest.spyOn(Share, "share")
+const alert = jest.spyOn(Alert, "alert")
+const CHANGED = "This event has changed. Open it again to continue."
+const NOT_SAVED =
+  "This event changed in the meantime. Your change was not saved."
 let database: NodeExpoDatabase
 
 beforeAll(async () => {
@@ -93,6 +105,7 @@ beforeEach(() => {
     doNotFake: ["queueMicrotask", "nextTick"],
   })
   jest.clearAllMocks()
+  alert.mockImplementation(() => {})
   share.mockResolvedValue({
     action: "sharedAction",
     activityType: undefined,
@@ -121,6 +134,32 @@ const press = async (name: string) => {
 }
 const hero = () => screen.getByTestId("event-details-hero")
 const shows = (day: string) => expect(hero()).toHaveTextContent(new RegExp(day))
+/** The rows that another device sends, whatever they are. */
+const receive = (...rows: PersonalEventRow[]) =>
+  act(async () => {
+    saveEvents({ rows, marks: [] })
+    jest.advanceTimersByTime(0)
+  })
+const staysOpen = async () => {
+  await pass(GONE_AFTER_MS)
+  expect(router.back).not.toHaveBeenCalled()
+  expect(alert).not.toHaveBeenCalled()
+}
+/** After half a second, with this sentence or without a word. */
+const closes = async (sentence?: string) => {
+  expect(router.back).not.toHaveBeenCalled()
+  await pass(GONE_AFTER_MS)
+  expect(router.back).toHaveBeenCalledTimes(1)
+  expect(alert.mock.calls).toEqual(sentence === undefined ? [] : [[sentence]])
+}
+/** Its new task goes to that date, and to no other one. */
+const takesTask = async (day: string) => {
+  await fireEvent.press(screen.getByTestId("checklist-add"))
+  await pass(0)
+  const [task, ...others] = readTasks().tasks
+  expect(others).toEqual([])
+  expect(task?.item.eventUid).toBe(requestOn(day, deletion).event)
+}
 
 it("never shows another date in the place of its own, and closes", async () => {
   await open()
@@ -145,6 +184,7 @@ it("never shows another date in the place of its own, and closes", async () => {
   expect(router.back).not.toHaveBeenCalled()
   await pass(1)
   expect(router.back).toHaveBeenCalledTimes(1)
+  expect(alert).not.toHaveBeenCalled()
   expect(screen.queryByText("This event is no longer available.")).toBeNull()
   expect(dump(database)).toEqual(before)
   expect(recordError).not.toHaveBeenCalled()
@@ -164,9 +204,12 @@ describe.each(["10-15", "10-29"])("once it repeats no more, on %s", (day) => {
     mockParams.mockReturnValue({ uid: BASKET.uid, day: `2026-${day}` }),
   )
 
-  it("shows it when the student did it here, with other hours", async () => {
+  it.each([
+    ["the same hours", 0, /18:30/],
+    ["other hours", 1, /19:30/],
+  ])("shows it when the student did it here, with %s", async (_, hours, at) => {
     await open()
-    const request = requestOn(day, stopAt(1))
+    const request = requestOn(day, stopAt(hours))
     const tellScreens = holdChanges()
     await act(async () => {
       const outcome = await runEdit(request, "Europe/Paris", {
@@ -183,15 +226,16 @@ describe.each(["10-15", "10-29"])("once it repeats no more, on %s", (day) => {
       jest.advanceTimersByTime(0)
     })
     shows(text)
-    expect(hero()).toHaveTextContent(/19:30/)
-    await pass(GONE_AFTER_MS)
-    expect(router.back).not.toHaveBeenCalled()
+    expect(hero()).toHaveTextContent(at)
+    expect(screen.queryByTestId("event-details-repeat")).toBeNull()
+    await staysOpen()
+    await takesTask(day)
   })
 })
 
-it("never goes to another date once its part stops and the first series goes on", async () => {
+it("closes once its part stops and the first series has its day again", async () => {
   cutOnThe22nd()
-  const { event: part } = requestOn("10-29", deletion).open
+  const { event: part } = requestOn("10-29", deletion)
   mockParams.mockReturnValue({ uid: part, day: "2026-10-29" })
   await open()
   expect(hero()).toHaveTextContent(/Handball/)
@@ -199,45 +243,120 @@ it("never goes to another date once its part stops and the first series goes on"
     giveBackTheOthers()
     jest.advanceTimersByTime(0)
   })
-  shows("October 29")
-  expect(hero()).toHaveTextContent(/Basketball/)
-  await fireEvent.press(screen.getByTestId("checklist-add"))
-  await act(async () => jest.advanceTimersByTime(0))
-  const [task] = readTasks().tasks
-  expect(task?.item.eventUid).toBe(requestOn("10-29", deletion).open.event)
-  expect(linesShown()).toContain("10-22 Handball")
-  await pass(GONE_AFTER_MS)
-  expect(router.back).not.toHaveBeenCalled()
-})
-
-it("takes no class while it waits for the event that the student's edit made", async () => {
-  // "Never" on the first date: the event keeps its id, and has no day.
-  mockParams.mockReturnValue({ uid: BASKET.uid, day: "2026-10-15" })
-  insertCalendars("cal-1")
-  await open()
-  const request = requestOn("10-15", stopHere)
-  const tellScreens = holdChanges()
-  await act(async () => {
-    await runEdit(request, "Europe/Paris", {
-      confirmDeletion: async () => true,
-      askWhich: async () => "following",
-      onMoved: (shown) => tellMoved(ofSeenDate(request), ofSeenDate(shown)),
-    })
-  })
-  expect(linesShown()).toEqual(["10-15 Basketball"])
-  const start = "2026-10-28T08:00:00.000Z"
-  const end = "2026-10-28T10:00:00.000Z"
-  await act(async () => {
-    saveEvents({ rows: [], marks: [] })
-    db.insert(calendarEvents)
-      .values(classRow({ uid: BASKET.uid, start, end }))
-      .run()
-    tellScreens()
-    jest.advanceTimersByTime(0)
-  })
-  shows("October 15")
+  // Only its name is the same: it can be opened again.
+  expect(linesShown()).toContain("10-29 Basketball")
+  expect(hero()).toHaveTextContent(/Handball/)
   await fireEvent.press(screen.getByTestId("checklist-add"))
   expect(readTasks().tasks).toEqual([])
+  await closes(CHANGED)
+})
+
+describe("while another device changes it", () => {
+  it("stays at the new hours of all of them, and at the old ones after the undo", async () => {
+    await open()
+    await elsewhere("10-15", moveHours(2), "all")
+    shows("October 29")
+    expect(hero()).toHaveTextContent(/20:30/)
+    await elsewhere("10-15", moveHours(-2), "all")
+    expect(hero()).toHaveTextContent(/18:30/)
+    await staysOpen()
+    await takesTask("10-29")
+  })
+
+  it("stays when it gets its first task", async () => {
+    await open()
+    await elsewhere("10-29", () => ({ do: "own" }), "this")
+    shows("October 29")
+    await staysOpen()
+    await takesTask("10-29")
+  })
+
+  it.each<[string, Parameters<typeof editDates>]>([
+    ["gets its first task", ["10-29", () => ({ do: "own" }), "this"]],
+    ["has new hours", ["10-15", moveHours(2), "all"]],
+  ])("is deleted by the question that was open when it %s", async (_, edit) => {
+    const sheet = jest
+      .spyOn(ActionSheetIOS, "showActionSheetWithOptions")
+      .mockImplementation(() => {})
+    await open()
+    await press("Delete Event")
+    await elsewhere(...edit)
+    await act(async () => sheet.mock.lastCall?.[1](0))
+    expect(sheet).toHaveBeenCalledTimes(1)
+    const lines = linesShown().join()
+    expect(lines).not.toContain("10-29")
+    expect(lines).toContain("10-22 Basketball,11-05 Basketball")
+    sheet.mockRestore()
+  })
+
+  it("waits for the event that takes its place", async () => {
+    await open()
+    const [series, mark] = [BASKET, "2026-10-29"]
+    const marks = [{ date: { event: series.uid, day: mark }, hidden: true }]
+    await act(async () => {
+      saveEvents({ rows: [series], marks })
+      jest.advanceTimersByTime(0)
+    })
+    shows("October 29")
+    await pass(GONE_AFTER_MS - 1)
+    const own = {
+      ...series,
+      uid: "own",
+      repeat: null,
+      partOf: replaces(mark),
+      startsAt: `${mark}T17:30:00.000Z`,
+      endsAt: `${mark}T19:00:00.000Z`,
+    }
+    await act(async () => {
+      saveEvents({ rows: [series, own], marks })
+      jest.advanceTimersByTime(0)
+    })
+    await staysOpen()
+    await takesTask("10-29")
+  })
+
+  it.each<[string, string, Parameters<typeof editDates>]>([
+    ["its series is cut before it", CHANGED, ["10-22", rename, "following"]],
+    ["that date changes alone", CHANGED, ["10-29", moveBy(1), "this"]],
+    ["that date has another title", CHANGED, ["10-29", rename, "this"]],
+  ])("closes when %s, and says it once", async (_, sentence, edit) => {
+    await open()
+    await elsewhere(...edit)
+    shows("October 29")
+    expect(hero()).toHaveTextContent(/Basketball/)
+    await closes(sentence)
+    await pass(10 * GONE_AFTER_MS)
+    expect(alert).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ["is deleted", () => void editDates("10-29", deletion, "this")],
+    [
+      "goes back to its series",
+      () => {
+        db.delete(checklistItems).run()
+        saveEvents({ rows: [BASKET], marks: [] })
+      },
+    ],
+  ])("says that a text was not saved when its date %s", async (_, change) => {
+    editDates("10-29", rename, "this")
+    addTask(requestOn("10-29", deletion).event, "Shoes")
+    await open()
+    const field = screen.getByTestId(/^checklist-input-/u)
+    await fireEvent(field, "focus")
+    // A letter comes before the screen reads the rows again.
+    const tellScreens = holdChanges()
+    change()
+    const before = dump(database)
+    await fireEvent.changeText(field, "Shoes and water")
+    expect(dump(database)).toEqual(before)
+    await act(async () => {
+      tellScreens()
+      jest.advanceTimersByTime(0)
+    })
+    expect(screen.getByDisplayValue("Shoes and water")).toBeOnTheScreen()
+    await closes(NOT_SAVED)
+  })
 })
 
 describe("once it repeats no more elsewhere", () => {
@@ -254,26 +373,18 @@ describe("once it repeats no more elsewhere", () => {
       jest.advanceTimersByTime(0)
     })
 
-  it("stays, also when the clock of its rule is on another day", async () => {
+  // It can be another date that was moved there before it stopped to repeat.
+  it.each([
+    ["the same hours", { startsAt, endsAt }],
+    ["other hours", { startsAt: "2026-10-15T17:30:00.000Z", endsAt }],
+  ])("closes, with %s", async (_, hours) => {
     await open()
     shows("October 15")
-    await stop({ startsAt, endsAt })
-    expect(screen.queryByTestId("event-details-repeat")).toBeNull()
+    await stop(hours)
     shows("October 15")
-    await fireEvent.press(screen.getByTestId("checklist-add"))
-    await act(async () => jest.advanceTimersByTime(0))
-    expect(readTasks().tasks).toHaveLength(1)
-    await pass(GONE_AFTER_MS)
-    expect(router.back).not.toHaveBeenCalled()
-  })
-
-  it("closes when its hours changed too: nobody can say that it is that date", async () => {
-    await open()
-    await stop({ startsAt: "2026-10-15T17:30:00.000Z", endsAt })
     await fireEvent.press(screen.getByTestId("checklist-add"))
     expect(readTasks().tasks).toEqual([])
-    await pass(GONE_AFTER_MS)
-    expect(router.back).toHaveBeenCalledTimes(1)
+    await closes(CHANGED)
   })
 })
 
@@ -296,8 +407,7 @@ it("waits until the page over it is closed", async () => {
 
 it("closes with a task that is being typed, and saves it nowhere else", async () => {
   editDates("10-29", rename, "this")
-  const own = requestOn("10-29", deletion).open
-  addTask(own.event, "Shoes")
+  addTask(requestOn("10-29", deletion).event, "Shoes")
   await open()
   const field = screen.getByTestId(/^checklist-input-/u)
   await fireEvent(field, "focus")
@@ -308,32 +418,25 @@ it("closes with a task that is being typed, and saves it nowhere else", async ()
   expect(recordError).not.toHaveBeenCalled()
 })
 
-it("follows its date when the hours of the series change", async () => {
+it("follows an event of its own wherever it goes", async () => {
+  editDates("10-29", rename, "this")
   await open()
-  await elsewhere("10-15", rename, "all")
-  shows("October 29")
-  expect(hero()).toHaveTextContent(/Handball/)
   await elsewhere("10-29", moveBy(1), "this")
   shows("October 30")
   await elsewhere("10-15", stopHere, "following")
-  await pass(GONE_AFTER_MS)
   // A date that the student changed stays when its series stops.
   shows("October 30")
-  expect(router.back).not.toHaveBeenCalled()
+  await staysOpen()
+  await takesTask("10-30")
 })
 
-it("goes back to the date of the series when its own event goes", async () => {
+it("closes when its own event goes, and its series has that date again", async () => {
   editDates("10-29", rename, "this")
   await open()
   expect(hero()).toHaveTextContent(/Handball/)
-  await act(async () => {
-    saveEvents({ rows: [BASKET], marks: [] })
-    jest.advanceTimersByTime(0)
-  })
-  expect(hero()).toHaveTextContent(/Basketball/)
-  shows("October 29")
-  await pass(GONE_AFTER_MS)
-  expect(router.back).not.toHaveBeenCalled()
+  await receive(BASKET)
+  expect(hero()).toHaveTextContent(/Handball/)
+  await closes(CHANGED)
 })
 
 it("never shows a class that takes the id of its event", async () => {
@@ -361,38 +464,36 @@ const PRACTICE = {
   endsAt: "2026-10-22T18:00:00.000Z",
 }
 
-it.each([
-  ["Shoes", { title: "Shoes" }],
-  // A task alone made an event of that date.
-  ["Basketball", {}],
-])(
-  "goes to the event that has its day once it repeats, %s",
-  async (title, texts) => {
-    const once = { ...PRACTICE, repeat: null }
+describe("once it repeats, with an event that has its day", () => {
+  const once = { ...PRACTICE, repeat: null }
+  const partOf = JSON.stringify({ event: PRACTICE.uid, day: "2026-10-22" })
+  const own = { ...once, uid: "own", partOf }
+  const repeating = {
+    ...PRACTICE,
+    repeat: otherRule({ from: "2026-10-22" }),
+  }
+  beforeEach(() => {
     mockParams.mockReturnValue({ uid: PRACTICE.uid })
     saveEvents({ rows: [once], marks: [] })
+  })
+
+  it("goes to it when a task alone made it", async () => {
     await open()
     shows("October 22")
-    await act(async () => {
-      const partOf = JSON.stringify({ event: PRACTICE.uid, day: "2026-10-22" })
-      saveEvents({
-        rows: [
-          { ...PRACTICE, repeat: otherRule({ from: "2026-10-22" }) },
-          { ...once, ...texts, uid: "own", partOf },
-        ],
-        marks: [],
-      })
-      jest.advanceTimersByTime(0)
-    })
+    await receive(repeating, own)
     shows("October 22")
-    expect(hero()).toHaveTextContent(new RegExp(title))
-    await fireEvent.press(screen.getByTestId("checklist-add"))
-    await act(async () => jest.advanceTimersByTime(0))
-    expect(readTasks().tasks.map(({ item }) => item.eventUid)).toEqual(["own"])
-    await pass(GONE_AFTER_MS)
-    expect(router.back).not.toHaveBeenCalled()
-  },
-)
+    await takesTask("10-22")
+    expect(readTasks().tasks[0]?.item.eventUid).toBe("own")
+    await staysOpen()
+  })
+
+  it("closes when that one was changed", async () => {
+    await open()
+    await receive(repeating, { ...own, title: "Shoes" })
+    expect(hero()).toHaveTextContent(/Basketball/)
+    await closes(CHANGED)
+  })
+})
 
 it("stays on its day of 25 hours when it repeats later on that day", async () => {
   const at = (startsAt: string, endsAt: string) => ({
@@ -416,18 +517,19 @@ it("stays on its day of 25 hours when it repeats later on that day", async () =>
   expect(router.back).not.toHaveBeenCalled()
 })
 
-it("closes when the event repeats from another day: that one has another name", async () => {
+it("stays on its day when the event repeats from another one, then closes for good", async () => {
   mockParams.mockReturnValue({ uid: PRACTICE.uid })
   saveEvents({ rows: [{ ...PRACTICE, repeat: null }], marks: [] })
   await open()
   shows("October 22")
-  await act(async () => {
-    saveEvents({ rows: [{ ...BASKET, uid: PRACTICE.uid }], marks: [] })
-    jest.advanceTimersByTime(0)
-  })
-  expect(linesShown()).toContain("10-22 Basketball")
-  expect(screen.queryByTestId("event-details-hero")).toBeNull()
-  screen.getByText("This event is no longer available.")
+  await receive({ ...BASKET, uid: PRACTICE.uid })
+  expect(linesShown()).toContain("10-15 Basketball")
+  shows("October 22")
+  expect(screen.getByTestId("event-details-repeat")).toBeOnTheScreen()
+  await receive({ ...BASKET, uid: PRACTICE.uid, repeat: null })
+  shows("October 22")
+  // Nothing is left on its day.
+  await closes()
 })
 
 it("stays on its day when the event starts to repeat", async () => {

@@ -3,8 +3,8 @@
 import {
   type AskedQuestion,
   dateFormValuesOf,
-  familyOf,
   findDate,
+  type SeenDate,
   seenOf,
   type SeriesContent,
   type SeriesRequest,
@@ -109,9 +109,10 @@ async function play(example: Example) {
     const date = findDate(before, open, clock)
     // The date of one example is hidden: it showed at midnight, for all that it matters.
     const shownAt = date?.startsAt ?? new Date(`${open.day}T00:00:00+02:00`)
-    const event = before.events.find(({ id }) => id === open.event)
-    const family = event && open.day !== null ? familyOf(event) : open.event
-    const request: SeriesRequest = { open, family, shownAt, edit }
+    const seen: SeenDate = date
+      ? seenOf(date)
+      : { event: open.event, isOnce: false, shownAt, name: null }
+    const request: SeriesRequest = { ...seen, edit }
     const now = askSeries(request, ZONE)
     // The dates of now, with the question of the example, which can be too old.
     const asked: AskedQuestion = {
@@ -175,9 +176,10 @@ describe("an example, in the database of the phone", () => {
     for (const step of example.steps) {
       const open = named(step.open)
       const request: SeriesRequest = {
-        open,
-        family: open.event,
+        event: open.event,
+        isOnce: false,
         shownAt: new Date(),
+        name: null,
         edit: editOf(step),
       }
       expect(() => askSeries(request, ZONE)).toThrow(UnknownRuleError)

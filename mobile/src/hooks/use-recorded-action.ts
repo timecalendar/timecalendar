@@ -24,10 +24,12 @@ export interface RecordedAction {
   run(action: string, write: () => void): boolean
   // True after the most recent run threw; the next successful run clears it.
   failed: boolean
+  // What that run threw, for a screen that has other words for one kind of failure.
+  error: unknown
 }
 
 export function useRecordedAction(scope = ""): RecordedAction {
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null)
 
   const run = useCallback(
     (
@@ -36,12 +38,12 @@ export function useRecordedAction(scope = ""): RecordedAction {
     ): boolean | Promise<boolean> => {
       const context = scope ? `${scope}/${action}` : action
       const succeed = (): true => {
-        setFailed(false)
+        setFailure(null)
         return true
       }
       const fail = (error: unknown): false => {
         recordUnknownError(error, context)
-        setFailed(true)
+        setFailure({ error })
         return false
       }
       try {
@@ -58,5 +60,9 @@ export function useRecordedAction(scope = ""): RecordedAction {
     [scope],
   )
 
-  return { run: run as RecordedAction["run"], failed }
+  return {
+    run: run as RecordedAction["run"],
+    failed: failure !== null,
+    error: failure?.error,
+  }
 }

@@ -1,7 +1,7 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Platform, StyleSheet } from "react-native"
+import { Alert, Platform, StyleSheet } from "react-native"
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller"
 
 import {
@@ -20,6 +20,7 @@ import {
   eventUidFromParam,
   resolveLocale,
 } from "@/features/calendar/data"
+import type { LastShown } from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import {
   type EffectiveSubject,
@@ -30,6 +31,7 @@ import {
 import { Spacing } from "@/theme"
 
 import {
+  type EventDetailsFailure,
   EventDetailsHeader,
   useEventDetailsToolbar,
 } from "./event-details-actions"
@@ -76,10 +78,21 @@ export function EventDetailsView({
     event,
     loading,
     subjectOccurrenceCount = 1,
+    shown,
     isAway,
     isGone,
+    hasChanged,
   } = useShownEvent(uid, day)
-  useCloseWhenGone(isGone, onClose)
+  const isTextUnsaved = useRef(false)
+  const [onUnsavedText] = useState(() => (isUnsaved: boolean) => {
+    isTextUnsaved.current = isUnsaved
+  })
+  useCloseWhenGone(isGone, onClose, () => {
+    // One message: a text that is lost says more than its date.
+    if (isTextUnsaved.current)
+      Alert.alert(t("personalEvents.scope.eventChanged"))
+    else if (hasChanged) Alert.alert(t("personalEvents.changedElsewhere"))
+  })
   // A synced course the student customized reads under its own name, emoji
   // and color. The overrides are read HERE, beside the event read, and the
   // loading state holds until both resolved: resolving them only once the
@@ -120,6 +133,8 @@ export function EventDetailsView({
       subject={subject}
       subjectOccurrenceCount={subjectOccurrenceCount}
       isAway={isAway}
+      place={shown}
+      onUnsavedText={onUnsavedText}
       onClose={onClose}
     />
   )
@@ -132,6 +147,7 @@ export function EventDetailsView({
 function useCloseWhenGone(
   isGone: boolean,
   onClose: (() => void) | undefined,
+  tell: () => void,
 ): void {
   const router = useRouter()
   const pane = usePaneContext()
@@ -140,14 +156,23 @@ function useCloseWhenGone(
     if (pane.presentation === "pane") (onClose ?? pane.onClose)?.()
     else if (router.canGoBack()) router.back()
     else router.replace("/")
+    tell()
   })
 }
+
+const FAILURES = {
+  hide: "eventDetails.hide.error",
+  delete: "eventDetails.delete.error",
+  changed: "personalEvents.scope.eventChanged",
+} as const satisfies Record<EventDetailsFailure, string>
 
 function ResolvedEventDetails({
   event,
   subject,
   subjectOccurrenceCount,
   isAway,
+  place,
+  onUnsavedText,
   onClose,
 }: {
   event: EventDetails
@@ -155,6 +180,9 @@ function ResolvedEventDetails({
   subjectOccurrenceCount: number
   /** The date is missing: its actions do nothing. */
   isAway: boolean
+  /** Where the date is now, for a question that is open. */
+  place: LastShown | null
+  onUnsavedText: (isUnsaved: boolean) => void
   onClose?: (() => void) | undefined
 }) {
   const { t, i18n } = useTranslation()
@@ -189,18 +217,15 @@ function ResolvedEventDetails({
     sessions: subjectOccurrenceCount,
     chooseScope,
     isAway,
+    place,
     onClose,
   })
 
   const errorMessage =
     failure !== undefined
-      ? t(
-          failure === "hide"
-            ? "eventDetails.hide.error"
-            : "eventDetails.delete.error",
-        )
+      ? t(FAILURES[failure])
       : exam.failed
-        ? t("eventDetails.exam.error")
+        ? t(exam.hasChanged ? FAILURES.changed : "eventDetails.exam.error")
         : undefined
   // While a checklist row is lifted the page holds still, so the row never
   // slides out from under the finger dragging it.
@@ -255,6 +280,7 @@ function ResolvedEventDetails({
               displayZone={displayZone}
               isAway={isAway}
               onChecklistReorderActiveChange={setReordering}
+              onUnsavedText={onUnsavedText}
             />
           </KeyboardAwareScrollView>
         )}

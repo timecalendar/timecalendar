@@ -21,10 +21,9 @@ import {
   dayKeyToDate,
 } from "@/features/calendar/data"
 import {
-  type DateOnScreen,
+  type DateOfForm,
   type PersonalEvent,
-  toDateOnScreen,
-  useIsOnlyThisDate,
+  useDateOfForm,
 } from "@/features/personal-events/data"
 import {
   type PersonalEventEditFailure,
@@ -93,9 +92,9 @@ function failureKey(
 ) {
   if (isCreateFailed) return "personalEvents.form.error.saveFailed"
   if (!failure) return undefined
-  if (failure.deed === "remove") return "personalEvents.form.error.deleteFailed"
-  return failure.reason === "changed"
-    ? "personalEvents.scope.eventChanged"
+  if (failure.reason === "changed") return "personalEvents.scope.eventChanged"
+  return failure.deed === "remove"
+    ? "personalEvents.form.error.deleteFailed"
     : "personalEvents.form.error.saveFailed"
 }
 
@@ -148,14 +147,11 @@ export function PersonalEventEditor({
   // taken once the form closes. An edit has its own lock, while it asks and writes.
   const isDone = useRef(false)
   const creation = useCreateEvent()
-  const { start, question, failure } = usePersonalEventEdit()
-  const isOnlyThisDate = useIsOnlyThisDate(existing, initial, {
+  const shown = useDateOfForm(existing, initial, {
     startsAt: values.startsAt,
     endsAt: values.endsAt,
   })
-  /** The date of this form: the event can be on another day since. */
-  const asShown = (event: PersonalEvent): DateOnScreen =>
-    toDateOnScreen({ ...event, startsAt: initial.startsAt })
+  const { start, question, failure } = usePersonalEventEdit({ shown })
   const dirty = isEventFormDirty(values, initial)
   const guard = useDiscardChangesGuard({ dirty, busy: saving })
 
@@ -169,7 +165,7 @@ export function PersonalEventEditor({
 
   /** Unless this says "saved", the form stays with all that is typed. */
   async function save() {
-    if (existing === undefined) {
+    if (!shown) {
       isDone.current = true
       const isCreated = await whileSaving(setSaving, () =>
         creation.create(buildEventFromForm(values)),
@@ -183,7 +179,7 @@ export function PersonalEventEditor({
       return "saved"
     }
     return start({
-      date: asShown(existing),
+      date: shown.date,
       title: initial.title,
       edit: { do: "change", form: { opened: initial, saved: values } },
     })
@@ -206,10 +202,11 @@ export function PersonalEventEditor({
     } else if (outcome !== "cancelled") haptics.error()
   }
 
-  async function onDelete(event: PersonalEvent) {
+  async function onDelete({ date }: DateOfForm) {
     if (isDone.current) return
     const outcome = await start({
-      date: asShown(event),
+      // The day of this form: a deletion without a question must be on it.
+      date: { ...date, startsAt: initial.startsAt },
       title: initial.title,
       edit: { do: "delete" },
       onWrite: haptics.warning,
@@ -254,12 +251,12 @@ export function PersonalEventEditor({
               />
             )
           }
-          isOnlyThisDate={isOnlyThisDate}
+          isOnlyThisDate={shown?.isOnlyThisDate === true}
           autoFocusTitle={existing === undefined && initial.title.length === 0}
           locale={locale}
           displayZone={displayZone}
           update={update}
-          onDelete={existing && (() => void onDelete(existing))}
+          onDelete={shown ? () => void onDelete(shown) : undefined}
           busy={saving}
           t={t}
         />

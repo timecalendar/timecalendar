@@ -2,8 +2,10 @@ import type {
   EventFormValues,
   EventTime,
 } from "@timecalendar/client-core/events"
+import { useState } from "react"
 
 import { db, personalEvents, useLiveQuery } from "@/db"
+import { useDisplayZone } from "@/features/settings/prefs"
 
 import {
   datesForTasks,
@@ -12,10 +14,13 @@ import {
   dateStillShown,
   eventAtDate,
   hasOtherTexts,
+  isSamePlace,
+  isStillThere,
   listDates,
   nextDates,
   type PersonalEventRow,
   storedEvents,
+  toDateOnScreen,
 } from "./dates"
 import {
   selectDateMarks,
@@ -94,36 +99,73 @@ export function usePersonalEventRowsInRange(range: { from: Date; to: Date }) {
   }
 }
 
+/** A date that a screen shows already. */
+export interface LastShown {
+  date: DateOnScreen
+  /** It was missing at the last look: only the very same one can come back. */
+  isAway: boolean
+}
+
 /**
  * The event that a link names, at its date. Once a screen shows it, `last` is that date:
- * the read finds it again, or nothing.
+ * the read finds it again, or nothing. `isStillThere`: something of it still shows, and the
+ * student can open it again.
  */
 export function usePersonalEventRow(
   uid: string | undefined,
   day: string | undefined,
-  last?: DateOnScreen,
+  last?: LastShown,
 ) {
-  const id = last?.uid ?? uid ?? ""
+  const zone = useDisplayZone()
+  const id = last?.date.uid ?? uid ?? ""
   const { stored, error, ready } = useStoredEvents(
     useLiveQuery(selectPersonalEventRow(id), [id]),
   )
+  const row = last
+    ? dateStillShown(stored, last.date, zone, last.isAway)
+    : eventAtDate(stored, { uid: id, day })
   return {
-    row: last
-      ? dateStillShown(stored, last)
-      : eventAtDate(stored, { uid: id, day }),
+    row,
+    isStillThere:
+      row !== undefined ||
+      (last !== undefined && isStillThere(stored, last.date, zone)),
     error,
     ready,
   }
 }
 
-/** Whether the form has to say that its changes are for this date alone. */
-export function useIsOnlyThisDate(
-  date: PersonalEvent | undefined,
+/** The date of the form, followed while other devices write. */
+export interface DateOfForm {
+  date: DateOnScreen
+  /** The date shows no more: nothing can be saved on it. */
+  isAway: boolean
+  /** Whether the form has to say that its changes are for this date alone. */
+  isOnlyThisDate: boolean
+}
+
+export function useDateOfForm(
+  event: PersonalEvent | undefined,
   opened: EventFormValues,
   time: EventTime,
-): boolean {
-  const { stored } = useStoredEvents(
-    useLiveQuery(selectPersonalEventRow(date?.uid ?? ""), [date?.uid]),
+): DateOfForm | null {
+  const zone = useDisplayZone()
+  const [last, setLast] = useState<LastShown | null>(() =>
+    event ? { date: toDateOnScreen(event), isAway: false } : null,
   )
-  return date !== undefined && isOnlyThisDate(stored, date, opened, time)
+  const id = last?.date.uid ?? ""
+  const { stored, ready } = useStoredEvents(
+    useLiveQuery(selectPersonalEventRow(id), [id]),
+  )
+  if (!last) return null
+  if (!ready) return { ...last, isOnlyThisDate: false }
+  const row = dateStillShown(stored, last.date, zone, last.isAway)
+  const date = row ? toDateOnScreen(rowToEvent(row)) : last.date
+  const isAway = row === undefined
+  if (isAway !== last.isAway || !isSamePlace(date, last.date))
+    setLast({ date, isAway })
+  return {
+    date,
+    isAway,
+    isOnlyThisDate: !isAway && isOnlyThisDate(stored, date, zone, opened, time),
+  }
 }

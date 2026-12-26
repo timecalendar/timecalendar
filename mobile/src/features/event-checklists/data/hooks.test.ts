@@ -206,15 +206,19 @@ describe("useChecklistActions", () => {
     expect(list.uuids()).toEqual(["a", "b"])
     expect(list.result.current.items[0]).toMatchObject({ isChecked: false })
 
-    await list.act((actions) => {
-      actions.setContent("a", "Shoes and socks")
-      actions.setContent("gone", "Typed on a task that is gone")
-    })
+    await list.act((actions) => actions.setContent("a", "Shoes and socks"))
+    expect(list.result.current.actions.hasUnsavedText).toBe(false)
+    await list.act((actions) =>
+      actions.setContent("gone", "Typed on a task that is gone"),
+    )
+    expect(list.result.current.actions.hasUnsavedText).toBe(true)
     expect(list.result.current.items.map(({ content }) => content)).toEqual([
       "Shoes and socks",
       "Water",
     ])
     expect(readTaskRows().size).toBe(2)
+    await list.act((actions) => actions.setContent("a", "Shoes, socks"))
+    expect(list.result.current.actions.hasUnsavedText).toBe(true)
     expect(list.result.current.actions.failed).toBe(false)
     expect(mockRecord).not.toHaveBeenCalled()
   })

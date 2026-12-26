@@ -19,7 +19,7 @@ import { readContent } from "./series-content"
 // What a student does to a date on screen, by the day where it stands: "10-29".
 
 export const ZONE = "Europe/Paris"
-const DAY_MS = 24 * 60 * 60 * 1000
+const HOUR_MS = 60 * 60 * 1000
 const RANGE = { from: new Date("2026-01-01"), to: new Date("2027-12-31") }
 
 export const shownDates = () => calendarOf(readContent(), RANGE)
@@ -57,11 +57,12 @@ export const goOnUntil =
     form: { opened, saved: opened },
     repeat: { until },
   })
-export const moveBy = (days: number) =>
+export const moveHours = (hours: number) =>
   change(({ startsAt, endsAt }) => ({
-    startsAt: new Date(startsAt.getTime() + days * DAY_MS),
-    endsAt: new Date(endsAt.getTime() + days * DAY_MS),
+    startsAt: new Date(startsAt.getTime() + hours * HOUR_MS),
+    endsAt: new Date(endsAt.getTime() + hours * HOUR_MS),
   }))
+export const moveBy = (days: number) => moveHours(24 * days)
 
 export function requestOn(
   day: string,

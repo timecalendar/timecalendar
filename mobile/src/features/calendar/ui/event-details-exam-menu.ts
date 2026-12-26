@@ -49,6 +49,8 @@ export function useExamMenu({
   resolution: ExamResolution
   section: HeaderMenuSection
   failed: boolean
+  /** It failed because the date is not the one of the screen any more. */
+  hasChanged: boolean
 } {
   const { t } = useTranslation()
   const overrides = useExamOverrides()
@@ -116,6 +118,7 @@ export function useExamMenu({
   return {
     resolution,
     failed: actions.failed,
+    hasChanged: actions.hasChanged,
     section: {
       id: "exam",
       actions: canHoldDate(event)

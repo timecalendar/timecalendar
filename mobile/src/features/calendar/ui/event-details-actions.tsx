@@ -23,7 +23,11 @@ import {
   toClassShown,
 } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
-import { isReadOnly, toDateOnScreen } from "@/features/personal-events/data"
+import {
+  isReadOnly,
+  type LastShown,
+  toDateOnScreen,
+} from "@/features/personal-events/data"
 import { usePersonalEventDeletion } from "@/features/personal-events/edits"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
@@ -32,7 +36,8 @@ import type { SessionScopeRequest } from "./event-details-scope"
 
 const dateOf = ({ id, day }: EventDetails): EventDate => ({ uid: id, day })
 
-export type EventDetailsFailure = "hide" | "delete"
+/** "changed": the date to delete is not the one of the screen any more. */
+export type EventDetailsFailure = "hide" | "delete" | "changed"
 
 // The resolved event's header chrome (decision 3A): a personal event gets an
 // Edit button, and both kinds get the `•••` native menu — Share, Customize
@@ -49,6 +54,7 @@ export function useEventDetailsToolbar(
     sessions,
     chooseScope,
     isAway,
+    place,
     onClose,
   }: {
     /** What Share sends — the event as displayed (a customized subject's name). */
@@ -63,6 +69,8 @@ export function useEventDetailsToolbar(
     chooseScope: (request: SessionScopeRequest) => void
     /** The date is missing: a press does nothing. */
     isAway: boolean
+    /** Where the date is now, for a question that is open. */
+    place: LastShown | null
     /** Closes the event details pane when presented inline. */
     onClose?: (() => void) | undefined
   },
@@ -81,7 +89,7 @@ export function useEventDetailsToolbar(
       : () => router.back()
   const share = useShareEvent(shown, isAway)
   const hide = useHideMenu(event, sessions, chooseScope, dismiss)
-  const remove = useDeleteMenu(event, isAway, dismiss)
+  const remove = useDeleteMenu(event, { isAway, shown: place }, dismiss)
 
   const shareSection: HeaderMenuSection = {
     id: "share",
@@ -155,7 +163,11 @@ export function useEventDetailsToolbar(
       ],
       menu,
     },
-    failure: remove.failed ? "delete" : undefined,
+    failure: remove.failure
+      ? remove.failure === "changed"
+        ? "changed"
+        : "delete"
+      : undefined,
     question: remove.question,
   }
 }
@@ -261,20 +273,18 @@ function useHideMenu(
 
 function useDeleteMenu(
   event: EventDetails,
-  isAway: boolean,
+  options: { isAway: boolean; shown: LastShown | null },
   onDismiss: () => void,
 ): {
   section: HeaderMenuSection
-  failed: boolean
+  failure: ReturnType<typeof usePersonalEventDeletion>["failure"]
   question: ReactNode
 } {
   const { t } = useTranslation()
-  const { requestDelete, question, failed } = usePersonalEventDeletion({
-    isAway,
-  })
+  const { requestDelete, question, failure } = usePersonalEventDeletion(options)
 
   const confirmDelete = async () => {
-    if (isAway) return
+    if (options.isAway) return
     const { id: uid, day, series, startsAt, title } = event
     const outcome = await requestDelete(
       toDateOnScreen({ uid, day, series, startsAt }),
@@ -296,7 +306,7 @@ function useDeleteMenu(
         },
       ],
     },
-    failed,
+    failure,
     question,
   }
 }

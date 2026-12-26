@@ -82,11 +82,20 @@ jest.mock("@/features/personal-events/form", () => {
   }
 })
 // The date of the form is read from the real database in edited-elsewhere.sqlite.test.tsx.
-const mockUseIsOnlyThisDate = jest.fn((..._: unknown[]) => false)
-jest.mock("@/features/personal-events/data", () => ({
-  ...jest.requireActual<object>("@/features/personal-events/data"),
-  useIsOnlyThisDate: (...from: unknown[]) => mockUseIsOnlyThisDate(...from),
-}))
+jest.mock("@/features/personal-events/data", () => {
+  const actual = jest.requireActual<
+    typeof import("@/features/personal-events/data")
+  >("@/features/personal-events/data")
+  const useDateOfForm: typeof actual.useDateOfForm = (event) =>
+    event
+      ? {
+          date: actual.toDateOnScreen(event),
+          isAway: false,
+          isOnlyThisDate: false,
+        }
+      : null
+  return { ...actual, useDateOfForm }
+})
 jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
   usePersonalEventEdit: jest.fn(),
 }))

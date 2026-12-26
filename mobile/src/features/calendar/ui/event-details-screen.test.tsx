@@ -168,6 +168,7 @@ const deletionOf = (title: string, day?: string) => ({
   date: {
     uid: "pers-1",
     day,
+    isOnce: true,
     family: "pers-1",
     startsAt: new Date(EV_1_START),
   },
@@ -1314,6 +1315,7 @@ describe.each(["ios", "android"] as const)(
 
 describe("a date that leaves the screen", () => {
   const THURSDAY = "2026-10-29"
+  const startOn = (day = THURSDAY) => new Date(`${day}T17:30:00Z`)
   const dateOf = (values: Partial<EventDetails> = {}) =>
     eventDetails({
       kind: "personal",
@@ -1322,12 +1324,14 @@ describe("a date that leaves the screen", () => {
       day: THURSDAY,
       userCalendarId: "",
       series: inSeries(),
+      startsAt: startOn(values.day),
       ...values,
     })
   const placeOf = (date: EventDate): DateOnScreen => ({
     ...date,
+    isOnce: false,
     family: "basket",
-    startsAt: new Date(EV_1_START),
+    startsAt: startOn(date.day),
   })
   /** What the calendar holds now. */
   const hold = (...events: EventDetails[]) =>
@@ -1438,10 +1442,8 @@ describe("a date that leaves the screen", () => {
     )
     expect(screen.getByRole("header", { name: "Basketball" })).toBeOnTheScreen()
     expect(mockUseEventDetails).toHaveBeenLastCalledWith("pers-1", THURSDAY, {
-      uid: "pers-1",
-      day: THURSDAY,
-      family: "basket",
-      startsAt: new Date(EV_1_START),
+      date: placeOf({ uid: "pers-1", day: THURSDAY }),
+      isAway: false,
     })
   })
 })

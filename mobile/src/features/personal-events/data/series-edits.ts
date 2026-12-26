@@ -5,8 +5,9 @@ import {
   type EventTime,
   findDate,
   findShown,
-  followDate,
   intlClock,
+  isOnDay,
+  openOf,
   planAnswer,
   planOwnDate,
   questionOfSeriesEdit,
@@ -21,6 +22,7 @@ import {
   type SeriesTask,
   type SeriesWrite,
   shownAfter,
+  stateOfSeen,
   type StudentClock,
 } from "@timecalendar/client-core/events"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
@@ -41,6 +43,10 @@ import {
   trimmedId,
   writeStudentEdits,
 } from "@/db"
+import {
+  getTimezonePreference,
+  resolveTimezone,
+} from "@/features/settings/prefs"
 
 import {
   type DateOnScreen,
@@ -51,12 +57,10 @@ import {
   type StoredEvents,
   studentClock,
   toDatedEvent,
-  toDateOnScreen,
   toSeenDate,
 } from "./dates"
 import { UnknownRuleError } from "./read-only"
 import { selectPersonalEventRow, withMarks } from "./repository"
-import type { PersonalEvent } from "./types"
 
 // What the student does to one date of an event that repeats, the following ones or all of
 // them. `client-core` says what to ask and what to write, and this file has no rule of its
@@ -159,12 +163,12 @@ function isOfAnother(
  */
 function readForEdit(
   tx: Transaction,
-  { open, shownAt }: SeriesRequest,
+  { event, shownAt }: SeriesRequest,
 ): SeriesContent | null {
-  const { stored, series } = readEvent(tx, open.event)
+  const { stored, series } = readEvent(tx, event)
   // Its rule, or that of its series, must not be replaced by accident.
   if (series?.rule === null) throw new UnknownRuleError()
-  return isOfAnother(stored, open.event, shownAt)
+  return isOfAnother(stored, event, shownAt)
     ? null
     : seriesContentOf(tx, stored)
 }
@@ -175,17 +179,16 @@ function readForEdit(
  */
 export function isOnlyThisDate(
   { rows, marks }: StoredEvents,
-  event: PersonalEvent,
+  date: DateOnScreen,
+  zone: string,
   opened: EventFormValues,
   time: EventTime,
 ): boolean {
   const content = { events: rows.map(toSeriesEvent), marks, tasks: [] }
-  const { startsAt } = opened
-  const seen = toSeenDate(toDateOnScreen({ ...event, startsAt }))
-  const shown = findShown(content, seen, { clock: intlClock })
+  const shown = findShown(content, toSeenDate(date), studentClock(zone))
   if (!shown) return false
   const question = questionOfSeriesEdit({
-    open: followDate(seen.open, shown),
+    open: openOf(shown),
     edit: { do: "change", form: { opened, saved: { ...opened, ...time } } },
     content,
     clock: intlClock,
@@ -271,7 +274,9 @@ function askIn(
 ): Asked {
   const asked = askAbout(content, request, student, new Date())
   if (asked) return { status: "asked", asked }
-  const isThere = content.events.some(({ id }) => id === request.open.event)
+  const isThere =
+    content.events.some(({ id }) => id === request.event) ||
+    stateOfSeen(content, request, student).is !== "gone"
   return { status: isThere ? "changed" : "gone" }
 }
 
@@ -312,7 +317,7 @@ export const editSeries = (
       student,
     )
     if (!answered) return askIn(content, request, student)
-    const { plan } = answered
+    const { plan, date } = answered
     applyWrites(tx, plan.writes, new Date())
     const shown =
       plan.event === null
@@ -320,7 +325,7 @@ export const editSeries = (
         : shownAfter(
             seriesContentOf(tx, readEvent(tx, plan.event).stored),
             plan.event,
-            request,
+            { day: date.day, edit: request.edit },
             student.clock,
           )
     return { status: "saved", shown }
@@ -363,6 +368,10 @@ export function dateOfTasks(tx: Transaction, uid: string): DateOfTasks {
   return { event, date: date ? seenOf(date) : null }
 }
 
+/** The clock of the student, for what no screen shows. */
+const studentClockNow = (): StudentClock =>
+  studentClock(resolveTimezone(getTimezonePreference()))
+
 /** Throws unless the tasks of the event show on the same date as they did. */
 export function refuseOtherDate(
   tx: Transaction,
@@ -370,7 +379,7 @@ export function refuseOtherDate(
 ): void {
   const content = seriesContentOf(tx, readEvent(tx, event).stored)
   const isThere = content.events.some(({ id }) => id === event)
-  const before = date && findShown(content, date, { clock: intlClock })
+  const before = date && findShown(content, date, studentClockNow())
   const now = findDate(content, { event }, intlClock)
   const isSame =
     before?.event.id === now?.event.id &&
@@ -378,15 +387,21 @@ export function refuseOtherDate(
   if (!isThere || (date && !(before && isSame))) throw new EventChangedError()
 }
 
-/** Whether the event shows this date, and no other one. */
+/** Whether the event shows this date, still on its day, and no other one. */
 export function isOnlyDate(
   tx: Transaction,
   uid: string,
-  shown: DateOnScreen,
+  { zone, ...shown }: DateToHold,
 ): boolean {
   const content = seriesContentOf(tx, readEvent(tx, shown.uid).stored)
-  const date = findShown(content, toSeenDate(shown), { clock: intlClock })
-  return date?.event.id === uid.trim() && !date.event.repeat
+  const [seen, student] = [toSeenDate(shown), studentClock(zone)]
+  const date = findShown(content, seen, student)
+  return (
+    date !== null &&
+    date.event.id === uid.trim() &&
+    !date.event.repeat &&
+    isOnDay(date, seen, student)
+  )
 }
 
 /**
@@ -403,7 +418,8 @@ export function holdDate(
   if (series?.rule === null) {
     if (!series.isOwn) throw new UnknownRuleError()
     // An event already: the rule of its series is not needed.
-    if (!isOnlyDate(tx, date.uid, date)) throw new EventChangedError()
+    if (!isOnlyDate(tx, date.uid, { zone, ...date }))
+      throw new EventChangedError()
     return date.uid.trim()
   }
   if (isOfAnother(stored, date.uid, date.startsAt))

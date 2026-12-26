@@ -3,16 +3,20 @@ export {
   eventAtDate,
   type EventSeries,
   firstDates,
+  isSamePlace,
   nextDates,
   ofSeenDate,
   type PersonalEventRow,
   readRule,
   type StoredEvents,
+  studentClock,
   toDateOnScreen,
   toSeenDate,
 } from "./dates"
 export {
-  useIsOnlyThisDate,
+  type DateOfForm,
+  type LastShown,
+  useDateOfForm,
   usePersonalEventRow,
   usePersonalEventRows,
   usePersonalEventRowsInRange,
@@ -40,6 +44,7 @@ export {
   refuseOtherDate,
 } from "./series-edits"
 export { type PersonalEvent, rowToEvent } from "./types"
+export { GONE_AFTER_MS, useWhenMissing } from "./use-when-missing"
 // The uid generator lives on the @/db seam (newId); re-exported here so form/ and
 // ui/ reach it through this data/ barrel (only data/ may import @/db — B-1).
 export { newId } from "@/db"

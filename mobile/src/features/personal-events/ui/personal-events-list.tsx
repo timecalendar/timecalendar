@@ -150,9 +150,13 @@ export function PersonalEventsList() {
                 Platform.OS === "android" && styles.fabClearance,
               ]}
               ListHeaderComponent={
-                deletion.failed ? (
+                deletion.failure ? (
                   <ErrorNotice
-                    message={t("personalEvents.list.deleteFailed")}
+                    message={t(
+                      deletion.failure === "changed"
+                        ? "personalEvents.scope.eventChanged"
+                        : "personalEvents.list.deleteFailed",
+                    )}
                     style={pageBlockStyle}
                     testID="personal-events-delete-error"
                   />

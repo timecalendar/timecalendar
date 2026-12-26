@@ -9,6 +9,7 @@ import {
   setSubjectExam,
   undoMarks,
 } from "@/features/class-marks/data"
+import { EventChangedError } from "@/features/personal-events/data"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 /** What takes the action back, nothing when it was not saved. */
@@ -28,11 +29,13 @@ export interface ExamOverrideActions {
   /** Takes back one action, and leaves every mark made since. */
   undo: (edits: MarkUndo) => boolean
   failed: boolean
+  /** It failed because the date is not the one of the screen any more. */
+  hasChanged: boolean
 }
 
 /** What a screen does with the exam marks. A failure is reported here. */
 export function useExamOverrideActions(): ExamOverrideActions {
-  const { run, failed } = useRecordedAction("exam-overrides")
+  const { run, failed, error } = useRecordedAction("exam-overrides")
   const save = (action: string, write: () => MarkUndo): Saved => {
     let edits: Saved
     run(action, () => {
@@ -56,5 +59,6 @@ export function useExamOverrideActions(): ExamOverrideActions {
     removeLost: (key) => save("removeLost", () => removeLostExam(key)),
     undo: (edits) => run("undo", () => undoMarks(edits)),
     failed,
+    hasChanged: error instanceof EventChangedError,
   }
 }

@@ -921,7 +921,9 @@ function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
       toDateOnScreen({ uid, day, series, startsAt }),
       displayEventTitle(title, t("calendar.event.noTitle")),
     )
-    if (outcome === "failed" || outcome === "changed")
+    if (outcome === "changed")
+      Alert.alert(t("personalEvents.scope.eventChanged"))
+    else if (outcome === "failed")
       Alert.alert(t("calendar.agenda.menu.deleteError"))
   }
 

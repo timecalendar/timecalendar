@@ -6,8 +6,8 @@ import type {
 import { EventTypeEnum as EventTypeEnumValues } from "@/api/generated/timeCalendar.schemas"
 import { calendarEvents, db, eq, isoToDate, sql, useLiveQuery } from "@/db"
 import {
-  type DateOnScreen,
   type EventSeries,
+  type LastShown,
   type PersonalEventRow,
   usePersonalEventRow,
 } from "@/features/personal-events/data"
@@ -180,6 +180,8 @@ export interface UseEventDetails {
   loading: boolean
   /** Number of synced rows sharing the event's normalized feed title. */
   subjectOccurrenceCount?: number | undefined
+  /** For the date of `last`, once it is missing: something of it still shows. */
+  isStillThere?: boolean | undefined
 }
 
 // Reactive read over the seam's useLiveQuery (mirroring useSyncedEvents): the
@@ -197,7 +199,7 @@ export interface UseEventDetails {
 export function useEventDetails(
   uid: string | undefined,
   day?: string,
-  last?: DateOnScreen,
+  last?: LastShown,
 ): UseEventDetails {
   const synced = useLiveQuery(
     db
@@ -234,6 +236,7 @@ export function useEventDetails(
         : personalRowToEventDetails(personal.row),
     loading,
     subjectOccurrenceCount: 1,
+    isStillThere: personal.isStillThere,
   }
 }
 

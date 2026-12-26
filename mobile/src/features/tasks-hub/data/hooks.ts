@@ -29,6 +29,7 @@ import {
   useTasks,
 } from "@/features/event-checklists/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
+import { EventChangedError } from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import {
   useSubjectOverrideSnapshot,
@@ -249,12 +250,14 @@ export interface TaskActions {
   undoEdit: (undo: TaskUndo) => Promise<boolean>
   /** True after a write threw — the screen shows an accessible notice. */
   failed: boolean
+  /** It threw because the date is not the one of the screen any more. */
+  hasChanged: boolean
 }
 
 // The hub's writes go through the event-checklists repository (the one owner of the
 // tasks); a throw is recorded under "tasks-hub/<action>".
 export function useTaskActions(): TaskActions {
-  const { run, failed } = useRecordedAction("tasks-hub")
+  const { run, failed, error } = useRecordedAction("tasks-hub")
 
   const runWithUndo = async (action: string, write: () => TaskUndo) => {
     let undo: TaskUndo | undefined
@@ -283,5 +286,6 @@ export function useTaskActions(): TaskActions {
     removeTask: (uuid) => runWithUndo("remove", () => deleteTask(uuid)),
     undoEdit: (undo) => run("undo", async () => undoTaskEdit(undo)),
     failed,
+    hasChanged: error instanceof EventChangedError,
   }
 }

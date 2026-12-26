@@ -30,7 +30,11 @@ jest.mock("@/features/tasks-hub/data", () => ({
 // The date on the real database: `quick-add-elsewhere.sqlite.test.tsx`.
 jest.mock("@/features/personal-events/data", () => ({
   ...jest.requireActual<object>("@/features/personal-events/data"),
-  usePersonalEventRow: () => ({ row: undefined }),
+  usePersonalEventRow: () => ({
+    row: undefined,
+    isStillThere: false,
+    ready: false,
+  }),
 }))
 jest.mock("expo-router", () => ({
   router: { back: jest.fn() },
@@ -170,6 +174,7 @@ describe("QuickAddTaskScreen", () => {
       {
         uid: "basket",
         day: "2026-12-24",
+        isOnce: false,
         family: "basket",
         startsAt: new Date("2026-12-24T17:30:00Z"),
         zone: ZONE,

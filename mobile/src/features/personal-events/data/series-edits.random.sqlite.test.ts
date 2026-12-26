@@ -4,6 +4,8 @@ import {
   type AskedQuestion,
   dateFormValuesOf,
   type EventFormValues,
+  findShown,
+  openOf,
   planSeriesEdit,
   seenOf,
   type SeriesContent,
@@ -30,7 +32,7 @@ import {
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { readContent, storeContent } from "@/test-support/series-content"
 
-import { ofSeenDate } from "./dates"
+import { ofSeenDate, studentClock } from "./dates"
 import { askSeries, editSeries, holdDate } from "./series-edits"
 
 // Edits of a family at random, some while another edit comes under the question. Each one is
@@ -163,17 +165,23 @@ function play(seed: number) {
       return
     }
     seen.saved += 1
-    const plan = planSeriesEdit({
-      ...request,
-      content: before,
-      clock,
-      question,
-      answer: picked,
-      ids: createIds(),
-    })
-    // Null when its series was cut meanwhile: the store followed the date.
-    if (plan)
-      expect(linesOf(after)).toEqual(linesOf(receiveAll(before, plan.writes)))
+    // Where the date of the screen is now: at other hours, or on an event of its own.
+    const date = findShown(before, request, studentClock(ZONE))
+    const plan =
+      date &&
+      planSeriesEdit({
+        open: openOf(date),
+        edit: request.edit,
+        content: before,
+        clock,
+        question,
+        answer: picked,
+        ids: createIds(),
+      })
+    expect(plan).not.toBeNull()
+    expect(linesOf(after)).toEqual(
+      linesOf(receiveAll(before, plan?.writes ?? [])),
+    )
   }
 
   const edit = (meanwhile?: () => void) => {

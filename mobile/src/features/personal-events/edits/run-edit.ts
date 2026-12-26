@@ -25,8 +25,13 @@ export interface EditPrompts {
   ) => Promise<SeriesAnswer | null>
   /** The student answered, and the edit is written now. */
   onWrite?: (() => void) | undefined
-  /** Where the edit left the date. */
-  onMoved: (shown: SeenDate) => void
+  /**
+   * The request on the date as the screen shows it now: another device can write while the
+   * question is open. Null when that date shows no more.
+   */
+  latestOf?: ((request: SeriesRequest) => SeriesRequest | null) | undefined
+  /** Where the edit left the date, and where it was. */
+  onMoved: (shown: SeenDate, from: SeenDate) => void
 }
 
 export const deedOf = ({ edit }: SeriesRequest): SeriesDeed =>
@@ -40,12 +45,20 @@ export const deedOf = ({ edit }: SeriesRequest): SeriesDeed =>
 export async function runEdit(
   request: SeriesRequest,
   zone: string,
-  { confirmDeletion, askWhich, onWrite, onMoved }: EditPrompts,
+  {
+    confirmDeletion,
+    askWhich,
+    onWrite,
+    latestOf = (same) => same,
+    onMoved,
+  }: EditPrompts,
 ): Promise<EditOutcome> {
   const removes = deedOf(request) === "remove"
   let picked: SeriesAnswer | null = null
-  let found: Asked = askSeries(request, zone)
+  let latest = latestOf(request)
+  let found: Asked = askSeries(latest ?? request, zone)
   while (found.status === "asked") {
+    if (!latest) return "changed"
     const { asked } = found
     if (asked.question.ask === "nothing") {
       // Never written without a word: it is not the date that the student saw.
@@ -56,10 +69,15 @@ export async function runEdit(
       picked = await askWhich(asked, picked)
       if (!picked) return "cancelled"
     }
+    latest = latestOf(request)
+    if (!latest) {
+      found = askSeries(request, zone)
+      continue
+    }
     onWrite?.()
-    const result = editSeries(request, asked, picked, zone)
+    const result = editSeries(latest, asked, picked, zone)
     if (result.status === "saved") {
-      if (result.shown) onMoved(result.shown)
+      if (result.shown) onMoved(result.shown, latest)
       return "saved"
     }
     found = result

@@ -232,7 +232,7 @@ describe("on Android", () => {
 
   it("tells the tasks that go with the answer that is picked, aloud too", async () => {
     editDates("10-15", rename, "this")
-    const own = requestOn("10-15", deletion).open.event
+    const own = requestOn("10-15", deletion).event
     addTask(own, "Chaussures")
     addTask(own, "Eau")
     await render(<Harness />)
@@ -398,7 +398,7 @@ describe("on iPhone", () => {
   it("asks it in English, and says that tasks go with their dates", async () => {
     await i18n.changeLanguage("en")
     editDates("10-15", moveBy(1), "this")
-    addTask(requestOn("10-16", deletion).open.event, "Shoes")
+    addTask(requestOn("10-16", deletion).event, "Shoes")
     await render(<Harness />)
     await start("10-16", deletion)
     expect(lastSheet().options).toMatchObject({
