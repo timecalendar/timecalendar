@@ -579,3 +579,64 @@ describe("selectPageEvents", () => {
     )
   })
 })
+
+describe("a hidden calendar", () => {
+  function hidden() {
+    let title = "old"
+    let change = () => {}
+    let work: (() => void) | undefined
+    const store = createCalendarWindowStore({
+      reader: ({ chunks }) => ({
+        chunks: new Map(
+          chunks.map((range) => [
+            range.start,
+            {
+              events: [event("one", "2026-10-01T08:00:00.000Z", { title })],
+              checklist: new Map(),
+            },
+          ]),
+        ),
+        visibleCalendarIds: new Set(["cal-1"]),
+        rejectedCounts: NO_REJECTIONS,
+      }),
+      subscribeToChanges: (listener) => {
+        change = listener
+        return () => {}
+      },
+      later: {
+        wait: (next) => (work = next),
+        cancel: () => (work = undefined),
+      },
+      displayZone: "UTC",
+      firstWeekday: 1,
+    })
+    const listener = jest.fn()
+    store.subscribe(listener)
+    store.connect()
+    store.ensure(WEEKS, CENTER)
+    store.setShown(false)
+    listener.mockClear()
+    title = "new"
+    change()
+    const titleOf = (snapshot = store.getSnapshot()) =>
+      selectPageEvents(snapshot, WEEKS, CENTER, NO_FILTER).events[0]?.title
+    return { store, listener, titleOf, work: () => work }
+  }
+
+  it("reads in the draw that shows it, without starting another draw", () => {
+    const { store, listener, titleOf, work } = hidden()
+    expect(titleOf()).toBe("old")
+    expect(titleOf(store.getShownSnapshot())).toBe("new")
+    expect(listener).not.toHaveBeenCalled()
+    store.setShown(true)
+    expect(work()).toBeUndefined()
+  })
+
+  it("is drawn later when React gave up the draw that read the change", () => {
+    const { store, listener, titleOf, work } = hidden()
+    store.getShownSnapshot()
+    work()?.()
+    expect(listener).toHaveBeenCalled()
+    expect(titleOf()).toBe("new")
+  })
+})
