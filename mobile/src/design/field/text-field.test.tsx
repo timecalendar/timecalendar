@@ -256,8 +256,8 @@ describe.each(["ios", "android"] as const)("TextField on %s", (os) => {
     expect(flat("name")).toEqual({
       color: Colors.light.text,
       paddingHorizontal: 0,
-      paddingVertical: 0,
-      minHeight: undefined,
+      paddingVertical: 12,
+      minHeight: MinTouchTarget,
       fontSize: 22,
       fontWeight: 700,
     })
@@ -455,6 +455,61 @@ describe.each(["ios", "android"] as const)(
       )
       expect(screen.queryByTestId("name-label")).toBeNull()
       expect(input().props.accessibilityLabel).toBe("Title")
+    })
+
+    it("takes a tap over the space of its row, and keeps its height there", async () => {
+      await render(
+        <TextField
+          testID="name"
+          label=""
+          accessibilityLabel="Place"
+          variant="grouped"
+          error="Bad"
+        />,
+      )
+      const space = flat("name").paddingVertical as number
+      expect(flat("name").minHeight).toBe(MinTouchTarget)
+      // What the input takes, its two parents give back: the text, the error and the
+      // row stay where they are. Android asks that each parent is as high as the input.
+      const box = screen.getByTestId("name-field").parent
+      expect(box).toHaveStyle({ marginVertical: -space })
+      expect(box?.parent).toHaveStyle({
+        paddingVertical: space,
+        marginVertical: -space,
+      })
+      expect(screen.getByTestId("name-error")).toHaveTextContent("Bad")
+    })
+
+    it("does not reach over its label, nor with several lines", async () => {
+      await render(
+        <>
+          <TextField testID="name" label="Name" variant="grouped" />
+          <TextField testID="notes" label="" variant="grouped" multiline />
+        </>,
+      )
+      for (const testID of ["name", "notes"]) {
+        expect(flat(testID).paddingVertical).toBe(0)
+        const box = screen.getByTestId(`${testID}-field`).parent
+        expect(box).not.toHaveStyle({ marginVertical: -12 })
+        expect(box?.parent).not.toHaveStyle({ marginVertical: -12 })
+      }
+    })
+
+    it("shows the start of a long title until it has the focus", async () => {
+      await render(
+        <>
+          <TextField testID="name" label="Title" size="title" value="Long" />
+          <TextField testID="place" label="Place" value="Long" />
+        </>,
+      )
+      // An iPhone does it by itself.
+      const start = platform === "android" ? { start: 0, end: 0 } : undefined
+      expect(input().props.selection).toEqual(start)
+      expect(screen.getByTestId("place").props.selection).toBeUndefined()
+      await fireEvent(input(), "focus", {})
+      expect(input().props.selection).toBeUndefined()
+      await fireEvent(input(), "blur", {})
+      expect(input().props.selection).toEqual(start)
     })
   },
 )

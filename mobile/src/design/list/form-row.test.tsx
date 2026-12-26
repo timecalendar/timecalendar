@@ -50,7 +50,14 @@ describe("on Android", () => {
     )
     for (const row of ["with", "without"]) {
       expect(screen.getByTestId(row)).toHaveStyle({ paddingStart: 28, gap: 12 })
-      expect(columns(row).icon).toMatchObject({ width: 24, height: 40 })
+      expect(columns(row).icon).toMatchObject({
+        width: 24,
+        height: 40,
+        marginVertical: 8,
+      })
+      // The field has the whole height of the row to take a tap.
+      expect(screen.getByTestId(row)).not.toHaveStyle({ paddingVertical: 8 })
+      expect(columns(row).field.paddingVertical).toBe(8)
     }
     // The icon only helps the eye: the field has its own name.
     expect(screen.queryByText("schedule")).toBeNull()
@@ -65,13 +72,13 @@ describe("on Android", () => {
     const line = TypeRamp.body.style.lineHeight ?? 0
     const view = await render(row)
     expect(columns("notes").icon.height).toBe(40)
-    expect(columns("notes").field.paddingTop).toBe((40 - line) / 2)
+    expect(columns("notes").field.paddingTop).toBe(8 + (40 - line) / 2)
 
     mockFontScale = 2
     await view.unmount()
     await render(row)
     expect(columns("notes").icon.height).toBe(2 * line)
-    expect(columns("notes").field.paddingTop).toBe(0)
+    expect(columns("notes").field.paddingTop).toBe(8)
   })
 
   it("draws a line above each group but the first", async () => {

@@ -98,7 +98,7 @@ export function FormRow({
   const theme = useTheme()
   const firstLine = useFirstLine()
   const top: ViewStyle | null = multiline
-    ? { paddingTop: (firstLine.row - firstLine.text) / 2 }
+    ? { paddingTop: Spacing.two + (firstLine.row - firstLine.text) / 2 }
     : null
   return (
     <View testID={testID} style={styles.row}>
@@ -163,9 +163,18 @@ const styles = StyleSheet.create({
     gap: ICON_GAP,
     paddingStart: ICON_START,
     paddingEnd: ListGeometry.rowPaddingHorizontal,
-    paddingVertical: Spacing.two,
   },
   disabled: { opacity: StateOpacity.disabled },
-  icon: { width: ICON_SIZE, justifyContent: "center" },
-  content: { flex: 1, justifyContent: "center" },
+  icon: {
+    width: ICON_SIZE,
+    justifyContent: "center",
+    marginVertical: Spacing.two,
+  },
+  // The height of the row is here and not around it: Android gives a touch to a field
+  // only inside its parent.
+  content: {
+    flex: 1,
+    justifyContent: "center",
+    paddingVertical: Spacing.two,
+  },
 })

@@ -2,6 +2,7 @@ import {
   act,
   fireEvent,
   render,
+  type RenderResult,
   waitFor,
   within,
 } from "@testing-library/react-native"
@@ -176,6 +177,13 @@ function useEditEvent() {
   mockUseLocalSearchParams.mockReturnValue({ uid: editEvent.uid })
   mockUseEventToEdit.mockReturnValue(found(editEvent))
 }
+
+/** The parts of the form that have a testID, from the top of the screen down. */
+const idsFromTop = (view: RenderResult): string[] =>
+  Array.from(
+    JSON.stringify(view.toJSON()).matchAll(/"testID":"([^"]+)"/gu),
+    ([, id = ""]) => id,
+  )
 
 function latestAlert() {
   const call = mockAlert.mock.calls[mockAlert.mock.calls.length - 1]
@@ -669,12 +677,21 @@ describe("PersonalEventFormScreen", () => {
     ])(
       "says above the title that it is %s, and keeps the form",
       async (_, isDeleted, message) => {
-        mockStateOfDate = { ...FOLLOWED, isAway: true, isGone: true, isDeleted }
         useEditEvent()
         const view = await render(<PersonalEventFormScreen />)
+        await typeTitle(view, "Match")
+        expect(view.queryByTestId("personal-event-form-error")).toBeNull()
+
+        mockStateOfDate = { ...FOLLOWED, isAway: true, isGone: true, isDeleted }
+        await view.rerender(<PersonalEventFormScreen />)
         const notice = view.getByTestId("personal-event-form-error")
         expect(within(notice).getByText(message)).toBeOnTheScreen()
-        expect(titleInput(view)).toHaveProp("value", "Old")
+        expect(titleInput(view)).toHaveProp("value", "Match")
+        const [first, second] = idsFromTop(view).filter((id) =>
+          /-form-error$|-(?:cell|input|picker|delete)$/u.test(id),
+        )
+        expect(first).toBe("personal-event-form-error")
+        expect(second).toBe("personal-event-title-cell")
         // Nothing is left to delete, or the date is still somewhere.
         const deletion = view.queryByTestId("personal-event-delete")
         expect(deletion === null).toBe(isDeleted)
