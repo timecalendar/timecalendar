@@ -251,7 +251,11 @@ code on newer data. An older website would leave the browsers already updated re
     place of the change that reached the account first. Of a field typed on both, such as the note, only the last one stays, and the other is not offered back. One part shows its ordinary date,
     and the other can miss that date.
   - One chooses "Jamais" on the first date, and the other changes that date for the first time or adds a task to it: the date shows twice, as the event that was kept and as the changed one,
-    each with what was typed on it. The student deletes one. If the other device moved the date, both days show. If it removed the date, the date stays, once.
+    each with what was typed on it. The student deletes one. When the changed one is deleted, its day stays in the series: it shows again if
+    "Jamais" is taken back, or if the event repeats again. Another date that had been moved to that day and was deleted there can then show again too, and the student deletes it once more.
+    If the other device moved the date, both days show. If it removed the date, the date stays, once.
+  - One deletes the whole series or the following dates, and takes that back: a date that was deleted alone before the two devices synced can show again, with its changes or without them. The student
+    deletes it once more.
   - One takes back "starts to repeat" on a changed date, and the other, which has not seen it, changes the rule of that event afterwards: the event repeats and still names its date, so the
     first series stops the day before. The student deletes the second series and gives the first one its end back.
   - One changes a series, whole or from a date on, and the other, which has not seen it, takes away all the dates that would show the change: it deletes them one by one, makes each of them an event of
@@ -323,3 +327,5 @@ code on newer data. An older website would leave the browsers already updated re
   repeat-gate-note-once, round 7), 2026-12-26, verdict `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `5d5a3241acd8` (without this section)
 - Design, amendment (what arrives late after two parts of the same day separated; hidden dates that join an account): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-late-date, round 8),
   2026-12-26, verdict `revise`, texts of the advisor applied, the line on hidden dates written after the change it had approved; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `52b7ebbb9ddc` (without this section)
+- Design, amendment (the day of a changed date that is deleted beside the one kept by "Jamais"; a deleted date that shows again after a deletion taken back): approved by advisor (Claude Opus 5.6 xhigh,
+  task repeat-gate-freed-day, round 9), 2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `bdff1b29208c` (without this section)

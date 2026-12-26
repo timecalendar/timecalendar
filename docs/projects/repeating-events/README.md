@@ -171,3 +171,5 @@ every date, on the phone and on the website. Today they type it again every week
   `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `6c29b067eae0`
 - Design, amendment (what arrives late after two parts of the same day separated; hidden dates that join an account): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-late-date, round 8),
   2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `52b7ebbb9ddc`
+- Design, amendment (the day of a changed date that is deleted beside the one kept by "Jamais"; a deleted date that shows again after a deletion taken back): approved by advisor (Claude Opus 5.6 xhigh,
+  task repeat-gate-freed-day, round 9), 2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `bdff1b29208c`

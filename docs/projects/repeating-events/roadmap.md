@@ -79,6 +79,8 @@ Three agents at most: one on what is shared, then one on the phone and one on th
 - [ ] Before the value of either app opens, a mark of a hidden date whose series exists neither on the device nor in the account no longer enters the account when a device joins it.
 - [ ] Before the value of either app opens, every part of the same day leaves the family when one of them is edited ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
   (a small pull request right after T05).
+- [ ] Before the value of either app opens, the day of a changed date that is deleted beside the one kept by "Jamais" stays in the series, in the build of the phone too
+  (with the second part of the simulator's work, T03).
 - [ ] Before the value of either app opens, what the student did not touch in the form is read again when it is saved ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
   (last pull request of T03).
 - [ ] Before the value of the website opens, opening a personal event asks the account for news, on both apps (last pull request of T09).
