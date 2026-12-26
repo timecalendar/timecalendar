@@ -676,6 +676,8 @@ export class Judge {
   #asked: readonly Asked[] = []
   /** The devices whose items were erased, until they have them all again. */
   readonly #damaged = new Set<number>()
+  /** When the items of each device were erased. */
+  readonly #erased: { readonly device: number; readonly at: number }[] = []
   /** The device that a copy was made from. */
   readonly #copies = new Map<number, number>()
   /** Of the calendars that the server does not have now. */
@@ -816,8 +818,14 @@ export class Judge {
           ),
       )
     if (!isLink({ what }) || !had) return null
+    const wasHere = (device: number) =>
+      this.#syncs.some(
+        (one) => one.device === device && one.account === account,
+      )
     const used: Exception[] = []
     for (const later of writes) {
+      // Two phones hold one calendar under one id, each in an account of its own.
+      if (later.account !== account && !wasHere(later.device)) continue
       if (later.isIgnored) used.push("secondLink")
       else if (later.excuse) used.push(later.excuse)
       else if (!this.#lostLinks.has(JSON.parse(later.value) as string))
@@ -1133,6 +1141,7 @@ export class Judge {
     { unheard, deletions }: Pick<Pending, "unheard" | "deletions">,
   ): void {
     this.#damaged.add(device)
+    this.#erased.push({ device, at: this.#now() })
     const pending = this.#pendingOf(device)
     for (const deletion of unheard) pending.unheard.add(deletion)
     for (const deletion of deletions) pending.deletions.add(deletion)
@@ -1889,6 +1898,8 @@ export class Judge {
           !isEmptyText(write.value) &&
           shown !== undefined &&
           getTextsOf(shown).some(({ name }) => name === fieldOf(write))
+        // The account has the task on another event: the text is still there, and waits.
+        if (isText && is === write.value) continue
         const isOffered = offers
           .filter(({ closed }) => !closed)
           .flatMap((offer) => [offer, ...offer.tasks])
@@ -3975,10 +3986,22 @@ export class Judge {
           !refused.has(write.key) &&
           !refused.has(deletion.goneWith ?? ""),
       )
+    // Its data was erased before it could sync with the server that was restored.
+    const isErased = (device: number) =>
+      this.#erased.some(
+        (one) =>
+          one.device === device &&
+          one.at >= since &&
+          !this.#syncs.some(
+            ({ device: id, to }) =>
+              id === device && to >= since && to <= one.at,
+          ),
+      )
     // No other device had it when the restore took it: that one gives it back.
     const isOnlyOn = (device: number, one: Write) =>
       !restored?.holders.some(
-        ({ id, dump }) => id !== device && this.#holds(dump, one),
+        ({ id, dump }) =>
+          id !== device && this.#holds(dump, one) && !isErased(id),
       )
     const wasShown = ({ key, shown, isBack, device }: Deletion) =>
       isBack &&
@@ -4549,6 +4572,8 @@ export class Judge {
         const dump = death?.screens.get(id)
         return dump !== undefined && holds({ dump })
       }
+      const hasDeletedIt = (id: number) =>
+        this.#deletions.some((one) => one.device === id && one.key === lost.key)
       return (
         heard.length > 0 &&
         // The value that stays is the one of this backup, and of all those after.
@@ -4560,8 +4585,9 @@ export class Judge {
         lost.acceptedAt.some((at) => !isIn(spans, at)) &&
         heard.every(({ first }) => first !== undefined && isNewer(first)) &&
         (death
-          ? heard.every(({ id }) => stays(death.screens.get(id))) &&
-            !second.holders.some(({ id }) => stillHolds(id))
+          ? heard.every(
+              ({ id }) => stays(death.screens.get(id)) || hasDeletedIt(id),
+            ) && !second.holders.some(({ id }) => stillHolds(id))
           : this.#witnesses.every(({ dump }) => stays(dump)))
       )
     })
@@ -4875,6 +4901,17 @@ export class Judge {
         // It came back from the line of its own that comes next.
         broughtBackBy(id).some(
           (one) => isBesideItem(one) && isOwn({ id, fields: one.fields }),
+        ) ||
+        // Another device brought that line back: the text stands in the item beside.
+        [...dump.values()].some(
+          (one) =>
+            one.kind === kind &&
+            one.record ===
+              getRestoredId({
+                kind,
+                record: getEarlierId({ ...one, record }),
+              }) &&
+            isOwn({ id, fields: one.fields }),
         ) ||
         // Beside the item that is back on this device, or was deleted again since, it
         // has an open line of its own, with an id made from the text (design.md). The
