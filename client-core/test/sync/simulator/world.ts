@@ -2694,7 +2694,8 @@ export class World {
     this.#tell(
       device,
       { do: "other" },
-      { before, after, waits: toWaiting(queue) },
+      // `sent` is only read for an edit of a date. An offer gives back, and deletes none.
+      { before, after, waits: toWaiting(queue), sent: null },
     )
     this.judge.typed(device.id, device.account, before, after, {
       isSignedIn: memory?.status === "on",
