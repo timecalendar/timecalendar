@@ -7,6 +7,7 @@ import {
   reorderTasks,
   setTaskDone,
   setTaskText,
+  type TaskTarget,
 } from "./repository"
 import { useTasks } from "./tasks"
 import type { ChecklistItem } from "./types"
@@ -49,7 +50,7 @@ export interface ChecklistActions {
 // The write controller of the checklist. The phone holds the only copy of these tasks,
 // so a write that throws is recorded and shown (ADR 024 / decision 6).
 export function useChecklistActions(
-  eventUid: string,
+  target: TaskTarget,
   items: ChecklistItem[],
 ): ChecklistActions {
   const { run, failed } = useRecordedAction("event-checklists")
@@ -58,7 +59,7 @@ export function useChecklistActions(
   const add = (): string | undefined => {
     let uuid: string | undefined
     run("add", () => {
-      uuid = addTask(eventUid, "")
+      uuid = addTask(target, "")
     })
     return uuid
   }

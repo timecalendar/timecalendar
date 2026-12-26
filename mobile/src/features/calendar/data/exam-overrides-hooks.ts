@@ -2,6 +2,7 @@ import type { SubjectKey } from "@timecalendar/client-core/subjects"
 
 import {
   type ClassToMark,
+  type ExamTarget,
   type MarkUndo,
   removeLostExam,
   setClassExam,
@@ -14,10 +15,10 @@ import { useRecordedAction } from "@/hooks/use-recorded-action"
 type Saved = MarkUndo | undefined
 
 export interface ExamOverrideActions {
-  markByUid: (target: ClassToMark) => Saved
-  dismissByUid: (target: ClassToMark) => Saved
+  markByUid: (target: ExamTarget) => Saved
+  dismissByUid: (target: ExamTarget) => Saved
   /** The class follows its subject again, then the detection. */
-  clearByUid: (target: ClassToMark) => Saved
+  clearByUid: (target: ExamTarget) => Saved
   /** `toClear`: the class it was done from loses the mark of its own. */
   markBySubject: (key: SubjectKey, toClear?: ClassToMark) => Saved
   dismissBySubject: (key: SubjectKey, toClear?: ClassToMark) => Saved

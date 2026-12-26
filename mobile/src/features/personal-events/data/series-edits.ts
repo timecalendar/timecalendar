@@ -46,7 +46,7 @@ import {
   type StoredEvents,
   toDatedEvent,
 } from "./dates"
-import { RepeatingEventError } from "./read-only"
+import { UnknownRuleError } from "./read-only"
 import { selectPersonalEventRow, withMarks } from "./repository"
 
 // What the student does to one date of an event that repeats, the following ones or all of
@@ -122,11 +122,17 @@ export function seriesContentOf(
   return { events, marks, tasks: readTasks(tx, ids) }
 }
 
+/** The event, and what is said of its series. Every other series comes with it. */
+function readEvent(tx: Transaction, uid: string) {
+  const stored = withMarks(selectPersonalEventRow(uid, tx).all(), tx)
+  return { stored, series: seriesOf(stored, uid) }
+}
+
 /** Every series with its dates, the event itself, and their tasks. */
 function readContent(tx: Transaction, uid: string): SeriesContent {
-  const stored = withMarks(selectPersonalEventRow(uid, tx).all(), tx)
+  const { stored, series } = readEvent(tx, uid)
   // Its rule, or that of its series, must not be replaced by accident.
-  if (seriesOf(stored, uid)?.rule === null) throw new RepeatingEventError()
+  if (series?.rule === null) throw new UnknownRuleError()
   return seriesContentOf(tx, stored)
 }
 
@@ -281,6 +287,12 @@ export interface DateOnScreen extends EventDate {
   startsAt: Date
 }
 
+/** A date that a task or an exam mark is put on. */
+export interface DateToHold extends DateOnScreen {
+  /** Tells which day of the student the screen showed. */
+  zone: string
+}
+
 /** The date shows no more: nothing is written, and what is typed stays in its field. */
 export class EventChangedError extends Error {
   constructor() {
@@ -290,17 +302,35 @@ export class EventChangedError extends Error {
 }
 
 /**
+ * Throws when an id is the one of an event that repeats. A task or an exam mark is on one
+ * date, and an id alone does not say which: `holdDate` takes the date.
+ */
+export function refuseManyDates(tx: Transaction, uid: string): void {
+  placeLearned(tx)
+  const { series } = readEvent(tx, uid)
+  if (series && !series.isOwn) throw new EventChangedError()
+}
+
+/**
  * The event that a task or an exam mark of this date belongs to. A date that a series gives
  * becomes an event of its own first, and an undo leaves it so: nothing of it shows. Throws
  * when the date shows no more, so that nothing is written to an event that is gone.
  */
 export function holdDate(
   tx: Transaction,
-  { startsAt, ...date }: DateOnScreen,
-  zone: string,
+  { startsAt, zone, ...date }: DateToHold,
 ): string {
   placeLearned(tx)
-  const content = readContent(tx, date.uid)
+  const { stored, series } = readEvent(tx, date.uid)
+  if (series?.rule === null) {
+    if (!series.isOwn) throw new UnknownRuleError()
+    // An event already: the rule of its series is not needed.
+    return date.uid.trim()
+  }
+  // It started to repeat since the screen was drawn.
+  if (series && !series.isOwn && date.day === undefined)
+    throw new EventChangedError()
+  const content = seriesContentOf(tx, stored)
   const student = studentClock(zone)
   const open = toOpenDate(date)
   const plan =

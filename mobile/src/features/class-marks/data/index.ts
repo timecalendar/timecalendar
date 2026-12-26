@@ -2,6 +2,7 @@
 // changes them.
 export {
   type ClassToMark,
+  type ExamTarget,
   hideClass,
   hideSubject,
   removeLostExam,

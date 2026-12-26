@@ -38,6 +38,7 @@ import {
   eventKey,
   eventUidFromParam,
   resolveLocale,
+  toTaskTarget,
 } from "@/features/calendar/data"
 import {
   eventWhen,
@@ -125,10 +126,11 @@ export function QuickAddTaskScreen() {
     : !problem && hasEvent
 
   const write = async (): Promise<boolean> => {
-    if (!edited) return event !== undefined && addTask(event.id, content)
+    const target = event && toTaskTarget(event, zone)
+    if (!edited) return target !== undefined && addTask(target, content)
     const undo = await changeTask(edited.uuid, {
       content: hasNewText ? content : undefined,
-      eventUid: event?.id,
+      target,
     })
     if (undo && event !== undefined)
       announceAttachedTask({ uuid: edited.uuid, undo })

@@ -3,7 +3,11 @@ import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
 import { Icon, ListCell, ListSection, ThemedText } from "@/design"
-import type { AppLocale, EventDetails } from "@/features/calendar/data"
+import {
+  type AppLocale,
+  type EventDetails,
+  toDateShown,
+} from "@/features/calendar/data"
 import { EventChecklist } from "@/features/event-checklists"
 import { EventSubjectNoteSection } from "@/features/subject-customization"
 import { IconSize, ListGeometry, Radii, Spacing, useTheme } from "@/theme"
@@ -52,7 +56,7 @@ export function EventDetailsContent({
       ) : null}
       <EventChecklist
         eventUid={event.id}
-        day={event.day}
+        date={toDateShown(event, displayZone)}
         series={event.series}
         eventColor={event.color}
         onReorderActiveChange={onChecklistReorderActiveChange}

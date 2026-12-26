@@ -19,11 +19,12 @@ import {
   WEEKLY_SERIES,
 } from "@/test-support/weekly-series"
 
-import { RepeatingEventError } from "./read-only"
+import { UnknownRuleError } from "./read-only"
 import { getById } from "./repository"
+import { EventChangedError } from "./series-edits"
 
-// This version shows an event that repeats and writes none: a change would be made on all
-// its dates without asking. Whatever screen asks, nothing reaches the database.
+// This version shows an event whose rule it does not know, and does not write it. And an id
+// alone never puts a task or a mark on a series: it would be on all its dates.
 
 jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
 jest.mock("expo-sqlite", () =>
@@ -55,21 +56,19 @@ describe("a date of an event that repeats", () => {
     const before = dump(database)
     await expect(
       changeEvent({ uid: BASKET.uid }, { title: "Gym" }),
-    ).rejects.toThrow(RepeatingEventError)
+    ).rejects.toThrow(UnknownRuleError)
     await expect(deleteEvent({ uid: BASKET.uid })).rejects.toThrow(
-      RepeatingEventError,
+      UnknownRuleError,
     )
     expect(dump(database)).toEqual(before)
   })
 
-  it("takes no task and no exam mark on the series, which would be on every date", () => {
+  it("takes no task and no exam mark by its id alone, which would be on every date", () => {
     const task = addTask(DENTIST.uid, "Card")
     const before = dump(database)
-    expect(() => addTask(BASKET.uid, "Shoes")).toThrow(RepeatingEventError)
-    expect(() => attachTask(task, BASKET.uid)).toThrow(RepeatingEventError)
-    expect(() => setClassExam(BASKET.uid, "forced")).toThrow(
-      RepeatingEventError,
-    )
+    expect(() => addTask(BASKET.uid, "Shoes")).toThrow(EventChangedError)
+    expect(() => attachTask(task, BASKET.uid)).toThrow(EventChangedError)
+    expect(() => setClassExam(BASKET.uid, "forced")).toThrow(EventChangedError)
     expect(dump(database)).toEqual(before)
   })
 
@@ -84,7 +83,7 @@ describe("a date of an event that repeats", () => {
       // From another device, while the undo is still on screen.
       saveEvents({ rows: [{ ...DENTIST, repeat: BASKET.repeat }], marks: [] })
       const stored = dump(database)
-      expect(() => undoMarks(undo)).toThrow(RepeatingEventError)
+      expect(() => undoMarks(undo)).toThrow(EventChangedError)
       expect(dump(database)).toEqual(stored)
     },
   )

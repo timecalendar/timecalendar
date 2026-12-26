@@ -27,7 +27,7 @@ import {
 } from "@/test-support/weekly-series"
 
 import { usePersonalEvents } from "./hooks"
-import { isReadOnly } from "./read-only"
+import { isReadOnly, UnknownRuleError } from "./read-only"
 import { getById } from "./repository"
 
 // A newer version, or a phone that knows another zone, wrote a rule that this one cannot
@@ -99,7 +99,7 @@ describe.each([
     for (const uid of [BASKET.uid, ON_FRIDAY.uid]) {
       const event = await getById(uid)
       expect(event && isReadOnly(event)).toBe(true)
-      await expect(deleteEvent({ uid })).rejects.toThrow("does not write")
+      await expect(deleteEvent({ uid })).rejects.toThrow(UnknownRuleError)
     }
     expect(dump(database)).toEqual(before)
   })
@@ -129,11 +129,11 @@ describe("a series cut on 22 October into a part whose zone this phone does not 
       isChanged: false,
     })
     await expect(deleteEvent({ uid: "moved" })).rejects.toThrow(
-      "does not write",
+      UnknownRuleError,
     )
     await expect(
       changeEvent({ uid: "moved" }, { title: "Match" }),
-    ).rejects.toThrow("does not write")
+    ).rejects.toThrow(UnknownRuleError)
     expect(dump(database)).toEqual(before)
   })
 

@@ -580,6 +580,7 @@ describe("an event whose rule waits, after a start that never found room", () =>
   const ON_SCREEN = {
     uid: "event-1",
     startsAt: new Date("2027-01-11T08:00:00Z"),
+    zone: "Europe/Paris",
   }
   const askDeletion = () => {
     const open = { event: ON_SCREEN.uid, day: null }
@@ -610,9 +611,14 @@ describe("an event whose rule waits, after a start that never found room", () =>
     ["the question of a deletion", async () => askDeletion()],
     [
       "an event of its own for its date",
-      async () =>
-        db.transaction((tx) => holdDate(tx, ON_SCREEN, "Europe/Paris")),
+      async () => db.transaction((tx) => holdDate(tx, ON_SCREEN)),
     ],
+    ["a new task on its date", async () => addTask(ON_SCREEN, "Shoes")],
+    [
+      "a task of another event on its date",
+      async () => attachTask("task-2", ON_SCREEN),
+    ],
+    ["an exam mark on its date", async () => setClassExam(ON_SCREEN, "forced")],
     ["a new task", async () => addTask("event-1", "Shoes")],
     ["a task of another event", async () => attachTask("task-2", "event-1")],
     ["an exam mark", async () => setClassExam("event-1", "forced")],
@@ -630,9 +636,7 @@ describe("an event whose rule waits, after a start that never found room", () =>
   it.each(WRITES)("refuses %s, and leaves every date", async (_, write) => {
     expect((await getById("event-1"))?.series).toBeUndefined()
     const stored = tables().personal_events
-    await expect(write()).rejects.toThrow(
-      /does not write an event that repeats|no longer shows this date/u,
-    )
+    await expect(write()).rejects.toThrow(/no longer shows this date/u)
     expect(await readQueue()).toEqual([])
     expect(tables().personal_events).toHaveLength(stored!.length)
     expect(tables().checklist_items).toHaveLength(2)

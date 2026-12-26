@@ -172,8 +172,24 @@ describe("EventChecklist", () => {
   describe("of an event that repeats", () => {
     const ADD = "Add a task to the checklist"
 
-    it("is not there on a date without tasks: a task needs a date of its own", async () => {
-      await renderChecklist({ series: inSeries(), before: <Text>Before</Text> })
+    it("takes a task on each of its dates", async () => {
+      const date = {
+        uid: "ev-1",
+        day: "2026-10-22",
+        startsAt: new Date("2026-10-22T16:30:00Z"),
+        zone: "Europe/Paris",
+      }
+      await renderChecklist({ series: inSeries(), date })
+      await fireEvent.press(screen.getByLabelText(ADD))
+      expect(actions.add).toHaveBeenCalledTimes(1)
+      expect(mockUseChecklistActions).toHaveBeenLastCalledWith(date, [])
+    })
+
+    it("is not there without tasks when this version does not know the rule", async () => {
+      await renderChecklist({
+        series: inSeries({ rule: null }),
+        before: <Text>Before</Text>,
+      })
       expect(screen.queryByRole("header")).toBeNull()
       expect(screen.queryByLabelText(ADD)).toBeNull()
       expect(screen.queryByText("Before")).toBeNull()
@@ -181,7 +197,10 @@ describe("EventChecklist", () => {
 
     it("shows the tasks that the event had before it repeated, and adds none", async () => {
       mockUseChecklist.mockReturnValue([item()])
-      await renderChecklist({ series: inSeries(), before: <Text>Before</Text> })
+      await renderChecklist({
+        series: inSeries({ rule: null }),
+        before: <Text>Before</Text>,
+      })
       expect(
         screen.getByRole("header", { name: "Tasks for this event" }),
       ).toBeOnTheScreen()
@@ -191,7 +210,7 @@ describe("EventChecklist", () => {
     })
 
     it("takes a task on a date that is an event of its own", async () => {
-      await renderChecklist({ series: inSeries({ isOwn: true }) })
+      await renderChecklist({ series: inSeries({ rule: null, isOwn: true }) })
       await fireEvent.press(screen.getByLabelText(ADD))
       expect(actions.add).toHaveBeenCalledTimes(1)
     })

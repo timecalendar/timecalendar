@@ -40,7 +40,7 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { readContent, storeContent } from "@/test-support/series-content"
 import { signIn } from "@/test-support/sync-memory"
 
-import { RepeatingEventError } from "./read-only"
+import { UnknownRuleError } from "./read-only"
 import { askSeries, editSeries } from "./series-edits"
 
 // Every example of an edit of a series, through the real database of the phone: what it
@@ -181,7 +181,7 @@ describe("an example, in the database of the phone", () => {
         shownAt: new Date(),
         edit: editOf(step),
       }
-      expect(() => askSeries(request, ZONE)).toThrow(RepeatingEventError)
+      expect(() => askSeries(request, ZONE)).toThrow(UnknownRuleError)
     }
     expect(dump(database)).toEqual(before)
   })

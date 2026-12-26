@@ -11,7 +11,11 @@ import {
   Separator,
   ThemedText,
 } from "@/design"
-import type { AppLocale, EventDetails } from "@/features/calendar/data"
+import {
+  type AppLocale,
+  type EventDetails,
+  toDateShown,
+} from "@/features/calendar/data"
 import { EventChecklist } from "@/features/event-checklists"
 import {
   type EffectiveSubject,
@@ -100,7 +104,7 @@ export function EventDetailsContentAndroid({
       {subject ? <SubjectNoteRow subject={subject} /> : null}
       <EventChecklist
         eventUid={event.id}
-        day={event.day}
+        date={toDateShown(event, displayZone)}
         series={event.series}
         eventColor={event.color}
         before={

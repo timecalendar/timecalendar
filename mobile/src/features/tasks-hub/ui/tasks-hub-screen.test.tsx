@@ -11,6 +11,7 @@ import { Alert, StyleSheet } from "react-native"
 import { haptics, PaneProvider } from "@/design"
 import * as classMarks from "@/features/class-marks/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
+import type { EventSeries } from "@/features/personal-events"
 import {
   countdownFor,
   groupTasks,
@@ -31,6 +32,7 @@ import {
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
+import { dateKey, inSeries } from "@/test-support/weekly-series"
 import { Colors, PageRhythm, readableClassAccent } from "@/theme"
 import {
   useWorkspaceState,
@@ -1052,6 +1054,76 @@ describe("TasksHubScreen", () => {
       )
       mark.mockRestore()
       alert.mockRestore()
+    })
+
+    describe("of an event that repeats", () => {
+      const DAY = "2026-12-17"
+      const practice = (values: Partial<EventSeries> = {}) =>
+        timedEvent("basket", `${DAY}T17:30:00Z`, `${DAY}T19:00:00Z`, {
+          identity: { source: "personal", uid: "basket", day: DAY },
+          userCalendarId: undefined,
+          series: inSeries(values),
+        })
+      const id = dateKey("basket", DAY)
+      const date = {
+        uid: "basket",
+        day: DAY,
+        startsAt: new Date(`${DAY}T17:30:00Z`),
+        zone: ZONE,
+      }
+      const actionsOf = (view: Awaited<ReturnType<typeof renderHub>>) =>
+        view.getByTestId(`tasks-hub-exam-${id}`).props.accessibilityActions as
+          | { name: string }[]
+          | undefined
+
+      it.each([
+        ["manual-occurrence", false, null],
+        ["manual-occurrence", true, "dismissed"],
+        ["keyword", true, "dismissed"],
+      ] as const)(
+        "takes the exam (%s, detected: %s) off the date on screen",
+        async (source, autoDetected, exam) => {
+          const mark = jest.spyOn(classMarks, "setClassExam")
+          const view = await renderHub(
+            hub([], [{ ...examOf(practice()), source, autoDetected }]),
+          )
+          await act(async () => {
+            fireEvent(
+              view.getByTestId(`tasks-hub-exam-${id}`),
+              "accessibilityAction",
+              { nativeEvent: { actionName: "dismiss" } },
+            )
+          })
+          expect(mark.mock.lastCall).toEqual([date, exam])
+          mark.mockRestore()
+        },
+      )
+
+      it("gives the exam back to its date", async () => {
+        const mark = jest.spyOn(classMarks, "setClassExam")
+        const view = await renderHub({
+          ...hub([]),
+          dismissedExams: [
+            { ...examOf(practice()), source: "dismissed-occurrence" },
+          ],
+        })
+        await fireEvent.press(
+          view.getByTestId("tasks-hub-ignored-exams-toggle"),
+        )
+        await fireEvent.press(view.getByTestId("tasks-hub-restore-exam-basket"))
+        expect(mark.mock.lastCall).toEqual([date, null])
+        mark.mockRestore()
+      })
+
+      it("leaves the exam of a rule that this version does not know", async () => {
+        const known = await renderHub(hub([], [examOf(practice())]))
+        expect(actionsOf(known)).toHaveLength(1)
+        await cleanup()
+        const view = await renderHub(
+          hub([], [examOf(practice({ rule: null }))]),
+        )
+        expect(actionsOf(view) ?? []).toEqual([])
+      })
     })
 
     it("reveals and restores dismissed exams from the Ignored exams drawer", async () => {

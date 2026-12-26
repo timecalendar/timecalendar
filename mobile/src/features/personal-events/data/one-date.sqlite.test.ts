@@ -1,0 +1,469 @@
+/** @jest-environment ./jest/node-environment.js */
+
+import { act, renderHook } from "@testing-library/react-native"
+
+import { db, personalEvents, writeStudentEdits } from "@/db"
+import {
+  eventKey,
+  toExamTarget,
+  toTaskTarget,
+  useEventDetails,
+} from "@/features/calendar/data"
+import { setClassExam, undoMarks } from "@/features/class-marks/data"
+import {
+  addTask,
+  attachTask,
+  readTasks,
+  removeTask,
+  saveTaskOwnersAtStart,
+  undoTaskEdit,
+  useChecklist,
+  useChecklistActions,
+  useChecklistProgress,
+} from "@/features/event-checklists/data"
+import { useTasksHub } from "@/features/tasks-hub/data"
+import {
+  clearAppDatabase,
+  dump,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import {
+  deletion,
+  editDates,
+  linesShown,
+  ZONE,
+} from "@/test-support/series-requests"
+import { applyToPhone, readQueue, signIn } from "@/test-support/sync-memory"
+import {
+  insertOldTask,
+  readTaskRows,
+  saveEvents,
+  screensToFollow,
+} from "@/test-support/task-database"
+import {
+  BASKET,
+  dateKey,
+  DENTIST,
+  otherRule,
+} from "@/test-support/weekly-series"
+
+// A task or an exam mark on one practice of a series, from the hooks of the screens to the
+// database and back: that practice has it, and no other.
+
+const mockZone = "Europe/Paris"
+const mockNow = new Date("2026-10-12T08:00:00.000Z")
+jest.mock("@/features/settings/prefs", () => ({
+  ...jest.requireActual<object>("@/features/settings/prefs"),
+  useDisplayZone: () => mockZone,
+}))
+jest.mock("@/features/calendar/data/clock", () => ({
+  useCalendarClock: () => mockNow,
+}))
+jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+
+const SHOWN = [
+  "10-15 Basketball",
+  "10-22 Basketball",
+  "10-27 Dentist",
+  "10-29 Basketball",
+  "11-05 Basketball",
+]
+/** The dates, with these tasks. */
+const withTasks = (tasks: Record<string, string>) =>
+  SHOWN.map((line) => {
+    const text = tasks[line.slice(0, 5)]
+    return text ? `${line} ${text}` : line
+  })
+
+let database: NodeExpoDatabase
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+})
+beforeEach(() => {
+  clearAppDatabase(database)
+  const repeat = otherRule({ until: "2026-11-05" })
+  saveEvents({ rows: [{ ...BASKET, repeat }, DENTIST], marks: [] })
+})
+
+const events = () => db.select().from(personalEvents).all()
+
+async function openDetails(day: string, uid = BASKET.uid) {
+  const { result } = await renderHook(() => {
+    const { event } = useEventDetails(uid, day)
+    const tasks = useChecklist(event?.id ?? uid, event?.day)
+    const target = event ? toTaskTarget(event, ZONE) : uid
+    return {
+      event,
+      tasks,
+      actions: useChecklistActions(target, tasks),
+      // What Home, the calendar and the widget count.
+      counted: [
+        ...useChecklistProgress(
+          event ? [eventKey({ uid: event.id, day: event.day })] : [],
+        ).entries(),
+      ],
+    }
+  })
+  return {
+    event: () => result.current.event!,
+    texts: () => result.current.tasks.map(({ content }) => content),
+    actions: () => result.current.actions,
+    counted: () => result.current.counted,
+  }
+}
+
+async function openHub() {
+  const { result } = await renderHook(() => useTasksHub())
+  const dayOf = ({ startsAt }: { startsAt: Date }) =>
+    startsAt.toISOString().slice(5, 10)
+  return {
+    tasks: () =>
+      result.current.groups.open.flatMap(({ tasks }) =>
+        tasks.map(({ item, owner }) => `${dayOf(owner)} ${item.content}`),
+      ),
+    withoutClass: () =>
+      result.current.groups.withoutClass.map(({ item }) => item.uuid),
+    exams: () => result.current.exams.map(({ event }) => dayOf(event)),
+    dismissed: () =>
+      (result.current.dismissedExams ?? []).map(({ event }) => dayOf(event)),
+    /** The date as the class picker and the exam strip give it. */
+    on: (day: string) =>
+      result.current.pickerEvents.find((event) => dayOf(event) === day)!,
+  }
+}
+
+const inScreens = (edit: () => unknown) =>
+  act(async () => {
+    await edit()
+    await screensToFollow()
+  })
+
+/** One date as a screen that is open shows it. */
+const dateOn = async (day: string) =>
+  toTaskTarget((await openHub()).on(day), ZONE)
+
+describe("a task", () => {
+  it("added in the details of 22 October is on that date only, everywhere", async () => {
+    const details = await openDetails("2026-10-22")
+    const before = await openDetails("2026-10-15")
+    const hub = await openHub()
+    let uuid: string | undefined
+    await inScreens(async () => {
+      uuid = await details.actions().add()
+    })
+    await inScreens(() => details.actions().setContent(uuid!, "Shoes"))
+
+    expect(details.texts()).toEqual(["Shoes"])
+    expect(before.texts()).toEqual([])
+    expect(hub.tasks()).toEqual(["10-22 Shoes"])
+    expect(details.counted()).toEqual([
+      [
+        dateKey(details.event().id, "2026-10-22"),
+        expect.objectContaining({ total: 1 }),
+      ],
+    ])
+    expect(linesShown()).toEqual(withTasks({ "10-22": "Shoes" }))
+    // Nothing else of the page changed: it repeats, and nobody changed this date.
+    expect(details.event()).toMatchObject({
+      title: "Basketball",
+      day: "2026-10-22",
+      series: { isOwn: true, isChanged: false },
+    })
+
+    // A second one goes with the first.
+    await inScreens(() => details.actions().add())
+    expect(details.texts()).toEqual(["Shoes", ""])
+    expect(events()).toHaveLength(3)
+  })
+
+  it("added from the class picker of the quick add is on the picked date", async () => {
+    const hub = await openHub()
+    await inScreens(() =>
+      addTask(toTaskTarget(hub.on("10-29"), ZONE), "Bottle"),
+    )
+    expect(hub.tasks()).toEqual(["10-29 Bottle"])
+    expect(linesShown()).toEqual(withTasks({ "10-29": "Bottle" }))
+  })
+
+  it("added on the first date goes after those that the event had before it repeated", async () => {
+    insertOldTask("old", BASKET.uid, 1, "Ball")
+    saveTaskOwnersAtStart()
+    expect(linesShown()).toEqual(withTasks({ "10-15": "Ball" }))
+    addTask(await dateOn("10-15"), "Shoes")
+    expect(linesShown()).toEqual(withTasks({ "10-15": "Ball Shoes" }))
+  })
+
+  it("without a class goes to one date, and back", async () => {
+    insertOldTask("lost", "gone", 1, "Bottle")
+    saveTaskOwnersAtStart()
+    const hub = await openHub()
+    expect(hub.withoutClass()).toEqual(["lost"])
+
+    const undo = attachTask("lost", await dateOn("10-22"), "Water")
+    await inScreens(() => undefined)
+    expect(hub.withoutClass()).toEqual([])
+    expect(linesShown()).toEqual(withTasks({ "10-22": "Water" }))
+
+    await inScreens(() => undoTaskEdit(undo))
+    expect(hub.withoutClass()).toEqual(["lost"])
+    expect(readTaskRows().get("lost")).toMatchObject({
+      eventUid: "gone",
+      content: "Bottle",
+      owner: null,
+    })
+    expect(linesShown()).toEqual(SHOWN)
+    // The date stays an event of its own: nothing of it shows.
+    expect(events()).toHaveLength(3)
+  })
+
+  it("removed since makes no event of the date that it would go to", async () => {
+    const date = await dateOn("10-22")
+    const before = dump(database)
+    attachTask("no such task", date)
+    expect(dump(database)).toEqual(before)
+  })
+
+  it("moves from one date to another", async () => {
+    const uuid = addTask(await dateOn("10-22"), "Shoes")
+    const undo = attachTask(uuid, await dateOn("10-29"))
+    expect(linesShown()).toEqual(withTasks({ "10-29": "Shoes" }))
+    undoTaskEdit(undo)
+    expect(linesShown()).toEqual(withTasks({ "10-22": "Shoes" }))
+  })
+})
+
+describe("the undo of a removed task", () => {
+  const noLonger = /no longer shows this date/u
+
+  it("puts it back on its date, once", async () => {
+    const uuid = addTask(await dateOn("10-22"), "Shoes")
+    const undo = removeTask(uuid)
+    expect(linesShown()).toEqual(SHOWN)
+    undoTaskEdit(undo)
+    expect(linesShown()).toEqual(withTasks({ "10-22": "Shoes" }))
+    const before = dump(database)
+    undoTaskEdit(undo)
+    expect(dump(database)).toEqual(before)
+  })
+
+  it("is refused when the event of its date is gone since", async () => {
+    const uuid = addTask(await dateOn("10-22"), "Shoes")
+    const undo = removeTask(uuid)
+    editDates("10-22", deletion, "this")
+    const before = dump(database)
+    expect(() => undoTaskEdit(undo)).toThrow(noLonger)
+    expect(dump(database)).toEqual(before)
+  })
+
+  it("is refused when its event that shows once is gone since", async () => {
+    const undo = removeTask(addTask(await dateOn("10-27"), "Card"))
+    editDates("10-27", deletion, "this")
+    expect(() => undoTaskEdit(undo)).toThrow(noLonger)
+    expect(readTasks().tasks).toEqual([])
+  })
+
+  it("puts back one whose class was already gone", async () => {
+    insertOldTask("lost", "gone", 1, "Bottle")
+    saveTaskOwnersAtStart()
+    // As an account can hold it: the event was deleted on a device that was away.
+    await applyToPhone({
+      do: "put",
+      kind: "task",
+      record: "alone",
+      fields: { owner: { personalEvent: "gone too" }, text: "Whistle" },
+    })
+    const hub = await openHub()
+    expect(hub.withoutClass().toSorted()).toEqual(["alone", "lost"])
+    const undos = ["alone", "lost"].map(removeTask)
+    await inScreens(() => undefined)
+    expect(hub.withoutClass()).toEqual([])
+    await inScreens(() => undos.forEach(undoTaskEdit))
+    expect(hub.withoutClass().toSorted()).toEqual(["alone", "lost"])
+  })
+})
+
+describe("an exam mark", () => {
+  const markOn = async (day: string, exam: "forced" | "dismissed" | null) => {
+    const hub = await openHub()
+    return setClassExam(toExamTarget(hub.on(day), ZONE), exam)
+  }
+
+  it("set in the details is on that date only, and leaves with its undo", async () => {
+    const details = await openDetails("2026-10-22")
+    const hub = await openHub()
+    expect(hub.exams()).toEqual([])
+    const undo = setClassExam(toExamTarget(details.event(), ZONE), "forced")
+    await inScreens(() => undefined)
+    expect(hub.exams()).toEqual(["10-22"])
+
+    await inScreens(() => undoMarks(undo))
+    expect(hub.exams()).toEqual([])
+    expect(linesShown()).toEqual(SHOWN)
+    expect(events()).toHaveLength(3)
+  })
+
+  it("taken off one date leaves the others of a series that is an exam", async () => {
+    const [series] = events()
+    db.delete(personalEvents).run()
+    db.insert(personalEvents)
+      .values({ ...series!, exam: "forced" })
+      .run()
+    const onDates = () =>
+      events()
+        .map(({ exam }) => exam)
+        .toSorted()
+    await markOn("10-22", "dismissed")
+    expect(onDates()).toEqual(["dismissed", "forced"])
+    await markOn("10-29", null)
+    expect(onDates()).toEqual(["dismissed", "forced", null])
+    const hub = await openHub()
+    expect(hub.exams()).toEqual(["10-15"])
+  })
+
+  it("dismisses one date that the title says is an exam", async () => {
+    db.update(personalEvents).set({ title: "Partiel de sport" }).run()
+    const hub = await openHub()
+    expect(hub.exams()).toContain("10-15")
+    await inScreens(() =>
+      setClassExam(toExamTarget(hub.on("10-15"), ZONE), "dismissed"),
+    )
+    expect(hub.exams()).not.toContain("10-15")
+    expect(hub.dismissed()).toEqual(["10-15"])
+    await inScreens(() =>
+      setClassExam(toExamTarget(hub.on("10-15"), ZONE), null),
+    )
+    expect(hub.exams()).toContain("10-15")
+    expect(hub.dismissed()).toEqual([])
+  })
+})
+
+describe("is written nowhere", () => {
+  const put = (record: string, fields: Record<string, unknown>) =>
+    applyToPhone({ do: "put", kind: "personalEvent", record, fields })
+  const WRITES: [string, string, string, () => unknown][] = [
+    [
+      "the date was deleted",
+      "10-22",
+      "no longer shows",
+      () => editDates("10-22", deletion, "this"),
+    ],
+    [
+      "the series was deleted",
+      "10-22",
+      "no longer shows",
+      () => editDates("10-22", deletion, "all"),
+    ],
+    [
+      "the event was deleted",
+      "10-27",
+      "no longer shows",
+      () => editDates("10-27", deletion, "this"),
+    ],
+    [
+      "the event started to repeat",
+      "10-27",
+      "no longer shows",
+      () =>
+        put(DENTIST.uid, {
+          repeat: JSON.parse(otherRule({ from: "2026-10-27" })),
+        }),
+    ],
+    [
+      "a newer version gave the series a rule",
+      "10-22",
+      "does not know the rule",
+      () =>
+        put(BASKET.uid, { repeat: JSON.parse(otherRule({ unit: "moon" })) }),
+    ],
+  ]
+
+  it.each(WRITES)(
+    "when %s while the screen was open",
+    async (_, day, message, writeElsewhere) => {
+      insertOldTask("lost", "gone", 1, "Bottle")
+      saveTaskOwnersAtStart()
+      const event = (await openHub()).on(day)
+      await signIn()
+      await writeElsewhere()
+      const before = dump(database)
+      const queue = await readQueue()
+      const target = toTaskTarget(event, ZONE)
+      for (const write of [
+        () => addTask(target, "Shoes"),
+        () => attachTask("lost", target),
+        () => setClassExam(toExamTarget(event, ZONE), "forced"),
+      ])
+        expect(write).toThrow(message)
+      expect(dump(database)).toEqual(before)
+      expect(await readQueue()).toEqual(queue)
+    },
+  )
+
+  it("when one of the writes fails", async () => {
+    const date = await dateOn("10-22")
+    const before = dump(database)
+    database.onExecute = (source) => {
+      if (/^insert into "?checklist_items/iu.test(source))
+        throw new Error("disk full")
+    }
+    try {
+      expect(() => addTask(date, "Shoes")).toThrow()
+    } finally {
+      database.onExecute = undefined
+    }
+    expect(dump(database)).toEqual(before)
+  })
+})
+
+describe("an event that shows once", () => {
+  /** What the edits leave in the database and send to the account. */
+  async function resultOf(edit: () => unknown) {
+    clearAppDatabase(database)
+    saveEvents({ rows: [DENTIST], marks: [] })
+    await signIn()
+    await edit()
+    const { personal_events: rows } = dump(database)
+    const nameless = (line: string) => line.replace(/[\da-f-]{36}/gu, "task")
+    return { rows, queue: (await readQueue()).map(nameless) }
+  }
+
+  it("takes a task and an exam mark as before the events that repeat", async () => {
+    const day = "10-27"
+    const now = await resultOf(async () => {
+      const event = (await openHub()).on(day)
+      addTask(toTaskTarget(event, ZONE), "Card")
+      setClassExam(toExamTarget(event, ZONE), "forced")
+    })
+    const { uid } = DENTIST
+    const before = await resultOf(() => {
+      writeStudentEdits([
+        {
+          do: "create",
+          kind: "task",
+          record: crypto.randomUUID(),
+          fields: {
+            owner: { personalEvent: uid },
+            text: "Card",
+            position: "a0",
+          },
+        },
+      ])
+      writeStudentEdits([
+        {
+          do: "change",
+          kind: "personalEvent",
+          record: uid,
+          fields: { exam: "forced" },
+        },
+      ])
+    })
+    expect(now.queue).toEqual(before.queue)
+    expect(now.rows).toEqual(before.rows)
+  })
+})

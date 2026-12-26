@@ -21,6 +21,7 @@ export {
   reorderTasks,
   setTaskDone,
   setTaskText,
+  type TaskTarget,
   type TaskUndo,
   undoTaskEdit,
 } from "./repository"

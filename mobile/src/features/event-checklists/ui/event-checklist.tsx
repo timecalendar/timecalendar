@@ -35,8 +35,9 @@ import {
   useChecklistActions,
 } from "@/features/event-checklists/data"
 import {
+  canHoldDate,
+  type DateToHold,
   type EventSeries,
-  isWholeSeries,
 } from "@/features/personal-events/data"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
@@ -96,15 +97,15 @@ type RowCommand = "move-up" | "move-down" | "delete"
 
 export function EventChecklist({
   eventUid,
-  day,
+  date,
   series,
   eventColor,
   before,
   onReorderActiveChange,
 }: {
   eventUid: string
-  /** The day in the name of a date of a series. */
-  day?: string | undefined
+  /** The date on screen, for an event of the student. */
+  date?: DateToHold | undefined
   /** For an event that repeats: its tasks are those of one date. */
   series?: EventSeries | undefined
   /** What parts the tasks from the facts, when there is something to part. */
@@ -116,7 +117,7 @@ export function EventChecklist({
 }) {
   const { t } = useTranslation()
   const tint = useChecklistTint(eventColor)
-  const items = useChecklist(eventUid, day)
+  const items = useChecklist(eventUid, date?.day)
   const {
     add,
     setContent,
@@ -126,7 +127,7 @@ export function EventChecklist({
     reorder,
     remove,
     failed,
-  } = useChecklistActions(eventUid, items)
+  } = useChecklistActions(date ?? eventUid, items)
   const { rows, rowKey, drag, committedDragId, reduceMotion } =
     useChecklistReorder({
       items,
@@ -147,8 +148,7 @@ export function EventChecklist({
   // The React Compiler keeps this stable (it only closes over a state setter).
   const onAutoFocused = () => setFocusUuid(undefined)
 
-  // A task added to the series would show on its first date, not on the one on screen.
-  const canAdd = !isWholeSeries({ series })
+  const canAdd = canHoldDate({ series })
   if (!canAdd && items.length === 0) return null
 
   const completed = items.filter((item) => item.isChecked).length

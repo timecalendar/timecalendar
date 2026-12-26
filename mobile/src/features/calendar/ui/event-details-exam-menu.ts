@@ -12,10 +12,12 @@ import {
   type EventDetails,
   type MarkUndo,
   toClassShown,
+  toExamTarget,
   useExamOverrideActions,
   useExamOverrides,
 } from "@/features/calendar/data"
-import { isWholeSeries } from "@/features/personal-events/data"
+import { canHoldDate } from "@/features/personal-events/data"
+import { useDisplayZone } from "@/features/settings/prefs"
 
 import type { SessionScopeRequest } from "./event-details-scope"
 
@@ -70,6 +72,8 @@ export function useExamMenu({
       ? event.title
       : undefined
   const target = !resolution.isExam
+  const zone = useDisplayZone()
+  const session = toExamTarget(event, zone)
   const shown = toClassShown(event)
 
   const feedback = (saved: MarkUndo | undefined) => {
@@ -79,9 +83,11 @@ export function useExamMenu({
 
   const thisSession = () => {
     if (inherited.isExam === target) {
-      feedback(actions.clearByUid(shown))
+      feedback(actions.clearByUid(session))
     } else {
-      feedback(target ? actions.markByUid(shown) : actions.dismissByUid(shown))
+      feedback(
+        target ? actions.markByUid(session) : actions.dismissByUid(session),
+      )
     }
   }
 
@@ -112,9 +118,8 @@ export function useExamMenu({
     failed: actions.failed,
     section: {
       id: "exam",
-      actions: isWholeSeries(event)
-        ? []
-        : [
+      actions: canHoldDate(event)
+        ? [
             {
               id: target ? "exam-mark" : "exam-dismiss",
               label,
@@ -129,7 +134,8 @@ export function useExamMenu({
                 })
               },
             },
-          ],
+          ]
+        : [],
     },
   }
 }

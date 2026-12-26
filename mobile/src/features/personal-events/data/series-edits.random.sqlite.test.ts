@@ -191,8 +191,13 @@ function play(seed: number) {
     if (!row) return
     const { event, day, startsAt } = row.date
     const before = wholeOf(readContent())
-    const date = { uid: event.id, day: day ?? undefined, startsAt }
-    const own = db.transaction((tx) => holdDate(tx, date, ZONE))
+    const date = {
+      uid: event.id,
+      day: day ?? undefined,
+      startsAt,
+      zone: ZONE,
+    }
+    const own = db.transaction((tx) => holdDate(tx, date))
     const after = readContent()
     expect(wholeOf(after)).toEqual(before)
     const held = rowsOf(after).find((one) => one.date.event.id === own)

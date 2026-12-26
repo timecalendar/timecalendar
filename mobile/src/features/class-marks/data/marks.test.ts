@@ -15,7 +15,7 @@ import {
 } from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { copyPresentClass } from "@/features/event-checklists/data/timetable"
-import { RepeatingEventError } from "@/features/personal-events/data"
+import { EventChangedError } from "@/features/personal-events/data"
 import {
   clearAppDatabase,
   dump,
@@ -390,7 +390,7 @@ describe("a personal event", () => {
     it("plays it after a refusal, once the event does not repeat any more", () => {
       const undo = takeAway()
       setElsewhere({ repeat: BASKET_RULE })
-      expect(() => undoMarks(undo)).toThrow(RepeatingEventError)
+      expect(() => undoMarks(undo)).toThrow(EventChangedError)
       expect(examOfEvent("pers-1")).toBeNull()
       setElsewhere({ repeat: null })
       undoMarks(undo)

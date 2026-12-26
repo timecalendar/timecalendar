@@ -180,10 +180,15 @@ it.each<SeriesAnswer>(["this", "following", "all"])(
 const eventsOf = () => db.select().from(personalEvents).all()
 const dateOn = (day: string) => {
   const { open, shownAt } = requestOn(day, deletion)
-  return { uid: open.event, day: open.day ?? undefined, startsAt: shownAt }
+  return {
+    uid: open.event,
+    day: open.day ?? undefined,
+    startsAt: shownAt,
+    zone: ZONE,
+  }
 }
 const hold = (date: ReturnType<typeof dateOn>) =>
-  db.transaction((tx) => holdDate(tx, date, ZONE))
+  db.transaction((tx) => holdDate(tx, date))
 
 describe("a date that takes a task or an exam mark", () => {
   it("becomes an event of its own, once, and nothing of it shows", () => {

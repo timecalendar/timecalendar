@@ -1183,17 +1183,21 @@ describe.each(["ios", "android"] as const)(
         await render(<EventDetailsScreen />)
       }
 
-      it("says how, and is edited and deleted, but is no exam", async () => {
+      it("says how, is edited and deleted, and can be an exam", async () => {
         await showDate(inSeries())
         expect(
           screen.getByText("Every Thursday until Dec 17, 2026"),
         ).toBeOnTheScreen()
         expect(screen.queryByText("Changed for this date")).toBeNull()
         expect(await hasEdit()).toBe(true)
-        expect(await menuItems()).toEqual(["Share", "Delete Event"])
+        expect(await menuItems()).toEqual([
+          "Share",
+          "Mark as exam",
+          "Delete Event",
+        ])
       })
 
-      it("says that a date was changed, which can still be an exam", async () => {
+      it("says that a date was changed, which can be an exam too", async () => {
         await showDate(inSeries({ isOwn: true, isChanged: true }))
         expect(
           screen.getByText("Every Thursday until Dec 17, 2026"),

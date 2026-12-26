@@ -24,6 +24,7 @@ import {
   type MarkUndo,
   resolveLocale,
   toClassShown,
+  toExamTarget,
   useExamOverrideActions,
 } from "@/features/calendar/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
@@ -135,6 +136,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
 
   const dismissExam = (exam: UpcomingExam) => {
     const { event, source, autoDetected } = exam
+    const session = toExamTarget(event, hub.zone)
     const shown = toClassShown(event)
     const rawTitle =
       event.identity.source === "synced"
@@ -152,8 +154,8 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
     if (source === "manual-occurrence") {
       applyDismiss(
         autoDetected === true
-          ? examActions.dismissByUid(shown)
-          : examActions.clearByUid(shown),
+          ? examActions.dismissByUid(session)
+          : examActions.clearByUid(session),
       )
       return
     }
@@ -170,7 +172,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
         [
           {
             text: t("tasksHub.exam.dismissScope.onlyThis"),
-            onPress: () => applyDismiss(examActions.dismissByUid(shown)),
+            onPress: () => applyDismiss(examActions.dismissByUid(session)),
           },
           {
             text: t("tasksHub.exam.dismissScope.allSessions", { count }),
@@ -188,18 +190,18 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
       return
     }
 
-    applyDismiss(examActions.dismissByUid(shown))
+    applyDismiss(examActions.dismissByUid(session))
   }
 
   const restoreExam = (exam: UpcomingExam) => {
     const { event, source } = exam
-    const shown = toClassShown(event)
+    const session = toExamTarget(event, hub.zone)
     // Per-row restore always targets just this session (markByUid overrides a
     // subject-wide dismissal without silently clearing the subject rule).
     const saved =
       source === "dismissed-subject"
-        ? examActions.markByUid(shown)
-        : examActions.clearByUid(shown)
+        ? examActions.markByUid(session)
+        : examActions.clearByUid(session)
     if (saved) haptics.selection()
     else haptics.error()
   }

@@ -11,7 +11,6 @@ import {
   lt,
   or,
   personalEvents,
-  placeLearned,
   type Transaction,
   trimmedId,
   writeStudentEdits,
@@ -22,11 +21,9 @@ import {
   eventAtDate,
   isInSeries,
   type PersonalEventRow,
-  seriesOf,
   storedEvents,
   type StoredEvents,
 } from "./dates"
-import { isWholeSeries, RepeatingEventError } from "./read-only"
 import { type PersonalEvent, rowToEvent } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
@@ -87,22 +84,6 @@ export async function getById(
           day,
         })
   return row && rowToEvent(row)
-}
-
-/**
- * The event as this transaction writes it. What an account sent to an older version takes
- * its place first: the rule of an event can wait there since the update.
- */
-const readSeriesOf = (tx: Transaction, uid: string) => {
-  placeLearned(tx)
-  return {
-    series: seriesOf(withMarks(selectPersonalEventRow(uid, tx).all(), tx), uid),
-  }
-}
-
-/** A task or an exam mark is on one date: never on the event that has them all. */
-export function refuseWholeSeries(tx: Transaction, uid: string): void {
-  if (isWholeSeries(readSeriesOf(tx, uid))) throw new RepeatingEventError()
 }
 
 /** Adds an event. A place or notes left empty were never filled. */

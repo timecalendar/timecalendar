@@ -14,22 +14,23 @@ export {
   usePersonalEventRowsInRange,
   usePersonalEvents,
 } from "./hooks"
-export { isReadOnly, isWholeSeries, RepeatingEventError } from "./read-only"
+export { canHoldDate, isReadOnly, UnknownRuleError } from "./read-only"
 export {
   create,
   findAll,
   getById,
   readPersonalEventRowsInRange,
-  refuseWholeSeries,
   withMarks,
 } from "./repository"
 export {
   type Asked,
   askSeries,
   type DateOnScreen,
+  type DateToHold,
   editSeries,
   EventChangedError,
   holdDate,
+  refuseManyDates,
   toOpenDate,
 } from "./series-edits"
 export { type PersonalEvent, rowToEvent } from "./types"

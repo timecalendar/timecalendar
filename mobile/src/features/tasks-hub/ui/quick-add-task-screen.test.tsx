@@ -13,6 +13,7 @@ import {
 import i18n from "@/i18n"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
+import { dateKey, inSeries } from "@/test-support/weekly-series"
 
 import { useAttachedTask } from "./attached-task"
 import { QuickAddTaskScreen } from "./quick-add-task-screen"
@@ -139,6 +140,36 @@ describe("QuickAddTaskScreen", () => {
     expect(addTask).toHaveBeenCalledWith("cm-res", "Rendre le TP")
     expect(haptics.success).toHaveBeenCalled()
     expect(mockBack).toHaveBeenCalled()
+  })
+
+  it("adds the task to the date that is picked of an event that repeats", async () => {
+    const practice = (day: string) =>
+      timedEvent("basket", `${day}T17:30:00Z`, `${day}T19:00:00Z`, {
+        identity: { source: "personal", uid: "basket", day },
+        userCalendarId: undefined,
+        series: inSeries(),
+      })
+    const dates = ["2026-12-17", "2026-12-24"].map(practice)
+    mockUseTasksHub.mockReturnValue(hub(dates))
+    const view = await render(<QuickAddTaskScreen />)
+    await fireEvent.changeText(
+      view.getByTestId("task-add-content-input"),
+      "Shoes",
+    )
+    const key = dateKey("basket", "2026-12-24")
+    await fireEvent.press(view.getByTestId(`task-add-event-${key}`))
+    await act(async () => {
+      fireEvent.press(addButton(view))
+    })
+    expect(addTask).toHaveBeenCalledWith(
+      {
+        uid: "basket",
+        day: "2026-12-24",
+        startsAt: new Date("2026-12-24T17:30:00Z"),
+        zone: ZONE,
+      },
+      "Shoes",
+    )
   })
 
   it("preselects the class passed as a route param", async () => {
@@ -341,7 +372,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      eventUid: "cm-res",
+      target: "cm-res",
     })
     expect(onAttached).toHaveBeenCalledWith({ uuid: "lost-1", undo: EDITS })
     expect(addTask).not.toHaveBeenCalled()
@@ -354,7 +385,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      eventUid: "td-bdd",
+      target: "td-bdd",
     })
   })
 
@@ -366,7 +397,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      eventUid: "td-bdd",
+      target: "td-bdd",
     })
 
     await fireEvent.changeText(

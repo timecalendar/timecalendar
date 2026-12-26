@@ -22,6 +22,7 @@ import {
   removeTask as deleteTask,
   setTaskDone,
   setTaskText,
+  type TaskTarget,
   type TaskUndo,
   undoTaskEdit,
   useTasks,
@@ -227,15 +228,15 @@ export function useTask(uuid: string | undefined): ChecklistItem | undefined {
 /** What the student changed on a task that has no class. */
 export interface TaskChange {
   content?: string | undefined
-  /** The class or event to put it on. */
-  eventUid?: string | undefined
+  /** The class or the date to put it on. */
+  target?: TaskTarget | undefined
 }
 
 export interface TaskActions {
   /** Tick or untick a task; `true` when the write persisted. */
   setChecked: (uuid: string, isChecked: boolean) => Promise<boolean>
   /** Append a task to an event's checklist; `true` when it persisted. */
-  addTask: (eventUid: string, content: string) => Promise<boolean>
+  addTask: (target: TaskTarget, content: string) => Promise<boolean>
   /** Change the text of a task, its class or both; what `undoEdit` needs. */
   changeTask: (
     uuid: string,
@@ -265,18 +266,18 @@ export function useTaskActions(): TaskActions {
   return {
     setChecked: (uuid, isChecked) =>
       run("setChecked", async () => void setTaskDone(uuid, isChecked)),
-    addTask: (eventUid, content) =>
+    addTask: (target, content) =>
       run(
         "add",
-        async () => void addTaskToEvent(eventUid, cleanTaskText(content)),
+        async () => void addTaskToEvent(target, cleanTaskText(content)),
       ),
-    changeTask: (uuid, { content, eventUid }) =>
+    changeTask: (uuid, { content, target }) =>
       runWithUndo("change", () =>
-        eventUid === undefined
+        target === undefined
           ? setTaskText(uuid, cleanTaskText(content ?? ""))
           : attachTask(
               uuid,
-              eventUid,
+              target,
               content === undefined ? undefined : cleanTaskText(content),
             ),
       ),
