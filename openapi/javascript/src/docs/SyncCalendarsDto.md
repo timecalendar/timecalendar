@@ -6,6 +6,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **tokens** | **Array&lt;string&gt;** |  | [default to undefined]
+**background** | **boolean** | The app refreshes without the student. The answer is what the server has saved: it asks no school and does not count the calendars as opened. | [optional] [default to undefined]
 
 ## Example
 
@@ -14,6 +15,7 @@ import { SyncCalendarsDto } from './api';
 
 const instance: SyncCalendarsDto = {
     tokens,
+    background,
 };
 ```
 

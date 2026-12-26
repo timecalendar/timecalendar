@@ -40,6 +40,11 @@ export interface NotificationSubscriptionCreate {
   /** IANA timezone used to render event times. Defaults to `Europe/Paris`. */
   timezone?: string
   /**
+   * The app can refresh the timetable when a message starts it in the
+   * background. Defaults to `false`.
+   */
+  refreshesInBackground?: boolean
+  /**
    * Monotonic client intent generation used as an ordering fence so a delayed
    * or timed-out PUT cannot recreate a subscription after a newer unsubscribe.
    * @minimum 0
@@ -486,6 +491,11 @@ export interface ImportFailureRep {
 
 export interface SyncCalendarsDto {
   tokens: string[]
+  /**
+   * The app refreshes without the student. The answer is what the server has
+   * saved: it asks no school and does not count the calendars as opened.
+   */
+  background?: boolean
 }
 
 export type EventTypeEnum = (typeof EventTypeEnum)[keyof typeof EventTypeEnum]

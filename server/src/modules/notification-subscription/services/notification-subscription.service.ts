@@ -5,7 +5,10 @@ import {
   DEFAULT_NOTIFICATION_LOCALE,
   DEFAULT_NOTIFICATION_TIMEZONE,
 } from "modules/notification-subscription/models/notification-locale"
-import { NotificationSubscriptionRepository } from "modules/notification-subscription/repositories/notification-subscription.repository"
+import {
+  BackgroundSubscription,
+  NotificationSubscriptionRepository,
+} from "modules/notification-subscription/repositories/notification-subscription.repository"
 
 @Injectable()
 export class NotificationSubscriptionService {
@@ -14,15 +17,25 @@ export class NotificationSubscriptionService {
     private readonly calendarRepository: CalendarRepository,
   ) {}
 
-  async isSubscriptionActiveWithToken(
+  async findActiveWithToken(
     subscriptionId: string,
     fcmToken: string,
-    calendarIds?: readonly string[],
-  ): Promise<boolean> {
-    return this.notificationSubscriptionRepository.isActiveWithToken(
+    calendarIds: readonly string[],
+  ) {
+    return this.notificationSubscriptionRepository.findActiveWithToken(
       subscriptionId,
       fcmToken,
       calendarIds,
+    )
+  }
+
+  async findRefreshingInBackground(
+    afterId: string | null,
+    limit: number,
+  ): Promise<BackgroundSubscription[]> {
+    return this.notificationSubscriptionRepository.findRefreshingInBackground(
+      afterId,
+      limit,
     )
   }
 
@@ -56,6 +69,7 @@ export class NotificationSubscriptionService {
         isActive: dto.isActive,
         locale: dto.locale ?? DEFAULT_NOTIFICATION_LOCALE,
         timezone: dto.timezone ?? DEFAULT_NOTIFICATION_TIMEZONE,
+        refreshesInBackground: dto.refreshesInBackground ?? false,
       },
       validCalendars,
       dto.fcmToken,
