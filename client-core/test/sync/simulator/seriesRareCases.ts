@@ -171,6 +171,89 @@ const DATES: readonly Case[] = [
   ),
 ]
 
+/** Both make one event repeat, and one of them types a task on its first date. */
+const STARTED_TWICE: readonly Case[] = [
+  ...inBothOrders(
+    "one event repeats here, with a task on its first date, and starts a day later there",
+    {
+      laptop: [
+        save(laptop, first, 0, { repeat: { unit: "week", until: second } }),
+        task(laptop, first, "Racket"),
+      ],
+      phone: [
+        save(phone, first, 0, { days: 1 }),
+        save(phone, friday, 0, {
+          repeat: { unit: "week", until: "2026-10-16" },
+        }),
+      ],
+    },
+    all(
+      shows(
+        "10-08 18:00 Club, [Racket]",
+        "10-09 18:00 Club",
+        "10-16 18:00 Club",
+      ),
+      meets("startedTwice", "ruleReplaced"),
+    ),
+    laptop,
+    plain,
+  ),
+  ...[toLast, toLast.toReversed()].map((order) =>
+    devices(
+      `Jamais is taken back here, with a task on that date, which repeats again there, and the ${order === toLast ? "laptop" : "phone"} syncs first`,
+      [
+        save(laptop, first, "following", never),
+        sync(laptop),
+        remove(phone, second, "this"),
+        sync(phone),
+        undo(laptop),
+        task(laptop, first, "Racket"),
+        save(phone, first, 0, { repeat: { unit: "week", until: second } }),
+        ...order,
+      ],
+      all(
+        shows(
+          "10-08 18:00 Club",
+          "10-08 18:00 Club, [Racket]",
+          "10-15 18:00 Club",
+        ),
+        meets("startedTwice", "ruleReplaced"),
+      ),
+    ),
+  ),
+]
+
+/**
+ * The date that Jamais kept repeats on both devices, and one of them has a changed date of
+ * the old series: the event starts another family there, and its dates all show.
+ */
+const REPEATS_ON_BOTH = [toLast, toLast.toReversed()].map((order) =>
+  devices(
+    `Jamais here, then every week on both, with a changed date there and a task on the first one, and the ${order === toLast ? "laptop" : "phone"} syncs first`,
+    [
+      save(laptop, first, "following", never),
+      sync(laptop),
+      save(phone, third, "this", pool),
+      sync(phone),
+      save(laptop, first, 0, { repeat: { unit: "week", until: fourth } }),
+      task(laptop, first, "Racket"),
+      save(phone, first, 0, { repeat: { unit: "week", until: fourth } }),
+      ...order,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-08 18:00 Club, [Racket]",
+        "10-15 18:00 Club",
+        "10-22 18:00 Club",
+        "10-22 18:00 Club, Pool",
+        "10-29 18:00 Club",
+      ),
+      meets("startedTwice"),
+    ),
+  ),
+)
+
 /** The date is new for both, and the name that it gets with the other days must stay. */
 const NAMED_AGAIN = inBothOrders(
   "the first date gets notes here and all go to Wednesdays from it, and it gets a place there",
@@ -397,6 +480,8 @@ const TEXTS: readonly Case[] = [
 
 export const SERIES_RARE_CASES: readonly Case[] = [
   ...DATES,
+  ...STARTED_TWICE,
+  ...REPEATS_ON_BOTH,
   ...NAMED_AGAIN,
   ...TEXTS,
 ]

@@ -73,6 +73,8 @@ export const ACCEPTED = {
     "new risk: a device deleted the series, and not the part that another had just made of it",
   ruleReplaced:
     "new risk: two devices changed the rule, the day or the hour of one series: the last one stays, for all the dates",
+  startedTwice:
+    "accepted: two devices made one event repeat, and one of them then changed its first date alone: that date can show twice, once with the rule of the other device",
   dayOfRule:
     "new risk: a device moved an event while another made it repeat: only the hour moves",
   jamaisMoved:
@@ -1810,6 +1812,7 @@ class End {
     if (shown.length === 2 && isRuleForgotten)
       return this.#accept("serverRestored")
     if (this.#isRuleReplaced(key, last)) return this.#accept("ruleReplaced")
+    if (this.#isFirstDateOwn(shown)) return this.#accept("startedTwice")
     // A changed date names the series that its part has left since.
     if (this.#isDetached(key, last, series)) return this.#accept("detachedPart")
     // The date took the name of a new rule, and is still an ordinary one of that part.
@@ -1847,6 +1850,38 @@ class End {
       makersOf(one).some((a) => makersOf(other).some((b) => isConcurrent(a, b)))
     if (isPair) return this.#accept("twoEvents")
     return this.#areBackTwice(shown) && this.#accept("undoneMeanwhile")
+  }
+
+  /**
+   * Two devices made one event repeat, and one of them then made the first date an event of
+   * its own. The rule of now is the one of the other device, which gives a first date too.
+   */
+  #isFirstDateOwn(shown: readonly ShownDate[]): boolean {
+    const given = shown.find(({ isRepeated }) => isRepeated)
+    const own = shown.find(({ isRepeated }) => !isRepeated)
+    if (shown.length !== 2 || !given || !own) return false
+    const ruleIn = (screen: Screen) =>
+      fieldsIn(screen, given.event)?.repeat as Repeat | null | undefined
+    const starters = this.#logs.filter(
+      ({ before, after }) => ruleIn(before) === null && ruleIn(after),
+    )
+    const maker = this.#logs.find(
+      ({ before, after }) => !has(before, own.event) && has(after, own.event),
+    )
+    const rule = ruleIn(this.#now)
+    return starters.some(
+      (one) =>
+        toText(ruleIn(one.after)) === toText(rule) &&
+        given.date?.day === rule?.from &&
+        maker !== undefined &&
+        isConcurrent(one, maker) &&
+        starters.some(
+          (other) =>
+            isConcurrent(one, other) &&
+            maker.seen.has(other.id) &&
+            ruleIn(other.after)?.from === own.date?.day,
+        ),
+    )
   }
 
   /** Each was made again, by an undo or from an offer, and neither knew the other. */

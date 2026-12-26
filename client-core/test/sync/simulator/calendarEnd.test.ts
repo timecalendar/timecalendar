@@ -416,3 +416,55 @@ describe("a date is deleted, and a new rule moves it elsewhere", () => {
   it("refuses it when the other device had seen the deletion", () =>
     expect(tell(SATURDAY, [0, 1]).faults.join()).toContain(again))
 })
+
+describe("two devices make one event repeat, and one changes its first date alone", () => {
+  const NEXT = "2026-10-09"
+  const own = changed(FIRST)
+  const start = (...items: Item[]) => recordsOf(club(SECOND), ...items)
+  const onceOn = (day: string) =>
+    recordsOf({
+      ...club(SECOND),
+      fields: {
+        title: "Club",
+        partOf: null,
+        ...weekly(day, SECOND),
+        repeat: null,
+      },
+    })
+  const repeats: Item = {
+    ...club(SECOND),
+    fields: { title: "Club", partOf: null, ...weekly(NEXT, SECOND) },
+  }
+  const now = recordsOf(repeats, own, hide(FIRST), racket(own.record))
+  const tell = ({
+    seen = [1],
+    starter = onceOn(FIRST),
+  }: { seen?: number[]; starter?: Records } = {}) =>
+    read(
+      [
+        { did: save("Club"), before: onceOn(NEXT), after: recordsOf(repeats) },
+        { did: save("Club"), before: starter, after: start() },
+        {
+          did: typeOn(FIRST),
+          before: start(),
+          after: start(own, hide(FIRST), racket(own.record)),
+          seen,
+        },
+      ],
+      now,
+      [],
+      // One date for the judge, on two days.
+      (date) => keyOf(date).replace(NEXT, FIRST),
+    )
+  const twice = `club ${FIRST} shows twice`
+
+  it("accepts the first date of each rule", () => {
+    const { faults, met } = tell()
+    expect(faults).toEqual([])
+    expect(met).toContain("startedTwice")
+  })
+  it("refuses it when the device that changed the date had seen the two rules", () =>
+    expect(tell({ seen: [0, 1] }).faults.join()).toContain(twice))
+  it("refuses it when the event repeated already on that device", () =>
+    expect(tell({ starter: start() }).faults.join()).toContain(twice))
+})
