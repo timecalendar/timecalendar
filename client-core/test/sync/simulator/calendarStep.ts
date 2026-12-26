@@ -10,9 +10,11 @@ import {
   addDays,
   type Calendar,
   dayOf,
+  hasName,
   gives,
   instantOf,
   keyOfDate,
+  namesOf,
   numberOf,
   ownerIn,
   type Part,
@@ -91,6 +93,25 @@ export function findChosen(
   )
   return found ? { event: found.event, day: found.date?.day ?? null } : null
 }
+
+const wallDay = (at: number) => Math.floor(wallAt(at) / DAY)
+
+/**
+ * The date that was open, held by the same event on the same day. An event of one date is
+ * found on another day too, by an edit that asks first (`isAsked`).
+ */
+export const findStill = (
+  { calendar }: Screen,
+  seen: Pick<ShownDate, "event" | "isRepeated" | "startsAt">,
+  isAsked: boolean,
+): ShownDate | undefined =>
+  calendar.dates.find(
+    (one) =>
+      one.event === seen.event &&
+      one.isRepeated === seen.isRepeated &&
+      ((isAsked && !one.isRepeated) ||
+        wallDay(one.startsAt) === wallDay(seen.startsAt)),
+  )
 
 const isHeldLike = (date: ShownDate) => (one: ShownDate) =>
   one.event === date.event &&
@@ -227,7 +248,32 @@ class Step {
       ...differs(at, { ...readDate(date), ...values }, say(date)),
     )
     if (at) this.#paired.add(at)
+    if (at) this.#keepsSeries(date, at)
     this.#keepsTasks(date, at)
+  }
+
+  /**
+   * A changed date is still of its series, as long as the rule gives its day: a later edit
+   * of the series would not reach it, and nothing on the screen says so before.
+   */
+  #keepsSeries({ event, date, series, ...rest }: ShownDate, at: ShownDate) {
+    const { parts } = this.after
+    const isOwn = !rest.isRepeated && series.length === 1
+    if (!date || !isOwn || at.event !== event || at.isRepeated) return
+    const isNew = ({ record }: Part) =>
+      !this.before.parts.some((one) => one.record === record)
+    const isGiven = parts.some(
+      (part) =>
+        (series.includes(part.record) || isNew(part)) &&
+        hasName(part, date.day),
+    )
+    // Two parts give it now, and it is of neither.
+    const isShared =
+      parts.filter(
+        (part) => part.family === at.date?.event && hasName(part, at.date.day),
+      ).length > 1
+    if (isGiven && at.series.length === 0 && !isShared)
+      this.faults.push(`${say(at)} is no longer of its series`)
   }
 
   /** It is the one of another date, which can read the same. */
@@ -325,6 +371,61 @@ const findPicked = (weekdays: readonly number[] | null, from: Day): Day =>
     .map((later) => addDays(from, later))
     .find((day) => weekdays?.includes(weekdayOf(numberOf(day)))) ?? from
 
+/**
+ * The day that a new rule counts from: the one of the form, when the others can follow it.
+ * A date that was moved alone keeps the day that the series gives it.
+ */
+function dayCounted(
+  opened: ShownDate,
+  part: Part | null | undefined,
+  weekdays: readonly number[] | null,
+  day: Day,
+) {
+  const given =
+    part && opened.date ? timeOn(part, opened.date.day).startsAt : null
+  const seriesDay =
+    given === null ? null : dayOf(Math.floor(wallAt(given) / DAY))
+  const isPicked = weekdays?.includes(weekdayOf(numberOf(day))) ?? true
+  const hasOwnTime =
+    given !== null && !opened.isRepeated && opened.startsAt !== given
+  const isOfSeries = seriesDay !== null && (hasOwnTime || !isPicked)
+  return { seriesDay, hasOwnTime, counted: isOfSeries ? seriesDay : day }
+}
+
+/**
+ * The new rule gives no date: its first one is after its end, or where the next part
+ * begins, or each one was deleted alone. The open date is the first one, also when it is an
+ * event of its own. Or nothing says its unit.
+ */
+export function isWithoutDate(
+  now: Screen,
+  opened: ShownDate,
+  edit: PlannedEdit["edit"],
+): boolean {
+  if (edit.do !== "change" || !edit.repeat) return false
+  const { repeat, form } = edit
+  const part = now.parts.find(({ record }) => opened.series.includes(record))
+  const unit = repeat.unit ?? part?.rule.unit
+  if (!unit) return true
+  const old = unit === part?.rule.unit ? part.rule : null
+  const weekdays =
+    unit === "week" ? (repeat.weekdays ?? old?.weekdays ?? null) : null
+  const until =
+    repeat.until === undefined ? (part?.rule.until ?? null) : repeat.until
+  const { counted } = dayCounted(opened, part, weekdays, readTyped(form).day)
+  const from = findPicked(weekdays, counted)
+  if (until && until < from) return true
+  if (!part) return false
+  const { family, rule: before } = part
+  const every = repeat.every ?? old?.every ?? 1
+  const rule = { ...before, from, unit, every, weekdays, until }
+  const start = addDays(from, -before.shift)
+  return namesOf({ ...part, rule, start }).every((day) => {
+    const isOpen = !opened.isRepeated && day === start
+    return !isOpen && isHidden(now, { event: family, day })
+  })
+}
+
 /** The dates of a new rule, or of a new end. */
 function checkRule(
   step: Step,
@@ -341,17 +442,12 @@ function checkRule(
     unit === "week"
       ? (change.weekdays ?? (isCounted ? old?.weekdays : null) ?? null)
       : null
-  // The day that counts for the others: the one of the form, when they can follow it.
-  const given =
-    part && opened.date ? timeOn(part, opened.date.day).startsAt : null
-  const seriesDay =
-    given === null ? null : dayOf(Math.floor(wallAt(given) / DAY))
-  const typedWeekday = weekdayOf(numberOf(typed.day))
-  const isPicked = weekdays?.some((one) => one === typedWeekday) ?? true
-  const hasOwnTime =
-    given !== null && !opened.isRepeated && opened.startsAt !== given
-  const counted =
-    seriesDay !== null && (hasOwnTime || !isPicked) ? seriesDay : typed.day
+  const { seriesDay, hasOwnTime, counted } = dayCounted(
+    opened,
+    part,
+    weekdays,
+    typed.day,
+  )
   // The weeks count from the first picked day, as the form does with its own.
   const anchor = findPicked(weekdays, counted)
   const rule: Repeat = {

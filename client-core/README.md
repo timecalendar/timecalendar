@@ -343,7 +343,9 @@ sent again goes where there is no value and no edit, and says that it replaces n
   both answers of the student: a task goes back to the event that met, and a date to
   the family that met.
 - A series counts as one event. A changed date counts only when nothing else is added,
-  and a mark never: marks alone open no question, and still go to the account.
+  and a mark never: marks alone open no question. A mark goes to the account when an event
+  of its family is there or on the device. Otherwise it goes away with the joining: it
+  hides nothing, and it can be about the series of another student.
 - An event that comes back under a new id says its family (`keepFamily`): the first
   series that it was, and the day it had. Its marks and later series name that family.
 
@@ -697,10 +699,11 @@ for (const write of plan.writes) save(write)
   counts too.
 - **Two devices can each start a part of a series on the same day.** Nothing then says
   which part a mark or a changed date is about. So the first edit of one of them starts
-  with the records that make it a series of its own. They change nothing on screen, and an
-  undo leaves them there. The first series gives its id to the family and cannot leave:
-  when it is the one that is edited, the other part leaves. An edit of a changed date that
-  both give separates nothing: that date is an ordinary event.
+  with the records that make each of them a series of its own. What another device sends
+  late then reaches neither. They change nothing on screen, and an undo leaves them there.
+  The first series gives its id to the family and cannot leave: the others do. When a part
+  that they cover would show again (next rule), only the edited one leaves. An edit of a
+  changed date that both give separates nothing: that date is an ordinary event.
 - **A part can show no date**, when the next one starts before its first day. It stays
   stored as it is: an edit of another part never changes or deletes it. When the part that
   covers it goes, by a deletion or by "Jamais", its own dates show, with what was typed on

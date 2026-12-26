@@ -3,6 +3,7 @@ import {
   type Calendar,
   namesOf,
   ownerIn,
+  type Part,
   readDate,
   type ShownDate,
   textOfTime,
@@ -154,6 +155,24 @@ class Texts {
     )
   }
 
+  /** Typed on a series, or on the event that "Jamais" kept, which repeats again later. */
+  #isOnDates(typed: Typed): boolean {
+    const { id, before, after } = typed.log
+    return (
+      this.#seriesWith(typed).length > 0 ||
+      holdersOf(after, typed).some(
+        (key) =>
+          isSeriesIn(before, key) &&
+          this.logs.some(
+            (one) =>
+              one.seen.has(id) &&
+              isSeriesIn(one.after, key) &&
+              holdersOf(one.after, typed).includes(key),
+          ),
+      )
+    )
+  }
+
   /**
    * Students who read it took it away, or typed another text, on some of its dates. Another
    * device had changed or deleted each of the others, unseen, alone or with the next ones:
@@ -190,7 +209,7 @@ class Texts {
     const gone = read.filter(({ isGone }) => isGone).map(({ key }) => key)
     return (
       typed.field !== "text" &&
-      this.#seriesWith(typed).length > 0 &&
+      this.#isOnDates(typed) &&
       gone.length > 0 &&
       read.every(({ key }) => gone.includes(key) || others.includes(key))
     )
@@ -310,6 +329,17 @@ class Texts {
     })
   }
 
+  /** Each date of this series was an event of its own on every device. */
+  #isOnNoDate(key: string): boolean {
+    const screens = [...this.logs.map(({ after }) => after), ...this.#screens]
+    return screens.every(
+      (screen) =>
+        !screen.calendar.dates.some(
+          ({ event }) => key === `personalEvent/${event}`,
+        ),
+    )
+  }
+
   /** One of these took its place, and a student who had it took it from the others. */
   #isBeatenBy(typed: Typed, kept: ReadonlySet<Typed>): boolean {
     const keys = holdersOf(typed.log.after, typed)
@@ -326,6 +356,8 @@ class Texts {
     if (!keys.some(isBeaten)) return false
     return (
       others.length === 0 ||
+      (others.every((key) => this.#isOnNoDate(key)) &&
+        this.#accept("hiddenMeanwhile")) ||
       (others.every((key) => this.#isInOtherCopy(typed, key)) &&
         this.#accept("copyLost"))
     )
@@ -377,8 +409,21 @@ class Texts {
       const isHiddenIn = (one: Screen) => this.#isTaskHidden(one, taskIn(one))
       if (this.#screens.every(isHiddenIn)) return this.#accept("taskHidden")
     }
+    return this.#isContested(typed) && this.#accept("serverRestored")
+  }
+
+  /** A restore can have given its place to the value of another device. */
+  #isContested({ field, text, log }: Typed): boolean {
+    const old = holdersOf(log.before, { field, text, log })
+    const written = holdersOf(log.after, { field, text, log }).filter(
+      (key) => !old.includes(key),
+    )
+    const contested = this.story.contested.get(log.id) ?? []
     return (
-      this.story.contested.has(typed.log.id) && this.#accept("serverRestored")
+      written.length > 0 &&
+      written.every((key) =>
+        contested.some((one) => one.key === key && one.name === field),
+      )
     )
   }
 
@@ -476,9 +521,32 @@ class Texts {
     return this.#isTaskHidden(screen, id) && this.#accept("taskHidden")
   }
 
+  /** The device that typed it on an event of one date cut the series after that date since. */
+  #isCutByTypist(typing: Log, part: Part): boolean {
+    const isMadeIn = ({ parts }: Screen) =>
+      parts.some(
+        ({ family, start }) => family === part.family && start === part.end,
+      )
+    const event = typing.after.records.get(`personalEvent/${part.record}`)
+    return (
+      event !== undefined &&
+      !event.fields.repeat &&
+      this.logs.some(
+        ({ did, device, seen, before, after }) =>
+          did.do === "edit" &&
+          did.answer === "following" &&
+          device === typing.device &&
+          seen.has(typing.id) &&
+          !isMadeIn(before) &&
+          isMadeIn(after),
+      )
+    )
+  }
+
   /**
    * One device typed it on the date that "Jamais" kept, another deleted that date, and a
-   * third one, which had seen neither, gave the event its rule again.
+   * third one, which had seen neither, gave the event its rule again. Two devices are enough
+   * when the first one cut the series after that date.
    */
   #isTaskHidden(screen: Screen, id: string): boolean {
     const { fields = {} } = screen.records.get(`task/${id}`) ?? {}
@@ -506,10 +574,13 @@ class Texts {
       ({ before, after }) =>
         ruleIn(after) === ruleIn(screen) && ruleIn(before) !== ruleIn(screen),
     )
+    const isCut = this.#isCutByTypist(typing, part)
     return (
       names.length > 0 &&
       names.every((one) => marksIn(screen).has(one)) &&
-      markers.some(({ device }) => rulers.some((one) => one.device !== device))
+      markers.some(({ device }) =>
+        rulers.some((one) => isCut || one.device !== device),
+      )
     )
   }
 }

@@ -114,7 +114,7 @@ export function readParts(records: Iterable<LocalRecord>): Part[] {
 }
 
 /** Whether the rule of this part gives this name, hidden or not. */
-const hasName = ({ rule, start, end }: Part, name: Day) =>
+export const hasName = ({ rule, start, end }: Part, name: Day) =>
   name >= start &&
   (end === null || name < end) &&
   gives(rule, numberOf(name) + rule.shift)
