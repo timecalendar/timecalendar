@@ -822,6 +822,33 @@ async function editSeries(
   return { ...result, undo: takeBackOnce(result.undo) }
 }
 
+const sayEventChanged = () => setState({ failure: { reason: "eventChanged" } })
+
+/**
+ * Adds an event of the student's own. Its undo is refused when it changed since. `lost` is
+ * the event that is added again: refused, with a message, while something of it shows.
+ */
+async function addPersonalEvent(
+  fields: edits.NewEventFields,
+  lost: seriesEdits.LostEvent | null = null,
+): Promise<SavedEdit<string> | null> {
+  const add = async <R>(work: WorkspaceWork<R>) => {
+    const saved = await saveEdit<R | null>(
+      lost ? seriesEdits.whenGone(lost, work) : work,
+    )
+    if (saved?.value === null) sayEventChanged()
+    return saved
+  }
+  if (!fields.repeat) {
+    const saved = await add(edits.addPersonalEvent(fields))
+    return saved?.value ? { value: saved.value, undo: saved.undo } : null
+  }
+  const saved = await add(seriesEdits.addSeries(fields))
+  return saved?.value
+    ? { value: saved.value.id, undo: undoOnce(saved.value.undo) }
+    : null
+}
+
 /** The workspace actions; a stable object, safe in effect dependencies. */
 export const workspaceActions = {
   /** Adds (or shows again) a calendar; rejects when the workspace is full. */
@@ -864,10 +891,12 @@ export const workspaceActions = {
   showClass: (event: MarkableClass) =>
     saveEdit(edits.showClass(event, getState().eventCache)),
   showSubject: (key: SubjectKey) => saveEdit(edits.showSubject(key)),
-  addPersonalEvent: (fields: EventFields) =>
-    saveEdit(edits.addPersonalEvent(fields)),
+  addPersonalEvent,
   changePersonalEvent: (id: string, changes: Partial<EventFields>) =>
     saveEdit(edits.changePersonalEvent(id, changes)),
+  /** Its value is false when the event is no longer the one that the student saw. */
+  changeOnce: (seen: SeenDate, changes: Partial<EventFields>) =>
+    saveEdit(seriesEdits.changeOnce(seen, changes)),
   /** `shownAt` is where the student saw it: it stays when it is no longer on that day. */
   removePersonalEvent: (id: string, shownAt?: Date) =>
     shownAt
@@ -878,7 +907,7 @@ export const workspaceActions = {
   askSeries,
   editSeries,
   /** An edit was not written: its event is no longer what the student saw. */
-  sayEventChanged: () => setState({ failure: { reason: "eventChanged" } }),
+  sayEventChanged,
   /** Its value is false when no copy can be made of this class. */
   addTask: (
     target: TaskTarget,

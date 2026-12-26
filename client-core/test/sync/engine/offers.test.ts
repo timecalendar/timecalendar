@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type {
+  AnyRecord,
   Fields,
   LocalRecord,
   OfferedText,
@@ -279,7 +280,7 @@ describe("a change that is over, of an item that the account still has", () => {
     records: readonly LocalRecord[],
     queue: readonly QueueRow[],
     gone: readonly QueueRow[],
-    living: readonly LocalRecord[],
+    living: readonly Omit<AnyRecord, "version">[],
   ) => {
     const operations = applyPage(
       {
@@ -344,6 +345,28 @@ describe("a change that is over, of an item that the account still has", () => {
     expect(left.toSorted()).toEqual(["creation", "typed"])
     expect(removed).toEqual([])
     expect(offered).toMatchObject([{ fields: { text: "typed" } }])
+  })
+
+  it("makes no line for a text that the item still has", () => {
+    const typed = rowOf(TASK, { id: "typed", fields: ["text"] })
+    const here = { ...TASK, fields: taskOf(EVENT, "typed") }
+    expect(answer([here], [typed], [typed], [here])).toEqual({
+      left: ["typed"],
+      removed: [],
+      offered: [],
+    })
+  })
+
+  it("ends the deletion of a calendar that was merged into another one", () => {
+    const calendar = { kind: "calendar", record: "calendar" }
+    const deletion = rowOf(calendar, { id: "deletion", action: "delete" })
+    const merged = {
+      ...calendar,
+      deleted: true,
+      mergedInto: "other",
+    } as const
+    const { left } = answer([], [deletion], [deletion], [merged])
+    expect(left).toEqual(["deletion"])
   })
 
   it("takes the item and all that waits when no record comes with it", () => {

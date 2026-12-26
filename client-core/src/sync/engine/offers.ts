@@ -199,6 +199,7 @@ function loseChanges(
   draft: Draft,
   { kind, record }: RecordRef,
   over: ReadonlySet<string>,
+  find: Find,
 ): Lost {
   const ref = { kind, record }
   const fields = draft.record(ref)?.fields ?? null
@@ -208,7 +209,8 @@ function loseChanges(
   return {
     ref,
     fields,
-    isMissed: hasTextBeside(kind, own, {}),
+    // The account may have the same text, and a later change may keep another one here.
+    isMissed: isOtherText({ ...ref, fields: own }, find(ref) ?? {}),
     isDeletedHere: false,
     held: null,
   }
@@ -356,7 +358,14 @@ function offerTask(deletions: Deletions, task: Lost): void {
 
 /** Removes the items deleted in the account, and offers back their texts. */
 export function applyDeletions(deletions: Deletions): void {
-  const { draft, deleted, over = [], findComing, isCut = false } = deletions
+  const {
+    draft,
+    deleted,
+    over = [],
+    find,
+    findComing,
+    isCut = false,
+  } = deletions
   const lost = deleted.map((marker) => lose(draft, marker))
   const events = lost.filter(({ ref }) => ref.kind === "personalEvent")
   const isEvent = new Set(events.map(({ ref }) => ref.record))
@@ -403,7 +412,7 @@ export function applyDeletions(deletions: Deletions): void {
 
   const isOver = new Set(over.map(({ id }) => id))
   const living = [...new Map(over.map((ref) => [keyOf(ref), ref])).values()]
-    .map((ref) => loseChanges(draft, ref, isOver))
+    .map((ref) => loseChanges(draft, ref, isOver, find))
     .filter(({ isMissed }) => isMissed)
   const all = [...lost, ...orphans, ...living]
   for (const event of events)

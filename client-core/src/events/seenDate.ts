@@ -151,8 +151,13 @@ export function stateOfSeen<E extends DatedEvent>(
   const isThere =
     (isOnce && own !== undefined) ||
     isOnItsDay ||
-    // It repeats since, and its id is gone: its first part, or what an undo made again.
-    (isOnce && isFamilyOnDay(opened, event, shownAt, student.isSameDay)) ||
-    (name !== null && datesOfName(opened, name).length > 0)
+    // Its event names a family since: it repeats, or two parts of one day are apart. This
+    // date can be another event of that family: a part, a changed date, an undo.
+    isFamilyOnDay(opened, event, shownAt, student.isSameDay) ||
+    // On another day, only its name says it. Its event keeps the days of the names it had.
+    (name !== null &&
+      [name.event, event].some(
+        (family) => datesOfName(opened, { ...name, event: family }).length > 0,
+      ))
   return { is: isThere ? "changed" : "gone" }
 }

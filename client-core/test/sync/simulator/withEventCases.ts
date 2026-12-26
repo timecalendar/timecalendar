@@ -2,11 +2,14 @@ import {
   add,
   all,
   backUpServer,
+  bringBack,
+  bringBackText,
   type Case,
   clone,
   define,
   demand,
   EVENT,
+  lines,
   offers,
   offersNothing,
   remove,
@@ -491,8 +494,14 @@ const rename = (d: number, n: number, value: string): Action => ({
   n,
 })
 const typeDuring = (d: number): Action => ({
-  ...removeDuring(d, task, 0),
-  does: "edit",
+  a: "slow",
+  d,
+  e: d,
+  minutes: 0,
+  kind: task,
+  n: 0,
+  field: title,
+  fate: "ok",
 })
 const LAST = [sync(1), sync(0), sync(2), sync(0), sync(1), sync(2)]
 /** Device 2 is a copy of device 0, and holds the move that the deletion replaced there. */
@@ -570,6 +579,74 @@ const OVER: readonly Case[] = [
   ),
 ]
 
+/** A text of the change that is over is still on the screen: it needs no line. */
+const SHOWN: readonly Case[] = [
+  devices(
+    "a copy sends an old text, and the account has the same one",
+    [write(0, "typed"), ...COPY_MOVES, write(1, "typed"), ...LAST],
+    staysOn("Third", "typed"),
+  ),
+  devices(
+    "a copy sends a text that was typed back as it was",
+    [write(0, "X"), write(0, "old"), ...COPY_MOVES, ...LAST],
+    staysOn("Third"),
+  ),
+  devices(
+    "a copy sends an old creation, and the text typed since is taken",
+    [
+      write(0, "first"),
+      sync(0),
+      remove(1, task, 0),
+      sync(1),
+      sync(0),
+      bringBack(0),
+      move(0, THERE),
+      clone(0),
+      removeEvent(0, THERE),
+      bringBack(1),
+      move(1, THIRD),
+      sync(1),
+      sync(0),
+      write(2, "second"),
+      ...LAST,
+    ],
+    all(areOn("second on Third"), offers(2, "personalEvent", 0, "There")),
+  ),
+]
+/** The deleted event has a line for its own text. The task is alive, and is not in it. */
+const eventTyped = devices(
+  "a copy sends the old move, and the deleted event has a text that nobody saw",
+  [...COPY_MOVES, rename(2, THERE, "There typed"), ...LAST],
+  all(areOn("old on Third"), offers(2, "personalEvent", 0, "There typed")),
+)
+/**
+ * The account took "first" for the task that both phones brought back. The copy hears it
+ * while it deletes the event of that task, so "asked" is on no screen any more. Two rules
+ * keep it, each in a line: the change that is over, and the line that it came from.
+ */
+const meetsDeletion = devices(
+  "a copy sends an old text of a task brought back, and deletes its event meanwhile",
+  [
+    write(0, "first"),
+    sync(0),
+    remove(1, task, 0),
+    sync(1),
+    write(0, "asked"),
+    sync(0),
+    bringBackText(0, "asked"),
+    move(0, THERE),
+    clone(0),
+    removeEvent(0, THERE),
+    bringBack(1),
+    move(1, THIRD),
+    sync(1),
+    sync(0),
+    removeDuring(2, event, THIRD),
+    sync(2),
+  ],
+  lines(2, "There", "asked", "Third"),
+)
+
 /** The rules of the judge find what is wrong: these have no check of their own. */
 const FOR_THE_JUDGE: readonly Case[] = [
   devices(
@@ -610,6 +687,8 @@ export const WITH_EVENT_SPOTS = Object.entries({
   goneTakesItem: OVER,
   goneTakesOthers: OVER,
   goneSaysNothing: [copyStillHolds, copyTicks],
+  goneOffersShown: SHOWN,
+  goneOffersLiving: [eventTyped],
 }).flatMap(([bug, cases]) =>
   cases.flatMap((one) => (one ? [{ bug, one }] : [])),
 )
@@ -620,5 +699,8 @@ export const WITH_EVENT: readonly Case[] = [
   ...ATTACHED,
   ...BETWEEN,
   ...OVER,
+  ...SHOWN,
+  eventTyped,
+  meetsDeletion,
   ...FOR_THE_JUDGE,
 ]
