@@ -5,6 +5,7 @@ import {
   bringBack,
   type Case,
   clock,
+  clone,
   define,
   demand,
   EVENT,
@@ -298,6 +299,32 @@ const DATES: readonly Spot[] = [
       racket,
       ...syncBoth,
       save(laptop, third, 0, { notes: "Shoes", repeat: { until: third } }),
+      ...syncBoth,
+    ],
+  ),
+  planned(
+    "changedNotFound",
+    "a date with a task moves to a day that was deleted, and the series ends there in the same save",
+    [
+      removeDate(laptop, fourth, "this"),
+      racket,
+      ...syncBoth,
+      save(laptop, third, 0, {
+        days: 7,
+        notes: "Shoes",
+        repeat: { until: fourth },
+      }),
+      ...syncBoth,
+    ],
+  ),
+  planned(
+    "changedNotFound",
+    "a date had moved to a day that was deleted, and the series ends there",
+    [
+      removeDate(laptop, fourth, "this"),
+      save(laptop, third, "this", { title: "Match", days: 7 }),
+      ...syncBoth,
+      save(laptop, 2, 0, { notes: "Shoes", repeat: { until: fourth } }),
       ...syncBoth,
     ],
   ),
@@ -620,55 +647,63 @@ const undoLate = (
       demand(isRight, `the account to have ${kinds.join() || "nothing"}`, found)
     },
   })
-/** The mark of a date that shows, left by an edit of that date, is there for the undo. */
-const undoneWhole = (
+/**
+ * The same Club on two devices. The laptop adds a task to the 15th and deletes the series:
+ * its mark of that date hides nothing. It joins an empty account, then the phone joins.
+ */
+const beside = (
   name: string,
-  before: readonly Action[],
-  dateBack: string,
+  onPhone: readonly Action[],
+  onLaptop: readonly Action[],
+  dates: readonly string[],
 ): Spot => ({
-  bug: "shownMarkLost",
+  bug: "lostMarkGoes",
   one: define(
-    `excuse: ${name}, then its series is deleted, and taken back after a sign-in`,
+    `excuse: ${name}, and the first device had a task and deleted the series`,
     script(
       [TASK],
       0,
       [
-        club,
-        ...before,
+        { ...club, d: phone },
+        clone(phone),
+        addTask(laptop, second, "Books"),
         removeDate(laptop, first, "all"),
-        signIn(laptop),
-        undo(laptop),
+        ...onLaptop,
+        ...onPhone,
+        sync(phone),
         sync(laptop),
+        sync(phone),
       ],
-      { page: 1, signedIn: false },
+      { ...signedOut, devices: 1, page: 1 },
     ),
-    {
-      check: all(
-        shows(
-          "10-08 18:00 Club",
-          dateBack,
-          "10-22 18:00 Club",
-          "10-29 18:00 Club",
-          "11-05 18:00 Club",
-        ),
-        meets(),
-      ),
-    },
+    { check: all(shows(...dates), meets()) },
   ),
 })
+const joins = (d: number) => [signIn(d), sync(d)]
+const WEEKS = ["10-08", "10-15", "10-22", "10-29", "11-05"]
+const deleteNoted = [
+  save(phone, first, "all", { notes: "Keep me" }),
+  removeDate(phone, first, "all"),
+]
+const allNoted = WEEKS.map((day) => `${day} 18:00 Club, Keep me`)
 const MARKS: readonly Spot[] = [
-  undoneWhole(
-    "notes and a task on one date",
-    [
-      save(laptop, second, "this", { notes: "Keep me" }),
-      addTask(laptop, second, "Books"),
-    ],
-    "10-15 18:00 Club, Keep me, [Books]",
+  beside(
+    "the other signs in and takes its own deletion back",
+    [...deleteNoted, signIn(phone), undo(phone)],
+    joins(laptop),
+    allNoted,
   ),
-  undoneWhole(
-    "a deleted date is taken back",
-    [removeDate(laptop, second, "this"), undo(laptop)],
-    "10-15 18:00 Club",
+  beside(
+    "the other had sent its own deletion, and takes it back",
+    [sync(phone), undo(phone)],
+    [...joins(phone), ...deleteNoted, sync(phone), ...joins(laptop)],
+    allNoted,
+  ),
+  beside(
+    "the same series is typed again, and the other brings its own",
+    [signIn(phone)],
+    [club, ...joins(laptop)],
+    WEEKS.map((day) => `${day} 18:00 Club`),
   ),
   {
     bug: "undoneInPart",

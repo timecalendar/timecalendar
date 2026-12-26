@@ -938,10 +938,10 @@ export function checkAdded(
       continue
     }
     if (!present) {
-      // Its series is nowhere, so it hides nothing. One that shows its date stays.
-      const isLost =
-        item.fields.hidden === true &&
-        ![before.dump, account].some((dump) => hasFamily(dump, item.fields))
+      // Its series is nowhere, so it hides nothing.
+      const isLost = ![before.dump, account].some((dump) =>
+        hasFamily(dump, item.fields),
+      )
       if (item.kind === "dateMark" && isLost) continue
       fail(`${key} is gone from the device`)
       continue

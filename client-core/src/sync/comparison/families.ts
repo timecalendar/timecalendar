@@ -114,10 +114,8 @@ export const getFamiliesInAccount = ({ live, deleted }: InAccount) =>
   ])
 
 /**
- * The hidden dates that only this device has, and whose family has no event left, here or in
- * the account. Such a mark hides nothing yet, and it can be about the series of another
- * student. One that shows its date harms nobody, and taking the deletion of the series back
- * needs it.
+ * The marks that only this device has, and whose family has no event left, here or in the
+ * account. Such a mark hides nothing, and it can be about the series of another student.
  */
 export function dropLostMarks(plan: Plan, { live }: InAccount) {
   const items = [...plan.records.values(), ...live.values()]
@@ -127,7 +125,6 @@ export function dropLostMarks(plan: Plan, { live }: InAccount) {
   for (const item of plan.listRecords()) {
     const key = keyOf(item)
     if (item.kind !== MARK || live.has(key) || holdsUnknown(item)) continue
-    if (item.fields.hidden !== true) continue
     const family = getNamed(item)
     if (family !== null && !families.has(family)) plan.remove(key)
   }

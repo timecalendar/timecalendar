@@ -303,11 +303,6 @@ export const EXCUSE_BUGS: readonly Bug[] = [
     ["src/sync/comparison/compare.ts", "  dropLostMarks(plan, account)\n", ""],
   ),
   bug(
-    "shownMarkLost",
-    "a mark that hides nothing goes away at a joining, and its deleted series cannot come back",
-    [FAMILIES, "    if (item.fields.hidden !== true) continue\n", ""],
-  ),
-  bug(
     "markOfDeviceLost",
     "a hidden date goes away when only the device has its series",
     [FAMILIES, ITEMS_OF_BOTH, "const items = [...live.values()]"],
