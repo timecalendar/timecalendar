@@ -284,7 +284,11 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     name: "movedTask",
     what: "an event is deleted with a task that was moved to it, and nobody says so",
     research: [],
-    patches: [[SERVER, '...(item === items[0] ? [] : ["owner"]),', ""]],
+    patches: [
+      [SERVER, '...(item === items[0] ? [] : ["owner"]),', ""],
+      // The list of tasks says so too.
+      [SERVER, "        isNotShown(item) ||\n", ""],
+    ],
   },
   {
     name: "creation",
@@ -984,8 +988,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         SERVER,
-        "        (name) =>\n          (item.fields[name]?.version ?? 0) >",
-        '        (name) =>\n          name !== "location" &&\n          (item.fields[name]?.version ?? 0) >',
+        "(name) =>\n            (item.fields[name]?.version ?? 0) >",
+        '(name) =>\n            name !== "location" &&\n            (item.fields[name]?.version ?? 0) >',
       ],
     ],
   },

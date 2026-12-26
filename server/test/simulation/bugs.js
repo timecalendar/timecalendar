@@ -53,7 +53,10 @@ module.exports.SERVER_BUGS = {
       "const along: SyncItem[] = []",
     ],
   ],
-  movedTask: [[APPLIER, '[...offeredBack, "owner"]', "offeredBack"]],
+  movedTask: [
+    [APPLIER, '[...offeredBack, "owner"]', "offeredBack"],
+    [APPLIER, "change.shownTasks?.has(item.recordId) === false", "false"],
+  ],
   movedToDeleted: [
     [
       TASK_RULES,
