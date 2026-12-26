@@ -1530,6 +1530,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "backUnderDeletion",
+    what: "a task is made again under an id whose deletion waits",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "find(restoredEvent) && !isDeleting",
+        "find(restoredEvent)",
+      ],
+    ],
+  },
+  {
     name: "newTextOld",
     what: "a new text of a task has the days that are left of its line",
     research: [],
@@ -2565,8 +2577,20 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        'reason === "calendar_not_found" || field !== null',
-        'reason === "calendar_not_found" && field !== undefined',
+        '({ action, refused }) => action === "create" && refused.length > 0',
+        '({ action, refused }) => action === "create" && refused.length > 0 && refused.every(({ reason }) => reason === "calendar_not_found")',
+      ],
+    ],
+  },
+  {
+    name: "fullForEver",
+    what: "an item that a full account refused stays refused, although the account has it by now",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        '({ action, refused }) => action === "create" && refused.length > 0',
+        '({ action, refused }) => action === "create" && refused.length > 0 && !refused.some(({ reason }) => reason === "account_full")',
       ],
     ],
   },

@@ -18,6 +18,7 @@ import {
   holds,
   note,
   remove,
+  removeDuring,
   restoreServer,
   script,
   signIn,
@@ -866,8 +867,75 @@ const TYPED_TWICE: readonly Case[] = [
   ),
 ]
 
+/** A restore brings a text back, and the device that deletes the item saw it replaced. */
+const SEEN_REPLACED: readonly Case[] = [
+  { about: "typed itself", by: 0 },
+  { about: "received", by: 1 },
+].map(({ about, by }) =>
+  three(
+    `a device deletes a text that it had ${about}, and that a restore brings back`,
+    [
+      type(by, "first"),
+      sync(by),
+      sync(0),
+      sync(1),
+      sync(2),
+      backUpServer,
+      type(1, "second"),
+      sync(1),
+      sync(0),
+      type(1, "third"),
+      restoreServer,
+      remove(0),
+      sync(0),
+      sync(1),
+    ],
+    all(show(0), show(1, ["third", "old"])),
+  ),
+)
+
+/** The joining sends the text again without a time, and the student saw it there. */
+const JOINED_THEN_DELETED = define(
+  "both texts: a device joins again after a restore, types twice over a text that it brought, and deletes the item",
+  script(
+    [EVENT],
+    1,
+    [
+      signIn(0),
+      sync(0),
+      signIn(1),
+      restoreServer,
+      signIn(1),
+      sync(1),
+      type(1, "one"),
+      type(1, "two"),
+      remove(1),
+    ],
+    { signedIn: false },
+  ),
+  { check: all(show(0), show(1)) },
+)
+
+/** The account took the text of device 1, which never heard it, in place of the first. */
+const ANSWER_LOST = three(
+  "a device deletes the item while its text is on its way, and the answer is lost",
+  [
+    type(0, "first"),
+    type(1, "second"),
+    sync(0),
+    { ...removeDuring(1), fate: "loseAnswer" },
+    type(0, "third"),
+    sync(1),
+    sync(0),
+  ],
+  all(show(0, ["third", "old"]), show(1)),
+)
+
 export const BOTH_TEXTS: readonly Case[] = [
   ...TYPED_TWICE,
+  ...SEEN_REPLACED,
+  ANSWER_LOST,
+  JOINED_THEN_DELETED,
   ...BOTH_TEXTS_SPOTS.map(({ one }) => one),
   ...TASKS,
   ...EVENTS,

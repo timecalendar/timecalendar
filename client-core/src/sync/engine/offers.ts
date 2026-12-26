@@ -308,8 +308,13 @@ function offerTask(deletions: Deletions, task: Lost): void {
     }
     // The student already brought the event back: the task joins it.
     const restoredEvent = restoredRef(eventRef(event))
-    if (find(restoredEvent)) {
-      const restored = restoredRef(ref)
+    const restored = restoredRef(ref)
+    // One that the student deleted there does not come back by itself: that deletion
+    // still waits, and would take it again.
+    const isDeleting = draft
+      .rowsOf(restored)
+      .some(({ action }) => action === "delete")
+    if (find(restoredEvent) && !isDeleting) {
       const owner = { personalEvent: restoredEvent.record }
       if (!find(restored))
         restoreItem(deletions, restored, { ...fields, owner })
