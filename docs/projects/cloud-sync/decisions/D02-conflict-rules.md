@@ -226,6 +226,11 @@ all. A task deleted for itself is offered alone.
     waits for the account, and it then loses to another one: (a) only a part of the line had come back; (b) a deletion had made
     the line an ordinary one again after [Restaurer]; (c) the line was open, and the account had refused the text. Until then
     the text is on the screen. It is not offered again.
+16. A text that the student brought back twice on one device, because the account had not taken the first copy yet (its
+    request was on its way, or the account was full), when they then changed this text in the second copy, or deleted that
+    copy. When another device had brought back another text of the same item, the first copy takes that one. The text of the
+    student was on the screen until then, and is not offered again. Two repairs each made a new loss, so it is accepted
+    (point 4 below).
 
 An item can also **come back**, with the values that the account has for it. This loses nothing that the student had not
 deleted, except for a calendar (loss 12): deleted while signed out ([D04](D04-joining-and-leaving.md)), or deleted after
@@ -430,3 +435,7 @@ A new loss is sorted in this order:
 - D02, amendment (a text deleted on the device where it was typed, edge case 128): approved by advisor (Claude Opus 5.6
   xhigh, task cloud-sync-server-1-advisor-moved-text, round 1), 2026-12-26, verdict `approve_with_edits`, required edits
   applied; mandate: "auto until the end"; evidence #1007 at `631699a95`, `main` at `2a572b732`
+- D02, amendment (loss 15 widened, loss 16): approved by advisor (Claude Opus 5.6 xhigh, task
+  93f77451-b3dc-4964-acdb-7c01836b1caf, key `advisor-three-losses-r1`, round 1), 2026-12-26, verdict `approve_with_edits`;
+  mandate: "auto until the end"; evidence `main` at `966885e75`, #1019 at `119dc03c2`. Loss 16 ends with a number by point 4:
+  its two repairs (#1017) each made a new loss
