@@ -21,6 +21,7 @@ import { doneMessage, questionTitle } from "../../business/scopeWords"
 import { workspaceActions } from "../../store/calendarStore"
 import { SeriesAnswersUI } from "./SeriesAnswersUI"
 import { SeriesQuestionUI } from "./SeriesQuestionUI"
+import { NEW_FOR_MS } from "./useSaveGuard"
 
 /** A page over the one of a sheet, which stays under it as it was. */
 export type SheetPage = {
@@ -63,9 +64,6 @@ type Pending = {
   /** Asked a moment ago: a second press was for the page or the question before. */
   isNew: boolean
 }
-
-/** How long a question takes no answer, once it shows or changed. */
-const NEW_FOR_MS = 500
 
 /**
  * Changes or deletes dates of a series: asks which ones, when there is a choice, then

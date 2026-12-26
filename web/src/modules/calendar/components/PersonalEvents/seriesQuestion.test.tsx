@@ -298,9 +298,9 @@ describe("the change of a date", () => {
     expect(await field("Titre")).toHaveValue("Handball")
     expect(await button("Enregistrer")).toHaveFocus()
     expect(dates()).toEqual(ALL)
+    await questionTakesAnswers()
     await click("Enregistrer")
     await screen.findByText("Modifier « Basket » ?")
-    await questionTakesAnswers()
   })
 
   it("writes nothing when nothing was typed", async () => {

@@ -21,6 +21,11 @@ import { DiscardChangesSheetUI } from "./DiscardChangesSheetUI"
 import { createEventFormSchema, isInvalidDate } from "./eventFormSchema"
 import { PersonalEventFields } from "./PersonalEventFields"
 import { type EventRepeating, useFormRepeat } from "./useFormRepeat"
+import {
+  refuseHeldEnter,
+  refuseHeldEnterInFields,
+  useSaveGuard,
+} from "./useSaveGuard"
 import type { SheetPage } from "./useSeriesQuestion"
 
 const NOTICES = {
@@ -104,6 +109,7 @@ export function PersonalEventFormSheet({
     endsAt > startsAt &&
     isOnlyThisDate?.({ startsAt, endsAt }, repeat.form?.edit) === true
 
+  const guard = useSaveGuard(question !== null || asksToDiscard)
   const requestClose = () => {
     const isRepeatChanged = repeat.form?.isChanged === true
     if (isRepeatChanged || isEventFormDirty(getValues(), initial))
@@ -113,8 +119,9 @@ export function PersonalEventFormSheet({
 
   const submit = async (values: EventFormValues) => {
     const read = repeat.readWith(values)
-    if (read?.error) repeat.focusError()
-    else await onSubmit(values, { setError, reset }, read)
+    if (read?.error) return repeat.focusError()
+    await onSubmit(values, { setError, reset }, read)
+    guard.wait()
   }
 
   const checkTime = () => void trigger(["startsAt", "endsAt"])
@@ -151,6 +158,7 @@ export function PersonalEventFormSheet({
                 type="submit"
                 form={formId}
                 disabled={isSubmitting}
+                onKeyDown={refuseHeldEnter}
               >
                 {t("personalEvents.form.save")}
               </AppButton>
@@ -166,7 +174,10 @@ export function PersonalEventFormSheet({
             id={formId}
             spacing={4}
             noValidate
-            onSubmit={(event) => void handleSubmit(submit)(event)}
+            onKeyDown={refuseHeldEnterInFields}
+            onSubmit={(event) => {
+              if (guard.takes(event)) void handleSubmit(submit)(event)
+            }}
             sx={{ pt: 1.5, pb: 2 }}
           >
             {notice && <Alert severity="warning">{t(NOTICES[notice])}</Alert>}

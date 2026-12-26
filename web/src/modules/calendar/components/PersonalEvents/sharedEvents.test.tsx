@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderWithProviders } from "@/test/render"
 import { eventFieldsOfRow, newEventStart } from "../../business/personalEvents"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import { questionTakesAnswers } from "../../testing/seriesScreen"
 import { openTestWorkspace } from "../../testing/workspace"
 import { PersonalEventEditor } from "./PersonalEventEditor"
 
@@ -209,6 +210,7 @@ describe("the website's form, on the examples shared with the phone", () => {
         description: "Tarif réduit",
       }
       await workspaceActions.changePersonalEvent(added!.value, elsewhere)
+      await questionTakesAnswers()
       await save()
       await waitFor(() => expect(onClose).toHaveBeenCalled())
       const after = eventFieldsOfRow(events()[0]!)

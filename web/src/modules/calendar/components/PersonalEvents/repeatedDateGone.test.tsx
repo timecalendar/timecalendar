@@ -301,6 +301,7 @@ describe("the form of a date that is gone", () => {
       await screen.findByText("Abandonner les modifications ?"),
     ).toBeVisible()
     await click("Continuer la modification")
+    await questionTakesAnswers()
     await saveIt()
     expect(shownDates()).toContain("10-30 19:00 Match")
     expect(shownDates()).toHaveLength(10)
@@ -319,6 +320,7 @@ describe("the form of a date that is gone", () => {
     await escape()
     await screen.findByText("Abandonner les modifications ?")
     await click("Continuer la modification")
+    await questionTakesAnswers()
     await typeTimes("3")
     await saveIt()
     expect(storedEvents()).toMatchObject([

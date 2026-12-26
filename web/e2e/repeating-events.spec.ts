@@ -232,6 +232,8 @@ test("changes one date, then all of them, and takes both back", async ({
     "Match",
   )
   await expect(button(page, "Enregistrer")).toBeFocused()
+  // Back from the question, the form takes no press for as long either.
+  await readTheQuestion(page)
   await page.keyboard.press("Enter")
   await expect(first(page)).toBeFocused()
   await readTheQuestion(page)

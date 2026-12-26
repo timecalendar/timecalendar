@@ -134,8 +134,10 @@ describe.each(OTHER_PLACES)("a date that changes, %s", (_name, open) => {
     await userEvent.type(await titleField(), " de rue")
     await change()
     await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1))
+    // In the form, and not a second time for the details.
+    expect(await screen.findAllByText(CHANGED)).toHaveLength(1)
+    expect(screen.getByRole("alert")).toHaveTextContent(CHANGED)
     expect(await titleField()).toHaveValue("Basket de rue")
-    expect(screen.queryByText(CHANGED)).toBeNull()
   })
 
   it("has a task and an event of its own: the question closes, and deletes nothing", async () => {

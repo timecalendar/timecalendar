@@ -1,4 +1,5 @@
 import {
+  type BrowserContext,
   expect as baseExpect,
   type Locator,
   type Page,
@@ -144,6 +145,24 @@ test("changes the rule for the dates that follow", async ({ page }) => {
   await expectWeeks(page, [1, 1, 1, 0, 1, 0, 1])
 })
 
+/** The practice of the second week, or all of them. */
+const deleteInOtherTab = async (
+  context: BrowserContext,
+  scope: "Cet événement" | "Tous les événements",
+) => {
+  const other = await context.newPage()
+  await other.clock.setFixedTime(new Date("2026-10-14T08:00:00Z"))
+  await other.goto("/app")
+  await goOn(other)
+  await tiles(other).click()
+  await button(other, "Supprimer").click()
+  const question = asked(other, /^Supprimer « Basket » \?/)
+  await question.getByRole("radio", { name: scope, exact: true }).check()
+  await readTheQuestion(other)
+  await question.getByRole("button", { name: "Supprimer" }).click()
+  await expect(tiles(other)).toHaveCount(0)
+}
+
 test("closes the menu when another tab deletes the date, and takes no click there", async ({
   page,
   context,
@@ -169,19 +188,7 @@ test("closes the menu when another tab deletes the date, and takes no click ther
     watch.observe(document.body, { childList: true, subtree: true })
   })
 
-  const other = await context.newPage()
-  await other.clock.setFixedTime(new Date("2026-10-14T08:00:00Z"))
-  await other.goto("/app")
-  await goOn(other)
-  await tiles(other).click()
-  await button(other, "Supprimer").click()
-  const question = asked(other, /^Supprimer « Basket » \?/)
-  await question
-    .getByRole("radio", { name: "Cet événement", exact: true })
-    .check()
-  await readTheQuestion(other)
-  await question.getByRole("button", { name: "Supprimer" }).click()
-  await expect(tiles(other)).toHaveCount(0)
+  await deleteInOtherTab(context, "Cet événement")
 
   await expect(page.getByRole("alert")).toContainText(
     "Cet événement n’existe plus, mais d’autres dates sont toujours là.",
@@ -193,6 +200,42 @@ test("closes the menu when another tab deletes the date, and takes no click ther
   await save(page)
   await goBack(page)
   await expectWeeks(page, [1, 1, 1, 1])
+})
+
+test("does not save with a key that is still down after a question that is over", async ({
+  page,
+  context,
+}) => {
+  await fillPractice(page)
+  await pick(page, /^Toutes les semaines/)
+  await save(page)
+  await goOn(page)
+  await tiles(page).click()
+  await button(page, "Modifier").click()
+  await pick(page, /^Tous les jours/)
+  await button(page, "Enregistrer").click()
+  const question = asked(page, /^Modifier « Basket » \?/)
+  await expect(question).toBeVisible()
+  await deleteInOtherTab(context, "Tous les événements")
+  await expect(tiles(page)).toHaveCount(0)
+  await readTheQuestion(page)
+
+  // Held for longer than the moment when the form takes no press.
+  for (let times = 0; times < 24; times += 1) {
+    await page.keyboard.down("Enter")
+    await page.waitForTimeout(40)
+  }
+  await page.keyboard.up("Enter")
+  await expect(
+    page.getByText(/^Cet événement a changé entre-temps/),
+  ).toBeVisible()
+  await expect(button(page, "Enregistrer")).toBeFocused()
+  await expect(repeat(page)).toHaveText("Tous les jours")
+  await expect(tiles(page)).toHaveCount(0)
+
+  await page.keyboard.press("Enter")
+  await expect(field(page, "Titre")).toBeHidden()
+  await expect(tiles(page)).not.toHaveCount(0)
 })
 
 /** With Tab: a date takes the focus once for each of its parts, and its icon. */

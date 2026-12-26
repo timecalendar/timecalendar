@@ -193,6 +193,7 @@ describe("the rule of a series", () => {
     expect(await repeatLine()).toHaveTextContent(
       "Toutes les 2 semaines, le jeudi",
     )
+    await questionTakesAnswers()
     await userEvent.keyboard("{Enter}")
     await title("Modifier « Basket » ?")
     await questionTakesAnswers()
