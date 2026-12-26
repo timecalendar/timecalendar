@@ -414,6 +414,18 @@ type Asked = {
   readonly value: string
   readonly offeredAt: string
 }
+/** The student deletes the item with this text, or types over it: it is asked for no more. */
+const isRemovedHere = (
+  { kind, name, value }: Asked,
+  before: Dump,
+  after: Dump,
+): boolean =>
+  [...before].some(
+    ([key, { kind: its, fields }]) =>
+      its === kind &&
+      encode(fields[name]) === value &&
+      encode(after.get(key)?.fields[name]) !== value,
+  )
 /** What goes with a copy of a device, or with its backup. */
 type Remembered = Pending & {
   readonly isDamaged: boolean
@@ -880,6 +892,9 @@ export class Judge {
   ): void {
     this.#see(after)
     this.#show(device, after)
+    this.#asked = this.#asked.filter(
+      (one) => one.device !== device || !isRemovedHere(one, before, after),
+    )
     const pending = this.#pendingOf(device)
     for (const [key, record] of after) {
       const old = before.get(key)
@@ -935,7 +950,9 @@ export class Judge {
           replaced,
           under,
           over: waits.has(`${key}.${field}`)
-            ? (replaced ?? this.#findOwn(device, what, previous))
+            ? (replaced ??
+              this.#findOwn(device, what, previous) ??
+              this.#findTakenAway(what, previous))
             : null,
           isUncertain: creation !== null && !isKnown,
           goesWith: isKnown ? creation : null,

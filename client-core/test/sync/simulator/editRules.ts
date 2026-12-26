@@ -100,8 +100,8 @@ export class EditRules {
   /**
    * What is typed is typed now. What the device writes by itself has no time, unless it
    * takes the place of an edit that waits: that one was typed, and the account never heard
-   * of it. What waits may also hide a newer value of the account. So may a creation that was
-   * accepted without this field, until its page comes.
+   * of it. What waits may also hide a newer value of the account. From what the device writes
+   * by itself, so may a creation that was accepted without this field, until its page comes.
    */
   #read(
     { isRepair }: Extract<Edit, { do: "create" | "change" }>,
@@ -125,6 +125,7 @@ export class EditRules {
       creation && !replaces.includes(creation.id) ? creation.id : null
     const leftOut = rows.filter(
       ({ action, accepted, fields }) =>
+        isRepair &&
         action === "create" &&
         accepted !== null &&
         accepted > position &&

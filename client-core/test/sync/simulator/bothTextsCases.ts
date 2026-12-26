@@ -756,7 +756,47 @@ const BACK_WITHOUT_NOTE = [
 ]
 
 /** Without a check of their own: the rules of the judge find the bug. */
+/** What device 1 gives back after a restore hides the text of device 2 on its screen. */
+const TYPED_OVER_REPAIR = define(
+  "both texts: one that was hidden by what the device gives back is not replaced by an edit",
+  script(
+    [EVENT],
+    0,
+    [
+      add(0),
+      type(0, "first"),
+      sync(0),
+      sync(1),
+      sync(2),
+      backUpServer,
+      type(0, "taken"),
+      sync(0),
+      sync(1),
+      restoreServer,
+      sync(2),
+      type(2, "account"),
+      sync(2),
+      step(1),
+      step(1),
+      type(1, "local"),
+      remove(1),
+      sync(1),
+      sync(0),
+      sync(2),
+    ],
+    { devices: 3 },
+  ),
+  {
+    check: all(
+      show(0, ["account"], ["taken"]),
+      show(1, ["account"]),
+      show(2, ["account"]),
+    ),
+  },
+)
+
 export const BOTH_TEXTS_SPOTS = [
+  { bug: "typedSawHidden", one: TYPED_OVER_REPAIR },
   {
     bug: "typedHidesOther",
     one: define(

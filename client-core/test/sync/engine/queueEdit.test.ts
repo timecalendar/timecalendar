@@ -308,9 +308,6 @@ describe("queueEdit, for what the device writes by itself", () => {
       const rows = [row({ id: "creation", ...creation, fields, accepted })]
       const [repair] = rowsOf(queueEdit(follow, withContext({ rows })))
       expect(repair).toMatchObject({ fields: ["title"], at: null, seen })
-      // What the student types saw no more than that either.
-      const [typed] = rowsOf(queueEdit(setTitle("a"), withContext({ rows })))
-      expect(typed).toMatchObject({ fields: ["title"], at: iso(NOW), seen })
     },
   )
 

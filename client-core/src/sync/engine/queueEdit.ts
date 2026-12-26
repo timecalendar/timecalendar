@@ -140,7 +140,10 @@ function setFields(
     const before = own.filter(
       (row) => !(row.action === "create" && isOnlyHere(row)),
     )
-    const leftOut = rows.filter((row) => isLeftOut(row, field, position))
+    // Whoever types saw what the screen showed. A repair saw nothing.
+    const leftOut = isRepair
+      ? rows.filter((row) => isLeftOut(row, field, position))
+      : []
     return replaceRows(
       {
         kind,

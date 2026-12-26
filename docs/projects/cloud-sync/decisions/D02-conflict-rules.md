@@ -45,8 +45,9 @@ starts.
 - `seen`: the account counter up to which the device had read everything at that moment, or the version of its own last
   accepted change to that field, if that is higher. When an answer accepts a change, the rows still waiting on the same field take its
   version. When a change of the same field still waits on the device, `seen` is no higher than the one of that change:
-  the screen kept what waits, so the student never saw what came since. A device that had seen a value, or had written it
-  itself, always replaces it, whatever the clocks say.
+  the screen kept what waits, so the student never saw what came since. This does not concern a calendar that is added
+  again: no text of it is offered. A device that had seen a value, or had written it itself, always replaces it, whatever
+  the clocks say.
 
 **What counts as seen, for one field of one record.** The server takes the highest of `seen` and the versions really written on
 that field by the edits this change replaces, and by the changes before it in the same request, new or repeated. An edit answered
