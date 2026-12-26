@@ -190,7 +190,12 @@ const cutBeforeTheEvent = (
       [...taskThenItsEvent, step(1, "loseAnswer"), ...actions],
       { page: 2, accounts: 2 },
     ),
-    { accepts, check: holds("task", { text: "old" }, {}) },
+    // The real server cuts by size: the event leaves with its task there.
+    {
+      accepts,
+      acceptsOnServer: [],
+      check: holds("task", { text: "old" }, {}),
+    },
   )
 /** The same, and both left. The phone does not know that the event did. */
 const afterTheEvent = (name: string, actions: readonly Action[]): Case =>
@@ -578,7 +583,8 @@ const ACCEPTED: readonly Case[] = [
       [...taskThenItsEvent, step(1, "loseAnswer"), { a: "wipe", d: 1 }],
       { page: 2 },
     ),
-    { accepts: ["lostDevice"] },
+    // The real server cuts by size: the event leaves with its task there.
+    { accepts: ["lostDevice"], acceptsOnServer: [] },
   ),
   cutBeforeTheEvent(
     "the student removes the data",
