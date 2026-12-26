@@ -4,16 +4,19 @@ import {
   type Timetable,
   type TimetableClass,
 } from "@timecalendar/client-core/classes"
+import { useSyncExternalStore } from "react"
 
 import {
   calendarEvents,
   db,
   notInArray,
   type SavedClass,
+  subscribeToTableChanges,
   type Transaction,
   trackTableChanges,
   userCalendars,
 } from "@/db"
+import { recordUnknownError } from "@/firebase"
 
 import { readReplacedCalendars } from "./replaced-calendars"
 
@@ -30,10 +33,10 @@ export interface StudentTimetable {
 }
 
 /** Finds the classes of these calendars, and those of the ones they replaced. */
-export function indexStudentClasses<T extends TimetableClass>(
-  events: readonly T[],
+export function indexStudentClasses(
+  events: readonly StudentClass[],
   calendars: readonly { id: string }[],
-): Timetable<T> {
+): Timetable<StudentClass> {
   const index = indexTimetable(events, calendars)
   const replaced = readReplacedCalendars()
   if (replaced.size === 0) return index
@@ -111,14 +114,39 @@ export function copyPresentClass(
   return present ? copyClass(present, index) : null
 }
 
+const TABLES = [calendarEvents, userCalendars]
+
 let revision: (() => number) | undefined
 let known: { revision: number; timetable: StudentTimetable } | undefined
 
 /** The same, read again only when the timetable or the list of calendars changed. */
 export function readTimetable(): StudentTimetable {
-  revision ??= trackTableChanges([calendarEvents, userCalendars])
+  revision ??= trackTableChanges(TABLES)
   const now = revision()
   if (known?.revision !== now)
     known = { revision: now, timetable: loadTimetable() }
   return known.timetable
 }
+
+let shown: StudentTimetable | null = null
+
+function followTimetable(onChange: () => void): () => void {
+  const read = () => {
+    try {
+      shown = readTimetable()
+    } catch (error) {
+      // The one before stays.
+      recordUnknownError(error, "event-checklists/timetable")
+    }
+    onChange()
+  }
+  read()
+  return subscribeToTableChanges(TABLES, read)
+}
+
+/**
+ * The same for a screen, drawn together with the lists that show the classes. Null until
+ * the first read.
+ */
+export const useTimetable = (): StudentTimetable | null =>
+  useSyncExternalStore(followTimetable, () => shown)

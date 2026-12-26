@@ -152,7 +152,6 @@ export {
   toDateShown,
   toExamTarget,
   toSchoolClass,
-  toTaskTarget,
 } from "./shown-class"
 export {
   type CalendarSyncOptions,

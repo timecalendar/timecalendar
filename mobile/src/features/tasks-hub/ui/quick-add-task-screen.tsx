@@ -37,7 +37,6 @@ import {
   eventKey,
   eventUidFromParam,
   resolveLocale,
-  toTaskTarget,
 } from "@/features/calendar/data"
 import {
   eventWhen,
@@ -106,7 +105,7 @@ export function QuickAddTaskScreen() {
   const pinnedEventUid = eventUidFromParam(params.eventUid)
   // The preselected event stays pickable even past the picker's cap.
   const { pickerEvents, now, zone } = useTasksHub({ pinnedEventUid })
-  const { event, isGone, hasChanged, pick } = usePickedEvent(
+  const { event, target, isGone, hasChanged, pick } = usePickedEvent(
     pickerEvents,
     pinnedEventUid,
     zone,
@@ -138,7 +137,6 @@ export function QuickAddTaskScreen() {
   const ready = isComplete && !isGone
 
   const write = async (): Promise<boolean> => {
-    const target = event && toTaskTarget(event, zone)
     if (!edited) return target !== undefined && addTask(target, content)
     const undo = await changeTask(edited.uuid, {
       content: hasNewText ? content : undefined,

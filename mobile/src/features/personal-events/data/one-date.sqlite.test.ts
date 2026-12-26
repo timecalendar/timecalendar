@@ -11,10 +11,10 @@ import {
   writeStudentEdits,
 } from "@/db"
 import {
+  type CalendarEvent,
   eventKey,
   toDateShown,
   toExamTarget,
-  toTaskTarget,
   useEventDetails,
 } from "@/features/calendar/data"
 import { setClassExam, undoMarks } from "@/features/class-marks/data"
@@ -159,6 +159,13 @@ const inScreens = (edit: () => unknown) =>
   })
 
 const noLonger = /no longer shows this date/u
+
+/** What the sheet of a task gives for the date that is picked. */
+function toTaskTarget(event: CalendarEvent, zone: string) {
+  const date = toDateShown(event, zone)
+  if (!date) throw new Error("This is a class")
+  return date
+}
 
 /** One date as a screen that is open shows it. */
 const dateOn = async (day: string) =>

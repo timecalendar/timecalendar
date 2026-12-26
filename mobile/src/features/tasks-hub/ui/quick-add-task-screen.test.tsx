@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react-native"
+import { indexTimetable } from "@timecalendar/client-core/classes"
 import { router, useLocalSearchParams } from "expo-router"
 
 import { haptics } from "@/design"
-import type { CalendarEvent } from "@/features/calendar/data"
+import { type CalendarEvent, toSchoolClass } from "@/features/calendar/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   groupTasks,
@@ -28,9 +29,11 @@ jest.mock("@/features/tasks-hub/data", () => ({
   useTasksHub: jest.fn(),
   useTaskActions: jest.fn(),
 }))
-jest.mock("@/features/calendar-sources/data", () => ({
-  ...jest.requireActual<object>("@/features/calendar-sources/data"),
-  useUserCalendarsSnapshot: () => ({ calendars: [{ id: "cal-1" }] }),
+/** The classes of the last `hub()`. */
+let mockIndex = indexTimetable([], [])
+jest.mock("@/features/event-checklists/data", () => ({
+  ...jest.requireActual<object>("@/features/event-checklists/data"),
+  useTimetable: () => ({ index: mockIndex }),
 }))
 // The date on the real database: `quick-add-elsewhere.sqlite.test.tsx`.
 jest.mock("@/features/personal-events/data", () => ({
@@ -55,7 +58,11 @@ const NOW = new Date("2026-12-14T09:00:00Z")
 
 /** A class goes to the write as the sheet shows it, not by its id alone. */
 const asShown = ({ id, title, startsAt }: CalendarEvent): unknown =>
-  expect.objectContaining({ uid: id, title, start: startsAt.toISOString() })
+  expect.objectContaining({
+    uid: id,
+    title,
+    start: startsAt.toISOString().replace(".000", ""),
+  })
 const bdd = timedEvent(
   "td-bdd",
   "2026-12-14T12:30:00Z",
@@ -75,6 +82,7 @@ const reseaux = timedEvent(
 )
 
 function hub(pickerEvents = [bdd, reseaux]): TasksHub {
+  mockIndex = indexTimetable(pickerEvents.map(toSchoolClass), [])
   return {
     ready: true,
     now: NOW,

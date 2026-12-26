@@ -1,7 +1,6 @@
 import type { TimetableClass } from "@timecalendar/client-core/classes"
 
 import type { ClassToMark, ExamTarget } from "@/features/class-marks/data"
-import type { TaskTarget } from "@/features/event-checklists/data"
 import {
   type DateToHold,
   toDateOnScreen,
@@ -45,6 +44,3 @@ export function toDateShown(
 
 export const toExamTarget = (event: ShownEvent, zone: string): ExamTarget =>
   toDateShown(event, zone) ?? toClassShown(event)
-
-export const toTaskTarget = (event: ShownEvent, zone: string): TaskTarget =>
-  toDateShown(event, zone) ?? toSchoolClass(event)

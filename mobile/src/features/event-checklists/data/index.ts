@@ -34,5 +34,5 @@ export {
   type TasksSnapshot,
   useTasks,
 } from "./tasks"
-export { indexStudentClasses } from "./timetable"
+export { useTimetable } from "./timetable"
 export type { ChecklistItem } from "./types"

@@ -39,7 +39,7 @@ import {
   saveTaskPositionsAtStart,
 } from "./first-positions"
 import { loadTasks } from "./tasks"
-import { copyPresentClass, readTimetable } from "./timetable"
+import { copyPresentClass, loadTimetable } from "./timetable"
 import type { ChecklistItem } from "./types"
 
 // Every edit of a task by the student, through the one function that writes them. A
@@ -51,7 +51,7 @@ export type TaskUndo = readonly StudentEdit[]
 /** What a page shows: the id of a class, or a date of an event of the student. */
 export type TargetOfPage = string | DateToHold
 
-/** What the student picks in a list gives the class as it was shown, not its id alone. */
+/** For a class picked in a list: its copy, made when it was picked. */
 export type TaskTarget = TargetOfPage | SavedClass
 
 /**
@@ -164,8 +164,14 @@ interface TaskOwner {
   owner: RecordFields["task"]["owner"]
 }
 
-const findClassOwner = (uid: string): TaskOwner | null => {
-  const copy = copyPresentClass(readTimetable(), uid)
+// A write reads the timetable of its transaction: the one that is kept waits for SQLite to
+// tell of a change, which can come later.
+function findClassOwner(
+  tx: Transaction,
+  uid: string,
+  timetable = loadTimetable(tx),
+): TaskOwner | null {
+  const copy = copyPresentClass(timetable, uid)
   return copy && { uid, owner: { class: copy } }
 }
 
@@ -176,10 +182,12 @@ function findEventOwner(tx: Transaction, uid: string): TaskOwner | null {
   return { uid, owner: { personalEvent: uid } }
 }
 
-/** The class that the student saw, by the rule of the saved tasks: its id can be another's. */
-function findShownClassOwner(shown: SavedClass): TaskOwner {
-  const found = findClass(shown, readTimetable().index)
-  const owner = found && findClassOwner(found.events[0].uid.trim())
+/** The class that was picked, by the rule of the saved tasks: its id can be another's. */
+function findPickedClassOwner(tx: Transaction, picked: SavedClass): TaskOwner {
+  const timetable = loadTimetable(tx)
+  const found = findClass(picked, timetable.index)
+  const owner =
+    found && findClassOwner(tx, found.events[0].uid.trim(), timetable)
   if (!owner) throw new EventChangedError()
   return owner
 }
@@ -191,7 +199,7 @@ function findOwner(
   say: SayMoved,
 ): TaskOwner {
   if (typeof target !== "string") {
-    if (!("zone" in target)) return findShownClassOwner(target)
+    if (!("zone" in target)) return findPickedClassOwner(tx, target)
     // Never a class that has the same id since: the student saw the event.
     const uid = holdDate(tx, target, say)
     return { uid, owner: { personalEvent: uid } }
@@ -199,7 +207,7 @@ function findOwner(
   const eventUid = target.trim()
   return (
     // When both have the id, the page of this id shows the class (`useEventDetails`).
-    findClassOwner(eventUid) ??
+    findClassOwner(tx, eventUid) ??
     findEventOwner(tx, eventUid) ?? {
       uid: eventUid,
       // A refresh took the class away while its screen was open: the task is kept, and
@@ -308,7 +316,7 @@ function makeTaskAgain({ item, target }: ShownTask, text: string): TaskUndo {
   const undo = editLists((tx) => {
     const found =
       typeof target === "string"
-        ? findClassOwner(item.eventUid)
+        ? findClassOwner(tx, item.eventUid)
         : isOnlyDate(tx, item.eventUid, target)
           ? findEventOwner(tx, item.eventUid)
           : null

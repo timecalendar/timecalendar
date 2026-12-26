@@ -14,7 +14,10 @@ import {
   dump,
   migrateAppDatabase,
 } from "@/test-support/app-database"
-import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import {
+  holdChanges,
+  type NodeExpoDatabase,
+} from "@/test-support/node-expo-sqlite"
 import {
   classRow,
   insertCalendars,
@@ -121,6 +124,16 @@ async function open() {
         await screensToFollow()
       })
     },
+    /** "Save" is pressed before the app hears of the refresh, as on a slow phone. */
+    saveUntold: (rows: readonly Row[]) =>
+      act(async () => {
+        const tell = holdChanges()
+        await commitSync(rows)
+        void fireEvent.press(button())
+        await screensToFollow()
+        tell()
+        await screensToFollow()
+      }),
     /** The rows that are ticked: one at most. */
     ticked: () =>
       view
@@ -208,15 +221,45 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
     expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
   })
 
-  it.each<[string, Row[], string]>([
+  const CHANGES: [string, Row[], string][] = [
     ["two classes exchange their ids", EXCHANGED, "C-2"],
+    [
+      "it has a new id and a new room, and another one has its id and its hour",
+      [
+        { ...ALGEBRA, uid: "C-9", location: "Z9" },
+        { ...moved(HISTORY, 27), uid: "C-1" },
+      ],
+      "C-9",
+    ],
     ["the class moves", [moved(ALGEBRA, 29), HISTORY], "C-1"],
     ["nothing changes", [ALGEBRA, HISTORY], "C-1"],
-  ])(
-    "goes to its class when it is saved before the sheet shows that %s",
+  ]
+
+  it.each(CHANGES)(
+    "is on the same class on the screen and once saved, when %s",
     async (_, rows, uid) => {
-      const { saveDuring } = await openOnAlgebra()
-      await saveDuring(rows)
+      const { refresh, save, ticked } = await openOnAlgebra()
+      await refresh(rows)
+      expect(ticked()).toEqual([rowOf(uid)])
+      await save()
+      expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
+    },
+  )
+
+  it.each(
+    CHANGES.flatMap(([name, rows, uid]) =>
+      (["saveDuring", "saveUntold"] as const).map((press) => ({
+        name,
+        rows,
+        uid,
+        press,
+      })),
+    ),
+  )(
+    "goes to its class when it is saved before the sheet shows that $name ($press)",
+    async ({ rows, uid, press }) => {
+      const sheet = await openOnAlgebra()
+      await sheet[press](rows)
       expect(router.back).toHaveBeenCalledTimes(1)
       expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
     },
@@ -259,11 +302,20 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
     },
   )
 
-  it.each(LOST)(
-    "goes nowhere when it is saved before the sheet shows that the class is gone and %s",
-    async (_, rows) => {
-      const { saveDuring, notice, waits } = await openOnAlgebra()
-      await saveDuring(rows)
+  it.each(
+    LOST.flatMap(([name, rows]) =>
+      (["saveDuring", "saveUntold"] as const).map((press) => ({
+        name,
+        rows,
+        press,
+      })),
+    ),
+  )(
+    "goes nowhere when it is saved before the sheet shows that the class is gone and $name ($press)",
+    async ({ rows, press }) => {
+      const sheet = await openOnAlgebra()
+      const { notice, waits } = sheet
+      await sheet[press](rows)
       expect(router.back).not.toHaveBeenCalled()
       expect(classWithTask()).toEqual([])
       waits()
@@ -272,6 +324,58 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
       )
     },
   )
+
+  /** Another class, before the picked one in the list. */
+  const ROOM_B2 = { uid: "B-1", location: "B2" }
+  it.each<[string, Row]>([
+    [
+      "is cancelled",
+      { ...ALGEBRA, fields: JSON.stringify({ canceled: true }) },
+    ],
+    ["is over", { ...ALGEBRA, endsAt: "2026-10-26T07:30:00.000Z" }],
+  ])(
+    "goes to no other class with its name and hour when it %s",
+    async (_, row) => {
+      const start = { startsAt: "2026-10-26T07:00:00.000Z" }
+      const { refresh, pick, type, save, ticked, waits } = await openOnAlgebra()
+      const today = { ...ALGEBRA, ...start, endsAt: "2026-10-26T10:00:00.000Z" }
+      await refresh([today, HISTORY])
+      await pick("C-1")
+      await type("Water")
+      await refresh([
+        { ...row, ...start },
+        { ...today, ...ROOM_B2 },
+      ])
+      expect(ticked()).toEqual([])
+      waits()
+      await tooLong()
+      const before = dump(database)
+      await save()
+      expect(dump(database)).toEqual(before)
+    },
+  )
+
+  it("goes to no other class with its name and hour when the list ends before it", async () => {
+    const { refresh, save, ticked, waits } = await openOnAlgebra()
+    const earlier = Array.from({ length: 79 }, (_, index) => ({
+      ...HISTORY,
+      uid: `E-${index}`,
+      startsAt: new Date(Date.UTC(2026, 9, 26, 9, index)).toISOString(),
+      endsAt: "2026-10-26T12:00:00.000Z",
+    }))
+    await refresh([...earlier, { ...ALGEBRA, ...ROOM_B2 }, ALGEBRA])
+    if (params.eventUid) {
+      // The class that the page before gave is always in the list.
+      await save()
+      expect(classWithTask()).toEqual([["C-1", "Algebra", "found"]])
+      return
+    }
+    expect(ticked()).toEqual([])
+    waits()
+    const before = dump(database)
+    await save()
+    expect(dump(database)).toEqual(before)
+  })
 
   it("says that the class changed when its row shows another one", async () => {
     const { refresh, pick, notice } = await openOnAlgebra()
