@@ -3,6 +3,7 @@ import { type App, loadOldApp } from "./apps"
 import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
+import { SERIES_EDIT_BUGS } from "./seriesEditBugs"
 import type { WorldOptions } from "./world"
 
 // The 54 bugs of the research (X06, `sim/x06-mutants.ts`), planted again in the
@@ -422,6 +423,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 /** Rules that are newer than the research: the contract, and what was found here. */
 export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
+  ...SERIES_EDIT_BUGS,
   ...MOVED_TO_DELETED_BUGS,
   ...BOTH_TEXTS_BUGS,
   {
@@ -3866,6 +3868,8 @@ export function plant({ name, patches }: Bug) {
   return { plugin, check }
 }
 
+const OTHER_BUGS: readonly Bug[] = []
+
 /** The scripts that see the bug: the first one, or all of these. */
 export async function findBug(
   bug: Bug,
@@ -3883,8 +3887,16 @@ export async function findBug(
   const getOldApp = () => (oldApp ??= loadOldApp([plugin]))
   // The scripts written for one bug are the last ones. Those of repeating events load an
   // older app too: they go first for their own bugs, and last for the others.
-  const isFirst = ({ name }: { name: string }) =>
-    name.startsWith("series:") === SERIES_BUGS.includes(bug)
+  const getGroup = ({ name }: { name: string }) =>
+    name.startsWith("dates:")
+      ? SERIES_EDIT_BUGS
+      : name.startsWith("series:")
+        ? SERIES_BUGS
+        : OTHER_BUGS
+  const own =
+    [SERIES_EDIT_BUGS, SERIES_BUGS].find((bugs) => bugs.includes(bug)) ??
+    OTHER_BUGS
+  const isFirst = (one: { name: string }) => getGroup(one) === own
   const all = ALL_CASES.toReversed()
   const last = all.filter((one) => !isFirst(one))
   const scripts = [...all.filter(isFirst), ...last]
