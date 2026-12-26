@@ -44,7 +44,10 @@ function countLooks() {
 }
 
 /** `size` lines, as many waiting changes, and ten times as many items. */
-function makeDevice(size: number, make = task) {
+function makeDevice(
+  size: number,
+  make: (text: string, record: string) => LocalRecord = task,
+) {
   const { watch, getLooks } = countLooks()
   const records: LocalRecord[] = []
   const offers: OfferedText[] = []
