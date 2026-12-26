@@ -23,7 +23,6 @@ export class SendPushJob implements JobProcessorInterface {
     const { subscriptionId, token, calendarIds, push, sendBefore } = job.data
     const isSilent = !push.notification
 
-    if (sendBefore !== undefined && now().getTime() > sendBefore) return
     // A server that stopped during a send leaves the job stalled, and may have
     // sent the message: to miss a day is accepted, to send it twice is worse.
     if (isSilent && job.stalledCounter > 0) return
@@ -46,6 +45,7 @@ export class SendPushJob implements JobProcessorInterface {
       BACKGROUND_REFRESH_ENABLED && subscription.refreshesInBackground
     // A silent message only starts the app.
     if (isSilent && !wakesApp) return
+    if (sendBefore !== undefined && now().getTime() >= sendBefore) return
 
     // notify() returns null on confirmed dead-token errors (unregistered or
     // invalid token): hard-delete the dead subscription and its FCM channel

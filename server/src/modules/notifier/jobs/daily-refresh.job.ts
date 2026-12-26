@@ -85,7 +85,12 @@ export class DailyRefreshJob implements JobProcessorInterface {
       {
         afterId: page[page.length - 1].subscriptionId,
       } satisfies DailyRefreshJobData,
-      afterTheAlerts,
+      // The rest of the phones depend on it, and a page read twice sends nothing twice.
+      {
+        ...afterTheAlerts,
+        attempts: 3,
+        backoff: { type: "fixed", delay: 1000 },
+      },
     )
   }
 }

@@ -250,18 +250,15 @@ describe("the daily message, sent once", () => {
     expect(sent.sort()).toEqual(everyToken)
   })
 
-  it("reaches every phone once when a run stops in the middle", async () => {
+  it("reaches every phone once when a page fails", async () => {
     isSentWithoutWaiting()
     jest.spyOn(console, "error").mockImplementation()
     findRefreshingInBackground
       .mockImplementationOnce(async () =>
         phones.slice(0, DAILY_REFRESH_PAGE_SIZE),
       )
-      .mockRejectedValueOnce(new Error("the server stopped"))
+      .mockRejectedValueOnce(new Error("the database is away"))
 
-    await runOnce()
-    await waitUntilIdle()
-    expect(sent).toHaveLength(DAILY_REFRESH_PAGE_SIZE)
     await runOnce()
     await waitUntilIdle()
 
