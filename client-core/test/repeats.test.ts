@@ -408,7 +408,7 @@ describe("a changed date whose series cannot be read here", () => {
     ...BASKET,
     id,
     repeat: { ...examples.rule, from: day ?? "2026-10-15", ...parts },
-    partOf: day && { event: "basket", day },
+    partOf: day === null ? null : { event: "basket", day },
   })
   const UNKNOWN = { zone: "Mars/Olympus" }
   const changed = (day: string) => ({
