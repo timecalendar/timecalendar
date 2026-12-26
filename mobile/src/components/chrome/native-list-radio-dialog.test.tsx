@@ -298,6 +298,45 @@ describe("NativeListRadioDialog on android", () => {
     expect(select).toHaveBeenCalledWith("b")
   })
 
+  describe("with a last line that opens a page", () => {
+    const open = jest.fn()
+    const more = { label: "Custom", isSelected: false, onPress: open }
+
+    it("is a button under a divider, not one of the answers", async () => {
+      const view = await render(dialog({ more }))
+      expect(view.getByTestId("compose-divider")).toBeOnTheScreen()
+      expect(view.getAllByRole("radio")).toHaveLength(2)
+      const line = view.getByRole("button", { name: "Custom" })
+      expect(line).toHaveProp("testID", "dialog-more")
+      expect(line.props.background).toBeUndefined()
+      const { top, bottom } = line.props.padding
+      expect(top + 24 + bottom).toBeGreaterThanOrEqual(48)
+      await fireEvent.press(line)
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(select).not.toHaveBeenCalled()
+      expect(dismiss).not.toHaveBeenCalled()
+    })
+
+    it("shows what was made there with the tint of the picked answer", async () => {
+      const view = await render(
+        dialog({
+          more: { ...more, detail: "Every 2 weeks", isSelected: true },
+        }),
+      )
+      const line = view.getByRole("button", { name: "Custom, Every 2 weeks" })
+      expect(line.props.background).toBe(
+        composite(Colors.light.primarySoft, Colors.light.background),
+      )
+      expect(view.getByText("Every 2 weeks")).toBeOnTheScreen()
+    })
+
+    it("is not there for the others", async () => {
+      const view = await render(dialog())
+      expect(view.queryByTestId("compose-divider")).toBeNull()
+      expect(view.queryByTestId("dialog-more")).toBeNull()
+    })
+  })
+
   it("renders nothing while hidden", async () => {
     const view = await render(dialog({ visible: false }))
     expect(view.queryByTestId("compose-host")).toBeNull()

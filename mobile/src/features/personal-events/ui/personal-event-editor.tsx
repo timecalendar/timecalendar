@@ -40,6 +40,7 @@ import {
 import { recordUnknownError } from "@/firebase"
 import { ResponsiveContentWidths, Spacing } from "@/theme"
 
+import { useShareFormSheet } from "./form-sheet"
 import { leaveAfterDelete } from "./leave-after-delete"
 import {
   PersonalEventFields,
@@ -190,6 +191,7 @@ export function PersonalEventEditor({
   const dirty =
     isEventFormDirty(values, initial) || repeat?.form.isChanged === true
   const guard = useDiscardChangesGuard({ dirty, busy: saving })
+  useShareFormSheet(repeat, dirty || saving)
 
   const update: UpdateEventFormValue = (key, value) => {
     setValues((previous) =>

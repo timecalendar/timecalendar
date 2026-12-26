@@ -19,6 +19,11 @@ export {
   type AndroidNumberFieldProps,
 } from "@/components/chrome/android-number-field"
 export {
+  AndroidSelectField,
+  type AndroidSelectFieldOption,
+  type AndroidSelectFieldProps,
+} from "@/components/chrome/android-select-field"
+export {
   type FilterChipItem,
   FilterChipRow,
   type FilterChipRowProps,

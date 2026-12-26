@@ -1,7 +1,10 @@
 import {
+  choiceOfDraft,
+  draftOf,
   REPEAT_PRESETS,
   type RepeatChoice,
 } from "@timecalendar/client-core/events"
+import { router } from "expo-router"
 import { Keyboard, Platform } from "react-native"
 
 import {
@@ -42,11 +45,13 @@ export function RepeatLine({
   repeat,
   notes,
   reader,
+  isSaving,
 }: {
   repeat: FormRepeat
   /** What stands under the line. An iPhone says it when it changes, not at first. */
   notes: string
   reader: Reader
+  isSaving: boolean
 }) {
   const { t } = reader
   useSpokenChange(notes)
@@ -57,6 +62,8 @@ export function RepeatLine({
   const pick = (value: RepeatOptionValue) => {
     if (value !== "custom") onPick({ ...values, choice: choiceOf(value) })
   }
+  const openPage = () => router.navigate("/personal-event-form/repeat")
+  const custom = t("personalEvents.repeat.custom")
 
   if (Platform.OS === "ios") {
     const lines = options.map(toMenuOption)
@@ -68,11 +75,24 @@ export function RepeatLine({
         label={label}
         valueLabel={valueLabel}
         value={picked}
-        groups={[lines.slice(0, 1), lines.slice(1)]}
+        groups={[
+          lines.slice(0, 1),
+          lines.slice(1),
+          [{ value: "custom", label: custom }],
+        ]}
         onPick={(value) => {
           // Not before: the form would move under its menu.
           Keyboard.dismiss()
-          pick(value)
+          if (value !== "custom") return pick(value)
+          // The end of a save closes the page on top, which must be the form.
+          if (isSaving) return
+          // On an iPhone all that the page shows is already picked.
+          if (!form.choice)
+            onPick({
+              ...values,
+              choice: choiceOfDraft(draftOf(null, form.day), form.day),
+            })
+          openPage()
         }}
       />
     )
@@ -99,6 +119,15 @@ export function RepeatLine({
           label: name,
           detail: meaning,
         }))}
+        more={{
+          label: custom,
+          detail: picked === "custom" ? valueLabel : undefined,
+          isSelected: picked === "custom",
+          onPress: () => {
+            onOpenList(null)
+            if (!isSaving) openPage()
+          },
+        }}
         testID={`${TEST_ID}-choices`}
         onSelect={(value) => {
           onOpenList(null)

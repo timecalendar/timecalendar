@@ -19,6 +19,7 @@ import type { FormRepeat } from "./use-form-repeat"
 export function repeatParts(
   repeat: FormRepeat,
   reader: Reader,
+  isSaving: boolean,
 ): NonNullable<PersonalEventLayoutProps["repeat"]> {
   const ios = Platform.OS === "ios"
   const { form } = repeat
@@ -29,7 +30,12 @@ export function repeatParts(
   const spoken = [...notes.texts, ...(note ? [plainEndNote(note)] : [])]
   return {
     line: (
-      <RepeatLine repeat={repeat} notes={spoken.join(" ")} reader={reader} />
+      <RepeatLine
+        repeat={repeat}
+        notes={spoken.join(" ")}
+        reader={reader}
+        isSaving={isSaving}
+      />
     ),
     notes: notes.texts.length > 0 ? <RepeatNotes notes={notes} /> : null,
     end: form.choice && {

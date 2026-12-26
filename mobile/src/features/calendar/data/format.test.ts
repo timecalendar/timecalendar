@@ -7,6 +7,7 @@ import {
   formatFullDateTime,
   formatFullDay,
   formatHourStartLabel,
+  formatListedDay,
   formatMonthYear,
   formatNarrowWeekday,
   formatShortDateTime,
@@ -111,6 +112,26 @@ describe("formatWholeDay", () => {
     expect(formatWholeDay(lateEvening, "fr", "UTC")).toBe(
       "mer. 30 septembre 2026",
     )
+  })
+})
+
+describe("formatListedDay", () => {
+  it.each([
+    ["2026-10-15", "jeu. 15 oct.", "Thu Oct 15"],
+    ["2026-10-01", "jeu. 1er oct.", "Thu Oct 1"],
+    ["2026-10-31", "sam. 31 oct.", "Sat Oct 31"],
+  ])("names %s without a comma", (day, fr, en) => {
+    const noon = new Date(`${day}T12:00:00.000Z`)
+    expect(formatListedDay(noon, "fr", "Europe/Paris")).toBe(fr)
+    expect(formatListedDay(noon, "en", "Europe/Paris")).toBe(en)
+  })
+
+  it("is the day in the display zone", () => {
+    const lateEvening = new Date("2026-09-30T22:30:00.000Z")
+    expect(formatListedDay(lateEvening, "fr", "Europe/Paris")).toBe(
+      "jeu. 1er oct.",
+    )
+    expect(formatListedDay(lateEvening, "fr", "UTC")).toBe("mer. 30 sept.")
   })
 })
 

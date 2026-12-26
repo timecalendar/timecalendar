@@ -254,6 +254,25 @@ export function formatWholeDay(
   )
 }
 
+const LISTED_DAYS = {
+  fr: "EEE d MMM",
+  en: "EEE MMM d",
+} as const satisfies Record<AppLocale, string>
+
+/** A near day in a list with commas: "jeu. 1er oct." / "Thu Oct 1". */
+export function formatListedDay(
+  day: Date,
+  locale: AppLocale,
+  zone: string,
+): string {
+  return withRank(
+    formatInTimeZone(day, zone, LISTED_DAYS[locale], {
+      locale: LOCALES[locale],
+    }),
+    locale,
+  )
+}
+
 export function formatDayMonth(
   day: Date,
   locale: AppLocale,

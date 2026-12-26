@@ -156,7 +156,7 @@ export function PersonalEventFields({
       timeNote={
         isOnlyThisDate ? t("personalEvents.scope.onlyThisDate") : undefined
       }
-      repeat={repeat && repeatParts(repeat, reader)}
+      repeat={repeat && repeatParts(repeat, reader, busy)}
       color={
         <ColorSwatchField
           testID="color-swatch"

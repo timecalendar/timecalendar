@@ -26,7 +26,7 @@ export interface FormRepeat {
   read: (picked: RepeatValues) => RepeatForm
   openList: RepeatList | null
   onOpenList: (list: RepeatList | null) => void
-  /** Another one closes what the system has open, such as the menu of an iPhone. */
+  /** Another one closes the menu of an iPhone and the page "Personnaliser". */
   openKey: string
 }
 
@@ -107,15 +107,19 @@ export function useFormRepeat(typed: TypedTime): FormRepeat | null {
   // A line that goes away would come back with its dialog open.
   const hasLine = form && (openList === "choice" || form.choice)
   if (openList && !hasLine) setOpenList(null)
-  return (
-    form && {
-      picked,
-      onPick: setPicked,
-      form,
-      read,
-      openList,
-      onOpenList: setOpenList,
-      openKey: isNewEvent ? "new" : "own",
-    }
+  const openKey = isNewEvent ? "new" : "own"
+  // The same object while nothing of it changes: the page "Personnaliser" gets it.
+  return useMemo(
+    () =>
+      form && {
+        picked,
+        onPick: setPicked,
+        form,
+        read,
+        openList,
+        onOpenList: setOpenList,
+        openKey,
+      },
+    [picked, form, read, openList, openKey],
   )
 }

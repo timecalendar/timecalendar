@@ -1,5 +1,6 @@
 import * as androidNumberField from "@/components/chrome/android-number-field.gallery"
 import * as androidRoundDays from "@/components/chrome/android-round-days.gallery"
+import * as androidSelectField from "@/components/chrome/android-select-field.gallery"
 import * as dateTimePicker from "@/components/chrome/date-time-picker.gallery"
 import * as floatingAction from "@/components/chrome/floating-action.gallery"
 import * as glassSurface from "@/components/chrome/glass-surface.gallery"
@@ -80,6 +81,7 @@ export const galleryModules: readonly GalleryModule[] = [
   dateTimePicker,
   androidRoundDays,
   androidNumberField,
+  androidSelectField,
   glassSurface,
   designTokens,
 ]

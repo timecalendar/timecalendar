@@ -2,6 +2,8 @@ import {
   AlertDialog,
   Box,
   Column,
+  HorizontalDivider,
+  Icon as MaterialIcon,
   RadioButton,
   Row,
   Text as MaterialText,
@@ -10,6 +12,7 @@ import {
 } from "@expo/ui/jetpack-compose"
 import {
   background,
+  clickable,
   clip,
   defaultMinSize,
   fillMaxWidth,
@@ -32,8 +35,11 @@ import {
 } from "@/components/chrome/compose-host"
 import { composeOuterMargin } from "@/components/chrome/compose-outer-margin"
 import { composeSemantics } from "@/components/chrome/compose-semantics"
+import { materialSymbolSource } from "@/components/chrome/native-icons"
 import { useAssertOutsideNativeList } from "@/components/chrome/native-list-context"
+import { joinRowName } from "@/design/list/row-name"
 import {
+  ChevronMaxFontScale,
   Colors,
   isAccessibilityTextSize,
   useIsAccessibilityTextSize,
@@ -59,6 +65,15 @@ type NativeListRadioDialogOption<Value extends string> = {
   content?: ReactNode
 }
 
+/** A last line that opens a page, where the student makes an answer of their own. */
+type NativeListRadioDialogMore = {
+  label: string
+  /** What was made there, while it is the picked answer. */
+  detail?: string | undefined
+  isSelected: boolean
+  onPress: () => void
+}
+
 type NativeListRadioDialogProps<Value extends string> = {
   visible: boolean
   title: string
@@ -69,6 +84,8 @@ type NativeListRadioDialogProps<Value extends string> = {
   testID: string
   /** What the student must read before the answers. */
   notice?: string | undefined
+  /** Under a divider, after the answers. */
+  more?: NativeListRadioDialogMore | undefined
   /** What comes with the answer, under them all. */
   notes?: readonly string[] | undefined
   /**
@@ -101,6 +118,7 @@ const ROW_PADDING = 12
 const LABEL_GAP = 12
 const RADIO_SIZE = 24
 const DETAIL_GAP = 12
+const DIVIDER_GAP = 8
 // The longest label and its detail on one line, "Toutes les 2 semaines" and "vendredi".
 const LINE_WITH_DETAIL = 240
 /** What a dialog leaves to that line: its margins, its padding, the row and its circle. */
@@ -162,6 +180,7 @@ function RadioDialog<Value extends string>({
   confirmLabel,
   value,
   options,
+  more,
   testID: dialogTestID,
   notice,
   notes,
@@ -220,6 +239,7 @@ function RadioDialog<Value extends string>({
           <DialogBody
             notice={notice}
             options={options}
+            more={more}
             hasRoomForDetail={hasRoomForDetail}
             notes={notes}
             selected={selected}
@@ -259,6 +279,7 @@ function RadioDialog<Value extends string>({
 function DialogBody<Value extends string>({
   notice,
   options,
+  more,
   hasRoomForDetail,
   notes = [],
   selected,
@@ -266,7 +287,7 @@ function DialogBody<Value extends string>({
   onPick,
 }: Pick<
   NativeListRadioDialogProps<Value>,
-  "notice" | "options" | "notes" | "testID"
+  "notice" | "options" | "more" | "notes" | "testID"
 > & {
   hasRoomForDetail: boolean
   selected: Value
@@ -302,6 +323,7 @@ function DialogBody<Value extends string>({
           />
         ))}
       </Column>
+      {more ? <MoreLine {...more} testID={`${bodyTestID}-more`} /> : null}
       {notes.map((note, index) => (
         <MaterialText
           key={note}
@@ -317,6 +339,64 @@ function DialogBody<Value extends string>({
         </MaterialText>
       ))}
     </>
+  )
+}
+
+/** No circle: a tap opens a page, and picks nothing by itself. */
+function MoreLine({
+  label,
+  detail,
+  isSelected,
+  testID: lineTestID,
+  onPress,
+}: NativeListRadioDialogMore & { testID: string }) {
+  const palette = useMaterialColors()
+  const { fontScale } = useWindowDimensions()
+  return (
+    <Column modifiers={[padding(0, DIVIDER_GAP, 0, 0)]}>
+      <HorizontalDivider color={palette.outlineVariant} />
+      <Column modifiers={[padding(0, DIVIDER_GAP, 0, 0)]}>
+        <Row
+          verticalAlignment="center"
+          modifiers={[
+            fillMaxWidth(),
+            clip(Shapes.RoundedCorner(ROW_RADIUS)),
+            ...(isSelected ? [background(palette.secondaryContainer)] : []),
+            testID(lineTestID),
+            clickable(onPress),
+            // Inside the two others, which it would clear.
+            composeSemantics({
+              contentDescription: joinRowName([label, detail]),
+              role: "button",
+            }),
+            // Its words line up with those of the answers.
+            padding(
+              ROW_INSET + RADIO_SIZE + LABEL_GAP,
+              ROW_PADDING,
+              ROW_INSET,
+              ROW_PADDING,
+            ),
+          ]}
+        >
+          <Column
+            verticalArrangement="center"
+            modifiers={[weight(1), defaultMinSize({ minHeight: RADIO_SIZE })]}
+          >
+            <MaterialText color={palette.onSurface} style={labelStyle}>
+              {label}
+            </MaterialText>
+            {detail === undefined ? null : (
+              <HintLines lines={[{ text: detail }]} />
+            )}
+          </Column>
+          <MaterialIcon
+            source={materialSymbolSource("chevron_right")}
+            tint={palette.onSurfaceVariant}
+            size={RADIO_SIZE * Math.min(fontScale, ChevronMaxFontScale)}
+          />
+        </Row>
+      </Column>
+    </Column>
   )
 }
 

@@ -1,4 +1,4 @@
-import { router } from "expo-router"
+import { router, useFocusEffect } from "expo-router"
 import { useEffect, useEffectEvent, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { Alert, BackHandler } from "react-native"
@@ -27,6 +27,14 @@ export function useDiscardChangesGuard({
   const { t } = useTranslation()
   const leaving = useRef(false)
   const prompting = useRef(false)
+  // Back on a page over the form closes that page.
+  const isInFront = useRef(true)
+  useFocusEffect(() => {
+    isInFront.current = true
+    return () => {
+      isInFront.current = false
+    }
+  })
 
   function requestClose() {
     if (leaving.current || busy) return
@@ -66,7 +74,7 @@ export function useDiscardChangesGuard({
   // An effect event reads the latest dirty/busy, so the Android Back
   // subscription is registered once rather than on every keystroke.
   const onHardwareBack = useEffectEvent(() => {
-    if (leaving.current) return false
+    if (leaving.current || !isInFront.current) return false
     requestClose()
     return true
   })
