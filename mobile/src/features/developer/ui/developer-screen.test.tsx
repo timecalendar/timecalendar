@@ -157,7 +157,7 @@ describe.each(["ios", "android"] as const)(
     it("lists the background steps, newest first, and exports them all", async () => {
       const share = jest
         .spyOn(Share, "share")
-        .mockResolvedValue({ action: "sharedAction" })
+        .mockResolvedValue({ action: "sharedAction", activityType: undefined })
       await render(<DeveloperScreen />)
       expect(screen.getByTestId("developer-background-step-0")).toBeTruthy()
       expect(
