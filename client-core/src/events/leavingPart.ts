@@ -14,10 +14,12 @@ import {
 import { type DateOf, daysOfRule, type Repeat, REPEAT_LIMITS } from "./repeat"
 import type {
   SeriesContent,
+  SeriesEdit,
   SeriesEditInput,
   SeriesEvent,
   SeriesEventFields,
 } from "./seriesEdit"
+import { readAgain } from "./typedChange"
 
 // Two devices can each start a part on the same day. The dates of both then have the same
 // names, and nothing stored says which part a mark or a changed date is about. So the first
@@ -138,12 +140,14 @@ function take(content: SeriesContent, step: LeavingStep): SeriesContent {
   return { ...content, events }
 }
 
+type Opening = { found: Found; steps: LeavingStep[] }
+
 /** The open date, once no other part has the names of its series. */
-export function openForEdit({
+function openAlone({
   content,
   open,
   clock,
-}: SeriesEditInput): { found: Found; steps: LeavingStep[] } | null {
+}: Omit<SeriesEditInput, "edit">): Opening | null {
   const found = findOpenDate(content, open, clock)
   if (!found?.opened.series) return found && { found, steps: [] }
   const steps: LeavingStep[] = []
@@ -156,4 +160,15 @@ export function openForEdit({
     now = findOpenDate(next.reduce(take, now.content), open, clock)
   }
   return now && { found: now, steps }
+}
+
+/** The open date, and the edit with what that date has now where nothing was typed. */
+export function openForEdit({
+  edit,
+  ...input
+}: SeriesEditInput): (Opening & { edit: SeriesEdit }) | null {
+  const opening = openAlone(input)
+  if (!opening || edit.do !== "change") return opening && { ...opening, edit }
+  const form = readAgain(opening.found.opened, edit, input.clock)
+  return { ...opening, edit: { ...edit, form } }
 }

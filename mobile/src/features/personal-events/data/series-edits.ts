@@ -316,15 +316,14 @@ export const editSeries = (
       student,
     )
     if (!answered) return askIn(content, request, student)
-    const { plan, date } = answered
+    const { plan } = answered
     applyWrites(tx, plan.writes, new Date())
     const shown =
       plan.event === null
         ? null
         : shownAfter(
             seriesContentOf(tx, readEvent(tx, plan.event).stored),
-            plan.event,
-            { day: date.day, edit: request.edit },
+            plan,
             student.clock,
           )
     return { status: "saved", shown }
@@ -438,8 +437,7 @@ export function holdDate(
   if (say && found && found.event.id !== plan.event) {
     const own = shownAfter(
       seriesContentOf(tx, readEvent(tx, plan.event).stored),
-      plan.event,
-      { day: found.day, edit: { do: "own" } },
+      plan,
       intlClock,
     )
     if (own) say(date, ofSeenDate(own))

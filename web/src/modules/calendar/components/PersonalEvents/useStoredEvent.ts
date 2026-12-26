@@ -1,9 +1,10 @@
 import {
   type DateMove,
   type EventFormValues,
-  type EventTime,
   findAgain,
   findShown,
+  isOfSeries,
+  onDayOf,
   type OpenDate,
   openOf,
   questionOfSeriesEdit,
@@ -15,7 +16,7 @@ import {
   type SeriesContent,
   stateOfSeen,
 } from "@timecalendar/client-core/events"
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { browserClock } from "../../business/dateHelpers"
 import { movedBy } from "../../business/personalEvents"
 import { GONE_AFTER_MS } from "../../business/useEventSelection"
@@ -153,7 +154,18 @@ export function useStoredEvent({
     [state, isNewEvent, last],
   )
   /** Its other dates, or those that it has since the form opened. */
-  const isOfSeries = seen !== null && (!seen.isOnce || seen.name !== null)
+  const isDated = seen !== null && isOfSeries(seen)
+  const day = isDated ? seen.shownAt.getTime() : null
+  /** What the form opened with, on this day. Moved twice, an hour can become another one. */
+  const openedOn = useCallback(
+    (moment: Date) =>
+      isDated ? onDayOf(initial, moment, browserClock) : initial,
+    [initial, isDated],
+  )
+  const now = useMemo(
+    () => (day === null ? initial : openedOn(new Date(day))),
+    [initial, day, openedOn],
+  )
   return useMemo(() => {
     const read = (
       { content, open }: { content: SeriesContent; open: OpenDate | null },
@@ -165,7 +177,7 @@ export function useStoredEvent({
         open,
         form,
         repeat,
-        zone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+        zone: browserClock.zone,
         clock: browserClock.clock,
       })
     return {
@@ -174,13 +186,15 @@ export function useStoredEvent({
       /** Also with an edit of this page that was written since the press of a button. */
       readSeen: () =>
         seen && movedBy(seen, useWorkspaceStore.getState().moves.slice(heard)),
-      isOfSeries,
+      /** What the form opened with, on the day where its date is now. */
+      initial: now,
+      openedOn,
+      isOfSeries: isDated,
       hasOtherDates,
       isNewEvent,
       /** Whether the other dates of its series stay as they are. */
-      isOnlyThisDate: (time: EventTime, repeat: RepeatForm["edit"]) => {
-        if (state === "changed" || !shown || !isOfSeries) return false
-        const form = { opened: initial, saved: { ...initial, ...time } }
+      isOnlyThisDate: (form: EventForm, repeat: RepeatForm["edit"]) => {
+        if (state === "changed" || !shown || !isDated) return false
         const question = questionOfSeriesEdit({
           ...shown,
           edit: changeOf(form, repeat),
@@ -204,10 +218,11 @@ export function useStoredEvent({
     last,
     state,
     seen,
-    isOfSeries,
+    isDated,
     hasOtherDates,
     isNewEvent,
     heard,
-    initial,
+    now,
+    openedOn,
   ])
 }

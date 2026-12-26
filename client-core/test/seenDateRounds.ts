@@ -302,10 +302,7 @@ function writeEdit(
   return {
     plan,
     after,
-    seen:
-      plan.event === null
-        ? null
-        : shownAfter(after, plan.event, { day: date.day, edit }, clock),
+    seen: shownAfter(after, plan, clock),
     savedAt: edit.do === "change" ? edit.form.saved.startsAt : request.shownAt,
     title,
     fault: lost ? `${title} changed also ${lineOf(lost)}` : null,

@@ -278,6 +278,40 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
 `,
     ],
   ),
+  // --- What the student did not type is read again ---
+  bug("formReadOnce", "a save gives back the hour of when the form opened", [
+    TYPED,
+    "  if (isSameTime(now, before)) return form\n",
+    "  if (now) return form\n",
+  ]),
+  bug("typedDayIsAMove", "the day that was typed counts from the new one", [
+    TYPED,
+    "(isDayTyped ? typed.shown.day : from) * DAY_MS",
+    "(from + typed.days) * DAY_MS",
+  ]),
+  bug(
+    "repeatsOnNewDay",
+    "an event that moved elsewhere starts to repeat on that day",
+    [
+      TYPED,
+      "const from = isDayKept ? typed.shown.day : day",
+      "const from = isDayKept ? day : day",
+    ],
+  ),
+  bug(
+    "changedDateGoesBack",
+    "a new repetition takes a changed date back to the day of the form",
+    [
+      TYPED,
+      "isRepetitionNew && !isDayTyped && !(opened.series && opened.own)",
+      "isRepetitionNew && !isDayTyped",
+    ],
+  ),
+  bug("lengthOfForm", "a save gives back the length of when the form opened", [
+    TYPED,
+    "typed.isLengthChanged ? saved : now",
+    "saved",
+  ]),
   // --- The undo ---
   bug("undoLeavesHidden", "the undo of a deleted date leaves it hidden", [
     WRITES,
@@ -409,8 +443,12 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     const later = (at: string) =>
       new Date(Date.parse(at) + 6048e5).toISOString()
     const from = later(first.repeat.from).slice(0, 10) as never
-    const { startsAt, endsAt } = first.time as never
-    fields.time = { startsAt: later(startsAt), endsAt: later(endsAt) } as never
+    const { endsAt } = first.time as never
+    startsAt = new Date(later(startsAt as never))
+    fields.time = {
+      startsAt: startsAt.toISOString(),
+      endsAt: later(endsAt),
+    } as never
     fields.repeat = { ...first.repeat, from }
 `,
     ],
