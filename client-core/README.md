@@ -232,6 +232,8 @@ pnpm simulate --case "contract 5"  # a script written by hand, step by step
 pnpm simulate --offers             # about offers, when an account ends or changes
 pnpm simulate --series             # about repeating events, with an app from before them
 pnpm simulate --held               # about what an app keeps for the account until its update
+pnpm simulate --edits              # about dates that several devices change at the same time
+pnpm simulate --moves              # about tasks that go to another event
 pnpm simulate --calendars          # about calendars that are added again, and restores
 pnpm simulate --lines              # about texts that several devices bring back
 pnpm simulate --bugs all           # the planted bugs, and the scripts that find them
@@ -265,10 +267,23 @@ pnpm simulate --bugs all           # the planted bugs, and the scripts that find
   account fills several pages, then the server is restored. `calendars.test.ts` plays 400.
 - `drawLines` draws those of `--lines`: three devices type, delete and bring back one
   event and its task. `lines.test.ts` plays 400.
+- `drawPlanned` in `plannedScript.ts` draws those of `--edits`: two or three devices change
+  the dates of one series as the apps do, and take a change back. `drawMoves` in `script.ts`
+  draws those of `--moves`: a task goes to another event while that event, or the first
+  one, is deleted. `plannedScript.test.ts` plays 200 of each.
+- `calendarJudge.ts` looks at the calendar in the scripts with such changes: what the student
+  reads just after each one (`calendarStep.ts`), then at the end every date
+  (`calendarEnd.ts`) and every text (`calendarTexts.ts`, `calendarHidden.ts`). It reads the
+  records with `calendar.ts`, written apart from the code of the apps. `ACCEPTED` names what
+  the [design](../docs/projects/repeating-events/design.md) accepts, under "Open risks".
+- `seriesEditCases.ts`, `seriesPlanCases.ts`, `seriesCutCases.ts`, `seriesHiddenCases.ts` and
+  `seriesAcceptedCases.ts` are the scripts of these changes. `seriesSeedCases.ts` and
+  `seriesRareCases.ts` keep what the random scripts found in the judge.
 - `nightly-sync-simulation.yml` runs an hour every night, then 15 minutes of
-  `--calendars`, 10 of `--offers` and 10 of `--held`. On the real server it also plays
-  `--series` and `--lines`, 10 minutes each. It opens an issue with the seed and the
-  script when it fails.
+  `--calendars`, 10 of `--offers` and 10 of `--held`. It also plays the first 4,000 seeds
+  of `--edits` and the first 20,000 of `--moves`, the same ones each night. On the real
+  server it plays `--series` and `--lines`, 10 minutes each. It opens an issue with the
+  seed and the script when it fails.
 - **The real server** takes the place of the model (`server.ts`) through
   `createServer` in `WorldOptions`: anything that is a `SimulatedServer`.
   Run it from `server/`: see "The sync on the real server" in `server/README.md`.

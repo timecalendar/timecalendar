@@ -917,8 +917,8 @@ const JOINING: readonly Case[] = [
   define(
     "series: what a joining erases of a series, and no copy holds, is on the sheet, and [Add]",
     joinsWithoutCopy("add"),
-    // The rule of the changed date is new there, and only fills.
-    { accepts: ["joined"], check: counts(2, 1, 1) },
+    // The account says that the changed date does not repeat, so its new rule goes.
+    { accepts: ["joined"], check: counts(1, 1, 1) },
   ),
   define(
     "series: what a joining erases of a series, and no copy holds, refused",

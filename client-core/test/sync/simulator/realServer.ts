@@ -98,6 +98,18 @@ function checkStatus(
   checkSame(what, read(model), read(server))
 }
 
+/** The contract gives the matches no order: a device finds each one by its token. */
+function sortMatches(
+  served: Served<CalendarMatchesAnswer>,
+): Served<CalendarMatchesAnswer> {
+  if ("error" in served) return served
+  const { answer } = served
+  const matches = answer.matches.toSorted((a, b) =>
+    a.token < b.token ? -1 : 1,
+  )
+  return { answer: { ...answer, matches } }
+}
+
 function createCaller({ port, signal }: Link, now: () => number) {
   return (name: string, ...given: readonly unknown[]): unknown => {
     Atomics.store(signal, 0, 0)
@@ -232,8 +244,8 @@ function connect(
       )
       checkSame(
         "the calendars that match",
-        model.matchCalendars(person, request),
-        served,
+        sortMatches(model.matchCalendars(person, request)),
+        sortMatches(served),
       )
       return served
     },

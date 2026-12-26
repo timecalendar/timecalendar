@@ -13,7 +13,10 @@ import {
   clearAppDatabase,
   migrateAppDatabase,
 } from "@/test-support/app-database"
-import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import {
+  holdChanges,
+  type NodeExpoDatabase,
+} from "@/test-support/node-expo-sqlite"
 import { deleteEvent } from "@/test-support/personal-event-edits"
 import {
   classRow,
@@ -36,6 +39,7 @@ import {
   undoTaskEdit,
 } from "./repository"
 import { readTasks } from "./tasks"
+import { readTimetable } from "./timetable"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -115,6 +119,19 @@ describe("addTask", () => {
       place: "notFound",
       item: { content: "Still here" },
     })
+  })
+
+  it("reads the classes of today, also when the phone is slow to tell that they changed", () => {
+    readTimetable()
+    const tell = holdChanges()
+    db.update(calendarEvents)
+      .set({ title: "Physique" })
+      .where(eq(calendarEvents.uid, "C-1"))
+      .run()
+    const uuid = addTask("C-1", "Notebook")
+    tell()
+    expect(ownerOf(uuid)).toMatchObject({ class: { title: "Physique" } })
+    expect(texts("C-1")).toEqual(["Notebook"])
   })
 
   it("comes after the tasks of an older version, that have no position", () => {

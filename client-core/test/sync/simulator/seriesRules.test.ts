@@ -113,6 +113,16 @@ describe("what a device or an account holds", () => {
     holds()
   })
 
+  // As `planSeriesEdit` does: what is not said, a joining would fill.
+  it("says that a new changed date does not repeat", () => {
+    const create = (fields: Fields) => () => {
+      new SeriesRules().typed([{ do: "create", kind: "personalEvent", fields }])
+    }
+    create({ ...whole, partOf: date, repeat: null })()
+    create(whole)()
+    breaks(create({ ...whole, partOf: date }))
+  })
+
   const start = { event: "series", day: "2027-01-04" }
   it("may name the family that nobody typed, when a series came back", () => {
     const rules = new SeriesRules()
