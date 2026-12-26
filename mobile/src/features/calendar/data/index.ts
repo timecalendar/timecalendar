@@ -94,6 +94,7 @@ export {
   formatNarrowWeekday,
   formatPartOfDay,
   formatShortDateTime,
+  formatShortDay,
   formatTime,
   formatTimeRange,
   resolveLocale,

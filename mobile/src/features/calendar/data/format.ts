@@ -210,6 +210,22 @@ export function formatFullDay(
   return formatInTimeZone(day, zone, "PPPP", { locale: LOCALES[locale] })
 }
 
+const SHORT_DAYS = {
+  fr: "EEE d MMM yyyy",
+  en: "EEE, MMM d, yyyy",
+} as const satisfies Record<AppLocale, string>
+
+/** A day of any year inside a line: "jeu. 5 nov. 2026" / "Thu, Nov 5, 2026". */
+export function formatShortDay(
+  day: Date,
+  locale: AppLocale,
+  zone: string,
+): string {
+  return formatInTimeZone(day, zone, SHORT_DAYS[locale], {
+    locale: LOCALES[locale],
+  })
+}
+
 export function formatDayMonth(
   day: Date,
   locale: AppLocale,

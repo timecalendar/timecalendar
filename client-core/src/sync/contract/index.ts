@@ -23,6 +23,8 @@ export type {
   Comparison,
   ComparisonInput,
   Contents,
+  DateDifference,
+  DateState,
   FieldDifference,
   JoiningSheet,
 } from "./comparison"

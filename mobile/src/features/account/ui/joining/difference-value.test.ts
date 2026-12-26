@@ -1,9 +1,9 @@
-import type { Json } from "@timecalendar/client-core/sync"
+import type { DateDifference, Json } from "@timecalendar/client-core/sync"
 
 import i18n from "@/i18n"
 import { BASKET_RULE } from "@/test-support/weekly-series"
 
-import { getFieldName, getValueText } from "./difference-value"
+import { getDateValue, getFieldName, getValueText } from "./difference-value"
 
 const format = {
   t: i18n.t,
@@ -50,11 +50,44 @@ it.each<[field: string, value: Json, text: string]>([
   ],
   ["partOf", { event: "3f0a", day: "2026-10-27" }, "Different"],
 ])("tells %s %j as %s", (field, value, text) => {
-  expect(getValueText({ field }, value, format)).toBe(text)
+  expect(getValueText(field, value, format)).toBe(text)
+})
+
+it.each<[DateDifference["question"], DateDifference["onDevice"], string]>([
+  ["removed", "removed", "Yes"],
+  ["removed", "shown", "No"],
+  ["changed", "changed", "Yes"],
+  ["changed", "shown", "No"],
+  [null, "changed", "Changed"],
+  [null, "removed", "Deleted"],
+])("answers %s with %s: %s", (question, state, text) => {
+  const date = { startsAt: null, question, onDevice: state, inAccount: state }
+  expect(getDateValue(date, "onDevice", i18n.t)).toBe(text)
+  expect(getDateValue(date, "inAccount", i18n.t)).toBe(text)
+})
+
+it.each<[DateDifference["question"], string]>([
+  ["removed", "Deleted date"],
+  ["changed", "Changed date"],
+  [null, "Date"],
+])("names a date, %s, with its day when it is known", (question, name) => {
+  const nameOf = (startsAt: string | null) =>
+    getFieldName(
+      {
+        field: "hidden",
+        date: { startsAt, question, onDevice: "removed", inAccount: "changed" },
+      },
+      format,
+    )
+  // Friday in Paris, still Thursday in UTC.
+  expect(nameOf("2026-11-05T23:30:00Z")).toBe(`${name}: Fri, Nov 6, 2026`)
+  expect(nameOf(null)).toBe(name)
 })
 
 it("names the fields, and a field of a newer version", () => {
-  expect(getFieldName("color", i18n.t)).toBe("Colour")
-  expect(getFieldName("repeat", i18n.t)).toBe("Repeat")
-  expect(getFieldName("later", i18n.t)).toBe("Other information")
+  const nameOf = (field: string) => getFieldName({ field }, format)
+  expect(nameOf("color")).toBe("Colour")
+  expect(nameOf("repeat")).toBe("Repeat")
+  expect(nameOf("partOf")).toBe("Repeat")
+  expect(nameOf("later")).toBe("Other information")
 })

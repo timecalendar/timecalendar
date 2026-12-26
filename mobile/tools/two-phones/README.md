@@ -3,10 +3,11 @@
 The app without its screens, on a real server, a real login server and a real database.
 It never runs in the normal test run: it needs `pnpm worker up`.
 
-| File                     | What it proves                                            |
-| ------------------------ | --------------------------------------------------------- |
-| `two-phones.e2e-spec.ts` | two phones share an account (its first lines say how)     |
-| `restore.e2e-spec.ts`    | what is left after the database of the server is restored |
+| File                            | What it proves                                                       |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `two-phones.e2e-spec.ts`        | two phones share an account (its first lines say how)                |
+| `phone-and-browser.e2e-spec.ts` | a phone and a browser, each with a repeating event, share an account |
+| `restore.e2e-spec.ts`           | what is left after the database of the server is restored            |
 
 ## Rehearse a restore of the server
 

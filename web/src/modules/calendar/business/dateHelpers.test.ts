@@ -6,6 +6,7 @@ import {
   computeWorkWeekHiddenDays,
   eventsByDay,
   findWeekWithEvents,
+  formatClassDate,
   formatCountdown,
   formatDateRange,
   formatDayHeading,
@@ -261,4 +262,13 @@ describe("eventsByDay", () => {
     expect(days[1]!.items.map((item) => item.event.uid)).toEqual(["night"])
     expect(days[1]!.items[0]!.start).toEqual(local(15))
   })
+})
+
+it("has the day of a class in the language of the page", () => {
+  const time = { start: "2026-12-14T08:30:00", end: "2026-12-14T10:00:00" }
+  expect(formatClassDate(time)).toBe("Lun. 14 déc. 2026, 08:30 – 10:00")
+  expect(formatClassDate(time, "en")).toBe("Mon, Dec 14, 2026, 08:30 – 10:00")
+  expect(formatClassDate({ ...time, allDay: true }, "en")).toBe(
+    "Mon, Dec 14, 2026",
+  )
 })
