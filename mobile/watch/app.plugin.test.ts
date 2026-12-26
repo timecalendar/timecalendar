@@ -41,11 +41,7 @@ const plugin = require("./app.plugin") as ((
   PARTS: { target: string; bundleSuffix: string }[]
   addWatchTargets(
     project: XcodeProject,
-    options: {
-      bundleIdentifier: string
-      files: Files
-      coreProduct?: string | undefined
-    },
+    options: { bundleIdentifier: string; files: Files },
   ): XcodeProject
   findTarget(project: XcodeProject, name: string): XcodeObject | undefined
   listWatchFiles(): Promise<Files>
@@ -63,12 +59,8 @@ const FILES: Files = {
 }
 
 const loadProject = () => xcode.project(FIXTURE).parseSync()
-const addWatch = (project: XcodeProject, coreProduct?: string) =>
-  plugin.addWatchTargets(project, {
-    bundleIdentifier: BUNDLE_ID,
-    files: FILES,
-    coreProduct,
-  })
+const addWatch = (project: XcodeProject) =>
+  plugin.addWatchTargets(project, { bundleIdentifier: BUNDLE_ID, files: FILES })
 const addPhoneWidget = (project: XcodeProject) =>
   addWidgetExtensionTarget(project, {
     bundleIdentifier: BUNDLE_ID,
@@ -218,8 +210,13 @@ describe("the generated project", () => {
     )
   })
 
-  it("links a package of ours to both targets", () => {
-    const project = addWatch(loadProject(), "Core")
+  it("links the library of core/ to both targets", () => {
+    const project = addWatch(loadProject())
+    const manifest = fs.readFileSync(
+      join(__dirname, "core/Package.swift"),
+      "utf8",
+    )
+    const library = /\.library\(name: "(\w+)"/.exec(manifest)![1]!
     const [reference, ...others] =
       project.getFirstProject().firstProject.packageReferences!
     expect(others).toEqual([])
@@ -229,23 +226,23 @@ describe("the generated project", () => {
     for (const name of [APP, WIDGET]) {
       const target = plugin.findTarget(project, name)!
       expect(namesOf(target.packageProductDependencies as Reference[])).toEqual(
-        ["Core"],
+        [library],
       )
       expect(namesOf(phaseOf(project, target, "Frameworks").files)).toEqual([
-        "Core in Frameworks",
+        `${library} in Frameworks`,
       ])
     }
   })
 
   it("is written once, and read back", async () => {
-    const project = addWatch(loadProject(), "Core")
+    const project = addWatch(loadProject())
     const once = project.writeSync()
-    expect(addWatch(project, "Core").writeSync()).toBe(once)
+    expect(addWatch(project).writeSync()).toBe(once)
     await withFolder(async (folder) => {
       const file = join(folder, "project.pbxproj")
       fs.writeFileSync(file, once)
       const again = xcode.project(file).parseSync()
-      expect(addWatch(again, "Core").writeSync()).toBe(once)
+      expect(addWatch(again).writeSync()).toBe(once)
     })
   })
 })
