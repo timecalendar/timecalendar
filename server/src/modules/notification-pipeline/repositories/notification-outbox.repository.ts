@@ -14,6 +14,7 @@ export interface DrainedOutboxRow {
   timezone: string
   nbDaysAhead: number
   isActive: boolean
+  refreshesInBackground: boolean
   token: string | null
 }
 
@@ -88,7 +89,7 @@ export class NotificationOutboxRepository {
       const rows: DrainedOutboxRow[] = await manager.query(
         `SELECT scl."id", scl."subscriptionId", cl."calendarId", cl."calendarChange",
                 ns."locale", ns."timezone", ns."nbDaysAhead", ns."isActive",
-                fc."token"
+                ns."refreshesInBackground", fc."token"
          FROM "subscriber_calendar_log" scl
          JOIN "calendar_log" cl ON cl."id" = scl."calendarLogId"
          JOIN "notification_subscription" ns ON ns."id" = scl."subscriptionId"

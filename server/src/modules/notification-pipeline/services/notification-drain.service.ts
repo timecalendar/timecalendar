@@ -42,7 +42,14 @@ export class NotificationDrainService {
     for (const [subscriptionId, group] of bySubscription) {
       // Deactivated or token-less subscriptions get no push; their rows are
       // still deleted by the caller so they never clog the outbox.
-      const { isActive, token, locale, timezone, nbDaysAhead } = group[0]
+      const {
+        isActive,
+        token,
+        locale,
+        timezone,
+        nbDaysAhead,
+        refreshesInBackground,
+      } = group[0]
       if (!isActive || !token) continue
 
       const merged = mergeCalendarChanges(
@@ -58,7 +65,14 @@ export class NotificationDrainService {
         recipient: { type: "fcm", token },
         data: {
           type: "calendar_changed",
-          payload: { subscriptionId, calendarIds, changes, locale, timezone },
+          payload: {
+            subscriptionId,
+            calendarIds,
+            changes,
+            locale,
+            timezone,
+            refreshesInBackground,
+          },
         },
       })
     }

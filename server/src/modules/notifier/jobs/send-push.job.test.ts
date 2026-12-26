@@ -1,5 +1,8 @@
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { Job } from "bullmq"
+import * as constants from "config/constants"
+import { NotifyOptions } from "modules/firebase/models/notify-options.model"
+import { buildDailyRefreshPush } from "modules/notifier/notifiers/fcm-push-builder"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { FirebaseService } from "modules/firebase/services/firebase.service"
 import { notificationSubscriptionFactory } from "modules/notification-subscription/factories/notification-subscription.factory"
@@ -148,6 +151,59 @@ describe("SendPushJob", () => {
       .getRepository(NotificationSubscription)
       .findOneByOrFail({ id: subscription.id })
     expect(reloaded.isActive).toBe(true)
+  })
+
+  describe("for a phone that refreshes in the background", () => {
+    const alert: NotifyOptions = {
+      notification: { title: "t", body: "b" },
+      data: { action: "calendar_changed" },
+    }
+
+    afterEach(() => {
+      jest.restoreAllMocks()
+    })
+
+    const send = async (push: NotifyOptions, params: Partial<Job> = {}) => {
+      notify.mockResolvedValue("message-id")
+      const { calendar, subscription } = await createSubscription()
+      const token = subscription.fcmNotificationChannel.token
+      const { data } = buildJob(subscription.id, token, [calendar.id])
+      await job.process({ data: { ...data, push }, ...params } as Job)
+      return notify.mock.calls.map(([, sent]) => sent)
+    }
+
+    it("starts the app while the setting is on", async () => {
+      jest.replaceProperty(constants, "BACKGROUND_REFRESH_ENABLED", true)
+
+      expect(await send({ ...alert, wakesApp: true })).toEqual([
+        { ...alert, wakesApp: true },
+      ])
+    })
+
+    it("sends the alert of before while the setting is off", async () => {
+      expect(await send({ ...alert, wakesApp: true })).toEqual([alert])
+    })
+
+    it("sends the message of every day while the setting is on", async () => {
+      jest.replaceProperty(constants, "BACKGROUND_REFRESH_ENABLED", true)
+
+      expect(await send(buildDailyRefreshPush())).toEqual([
+        { data: { action: "calendar_refresh" }, wakesApp: true },
+      ])
+    })
+
+    it("drops the message of every day that waited while the setting was turned off", async () => {
+      expect(await send(buildDailyRefreshPush())).toEqual([])
+    })
+
+    it("does not send the message of every day again when a server stopped during the send", async () => {
+      jest.replaceProperty(constants, "BACKGROUND_REFRESH_ENABLED", true)
+
+      expect(
+        await send(buildDailyRefreshPush(), { stalledCounter: 1 }),
+      ).toEqual([])
+      expect(await send(alert, { stalledCounter: 1 })).toEqual([alert])
+    })
   })
 
   it("is enqueued with retry options (3 attempts, exponential backoff)", () => {

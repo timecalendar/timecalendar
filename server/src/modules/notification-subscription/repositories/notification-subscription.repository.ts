@@ -9,6 +9,12 @@ import { DataSource } from "typeorm"
 const hashFcmToken = (fcmToken: string): string =>
   createHash("sha256").update(fcmToken).digest("hex")
 
+export interface BackgroundSubscription {
+  subscriptionId: string
+  token: string
+  calendarIds: string[]
+}
+
 @Injectable()
 export class NotificationSubscriptionRepository {
   constructor(private readonly dataSource: DataSource) {}
@@ -61,6 +67,35 @@ export class NotificationSubscriptionRepository {
       [subscriptionId, fcmToken],
     )
     return rows[0]?.exists === true
+  }
+
+  /**
+   * One page, in the order of the ids, of the subscriptions with notifications
+   * on whose app refreshes in the background, with their calendars that still
+   * exist.
+   */
+  async findRefreshingInBackground(
+    afterId: string | null,
+    limit: number,
+  ): Promise<BackgroundSubscription[]> {
+    return this.dataSource.query(
+      `SELECT ns."id" AS "subscriptionId", fcm."token",
+              array_agg(c."id") AS "calendarIds"
+       FROM "notification_subscription" ns
+       JOIN "fcm_notification_channel" fcm
+         ON fcm."notificationSubscriptionId" = ns."id"
+       JOIN "calendar_notification_subscription" cns
+         ON cns."notificationSubscriptionId" = ns."id"
+       JOIN "calendar" c
+         ON c."id" = cns."calendarId" AND c."deletedAt" IS NULL
+       WHERE ns."refreshesInBackground" = true
+         AND ns."isActive" = true
+         AND ($1::uuid IS NULL OR ns."id" > $1::uuid)
+       GROUP BY ns."id", fcm."token"
+       ORDER BY ns."id"
+       LIMIT $2`,
+      [afterId, limit],
+    )
   }
 
   async deleteById(subscriptionId: string): Promise<boolean> {
@@ -149,6 +184,7 @@ export class NotificationSubscriptionRepository {
       isActive: boolean
       locale: NotificationLocale
       timezone: string
+      refreshesInBackground: boolean
     },
     calendars: Calendar[],
     fcmToken: string,
@@ -216,6 +252,7 @@ export class NotificationSubscriptionRepository {
                "isActive" = $4,
                "locale" = $5,
                "timezone" = $6,
+               "refreshesInBackground" = $9,
                "lastClientGeneration" = CASE
                  WHEN $8::bigint IS NULL THEN ns."lastClientGeneration"
                  WHEN ns."lastClientGeneration" IS NULL THEN $8::bigint
@@ -249,6 +286,7 @@ export class NotificationSubscriptionRepository {
           subscriptionData.timezone,
           calendarIds,
           normalizedGen ?? null,
+          subscriptionData.refreshesInBackground,
         ],
       )
 
@@ -261,8 +299,8 @@ export class NotificationSubscriptionRepository {
       // Create path (new device token)
       const [inserted]: NotificationSubscription[] = await manager.query(
         `INSERT INTO "notification_subscription"
-           ("frequency", "nbDaysAhead", "isActive", "locale", "timezone", "lastClientGeneration")
-         VALUES ($1, $2, $3, $4, $5, $6)
+           ("frequency", "nbDaysAhead", "isActive", "locale", "timezone", "lastClientGeneration", "refreshesInBackground")
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING *`,
         [
           subscriptionData.frequency,
@@ -271,6 +309,7 @@ export class NotificationSubscriptionRepository {
           subscriptionData.locale,
           subscriptionData.timezone,
           normalizedGen ?? null,
+          subscriptionData.refreshesInBackground,
         ],
       )
 

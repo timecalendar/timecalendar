@@ -1,8 +1,9 @@
 import { Logger } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
-import { subMinutes } from "date-fns"
+import { subDays, subMinutes } from "date-fns"
 import request from "lib/supertest"
 import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
+import { ActiveUsersMetricsService } from "modules/calendar-sync/services/active-users-metrics.service"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { Calendar } from "modules/calendar/models/calendar.entity"
@@ -140,6 +141,76 @@ describe("CalendarSyncV1Controller", () => {
     ["one token without a list", "abc"],
   ])("rejects %s", async (_case, tokens) => {
     await sync(tokens).expect(400)
+  })
+
+  describe.each([
+    ["/v1/calendars/sync", 200],
+    ["/calendars/sync", 201],
+  ])("in the background, on %s", (path, status) => {
+    const lastAccessedAt = subDays(new Date(), 13)
+    const isDue = { syncPlannedAt: subMinutes(new Date(), 1), lastAccessedAt }
+
+    const refresh = (calendar: Calendar, fields: object) =>
+      request(app)
+        .post(path)
+        .send({ tokens: [calendar.token], ...fields })
+        .set("Accept-Encoding", "identity")
+    const reload = (calendar: Calendar) =>
+      dataSource.getRepository(Calendar).findOneByOrFail({ id: calendar.id })
+
+    it("answers what is saved, asks no school and counts nobody", async () => {
+      const countStudent = jest.spyOn(
+        app.get(ActiveUsersMetricsService),
+        "recordSync",
+      )
+      const calendar = await createCalendar(isDue)
+      const before = await reload(calendar)
+
+      const { body } = await refresh(calendar, { background: true }).expect(
+        status,
+      )
+
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(countStudent).not.toHaveBeenCalled()
+      expect(await reload(calendar)).toEqual(before)
+    })
+
+    it.each([{}, { background: false }])(
+      "refreshes from the school and counts the student with %j",
+      async (fields) => {
+        const countStudent = jest.spyOn(
+          app.get(ActiveUsersMetricsService),
+          "recordSync",
+        )
+        const calendar = await createCalendar(isDue)
+
+        await refresh(calendar, fields).expect(status)
+
+        expect(fetchEvents).toHaveBeenCalledTimes(1)
+        expect(countStudent).toHaveBeenCalledWith([calendar.token])
+        const { lastAccessedAt } = await reload(calendar)
+        expect(lastAccessedAt!.getTime()).toBeGreaterThan(
+          isDue.lastAccessedAt.getTime(),
+        )
+      },
+    )
+
+    it("gives the same bytes as a refresh by the student", async () => {
+      const calendar = await createCalendar()
+
+      const opened = await refresh(calendar, {}).expect(status)
+      const background = await refresh(calendar, { background: true }).expect(
+        status,
+      )
+
+      expect(background.text).toBe(opened.text)
+    })
+
+    it("refuses a value that is not a boolean", async () => {
+      const calendar = await createCalendar()
+      await refresh(calendar, { background: "yes" }).expect(400)
+    })
   })
 
   it("compresses the answer like the first route", async () => {

@@ -121,6 +121,26 @@ describe("NotificationDrainService", () => {
     expect(await outboxCount()).toBe(0)
   })
 
+  it.each([true, false])(
+    "starts the app of a phone only when it can refresh itself (%s)",
+    async (refreshesInBackground) => {
+      const calendar = await calendarFactory().create()
+      const one = await createSubscription(calendar, { refreshesInBackground })
+      const digest = await createSubscription(calendar, {
+        refreshesInBackground,
+      })
+      await createOutboxRow(one.id, calendar.id, changeWithNewEvent("a"))
+      await createOutboxRow(digest.id, calendar.id, changeWithNewEvent("a"))
+      await createOutboxRow(digest.id, calendar.id, changeWithNewEvent("b"))
+
+      await service.drain(NotificationFrequency.IMMEDIATELY)
+
+      expect(add).toHaveBeenCalledTimes(2)
+      for (const [, { push }] of add.mock.calls)
+        expect("wakesApp" in push).toBe(refreshesInBackground)
+    },
+  )
+
   it("deletes rows without enqueuing when every change is filtered out", async () => {
     const calendar = await calendarFactory().create()
     const subscription = await createSubscription(calendar, { nbDaysAhead: 1 })

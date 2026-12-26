@@ -1,7 +1,9 @@
 import { JobProcessor, JobProcessorInterface } from "@lyrolab/nest-shared/queue"
 import { Injectable } from "@nestjs/common"
 import { Job } from "bullmq"
+import { BACKGROUND_REFRESH_ENABLED } from "config/constants"
 import { NOTIFICATIONS_QUEUE } from "config/queues"
+import { NotifyOptions } from "modules/firebase/models/notify-options.model"
 import { FirebaseService } from "modules/firebase/services/firebase.service"
 import {
   SEND_PUSH_JOB,
@@ -18,7 +20,18 @@ export class SendPushJob implements JobProcessorInterface {
   ) {}
 
   async process(job: Job<SendPushJobData>) {
-    const { subscriptionId, token, calendarIds, push } = job.data
+    const { subscriptionId, token, calendarIds } = job.data
+    const { wakesApp, ...plainPush } = job.data.push
+    // Read right before sending: jobs wait here, up to an hour, while the
+    // setting may be turned off.
+    const push: NotifyOptions =
+      wakesApp && BACKGROUND_REFRESH_ENABLED ? job.data.push : plainPush
+
+    if (!push.notification) {
+      // The message of every day only starts the app. A server that stopped
+      // during a send leaves the job stalled, and may have sent it.
+      if (!push.wakesApp || job.stalledCounter > 0) return
+    }
 
     // Fail closed if source calendar IDs are missing so even a pre-deploy
     // queued job cannot disclose timetable details for a deleted calendar.

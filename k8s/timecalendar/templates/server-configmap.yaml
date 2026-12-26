@@ -60,6 +60,10 @@ data:
   # down the live BullMQ scheduler when it is emptied.
   SYNC_CALENDARS_CRON: {{ .Values.timecalendar.syncCalendarsCron | quote }}
 
+  # Messages that start the phones so that they refresh. Read when the server
+  # starts, so a change needs new pods, and no image.
+  BACKGROUND_REFRESH_ENABLED: {{ .Values.timecalendar.backgroundRefreshEnabled | quote }}
+
   # OTEL
   OTEL_ENABLED: {{ .Values.timecalendar.otel.enabled | quote }}
   OTEL_EXPORTER_URL: {{ .Values.timecalendar.otel.exporterUrl }}

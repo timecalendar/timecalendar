@@ -45,6 +45,14 @@ export class NotificationSubscriptionCreate {
   timezone?: string
 
   /**
+   * The app can refresh the timetable when a message starts it in the
+   * background. Defaults to `false`.
+   */
+  @IsOptional()
+  @IsBoolean()
+  refreshesInBackground?: boolean
+
+  /**
    * Monotonic client intent generation used as an ordering fence so a delayed
    * or timed-out PUT cannot recreate a subscription after a newer unsubscribe.
    */

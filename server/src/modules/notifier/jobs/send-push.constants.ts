@@ -10,6 +10,7 @@ export type SendPushJobData = {
   push: NotifyOptions
 }
 
+/** Messages about changes. For the daily one: `daily-refresh.job.ts`. */
 export const sendPushJobOptions: JobsOptions = {
   attempts: 3,
   backoff: { type: "exponential", delay: 60_000 },
