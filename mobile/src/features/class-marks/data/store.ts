@@ -227,6 +227,16 @@ function subscribe(listener: () => void): () => void {
 
 export const getMarkBook = (): MarkBook => book
 
+/**
+ * The same, without a screen: it reads the marks when nothing did yet, and throws when
+ * they cannot be read. Never call it while a screen draws.
+ */
+export function readMarkBook(): MarkBook {
+  connect()
+  if (!source) read()
+  return book
+}
+
 export const useMarkBook = (): MarkBook =>
   useSyncExternalStore(subscribe, getMarkBook)
 

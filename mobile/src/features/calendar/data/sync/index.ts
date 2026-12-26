@@ -14,6 +14,7 @@ export { useStartupSync } from "./startup"
 export {
   type CalendarSyncOptions,
   type CalendarSyncOutcome,
+  syncCalendars,
   type UseSyncCalendars,
   useSyncCalendars,
 } from "./sync"
