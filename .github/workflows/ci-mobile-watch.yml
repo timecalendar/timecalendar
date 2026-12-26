@@ -106,7 +106,6 @@ jobs:
 
   start:
     name: Start the watch app on the smallest and the largest watch
-    # This image has older versions of watchOS than the one of the releases.
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -147,28 +146,38 @@ jobs:
               exit 1
             }
 
-      - name: Start it on the oldest watchOS of this Mac
+      # The oldest one that the watch app runs on. Apple serves it, about two minutes.
+      - name: Download watchOS 10.0
+        run: xcodebuild -downloadPlatform watchOS -buildVersion 10.0 > /dev/null
+
+      - name: Start it on the oldest and the newest watchOS
         run: |
           set -euo pipefail
           app=mobile/ios/build/Release-watchsimulator/TimeCalendarWatch.app
           id="$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
-          runtime="$(xcrun simctl list runtimes --json | jq -er '
+          newest="$(xcrun simctl list runtimes --json | jq -er '
             [.runtimes[] | select(.isAvailable and .platform == "watchOS")]
-            | min_by(.version | split(".") | map(tonumber)) | .identifier')"
-          echo "$runtime"
+            | max_by(.version | split(".") | map(tonumber)) | .identifier')"
           mkdir "$RUNNER_TEMP/screens"
-          for size in SE-3-40mm Ultra-3-49mm; do
-            watch="$(xcrun simctl create "$size" \
-              "com.apple.CoreSimulator.SimDeviceType.Apple-Watch-$size" "$runtime")"
-            xcrun simctl bootstatus "$watch" -b
+          start() {
+            local watch screen="$RUNNER_TEMP/screens/$1-${2##*.}.png"
+            echo "== $1 on $2"
+            watch="$(xcrun simctl create "$1" \
+              "com.apple.CoreSimulator.SimDeviceType.Apple-Watch-$1" "$2")"
+            xcrun simctl bootstatus "$watch" -b > /dev/null
             xcrun simctl install "$watch" "$app"
             xcrun simctl launch "$watch" "$id"
             sleep 10
-            xcrun simctl io "$watch" screenshot "$RUNNER_TEMP/screens/$size.png"
+            xcrun simctl io "$watch" screenshot "$screen"
             # An app that crashed is not in this list any more.
             xcrun simctl spawn "$watch" launchctl list | grep -F "$id"
             xcrun simctl shutdown "$watch"
-          done
+          }
+          oldest=com.apple.CoreSimulator.SimRuntime.watchOS-10-0
+          start SE-40mm-2nd-generation "$oldest"
+          start Ultra-2-49mm "$oldest"
+          start SE-3-40mm "$newest"
+          start Ultra-3-49mm "$newest"
 
       - name: Keep the screens
         if: always()

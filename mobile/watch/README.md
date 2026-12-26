@@ -38,7 +38,7 @@ gives a new native version, for Android too: Expo hashes the whole config for bo
 ## Check a build
 
 `ci-mobile-watch.yml` makes an archive on the runner of the releases, reads it, and starts the
-watch app on the smallest and the largest watch.
+watch app on the smallest and the largest watch, with watchOS 10.0 and with the newest one.
 
 The script that reads the archive also reads the signed `.ipa` of a release run, on any system:
 
