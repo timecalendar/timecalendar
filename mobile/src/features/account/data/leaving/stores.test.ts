@@ -151,6 +151,8 @@ const LIBRARIES: Record<string, string> = {
   "react-native-screens": NOTHING,
   "react-native-worklets": NOTHING,
 
+  "modules/background-start":
+    "in test builds only, the names and times of its steps",
   "modules/calendar-focus-observer": NOTHING,
   "modules/compose-semantics": NOTHING,
   "modules/layout-metrics": NOTHING,
