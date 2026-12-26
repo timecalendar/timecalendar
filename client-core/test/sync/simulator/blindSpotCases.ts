@@ -2884,9 +2884,49 @@ const COMES_BACK_WHOLE = [
   spot(
     "partHidden",
     "blind spot: a part of a line cannot come back, and no list shows it",
-    script([EVENT, TASK], 0, PARTLY_BACK),
+    script([EVENT, TASK], 1, [
+      add(0, 1),
+      typeTask(0, "one"),
+      add(0, 1),
+      { ...typeTask(0, "two"), n: 1 },
+      sync(0),
+      remove(1),
+      sync(1),
+      sync(0),
+      bringBack(0),
+      typeTask(0, "one, later"),
+      remove(0, 1, 1),
+      sync(0),
+      sync(1),
+      bringBack(1),
+    ]),
   ),
 ]
+
+/**
+ * The title of the backup was put back, and device 0 is signed out with a change that
+ * waits: only a title could win over that one (D02, loss 3), and here it is a note.
+ */
+const NOTE_WAITS_SIGNED_OUT = spot(
+  "noteIsTitle",
+  "blind spot: a title of the backup is lost while a note waits on a device that is signed out",
+  script([EVENT], 1, [
+    type(1, "same"),
+    sync(1),
+    type(1, "A"),
+    sync(1),
+    backUpServer,
+    signOut(0, "keep"),
+    type(1, "between"),
+    sync(1),
+    type(1, "A"),
+    sync(1),
+    type(0, "same", note),
+    restoreServer,
+    signIn(0),
+    sync(1),
+  ]),
+)
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
@@ -2940,5 +2980,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...THIRTY_DAYS,
   ...HAD_ANOTHER_LINE,
   ADDED_AGAIN_LATER,
+  ...COMES_BACK_WHOLE,
+  NOTE_WAITS_SIGNED_OUT,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

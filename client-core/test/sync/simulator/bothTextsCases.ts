@@ -794,6 +794,43 @@ const TYPED_OVER_REPAIR = define(
   },
 )
 
+/**
+ * Seed 82002381 of the lines. Device 1 types over the text that it sent, and brings the
+ * newer one back from a line of its own. Device 0 still offers the one it replaced.
+ */
+const TYPED_OVER_THEN_BACK = define(
+  "both texts: the newer one is brought back from a line of its own, and stays",
+  script([EVENT, TASK], 0, [
+    add(0),
+    add(0, 1),
+    typeTask(0, "old"),
+    add(0, 1),
+    { ...typeTask(0, "other"), n: 1 },
+    sync(0),
+    sync(1),
+    remove(1, 1, 1),
+    sync(1),
+    { ...typeTask(0, "other again"), n: 1 },
+    sync(0),
+    remove(0),
+    typeTask(1, "sent"),
+    sync(1),
+    bringBack(0),
+    typeTask(1, "typed over it"),
+    sync(0),
+    sync(1),
+    bringBack(1),
+  ]),
+  {
+    check: holds(
+      "task",
+      { text: "old" },
+      { text: "other again" },
+      { text: "typed over it" },
+    ),
+  },
+)
+
 /** Without a check of their own: the rules of the judge find the bug. */
 export const BOTH_TEXTS_SPOTS = [
   { bug: "typedSawHidden", one: TYPED_OVER_REPAIR },
@@ -976,6 +1013,7 @@ export const BOTH_TEXTS: readonly Case[] = [
   ...SEEN_REPLACED,
   ANSWER_LOST,
   JOINED_THEN_DELETED,
+  TYPED_OVER_THEN_BACK,
   ...BOTH_TEXTS_SPOTS.map(({ one }) => one),
   ...TASKS,
   ...EVENTS,

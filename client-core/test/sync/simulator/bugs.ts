@@ -3604,7 +3604,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
       [
         `${ENGINE}/offers.ts`,
         "  draft.put({ ...ref, fields })",
-        '  const { description, ...rest } = fields\n  draft.put({ ...ref, fields: description ? { ...rest, description: null } : fields })',
+        "  const { description, ...rest } = fields\n  draft.put({ ...ref, fields: description ? { ...rest, description: null } : fields })",
       ],
     ],
   },
@@ -3725,6 +3725,20 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/offers.ts`,
         "else if (left !== offer)",
         "else if (left === offer)",
+      ],
+    ],
+  },
+  {
+    name: "noteIsTitle",
+    what: "a note that is sent takes the place of the title too",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "return value === undefined ? [] : [[field, value] as const]",
+        `if (value && field === "description")
+        return [[field, value] as const, ["title", value] as const]
+      return value === undefined ? [] : [[field, value] as const]`,
       ],
     ],
   },

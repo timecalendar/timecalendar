@@ -2509,8 +2509,9 @@ export class Judge {
   #savedAfter({ what, at, account, isSent }: Write): Write | null {
     const last = account === null ? null : this.#side(account).restores.at(-1)
     if (!last || isSent) return null
-    const saved = (this.#writes.get(what) ?? []).findLast((one) =>
-      this.#holds(last.backUp.live, one),
+    // The same value may have been typed again after the backup.
+    const saved = (this.#writes.get(what) ?? []).findLast(
+      (one) => one.at <= last.backUp.at && this.#holds(last.backUp.live, one),
     )
     return saved && saved.at > at ? saved : null
   }
@@ -2940,22 +2941,11 @@ export class Judge {
       for (const write of writes.toReversed()) {
         const givers = ahead.filter((one) => canGive(one, write))
         const isLacked = !this.#hasField(dump, write.what)
-        // The backup has it, so nobody sends it: a change that waits on a device
-        // that signs in later wins over it (D02, 3).
-        const isBeatenLater =
-          this.#holds(dump, write) &&
-          out.some(
-            (one) =>
-              one.waiting.has(`${write.key}.${fieldOf(write)}`) &&
-              !this.#holds(one.dump, write),
-          )
         // A device that holds the value of the backup sends nothing (D02, 3).
-        const isAgreed =
-          !isBeatenLater &&
-          givers.every(
-            (one) =>
-              this.#holds(one.dump, write) || this.#isSilent(one, dump, write),
-          )
+        const isAgreed = givers.every(
+          (one) =>
+            this.#holds(one.dump, write) || this.#isSilent(one, dump, write),
+        )
         // A value comes again: the backup may hold the earlier one, and the value
         // in between comes back from a device that has it.
         const isInBackup =
@@ -4419,19 +4409,25 @@ export class Judge {
       const hasIt = ({ dump, offers }: Holding) =>
         toText(getListed(offers)).includes(value) ||
         [...dump.values()].some((one) => encode(one.fields[field]) === value)
+      const isBesideItem = (one: LocalRecord) =>
+        one.kind === kind && one.record === getEarlierId({ ...one, record })
+      const broughtBackBy = (id: number) =>
+        [...this.#originsOf(id)].flatMap((one) => this.#taken.get(one) ?? [])
       const holds = ({ id, dump, offers }: Witness) =>
         hasIt({ dump, offers }) ||
         // It stood in the offer that another device restored with that text.
         isOwn({ id, fields: dump.get(restored)?.fields ?? {} }) ||
         [
           ...offers.flatMap((offer) => [offer, ...offer.tasks]),
-          ...[...this.#originsOf(id)].flatMap(
-            (one) => this.#taken.get(one) ?? [],
-          ),
+          ...broughtBackBy(id),
         ].some(
           (one) =>
             `${one.kind}/${one.record}` === item &&
             isOwn({ id, fields: one.fields }),
+        ) ||
+        // It came back from the line of its own that comes next.
+        broughtBackBy(id).some(
+          (one) => isBesideItem(one) && isOwn({ id, fields: one.fields }),
         ) ||
         // Beside the item that is back on this device, it has an open line of its
         // own, with an id made from the text (design.md). The student may close it. A
@@ -4442,8 +4438,7 @@ export class Judge {
               !(one.closed && !this.#isClosedByStudent(id, one, first)) &&
               !one.restored &&
               Date.parse(one.offeredAt) >= this.#leastShown(id, first) &&
-              one.kind === kind &&
-              one.record === getEarlierId({ ...one, record }) &&
+              isBesideItem(one) &&
               isOwn({ id, fields: one.fields }),
           ))
       // The server forgot who deleted it with a restore, and can tell nobody
