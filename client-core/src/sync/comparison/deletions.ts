@@ -67,21 +67,24 @@ const getTyped = (item: LocalRecord, rows: readonly QueueRow[]): Fields => {
   )
 }
 
-/** It only gives back that something was cleared: nobody misses that, as in a page. */
-const isClearedOnly = ({ action, at, fields }: QueueRow, item: LocalRecord) =>
-  action === "set" &&
-  at === null &&
-  fields.every((name) => (item.fields[name] ?? null) === null)
-
-/** What was typed is a text that is empty now: nobody misses that either. */
-const isTextCleared = ({ action, fields }: QueueRow, item: LocalRecord) =>
-  action === "set" &&
-  fields.every((name) => isOfferedField(item.kind, name)) &&
-  !hasTextBeside(
-    item.kind,
-    Object.fromEntries(fields.map((name) => [name, item.fields[name] ?? null])),
-    {},
+/**
+ * It only says that a text is empty now, or gives back that something was cleared: nobody
+ * misses that, as in a page.
+ */
+const isClearedOnly = ({ action, at, fields }: QueueRow, item: LocalRecord) => {
+  const values = Object.fromEntries(
+    fields.map((name) => [name, item.fields[name] ?? null]),
   )
+  return (
+    action === "set" &&
+    !hasTextBeside(item.kind, values, {}) &&
+    fields.every(
+      (name) =>
+        isOfferedField(item.kind, name) ||
+        (at === null && values[name] === null),
+    )
+  )
+}
 
 /** This device gives back a text that a restore took. */
 const isSentBack = (rows: readonly QueueRow[]) =>
@@ -144,15 +147,21 @@ export function applyDeletions(context: Context) {
   }
   for (const item of plan.listRecords()) {
     const key = keyOf(item)
-    const rows = plan.rowsOf(key).filter((row) => !isClearedOnly(row, item))
+    const all = plan.rowsOf(key)
+    const rows = all.filter((row) => !isClearedOnly(row, item))
     const marker = account.deleted.get(key)
     if (!marker && !isGoneWithEvent(item)) continue
-    if (!canBeRemoved(item.kind, rows)) continue
+    if (!canBeRemoved(item.kind, all)) continue
     const hasOtherText =
       marker?.discarded !== undefined && context.isUnseenAt(marker.version)
-    if (hasOtherText) sayOtherText(plan, item, rows, marker.discarded)
-    const typed = getTyped(item, rows)
-    const replacing = getReplacing({ typed, rows }, item.kind, marker ?? {})
+    if (hasOtherText) sayOtherText(plan, item, all, marker.discarded)
+    // What was cleared counts here: it replaces a text that this device had received.
+    const typed = getTyped(item, all)
+    const replacing = getReplacing(
+      { typed, rows: all },
+      item.kind,
+      marker ?? {},
+    )
     const isHeld =
       hasTextBeside(item.kind, typed, replacing) ||
       (context.areBothOffered && (hasOtherText || isSentBack(rows)))
@@ -163,7 +172,7 @@ export function applyDeletions(context: Context) {
       fields: getLastText(item, replacing, { marker, isHeld }),
       deletedHere: rows.some(isDeletion),
       isUnseen:
-        rows.some((row) => !isTextCleared(row, item)) ||
+        rows.length > 0 ||
         !marker ||
         marker.discarded !== undefined ||
         context.isUnseenAt(marker.version),

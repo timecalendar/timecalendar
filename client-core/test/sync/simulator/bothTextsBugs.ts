@@ -38,8 +38,8 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
     patches: [
       [
         "src/sync/comparison/deletions.ts",
-        "item.kind, marker ?? {})",
-        "item.kind, {})",
+        "      item.kind,\n      marker ?? {},\n",
+        "      item.kind,\n      {},\n",
       ],
     ],
   },
