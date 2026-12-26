@@ -56,6 +56,8 @@ wake() { flag proof-message -bool true; [ "${HOLD:-1}" = 0 ] || flag proof-hold 
 stop() { local p; p="$(pid)"; case "$1" in system) kill -9 "$p" ;; hand) $S terminate "$UDID" "$ID" ;; esac; sleep 2; }
 begin() { echo; echo "##### $1"; }
 
+if [ "${PLAY:-starts}" = taps ]; then . "$HERE/taps.sh"; exit 0; fi
+
 begin "first launch"
 open_app; sleep 15; shot first
 if [ "${UPDATES:-0}" = 1 ]; then stop hand; open_app; sleep 12; cat /tmp/server.log | cut -c1-120 | sort | uniq -c | head; fi

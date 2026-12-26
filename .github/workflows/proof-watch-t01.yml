@@ -13,21 +13,27 @@ jobs:
       fail-fast: false
       matrix:
         runner: [macos-26]
-        updates: ["0", "1"]
+        play: [starts, starts-with-update, taps]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     env:
-      UPDATES: ${{ matrix.updates }}
+      UPDATES: ${{ matrix.play == 'starts-with-update' && '1' || '0' }}
+      PLAY: ${{ matrix.play }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
       - run: |
           gh run download "$(cat proof/build-run)" -n "app-${{ matrix.runner }}" -D /tmp/dl
           mkdir -p /tmp/in && tar -C /tmp/in -xzf /tmp/dl/out.tgz
+      - if: matrix.play == 'taps'
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
+          curl -fsSL https://get.maestro.mobile.dev | MAESTRO_VERSION=2.8.0 bash > /dev/null
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
       - run: MODES="$(cat proof/modes)" ./proof/run.sh
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: shots-${{ matrix.runner }}-${{ matrix.updates }}
+          name: shots-${{ matrix.runner }}-${{ matrix.play }}
           path: /tmp/shots
           retention-days: 3
