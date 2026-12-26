@@ -1,3 +1,4 @@
+import { ACCEPTED_LOSS_CASES } from "./acceptedLossCases"
 import { ASKED_AGAIN } from "./askedAgainCases"
 import { BETWEEN_PAGES } from "./betweenPagesCases"
 import { BLIND_SPOT_CASES } from "./blindSpotCases"
@@ -54,6 +55,7 @@ export const ALL_CASES = [
   ...RESTORED_LINE_CASES,
   ...DELETED_TEXT_CASES,
   ...EXCUSE_CASES,
+  ...ACCEPTED_LOSS_CASES,
   ...GONE_WITH_EVENT,
   ...JOINING_CASES,
   ...JOINING_RULE_CASES,
