@@ -429,6 +429,26 @@ const BETWEEN: readonly Case[] = [
     [move(1, THIRD), sync(1), sync(0), ...givenBack([], [])],
     isGone,
   ),
+  // The first event of the task looks like a later place, and this device had put it there.
+  devices(
+    "one phone alone, and its clock goes forward",
+    [...GONE, setClock(0, 2 * DAY), sync(0), sync(1)],
+    isGone,
+  ),
+  devices(
+    "both events are deleted, one of them during the request, and a restore",
+    [
+      move(0, THERE),
+      removeEvent(0, HERE),
+      // There is the first one now.
+      removeDuring(0, event, 0),
+      restoreServer,
+      ...END,
+    ],
+    // The other device gave them back before it heard, so their text is offered.
+    areOn(),
+    { accepts: ["restoredItem"] },
+  ),
   devices(
     "a restore takes the move before its answer came, and it keeps its time",
     [
@@ -579,8 +599,8 @@ const copyStillHolds = BETWEEN[3]
 const copyTicks = OVER[5]
 const sameTime = BETWEEN.find(({ name }) => name.endsWith("the same time"))
 const [attachedLater, , attachedEarlier, , attachedItself] = ATTACHED
-/** What each bug of `goneWithEventBugs.ts` breaks. */
-export const GONE_WITH_EVENT_SPOTS = Object.entries({
+/** What each bug of `withEventBugs.ts` breaks. */
+export const WITH_EVENT_SPOTS = Object.entries({
   goneFlagNotSent: [...STAYS, attachedLater],
   goneFlagIgnored: [...STAYS, attachedLater, ...FOR_THE_JUDGE],
   goneFlagNow: [between],
@@ -594,7 +614,7 @@ export const GONE_WITH_EVENT_SPOTS = Object.entries({
   cases.flatMap((one) => (one ? [{ bug, one }] : [])),
 )
 
-export const GONE_WITH_EVENT: readonly Case[] = [
+export const WITH_EVENT: readonly Case[] = [
   ...STAYS,
   ...GOES,
   ...ATTACHED,

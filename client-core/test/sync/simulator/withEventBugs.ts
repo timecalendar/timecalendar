@@ -1,7 +1,7 @@
 import type { Bug } from "./bugs"
 
 // What could go wrong with a task that a student deletes only because its event goes.
-// Each one is found by the scripts of `goneWithEventCases.ts`.
+// Each one is found by the scripts of `withEventCases.ts`.
 
 const SERVER = "test/sync/simulator/server.ts"
 const REQUEST = "src/sync/engine/request.ts"
@@ -9,7 +9,7 @@ const ANSWER = "src/sync/engine/answer.ts"
 const OFFERS = "src/sync/engine/offers.ts"
 const QUEUE_EDIT = "src/sync/engine/queueEdit.ts"
 
-export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
+export const WITH_EVENT_BUGS: readonly Bug[] = [
   {
     name: "goneFlagNotSent",
     what: "a device deletes a task with its event, and does not say that it is why",

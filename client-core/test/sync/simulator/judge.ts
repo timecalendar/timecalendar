@@ -3575,10 +3575,10 @@ export class Judge {
 
   /**
    * The account had a later move of this task than the one that waited on the device
-   * that deleted its event: the task stays where that one put it (D02). The server counts
-   * the time of the waiting one from the request that deleted the event, and at equal
-   * times the deletion wins. A move that is given back after a restore has no time: it
-   * loses to each one that the device had not received.
+   * that deleted its event, and that device had not received it: the task stays where
+   * that one put it (D02). The server counts the time of the waiting one from the request
+   * that deleted the event, and at equal times the deletion wins. A move that is given
+   * back after a restore has no time: it loses to each one that was not received.
    */
   #isMoveBeaten(account: number, deletion: Deletion): boolean {
     const { item, key, device, at } = deletion
@@ -3588,28 +3588,24 @@ export class Judge {
       (one) => one.holders.has(device) && one.at <= at,
     )
     if (!death || !move) return false
+    const origins = this.#originsOf(device)
+    const isKnown = (one: Write) =>
+      (origins.has(one.device) && one.at <= move.at) ||
+      this.#hasReceived(move, one, { at, device })
     const isGivenBack =
       move.isTakenAway &&
       move.carriers.some(({ id }) => this.#isTold(device, id, { by: at }))
     const typed =
       move.at + death.delay - this.#movedBy(device, move.at, death.at)
     const isLater = (one: Write) =>
-      one.carriers.some(
-        (carrier) => this.#typedForServer(one, carrier) > typed,
-      ) &&
-      this.#whyTimedLater(move, one) === null &&
-      !this.#isAfterForgotten(move, one)
-    const isUnseen = (one: Write) =>
-      one.at > move.at ||
-      (!this.#isOfFamily(one.device, device) &&
-        !this.#hasReceived(move, one, { at, device }))
+      one.carriers.some((carrier) => this.#typedForServer(one, carrier) > typed)
     return owners.some(
       (one) =>
         one.account === account &&
         one.arrivedAt.some((time) => time <= death.at) &&
         !one.isTakenAway &&
-        !one.isUncertain &&
-        (isGivenBack ? isUnseen(one) : isLater(one)),
+        !isKnown(one) &&
+        (isGivenBack || isLater(one)),
     )
   }
 

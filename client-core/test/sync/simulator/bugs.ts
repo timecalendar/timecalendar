@@ -3,7 +3,7 @@ import { type App, loadOldApp } from "./apps"
 import { ASKED_AGAIN_BUGS } from "./askedAgainBugs"
 import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
 import { EXCUSE_BUGS } from "./excuseBugs"
-import { GONE_WITH_EVENT_BUGS } from "./goneWithEventBugs"
+import { WITH_EVENT_BUGS } from "./withEventBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
 import { SERIES_EDIT_BUGS } from "./seriesEditBugs"
@@ -428,7 +428,7 @@ export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
   ...SERIES_EDIT_BUGS,
   ...MOVED_TO_DELETED_BUGS,
-  ...GONE_WITH_EVENT_BUGS,
+  ...WITH_EVENT_BUGS,
   ...ASKED_AGAIN_BUGS,
   ...EXCUSE_BUGS,
   ...BOTH_TEXTS_BUGS,
@@ -959,7 +959,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     name: "ownText",
     what: "a text not sent yet is not offered back when its item is deleted",
     research: [],
-    patches: [[`${ENGINE}/offers.ts`, "hasTextBeside(kind, own, {})", "false"]],
+    patches: [[`${ENGINE}/offers.ts`, "|| hasTextBeside(kind, own, {})", ""]],
   },
   {
     name: "forgetsOwn",
