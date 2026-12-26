@@ -80,6 +80,51 @@ test("draws a thicker line around a wrong date when it has the focus", async ({
   await expect(line(page, "Date de fin")).toHaveCSS("border-top-width", "2px")
 })
 
+/** What the browser cuts of the text of a field and of its icon, in pixels. */
+const cutOf = (page: Page, label: string) =>
+  page.getByLabel(label, { exact: true }).evaluate((input) => {
+    // The same field, as wide as the browser itself makes it.
+    const whole = input.cloneNode() as HTMLInputElement
+    whole.value = (input as HTMLInputElement).value
+    whole.style.cssText = "position: absolute; width: auto; flex: none"
+    input.after(whole)
+    const cut = whole.offsetWidth - input.offsetWidth
+    whole.remove()
+    return Math.max(0, cut)
+  })
+
+// The clock of the browser has "PM" when its own language does, whatever the one
+// of the page is: Firefox does here.
+for (const width of [1440, 700, 390, 320])
+  test(`cuts no hour in a window of ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await openForm(page)
+    await page.getByLabel("Date de début").fill("2028-09-30")
+    const cut = async (labels: string[]) => {
+      const cuts = []
+      for (const label of labels) cuts.push(await cutOf(page, label))
+      return cuts
+    }
+    const times = ["Heure de début", "Heure de fin"]
+    await page.getByLabel(times[0]!).fill("20:08")
+    expect(await cut(times)).toEqual([0, 0])
+    // Together, beside the date or under it.
+    const [start, end] = await Promise.all(
+      times.map((label) =>
+        page.getByLabel(label, { exact: true }).boundingBox(),
+      ),
+    )
+    if (width > 320) expect(start!.y).toBe(end!.y)
+    await page.getByRole("button", { name: "Finit un autre jour" }).click()
+    const all = [...times, "Date de début", "Date de fin"]
+    expect(await cut(all)).toEqual([0, 0, 0, 0])
+    // Nothing goes out of the sheet either.
+    const sheet = page.getByRole("dialog")
+    expect(await sheet.evaluate((it) => it.scrollWidth - it.clientWidth)).toBe(
+      0,
+    )
+  })
+
 for (const label of ["Date de début", "Heure de début"])
   test(`shows where the keyboard is on the icon of « ${label} »`, async ({
     page,

@@ -1,7 +1,7 @@
 import Box from "@mui/material/Box"
 import type { SxProps, Theme } from "@mui/material/styles"
 import TextField from "@mui/material/TextField"
-import { useId, useState, type KeyboardEvent, type Ref } from "react"
+import { useId, useState, type Ref } from "react"
 import { useTranslation } from "react-i18next"
 import { writtenDate } from "./writtenDate"
 
@@ -35,7 +35,8 @@ const inWords = {
  * The date field of the browser, with its typing, its picker and its own order of
  * day and month. It cannot say the day of the week, so the date is written over
  * its digits while nobody types in it. A finger opens the picker and types
- * nothing: there the words stay, unless a key is pressed.
+ * nothing: there the words stay, unless a keyboard is used. The key that brings
+ * the focus is released in the field.
  */
 export const DateField = ({
   label,
@@ -49,18 +50,15 @@ export const DateField = ({
   sx,
 }: DateFieldProps) => {
   const { i18n } = useTranslation("design")
-  const [isTyped, setTyped] = useState(false)
+  const [usesKeyboard, setUsesKeyboard] = useState(false)
   const writtenId = useId()
   const written = writtenDate(value, i18n.language)
 
-  const onKeyDown = ({ key }: KeyboardEvent) => {
-    if (key !== "Tab" && key !== "Shift") setTyped(true)
-  }
-
   return (
     <Box
-      onKeyDown={onKeyDown}
-      onBlur={() => setTyped(false)}
+      onKeyDown={() => setUsesKeyboard(true)}
+      onKeyUp={() => setUsesKeyboard(true)}
+      onBlur={() => setUsesKeyboard(false)}
       sx={[
         { position: "relative", minWidth: 0, containerType: "inline-size" },
         // The high contrast mode paints the digits again, over the words.
@@ -68,7 +66,7 @@ export const DateField = ({
           "@media (forced-colors: none)": {
             [HAS_ROOM]: {
               "&:not(:focus-within)": inWords,
-              ...(!isTyped && { "@media (pointer: coarse)": inWords }),
+              ...(!usesKeyboard && { "@media (pointer: coarse)": inWords }),
             },
           },
         },

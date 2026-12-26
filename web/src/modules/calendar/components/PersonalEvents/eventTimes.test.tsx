@@ -218,6 +218,52 @@ describe("an event that ends another day", () => {
     expect(await screen.findByText(MISSING)).toBeVisible()
     expect(save).not.toHaveBeenCalled()
   })
+
+  // What a browser gives for a year being typed, and for a date emptied.
+  it.each(["0202-10-16", ""])(
+    "ends the same day once the start, half typed as « %s », is whole again",
+    async (halfTyped) => {
+      open(at(10, 16, 18), at(10, 18, 19))
+      set("Date de début", halfTyped)
+      await click("Finit le même jour")
+      set("Date de début", "2026-10-16")
+      expect(shown()).toBe("2026-10-16 18:00 19:00")
+      expect(await saved()).toEqual([at(10, 16, 18), at(10, 16, 19)])
+    },
+  )
+
+  it("ends on the new day of a start that was half typed", async () => {
+    open(at(10, 16, 18), at(10, 18, 19))
+    set("Date de début", "0202-10-16")
+    await click("Finit le même jour")
+    set("Heure de fin", "20:00")
+    set("Date de début", "2026-10-20")
+    expect(shown()).toBe("2026-10-20 18:00 20:00")
+    expect(await saved()).toEqual([at(10, 20, 18), at(10, 20, 20)])
+  })
+
+  it("gets its own end back when its second date opens again at once", async () => {
+    open(at(10, 16, 18), at(10, 18, 16))
+    await click("Finit le même jour")
+    await click("Finit un autre jour")
+    expect(shown()).toBe("2026-10-16 18:00 2026-10-18 16:00")
+    await click("Annuler")
+    expect(close).toHaveBeenCalled()
+  })
+
+  it("is no longer wrong once a new start is before its end", async () => {
+    open(at(10, 16, 18), at(10, 17, 16))
+    await click("Finit le même jour")
+    expect(await screen.findByText(WRONG)).toBeVisible()
+    set("Heure de début", "")
+    expect(await screen.findByText(MISSING)).toBeVisible()
+    set("Heure de début", "15:00")
+    await waitFor(() => expect(screen.queryByText(MISSING)).toBeNull())
+    expect(screen.queryByText(WRONG)).toBeNull()
+    expect(field("Heure de début")).toBeValid()
+    expect(field("Heure de fin")).toBeValid()
+    expect(await saved()).toEqual([at(10, 16, 15), at(10, 16, 16)])
+  })
 })
 
 // 29 March 2026 skips from 02:00 to 03:00 in Paris, and 25 October 2026 has the
@@ -227,6 +273,22 @@ describe("the change of hour", () => {
     open(at(3, 28, 1), at(3, 28, 2, 30))
     await click("Finit un autre jour")
     expect(shown()).toBe("2026-03-28 01:00 2026-03-29 03:30")
+    await click("Finit le même jour")
+    expect(shown()).toBe("2026-03-28 01:00 02:30")
+    expect(await saved()).toEqual([at(3, 28, 1), at(3, 28, 2, 30)])
+  })
+
+  it("keeps the second of two same hours that a move of the start gives", async () => {
+    open(at(10, 24, 1, 30), at(10, 24, 3, 45))
+    set("Date de début", "2026-10-25")
+    expect(shown()).toBe("2026-10-25 01:30 02:45")
+    await click("Finit un autre jour")
+    await click("Finit le même jour")
+    expect(shown()).toBe("2026-10-25 01:30 02:45")
+    expect(await saved()).toEqual([
+      new Date("2026-10-24T23:30:00Z"),
+      new Date("2026-10-25T01:45:00Z"),
+    ])
   })
 
   it("keeps the second of two same hours when nothing is typed", async () => {

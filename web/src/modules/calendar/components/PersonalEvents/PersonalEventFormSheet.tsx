@@ -2,7 +2,7 @@ import Alert from "@mui/material/Alert"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { type Ref, useId, useMemo, useRef, useState } from "react"
+import { type Ref, useId, useMemo, useState } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import {
@@ -16,7 +16,6 @@ import {
   SheetAnswers,
 } from "@timecalendar/design/components"
 import type { FormHelpers } from "../../types"
-import { endAfterStart } from "./dateTimeText"
 import { DiscardChangesSheetUI } from "./DiscardChangesSheetUI"
 import { createEventFormSchema, isInvalidDate } from "./eventFormSchema"
 import { PersonalEventFields } from "./PersonalEventFields"
@@ -58,7 +57,6 @@ export function PersonalEventFormSheet({
   const schema = useMemo(() => createEventFormSchema(t), [t])
   const [initial] = useState(initialValues)
   const [asksToDiscard, setAsksToDiscard] = useState(false)
-  const lastStart = useRef(initial.startsAt)
   const {
     control,
     handleSubmit,
@@ -86,14 +84,10 @@ export function PersonalEventFormSheet({
 
   const checkTime = () => void trigger(["startsAt", "endsAt"])
 
-  const changeTime = (field: "startsAt" | "endsAt", value: Date) => {
-    if (field === "startsAt" && !isInvalidDate(value)) {
-      const before = { ...getValues(), startsAt: lastStart.current }
-      setValue("endsAt", endAfterStart(before, value))
-      lastStart.current = value
-    }
-    setValue(field, value)
-    if (isSubmitted || errors.endsAt) checkTime()
+  const changeTime = (time: EventTime) => {
+    setValue("startsAt", time.startsAt)
+    setValue("endsAt", time.endsAt)
+    if (isSubmitted || errors.startsAt || errors.endsAt) checkTime()
   }
 
   return (
@@ -101,7 +95,7 @@ export function PersonalEventFormSheet({
       <ResponsiveSheet
         open={open}
         onClose={question ? question.onBack : requestClose}
-        width={520}
+        width={544}
         // The title that is typed is the one to read.
         quietTitle={!question}
         title={

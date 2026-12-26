@@ -13,14 +13,18 @@ export type TimeFieldUIProps = {
   error: boolean
   inputRef?: Ref<HTMLInputElement> | undefined
   /** Of the field in its row. */
-  sx: SxProps<Theme>
+  sx: Exclude<SxProps<Theme>, readonly unknown[]>
 }
 
-/** The time field of the browser. */
+/**
+ * The time field of the browser, whose own clock can have "PM" in any language.
+ * It alone knows how wide its text is, so nothing cuts it.
+ */
 export function TimeFieldUI({
   "aria-label": name,
   "aria-describedby": describedBy,
   onChange,
+  sx,
   ...field
 }: TimeFieldUIProps) {
   return (
@@ -28,6 +32,10 @@ export function TimeFieldUI({
       {...field}
       type="time"
       size="small"
+      sx={[
+        { minWidth: "max-content", "& input": { width: "auto", flexGrow: 1 } },
+        sx,
+      ]}
       onChange={(event) => onChange(event.target.value)}
       slotProps={{
         inputLabel: { shrink: true },

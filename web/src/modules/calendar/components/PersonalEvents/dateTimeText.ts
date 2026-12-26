@@ -1,8 +1,4 @@
-import {
-  withStart,
-  type EventFormValues,
-} from "@timecalendar/client-core/events"
-import { addDays, format, isSameDay } from "date-fns"
+import { addDays, format } from "date-fns"
 
 /** The values of a native date field and a native time field. */
 export type DateTimeText = { date: string; time: string }
@@ -27,18 +23,3 @@ export function fromDateTimeText({ date, time }: DateTimeText): Date {
 /** The day after a date in the text of its field; an empty field stays empty. */
 export const dayAfter = (date: string): string =>
   toDateTimeText(addDays(fromDateTimeText({ date, time: "12:00" }), 1)).date
-
-/**
- * The end that goes with a new start: the event keeps its duration. An end that
- * is wrong on the day of the start has none to keep. Its hour stays, on the new
- * day, as the form shows one date for both.
- */
-export function endAfterStart(before: EventFormValues, startsAt: Date): Date {
-  const { startsAt: start, endsAt: end } = before
-  if (end > start || !isSameDay(start, end))
-    return withStart(before, startsAt).endsAt
-  return fromDateTimeText({
-    date: toDateTimeText(startsAt).date,
-    time: toDateTimeText(end).time,
-  })
-}

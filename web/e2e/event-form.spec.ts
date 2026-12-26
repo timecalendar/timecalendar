@@ -148,3 +148,62 @@ for (const [name, width] of [
       if (width === 390) expect(new Set(lines).size).toBe(1)
     })
   })
+
+test.describe("on a touch device with a keyboard", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+
+  test("shows the digits when the keyboard comes to a date", async ({
+    page,
+  }) => {
+    await openForm(page)
+    const date = field(page, "Date de début")
+    await date.fill("2026-10-17")
+    const words = page.getByText("sam. 17 oct. 2026", { exact: true })
+    // The picker of a finger gives the focus back to the field.
+    await date.tap()
+    await expect(date).toBeFocused()
+    await expect(words).toBeVisible()
+
+    await field(page, "Titre").focus()
+    await tabTo(page, date)
+    await expect(words).toBeHidden()
+    await tabTo(page, field(page, "Heure de début"))
+    await expect(words).toBeVisible()
+    await page.keyboard.press("Shift+Tab")
+    await expect(date).toBeFocused()
+    await expect(words).toBeHidden()
+  })
+})
+
+test.describe("on a phone with its keyboard", () => {
+  test.use({ viewport: { width: 390, height: 440 } })
+
+  test("keeps the button of the second date in view", async ({ page }) => {
+    await openForm(page)
+    const foot = button(page, "Enregistrer").locator("xpath=../..")
+    const covered = async (name: string) => {
+      const it = (await button(page, name).boundingBox())!
+      return it.y + it.height - (await foot.boundingBox())!.y
+    }
+    await tabTo(page, field(page, "Heure de fin"))
+    await tabTo(page, button(page, "Finit un autre jour"))
+    await page.keyboard.press("Space")
+    await expect(field(page, "Date de fin")).toBeVisible()
+    await expect(button(page, "Finit le même jour")).toBeFocused()
+    expect(await covered("Finit le même jour")).toBeLessThanOrEqual(0)
+
+    // The message that comes above it when the end is wrong pushes it too.
+    await field(page, "Heure de fin").fill("02:00")
+    await button(page, "Finit le même jour").focus()
+    await page.keyboard.press("Space")
+    await expect(
+      page.getByText("La fin doit être après le début."),
+    ).toBeVisible()
+    await expect(button(page, "Finit un autre jour")).toBeFocused()
+    expect(await covered("Finit un autre jour")).toBeLessThanOrEqual(0)
+  })
+})
