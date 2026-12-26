@@ -249,6 +249,76 @@ describe("an item that the account deleted", () => {
     expect(after.offers).toEqual([offer(task, REPORT)])
   })
 
+  it("takes the line of a task that was on another event, when both have its text", async () => {
+    const before = { ...VITALE, owner: { personalEvent: id("e", 9) } }
+    const offerWith = async (text: string) => {
+      const { after } = await compareWith(
+        {
+          offers: [offer(eventTask, { ...before, text })],
+          memory: memory({ position: 50 }),
+        },
+        account(56, [
+          marker(event, 55, DENTIST),
+          marker(eventTask, 56, VITALE),
+        ]),
+      )
+      return after.offers
+    }
+    const line = offer(event, DENTIST, {
+      tasks: [item("task", EVENT_TASK, VITALE)],
+    })
+    expect(await offerWith(VITALE.text)).toEqual([line])
+    const other = "Prendre un parapluie"
+    expect(await offerWith(other)).toEqual([
+      offer(eventTask, { ...before, text: other }),
+      line,
+    ])
+  })
+
+  describe("a task that was offered alone, when its old event is gone too", () => {
+    const old = { kind: "personalEvent", record: id("e", 9) }
+    const before = { ...VITALE, owner: { personalEvent: old.record } }
+    const closed = offer(old, { title: "Old" }, { closed: true })
+    const offerWith = async (text: string, last: Fields, position = 50) => {
+      const { after } = await compareWith(
+        {
+          offers: [closed, offer(eventTask, { ...before, text })],
+          memory: memory({ position }),
+        },
+        account(57, [
+          marker(event, 55, DENTIST),
+          marker(eventTask, 56, last),
+          marker(old, 57),
+        ]),
+      )
+      return after.offers.map(({ record, closed, tasks }) => ({
+        record,
+        closed,
+        texts: tasks.map(({ fields }) => fields["text"]),
+      }))
+    }
+
+    it("is only with the event that it moved to, and the old one stays closed", async () => {
+      expect(await offerWith(VITALE.text, VITALE)).toEqual([
+        { record: old.record, closed: true, texts: [] },
+        { record: EVENT, closed: false, texts: [VITALE.text] },
+      ])
+    })
+
+    it("goes with the old one when it had another text there", async () => {
+      expect(await offerWith("Autre", VITALE)).toEqual([
+        { record: old.record, closed: false, texts: ["Autre"] },
+        { record: EVENT, closed: false, texts: [VITALE.text] },
+      ])
+    })
+
+    it("goes with the old one when it never moved", async () => {
+      expect(await offerWith(VITALE.text, before, 57)).toEqual([
+        { record: old.record, closed: false, texts: [VITALE.text] },
+      ])
+    })
+  })
+
   it("offers nothing of the account to a phone that joins empty", async () => {
     const { after } = await compareWith(
       {},

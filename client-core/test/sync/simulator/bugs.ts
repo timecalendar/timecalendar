@@ -281,6 +281,44 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [[SERVER, '...(item === items[0] ? [] : ["owner"]),', ""]],
   },
   {
+    name: "taskInTwoLines",
+    what: "a task that was offered alone is offered again with the event it moved to",
+    research: [],
+    patches: [[`${ENGINE}/offers.ts`, "  dropRepeated(draft, sending)\n", ""]],
+  },
+  {
+    name: "waitingLineDropped",
+    what: "a line that waits for the account ends for the one of an event",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "!offer.closed && !isAwaited(getItems(offer), sending)",
+        "!offer.closed",
+      ],
+    ],
+  },
+  {
+    name: "otherTextDropped",
+    what: "a line ends for the one of an event that has another text of the task",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "  !isOtherText(one, shown.fields) &&\n  (keyOf",
+        "  (keyOf",
+      ],
+    ],
+  },
+  {
+    name: "earlierTextInTwoLines",
+    what: "the earlier text of a task is offered alone and with the event it moved to",
+    research: [],
+    patches: [
+      [`${ENGINE}/earlierOffers.ts`, "    isShownAgain(shown)(one) ||\n", ""],
+    ],
+  },
+  {
     name: "creation",
     what: "a creation sends every field of the item, not the ones it names",
     research: ["F3/creation"],

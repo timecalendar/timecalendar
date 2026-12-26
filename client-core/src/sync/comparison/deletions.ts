@@ -12,6 +12,7 @@ import {
   getReplacing,
   getTexts,
   hasTextBeside,
+  isOtherText,
   offerOver,
 } from "../engine/earlierOffers"
 import { groupTasks, type InAccount, type Plan } from "./plan"
@@ -228,8 +229,18 @@ function offerBack({ plan, account, now }: Context, lost: Lost[]) {
     ({ discarded }) => discarded,
   )
   const offers = new Map(plan.offers.map((offer) => [keyOf(offer), offer]))
+  // Offered alone, then moved after a restore of the server: it goes with that event.
+  const isMoved = (offer: OfferedText) => {
+    const last = account.deleted.get(keyOf(offer))?.discarded ?? {}
+    const event = getEventOf(offer.kind, last)
+    return (
+      event !== null &&
+      event !== getEventOf(offer.kind, offer.fields) &&
+      !isOtherText(offer, last)
+    )
+  }
   const openTaskOffers = groupTasks(
-    plan.offers.filter(({ closed }) => !closed),
+    plan.offers.filter((offer) => !offer.closed && !isMoved(offer)),
     ({ fields }) => fields,
   )
 

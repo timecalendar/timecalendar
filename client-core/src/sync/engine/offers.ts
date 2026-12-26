@@ -20,6 +20,7 @@ import {
   getTexts,
   hasTextBeside,
   isOtherText,
+  isShownBy,
   joinTasks,
   offerOver,
 } from "./earlierOffers"
@@ -649,6 +650,30 @@ function getIsLost(
 }
 
 /**
+ * A task that was offered alone may be back after a restore of the server, and go with
+ * another event. Its line ends when the one of that event has its text for as long. A
+ * line that waits for the account stays: its text may lose, and has its 30 days then.
+ */
+function dropRepeated(
+  draft: Pick<Draft, "offers" | "dropOffer">,
+  sending: Sending,
+): void {
+  const open = draft.offers.filter(
+    (offer) => !offer.closed && !isAwaited(getItems(offer), sending),
+  )
+  const ofEvents = open.filter(({ kind }) => kind === "personalEvent")
+  for (const one of open) {
+    if (one.kind !== "task") continue
+    const isRepeated = ofEvents.some(
+      ({ tasks, offeredAt }) =>
+        Date.parse(offeredAt) >= Date.parse(one.offeredAt) &&
+        tasks.some((task) => isShownBy(task, one)),
+    )
+    if (isRepeated) draft.dropOffer(one)
+  }
+}
+
+/**
  * The line closes by itself once every task of the offer is in the event that
  * was brought back, by this device or by another one. A text typed here after
  * that, or replaced there, stays on the account screen. A text that is sent, or
@@ -690,6 +715,7 @@ export function closeRestored(
         })
     endOffer(draft, moveUnread(draft, offer, unread, find, before.now), find)
   }
+  dropRepeated(draft, sending)
 }
 
 /**

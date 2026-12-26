@@ -106,6 +106,84 @@ const backWith = (text: string): LocalRecord => ({
   fields: taskOf(restoredEvent, text),
 })
 
+describe("a task that is offered alone, and with the event that it moved to", () => {
+  const LATER = "2026-10-21T08:00:00.000Z"
+  const taskWith = (text: string, record = TASK.record): LocalRecord => ({
+    kind: "task",
+    record,
+    fields: taskOf("other event", text),
+  })
+  const withEvent = (more: Partial<OfferedText> = {}) =>
+    line({
+      kind: "personalEvent",
+      record: "other event",
+      fields: { title: "Dentist" },
+      tasks: [taskWith("line")],
+      ...more,
+    })
+  const getLeft = (
+    alone: Partial<OfferedText>,
+    event: Partial<OfferedText> = {},
+    waiting: readonly LocalRecord[] = [],
+    more: readonly OfferedText[] = [],
+  ) => {
+    const held = {
+      records: waiting,
+      queue: waiting.map((item) => creationOf(item)),
+      offers: [line(alone), withEvent(event), ...more],
+    }
+    const draft = new Draft(held)
+    closeRestored(draft, (ref) => draft.record(ref)?.fields, {
+      ...held,
+      now: NOW,
+    })
+    return draft.offers.map(({ kind }) => kind)
+  }
+  const both = ["task", "personalEvent"]
+
+  it("has one line", () => {
+    expect(getLeft({})).toEqual(["personalEvent"])
+    expect(getLeft({ record: earlierId("line") })).toEqual(["personalEvent"])
+    const earlier = [taskWith("newer"), taskWith("line", earlierId("line"))]
+    expect(getLeft({}, { tasks: earlier })).toEqual(["personalEvent"])
+  })
+
+  it("keeps both when they are not the same text", () => {
+    expect(getLeft({}, { tasks: [taskWith("newer")] })).toEqual(both)
+    expect(getLeft({ record: "another task" })).toEqual(both)
+  })
+
+  it("keeps a text that only its own line shows, whichever has the id of an earlier one", () => {
+    const more = { ...taskWith("line").fields, fromLater: "more" }
+    const shown = [taskWith("line", earlierId("line"))]
+    expect(getLeft({ fields: more }, { tasks: shown })).toEqual(both)
+  })
+
+  it("drops one of its two texts, and keeps the one that the event does not have", () => {
+    const other = line({
+      record: earlierId("other"),
+      fields: taskOf(EVENT, "other"),
+    })
+    const left = getLeft({}, {}, [], [other])
+    expect(left).toEqual(["personalEvent", "task"])
+  })
+
+  it("keeps both when one was closed", () => {
+    expect(getLeft({ closed: true })).toEqual(both)
+    expect(getLeft({}, { closed: true })).toEqual(both)
+  })
+
+  it("keeps the one that stays longer", () => {
+    expect(getLeft({ offeredAt: LATER })).toEqual(both)
+    expect(getLeft({}, { offeredAt: LATER })).toEqual(["personalEvent"])
+  })
+
+  it("keeps the one that waits for the account, whose text may lose", () => {
+    const back = { ...backWith("line"), fields: taskOf("back", "line") }
+    expect(getLeft({}, {}, [back])).toEqual(both)
+  })
+})
+
 describe("a task deleted after its event was brought back", () => {
   it("joins the event, and its line waits for the answer of the account", () => {
     expect(deleteTask([], "last")).toEqual({

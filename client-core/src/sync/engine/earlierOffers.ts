@@ -111,6 +111,13 @@ const isShownAgain = (newer: LocalRecord) => (one: LocalRecord) =>
   !isOtherText(one, newer.fields) &&
   one.record === getEarlierId({ ...one, record: newer.record })
 
+/** Its line shows all of this text, of the same item, also under the id of an earlier one. */
+export const isShownBy = (shown: LocalRecord, one: LocalRecord): boolean =>
+  !isOtherText(one, shown.fields) &&
+  (keyOf(one) === keyOf(shown) ||
+    isShownAgain(shown)(one) ||
+    isShownAgain(one)(shown))
+
 /**
  * The tasks of one line. When one task is there with two texts, the last text
  * keeps its id. The earlier one is one more task, so no text is lost.
