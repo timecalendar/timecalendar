@@ -38,7 +38,7 @@ const ANSWERS = ["this", "following", "all"] as const
 function watchIos() {
   let shown: OfSystem | null = null
   const show = (
-    texts: (string | undefined)[],
+    texts: (string | null | undefined)[],
     buttons: OfSystem["buttons"],
   ) => {
     shown = {

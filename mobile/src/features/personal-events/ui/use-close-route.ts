@@ -1,11 +1,19 @@
-import { useNavigation } from "expo-router"
+import {
+  type NavigationAction,
+  type NavigationState,
+  useNavigation,
+} from "expo-router"
 import { StackActions } from "expo-router/react-navigation"
 import { useRef } from "react"
 
 // `router.back()` closes the screen that is on top. A link or a notification can put one
 // over the sheet at any moment, so the form and its page name the route that they close.
 
-type OwnRoute = Pick<ReturnType<typeof useNavigation>, "dispatch" | "getState">
+interface OwnRoute {
+  /** Undefined before the first screen of the Stack. */
+  getState(): NavigationState | undefined
+  dispatch(action: NavigationAction): void
+}
 
 /** The route of `navigation` with the ones under it, `count` in all. Those above stay. */
 function closeRoute(navigation: OwnRoute, count: number) {
@@ -32,9 +40,5 @@ export function useClosePage(): () => boolean {
 /** Closes the whole sheet from one of its pages, with the screens under it for `count`. */
 export function useCloseSheet(): (count?: number) => void {
   const navigation = useNavigation()
-  return (count = 1) =>
-    closeRoute(
-      navigation.getParent<OwnRoute | undefined>() ?? navigation,
-      count,
-    )
+  return (count = 1) => closeRoute(navigation.getParent() ?? navigation, count)
 }

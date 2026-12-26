@@ -2,7 +2,11 @@
 
 import { act, fireEvent, waitFor } from "@testing-library/react-native"
 import { router, Stack } from "expo-router"
-import { renderRouter, screen } from "expo-router/testing-library"
+import {
+  renderRouter,
+  type RenderRouterResult,
+  screen,
+} from "expo-router/testing-library"
 import {
   AccessibilityInfo,
   Alert,
@@ -116,12 +120,13 @@ const view = () => screen as unknown as FormView
 const press = (id: string) => fireEvent.press(screen.getByTestId(id))
 const speak = (language: string) =>
   act(async () => void (await i18n.changeLanguage(language)))
-const pathname = () => screen.getPathname()
+let app: RenderRouterResult
+const pathname = () => app.getPathname()
 const go = (href: string) => act(async () => router.push(href as never))
 const back = () => act(async () => router.back())
 
 async function start(initialUrl = "/") {
-  await renderRouter(routes, { initialUrl })
+  app = await renderRouter(routes, { initialUrl })
   // `renderRouter` stops the clock, and the form waits for a date that left.
   jest.useRealTimers()
 }

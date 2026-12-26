@@ -77,6 +77,8 @@ describe("useCreateEvent", () => {
     const lost = {
       uid: "u0",
       startsAt: sampleEvent.startsAt,
+      isOnce: true,
+      family: "u0",
       zone: "Europe/Paris",
       isWithItsSeries: true,
     }

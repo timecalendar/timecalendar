@@ -3,7 +3,11 @@
 import { fireEvent, waitFor } from "@testing-library/react-native"
 import type { NotificationResponse } from "expo-notifications"
 import { router } from "expo-router"
-import { renderRouter, screen } from "expo-router/testing-library"
+import {
+  renderRouter,
+  type RenderRouterResult,
+  screen,
+} from "expo-router/testing-library"
 import path from "node:path"
 import { act, type ReactElement } from "react"
 import { Alert, Text } from "react-native"
@@ -97,9 +101,10 @@ beforeEach(() => {
 afterEach(() => queryClient.clear())
 
 type Routes = { name: string; state?: { routes: Routes } }[]
+let app: RenderRouterResult
 /** The screens of the root, from the bottom, without the tabs. */
 const sheets = () => {
-  const { routes } = screen.getRouterState() as unknown as {
+  const { routes } = app.getRouterState() as unknown as {
     routes: Routes
   }
   return (routes[0]?.state?.routes ?? []).slice(1).map(({ name }) => name)
@@ -150,7 +155,7 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
   const cancel = () => pressInTheBar("personal-event-cancel", "Cancel")
 
   async function openSecondForm() {
-    await renderRouter(
+    app = await renderRouter(
       {
         _layout: readRoute("_layout.tsx"),
         "(tabs)/index": () => <Text>home</Text>,
