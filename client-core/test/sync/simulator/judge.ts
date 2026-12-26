@@ -373,6 +373,9 @@ const getRestored = (item: LocalRecord): readonly LocalRecord[] =>
   }))
 const getRestoredKeys = (item: LocalRecord): readonly string[] =>
   getRestored(item).map(({ kind, record }) => `${kind}/${record}`)
+/** Under its new id. The one beside may be of another line with the same text. */
+const isInItsPlace = (dump: Dump, item: LocalRecord): boolean =>
+  dump.has(getRestoredKeys(item)[0] ?? "")
 /** A device that is signed in at the end. */
 export type Witness = Holding & {
   readonly id: number
@@ -1198,8 +1201,8 @@ export class Judge {
         getTextsOf(item).every(
           ({ name, value }) => encode(one.fields[name]) === value,
         )
-      const isInItsPlace = dump.has(getRestoredKeys(item)[0] ?? "")
-      if (![...dump.values(), ...(isInItsPlace ? left : [])].some(hasTexts))
+      const others = isInItsPlace(dump, item) ? left : []
+      if (![...dump.values(), ...others].some(hasTexts))
         throw new Violation(
           "OFFER",
           `the student of device ${device} asks for ${item.kind}/${item.record}, which does not come back`,
@@ -1320,9 +1323,7 @@ export class Judge {
       )
     const since = this.#leastShown(device, this.#now())
     const isBack = (offer: OfferedText) =>
-      [offer, ...offer.tasks].every((item) =>
-        getRestoredKeys(item).some((key) => after.dump.has(key)),
-      )
+      [offer, ...offer.tasks].every((item) => isInItsPlace(after.dump, item))
     const silent = mine.find((one) => {
       const lines = linesOf(after, one)
       const hasLeft = isShown(before, one) && !isShown(after, one)

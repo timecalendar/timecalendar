@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import type { LocalRecord, OfferedText } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import { Judge } from "./judge"
 
 const START = Date.UTC(2026, 9, 1, 8)
@@ -75,4 +76,11 @@ it("refuses an open line that closes, unless all of it is back", () => {
   expect(leave(before, after)).toThrow(NO_LINE)
   expect(leave(before, after, [back("other", "later")])).not.toThrow()
   expect(leave(before, after, [back("third", "later")])).toThrow(NO_LINE)
+})
+
+it("refuses an open line that closes for the item of another line with its text", () => {
+  const other = lineOf("other")
+  const beside = getEarlierId(other)
+  const after = [{ ...other, ...closed }]
+  expect(leave([other], after, [back(beside, "later")])).toThrow(NO_LINE)
 })
