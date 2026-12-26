@@ -80,10 +80,14 @@ public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppCont
 
   private func startHost(_ factory: RCTReactNativeFactory, bundle: RCTBundleConfiguration) {
     StepRecorder.record("host started")
-    factory.rootViewFactory.initializeReactHost(
-      launchOptions: nil,
-      bundleConfiguration: bundle,
-      devMenuConfiguration: factory.devMenuConfiguration ?? RCTDevMenuConfiguration.default()
-    )
+    // In a release build there is no developer menu, so its configuration is nil. The
+    // header says it never is, and an ordinary call from Swift would stop the app.
+    typealias Start = @convention(c) (
+      AnyObject, Selector, NSDictionary?, RCTBundleConfiguration, RCTDevMenuConfiguration?
+    ) -> Void
+    let selector = #selector(
+      RCTRootViewFactory.initializeReactHost(launchOptions:bundleConfiguration:devMenuConfiguration:))
+    let start = unsafeBitCast(factory.rootViewFactory.method(for: selector), to: Start.self)
+    start(factory.rootViewFactory, selector, nil, bundle, factory.devMenuConfiguration)
   }
 }
