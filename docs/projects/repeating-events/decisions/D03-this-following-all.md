@@ -30,10 +30,11 @@ The first row that fits decides:
 | The day changed, and the others cannot follow: the rule has several days a week; or it counts in months or years and the new day is in another month; or the moved rule does not give the new day, as 30 May moved to 31 May in a series that starts on 30 April | "Cet événement" only. The form says it under the date, before saving ([R1](../screens.md#r1-the-form)) |
 | The hour or the day changed, on a date that already had its own | "Cet événement" only, said in the same way |
 | The open date is the only one that shows | No question. It is saved, or deleted after the usual confirmation, as with "Tous les événements" |
-| The open date is the first one that shows | "Cet événement" and "Tous les événements" |
+| The open date is the first or the last one that shows | "Cet événement" and "Tous les événements" |
 | Any other date, changed or not | The three |
 
 **A date is before or after another one by its name** ([D02](D02-a-changed-date-is-an-event.md)), not by the day it was moved to.
+The last date of a part that another part follows is a last date too.
 
 **What the student changed** is the difference between the form as it opened and as it was saved: some fields, an hour or a length, a number of days, all counted on the clock of the rule.
 Only that difference goes to the series. On a date renamed "Match", a new room for the following ones changes the room of the others, not their title.
@@ -106,6 +107,8 @@ asks before it deletes, as today.
 | --- | --- |
 | Two answers, as Apple | "All" is the case of the wrong place typed in September. From the first date, Apple's "future events" does it, but the student has to find that date |
 | "All" with a repetition that does not give the same dates from the day on the form on | The date that the student has open disappears, or the practice falls on the 8th when the form said the 15th |
+| "This one and the following ones" on the last date | It says the same as "this event". It would start a series of one date, and what is typed there shows nowhere when another device changes or deletes that date, or only adds a task to it, before the two sync |
+| The only date that shows becomes an event of its own | It keeps a copy of the whole series: a title that another device types for all the dates then shows nowhere. And when the series is made longer later, its new dates have the old title |
 | Ask when the form opens | The student does not know yet what they will change, and a question before each correction is a step for nothing |
 | "All" erases the changed dates | Google does it when the hour changes. The student loses the note of one practice without being told |
 | "All" leaves past dates alone | It is the second answer, from today's date |
@@ -116,6 +119,7 @@ asks before it deletes, as today.
 ## Tradeoffs and consequences
 
 - Cutting a series gives two entries in the list of personal events. It is also what Google and Apple do.
+- A change on the last date is for that date only. When the series is made longer afterwards, the new dates have the values of the series.
 - The end shown is the stored one. For a part that another one follows, it is the last date it shows.
 - After a move of one day, "jusqu'au 18 décembre" reads "jusqu'au 19 décembre".
 - The rules above are one pure function with a table of examples, shared by the phone and the website. It is the largest piece of the project.
@@ -138,3 +142,5 @@ asks before it deletes, as today.
   another option than those asked, the texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `e03ffd72a8b5` (without this section)
 - D03, amendment (an earlier day with a new repetition): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-earlier-day, round 1), 2026-12-26, verdict
   option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `54933076cf73` (without this section)
+- D03, amendment (the last date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 1), 2026-12-26, verdict
+  option A, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `607339e17e5d` (without this section)

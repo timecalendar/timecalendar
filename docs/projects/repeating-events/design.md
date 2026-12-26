@@ -239,6 +239,11 @@ code on newer data. An older website would leave the browsers already updated re
     each with what was typed on it. The student deletes one. If the other device moved the date, both days show. If it removed the date, the date stays, once.
   - One takes back "starts to repeat" on a changed date, and the other, which has not seen it, changes the rule of that event afterwards: the event repeats and still names its date, so the
     first series stops the day before. The student deletes the second series and gives the first one its end back.
+  - One changes a series, whole or from a date on, and the other, which has not seen it, deletes one by one all the dates that would show the change, or makes each of them an event of its own, by a
+    change, an exam or a task: what was typed shows nowhere and is not offered back. One edit is enough when a single date would show it: the only date left in a series, also one kept by "Jamais" that
+    the other device makes repeat again, a new end on the open day, or later dates that all have their own title.
+  - One makes an ordinary event repeat, then deletes its first date or moves it after the next one, and the other, which has seen neither, adds a task to that event or types on it: the task shows on
+    the first date that is left, and a title, a place or notes on the dates of the series. Nothing is lost. The same for a date kept by "Jamais" that starts to repeat again.
 - **A device that changes all the dates cannot update a changed date that another device has just made offline.** It keeps the earlier day, hour or place, even when the student only added a task to it.
 - **One device deletes the series or the following dates while another, without a network, changes one of these dates or adds a task to it.** If the date was not an event of its own yet, it stays as a simple event.
   If it already was one, it is deleted with the others, like any event deleted on another device: its title, its day and hour, its place, its notes and its tasks are offered back
@@ -272,3 +277,5 @@ code on newer data. An older website would leave the browsers already updated re
   another option than those asked, the texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `0252852c801b` (without this section)
 - Design, amendment (who meets whom at a joining, seven cases): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-joining-cases, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `cc2294da85d7` (without this section)
+- Design, amendment (what is typed on dates that another device takes away): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 1), 2026-12-26, verdict
+  both limits accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `560b38632d8c` (without this section)
