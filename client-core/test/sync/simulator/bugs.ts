@@ -1837,6 +1837,25 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "removesTheOther",
+    what: "the removal of a copy that the account refused removes the one that it has",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "        : this.#remove(change, kind, change.record)",
+        `        : this.#remove(
+            change,
+            kind,
+            (present ??
+              [...this.#account.records.values()].find(
+                (one) => kind === "calendar" && isLive(one) && one.kind === kind,
+              ))?.record ?? change.record,
+          )`,
+      ],
+    ],
+  },
+  {
     name: "nameOfFirst",
     what: "the removal of one of two copies gives the other one its first name",
     research: [],

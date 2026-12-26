@@ -1941,8 +1941,12 @@ export class Judge {
           deletion.account === account &&
           sent.has(deletion.key) &&
           !dump.has(deletion.key)
-        )
+        ) {
           side.dead.add(deletion.key)
+          // The account had refused it, and put it with no other: it is removed alone.
+          if (this.#merged.get(deletion.key)?.isRefused)
+            this.#merged.delete(deletion.key)
+        }
         if (
           deletion.account === account &&
           (side.dead.has(deletion.key) ||
