@@ -467,6 +467,15 @@ const eventOf = (fields: Fields) => {
   const { personalEvent } = (fields.owner ?? {}) as { personalEvent?: string }
   return personalEvent === undefined ? null : `personalEvent/${personalEvent}`
 }
+/** The same owner, once its event was brought back under another id. */
+const restoredOwner = (value: string) => {
+  const owner = JSON.parse(value) as { personalEvent?: string } | null
+  if (!owner?.personalEvent) return value
+  const record = owner.personalEvent
+  return encode({
+    personalEvent: getRestoredId({ kind: "personalEvent", record }),
+  })
+}
 const isLink = (write: { what: string }) => fieldOf(write) === LINK
 const linkOf = ({ calendar }: LocalRecord) => calendar?.token ?? null
 /** A text that no account accepts, for the action `tooLong`. */
@@ -2885,11 +2894,22 @@ export class Judge {
       for (const write of writes.toReversed()) {
         const givers = ahead.filter((one) => canGive(one, write))
         const isLacked = !this.#hasField(dump, write.what)
+        // The backup has it, so nobody sends it: a change that waits on a device
+        // that signs in later wins over it (D02, 3).
+        const isBeatenLater =
+          this.#holds(dump, write) &&
+          out.some(
+            (one) =>
+              one.waiting.has(`${write.key}.${fieldOf(write)}`) &&
+              !this.#holds(one.dump, write),
+          )
         // A device that holds the value of the backup sends nothing (D02, 3).
-        const isAgreed = givers.every(
-          (one) =>
-            this.#holds(one.dump, write) || this.#isSilent(one, dump, write),
-        )
+        const isAgreed =
+          !isBeatenLater &&
+          givers.every(
+            (one) =>
+              this.#holds(one.dump, write) || this.#isSilent(one, dump, write),
+          )
         // A value comes again: the backup may hold the earlier one, and the value
         // in between comes back from a device that has it.
         const isInBackup =
@@ -3369,12 +3389,17 @@ export class Judge {
     )
   }
 
-  /** A task that came back by itself has the values of the deleted one. */
+  /**
+   * A task that came back by itself has the values of the deleted one. Its event may
+   * be the one that came back in place of the event of the deleted task.
+   */
   #isOfOriginal({ known }: Side, what: string, value: string): boolean {
     const end = what.lastIndexOf(".")
     const original = findOriginalTask(known, what.slice(0, end))
     return (this.#writes.get(`${original}${what.slice(end)}`) ?? []).some(
-      (write) => write.value === value,
+      (write) =>
+        write.value === value ||
+        (fieldOf(write) === "owner" && restoredOwner(write.value) === value),
     )
   }
 

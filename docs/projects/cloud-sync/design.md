@@ -466,6 +466,8 @@ work as follows.
   before held.
 - After a restore, a task may be in the line of its event and be deleted alone with the same text. It then also has a line of
   its own: the student sees it twice, and loses nothing.
+- When two devices bring the same event back, and one of them does not have the last version of a task yet, the task may be
+  there twice in the event: once as each device brought it back. Nothing is lost, and the student deletes one of them.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
   is created there, but only offered while the student's deletion of it under that id still waits here. When the line is
   closed, the task joins it, and a text that was never offered opens it.
