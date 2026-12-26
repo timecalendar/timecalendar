@@ -263,6 +263,9 @@ describe("the refused items", () => {
     // Nothing on this phone shows a deleted date: only another device can delete it.
     const ELSEWHERE =
       "Your account is full. Delete other items, then delete this date on another device too."
+    // Another change of it sends its event again, never its mark.
+    const NOWHERE =
+      "Your account is full. This date may stay different on your other devices."
     const HERE =
       "Your account is full. Delete other items, then edit this one to try again."
     afterEach(() => mockMarkedDays.clear())
@@ -285,7 +288,7 @@ describe("the refused items", () => {
         "changed",
         { ...REMOVED, isReplaced: true },
         "Basket · Changed date: Thu, Nov 5, 2026",
-        HERE,
+        NOWHERE,
       ],
       // It shows again, and a change of it sends the mark.
       ["back", { ...REMOVED, isHidden: false }, "Date of an event", HERE],

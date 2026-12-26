@@ -843,6 +843,7 @@
   "account.trouble.notSynced": "Not synced. Edit it to try again.",
   "account.trouble.accountFull": "Your account is full. Delete other items, then edit this one to try again.",
   "account.trouble.accountFullDate": "Your account is full. Delete other items, then delete this date on another device too.",
+  "account.trouble.accountFullChangedDate": "Your account is full. This date may stay different on your other devices.",
   "account.trouble.tooManyCalendars": "Your account already has 30 calendars. Delete another one, then edit this one to try again.",
   "account.trouble.refused.title": "Items not synced",
   "account.trouble.nothingRefused": "Every item is synced.",

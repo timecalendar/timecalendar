@@ -137,6 +137,7 @@
     "other": "Not synced. Edit it to try again.",
     "accountFull": "Your account is full. Delete other items, then edit this one to try again.",
     "accountFullDate": "Your account is full. Delete other items, then delete this date on another device too.",
+    "accountFullChangedDate": "Your account is full. This date may stay different on your other devices.",
     "tooManyCalendars": "Your account already has {limit} calendars. Delete another one, then edit this one to try again."
   },
   "tooLong": {

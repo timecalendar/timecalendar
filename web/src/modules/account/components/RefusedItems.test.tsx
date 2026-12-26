@@ -63,6 +63,9 @@ describe("the items that the account refused", () => {
     const FULL = "Votre compte est plein. Supprimez d’autres éléments, puis "
     // Nothing here shows a deleted date: only another device can delete it.
     const ELSEWHERE = `${FULL}supprimez aussi cette date sur un autre appareil.`
+    // Another change of it sends its event again, never its mark.
+    const NOWHERE =
+      "Votre compte est plein. Cette date peut rester différente sur vos autres appareils."
     const HERE = `${FULL}modifiez celui-ci pour réessayer.`
 
     it.each<[string, Partial<StoredEvents>, string, string]>([
@@ -97,7 +100,7 @@ describe("the items that the account refused", () => {
           marks: [hideDate(DAY)],
         },
         "Basket · Date modifiée : jeu. 5 nov. 2026",
-        HERE,
+        NOWHERE,
       ],
       [
         // It shows again, and a change of it sends the mark.

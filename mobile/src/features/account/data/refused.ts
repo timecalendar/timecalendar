@@ -24,14 +24,20 @@ const isAccountFull = hasReason("account_full")
 const isOneCalendarTooMany = hasReason("too_many_calendars")
 
 /**
- * The date shows no more on this device, so nothing here can send it again. The account
- * gets it from another device, where it still shows. See `refusedDate.test.ts` of
- * `client-core`.
+ * Nothing on this device sends the mark of a deleted or changed date again. The account
+ * gets a deleted one from another device, where the date still shows. A date that shows
+ * again is like any item. See `refusedDate.test.ts` of `client-core`.
  */
-const isRemovedDate = (
+function getFullText(
   { kind }: RefusedItem,
   { isHidden, isReplaced }: Pick<MarkedDay, "isHidden" | "isReplaced">,
-) => kind === "dateMark" && isHidden && !isReplaced
+) {
+  if (kind !== "dateMark") return "account.trouble.accountFull"
+  if (isReplaced) return "account.trouble.accountFullChangedDate"
+  return isHidden
+    ? "account.trouble.accountFullDate"
+    : "account.trouble.accountFull"
+}
 
 /** What the student can do about one item. `marked`: what the mark of a date says. */
 export function getRefusedText(
@@ -42,10 +48,7 @@ export function getRefusedText(
   },
 ) {
   if (isTooLong(item)) return "account.leaving.refused.tooLong"
-  if (isAccountFull(item))
-    return isRemovedDate(item, marked)
-      ? "account.trouble.accountFullDate"
-      : "account.trouble.accountFull"
+  if (isAccountFull(item)) return getFullText(item, marked)
   if (isOneCalendarTooMany(item)) return "account.trouble.tooManyCalendars"
   return "account.trouble.notSynced"
 }

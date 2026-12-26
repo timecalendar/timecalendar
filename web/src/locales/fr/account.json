@@ -137,6 +137,7 @@
     "other": "Non synchronisé. Modifiez-le pour réessayer.",
     "accountFull": "Votre compte est plein. Supprimez d’autres éléments, puis modifiez celui-ci pour réessayer.",
     "accountFullDate": "Votre compte est plein. Supprimez d’autres éléments, puis supprimez aussi cette date sur un autre appareil.",
+    "accountFullChangedDate": "Votre compte est plein. Cette date peut rester différente sur vos autres appareils.",
     "tooManyCalendars": "Votre compte contient déjà {limit} calendriers. Supprimez-en un autre, puis modifiez celui-ci pour réessayer."
   },
   "tooLong": {

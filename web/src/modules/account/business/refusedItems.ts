@@ -11,13 +11,15 @@ export const isTooLong = (item: RefusedItem) =>
   hasReason(item, "too_long", "record_too_large")
 
 /**
- * The date shows no more in this browser, so nothing here can send it again. The account
- * gets it from another device, where it still shows. See `refusedDate.test.ts` of
- * `client-core`.
+ * Nothing in this browser sends the mark of a deleted or changed date again. The account
+ * gets a deleted one from another device, where the date still shows. A date that shows
+ * again is like any item. See `refusedDate.test.ts` of `client-core`.
  */
-const isRemovedDate = ({ kind, record }: RefusedItem, dates: MarkedDates) => {
+const fullAccount = ({ kind, record }: RefusedItem, dates: MarkedDates) => {
   const { isHidden = true, isReplaced = false } = dates.get(record) ?? {}
-  return kind === "dateMark" && isHidden && !isReplaced
+  if (kind !== "dateMark") return "refused.accountFull"
+  if (isReplaced) return "refused.accountFullChangedDate"
+  return isHidden ? "refused.accountFullDate" : "refused.accountFull"
 }
 
 /**
@@ -29,10 +31,7 @@ export const refusalOf = (
   { isMissing, dates }: { isMissing: boolean; dates: MarkedDates },
 ) => {
   if (isTooLong(item)) return "tooLong.hint"
-  if (hasReason(item, "account_full"))
-    return isRemovedDate(item, dates)
-      ? "refused.accountFullDate"
-      : "refused.accountFull"
+  if (hasReason(item, "account_full")) return fullAccount(item, dates)
   if (hasReason(item, "too_many_calendars")) return "refused.tooManyCalendars"
   if (hasReason(item, "calendar_not_found") && isMissing)
     return "calendar:missingCalendar.message"
