@@ -834,6 +834,8 @@ export function checkAdded(
   result: JoinResult | null,
   /** The one that was answered. Null when there was no question. */
   sheet: JoiningSheet | null,
+  /** This account already has the task on an event that nobody knows (edge case 124). */
+  isMovedAlone: (task: string, event: string) => boolean = () => false,
 ): void {
   const { before, after, account, deleted, setAside, knows } = joining
   const checkReplaced = (
@@ -930,7 +932,8 @@ export function checkAdded(
     const owner = eventOf(present)
     // An event that another device could not send was never here.
     const isHere = event !== null && before.dump.has(event)
-    if (owner && isHere && !after.dump.has(owner))
+    const isAlone = owner !== null && isMovedAlone(keyNow, owner)
+    if (owner && isHere && !after.dump.has(owner) && !(theirs && isAlone))
       fail(`${keyNow} lost its event`)
     if (item.kind !== "task" || theirs) continue
     // The same event, or the equal one that the account had.

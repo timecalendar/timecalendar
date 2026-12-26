@@ -15,13 +15,15 @@ import {
   remove,
   restoreServer,
   script,
+  signIn,
+  signOut,
   step,
   sync,
   TASK,
   title,
   type,
 } from "./cases"
-import type { Action } from "./script"
+import type { Action, Script } from "./script"
 import type { End } from "./world"
 
 // A task goes to an event that the account has already deleted (D02). It is deleted too,
@@ -108,6 +110,61 @@ const bothOffer = (here: string, there = here) =>
     offers(0, "personalEvent", 1, "There", here),
     offers(1, "task", 0, there),
     holds("task"),
+  )
+
+/** "There" is made after the backup, and device 1 deletes it. Device 0 has not heard it. */
+const deletedSinceTheBackUp = (...others: readonly Action[]) => [
+  add(0, event),
+  named(HERE, "Here"),
+  add(0, task, HERE),
+  write(0, "old"),
+  sync(0),
+  sync(1),
+  backUpServer,
+  add(0, event),
+  named(THERE, "There"),
+  sync(0),
+  sync(1),
+  ...others,
+  ...deletedThere,
+]
+
+/** The task is live in this account and on these devices, on an event that nobody has. */
+const isAlone =
+  (account: number, ...on: readonly number[]) =>
+  ({ accounts, devices: shown }: End): void => {
+    for (const records of [
+      accounts[account] ?? [],
+      ...on.map((d) => shown[d]?.records ?? []),
+    ]) {
+      const tasks = records.filter(({ kind }) => kind === "task")
+      demand(
+        tasks.length === 1 &&
+          tasks.every(
+            ({ fields }) =>
+              fields.text === "old" &&
+              !records.some(
+                ({ record }) =>
+                  JSON.stringify(fields.owner) ===
+                  JSON.stringify({ personalEvent: record }),
+              ),
+          ),
+        "one task, old, without its event",
+        tasks,
+      )
+    }
+  }
+
+const aloneAfter = (
+  name: string,
+  actions: readonly Action[],
+  expected: Partial<Omit<Case, "name" | "script">>,
+  settings: Partial<Script> = {},
+) =>
+  define(
+    `move to a deleted event: ${name}`,
+    script([EVENT, TASK], 0, actions, settings),
+    expected,
   )
 
 export const MOVED_TO_DELETED: readonly Case[] = [
@@ -339,6 +396,62 @@ export const MOVED_TO_DELETED: readonly Case[] = [
       { devices: 3, page: 1 },
     ),
     { check: ends("task", "e", "text") },
+  ),
+  // The account no longer knows the event when the move arrives (edge case 124).
+  aloneAfter(
+    "the server is restored, and never knew it",
+    [...deletedSinceTheBackUp(), moveDuring(THERE), restoreServer],
+    { accepts: ["movedAlone"], check: isAlone(0, 0, 1) },
+  ),
+  aloneAfter(
+    "the student joins another account",
+    [...deletedSinceTheBackUp(), moveDuring(THERE), signOut(0), signIn(0, 1)],
+    { accepts: ["joined", "movedAlone"], check: isAlone(1, 0) },
+    { accounts: 2 },
+  ),
+  aloneAfter(
+    "the other phone follows to that other account",
+    [
+      ...deletedSinceTheBackUp(),
+      moveDuring(THERE),
+      signOut(0),
+      signIn(0, 1),
+      sync(0),
+      signOut(1),
+      signIn(1, 1),
+    ],
+    { accepts: ["movedAlone"], check: isAlone(1, 0, 1) },
+    { accounts: 2 },
+  ),
+  aloneAfter(
+    "the server is restored, then the student joins another account",
+    [
+      ...deletedSinceTheBackUp(),
+      moveDuring(THERE),
+      restoreServer,
+      sync(0),
+      signOut(0),
+      signIn(0, 1),
+    ],
+    { accepts: ["movedAlone"], check: isAlone(1, 0) },
+    { accounts: 2 },
+  ),
+  aloneAfter(
+    "a third phone still has it, and brings it back after the restore",
+    [...deletedSinceTheBackUp(sync(2)), moveDuring(THERE), restoreServer],
+    { accepts: ["restoredItem"], check: isOn("There", "old") },
+    { devices: 3 },
+  ),
+  aloneAfter(
+    "the move waited since before the deletion, and the server is restored",
+    [
+      ...deletedSinceTheBackUp(),
+      moveTo(0, THERE),
+      signOut(0),
+      signIn(0),
+      restoreServer,
+    ],
+    { accepts: ["movedAlone"], check: isAlone(0, 0, 1) },
   ),
 ]
 
