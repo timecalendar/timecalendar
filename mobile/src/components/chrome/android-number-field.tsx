@@ -80,7 +80,7 @@ export function AndroidNumberFieldContent({
 
   useEffect(() => {
     if (!isFocused.current) text.set(shown)
-    else if (value !== known.current) text.set(String(value))
+    else if (value !== known.current) void field.current?.setText(String(value))
     known.current = value
   }, [shown, text, value])
 
@@ -101,7 +101,8 @@ export function AndroidNumberFieldContent({
 
   const step = (by: -1 | 1) => {
     const next = Math.min(max, Math.max(min, known.current + by))
-    if (isFocused.current) text.set(String(next))
+    // Unlike a new `text`, this puts the caret after the number, for the next key.
+    if (isFocused.current) void field.current?.setText(String(next))
     if (next === known.current) return
     change(next)
     // The focus of the screen reader is on the button, which says its own name only.
@@ -143,9 +144,8 @@ export function AndroidNumberFieldContent({
       modifiers={[
         width(BUTTONS_WIDTH + textWidth * fontScale),
         testID(fieldTestID),
-        // The name of the field. It holds the number too, in case it is read in place of
-        // the text.
-        semantics({ contentDescription: `${label}, ${shown}` }),
+        // The name only. The value is the text of the field, also while it is empty.
+        semantics({ contentDescription: label }),
       ]}
     >
       <OutlinedTextField.LeadingIcon>

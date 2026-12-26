@@ -45,6 +45,19 @@ async function open(props: Parameters<typeof Field>[0] = {}) {
     text: () => input().props.value,
     enter: () => fireEvent(input(), "focus"),
     leave: () => fireEvent(input(), "blur"),
+    // A key of the keyboard, where the caret stands.
+    key: (key: string) => {
+      const { value, selection } = input().props
+      const start =
+        key === "Backspace" && selection.start === selection.end
+          ? Math.max(0, selection.start - 1)
+          : selection.start
+      const digit = key === "Backspace" ? "" : key
+      return fireEvent.changeText(
+        input(),
+        value.slice(0, start) + digit + value.slice(selection.end),
+      )
+    },
     type: (typed: string) => fireEvent.changeText(input(), typed),
     submit: () => fireEvent(input(), "submitEditing"),
     press: (button: "decrease" | "increase") =>
@@ -68,13 +81,17 @@ describe("AndroidNumberField", () => {
     announce.mockRestore()
   })
 
-  it("reads its name with its value, and names its buttons", async () => {
-    const { view, press } = await open()
-    expect(view.getByLabelText("Nombre de fois, 10 fois")).toBeTruthy()
+  it("is named by its label alone, and its value is what it holds", async () => {
+    const { view, press, enter, type } = await open()
+    const field = () => view.getByLabelText("Nombre de fois", { exact: true })
+    expect(field().props.value).toBe("10 fois")
     expect(view.getByRole("button", { name: "Diminuer" })).toBeTruthy()
     expect(view.getByRole("button", { name: "Augmenter" })).toBeTruthy()
     await press("increase")
-    expect(view.getByLabelText("Nombre de fois, 11 fois")).toBeTruthy()
+    expect(field().props.value).toBe("11 fois")
+    await enter()
+    await type("")
+    expect(field().props.value).toBe("")
   })
 
   it("goes one by one with the buttons, and says the new number", async () => {
@@ -173,6 +190,20 @@ describe("AndroidNumberField", () => {
     expect(onChange).toHaveBeenLastCalledWith(11)
   })
 
+  it("puts the caret after a number that a button gave", async () => {
+    const { enter, press, key, text } = await open()
+    await enter()
+    await key("Backspace")
+    await press("increase")
+    expect(text()).toBe("11")
+    await key("Backspace")
+    expect(text()).toBe("1")
+    await press("decrease")
+    await key("5")
+    expect(text()).toBe("15")
+    expect(onChange).toHaveBeenLastCalledWith(15)
+  })
+
   it.each([
     ["400", "365", 365],
     ["12345678", "365", 365],
@@ -204,8 +235,12 @@ describe("AndroidNumberField", () => {
     await view.rerender(field(3))
     expect(view.getByTestId("every").props.value).toBe("3")
     await fireEvent(view.getByTestId("every"), "focus")
-    await view.rerender(field(4))
-    expect(view.getByTestId("every").props.value).toBe("4")
+    await view.rerender(field(40))
+    expect(view.getByTestId("every").props.value).toBe("40")
+    expect(view.getByTestId("every").props.selection).toEqual({
+      start: 2,
+      end: 2,
+    })
   })
 
   it("takes the colors of the app, with an outline that is not pink", async () => {

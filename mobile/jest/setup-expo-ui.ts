@@ -901,6 +901,10 @@ jest.mock("@expo/ui/jetpack-compose", () => {
   }) {
     const [value, setValue] = React.useState(props.value.get())
     const [selection, setSelection] = React.useState(undefined)
+    // Compose keeps a caret inside the text, and one that nobody moved where it was.
+    const inText = (place: number) => Math.min(place, value.length)
+    const caretAfter = (text: string) =>
+      setSelection({ start: text.length, end: text.length })
     const { fields } = props.value
     React.useEffect(() => {
       fields.add(setValue)
@@ -911,6 +915,10 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     const { onFocusChanged } = props
     React.useImperativeHandle(props.ref, () => ({
       blur: async () => onFocusChanged?.(false),
+      setText: async (text: string) => {
+        props.value.set(text)
+        caretAfter(text)
+      },
       setSelection: async (start: number, end: number) =>
         setSelection({ start, end }),
     }))
@@ -928,7 +936,10 @@ jest.mock("@expo/ui/jetpack-compose", () => {
           semantics?.contentDescription ?? fieldLabel(props.children),
         colors: props.colors,
         textSelectionColors: props.textSelectionColors,
-        selection,
+        selection: selection && {
+          start: inText(selection.start),
+          end: inText(selection.end),
+        },
         width: modifierOf(props.modifiers, "width"),
         onFocus: () => onFocusChanged?.(true),
         onBlur: () => onFocusChanged?.(false),
@@ -943,6 +954,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
         onChangeText: (nextValue: string) => {
           props.value.set(nextValue)
           setValue(nextValue)
+          caretAfter(nextValue)
           props.onValueChange?.(nextValue)
         },
       }),
@@ -1168,6 +1180,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
   function Row(props: {
     children?: unknown
     verticalAlignment?: string
+    horizontalArrangement?: unknown
     modifiers?: { $type: string; value: unknown }[]
   }) {
     const semantics = selectableProps(props.modifiers)
@@ -1178,6 +1191,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
         minSize: modifierOf(props.modifiers, "defaultMinSize"),
         background: modifierOf(props.modifiers, "background"),
         verticalAlignment: props.verticalAlignment,
+        horizontalArrangement: props.horizontalArrangement,
       },
       props.children,
     )
