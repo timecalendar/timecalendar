@@ -930,6 +930,26 @@ const JOINING: readonly Case[] = [
     { check: counts(1, 1, 2) },
   ),
   define(
+    // Seed 807794. The first series is deleted, and the next one takes a rule from
+    // before its own day: the date before that day is an event of its own, and counts.
+    "series: a device joins with a date from before the day of its series",
+    devices(
+      [
+        add(0, series),
+        add(0, series, cutAt(second)),
+        remove(0, series),
+        edit(0, rule),
+        add(0, changed, first),
+        signIn(0),
+        sync(0),
+      ],
+      0,
+      { signedIn: false },
+    ),
+    // Beside the two events of the family, which both name their day.
+    { check: counts(1, 2, 1) },
+  ),
+  define(
     "series: the version from before joins another account, and its update brings the rule and the mark",
     toSecond(signOut(1), signIn(1, 1), toFirst, sync(1)),
     { check: every(counts(1, 1, 1), inSecond(counts(1, 1, 1))) },
