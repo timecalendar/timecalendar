@@ -41,7 +41,7 @@ const missing = async () => {
   return Object.entries(up).flatMap(([name, isUp]) => (isUp ? [] : [name]))
 }
 
-/** What the workers share: a fake key, and the databases they take in turn. */
+/** What the workers share: a fake key, a folder, and the databases they take in turn. */
 export default async function globalSetup({ workers }: FullConfig) {
   const absent = await missing()
   if (absent.length > 0)
@@ -55,6 +55,7 @@ export default async function globalSetup({ workers }: FullConfig) {
     { cwd: join(ROOT, "server"), encoding: "utf8" },
   ).trim()
   const directory = mkdtempSync(join(tmpdir(), "account-e2e-"))
+  process.env.ACCOUNT_E2E_DIRECTORY = directory
   const key = join(directory, "firebase.json")
   execFileSync("bash", [join(ROOT, "ci/generate-dummy-firebase-key.sh"), key])
   // The server reads it from its own folder.
