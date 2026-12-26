@@ -62,7 +62,7 @@ export {
   type SyncAnswer,
   type SyncRequest,
 } from "./messages"
-export { PHONE_SYNC_FORMAT, SYNC_FORMAT } from "../format"
+export { SYNC_FORMAT } from "../format"
 export {
   type Account,
   type AccountAnswer,

@@ -44,6 +44,7 @@ export interface AllDayTileV1 {
   continuesBefore: boolean
   continuesAfter: boolean
   checklist: TimelineChecklistProgressV1 | undefined
+  repeats: boolean
 }
 
 // The [first, last] inclusive days an all-day-lane event covers, or undefined
@@ -141,6 +142,7 @@ export function bucketAllDayTiles(
         continuesBefore: column.day > first,
         continuesAfter: column.day < last,
         checklist: options.checklistProgress?.get(eventKey(event.identity)),
+        repeats: event.series !== undefined,
       }
       const current = tilesByDay.get(column.key)
       if (current === undefined) tilesByDay.set(column.key, [tile])

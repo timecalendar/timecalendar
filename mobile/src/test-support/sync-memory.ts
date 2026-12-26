@@ -1,7 +1,8 @@
-import type {
-  Snapshot,
-  SyncMemory,
-  SyncOperation,
+import {
+  SYNC_FORMAT,
+  type Snapshot,
+  type SyncMemory,
+  type SyncOperation,
 } from "@timecalendar/client-core/sync"
 
 import { syncStorage } from "@/db"
@@ -15,7 +16,7 @@ export const SIGNED_IN: SyncMemory = {
   epoch: "epoch-1",
   position: 12,
   restores: [],
-  format: 1,
+  format: SYNC_FORMAT,
   lastSyncAt: "2026-12-24T09:00:00.000Z",
   stopped: null,
   lastError: null,

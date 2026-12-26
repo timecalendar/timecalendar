@@ -218,6 +218,17 @@ export function formatDayMonth(
   return formatInTimeZone(day, zone, "EEEE d MMMM", { locale: LOCALES[locale] })
 }
 
+/** The name of a month or a weekday, from a civil day ("2026-10-15") that has it. */
+export function formatPartOfDay(
+  day: string,
+  part: "EEEE" | "EEE" | "MMMM" | "MMM",
+  locale: AppLocale,
+): string {
+  return formatInTimeZone(`${day}T12:00:00Z`, "UTC", part, {
+    locale: LOCALES[locale],
+  })
+}
+
 // The calendar nav-bar title's month + year — the orientation the day/week/agenda
 // views all share ("July 2026" / "juillet 2026"). Standalone month name (`LLLL`)
 // so it reads naturally as a heading. Display only, locale-aware.

@@ -148,6 +148,72 @@ describe("NativeListRadioDialog on android", () => {
     expect(answers).not.toContainElement(view.getByTestId("dialog-confirm"))
   })
 
+  it("reads the small lines of an answer with it", async () => {
+    const hint = [{ text: "Monday" }, { text: "3 events, ", strong: "1 over" }]
+    const view = await render(
+      dialog({ options: [{ label: "A", value: "a", hint }] }),
+    )
+    const answer = view.getByTestId("dialog-a")
+    expect(answer).toHaveTextContent("AMonday3 events, 1 over")
+    expect(view.getByText("Monday").props.color).toBe(
+      Colors.light.textSecondary,
+    )
+  })
+
+  it("lets the caller follow the answer that is picked", async () => {
+    const pick = jest.fn()
+    const props = { confirmLabel: "OK", onPick: pick }
+    const view = await render(dialog(props))
+    await fireEvent.press(view.getByTestId("dialog-a"))
+    expect(pick).toHaveBeenCalledWith("a")
+    expect(view.getByTestId("dialog-b")).toBeSelected()
+    await view.rerender(dialog({ ...props, value: "a" }))
+    expect(view.getByTestId("dialog-a")).toBeSelected()
+    await fireEvent.press(view.getByTestId("dialog-confirm"))
+    expect(select).toHaveBeenCalledWith("a")
+  })
+
+  it("says what to read before the answers, and what comes with them", async () => {
+    const view = await render(
+      dialog({ confirmLabel: "OK", notice: "Changed", notes: ["2 tasks"] }),
+    )
+    const texts = view
+      .getAllByText(/^(?:Changed|A|2 tasks)$/)
+      .map((text) => text.props.children)
+    expect(texts).toEqual(["Changed", "A", "2 tasks"])
+    // With the largest text they must scroll too.
+    const scrolled = view.getByTestId("dialog-options")
+    expect(scrolled).toContainElement(view.getByText("Changed"))
+    expect(scrolled).toContainElement(view.getByText("2 tasks"))
+  })
+
+  it.each(["light", "dark"] as const)(
+    "deletes with a red button in %s, which can wait",
+    async (scheme) => {
+      mockScheme = scheme
+      const props = { confirmLabel: "Delete", isDestructive: true }
+      const view = await render(dialog({ ...props, isConfirmDisabled: true }))
+      const confirm = view.getByTestId("dialog-confirm")
+      expect(confirm.props.colors).toEqual({
+        contentColor: Colors[scheme].destructiveAction,
+      })
+      await fireEvent.press(confirm)
+      expect(select).not.toHaveBeenCalled()
+      await view.rerender(dialog(props))
+      await fireEvent.press(confirm)
+      expect(select).toHaveBeenCalledWith("b")
+    },
+  )
+
+  it("only asks to confirm when it has no answers", async () => {
+    const view = await render(
+      dialog({ confirmLabel: "OK", options: [], notes: ["Kept"] }),
+    )
+    expect(view.queryAllByRole("radio")).toEqual([])
+    await fireEvent.press(view.getByTestId("dialog-confirm"))
+    expect(select).toHaveBeenCalledWith("b")
+  })
+
   it("renders nothing while hidden", async () => {
     const view = await render(dialog({ visible: false }))
     expect(view.queryByTestId("compose-host")).toBeNull()

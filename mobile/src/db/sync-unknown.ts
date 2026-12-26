@@ -27,6 +27,7 @@ export const REQUIRED: Readonly<Record<RecordKind, readonly string[]>> = {
   classMark: [],
   personalEvent: ["title", "color", "time"],
   task: ["owner", "text"],
+  dateMark: ["date", "hidden"],
 }
 
 export const isKnown = (kind: string): kind is RecordKind =>

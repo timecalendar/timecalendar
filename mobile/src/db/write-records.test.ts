@@ -19,6 +19,7 @@ import {
   type StudentEdit,
   subjectOverrides,
   syncUnknown,
+  type Transaction,
   userCalendars,
   writeDeviceData,
   writeStudentEdits,
@@ -410,6 +411,57 @@ describe("never set, and cleared", () => {
     expect(change("pers-1", { place: "B12" })).toThrow(TypeError)
     expect(change("  ", { title: "A" })).toThrow(TypeError)
     expect(readRecord("personalEvent", "pers-1")).toEqual(eventFields)
+  })
+})
+
+describe("a date of a series", () => {
+  const date = { event: "pers-1", day: "2027-01-18" }
+  const mark = (fields: Partial<RecordFields["dateMark"]>): StudentEdit => ({
+    do: "change",
+    kind: "dateMark",
+    record: "mark-1",
+    fields,
+  })
+
+  it("is hidden by its first mark, and shown again by the undo", () => {
+    const { records, undo } = student(mark({ date, hidden: true }))
+    expect(records).toEqual([{ record: "mark-1", outcome: "saved" }])
+    expect(readRecord("dateMark", "mark-1")).toEqual({ date, hidden: true })
+    student(...undo)
+    expect(readRecord("dateMark", "mark-1")).toEqual({ date, hidden: false })
+  })
+
+  it("keeps its name, which its id comes from", () => {
+    student(mark({ date, hidden: true }))
+    const other = { event: "pers-1", day: "2027-01-25" }
+    student(mark({ date: other, hidden: false }))
+    expect(readRecord("dateMark", "mark-1")).toEqual({ date, hidden: false })
+  })
+
+  it("is not marked without its name", () => {
+    expect(student(mark({ hidden: true })).records).toEqual([
+      { record: "mark-1", outcome: "missing" },
+    ])
+    expect(dump(database).date_marks).toEqual([])
+  })
+
+  it("keeps a rule of a later version as it is, and an emptied one emptied", () => {
+    const later = { unit: "moon", every: 1 } as unknown
+    const repeat = later as RecordFields["personalEvent"]["repeat"]
+    student(newEvent("pers-1", { repeat }))
+    expect(readRecord("personalEvent", "pers-1")).toMatchObject({ repeat })
+    const { undo } = student({
+      do: "change",
+      kind: "personalEvent",
+      record: "pers-1",
+      fields: { repeat: null },
+    })
+    expect(readRecord("personalEvent", "pers-1")).toMatchObject({
+      repeat: null,
+    })
+    expect(dump(database).personal_events).toMatchObject([{ repeat: null }])
+    student(...undo)
+    expect(readRecord("personalEvent", "pers-1")).toMatchObject({ repeat })
   })
 })
 
@@ -1258,6 +1310,22 @@ describe("a call inside the transaction of the caller", () => {
     }
     expect(readRecord("personalEvent", "pers-1")).toBeUndefined()
     expect(readRecord("personalEvent", "pers-2")).toEqual(eventFields)
+  })
+
+  it("looks first in the transaction of its edits, and writes nothing when it refuses", () => {
+    const seen: unknown[] = []
+    const check = (tx: Transaction) => {
+      writeStudentEdits([newEvent("pers-1")], { tx })
+      seen.push(readRecord("personalEvent", "pers-1", { tx }))
+      if (seen.length === 1) throw new Error("refused")
+    }
+    const write = () => writeStudentEdits([newTask("task-1")], { check })
+    expect(write).toThrow("refused")
+    expect(readRecord("personalEvent", "pers-1")).toBeUndefined()
+    expect(readRecord("task", "task-1")).toBeUndefined()
+    write()
+    expect(seen).toEqual([eventFields, eventFields])
+    expect(readRecord("task", "task-1")).toBeDefined()
   })
 
   it("does not take the database for a transaction", () => {

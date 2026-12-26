@@ -1,4 +1,10 @@
-import type { DateOf, Day, Repeat, SeriesAnswer } from "../../../src/events"
+import type {
+  DateOf,
+  Day,
+  OpenDate,
+  Repeat,
+  SeriesAnswer,
+} from "../../../src/events"
 import type { LocalRecord } from "../../../src/sync/contract"
 import {
   addDays,
@@ -43,7 +49,8 @@ export const screenOf = (records: Records): Screen => ({
   parts: readParts(records.values()),
 })
 
-export type PlannedEdit = Pick<Form, "open" | "edit" | "task"> & {
+export type PlannedEdit = Pick<Form, "edit" | "task"> & {
+  readonly open: OpenDate
   readonly answer: SeriesAnswer
 }
 
@@ -60,37 +67,28 @@ const isOpen =
 export const findOpen = ({ calendar }: Screen, edit: PlannedEdit) =>
   calendar.dates.find(isOpen(edit))
 
+const dayIn = ({ startsAt }: Pick<ShownDate, "startsAt">) =>
+  Math.floor(wallAt(startsAt) / DAY)
+
 /**
- * The date that the student chose when the form opened, where it is now. Another device can
- * have given it to another event since, as one of its own or in a new part. An event of one
- * date that repeats since is at its first date, like its tasks.
+ * The date that the student chose when the form opened, where it is now. An event that
+ * showed once is the same one on any day, and a date of a series only on its own day.
  */
 export function findChosen(
   then: Screen,
   on: Pick<ShownDate, "event" | "startsAt">,
-  { calendar: { dates }, parts }: Screen,
-): PlannedEdit["open"] | null {
+  now: Screen,
+): OpenDate | null {
   // By its hour on the screen: the name that the app gives it can be wrong.
   const chosen = then.calendar.dates.find(
     ({ event, startsAt }) => event === on.event && startsAt === on.startsAt,
   )
   if (!chosen) return null
-  const { event, date, series } = chosen
-  const family = parts.find(({ record }) => record === event)?.family
-  const isNamed = (one: ShownDate) =>
-    date !== null &&
-    series.length > 0 &&
-    one.date?.day === date.day &&
-    one.date.event === (family ?? date.event)
-  const named = dates.filter(isNamed)
-  const found =
-    dates.find((one) => one.event === event && !one.isRepeated) ??
-    named.find((one) => !one.isRepeated) ??
-    named.find((one) => one.event === event) ??
-    named[0] ??
-    (series.length === 0
-      ? dates.find((one) => one.series.includes(event))
-      : undefined)
+  const found = now.calendar.dates.find(
+    (one) =>
+      one.event === chosen.event &&
+      (one.isRepeated ? dayIn(one) === dayIn(chosen) : !chosen.isRepeated),
+  )
   return found ? { event: found.event, day: found.date?.day ?? null } : null
 }
 
@@ -409,7 +407,6 @@ function checkRule(
   if (open) step.expects(opened, readAsForm(opened, typed), open)
   else step.faults.push(`${say(opened)} does not show as in the form`)
 
-  const dayIn = (date: ShownDate) => Math.floor(wallAt(date.startsAt) / DAY)
   // A new end alone moves no date.
   const isSameRule =
     old !== undefined &&
@@ -505,12 +502,8 @@ function checkIn(
 ) {
   const { after } = step
   if (edit.do === "delete") {
-    // The open date goes, and one that belongs to two parts stays with the other.
-    const isGone = (date: ShownDate) =>
-      scope.includes(date) && (date === opened || date.series.length < 2)
-    const gone = step.before.calendar.dates.filter(isGone)
-    keepOthers(step, gone)
-    for (const date of gone) step.removes(date)
+    keepOthers(step, scope)
+    for (const date of scope) step.removes(date)
     for (const { record } of step.before.parts)
       if (
         !after.records.has(`personalEvent/${record}`) &&
@@ -576,26 +569,18 @@ export function checkEdit(
   const opened = findOpen(before, edit)
   if (!opened) return ["the open date was not on the screen"]
   const { answer } = edit
-  const { dates } = before.calendar
-  const parts = before.parts.filter(({ record }) =>
-    opened.series.includes(record),
+  const part =
+    before.parts.find(({ record }) => opened.series.includes(record)) ?? null
+  const scope = before.calendar.dates.filter(
+    (date) =>
+      date === opened ||
+      (part !== null &&
+        answer !== "this" &&
+        date.series.includes(part.record) &&
+        (answer === "all" || nameOf(date) >= nameOf(opened))),
   )
-  // A date that two parts give goes with one of them: the judge does not say which.
-  let faults: readonly string[] = []
-  for (const part of parts.length > 0 ? parts : [null]) {
-    const scope = dates.filter(
-      (date) =>
-        date === opened ||
-        (part !== null &&
-          answer !== "this" &&
-          date.series.includes(part.record) &&
-          (answer === "all" || nameOf(date) >= nameOf(opened))),
-    )
-    const step = new Step(before, after)
-    step.addsTasks(edit.task === null ? 0 : 1)
-    checkIn(step, edit, { opened, part, scope, answer })
-    faults = step.faults
-    if (faults.length === 0) break
-  }
-  return faults
+  const step = new Step(before, after)
+  step.addsTasks(edit.task === null ? 0 : 1)
+  checkIn(step, edit, { opened, part, scope, answer })
+  return step.faults
 }

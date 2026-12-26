@@ -9,12 +9,12 @@ import {
   eq,
   writeSyncOperations,
 } from "@/db"
-import { remove } from "@/features/personal-events/data"
 import {
   clearAppDatabase,
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { deleteEvent } from "@/test-support/personal-event-edits"
 import {
   classRow,
   insertCalendars,
@@ -105,7 +105,7 @@ describe("addTask", () => {
     insertPersonalEvent("C-1")
     const uuid = addTask("C-1", "From the page of the class")
     expect(ownerOf(uuid)).toMatchObject({ class: { uid: "C-1" } })
-    await remove("C-1")
+    await deleteEvent({ uid: "C-1" })
     expect(texts("C-1")).toEqual(["From the page of the class"])
   })
 
@@ -193,7 +193,7 @@ describe("changes of a task", () => {
     expect(readTaskRows().get(there)!.position).not.toBe(FULL)
 
     put("k")
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, "Europe/Paris")
     expect(readTaskRows().get(there)!.position).toBe("k")
     expect(texts("C-1")).toEqual(["Task a", "Task b", "Task c"])
   })
@@ -215,7 +215,7 @@ describe("changes of a task", () => {
     const before = readTaskRows()
     const undo = removeTask("a")
     expect([...readTaskRows().keys()].sort()).toEqual(["b", "c"])
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, "Europe/Paris")
     expect(texts("C-1")).toEqual(["Task c", "Task a", "Task b"])
     expect(readTaskRows().get("a")).toMatchObject({
       owner: before.get("a")!.owner,
@@ -228,7 +228,7 @@ describe("changes of a task", () => {
     writeSyncOperations([
       { do: "put", kind: "task", record: "b", fields: { done: true } },
     ])
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, "Europe/Paris")
     expect(texts("C-1")).toEqual(["Task a", "Task b", "Task c"])
     expect(readTaskRows().get("b")).toMatchObject({
       content: "Task b",
@@ -245,7 +245,7 @@ describe("changes of a task", () => {
     // What an older version reads.
     expect(readTaskRows().get("b")).toMatchObject({ eventUid: "C-2", order: 2 })
 
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, "Europe/Paris")
     expect(texts("C-1")).toEqual(["Task a", "Task b", "Task c"])
     expect(texts("C-2")).toEqual(["Already there"])
   })
@@ -253,7 +253,7 @@ describe("changes of a task", () => {
   it("attach keeps nothing of a task that had no class yet, and undo lets it wait again", () => {
     insertCalendars("cal-2")
     insertOldTask("waits", "LATER")
-    undoTaskEdit(attachTask("waits", "C-2"))
+    undoTaskEdit(attachTask("waits", "C-2"), "Europe/Paris")
     expect(readTaskRows().get("waits")).toMatchObject({
       owner: null,
       eventUid: "LATER",

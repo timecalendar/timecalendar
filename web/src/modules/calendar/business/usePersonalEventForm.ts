@@ -4,14 +4,15 @@ import {
   eventFormValuesOf,
   findShown,
   newEventFormValues,
-  type OpenDate,
+  type SeenDate,
+  seenOf,
 } from "@timecalendar/client-core/events"
 import { useState } from "react"
 import { useWorkspaceStore } from "../store/calendarStore"
-import { browserClock, seriesContentOf } from "../store/seriesEdits"
+import { seriesContentOf } from "../store/seriesEdits"
 import type { WorkspaceEvent } from "../types"
-import { eventInterval } from "./dateHelpers"
-import { eventFieldsOfRow, newEventStart } from "./personalEvents"
+import { browserClock } from "./dateHelpers"
+import { eventFieldsOfRow, newEventStart, seenDateOf } from "./personalEvents"
 import { isInSeries } from "./repeats"
 
 export type PersonalEventFormState = {
@@ -19,7 +20,7 @@ export type PersonalEventFormState = {
   /** The event being changed; null for a new one. */
   eventId: string | null
   /** The date being changed, for an event that repeats or that left a series. */
-  date: OpenDate | null
+  date: SeenDate | null
   /** What the form opened with: the event can change behind it. */
   initial: EventFormValues
   /** Remounts the form each time it opens. */
@@ -33,7 +34,7 @@ export function usePersonalEventForm() {
   const show = (
     eventId: string | null,
     initial: EventFormValues,
-    date: OpenDate | null = null,
+    date: SeenDate | null = null,
   ) =>
     setForm((current) => ({
       open: true,
@@ -53,16 +54,11 @@ export function usePersonalEventForm() {
       const state = useWorkspaceStore.getState()
       const row = state.personalEvents.find((one) => one.id === id)
       if (!row) return
-      if (!isInSeries(row))
+      if (!isInSeries(row) && event.day === undefined)
         return show(row.id, eventFormValuesOf(eventFieldsOfRow(row)))
-      const open = { event: row.id, day: event.day ?? null }
-      const shownAt = eventInterval(event).start
-      const shown = findShown(
-        seriesContentOf(state),
-        { open, shownAt },
-        browserClock,
-      )
-      if (shown) show(row.id, dateFormValuesOf(shown), open)
+      const seen = seenDateOf(row.id, event)
+      const shown = findShown(seriesContentOf(state), seen, browserClock)
+      if (shown) show(shown.event.id, dateFormValuesOf(shown), seenOf(shown))
     },
     close: () =>
       setForm((current) => (current ? { ...current, open: false } : null)),

@@ -252,12 +252,11 @@ describe("the dates of the events", () => {
 })
 
 describe("a changed date that a list shows apart", () => {
-  // Two devices without a connection each cut a series on the same day. Then the date of
-  // 22 October, "Basket", moved to the 23rd.
+  // The date of 22 October moved to the 23rd, with a title of its own.
   const titles: Record<string, string> = {
     basket: "Basket",
     twin: "Training",
-    friday23: "Basket",
+    friday23: "Match",
   }
   const titled = (id: string, event: events.DatedEvent) => ({
     ...event,
@@ -267,11 +266,18 @@ describe("a changed date that a list shows apart", () => {
   const content = {
     events: [
       titled("basket", eventOf("basket")),
+      titled("friday23", eventOf("friday23")),
+    ],
+    marks: [],
+  }
+  // Two devices without a connection each cut the series on the same day.
+  const twice = {
+    events: [
+      ...content.events,
       titled("twin", {
         ...eventOf("basket"),
         partOf: { event: "basket", day: "2026-10-15" },
       }),
-      titled("friday23", eventOf("friday23")),
     ],
     marks: [],
   }
@@ -284,10 +290,17 @@ describe("a changed date that a list shows apart", () => {
       ]),
     )
 
-  it("counts for every series that gives its name", () => {
+  it("counts for the series that gives its name", () => {
     expect(daysOf(events.nextDate(content, now, events.intlClock))).toEqual({
       basket: "2026-10-23",
-      twin: "2026-10-23",
+      friday23: "2026-10-23",
+    })
+  })
+
+  it("counts for none when two series give its name", () => {
+    expect(daysOf(events.nextDate(twice, now, events.intlClock))).toEqual({
+      basket: "2026-10-29",
+      twin: "2026-10-29",
       friday23: "2026-10-23",
     })
   })
@@ -300,8 +313,7 @@ describe("a changed date that a list shows apart", () => {
       (changed, series) => changed.title === series.title,
     )
     expect(daysOf(next)).toEqual({
-      basket: "2026-10-23",
-      twin: "2026-10-29",
+      basket: "2026-10-29",
       friday23: "2026-10-23",
     })
   })
@@ -318,7 +330,6 @@ describe("a changed date that a list shows apart", () => {
     const next = events.nextDate(ended, over, events.intlClock, () => false)
     expect(daysOf(next)).toEqual({
       basket: "2026-10-15",
-      twin: "2026-10-15",
       friday23: "2026-10-23",
     })
   })
@@ -393,12 +404,83 @@ describe("what a series gives for a changed date", () => {
     expect(givenIn(alone, change("friday", "2026-10-23"))).toEqual({})
   })
 
-  it("is the one of the first id when two series give it", () => {
+  it("is nothing when two series give it", () => {
     const twin = { ...eventOf("basket"), id: "a-twin" }
     const partOf = { event: "basket", day: "2026-10-15" }
+    expect(givenIn(change("a", "2026-10-22"), { ...twin, partOf })).toEqual({})
+  })
+})
+
+describe("a changed date whose series cannot be read here", () => {
+  const BASKET = eventOf("basket")
+  const part = (id: string, day: string | null, parts: object = {}) => ({
+    ...BASKET,
+    id,
+    repeat: { ...examples.rule, from: day ?? "2026-10-15", ...parts },
+    partOf: day === null ? null : { event: "basket", day },
+  })
+  const UNKNOWN = { zone: "Mars/Olympus" }
+  const changed = (day: string) => ({
+    ...BASKET,
+    id: `changed ${day}`,
+    repeat: null,
+    partOf: { event: "basket", day },
+  })
+  const unsureIn = (...series: events.DatedEvent[]) => {
+    const days = ["2026-10-08", "2026-10-15", "2026-10-29", "2026-11-05"]
+    const all = [...series, ...days.map(changed)]
+    return [all, all.toReversed()].map((content) =>
+      [...events.unsureDates({ events: content, marks: [] }, events.intlClock)]
+        .map((id) => id.replace("changed 2026-", ""))
+        .sort(),
+    )
+  }
+  const inBoth = (...days: string[]) => [days, days]
+
+  it("is one that a later part covers", () => {
     expect(
-      givenIn(change("a", "2026-10-22"), { ...twin, partOf }),
-    ).toMatchObject({ a: { event: "a-twin" } })
+      unsureIn(part("basket", null), part("mars", "2026-10-22", UNKNOWN)),
+    ).toEqual(inBoth("10-29", "11-05"))
+  })
+
+  it("is one that the first series covers, until the next part", () => {
+    expect(
+      unsureIn(part("basket", null, UNKNOWN), part("next", "2026-10-22")),
+    ).toEqual(inBoth("10-08", "10-15"))
+  })
+
+  it("is one of a part in the middle, and none of the parts around it", () => {
+    expect(
+      unsureIn(
+        part("basket", null),
+        part("mars", "2026-10-29", UNKNOWN),
+        part("next", "2026-11-05"),
+      ),
+    ).toEqual(inBoth("10-29"))
+  })
+
+  it("is one of a part whose hours are damaged", () => {
+    const time = { startsAt: new Date("no"), endsAt: new Date("no") }
+    const damaged = { ...part("damaged", "2026-10-22"), time }
+    expect(unsureIn(part("basket", null), damaged)).toEqual(
+      inBoth("10-29", "11-05"),
+    )
+  })
+
+  it("is none that another part of the same day gives", () => {
+    expect(
+      unsureIn(
+        part("basket", null),
+        part("mars", "2026-10-22", UNKNOWN),
+        part("twin", "2026-10-22"),
+      ),
+    ).toEqual(inBoth())
+  })
+
+  it("is none of a series that is read, also after its end", () => {
+    const until = "2026-10-20"
+    expect(unsureIn(part("basket", null, { until }))).toEqual(inBoth())
+    expect(unsureIn()).toEqual(inBoth())
   })
 })
 

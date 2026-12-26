@@ -3,7 +3,7 @@ import {
   type ExamResolution,
   type SubjectExamOverride,
 } from "@timecalendar/client-core/exams"
-import type { EventFields } from "@timecalendar/client-core/events"
+import type { EventFields, SeenDate } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import { isSameDay } from "date-fns"
 import type { MarkableClass } from "../business/classMarks"
@@ -352,6 +352,17 @@ async function isThere(tx: WorkspaceTransaction, id: string) {
   return (await tx.get("personalEvents", id)) !== undefined
 }
 
+/** An event that shows once, where these hours put it. */
+export const onceAt = (
+  event: string,
+  { start }: PersonalEventRow["time"],
+): SeenDate => ({
+  event,
+  isOnce: true,
+  shownAt: new Date(start),
+  name: null,
+})
+
 /** Changes fields of an event. False when it no longer exists. */
 export const changePersonalEvent =
   (
@@ -360,10 +371,13 @@ export const changePersonalEvent =
   ): WorkspaceWork<boolean> =>
   async (tx) => {
     if (!(await isThere(tx, id))) return false
+    const { time: was } = (await tx.get("personalEvents", id))!
+    const now = time && rowTime(time)
     await tx.set("personalEvents", id, {
       ...changes,
-      ...(time ? { time: rowTime(time) } : {}),
+      ...(now && { time: now }),
     })
+    if (now) tx.moved({ from: onceAt(id, was), to: onceAt(id, now) })
     return true
   }
 
