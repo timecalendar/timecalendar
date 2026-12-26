@@ -1125,6 +1125,8 @@ export class Judge {
    * stays. Then this device still has the text that the student asked for, on the
    * screen or in a line: for the 30 days of that line, or until the account had it.
    * A `restored` line does not count, because no student can read it.
+   * And one that a deletion takes again "is offered again as it was last typed, in an open
+   * line" (`design.md`): the student asked for it after they closed that line.
    */
   keepsAsked(device: number, before: Holding, after: Holding): void {
     const isIn = ({ dump, offers }: Holding, { kind, name, value }: Asked) =>
@@ -1143,6 +1145,27 @@ export class Judge {
       throw new Violation(
         "ASKED",
         `device ${device} was asked for ${lost.value}, which no account had, and holds it nowhere any more`,
+      )
+    // Not one that a student wrote over, there or on another device.
+    const isThrownAway = ({ kind, name, value }: Asked) =>
+      [...before.dump].some(
+        ([key, one]) =>
+          one.kind === kind &&
+          encode(one.fields[name]) === value &&
+          !after.dump.has(key),
+      )
+    const open = after.offers.filter(({ closed }) => !closed)
+    const unsaid = this.#asked.find(
+      (one) =>
+        one.device === device &&
+        isThrownAway(one) &&
+        isIn(after, one) &&
+        !isIn({ ...after, offers: open }, one),
+    )
+    if (unsaid)
+      throw new Violation(
+        "ASKED",
+        `device ${device} was asked for ${unsaid.value}, which a deletion took again, and has it in a closed line only`,
       )
   }
 

@@ -100,6 +100,9 @@ export const getItems = (offer: OfferedText): readonly LocalRecord[] => [
 const getLater = (one: Instant, other: Instant): Instant =>
   Date.parse(one) < Date.parse(other) ? other : one
 
+/** The student closed it, and did not ask for its texts again since. */
+const isPutAway = ({ closed, restored }: OfferedText) => closed && !restored
+
 type Lines = {
   offer: (offer: OfferedText) => void
   dropOffer: (offer: RecordRef) => void
@@ -113,6 +116,8 @@ type NewLine = {
   readonly joined?: readonly OfferedText[]
   /** The texts on this device that the account lost, of the item and its tasks. */
   readonly held?: readonly LocalRecord[]
+  /** What was coming back on this device, and goes again now: its line is open. */
+  readonly asked?: readonly LocalRecord[]
   readonly now: Instant
 }
 
@@ -125,10 +130,15 @@ type NewLine = {
  */
 export function offerOver(
   lines: Lines,
-  { offers, next: newer, joined = [], held = [], now }: NewLine,
+  { offers, next: newer, joined = [], held = [], asked = [], now }: NewLine,
 ): void {
   const isOf = (item: RecordRef) => (one: RecordRef) =>
     keyOf(one) === keyOf(item)
+  const isAsked = (item: LocalRecord) =>
+    isOtherText(item, {}) &&
+    asked.some(
+      ({ kind, fields }) => kind === item.kind && !isOtherText(item, fields),
+    )
   const present = offers.find(isOf(newer))
   // One that shows all of the newer text, and more: one line says both.
   const fuller = [
@@ -156,30 +166,33 @@ export function offerOver(
     const there = offers.find(isOf({ kind: present.kind, record }))
     // It is one line with the one that is there. A task that nobody has read keeps it
     // open, and what waits for the account goes on waiting.
-    const { offeredAt, tasks, closed, restored } = there ?? {
-      ...present,
-      tasks: [],
-      restored: false,
-    }
-    const isClosed = present.closed && closed
+    const { offeredAt, tasks } = there ?? { ...present, tasks: [] }
+    const isWaiting = present.closed && there?.restored === true
     const moved = {
       ...present,
       record,
       fields: keepFamily(present),
       tasks,
       offeredAt: getLater(present.offeredAt, offeredAt),
-      closed: isClosed,
-      restored: isClosed && restored,
+      closed:
+        isWaiting ||
+        (isPutAway(present) &&
+          isPutAway(there ?? present) &&
+          !isAsked(present)),
+      restored: isWaiting,
     }
     lines.offer(moved)
   }
   for (const item of held.filter(isOf(next))) {
     const record = getEarlierId(item)
-    const isThere = [
-      ...offers,
-      ...(present ? [{ ...present, record: getEarlierId(present) }] : []),
-    ].some(isOf({ kind: item.kind, record }))
-    if (isThere || !isOtherText(item, next.fields)) continue
+    const isMoved = present !== undefined && getEarlierId(present) === record
+    if (isMoved || !isOtherText(item, next.fields)) continue
+    const there = offers.find(isOf({ kind: item.kind, record }))
+    if (there) {
+      const isOver = isPutAway(there) && isAsked(item)
+      if (isOver) lines.offer({ ...there, offeredAt: now, closed: false })
+      continue
+    }
     const { deletedHere } = next
     const { kind } = item
     const fields = keepFamily(item)
@@ -205,7 +218,7 @@ export function offerOver(
       offeredAt: isNew
         ? now
         : olds.map(({ offeredAt }) => offeredAt).reduce(getLater),
-      closed: !isNew && olds.every(({ closed }) => closed),
+      closed: !isNew && olds.every(isPutAway) && !getItems(line).some(isAsked),
     }),
     restored: false,
   })

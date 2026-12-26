@@ -1524,10 +1524,52 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "closed: !isNew && olds.every(({ closed }) => closed)",
-        "closed: olds.every(({ closed }) => closed)",
+        "!isNew && olds.every(isPutAway)",
+        "olds.every(isPutAway)",
       ],
     ],
+  },
+  {
+    name: "closedAgain",
+    what: "a line that was brought back is closed when a deletion throws its text away again",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "!isNew && olds.every(isPutAway) && !getItems(line).some(isAsked)",
+        "!isNew && olds.every(({ closed }) => closed)",
+      ],
+    ],
+  },
+  {
+    name: "closedLineOfTask",
+    what: "a text asked for in the line of its event stays in the closed line of the task",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "isPutAway) && !getItems(line).some(isAsked)",
+        "isPutAway)",
+      ],
+    ],
+  },
+  {
+    name: "closedEarlierLine",
+    what: "a text asked for again stays in the closed line of an earlier text",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "isPutAway(there) && isAsked(item)",
+        "false",
+      ],
+    ],
+  },
+  {
+    name: "readOnScreen",
+    what: "a text that was on the screen counts as read in its line",
+    research: [],
+    patches: [[`${ENGINE}/offers.ts`, "    !isOnScreen(item) &&\n", ""]],
   },
   {
     name: "backUnderDeletion",

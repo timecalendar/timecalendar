@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
-import type { Fields, OfferedText } from "../../../src/sync/contract"
+import type {
+  Fields,
+  LocalRecord,
+  OfferedText,
+} from "../../../src/sync/contract"
 import { offerOver } from "../../../src/sync/engine/earlierOffers"
 
 const RECORD = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
@@ -16,11 +20,18 @@ const line = (fields: Fields): OfferedText => ({
   restored: false,
 })
 
+const toItem = (fields: Fields): LocalRecord => ({
+  kind: "personalEvent",
+  record: RECORD,
+  fields,
+})
+
 /** The lines after a deletion with this text, by the ids of their items. */
 function offerNext(
   before: readonly OfferedText[],
   fields: Fields,
   held: readonly Fields[] = [],
+  asked: readonly Fields[] = [],
 ): readonly OfferedText[] {
   const lines = new Map(before.map((one) => [one.record, one]))
   offerOver(
@@ -31,11 +42,8 @@ function offerNext(
     {
       offers: before,
       next: { ...line(fields), offeredAt: NOW },
-      held: held.map((one) => ({
-        kind: "personalEvent",
-        record: RECORD,
-        fields: one,
-      })),
+      held: held.map(toItem),
+      asked: asked.map(toItem),
       now: NOW,
     },
   )
@@ -140,5 +148,60 @@ describe("two texts for one item", () => {
       expect.arrayContaining([first, second]),
     )
     expect(lines).toHaveLength(2)
+  })
+})
+
+describe("a line that the student closed", () => {
+  const other = { title: "Dentist" }
+  const closed = { ...line(TEXT), closed: true }
+  const brought = { ...closed, restored: true }
+  const isOpen = (lines: readonly OfferedText[], { title }: Fields) =>
+    lines
+      .filter(({ fields }) => fields.title === title)
+      .map((one) => !one.closed && !one.restored)
+
+  it.each([
+    ["stays closed", closed, [], [false]],
+    ["is open, once it was brought back", brought, [], [true]],
+    [
+      "is open, when its text was asked for in another line",
+      closed,
+      [TEXT],
+      [true],
+    ],
+  ])("%s, and its text is thrown away again", (_, before, asked, expected) => {
+    expect(isOpen(offerNext([before], TEXT, [], asked), TEXT)).toEqual(expected)
+  })
+
+  it.each([
+    ["stays closed", closed, [], [false]],
+    ["is open, once it was brought back", brought, [], [true]],
+    [
+      "is open, when its text was asked for in another line",
+      closed,
+      [TEXT],
+      [true],
+    ],
+  ])("%s, and moves aside for another text", (_, before, asked, expected) => {
+    const lines = offerNext([before], other, asked, asked)
+    expect(isOpen(lines, TEXT)).toEqual(expected)
+    expect(isOpen(lines, other)).toEqual([true])
+  })
+
+  it("has 30 new days, as an earlier line that is asked for again", () => {
+    const lines = offerNext([line(TEXT)], other).map((one) => ({
+      ...one,
+      closed: true,
+    }))
+    const after = offerNext(lines, other, [TEXT], [TEXT])
+    expect(
+      after.map((one) => [one.fields.title, one.closed, one.offeredAt]),
+    ).toEqual(
+      expect.arrayContaining([
+        [TEXT.title, false, NOW],
+        [other.title, true, expect.any(String)],
+      ]),
+    )
+    expect(after).toHaveLength(2)
   })
 })
