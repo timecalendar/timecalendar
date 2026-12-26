@@ -762,7 +762,8 @@ picker of an iPhone does not say that it is open, so nothing waits there.
 
 **The texts and the colour** are in `src/events/formTexts.ts`. Give what is typed to
 `withTextTyped`, which keeps it with the text that it was typed over, and show what
-`textsOnForm` gives.
+`textsOnForm` gives. A text is compared as it will be saved, so spaces around it are not a
+change. Only `isEventFormDirty`, before a form closes, compares what is on screen.
 
 **The days** are in `src/events/formDay.ts`. The form keeps two things that the student typed,
 `TypedDays`, and starts with `{ replacedDay: null, isEndDayTyped: false }`:

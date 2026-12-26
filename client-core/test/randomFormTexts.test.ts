@@ -59,7 +59,7 @@ function playForm(random: Random) {
   let now = OPENED
   let typed: TypedTexts = {}
   let held: HeldFields = {}
-  const drafts: { [K in Field]?: Draft } = {}
+  const drafts: Partial<Record<Field, Draft | undefined>> = {}
   const story: string[] = []
   const count = 2 + random.upTo(9)
   for (let step = 0; step < count; step += 1) {

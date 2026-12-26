@@ -129,6 +129,26 @@ describe("a text of an open form", () => {
       "Basket",
     ],
     ["only a space typed after it", [{ type: "Basket " }], undefined],
+    [
+      "one more space, once it has another one",
+      [{ type: "Basket " }, { now: "Match" }, { type: "Basket  " }],
+      undefined,
+    ],
+    [
+      "one more space where it had nothing",
+      [{ now: "" }, { type: " " }, { now: "Match" }, { type: "  " }],
+      undefined,
+    ],
+    [
+      "one more space after a text that was typed",
+      [{ type: "Final" }, { now: "Match" }, { type: "Final " }],
+      "Final",
+    ],
+    [
+      "a letter typed after spaces",
+      [{ type: "Basket " }, { now: "Match" }, { type: "Basket U" }],
+      "Basket U",
+    ],
     ["emptied", [{ type: "" }, { now: "Match" }], ""],
   ])("is a change to save or not: %s", (_, steps, expected) => {
     expect(play(steps).change).toBe(expected)

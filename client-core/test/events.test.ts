@@ -114,6 +114,8 @@ describe("the form of an event that exists", () => {
     expect(events.changesToSave(typed, { known: now, opened })).toEqual({})
     const spaces = eventForm({ title: `${opened.title} ` })
     expect(events.changesToSave(spaces, { known: now, opened })).toEqual({})
+    const both = eventForm({ title: `${opened.title} `, location })
+    expect(events.changesToSave(both, { known: now, opened })).toEqual({})
   })
 
   it("shows what was saved", () => {

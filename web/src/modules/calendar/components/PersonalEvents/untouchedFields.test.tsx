@@ -214,6 +214,45 @@ describe.each(PLACES)(
       expect(stored()).toMatchObject({ ...elsewhere, ...time })
     })
 
+    it("saves nothing for one more space, once the event has another text", async () => {
+      const type = async (label: string) => {
+        await userEvent.type(field(label), " ")
+        await userEvent.tab()
+      }
+      await type("Titre")
+      await type("Notes")
+      const elsewhere = { title: "Tournoi", description: "Venir en avance" }
+      await change({ ...elsewhere, location: "Stade" })
+      await itShows("Lieu", "Stade")
+      await type("Titre")
+      await type("Notes")
+      await saves()
+      expect(stored()).toMatchObject({ ...elsewhere, location: "Stade" })
+    })
+
+    it("asks nothing when the event has all that was typed, but for a space", async () => {
+      await userEvent.type(field("Titre"), " ")
+      await fill("Lieu", "Piscine")
+      const elsewhere = { title: "Tournoi", location: "Piscine" }
+      await change({ ...elsewhere, description: "Venir en avance" })
+      await itShows("Notes", "Venir en avance")
+      await saves()
+      expect(stored()).toMatchObject(elsewhere)
+    })
+
+    it("keeps an end that was typed when the day of the start is typed back", async () => {
+      await fill("Heure de fin", "23:00")
+      await userEvent.clear(field("Date de début"))
+      await leaveTitle()
+      await change({ time })
+      await itShows("Heure de début", hourOf(time.start))
+      await fill("Date de début", toDateTimeText(new Date(time.start)).date)
+      expect(field("Heure de fin")).toHaveValue("23:00")
+      await saves()
+      await waitFor(() => expect(stored().start).toBe(time.start))
+      expect(new Date(stored().end).getHours()).toBe(23)
+    })
+
     it("keeps an hour that was typed while the day was missing", async () => {
       await userEvent.clear(field("Date de début"))
       await fill("Heure de début", "13:00")

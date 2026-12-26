@@ -219,6 +219,34 @@ describe.each([
       expect(stored()).toMatchObject({ ...now, ...time })
     })
 
+    it("saves nothing for one more space, once the event has another text", async () => {
+      const view = await open()
+      await type(view, "title", `${row.title} `)
+      await type(view, "description", " ")
+      const now = { title: "Tournament", description: "Bring water" }
+      await change(now)
+      await type(view, "title", `${row.title}  `)
+      await type(view, "description", "  ")
+      await questionTakesAnswers()
+      await save(view)
+      expect(question.isAsked(view)).toBe(false)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
+      expect(stored()).toMatchObject(now)
+    })
+
+    it("asks nothing when the event has all that was typed, but for a space", async () => {
+      const view = await open()
+      await type(view, "title", `${row.title} `)
+      await type(view, "location", "Pool")
+      const now = { title: "Tournament", location: "Pool" }
+      await change(now)
+      await questionTakesAnswers()
+      await save(view)
+      expect(question.isAsked(view)).toBe(false)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
+      expect(stored()).toMatchObject(now)
+    })
+
     it("follows again once the text is typed back", async () => {
       const view = await open()
       await type(view, "title", "Match")

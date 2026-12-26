@@ -47,10 +47,13 @@ export function withTextTyped(
   known: FormTexts,
 ): TypedTexts {
   const next = { ...typed }
-  const over = typed[field]?.over ?? known[field]
-  if (text === known[field]) delete next[field]
-  // The first text, typed back once the event has another one, is typed over that one.
-  else next[field] = { text, over: isSavedAs(text, over) ? known[field] : over }
+  const has = known[field]
+  const { text: last, over } = typed[field] ?? { text: has, over: has }
+  // Spaces that are not saved change nothing. The first text, typed back once the event
+  // has another one, is typed over that one.
+  const isTypedBack = !isSavedAs(text, last) && isSavedAs(text, over)
+  if (text === has) delete next[field]
+  else next[field] = { text, over: isTypedBack ? has : over }
   return next
 }
 
