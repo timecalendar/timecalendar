@@ -4,10 +4,13 @@ import {
   CALENDAR,
   calendarName,
   type Case,
+  clock,
   define,
   ends,
   EVENT,
+  exam,
   holds,
+  MARK,
   note,
   remove,
   restoreServer,
@@ -381,5 +384,20 @@ export const RESTORED_VALUES: readonly Case[] = [
       sync(1),
     ]),
     { accepts: ["restore"], check: ends("personalEvent", "waits") },
+  ),
+  define(
+    // Seed 1020145: D02, loss 2. The "no" of device 0 has a wrong time and is in
+    // the backup. Device 1 typed "no" as well, and never sent it.
+    "restored value: the clock was put back before the exam mark was sent, and the other device had typed the same",
+    script([MARK], 1, [
+      type(0, "no", exam),
+      type(1, "no", exam),
+      type(1, "yes", exam),
+      clock(0, -1000),
+      sync(0),
+      backUpServer,
+      restoreServer,
+    ]),
+    { accepts: ["clock"], check: holds("classMark", { exam: "no" }) },
   ),
 ]

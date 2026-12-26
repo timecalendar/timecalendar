@@ -234,7 +234,7 @@ export function demand(isTrue: boolean, what: string, found: unknown): void {
       `expected ${what}, found ${JSON.stringify(found)}`,
     )
 }
-const ofKind = (records: readonly LocalRecord[], kind: string) =>
+export const ofKind = (records: readonly LocalRecord[], kind: string) =>
   records.filter((one) => one.kind === kind)
 
 /** The account holds exactly these items of a kind, in any order. */

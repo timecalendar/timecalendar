@@ -1,11 +1,16 @@
 import {
   add,
+  addAgain,
   backUpServer,
   CALENDAR,
   type Case,
   calendarName,
+  clone,
   define,
+  demand,
   holds,
+  loseCalendar,
+  ofKind,
   remove,
   restoreServer,
   script,
@@ -14,6 +19,7 @@ import {
   type,
 } from "./cases"
 import type { Action } from "./script"
+import type { End } from "./world"
 
 // A calendar that was removed and added again since the backup, and then a
 // restore of the server: D02, loss 12. The backup has the new calendar, since the
@@ -42,6 +48,10 @@ const renamedAfter = [
   type(2, "after the restore", calendarName),
   sync(2),
 ]
+const hasFirstLink = ({ accounts: [account = []] }: End): void => {
+  const found = ofKind(account, "calendar").map((one) => one.calendar?.token)
+  demand(found.join() === "token-1", "the calendar of the first link", found)
+}
 const isGone = holds("calendar")
 const isCalled = (name: string) => holds("calendar", { name })
 
@@ -128,5 +138,28 @@ export const RESTORED_CALENDARS: readonly Case[] = [
       sync(0),
     ),
     { accepts: ["restoredCalendar"], check: isCalled("new") },
+  ),
+  define(
+    // Seed 1000997. The restore brings the calendar of the first link back, and
+    // takes the one that the student had added again on the copy.
+    "restored calendar: the device that signs in after the restore still has the first link",
+    script(
+      [CALENDAR],
+      1,
+      [
+        clone(0),
+        loseCalendar,
+        addAgain(2),
+        {
+          a: "signIn",
+          d: 0,
+          account: 0,
+          choice: "add",
+          under: restoreServer,
+        },
+      ],
+      { signedIn: false },
+    ),
+    { check: hasFirstLink },
   ),
 ]
