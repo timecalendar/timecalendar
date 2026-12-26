@@ -22,7 +22,12 @@ import {
   WITHOUT_THE_29TH,
 } from "@/test-support/repeat-form"
 import { insertPersonalEvent, saveEvents } from "@/test-support/task-database"
-import { BASKET, WEEKLY_SERIES } from "@/test-support/weekly-series"
+import {
+  BASKET,
+  ON_FRIDAY,
+  otherRule,
+  WEEKLY_SERIES,
+} from "@/test-support/weekly-series"
 
 // "Répéter" on the real form, with a real database.
 
@@ -105,6 +110,29 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       await act(async () => turnSwitch(false))
       expect(view.getByTestId(LINE)).toBeOnTheScreen()
     })
+
+    it.each(["choice", "end"])(
+      "opens no list by itself when the line is back: %s",
+      async (list) => {
+        turnSwitch(false)
+        saveEvents({ rows: [BASKET, ON_FRIDAY], marks: [] })
+        mockParams.mockReturnValue({ uid: ON_FRIDAY.uid, day: "2026-10-22" })
+        const view = await openForm()
+        await fireEvent.press(
+          view.getByTestId(list === "end" ? `${LINE}-end` : LINE),
+        )
+        // The series stops before this date, on another device.
+        const repeat = otherRule({ until: "2026-10-15" })
+        await receive([{ ...BASKET, repeat }, ON_FRIDAY])
+        expect(view.queryByTestId(LINE)).toBeNull()
+        await act(async () => turnSwitch(true))
+        says(view, "Never")
+        if (os === "android")
+          expect(view.queryByTestId(optionId("week"))).toBeNull()
+        await pick(view, "week")
+        expect(view.queryByTestId(`${LINE}-end-choices-times`)).toBeNull()
+      },
+    )
 
     it("adds the line to a form that is open when it opens", async () => {
       turnSwitch(false)
@@ -283,6 +311,34 @@ describe("on an iPhone", () => {
     expect(announce).not.toHaveBeenCalled()
     await fireEvent.press(view.getByTestId(LINE))
     await fireEvent.press(view.getByTestId(`${LINE}-month`))
+    expect(announce.mock.calls.map(([text]) => text)).toEqual([
+      "Months without a 31st are skipped.",
+    ])
+  })
+
+  it("says it again when it comes back to what was there", async () => {
+    const monthly = otherRule({
+      from: "2026-10-31",
+      unit: "month",
+      until: null,
+    })
+    const startsAt = "2026-10-31T17:30:00.000Z"
+    const endsAt = "2026-10-31T19:00:00.000Z"
+    saveEvents({
+      rows: [{ ...BASKET, startsAt, endsAt, repeat: monthly }],
+      marks: [],
+    })
+    onDate("2026-10-31")
+    const announce = jest.mocked(
+      AccessibilityInfo.announceForAccessibilityWithOptions,
+    )
+    const { pick } = repeatOn("ios")
+    const view = await openForm()
+    // "Loading event…"
+    announce.mockClear()
+    await pick(view, "week")
+    expect(announce).not.toHaveBeenCalled()
+    await pick(view, "month")
     expect(announce.mock.calls.map(([text]) => text)).toEqual([
       "Months without a 31st are skipped.",
     ])

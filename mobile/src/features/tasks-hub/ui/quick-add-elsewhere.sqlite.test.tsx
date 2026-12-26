@@ -46,6 +46,7 @@ import {
   BASKET,
   dateKey,
   DENTIST,
+  ON_FRIDAY,
   otherRule,
   replaces,
 } from "@/test-support/weekly-series"
@@ -216,6 +217,27 @@ describe("the row of the date that was picked", () => {
     expect(view.queryByTestId("task-add-error")).toBeNull()
     await save()
     expect(router.back).toHaveBeenCalledTimes(1)
+  })
+
+  it("says that it changed when an undo made it again, once its series stopped before it", async () => {
+    const until = otherRule({ until: "2026-10-15" })
+    const stopped = { ...BASKET, repeat: until }
+    const friday = {
+      ...ON_FRIDAY,
+      startsAt: "2026-10-30T17:30:00.000Z",
+      endsAt: "2026-10-30T19:00:00.000Z",
+      partOf: replaces("2026-10-29"),
+    }
+    saveEvents({ rows: [stopped, friday], marks: [] })
+    const row = `task-add-event-${friday.uid}`
+    const { view, pick, type, waits } = await open(row)
+    await pick(row)
+    await type("Water bottle")
+    const again = { ...friday, uid: "friday-again" }
+    await elsewhere(() => saveEvents({ rows: [stopped, again], marks: [] }))
+    await tooLong()
+    expect(view.getByTestId("task-add-error")).toHaveTextContent(CHANGED)
+    waits("Water bottle")
   })
 
   it("stays on its day when the event starts to repeat", async () => {

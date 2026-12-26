@@ -104,8 +104,9 @@ export function useFormRepeat(typed: TypedTime): FormRepeat | null {
     () => (canRepeat ? read(picked) : null),
     [canRepeat, read, picked],
   )
-  // The line of the end goes away with the rule, and would come back with its dialog.
-  if (openList === "end" && form?.choice === null) setOpenList(null)
+  // A line that goes away would come back with its dialog open.
+  const hasLine = form && (openList === "choice" || form.choice)
+  if (openList && !hasLine) setOpenList(null)
   return (
     form && {
       picked,

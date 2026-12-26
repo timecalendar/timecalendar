@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useState } from "react"
 
 import {
   type DateOnScreen,
+  dateOfRow,
   dateStillShown,
   isSamePlace,
   isStillThere,
@@ -16,7 +17,7 @@ import {
 import { useStoredEventsOf } from "./hooks"
 import { isMovedFrom, onMovedDate } from "./moved-dates"
 import { type DateInRows, findInRows, readInRows } from "./repeat-form"
-import { type PersonalEvent, rowToEvent } from "./types"
+import type { PersonalEvent } from "./types"
 import { useWhenMissing } from "./use-when-missing"
 
 // The one place that keeps a date of the student across time: the details, the form, the
@@ -113,9 +114,12 @@ function findNow(
   const last = following.date
   const row = dateStillShown(stored, last, zone, mustBeSameMoment)
   if (!row) return undefined
-  const date = toDateOnScreen(rowToEvent(row))
+  const date = dateOfRow(row)
   return !list || rowOfList(list, date) ? { date, row } : undefined
 }
+
+const isSameName = (a: DateOnScreen["partOf"], b: DateOnScreen["partOf"]) =>
+  a?.event === b?.event && a?.day === b?.day
 
 /**
  * Where the date is after a read: the same object when nothing changed. One that was
@@ -124,7 +128,10 @@ function findNow(
 function afterRead(last: Following, found: Found | undefined): Following {
   if (last.isAway) return last
   if (!found) return { ...last, isAway: true }
-  const isSame = !last.isMoved && isSamePlace(found.date, last.date)
+  const isSame =
+    !last.isMoved &&
+    isSamePlace(found.date, last.date) &&
+    isSameName(found.date.partOf, last.date.partOf)
   return isSame ? last : { ...last, date: found.date, isMoved: false }
 }
 

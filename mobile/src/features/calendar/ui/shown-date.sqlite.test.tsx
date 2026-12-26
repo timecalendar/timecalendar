@@ -49,7 +49,12 @@ import {
   insertCalendars,
   saveEvents,
 } from "@/test-support/task-database"
-import { BASKET, DENTIST, otherRule } from "@/test-support/weekly-series"
+import {
+  BASKET,
+  DENTIST,
+  ON_FRIDAY,
+  otherRule,
+} from "@/test-support/weekly-series"
 
 // The details stay on the date that they show, on the real database, while another device
 // changes its series.
@@ -438,6 +443,17 @@ describe("an event that shows once and is deleted elsewhere", () => {
       expect(router.back).not.toHaveBeenCalled()
     },
   )
+
+  it("has changed when an undo made it again, once its series stopped before it", async () => {
+    const until = otherRule({ until: "2026-10-15" })
+    const stopped = { ...BASKET, repeat: until }
+    saveEvents({ rows: [stopped, ON_FRIDAY], marks: [] })
+    mockParams.mockReturnValue({ uid: ON_FRIDAY.uid })
+    await open()
+    shows("October 23")
+    await receive(stopped, { ...ON_FRIDAY, uid: "friday-again" })
+    await closes(CHANGED)
+  })
 
   it("says nothing of a text that was saved", async () => {
     await open()

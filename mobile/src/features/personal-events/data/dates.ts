@@ -1,5 +1,6 @@
 import {
   type DatedEvent,
+  type DateOf,
   datesBetween,
   type DateMark,
   familyOf,
@@ -11,6 +12,7 @@ import {
   intlClock,
   markReader,
   nextDate,
+  readDateOf,
   readRepeat,
   type Repeat,
   type SeenDate,
@@ -382,6 +384,11 @@ export interface DateOnScreen extends EventDate {
   isOnce: boolean
   /** Half of its name: the first series of its family, or its own id when it has no day. */
   family: string
+  /**
+   * The date that an event was in its series, once that one gives its day no more. It is no
+   * place to look for it, and says what is left when the event goes away.
+   */
+  partOf?: DateOf | null
   startsAt: Date
 }
 
@@ -401,6 +408,16 @@ export const toDateOnScreen = ({
   startsAt,
 })
 
+/** The date that a row shows, with all that the row says of its series. */
+export function dateOfRow(row: PersonalEventRow): DateOnScreen {
+  const { uid, day, series } = row
+  const startsAt = isoToDate(row.startsAt)
+  const date = toDateOnScreen({ uid, day, series, startsAt })
+  return date.day === undefined && !row.repeat
+    ? { ...date, partOf: readDateOf(readObject(row.partOf)) }
+    : date
+}
+
 /** Whether both say the same of a date, for a screen that follows it. */
 export const isSamePlace = (a: DateOnScreen, b: DateOnScreen): boolean =>
   a.uid === b.uid &&
@@ -415,12 +432,13 @@ export const toSeenDate = ({
   day,
   isOnce,
   family,
+  partOf = null,
   startsAt,
 }: DateOnScreen): SeenDate => ({
   event: uid.trim(),
   isOnce,
   shownAt: startsAt,
-  name: day === undefined ? null : { event: family, day },
+  name: day === undefined ? partOf : { event: family, day },
 })
 
 export const ofSeenDate = ({

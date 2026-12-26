@@ -1,5 +1,5 @@
 import { REPEAT_LIMITS, type RepeatEnd } from "@timecalendar/client-core/events"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useWindowDimensions } from "react-native"
 
 import {
@@ -49,10 +49,7 @@ export function RepeatEndDialog({
   const isLarge = useIsAccessibilityTextSize()
   const hasRoomForUnit = !isLarge || width >= ROOM_FOR_UNIT
 
-  const form = useMemo(
-    () => (draft ? read({ ...picked, end: draft }) : applied),
-    [applied, draft, picked, read],
-  )
+  const form = draft ? read({ ...picked, end: draft }) : applied
   const { end, day } = form
   const note = endNote(form, reader)
   useSpokenChange(note ? plainEndNote(note) : undefined, { native: true })

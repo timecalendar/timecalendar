@@ -19,7 +19,12 @@ import {
   WITHOUT_THE_29TH,
 } from "@/test-support/repeat-form"
 import { saveEvents } from "@/test-support/task-database"
-import { BASKET, replaces } from "@/test-support/weekly-series"
+import {
+  BASKET,
+  ON_FRIDAY,
+  otherRule,
+  replaces,
+} from "@/test-support/weekly-series"
 
 // The date of the form and its series go away and come back, one after the other, on
 // another device. The website plays the same nine in `repeatedDateSequences.test.tsx`: once
@@ -72,7 +77,17 @@ const MADE_AGAIN: PersonalEventRow = {
 
 describe.each(["ios", "android"] as const)("on %s", (os) => {
   usePlatform(os)
-  const { pick, says, endSays, pickEnd, typeTimes, apply, endId } = repeatOn(os)
+  const {
+    pick,
+    says,
+    endSays,
+    pickEnd,
+    typeTimes,
+    apply,
+    endId,
+    openChoices,
+    optionId,
+  } = repeatOn(os)
 
   const arrives = async (
     view: FormView,
@@ -185,5 +200,36 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
     showsPicked(view)
     await run(view)
     shows(view)
+  })
+
+  describe("a date that was moved, where another device stopped the series", () => {
+    /** The practice of the 22nd, on Friday: the last thing that the series had. */
+    const STOPPED = {
+      ...BASKET,
+      repeat: otherRule({ until: "2026-10-15" }),
+    }
+    const openFriday = async () => {
+      mockParams.mockReturnValue({ uid: ON_FRIDAY.uid, day: "2026-10-22" })
+      saveEvents({ rows: [BASKET, ON_FRIDAY], marks: [] })
+      const view = await openForm()
+      await receive([STOPPED, ON_FRIDAY])
+      await pick(view, "day")
+      await openChoices(view)
+      return view
+    }
+
+    it("is gone, and its series is still there", async () => {
+      const view = await openFriday()
+      await arrives(view, [STOPPED], [], ALONE)
+      if (os === "android")
+        expect(view.queryByTestId(optionId("week"))).toBeNull()
+      showsNewEvent(view)
+    })
+
+    it("still shows once an undo made it again under another id", async () => {
+      const view = await openFriday()
+      const again = { ...ON_FRIDAY, uid: "friday-again" }
+      await arrives(view, [STOPPED, again], [], CHANGED)
+    })
   })
 })
