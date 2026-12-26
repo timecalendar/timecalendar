@@ -11,14 +11,20 @@ import {
   ID_PADDING,
   newId,
   personalEvents,
+  placeLearned,
   type RecordFields,
   sql,
   type StudentEdit,
+  type Transaction,
   writeStudentEdits,
 } from "@/db"
 import { refuseWholeSeries } from "@/features/personal-events/data"
 
-import { saveTaskPositions, saveTaskPositionsAtStart } from "./first-positions"
+import {
+  placeOlderLists,
+  saveTaskPositions,
+  saveTaskPositionsAtStart,
+} from "./first-positions"
 import { loadTasks } from "./tasks"
 import { copyPresentClass, readTimetable } from "./timetable"
 
@@ -28,14 +34,25 @@ import { copyPresentClass, readTimetable } from "./timetable"
 /** What takes an edit back. It goes to `undoTaskEdit` whole. */
 export type TaskUndo = readonly StudentEdit[]
 
-/** The tasks of a class or an event, in the order the student sees. */
-function readList(eventUid: string): PlacedTask[] {
+/**
+ * One transaction reads the lists, looks at the event and writes. What an account sent to
+ * an older version takes its place first: an event can wait for its rule since the update.
+ */
+function editLists<T>(edit: (tx: Transaction) => T): T {
   // The start of the app could not give them, for example without room to write.
   if (getTaskOrder() !== "position") saveTaskPositions()
-  const read = () => loadTasks().byEvent.get(eventUid) ?? []
+  return db.transaction((tx) => {
+    placeLearned(tx)
+    return edit(tx)
+  })
+}
+
+/** The tasks of a class or an event, in the order the student sees. */
+function readList(tx: Transaction, eventUid: string): PlacedTask[] {
+  const read = () => loadTasks(tx).byEvent.get(eventUid) ?? []
   let tasks = read()
   if (tasks.some(({ position }) => position === null)) {
-    saveTaskPositions()
+    placeOlderLists(tx)
     tasks = read()
   }
   return tasks.map(({ item, position }) => ({
@@ -82,10 +99,13 @@ function placeLast(list: readonly PlacedTask[], uuid: string) {
  * The owner of a task that the student puts on this class or event. When both have
  * the id, the page of this id shows the class (`useEventDetails`).
  */
-function ownerOf(eventUid: string): RecordFields["task"]["owner"] {
+function ownerOf(
+  tx: Transaction,
+  eventUid: string,
+): RecordFields["task"]["owner"] {
   const copy = copyPresentClass(readTimetable(), eventUid)
   if (copy) return { class: copy }
-  const event = db
+  const event = tx
     .select({ uid: personalEvents.uid })
     .from(personalEvents)
     .where(eq(sql`trim(${personalEvents.uid}, ${ID_PADDING})`, eventUid))
@@ -93,7 +113,7 @@ function ownerOf(eventUid: string): RecordFields["task"]["owner"] {
   // A refresh took the class away while its screen was open: the task is kept, and
   // shows with those that have no class.
   if (!event) return { classId: eventUid }
-  refuseWholeSeries(eventUid)
+  refuseWholeSeries(tx, eventUid)
   return { personalEvent: eventUid }
 }
 
@@ -101,16 +121,21 @@ function ownerOf(eventUid: string): RecordFields["task"]["owner"] {
 export function addTask(event: string, text: string): string {
   const eventUid = event.trim()
   const uuid = newId()
-  const { position, neighbours } = placeLast(readList(eventUid), uuid)
-  writeStudentEdits([
-    ...neighbours,
-    {
-      do: "create",
-      kind: "task",
-      record: uuid,
-      fields: { owner: ownerOf(eventUid), text, position },
-    },
-  ])
+  editLists((tx) => {
+    const { position, neighbours } = placeLast(readList(tx, eventUid), uuid)
+    writeStudentEdits(
+      [
+        ...neighbours,
+        {
+          do: "create",
+          kind: "task",
+          record: uuid,
+          fields: { owner: ownerOf(tx, eventUid), text, position },
+        },
+      ],
+      { tx },
+    )
+  })
   return uuid
 }
 
@@ -124,21 +149,26 @@ export function attachTask(
   text?: string,
 ): TaskUndo {
   const eventUid = event.trim()
-  const list = readList(eventUid).filter(({ id }) => id !== uuid)
-  const { position, neighbours } = placeLast(list, uuid)
-  return writeStudentEdits([
-    ...neighbours,
-    {
-      do: "change",
-      kind: "task",
-      record: uuid,
-      fields: {
-        owner: ownerOf(eventUid),
-        position,
-        ...(text === undefined ? {} : { text }),
-      },
-    },
-  ]).undo
+  return editLists((tx) => {
+    const list = readList(tx, eventUid).filter(({ id }) => id !== uuid)
+    const { position, neighbours } = placeLast(list, uuid)
+    return writeStudentEdits(
+      [
+        ...neighbours,
+        {
+          do: "change",
+          kind: "task",
+          record: uuid,
+          fields: {
+            owner: ownerOf(tx, eventUid),
+            position,
+            ...(text === undefined ? {} : { text }),
+          },
+        },
+      ],
+      { tx },
+    ).undo
+  })
 }
 
 const change = (
@@ -153,12 +183,12 @@ export const setTaskText = (uuid: string, text: string): TaskUndo =>
 export const setTaskDone = (uuid: string, done: boolean): TaskUndo =>
   change(uuid, { done })
 
-/**
- * Puts the tasks of a class or event in this order. Those it does not name come
- * after. Only the tasks that moved are written, and those that make room for them.
- */
-export function reorderTasks(event: string, order: readonly string[]): void {
-  let list = readList(event.trim())
+/** The edits that put `tasks` in this order. */
+function planOrder(
+  tasks: readonly PlacedTask[],
+  order: readonly string[],
+): StudentEdit[] {
+  let list = [...tasks]
   const present = new Set(list.map(({ id }) => id))
   const target = [
     ...new Set([...order.filter((id) => present.has(id)), ...present]),
@@ -183,12 +213,20 @@ export function reorderTasks(event: string, order: readonly string[]): void {
     if (list[index + 1]?.id === uuid) move(here, target.indexOf(here))
     else move(uuid, index)
   }
-  if (positions.size === 0) return
-  writeStudentEdits(
-    [...positions].map(([id, position]) =>
-      moved.has(id) ? place({ id, position }) : makeRoom({ id, position }),
-    ),
+  return [...positions].map(([id, position]) =>
+    moved.has(id) ? place({ id, position }) : makeRoom({ id, position }),
   )
+}
+
+/**
+ * Puts the tasks of a class or event in this order. Those it does not name come
+ * after. Only the tasks that moved are written, and those that make room for them.
+ */
+export function reorderTasks(event: string, order: readonly string[]): void {
+  editLists((tx) => {
+    const edits = planOrder(readList(tx, event.trim()), order)
+    if (edits.length > 0) writeStudentEdits(edits, { tx })
+  })
 }
 
 export const removeTask = (uuid: string): TaskUndo =>

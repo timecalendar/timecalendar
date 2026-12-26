@@ -10,6 +10,7 @@ import {
   type StudentEdit,
   subjectOverrides,
   subscribeToTableChanges,
+  type Transaction,
   userCalendars,
   writeStudentEdits,
 } from "@/db"
@@ -18,6 +19,7 @@ import {
   readTimetable,
   type StudentTimetable,
 } from "@/features/event-checklists/data/timetable"
+import { refuseWholeSeries } from "@/features/personal-events/data"
 import { recordUnknownError } from "@/firebase"
 
 import { buildMarkBook, emptyMarkBook, type MarkBook } from "./book"
@@ -158,6 +160,17 @@ export function startClassMarks(): void {
 /** Right after the timetable was replaced: the database tells it a moment later. */
 export const showMarksOfNewTimetable = (): void => refresh(loadTimetable)
 
+/**
+ * An exam mark is on one date. The event that takes one is read again here, whoever asks:
+ * since the screen was drawn it can have a rule, and the mark would be on all its dates.
+ */
+function writeMarks(tx: Transaction, edits: readonly StudentEdit[]): MarkUndo {
+  if (edits.length === 0) return []
+  for (const { kind, record } of edits)
+    if (kind === "personalEvent") refuseWholeSeries(tx, record)
+  return writeStudentEdits(edits, { tx }).undo
+}
+
 /** Writes the edits that `plan` makes from the marks of now, and shows the result. */
 export function editMarks(
   plan: (rows: MarkRows, placed: PlacedMarks) => readonly StudentEdit[],
@@ -170,8 +183,7 @@ export function editMarks(
     const shown = source?.text === textOf(rows) ? source.placed : null
     const placed =
       shown?.timetable === timetable ? shown : placeMarks(rows, timetable)
-    const edits = plan(rows, placed)
-    return edits.length === 0 ? [] : writeStudentEdits(edits, { tx }).undo
+    return writeMarks(tx, plan(rows, placed))
   })
   refresh()
   return undo

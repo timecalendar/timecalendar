@@ -1,4 +1,8 @@
+import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 /** @jest-environment ./jest/node-environment.js */
+import { globSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+
 import {
   addAgain,
   nameToShare,
@@ -9,14 +13,26 @@ import {
 } from "@/features/calendar-sources/data/user-calendars/repository"
 import type { UserCalendar } from "@/features/calendar-sources/data/user-calendars/types"
 import { commitSync } from "@/features/calendar/data/sync/repository"
-import { hideSubject, startClassMarks } from "@/features/class-marks/data"
+import {
+  hideSubject,
+  setClassExam,
+  setSubjectExam,
+  startClassMarks,
+} from "@/features/class-marks/data"
 import {
   addTask,
+  attachTask,
   importTasks,
   readTasks,
   saveTaskOwnersAtStart,
   saveTaskPositionsAtStart,
 } from "@/features/event-checklists/data"
+import {
+  change,
+  getById,
+  remove,
+  RepeatingEventError,
+} from "@/features/personal-events/data"
 import {
   resetAllSubjectOverrides,
   saveSubjectOverride,
@@ -37,6 +53,7 @@ import {
   insertPersonalEvent,
   ownerOf,
 } from "@/test-support/task-database"
+import { BASKET_RULE } from "@/test-support/weekly-series"
 
 import { db, setTaskOrder, syncStorage, writeStudentEdits } from "./index"
 import { runMigrations } from "./migrate"
@@ -556,4 +573,79 @@ describe("a subject whose name at the school waits in a copy", () => {
     await resetAllSubjectOverrides()
     expect(await fieldsOf("subject", "maths")).toMatchObject({ note: null })
   })
+})
+
+describe("an event whose rule waits, after a start that never found room", () => {
+  /** The event shows as one that is there once, with its task and without its rule. */
+  beforeEach(async () => {
+    await signIn()
+    await applyToPhone(
+      event("event-1"),
+      event("event-2"),
+      task("task-1", { position: "V" }),
+      task("task-2", { owner: { personalEvent: "event-2" }, position: "V" }),
+    )
+    await withoutKnowing("personalEvent", "repeat", () =>
+      applyToPhone({ ...event("event-1"), fields: { repeat: BASKET_RULE } }),
+    )
+    await withFullDisk(4, start)
+  })
+
+  const WRITES: [string, () => unknown][] = [
+    ["a deletion", () => remove("event-1")],
+    ["a change", () => change("event-1", { title: "Mine" })],
+    ["a new task", async () => addTask("event-1", "Shoes")],
+    ["a task of another event", async () => attachTask("task-2", "event-1")],
+    ["an exam mark", async () => setClassExam("event-1", "forced")],
+    [
+      "a mark on a subject that takes the place of its own",
+      async () => {
+        database.runSync(
+          "UPDATE personal_events SET exam = 'forced' WHERE uid = 'event-1'",
+        )
+        setSubjectExam(normalizeSubjectKey("Sport"), "forced", "event-1")
+      },
+    ],
+  ]
+
+  it.each(WRITES)("refuses %s, and leaves every date", async (_, write) => {
+    expect((await getById("event-1"))?.series).toBeUndefined()
+    const stored = tables().personal_events
+    await expect(write()).rejects.toThrow(RepeatingEventError)
+    expect(await readQueue()).toEqual([])
+    expect(tables().personal_events).toHaveLength(stored!.length)
+    expect(tables().checklist_items).toHaveLength(2)
+    await start()
+    expect((await getById("event-1"))?.series).toMatchObject({ isOwn: false })
+  })
+
+  it.each(WRITES)(
+    "writes nothing of %s while it finds no place",
+    async (_, write) => {
+      await withFullDisk(ONCE, () => expect(write()).rejects.toThrow())
+      expect(await readQueue()).toEqual([])
+      expect(tables().personal_events).toHaveLength(2)
+    },
+  )
+})
+
+// A new file that writes what the student did has to say here how it meets what waits.
+it("knows every file that writes an edit of the student", () => {
+  const root = join(__dirname, "..", "..")
+  const files = globSync("src/features/**/*.{ts,tsx}", { cwd: root }).filter(
+    (file) =>
+      !/\.test\.tsx?$/u.test(file) &&
+      readFileSync(join(root, file), "utf8").includes("writeStudentEdits("),
+  )
+  expect(files.sort()).toEqual([
+    "src/features/calendar-sources/data/user-calendars/repository.ts",
+    "src/features/class-marks/data/copies.ts",
+    "src/features/class-marks/data/import.ts",
+    "src/features/class-marks/data/store.ts",
+    "src/features/event-checklists/data/class-copies.ts",
+    "src/features/event-checklists/data/first-positions.ts",
+    "src/features/event-checklists/data/repository.ts",
+    "src/features/personal-events/data/repository.ts",
+    "src/features/subject-customization/data/repository.ts",
+  ])
 })

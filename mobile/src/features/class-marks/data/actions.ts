@@ -4,8 +4,6 @@ import {
   type SubjectKey,
 } from "@timecalendar/client-core/subjects"
 
-import { refuseWholeSeries } from "@/features/personal-events/data"
-
 import { clearLostMarks, findTitle, markSubject, markUid } from "./edits"
 import type { MarkRows, PlacedMarks } from "./match"
 import { editMarks, type MarkUndo } from "./store"
@@ -93,12 +91,7 @@ export const setClassExam = (
   target: ClassToMark,
   exam: "forced" | "dismissed" | null,
 ): MarkUndo =>
-  editMarks((rows, placed) => {
-    const edits = editsOnClass(rows, placed, target, { exam })
-    for (const { kind, record } of edits)
-      if (kind === "personalEvent") refuseWholeSeries(record)
-    return edits
-  })
+  editMarks((rows, placed) => editsOnClass(rows, placed, target, { exam }))
 
 /** Takes the exam mark off a record whose class is not in the timetable. */
 export const removeLostExam = (key: string): MarkUndo =>
