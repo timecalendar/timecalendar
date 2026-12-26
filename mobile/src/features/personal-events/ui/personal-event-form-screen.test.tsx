@@ -86,7 +86,7 @@ jest.mock("@/features/personal-events/form", () => {
     useEventToEdit: jest.fn(),
   }
 })
-type StateOfDate = Omit<DateOfForm, "date" | "isClass">
+type StateOfDate = Omit<DateOfForm, "date">
 const FOLLOWED: StateOfDate = {
   isAway: false,
   isGone: false,
