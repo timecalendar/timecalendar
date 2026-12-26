@@ -622,21 +622,61 @@ describe("a calendar without a link any more", () => {
     expect(classes()).toEqual({ a: ["a-old"] })
   })
 
-  it("stays missing when the answer to an earlier refresh has it", async () => {
-    db.update(userCalendars)
-      .set({ token: "token-a", unavailableSince: null })
-      .where(eq(userCalendars.id, "a"))
-      .run()
-    mockFetch.mockImplementationOnce(async () => {
-      await forgetLink("a")
-      return refreshAnswer([sent("a", ["a-new"]), sent("b", ["b-old"])])
+  describe("when the answer to an earlier refresh comes late", () => {
+    const LATER = new Date(Date.now() + 60_000).toISOString()
+
+    /** The phone holds the link "token-a" again, and "a" changes during the refresh. */
+    const refreshDuring = async (
+      change: () => Promise<void>,
+      uids: string[],
+    ): Promise<CalendarSyncOutcome> => {
+      db.update(userCalendars)
+        .set({ token: "token-a", unavailableSince: null })
+        .where(eq(userCalendars.id, "a"))
+        .run()
+      mockFetch.mockImplementationOnce(async () => {
+        await change()
+        return refreshAnswer([
+          sent("a", uids, "Name a", LATER),
+          sent("b", ["b-new"], "Name b", LATER),
+        ])
+      })
+      const { result } = await renderHook(() => useSyncCalendars(), {
+        wrapper: queries.wrapper,
+      })
+      let outcome!: CalendarSyncOutcome
+      await act(async () => {
+        outcome = await result.current.sync()
+      })
+      expect(askedTokens()).toEqual([["token-a", "token-b"]])
+      return outcome
+    }
+
+    it.each([
+      ["no class", []],
+      ["other classes", ["a-new"]],
+      ["a class of the other calendar", ["b-new"]],
+    ])("with %s, it stays missing with its old ones", async (_, uids) => {
+      const outcome = await refreshDuring(() => forgetLink("a"), uids)
+      expect(rowOf("a").token).toBe("")
+      expect(await missingIds()).toEqual(["a"])
+      expect(classes()).toEqual({ a: ["a-old"], b: ["b-new"] })
+      expect(rowOf("a").lastUpdatedAt).toBe(READ_AT)
+      expect(rowOf("b").lastUpdatedAt).toBe(LATER)
+      expect(outcome).toEqual({ ...READY, received: new Set(["b"]) })
     })
-    const { result } = await renderHook(() => useSyncCalendars(), {
-      wrapper: queries.wrapper,
+
+    it("keeps its classes when its link was replaced", async () => {
+      const replaceLink = async () => {
+        db.update(userCalendars)
+          .set({ token: "token-a-2" })
+          .where(eq(userCalendars.id, "a"))
+          .run()
+      }
+      await refreshDuring(replaceLink, [])
+      expect(classes()).toEqual({ a: ["a-old"], b: ["b-new"] })
+      expect(rowOf("a").lastUpdatedAt).toBe(READ_AT)
     })
-    await act(async () => void (await result.current.sync()))
-    expect(rowOf("a").token).toBe("")
-    expect(await missingIds()).toEqual(["a"])
   })
 
   it("takes a new link, and keeps its subscription and its classes", async () => {

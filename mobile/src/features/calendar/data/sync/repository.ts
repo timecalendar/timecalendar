@@ -60,6 +60,8 @@ export async function replaceAll(rows: CalendarEventInsert[]): Promise<void> {
 export interface SyncCommit {
   /** Rows actually written, after the calendar filter and the uid dedup. */
   written: number
+  /** The ids of the calendars whose classes were replaced. The others kept theirs. */
+  received: ReadonlySet<string>
 }
 
 /** What the server said of the calendars it was asked for. */
@@ -130,7 +132,9 @@ const readClassesShownBy = (
  *
  * The calendars held are read again inside the same synchronous transaction, so one
  * removed or added again during the request never gets the classes of before: they are
- * dropped, and when no calendar remains the table is simply emptied.
+ * dropped, and when no calendar remains the table is simply emptied. One whose link was
+ * forgotten or replaced meanwhile keeps its classes: without a link, no later refresh
+ * could bring them back.
  */
 export async function commitSync(
   rows: readonly CalendarEventInsert[],
@@ -147,20 +151,27 @@ export async function commitSync(
       })
       .from(userCalendars)
       .all()
-    const heldIds = new Set(held.map(({ id }) => id))
-    const kept = answer ? held.filter(({ id }) => !answer.received.has(id)) : []
+    const received = new Set(
+      held.flatMap(({ id, token }) =>
+        !answer || (answer.received.has(id) && answer.found.has(token))
+          ? [id]
+          : [],
+      ),
+    )
+    const kept = held.filter(({ id }) => !received.has(id))
     if (answer) saveMissing(tx, held, answer)
     const shownClasses = readClassesShownBy(tx, kept)
     return {
       written: writeRows(
         tx,
         rows.flatMap((row) => {
-          if (!heldIds.has(row.userCalendarId)) return []
+          if (!received.has(row.userCalendarId)) return []
           const userCalendarId = shownClasses.get(row.uid) ?? row.userCalendarId
           return [{ ...row, userCalendarId }]
         }),
         kept.map(({ id }) => id),
       ),
+      received,
     }
   })
   // Before any screen reads the new classes: a hidden one never appears.

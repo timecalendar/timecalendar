@@ -117,7 +117,7 @@ beforeEach(() => {
       Promise.resolve(held.map((id) => ({ id, token: id, name: id }))),
     )
   mockUpdateNames.mockReset().mockResolvedValue(undefined)
-  mockCommit.mockReset().mockResolvedValue({ written: 0 })
+  mockCommit.mockReset().mockResolvedValue({ written: 0, received: new Set() })
   appStateListener = undefined
   AppState.currentState = "active"
   removeSubscription.mockClear()
