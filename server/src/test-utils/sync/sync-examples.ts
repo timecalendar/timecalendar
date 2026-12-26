@@ -18,6 +18,7 @@ export type StoredRecord = {
   calendar?: string | null
   deleted?: true
   discarded?: Record<string, unknown>
+  discardedVersions?: Record<string, number>
   mergedInto?: string
 }
 

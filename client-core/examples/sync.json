@@ -192,6 +192,12 @@
               "text": "Apporter la carte Vitale",
               "done": false,
               "position": "V"
+            },
+            "discardedVersions": {
+              "owner": 4100,
+              "text": 4207,
+              "done": 4100,
+              "position": 4100
             }
           }
         ],
@@ -3439,6 +3445,12 @@
                 "endsAt": "2026-10-20T13:30:00Z"
               },
               "location": "12 rue des Lilas"
+            },
+            "discardedVersions": {
+              "title": 30,
+              "color": 30,
+              "time": 30,
+              "location": 30
             }
           },
           {
@@ -3453,6 +3465,12 @@
               "text": "Apporter la carte Vitale",
               "done": false,
               "position": "V"
+            },
+            "discardedVersions": {
+              "owner": 41,
+              "text": 41,
+              "done": 41,
+              "position": 41
             }
           }
         ],
@@ -3738,6 +3756,12 @@
                 "endsAt": "2026-10-20T13:30:00Z"
               },
               "location": "12 rue des Lilas"
+            },
+            "discardedVersions": {
+              "title": 41,
+              "color": 30,
+              "time": 30,
+              "location": 30
             }
           },
           {
@@ -3752,6 +3776,12 @@
               "text": "Apporter la carte et l'ordonnance",
               "done": false,
               "position": "V"
+            },
+            "discardedVersions": {
+              "owner": 30,
+              "text": 42,
+              "done": 30,
+              "position": 30
             }
           }
         ],
@@ -3925,6 +3955,12 @@
                 "endsAt": "2026-10-20T13:30:00Z"
               },
               "location": "12 rue des Lilas"
+            },
+            "discardedVersions": {
+              "title": 30,
+              "color": 30,
+              "time": 30,
+              "location": 30
             }
           },
           {
@@ -3939,6 +3975,12 @@
               "text": "Apporter la carte et l'ordonnance",
               "done": false,
               "position": "V"
+            },
+            "discardedVersions": {
+              "owner": 30,
+              "text": 42,
+              "done": 30,
+              "position": 30
             }
           },
           {
@@ -3953,6 +3995,12 @@
               "text": "Prendre rendez-vous",
               "done": false,
               "position": "k"
+            },
+            "discardedVersions": {
+              "owner": 30,
+              "text": 41,
+              "done": 30,
+              "position": 30
             }
           }
         ],
@@ -4349,6 +4397,12 @@
               "text": "Rendre le TP avant midi",
               "done": false,
               "position": "V"
+            },
+            "discardedVersions": {
+              "owner": 42,
+              "text": 30,
+              "done": 30,
+              "position": 30
             }
           }
         ],
@@ -4529,6 +4583,12 @@
               "text": "Rendre le TP avant 11 h",
               "done": true,
               "position": "V"
+            },
+            "discardedVersions": {
+              "owner": 42,
+              "text": 40,
+              "done": 42,
+              "position": 30
             }
           },
           {
@@ -4543,6 +4603,12 @@
               "text": "Rendre le TP avant midi",
               "done": false,
               "position": "V"
+            },
+            "discardedVersions": {
+              "owner": 43,
+              "text": 31,
+              "done": 31,
+              "position": 31
             }
           }
         ],
@@ -9050,6 +9116,13 @@
                 "until": null,
                 "zone": "Europe/Paris"
               }
+            },
+            "discardedVersions": {
+              "title": 40,
+              "color": 40,
+              "location": 40,
+              "time": 40,
+              "repeat": 42
             }
           }
         ],

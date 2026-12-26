@@ -95,6 +95,14 @@ describe("one sync", () => {
     kind: "task",
   })
 
+  /** `discardedVersions` of the deleted items of an answer, by their id. */
+  const versionsIn = (records: SyncAnswer["records"]) =>
+    Object.fromEntries(
+      records.flatMap((one) =>
+        "deleted" in one ? [[one.record, one.discardedVersions]] : [],
+      ),
+    )
+
   const refused = (
     id: string,
     reason: string,
@@ -706,6 +714,9 @@ describe("one sync", () => {
       const markers = answers.flatMap((answer) => answer.records)
       expect(markers).toHaveLength(301)
       expect(markers.every((marker) => "discarded" in marker)).toBe(true)
+      expect(markers[1]).toMatchObject({
+        discardedVersions: { owner: 302, text: 2, done: 2, position: 2 },
+      })
       expect(answers[answers.length - 1]).toMatchObject({ count: 0 })
       await readState(dataSource, account.id, new Date())
     })
@@ -739,8 +750,87 @@ describe("one sync", () => {
       )
       const records = answers.flatMap((answer) => answer.records)
       expect(records.every((record) => "discarded" in record)).toBe(true)
+      const versions = versionsIn(records)
+      expect(versions.event).toEqual({ title: 1, color: 1, time: 1 })
+      expect(versions["task-299"]).toEqual({
+        owner: 301,
+        text: 301,
+        done: 301,
+        position: 301,
+      })
+      // Full, with the versions counted: another task would not have fitted.
+      expect(sizeOf(answers[0])).toBeGreaterThan(MB - 4_500)
       expect(answers[answers.length - 1]).toMatchObject({ count: 0 })
       await readState(dataSource, account.id, new Date())
+    })
+  })
+
+  describe("says which version each value of a deleted item had", () => {
+    /** The title is written at 2, the task at 3, and what it says of `done` at 4. */
+    beforeEach(async () => {
+      const task = {
+        owner: { personalEvent: "event" },
+        text: "Apporter la carte",
+        done: false,
+        position: "V",
+      }
+      const title = { ...eventChange("two", "event"), set: { title: "Radio" } }
+      await send([
+        eventChange("one", "event"),
+        title,
+        taskChange("three", "task", task),
+        taskChange("four", "task", { done: true }),
+      ])
+    })
+    const VERSIONS = {
+      event: { title: 2, color: 1, time: 1 },
+      task: { owner: 3, text: 3, done: 4, position: 3 },
+    }
+
+    it("for an event and its task, when a text was not seen", async () => {
+      const { records } = await send([deletion("delete", "event", 1)], 4)
+
+      expect(versionsIn(records)).toEqual(VERSIONS)
+      // Another device reads the same later.
+      expect(versionsIn((await send([], 4)).records)).toEqual(VERSIONS)
+    })
+
+    it("and nothing when the device had seen them all", async () => {
+      const { records } = await send([deletion("delete", "event", 4)], 4)
+
+      expect(records).toHaveLength(2)
+      for (const record of records) {
+        expect(record).not.toHaveProperty("discarded")
+        expect(record).not.toHaveProperty("discardedVersions")
+      }
+    })
+
+    it("and leaves out a field whose version is not on the row", async () => {
+      await send([deletion("delete", "event", 1)], 4)
+      const { fieldVersions } = await stored("event")
+      const { title, color } = fieldVersions
+      await manager.update(
+        SyncRecord,
+        { accountId: account.id, recordId: "event" },
+        { fieldVersions: { title, color } },
+      )
+
+      const { records } = await send([], 4)
+
+      expect(versionsIn(records).event).toEqual({ title: 2, color: 1 })
+    })
+
+    it("until the texts are erased, 30 days later", async () => {
+      await send([deletion("delete", "event", 1)], 4)
+      await cleanup.run(addDays(new Date(), 31))
+
+      const { records } = await send([], 4)
+
+      const deleted = true
+      expect(records).toEqual([
+        { kind: "personalEvent", record: "event", version: 5, deleted },
+        { kind: "task", record: "task", version: 6, deleted },
+      ])
     })
   })
 
@@ -884,11 +974,34 @@ describe("one sync", () => {
       expect(deletedAt).not.toBeNull()
       const text = "Rendre la clé"
       expect(discarded).toMatchObject({ owner, text, position: "V" })
+      // The row keeps the owner before the move, with its time, for support.
+      const { fields, fieldVersions } = await stored("task")
+      expect(fields).toMatchObject({ owner: { personalEvent: "here" } })
+      const { version, typed } = fieldVersions.owner
+      expect({ version, typed }).toEqual({
+        version: 5,
+        typed: fieldVersions.text.typed,
+      })
       // A device that never heard of the move reads the text with the deletion.
       const { records } = await send([], 4)
       expect(records).toEqual([
         expect.objectContaining({ record: "task", deleted: true, discarded }),
       ])
+      expect(versionsIn(records)).toEqual({
+        task: { owner: 5, text: 3, done: 3, position: 3 },
+      })
+    })
+
+    it("with a new text, whose version is the one of the marker", async () => {
+      const text = "Rendre les clés"
+      const { records } = await send([move({ text })], 4)
+
+      expect(records).toMatchObject([
+        { record: "task", version: 5, discarded: { owner, text } },
+      ])
+      expect(versionsIn(records)).toEqual({
+        task: { owner: 5, text: 5, done: 3, position: 3 },
+      })
     })
 
     it.each([
@@ -914,7 +1027,7 @@ describe("one sync", () => {
       const newer = taskChange("newer", "task", { text: "Rendre les clés" })
       await send([{ ...newer, seen: 3 }], 4)
 
-      const { results } = await send(
+      const { results, records } = await send(
         [
           move(
             { text: "Rendre une clé", position: "" },
@@ -929,6 +1042,9 @@ describe("one sync", () => {
         owner,
         text: "Rendre les clés",
         position: "V",
+      })
+      expect(versionsIn(records)).toEqual({
+        task: { owner: 6, text: 5, done: 3, position: 3 },
       })
     })
 

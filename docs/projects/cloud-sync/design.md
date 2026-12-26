@@ -238,7 +238,8 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
         "time": { "startsAt": "2026-10-20T13:00:00Z", "endsAt": "2026-10-20T13:30:00Z" } } },
     { "kind": "task", "record": "aaaa0001-0000-4000-8000-000000000001", "version": 4214, "deleted": true,
       "discarded": { "owner": { "personalEvent": "eeee0001-0000-4000-8000-000000000001" },
-        "text": "Apporter la carte Vitale", "done": false, "position": "V" } }
+        "text": "Apporter la carte Vitale", "done": false, "position": "V" },
+      "discardedVersions": { "owner": 4100, "text": 4207, "done": 4100, "position": 4100 } }
   ],
   "position": 4214, "more": false, "count": 2
 }
@@ -340,6 +341,8 @@ refused change is not remembered: sent again, it is decided again.
   moved to the event since the device last looked, and the event and every task deleted with it all carry `discarded`. A
   move does not count when the task is deleted by its own id. Every device receives it with the deletion. It disappears
   with the text of the item, after 30 days.
+- `discardedVersions` comes with `discarded`: for each field, the version it was written with. A field written by the change
+  that deletes the item, as in a move to a deleted event, has the version of the marker.
 - Deleting an event deletes the tasks the account has for it: the event first, then each task by id, each with its own version.
   The device sends one deletion, the one of the event. Its `replaces` holds the ids waiting on the event and on its tasks.
   A task that moved to this event is still on another one for the account until the account takes that move. Before that, the

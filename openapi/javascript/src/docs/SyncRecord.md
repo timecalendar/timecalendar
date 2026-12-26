@@ -12,6 +12,7 @@ Name | Type | Description | Notes
 **calendar** | [**CalendarOnServer**](CalendarOnServer.md) |  | [optional] [default to undefined]
 **deleted** | **boolean** |  | [default to undefined]
 **discarded** | **{ [key: string]: any; }** | The whole item as it was, when the deletion threw away a text the deleting device had not seen. An event and the tasks deleted with it all have it, or none. For 30 days. | [optional] [default to undefined]
+**discardedVersions** | **{ [key: string]: number; }** | With &#x60;discarded&#x60;: by field name, the version that its value was written with. A field without one is not known. | [optional] [default to undefined]
 **mergedInto** | **string** | For a calendar that was merged: the id that stays. | [optional] [default to undefined]
 
 ## Example
@@ -27,6 +28,7 @@ const instance: SyncRecord = {
     calendar,
     deleted,
     discarded,
+    discardedVersions,
     mergedInto,
 };
 ```
