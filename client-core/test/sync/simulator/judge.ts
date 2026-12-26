@@ -4373,19 +4373,25 @@ export class Judge {
       const hasIt = ({ dump, offers }: Holding) =>
         toText(getListed(offers)).includes(value) ||
         [...dump.values()].some((one) => encode(one.fields[field]) === value)
+      const isBesideItem = (one: LocalRecord) =>
+        one.kind === kind && one.record === getEarlierId({ ...one, record })
+      const broughtBackBy = (id: number) =>
+        [...this.#originsOf(id)].flatMap((one) => this.#taken.get(one) ?? [])
       const holds = ({ id, dump, offers }: Witness) =>
         hasIt({ dump, offers }) ||
         // It stood in the offer that another device restored with that text.
         isOwn({ id, fields: dump.get(restored)?.fields ?? {} }) ||
         [
           ...offers.flatMap((offer) => [offer, ...offer.tasks]),
-          ...[...this.#originsOf(id)].flatMap(
-            (one) => this.#taken.get(one) ?? [],
-          ),
+          ...broughtBackBy(id),
         ].some(
           (one) =>
             `${one.kind}/${one.record}` === item &&
             isOwn({ id, fields: one.fields }),
+        ) ||
+        // It came back from the line of its own that comes next.
+        broughtBackBy(id).some(
+          (one) => isBesideItem(one) && isOwn({ id, fields: one.fields }),
         ) ||
         // Beside the item that is back on this device, it has an open line of its
         // own, with an id made from the text (design.md). The student may close it. A
@@ -4396,8 +4402,7 @@ export class Judge {
               !(one.closed && !this.#isClosedByStudent(id, one, first)) &&
               !one.restored &&
               Date.parse(one.offeredAt) >= this.#leastShown(id, first) &&
-              one.kind === kind &&
-              one.record === getEarlierId({ ...one, record }) &&
+              isBesideItem(one) &&
               isOwn({ id, fields: one.fields }),
           ))
       // The server forgot who deleted it with a restore, and can tell nobody
