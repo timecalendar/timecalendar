@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import type { PageSurface } from "@/components/chrome"
 import {
   DateTimeField,
   KeyboardSafeActionLayout,
@@ -22,13 +23,19 @@ const formatter = new Intl.DateTimeFormat(undefined, {
   timeZone: DEVICE_ZONE,
 })
 
-function FormFixture({ long = false }: { long?: boolean }) {
+function FormFixture({
+  long = false,
+  surface = "grouped",
+}: {
+  long?: boolean
+  surface?: PageSurface
+}) {
   const { t } = useTranslation()
   const [title, setTitle] = useState("")
   const [notes, setNotes] = useState("")
   const [starts, setStarts] = useState(() => new Date(2030, 0, 2, 9, 30))
   return (
-    <RootPage surface="grouped">
+    <RootPage surface={surface}>
       <KeyboardSafeActionLayout testID="gallery-list-cell-form">
         <ListSection
           title={t(long ? "gallery.stress.title" : "gallery.listCell.section")}
@@ -80,7 +87,7 @@ const meta: GalleryMeta<ListCellProps> = {
   id: "list-cell",
   title: "gallery.listCell.storyTitle",
   component: ListCell,
-  stories: ["GroupedForm", "LongStrings"],
+  stories: ["GroupedForm", "SheetForm", "LongStrings"],
 }
 
 export default meta
@@ -88,6 +95,12 @@ export default meta
 export const GroupedForm: Story = {
   name: "gallery.listCell.story.groupedForm",
   render: () => <FormFixture />,
+}
+
+export const SheetForm: Story = {
+  name: "gallery.listCell.story.sheetForm",
+  platforms: ["ios"],
+  render: () => <FormFixture surface="sheet" />,
 }
 
 export const LongStrings: Story = {

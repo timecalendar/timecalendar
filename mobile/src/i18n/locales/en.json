@@ -1533,6 +1533,7 @@
   "gallery.plainRow.note": "Bring the medical certificate and the shoes for the gym, and come ten minutes early.",
   "gallery.listCell.storyTitle": "List cell",
   "gallery.listCell.story.groupedForm": "Grouped form",
+  "gallery.listCell.story.sheetForm": "Form in a sheet",
   "gallery.listCell.story.longStrings": "Long strings",
   "gallery.listCell.section": "Event",
   "gallery.listCell.footer": "Fields in a grouped card share one surface.",
