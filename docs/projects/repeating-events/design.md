@@ -253,6 +253,8 @@ code on newer data. An older website would leave the browsers already updated re
 - **One device deletes the series or the following dates while another, without a network, changes one of these dates or adds a task to it.** If the date was not an event of its own yet, it stays as a simple event.
   If it already was one, it is deleted with the others, like any event deleted on another device: its title, its day and hour, its place, its notes and its tasks are offered back
   ([D02 of Cloud sync](../cloud-sync/decisions/D02-conflict-rules.md)). A colour or an exam mark is not.
+- **A student deletes a whole series that had a date deleted or changed alone, then signs in while "Annuler" is still on the screen, in practice from another tab:** its marks went away with the
+  joining, so "Annuler" is refused with its message and the series stays deleted.
 - **Only if 4.0.0 leaves without series, a student who brings back there the first series of a family** gets its rule under a new id, without the link to its family: its hidden dates show again,
   a changed date shows twice, and it no longer stops where a later series took over. A simple series is whole, and a later one keeps its link. An updated device can still offer the deleted series.
 
