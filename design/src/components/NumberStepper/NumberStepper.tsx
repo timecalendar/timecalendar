@@ -13,8 +13,8 @@ export type NumberStepperProps = {
   onChange: (value: number) => void
   min: number
   max: number
-  /** The word after the number: "fois". */
-  unit?: string
+  /** The word after a number: "fois", or "time" for 1 and "times" for 2. */
+  unit?: (value: number) => string
   "aria-label"?: string
   "aria-labelledby"?: string
   "aria-describedby"?: string | undefined
@@ -39,7 +39,7 @@ export const NumberStepper = ({
   onChange,
   min,
   max,
-  unit,
+  unit: unitOf,
   "aria-label": name,
   "aria-labelledby": labelledBy,
   "aria-describedby": describedBy,
@@ -50,11 +50,13 @@ export const NumberStepper = ({
   const [draft, setDraft] = useState<string | null>(null)
   const [said, setSaid] = useState("")
   const shown = draft ?? String(value)
+  const unit = unitOf?.(value)
 
   const goTo = (next: number) => {
     const kept = Math.min(max, Math.max(min, next))
     setDraft(null)
-    setSaid(unit ? `${kept} ${unit}` : String(kept))
+    // With the word of the new number: "1 time" after "2 times".
+    setSaid(unitOf ? `${kept} ${unitOf(kept)}` : String(kept))
     if (kept !== value) onChange(kept)
   }
 

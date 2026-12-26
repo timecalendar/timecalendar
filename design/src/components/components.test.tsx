@@ -497,7 +497,7 @@ describe("NumberStepper", () => {
           value={value}
           min={1}
           max={365}
-          unit="fois"
+          unit={() => "fois"}
           onChange={onChange}
         />
         <button type="submit">Enregistrer</button>
@@ -527,6 +527,24 @@ describe("NumberStepper", () => {
     expect(onSubmit).not.toHaveBeenCalled()
     await userEvent.keyboard("{Enter}")
     expect(onSubmit).toHaveBeenCalledOnce()
+  })
+
+  it("says the word of the new number, and not of the one before", async () => {
+    renderControlled(2, (value, onChange) => (
+      <NumberStepper
+        aria-label="Number of times"
+        value={value}
+        min={1}
+        max={365}
+        unit={(count) => (count === 1 ? "time" : "times")}
+        onChange={onChange}
+      />
+    ))
+    await userEvent.click(screen.getByLabelText("Number of times"))
+    await userEvent.keyboard("{ArrowDown}")
+    expect(screen.getByRole("status")).toHaveTextContent(/^1 time$/)
+    await userEvent.keyboard("{ArrowUp}")
+    expect(screen.getByRole("status")).toHaveTextContent(/^2 times$/)
   })
 
   it("says the number that a key or a button gave, and not what is typed", async () => {

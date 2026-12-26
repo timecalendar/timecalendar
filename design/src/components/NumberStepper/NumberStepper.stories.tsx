@@ -30,7 +30,7 @@ const meta = {
     value: 10,
     min: 1,
     max: 365,
-    unit: "fois",
+    unit: () => "fois",
     onChange: fn(),
   },
 } satisfies Meta<typeof NumberStepper>
@@ -116,11 +116,19 @@ export const Highest: Story = {
 }
 
 export const WithoutUnit: Story = {
-  args: { "aria-label": "Répéter toutes les", value: 2, max: 99, unit: "" },
+  args: {
+    "aria-label": "Répéter toutes les",
+    value: 2,
+    max: 99,
+    unit: undefined,
+  },
 }
 
 export const InEnglish: Story = {
-  args: { "aria-label": "Number of times", unit: "times" },
+  args: {
+    "aria-label": "Number of times",
+    unit: (count) => (count === 1 ? "time" : "times"),
+  },
   globals: { language: "en" },
 }
 
