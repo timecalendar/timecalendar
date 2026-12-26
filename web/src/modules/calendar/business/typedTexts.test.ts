@@ -352,7 +352,7 @@ describeBoth("a new task typed on one of two parts that have this date", () => {
   })
 
   it("is not saved on the other one, once its own is deleted", async () => {
-    const { on, type, close, shown } = screen
+    const { on, type, editing, close, shown } = screen
     type("10-29", "Handball shoes")
     const opened = on("10-29", "Handball")
     await elsewhere(() =>
@@ -361,22 +361,6 @@ describeBoth("a new task typed on one of two parts that have this date", () => {
     await close(opened)
     expect(isTold()).toBe(true)
     // Once is enough: the student knows that it waits.
-    forget()
-    await close(on("10-28"))
-    expect(isTold()).toBe(false)
-    expect(saved()).toEqual([])
-    expect(shown()).toEqual(["10-28"])
-  })
-
-  it("is not saved on the other one, once its own shows this date no more", async () => {
-    const { on, type, editing, close, shown } = screen
-    type("10-29", "Handball shoes")
-    const opened = on("10-29", "Handball")
-    await elsewhere(() => remove("this"))
-    await close(opened)
-    expect(isTold()).toBe(true)
-    // Its series is still there, with the other dates.
-    expect(on("11-05").title).toBe("Handball")
     forget()
     await close(on("10-28"))
     expect(isTold()).toBe(false)
@@ -397,6 +381,23 @@ describeBoth("a new task typed on one of two parts that have this date", () => {
       "10-28 Swimming: Goggles",
       "10-28 Swimming: Towel",
     ])
+  })
+
+  it("is not saved on the other one, once its own shows this date no more", async () => {
+    const { on, type, close, shown } = screen
+    type("10-29", "Handball shoes")
+    const opened = on("10-29", "Handball")
+    await elsewhere(() => remove("this"))
+    await close(opened)
+    expect(isTold()).toBe(true)
+    // Its series is still there, with the other dates.
+    expect(on("11-05").title).toBe("Handball")
+    forget()
+    await close(on("10-28"))
+    expect(isTold()).toBe(false)
+    expect(saved()).toEqual([])
+    // Each part is a series of its own since, so the text is of no date of the other one.
+    expect(shown()).toEqual([])
   })
 })
 

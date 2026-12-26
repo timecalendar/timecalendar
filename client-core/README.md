@@ -682,10 +682,10 @@ for (const write of plan.writes) save(write)
   counts too.
 - **Two devices can each start a part of a series on the same day.** Nothing then says
   which part a mark or a changed date is about. So the first edit of one of them starts
-  with the records that make it a series of its own. They change nothing on screen, and an
-  undo leaves them there. The first series gives its id to the family and cannot leave:
-  when it is the one that is edited, the other part leaves. An edit of a changed date that
-  both give separates nothing: that date is an ordinary event.
+  with the records that make each of them a series of its own. What another device sends
+  late then reaches neither. They change nothing on screen, and an undo leaves them there.
+  The first series gives its id to the family and cannot leave: the others do. An edit of a
+  changed date that both give separates nothing: that date is an ordinary event.
 - **A part can show no date**, when the next one starts before its first day. It stays
   stored as it is: an edit of another part never changes or deletes it. When the part that
   covers it goes, by a deletion or by "Jamais", its own dates show, with what was typed on

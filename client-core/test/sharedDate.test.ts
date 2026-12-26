@@ -8,6 +8,7 @@ import {
   type SeriesContent,
   type SeriesEdit,
   type SeriesRequest,
+  type SeriesWrite,
 } from "../src/events"
 import {
   ask,
@@ -20,7 +21,7 @@ import {
   requestOn,
   STUDENT,
 } from "./basketDates"
-import { clock, createIds, receiveAll } from "./seriesEdits"
+import { clock, createIds, receiveAll, receiveBoth } from "./seriesEdits"
 
 // Two devices each cut the series on the same day, and one of them changed a date of its
 // part. Both parts give the name of that date, and nothing stored says which one it is of:
@@ -299,5 +300,83 @@ describe("a changed date of the first series and of one that starts with it", ()
     const again = requestOn(after, "2026-10-22")
     const left = write(after, again, "this")!
     expect(differenceOf(after, left)).toEqual({ gone: [line], added: [] })
+  })
+})
+
+describe.each(ORDERS)("an edit that arrives late, %s", (_, titles) => {
+  const [first, second] = titles
+  // This device never saw Swimming. The other one has both parts, and changes one of them.
+  const known = cutAs(BASKETS, "Handball", first)
+  const both = mergeOf(BASKETS, known, cutAs(BASKETS, "Swimming", second))
+  const writesOf = (
+    content: SeriesContent,
+    request: SeriesRequest,
+    answer: SeriesAnswer,
+  ): SeriesWrite[] => {
+    const ids = { ...createIds(), newId: () => "late" }
+    const given = { asked: ask(content, request), answer, ids }
+    return planAnswer(content, request, given, STUDENT)!.plan.writes
+  }
+  const day = "2026-11-05"
+  const own = writesOf(known, requestOn(known, day, { do: "own" }), "this")
+  /** The late date, as the device that wrote it shows it. */
+  const seen = receiveAll(known, own)
+  const { event } = dateOn(seen, day)
+  const task: SeriesWrite = {
+    do: "create",
+    kind: "task",
+    record: "socks",
+    by: "student",
+    fields: {
+      owner: { personalEvent: event.id },
+      text: "Socks",
+      done: false,
+      position: "1",
+    },
+  }
+  const late = {
+    "a task": [...own, task],
+    "a deletion": writesOf(known, requestOn(known, day), "this"),
+    "a cut": writesOf(known, changeOn(known, day, 0, "Chess"), "following"),
+  }
+  const swimming = datesOf("Swimming", both)
+
+  describe.each(["Handball", "Swimming"])("once %s has a new room", (title) => {
+    const events = both.events.filter((one) => one.title === title)
+    const date = dateOn({ ...both, events }, "2026-11-12")
+    const opened = dateFormValuesOf(date)
+    const saved = { ...opened, location: "Room 2" }
+    const change: SeriesRequest = {
+      ...requestOf(both, title, "2026-11-12"),
+      edit: { do: "change", form: { opened, saved } },
+    }
+    const edited = writesOf(both, change, "all")
+    const withRoom = (lines: string[]) =>
+      title === "Swimming"
+        ? lines.map((line) => line.replace("no place", "Room 2"))
+        : lines
+
+    it.each(Object.entries(late))(
+      "%s takes no date of Swimming",
+      (__, writes) => {
+        for (const order of [
+          [edited, writes],
+          [writes, edited],
+        ] as const) {
+          const merged = receiveBoth(both, order)
+          expect(datesOf("Swimming", merged)).toEqual(withRoom(swimming))
+        }
+      },
+    )
+
+    it("nor does a deletion of all of them from the late date", () => {
+      const merged = receiveBoth(both, [edited, late["a task"]])
+      const request = requestOn(seen, day)
+      const { question } = ask(merged, request)
+      const answer = question.ask === "choose" ? "all" : question.answer
+      const after = write(merged, request, answer)!
+      expect(datesOf("Swimming", after)).toEqual(withRoom(swimming))
+      expect(linesOf(after).join()).not.toContain("Socks")
+    })
   })
 })
