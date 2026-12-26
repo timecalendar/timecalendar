@@ -1375,7 +1375,7 @@ export class Judge {
         `device ${device} showed ${left.value}, which waited for its answer, and has no line of 30 days for it now`,
       )
     // A line that never offered this text "starts its 30 days again" (`design.md`). One
-    // that waits for the account is in no list.
+    // that is closed says what the screen has, and keeps its date.
     const offered = before.flatMap(textsOf)
     const isNew = ({ kind, name, value }: Text) =>
       value !== NOTHING &&
@@ -1385,8 +1385,8 @@ export class Judge {
       )
     const aged = offers
       .filter(
-        ({ offeredAt, restored }) =>
-          !restored &&
+        ({ offeredAt, closed }) =>
+          !closed &&
           this.#leastShown(device, this.#now()) - Date.parse(offeredAt) > DAY,
       )
       .flatMap(textsOf)

@@ -256,14 +256,15 @@ function offerBack({ plan, account, now }: Context, lost: Lost[]) {
   const offered = new Set<string>()
   const offerEvent = (event: string) => {
     if (offered.has(event)) return true
+    const marker = account.deleted.get(eventKey(event))
+    if (!marker) return false
     const old = findOffer(eventKey(event))
     const own = events.get(event)
-    const marker = account.deleted.get(eventKey(event))
     // Nobody misses a text that was seen: what was offered before it stays.
     const fields = own?.isUnseen
       ? own.fields
-      : (old?.fields ?? own?.fields ?? marker?.discarded)
-    if (!fields || !marker) return false
+      : (old?.fields ?? own?.fields ?? marker.discarded)
+    if (!fields) return false
     offered.add(event)
     const tasks = new Map<string, LocalRecord>()
     const add = ({ kind, record }: RecordRef, content: Fields) =>

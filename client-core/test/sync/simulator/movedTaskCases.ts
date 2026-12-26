@@ -2,10 +2,12 @@ import {
   add,
   all,
   backUpServer,
+  bringBack,
   type Case,
   define,
   EVENT,
   holds,
+  lines,
   offers,
   offersNothing,
   remove,
@@ -141,8 +143,42 @@ export const MOVED_LINE_SPOTS = [
   ),
 ]
 
+const setFull = (isFull: boolean): Action => ({ a: "fillAccounts", isFull })
+
 export const MOVED_TASKS: readonly Case[] = [
   ...MOVED_LINE_SPOTS.map(({ one }) => one),
+  define(
+    "moved task: its line closes after two days, with the title that is on the screen",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0, event),
+        add(0, event),
+        add(0, task, HERE),
+        sync(0),
+        sync(2),
+        named(THERE, "There"),
+        sync(0),
+        moveThere(0),
+        removeEvent(2, THERE),
+        sync(2),
+        sync(1),
+        bringBack(1),
+        sync(0),
+        setFull(true),
+        sync(1),
+        wait(48),
+        setFull(false),
+        sync(2),
+        bringBack(2),
+        { ...type(2, "Later"), n: THERE },
+        write(2, "Task, later"),
+      ],
+      { devices: 3 },
+    ),
+    { check: all(offersNothing(0, 2), lines(1, "There")) },
+  ),
   devices(
     "the event that received it is deleted by a device that did not know",
     [moveThere(0), sync(0), removeEvent(1, THERE), sync(1), sync(0)],
