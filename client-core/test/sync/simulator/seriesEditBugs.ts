@@ -9,6 +9,7 @@ const PLAN = "src/events/seriesPlan.ts"
 const TYPED = "src/events/typedChange.ts"
 const WRITES = "src/events/seriesWrites.ts"
 const QUESTION = "src/events/seriesQuestion.ts"
+const FAMILIES = "src/events/families.ts"
 const LEAVING = "src/events/leavingPart.ts"
 const APP = "test/sync/simulator/plannedEdits.ts"
 const WORLD = "test/sync/simulator/world.ts"
@@ -186,6 +187,19 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
       PLAN,
       'writes.changeEvent(step.event, step.fields, "repair")',
       'writes.changeEvent(step.event, step.fields, "student")',
+    ],
+  ),
+  bug(
+    "sharedDateGiven",
+    "a changed date that two parts give is a date of the first one",
+    [
+      FAMILIES,
+      "const [owner, other] = own.filter((one) => gives(one, day))\n",
+      `const [owner, other] = own
+        .filter((one) => gives(one, day))
+        .toSorted((a, b) => (a.event.id < b.event.id ? -1 : 1))
+        .slice(0, 1)
+`,
     ],
   ),
   // --- The undo ---

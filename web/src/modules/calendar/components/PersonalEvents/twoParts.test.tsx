@@ -63,8 +63,11 @@ describe.each(OTHER_PLACES)("the open details of a date, %s", (_name, open) => {
       expect(field()).toHaveValue("Handball shoes")
       await userEvent.click(screen.getByRole("button", { name: "sheet.close" }))
       await isClosed()
-      await isTold()
-      expect(useWorkspaceStore.getState().tasks).toEqual([])
+      // The student knows that it waits: once is enough.
+      expect(useWorkspaceStore.getState()).toMatchObject({
+        tasks: [],
+        failure: null,
+      })
     },
   )
 })

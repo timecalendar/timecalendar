@@ -1,67 +1,36 @@
-import type { EventFields } from "@timecalendar/client-core/events"
 import { useEffect, useState } from "react"
 
 import type { EventDate } from "@/features/calendar/data"
 import {
-  change as changeEvent,
   create as createEvent,
   getById,
   type PersonalEvent,
-  remove as removeEvent,
 } from "@/features/personal-events/data"
 import { recordUnknownError } from "@/firebase"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
-// The save/delete mutation hooks and the prefill loader (design D2/D6). Thin
+// The hook that adds an event and the prefill loader (design D2/D6); a change and a
+// deletion go through `edits`, which asks which dates of a series they are for. Thin
 // async wrappers over B1's repository: the screen only triggers them; all
 // persistence is B1's. The error path is REAL here (unlike A1's infallible MMKV)
 // — a device-local DB write can fail, so a rejection is recorded through the
 // @/firebase observability seam (never swallowed) and surfaced to the screen as
 // a failure flag.
 
-// Nothing can write one date of an event that repeats yet. A write that names one fails,
-// and says so: it must never change or delete the other dates.
-function wholeEvent({ uid, day }: EventDate): string {
-  if (day !== undefined) throw new Error("One date cannot be written alone")
-  return uid
-}
-
-interface SaveEvent {
+interface CreateEvent {
   create: (event: PersonalEvent) => Promise<boolean>
-  change: (date: EventDate, fields: Partial<EventFields>) => Promise<boolean>
   failed: boolean
 }
 
 // Returns true on success; on rejection records the error and returns false (the
 // screen shows error.saveFailed, and keeps what is typed).
-export function useSaveEvent(): SaveEvent {
+export function useCreateEvent(): CreateEvent {
   const { run, failed } = useRecordedAction()
 
   const create = (event: PersonalEvent) =>
     run("Failed to save personal event", () => createEvent(event))
-  const change = (date: EventDate, fields: Partial<EventFields>) =>
-    run("Failed to save personal event", async () =>
-      changeEvent(wholeEvent(date), fields),
-    )
 
-  return { create, change, failed }
-}
-
-interface DeleteEvent {
-  remove: (date: EventDate) => Promise<boolean>
-  failed: boolean
-}
-
-// Remove an event via the repository remove. Same error-path contract as save.
-export function useDeleteEvent(): DeleteEvent {
-  const { run, failed } = useRecordedAction()
-
-  const remove = (date: EventDate) =>
-    run("Failed to delete personal event", async () =>
-      removeEvent(wholeEvent(date)),
-    )
-
-  return { remove, failed }
+  return { create, failed }
 }
 
 // Load an existing event for prefill (edit mode) as a discriminated state

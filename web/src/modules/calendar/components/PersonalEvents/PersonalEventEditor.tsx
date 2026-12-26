@@ -4,52 +4,85 @@ import {
   eventFieldsOf,
   type EventFormValues,
   type EventTime,
+  findAgain,
   findShown,
-  intlClock,
+  openOf,
   questionOfSeriesEdit,
+  type SeenDate,
+  seenOf,
 } from "@timecalendar/client-core/events"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { useToast } from "@/lib/useToast"
-import type { EventSelection } from "../../business/useEventSelection"
+import { browserClock } from "../../business/dateHelpers"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
-import { browserClock, seriesContentOf } from "../../store/seriesEdits"
+import { seriesContentOf } from "../../store/seriesEdits"
 import { PersonalEventFormSheet } from "./PersonalEventFormSheet"
-import { useSeriesQuestion } from "./useSeriesQuestion"
+import { type SeriesFollower, useSeriesQuestion } from "./useSeriesQuestion"
 
 export type PersonalEventEditorProps = {
   form: PersonalEventFormState
   /** The details under the form, which follow the date that it changes. */
-  selection: Pick<EventSelection, "follow">
+  selection: SeriesFollower
   onClose: () => void
   /** An event was added, or moved to another time. */
   onPlaced: (start: Date) => void
 }
 
-/** The date that the form is about, as the store has it now. */
+const isSameLook = (a: SeenDate, b: SeenDate) =>
+  a.event === b.event &&
+  a.isOnce === b.isOnce &&
+  a.shownAt.getTime() === b.shownAt.getTime()
+
+/** An event that does not repeat, at this moment. */
+const onceAt = (event: string, shownAt: Date): SeenDate => ({
+  event,
+  isOnce: true,
+  shownAt,
+  name: null,
+})
+
+/**
+ * The date that the form is about, where the store has it now. The form stays on it like
+ * the details, and never closes: while the date is missing, only the very same one is it.
+ */
 function useDateOfForm({ date, initial }: PersonalEventFormState) {
   const personalEvents = useWorkspaceStore((state) => state.personalEvents)
   const dateMarks = useWorkspaceStore((state) => state.dateMarks)
   const tasks = useWorkspaceStore((state) => state.tasks)
-  return useMemo(() => {
-    if (!date) return null
+  const [last, setLast] = useState({ seen: date, isGone: false })
+  const { seen } = last
+
+  const now = useMemo(() => {
+    if (!seen) return null
     const content = seriesContentOf({ personalEvents, dateMarks, tasks })
-    const given = { open: date, shownAt: initial.startsAt }
+    const find = last.isGone ? findAgain : findShown
+    const shown = find(content, seen, browserClock)
     return {
-      isGone: findShown(content, given, browserClock) === null,
+      seen: shown ? seenOf(shown) : seen,
+      isGone: shown === null,
       isOnlyThisDate: (time: EventTime) => {
+        if (!shown) return false
         const saved = { ...initial, ...time }
         const question = questionOfSeriesEdit({
-          open: date,
+          open: openOf(shown),
           edit: { do: "change", form: { opened: initial, saved } },
           content,
-          clock: intlClock,
+          clock: browserClock.clock,
         })
         return question?.ask === "nothing" && question.sentence !== null
       },
     }
-  }, [date, initial, personalEvents, dateMarks, tasks])
+  }, [seen, last.isGone, initial, personalEvents, dateMarks, tasks])
+
+  if (
+    now &&
+    seen &&
+    (now.isGone !== last.isGone || !isSameLook(now.seen, seen))
+  )
+    setLast({ seen: now.seen, isGone: now.isGone })
+  return now
 }
 
 /** Adds an event of the student's own, or changes one. */
@@ -59,7 +92,7 @@ export function PersonalEventEditor({
   onClose,
   onPlaced,
 }: PersonalEventEditorProps) {
-  const { open, eventId, date, initial, session } = form
+  const { open, eventId, initial, session } = form
   const { t } = useTranslation("calendar")
   const toast = useToast()
   const savedMessage = useSavedMessage()
@@ -69,6 +102,7 @@ export function PersonalEventEditor({
       !state.personalEvents.some(({ id }) => id === eventId),
   )
   const shown = useDateOfForm(form)
+  const seen = shown?.seen ?? null
   const gone = shown ? shown.isGone : isRemoved
 
   const finish = (message: string, undo: () => Promise<unknown>) => {
@@ -89,6 +123,7 @@ export function PersonalEventEditor({
     deed: "change",
     title: initial.title,
     session,
+    seen,
     selection,
     onSaved: finish,
   })
@@ -98,18 +133,25 @@ export function PersonalEventEditor({
     if (eventId === null || gone) return add(values)
     const changes = changedEventFields(values, initial)
     if (Object.keys(changes).length === 0) return onClose()
-    if (date)
+    if (seen)
       return series.start({
-        open: date,
-        shownAt: initial.startsAt,
+        ...seen,
         edit: { do: "change", form: { opened: initial, saved: values } },
       })
     const saved = await workspaceActions.changePersonalEvent(eventId, changes)
     if (!saved) return
     // Another tab removed it before this one heard of it.
     if (!saved.value) return add(values)
-    if (changes.time) onPlaced(changes.time.startsAt)
-    finish(t("personalEvents.changed"), saved.undo)
+    if (!changes.time) return finish(t("personalEvents.changed"), saved.undo)
+    const [from, to] = [initial, changes.time].map(({ startsAt }) =>
+      onceAt(eventId, startsAt),
+    ) as [SeenDate, SeenDate]
+    selection.follow(to, from)
+    onPlaced(to.shownAt)
+    finish(t("personalEvents.changed"), async () => {
+      await saved.undo()
+      selection.goBack(to, from)
+    })
   }
 
   return (

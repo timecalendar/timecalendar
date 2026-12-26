@@ -22,7 +22,8 @@
     "./examples/repeats.json": "./examples/repeats.json",
     "./examples/rules.json": "./examples/rules.json",
     "./examples/sync.json": "./examples/sync.json",
-    "./examples/tasks.json": "./examples/tasks.json"
+    "./examples/tasks.json": "./examples/tasks.json",
+    "./test/*": "./test/*.ts"
   },
   "scripts": {
     "format": "oxfmt",

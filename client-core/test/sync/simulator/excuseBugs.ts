@@ -69,11 +69,11 @@ export const EXCUSE_BUGS: readonly Bug[] = [
     "weekBefore",
     "a date that the student opens is the one of a week before",
     [
-      DATES,
-      "  if (day === undefined || day === null) return named && firstOf(named)\n",
-      `  if (day === undefined || day === null) return named && firstOf(named)
-  if (day === "2026-10-22") day = "2026-10-15"
-`,
+      "src/events/seenDate.ts",
+      "  event: event.id,\n  day,\n})",
+      `  event: event.id,
+  day: day === "2026-10-22" ? "2026-10-15" : day,
+})`,
     ],
   ),
   bug("datesTwice", "each event of one date shows twice", [
@@ -219,10 +219,11 @@ export const EXCUSE_BUGS: readonly Bug[] = [
   ),
   bug("dateNamedAsAnother", "a date has the name of the one of a week before", [
     DATES,
-    "      dates.push(date)\n",
-    `      dates.push(
-        date.day === "2026-10-22" ? { ...date, day: "2026-10-15" } : date,
-      )
+    "    day: nameOf(repeat, number),\n",
+    `    day:
+      nameOf(repeat, number) === "2026-10-22"
+        ? "2026-10-15"
+        : nameOf(repeat, number),
 `,
   ]),
 ]

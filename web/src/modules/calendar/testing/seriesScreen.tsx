@@ -8,18 +8,28 @@ import { SeriesPage, tileOn } from "./SeriesPage"
 
 // What a test does with the page of the weekly practice, and what it sees there.
 
-/** The dates that show, as "10-15 18:30 Basket". */
-export const shownDates = () => {
+const allDates = () => {
   const { personalEvents: rows, dateMarks: marks } =
     useWorkspaceStore.getState()
   const events = { ...splitEvents({ rows, marks }, ""), tasksOf: () => [] }
   const range = { start: new Date("2026-01-01"), end: new Date("2027-12-31") }
-  return datesInRange(events, range).map(({ start, title }) => {
+  return datesInRange(events, range)
+}
+
+/** The dates that show, as "10-15 18:30 Basket". */
+export const shownDates = () =>
+  allDates().map(({ start, title }) => {
     const [day, hour] = new Date(start)
       .toLocaleString("sv-SE", { timeZone: "Europe/Paris" })
       .split(" ")
     return `${day!.slice(5)} ${hour!.slice(0, 5)} ${title}`
   })
+
+/** The date of a day, as a screen gives it to an edit. */
+export const dateOn = (day: Day) => {
+  const date = allDates().find(({ start }) => start.startsWith(day))
+  if (!date) throw new Error(`No date on ${day}`)
+  return date
 }
 
 /** With the practice of 22 October on Friday 23, and the one of 5 November removed. */

@@ -40,7 +40,7 @@ export type ShownDate = {
   isRepeated: boolean
   /** The first series of its family, and the day in its name. Null for a plain event. */
   date: DateOf | null
-  /** The series whose rules give this date: two, when both start on the same day. */
+  /** The series that it is a date of. None for an ordinary event. */
   series: readonly string[]
   startsAt: number
   endsAt: number
@@ -165,11 +165,14 @@ export function readCalendar(records: Iterable<LocalRecord>): Calendar {
     const givers = parts.filter(
       (part) => part.family === date?.event && hasName(part, date.day),
     )
+    // Two parts that start on one day both give it, and nothing says which one it is of: it
+    // is an ordinary event. Neither part shows a date of its own there.
+    const isShared = givers.length > 1
     dates.push({
       event: record,
       isRepeated: false,
       date,
-      series: givers.map((part) => part.record),
+      series: isShared ? [] : givers.map((part) => part.record),
       ...timeIn(fields),
       fields,
       tasks: [],

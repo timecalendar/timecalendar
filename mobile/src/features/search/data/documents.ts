@@ -9,10 +9,14 @@ import {
   decodePersonalEventRows,
   decodeSyncedEventRows,
   type EventDate,
+  eventKey,
   isVisibleCalendarEvent,
 } from "@/features/calendar/data"
 import type { ChecklistItem } from "@/features/event-checklists/data"
-import type { PersonalEventRow } from "@/features/personal-events/data"
+import type {
+  EventSeries,
+  PersonalEventRow,
+} from "@/features/personal-events/data"
 import {
   applySubjectOverride,
   subjectDisplayTitle,
@@ -23,10 +27,7 @@ import { isExamEvent } from "./exam"
 import { type FoldedText, foldText } from "./fold"
 
 export type SyncedEventRow = typeof calendarEvents.$inferSelect
-export type ChecklistRow = Pick<
-  ChecklistItem,
-  "eventUid" | "content" | "isChecked" | "order"
->
+export type SearchTask = Pick<ChecklistItem, "content" | "isChecked">
 
 export interface SearchChecklistItem {
   content: string
@@ -76,6 +77,13 @@ export interface SearchDocument extends EventDate {
   checklist: readonly SearchChecklistItem[]
   /** Unchecked checklist items: the "With tasks" filter. */
   openTaskCount: number
+  /** Its rule stands on the line of an event that repeats. */
+  series?: EventSeries | undefined
+  /**
+   * The series has its line at another date, and this one is only there for its tasks: a
+   * match on the title alone does not show it.
+   */
+  isForTasks: boolean
 }
 
 export interface HiddenEventsInput {
@@ -86,7 +94,10 @@ export interface HiddenEventsInput {
 export interface SearchSources {
   syncedRows: readonly SyncedEventRow[]
   personalRows: readonly PersonalEventRow[]
-  checklistRows: readonly ChecklistRow[]
+  /** The dates of a series that can have tasks, also those that are in `personalRows`. */
+  taskRows: readonly PersonalEventRow[]
+  /** The tasks that each date shows, in order, by its `eventKey`. */
+  tasksByDate: ReadonlyMap<string, readonly { item: SearchTask }[]>
   hidden: HiddenEventsInput
   /** `user_calendars.id` of every calendar the user keeps visible. */
   visibleCalendarIds: ReadonlySet<string>
@@ -105,33 +116,6 @@ function collapseWhitespace(value: string | undefined): string | undefined {
   return collapsed === undefined || collapsed.length === 0
     ? undefined
     : collapsed
-}
-
-function groupChecklist(
-  rows: readonly ChecklistRow[],
-): Map<string, SearchChecklistItem[]> {
-  const byEvent = new Map<string, ChecklistRow[]>()
-  for (const row of rows) {
-    // Legacy imports can leave the owner uid whitespace-padded.
-    const eventUid = row.eventUid.trim()
-    const list = byEvent.get(eventUid)
-    if (list === undefined) byEvent.set(eventUid, [row])
-    else list.push(row)
-  }
-  const items = new Map<string, SearchChecklistItem[]>()
-  for (const [eventUid, list] of byEvent) {
-    items.set(
-      eventUid,
-      list
-        .sort((left, right) => left.order - right.order)
-        .map((row) => ({
-          content: row.content,
-          checked: row.isChecked,
-          folded: foldText(row.content),
-        })),
-    )
-  }
-  return items
 }
 
 /**
@@ -199,17 +183,25 @@ function foldFields(
 export function buildSearchDocuments(sources: SearchSources): SearchDocument[] {
   const types = new Map<string, string>()
   for (const row of sources.syncedRows) types.set(row.uid, row.type)
-  const checklist = groupChecklist(sources.checklistRows)
   const hiddenUids = new Set(sources.hidden.uidHiddenEvents)
   const hiddenNames = new Set(sources.hidden.namedHiddenEvents)
   const examOverrides =
     sources.examOverrides === undefined
       ? undefined
       : toExamOverridesLookup(sources.examOverrides)
+  const { tasksByDate } = sources
+  const personal = decodePersonalEventRows(sources.personalRows).accepted
+  const lines = new Set(personal.map(({ identity }) => eventKey(identity)))
+  const others = decodePersonalEventRows(sources.taskRows).accepted.filter(
+    ({ identity }) =>
+      tasksByDate.has(eventKey(identity)) && !lines.has(eventKey(identity)),
+  )
   const events = [
     ...decodeSyncedEventRows(sources.syncedRows).accepted,
-    ...decodePersonalEventRows(sources.personalRows).accepted,
+    ...personal,
+    ...others,
   ]
+  const forTasks = new Set<CalendarEvent>(others)
 
   return events.flatMap((event): SearchDocument[] => {
     if (
@@ -218,7 +210,13 @@ export function buildSearchDocuments(sources: SearchSources): SearchDocument[] {
       return []
     }
     const uid = event.identity.uid
-    const items = checklist.get(uid) ?? []
+    const items = (tasksByDate.get(eventKey(event.identity)) ?? []).map(
+      ({ item }) => ({
+        content: item.content,
+        checked: item.isChecked,
+        folded: foldText(item.content),
+      }),
+    )
     const subject = presentSubject(event, sources.subjects)
     const fields = {
       title: subject.title,
@@ -256,6 +254,8 @@ export function buildSearchDocuments(sources: SearchSources): SearchDocument[] {
           examOverrides,
         ),
         checklist: items,
+        ...(event.series && { series: event.series }),
+        isForTasks: forTasks.has(event),
         openTaskCount: items.reduce(
           (count, item) => (item.checked ? count : count + 1),
           0,

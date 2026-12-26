@@ -78,6 +78,11 @@ export const legacyMigrationReportOutbox = sqliteTable(
 //  - Index `(starts_at, ends_at)` serves the calendar window's range scan.
 //  - `exam` ("forced" / "dismissed") is the mark the student put on this event. It
 //    belongs to no class, so it has no row in `class_marks`.
+//  - `repeat` is the rule of an event that repeats, and `partOf` the date of a series
+//    that this event replaces, both as JSON. Any object is kept, also one of a later
+//    version: the reading says whether it is understood (`client-core`, `events`).
+//  - Two small indexes give the series and the dates they lost to an event of their
+//    own, whatever the day: a series shows long after the day it is stored at.
 export const personalEvents = sqliteTable(
   "personal_events",
   {
@@ -91,9 +96,34 @@ export const personalEvents = sqliteTable(
     description: text("description"),
     exam: text("exam"),
     fieldStates: text("field_states"),
+    repeat: text("repeat"),
+    partOf: text("part_of"),
   },
-  (t) => [index("personal_events_range_idx").on(t.startsAt, t.endsAt)],
+  (t) => [
+    index("personal_events_range_idx").on(t.startsAt, t.endsAt),
+    index("personal_events_repeat_idx")
+      .on(t.uid)
+      .where(sql`${t.repeat} is not null`),
+    index("personal_events_part_of_idx")
+      // Without a comma: drizzle-kit cuts an expression in two there.
+      .on(sql`(${t.partOf} ->> 'event')`)
+      .where(sql`${t.partOf} is not null`),
+  ],
 )
+
+// The dates that a student took out of a series, or put back in it. A row is
+// changed, never deleted.
+//  - `id` is computed from the event and the day, so that two devices that hide the
+//    same date write the same row.
+//  - `event` and `day` name the date. Written once. The day is a name ("2027-01-14"):
+//    the date can stand on another day.
+export const dateMarks = sqliteTable("date_marks", {
+  id: text("id").primaryKey(),
+  event: text("event").notNull(),
+  day: text("day").notNull(),
+  hidden: integer("hidden", { mode: "boolean" }).notNull(),
+  fieldStates: text("field_states"),
+})
 
 // The second real feature schema — Calendar identity persistence (ADR 018, the
 // load-bearing ship: the token IS the user's identity, no server backup).

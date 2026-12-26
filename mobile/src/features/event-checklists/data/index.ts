@@ -17,10 +17,12 @@ export {
 export {
   addTask,
   attachTask,
+  refuseMissingClass,
   removeTask,
   reorderTasks,
   setTaskDone,
   setTaskText,
+  type TaskTarget,
   type TaskUndo,
   undoTaskEdit,
 } from "./repository"

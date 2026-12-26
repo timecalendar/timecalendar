@@ -1,6 +1,11 @@
 import { usePlatform } from "@/test-support/platform"
 
-import { cappedLineHeight, drawnPlace, roughLineCount } from "./tile-text"
+import {
+  cappedLineHeight,
+  drawnPlace,
+  roughLineCount,
+  titleBesideSymbol,
+} from "./tile-text"
 
 describe("drawnPlace", () => {
   it("lets a name go on after its hyphen, and keeps the number of a room whole", () => {
@@ -37,6 +42,21 @@ describe("roughLineCount", () => {
     expect(count("Amphithéâtre A")).toBe(2)
     expect(count("Amphithéâtre Descartes")).toBe(3)
     expect(roughLineCount("AB", 1, 11)).toBe(2)
+  })
+})
+
+describe("titleBesideSymbol", () => {
+  // Nine letters on the first line, beside the symbol.
+  const beside = (title: string) => titleBesideSymbol(title, 73, 15, 11)
+
+  it("ends the first line before the symbol, and leaves the others whole", () => {
+    expect(beside("Basket du jeudi soir")).toBe("Basket du\njeudi soir")
+    expect(beside("Basket")).toBe("Basket")
+    expect(beside("  Basket \n du soir ")).toBe("Basket du\nsoir")
+  })
+
+  it("has no answer when the first word already reaches the symbol", () => {
+    expect(beside("Basketball du soir")).toBeUndefined()
   })
 })
 

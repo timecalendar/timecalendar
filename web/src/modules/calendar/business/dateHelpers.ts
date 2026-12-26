@@ -1,3 +1,4 @@
+import { intlClock, type StudentClock } from "@timecalendar/client-core/events"
 import {
   addDays,
   differenceInMinutes,
@@ -362,3 +363,6 @@ export function eventsByDay<T extends CalendarEventData>(
   }
   return days
 }
+
+/** The clock of the browser, and its days. */
+export const browserClock: StudentClock = { clock: intlClock, isSameDay }
