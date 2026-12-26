@@ -17,39 +17,59 @@ export class FirebaseService {
 
   async notify(
     token: string,
-    { notification, data, collapseId, collapseKey, threadId }: NotifyOptions,
+    {
+      notification,
+      data,
+      collapseId,
+      collapseKey,
+      threadId,
+      wakesApp = false,
+    }: NotifyOptions,
   ) {
-    const type = data?.action ?? "unknown"
+    const attributes = {
+      type: data?.action ?? "unknown",
+      background: wakesApp,
+    }
 
     try {
       const result = await firebaseAdmin.messaging().send({
         notification,
         data,
         android: {
-          priority: "high",
+          priority: notification ? "high" : "normal",
           ...(collapseKey ? { collapseKey } : {}),
           ...(collapseId ? { notification: { tag: collapseId } } : {}),
         },
         apns: {
           headers: {
-            "apns-priority": "10",
+            // Apple refuses 10 for a message that shows nothing.
+            "apns-priority": notification ? "10" : "5",
             ...(collapseId ? { "apns-collapse-id": collapseId } : {}),
+            ...(wakesApp
+              ? { "apns-push-type": notification ? "alert" : "background" }
+              : {}),
           },
           payload: {
-            aps: threadId ? { threadId } : {},
+            aps: {
+              ...(threadId ? { threadId } : {}),
+              ...(wakesApp ? { contentAvailable: true } : {}),
+            },
           },
         },
         token,
       })
 
-      this.metrics.pushNotificationsCounter.add(1, { result: "success", type })
+      this.metrics.pushNotificationsCounter.add(1, {
+        result: "success",
+        ...attributes,
+      })
 
       return result
     } catch (e) {
       if (isInvalidTokenError(e)) {
         this.metrics.pushNotificationsCounter.add(1, {
           result: "invalid_token",
-          type,
+          ...attributes,
         })
         this.logger.warn(
           "FCM token no longer registered; caller should remove it from its subscriber list.",
@@ -65,7 +85,10 @@ export class FirebaseService {
           "FCM mismatched-credential error — treating as operational failure rather than deleting subscriptions (check Firebase service account configuration).",
         )
       }
-      this.metrics.pushNotificationsCounter.add(1, { result: "failure", type })
+      this.metrics.pushNotificationsCounter.add(1, {
+        result: "failure",
+        ...attributes,
+      })
       throw e
     }
   }

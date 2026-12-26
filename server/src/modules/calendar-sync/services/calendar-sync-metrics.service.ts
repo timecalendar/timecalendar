@@ -86,12 +86,12 @@ export class CalendarSyncMetricsService {
     durationMs: number,
     outcome: CalendarSyncOutcome,
     counts: { selected: number; started: number; completed: number },
+    background: boolean,
   ) {
-    this.batchDuration.record(durationMs / 1_000, { outcome })
-    this.outcomeCounter.add(1, { outcome })
-    this.batchCalendarCount.record(counts.selected, { state: "selected" })
-    this.batchCalendarCount.record(counts.started, { state: "started" })
-    this.batchCalendarCount.record(counts.completed, { state: "completed" })
+    this.batchDuration.record(durationMs / 1_000, { outcome, background })
+    this.outcomeCounter.add(1, { outcome, background })
+    for (const state of ["selected", "started", "completed"] as const)
+      this.batchCalendarCount.record(counts[state], { state, background })
   }
 
   async measurePhase<T>(phase: CalendarSyncPhase, work: () => Promise<T>) {

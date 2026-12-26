@@ -216,6 +216,27 @@ and sum by (host) (increase(calendar_sync_total{action="update", host!="other", 
 and sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) >= 30
 ```
 
+## Phones that refresh in the background
+
+An app that can refresh without the student says so with `refreshesInBackground: true` on its subscription. With
+`BACKGROUND_REFRESH_ENABLED=true` the server then starts that phone in two ways:
+
+- the alerts about the timetable also have `content-available`;
+- one message a day, spread between 4:00 and 5:00 UTC, shows nothing and has the action `calendar_refresh`. A
+  subscription with notifications off gets none. A message that could not leave before 5:00 is dropped: to miss a day
+  is accepted, to send it twice is not.
+
+The value of the subscription and the setting are read right before each message leaves.
+
+The phone answers with `background: true` on its refresh request. It gets what is stored: no school is asked,
+`lastAccessedAt` does not move, and the student is not counted as active.
+
+The setting is off by default. In a deployment it is `timecalendar.backgroundRefreshEnabled` of the chart, read when the
+server starts: change the value, then restart the server pods, without a new image. Once it is off, the messages that
+still wait are not sent, and the alerts leave without `content-available`.
+
+`push_notifications_sent_total` and the `calendar_sync_batch_*` measures have a `background` label.
+
 ## Why an import failed
 
 `POST /calendars` answers a link that gives no calendar with the same status and fields as always, and with
