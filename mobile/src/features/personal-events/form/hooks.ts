@@ -67,8 +67,6 @@ export function useEventToEdit(uid?: string, day?: string): EventToEdit {
     if (uid === undefined) {
       return
     }
-    // Another device can have changed it since. The form does not wait for the answer.
-    askForNews()
     let active = true
     getById(uid, day)
       .then((loaded) => {
@@ -78,6 +76,9 @@ export function useEventToEdit(uid?: string, day?: string): EventToEdit {
             ? { uid, day, status: "not-found" }
             : { uid, day, status: "found", event: loaded },
         )
+        // Another device can have changed it since. The form does not wait for the
+        // answer. A link can also name a class, or nothing: this asks nothing then.
+        if (loaded !== undefined) askForNews()
       })
       .catch((error: unknown) => {
         recordUnknownError(error, "personal-events/loadEventToEdit")

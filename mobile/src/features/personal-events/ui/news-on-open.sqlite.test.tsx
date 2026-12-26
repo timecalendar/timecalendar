@@ -12,7 +12,7 @@ import { IDENTITIES } from "@timecalendar/client-core/sync/testing"
 import { Alert } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 
-import { syncStorage, writeStudentEdits } from "@/db"
+import { calendarEvents, db, syncStorage, writeStudentEdits } from "@/db"
 import { eraseIdentity } from "@/features/account/data/session/identity"
 import {
   EventDetailsScreen,
@@ -32,6 +32,7 @@ import {
 import { resetLoginServer } from "@/test-support/login-server"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { joinWith } from "@/test-support/phones"
+import { classRow, insertCalendars } from "@/test-support/task-database"
 import { BASKET_RULE } from "@/test-support/weekly-series"
 
 import PersonalEventFormScreen from "./personal-event-form-screen"
@@ -177,6 +178,16 @@ const openForm = async () => {
 }
 const hero = () => screen.getByTestId("event-details-hero")
 const title = () => screen.getByTestId("personal-event-title-input")
+const save = async () => {
+  await act(async () => {
+    fireEvent.press(screen.getByTestId("toolbar-button-checkmark"))
+  })
+  await settle()
+}
+const dentistInAccount = () =>
+  servers.model
+    .read(student.identity.person)
+    .find(({ record }) => record === "dentist")?.fields
 
 it.each([
   ["an event", { uid: "dentist" }, DENTIST],
@@ -211,19 +222,62 @@ it("shows the change of another device in the form, and saves both", async () =>
   await act(async () => {
     fireEvent.changeText(title(), "Dentist, bring the x-ray")
   })
-  await act(async () => {
-    fireEvent.press(screen.getByTestId("toolbar-button-checkmark"))
+  await save()
+  expect(dentistInAccount()).toMatchObject({
+    title: "Dentist, bring the x-ray",
+    location: "Lyon",
   })
+})
+
+it("keeps the change that arrives in an open form, and saves what is typed beside it", async () => {
+  await signIn()
+  mockParams.mockReturnValue({ uid: "dentist" })
+  await writeElsewhere({ dentist: { ...DENTIST, title: "Orthodontist" } })
+  await openForm()
   await settle()
-  expect(servers.model.read(student.identity.person)).toContainEqual(
+  expect((await syncStorage.read("all")).records).toContainEqual(
     expect.objectContaining({
       record: "dentist",
-      fields: expect.objectContaining({
-        title: "Dentist, bring the x-ray",
-        location: "Lyon",
-      }),
+      fields: expect.objectContaining({ title: "Orthodontist" }),
     }),
   )
+  await act(async () => {
+    fireEvent.changeText(
+      screen.getByTestId("personal-event-location-input"),
+      "Lyon",
+    )
+  })
+  await save()
+  expect(dentistInAccount()).toMatchObject({
+    title: "Orthodontist",
+    location: "Lyon",
+  })
+})
+
+it.each([
+  ["an id that nobody has", { uid: "unknown" }],
+  ["the id of a class", { uid: "class-1" }],
+])("asks nothing for a form whose link has %s", async (_, params) => {
+  await signIn()
+  insertCalendars("cal-1")
+  db.insert(calendarEvents)
+    .values(classRow({ uid: "class-1", calendarId: "cal-1" }))
+    .run()
+  mockParams.mockReturnValue(params)
+  expect(
+    await askedBy(async () => {
+      await render(<PersonalEventFormScreen />)
+    }),
+  ).toEqual([])
+  expect(screen.queryByTestId("personal-event-title-input")).toBeNull()
+})
+
+it("asks again when the form of the same event is opened again", async () => {
+  await signIn()
+  mockParams.mockReturnValue({ uid: "dentist" })
+  expect(await askedBy(openForm)).toEqual(ONCE)
+  await screen.unmount()
+  expect(await askedBy(openForm)).toEqual(ONCE)
 })
 
 it("asks again when the same event is opened again beside the calendar", async () => {
