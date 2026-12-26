@@ -495,17 +495,19 @@ work as follows.
   have sent another text of it first, and that one stays: the text that lost then has a line of its own. A refusal does not
   end the line: the refused text is sent again later, whole or one field at a time, and may lose then. So the line stays its
   30 days, or until the student closes it, and the text is shown twice meanwhile: on the screen, marked as refused, and in the
-  line. After these 30 days nothing more is owed. When the student presses [Restaurer] while this same text is being sent
-  already, the line becomes `restored`. A line that the student closed stays closed, whatever the account answers, also when
-  the line moves to another event, unless they press [Restaurer] on it.
+  line. After these 30 days an open line ends, and nothing more is owed (D02, loss 15). A `restored` line is in no list, so it
+  stays as long as its text is refused: when that text loses, the line starts its 30 days then. When the student presses
+  [Restaurer] while this same text is being sent already, the line becomes `restored`. A line that the student closed stays
+  closed, whatever the account answers, also when the line moves to another event, unless they press [Restaurer] on it.
 - The student may also bring back the same text from another line, or only a part of a line may come back. When that text leaves
   the screen before the account has it, it can stay in the closed line. Nothing announces it again: it is under "Textes
   supprimés" until the 30 days of that line end. When these 30 days end before the account has answered, and only a part of the
   line had come back, that text is gone.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
-  without an account. Only an open or a `restored` line whose own text is waiting to be sent stays longer: when this text loses, the line
-  starts its 30 days then. A closed line does not wait, and neither does a line whose text was changed since. A device that
+  without an account. Only an open or a `restored` line whose own text is waiting to be sent, or a `restored` one whose text
+  was refused, stays longer: when this text loses, the line starts its 30 days then. A closed line does not wait, and neither
+  does a line whose text was changed since. A device that
   signed out and kept its data still holds the queue, and sends it when the student comes back: its line waits too.
   [Restaurer] and [Fermer] work without an account: the item is created on the device, nothing is queued, and it enters the
   next account like any other item.

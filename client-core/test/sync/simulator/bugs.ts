@@ -2426,6 +2426,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "refusedBackExpires",
+    what: "the line of a text that was brought back ends after 30 days, while the account refuses it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "!isAwaited(getItems(offer), awaited)",
+        "!isAwaited(getItems(offer), refs)",
+      ],
+    ],
+  },
+  {
     name: "orphanWithoutText",
     what: "an event is gone, and its line has its task without the text typed here",
     research: [],
