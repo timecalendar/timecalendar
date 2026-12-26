@@ -3938,15 +3938,20 @@ export class Judge {
    * and ended well had to send it. One that the account refused with its item did not
    * leave either: a full account takes no new task. Nor did one that the student typed
    * over before the deletion, nor one that a restore of the server took, until the next
-   * sync.
+   * sync. When that one had taken the place of an earlier text before it was sent, the
+   * earlier one is gone with it (edge case 127).
    */
   #isDeletedUnsent(write: Write): boolean {
-    const { isTakenAway, account, at, value } = write
+    const { account, at, what } = write
     const restored =
       account === null ? null : this.#side(account).restores.at(-1)
-    const since = isTakenAway ? (restored?.at ?? at) : at
     const isUnder = (one: Write | null): boolean =>
       one !== null && (one === write || isUnder(one.replaced))
+    // This one, or the one that the student typed over it.
+    const taken = (this.#writes.get(what) ?? []).filter(
+      (one) => one.isTakenAway && isUnder(one),
+    )
+    const since = taken.length > 0 ? (restored?.at ?? at) : at
     const hadToLeave = (deletion: Deletion) =>
       this.#syncs.some(
         ({ device, account: into, from, to, refused }) =>
@@ -3958,18 +3963,19 @@ export class Judge {
           !refused.has(deletion.goneWith ?? ""),
       )
     // No other device had it when the restore took it: that one gives it back.
-    const isOnlyOn = (device: number) =>
+    const isOnlyOn = (device: number, one: Write) =>
       !restored?.holders.some(
-        ({ id, dump }) => id !== device && this.#holds(dump, write),
+        ({ id, dump }) => id !== device && this.#holds(dump, one),
       )
     const wasShown = ({ key, shown, isBack, device }: Deletion) =>
       isBack &&
-      isTakenAway &&
       key === write.key &&
-      encode(shown[fieldOf(write)]) === value &&
-      isOnlyOn(device)
+      taken.some(
+        (one) =>
+          encode(shown[fieldOf(write)]) === one.value && isOnlyOn(device, one),
+      )
     return (
-      (isTakenAway ||
+      (write.isTakenAway ||
         write.carriers.every((one) => one.isRefused || one.isGone)) &&
       this.#deletions.some(
         (deletion) =>

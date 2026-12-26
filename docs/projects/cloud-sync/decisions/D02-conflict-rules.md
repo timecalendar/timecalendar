@@ -74,7 +74,7 @@ leaves a marker even for an item the server never knew. **The text it throws awa
 | What happened | Who offers it back |
 | --- | --- |
 | A device sends a change to an item already deleted | That device, which holds the text |
-| A device deletes an item whose text was changed elsewhere since it last looked, or an event to which a task was moved since | Every device that held the item. The deletion they download carries the last text, for 30 days |
+| A device deletes an item whose text was changed elsewhere since it last looked, or an event to which a task was moved since | Every device that held the item. The deletion they download carries the last text of the account, for 30 days |
 | A device moves a task to an event already deleted in the account | Every device that held the task. The deletion carries the whole task, with this move, for 30 days |
 
 So the device where the text was typed offers it, whichever way it happened. One rare case remains. A new item waits on
@@ -225,16 +225,26 @@ all. A task deleted for itself is offered alone.
 15. A text of a line that came back only in part, when the 30 days of that line end before the account has answered, and the
     text then loses to another one. It is not offered again.
 
-An item can also **come back**, which loses nothing, except for a calendar (loss 12): deleted while signed out
-([D04](D04-joining-and-leaving.md)), or deleted after the backup that the server was restored from.
+An item can also **come back**, with the values that the account has for it. This loses nothing that the student had not
+deleted, except for a calendar (loss 12): deleted while signed out ([D04](D04-joining-and-leaving.md)), or deleted after
+the backup that the server was restored from.
 
-The simulator accepts these cases, and four that other documents settle:
+**A text that a student typed and then deleted on the same device is not a loss of this list.** When the account does
+not have it, it goes with the item, as it would if this device were the only one, and it is not offered back. The same
+is true of a text typed in a task, when its event is deleted. Another device can then make the item show again with the
+older text of the account: it had moved the task to another event, it had changed the event, so that the deletion offers
+it back, or the item came back as above ([edge case 127](../edge-cases.md)). This never covers a text that the deleting
+device did not show: the rules and the numbered losses above apply to that one.
+
+The simulator accepts these cases, and five that other documents settle:
 
 - what the student removed from a device after the warning, and what a device that is signed out keeps until it returns
   ([D04](D04-joining-and-leaving.md));
 - one of two copies of a calendar that the student removed: the other one stays ([D05](D05-calendars.md));
 - a task that comes without its event, from a device whose tables were emptied ([edge case 46](../edge-cases.md)), or that
   was moving it to an event deleted meanwhile ([edge case 124](../edge-cases.md));
+- what the student typed and then deleted on the same device, when the account does not have it
+  ([edge case 127](../edge-cases.md));
 - what the account refuses, which stays on its device ([edge case 72](../edge-cases.md)).
 
 It accepts no other. It does not play loss 14, because it gives the new epoch at each restore: a rehearsal does
@@ -253,7 +263,8 @@ A new loss is sorted in this order:
 4. A repair never brings a loss into a more common story than the one it repairs. When two reviews in a row find a new loss
    made by the repair, it stops, and the loss gets a number.
 5. What loses no text, such as a short notice or one line too many, is an accepted case in
-   [edge-cases.md](../edge-cases.md).
+   [edge-cases.md](../edge-cases.md). So is a text that its student deleted on the device that showed it. To know, play
+   the script again without the other devices: the text must be gone in the same way.
 6. The shortest story stays as a written case with its accepted result. The nightly random run stays, and each new alarm is
    sorted in the same way.
 
@@ -412,3 +423,5 @@ A new loss is sorted in this order:
   2026-12-26
 - loss 3 (a value in the backup without its time): approved with edits by advisor (Claude Opus 5.6 xhigh, task
   `cloud-sync-server-1-advisor-moved-text`, round 1), 2026-12-26
+- D02, amendment (a text deleted on the device where it was typed, edge case 127): approved with edits by advisor (Claude
+  Opus 5.6 xhigh, task `cloud-sync-server-1-advisor-moved-text`, round 1), 2026-12-26
