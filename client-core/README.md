@@ -698,7 +698,8 @@ for (const write of plan.writes) save(write)
   the first of the picked days when they leave out its own.
 - **An undo of this device can move the date under an open form.** Show its new day in the
   form, in `opened` and in `saved`, unless the student typed another one: the form shows the
-  day that will be saved.
+  day that will be saved. `src/events/formDay.ts` does it on the clock of the form, its
+  `zone` and `clock`: see [below](#the-day-of-an-open-form).
 - **An event of its own can become another date of its series.** When a new repetition has
   a date on the day and at the hour of the open one, the event takes the name of that date,
   and the day that it leaves is free again.
@@ -740,6 +741,22 @@ for (const write of plan.writes) save(write)
 - `undo` gives back the calendar, and not the same records. A date that became an event of
   its own stays one with the values of the series, and follows it again. What was deleted
   comes back under new ids. Its writes are saved and queued like the others.
+
+#### The day of an open form
+
+The form keeps two things that the student typed, `TypedDays`, and starts with
+`{ replacedDay: null, isEndDayTyped: false }`:
+
+- `replacedDay` is the day of the event that another one was typed over. Give each day typed
+  in the start to `replacedDayAfter`.
+- `isEndDayTyped` says that the day of the end was typed, and is not as many days after the
+  start as when the form opened: `daysBetween` counts them.
+
+When the event goes to another day, `withEventMoved` gives what the form shows: a day that
+nobody typed goes there with its hours, and the end with the start. On save, `opened` is what
+the form opened with, by `onDayOf` on the `replacedDay` when there is one. Without that, a
+day typed on the day where the event now is would not look typed. `withDayOf` does the same
+for a form that waits behind a question. Only a date for which `isOfSeries` is true follows.
 
 #### From the screen to the plan
 

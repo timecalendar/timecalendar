@@ -1,4 +1,8 @@
-import { intlClock, type StudentClock } from "@timecalendar/client-core/events"
+import {
+  type FormClock,
+  intlClock,
+  type StudentClock,
+} from "@timecalendar/client-core/events"
 import {
   addDays,
   differenceInMinutes,
@@ -369,4 +373,11 @@ export function eventsByDay<T extends CalendarEventData>(
 }
 
 /** The clock of the browser, and its days. */
-export const browserClock: StudentClock = { clock: intlClock, isSameDay }
+export const browserClock: StudentClock & FormClock = {
+  clock: intlClock,
+  isSameDay,
+  /** Read each time: a student who travels keeps the page open. */
+  get zone() {
+    return new Intl.DateTimeFormat().resolvedOptions().timeZone
+  },
+}

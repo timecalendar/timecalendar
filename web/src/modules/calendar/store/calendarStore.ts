@@ -1,16 +1,18 @@
 import { useEffect, useRef } from "react"
 import { create } from "zustand"
-import type {
-  AskedQuestion,
-  DateMove,
-  EventFields,
-  SeenDate,
-  SeriesAnswer,
-  SeriesRequest,
+import {
+  type AskedQuestion,
+  type DateMove,
+  type EventFields,
+  isOfSeries,
+  type SeenDate,
+  type SeriesAnswer,
+  type SeriesRequest,
+  withDayOf,
 } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
-import { isOfSeries, withDayOf } from "../business/formDay"
+import { browserClock } from "../business/dateHelpers"
 import { movedBy, seenDateOf } from "../business/personalEvents"
 import type { Task, TaskTarget } from "../business/tasks"
 import {
@@ -789,7 +791,7 @@ async function replaceMissingCalendar(
 function requestNow(request: SeriesRequest, now: SeenDate): SeriesRequest {
   const { edit } = request
   if (edit.do !== "change" || !isOfSeries(now)) return { ...request, ...now }
-  const form = withDayOf(edit.form, now.shownAt)
+  const form = withDayOf(edit.form, now.shownAt, browserClock)
   return { ...now, edit: { ...edit, form } }
 }
 

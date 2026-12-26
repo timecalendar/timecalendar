@@ -1,4 +1,4 @@
-import { addDays, differenceInCalendarDays, format } from "date-fns"
+import { addDays, format } from "date-fns"
 
 /** The values of a native date field and a native time field. */
 export type DateTimeText = { date: string; time: string }
@@ -30,7 +30,3 @@ export const dayOf = ({ date }: Pick<DateTimeText, "date">): string | null =>
 /** So many days after a day in the text of its field. */
 export const daysAfter = (day: string, days: number): string =>
   toDateTimeText(addDays(noonOf(day), days)).date
-
-/** The days from one to the other. Not a number while one of them is incomplete. */
-export const daysBetween = (day: string, other: string): number =>
-  differenceInCalendarDays(noonOf(other), noonOf(day))

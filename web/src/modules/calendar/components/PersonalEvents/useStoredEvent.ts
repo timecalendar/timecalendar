@@ -4,6 +4,8 @@ import {
   type EventTime,
   findAgain,
   findShown,
+  isOfSeries,
+  onDayOf,
   type OpenDate,
   openOf,
   questionOfSeriesEdit,
@@ -17,7 +19,6 @@ import {
 } from "@timecalendar/client-core/events"
 import { useEffect, useMemo, useState } from "react"
 import { browserClock } from "../../business/dateHelpers"
-import { isOfSeries, onDayOf } from "../../business/formDay"
 import { movedBy } from "../../business/personalEvents"
 import { GONE_AFTER_MS } from "../../business/useEventSelection"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
@@ -157,7 +158,8 @@ export function useStoredEvent({
   const isDated = seen !== null && isOfSeries(seen)
   const day = isDated ? seen.shownAt.getTime() : null
   const now = useMemo(
-    () => (day === null ? initial : onDayOf(initial, new Date(day))),
+    () =>
+      day === null ? initial : onDayOf(initial, new Date(day), browserClock),
     [initial, day],
   )
   return useMemo(() => {
@@ -171,7 +173,7 @@ export function useStoredEvent({
         open,
         form,
         repeat,
-        zone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+        zone: browserClock.zone,
         clock: browserClock.clock,
       })
     return {
