@@ -448,16 +448,18 @@ work as follows.
 - A deletion that adds to a `restored` line, or moves it, makes it an ordinary line again, open and with 30 new days, because
   the student did not close it. It stays closed only when it moves onto a line that the student closed. The engine does not look
   at the item then, so the student may see one line too many, for a text that is back on the screen or that they deleted since.
-- One line cannot wait for two items. When the line of an earlier text is `restored`, it goes on waiting for its own item. The
-  same text that waits in another line, or that was typed here again, then gets one more line when it is thrown away, with an
-  id made from the id of the first. Another device, where no line waits, gives it the usual id: when both bring it back, the
-  student has it twice.
+- A line that waits for the account is touched only for its own item, never for the work of another line. It is not merged,
+  replaced or dropped for another one, and it says nothing about what the student could read. When the same text needs a line
+  meanwhile (it is thrown away, it loses, it was typed here again, or its open line makes room for a newer text), it gets one
+  more line, with an id made from the id of the first. The student may see one line too many. Another device, where no line
+  waits, gives it the usual id: when both bring it back, the student has it twice.
+- A text that loses while an open line says it already has 30 new days in that line, because it was on the screen until now.
 - A line never loses its text to a newer one, with one exception (D02, loss 10). An item that is offered may live again, then be
   deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, open or
   closed as it was, with the date of its first offer. Its id is made from its texts, so it is the same on every device that holds
   the same texts. A text that a restore took, and that this device still shows or sends back, gets such a line too. When an
   earlier text is thrown away once more, it takes the line of the item again, open and with 30 new days, and the other one moves
-  aside.
+  aside. A line of that text that waits for the account stays.
 - When a text typed here waits and the deletion brings another text for the same field, the device compares
   `discardedVersions` with the `seen` of its row. Not above: only the text typed here is offered. Above, or without a
   version: both are. The text of the account takes the line of the item, with the tasks of the event. The one typed here
