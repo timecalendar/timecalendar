@@ -25,9 +25,6 @@ const WRITTEN = "written-date"
 /** The longest date, "sam. 30 sept. 2028", between the edge and the icon. */
 const HAS_ROOM = "@container (min-width: calc(10.5rem + 32px))"
 
-/** The digits of a date and the icon need as much, between the edges. */
-const IS_NARROW = "@container (max-width: calc(8rem + 32px))"
-
 /** The date in words takes the place of the digits. */
 const inWords = {
   "& input": { WebkitTextFillColor: "transparent" },
@@ -67,19 +64,6 @@ export const DateField = ({
           position: "relative",
           minWidth: 0,
           containerType: "inline-size",
-          // The digits need the room more: the keyboard and a finger still open
-          // the picker. A cut year reads as another one.
-          [IS_NARROW]: {
-            "& input::-webkit-calendar-picker-indicator": { display: "none" },
-            // Firefox has no name for its icon: it goes past the edge, by the
-            // padding that the width of the input does not count.
-            "@supports (-moz-appearance: none)": {
-              "& input": {
-                flexShrink: 0,
-                clipPath: "inset(0 42px 0 0)",
-              },
-            },
-          },
         },
         // The high contrast mode paints the digits again, over the words.
         written !== null && {

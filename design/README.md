@@ -138,7 +138,9 @@ for text and 3:1 for shapes. Stories: `Components/*` and
 - `DetailRow` for a fact with its icon (when, where, who). The icons stand in one
   column, and the texts start on one line. The icon is hidden from a screen
   reader: the text must say the fact alone.
-- A form uses the same row for each of its groups, with `alignTo="field"`.
+- A form uses the same row for each of its groups, with `alignTo="field"`. With a
+  large text on a small phone, its icons go and the fields take their place: a date
+  and its button are whole at 320 px and 200 %.
 - Only what a student looks for first is bold: the date and the time.
 - A list without content shows one button with the verb (`Ajouter une tâche`), and
   no empty field. Its heading stays for screen readers.

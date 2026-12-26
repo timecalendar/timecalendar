@@ -125,6 +125,38 @@ for (const width of [1440, 700, 390, 320])
     )
   })
 
+/** The points that differ between two pictures of the same place, side to side. */
+const changesOf = (page: Page, before: Buffer, after: Buffer) =>
+  page.evaluate(
+    async (pictures) => {
+      const [a, b] = await Promise.all(
+        pictures.map(async (picture) => {
+          const image = await createImageBitmap(
+            new Blob([Uint8Array.from(atob(picture), (c) => c.charCodeAt(0))]),
+          )
+          const canvas = new OffscreenCanvas(image.width, image.height)
+          const context = canvas.getContext("2d")!
+          context.drawImage(image, 0, 0)
+          return context.getImageData(0, 0, image.width, image.height)
+        }),
+      )
+      const columns = []
+      for (let i = 0; i < a!.data.length; i += 4)
+        if (
+          [0, 1, 2].some(
+            (c) => Math.abs(a!.data[i + c]! - b!.data[i + c]!) > 40,
+          )
+        )
+          columns.push((i / 4) % a!.width)
+      return {
+        points: columns.length,
+        left: Math.min(...columns),
+        right: Math.max(...columns),
+      }
+    },
+    [before, after].map((picture) => picture.toString("base64")),
+  )
+
 for (const label of ["Date de début", "Heure de début"])
   test(`shows where the keyboard is on the icon of « ${label} »`, async ({
     page,
@@ -150,31 +182,37 @@ for (const label of ["Date de début", "Heure de début"])
       await field.evaluate((input) => input.matches(":focus-within")),
     ).toBe(true)
     // A ring of 2 px, more than the few points that a cut one leaves.
-    const changed = await page.evaluate(
-      async (pictures) => {
-        const [a, b] = await Promise.all(
-          pictures.map(async (picture) => {
-            const image = await createImageBitmap(
-              new Blob([
-                Uint8Array.from(atob(picture), (c) => c.charCodeAt(0)),
-              ]),
-            )
-            const canvas = new OffscreenCanvas(image.width, image.height)
-            const context = canvas.getContext("2d")!
-            context.drawImage(image, 0, 0)
-            return context.getImageData(0, 0, image.width, image.height).data
-          }),
-        )
-        let points = 0
-        for (let i = 0; i < a!.length; i += 4)
-          if ([0, 1, 2].some((c) => Math.abs(a![i + c]! - b![i + c]!) > 40))
-            points++
-        return points
-      },
-      [before, await icon()].map((picture) => picture.toString("base64")),
-    )
-    expect(changed).toBeGreaterThan(80)
+    expect(
+      (await changesOf(page, before, await icon())).points,
+    ).toBeGreaterThan(80)
   })
+
+test("keeps the button of a date whole with a large text on a small phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  await openForm(page)
+  await page.addStyleTag({ content: "html { font-size: 200% }" })
+  const field = page.getByLabel("Date de début")
+  await field.fill("2028-08-28")
+  await page.getByLabel("Titre").focus()
+  const { x, y, width, height } = (await field.boundingBox())!
+  // From the end of the year to the line of the field.
+  const end = () =>
+    page.screenshot({
+      animations: "disabled",
+      clip: { x: x + width - 60, y: y + 6, width: 57, height: height - 12 },
+    })
+  const before = await end()
+  await field.focus()
+  // The month and the year, then the button.
+  for (let part = 0; part < 3; part += 1) await page.keyboard.press("Tab")
+  const ring = await changesOf(page, before, await end())
+  // Its ring is whole: some ground of the field is left on each side.
+  expect(ring.right - ring.left).toBeGreaterThan(20)
+  expect(ring.left).toBeGreaterThan(0)
+  expect(ring.right).toBeLessThan(57 - 2)
+})
 
 test("draws a thicker line around the field with the focus in high contrast", async ({
   page,

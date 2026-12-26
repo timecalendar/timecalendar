@@ -116,9 +116,9 @@ export const LargeText: Story = {
   },
 }
 
-/** On the smallest phone the digits take the place of the icon, to be uncut. */
+/** The digits and the icon are whole on the smallest phone, in a `DetailRow`. */
 export const LargeTextOnSmallPhone: Story = {
-  render: (args) => <Controlled {...args} width={240} />,
+  render: (args) => <Controlled {...args} width={272} />,
   beforeEach: withLargeText,
   play: async ({ canvas }) => {
     const field = canvas.getByLabelText<HTMLInputElement>("Date")
