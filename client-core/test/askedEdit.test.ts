@@ -15,7 +15,16 @@ import {
   shownAfter,
   type StudentClock,
 } from "../src/events"
-import { calendarOf, clock, createIds, receiveAll, textOf } from "./seriesEdits"
+import {
+  calendarOf,
+  clock,
+  contentOf,
+  createIds,
+  editOf,
+  EXAMPLES,
+  receiveAll,
+  textOf,
+} from "./seriesEdits"
 
 // From the date on screen to an edit, while the content changes behind it.
 
@@ -198,6 +207,21 @@ describe("saysSameDates", () => {
   it("is false once a date is over, for who does not ask at the same moment", () =>
     expect(isSame(BASKETS, new Date("2026-10-30T12:00:00Z"))).toBe(false))
 
+  it("is false once the open date is on another day", () => {
+    const date = new Date("2026-10-30T17:30:00Z")
+    expect(saysSameDates(asked, { ...asked, date }, STUDENT)).toBe(false)
+  })
+
+  it("is false once the first date of an answer moved, with the same number of dates", () => {
+    const moved = changeOn(BASKETS, "2026-10-15", 24)
+    const now = ask(editElsewhere(BASKETS, moved, "this"), request)
+    expect(now.dates.all).toMatchObject({
+      last: asked.dates.all!.last,
+      past: asked.dates.all!.past,
+    })
+    expect(saysSameDates(asked, now, STUDENT)).toBe(false)
+  })
+
   it("is false once an end moved, with the same number of dates", () => {
     const moved = changeOn(BASKETS, "2026-11-12", 24)
     expect(isSame(editElsewhere(BASKETS, moved, "this"))).toBe(false)
@@ -282,6 +306,28 @@ describe("shownAfter", () => {
     const shown = findShown(after, { open, shownAt }, STUDENT)
     expect(shown?.startsAt).toEqual(shownAt)
     expect(shown?.event.title).toBe("Match")
+  })
+
+  it("gives the new day of a changed date that takes the place of another one", () => {
+    const example = EXAMPLES.find(({ name }) =>
+      name.startsWith("Mondays and Tuesdays: a date with its own notes moves"),
+    )!
+    const [step] = example.steps
+    const { open, answer } = step!
+    expect(open).toEqual({ event: "notes15", day: "2026-10-15" })
+    const before = contentOf(example)
+    const request = {
+      open,
+      shownAt: new Date("2026-10-15T16:30:00Z"),
+      edit: editOf(step!),
+    }
+    const given = { asked: ask(before, request), answer, ids: createIds() }
+    const { plan } = planAnswer(before, request, given, STUDENT)!
+    const after = receiveAll(before, plan.writes)
+    expect(shownAfter(after, plan.event!, request, clock)).toEqual({
+      event: "notes15",
+      day: "2026-10-19",
+    })
   })
 
   it("keeps the day of a date that gets a task", () => {

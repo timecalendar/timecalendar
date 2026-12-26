@@ -710,15 +710,16 @@ for (const write of plan.writes) save(write)
 
 **An app has a screen before the question**, and other devices write while both are open.
 `src/events/askedEdit.ts` goes from the one to the other, and each app calls it in the
-transaction that writes. All of it takes a `StudentClock`: the clock, and `isSameDay` for the
-days that the student sees.
+transaction that writes. Most of it takes a `StudentClock`: the clock, and `isSameDay` for the
+days that the student sees. `planOwnDate` and `shownAfter` take the clock alone, and
+`followDate` needs none.
 
 | Function        | What it says                                                                         |
 | --------------- | ------------------------------------------------------------------------------------ |
 | `findShown`     | The date on screen, where it is now. Null when it is gone                            |
 | `followDate`    | Its name now: a cut can have given it to another series                              |
 | `askAbout`      | The question, with the days of each answer. Null when the edit cannot be written     |
-| `saysSameDates` | Whether two of these questions name the same days                                    |
+| `saysSameDates` | Whether two of these questions name the same days, and count as many that are over   |
 | `planAnswer`    | The plan of an answer. Null when the question would say other days now: ask it again |
 | `planOwnDate`   | The plan that gives a date an event of its own, before it gets a task                |
 | `shownAfter`    | The date that the edit leaves on screen                                              |
