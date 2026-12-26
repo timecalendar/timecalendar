@@ -176,6 +176,7 @@ export function usePersonalEventEdit({
   useEffect(() => {
     latestShown.current = latest
   })
+  const running = useRef<{ isAsking: boolean }>(null)
   const lastQuestion = useRef<{ question: ScreenQuestion; at: number }>(null)
 
   const isNew = pending?.isNew === true
@@ -222,6 +223,11 @@ export function usePersonalEventEdit({
     const last = lastQuestion.current
     const isSecondPress = last !== null && Date.now() - last.at < NEW_FOR_MS
     if (last?.question.isOpen() && isSecondPress) return "cancelled"
+    // Before its question, and while it writes, the edit before goes to its end. A question
+    // does not hold the next one: an alert of iPhone can close without a word.
+    if (running.current?.isAsking === false) return "cancelled"
+    const run = { isAsking: false }
+    running.current = run
     let onEnd = () => {}
     const ended = new Promise<null>((resolve) => {
       onEnd = () => resolve(null)
@@ -240,7 +246,9 @@ export function usePersonalEventEdit({
     /** The answer, or null once the question ended: nothing is written then. */
     const answerTo = async <T,>(ask: () => Promise<T>): Promise<T | null> => {
       lastQuestion.current = { question, at: Date.now() }
+      run.isAsking = true
       const answer = await Promise.race([ask(), ended])
+      run.isAsking = false
       return question.isOpen() ? answer : null
     }
     const request = { ...toSeenDate(date), edit }
@@ -275,6 +283,7 @@ export function usePersonalEventEdit({
     } catch (error) {
       recordUnknownError(error, FAILED[deed])
     }
+    if (running.current === run) running.current = null
     if (!question.isOpen() && outcome === "cancelled") return outcome
     question.close()
     // Until here it stays on screen: a question asked again takes its place.
@@ -292,7 +301,13 @@ export function usePersonalEventEdit({
       reader={reader}
       // Not the first one: it would be read as a button that nobody can use.
       isClosed={pending.isNew && pending.shown.hasChanged}
-      onPick={(answer) => setPending({ ...pending, answer })}
+      // Only the answer, and of this question: the wait can end at the same moment, and so
+      // can the question.
+      onPick={(answer) =>
+        setPending((current) =>
+          current?.shown === pending.shown ? { ...current, answer } : current,
+        )
+      }
       onAnswer={(answer) => {
         if (answer === null || !pending.isNew) pending.onAnswer(answer)
       }}

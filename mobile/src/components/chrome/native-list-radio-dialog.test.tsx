@@ -3,6 +3,7 @@ import type { ComponentProps } from "react"
 import { Text } from "react-native"
 
 import { usePlatform } from "@/test-support/platform"
+import { pressTogether } from "@/test-support/press-together"
 import { Colors } from "@/theme"
 import { composite, contrastRatio } from "@/theme/contrast"
 
@@ -93,6 +94,31 @@ describe("NativeListRadioDialog on android", () => {
     await fireEvent(view.getByTestId("dialog"), "dismissRequest")
     expect(dismiss).toHaveBeenCalledTimes(1)
     expect(select).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["keeps the pick", undefined],
+    ["tells the pick", jest.fn()],
+  ])(
+    "confirms the last tap, also before it is drawn, when it %s",
+    async (_, onPick) => {
+      const props = { confirmLabel: "OK", ...(onPick && { onPick }) }
+      const view = await render(dialog(props))
+      const part = (id: string) => view.getByTestId(`dialog-${id}`)
+      await pressTogether(part("a"), part("confirm"))
+      await pressTogether(part("a"), part("b"), part("confirm"))
+      expect(select.mock.calls).toEqual([["a"], ["b"]])
+    },
+  )
+
+  it("confirms what it shows once a tap was not taken", async () => {
+    const props = { confirmLabel: "OK", onPick: jest.fn() }
+    const view = await render(dialog(props))
+    await fireEvent.press(view.getByTestId("dialog-a"))
+    // The question changed at the same moment, and its answer is still "b".
+    await view.rerender(dialog({ ...props, notice: "Changed" }))
+    await fireEvent.press(view.getByTestId("dialog-confirm"))
+    expect(select.mock.calls).toEqual([["b"]])
   })
 
   it("moves the tint with the selection, and commits on confirm", async () => {

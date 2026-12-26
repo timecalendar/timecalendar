@@ -23,6 +23,7 @@ import {
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { usePlatform } from "@/test-support/platform"
+import { pressTogether } from "@/test-support/press-together"
 import { questionTakesAnswers } from "@/test-support/question"
 import {
   deletion,
@@ -346,6 +347,74 @@ describe("on Android", () => {
     )
   })
 
+  const part = (id: string) => screen.getByTestId(`${TESTID}-${id}`)
+
+  it.each([
+    ["a change", rename],
+    ["a deletion", deletion],
+  ])(
+    "writes the last answer, confirmed before it is drawn: %s",
+    async (_, editOf) => {
+      const basket = () =>
+        linesShown().filter((line) => line.includes("Basket")).length
+      await render(<Harness />)
+      await start("10-15", editOf)
+      await press("all")
+      await pressTogether(part("this"), part("confirm"))
+      expect(outcome).toBe("saved")
+      expect(basket()).toBe(13)
+
+      await start("10-22", editOf)
+      await press("all")
+      await pressTogether(part("following"), part("confirm"))
+      expect(outcome).toBe("saved")
+      expect(basket()).toBe(4)
+    },
+  )
+
+  it.each([
+    ["the first question", false],
+    ["a question asked again", true],
+  ])("takes an answer picked as %s starts to take one", async (_, isAgain) => {
+    await render(<Harness />)
+    await ask("10-15", deletion)
+    if (isAgain) {
+      await act(async () => jest.advanceTimersByTime(NEW_FOR_MS))
+      editDates("12-17", deletion, "this")
+      await press("confirm")
+      expect(part("notice")).toBeOnTheScreen()
+    }
+    const { onClick } = part("following").props as {
+      onClick: (event: object) => void
+    }
+    await act(async () => {
+      jest.advanceTimersByTime(NEW_FOR_MS)
+      onClick({})
+    })
+    expect(part("following")).toBeSelected()
+    await press("confirm")
+    expect(outcome).toBe("saved")
+    expect(linesShown()).toHaveLength(4)
+  })
+
+  it("does not come back for an answer picked with Cancel", async () => {
+    await render(<Harness />)
+    const before = dump(database)
+    await start("10-15", deletion)
+    const [cancel, all] = ["cancel", "all"].map(
+      (id) => (part(id).props as { onClick: (event: object) => void }).onClick,
+    )
+    await act(async () => {
+      cancel?.({})
+      // The question ends, and is still on the screen.
+      while (outcome === null) await Promise.resolve()
+      all?.({})
+    })
+    expect(outcome).toBe("cancelled")
+    expect(screen.queryByTestId(TESTID)).toBeNull()
+    expect(dump(database)).toEqual(before)
+  })
+
   it("closes the question with its screen, and writes nothing", async () => {
     const view = await render(<Harness />)
     const before = dump(database)
@@ -523,6 +592,22 @@ describe("an event that shows once", () => {
   })
   const answer = (index: number) =>
     act(async () => alert.mock.lastCall?.[2]?.[index]?.onPress?.())
+
+  it("is not touched by an edit that comes before the end of the one before", async () => {
+    await render(<Harness />)
+    const start = ({ edit: wanted, ...seen }: ReturnType<typeof requestOn>) =>
+      edit.start({ date: ofSeenDate(seen), title: "Dentist", edit: wanted })
+    const [changed, deleted] = [rename, deletion].map((editOf) =>
+      requestOn("10-27", editOf),
+    )
+    const outcomes: string[] = []
+    await act(async () => {
+      outcomes.push(...(await Promise.all([start(changed!), start(deleted!)])))
+    })
+    expect(outcomes).toEqual(["saved", "cancelled"])
+    expect(alert).not.toHaveBeenCalled()
+    expect(linesShown()).toEqual(["10-27 Handball"])
+  })
 
   it("is changed without a word", async () => {
     await render(<Harness />)

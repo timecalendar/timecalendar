@@ -1,5 +1,5 @@
 import { REPEAT_LIMITS, type RepeatEnd } from "@timecalendar/client-core/events"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useWindowDimensions } from "react-native"
 
 import {
@@ -43,13 +43,21 @@ export function RepeatEndDialog({
 }) {
   const { t } = reader
   const [draft, setDraft] = useState<RepeatEnd | null>(null)
+  // "Appliquer" can come before the dialog is drawn again: it takes the last thing done.
+  const latest = useRef<RepeatEnd | null>(null)
+  const change = (next: RepeatEnd) => {
+    latest.current = next
+    setDraft(next)
+  }
   const [isCalendarOpen, setCalendarOpen] = useState(false)
   const themeVariant = useColorScheme() === "dark" ? "dark" : "light"
   const { width } = useWindowDimensions()
   const isLarge = useIsAccessibilityTextSize()
   const hasRoomForUnit = !isLarge || width >= ROOM_FOR_UNIT
 
-  const form = draft ? read({ ...picked, end: draft }) : applied
+  const formOf = (one: RepeatEnd | null) =>
+    one ? read({ ...picked, end: one }) : applied
+  const form = formOf(draft)
   const { end, start } = form
   const note = endNote(form, reader)
   useSpokenChange(note ? plainEndNote(note) : undefined, { native: true })
@@ -70,7 +78,7 @@ export function RepeatEndDialog({
         testID={`${testID}-count`}
         label={t("personalEvents.repeat.end.times")}
         value={end.times}
-        onChange={(times) => setDraft({ by: "times", times })}
+        onChange={(times) => change({ by: "times", times })}
         min={1}
         max={REPEAT_LIMITS.times}
         format={
@@ -100,10 +108,13 @@ export function RepeatEndDialog({
           hint: value === end.by && note ? [note] : undefined,
         }))}
         testID={testID}
-        onPick={(kind) => setDraft(endOfKind(kind, form))}
+        onPick={(kind) => change(endOfKind(kind, form))}
         onSelect={() => {
+          const { current } = latest
+          // Not drawn yet, so the button did not know: the dialog stays, and says it.
+          if (endNote(formOf(current), reader)?.isError) return
           close()
-          if (draft) onPick({ ...picked, end: draft })
+          if (current) onPick({ ...picked, end: current })
         }}
         onDismiss={close}
       />
@@ -121,7 +132,7 @@ export function RepeatEndDialog({
           onValueChange={(_event, date) => {
             setCalendarOpen(false)
             const next = dayOfPicker(date)
-            if (next !== null) setDraft({ by: "date", day: next })
+            if (next !== null) change({ by: "date", day: next })
           }}
           onDismiss={() => setCalendarOpen(false)}
         />

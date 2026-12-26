@@ -1,6 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { fireEvent } from "@testing-library/react-native"
+import { act, fireEvent } from "@testing-library/react-native"
 import * as events from "@timecalendar/client-core/events"
 import { AccessibilityInfo, Alert, Keyboard } from "react-native"
 
@@ -11,6 +11,7 @@ import {
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { usePlatform } from "@/test-support/platform"
+import { pressTogether } from "@/test-support/press-together"
 import {
   type FormView,
   openForm,
@@ -415,6 +416,38 @@ describe("on Android", () => {
       }
     },
   )
+
+  it("applies the last thing done, also before it is drawn", async () => {
+    const view = await openForm()
+    await pick(view, "week")
+    await openEnd(view)
+    const part = (id: string) => view.getByTestId(endId(id))
+    await pressTogether(part("times"), part("confirm"))
+    endSays(view, "After 10 times")
+
+    await openEnd(view)
+    await pressTogether(part("count-increase"), part("confirm"))
+    endSays(view, "After 11 times")
+  })
+
+  it("stays open for an end after 2199, before it is drawn too", async () => {
+    const view = await openForm()
+    await pick(view, "year")
+    await pickEnd(view, "times")
+    const { onClick } = view.getByTestId(endId("confirm")).props as {
+      onClick: (event: object) => void
+    }
+    const field = view.getByTestId(endId("count"))
+    await fireEvent(field, "focus")
+    await act(async () => {
+      ;(field.props as { onChangeText: (text: string) => void }).onChangeText(
+        "365",
+      )
+      onClick({})
+    })
+    expect(view.getByText("Choose a smaller number.")).toBeOnTheScreen()
+    endSays(view, "Never")
+  })
 
   it("keeps the last number that was whole", async () => {
     const view = await openForm()

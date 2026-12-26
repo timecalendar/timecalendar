@@ -25,7 +25,7 @@ import {
   verticalScroll,
   weight,
 } from "@expo/ui/jetpack-compose/modifiers"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react"
 import { Platform, useWindowDimensions } from "react-native"
 
 import { useDialogColorRoles } from "@/components/chrome/compose-app-colors"
@@ -198,7 +198,17 @@ function RadioDialog<Value extends string>({
   const [pending, setPending] = useState(value)
   const confirms = confirmLabel !== undefined
   const selected = confirms && !onPick ? pending : value
-  const pick = confirms ? (onPick ?? setPending) : onSelect
+  // The last tap counts at once: the one on the button can come before the dialog is drawn
+  // again, and would confirm the answer before it. What is drawn then takes over.
+  const latest = useRef(selected)
+  useLayoutEffect(() => {
+    latest.current = selected
+  })
+  const pick = (picked: Value) => {
+    if (!confirms) return onSelect(picked)
+    latest.current = picked
+    ;(onPick ?? setPending)(picked)
+  }
   const hasContent = options.some(({ content }) => content !== undefined)
   const heading = (
     <MaterialText
@@ -260,7 +270,7 @@ function RadioDialog<Value extends string>({
       {confirms ? (
         <AlertDialog.ConfirmButton>
           <TextButton
-            onClick={() => onSelect(selected)}
+            onClick={() => onSelect(latest.current)}
             enabled={!isConfirmDisabled}
             {...(isDestructive && {
               colors: { contentColor: Colors[scheme].destructiveAction },
