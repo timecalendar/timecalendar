@@ -25,6 +25,9 @@ const WIDGET_POINT = "com.apple.widgetkit-extension"
 // A name of React Native, Hermes and Expo that a program made with them contains.
 const REACT = ["RCTBridge", "hermes", "ExpoModulesCore"]
 
+// The numbers of arm64 and arm64_32: old watches need the program of 32 bits.
+const WATCH_PROCESSORS = [0x0100000c, 0x0200000c]
+
 const [watchApp, watchWidget] = PARTS
 const PHONE = [
   { path: "", id: "" },
@@ -60,6 +63,15 @@ function findParts(app, inside = "") {
         const part = path.posix.join(inside, folder, name)
         return [part, ...findParts(app, part)]
       }),
+  )
+}
+
+/** The processors of a program made for several ones, and none for another. */
+function readProcessors(program) {
+  if (program.readUInt32BE(0) !== 0xcafebabe) return []
+  // Their count, then 20 bytes for each one, which begin with its number.
+  return Array.from({ length: program.readUInt32BE(4) }, (_, index) =>
+    program.readUInt32BE(8 + 20 * index),
   )
 }
 
@@ -134,6 +146,11 @@ function checkPart(folder, part, { app, build, signed }) {
     need(
       info.ITSAppUsesNonExemptEncryption === false,
       "it does not answer about encryption",
+    )
+    const processors = readProcessors(program)
+    need(
+      WATCH_PROCESSORS.every((number) => processors.includes(number)),
+      "it is not built for both 32-bit and 64-bit watches",
     )
     need(files.includes("PrivacyInfo.xcprivacy"), "it has no privacy manifest")
     need(

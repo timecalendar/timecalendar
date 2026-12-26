@@ -12,12 +12,15 @@ const GROUPS = "com.apple.security.application-groups"
 const WIDGET = "PlugIns/TimeCalendarWidget.appex"
 const WATCH = "Watch/TimeCalendarWatch.app"
 const WATCH_WIDGET = `${WATCH}/PlugIns/TimeCalendarWatchWidget.appex`
+const ARM64 = 0x0100000c
+const ARM64_32 = 0x0200000c
 const NEXT_YEAR = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
 
 type Part = {
   info: Record<string, unknown>
   /** What the program contains beside its entitlements. */
   code?: string
+  processors?: number[]
   groups?: string[]
   profile?: { id: string; groups: string[]; until: Date } | null
 }
@@ -60,6 +63,17 @@ afterEach(() => {
   fs.rmSync(folder, { recursive: true })
 })
 
+/** The start of a program made for these processors. */
+function header(processors: number[]): Buffer {
+  const head = Buffer.alloc(8 + 20 * processors.length)
+  head.writeUInt32BE(0xcafebabe)
+  head.writeUInt32BE(processors.length, 4)
+  processors.forEach((number, index) =>
+    head.writeUInt32BE(number, 8 + 20 * index),
+  )
+  return head
+}
+
 /** The entitlements as a signature holds them. */
 function signature(groups: string[]): Buffer {
   const content = Buffer.from(plist.build({ [GROUPS]: groups }))
@@ -80,6 +94,7 @@ function writeApp(
       id,
       info,
       code = "",
+      processors = [ARM64_32, ARM64],
       groups = [GROUP],
     } = {
       ...PARTS[name]!,
@@ -108,6 +123,7 @@ function writeApp(
     write(
       "Program",
       Buffer.concat([
+        header(processors),
         Buffer.from([0xfa, 0xde, 0x71, 0x71, 0, 0]),
         Buffer.from(code),
         signature(groups),
@@ -185,6 +201,12 @@ it.each<[string, string, Partial<Part>, string]>([
     WATCH,
     { info: { CFBundleSupportedPlatforms: ["iPhoneOS"] } },
     "it is not built for the watch",
+  ],
+  [
+    "no program for old watches",
+    WATCH_WIDGET,
+    { processors: [ARM64] },
+    "it is not built for both 32-bit and 64-bit watches",
   ],
   [
     "another iPhone app",
