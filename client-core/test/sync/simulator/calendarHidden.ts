@@ -72,7 +72,42 @@ const datesWith = ({ calendar }: Screen, { field, text }: Typed) =>
   calendar.dates.filter(({ fields }) => fields[field] === text)
 
 /**
+ * Each date that this rule gives was removed, made an event of its own or covered by a later
+ * part, by an edit that had not seen the text.
+ */
+function isTakenUnseen(
+  part: Part,
+  typed: Typed,
+  logs: readonly Log[],
+  now: Screen,
+): boolean {
+  const others = logs.filter((one) => areApart(one, typed.log))
+  const isMadeBy = (
+    { before, after }: Log,
+    isThere: (one: Screen) => boolean,
+  ) => isThere(after) && !isThere(before)
+  const covers = now.parts.filter(
+    ({ record, family, start }) =>
+      family === part.family &&
+      start > part.start &&
+      others.some((one) =>
+        isMadeBy(one, (screen) => partIn(screen, record)?.start === start),
+      ),
+  )
+  return namesOf({ ...part, end: null }).every(
+    (day) =>
+      covers.some(({ start }) => start <= day) ||
+      takersOf(now, { event: part.family, day }, typed).some((key) =>
+        others.some((one) =>
+          isMadeBy(one, (screen) => isTaking(screen, key, typed)),
+        ),
+      ),
+  )
+}
+
+/**
  * A text was typed on an event that shows once, and another device had just given it a rule.
+ * Or the same device did so later, and no other one had seen the text.
  * Each date of the rule was deleted, or is an event of its own with another value.
  */
 export function isHiddenOnce(
@@ -84,9 +119,8 @@ export function isHiddenOnce(
   const [date, ...others] = datesWith(log.after, typed)
   if (field === "text" || !date || others.length > 0 || !isOnce(date))
     return false
-  const isRuled = logs.some(
+  const rulers = logs.filter(
     (one) =>
-      areApart(one, log) &&
       ruleIn(one.after, date.event) === ruleIn(now, date.event) &&
       ruleIn(one.before, date.event) !== ruleIn(now, date.event),
   )
@@ -95,7 +129,15 @@ export function isHiddenOnce(
   )
   const part = partIn(now, date.event)
   const isOnlyThere = holders.every(({ record }) => record === date.event)
-  if (!isRuled || !part || holders.length === 0 || !isOnlyThere) return false
+  if (!part || holders.length === 0 || !isOnlyThere) return false
+  const isRuledLater = rulers.some(
+    (one) => one.device === log.device && one.seen.has(log.id),
+  )
+  if (
+    !rulers.some((one) => areApart(one, log)) &&
+    !(isRuledLater && isTakenUnseen(part, typed, logs, now))
+  )
+    return false
 
   // Whoever had the text copies it to the event that they make of a date.
   const lostIt = (key: string) =>

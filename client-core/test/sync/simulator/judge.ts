@@ -13,6 +13,7 @@ import { isKnownKind, KINDS } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import type { App } from "./apps"
+import { hasFamily } from "./series"
 import { toText } from "./toText"
 
 // The judge knows what each student did and saw, and nothing of the messages. It
@@ -2308,9 +2309,17 @@ export class Judge {
           value === null ||
           !value,
       )
+    // A mark says nothing without its series, and the account has that one.
+    const { live } = this.#side(account)
+    const isOfSeriesThere = ({ kind, fields }: LocalRecord) =>
+      kind === "dateMark" && hasFamily(live, fields)
     this.allows(
       account,
-      new Map([...dump].filter(([, record]) => isEmptied(record))),
+      new Map(
+        [...dump].filter(
+          ([, record]) => isEmptied(record) || isOfSeriesThere(record),
+        ),
+      ),
     )
   }
 
@@ -2760,7 +2769,10 @@ export class Judge {
           // Another calendar at this address, removed before anybody had it.
           !this.#isRemoved(account, one.key) &&
           !(this.#writes.get(one.what) ?? []).some(
-            (later) => later.at > one.at && this.#holds(live, later),
+            // What only follows a series loses to what a student typed before it too.
+            (other) =>
+              (other.at > one.at || (one.isFill && !other.isFill)) &&
+              this.#holds(live, other),
           ),
       )
       if (missing)
@@ -3115,6 +3127,15 @@ export class Judge {
             write.enteredAt.some((at) => isIn(spans, at)))
         const isSame =
           this.#holds(dump, write) && this.#holds(side.live, write) && isAgreed
+        // The device shows these words because its student typed them again since.
+        const isTypedAgain =
+          lostToLater(write, writes) &&
+          writes.some(
+            (one) =>
+              one.at > write.at &&
+              one.device === write.device &&
+              one.value === write.value,
+          )
         const isKept =
           write.account !== account ||
           waiting.has(write) ||
@@ -3122,6 +3143,7 @@ export class Judge {
           isSame ||
           // No device gives a link back by itself.
           (!isLink(write) &&
+            !isTypedAgain &&
             [...givers, ...out.filter((one) => canGive(one, write))].some(
               // An older version sends what the account lacks, once it is updated.
               (one) =>

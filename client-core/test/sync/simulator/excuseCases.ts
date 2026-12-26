@@ -1,40 +1,51 @@
 import {
   add,
+  all,
   backUpServer,
   bringBack,
   type Case,
   clock,
   define,
+  demand,
   EVENT,
   remove,
   restoreServer,
   script,
+  signIn,
+  signOut,
+  step,
   sync,
   TASK,
   title,
   type,
 } from "./cases"
-import type { Action } from "./script"
-import { CHANGED_DATE, SERIES } from "./series"
+import type { Day } from "../../../src/events"
+import type { Action, Script } from "./script"
+import { CHANGED_DATE, DATE_MARK, SERIES } from "./series"
 import {
   club,
   devices,
+  exam,
   first,
   fourth,
   laptop,
   last,
+  meets,
+  never,
   phone,
   plain,
   remove as removeDate,
   save,
   second,
+  shows,
   task as addTask,
   third,
   undo,
 } from "./seriesEditScripts"
 
 // What the judge accepts, where the same excuse would hide a real loss: each of these
-// scripts is right, and wrong with the bug beside it. They have no check of their own.
+// scripts is right, and wrong with the bug beside it. Most have no check of their own. Where
+// another rule finds the bug first, `calendarEnd.test.ts` has the condition by itself.
 
 type Spot = { readonly bug: string; readonly one: Case }
 
@@ -202,6 +213,10 @@ const DATES: readonly Spot[] = [
     ]),
   ),
   planned("weekBefore", "a task on the third date", [racket, ...syncBoth]),
+  planned("weekBeforeFound", "a task and nothing else on the third date", [
+    racket,
+    ...syncBoth,
+  ]),
   planned(
     "weekBefore",
     "a task on the third date here, and a title for all there",
@@ -363,6 +378,31 @@ const LATER: readonly Spot[] = [
       ],
     ),
   ),
+  planned(
+    "restoredTitleLost",
+    "both devices have a title that the restored account forgot, and not the same place",
+    [
+      save(laptop, third, "this", { title: "Match" }),
+      ...syncBoth,
+      save(laptop, third, "this", { place: "Court" }),
+      restoreServer,
+      sync(phone),
+      ...syncBoth,
+    ],
+  ),
+  planned(
+    "undoDeletesPart",
+    "a note of the other device arrives on a new part before its undo",
+    [
+      save(laptop, third, "following", { title: "Judo" }),
+      ...syncBoth,
+      save(phone, third, "all", { notes: "Keep" }),
+      sync(phone),
+      sync(laptop),
+      undo(laptop),
+      ...syncBoth,
+    ],
+  ),
   ...[[], twoEnds].map((actions) =>
     planned(
       "undoMovesTask",
@@ -396,5 +436,386 @@ const LATER: readonly Spot[] = [
   ]),
 ]
 
-export const EXCUSE_SPOTS: readonly Spot[] = [...SYNC, ...DATES, ...LATER]
-export const EXCUSE_CASES: readonly Case[] = EXCUSE_SPOTS.map(({ one }) => one)
+// --- "Jamais" on a series that came back -------------------------------------------
+
+const [moved3, hidden5] = ["2026-10-10", "2026-10-12"] as const
+const everyDay = (until: Day) => ({ unit: "day", until }) as const
+const sixDays: Action = {
+  a: "addEvent",
+  d: laptop,
+  title: "Club",
+  day: first,
+  hour: ["18:00", 90],
+  repeat: everyDay("2026-10-13"),
+}
+const comeBack = [
+  removeDate(phone, first, "all"),
+  sync(phone),
+  save(laptop, first, "all", { place: "Pool" }),
+  sync(laptop),
+  bringBack(laptop),
+  ...syncBoth,
+]
+/** It names its old family, so a changed date still takes the place of its own day. */
+const JAMAIS: readonly Spot[] = [
+  {
+    bug: "jamaisLeavesFamily",
+    one: devices(
+      "excuse, a series came back, then Jamais here, and there it ends a day later",
+      [
+        ...comeBack,
+        save(laptop, moved3, "this", { hour: ["20:00", 90] }),
+        removeDate(laptop, hidden5, "this"),
+        ...syncBoth,
+        save(laptop, first, 0, never),
+        save(phone, first, "all", { repeat: everyDay("2026-10-14") }),
+        ...syncBoth,
+        sync(laptop),
+      ],
+      all(
+        shows(
+          "10-08 18:00 Club, Pool",
+          "10-09 18:00 Club, Pool",
+          "10-10 20:00 Club, Pool",
+          "10-11 18:00 Club, Pool",
+          // "Jamais" sets the hidden dates back to visible (D03).
+          "10-12 18:00 Club, Pool",
+          "10-13 18:00 Club, Pool",
+          "10-14 18:00 Club, Pool",
+        ),
+        meets("ruleReplaced"),
+      ),
+      { start: sixDays },
+    ),
+  },
+  {
+    bug: "backLosesRule",
+    one: devices(
+      "excuse, a series came back, then Jamais",
+      [...comeBack, save(laptop, first, 0, never), ...syncBoth],
+      all(shows("10-08 18:00 Club, Pool"), meets()),
+      { start: sixDays },
+    ),
+  },
+]
+
+// --- What the first random runs found -------------------------------------------------
+
+const mark = 2
+const REPEATS = [SERIES, CHANGED_DATE, DATE_MARK]
+/** The number of the title, when the script says which of the items it is. */
+const byNumber = 9
+const typeOn = (d: number, text: string, n = 0): Action => ({
+  ...type(d, text, byNumber, series),
+  n,
+})
+/** The student types while the messages are on their way. */
+const typeDuring = (
+  d: number,
+  text: string,
+  n: number,
+  before: number,
+): Action => ({
+  a: "sync",
+  d,
+  fates: [],
+  busy: { before, kind: series, n, field: byNumber, value: text },
+})
+const seed = (
+  bug: string,
+  name: string,
+  script: Script,
+  accepts: Case["accepts"] = [],
+): Spot => ({ bug, one: define(`excuse: ${name}`, script, { accepts }) })
+const lostSession = (d: number): Action => ({ a: "signOut", d, mode: "ended" })
+const removeData = (d: number): Action => ({ a: "signOut", d, mode: "remove" })
+
+const TITLES: readonly Spot[] = [
+  // Seed 22005295.
+  seed(
+    "lateEditLost",
+    "a title typed after a restore, and the one before it had been sent to the server of before",
+    script([...REPEATS, EVENT], 4, [
+      typeOn(1, "Match", 2),
+      typeDuring(1, "Pool", 2, 2),
+      sync(0),
+      restoreServer,
+      sync(1),
+      typeOn(0, "Judo", 1),
+      typeDuring(0, "Yoga", 3, 3),
+    ]),
+  ),
+  // Seed 811001256.
+  seed(
+    "titleNotRepaired",
+    "a title typed again since a restore, and it is the one of before",
+    script([SERIES], 1, [
+      typeOn(0, "Large"),
+      sync(0),
+      typeOn(0, "Match"),
+      sync(0),
+      typeOn(0, "Large"),
+      sync(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+    ]),
+  ),
+  // Seed 911003332.
+  seed(
+    "dateTitleKept",
+    "a changed date follows its series, and the only device that knows it signs out after a restore",
+    script(REPEATS, 2, [
+      typeOn(0, "Match"),
+      sync(0),
+      restoreServer,
+      sync(0),
+      removeData(0),
+      sync(1),
+    ]),
+  ),
+]
+
+// --- The hidden dates that join an account ---------------------------------------
+
+const signedOut = { signedIn: false }
+/** A date is deleted, then the whole series, and both can still be taken back. */
+const deleteAll = [
+  club,
+  removeDate(laptop, second, "this"),
+  removeDate(laptop, first, "all"),
+]
+const undoLate = (
+  name: string,
+  actions: readonly Action[],
+  kinds: readonly string[],
+) =>
+  define(`excuse: ${name}`, script([EVENT], 0, actions, signedOut), {
+    check: ({ accounts: [account = []] }) => {
+      const found = account.map(({ kind }) => kind)
+      const isRight = found.toSorted().join() === kinds.join()
+      demand(isRight, `the account to have ${kinds.join() || "nothing"}`, found)
+    },
+  })
+const MARKS: readonly Spot[] = [
+  {
+    bug: "undoneInPart",
+    one: undoLate(
+      "a deleted series is taken back after a joining, which left its hidden date out",
+      [...deleteAll, signIn(laptop), undo(laptop), sync(laptop)],
+      [],
+    ),
+  },
+  {
+    bug: "markOfDeviceLost",
+    one: undoLate(
+      "a deleted series is taken back before a joining, with its hidden date",
+      [...deleteAll, undo(laptop), signIn(laptop), sync(laptop)],
+      ["dateMark", "personalEvent"],
+    ),
+  },
+  seed(
+    "lostMarkGoes",
+    "a hidden date whose series is nowhere stays out of the account",
+    script(
+      REPEATS,
+      0,
+      [
+        signIn(0),
+        add(1, series),
+        add(1, mark),
+        remove(1, series),
+        signIn(1),
+        sync(0),
+      ],
+      signedOut,
+    ),
+  ),
+  seed(
+    "markOfDeviceLost",
+    "a hidden date goes to the account with its series",
+    script(
+      REPEATS,
+      0,
+      [signIn(0), add(1, series), add(1, mark), signIn(1), sync(0)],
+      signedOut,
+    ),
+  ),
+  // Seed 916004109.
+  seed(
+    "markOfAccountLost",
+    "a hidden date goes to an account that has its series, and the device has it no more",
+    script(
+      REPEATS,
+      1,
+      [
+        signOut(1),
+        signIn(1, 1),
+        sync(1),
+        signOut(0),
+        add(0, mark),
+        remove(0, series),
+        signIn(0, 1),
+        sync(0),
+      ],
+      { accounts: 2 },
+    ),
+  ),
+]
+
+/**
+ * Accepted by the design of the sync, and the judge keeps refusing it (seed 1311005416): the
+ * phone gives back the title of before, so its screen does not show the new one yet. The
+ * account takes the later title, but "Jamais" has left the old one on a date of its own.
+ */
+const STILL_REFUSED = devices(
+  "a title shows nowhere, and Jamais comes from a device that had received it under a repair",
+  [
+    restoreServer,
+    step(phone),
+    save(laptop, first, "all", { title: "Judo" }),
+    save(laptop, first, "this", { title: "Match" }),
+    sync(laptop),
+    step(phone),
+    save(phone, second, "following", never),
+    ...syncBoth,
+  ],
+  null,
+)
+
+/**
+ * Accepted by `design.md` of the repeating events, and the judge keeps refusing it (seed
+ * 191000599): an event made to repeat again keeps the last rule typed, the end of the phone,
+ * and has no date at all. The notes that "Jamais" got here are on it, and show nowhere.
+ */
+const RULE_WITHOUT_DATE = devices(
+  "notes with Jamais on an event that repeats again on other days here, and Jamais on the second date there",
+  [
+    save(laptop, fourth, "this", { notes: "Own" }),
+    save(laptop, first, "following", { ...never, notes: "Keep" }),
+    save(laptop, first, 0, { repeat: { unit: "week", weekdays: [1, 5] } }),
+    save(phone, second, "following", never),
+    ...syncBoth,
+  ],
+  null,
+)
+
+/** No text is lost in these, and to know them the judge would have to excuse too much. */
+const SEEDS_REFUSED: readonly Case[] = [
+  {
+    ...devices(
+      "seed 322007115: a date of a new part moves here, is deleted alone, and shows again when all go there",
+      [
+        addTask(laptop, second, "Racket"),
+        save(phone, second, "following", { repeat: { unit: "day", every: 5 } }),
+        save(phone, second, "this", { days: 7 }),
+        removeDate(phone, third, "this"),
+        removeDate(laptop, first, "all"),
+        ...syncBoth,
+      ],
+      null,
+    ),
+    breaks: "CALENDAR",
+  },
+  {
+    ...devices(
+      "seed 986000865: a changed first date repeats here, and moves with the series there: the first date is missing",
+      [
+        exam(laptop, first),
+        save(laptop, first, "following", never),
+        save(laptop, first, 0, { repeat: { unit: "day", every: 5 } }),
+        exam(phone, first),
+        save(phone, first, "all", { repeat: { weekdays: [1, 5] } }),
+        ...syncBoth,
+      ],
+      null,
+    ),
+    breaks: "CALENDAR",
+  },
+  {
+    ...devices(
+      "seed 322013516: notes are taken back here before a restore, and those of the other device stay",
+      [
+        backUpServer,
+        save(phone, first, 0, { notes: "Bring water" }),
+        save(laptop, first, 0, { notes: "Bring shoes" }),
+        undo(laptop),
+        step(laptop),
+        restoreServer,
+      ],
+      null,
+      { start: plain },
+    ),
+    breaks: "LAST",
+  },
+]
+
+/** The judge refused these, and nothing is lost in them but what the design accepts. */
+const ALLOWED: readonly Case[] = [
+  { ...STILL_REFUSED, breaks: "CALENDAR" },
+  { ...RULE_WITHOUT_DATE, breaks: "CALENDAR" },
+  ...SEEDS_REFUSED,
+  define(
+    "seed 811001256: a title typed again, and the restore takes one that another device typed between",
+    script(
+      [SERIES],
+      1,
+      [
+        typeOn(0, "Match"),
+        typeOn(0, "Large"),
+        typeOn(1, "Wide"),
+        { a: "signOut", d: 1, mode: "remove", online: true },
+        sync(0),
+        typeOn(0, "Match"),
+        typeOn(0, "Large"),
+        lostSession(0),
+        restoreServer,
+      ],
+      { devices: 3 },
+    ),
+    { accepts: ["notSentYet", "restore"] },
+  ),
+  define(
+    "seed 911003332: a changed date follows its series over a title typed there before, and its device signs out",
+    script(
+      REPEATS,
+      2,
+      [
+        restoreServer,
+        { a: "sync", d: 2, fates: ["ok", "loseAnswer"] },
+        sync(1),
+        { a: "sync", d: 0, fates: ["ok", "loseAnswer"] },
+        sync(1),
+        { a: "edit", d: 1, kind: 4, n: 2, field: 6 },
+        {
+          a: "sync",
+          d: 0,
+          fates: [],
+          busy: { before: 3, kind: 1, n: 2, field: 3 },
+        },
+        {
+          a: "tabs",
+          d: 0,
+          fates: [],
+          busy: { before: 2, kind: 3, n: 4, field: 5 },
+        },
+        sync(1),
+        removeData(0),
+      ],
+      { devices: 3 },
+    ),
+  ),
+]
+
+export const EXCUSE_SPOTS: readonly Spot[] = [
+  ...SYNC,
+  ...DATES,
+  ...LATER,
+  ...JAMAIS,
+  ...TITLES,
+  ...MARKS,
+]
+export const EXCUSE_CASES: readonly Case[] = [
+  ...EXCUSE_SPOTS.map(({ one }) => one),
+  ...ALLOWED,
+]

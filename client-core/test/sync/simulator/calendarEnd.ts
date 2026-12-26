@@ -1,7 +1,9 @@
 import {
   DAY,
+  dayOf,
   namesOf,
   ownerIn,
+  partOfIn,
   type Read,
   READ,
   readDate,
@@ -47,10 +49,14 @@ export const ACCEPTED = {
     "design: a device changed a series, and another one, which had not seen it, removed each date that would show it, or changed it alone",
   typedOnce:
     "accepted: a device typed on an event that shows once, and another, which had not seen it, gave that event a rule: each of its dates was deleted, or changed alone",
+  deletedThenMoved:
+    "accepted: a device deleted one date alone, and another, which had not seen it, gave the series a new rule that replaces its day: the date of that rule shows",
   taskHidden:
-    "design: one device chose Jamais on a date and typed a task there, another deleted that date, and a third one ended the series later",
+    "design: one device chose Jamais on a date and typed a task there, and another, which had not seen it, deleted that date: the task shows nowhere when a third one ended the series later, or the first one cut it after that date",
   hiddenDateBack:
     "design: one device chose Jamais on the first date, and another made a part of the series: a date of it that was deleted shows again",
+  deletedDateBack:
+    "design: a device deleted a date of a series, another deleted the series without having seen that, and one of the two took its deletion of the series back: the date shows again",
   startHidden:
     "design: a device made an event repeat, then deleted or moved its first date, and another one had written on that event: it shows on the next dates",
   serverRestored:
@@ -260,6 +266,9 @@ function describe({ answer, edit, task }: PlannedEdit) {
   return [answer, Object.fromEntries(typed), { repeat: edit.repeat }]
 }
 
+const dayShown = ({ startsAt }: ShownDate) =>
+  dayOf(Math.floor(wallAt(startsAt) / DAY))
+
 class End {
   readonly faults: string[] = []
   readonly #logs: readonly Entry[]
@@ -270,7 +279,7 @@ class End {
   readonly #keyOf: KeyOf
   readonly #met: Met
   readonly #forgotten: number
-  readonly #contested: ReadonlySet<number>
+  readonly #contested: Story["contested"]
   readonly #devices: readonly Holder[]
   /** The edits whose texts show nowhere, as `design.md` says: `calendarTexts.ts`. */
   readonly #accepted: ReadonlySet<number>
@@ -344,9 +353,35 @@ class End {
     )
   }
 
-  #isForgotten(last: readonly Entry[]): boolean {
-    const isAll = last.every(({ id }) => this.#contested.has(id))
+  #isContested({ id }: Entry, event: string, field: string): boolean {
+    const item = `personalEvent/${event}`
+    const contested = this.#contested.get(id) ?? []
+    return contested.some(({ key, name }) => key === item && name === field)
+  }
+
+  /**
+   * A restore can have taken this back from all these edits. `isText`: from this one, as a
+   * text that it wrote. One text says nothing of another one, nor of the days.
+   */
+  #isForgotten(
+    last: readonly Entry[],
+    isText: (edit: Entry) => boolean = () => false,
+  ): boolean {
+    const isAll = last.every((edit) => {
+      const contested = this.#contested.get(edit.id) ?? []
+      const isDay = contested.some(
+        ({ name }) => !TEXTS.some((text) => text === name),
+      )
+      return isDay || isText(edit)
+    })
     return last.length > 0 && isAll && this.#accept("serverRestored")
+  }
+
+  /** All the texts that it wrote on this event, or its day. */
+  #isWritingForgotten(edit: Entry, event: string): boolean {
+    const names = TEXTS.filter((name) => this.#isWrittenOn(edit, event, name))
+    const areAll = names.every((name) => this.#isContested(edit, event, name))
+    return this.#isForgotten([edit], () => names.length > 0 && areAll)
   }
 
   check(): void {
@@ -712,7 +747,11 @@ class End {
       )
       return name === "time" && isMovedTwice && this.#accept("ruleReplaced")
     })
-    if (isAccepted || this.#isForgotten(last)) return []
+    const isTextContested = (edit: Entry) =>
+      (edit.is.get(key) ?? NONE).some(({ event }) =>
+        this.#isContested(edit, event, name),
+      )
+    if (isAccepted || this.#isForgotten(last, isTextContested)) return []
     if (this.#isBack(date)) {
       this.#accept("serverRestored")
       return []
@@ -956,7 +995,7 @@ class End {
     )
     return lastOf(typed).flatMap((edit) => {
       if (!this.#isOffered(edit, edit.event, key))
-        return this.#isForgotten([edit]) ||
+        return this.#isWritingForgotten(edit, edit.event) ||
           this.#isAcceptedThenDeleted(edit, edit.event)
           ? []
           : [`${key} is deleted with what ${edit.id} typed on it`]
@@ -994,7 +1033,7 @@ class End {
               this.#isRuleReplaced(key, [edit, ...hides])
             )
               this.#accept("ruleReplaced")
-            else if (!this.#isForgotten([edit])) {
+            else if (!this.#isWritingForgotten(edit, event)) {
               const isShown = !this.#now.calendar.silent.includes(event)
               const where = isShown ? "" : ", which shows nowhere"
               return [
@@ -1169,6 +1208,8 @@ class End {
     const carriers = this.#carriersOf(key, date.event)
     if (this.#isBack(date)) return this.#accept("serverRestored")
     if (this.#isGivenBack(key, date)) return this.#accept("hiddenDateBack")
+    if (last.every(isDeletion) && this.#isBackWithOthers(key))
+      return this.#accept("deletedDateBack")
     const part = this.#now.parts.find(({ record }) => record === date.event)
     /** Another part of now starts on the same day, and this device did not have both. */
     const isTwinOf = (seen: Screen) =>
@@ -1197,6 +1238,8 @@ class End {
         endsRule(one) && eventsOf(one.is).includes(date.event)
       if (others.some(isEnder)) return this.#accept("jamaisKept")
       if (this.#isRuleReplaced(key, [edit])) return this.#accept("ruleReplaced")
+      if (others.some((one) => this.#isMovedUnseen(key, date, edit, one)))
+        return this.#accept("deletedThenMoved")
       if (this.#isUndoneStart(date.event)) return this.#accept("undoneStart")
       if (part && others.some((one) => this.#isMovedPast(part, one, edit)))
         return this.#accept("partMadeMeanwhile")
@@ -1205,7 +1248,12 @@ class End {
         return this.#accept("detachedPart")
       const isTakenBack =
         isDeletion(edit) &&
-        others.some((one) => givesBack(one, key) && !one.was.has(key))
+        others.some(
+          (one) =>
+            givesBack(one, key) &&
+            !one.was.has(key) &&
+            this.#isDeletionUndone(one),
+        )
       if (isTakenBack) return this.#accept("undoneMeanwhile")
       const isCovered =
         date.isRepeated &&
@@ -1238,6 +1286,35 @@ class End {
       !one.was.has(key) &&
       this.#isHidden(one.before, key) &&
       !this.#isHidden(one.after, key)
+    )
+  }
+
+  #isDeletionUndone(undo: Entry): boolean {
+    const undone = this.#logs.findLast(
+      ({ id, device, did }) =>
+        id < undo.id && device === undo.device && did.do === "edit",
+    )
+    return undo.did.do === "undo" && undone !== undefined && isDeletion(undone)
+  }
+
+  /**
+   * This date was deleted alone. Another device, which had not seen that, deleted several
+   * dates, and one of them took such a deletion back.
+   */
+  #isBackWithOthers(key: string): boolean {
+    const deletions = this.#logs.filter(isDeletion)
+    const isAlone = ({ did }: Entry) =>
+      did.do === "edit" && did.answer === "this"
+    const isStanding = ({ id }: Entry) =>
+      !this.#logs.some((one) => one.seen.has(id) && givesBack(one, key))
+    const alone = deletions.filter(
+      (one) => isAlone(one) && one.was.has(key) && isStanding(one),
+    )
+    const several = deletions.filter((one) => !isAlone(one))
+    return (
+      alone.length > 0 &&
+      alone.every((one) => several.some((other) => isConcurrent(one, other))) &&
+      this.#logs.some((one) => this.#isDeletionUndone(one))
     )
   }
 
@@ -1317,7 +1394,10 @@ class End {
     )
   }
 
-  /** A student deleted this day alone, and did not take that back. */
+  /**
+   * A student deleted this day alone, and did not take that back. The day counts as deleted
+   * when nothing was left of it: "Jamais" can show a changed date twice.
+   */
   #isDayDeleted(day: string): boolean {
     return this.#logs.some((one) => {
       const { did, open } = one
@@ -1325,6 +1405,10 @@ class End {
         return false
       if (!open || open.date?.day !== day) return false
       const key = this.#keyOf(open)
+      // A changed date can have moved, and a series too.
+      const isLeft = (date: ShownDate) =>
+        [day, dayShown(open)].includes(dayShown(date))
+      if (one.is.get(key)?.some(isLeft)) return false
       return !this.#logs.some(
         (later) => later.seen.has(one.id) && givesBack(later, key),
       )
@@ -1370,6 +1454,34 @@ class End {
             rule !== null && rules[index] !== null && rule !== rules[index],
         )
       },
+    )
+  }
+
+  /**
+   * One deleted this date, an event of its own. The other gave the series the rule of now,
+   * and the event the name of the day where the date shows: the deletion did not know it.
+   */
+  #isMovedUnseen(
+    key: string,
+    { event, date, isRepeated }: ShownDate,
+    deletion: Entry,
+    move: Entry,
+  ): boolean {
+    const { did, was } = deletion
+    const [own] = (was.get(key) ?? NONE).filter((one) => !one.isRepeated)
+    const isAlone = did.do === "edit" && did.answer === "this"
+    if (!isRepeated || !date || !own || !isAlone || !isDeletion(deletion))
+      return false
+    const ruleIn = (screen: Screen) =>
+      toText(fieldsIn(screen, event)?.repeat ?? null)
+    const dayIn = (screen: Screen) =>
+      partOfIn(fieldsIn(screen, own.event) ?? {})?.day
+    return (
+      this.#changesRule(move, event) &&
+      ruleIn(move.after) === ruleIn(this.#now) &&
+      dayIn(move.after) === date.day &&
+      dayIn(move.before) === dayIn(deletion.before) &&
+      dayIn(move.before) !== date.day
     )
   }
 
@@ -1433,6 +1545,19 @@ class End {
             !has(after, event) &&
             !was.get(key)?.some((one) => one.event === event),
         )
+        // Another device made the event repeat too, from the same day and in a new family.
+        const startIn = ({ parts }: Screen) =>
+          parts.find(({ record }) => record === event)?.start
+        const isRenamed =
+          startIn(edit.after) === startIn(this.#now) &&
+          this.#now.calendar.dates.some(
+            (one) =>
+              one.isRepeated &&
+              one.event === event &&
+              one.date?.day === date?.day &&
+              one.date?.event !== date?.event,
+          )
+        if (isRepeated && isRenamed) return true
         // Deleted with its series, by a device where another part covered it.
         if (isRepeated && isCovered) return this.#accept("coveredPart")
         if (!has(this.#now, event))
@@ -1459,7 +1584,8 @@ class End {
         const isMoved =
           this.#now.calendar.dates.some((one) => one.event === event) &&
           others.some((one) => this.#movesDates(one, event))
-        if (!isRepeated && isMoved) return this.#accept("ruleReplaced")
+        if (!isRepeated && !isInRule && isMoved)
+          return this.#accept("ruleReplaced")
         if (!isRepeated || !date) return false
         const part = this.#now.parts.find(({ record }) => record === event)
         const next = this.#now.parts.find(
@@ -1653,7 +1779,11 @@ class End {
     const rule = toText(fieldsIn(this.#now, event)?.repeat ?? null)
     const makers = this.#logs.filter((one) => {
       const made = this.#ruleOf(one, event)
-      return made !== null && made !== rule && this.#contested.has(one.id)
+      return (
+        made !== null &&
+        made !== rule &&
+        this.#isContested(one, event, "repeat")
+      )
     })
     return (
       !isRepeated &&
@@ -1674,7 +1804,10 @@ class End {
     if (this.#areTwins(series)) return this.#accept("sameDayParts")
     if (shown.some((date) => this.#isBack(date)))
       return this.#accept("serverRestored")
-    if (shown.some((date) => this.#isRuleForgotten(date, last)))
+    const isRuleForgotten = shown.some((date) =>
+      this.#isRuleForgotten(date, last),
+    )
+    if (shown.length === 2 && isRuleForgotten)
       return this.#accept("serverRestored")
     if (this.#isRuleReplaced(key, last)) return this.#accept("ruleReplaced")
     // A changed date names the series that its part has left since.

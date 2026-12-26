@@ -134,7 +134,8 @@ export class EditRules {
     const find = (row: QueueRow) => this.#find(row, field, epoch)
     const owns = waiting.map(find)
     const hiding = [...owns, ...leftOut.map(find)]
-    if (hiding.includes(undefined)) return null
+    // A restore gives other versions, so nobody knows what the first one had seen.
+    if (hiding.some((own) => own?.epoch !== epoch)) return null
     const hidden = Math.min(position, ...hiding.map((own) => own?.seen ?? 0))
     const typed = owns.findLast(
       (own, index) => waiting[index] !== creation && own?.at != null,

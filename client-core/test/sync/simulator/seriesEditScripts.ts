@@ -74,6 +74,13 @@ export const task = (d: number, on: On, text: string): Action => ({
   on,
   edit: { do: "task", text },
 })
+export const exam = (d: number, on: string): Action => ({
+  a: "editDate",
+  d,
+  on,
+  answer: "this",
+  edit: { do: "exam", exam: "yes" },
+})
 export const undo = (d: number): Action => ({ a: "undoEdit", d })
 export const isFull = (isFull: boolean): Action => ({
   a: "fillAccounts",

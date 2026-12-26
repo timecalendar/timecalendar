@@ -1,0 +1,331 @@
+import { all, type Case, sync } from "./cases"
+import type { Action } from "./script"
+import {
+  devices,
+  exam,
+  first,
+  fourth,
+  laptop,
+  meets,
+  never,
+  phone,
+  remove,
+  save,
+  second,
+  shows,
+  task,
+  third,
+  undo,
+  weekly,
+} from "./seriesEditScripts"
+
+// One device makes the first date an event of its own, "Match". The other, which has not
+// received it, chooses "Jamais" on that date: the day shows both, and the student deletes
+// "Match". The mark that hides the date in the series goes with it, or the day would show
+// nothing once the series is back.
+
+const syncBoth = [sync(phone), sync(laptop), sync(phone)]
+/** On the laptop: the event that "Jamais" kept, then "Match". */
+const removeMatch = remove(laptop, 1, 0)
+const others = [
+  "10-15 18:00 Club",
+  "10-22 18:00 Club",
+  "10-29 18:00 Club",
+  "11-05 18:00 Club",
+]
+const whole = shows("10-08 18:00 Club", ...others)
+
+type Pair = { before?: readonly Action[]; match?: Action; jamais?: Action }
+const match = save(laptop, first, "this", { title: "Match" })
+const jamais = save(phone, first, "following", never)
+const bothShow = (pair: Pair = {}): readonly Action[] => [
+  ...(pair.before ?? []),
+  pair.match ?? match,
+  pair.jamais ?? jamais,
+  sync(phone),
+  sync(laptop),
+]
+const deleted = (
+  name: string,
+  actions: readonly Action[],
+  check: Case["check"],
+) =>
+  devices(
+    `Match shows beside the date that Jamais kept, ${name}`,
+    actions,
+    check,
+  )
+
+const syncAll = [sync(laptop), sync(phone), sync(laptop)]
+/** Seed 191001409: the phone gives back the changed dates that it deletes with the series. */
+const DELETED_DAY: readonly Case[] = [
+  devices(
+    "a changed date is deleted, and both delete the series, one without having seen that: it shows again",
+    [
+      save(laptop, third, "this", { title: "Match" }),
+      ...syncAll,
+      remove(laptop, third, "this"),
+      remove(phone, first, "all"),
+      remove(laptop, first, "all"),
+      undo(laptop),
+      ...syncAll,
+    ],
+    all(whole, meets("deletedDateBack", "partOfDeletedSeries")),
+  ),
+  devices(
+    "a changed date is deleted, and both delete the series after they have seen that: it stays deleted",
+    [
+      save(laptop, third, "this", { title: "Match" }),
+      ...syncAll,
+      remove(laptop, third, "this"),
+      ...syncAll,
+      remove(laptop, first, "all"),
+      undo(laptop),
+      remove(phone, first, "all"),
+      ...syncAll,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-15 18:00 Club",
+        "10-29 18:00 Club",
+        "11-05 18:00 Club",
+      ),
+      meets("partOfDeletedSeries"),
+    ),
+  ),
+]
+
+const tablet = 2
+const match3 = save(laptop, third, "this", { title: "Match" })
+const changedThird = [match3, ...syncAll]
+/** Seed 966000330: "Jamais" shows the dates again that it hid, and this one was deleted. */
+const HELD_DAY: readonly Case[] = [
+  devices(
+    "a date is deleted here, is an exam then is deleted there, and has a task before Jamais on a third device: it stays deleted",
+    [
+      sync(tablet),
+      task(tablet, third, "Racket"),
+      exam(phone, third),
+      remove(laptop, third, "this"),
+      save(tablet, first, "following", never),
+      save(laptop, fourth, "following", never),
+      remove(phone, third, "this"),
+      sync(laptop),
+      sync(phone),
+      sync(tablet),
+      sync(laptop),
+    ],
+    all(
+      shows("10-08 18:00 Club", "10-15 18:00 Club", "10-29 18:00 Club"),
+      meets("jamaisKept", "dateKept", "dateDeleted"),
+    ),
+    { devices: 3 },
+  ),
+  devices(
+    "a date is changed, Jamais comes on the first one, the changed one is deleted, and the event repeats again: the day shows",
+    [
+      ...changedThird,
+      jamais,
+      ...syncBoth,
+      removeMatch,
+      ...syncBoth,
+      save(phone, first, 0, weekly),
+      ...syncBoth,
+    ],
+    all(whole, meets()),
+  ),
+  ...[
+    [undo(laptop), undo(phone)],
+    [undo(phone), undo(laptop)],
+  ].map((undos, index) =>
+    devices(
+      `a date is changed here and Jamais comes there, and both are taken back, ${index === 0 ? "the change" : "Jamais"} first: the day shows`,
+      [match3, sync(laptop), sync(phone), jamais, ...undos, ...syncBoth],
+      all(whole, meets()),
+    ),
+  ),
+]
+
+/** Two parts give the changed date, and it is of neither. */
+const OF_TWO_PARTS: readonly Case[] = [
+  [laptop, phone],
+  [phone, laptop],
+].map((order) =>
+  devices(
+    `two parts give a changed date, which is deleted: it stays hidden in both, and the ${order[0] === laptop ? "laptop" : "phone"} syncs first`,
+    [
+      save(laptop, second, "following", { title: "Judo" }),
+      match3,
+      save(phone, second, "following", { title: "Karate" }),
+      ...order.map((one) => sync(one)),
+      ...syncAll,
+      remove(laptop, third, 0),
+      ...syncAll,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-15 18:00 Judo",
+        "10-15 18:00 Karate",
+        "10-29 18:00 Judo",
+        "10-29 18:00 Karate",
+        "11-05 18:00 Judo",
+        "11-05 18:00 Karate",
+      ),
+      meets("sameDayParts"),
+    ),
+  ),
+)
+
+/** One of them leaves the other, and only that one gives the changed date: it goes along. */
+const LEAVES_WITH_DATE = devices(
+  "two parts start on one day, and one leaves with a changed date, which follows it since",
+  [
+    match3,
+    sync(laptop),
+    sync(phone),
+    save(laptop, second, "following", { title: "Judo", hour: ["19:30", 60] }),
+    save(phone, second, "following", {
+      title: "Karate",
+      repeat: { until: second },
+    }),
+    ...syncAll,
+    save(laptop, fourth, "all", { title: "Sport" }),
+    ...syncAll,
+    save(laptop, fourth, "all", { place: "Pool" }),
+    ...syncAll,
+  ],
+  all(
+    shows(
+      "10-08 18:00 Club",
+      "10-15 18:00 Karate",
+      "10-15 19:30 Sport, Pool",
+      "10-22 19:30 Match, Pool",
+      "10-29 19:30 Sport, Pool",
+      "11-05 19:30 Sport, Pool",
+    ),
+    meets("sameDayParts", "twoCuts"),
+  ),
+)
+
+export const FREED_DAY_CASES: readonly Case[] = [
+  deleted(
+    "and is deleted",
+    [...bothShow(), removeMatch, ...syncBoth],
+    all(shows("10-08 18:00 Club"), meets()),
+  ),
+  deleted(
+    "is deleted, and Jamais is taken back",
+    [...bothShow(), removeMatch, undo(phone), ...syncBoth],
+    all(whole, meets()),
+  ),
+  deleted(
+    "is deleted, and the event repeats again on the phone",
+    [...bothShow(), removeMatch, save(phone, first, 0, weekly), ...syncBoth],
+    all(whole, meets()),
+  ),
+  deleted(
+    "two days later, is deleted, and Jamais is taken back",
+    [
+      ...bothShow({
+        match: save(laptop, first, "this", { title: "Match", days: 2 }),
+      }),
+      removeMatch,
+      undo(phone),
+      ...syncBoth,
+    ],
+    all(whole, meets()),
+  ),
+  deleted(
+    "in a series that moved by a day, is deleted, and Jamais is taken back",
+    [
+      ...bothShow({
+        before: [
+          save(laptop, first, "all", { days: 1 }),
+          sync(laptop),
+          sync(phone),
+        ],
+        match: save(laptop, 0, "this", { title: "Match" }),
+        jamais: save(phone, 0, "following", never),
+      }),
+      removeMatch,
+      undo(phone),
+      ...syncBoth,
+    ],
+    all(
+      shows(
+        "10-09 18:00 Club",
+        "10-16 18:00 Club",
+        "10-23 18:00 Club",
+        "10-30 18:00 Club",
+        "11-06 18:00 Club",
+      ),
+      meets(),
+    ),
+  ),
+  deleted(
+    "on the first date of a later part, is deleted, and Jamais is taken back",
+    [
+      ...bothShow({
+        before: [
+          save(laptop, third, "following", { title: "Judo" }),
+          sync(laptop),
+          sync(phone),
+        ],
+        match: save(laptop, third, "this", { title: "Match" }),
+        jamais: save(phone, third, "following", never),
+      }),
+      remove(laptop, 3, 0),
+      undo(phone),
+      ...syncBoth,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-15 18:00 Club",
+        "10-22 18:00 Judo",
+        "10-29 18:00 Judo",
+        "11-05 18:00 Judo",
+      ),
+      meets(),
+    ),
+  ),
+  deleted(
+    "is deleted, and both are taken back",
+    [
+      ...bothShow(),
+      removeMatch,
+      undo(laptop),
+      sync(laptop),
+      undo(phone),
+      ...syncBoth,
+    ],
+    all(shows("10-08 18:00 Match", ...others), meets()),
+  ),
+  devices(
+    "a date that is not the one of Jamais is changed and deleted, and Jamais is taken back",
+    [
+      save(laptop, third, "this", { title: "Match" }),
+      jamais,
+      sync(phone),
+      sync(laptop),
+      removeMatch,
+      undo(phone),
+      ...syncBoth,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-15 18:00 Club",
+        "10-29 18:00 Club",
+        "11-05 18:00 Club",
+      ),
+      meets(),
+    ),
+  ),
+  ...DELETED_DAY,
+  ...HELD_DAY,
+  ...OF_TWO_PARTS,
+  LEAVES_WITH_DATE,
+]

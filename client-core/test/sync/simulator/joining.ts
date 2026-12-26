@@ -15,6 +15,7 @@ import {
 } from "../../../src/sync/engine/derivedIds"
 import { getEarlierId, getFreeId } from "../../../src/sync/engine/earlierOffers"
 import { type Dump, Violation } from "./judge"
+import { hasFamily } from "./series"
 import { toText as toJson } from "./toText"
 
 // What D04 promises to a device that joins an account, checked at each joining of
@@ -935,6 +936,11 @@ export function checkAdded(
       continue
     }
     if (!present) {
+      // Its series is nowhere, so it hides nothing.
+      const isLost = ![before.dump, account].some((dump) =>
+        hasFamily(dump, item.fields),
+      )
+      if (item.kind === "dateMark" && isLost) continue
       fail(`${key} is gone from the device`)
       continue
     }

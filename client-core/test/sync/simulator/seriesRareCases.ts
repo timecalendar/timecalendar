@@ -4,6 +4,7 @@ import {
   devices,
   first,
   fourth,
+  inBothOrders,
   laptop,
   last,
   meets,
@@ -169,6 +170,27 @@ const DATES: readonly Case[] = [
     ),
   ),
 ]
+
+/** The date is new for both, and the name that it gets with the other days must stay. */
+const NAMED_AGAIN = inBothOrders(
+  "the first date gets notes here and all go to Wednesdays from it, and it gets a place there",
+  {
+    laptop: [
+      save(laptop, first, "this", water),
+      save(laptop, first, "all", { repeat: { weekdays: [3] } }),
+    ],
+    phone: [save(phone, first, "this", pool)],
+  },
+  all(
+    shows(
+      "10-14 18:00 Club, Pool, Bring water",
+      "10-21 18:00 Club",
+      "10-28 18:00 Club",
+      "11-04 18:00 Club",
+    ),
+    meets(),
+  ),
+)
 
 /** A text that stays on one of two events, or that no date shows. */
 const TEXTS: readonly Case[] = [
@@ -373,4 +395,8 @@ const TEXTS: readonly Case[] = [
   ),
 ]
 
-export const SERIES_RARE_CASES: readonly Case[] = [...DATES, ...TEXTS]
+export const SERIES_RARE_CASES: readonly Case[] = [
+  ...DATES,
+  ...NAMED_AGAIN,
+  ...TEXTS,
+]
