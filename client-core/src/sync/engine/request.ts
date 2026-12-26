@@ -152,7 +152,7 @@ const getValues = (row: QueueRow, record: LocalRecord): Fields =>
   )
 
 function toChange(
-  { kind, record, id, action, at, seen, replaces }: QueueRow,
+  { kind, record, id, action, fields, at, seen, replaces }: QueueRow,
   set: Fields,
   link: string | undefined,
 ): AnyChange {
@@ -163,7 +163,9 @@ function toChange(
     at,
     seen,
     ...(replaces.length > 0 && { replaces }),
-    ...(action === "delete" ? { delete: true } : { set }),
+    ...(action === "delete"
+      ? { delete: true, ...(fields.includes("owner") && { withEvent: true }) }
+      : { set }),
     ...(link !== undefined && { link }),
   }
 }

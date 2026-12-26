@@ -5,11 +5,13 @@ import {
   bringBack,
   canRead,
   type Case,
+  color,
   define,
   demand,
   edit,
   EVENT,
   hasTitle,
+  holds,
   lines,
   offers,
   offersNothing,
@@ -166,6 +168,70 @@ const REFUSED: readonly Case[] = [
     "line end: the text was refused, and its line ends after 30 days",
     joinsEvent(...isRefused, ...opensAfter(0, 31), signOut(0)),
     { accepts: ["lateDevice"], check: hasNoLine(0, 1) },
+  ),
+  define(
+    // D02, loss 15 (c): the line was open, so nothing is owed after its 30 days.
+    "line end: the text was refused, its open line ends after 30 days, and then it loses",
+    joinsEvent(
+      ...isRefused,
+      ...opensAfter(0, 31),
+      sync(0),
+      sync(1),
+      erase(1),
+      sync(0),
+    ),
+    {
+      breaks: "OFFER",
+      // Its smallest page holds the event with its task, so the text wins there.
+      checkOnServer: all(hasNoLine(0), holds("task", { text: "v2" })),
+    },
+  ),
+]
+
+/**
+ * Each device has a line with another text of the same event, and brings it back while
+ * the account is full. The one of device 0 is refused, and there is room later.
+ */
+const refusedBothWays = (...then: readonly Action[]) =>
+  script([EVENT], 2, [
+    type(0, "v1"),
+    sync(0),
+    remove(1),
+    sync(1),
+    type(0, "typed"),
+    sync(0),
+    { a: "fillAccounts", isFull: true },
+    bringBack(1),
+    bringBack(0),
+    sync(0),
+    ...then,
+  ])
+const hasRoom: Action = { a: "fillAccounts", isFull: false }
+const everyDay = (d: number, days: number): readonly Action[] =>
+  Array.from({ length: days }, () => [wait(24), sync(d)]).flat()
+const REFUSED_BACK: readonly Case[] = [
+  define(
+    // `design.md`: the line stays as long as its text is refused.
+    "line end: the text that was brought back is refused for 31 days, and then it loses",
+    refusedBothWays(wait(31 * 24), hasRoom, sync(1), sync(0)),
+    { check: all(lines(0, "typed"), hasTitle("personalEvent", "v1")) },
+  ),
+  define(
+    "line end: the text that was brought back is refused every day for 31 days, and then it loses",
+    refusedBothWays(...everyDay(0, 31), hasRoom, sync(1), sync(0)),
+    { check: all(lines(0, "typed"), hasTitle("personalEvent", "v1")) },
+  ),
+  define(
+    "line end: the text that was brought back is refused for 31 days, and then it wins",
+    refusedBothWays(
+      wait(31 * 24),
+      hasRoom,
+      edit(0, color, 0, 1),
+      sync(0),
+      sync(1),
+      sync(0),
+    ),
+    { check: all(hasNoLine(0), hasTitle("personalEvent", "typed")) },
   ),
 ]
 
@@ -354,6 +420,7 @@ const OTHER_VALUE_WAITS = define(
 export const LINE_END_CASES: readonly Case[] = [
   ...THIRTY_DAYS,
   ...REFUSED,
+  ...REFUSED_BACK,
   ...ASKED,
   ...TWO_TEXTS,
   ...WITHOUT_ACCOUNT,

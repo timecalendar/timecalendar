@@ -51,6 +51,17 @@ const OTHER_RESTORED_TASK = id("a", 12)
 const OTHER_TASK = id("a", 13)
 const OTHER_EVENT = id("e", 3)
 const UNKNOWN_EVENT = id("e", 4)
+/** Its student deleted the event to which it had just gone. */
+const goneWithEvent = (n: number, record: string, at: string | null) =>
+  ({
+    id: id("c", n),
+    kind: "task",
+    record,
+    at,
+    seen: 38,
+    delete: true,
+    withEvent: true,
+  }) as const
 const RESTORE_TIME = "1970-01-01T00:00:00Z"
 const restoredTask = (text: string, position: string) => ({
   owner: { personalEvent: RESTORED },
@@ -1805,6 +1816,63 @@ const deletions: Exchange[] = [
       ],
       position: 43,
       count: 0,
+    },
+  },
+  {
+    ...SYNC,
+    name: "tasks deleted with the event that they had just gone to",
+    about:
+      "This device moved four tasks to an event and deleted it, before the account heard of the moves. Another device moved the first one to a class later, and the second one at the same time. The account has the third one where it was before. The move of the last one was given back, without a time. The first and the last one stay.",
+    before: server(41, [
+      stored("personalEvent", EVENT, 29, DENTIST),
+      stored("task", CLASS_TASK, 30, REPORT, {
+        owner: field(REPORT.owner, 40, LATER),
+      }),
+      stored("task", OTHER_TASK, 31, REPORT, {
+        owner: field({ personalEvent: OTHER_EVENT }, 41, AT),
+      }),
+      stored("task", id("a", 14), 32, REPORT),
+      stored("task", id("a", 15), 33, REPORT, {
+        owner: field({ personalEvent: OTHER_EVENT }, 39),
+      }),
+    ]),
+    request: request(38, [
+      {
+        id: id("c", 1),
+        kind: "personalEvent",
+        record: EVENT,
+        at: LATER,
+        seen: 38,
+        delete: true,
+      },
+      goneWithEvent(2, CLASS_TASK, AT),
+      goneWithEvent(3, OTHER_TASK, AT),
+      goneWithEvent(4, id("a", 14), AT),
+      goneWithEvent(5, id("a", 15), null),
+    ]),
+    answer: {
+      ...page,
+      results: [
+        { id: id("c", 1), status: "ok", version: 42 },
+        { id: id("c", 2), status: "older", version: 40 },
+        { id: id("c", 3), status: "ok", version: 43 },
+        { id: id("c", 4), status: "ok", version: 44 },
+        { id: id("c", 5), status: "older", version: 39 },
+      ],
+      records: [
+        {
+          kind: "task",
+          record: id("a", 15),
+          version: 39,
+          fields: { ...REPORT, owner: { personalEvent: OTHER_EVENT } },
+        },
+        { kind: "task", record: CLASS_TASK, version: 40, fields: REPORT },
+        { kind: "personalEvent", record: EVENT, version: 42, deleted: true },
+        { kind: "task", record: OTHER_TASK, version: 43, deleted: true },
+        { kind: "task", record: id("a", 14), version: 44, deleted: true },
+      ],
+      position: 44,
+      count: 2,
     },
   },
   {

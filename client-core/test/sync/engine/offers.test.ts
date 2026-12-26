@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type {
+  AnyRecord,
+  ChangeResult,
   Fields,
   LocalRecord,
   OfferedText,
@@ -270,6 +272,114 @@ describe("a change of a task that the account no longer has", () => {
   })
 })
 
+// A copy of the phone sends what the other phone replaced: the account has the item.
+describe("a change that is over, of an item that the account still has", () => {
+  const event = { kind: "personalEvent", record: EVENT }
+  const rowOf = (ref: RecordRef, more: Partial<QueueRow>) =>
+    creationOf(ref, { action: "set", at: NOW, seen: 5, ...more })
+  const answer = (
+    records: readonly LocalRecord[],
+    queue: readonly QueueRow[],
+    gone: readonly QueueRow[],
+    living: readonly Omit<AnyRecord, "version">[],
+  ) => {
+    const operations = applyPage(
+      {
+        revision: 1,
+        memory: null,
+        queue,
+        records,
+        download: null,
+        offers: [],
+        setAside: null,
+      },
+      {
+        changes: gone.map((row) => ({ ...row, set: { text: "typed" } })),
+      },
+      {
+        results: gone.map(({ id }) => ({ id, status: "gone", version: 9 })),
+        records: living.map((one) => ({ ...one, version: 9 })),
+        position: 9,
+        more: false,
+      },
+      { now: NOW, newId: () => "new" },
+    )
+    return {
+      left: operations.flatMap((one) => (one.do === "unqueue" ? one.ids : [])),
+      removed: operations.filter((one) => one.do === "remove"),
+      offered: operations.flatMap((one) =>
+        one.do === "offer" ? [one.offer] : [],
+      ),
+    }
+  }
+
+  it("leaves an event with its tasks and its other changes", () => {
+    const task = { ...TASK, fields: taskOf(EVENT, "on it") }
+    const here = { ...event, fields: { title: "typed", notes: "waits" } }
+    const title = rowOf(event, { id: "title", fields: ["title"] })
+    const notes = rowOf(event, { id: "notes", fields: ["notes"] })
+    const text = rowOf(TASK, { id: "text", fields: ["text"] })
+    const living = { ...event, fields: { title: "Dentist", notes: "" } }
+    expect(
+      answer([here, task], [title, notes, text], [title], [living]),
+    ).toEqual({
+      left: ["title"],
+      removed: [],
+      offered: [
+        expect.objectContaining({ ...event, tasks: [], closed: false }),
+      ],
+    })
+  })
+
+  it("leaves with the others of the same item, its creation too, and one line", () => {
+    const creation = creationOf(TASK, { id: "creation" })
+    const typed = rowOf(TASK, { id: "typed", fields: ["text"] })
+    const moved = rowOf(TASK, { id: "moved", fields: ["owner"] })
+    const here = { ...TASK, fields: taskOf(EVENT, "typed") }
+    const living = { ...TASK, fields: taskOf(EVENT, "old") }
+    const { left, removed, offered } = answer(
+      [here],
+      [creation, typed, moved],
+      [creation, typed],
+      [living],
+    )
+    expect(left.toSorted()).toEqual(["creation", "typed"])
+    expect(removed).toEqual([])
+    expect(offered).toMatchObject([{ fields: { text: "typed" } }])
+  })
+
+  it("makes no line for a text that the item still has", () => {
+    const typed = rowOf(TASK, { id: "typed", fields: ["text"] })
+    const here = { ...TASK, fields: taskOf(EVENT, "typed") }
+    expect(answer([here], [typed], [typed], [here])).toEqual({
+      left: ["typed"],
+      removed: [],
+      offered: [],
+    })
+  })
+
+  it("ends the deletion of a calendar that was merged into another one", () => {
+    const calendar = { kind: "calendar", record: "calendar" }
+    const deletion = rowOf(calendar, { id: "deletion", action: "delete" })
+    const merged = {
+      ...calendar,
+      deleted: true,
+      mergedInto: "other",
+    } as const
+    const { left } = answer([], [deletion], [deletion], [merged])
+    expect(left).toEqual(["deletion"])
+  })
+
+  it("takes the item and all that waits when no record comes with it", () => {
+    const typed = rowOf(TASK, { id: "typed", fields: ["text"] })
+    const moved = rowOf(TASK, { id: "moved", fields: ["owner"] })
+    const here = { ...TASK, fields: taskOf(EVENT, "typed") }
+    const { left, removed } = answer([here], [typed, moved], [moved], [])
+    expect(left.toSorted()).toEqual(["moved", "typed"])
+    expect(removed).toHaveLength(1)
+  })
+})
+
 it.each([
   ["nothing says where they are", undefined],
   ["the account brings them on this event", taskOf(EVENT, "old")],
@@ -353,6 +463,72 @@ describe("a value that this version does not know", () => {
     expect(getTexts({ ...event, fields: { title, location: "" } })).toEqual([
       ["title", title],
     ])
+  })
+})
+
+describe("a text brought back into a task that goes with an event deleted here", () => {
+  // Another phone gave the task another text, and moved it to an event that this device
+  // deletes. The item is not received, so the screen keeps the text that was brought back.
+  const position = 47
+  const ref = { kind: "task", record: restoredTask } as const
+  const asked = backWith("asked")
+  const creation = creationOf(asked)
+  const deletion: QueueRow = {
+    ...creationOf({ kind: "personalEvent", record: "deleted" }),
+    action: "delete",
+    fields: [],
+    at: NOW,
+    accepted: 44,
+  }
+  const waiting = line({ fields: taskOf(EVENT, "asked"), restored: true })
+
+  function readPage(results: readonly ChangeResult[]) {
+    const event = { kind: "personalEvent", record: restoredEvent, fields: {} }
+    return applyPage(
+      {
+        revision: 1,
+        memory: { status: "on" } as Snapshot["memory"],
+        records: [event, asked],
+        queue: [deletion, creation],
+        download: null,
+        offers: [waiting],
+        setAside: null,
+      },
+      {
+        changes: [
+          { id: creation.id, ...ref, at: null, seen: 0, set: asked.fields },
+        ],
+      },
+      {
+        results,
+        records: [
+          {
+            ...ref,
+            version: position,
+            fields: taskOf("deleted", "renamed"),
+          },
+        ],
+        position,
+        more: results.length === 0,
+      },
+      { now: NOW, newId: () => "new" },
+    ).filter((one) => one.do === "offer" || one.do === "dropOffer")
+  }
+
+  it("has a line when the deletion and the text are read on one page", () => {
+    const taken = { id: creation.id, status: "ok", version: 45 } as const
+    const own = {
+      record: getEarlierId({ ...TASK, fields: taskOf(EVENT, "asked") }),
+    }
+    const offer = { ...own, fields: { text: "asked" }, restored: false }
+    expect(readPage([taken])).toMatchObject([
+      { do: "dropOffer", offer: TASK },
+      { do: "offer", offer: { ...offer, closed: false } },
+    ])
+  })
+
+  it("still waits when the account has not answered about it", () => {
+    expect(readPage([])).toEqual([])
   })
 })
 

@@ -940,6 +940,164 @@ describe("one sync", () => {
     })
   })
 
+  describe("deletes a task only because its event was deleted", () => {
+    const hour = 3_600_000
+    const at = (hours: number) =>
+      new Date(Date.now() + hours * hour).toISOString()
+    const inClass = {
+      class: {
+        uid: "Cours-1",
+        title: "Algèbre",
+        titleKey: "algèbre",
+        start: "2026-10-05T06:00:00Z",
+        end: "2026-10-05T08:00:00Z",
+        location: null,
+        calendarId: "calendar",
+        hadTwin: false,
+      },
+    }
+    /** The device moved the task two hours ago, and the account did not hear of it. */
+    const removal = (more: object = {}) => ({
+      ...deletion("delete", "task", 3),
+      kind: "task",
+      at: at(-2),
+      withEvent: true,
+      ...more,
+    })
+    const moveTo = (owner: object, more: object = {}) => ({
+      ...taskChange("later", "task", { owner }),
+      at: at(-1),
+      seen: 3,
+      ...more,
+    })
+    const there = { personalEvent: "there" }
+    const older = [{ id: "delete", status: "older", version: 4 }]
+    const deleted = [{ id: "delete", status: "ok", version: 5 }]
+    const isLive = async () => (await stored("task")).deletedAt === null
+
+    /** The task is on the first event, at position 3. */
+    beforeEach(() =>
+      send([
+        eventChange("one", "here"),
+        eventChange("two", "there"),
+        {
+          ...taskChange("three", "task", {
+            owner: { personalEvent: "here" },
+            text: "Rendre la clé",
+            done: false,
+            position: "V",
+          }),
+          at: at(-5),
+        },
+      ]),
+    )
+
+    it.each([
+      ["another event", there],
+      ["the same event again", { personalEvent: "here" }],
+      ["a class", inClass],
+    ])("and keeps it on %s, where it was moved later", async (_name, owner) => {
+      await send([moveTo(owner)], 3)
+
+      const { results, records } = await send([removal()], 3)
+
+      expect(results).toEqual(older)
+      expect(records).toEqual([
+        expect.objectContaining({
+          record: "task",
+          version: 4,
+          fields: expect.objectContaining({ owner }) as object,
+        }),
+      ])
+      expect(await stored("task")).toMatchObject({
+        deletedAt: null,
+        discarded: null,
+      })
+    })
+
+    it("and keeps it for a move that was given back without a time", async () => {
+      await send([moveTo(there, { at: at(-30) })], 3)
+
+      const { results } = await send([removal({ at: null })], 3)
+
+      expect(results).toEqual(older)
+    })
+
+    it.each([
+      ["was moved earlier", [{ at: at(-3) }, {}]],
+      ["was moved later, and the device had seen it", [{}, { seen: 4 }]],
+      ["was deleted by itself", [{}, { withEvent: undefined }]],
+      ["has another word for it", [{}, { withEvent: "yes" }]],
+    ])("and deletes it when it %s", async (_name, [moved, removed]) => {
+      await send([moveTo(there, moved)], 3)
+
+      const { results } = await send([removal(removed)], 3)
+
+      expect(results).toEqual(deleted)
+      expect(await isLive()).toBe(false)
+    })
+
+    it("and deletes it when only its text was changed later, which is given back", async () => {
+      const text = "Rendre les deux clés"
+      await send([{ ...moveTo(there), set: { text } }], 3)
+
+      const { results, records } = await send([removal()], 3)
+
+      expect(results).toEqual(deleted)
+      expect(records).toMatchObject([{ deleted: true, discarded: { text } }])
+    })
+
+    it("and answers the same when the deletion is repeated", async () => {
+      await send([moveTo(there)], 3)
+      await send([removal()], 3)
+      // Still the first result, also when the task moved once more since.
+      await send([moveTo(inClass, { id: "again", at: at(0), seen: 4 })], 4)
+
+      const { results } = await send([removal()], 3)
+
+      expect(results).toEqual(older)
+      expect(await isLive()).toBe(true)
+    })
+
+    it("and takes nothing of what the deletion replaced from a copied phone", async () => {
+      const typed = {
+        ...taskChange("typed", "task", { text: "Rendre les deux clés" }),
+        seen: 3,
+      }
+      await send([moveTo(there)], 3)
+      await send([removal({ replaces: ["typed"] })], 3)
+
+      const { results } = await send([typed], 3)
+
+      expect(results).toEqual([{ id: "typed", status: "gone", version: 4 }])
+      expect((await stored("task")).fields).toMatchObject({
+        text: "Rendre la clé",
+        owner: there,
+      })
+    })
+
+    it("and says nothing of the kind on any other change", async () => {
+      const title = { title: "Orthodontiste" }
+      await send([
+        { ...eventChange("title", "here"), set: title, seen: 3 },
+        { ...eventChange("other", "there"), set: title, seen: 3 },
+      ])
+
+      const { results } = await send(
+        [
+          moveTo(there, { withEvent: true }),
+          { ...deletion("event", "here", 3), at: at(-2), withEvent: true },
+        ],
+        3,
+      )
+
+      expect(results).toEqual([
+        { id: "later", status: "ok", version: 6 },
+        { id: "event", status: "ok", version: 7 },
+      ])
+    })
+  })
+
   describe("moves a task to an event already deleted", () => {
     const owner = { personalEvent: "there" }
     const move = (set: object = {}, more: object = {}) => ({

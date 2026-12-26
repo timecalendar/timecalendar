@@ -215,7 +215,12 @@ class Student {
       ...(earlier.length > 0 &&
         this.often(0.3) && { replaces: [this.one(...earlier).id] }),
     }
-    if (this.often(0.1)) return { ...change, delete: true }
+    if (this.often(0.1))
+      return {
+        ...change,
+        delete: true,
+        ...(this.often(0.5) && { withEvent: true }),
+      }
     const all = this.fieldsOf(kind)
     // Whole items often enough: a creation needs its fields.
     const set = this.some(all, this.one(0.3, 1, 1))

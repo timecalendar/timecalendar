@@ -14,6 +14,7 @@ Name | Type | Description | Notes
 **set** | **{ [key: string]: any; }** | One field, or all of them for a new item. By field name, with the values of &#x60;SyncFieldsByKind&#x60;. An absent field was never set, null was cleared. | [default to undefined]
 **link** | **string** | Creating a calendar, or adding again one that the server no longer has: the token of the school calendar. Checked, never stored. | [optional] [default to undefined]
 **_delete** | **boolean** |  | [default to undefined]
+**withEvent** | **boolean** | Only for a task whose event the student deleted, and not the task itself. &#x60;at&#x60; is the time of its move to that event. When the task was moved later elsewhere, it stays, and the result is &#x60;older&#x60;. Ignored on any other change. | [optional] [default to undefined]
 
 ## Example
 
@@ -30,6 +31,7 @@ const instance: SyncChange = {
     set,
     link,
     _delete,
+    withEvent,
 };
 ```
 

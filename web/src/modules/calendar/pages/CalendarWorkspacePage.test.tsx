@@ -13,6 +13,7 @@ import {
 } from "../store/calendarStore"
 import { createMemoryBackend } from "../store/workspaceBackend"
 import { refreshAnswer } from "../testing/refreshAnswer"
+import { answerNothingOffered } from "../testing/clientConfiguration"
 import { pointApiAtTestServer, TEST_API_URL } from "../testing/serverFnStub"
 import { openTestWorkspace } from "../testing/workspace"
 import { CalendarWorkspacePage } from "./CalendarWorkspacePage"
@@ -47,6 +48,7 @@ const originalStorageDescriptor = Object.getOwnPropertyDescriptor(
 beforeEach(async () => {
   await openTestWorkspace()
   pointApiAtTestServer()
+  answerNothingOffered()
   window.location.hash = ""
 })
 

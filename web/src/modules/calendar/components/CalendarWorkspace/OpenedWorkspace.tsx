@@ -173,6 +173,7 @@ export function OpenedWorkspace() {
           onHidden={onHidden}
         />
         <PersonalEventDialogs
+          events={events}
           selection={selection}
           form={personalEventForm}
           onPlaced={navigation.goTo}
