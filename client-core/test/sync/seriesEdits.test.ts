@@ -546,7 +546,10 @@ describe("a new rule that starts on an earlier day, and another device", () => {
     form: formOf(practiceOn(day), { ...practiceOn(to), location }),
     repeat: { weekdays },
   })
-  const into = (day: number, location: string): SeriesEdit => ({
+  const into = (
+    day: number,
+    location: string,
+  ): Extract<SeriesEdit, { do: "change" }> => ({
     do: "change",
     form: formOf(practiceOn(day), { location }),
   })
