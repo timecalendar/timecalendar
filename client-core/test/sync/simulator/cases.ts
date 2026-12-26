@@ -118,12 +118,8 @@ export const bringBack = (d: number, n = 0): Action => ({
   n,
 })
 /** Brings the line back that says this text. */
-export const bringBackText = (d: number, text: string): Action => ({
-  a: "restoreOffer",
-  d,
-  n: 0,
-  text,
-})
+export const bringBackText = (d: number, text: string) =>
+  ({ a: "restoreOffer", d, n: 0, text }) satisfies Action
 export const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
 export const step = (
   d: number,
@@ -146,11 +142,8 @@ export const clock = (d: number, minutes: number): Action => ({
   d,
   minutes,
 })
-export const signOut = (d: number): Action => ({
-  a: "signOut",
-  d,
-  mode: "keep",
-})
+export const signOut = (d: number) =>
+  ({ a: "signOut", d, mode: "keep" }) satisfies Action
 export const signIn = (
   d: number,
   account = 0,
@@ -185,7 +178,16 @@ export const slow = (
   minutes: number,
   field = title,
   fate: "ok" | "loseAnswer" | "twice" = "ok",
-): Action => ({ a: "slow", d, e, minutes, kind: 0, n: 0, field, fate })
+): Extract<Action, { a: "slow" }> => ({
+  a: "slow",
+  d,
+  e,
+  minutes,
+  kind: 0,
+  n: 0,
+  field,
+  fate,
+})
 /** The student deletes an item while a request of the same device is on its way. */
 export const removeDuring = (
   d: number,
@@ -4460,7 +4462,7 @@ const COPIED_PHONE: readonly Case[] = [
           ...slow(3, 2, 1, 2),
           n: 1,
           fate: "loseRequest",
-        } as Action,
+        },
         step(3),
         {
           ...removeDuring(2, 0, 1),

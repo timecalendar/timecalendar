@@ -107,6 +107,17 @@ describe("EventAccentBar", () => {
     ).toBe("no-hide-descendants")
   })
 
+  it("is twice as wide beside whole cards", async () => {
+    await render(
+      <EventRowSurface eventColor={BLUE}>
+        <EventAccentBar testID="bar" size="large" />
+      </EventRowSurface>,
+    )
+    expect(
+      screen.getByTestId("bar", { includeHiddenElements: true }),
+    ).toHaveStyle({ width: 6, backgroundColor: appearance().accent })
+  })
+
   it("fills the elapsed share of an event in progress, clamped to the bar", async () => {
     const view = await render(
       <EventRowSurface eventColor={BLUE}>

@@ -44,6 +44,7 @@ export const MATERIAL_GLYPHS = {
   qr_code_scanner: 0xf206,
   radio_button_unchecked: 0xe836,
   repeat: 0xe040,
+  schedule: 0xe8b5,
   school: 0xe80c,
   search: 0xe8b6,
   smartphone: 0xe32c,

@@ -286,8 +286,10 @@ class Server {
       ...(isLive(present) ? [present] : []),
       ...tasks.toSorted((a, b) => (a.record < b.record ? -1 : 1)),
     ]
-    // Without a list, only `seen` decides.
-    const shown = change.tasks?.slice(0, ACCOUNT_LIMITS.shownTasks)
+    // Without a list, or with something else in its place, only `seen` decides.
+    const shown = Array.isArray(change.tasks)
+      ? change.tasks.slice(0, ACCOUNT_LIMITS.shownTasks)
+      : undefined
     const isNotShown = (item: LiveRecord) =>
       item !== present && shown?.includes(item.record) === false
     const hasUnseen = items.some(
@@ -517,7 +519,8 @@ class Server {
       "version" in outcome
         ? outcome.version
         : (this.#find(change.kind, change.record)?.version ?? 0)
-    const status = change.delete ? "gone" : "older"
+    const isGone = change.delete || outcome.status === "gone"
+    const status = isGone ? "gone" : "older"
     for (const id of (change.replaces ?? []).slice(-ACCOUNT_LIMITS.replaces))
       if (!accepted.some(({ result }) => result.id === id))
         accepted.push({ result: { id, status, version }, written: null })

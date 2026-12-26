@@ -1,6 +1,7 @@
 import { fromZonedTime, toZonedTime } from "date-fns-tz"
 import { type ReactNode, useState } from "react"
 import {
+  Keyboard,
   Platform,
   Pressable,
   type StyleProp,
@@ -73,6 +74,10 @@ export function DateTimeField(props: DateTimeFieldProps) {
     <IosDateTimeField {...props} />
   )
 }
+
+// Android: a text field that keeps the focus brings the keyboard back when the dialog
+// closes. An iPhone puts it away by itself.
+const dismissKeyboard = () => Keyboard.dismiss()
 
 // The native picker follows the OS scheme, not the Settings override.
 function useThemeVariant() {
@@ -179,7 +184,10 @@ function AndroidPillsField({
             accessibilityLabel={`${label}, ${pill.text}`}
             error={error}
             disabled={disabled}
-            onPress={() => setStep({ kind: pill.opens })}
+            onPress={() => {
+              dismissKeyboard()
+              setStep({ kind: pill.opens })
+            }}
           />
         ))}
       </View>
@@ -280,7 +288,10 @@ function AndroidChainedField({
         accessibilityHint={fieldErrorHint(error)}
         accessibilityState={{ disabled }}
         disabled={disabled}
-        onPress={() => setStep({ kind: "date" })}
+        onPress={() => {
+          dismissKeyboard()
+          setStep({ kind: "date" })
+        }}
         style={StyleSheet.flatten([
           ...box.style,
           styles.row,

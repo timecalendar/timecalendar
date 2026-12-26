@@ -1,0 +1,66 @@
+{
+  "about": "A document that ends on Wednesday at 15:00. Wednesday is not said to be free, and its known class is shown.",
+  "document": {
+    "version": 1,
+    "revision": 1797000000000,
+    "locale": "fr",
+    "timeZone": "Europe/Paris",
+    "state": "ready",
+    "through": "2026-12-16T15:00:00+01:00",
+    "refreshedAt": null,
+    "events": [
+      {
+        "uid": "algo",
+        "title": "Algorithmique",
+        "location": "B204",
+        "startsAt": "2026-12-16T14:00:00+01:00",
+        "endsAt": "2026-12-16T16:00:00+01:00",
+        "color": "#3F51B5",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      }
+    ],
+    "allDay": []
+  },
+  "face": [
+    {
+      "at": "2026-12-15T12:00:00+01:00",
+      "why": "the class of the last day",
+      "rule": "nextDay",
+      "rectangle": "Demain 14:00 | Algorithmique | B204",
+      "small": "Mer. 14:00 | B204"
+    },
+    {
+      "at": "2026-12-16T15:30:00+01:00",
+      "why": "after the end, a class that is known to be in progress",
+      "rule": "inProgress",
+      "rectangle": "Jusqu’à 16:00 | Algorithmique | B204",
+      "small": "ends 16:00 | B204"
+    },
+    {
+      "at": "2026-12-16T16:00:00+01:00",
+      "why": "the rest of Wednesday is not known",
+      "rule": "nothingAhead",
+      "rectangle": "Ouvrez TimeCalendar sur l’iPhone",
+      "small": "Ouvrez TimeCalendar sur l’iPhone"
+    }
+  ],
+  "changesFrom": "2026-12-15T12:00:00+01:00",
+  "changes": [
+    "2026-12-16T00:00:00+01:00",
+    "2026-12-16T14:00:00+01:00",
+    "2026-12-16T14:10:00+01:00",
+    "2026-12-16T16:00:00+01:00"
+  ],
+  "list": [
+    {
+      "at": "2026-12-16T15:30:00+01:00",
+      "why": "after the end",
+      "days": {
+        "Aujourd’hui": ["En cours | 14:00 – 16:00 | Algorithmique | B204"]
+      },
+      "ending": "Ouvrez TimeCalendar sur l’iPhone"
+    }
+  ]
+}

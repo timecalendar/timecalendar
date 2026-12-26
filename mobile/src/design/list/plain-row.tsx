@@ -28,7 +28,8 @@ export type PlainRowProps = {
  * body text makes a row of 56 dp.
  *
  * Use it on Android for the details of an event, a fact or a task in each row. A list of
- * things to open is made of `ListRow`, a form of `ListCell`, and iPhone keeps its cards.
+ * things to open is made of `ListRow`, a form of `FormRow` or `ListCell`, and iPhone keeps
+ * its cards.
  * The row adds no semantics: what it holds has its own name and role.
  */
 export function PlainRow({

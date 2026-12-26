@@ -63,7 +63,6 @@ const move = (d: number, to: number): Action => ({
 /** The student types in this task while a request is on its way. */
 const writeDuring = (d: number, n: number): Action => ({
   ...slow(d, d, 0),
-  does: "edit",
   kind: task,
   n,
 })

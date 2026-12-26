@@ -251,6 +251,9 @@ describe("AndroidNumberField", () => {
       focusedIndicatorColor: Colors.light.text,
       unfocusedTextColor: Colors.light.text,
       focusedTextColor: Colors.light.text,
+      errorTextColor: Colors.light.text,
+      unfocusedLabelColor: Colors.light.textSecondary,
+      focusedLabelColor: Colors.light.text,
       cursorColor: Colors.light.primary,
     })
     expect(field.textSelectionColors).toEqual({

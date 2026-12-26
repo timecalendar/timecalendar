@@ -128,6 +128,7 @@ what may be filled when joining.
 | Requests per account | 60 a minute for sync, and 60 to read the account. 10 to start it, to delete it, to end the other sessions, and to match calendars |
 | Tokens in one request for matching calendars | 100 |
 | Ids in `replaces` | The server reads the last 500. More are never refused |
+| Ids in `tasks` | The server reads the first 500. More are never refused |
 | Ids in one request, of changes and in their `replaces` | 5,000. The server applies the first changes, and the others wait for the next request, as when a page is full |
 | Record id | 1 to 512 bytes in UTF-8 |
 | What the student types on one line: title, place, calendar name, subject name | 500 characters. A screen may accept less, never more |
@@ -256,7 +257,7 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
   The deletion of a task carries `"withEvent": true` when the student deleted its event and not the task itself (see
   Deletions). The server ignores it on any other change.
   The deletion of an event carries `tasks`, the ids of the tasks that the device showed on it, also when there are none.
-  The server reads at most 500. A task of the event that is not in the list counts as not seen. Without the list, only
+  The server reads the first 500. A task of the event that is not in the list counts as not seen. Without the list, only
   `seen` decides. The list is never a reason to refuse the change, and the server ignores it on any other change.
 - A change of a calendar that the account already has may carry `link` too: this is how a student adds again a calendar that
   the server no longer has, or gives a new link to one that stopped. The server uses it only when it no longer has the
@@ -335,8 +336,9 @@ others are refused by name. When the item exists already, each field is decided 
 none was applied and no link was used. The fields applied by one change share one version.
 
 A repeated change receives its first result, with `older` and `refused`, and the item as it is now. The ids that a change
-replaced are remembered too, as changes that wrote nothing: `older`, or `gone` when a deletion replaced them, never `ok`. A
-refused change is not remembered: sent again, it is decided again.
+replaced are remembered too, as changes that wrote nothing: `older`, or `gone` when a deletion replaced them or when the
+change that replaced them was itself answered `gone`, never `ok`. A refused change is not remembered: sent again, it is
+decided again.
 
 **Deletions**
 
@@ -365,7 +367,8 @@ refused change is not remembered: sent again, it is decided again.
   an event: otherwise the account would delete the task with the event it left. Nothing else changes place: the deletions keep
   their order, a move stays behind the creation of its task when that waits, and a move to an event whose deletion waits stays
   where it is. This last case needs a second tab or an old undo: when the account still has the task on another event deleted
-  in the same request, the task is lost with it.
+  in the same request, the task is deleted with that event. Its screen did not show the task, so `tasks` does not name
+  it, and the task is offered back on every device.
 - A task created on a deleted event is `gone`, and receives a marker. A task moved to a deleted event is `gone` too, when
   the `owner` of the change wins. Its marker carries `discarded`: the whole task, with the fields of the change that win.
   When `owner` loses, the change is an edit like any other.
@@ -518,10 +521,11 @@ work as follows.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. Only an open or a `restored` line whose own text is waiting to be sent, or a `restored` one whose text
-  was refused, stays longer: when this text loses, the line starts its 30 days then. A closed line does not wait, and neither
-  does an open line whose text was changed since. A `restored` line does wait until the account has answered about its items.
-  A device that signed out and kept its data still holds the queue, and sends it when the student comes back: its line
-  waits too.
+  was refused, stays longer: when this text loses, the line starts its 30 days then. One exception (D02, loss 15): a line
+  that a deletion made an ordinary one again after [Restaurer] does not know the copy that waits. It ends after its 30 days,
+  and does not start them again when the text of that copy loses. A closed line does not wait, and neither does an open line
+  whose text was changed since. A `restored` line does wait until the account has answered about its items. A device that
+  signed out and kept its data still holds the queue, and sends it when the student comes back: its line waits too.
   [Restaurer] and [Fermer] work without an account: the item is created on the device, nothing is queued, and it enters the
   next account like any other item.
 - At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join

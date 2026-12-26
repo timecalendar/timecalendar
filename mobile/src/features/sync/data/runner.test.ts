@@ -159,6 +159,21 @@ describe("the two seconds after an answer", () => {
 })
 
 describe("one at a time", () => {
+  it("asks once for each of ten events opened in a minute, and twice for ten at once", async () => {
+    const { runner, startedAt } = setUp()
+    const open = async (events: number, every: number) => {
+      const before = startedAt.length
+      for (let event = 0; event < events; event += 1) {
+        runner.askForNews()
+        await pass(every)
+      }
+      await pass(10_000)
+      return startedAt.length - before
+    }
+    expect(await open(10, 6000)).toBe(10)
+    expect(await open(10, 150)).toBe(2)
+  })
+
   it("makes one request of two moments at once", async () => {
     const { runner, startedAt } = setUp()
     runner.check()
@@ -221,6 +236,22 @@ describe("after a failure", () => {
     runner.check()
     await pass(120_000)
     expect(startedAt).toEqual([0, 10_000])
+  })
+
+  it("sends nothing for ten events opened, and the next try keeps its time", async () => {
+    const { runner, startedAt } = setUp({ answers: [offline(60_000)] })
+    runner.check()
+    // The first one is opened while the request that fails is on its way.
+    for (let event = 0; event < 10; event += 1) {
+      runner.askForNews()
+      await pass(5000)
+    }
+    expect(startedAt).toEqual([0])
+    await pass(20_000)
+    expect(startedAt).toEqual([0, 60_100])
+    runner.askForNews()
+    await pass(1000)
+    expect(startedAt).toEqual([0, 60_100, 70_000])
   })
 
   it("keeps silent for as long as the server asked, whoever returns", async () => {

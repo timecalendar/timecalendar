@@ -1,8 +1,10 @@
+import { ACCEPTED_LOSS_CASES } from "./acceptedLossCases"
 import { ASKED_AGAIN } from "./askedAgainCases"
 import { BETWEEN_PAGES } from "./betweenPagesCases"
 import { BLIND_SPOT_CASES } from "./blindSpotCases"
 import { BOTH_TEXTS } from "./bothTextsCases"
 import { CASES } from "./cases"
+import { COPIED_PHONE_CASES } from "./copiedPhoneCases"
 import { CUT_CREATIONS } from "./cutCreationCases"
 import { CLOSED_LINE_CASES } from "./closedLineCases"
 import { RESTORED_LINE_CASES } from "./restoredLineCases"
@@ -59,6 +61,7 @@ export const ALL_CASES = [
   ...RESTORED_LINE_CASES,
   ...DELETED_TEXT_CASES,
   ...EXCUSE_CASES,
+  ...ACCEPTED_LOSS_CASES,
   ...GONE_DATES,
   ...WITH_EVENT,
   ...SHOWN_TASKS,
@@ -97,6 +100,7 @@ export const ALL_CASES = [
   ...SERIES_REPAIR_CASES,
   ...LATE_PAGES,
   ...PARTS_OF_CREATIONS,
+  ...COPIED_PHONE_CASES,
   ...CUT_CREATIONS,
   ...LOST_ANSWERS,
 ]

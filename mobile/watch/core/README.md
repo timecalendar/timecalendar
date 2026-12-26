@@ -1,0 +1,40 @@
+# The rules of time
+
+What the watch shows at an instant, from the [document](../contract/README.md) of the iPhone.
+A Swift package with Foundation only. The rules come from
+[P01 and P02](../../../docs/projects/apple-watch/product.md) and
+[The rules of time](../../../docs/projects/apple-watch/design.md#the-rules-of-time).
+
+| Call                                    | Answer                                                                       |
+| --------------------------------------- | ---------------------------------------------------------------------------- |
+| `Arrival(data, stored: document)`       | What to do with a message. Only `.keep` replaces the stored file             |
+| `Reading(data)`                         | The stored file: a document, a newer version, or unreadable                  |
+| `Face(at: now, document)`               | What the face shows, and if the data is old                                  |
+| `FaceText(face, words)`                 | The same in words: hour, name, room, others, message, sentence for VoiceOver |
+| `FaceTimeline(from: now, document)`     | The first 60 changes of the face, and when to ask again                      |
+| `Agenda(at: now, document)`             | The days of the app, with their events and free periods                      |
+| `WatchWords(document, uses12HourClock)` | Hours, days and sentences in the language and the zone of the document       |
+
+`document` is null when the watch has received nothing.
+
+- **The last entry stays.** After the last entry of `FaceTimeline`, the face shows it until the
+  system asks again, and the system can be late. T08 must decide what the last entry shows then:
+  with 60 changes, it can be a class that ended hours ago.
+- **Every rule counts from the minute.** An event that begins at 08:00:30 begins at 08:00 on the
+  face, in the list and in the timeline. The end keeps its seconds.
+- **A day can be not certain.** An event with wrong hours is left out, but its day must not look
+  free: `Agenda` lists that day, also when nothing else is in it, with `AgendaRow.notCertain` as its
+  last line. T07 writes `WatchWords.openPhone` there.
+- **No date comes from the system.** `WatchWords` writes them as the Home screen of the iPhone does:
+  in English, the system writes "Dec 1" and "8:00 AM" where the app writes "1 Dec" and "08:00". In
+  French, both write the same.
+- **`Int` has 32 bits on many watches.** Milliseconds need `Int64`.
+- **A new case** is a moment in `../contract/examples/`, written by hand from the product, never
+  copied from the answer of the code.
+
+```sh
+swift test                                                                     # with Swift 6
+docker run --rm -v "$PWD/..:/w" -w /w/core swift:6.2-noble swift test          # without
+```
+
+`ci-watch-core.yml` runs them.

@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, View } from "react-native"
 
 import { SheetHeader } from "@/components/chrome"
 import { RootPage, StatusView } from "@/design"
@@ -31,6 +31,15 @@ type FormParams = {
 function firstParam(param: string | string[] | undefined): string | undefined {
   const raw = Array.isArray(param) ? param[0] : param
   return raw !== undefined && raw.length > 0 ? raw : undefined
+}
+
+const formSurface = () => (Platform.OS === "ios" ? "sheet" : "plain")
+
+/** On Android the title of the event is the headline of the form, and the bar has none. */
+function barTitle(title: string, hasForm: boolean) {
+  return Platform.OS === "android" && hasForm
+    ? { title, headerTitle: "" }
+    : { title }
 }
 
 type Blocked = Exclude<EventToEdit["status"], "idle" | "found"> | "read-only"
@@ -79,12 +88,12 @@ export default function PersonalEventFormScreen() {
   return (
     <>
       <Stack.Screen
-        options={{
-          title:
-            uid === undefined
-              ? t("personalEvents.form.createTitle")
-              : t("personalEvents.form.editTitle"),
-        }}
+        options={barTitle(
+          uid === undefined
+            ? t("personalEvents.form.createTitle")
+            : t("personalEvents.form.editTitle"),
+          editable,
+        )}
       />
       {editable ? null : (
         // The editor brings its own Cancel / Save; a status page still needs
@@ -99,7 +108,7 @@ export default function PersonalEventFormScreen() {
       )}
       <RootPage
         scrollsUnderHeader={editable}
-        surface="grouped"
+        surface={formSurface()}
         lane="readable"
         testID="personal-event-form-layout-owner"
       >

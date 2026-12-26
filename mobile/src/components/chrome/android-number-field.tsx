@@ -9,6 +9,7 @@ import { semantics, testID, width } from "@expo/ui/jetpack-compose/modifiers"
 import { useEffect, useRef } from "react"
 import { AccessibilityInfo, useWindowDimensions } from "react-native"
 
+import { useOutlinedFieldColors } from "@/components/chrome/compose-app-colors"
 import { SeededComposeHost } from "@/components/chrome/compose-host"
 import {
   materialSymbolSource,
@@ -68,7 +69,7 @@ export function AndroidNumberFieldContent({
   increaseLabel,
   testID: fieldTestID,
 }: AndroidNumberFieldProps) {
-  const theme = useTheme()
+  const fieldColors = useOutlinedFieldColors()
   const { fontScale } = useWindowDimensions()
   const shown = format(value)
   const text = useNativeState(shown)
@@ -126,17 +127,7 @@ export function AndroidNumberFieldContent({
       value={text}
       singleLine
       textStyle={{ textAlign: "center", fontSize, letterSpacing }}
-      colors={{
-        unfocusedIndicatorColor: theme.outline,
-        // The brand pink around a field looks like an error.
-        focusedIndicatorColor: theme.text,
-        // Left alone, Material draws these in tints of its own, a warm black and a brown.
-        unfocusedTextColor: theme.text,
-        focusedTextColor: theme.text,
-        cursorColor: theme.primary,
-      }}
-      // The highlight follows the handle, lighter.
-      textSelectionColors={{ handleColor: theme.primary }}
+      {...fieldColors}
       keyboardOptions={{ keyboardType: "number", imeAction: "done" }}
       keyboardActions={{ onDone: () => void field.current?.blur() }}
       onValueChange={type}

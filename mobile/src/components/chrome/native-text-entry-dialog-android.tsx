@@ -14,6 +14,10 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers"
 import { StyleSheet } from "react-native"
 
+import {
+  useDialogColorRoles,
+  useOutlinedFieldColors,
+} from "@/components/chrome/compose-app-colors"
 import { SeededComposeHost } from "@/components/chrome/compose-host"
 
 import { NativeErrorNotice } from "./native-error-notice"
@@ -39,10 +43,13 @@ export function NativeTextEntryDialogAndroid({
   // `useNativeState` captures initialValue once and is the source of truth for
   // fast native edits. Compose updates it before onValueChange crosses to JS.
   const buffer = useNativeState(initialValue)
+  const colorRoles = useDialogColorRoles()
+  const fieldColors = useOutlinedFieldColors()
   const saveDisabled = pending || submitDisabled
 
   return (
     <SeededComposeHost
+      colorOverrides={colorRoles}
       useViewportSizeMeasurement
       ignoreSafeAreaKeyboardInsets={false}
       modifiers={[testID("native-text-entry-dialog-android-host")]}
@@ -75,6 +82,7 @@ export function NativeTextEntryDialogAndroid({
             ]}
           >
             <OutlinedTextField
+              {...fieldColors}
               value={buffer}
               autoFocus
               enabled={!pending}
@@ -106,7 +114,11 @@ export function NativeTextEntryDialogAndroid({
           </Column>
         </AlertDialog.Text>
         <AlertDialog.DismissButton>
-          <TextButton onClick={onCancel} modifiers={[testID(ids.cancel)]}>
+          <TextButton
+            onClick={onCancel}
+            colors={{ contentColor: colorRoles.onSurfaceVariant }}
+            modifiers={[testID(ids.cancel)]}
+          >
             <Text>{cancelLabel}</Text>
           </TextButton>
         </AlertDialog.DismissButton>

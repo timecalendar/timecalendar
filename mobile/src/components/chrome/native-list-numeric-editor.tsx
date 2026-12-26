@@ -1,6 +1,5 @@
 import {
   AlertDialog,
-  Host as ComposeHost,
   OutlinedTextField,
   Text as MaterialText,
   TextButton,
@@ -31,7 +30,14 @@ import {
 import { useState } from "react"
 import { Platform, StyleSheet } from "react-native"
 
-import { useColorScheme } from "@/hooks/use-color-scheme"
+import {
+  useDialogColorRoles,
+  useOutlinedFieldColors,
+} from "@/components/chrome/compose-app-colors"
+import {
+  SeededComposeHost,
+  useResolvedScheme,
+} from "@/components/chrome/compose-host"
 import { useTheme } from "@/theme"
 
 import { NativeErrorNotice } from "./native-error-notice"
@@ -71,10 +77,6 @@ export type NativeListNumericEditorProps = {
   range?: NativeListNumericEditorRange | undefined
   onCancel: () => void
   onSubmit: (value: string) => void
-}
-
-function useResolvedScheme(): "light" | "dark" {
-  return useColorScheme() === "dark" ? "dark" : "light"
 }
 
 function clampToRange(
@@ -158,14 +160,10 @@ function IosNumericEditor(props: NativeListNumericEditorProps) {
 
 function AndroidNumericEditor(props: NativeListNumericEditorProps) {
   const buffer = useComposeNativeState(props.initialValue)
-  const colorScheme = useResolvedScheme()
-  const theme = useTheme()
+  const colorRoles = useDialogColorRoles()
+  const fieldColors = useOutlinedFieldColors()
   return (
-    <ComposeHost
-      colorScheme={colorScheme}
-      seedColor={theme.primary}
-      matchContents
-    >
+    <SeededComposeHost matchContents colorOverrides={colorRoles}>
       <AlertDialog
         modifiers={[testID(props.ids.container), imePadding()]}
         properties={{
@@ -179,6 +177,7 @@ function AndroidNumericEditor(props: NativeListNumericEditorProps) {
         </AlertDialog.Title>
         <AlertDialog.Text>
           <OutlinedTextField
+            {...fieldColors}
             value={buffer}
             autoFocus
             singleLine
@@ -203,6 +202,7 @@ function AndroidNumericEditor(props: NativeListNumericEditorProps) {
         <AlertDialog.DismissButton>
           <TextButton
             onClick={props.onCancel}
+            colors={{ contentColor: colorRoles.onSurfaceVariant }}
             modifiers={[testID(props.ids.cancel)]}
           >
             <MaterialText>{props.cancelLabel}</MaterialText>
@@ -217,7 +217,7 @@ function AndroidNumericEditor(props: NativeListNumericEditorProps) {
           </TextButton>
         </AlertDialog.ConfirmButton>
       </AlertDialog>
-    </ComposeHost>
+    </SeededComposeHost>
   )
 }
 
