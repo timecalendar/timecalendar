@@ -5,8 +5,10 @@ import {
   bringBackText,
   type Case,
   clone,
+  color,
   define,
   demand,
+  edit,
   EVENT,
   note,
   remove,
@@ -112,19 +114,31 @@ const deletedWith = (value: string) => [
   sync(1),
 ]
 
+type Prepared = {
+  readonly isCopied?: boolean
+  readonly hasNote?: boolean
+  readonly hasTask?: boolean
+}
+const write = (d: number, value: string, more: string, hasNote = false) => [
+  type(d, value),
+  ...(hasNote ? [type(d, more, note)] : []),
+]
 /**
  * Device 0 has a line of "asked" from before a restore of the server, under an id of its
- * own, and the same title again in the event that the restore gave back. That event is
- * deleted with "other", which device 0 does not know yet.
+ * own, because the event was deleted once more with "old".
  */
-const askedTwice = (...end: readonly Action[]): readonly Action[] => [
+const underItsOwnId = ({
+  isCopied,
+  hasNote,
+  hasTask = true,
+}: Prepared = {}): readonly Action[] => [
   add(0),
-  add(0, 1),
+  ...(hasTask ? [add(0, 1)] : []),
   sync(0),
   sync(1),
   sync(2),
   backUpServer,
-  type(0, "old"),
+  ...write(0, "old", "old note", hasNote),
   remove(1),
   sync(1),
   sync(0),
@@ -132,9 +146,9 @@ const askedTwice = (...end: readonly Action[]): readonly Action[] => [
   restoreServer,
   sync(0),
   sync(1),
-  type(1, "old"),
+  ...write(1, "old", "old note", hasNote),
   sync(1),
-  type(0, "asked"),
+  ...write(0, "asked", "secret", hasNote),
   remove(2),
   sync(2),
   sync(0),
@@ -142,18 +156,31 @@ const askedTwice = (...end: readonly Action[]): readonly Action[] => [
   restoreServer,
   sync(0),
   sync(2),
+  ...(isCopied ? [clone(0)] : []),
+]
+/** And the same title again in the event that the restore gave back, deleted here. */
+const typedAgain = (
+  prepared: Prepared,
+  ...end: readonly Action[]
+): readonly Action[] => [
+  ...underItsOwnId(prepared),
   typeTask(0, "typed"),
   remove(1, 1),
   sync(1),
   sync(0),
-  type(0, "asked"),
+  ...write(0, "asked", "secret", prepared.hasNote),
   remove(0),
+  ...end,
+]
+/** Another device deletes that event with "other", which device 0 does not know yet. */
+const deletedWithOther: readonly Action[] = [
   type(1, "other"),
   sync(1),
   remove(2),
   sync(2),
-  ...end,
 ]
+const askedTwice = (...end: readonly Action[]): readonly Action[] =>
+  typedAgain({}, ...deletedWithOther, ...end)
 /** Then device 2 gives "other" back before device 0 sends its two texts. */
 const waitsTwice = (
   between: readonly Action[],
@@ -171,6 +198,21 @@ const change = (d: number, n = 0): Action => ({
   ...type(d, "changed"),
   n,
 })
+/**
+ * The account is full, so nothing of device 0 arrives, and it asks for its two lines.
+ * Its copy sends the one and writes over it, so the other one waits alone.
+ */
+const refusedOnce: readonly Action[] = [
+  bringBackText(2, "other"),
+  { a: "fillAccounts", isFull: true },
+  bringBackText(0, "asked"),
+  bringBack(0),
+  sync(0),
+  { a: "fillAccounts", isFull: false },
+  bringBackText(3, "asked"),
+  change(3, 1),
+  sync(3),
+]
 
 export const ASKED_AGAIN: readonly Case[] = [
   // One press, and no line was ever closed by the student.
@@ -550,5 +592,189 @@ export const ASKED_AGAIN: readonly Case[] = [
       sync(0),
     ]),
     { check: hasNoLine(0) },
+  ),
+  // "A line that waits for the account is touched only for its own item" (`design.md`).
+  // Here for a text that lost and gets a line: the line of the other item says the same.
+  define(
+    "asked again: a text loses, and the line of the same text that waits goes on",
+    script(
+      [EVENT, TASK],
+      0,
+      typedAgain(
+        { isCopied: true },
+        ...deletedWithOther,
+        ...refusedOnce,
+        bringBackText(0, "asked"),
+        change(0, 2),
+        edit(0, color),
+      ),
+      { devices: 3 },
+    ),
+    { check: offersOpen(0, "asked") },
+  ),
+  define(
+    "asked again: a text loses, and the line of the same text that waits goes on when the device downloads everything",
+    script(
+      [EVENT, TASK],
+      0,
+      typedAgain(
+        { isCopied: true },
+        ...deletedWithOther,
+        ...refusedOnce,
+        backUpServer,
+        bringBackText(0, "asked"),
+        change(0, 2),
+        restoreServer,
+      ),
+      { devices: 3 },
+    ),
+    { check: offersOpen(0, "asked") },
+  ),
+  // For an open line that makes room for another text.
+  define(
+    "asked again: an open line moves, and the line of the same text that waits goes on",
+    script(
+      [EVENT, TASK],
+      0,
+      typedAgain(
+        { isCopied: true, hasNote: true },
+        bringBackText(3, "asked"),
+        { ...type(3, "other note", note), n: 1 },
+        sync(3),
+        type(1, "other"),
+        sync(1),
+        bringBack(0),
+        type(0, "edited"),
+      ),
+      { devices: 3 },
+    ),
+    { check: offersOpen(0, "secret") },
+  ),
+  define(
+    "asked again: an open line moves between two pages, and the line of the same text that waits goes on",
+    script(
+      [EVENT, TASK],
+      0,
+      typedAgain(
+        { isCopied: true, hasNote: true },
+        type(1, "other"),
+        sync(1),
+        bringBack(0),
+        type(0, "edited"),
+        step(0),
+        bringBackText(3, "asked"),
+        { ...type(3, "other note", note), n: 1 },
+        sync(3),
+      ),
+      { devices: 3, page: 1 },
+    ),
+    { check: offersOpen(0, "secret") },
+  ),
+  // For the text of the item itself, thrown away once more.
+  define(
+    "asked again: the same text is deleted once more, and the line of an earlier one that waits goes on",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(2),
+        backUpServer,
+        sync(1),
+        type(1, "old"),
+        sync(1),
+        type(0, "asked"),
+        remove(2),
+        sync(2),
+        sync(0),
+        clone(0),
+        restoreServer,
+        sync(2),
+        step(0),
+        step(0),
+        step(0),
+        type(0, "asked"),
+        remove(2),
+        sync(2),
+        bringBackText(0, "asked"),
+        bringBackText(3, "asked"),
+        type(3, "changed"),
+        sync(3),
+        step(0),
+        step(0),
+        step(0),
+        step(0),
+        wait(35 * 24),
+      ],
+      { devices: 3, page: 1 },
+    ),
+  ),
+  // And it does not say that the student read the text: it is in no list.
+  define(
+    "asked again: a line that waits does not say that the text beside was read",
+    script(
+      [EVENT, TASK],
+      0,
+      askedTwice(
+        bringBackText(2, "other"),
+        sync(2),
+        bringBackText(0, "asked"),
+        change(0),
+        bringBack(0),
+        clone(0),
+        sync(3),
+        bringBackText(3, "asked"),
+        change(3, 2),
+        sync(3),
+      ),
+      { devices: 3 },
+    ),
+    { check: offersOpen(0, "asked") },
+  ),
+  // The open line of the other item says "asked" since 22 days when this one loses. "With
+  // 30 new days" (`design.md`): the student sees the text on the screen until now.
+  define(
+    "asked again: a text loses, and the open line that says it already has 30 new days",
+    script(
+      [EVENT, TASK],
+      0,
+      typedAgain(
+        { isCopied: true },
+        bringBackText(3, "asked"),
+        change(3, 1),
+        bringBackText(0, "asked"),
+        change(3),
+        sync(3),
+        wait(35 * 24),
+      ),
+      { devices: 3 },
+    ),
+  ),
+  // The text is on the screen as the item of the other line only, and leaves it again.
+  define(
+    "asked again: an open line stays open when the item of another line with its text is back",
+    script(
+      [EVENT],
+      0,
+      [
+        ...underItsOwnId({ isCopied: true, hasTask: false }),
+        type(0, "asked"),
+        sync(0),
+        { a: "fillAccounts", isFull: true },
+        bringBackText(0, "asked"),
+        sync(0),
+        remove(2),
+        sync(2),
+        sync(0),
+        { a: "fillAccounts", isFull: false },
+        bringBackText(3, "asked"),
+        change(3, 1),
+        sync(3),
+      ],
+      { devices: 3 },
+    ),
+    { check: offersOpen(0, "asked") },
   ),
 ]

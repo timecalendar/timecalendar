@@ -60,4 +60,65 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     research: [],
     patches: [[EARLIER, "isNew || isAsked || isLost", "isNew || isLost"]],
   },
+  {
+    name: "lostOntoWhatWaits",
+    what: "a text that lost goes into the line of the same text that waits for another item",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "record: getFreeId(item, draft.offers)",
+        "record: getEarlierId(item)",
+      ],
+    ],
+  },
+  {
+    name: "openOntoWhatWaits",
+    what: "an open line that moves takes the place of the one of the same text that waits",
+    research: [],
+    patches: [
+      [
+        EARLIER,
+        "const record = isShut(present)",
+        "const record = !present.restored",
+      ],
+    ],
+  },
+  {
+    name: "takesWhatWaits",
+    what: "the text of an item is thrown away again, and the line of the same text that waits goes",
+    research: [],
+    patches: [[EARLIER, "    .filter(({ restored }) => !restored)\n", ""]],
+  },
+  {
+    name: "waitsSoWasRead",
+    what: "a line that waits, which no list shows, says that the student could read its text",
+    research: [],
+    patches: [
+      [OFFERS, "of offers.filter(({ restored }) => !restored))", "of offers)"],
+      [
+        OFFERS,
+        "closed: offer.closed }",
+        "closed: offer.closed && !offer.restored }",
+      ],
+    ],
+  },
+  {
+    name: "lostWithOldDate",
+    what: "a text loses, and the open line that says it already keeps its old date",
+    research: [],
+    patches: [[EARLIER, "isNew || isAsked || isLost", "isNew || isAsked"]],
+  },
+  {
+    name: "closesOpenWhenBesideExists",
+    what: "an open line closes when the item of another line with the same text is back",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "getItemRefs([offer]).every((ref) => find(ref) !== undefined)",
+        "items.every((one) => find(restoredRef(one)) ?? find(besideRef(one)))",
+      ],
+    ],
+  },
 ]
