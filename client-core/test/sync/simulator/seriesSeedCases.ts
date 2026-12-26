@@ -129,6 +129,16 @@ const twoDays: Action = {
   repeat: { until: last, weekdays: [4, 6] },
 } as Action
 
+/** It ends on a Sunday, three days after its last date. */
+const toSunday: Action = {
+  a: "addEvent",
+  d: laptop,
+  title: "Club",
+  day: first,
+  hour: ["18:00", 90],
+  repeat: { until: "2026-10-18" },
+}
+
 const ONE_DAY: readonly Case[] = [
   ...inBothOrders(
     "all start later with a new rule here, and a part starts on that same day there",
@@ -720,7 +730,7 @@ const REFUSED: readonly Case[] = [
       undo(laptop),
     ],
     all(shows("10-18 18:00 Club"), meets("ruleReplaced")),
-    { devices: 3, start: { ...club, repeat: { until: "2026-10-18" } } },
+    { devices: 3, start: toSunday },
   ),
 ]
 
