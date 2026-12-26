@@ -313,7 +313,7 @@ const keepsLastLink = ({ accounts: [account = []], requests }: End) => {
   )
 }
 
-const offersOf = ({ devices }: End, d: number, isClosed = false) =>
+export const offersOf = ({ devices }: End, d: number, isClosed = false) =>
   (devices[d]?.offers ?? []).filter(({ closed }) => closed === isClosed)
 const textsOf = (offers: readonly OfferedText[]) => JSON.stringify(offers)
 
