@@ -195,7 +195,7 @@ export function selectPersonalEventRow(
   reader: Pick<Transaction, "select"> = db,
 ) {
   const trimmed = uid.trim()
-  return db
+  return reader
     .select()
     .from(personalEvents)
     .where(
