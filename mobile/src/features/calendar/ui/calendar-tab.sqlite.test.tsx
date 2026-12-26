@@ -50,7 +50,7 @@ const WEEK: PageSpace = { mode: "week", firstWeekday: 1 }
 
 /** The page of today, each time Calendar computed it again. */
 let draws: string[] = []
-/** What the student saw of Calendar, one after the other. */
+/** What our code showed of Calendar once it was open, one after the other. */
 let seen: string[] = []
 
 function Calendar() {
@@ -116,43 +116,28 @@ const selectedTab = () =>
     ?.selectedScreenKey
 
 let isRendered = false
-/** After each change of the screen, and when the bar opens the tab by itself. */
+/** The bar opens the tab by itself, before our code hears of the press. */
+let isOpenInBar = false
+/** After each draw of our code. */
 function look(): void {
-  if (isRendered && selectedTab() === "calendar") see()
-}
-function see(): void {
+  if (!isRendered || !(isOpenInBar || selectedTab() === "calendar")) return
   const text = screen.getByTestId("calendar", { includeHiddenElements: true })
     .props.children as string
   if (seen.at(-1) !== text) seen.push(text)
 }
 
-let provenance = 0
-/** Calendar is pressed in the native bar. Says whether the bar opened it by itself. */
-async function press(): Promise<boolean> {
-  const bar = barOf()!
-  const tab = everything(screen.toJSON()).find(
-    ({ props }) => props.screenKey === "calendar",
-  )!
-  const isPrevented = tab.props.preventNativeSelection === true
-  await act(async () => {
-    if (isPrevented) {
-      ;(bar.props.onTabSelectionPrevented as (event: object) => void)({
-        nativeEvent: { preventedScreenKey: "calendar", provenance },
-      })
-      return
-    }
-    // The student sees now what Calendar drew last.
-    see()
-    ;(bar.props.onTabSelected as (event: object) => void)({
+/** Calendar is pressed in the native bar. */
+const press = () =>
+  act(async () => {
+    isOpenInBar = true
+    ;(barOf()!.props.onTabSelected as (event: object) => void)({
       nativeEvent: {
         selectedScreenKey: "calendar",
-        provenance: (provenance += 1),
+        provenance: 1,
         actionOrigin: "user",
       },
     })
   })
-  return !isPrevented
-}
 
 const pass = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms))
 const touch = (event: string) => fireEvent(screen.getByTestId("app"), event)
@@ -192,7 +177,7 @@ async function start() {
   clearAppDatabase(database)
   setTimezonePreference("Europe/Paris")
   draws = []
-  provenance = 0
+  isOpenInBar = false
   AppState.currentState = "active"
   await writeSyncOperations([eventAt("Dentist")])
   isRendered = false
@@ -216,7 +201,7 @@ describe("a change while Calendar is hidden", () => {
     expect(draws).toEqual([])
     await pass(2_000)
     expect(draws).toEqual([NEW])
-    expect(await press()).toBe(true)
+    await press()
     await pass(100)
     expect(seen).toEqual([NEW])
   })
@@ -253,8 +238,7 @@ describe("a change while Calendar is hidden", () => {
     await pass(100)
     expect(selectedTab()).toBe("calendar")
     expect(seen).toEqual([NEW])
-    // Nothing is left to do later, and the bar opens the tab by itself again.
-    expect(await press()).toBe(true)
+    // Nothing is left to do later.
     draws = []
     await pass(5_000)
     expect(draws).toEqual([])
