@@ -336,7 +336,7 @@ refused change is not remembered: sent again, it is decided again.
 **Deletions**
 
 - `discarded` is the whole item as it was. It accompanies a deletion that threw away a text the deleting device had
-  not seen: the `text` of a task, or the `title`, `time`, `location` or `description` of an event
+  not seen: the `text` of a task, or the `title`, `time`, `location`, `description` or `repeat` of an event
   ([D02](decisions/D02-conflict-rules.md)). An event and its tasks count together: one such text among them, or a task
   moved to the event since the device last looked, and the event and every task deleted with it all carry `discarded`. A
   move does not count when the task is deleted by its own id. Every device receives it with the deletion. It disappears
@@ -371,12 +371,14 @@ device keeps its items in memory and asks for the next page. It applies them all
 transaction. A page that carries results is applied at once. If anything fails, nothing is saved, and the device asks
 again from the position it had.
 
-A refused text stays on screen with its reason, and is not sent again until it is edited. One case differs: a calendar
-refused as `calendar_not_found` that another device then adds again. The device drops its refusal as soon as the account
-sends that calendar, and sends once, each with its own time, the values that were refused only because of it. A
-restore of the server can also bring that calendar back. The device does not send it again by itself. It stays there,
-listed as not in the account, until the student changes its name, its colour or its visibility: this sends it with
-everything that was refused because of it. When the account has the item and the device has no link for it, a whole
+A refused text stays on screen with its reason, and is not sent again until it is edited. One case differs: a refused
+creation of an item that the account has by now, because another device gave it. The creation is over, whatever refused
+it: a lost calendar, a full account, an item too large. The device drops its refusal as soon as the account sends that
+item, and sends once, each with its own time, the values that were refused only because of it. One that is refused again,
+alone, stays refused like any other. A restore of the server can also bring back a calendar refused as
+`calendar_not_found`. The device does not send it again by itself. It stays there, listed as not in the account, until
+the student changes its name, its colour or its visibility: this sends it with everything that was refused because of
+it. When the account has the item and the device has no link for it, a whole
 comparison ends every waiting creation of that calendar. Its values become edits with their own times. The answers
 other than 200 are in [Routes](#routes).
 
@@ -413,6 +415,16 @@ work as follows.
 - When a deletion arrives while something waits on the event or on one of its tasks, the device builds the offer in the same
   transaction from its own copy, with the tasks it never sent. An open offer of one task becomes the offer of its
   event. A task that comes on a later page joins the offer. A task deleted for itself is offered alone.
+- A task whose move to a deleted event is not accepted yet does not go with this event, because the account still has it
+  elsewhere. It stays with its rows until the account answers: `gone`, and it is offered, or `older`, and it is where the
+  account has it. After a restore, or in another account, the event may be unknown. The account then takes the task, which
+  stays under "Tâches sans cours" (edge case 124). Until then it is under "Tâches sans cours". A task that the same page
+  brings on another event stays too. A new task that was moved waits in the same way while its creation has no answer,
+  because the account may have it on its first event. If that creation is refused later, the task stays on the screen with
+  the reason. A task whose creation is already refused when the deletion arrives, also in the same answer, goes with the
+  event at once. So does a task created on the deleted event and never moved. But a task that the same page brings on another
+  event always stays, whatever waits here. Downloading everything does not wait, because it says whether the account has the
+  task.
 - When the student deletes the event on this device, an open offer of one of its tasks becomes the offer of the event with all
   its tasks, in the transaction of that edit, before the event is removed.
 - `deletedHere` says that this device deleted the item, which chooses the sentence. It is read before the row of the deletion is
@@ -449,7 +461,8 @@ work as follows.
 - After a restore, a task may be in the line of its event and be deleted alone with the same text. It then also has a line of
   its own: the student sees it twice, and loses nothing.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
-  is created there. When the line is closed, the task joins it, and a text that was never offered opens it.
+  is created there, but only offered while the student's deletion of it under that id still waits here. When the line is
+  closed, the task joins it, and a text that was never offered opens it.
 - An event or a task that was brought back already may be thrown away again with another text, which nobody has read. The line
   would close at once, so this text has a line of its own, open. [Restaurer] puts a task in its own event, or in the one that
   is back when its own is gone.
@@ -787,3 +800,12 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a task moved to an event already deleted is deleted too, and offered back): approved by advisor (Claude
   Opus 5.6 xhigh, task repeat-gate-move-to-deleted, round 1), 2026-12-25, verdict `approve option 1`, all texts applied;
   mandate: "hey can we go further and auto until the end this project"; evidence `main` at `3a2d69963`
+- Design, amendment (a task whose move to a deleted event is not accepted yet waits for the answer of the account): approved
+  by advisor (Claude Opus 5.6 xhigh, task advisor-two-texts, round 1), 2026-12-26, verdict `approve_with_edits`, edits
+  applied; mandate: "auto until the end"; evidence `main` at `3a2d69963`, #979 at `2216f071f`
+- Design, amendment (a new task that was moved waits for the answer too, and the page says where a task is): approved by advisor
+  (Claude Opus 5.6 xhigh, task advisor-two-texts, round 2), 2026-12-26, verdict `approve_with_edits`; mandate: "auto until the
+  end"; evidence `main` at `a794fb52b`, #980 at `96d1f2dc8`
+- Design, amendment (a task whose event the account no longer knows, edge case 124): approved by advisor (Claude Opus 5.6
+  xhigh, task advisor-eventless-task, round 1), 2026-12-26, verdict `approve_with_edits`; mandate: "auto until the end";
+  evidence `main` at `3e38d7cb7`, #980 at `1b70d60f1`

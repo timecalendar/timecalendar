@@ -1,3 +1,4 @@
+import { ASKED_AGAIN } from "./askedAgainCases"
 import { BETWEEN_PAGES } from "./betweenPagesCases"
 import { BLIND_SPOT_CASES } from "./blindSpotCases"
 import { CASES } from "./cases"
@@ -12,7 +13,7 @@ import { LOST_ANSWERS } from "./lostAnswerCases"
 import { LINE_END_CASES } from "./lineEndCases"
 import { MERGED_CALENDARS } from "./mergedCalendarCases"
 import { MOVED_TASKS } from "./movedTaskCases"
-import { MOVED_TO_DELETED } from "./movedToDeletedCases"
+import { MOVED_BETWEEN_PAGES, MOVED_TO_DELETED } from "./movedToDeletedCases"
 import { NOT_KEPT_CASES } from "./notKeptCases"
 import { OFFER_CASES } from "./offerCases"
 import { PAGE_CUT_CASES } from "./pageCutCases"
@@ -31,6 +32,7 @@ import { SERIES_REPAIR_CASES } from "./seriesRepairCases"
 
 /** Every script written by hand. */
 export const ALL_CASES = [
+  ...ASKED_AGAIN,
   ...BETWEEN_PAGES,
   ...BLIND_SPOT_CASES,
   ...CASES,
@@ -49,6 +51,7 @@ export const ALL_CASES = [
   ...WITHOUT_LINK,
   ...MOVED_TASKS,
   ...MOVED_TO_DELETED,
+  ...MOVED_BETWEEN_PAGES,
   ...REMOVED_CALENDARS,
   ...RESTORED_CALENDARS,
   ...RESTORED_VALUES,

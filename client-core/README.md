@@ -109,7 +109,8 @@ writes the list in one transaction, or nothing.
   one that its own rows hide until their page comes. A field typed in the same
   transaction stays as typed, whichever of the two comes first. The id of a deleted item
   never comes back: while its deletion waits, `QueueEdit` refuses to make the item again
-  by itself, and the whole transaction with it. Give another id.
+  by itself, and the whole transaction with it. Give another id. The engine keeps to this
+  rule too: a task whose deletion waits is offered, and not made again with its event.
 - Unknown kinds and fields are kept as they came. `memory` can be one JSON column.
 - A stored exam mark is `"forced"` or `"dismissed"` in `classes`, and `"yes"` or
   `"no"` in the account: the storage of each app translates.
@@ -574,7 +575,8 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
   hidden.
 - `untilAfterTimes` turns "10 times" into the day to save in `until`, or answers null
   when no rule could be saved with that end, after 2199 for example. It counts the days
-  of the rule, removed ones too.
+  of the rule, removed ones too unless `timesOn` answers 0 for them. For a series that
+  exists, give `times` to the edit instead: each answer then finds its own last day.
 - `summaryOfRepeat` says which sentence describes a rule, and each app writes it in its
   languages.
 - `src/events/zones.ts` is the only place that converts a time zone. It asks the
@@ -648,8 +650,9 @@ for (const write of plan.writes) save(write)
 - **`question` is a kind and not a text.** `nothing` has the answer to apply, and
   `onlyThisDate` when the form must say why. `confirm` has a sentence: `changeAll`,
   `changeFollowing` or `deleteFollowing`. `choose` has the `answers` in the order of the
-  screen. `hasDatesThatStay` says that some dates the student changed, or that have tasks,
-  stay after a new rule. Null: this edit cannot be written, because the date shows no more
+  screen. On the first date that shows and on the last one, "the following ones" are not
+  one of them, unless the rule changes. `hasDatesThatStay` says that some dates the student
+  changed, or that have tasks, stay after a new rule. Null: this edit cannot be written, because the date shows no more
   or because the new rule leaves no date.
 - **Each answer says how much it is about:** `dates` is a number of dates, or null when the
   series has no end, and `tasks` is how many tasks a deletion takes. Say these numbers, and
@@ -663,8 +666,8 @@ for (const write of plan.writes) save(write)
   A new title or a new room from another device changes nothing in it.
 - **The day and the hour of the form always show after a change**, also when another device
   moved the series while the form was open. When the series does not show them, the open
-  date stays there as an event of its own. The form must have moved its day to the first
-  picked one before it saves, and the plan writes what the form shows.
+  date stays there as an event of its own. An event that starts to repeat goes to the first
+  of the picked days when they leave out its own.
 - **An event of its own can become another date of its series.** When a new repetition has
   a date on the day and at the hour of the form, the event takes the name of that date,
   and the day that it leaves is free again.
@@ -724,6 +727,54 @@ days that the student sees.
 
 A deletion that asks nothing is refused when the event is no longer on the day where the
 student saw it (`shownAt`).
+
+### "Répéter" in the form
+
+`readRepeatForm` turns what the student picked into every word of the form and what it
+saves, for a new event and for one that exists. Keep what is picked (`RepeatValues`, empty
+when the form opens) next to the fields of the event, and read it again at each change:
+
+```ts
+const form = readRepeatForm({
+  content,
+  open, // the date on screen, or null for a new event
+  form: { opened: valuesWhenOpened, saved: valuesNow },
+  repeat: { choice: REPEAT_PRESETS.week, end: { by: "times", times: 10 } },
+  zone: "Europe/Paris", // of the device, for a rule that starts here
+  clock: intlClock,
+})
+```
+
+- `choice` and `end` are what the lines say. `presetsOn(form.day)` gives the lines of the
+  menu and `presetOf` the picked one, which is null for "Personnaliser…". `form.day` is the
+  day that they name: "Tous les jeudis" for a practice moved once to a Friday.
+- `rule` is for `summaryOfRepeat`. `first`, `skips`, `stops`, `dates` and `next` are the
+  sentences around it, null or empty when there is nothing to say.
+- On an earlier day than the open date, a new repetition starts on the day of the form: its
+  first date takes the name of that day. When another date shows between the two, or was
+  changed there, or another part starts there, also one that shows no date, it stays, and
+  the open date alone goes before it. "Tous" is then offered only when it gives the same
+  dates: not when the open date would leave its old day to another one, or show twice.
+- The open date is always the first one, also when the picked days leave it out: "3 fois" is
+  that date and two more. Once is then an error, for nothing would repeat. The days that
+  the series already has count as picked too, when the student picks them again.
+- The words are true for each answer that is offered. A number of times is kept as `times`
+  in `edit`, and `planSeriesEdit` turns it into a day for the answer, with the dates that
+  the series has at that moment. The answers can store other days, but their last date is
+  the same.
+- A series cut in two ends, in the form, on the last date that its part shows, whatever its
+  rule holds. It is stored only when the student picks another end: the same one, typed
+  again by its day or its number of times, keeps the dates that are there.
+- With an `error`, save nothing. Else a new event is saved with `created`, and an event that
+  exists with `edit` as the `repeat` of its `SeriesEdit`. `isChanged` tells the form that
+  closing it would lose something.
+- The page of a custom rule holds a `RepeatDraft`, from `draftOf` to `choiceOfDraft`. Its
+  sentence is what `readRepeatForm` answers for that choice.
+- Under "Supprimer les dates suivantes ?", `deleted` in what `askAbout` gives has the first
+  and the last date that go, and `deleted` in its question their number. The open date is
+  not one of them, nor are those that stay. `planAnswer` writes nothing once they changed.
+- `defaultRepeatEnd` is the day that "À une date" starts with, and `isUsefulRepeatEnd` says
+  whether to offer the day of the last class.
 
 ### The examples
 

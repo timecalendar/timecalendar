@@ -105,17 +105,17 @@ export const toEdits = (row: QueueRow): readonly QueueRow[] =>
  * value was refused. One that the account took already goes with its page, and one that
  * only waited for the creation keeps its older time: neither says it.
  */
-const speaksFor = ({ accepted, refused, at }: QueueRow, creation: QueueRow) =>
-  accepted === null &&
-  (refused.some(({ reason }) => reason !== "incomplete") ||
-    creation.at === null ||
-    (at !== null && at >= creation.at))
+const speaksFor = (row: QueueRow, creation: QueueRow) =>
+  isOnlyHere(row) &&
+  (row.refused.some(({ reason }) => reason !== "incomplete") ||
+    timeOf(row) >= timeOf(creation))
 
 /**
  * The rows of an item without this creation, which is over. A field typed again
  * since has its own edit, and so has one whose earlier edit is as recent, or was
  * refused. The others get one each, with the time and the place of the creation: an
- * older edit, sent again after a restore, stays before them.
+ * older edit, sent again after a restore, stays before them. So does a typed field that
+ * the device itself wrote again since: that row has no time, and ends as an older one.
  */
 export function splitCreation(
   rows: readonly QueueRow[],
@@ -125,7 +125,11 @@ export function splitCreation(
   const place = rows.indexOf(creation)
   const since = rows.slice(place + 1)
   const before = rows.slice(0, place).filter((row) => speaksFor(row, creation))
-  const others = [...before, ...since]
+  const isTyped = (row: QueueRow) => !isOnlyHere(row) || row.at !== null
+  const others = [
+    ...before,
+    ...since.filter((row) => isTyped(row) || speaksFor(row, creation)),
+  ]
   const isEdited = new Set(others.flatMap(({ fields }) => fields))
   const own = toEdits(creation).filter(
     ({ fields: [field = ""] }) => !isEdited.has(field),
@@ -138,25 +142,18 @@ export function splitCreation(
 }
 
 /**
- * The account refused to create this item, because the server had lost its
- * calendar or because of a value, and has the item by now: another device gave it.
- * The creation is over. What waited only because of it is sent, each value with
- * its own time. A value that was refused itself stays so, alone. When the whole
- * item was refused, for a full account, it stays refused whatever else was. Null
- * when there is no such creation.
+ * The account refused to create this item, and has it by now: another device gave
+ * it. The creation is over, whatever refused it: a full account takes the edits of
+ * an item that it has. What waited only because of it is sent, each value with its
+ * own time. A value that was refused itself stays so, alone. Null when there is no
+ * such creation.
  */
 export function sendRefused(
   rows: readonly QueueRow[],
   newId: () => string,
 ): readonly QueueRow[] | null {
   const creation = rows.find(
-    ({ action, refused }) =>
-      action === "create" &&
-      refused.length > 0 &&
-      refused.every(
-        ({ field, reason }) =>
-          reason === "calendar_not_found" || field !== null,
-      ),
+    ({ action, refused }) => action === "create" && refused.length > 0,
   )
   if (!creation) return null
   const isBehind = ({ refused }: QueueRow) =>

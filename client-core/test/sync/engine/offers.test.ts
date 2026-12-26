@@ -72,7 +72,7 @@ const creationOf = (
  */
 function deleteTask(
   records: readonly LocalRecord[],
-  discarded: string,
+  discarded: string | null,
   {
     queue = [],
     offers = [],
@@ -83,8 +83,14 @@ function deleteTask(
   const find = (ref: RecordRef) => draft.record(ref)?.fields
   applyDeletions({
     draft,
-    deleted: [{ ...TASK, discarded: taskOf(EVENT, discarded) }],
+    deleted: [
+      {
+        ...TASK,
+        ...(discarded !== null && { discarded: taskOf(EVENT, discarded) }),
+      },
+    ],
     find,
+    findComing: () => undefined,
     now: NOW,
     newId: () => "new",
   })
@@ -132,6 +138,19 @@ describe("a task deleted after its event was brought back", () => {
 
   it("is not offered when the event shows its text already", () => {
     expect(deleteTask([backWith("last")], "last").lines).toEqual([])
+  })
+
+  // The student deleted the task that came back, and that deletion still waits.
+  it.each([
+    ["is only offered", "last", [["task", "last"]]],
+    ["is not even offered, with a text that nobody misses", null, []],
+  ])("%s while its own deletion waits", (_, discarded, lines) => {
+    const seen = { ...TASK, fields: taskOf(EVENT, "seen") }
+    const waiting = creationOf(backWith(""), { action: "delete", fields: [] })
+    expect(deleteTask([seen], discarded, { queue: [waiting] })).toEqual({
+      restored: undefined,
+      lines,
+    })
   })
 
   it("has a line of its own for another text, and the first one stays", () => {
@@ -251,6 +270,27 @@ describe("a change of a task that the account no longer has", () => {
   })
 })
 
+it.each([
+  ["nothing says where they are", undefined],
+  ["the account brings them on this event", taskOf(EVENT, "old")],
+])("takes the tasks of a deleted event when %s", (_when, coming) => {
+  const event = { kind: "personalEvent", record: EVENT }
+  const records = [
+    { ...event, fields: { title: "Dentist" } },
+    { ...TASK, fields: taskOf(EVENT, "typed") },
+  ]
+  const draft = new Draft({ records, queue: [], offers: [] })
+  applyDeletions({
+    draft,
+    deleted: [event],
+    find: () => undefined,
+    findComing: () => coming,
+    now: NOW,
+    newId: () => "new",
+  })
+  expect(draft.records).toEqual([])
+})
+
 describe("a value that this version does not know", () => {
   const event: LocalRecord = {
     kind: "personalEvent",
@@ -285,6 +325,7 @@ describe("a value that this version does not know", () => {
         draft,
         deleted: [item],
         find: (ref) => draft.record(ref)?.fields,
+        findComing: () => undefined,
         now: NOW,
         newId: () => "new",
       })
@@ -383,7 +424,14 @@ describe("the line of a text that came back beside another one", () => {
     change(draft)
     const now = NOW
     const newId = () => "new"
-    applyDeletions({ draft, deleted, find: find(draft), now, newId })
+    applyDeletions({
+      draft,
+      deleted,
+      find: find(draft),
+      findComing: () => undefined,
+      now,
+      newId,
+    })
     closeRestored(draft, find(draft), { ...held, now })
     return draft
   }

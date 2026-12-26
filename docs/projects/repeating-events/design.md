@@ -270,3 +270,5 @@ code on newer data. An older website would leave the browsers already updated re
   option A, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `df7f70cbbffc` (without this section)
 - Design, amendment (a part that shows no date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-empty-part, round 6), 2026-12-25, verdict
   another option than those asked, the texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `0252852c801b` (without this section)
+- Design, amendment (who meets whom at a joining, seven cases): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-joining-cases, round 1), 2026-12-25, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `cc2294da85d7` (without this section)

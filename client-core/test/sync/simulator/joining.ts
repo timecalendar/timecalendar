@@ -360,15 +360,27 @@ function listLacking(joining: Joining): string[] {
 type Told = Omit<Contents, "calendars"> & {
   readonly calendars: readonly Json[]
 }
-/** Every rule of a script gives each day between two, so its days say it all. */
+/**
+ * Every rule of a script gives each day between two, so its days say it all. "A series
+ * shows the names from its own day until the one before the next series of the family
+ * starts" (design of the repeating events), and its shift moves them to other days.
+ */
 const isInSeries = (item: LocalRecord, all: readonly LocalRecord[]) => {
-  const date = item.fields.partOf as DateOf | null | undefined
+  const date = partOf(item)
   if (!date || item.fields.repeat) return false
-  return all.some(({ record, fields }) => {
-    const rule = fields.repeat as Repeat | null | undefined
-    const family = (fields.partOf as DateOf | null | undefined)?.event ?? record
-    if (!rule || family !== date.event) return false
-    return rule.from <= date.day && date.day <= (rule.until ?? date.day)
+  const family = all.flatMap((one) => {
+    const [rule, place] = [ruleOf(one), placeOf(one)]
+    return rule && place?.event === date.event
+      ? [{ rule, from: place.day }]
+      : []
+  })
+  return family.some(({ rule, from }) => {
+    const isOfNext = family.some(
+      (next) => next.from > from && next.from <= date.day,
+    )
+    if (date.day < from || isOfNext) return false
+    const day = moveDay(date, rule.shift)
+    return rule.from <= day && day <= (rule.until ?? day)
   })
 }
 /**
@@ -834,6 +846,8 @@ export function checkAdded(
   result: JoinResult | null,
   /** The one that was answered. Null when there was no question. */
   sheet: JoiningSheet | null,
+  /** This account already has the task on an event that nobody knows (edge case 124). */
+  isMovedAlone: (task: string, event: string) => boolean = () => false,
 ): void {
   const { before, after, account, deleted, setAside, knows } = joining
   const checkReplaced = (
@@ -930,7 +944,8 @@ export function checkAdded(
     const owner = eventOf(present)
     // An event that another device could not send was never here.
     const isHere = event !== null && before.dump.has(event)
-    if (owner && isHere && !after.dump.has(owner))
+    const isAlone = owner !== null && isMovedAlone(keyNow, owner)
+    if (owner && isHere && !after.dump.has(owner) && !(theirs && isAlone))
       fail(`${keyNow} lost its event`)
     if (item.kind !== "task" || theirs) continue
     // The same event, or the equal one that the account had.

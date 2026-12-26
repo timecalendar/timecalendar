@@ -215,6 +215,15 @@ describe("queueEdit, for what the device writes by itself", () => {
     expect(typed).toEqual([{ do: "queue", row: row({ id: "new-1" }) }])
   })
 
+  // The account may have it already, and another device a title that was typed later.
+  it("does not take the time of a creation that still waits", () => {
+    const at = iso(NOW - 60_000)
+    const fields = ["title", "time"]
+    const creation = row({ id: "creation", action: "create", fields, at })
+    const own = withContext({ rows: [creation] })
+    expect(rowsOf(queueEdit(follow, own))).toMatchObject([{ at: null }])
+  })
+
   it("changes an item that is here, and never creates it again", () => {
     expect(rowsOf(queueEdit(fill, withContext({})))).toEqual([
       row({ id: "new-1", fields: ["title"], at: null }),

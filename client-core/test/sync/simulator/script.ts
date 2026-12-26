@@ -82,8 +82,8 @@ export type Action =
       a: "slow"
       d: number
       e: number
-      /** Or deletes, or adds a missing calendar again. */
-      does?: "delete" | "addAgain"
+      /** Or deletes, adds a missing calendar again, or moves a task to event `field`. */
+      does?: "delete" | "addAgain" | "changeOwner"
       minutes: number
       kind: number
       n: number

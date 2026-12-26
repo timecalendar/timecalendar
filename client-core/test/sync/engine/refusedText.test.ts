@@ -111,49 +111,52 @@ describe("a text that the account refused, in an event brought back", () => {
     expect(await readLines(device)).toEqual([["mine", false]])
   })
 
+  // The account has the item by now, so its values go as edits of their own.
   it.each([
-    ["the whole item", [FULL]],
+    ["the whole item, for a full account", [FULL]],
+    [
+      "the whole item, too large",
+      [{ field: null, reason: "record_too_large" }],
+    ],
     [
       "the whole item, and a field that it does not know",
       [FULL, { field: "extra", reason: "unknown_field" }],
     ],
+    ["another field", [{ field: "owner", reason: "invalid" }]],
   ] as const)(
-    "is offered once it loses, after a refusal of %s",
+    "is offered once it loses, sent again after a refusal of %s",
     async (_, refused) => {
       const device = await withLine()
-      device.answer(refuses(...refused), page(theirs(42)))
+      device.answer(refuses(...refused), page(theirs(42)), loses)
       await device.client.syncNow()
       await device.client.syncNow()
-      // The account took nothing of it, so nothing is sent again by itself.
-      expect((await device.read()).queue).toMatchObject([{ refused }])
-      expect((await readTask(device))?.fields.text).toBe("mine")
-
-      await tick(device)
-      device.answer(loses)
-      await device.client.syncNow()
-      expect(device.requests.at(-1)?.changes).toMatchObject([
-        { at: null, set: { text: "mine" } },
-        { set: { done: true } },
-      ])
+      expect(device.requests.at(-1)?.changes).toContainEqual(
+        expect.objectContaining({ at: null, set: { text: "mine" } }),
+      )
       expect((await readTask(device))?.fields.text).toBe("theirs")
       expect(await readLines(device)).toEqual([["mine", false]])
     },
   )
 
-  it("is offered once it loses, sent alone after a refusal of another field", async () => {
+  it("goes with its own time when it was typed while the account was full", async () => {
     const device = await withLine()
-    device.answer(
-      refuses({ field: "owner", reason: "invalid" }),
-      page(theirs(42)),
-      loses,
-    )
+    device.answer(refuses(FULL), page(theirs(42)))
     await device.client.syncNow()
+    await device.save([
+      {
+        do: "change",
+        kind: "task",
+        record: restoredTask,
+        fields: { text: "typed" },
+      },
+    ])
+    device.answer(answers({ status: "ok", version: 43 }, { position: 43 }))
     await device.client.syncNow()
     expect(device.requests.at(-1)?.changes).toContainEqual(
-      expect.objectContaining({ at: null, set: { text: "mine" } }),
+      expect.objectContaining({ at: iso(NOW), set: { text: "typed" } }),
     )
-    expect((await readTask(device))?.fields.text).toBe("theirs")
-    expect(await readLines(device)).toEqual([["mine", false]])
+    expect((await device.read()).queue).toEqual([])
+    expect((await readTask(device))?.fields.text).toBe("typed")
   })
 
   it("has no line any more once the account took it", async () => {
@@ -188,5 +191,133 @@ describe("a text that the account refused, in an event brought back", () => {
     device.answer(loses)
     await device.client.syncNow()
     expect(await readLines(device)).toEqual([["mine", true]])
+  })
+})
+
+/** The other fields are taken. This one is refused alone. */
+const takesAllBut =
+  (name: string, refused: readonly Refusal[], version: number) =>
+  ({ changes }: SyncRequest) =>
+    ok(
+      page({
+        results: changes.map(({ id, set = {} }) =>
+          name in set
+            ? { id, status: "refused", refused }
+            : { id, status: "ok", version },
+        ),
+        position: version,
+      }),
+    )
+
+describe("an item that was refused whole, and that the account has by now", () => {
+  it("sends a text that is still too large once, then shows it as refused", async () => {
+    const TOO_LARGE: Refusal = { field: null, reason: "record_too_large" }
+    const mine = event({ description: "long ".repeat(1000), location: "Lyon" })
+    const at = iso(NOW - DAY)
+    const creation = row({
+      action: "create",
+      fields: Object.keys(mine.fields),
+      at,
+    })
+    const device = await createDevice(joined({}, [mine], [creation]))
+    device.answer(
+      refuses(TOO_LARGE),
+      page({ records: [live(event(), 42)], position: 42 }),
+      takesAllBut("description", [TOO_LARGE], 43),
+    )
+    for (let n = 0; n < 3; n++) await device.client.syncNow()
+    const sent = device.requests.flatMap(({ changes }) => changes)
+    expect(sent.filter(({ set = {} }) => "description" in set)).toMatchObject([
+      { at, set: mine.fields },
+      { at, set: { description: mine.fields.description } },
+    ])
+
+    // Three more syncs, and the item comes each time: the requests hold nothing.
+    const before = device.requests.length
+    device.answer(
+      ...[44, 45, 46].map((version) =>
+        page({
+          records: [live(event({ location: "Lyon" }), version)],
+          position: version,
+        }),
+      ),
+    )
+    for (let n = 0; n < 3; n++) await device.client.syncNow()
+    const later = device.requests.slice(before)
+    expect(later.map(({ changes }) => changes)).toEqual([[], [], []])
+    expect(await device.client.listRefused()).toMatchObject([
+      { record: EVENT, refused: [TOO_LARGE] },
+    ])
+    expect((await device.read()).queue).toMatchObject([
+      { action: "set", fields: ["description"], at },
+    ])
+    expect((await device.read()).records).toMatchObject([
+      { fields: mine.fields },
+    ])
+  })
+
+  // The account had too many calendars. A copy of this phone sent the same one later.
+  it("sends the values of a calendar, and takes the link of the account", async () => {
+    const onServer = (token: string) => ({
+      id: `on-server-${token}`,
+      token,
+      name: "L3 Info",
+      schoolName: null,
+      lastUpdatedAt: iso(NOW),
+      createdAt: iso(NOW),
+    })
+    const calendar = {
+      kind: "calendar",
+      record: "30000000-0000-4000-8000-000000000003",
+    }
+    const at = iso(NOW - DAY)
+    const creation = row({
+      ...calendar,
+      action: "create",
+      fields: ["name", "visible"],
+      at,
+    })
+    const mine = {
+      ...calendar,
+      fields: { name: "Mine", visible: true },
+      calendar: onServer("mine"),
+    }
+    const inAccount = {
+      ...calendar,
+      fields: { name: "Later", visible: true },
+      calendar: onServer("account"),
+      version: 42,
+    }
+    const device = await createDevice(joined({}, [mine], [creation]))
+    const all = { records: [inAccount], count: 1 }
+    device.answer(
+      refuses({ field: null, reason: "too_many_calendars" }),
+      page({ ...all, position: 42 }),
+      ({ changes }) =>
+        ok(
+          page({
+            ...all,
+            results: changes.map(({ id }) => ({
+              id,
+              status: "older" as const,
+              version: 42,
+            })),
+            position: 42,
+          }),
+        ),
+    )
+    for (let n = 0; n < 3; n++) await device.client.syncNow()
+    const [, ...sent] = device.requests.flatMap(({ changes }) => changes)
+    expect(sent).toHaveLength(2)
+    expect(sent).toMatchObject([
+      { at, set: { name: "Mine" } },
+      { at, set: { visible: true } },
+    ])
+    expect(sent.some((change) => "calendar" in change)).toBe(false)
+    const { queue, records } = await device.read()
+    expect(queue).toEqual([])
+    expect(records).toMatchObject([
+      { fields: inAccount.fields, calendar: { token: "account" } },
+    ])
   })
 })

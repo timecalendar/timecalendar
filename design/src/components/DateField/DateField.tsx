@@ -15,6 +15,8 @@ export type DateFieldProps = {
   "aria-describedby"?: string | undefined
   error?: boolean
   required?: boolean
+  /** The first day that its picker offers. Another one can still be typed. */
+  min?: string
   inputRef?: Ref<HTMLInputElement>
   /** Of the field in its row. */
   sx?: Exclude<SxProps<Theme>, readonly unknown[]>
@@ -46,6 +48,7 @@ export const DateField = ({
   "aria-describedby": describedBy,
   error = false,
   required = false,
+  min,
   inputRef,
   sx,
 }: DateFieldProps) => {
@@ -91,6 +94,7 @@ export const DateField = ({
           inputLabel: { shrink: true },
           htmlInput: {
             required,
+            min,
             max: "9999-12-31",
             "aria-label": name,
             "aria-describedby":
