@@ -76,7 +76,7 @@ throws away is offered back:**
 | What happened | Who offers it back |
 | --- | --- |
 | A device sends a change to an item already deleted | That device, which holds the text |
-| A device deletes an item whose text was changed elsewhere since it last looked, or an event to which a task was moved since | Every device that held the item. The deletion they download carries the last text of the account, for 30 days |
+| A device deletes an item whose text was changed elsewhere since it last looked, or an event to which a task was moved since, or an event that has a task its screen did not show | Every device that held the item. The deletion they download carries the last text of the account, for 30 days |
 | A device moves a task to an event already deleted in the account | Every device that held the task. The deletion carries the whole task, with this move, for 30 days |
 
 So the device where the text was typed offers it, whichever way it happened. One rare case remains. A new item waits on

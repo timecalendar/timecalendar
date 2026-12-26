@@ -257,6 +257,20 @@ describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
     }
   })
 
+  it("is offered back when it goes from one event to another, both deleted", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
+    // The account still has the task on A, whose screen does not show it any more.
+    await first.save(
+      move("task", on("C")),
+      remove("A"),
+      remove("B"),
+      move("task", on("B")),
+    )
+    expect(await readOwners("task")).toEqual(GONE)
+    for (const device of [first, second])
+      expect(await device.readOfferedTexts()).toEqual(["task"])
+  })
+
   it("goes where the student put it last, when the first event was deleted", async () => {
     const { first, second, readOwners } = await createDevices(pageSize)
     await second.save(remove("B"))

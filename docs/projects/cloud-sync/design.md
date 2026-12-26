@@ -128,6 +128,7 @@ what may be filled when joining.
 | Requests per account | 60 a minute for sync, and 60 to read the account. 10 to start it, to delete it, to end the other sessions, and to match calendars |
 | Tokens in one request for matching calendars | 100 |
 | Ids in `replaces` | The server reads the last 500. More are never refused |
+| Ids in `tasks` | The server reads the first 500. More are never refused |
 | Ids in one request, of changes and in their `replaces` | 5,000. The server applies the first changes, and the others wait for the next request, as when a page is full |
 | Record id | 1 to 512 bytes in UTF-8 |
 | What the student types on one line: title, place, calendar name, subject name | 500 characters. A screen may accept less, never more |
@@ -256,7 +257,7 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
   The deletion of a task carries `"withEvent": true` when the student deleted its event and not the task itself (see
   Deletions). The server ignores it on any other change.
   The deletion of an event carries `tasks`, the ids of the tasks that the device showed on it, also when there are none.
-  The server reads at most 500. A task of the event that is not in the list counts as not seen. Without the list, only
+  The server reads the first 500. A task of the event that is not in the list counts as not seen. Without the list, only
   `seen` decides. The list is never a reason to refuse the change, and the server ignores it on any other change.
 - A change of a calendar that the account already has may carry `link` too: this is how a student adds again a calendar that
   the server no longer has, or gives a new link to one that stopped. The server uses it only when it no longer has the
@@ -365,7 +366,8 @@ refused change is not remembered: sent again, it is decided again.
   an event: otherwise the account would delete the task with the event it left. Nothing else changes place: the deletions keep
   their order, a move stays behind the creation of its task when that waits, and a move to an event whose deletion waits stays
   where it is. This last case needs a second tab or an old undo: when the account still has the task on another event deleted
-  in the same request, the task is lost with it.
+  in the same request, the task is deleted with that event. Its screen did not show the task, so `tasks` does not name
+  it, and the task is offered back on every device.
 - A task created on a deleted event is `gone`, and receives a marker. A task moved to a deleted event is `gone` too, when
   the `owner` of the change wins. Its marker carries `discarded`: the whole task, with the fields of the change that win.
   When `owner` loses, the change is an edit like any other.

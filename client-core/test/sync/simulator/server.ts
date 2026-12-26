@@ -346,8 +346,11 @@ class Exchange {
           .toSorted((a, b) => (a.record < b.record ? -1 : 1)),
       )
     const live = items.filter(isLive)
-    // The server reads the first 500 ids. Without a list, only `seen` decides.
-    const shown = change.tasks?.slice(0, 500)
+    // The server reads the first 500 ids. Without a list, or with something else in its
+    // place, only `seen` decides.
+    const shown = Array.isArray(change.tasks)
+      ? change.tasks.slice(0, 500)
+      : undefined
     const isNotShown = (item: Live) =>
       item !== items[0] && shown?.includes(item.record) === false
     const hasUnseen = live.some(

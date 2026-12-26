@@ -286,8 +286,10 @@ class Server {
       ...(isLive(present) ? [present] : []),
       ...tasks.toSorted((a, b) => (a.record < b.record ? -1 : 1)),
     ]
-    // Without a list, only `seen` decides.
-    const shown = change.tasks?.slice(0, ACCOUNT_LIMITS.shownTasks)
+    // Without a list, or with something else in its place, only `seen` decides.
+    const shown = Array.isArray(change.tasks)
+      ? change.tasks.slice(0, ACCOUNT_LIMITS.shownTasks)
+      : undefined
     const isNotShown = (item: LiveRecord) =>
       item !== present && shown?.includes(item.record) === false
     const hasUnseen = items.some(
