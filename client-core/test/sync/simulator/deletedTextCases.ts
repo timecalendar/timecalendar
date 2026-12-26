@@ -38,6 +38,16 @@ const moved: readonly Action[] = [
 ]
 const typedTwice = [write(B, "first"), write(B, "mine")]
 const unheard = [...typedTwice, step(B, "loseAnswer")]
+/** The account had "first", and nobody else but those who sync before the restore. */
+const takenAndTypedOver = (before: readonly Action[]): readonly Action[] => [
+  backUpServer,
+  write(B, "first"),
+  sync(B),
+  ...before,
+  restoreServer,
+  write(B, "mine"),
+  deleteHere(B),
+]
 
 const story = (
   name: string,
@@ -114,6 +124,11 @@ const ACCEPTED: readonly Case[] = [
     nowhere,
   ),
   story(
+    "a restore takes a text, and the student types another one over it",
+    [...takenAndTypedOver([]), ...moved, sync(B)],
+    nowhere,
+  ),
+  story(
     "the event had another name, and is offered with the older text",
     [
       { ...type(A, "Renamed"), n: HERE },
@@ -170,6 +185,15 @@ const CONTROLS: readonly Case[] = [
 type Spot = { readonly bug: string; readonly one: Case }
 /** Without a check of their own: the judge must miss the text by itself. */
 export const DELETED_TEXT_SPOTS: readonly Spot[] = [
+  {
+    bug: "noRepair",
+    one: story("another device had read the text that the student typed over", [
+      ...takenAndTypedOver([sync(C)]),
+      ...moved,
+      sync(B),
+      sync(C),
+    ]),
+  },
   {
     bug: "noRepair",
     one: story("another device had read the second text before the restore", [

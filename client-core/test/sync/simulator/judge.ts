@@ -3981,13 +3981,20 @@ export class Judge {
         (one) =>
           encode(shown[fieldOf(write)]) === one.value && isOnlyOn(device, one),
       )
+    // Its student typed another text over it after the restore.
+    const wasTypedOver = ({ own, device }: Deletion) =>
+      own
+        .flatMap((one) => this.#onlyShownBefore(one))
+        .some((one) => isUnder(one) && isOnlyOn(device, one))
     return (
       (write.isTakenAway ||
         write.carriers.every((one) => one.isRefused || one.isGone)) &&
       this.#deletions.some(
         (deletion) =>
           deletion.goneWith !== null &&
-          (deletion.own.some(isUnder) || wasShown(deletion)) &&
+          (deletion.own.some(isUnder) ||
+            wasShown(deletion) ||
+            wasTypedOver(deletion)) &&
           !hadToLeave(deletion),
       )
     )
