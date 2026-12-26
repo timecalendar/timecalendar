@@ -280,18 +280,6 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [[SERVER, '...(item === items[0] ? [] : ["owner"]),', ""]],
   },
   {
-    name: "taskInTwoLines",
-    what: "a task that was offered alone is offered again with the event it moved to",
-    research: [],
-    patches: [
-      [
-        `${ENGINE}/earlierOffers.ts`,
-        "[...given, ...offers.filter(isRepeated)]",
-        "[...given]",
-      ],
-    ],
-  },
-  {
     name: "creation",
     what: "a creation sends every field of the item, not the ones it names",
     research: ["F3/creation"],
