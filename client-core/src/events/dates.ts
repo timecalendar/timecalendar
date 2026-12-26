@@ -1,4 +1,4 @@
-import { type Day, DAY_MS, isDay, numberOfDay } from "./days"
+import { type Day, DAY_MS, dayOfNumber, isDay, numberOfDay } from "./days"
 import {
   covers,
   type DatedContent,
@@ -166,8 +166,8 @@ const keyOf = ({ event, day }: DateOf) => `${day} ${event}`
 export type MarkedDate<E extends DatedEvent> = {
   /**
    * The part of the series that covers the date, whose title is the one that the student
-   * saw there. Null when it is gone, or when nobody can say which part it is: no title is
-   * better than the one of another activity.
+   * saw there. Null when it is gone or ended before, or when nobody can say which part it
+   * is: no title is better than the one of another activity.
    */
   event: E | null
   /**
@@ -175,6 +175,8 @@ export type MarkedDate<E extends DatedEvent> = {
    * it was moved. Null when no rule that this version can read gives this date.
    */
   date: ShownDate<E> | null
+  /** The day of `date` on screen, by the clock of its rule. */
+  dayOnScreen: Day | null
   /** An event of its own holds the date: the student changed it, and did not remove it. */
   isReplaced: boolean
 }
@@ -205,11 +207,11 @@ export function markReader<E extends DatedEvent>(
     const covering = parts.filter((part) => covers(part, name.day))
     // Two parts can start on one day. Then the one that gives the date is meant.
     const giving = only(covering.filter((part) => gives(part, name.day)))
+    const day = giving && numberOfDay(name.day) + giving.repeat.shift
     return {
       event: (giving ?? only(covering))?.event ?? null,
-      date: giving
-        ? dateOn(giving, numberOfDay(name.day) + giving.repeat.shift)
-        : null,
+      date: giving && day !== undefined ? dateOn(giving, day) : null,
+      dayOnScreen: day === undefined ? null : dayOfNumber(day),
       isReplaced: replaced.has(keyOf(name)),
     }
   }

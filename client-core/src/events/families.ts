@@ -1,5 +1,11 @@
 import { type Day, DAY_MS, dayOfNumber, isDay, numberOfDay } from "./days"
-import { type DateOf, daysOfRule, readRepeat, type Repeat } from "./repeat"
+import {
+  type DateOf,
+  daysOfRule,
+  lastDayOf,
+  readRepeat,
+  type Repeat,
+} from "./repeat"
 import { openWallClock, type WallClock, type ZoneClock } from "./zones"
 
 // Who shows which date. A series is one event with a rule. A date that the student
@@ -137,7 +143,7 @@ export function covers<E extends DatedEvent>(
   name: Day,
 ): boolean {
   const day = numberOfDay(name) + repeat.shift
-  return day >= first && day <= last
+  return day >= first && day <= Math.min(last, lastDayOf(repeat))
 }
 
 /** Whether a series has a date of this name, hidden or not. */

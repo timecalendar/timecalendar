@@ -842,7 +842,7 @@
   "account.trouble.refused_other": "{{count}} éléments ne sont pas synchronisés.",
   "account.trouble.notSynced": "Non synchronisé. Modifiez-le pour réessayer.",
   "account.trouble.accountFull": "Votre compte est plein. Supprimez d’autres éléments, puis modifiez celui-ci pour réessayer.",
-  "account.trouble.accountFullDate": "Votre compte est plein. Supprimez d’autres éléments, puis supprimez aussi cette date sur un autre appareil.",
+  "account.trouble.accountFullDate": "Votre compte est plein. Cette date peut rester sur vos autres appareils.",
   "account.trouble.accountFullChangedDate": "Votre compte est plein. Cette date peut rester différente sur vos autres appareils.",
   "account.trouble.tooManyCalendars": "Votre compte contient déjà 30 calendriers. Supprimez-en un autre, puis modifiez celui-ci pour réessayer.",
   "account.trouble.refused.title": "Éléments non synchronisés",

@@ -28,6 +28,12 @@ function getQuestion(here: DateState, there: DateState) {
   return there === "shown" || there === here ? here : null
 }
 
+/** Two known texts that are not the same. A side that knows none says nothing else. */
+const differ = (
+  here: string | null | undefined,
+  there: string | null | undefined,
+) => here != null && there != null && here !== there
+
 type Mark = {
   readonly fields: Fields
   readonly onDevice: unknown
@@ -36,7 +42,8 @@ type Mark = {
 
 /**
  * What to say of a mark that differs: each side with its own events, and the title and
- * the day that the student finds after the joining.
+ * the day that the student finds after the joining. Neither when the two sides have
+ * another title or another day for it: one of them would not know it by those.
  */
 export function dateDifferences(sides: Sides, after: Items) {
   const onDevice = openMarks(sides.onDevice)
@@ -45,11 +52,14 @@ export function dateDifferences(sides: Sides, after: Items) {
   return (mark: Mark): { name: string | null; date: DateDifference } => {
     const value = mark.fields["date"]
     const name = readDateOf(isObject(value) ? value : null)
-    const isReplaced = (read: typeof joined) =>
-      name !== null && read(name).isReplaced
-    const here = getState(mark.onDevice === true, isReplaced(onDevice))
-    const there = getState(mark.inAccount === true, isReplaced(inAccount))
-    const marked = name && joined(name)
+    const read = name && { here: onDevice(name), there: inAccount(name) }
+    const here = getState(mark.onDevice === true, !!read?.here.isReplaced)
+    const there = getState(mark.inAccount === true, !!read?.there.isReplaced)
+    const isSameDate =
+      read &&
+      !differ(read.here.event?.title, read.there.event?.title) &&
+      !differ(read.here.dayOnScreen, read.there.dayOnScreen)
+    const marked = name && isSameDate ? joined(name) : null
     const title = marked?.event?.title ?? ""
     return {
       // A blank one names nothing.

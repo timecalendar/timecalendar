@@ -48,7 +48,8 @@ export type FieldDifference = {
   readonly record: string
   /**
    * What the student calls the item: a subject, an event, a calendar. For a date, the
-   * part of the series that covers it. Null when that part is gone or cannot be told:
+   * part of the series that covers it. Null when that part is gone, cannot be told, or has
+   * another title or day on each side:
    * each app has its own words for it.
    */
   readonly name: string | null
@@ -67,7 +68,10 @@ export type DateState = "shown" | "removed" | "changed"
  * event of its own for this date, and nobody can say which one to look for.
  */
 export type DateDifference = {
-  /** When its series gives it. Null when no series here gives it any more. */
+  /**
+   * When its series gives it. Null when no series here gives it any more, and when the
+   * title or the day of this date is not the same on the two sides.
+   */
   readonly startsAt: string | null
   /**
    * What happened to the date: each value is yes, or no for "shown". Null when one side

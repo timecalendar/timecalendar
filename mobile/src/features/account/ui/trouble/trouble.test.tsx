@@ -258,11 +258,11 @@ describe("the refused items", () => {
       name: "Basket",
       isHidden: true,
       isReplaced: false,
-      startsAt: new Date("2026-11-05T17:30:00Z"),
+      startsAt: new Date(2026, 10, 5, 18, 30),
     }
-    // Nothing on this phone shows a deleted date: only another device can delete it.
+    // Nothing here sends its mark again, and another device can show other days.
     const ELSEWHERE =
-      "Your account is full. Delete other items, then delete this date on another device too."
+      "Your account is full. This date may stay on your other devices."
     // Another change of it sends its event again, never its mark.
     const NOWHERE =
       "Your account is full. This date may stay different on your other devices."
@@ -319,7 +319,15 @@ describe("the deleted texts, on the account screen", () => {
   it("writes out all that was typed, with the tasks", async () => {
     const offer: NamedOffer = {
       ...EVENT,
-      fields: { ...EVENT.fields, location: "Lyon", description: "Carte" },
+      fields: {
+        ...EVENT.fields,
+        time: {
+          startsAt: new Date(2026, 2, 20, 10, 30).toISOString(),
+          endsAt: new Date(2026, 2, 20, 11).toISOString(),
+        },
+        location: "Lyon",
+        description: "Carte",
+      },
     }
     await open(
       <OfferedTextsList device="phone" />,

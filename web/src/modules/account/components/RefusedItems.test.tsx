@@ -61,8 +61,9 @@ describe("the items that the account refused", () => {
   describe("a date of an event, once the account is full", () => {
     const DAY = "2026-11-05"
     const FULL = "Votre compte est plein. Supprimez d’autres éléments, puis "
-    // Nothing here shows a deleted date: only another device can delete it.
-    const ELSEWHERE = `${FULL}supprimez aussi cette date sur un autre appareil.`
+    // Nothing here sends its mark again, and another device can show other days.
+    const ELSEWHERE =
+      "Votre compte est plein. Cette date peut rester sur vos autres appareils."
     // Another change of it sends its event again, never its mark.
     const NOWHERE =
       "Votre compte est plein. Cette date peut rester différente sur vos autres appareils."

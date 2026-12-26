@@ -25,11 +25,9 @@ export function RefusedSheet({ open, onClose }: RefusedSheetProps) {
     const marked = dates.get(record)
     // A date that is back shows like the others: neither removed nor changed.
     if (!marked?.event || !marked.isHidden) return t("compare.dateOfEvent")
-    const said = {
-      label: markLabel(marked),
-      day: marked.date?.startsAt ?? null,
-    }
-    return `${marked.event.row.title} · ${dateText(said, say, i18n.language)}`
+    const day = marked.date?.startsAt ?? null
+    const said = dateText({ label: markLabel(marked), day }, say, i18n.language)
+    return `${marked.event.row.title} · ${said}`
   }
   return (
     <ResponsiveSheet

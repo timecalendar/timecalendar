@@ -231,13 +231,21 @@ describe("a series when a device joins", () => {
     }
 
     it.each([
-      ["before it", 30, inBoth],
-      ["after it", 32, inBoth],
       ["before it, and is new here", 30, markOnly],
       ["after it, and is new here", 32, markOnly],
     ])("when the event comes %s", async (_, version, records) => {
       const event = stored(series.kind, series.record, version, renamed)
       expect(await getName(records, event)).toBe(title)
+    })
+
+    it.each([
+      ["before it", 30],
+      ["after it", 32],
+    ])("by no title when each side has its own, %s", async (_, version) => {
+      const event = stored(series.kind, series.record, version, renamed)
+      expect(await getName(inBoth, event)).toBeNull()
+      const same = stored(series.kind, series.record, version, FIELDS.series)
+      expect(await getName(inBoth, same)).toBe(FIELDS.series.title)
     })
 
     it("only when there is one: never received, or deleted", async () => {

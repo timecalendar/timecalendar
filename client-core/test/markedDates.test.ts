@@ -107,7 +107,22 @@ it.each<[string, SeriesEvent[], (string | null)[]]>([
   [
     "one that no part gives any more",
     [{ ...LATER, repeat: { ...RULE, until: "2026-10-22" } }],
-    ["Handball", null, null, "removed"],
+    [null, null, null, "removed"],
+  ],
+  [
+    "one of a later part that is gone, beside the part that ended before it",
+    [{ ...BASKET, repeat: { ...RULE, until: "2026-10-28" } }],
+    [null, null, null, "removed"],
+  ],
+  [
+    "one of a moved series that ended the day before, on screen",
+    [{ ...MOVED, repeat: { ...MOVED.repeat!, until: "2026-10-29" } }],
+    [null, null, null, "removed"],
+  ],
+  [
+    "one of a moved series that ends that day, on screen",
+    [{ ...MOVED, repeat: { ...MOVED.repeat!, until: "2026-10-30" } }],
+    ["Basket", ...MOVED_HOURS, "removed"],
   ],
   [
     "a changed one whose series is gone",

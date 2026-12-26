@@ -476,7 +476,7 @@ describe("the list of differences", () => {
 
   it("says what each side did of a date, when they did two things", async () => {
     const date = {
-      startsAt: "2026-10-29T17:30:00.000Z",
+      startsAt: new Date(2026, 9, 29, 18, 30).toISOString(),
       question: null,
       onDevice: "changed",
       inAccount: "removed",
@@ -490,7 +490,7 @@ describe("the list of differences", () => {
 
   it("says that dates can differ when each side has an event for one", async () => {
     const date = {
-      startsAt: "2026-10-29T17:30:00.000Z",
+      startsAt: new Date(2026, 9, 29, 18, 30).toISOString(),
       question: "changed",
       onDevice: "changed",
       inAccount: "changed",

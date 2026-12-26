@@ -161,6 +161,63 @@ it.each<[string, Items, object]>([
   ])
 })
 
+/** From 22 October on, each Friday. */
+const onFridays = (family: string, title: string) =>
+  series(LATER, {
+    title,
+    time: on("2026-10-23"),
+    repeat: { ...RULE, from: "2026-10-23", shift: 1 },
+    partOf: { event: family, day: "2026-10-22" },
+  })
+
+it.each<[string, Items, object]>([
+  [
+    "of another title and another day here",
+    [series(HERE), onFridays(HERE, "Handball")],
+    { name: null, startsAt: null },
+  ],
+  [
+    "of another day here",
+    [series(HERE), onFridays(HERE, "Basket")],
+    { name: null, startsAt: null },
+  ],
+  [
+    "of another title here",
+    [series(HERE), later(HERE)],
+    { name: null, startsAt: null },
+  ],
+  [
+    "at another hour here, on the same day",
+    [
+      series(HERE),
+      series(LATER, {
+        time: {
+          startsAt: "2026-10-22T17:00:00.000Z",
+          endsAt: "2026-10-22T18:00:00.000Z",
+        },
+        repeat: { ...RULE, from: "2026-10-22" },
+        partOf: { event: HERE, day: "2026-10-22" },
+      }),
+    ],
+    { name: "Basket", startsAt: "2026-10-29T18:00:00.000Z" },
+  ],
+])("says of a date %s what each side did", async (_, events, expected) => {
+  // The same series was typed on both sides, and only the account deleted the date.
+  expect(
+    await join(
+      [...events, mark(HERE, false)],
+      [series(THERE), mark(THERE, true)],
+    ),
+  ).toEqual([
+    {
+      ...expected,
+      question: "removed",
+      onDevice: "shown",
+      inAccount: "removed",
+    },
+  ])
+})
+
 it("reads the date before the account deletes its event", async () => {
   // The account came back from an old copy, and nobody knows since when.
   const { records, ...state } = accountWith([series(HERE), mark(HERE, true)])

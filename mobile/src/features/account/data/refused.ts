@@ -24,9 +24,10 @@ const isAccountFull = hasReason("account_full")
 const isOneCalendarTooMany = hasReason("too_many_calendars")
 
 /**
- * Nothing on this device sends the mark of a deleted or changed date again. The account
- * gets a deleted one from another device, where the date still shows. A date that shows
- * again is like any item. See `refusedDate.test.ts` of `client-core`.
+ * Nothing on this device sends the mark of a deleted or changed date again. To delete
+ * the date on another device too is no advice: until that device has the last changes, it
+ * can show another week for it. A date that shows again is like any item. See
+ * `refusedDate.test.ts` of `client-core`.
  */
 function getFullText(
   { kind }: RefusedItem,
