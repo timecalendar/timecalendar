@@ -176,7 +176,7 @@ async function play(example: Example, until = example.steps.length) {
         request,
         // The dates of now, with the question of the example, which can be too old.
         {
-          ...(asked ?? { at, date: shownAt, dates: {} }),
+          ...(asked ?? { at, date: shownAt, dates: {}, deleted: null }),
           question: askedIn(step),
         },
         step.answer,
@@ -206,7 +206,7 @@ const withoutIds = (line: string) => line.replace(HOLDER, "")
 
 describe("an example, in the store of an account", () => {
   it("is nearly every example", () => {
-    expect([EXAMPLES.length, KNOWN.length]).toEqual([175, 174])
+    expect([EXAMPLES.length, KNOWN.length]).toEqual([185, 184])
   })
 
   it.each(KNOWN)("sends what it writes in order: %s", async (_, example) => {

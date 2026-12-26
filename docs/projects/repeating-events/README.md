@@ -25,10 +25,10 @@ every date, on the phone and on the website. Today they type it again every week
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
 - Phase: delivery. The plan is on `main` since #886
-- On `main`: T01 (#906, #951, #964), T02 (#888), T03 first part (#947), T04 first part (#945), T07 (#963, #969), T08 (#974), T09 first part (#982), T10 first part (#970),
-  T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959), what the server does with a task moved to a deleted event (#979), and the questions about a date, shared by both apps (#987)
-- In review: T04 second part (#977) with T05 (#990), T09 second part (#985, #992), and a repair of the sync engine for a task that moves (#980)
-- In progress: the simulator of T03 with series on several devices, and the parts of the phone form for T06
+- On `main`: T01 (#906, #951, #964), T02 (#888), T03 first part (#947), T04 first part (#945), T07 (#963, #969), T08 (#974), T09 first part and the rules of its form (#982, #985), T10 first part (#970),
+  T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959), what the server and the sync engine do with a task moved to a deleted event (#979, #980), and the questions about a date, shared by both apps (#987)
+- In review: T04 second part (#977) with T05 (#990), T09 second part (#992), and the parts of the phone form for T06 (#995)
+- In progress: the simulator of T03 with series on several devices
 - Next: the second part of T10, then T06, as the [roadmap](roadmap.md#what-may-be-merged-when) allows
 
 ## Approval log
@@ -136,3 +136,15 @@ every date, on the phone and on the website. Today they type it again every week
   option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `54933076cf73`
 - `screens.md`, amendment (what "Jamais" deletes): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-earlier-day, round 1), 2026-12-26, verdict
   yes for that title only, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `b16acdd661c0`
+- D03, amendment (the last date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 1), 2026-12-26, verdict
+  option A, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `607339e17e5d`
+- Design, amendment (what is typed on dates that another device takes away): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 1), 2026-12-26, verdict
+  both limits accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `560b38632d8c`
+- `screens.md`, amendment (the last date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 1), 2026-12-26, verdict
+  option A, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `04169a4b120d`
+- Product, amendment (the last date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 1), 2026-12-26, verdict
+  option A, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence `product.md` body sha256 `f29f3ccf16bb`
+- Design, amendment (what two or three devices can lose on the dates of a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families, round 2), 2026-12-26, verdict
+  the eight cases accepted without a repair, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `39927ce40a96`
+- D03, amendment (another part between the two days): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-part-between, round 3), 2026-12-26, verdict
+  approved with the text of the advisor, applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `728ade462bf6`

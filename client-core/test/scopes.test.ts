@@ -21,12 +21,16 @@ const WHICH: SeriesQuestion = {
 }
 const confirm = (
   sentence: "changeFollowing" | "deleteFollowing",
-): SeriesQuestion => ({
-  ask: "confirm",
-  ...scope("following", 10),
-  sentence,
-  hasDatesThatStay: false,
-})
+): SeriesQuestion => {
+  const asked = {
+    ask: "confirm",
+    ...scope("following", 10),
+    hasDatesThatStay: false,
+  } as const
+  return sentence === "deleteFollowing"
+    ? { ...asked, sentence, deleted: 9 }
+    : { ...asked, sentence }
+}
 const NOTHING: SeriesQuestion = {
   ask: "nothing",
   ...scope("all", 1),

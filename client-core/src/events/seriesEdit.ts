@@ -33,6 +33,11 @@ export type RuleChange = {
   /** The days picked, one or more. Absent when the student picked none. */
   weekdays?: readonly Weekday[]
   until?: Day | null
+  /**
+   * Instead of `until`: how many times, from the date that is open. Each answer works out
+   * its own last day, with the dates that the series has when it is saved.
+   */
+  times?: number
   /** The zone that the student sees. Read when an event starts to repeat, and only then. */
   zone?: string
 }

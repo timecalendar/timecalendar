@@ -13,12 +13,14 @@ import {
   EmptyState,
   EventColorChip,
   EventTilePreview,
+  NumberStepper,
   PageHeader,
   ResponsiveSheet,
   SegmentedControl,
   SheetAnswers,
   StatusBadge,
   TitleField,
+  WeekdayPicker,
 } from "."
 
 const renderWithTheme = (ui: ReactNode) =>
@@ -462,5 +464,117 @@ describe("TitleField", () => {
     expect(field).toHaveAccessibleDescription("Un titre est requis.")
     expect(field).toBeInvalid()
     expect(field).toHaveAttribute("autocomplete", "off")
+  })
+})
+
+/** Gives its value back to what is tested, as a form does. */
+const renderControlled = <Value,>(
+  first: Value,
+  ui: (value: Value, onChange: (next: Value) => void) => ReactNode,
+) => {
+  const onChange = vi.fn<(next: Value) => void>()
+  const inTheme = (value: Value): ReactNode => (
+    <ThemeProvider theme={theme} defaultMode="light" storageManager={null}>
+      {ui(value, onChange)}
+    </ThemeProvider>
+  )
+  const { rerender } = render(inTheme(first))
+  onChange.mockImplementation((next) => rerender(inTheme(next)))
+  return onChange
+}
+
+describe("NumberStepper", () => {
+  const renderStepper = (onSubmit = vi.fn()) =>
+    renderControlled(10, (value, onChange) => (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          onSubmit()
+        }}
+      >
+        <NumberStepper
+          aria-label="Nombre de fois"
+          value={value}
+          min={1}
+          max={365}
+          unit={() => "fois"}
+          onChange={onChange}
+        />
+        <button type="submit">Enregistrer</button>
+      </form>
+    ))
+  const field = () => screen.getByLabelText("Nombre de fois")
+
+  it("only gives whole numbers between its limits", async () => {
+    const onChange = renderStepper()
+    expect(field()).toHaveAccessibleDescription("fois")
+    await userEvent.click(field())
+    await userEvent.keyboard("0")
+    expect(field()).toHaveValue("0")
+    await userEvent.keyboard("{Backspace}-5,2x0")
+    expect(field()).toHaveValue("365")
+    expect(onChange.mock.calls).toEqual([[5], [52], [365]])
+    await userEvent.keyboard("{ArrowUp}{PageUp}")
+    expect(onChange).toHaveBeenCalledTimes(3)
+  })
+
+  it("shows its number again before the form is sent", async () => {
+    const onSubmit = vi.fn()
+    renderStepper(onSubmit)
+    await userEvent.click(field())
+    await userEvent.keyboard("{Backspace}{Enter}")
+    expect(field()).toHaveValue("10")
+    expect(onSubmit).not.toHaveBeenCalled()
+    await userEvent.keyboard("{Enter}")
+    expect(onSubmit).toHaveBeenCalledOnce()
+  })
+
+  it("says the word of the new number, and not of the one before", async () => {
+    renderControlled(2, (value, onChange) => (
+      <NumberStepper
+        aria-label="Number of times"
+        value={value}
+        min={1}
+        max={365}
+        unit={(count) => (count === 1 ? "time" : "times")}
+        onChange={onChange}
+      />
+    ))
+    await userEvent.click(screen.getByLabelText("Number of times"))
+    await userEvent.keyboard("{ArrowDown}")
+    expect(screen.getByRole("status")).toHaveTextContent(/^1 time$/)
+    await userEvent.keyboard("{ArrowUp}")
+    expect(screen.getByRole("status")).toHaveTextContent(/^2 times$/)
+  })
+
+  it("says the number that a key or a button gave, and not what is typed", async () => {
+    renderStepper()
+    await userEvent.click(field())
+    await userEvent.keyboard("20")
+    expect(screen.getByRole("status")).toBeEmptyDOMElement()
+    await userEvent.keyboard("{ArrowDown}")
+    expect(screen.getByRole("status")).toHaveTextContent("19 fois")
+    await userEvent.click(screen.getByRole("button", { name: "Augmenter" }))
+    expect(screen.getByRole("status")).toHaveTextContent("20 fois")
+    expect(field()).toHaveFocus()
+  })
+})
+
+describe("WeekdayPicker", () => {
+  it("gives the days in the order of the week, and keeps one", async () => {
+    const onChange = renderControlled<readonly number[]>([4], (value, set) => (
+      <WeekdayPicker labelledBy="days" value={value} onChange={set} />
+    ))
+    expect(screen.getAllByRole("button").map((day) => day.textContent)).toEqual(
+      ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"],
+    )
+    await userEvent.click(screen.getByRole("button", { name: "Jeudi" }))
+    expect(onChange).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole("button", { name: "Lundi" }))
+    expect(onChange).toHaveBeenLastCalledWith([1, 4])
+    expect(screen.getByRole("button", { name: "Jeudi" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    )
   })
 })
