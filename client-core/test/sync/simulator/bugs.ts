@@ -425,6 +425,18 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 
 /** Rules that are newer than the research: the contract, and what was found here. */
 export const NEW_BUGS: readonly Bug[] = [
+  {
+    name: "replacedIsOlder",
+    what: "a copied phone hears that a newer text won, although the item is deleted",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        'const isGone = change.delete || result.status === "gone"',
+        "const isGone = change.delete",
+      ],
+    ],
+  },
   ...SERIES_BUGS,
   ...SERIES_EDIT_BUGS,
   ...MOVED_TO_DELETED_BUGS,

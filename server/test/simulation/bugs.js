@@ -39,6 +39,13 @@ module.exports.SERVER_BUGS = {
       "for (const id of [] as string[])\n",
     ],
   ],
+  replacedIsOlder: [
+    [
+      APPLIER,
+      'const isGone = change.isDeletion || outcome.status === "gone"',
+      "const isGone = change.isDeletion",
+    ],
+  ],
   oldEpoch: [
     [
       "modules/support/new-epoch.ts",

@@ -8,6 +8,7 @@ import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
 import { MOVED_LINE_SPOTS } from "./movedTaskCases"
 import { runCase } from "./runCase"
 import { SEED_SPOTS } from "./seedCases"
+import { COPIED_PHONE_SPOTS } from "./copiedPhoneCases"
 import { DELETED_TEXT_SPOTS } from "./deletedTextCases"
 import { EXCUSE_SPOTS } from "./excuseCases"
 import { SERIES_SPOTS } from "./seriesCases"
@@ -36,6 +37,7 @@ describe("the bugs planted in the engine and in the model", () => {
   const spots = [
     ...BLIND_SPOTS,
     ...BOTH_TEXTS_SPOTS,
+    ...COPIED_PHONE_SPOTS,
     ...DELETED_TEXT_SPOTS,
     ...SEED_SPOTS,
     ...EXCUSE_SPOTS,
