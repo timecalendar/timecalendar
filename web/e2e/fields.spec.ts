@@ -7,9 +7,22 @@ const openForm = async (page: Page) => {
   await page.clock.setFixedTime(new Date("2026-10-15T08:00:00Z"))
   await page.goto("/app")
   await page.getByRole("button", { name: /Créer un événement/ }).click()
-  await expect(
-    page.getByRole("dialog", { name: "Nouvel événement" }),
-  ).toBeVisible()
+  const sheet = page.getByRole("dialog", { name: "Nouvel événement" })
+  await expect(sheet).toBeVisible()
+  // It slides in: until then, a field is not where it will be in a picture.
+  await expect
+    .poll(() =>
+      sheet.evaluate((part: HTMLElement) => {
+        const parts: HTMLElement[] = []
+        for (let one: HTMLElement | null = part; one; one = one.parentElement)
+          parts.push(one)
+        return parts.every((one) => {
+          const { transform, opacity } = getComputedStyle(one)
+          return transform === "none" && opacity === "1"
+        })
+      }),
+    )
+    .toBe(true)
 }
 
 const line = (page: Page, label: string) =>
@@ -157,6 +170,15 @@ const changesOf = (page: Page, before: Buffer, after: Buffer) =>
     [before, after].map((picture) => picture.toString("base64")),
   )
 
+/**
+ * Each part of a date or a time takes the focus, then its button, which is the only
+ * one that takes it away from the field itself.
+ */
+async function tabToButton(page: Page, field: Locator) {
+  while (await field.evaluate((input) => input.matches(":focus")))
+    await page.keyboard.press("Tab")
+}
+
 for (const label of ["Date de début", "Heure de début"])
   test(`shows where the keyboard is on the icon of « ${label} »`, async ({
     page,
@@ -174,10 +196,7 @@ for (const label of ["Date de début", "Heure de début"])
       })
     await field.focus()
     const before = await icon()
-    // Each part of the value takes the focus, then the icon, which is the only
-    // one that takes it away from the field itself.
-    while (await field.evaluate((input) => input.matches(":focus")))
-      await page.keyboard.press("Tab")
+    await tabToButton(page, field)
     expect(
       await field.evaluate((input) => input.matches(":focus-within")),
     ).toBe(true)
@@ -189,7 +208,9 @@ for (const label of ["Date de début", "Heure de début"])
 
 test("keeps the button of a date whole with a large text on a small phone", async ({
   page,
+  browserName,
 }) => {
+  test.skip(browserName === "webkit", "Safari has no button in a date")
   await page.setViewportSize({ width: 320, height: 844 })
   await openForm(page)
   await page.addStyleTag({ content: "html { font-size: 200% }" })
@@ -205,9 +226,11 @@ test("keeps the button of a date whole with a large text on a small phone", asyn
     })
   const before = await end()
   await field.focus()
-  // The month and the year, then the button.
-  for (let part = 0; part < 3; part += 1) await page.keyboard.press("Tab")
-  const ring = await changesOf(page, before, await end())
+  const changes = async () => changesOf(page, before, await end())
+  // Each part of the date takes the focus, then the button.
+  await tabToButton(page, field)
+  await expect.poll(async () => (await changes()).points).toBeGreaterThan(80)
+  const ring = await changes()
   // Its ring is whole: some ground of the field is left on each side.
   expect(ring.right - ring.left).toBeGreaterThan(20)
   expect(ring.left).toBeGreaterThan(0)
