@@ -425,6 +425,30 @@ export const NEW_BUGS: readonly Bug[] = [
   ...MOVED_TO_DELETED_BUGS,
   ...BOTH_TEXTS_BUGS,
   {
+    name: "saysNothingNew",
+    what: "a device that hears of a restore offers nothing that it did not offer before",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/compare.ts",
+        "    now,\n  })\n  return {\n    sheet: null,",
+        "    now,\n  })\n  if (isRestored) for (const one of plan.offers) if (!device.offers.some((old) => keyOf(old) === keyOf(one))) plan.dropOffer(one)\n  return {\n    sheet: null,",
+      ],
+    ],
+  },
+  {
+    name: "forgetsAfterRestore",
+    what: "a device forgets a text it was told of, because the server was restored since",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/compare.ts",
+        "  })\n  sendMissing(plan, account)\n",
+        "  })\n  sendMissing(plan, account)\n  if (isRestored) for (const one of device.offers) plan.dropOffer(one)\n",
+      ],
+    ],
+  },
+  {
     name: "stateNotRead",
     what: "a tab reads the queue again, and goes on saying what it said before",
     research: [],

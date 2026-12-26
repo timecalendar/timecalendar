@@ -469,6 +469,8 @@ type Death = {
   readonly course: Heard | null
   /** What the screen of each device showed by then. */
   readonly screens: ReadonlyMap<number, Dump>
+  /** The devices that received it. */
+  readonly heardBy: Set<number>
 }
 /** A device with the data of an account, signed in or not. */
 export type Holder = {
@@ -1583,14 +1585,15 @@ export class Judge {
       this.#told.set(device, [...told, { at: this.#now(), ids }])
     const { writes, deletions, unheard, fills } = this.#pendingOf(device)
     const side = this.#side(account)
-    for (const deletion of unheard) {
-      const course = side.deaths.get(deletion.key)?.course
+    for (const { course, heardBy } of side.deaths.values())
       if (
         course?.epoch === heard?.epoch &&
         (heard?.position ?? 0) >= (course?.position ?? Infinity)
       )
+        heardBy.add(device)
+    for (const deletion of unheard)
+      if (side.deaths.get(deletion.key)?.heardBy.has(device))
         unheard.delete(deletion)
-    }
     this.#seeMerges(side, device, before, after)
     if ([...side.live.keys()].every((key) => after.has(key)))
       this.#damaged.delete(device)
@@ -1936,7 +1939,13 @@ export class Judge {
       if (!dump.has(key)) {
         side.dead.add(key)
         const screens = new Map(this.#screens)
-        side.deaths.set(key, { at: this.#now(), device, course, screens })
+        side.deaths.set(key, {
+          at: this.#now(),
+          device,
+          course,
+          screens,
+          heardBy: new Set(),
+        })
         const texts = this.#textsBeforeDeath(key, answered)
         textsBefore.set(key, texts)
         side.last.set(key, { ...fields, ...texts })
@@ -4352,6 +4361,16 @@ export class Judge {
       const isThrownAway =
         !last.isTakenAway ||
         encode(this.#side(account).last.get(last.key)?.[field]) === value
+      // A restore took that deletion too, with the text: a device that had not received it
+      // before cannot hear of it any more. The others owe the text, and one of them has it.
+      const death = this.#side(account).deaths.get(last.key)
+      const isTakenBack =
+        last.isTakenAway &&
+        this.#side(account).restores.some(
+          ({ at, backUp }) => at >= diedAt && !backUp.dead.has(last.key),
+        )
+      const isTellable = ({ id }: Witness) =>
+        !isTakenBack || !death?.course || death.heardBy.has(id)
       const isTold =
         last.isSent &&
         isThrownAway &&
@@ -4364,11 +4383,15 @@ export class Judge {
         offeredOut.includes(value) ||
         devices.some((one) => last.holders.has(one.id) && hasIt(one))
       if (isTold && isOfCreator && isOffered) continue
-      const silent = isTold
-        ? devices.find((one) => one.joinedAt < first && !holds(one))
-        : offeredOut.includes(value) || devices.some(hasIt)
+      const nobody =
+        offeredOut.includes(value) || devices.some(hasIt)
           ? undefined
           : devices[0]
+      const silent = isTold
+        ? (devices.find(
+            (one) => one.joinedAt < first && isTellable(one) && !holds(one),
+          ) ?? (isTakenBack ? nobody : undefined))
+        : nobody
       const whyLeft = silent && isOfCreator ? this.#whyHoldersLeft(last) : null
       if (whyLeft) {
         this.#use(whyLeft)
