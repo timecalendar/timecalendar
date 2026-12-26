@@ -135,8 +135,9 @@ function readEvent(tx: Transaction, uid: string) {
 }
 
 /**
- * Whether the screen shows another event, whose id differs by blanks alone from the one
- * that an edit would reach. Only its hours tell them apart.
+ * Whether the screen can show another event, whose id differs by blanks alone from the one
+ * that an edit would reach. Only its hours tell them apart, so at the same hour nobody
+ * knows.
  */
 function isOfAnother(
   { rows }: StoredEvents,
@@ -146,10 +147,12 @@ function isOfAnother(
   const sameId = rows.filter((row) => row.uid.trim() === uid.trim())
   if (sameId.length < 2) return false
   const own = rowOf(rows, uid)
+  if (own === undefined) return false
+  const isAtThatHour = (row: PersonalEventRow) =>
+    isoToDate(row.startsAt).getTime() === shownAt.getTime()
   return (
-    own !== undefined &&
-    !isInSeries(own) &&
-    isoToDate(own.startsAt).getTime() !== shownAt.getTime()
+    sameId.some((row) => row !== own && isAtThatHour(row)) ||
+    (!isInSeries(own) && !isAtThatHour(own))
   )
 }
 
@@ -359,14 +362,18 @@ export function refuseManyDates(tx: Transaction, uid: string): void {
 export interface DateOfTasks {
   event: string
   date: Pick<SeriesRequest, "open" | "shownAt"> | null
+  /** That of its series, which says its day also once it repeats no more. */
+  zone: string | null
 }
 
 export function dateOfTasks(tx: Transaction, uid: string): DateOfTasks {
   const event = uid.trim()
-  const content = seriesContentOf(tx, readEvent(tx, event).stored)
+  const { stored, series } = readEvent(tx, event)
+  const content = seriesContentOf(tx, stored)
   const date = findDate(content, { event }, intlClock)
   return {
     event,
+    zone: series?.rule?.zone ?? null,
     date: date
       ? { open: { event, day: date.day }, shownAt: date.startsAt }
       : null,
@@ -376,13 +383,13 @@ export function dateOfTasks(tx: Transaction, uid: string): DateOfTasks {
 /** Throws unless the tasks of the event show on the same date as they did. */
 export function refuseOtherDate(
   tx: Transaction,
-  { event, date }: DateOfTasks,
+  { event, date, zone }: DateOfTasks,
 ): void {
   const { stored, series } = readEvent(tx, event)
   const content = seriesContentOf(tx, stored)
   const isThere = content.events.some(({ id }) => id === event)
   // Only a series has days, and they are those of its zone.
-  const student = studentClock(series?.rule?.zone ?? "UTC")
+  const student = studentClock(zone ?? series?.rule?.zone ?? "UTC")
   const before = date && findShown(content, date, student)
   const now = findDate(content, { event }, intlClock)
   const isSame =

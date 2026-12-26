@@ -144,6 +144,11 @@ function keepDateBefore(undo: TaskUndo, date: DateOfTasks | null): TaskUndo {
   return undo
 }
 
+/** The tasks that were made again, by the id that a screen can still have. */
+const madeAgain = new Map<string, string>()
+
+const idNow = (uuid: string): string => madeAgain.get(uuid) ?? uuid
+
 interface TaskOwner {
   uid: string
   owner: RecordFields["task"]["owner"]
@@ -250,16 +255,13 @@ const change = (uuid: string, fields: { text: string } | { done: boolean }) =>
   writeStudentEdits([{ do: "change", kind: "task", record: uuid, fields }])
 
 export const setTaskDone = (uuid: string, done: boolean): TaskUndo =>
-  change(uuid, { done }).undo
+  change(idNow(uuid), { done }).undo
 
 /** A task as a screen shows it, and where. */
 export interface ShownTask {
   item: ChecklistItem
   target: TaskTarget
 }
-
-/** The tasks that were made again, by the id that a screen can still have. */
-const madeAgain = new Map<string, string>()
 
 /**
  * Changes the text of a task. One that another device removed while the student typed is
@@ -271,7 +273,7 @@ export function setTaskText(
   text: string,
   shown?: ShownTask,
 ): TaskUndo {
-  const { records, undo } = change(madeAgain.get(uuid) ?? uuid, { text })
+  const { records, undo } = change(idNow(uuid), { text })
   if (records[0]?.outcome !== "missing") return undo
   if (!shown) throw new EventChangedError()
   return makeTaskAgain(shown, text)
@@ -279,7 +281,7 @@ export function setTaskText(
 
 /** The same for a date that shows no more: only a task that is still there is changed. */
 export function setTextOfTaskLeft(uuid: string, text: string): void {
-  change(madeAgain.get(uuid) ?? uuid, { text })
+  change(idNow(uuid), { text })
 }
 
 function makeTaskAgain({ item, target }: ShownTask, text: string): TaskUndo {
@@ -351,12 +353,13 @@ function planOrder(
  */
 export function reorderTasks(event: string, order: readonly string[]): void {
   editLists((tx) => {
-    const edits = planOrder(readList(tx, event.trim()), order)
+    const edits = planOrder(readList(tx, event.trim()), order.map(idNow))
     if (edits.length > 0) writeStudentEdits(edits, { tx })
   })
 }
 
-export function removeTask(uuid: string): TaskUndo {
+export function removeTask(shown: string): TaskUndo {
+  const uuid = idNow(shown)
   let before: DateOfTasks | null = null
   const undo = writeOrdered([{ do: "delete", kind: "task", record: uuid }], {
     check: (tx) => {

@@ -51,6 +51,7 @@ import { ColorDotSize, Spacing } from "@/theme"
 
 import { announceAttachedTask } from "./attached-task"
 import { groupPickerDays, type PickerDay } from "./picker-days"
+import { usePickedEvent } from "./use-picked-event"
 
 // The quick-add sheet (a compose sheet, like Feedback): Cancel / title / Add in
 // the native header, the task text in a grouped field, then the upcoming
@@ -80,23 +81,6 @@ async function whileSaving(
   }
 }
 
-/**
- * What has the task. One that left the list stays picked, and no other takes its place:
- * the write says whether it is still there.
- */
-function usePickedEvent(
-  events: readonly CalendarEvent[],
-  pinnedUid: string | undefined,
-) {
-  const [picked, setPicked] = useState<CalendarEvent>()
-  // For an event that repeats, its next date is the one ticked.
-  const pinned = events.find(({ identity }) => identity.uid === pinnedUid)
-  if (!picked && pinned) setPicked(pinned)
-  const key = picked && eventKey(picked.identity)
-  const now = events.find(({ identity }) => eventKey(identity) === key)
-  return [now ?? picked, setPicked] as const
-}
-
 export function QuickAddTaskScreen() {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
@@ -110,7 +94,7 @@ export function QuickAddTaskScreen() {
   const pinnedEventUid = eventUidFromParam(params.eventUid)
   // The preselected event stays pickable even past the picker's cap.
   const { pickerEvents, now, zone } = useTasksHub({ pinnedEventUid })
-  const [event, setPicked] = usePickedEvent(pickerEvents, pinnedEventUid)
+  const [event, setPicked] = usePickedEvent(pickerEvents, pinnedEventUid, zone)
   const { addTask, changeTask, failed } = useTaskActions()
   const [draft, setDraft] = useState<string>()
   const saved = edited?.content ?? ""

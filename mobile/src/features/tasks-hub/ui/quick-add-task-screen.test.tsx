@@ -27,6 +27,11 @@ jest.mock("@/features/tasks-hub/data", () => ({
   useTasksHub: jest.fn(),
   useTaskActions: jest.fn(),
 }))
+// The date on the real database: `quick-add-elsewhere.sqlite.test.tsx`.
+jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
+  usePersonalEventRow: () => ({ row: undefined }),
+}))
 jest.mock("expo-router", () => ({
   router: { back: jest.fn() },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,

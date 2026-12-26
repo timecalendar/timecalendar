@@ -432,4 +432,17 @@ describe("two events of an older version, whose ids differ by blanks", () => {
     expect(editSeries(library, ask(library), "this", ZONE).status).toBe("saved")
     expect(titles()).toEqual([])
   })
+
+  it("are both left alone when nothing on the screen tells them apart", () => {
+    saveEvents({ rows: [LIBRARY, DENTIST], marks: [] })
+    const before = dump(database)
+    expect(askSeries(requestFor(DENTIST.startsAt), ZONE)).toEqual({
+      status: "changed",
+    })
+    for (const { uid, startsAt } of [LIBRARY, DENTIST])
+      expect(() =>
+        hold({ uid, day: undefined, startsAt: new Date(startsAt), zone: ZONE }),
+      ).toThrow(EventChangedError)
+    expect(dump(database)).toEqual(before)
+  })
 })

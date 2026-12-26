@@ -13,7 +13,12 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
-import { deletion, editDates, linesShown } from "@/test-support/series-requests"
+import {
+  deletion,
+  editDates,
+  linesShown,
+  moveBy,
+} from "@/test-support/series-requests"
 import {
   classRow,
   insertCalendars,
@@ -22,7 +27,12 @@ import {
   saveEvents,
   screensToFollow,
 } from "@/test-support/task-database"
-import { BASKET, dateKey } from "@/test-support/weekly-series"
+import {
+  BASKET,
+  dateKey,
+  DENTIST,
+  otherRule,
+} from "@/test-support/weekly-series"
 
 import { QuickAddTaskScreen } from "./quick-add-task-screen"
 
@@ -112,6 +122,57 @@ it("keeps the text when the date that was picked is deleted", async () => {
   await save()
   expect(router.back).toHaveBeenCalledTimes(1)
   expect(linesShown()).toContain("11-05 Basketball Shoes and water")
+})
+
+describe("the row of the date that was picked", () => {
+  /** The rows that are ticked: one at most. */
+  const ticked = (view: Awaited<ReturnType<typeof open>>["view"]) =>
+    view
+      .getAllByTestId(/^task-add-event-/u)
+      .filter((row) => row.props.accessibilityState?.selected)
+      .map((row) => String(row.props.testID))
+
+  it("follows the date to another day, twice", async () => {
+    const { view, pick, type, save } = await open()
+    await pick(THURSDAY)
+    await type("Water bottle")
+    for (const day of ["10-29", "10-30"]) {
+      await elsewhere(() => editDates(day, moveBy(1), "this"))
+      expect(ticked(view)).toHaveLength(1)
+    }
+    const [row] = ticked(view)
+    expect(row).not.toBe(THURSDAY)
+    expect(view.getByTestId(row!)).toHaveTextContent(/Basketball/)
+    await save()
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(linesShown()).toContain("10-31 Basketball Water bottle")
+  })
+
+  it("stays when the date only gets a task", async () => {
+    const { view, pick, type, save } = await open()
+    await pick(THURSDAY)
+    await type("Water bottle")
+    await elsewhere(() => editDates("10-29", () => ({ do: "own" }), "this"))
+    expect(view.queryByTestId(THURSDAY)).toBeNull()
+    expect(ticked(view)).toHaveLength(1)
+    await save()
+    expect(linesShown()).toContain("10-29 Basketball Water bottle")
+  })
+
+  it("stays on its day when the event starts to repeat", async () => {
+    await elsewhere(() => saveEvents({ rows: [BASKET, DENTIST], marks: [] }))
+    const { view, pick, save } = await open()
+    await pick(`task-add-event-${DENTIST.uid}`)
+    const repeat = otherRule({ from: "2026-10-27" })
+    await elsewhere(() =>
+      saveEvents({ rows: [BASKET, { ...DENTIST, repeat }], marks: [] }),
+    )
+    const row = `task-add-event-${dateKey(DENTIST.uid, "2026-10-27")}`
+    expect(ticked(view)).toEqual([row])
+    await save()
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(linesShown()).toContain("10-27 Dentist Shoes")
+  })
 })
 
 it("keeps the text when the class that was picked is gone", async () => {

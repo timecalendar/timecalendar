@@ -20,6 +20,7 @@ import { setClassExam, undoMarks } from "@/features/class-marks/data"
 import {
   addTask,
   attachTask,
+  type ChecklistActions,
   readTasks,
   removeTask,
   saveTaskOwnersAtStart,
@@ -312,6 +313,48 @@ describe("a new text of a task that another device removed", () => {
     expect(linesShown()).toEqual(withTasks({ "10-22": "Shoe" }))
   })
 
+  it.each<
+    [string, (actions: ChecklistActions, uuid: string) => void, unknown[]]
+  >([
+    ["removed", (actions, uuid) => actions.remove(uuid), []],
+    [
+      "ticked",
+      (actions, uuid) => actions.setChecked(uuid, true),
+      [{ content: "Shoe", isChecked: true }],
+    ],
+  ])(
+    "is %s with it, before the screen reads the tasks again",
+    async (_, press, left) => {
+      const uuid = addTask(await dateOn("10-22"), "Shoes")
+      const details = await openDetails("2026-10-22")
+      await act(async () => {
+        const actions = details.actions()
+        await removeElsewhere(uuid)
+        actions.setContent(uuid, "Shoe")
+        press(actions, uuid)
+        await screensToFollow()
+      })
+      expect(readTasks().tasks.map(({ item }) => item)).toMatchObject(left)
+      expect(readTasks().tasks).toHaveLength(left.length)
+      expect(details.actions().failed).toBe(false)
+    },
+  )
+
+  it("keeps its place in an order that the student gives at once", async () => {
+    const card = await dateOn("10-27")
+    const [first, second] = ["Card", "Keys"].map((text) => addTask(card, text))
+    const third = addTask(card, "Money")
+    const details = await openDetails("2026-10-27", DENTIST.uid)
+    await act(async () => {
+      const actions = details.actions()
+      await removeElsewhere(second!)
+      actions.setContent(second!, "Keys of")
+      await actions.reorder([second!, third, first!])
+      await screensToFollow()
+    })
+    expect(details.texts()).toEqual(["Keys of", "Money", "Card"])
+  })
+
   it.each<[string, () => unknown]>([
     ["is gone too", () => editDates("10-27", deletion, "this")],
     [
@@ -449,6 +492,36 @@ describe("the undo of a removed task", () => {
     })
     undoTaskEdit(again)
     expect(linesShown()).toContain("10-28 Dentist Card")
+  })
+
+  describe("on the first date of a series that repeats no more", () => {
+    // Half past midnight in Paris is still the day before in UTC.
+    const startAt = (day: string) => ({
+      startsAt: `${day}T22:30:00.000Z`,
+      endsAt: `${day}T23:30:00.000Z`,
+    })
+    const removeAndStop = (day: string) => {
+      // The event had it before it repeated.
+      insertOldTask("ball", BASKET.uid, 1, "Ball")
+      const undo = removeTask("ball")
+      saveEvents({
+        rows: [{ ...BASKET, repeat: null, ...startAt(day) }],
+        marks: [],
+      })
+      return undo
+    }
+
+    it("is refused once it is on the next day of the student", () => {
+      const undo = removeAndStop("2026-10-15")
+      const before = dump(database)
+      expect(() => undoTaskEdit(undo)).toThrow(noLonger)
+      expect(dump(database)).toEqual(before)
+    })
+
+    it("puts it back while it is on the same day of the student", () => {
+      undoTaskEdit(removeAndStop("2026-10-14"))
+      expect(linesShown()).toEqual(["10-14 Basketball Ball"])
+    })
   })
 
   it("puts back one whose class was already gone", async () => {
