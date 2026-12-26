@@ -254,14 +254,20 @@ describe("a series when a device joins", () => {
   })
 
   it.each([true, false])(
-    "asks nothing for a mark alone: %s",
+    "asks nothing for a mark alone, which goes only to an account with its series: %s",
     async (hidden) => {
-      const { result, after } = await compareWith(
-        { records: [item(mark.kind, mark.record, { date: DATE, hidden })] },
-        account(50, []),
+      const records = [item(mark.kind, mark.record, { date: DATE, hidden })]
+      const without = await compareWith({ records }, account(50, []))
+      expect(without.result.sheet).toBeNull()
+      expect(without.after.queue).toEqual([])
+      expect(without.after.records).toEqual([])
+
+      const beside = await compareWith(
+        { records },
+        account(50, [stored(series.kind, series.record, 1, FIELDS.series)]),
       )
-      expect(result.sheet).toBeNull()
-      expect(after.queue).toHaveLength(1)
+      expect(beside.result.sheet).toBeNull()
+      expect(beside.after.queue).toMatchObject([mark])
     },
   )
 })
