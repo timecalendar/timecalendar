@@ -21,6 +21,8 @@ function Controlled({ value: first, onChange, ...props }: NumberStepperProps) {
   )
 }
 
+const inFrench: NonNullable<NumberStepperProps["unit"]> = () => "fois"
+
 const meta = {
   title: "Components/NumberStepper",
   component: NumberStepper,
@@ -30,7 +32,7 @@ const meta = {
     value: 10,
     min: 1,
     max: 365,
-    unit: () => "fois",
+    unit: inFrench,
     onChange: fn(),
   },
 } satisfies Meta<typeof NumberStepper>
