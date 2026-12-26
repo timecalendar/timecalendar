@@ -107,10 +107,10 @@ describe.each(OTHER_PLACES)("a question, %s", (_name, open) => {
 
     await click("Enregistrer")
     await formIsClosed()
-    await waitFor(() => expect(lines()).not.toContain("10-29 Basket"))
-    // This title is saved with the day that the form shows.
-    expect(lines().toSorted()).toEqual(
-      [...ALL.filter((line) => line !== "10-29 Basket"), "11-05 Match"].sort(),
+    await waitFor(() =>
+      expect(lines()).toEqual(
+        ALL.map((line) => (line === "10-29 Basket" ? "10-29 Match" : line)),
+      ),
     )
   })
 
@@ -125,6 +125,27 @@ describe.each(OTHER_PLACES)("a question, %s", (_name, open) => {
     await screen.findByText(HAS_CHANGED)
     await itDeletesFrom("5 nov.")
     expect(lines()).toEqual(ALL)
+
+    await click("Supprimer")
+    await formIsClosed()
+    await waitFor(() => expect(lines()).toEqual(ALL.slice(0, 3)))
+  })
+
+  it("about a new interval is asked again, from 29 October", async () => {
+    await click("Modifier")
+    await pickRepeat(/^Toutes les 2 semaines/)
+    await click("Enregistrer")
+    await questionTakesAnswers()
+    await undoTheMove()
+    await isBack()
+    await click("Enregistrer")
+    await screen.findByText(HAS_CHANGED)
+    await questionTakesAnswers()
+    await click("Enregistrer")
+    await formIsClosed()
+    await waitFor(() =>
+      expect(lines()).toEqual(named(["10-15", "10-22", "10-29", "11-12"])),
+    )
   })
 
   it("is asked again when its answer waits behind the undo", async () => {

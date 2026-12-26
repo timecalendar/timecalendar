@@ -137,7 +137,7 @@ const READ = KNOWN.filter(isRead)
 
 describe("an example, in the database of the phone", () => {
   it("is nearly every example", () => {
-    expect([EXAMPLES.length, READ.length]).toEqual([186, 184])
+    expect([EXAMPLES.length, READ.length]).toEqual([187, 185])
   })
 
   it.each(READ)("shows the same calendar: %s", async (_, example) => {

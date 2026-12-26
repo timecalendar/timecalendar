@@ -6,6 +6,7 @@ import {
   checkEdit,
   findAfter,
   findOpen,
+  formNow,
   type PlannedEdit,
   type Records,
   type Screen,
@@ -219,8 +220,8 @@ export class CalendarJudge {
 
     const open = did.do === "edit" ? findOpen(before, did) : undefined
     const typed =
-      did.do === "edit" && did.edit.do === "change"
-        ? did.edit.form.saved.startsAt.getTime()
+      open && did.do === "edit" && did.edit.do === "change"
+        ? formNow(before, did.edit, open).saved.startsAt.getTime()
         : undefined
     const { dates } = after.calendar
     for (const date of before.calendar.dates) {

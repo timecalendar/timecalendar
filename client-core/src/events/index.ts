@@ -51,6 +51,16 @@ export {
   validateEventForm,
 } from "./form"
 export {
+  daysBetween,
+  type FormClock,
+  isOfSeries,
+  onDayOf,
+  replacedDayAfter,
+  type TypedDays,
+  withDayOf,
+  withEventMoved,
+} from "./formDay"
+export {
   readRepeatForm,
   readTriedRepeat,
   type RepeatForm,

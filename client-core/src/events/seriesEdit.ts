@@ -47,8 +47,8 @@ export type SeriesEdit =
       do: "change"
       /**
        * All that the form showed when it opened, and all that it shows when it is saved.
-       * The series gets what differs. The open date keeps the day and the hour of `saved`,
-       * also when they changed elsewhere meanwhile.
+       * The series gets what differs. So does the open date: the day, the start or the
+       * length that nobody typed is the one that it has when the edit is saved.
        */
       form: { opened: EventFormValues; saved: EventFormValues }
       /** Null is "Jamais". */
@@ -148,4 +148,6 @@ export type SeriesPlan = {
   undo: SeriesWrite[]
   /** The event that holds the open date now, for a new task. Null once it is deleted. */
   event: string | null
+  /** When that date starts now. */
+  startsAt: Date | null
 }

@@ -16,23 +16,24 @@ const MISSING = "Indiquez une date et une heure."
 const save = vi.fn((_: EventFormValues) => Promise.resolve())
 const close = vi.fn()
 
+const formOf = (startsAt: Date, endsAt: Date) => (
+  <PersonalEventFormSheet
+    open
+    mode="edit"
+    initialValues={{
+      title: "Garde",
+      startsAt,
+      endsAt,
+      color: "#E91E63",
+      location: "",
+      description: "",
+    }}
+    onSubmit={save}
+    onClose={close}
+  />
+)
 const open = (startsAt: Date, endsAt: Date) =>
-  renderWithProviders(
-    <PersonalEventFormSheet
-      open
-      mode="edit"
-      initialValues={{
-        title: "Garde",
-        startsAt,
-        endsAt,
-        color: "#E91E63",
-        location: "",
-        description: "",
-      }}
-      onSubmit={save}
-      onClose={close}
-    />,
-  )
+  renderWithProviders(formOf(startsAt, endsAt))
 
 const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
 const set = (label: string, value: string) =>
@@ -366,5 +367,17 @@ describe("the change of hour", () => {
     open(at(10, 17, 23), at(10, 18, 7))
     set("Date de début", "2026-10-24")
     expect(shown()).toBe("2026-10-24 23:00 2026-10-25 06:00")
+  })
+
+  it("gives its hour back to an event that only passed by the night that skips it", async () => {
+    const [startsAt, endsAt] = [at(3, 22, 2, 15), at(3, 22, 3, 45)]
+    const { rerender } = open(startsAt, endsAt)
+    set("Titre", "Relève")
+    // Moved elsewhere, then back.
+    rerender(formOf(at(3, 29, 3, 15), at(3, 29, 3, 45)))
+    expect(shown()).toBe("2026-03-29 03:15 03:45")
+    rerender(formOf(startsAt, endsAt))
+    expect(shown()).toBe("2026-03-22 02:15 03:45")
+    expect(await saved()).toEqual([startsAt, endsAt])
   })
 })

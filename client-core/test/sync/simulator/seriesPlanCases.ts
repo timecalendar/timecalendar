@@ -9,6 +9,7 @@ import {
   meets,
   never,
   phone,
+  plain,
   remove,
   save,
   second,
@@ -27,6 +28,9 @@ const week = (changed: Readonly<Record<string, string>> = {}) =>
   ["10-08", "10-15", "10-22", "10-29", "11-05"].map(
     (day) => changed[day] ?? `${day} 18:00 Club`,
   )
+/** Once their hour is another one. */
+const evening = (changed: Readonly<Record<string, string>> = {}) =>
+  week(changed).map((date) => date.replace("18:00", "19:30"))
 const both = [sync(laptop), sync(phone)]
 const racket = [add(laptop), type(laptop, "Racket")]
 const match = save(laptop, third, "this", { title: "Match" })
@@ -232,6 +236,115 @@ export const SERIES_PLAN_CASES: readonly Case[] = [
       "10-29 18:00 Club, Pool",
       "11-05 18:00 Club, Pool",
     ],
+  ),
+  // --- What another device changed while the form was open ---
+  ...(
+    [
+      [
+        "a title for one date keeps the new hour of the others",
+        { hour: ["19:30", 60] },
+        third,
+        "this",
+        { title: "Judo" },
+        evening({ "10-22": "10-22 19:30 Judo" }),
+      ],
+      [
+        "Jamais keeps the new hour",
+        { hour: ["19:30", 60] },
+        third,
+        0,
+        never,
+        evening().slice(0, 3),
+      ],
+      [
+        "another day keeps the new hour",
+        { hour: ["19:30", 60] },
+        third,
+        "this",
+        { days: 1 },
+        evening({ "10-22": "10-23 19:30 Club" }),
+      ],
+      [
+        "another day with two days of the week shows once",
+        { hour: ["19:30", 60] },
+        third,
+        "following",
+        { days: 1, repeat: { weekdays: [2, 5] } },
+        [
+          "10-08 19:30 Club",
+          "10-15 19:30 Club",
+          "10-23 19:30 Club",
+          "10-27 19:30 Club",
+          "10-30 19:30 Club",
+          "11-03 19:30 Club",
+        ],
+      ],
+    ] as const
+  ).map(([name, elsewhere, on, answer, typed, dates]) =>
+    alone(
+      name,
+      [
+        save(phone, first, "all", elsewhere),
+        sync(phone),
+        { ...save(laptop, on, answer, typed), opened: [sync(laptop)] },
+      ],
+      dates,
+    ),
+  ),
+  ...(
+    [
+      [
+        "a new interval on a changed date keeps the day where it went elsewhere",
+        0,
+        { repeat: { every: 2 } },
+        [
+          "10-08 18:00 Club",
+          "10-15 18:00 Club",
+          "10-23 18:00 Match",
+          "11-05 18:00 Club",
+        ],
+      ],
+      [
+        "the day that was typed is that day, also when the date moved elsewhere",
+        "this",
+        { days: 2 },
+        week({ "10-22": "10-24 18:00 Match" }),
+      ],
+    ] as const
+  ).map(([name, answer, typed, dates]) =>
+    alone(
+      name,
+      [
+        match,
+        ...both,
+        save(phone, third, "this", { days: 1 }),
+        sync(phone),
+        { ...save(laptop, third, answer, typed), opened: [sync(laptop)] },
+      ],
+      dates,
+    ),
+  ),
+  devices(
+    "an event gets another hour while the form makes it repeat",
+    [
+      save(phone, first, 0, { hour: ["19:30", 60] }),
+      sync(phone),
+      { ...save(laptop, first, 0, weekly), opened: [sync(laptop)] },
+      ...both,
+    ],
+    all(shows(...evening()), meets()),
+    { start: plain },
+  ),
+  devices(
+    "an event moves elsewhere while the form makes it repeat, on the day of the form",
+    [
+      save(phone, first, 0, { days: 1, hour: ["19:30", 60] }),
+      sync(phone),
+      { ...save(laptop, first, 0, weekly), opened: [sync(laptop)] },
+      ...both,
+    ],
+    all(shows(...evening()), meets()),
+    { start: plain },
   ),
   // --- The undo ---
   alone(

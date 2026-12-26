@@ -35,13 +35,15 @@ export function PersonalEventEditor({
   onClose,
   onPlaced,
 }: PersonalEventEditorProps) {
-  const { open, initial, session } = form
+  const { open, session } = form
   const { t } = useTranslation("calendar")
   const toast = useToast()
   const savedMessage = useSavedMessage()
   const {
     state,
     seen,
+    initial,
+    openedOn,
     readSeen,
     isOfSeries,
     hasOtherDates,
@@ -95,6 +97,7 @@ export function PersonalEventEditor({
     values: EventFormValues,
     _: FormHelpers<EventFormValues>,
     repeat: RepeatForm | null,
+    opened: EventFormValues,
   ) => {
     if (!open) return
     // What is typed stays, and nothing is added a second time.
@@ -110,7 +113,7 @@ export function PersonalEventEditor({
     if (isOfSeries || isRepeatChanged) {
       const isSaved = await series.start({
         ...now,
-        edit: changeOf({ opened: initial, saved: values }, repeat?.edit),
+        edit: changeOf({ opened, saved: values }, repeat?.edit),
       })
       // The details follow the date of a series, and nothing follows a lone event.
       const placed = repeat?.first ?? changes.time?.startsAt
@@ -130,6 +133,7 @@ export function PersonalEventEditor({
       open={open}
       mode={seen === null ? "new" : "edit"}
       initialValues={initial}
+      openedOn={openedOn}
       notice={open ? notice : null}
       isNewEvent={isNewEvent}
       isOnlyThisDate={isOnlyThisDate}

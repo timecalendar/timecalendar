@@ -30,6 +30,7 @@ import {
   weekdayOf,
 } from "./calendar"
 import type { Form } from "./plannedEdits"
+import { toText } from "./toText"
 
 // What one change of a date must leave on the screen of the device where the student made
 // it, as D03 says it. Written apart from `planSeriesEdit`, which the judge checks with it.
@@ -144,6 +145,73 @@ export function findAfter(
   )
 }
 
+/** Whether these parts of a rule are another repetition, and not only another end. */
+function isNewRule(rule: Repeat, change: Partial<Repeat>): boolean {
+  const { unit = rule.unit, every = rule.every } = change
+  const daysOf = (weekdays: readonly number[] | null | undefined) =>
+    toText(weekdays?.toSorted() ?? [weekdayOf(numberOf(rule.from))])
+  return (
+    unit !== rule.unit ||
+    every !== rule.every ||
+    (unit === "week" &&
+      change.weekdays !== undefined &&
+      daysOf(change.weekdays) !== daysOf(rule.weekdays))
+  )
+}
+
+/**
+ * The form with what the open date has now, where the student typed nothing (D03): another
+ * device can have changed it while the form was open.
+ */
+export function formNow(
+  { parts }: Screen,
+  { form, repeat }: ChangeForm,
+  opened: ShownDate,
+): ChangeForm["form"] {
+  const wallOf = (one: Pick<ShownDate, "startsAt" | "endsAt">) => {
+    const start = wallAt(one.startsAt)
+    const day = Math.floor(start / DAY)
+    return { day, hour: start - day * DAY, length: wallAt(one.endsAt) - start }
+  }
+  const numbers = ({ startsAt, endsAt }: typeof form.opened) =>
+    wallOf({ startsAt: startsAt.getTime(), endsAt: endsAt.getTime() })
+  const [old, typed] = [numbers(form.opened), numbers(form.saved)]
+  const now = wallOf(opened)
+  const part = parts.find(({ record }) => opened.series.includes(record))
+  const isStart = part
+    ? opened.isRepeated && Boolean(repeat) && isNewRule(part.rule, repeat ?? {})
+    : Boolean(repeat)
+  // An ordinary event gets the day and the hours of the form, once one of them is typed.
+  const isTyped = toText(old) !== toText(typed)
+  if (!part && !repeat && isTyped) return form
+  const from = isStart && typed.day === old.day ? old.day : now.day
+  const timeAt = (one: typeof now) => {
+    // Not from the wall: it shows 02:15 twice when the clocks change.
+    if (toText(one) === toText(now))
+      return {
+        startsAt: new Date(opened.startsAt),
+        endsAt: new Date(opened.endsAt),
+      }
+    const { day, hour, length } = one
+    const wall = day * DAY + hour
+    return {
+      startsAt: new Date(instantOf(wall)),
+      endsAt: new Date(instantOf(wall + length)),
+    }
+  }
+  return {
+    opened: { ...form.opened, ...timeAt({ ...now, day: from }) },
+    saved: {
+      ...form.saved,
+      ...timeAt({
+        day: typed.day === old.day ? from : typed.day,
+        hour: typed.hour === old.hour ? now.hour : typed.hour,
+        length: typed.length === old.length ? now.length : typed.length,
+      }),
+    },
+  }
+}
+
 /** The form as it was saved, as a date reads it. */
 const readForm = ({
   startsAt,
@@ -202,8 +270,8 @@ const valuesTyped = ({
   Object.fromEntries(texts.map((name) => [name, after[name]]))
 
 /**
- * How the open date reads after the edit: at the time of the form, with the texts that the
- * student changed there. Another device can have changed the others since it opened.
+ * How the open date reads after the edit: at the time of `formNow`, with the texts that the
+ * student changed. Another device can have changed the others since the form opened.
  */
 const readAsForm = (
   opened: ShownDate,
@@ -677,6 +745,11 @@ export function checkEdit(
   )
   const step = new Step(before, after)
   step.addsTasks(edit.task === null ? 0 : 1)
-  checkIn(step, edit, { opened, part, scope, answer })
+  const change = edit.edit
+  const now =
+    change.do === "change"
+      ? { ...change, form: formNow(before, change, opened) }
+      : change
+  checkIn(step, { ...edit, edit: now }, { opened, part, scope, answer })
   return step.faults
 }

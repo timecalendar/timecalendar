@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import {
+  findDate,
   planSeriesEdit,
   questionOfSeriesEdit,
   type SeriesContent,
   type SeriesPlan,
   type SeriesWrite,
+  shownAfter,
 } from "../src/events"
 import {
   askedIn,
@@ -114,6 +116,16 @@ describe("the file of the examples", () => {
   })
 })
 
+/** Where an edit leaves the open date: where the form says, but for a few examples. */
+function startOf(content: SeriesContent, step: Step): Date | null {
+  if (step.event === null) return null
+  if (step.startsAt !== undefined) return new Date(step.startsAt)
+  const edit = editOf(step)
+  return edit.do === "change"
+    ? edit.form.saved.startsAt
+    : (findDate(content, step.open, clock)?.startsAt ?? null)
+}
+
 describe("what an edit of a series writes", () => {
   it.each(NAMED)("%s", (_, { example, step, content, plan, question }) => {
     expect(question).toEqual(step.question)
@@ -122,6 +134,10 @@ describe("what an edit of a series writes", () => {
     expect(orderOf(plan.writes)).toEqual(orderOf(step.writes))
     expect(plan.event).toBe(step.event)
     const after = receiveAll(content, plan.writes)
+    const seen = shownAfter(after, plan, clock)
+    expect(seen?.event ?? null).toBe(step.event)
+    // Dates of one series have the same event: only the start says which one it is.
+    expect(seen?.shownAt ?? null).toEqual(startOf(content, step))
     expect(calendarOf(after, rangeOf(example)).map(lineOf)).toEqual(
       step.calendar,
     )

@@ -272,7 +272,7 @@ describe("a date of a series", () => {
     expect(closeSheet).toHaveBeenCalledTimes(1)
   })
 
-  it("is saved with what its form shows, once all of them have other hours", async () => {
+  it("keeps the hours of now with a new title, once all of them have other hours", async () => {
     saveEvents({ rows: [BASKET], marks: [] })
     const { type, save } = await open()
     await type("Match")
@@ -281,7 +281,7 @@ describe("a date of a series", () => {
     await answer(0)
     expect(closeSheet).toHaveBeenCalledTimes(1)
     expect(requestOn("10-29", deletion).shownAt).toEqual(
-      new Date(BASKET.startsAt.replace("10-15T16", "10-29T17")),
+      new Date(BASKET.startsAt.replace("10-15T16", "10-29T19")),
     )
     expect(linesShown()).toContain("10-29 Match")
     expect(linesShown()).toContain("10-22 Basketball")

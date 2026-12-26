@@ -27,6 +27,7 @@ import {
   useSaveGuard,
 } from "./useSaveGuard"
 import type { SheetPage } from "./useSeriesQuestion"
+import type { EventForm } from "./useStoredEvent"
 
 const NOTICES = {
   changed: "personalEvents.changedElsewhere",
@@ -39,14 +40,19 @@ export type FormNotice = keyof typeof NOTICES
 export type PersonalEventFormSheetProps = {
   open: boolean
   mode: "new" | "edit"
-  /** Read once: what is typed stays when the event changes behind the form. */
+  /**
+   * What is typed stays when the event changes behind the form. Another day of the start
+   * takes the place of the one before, unless the student typed one.
+   */
   initialValues: EventFormValues
+  /** What the form of a date first opened with, on another day. */
+  openedOn?: (day: Date) => EventFormValues
   /** What became of the event elsewhere since the form opened. */
   notice?: FormNotice | null
   /** Its series was there without it since: how it repeats starts again. */
   isNewEvent?: boolean
   /** Whether these changes leave the other dates of the series as they are. */
-  isOnlyThisDate?: (time: EventTime, repeat: RepeatForm["edit"]) => boolean
+  isOnlyThisDate?: (form: EventForm, repeat: RepeatForm["edit"]) => boolean
   /** How the event repeats. Null while there is nothing to show of it. */
   repeating?: EventRepeating | null
   /** What is asked before the form is saved, in its place. */
@@ -57,6 +63,8 @@ export type PersonalEventFormSheetProps = {
     helpers: FormHelpers<EventFormValues>,
     /** Null while the form shows nothing of it. */
     repeat: RepeatForm | null,
+    /** What the form opened with, on the day that another one was typed over. */
+    opened: EventFormValues,
   ) => Promise<void>
   onClose: () => void
 }
@@ -65,7 +73,8 @@ export type PersonalEventFormSheetProps = {
 export function PersonalEventFormSheet({
   open,
   mode,
-  initialValues,
+  initialValues: initial,
+  openedOn,
   notice = null,
   isNewEvent = false,
   isOnlyThisDate,
@@ -78,7 +87,6 @@ export function PersonalEventFormSheet({
   const { t } = useTranslation("calendar")
   const formId = useId()
   const schema = useMemo(() => createEventFormSchema(t), [t])
-  const [initial] = useState(initialValues)
   const [asksToDiscard, setAsksToDiscard] = useState(false)
   const {
     control,
@@ -94,10 +102,16 @@ export function PersonalEventFormSheet({
     defaultValues: initial,
   })
 
+  // The event can be on another day since.
+  const [replacedDay, setReplacedDay] = useState<Date | null>(null)
+  const opened = useMemo(
+    () => (replacedDay && openedOn ? openedOn(replacedDay) : initial),
+    [replacedDay, openedOn, initial],
+  )
   const [startsAt, endsAt] = useWatch({ control, name: ["startsAt", "endsAt"] })
   const repeat = useFormRepeat({
     repeating,
-    initial,
+    opened,
     time: { startsAt, endsAt },
     isNewEvent,
     formId,
@@ -107,7 +121,10 @@ export function PersonalEventFormSheet({
   const isAlone =
     !isInvalidDate(startsAt) &&
     endsAt > startsAt &&
-    isOnlyThisDate?.({ startsAt, endsAt }, repeat.form?.edit) === true
+    isOnlyThisDate?.(
+      { opened, saved: { ...opened, startsAt, endsAt } },
+      repeat.form?.edit,
+    ) === true
 
   const guard = useSaveGuard(question !== null || asksToDiscard)
   const requestClose = () => {
@@ -120,13 +137,14 @@ export function PersonalEventFormSheet({
   const submit = async (values: EventFormValues) => {
     const read = repeat.readWith(values)
     if (read?.error) return repeat.focusError()
-    await onSubmit(values, { setError, reset }, read)
+    await onSubmit(values, { setError, reset }, read, opened)
     guard.wait()
   }
 
   const checkTime = () => void trigger(["startsAt", "endsAt"])
 
-  const changeTime = (time: EventTime) => {
+  const changeTime = (time: EventTime, typedOver: Date | null) => {
+    setReplacedDay(typedOver)
     setValue("startsAt", time.startsAt)
     setValue("endsAt", time.endsAt)
     if (isSubmitted || errors.startsAt || errors.endsAt) checkTime()
@@ -183,6 +201,7 @@ export function PersonalEventFormSheet({
             {notice && <Alert severity="warning">{t(NOTICES[notice])}</Alert>}
             <PersonalEventFields
               control={control}
+              day={initial.startsAt}
               onChangeTime={changeTime}
               onEndsSameDay={checkTime}
               timeNote={isAlone ? t("personalEvents.form.onlyThisDate") : null}
