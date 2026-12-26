@@ -2468,7 +2468,10 @@ const REFUSED_THEN_LOST = spot(
  * An empty backup, then one with "first": the device that typed "last" gives nothing
  * back, and "first" stays (D02, 3). A deletion that another device made before comes.
  */
-const deletedAfterNewerBackup = (...syncs: readonly Action[]) =>
+const deletedAfterNewerBackup = (
+  copies: readonly Action[],
+  ...syncs: readonly Action[]
+) =>
   script([EVENT], 0, [
     backUpServer,
     add(0),
@@ -2479,6 +2482,7 @@ const deletedAfterNewerBackup = (...syncs: readonly Action[]) =>
     remove(1),
     { a: "restoreServer", back: 1 },
     type(0, "last"),
+    ...copies,
     sync(0),
     restoreServer,
     ...syncs,
@@ -2487,7 +2491,13 @@ const DELETED_AFTER_NEWER_BACKUP: readonly BlindSpot[] = [
   spot(
     "silentAfterTwoRestores",
     "blind spot: the deletion comes before the device has compared with the newer backup",
-    deletedAfterNewerBackup(sync(1), sync(0)),
+    deletedAfterNewerBackup([], sync(1), sync(0)),
+  ),
+  // The copy never compared with the empty backup, and still shows "last" then.
+  spot(
+    "silentInComparison",
+    "blind spot: the deletion comes while only a copied phone still shows the text",
+    deletedAfterNewerBackup([clone(0)], sync(0), sync(1), sync(2), sync(0)),
   ),
 ]
 

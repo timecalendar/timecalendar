@@ -3855,7 +3855,8 @@ export class Judge {
    * not, or a copy of a phone made before, still gives the lost value back.
    *
    * With `death`, the item was deleted then. A device that had not compared its data
-   * again still showed the lost value: there the deletion did throw it away.
+   * again still showed the lost value: there the deletion did throw it away, also when
+   * it is a copied phone that `canKnow` leaves out.
    */
   #isWrongOrder(
     account: number,
@@ -3910,6 +3911,10 @@ export class Judge {
       ]
       const stays = (dump: Dump | undefined) =>
         dump !== undefined && this.#valueIn(dump, what) === source.value
+      const stillHolds = (id: number) => {
+        const dump = death?.screens.get(id)
+        return dump !== undefined && holds({ dump })
+      }
       return (
         heard.length > 0 &&
         // The value that stays is the one of this backup, and of all those after.
@@ -3921,7 +3926,8 @@ export class Judge {
         lost.acceptedAt.some((at) => !isIn(spans, at)) &&
         heard.every(({ first }) => first !== undefined && isNewer(first)) &&
         (death
-          ? heard.every(({ id }) => stays(death.screens.get(id)))
+          ? heard.every(({ id }) => stays(death.screens.get(id))) &&
+            !second.holders.some(({ id }) => stillHolds(id))
           : this.#witnesses.every(({ dump }) => stays(dump)))
       )
     })

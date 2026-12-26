@@ -2120,6 +2120,23 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "silentInComparison",
+    what: "a whole comparison throws away the text of a deleted item, and nothing says it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        `      isUnseen:
+        rows.length > 0 ||
+        !marker ||
+        marker.discarded !== undefined ||
+        context.isUnseenAt(marker.version),
+`,
+        "      isUnseen: false,\n",
+      ],
+    ],
+  },
+  {
     name: "shortNameRefused",
     what: "a name that is not too long is refused as if it were",
     research: [],
