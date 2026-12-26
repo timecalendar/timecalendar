@@ -22,7 +22,7 @@ import {
   type,
 } from "./cases"
 import type { Action } from "./script"
-import { CHANGED_DATE, DATE_MARK, SERIES } from "./series"
+import { CHANGED_DATE, DATE_MARK, REPEATS_CHANGED_DATE, SERIES } from "./series"
 
 // More stories of random scripts that end well, although the judge once refused them.
 // Then stories close to them, where the judge must find a planted bug: each one is
@@ -243,6 +243,30 @@ const twoParts = define(
   ),
 )
 
+/**
+ * Places typed for a changed date and for a later series wait on A, which joins another
+ * account and makes a series of that date. Back in the first account it is a date again,
+ * as the account has it, and only one event is added.
+ */
+const place = 1
+const isDateAgain = define(
+  "the sheet of a joining: a series that is a changed date in the account",
+  script(
+    [SERIES, CHANGED_DATE, DATE_MARK],
+    4,
+    [
+      edit(A, place, aDate),
+      edit(A, place, aDate, 1),
+      signOut(A),
+      signIn(A, 1),
+      { a: "signOut", d: A, mode: "ended" },
+      add(A, aSeries, REPEATS_CHANGED_DATE),
+      signIn(A),
+    ],
+    { accounts: 2 },
+  ),
+)
+
 const ACCEPTED: readonly Case[] = [
   // Seed t1. B typed "other", and it stands in the item that A brought back beside.
   lineIsBack(
@@ -332,8 +356,9 @@ const ACCEPTED: readonly Case[] = [
     {},
     ["clock"],
   ),
-  // `--series` 640101735.
+  // `--series` 640101735, then 895400947.
   twoParts,
+  isDateAgain,
 ]
 
 const ITEM_BESIDE = [rename(B, "asked"), bringBack(A)]
@@ -436,6 +461,7 @@ export const LATER_SEED_SPOTS: readonly { bug: string; one: Case }[] = [
   },
   // Not a date that one part gives, and not left out when two of them do.
   { bug: "sharedDateNotCounted", one: twoParts },
+  { bug: "addedAsHere", one: isDateAgain },
   // Not a link of the same account.
   {
     bug: "ignoresEveryLink",

@@ -61,6 +61,18 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "addedAsHere",
+    what: "the sheet of a joining counts what is added with the series of this device, and not with those of the account",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/compare.ts",
+        "countAdded(added, plan.records.values())",
+        "countAdded(added, records)",
+      ],
+    ],
+  },
+  {
     name: "otherHidesTyped",
     what: "the text of the account takes the line, and the one typed here is in none",
     research: [],
