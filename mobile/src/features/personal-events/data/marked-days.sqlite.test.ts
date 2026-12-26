@@ -1,6 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { act, renderHook, waitFor } from "@testing-library/react-native"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 
 import {
   clearAppDatabase,
@@ -27,6 +28,8 @@ beforeAll(async () => {
 })
 beforeEach(() => clearAppDatabase(database))
 
+const markId = (day: string) => getDerivedId("dateMark", BASKET.uid, day)
+
 it("follows the changed dates of the database", async () => {
   const markOf = (day: string) => ({
     date: { event: BASKET.uid, day },
@@ -49,8 +52,8 @@ it("follows the changed dates of the database", async () => {
   }
   expect(result.current).toEqual(
     new Map([
-      ["basket 2026-10-22", thursday],
-      ["basket 2026-11-05", removed],
+      [markId("2026-10-22"), thursday],
+      [markId("2026-11-05"), removed],
     ]),
   )
   // Friday, in place of the practice of the 22nd.
@@ -58,8 +61,8 @@ it("follows the changed dates of the database", async () => {
   await waitFor(() =>
     expect(result.current).toEqual(
       new Map([
-        ["basket 2026-10-22", { ...thursday, isReplaced: true }],
-        ["basket 2026-11-05", removed],
+        [markId("2026-10-22"), { ...thursday, isReplaced: true }],
+        [markId("2026-11-05"), removed],
       ]),
     ),
   )

@@ -6,7 +6,6 @@ import type {
   SeriesAnswer,
   SeriesEdit,
 } from "@timecalendar/client-core/events"
-import { router } from "expo-router"
 import { ActionSheetIOS, Alert } from "react-native"
 
 import { db, personalEvents, writeSyncOperations } from "@/db"
@@ -19,10 +18,12 @@ import {
   dump,
   migrateAppDatabase,
 } from "@/test-support/app-database"
+import { closeSheet } from "@/test-support/form-sheet"
 import {
   holdChanges,
   type NodeExpoDatabase,
 } from "@/test-support/node-expo-sqlite"
+import { questionTakesAnswers } from "@/test-support/question"
 import {
   deletion,
   editDates,
@@ -60,8 +61,10 @@ jest.unmock("drizzle-orm/expo-sqlite/migrator")
 const mockParams = jest.fn((): object => ({ uid: "pers-1" }))
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams(),
-  router: { back: jest.fn(), canDismiss: jest.fn(), dismiss: jest.fn() },
+  router: { back: jest.fn() },
   useFocusEffect: jest.fn(),
+  useNavigation: jest.requireActual("@/test-support/form-sheet")
+    .mockUseNavigation,
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
@@ -124,7 +127,7 @@ it("keeps what is typed, and saves only what the student changed", async () => {
   )
 
   await save()
-  expect(router.back).toHaveBeenCalled()
+  expect(closeSheet).toHaveBeenCalled()
   expect(row()).toMatchObject({
     title: "Dentist, bring the x-ray",
     color: "#1E88E5",
@@ -145,7 +148,7 @@ it("does not bring back an event deleted meanwhile, and keeps what is typed", as
   })
   await save()
   expect(row()).toBeUndefined()
-  expect(router.back).not.toHaveBeenCalled()
+  expect(closeSheet).not.toHaveBeenCalled()
   expect(view.getByTestId("personal-event-form-error")).toHaveTextContent(
     "Could not save the event.",
   )
@@ -171,7 +174,7 @@ it("does not delete an event that is on another day than the form", async () => 
     fireEvent.press(view.getByTestId("personal-event-delete"))
   })
   expect(row()).toMatchObject(time)
-  expect(router.back).not.toHaveBeenCalled()
+  expect(closeSheet).not.toHaveBeenCalled()
   expect(view.getByTestId("personal-event-form-error")).toBeOnTheScreen()
   alert.mockRestore()
 })
@@ -181,8 +184,10 @@ describe("a date of a series", () => {
     .spyOn(ActionSheetIOS, "showActionSheetWithOptions")
     .mockImplementation(() => {})
   /** The answers of the last question: this one, the following ones, all, none. */
-  const answer = (index: number) =>
-    act(async () => sheet.mock.lastCall?.[1](index))
+  const answer = async (index: number) => {
+    await questionTakesAnswers()
+    await act(async () => sheet.mock.lastCall?.[1](index))
+  }
 
   beforeEach(() => {
     clearAppDatabase(database)
@@ -202,16 +207,21 @@ describe("a date of a series", () => {
     await save()
     await answer(3)
     expect(dump(database)).toEqual(before)
-    expect(router.back).not.toHaveBeenCalled()
+    expect(closeSheet).not.toHaveBeenCalled()
     expect(view.getByTestId("personal-event-title-input")).toHaveProp(
       "value",
       "Match",
     )
     expect(view.queryByTestId("personal-event-form-error")).toBeNull()
 
+    // A second press on "Cancel" is not one on Save, which is under it.
+    sheet.mockClear()
+    await save()
+    expect(sheet).not.toHaveBeenCalled()
+    await questionTakesAnswers()
     await save()
     await answer(0)
-    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
     expect(linesShown().filter((line) => line.includes("Match"))).toEqual([
       "10-29 Match",
     ])
@@ -228,7 +238,7 @@ describe("a date of a series", () => {
     })
     expect(sheet).toHaveBeenCalledTimes(1)
     await answer(0)
-    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
   })
 
   const elsewhere = (...edit: Parameters<typeof editDates>) =>
@@ -259,7 +269,7 @@ describe("a date of a series", () => {
     expect(view.getByText(footer)).toBeOnTheScreen()
     await save()
     expect(sheet).not.toHaveBeenCalled()
-    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
   })
 
   it("is saved with what its form shows, once all of them have other hours", async () => {
@@ -269,7 +279,7 @@ describe("a date of a series", () => {
     await elsewhere("10-15", moveHours(2), "all")
     await save()
     await answer(0)
-    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
     expect(requestOn("10-29", deletion).shownAt).toEqual(
       new Date(BASKET.startsAt.replace("10-15T16", "10-29T17")),
     )
@@ -294,7 +304,8 @@ describe("a date of a series", () => {
     { date: { event: BASKET.uid, day: "2026-10-29" }, hidden: true },
   ]
   const CHANGED = "This event has changed. Open it again to continue."
-  const GONE = "This event no longer exists. Save it to add it again."
+  const GONE =
+    "This event no longer exists, but other dates are still there. Save it to add it again."
   const NOT_SAVED =
     "This event changed in the meantime. Your change was not saved."
 
@@ -313,7 +324,7 @@ describe("a date of a series", () => {
     expect(view.queryByTestId("personal-event-form-error")).toBeNull()
     await save()
     await answer(0)
-    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
     const lines = linesShown().filter((line) => line.startsWith("10-29"))
     expect(lines).toEqual(["10-29 Match Shoes"])
   })
@@ -337,7 +348,7 @@ describe("a date of a series", () => {
       await wait()
       await answer(2)
       expect(dump(database)).toEqual(before)
-      expect(router.back).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
       expect(view.getByTestId("personal-event-form-error")).toHaveTextContent(
         NOT_SAVED,
       )
@@ -374,7 +385,7 @@ describe("a date of a series", () => {
         })
         expect(dump(database)).toEqual(before)
         expect(sheet).not.toHaveBeenCalled()
-        expect(router.back).not.toHaveBeenCalled()
+        expect(closeSheet).not.toHaveBeenCalled()
         expect(says()).toHaveTextContent(NOT_SAVED)
         expect(view.getByTestId("personal-event-title-input")).toHaveProp(
           "value",
@@ -409,7 +420,7 @@ describe("a date of a series", () => {
       sheet.mockClear()
       await save()
       expect(sheet).not.toHaveBeenCalled()
-      expect(router.back).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
       const lines = linesShown().filter((line) => line.startsWith("10-29"))
       expect(lines).toEqual(["10-29 Match"])
       const added = requestOn("10-29", deletion).event
@@ -429,14 +440,15 @@ describe("a date of a series", () => {
       const before = dump(database)
       await save()
       expect(dump(database)).toEqual(before)
-      expect(router.back).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
       await act(async () => {
         tellScreens()
         await screensToFollow()
       })
       expect(says()).toHaveTextContent(GONE)
+      await questionTakesAnswers()
       await save()
-      expect(router.back).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
       expect(linesShown()).toContain("10-29 Match")
     })
 
@@ -454,7 +466,7 @@ describe("a date of a series", () => {
       const before = dump(database)
       await save()
       expect(dump(database)).toEqual(before)
-      expect(router.back).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
     })
 
     it("is not added beside the one that came back, also a moment before", async () => {
@@ -468,7 +480,7 @@ describe("a date of a series", () => {
       const before = dump(database)
       await save()
       expect(dump(database)).toEqual(before)
-      expect(router.back).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
       await act(async () => {
         tellScreens()
         await screensToFollow()
@@ -514,7 +526,7 @@ describe("a date of a series", () => {
       const before = dump(database)
       await save()
       expect(dump(database)).toEqual(before)
-      expect(router.back).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
       expect(says()).toHaveTextContent(NOT_SAVED)
       expect(view.getByTestId("personal-event-title-input")).toHaveProp(
         "value",
@@ -531,7 +543,7 @@ describe("a date of a series", () => {
         GONE,
       )
       await save()
-      expect(router.back).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
       const lines = linesShown().filter((line) => line.startsWith("10-29"))
       expect(lines).toEqual(["10-29 Match"])
     })
@@ -558,7 +570,7 @@ describe("a date of a series", () => {
       })
       expect(dump(database)).toEqual(before)
       expect(sheet).not.toHaveBeenCalled()
-      expect(router.back).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
       expect(view.getByTestId("personal-event-title-input")).toHaveProp(
         "value",
         "Match",
@@ -580,7 +592,7 @@ describe("a date of a series", () => {
     const before = dump(database)
     await save()
     expect(dump(database)).toEqual(before)
-    expect(router.back).not.toHaveBeenCalled()
+    expect(closeSheet).not.toHaveBeenCalled()
     expect(view.getByTestId("personal-event-form-error")).toHaveTextContent(
       "This event changed in the meantime. Your change was not saved.",
     )
@@ -598,7 +610,7 @@ describe("a date of a series", () => {
     })
     expect(view.queryByText(footer)).toBeNull()
     await save()
-    expect(router.back).not.toHaveBeenCalled()
+    expect(closeSheet).not.toHaveBeenCalled()
     expect(view.getByTestId("personal-event-form-error")).toBeOnTheScreen()
   })
 
@@ -612,7 +624,7 @@ describe("a date of a series", () => {
     expect(view.getByText(footer)).toBeOnTheScreen()
     await save()
     expect(sheet).not.toHaveBeenCalled()
-    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
     expect(db.select().from(personalEvents).all()).toEqual([
       BASKET,
       DENTIST,

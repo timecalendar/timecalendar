@@ -227,6 +227,18 @@ describe("useHeaderActions on android", () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
+  it.each(["light", "dark"] as const)(
+    "writes an accented text action in the brand color of texts in %s",
+    async (scheme) => {
+      mockScheme = scheme
+      const options = await optionsFor({ right: [done({ accented: true })] })
+      const view = await renderHeaderSide(options, "right")
+      expect(view.getByTestId("done")).toHaveProp("colors", {
+        contentColor: Colors[scheme].actionText,
+      })
+    },
+  )
+
   const offsetIn = (button: ReturnType<typeof within>) =>
     button.getByTestId("compose-icon").props.offset
 

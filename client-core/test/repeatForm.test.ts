@@ -10,6 +10,7 @@ import {
   presetOf,
   presetsOn,
   readRepeatForm,
+  readTriedRepeat,
   type Repeat,
   REPEAT_PRESETS,
   type RepeatChoice,
@@ -347,6 +348,42 @@ describe("a new event", () => {
   })
 })
 
+describe("a rule that is tried on its page", () => {
+  const tried = (repeat: RepeatValues) =>
+    readTriedRepeat((values) => read(values), repeat)
+  const names = ({ next }: RepeatForm) => next.map(dayOf)
+
+  it("stops with the event, and does not say its end", () => {
+    const form = tried({ choice: week, end: times(2) })
+    expect(names(form)).toEqual(["2026-10-15", "2026-10-22"])
+    expect(form.rule).toMatchObject({ unit: "week", until: null })
+  })
+
+  it.each([
+    ["too many times", times(10)],
+    ["a day before the start", until("2026-10-01")],
+    ["half a day", { by: "date", day: null }],
+  ] as const)("shows its next dates with %s for an end", (_, end) => {
+    const every20 = { ...year, every: 20 }
+    expect(read({ choice: every20, end }).next).toEqual([])
+    const form = tried({ choice: every20, end })
+    expect(names(form)).toEqual(["2026-10-15", "2046-10-15", "2066-10-15"])
+    expect(form.error).toBeNull()
+  })
+
+  it("says that its days leave no date", () => {
+    const choice = { ...week, weekdays: [1] } as const
+    expect(tried({ choice, end: until("2026-10-17") })).toMatchObject({
+      error: "noDates",
+      next: [],
+    })
+  })
+
+  it("is nothing without a choice", () => {
+    expect(tried({})).toMatchObject({ choice: null, rule: null, next: [] })
+  })
+})
+
 const OPEN: OpenDate = { event: "basket", day: "2026-10-15" }
 const onSeries = (repeat: RepeatValues, where: Read = {}) =>
   read(repeat, { content: seriesOf(), open: OPEN, ...where })
@@ -416,6 +453,41 @@ describe("an event that repeats", () => {
     expect(form).toMatchObject({ choice: week, day: "2026-11-05" })
     expect(form.rule?.from).toBe("2026-11-05")
     expect(onSeries({ choice: twoWeeks }, where).rule?.from).toBe("2026-11-05")
+  })
+
+  it.each([
+    ["2026-10-21", "2026-10-20"],
+    ["2026-10-23", "2026-10-22"],
+    ["2026-11-04", "2026-11-03"],
+  ] as const)(
+    "ends on %s, where the date was moved, or later",
+    (start, before) => {
+      const where = {
+        opened: "10-22",
+        saved: start.slice(5),
+        open: { event: "basket", day: "2026-10-22" },
+        content: seriesOf({ until: null }),
+      }
+      expect(onSeries({}, where).start).toBe(start)
+      expect(onSeries({ end: until(start) }, where).error).toBeNull()
+      expect(onSeries({ end: until(before) }, where).error).toBe(
+        "endBeforeStart",
+      )
+    },
+  )
+
+  it("counts the days of the end in the zone of its rule", () => {
+    // 23:30 on Thursday in Paris is Friday in Tokyo.
+    const input = {
+      ...inputOf(
+        { choice: week },
+        { content: seriesOf(), open: OPEN, saved: "10-15 23:30" },
+      ),
+      zone: "Asia/Tokyo",
+    }
+    expect(readRepeatForm(input).start).toBe("2026-10-15")
+    const alone = { ...input, content: NOTHING, open: null }
+    expect(readRepeatForm(alone).start).toBe("2026-10-16")
   })
 
   it("names the day of the form for a new repetition", () => {

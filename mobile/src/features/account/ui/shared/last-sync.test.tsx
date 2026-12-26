@@ -84,3 +84,8 @@ it("gives the support code, with the last error next to it", async () => {
   })
   failed.has("0D52-1F3A NO_ANSWER")
 })
+
+it("writes the first of a month with its rank", async () => {
+  const { has } = await show({ lastSyncAt: "2026-12-01T09:42:00.000Z" })
+  has("À jour. Dernière synchronisation le 1er décembre à 10:42.")
+})

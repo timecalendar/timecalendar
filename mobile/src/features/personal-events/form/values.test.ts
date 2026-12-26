@@ -1,10 +1,13 @@
 import {
   type EventFormValues,
+  intlClock,
+  readRepeat,
   validateEventForm,
 } from "@timecalendar/client-core/events"
 import examples from "@timecalendar/client-core/examples/events.json"
 
 import i18n from "@/i18n"
+import { BASKET_RULE } from "@/test-support/weekly-series"
 
 import { buildEventFromForm, initialEventFormValues } from "./values"
 
@@ -64,6 +67,20 @@ describe("the form of an event on the phone", () => {
       expect(event).toMatchObject({ [field]: text })
     },
   )
+
+  it("takes the rule and the hours of the first date that it gives", () => {
+    const time = {
+      startsAt: new Date("2026-12-17T09:00:00.000Z"),
+      endsAt: new Date("2026-12-17T10:00:00.000Z"),
+    }
+    const repeat = readRepeat(BASKET_RULE, intlClock)
+    if (!repeat) throw new Error("Not a rule")
+    expect(buildEventFromForm(formOf({}), { repeat, time })).toMatchObject({
+      ...time,
+      repeat,
+    })
+    expect(buildEventFromForm(formOf({}))).not.toHaveProperty("repeat")
+  })
 
   it.each(examples.newEvents)(
     "starts a new event $name",

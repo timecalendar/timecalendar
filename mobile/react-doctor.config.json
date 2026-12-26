@@ -4,6 +4,10 @@
       {
         "files": ["src/**/*.gallery.tsx"],
         "rules": ["react-doctor/no-multi-component-file"]
+      },
+      {
+        "files": ["src/features/personal-events/ui/repeat/use-form-repeat.ts"],
+        "rules": ["react-doctor/react-compiler-no-manual-memoization"]
       }
     ]
   }

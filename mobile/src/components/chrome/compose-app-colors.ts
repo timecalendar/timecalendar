@@ -25,6 +25,7 @@ function dialogRolesOf(scheme: "light" | "dark") {
     onSurfaceVariant: theme.textSecondary,
     surfaceContainerHigh: ground,
     secondaryContainer: composite(theme.primarySoft, ground) as `#${string}`,
+    outlineVariant: theme.separator,
     error: theme.error,
   } satisfies ColorRoles
 }

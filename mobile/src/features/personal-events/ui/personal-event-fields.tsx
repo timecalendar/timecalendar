@@ -2,8 +2,6 @@ import type {
   EventFormErrors,
   EventFormValues,
 } from "@timecalendar/client-core/events"
-import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
 import type { TFunction } from "i18next"
 import { type ReactNode, useRef } from "react"
 import { Platform } from "react-native"
@@ -18,6 +16,7 @@ import {
 import {
   type AppLocale,
   formatClockTime,
+  formatDayAs,
   formatShortDateTime,
 } from "@/features/calendar/data"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
@@ -25,6 +24,8 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { SWATCH_NAME_KEYS, SWATCH_PRESETS } from "./color-swatch-presets"
 import { PersonalEventLayoutAndroid } from "./personal-event-layout-android"
 import { PersonalEventLayoutIos } from "./personal-event-layout-ios"
+import { repeatParts } from "./repeat/repeat-parts"
+import type { FormRepeat } from "./repeat/use-form-repeat"
 
 export type UpdateEventFormValue = <K extends keyof EventFormValues>(
   key: K,
@@ -40,6 +41,8 @@ type PersonalEventFieldsProps = {
   notice?: ReactNode
   /** The other dates of its series cannot follow these hours. */
   isOnlyThisDate: boolean
+  /** Null when the event cannot repeat. */
+  repeat: FormRepeat | null
   autoFocusTitle: boolean
   locale: AppLocale
   displayZone: string
@@ -50,8 +53,6 @@ type PersonalEventFieldsProps = {
   t: TFunction
 }
 
-const DATE_LOCALES = { en: enUS, fr } as const
-
 // What the form of an event asks for, the same on both systems. Each system then places
 // the fields as its own calendar does. The text fields have a placeholder and no visible
 // label; each keeps its label as its accessible name.
@@ -61,6 +62,7 @@ export function PersonalEventFields({
   failure,
   notice,
   isOnlyThisDate,
+  repeat,
   autoFocusTitle,
   locale,
   displayZone,
@@ -78,13 +80,12 @@ export function PersonalEventFields({
     formatValue: (date: Date) =>
       formatShortDateTime(date, locale, displayZone, uses24HourClock),
     formatDate: (date: Date) =>
-      formatInTimeZone(date, displayZone, "EEE d MMM", {
-        locale: DATE_LOCALES[locale],
-      }),
+      formatDayAs(date, "EEE d MMM", locale, displayZone),
     formatTime: (date: Date) =>
       formatClockTime(date, locale, displayZone, uses24HourClock),
   }
 
+  const reader = { t, locale, zone: displayZone }
   const Layout = ios ? PersonalEventLayoutIos : PersonalEventLayoutAndroid
   return (
     <Layout
@@ -150,6 +151,7 @@ export function PersonalEventFields({
       timeNote={
         isOnlyThisDate ? t("personalEvents.scope.onlyThisDate") : undefined
       }
+      repeat={repeat && repeatParts(repeat, reader, busy)}
       color={
         <ColorSwatchField
           testID="color-swatch"

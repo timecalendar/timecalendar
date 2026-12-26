@@ -1,16 +1,12 @@
 import {
   askAbout,
   type AskedQuestion,
-  type EventFormValues,
-  type EventTime,
   findDate,
   findShown,
   intlClock,
   isOnDay,
-  openOf,
   planAnswer,
   planOwnDate,
-  questionOfSeriesEdit,
   type SeenDate,
   seenOf,
   type SeriesAnswer,
@@ -47,6 +43,7 @@ import {
 import {
   type DateOnScreen,
   isInSeries,
+  isSeriesThere,
   isStillThere,
   ofSeenDate,
   type PersonalEventRow,
@@ -114,18 +111,25 @@ function readTasks(tx: Transaction, events: ReadonlySet<string>): SeriesTask[] {
     })
 }
 
-export function seriesContentOf(
-  tx: Transaction,
-  { rows, marks }: StoredEvents,
-): SeriesContent {
-  // Only the events that an edit can reach, each one once.
+/** Only the events that an edit can reach, each one once. */
+export function seriesEventsOf(
+  rows: readonly PersonalEventRow[],
+): SeriesEvent[] {
   const byId = new Map<string, PersonalEventRow>()
   for (const row of rows) {
     const id = row.uid.trim()
     if (row.uid === id || !byId.has(id)) byId.set(id, row)
   }
-  const events = [...byId.values()].map(toSeriesEvent)
-  return { events, marks, tasks: readTasks(tx, new Set(byId.keys())) }
+  return [...byId.values()].map(toSeriesEvent)
+}
+
+export function seriesContentOf(
+  tx: Transaction,
+  { rows, marks }: StoredEvents,
+): SeriesContent {
+  const events = seriesEventsOf(rows)
+  const ids = new Set(events.map(({ id }) => id))
+  return { events, marks, tasks: readTasks(tx, ids) }
 }
 
 /** The event, and what is said of its series. Every other series comes with it. */
@@ -170,29 +174,6 @@ function readForEdit(
   return isOfAnother(stored, event, shownAt)
     ? null
     : seriesContentOf(tx, stored)
-}
-
-/**
- * Whether the other dates cannot follow the hours of the form. The date is found where the
- * write finds it.
- */
-export function isOnlyThisDate(
-  { rows, marks }: StoredEvents,
-  date: DateOnScreen,
-  zone: string,
-  opened: EventFormValues,
-  time: EventTime,
-): boolean {
-  const content = { events: rows.map(toSeriesEvent), marks, tasks: [] }
-  const shown = findShown(content, toSeenDate(date), studentClock(zone))
-  if (!shown) return false
-  const question = questionOfSeriesEdit({
-    open: openOf(shown),
-    edit: { do: "change", form: { opened, saved: { ...opened, ...time } } },
-    content,
-    clock: intlClock,
-  })
-  return question?.ask === "nothing" && question.sentence === "onlyThisDate"
 }
 
 const createIds = (): SeriesIds => ({
@@ -330,13 +311,6 @@ export const editSeries = (
     return { status: "saved", shown }
   })
 
-/** Whether something of this date still shows, as the database has it now. */
-export const isDateLeft = (date: DateOnScreen, zone: string): boolean =>
-  db.transaction((tx) => {
-    placeLearned(tx)
-    return isStillThere(readEvent(tx, date.uid).stored, date, zone)
-  })
-
 /** A date that a task or an exam mark is put on. */
 export interface DateToHold extends DateOnScreen {
   /** Tells which day of the student the screen showed. */
@@ -349,6 +323,23 @@ export class EventChangedError extends Error {
     super("The event no longer shows this date")
     this.name = "EventChangedError"
   }
+}
+
+/** A date that is gone, and that the student adds again. */
+export interface LostDate extends DateToHold {
+  /** With the rule of its series, which must be gone too: there would be two of them. */
+  isWithItsSeries: boolean
+}
+
+/** Throws while something of the date shows: added again, it would be there twice. */
+export function refuseUnlessGone(
+  tx: Transaction,
+  { zone, isWithItsSeries, ...date }: LostDate,
+): void {
+  placeLearned(tx)
+  const { stored } = readEvent(tx, date.uid)
+  const isBack = isWithItsSeries && isSeriesThere(stored, date)
+  if (isBack || isStillThere(stored, date, zone)) throw new EventChangedError()
 }
 
 /**

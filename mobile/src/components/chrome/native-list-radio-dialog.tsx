@@ -2,6 +2,8 @@ import {
   AlertDialog,
   Box,
   Column,
+  HorizontalDivider,
+  Icon as MaterialIcon,
   RadioButton,
   Row,
   Text as MaterialText,
@@ -10,9 +12,11 @@ import {
 } from "@expo/ui/jetpack-compose"
 import {
   background,
+  clickable,
   clip,
   defaultMinSize,
   fillMaxWidth,
+  imePadding,
   padding,
   selectable,
   selectableGroup,
@@ -21,7 +25,7 @@ import {
   verticalScroll,
   weight,
 } from "@expo/ui/jetpack-compose/modifiers"
-import { useState } from "react"
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react"
 import { Platform, useWindowDimensions } from "react-native"
 
 import { useDialogColorRoles } from "@/components/chrome/compose-app-colors"
@@ -31,19 +35,43 @@ import {
 } from "@/components/chrome/compose-host"
 import { composeOuterMargin } from "@/components/chrome/compose-outer-margin"
 import { composeSemantics } from "@/components/chrome/compose-semantics"
+import { materialSymbolSource } from "@/components/chrome/native-icons"
 import { useAssertOutsideNativeList } from "@/components/chrome/native-list-context"
-import { Colors, isAccessibilityTextSize } from "@/theme"
+import { joinRowName } from "@/design/list/row-name"
+import {
+  ChevronMaxFontScale,
+  Colors,
+  isAccessibilityTextSize,
+  useIsAccessibilityTextSize,
+} from "@/theme"
 
 /** Small lines under an answer. What is `strong` closes its line, in bold. */
 export type NativeListRadioDialogHint = {
   text: string
   strong?: string | undefined
+  isError?: boolean | undefined
 }
 
 type NativeListRadioDialogOption<Value extends string> = {
   label: string
   value: Value
   hint?: readonly NativeListRadioDialogHint[] | undefined
+  /** A few quiet words at the end of the line, or under it when there is no room. */
+  detail?: string | undefined
+  /**
+   * What the answer needs, such as a number: Compose content that shows under its label
+   * while it is picked, above the small lines.
+   */
+  content?: ReactNode
+}
+
+/** A last line that opens a page, where the student makes an answer of their own. */
+type NativeListRadioDialogMore = {
+  label: string
+  /** What was made there, while it is the picked answer. */
+  detail?: string | undefined
+  isSelected: boolean
+  onPress: () => void
 }
 
 type NativeListRadioDialogProps<Value extends string> = {
@@ -56,6 +84,8 @@ type NativeListRadioDialogProps<Value extends string> = {
   testID: string
   /** What the student must read before the answers. */
   notice?: string | undefined
+  /** Under a divider, after the answers. */
+  more?: NativeListRadioDialogMore | undefined
   /** What comes with the answer, under them all. */
   notes?: readonly string[] | undefined
   /**
@@ -87,8 +117,16 @@ const ROW_INSET = 8
 const ROW_PADDING = 12
 const LABEL_GAP = 12
 const RADIO_SIZE = 24
+const DETAIL_GAP = 12
+const DIVIDER_GAP = 8
+// The longest label and its detail on one line, "Toutes les 2 semaines" and "vendredi".
+const LINE_WITH_DETAIL = 240
+/** What a dialog leaves to that line: its margins, its padding, the row and its circle. */
+const AROUND_LINE =
+  2 * EDGE_MARGIN + 48 + 2 * ROW_INSET + RADIO_SIZE + LABEL_GAP
 
 const TEXT_GAP = 16
+const CONTENT_GAP = 8
 
 const labelStyle = { typography: "bodyLarge", letterSpacing: 0 } as const
 const textStyle = { typography: "bodyMedium", letterSpacing: 0 } as const
@@ -121,12 +159,13 @@ export function NativeListRadioDialog<Value extends string>(
 
 /** The room and the title for this window and this size of text. */
 function useDialogLayout() {
-  const { height, fontScale } = useWindowDimensions()
+  const { height, width, fontScale } = useWindowDimensions()
   const largeText = isAccessibilityTextSize(fontScale)
   const short = height < (largeText ? LARGE_TEXT_SHORT_WINDOW : SHORT_WINDOW)
   const shortTypography = largeText ? "titleSmall" : "titleMedium"
   return {
     short,
+    hasRoomForDetail: width - AROUND_LINE >= LINE_WITH_DETAIL * fontScale,
     titleTypography: short ? shortTypography : "headlineSmall",
     margins: [
       largeText ? LARGE_TEXT_EDGE_MARGIN : EDGE_MARGIN,
@@ -141,6 +180,7 @@ function RadioDialog<Value extends string>({
   confirmLabel,
   value,
   options,
+  more,
   testID: dialogTestID,
   notice,
   notes,
@@ -152,12 +192,24 @@ function RadioDialog<Value extends string>({
 }: NativeListRadioDialogProps<Value>) {
   const palette = useMaterialColors()
   const scheme = useResolvedScheme()
-  const { short, titleTypography, margins } = useDialogLayout()
+  const { short, hasRoomForDetail, titleTypography, margins } =
+    useDialogLayout()
   // Mounted only while visible, so each opening starts from `value`.
   const [pending, setPending] = useState(value)
   const confirms = confirmLabel !== undefined
   const selected = confirms && !onPick ? pending : value
-  const pick = confirms ? (onPick ?? setPending) : onSelect
+  // The last tap counts at once: the one on the button can come before the dialog is drawn
+  // again, and would confirm the answer before it. What is drawn then takes over.
+  const latest = useRef(selected)
+  useLayoutEffect(() => {
+    latest.current = selected
+  })
+  const pick = (picked: Value) => {
+    if (!confirms) return onSelect(picked)
+    latest.current = picked
+    ;(onPick ?? setPending)(picked)
+  }
+  const hasContent = options.some(({ content }) => content !== undefined)
   const heading = (
     <MaterialText
       color={palette.onSurface}
@@ -176,7 +228,12 @@ function RadioDialog<Value extends string>({
       key={short ? "short" : "tall"}
       // The default width of the platform leaves too little for the largest text.
       properties={{ usePlatformDefaultWidth: false }}
-      modifiers={[testID(dialogTestID), composeOuterMargin(...margins)]}
+      modifiers={[
+        testID(dialogTestID),
+        composeOuterMargin(...margins),
+        // A field in an answer opens the keyboard.
+        ...(hasContent ? [imePadding()] : []),
+      ]}
       onDismissRequest={onDismiss}
     >
       {short ? null : <AlertDialog.Title>{heading}</AlertDialog.Title>}
@@ -192,6 +249,8 @@ function RadioDialog<Value extends string>({
           <DialogBody
             notice={notice}
             options={options}
+            more={more}
+            hasRoomForDetail={hasRoomForDetail}
             notes={notes}
             selected={selected}
             testID={dialogTestID}
@@ -211,7 +270,7 @@ function RadioDialog<Value extends string>({
       {confirms ? (
         <AlertDialog.ConfirmButton>
           <TextButton
-            onClick={() => onSelect(selected)}
+            onClick={() => onSelect(latest.current)}
             enabled={!isConfirmDisabled}
             {...(isDestructive && {
               colors: { contentColor: Colors[scheme].destructiveAction },
@@ -230,14 +289,17 @@ function RadioDialog<Value extends string>({
 function DialogBody<Value extends string>({
   notice,
   options,
+  more,
+  hasRoomForDetail,
   notes = [],
   selected,
   testID: bodyTestID,
   onPick,
 }: Pick<
   NativeListRadioDialogProps<Value>,
-  "notice" | "options" | "notes" | "testID"
+  "notice" | "options" | "more" | "notes" | "testID"
 > & {
+  hasRoomForDetail: boolean
   selected: Value
   onPick: (value: Value) => void
 }) {
@@ -262,12 +324,16 @@ function DialogBody<Value extends string>({
             key={option.value}
             label={option.label}
             hint={option.hint}
+            detail={option.detail}
+            content={option.content}
+            hasRoomForDetail={hasRoomForDetail}
             selected={option.value === selected}
             testID={`${bodyTestID}-${option.value}`}
             onSelect={() => onPick(option.value)}
           />
         ))}
       </Column>
+      {more ? <MoreLine {...more} testID={`${bodyTestID}-more`} /> : null}
       {notes.map((note, index) => (
         <MaterialText
           key={note}
@@ -286,28 +352,157 @@ function DialogBody<Value extends string>({
   )
 }
 
-/** The whole line is the target: 24 dp of text or circle, and 12 above and under. */
-function RadioRow({
+/** No circle: a tap opens a page, and picks nothing by itself. */
+function MoreLine({
   label,
-  hint = [],
-  selected,
-  testID: rowTestID,
-  onSelect,
-}: {
+  detail,
+  isSelected,
+  testID: lineTestID,
+  onPress,
+}: NativeListRadioDialogMore & { testID: string }) {
+  const palette = useMaterialColors()
+  const { fontScale } = useWindowDimensions()
+  return (
+    <Column modifiers={[padding(0, DIVIDER_GAP, 0, 0)]}>
+      <HorizontalDivider color={palette.outlineVariant} />
+      <Column modifiers={[padding(0, DIVIDER_GAP, 0, 0)]}>
+        <Row
+          verticalAlignment="center"
+          modifiers={[
+            fillMaxWidth(),
+            clip(Shapes.RoundedCorner(ROW_RADIUS)),
+            ...(isSelected ? [background(palette.secondaryContainer)] : []),
+            testID(lineTestID),
+            // TalkBack says "selected" for one of the two only.
+            isSelected ? selectable(true, onPress) : clickable(onPress),
+            // Inside the others, which it would clear.
+            composeSemantics({
+              contentDescription: joinRowName([label, detail]),
+              role: "button",
+            }),
+            // Its words line up with those of the answers.
+            padding(
+              ROW_INSET + RADIO_SIZE + LABEL_GAP,
+              ROW_PADDING,
+              ROW_INSET,
+              ROW_PADDING,
+            ),
+          ]}
+        >
+          <Column
+            verticalArrangement="center"
+            modifiers={[weight(1), defaultMinSize({ minHeight: RADIO_SIZE })]}
+          >
+            <MaterialText color={palette.onSurface} style={labelStyle}>
+              {label}
+            </MaterialText>
+            {detail === undefined ? null : (
+              <HintLines lines={[{ text: detail }]} />
+            )}
+          </Column>
+          <MaterialIcon
+            source={materialSymbolSource("chevron_right")}
+            tint={palette.onSurfaceVariant}
+            size={RADIO_SIZE * Math.min(fontScale, ChevronMaxFontScale)}
+          />
+        </Row>
+      </Column>
+    </Column>
+  )
+}
+
+type RadioRowProps = {
   label: string
   hint?: readonly NativeListRadioDialogHint[] | undefined
+  detail: string | undefined
+  hasRoomForDetail: boolean
   selected: boolean
   testID: string
   onSelect: () => void
-}) {
+}
+
+/** An answer, with what it needs under it while it is picked. */
+function RadioRow({
+  content,
+  hint = [],
+  ...row
+}: RadioRowProps & { content: ReactNode }) {
   const palette = useMaterialColors()
+  const tint = [
+    clip(Shapes.RoundedCorner(ROW_RADIUS)),
+    ...(row.selected ? [background(palette.secondaryContainer)] : []),
+  ]
+  if (content === undefined)
+    return <RadioLine {...row} hint={hint} box={tint} />
+  // A field cannot stand inside the line: the whole line is one button.
+  return (
+    <Column modifiers={[fillMaxWidth(), ...tint]}>
+      <RadioLine {...row} />
+      {row.selected ? <RadioContent hint={hint}>{content}</RadioContent> : null}
+    </Column>
+  )
+}
+
+function RadioContent({
+  hint,
+  children,
+}: {
+  hint: readonly NativeListRadioDialogHint[]
+  children: ReactNode
+}) {
+  // Under the label, or on the whole row when the largest text needs it.
+  const isLarge = useIsAccessibilityTextSize()
+  const start = isLarge ? ROW_INSET : ROW_INSET + RADIO_SIZE + LABEL_GAP
+  return (
+    <Column modifiers={[padding(start, 0, ROW_INSET, ROW_PADDING)]}>
+      {children}
+      {hint.length > 0 ? (
+        <Column modifiers={[padding(0, CONTENT_GAP, 0, 0)]}>
+          <HintLines lines={hint} />
+        </Column>
+      ) : null}
+    </Column>
+  )
+}
+
+function HintLines({ lines }: { lines: readonly NativeListRadioDialogHint[] }) {
+  const palette = useMaterialColors()
+  return lines.map(({ text, strong, isError = false }) => (
+    <MaterialText
+      key={text}
+      color={isError ? palette.error : palette.onSurfaceVariant}
+      style={textStyle}
+    >
+      {text}
+      {strong === undefined ? null : (
+        <MaterialText style={strongStyle}>{strong}</MaterialText>
+      )}
+    </MaterialText>
+  ))
+}
+
+/** The whole line is the target: 24 dp of text or circle, and 12 above and under. */
+function RadioLine({
+  label,
+  hint = [],
+  detail,
+  hasRoomForDetail,
+  selected,
+  testID: rowTestID,
+  onSelect,
+  box = [],
+}: RadioRowProps & { box?: ReturnType<typeof clip>[] }) {
+  const palette = useMaterialColors()
+  const lines =
+    detail === undefined || hasRoomForDetail
+      ? hint
+      : [{ text: detail }, ...hint]
   return (
     <Row
       verticalAlignment="top"
       modifiers={[
         fillMaxWidth(),
-        clip(Shapes.RoundedCorner(ROW_RADIUS)),
-        ...(selected ? [background(palette.secondaryContainer)] : []),
+        ...box,
         selectable(selected, onSelect, "radioButton"),
         testID(rowTestID),
         padding(ROW_INSET, ROW_PADDING, ROW_INSET, ROW_PADDING),
@@ -331,20 +526,20 @@ function RadioRow({
           <MaterialText color={palette.onSurface} style={labelStyle}>
             {label}
           </MaterialText>
-          {hint.map(({ text, strong }) => (
-            <MaterialText
-              key={text}
-              color={palette.onSurfaceVariant}
-              style={textStyle}
-            >
-              {text}
-              {strong === undefined ? null : (
-                <MaterialText style={strongStyle}>{strong}</MaterialText>
-              )}
-            </MaterialText>
-          ))}
+          <HintLines lines={lines} />
         </Column>
       </Box>
+      {detail === undefined || !hasRoomForDetail ? null : (
+        <Box
+          contentAlignment="center"
+          modifiers={[padding(DETAIL_GAP, 0, ROW_INSET, 0)]}
+        >
+          <MaterialText style={labelStyle}>{""}</MaterialText>
+          <MaterialText color={palette.onSurfaceVariant} style={textStyle}>
+            {detail}
+          </MaterialText>
+        </Box>
+      )}
     </Row>
   )
 }

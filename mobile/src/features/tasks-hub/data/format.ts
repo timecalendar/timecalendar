@@ -1,11 +1,11 @@
 import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
 
 import {
   type AppLocale,
   type CalendarEvent,
   dayKey,
   formatClockTime,
+  formatDayAs,
 } from "@/features/calendar/data"
 import type { Task } from "@/features/event-checklists/data"
 
@@ -14,8 +14,6 @@ import type { Countdown } from "./selectors"
 // Display-only labels for the hub rows. Strings that need translation come
 // back as i18n keys + params; only dates and times are formatted here.
 
-const LOCALES = { fr, en: enUS } as const
-
 /** "Lun 14" / "Mon 14" — the compact day of an event's start. */
 export function formatShortDay(
   event: Pick<CalendarEvent, "allDay" | "startsAt">,
@@ -23,11 +21,11 @@ export function formatShortDay(
   zone: string,
 ): string {
   // All-day events are floating dates stored at UTC midnight.
-  const label = formatInTimeZone(
+  const label = formatDayAs(
     event.startsAt,
-    event.allDay ? "UTC" : zone,
     "EEE d",
-    { locale: LOCALES[locale] },
+    locale,
+    event.allDay ? "UTC" : zone,
   ).replace(".", "")
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
@@ -93,11 +91,11 @@ export function savedClassWhen(
   const sameYear =
     formatInTimeZone(startsAt, dayZone, "yyyy") ===
     dayKey(now, zone).slice(0, 4)
-  const day = formatInTimeZone(
+  const day = formatDayAs(
     startsAt,
-    dayZone,
     sameYear ? "EEE d MMM" : "EEE d MMM yyyy",
-    { locale: LOCALES[locale] },
+    locale,
+    dayZone,
   ).replace(".", "")
   return {
     day: day.charAt(0).toUpperCase() + day.slice(1),

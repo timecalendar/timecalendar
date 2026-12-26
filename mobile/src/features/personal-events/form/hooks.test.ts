@@ -1,7 +1,11 @@
 import { recordError as crashlyticsRecordError } from "@react-native-firebase/crashlytics"
 import { act, renderHook } from "@testing-library/react-native"
 
-import { create, getById } from "@/features/personal-events/data"
+import {
+  create,
+  EventChangedError,
+  getById,
+} from "@/features/personal-events/data"
 
 import { useCreateEvent, useEventToEdit } from "./hooks"
 
@@ -41,14 +45,14 @@ describe("useCreateEvent", () => {
   it("creates an event and reports no failure", async () => {
     const { result } = await renderHook(() => useCreateEvent())
 
-    let ok = false
+    let outcome: string | null = null
     await act(async () => {
-      ok = await result.current.create(sampleEvent)
+      outcome = await result.current.create(sampleEvent)
     })
 
-    expect(ok).toBe(true)
-    expect(mockCreate).toHaveBeenCalledWith(sampleEvent)
-    expect(result.current.failed).toBe(false)
+    expect(outcome).toBe("saved")
+    expect(mockCreate).toHaveBeenCalledWith(sampleEvent, undefined)
+    expect(result.current.failure).toBeNull()
     expect(mockRecordError).not.toHaveBeenCalled()
   })
 
@@ -57,14 +61,37 @@ describe("useCreateEvent", () => {
     mockCreate.mockRejectedValueOnce(failure)
     const { result } = await renderHook(() => useCreateEvent())
 
-    let ok = true
+    let outcome: string | null = null
     await act(async () => {
-      ok = await result.current.create(sampleEvent)
+      outcome = await result.current.create(sampleEvent)
     })
 
-    expect(ok).toBe(false)
+    expect(outcome).toBe("failed")
     expect(mockRecordError).toHaveBeenCalledWith(expect.anything(), failure)
-    expect(result.current.failed).toBe(true)
+    expect(result.current.failure).toBe("failed")
+  })
+
+  it("says that the event is there again, which is no failure to report", async () => {
+    mockCreate.mockRejectedValueOnce(new EventChangedError())
+    const { result } = await renderHook(() => useCreateEvent())
+    const lost = {
+      uid: "u0",
+      startsAt: sampleEvent.startsAt,
+      zone: "Europe/Paris",
+      isWithItsSeries: true,
+    }
+    const outcomes: string[] = []
+    const add = () =>
+      act(async () => {
+        outcomes.push(await result.current.create(sampleEvent, lost))
+      })
+    await add()
+    expect(result.current.failure).toBe("changed")
+    expect(mockRecordError).not.toHaveBeenCalled()
+    expect(mockCreate).toHaveBeenCalledWith(sampleEvent, expect.any(Function))
+    await add()
+    expect(result.current.failure).toBeNull()
+    expect(outcomes).toEqual(["changed", "saved"])
   })
 
   it("wraps a non-Error rejection before recording it", async () => {

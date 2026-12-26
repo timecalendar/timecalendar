@@ -51,6 +51,7 @@ export {
 } from "./form"
 export {
   readRepeatForm,
+  readTriedRepeat,
   type RepeatForm,
   type RepeatFormError,
   type RepeatFormInput,
@@ -82,6 +83,7 @@ export {
   type DateMove,
   findAgain,
   findShown,
+  hasSeriesOf,
   isMovedBy,
   isOnDay,
   openOf,

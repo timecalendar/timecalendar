@@ -1,5 +1,4 @@
 import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -9,22 +8,19 @@ import {
   type RefreshProblems,
   type UserCalendar,
 } from "@/features/calendar-sources/data"
-import { resolveLocale } from "@/features/calendar/data/format"
+import { formatDayAs, resolveLocale } from "@/features/calendar/data/format"
 import { useDisplayZone } from "@/features/settings/prefs"
 
 /** "8 December", and its year when it is not this one. */
 function useFormatSince() {
   const { i18n } = useTranslation()
   const zone = useDisplayZone()
-  const isFrench = resolveLocale(i18n.language) === "fr"
+  const locale = resolveLocale(i18n.language)
   return (instant: string) => {
     const year = (date: Date | string) => formatInTimeZone(date, zone, "yyyy")
     const pattern =
       year(instant) === year(new Date()) ? "d MMMM" : "d MMMM yyyy"
-    const day = formatInTimeZone(instant, zone, pattern, {
-      locale: isFrench ? fr : enUS,
-    })
-    return isFrench ? day.replace(/^1 /, "1er ") : day
+    return formatDayAs(instant, pattern, locale, zone)
   }
 }
 

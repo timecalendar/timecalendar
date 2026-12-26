@@ -1,9 +1,11 @@
 import { fireEvent, render } from "@testing-library/react-native"
 import type { ComponentProps } from "react"
+import { Text } from "react-native"
 
 import { usePlatform } from "@/test-support/platform"
+import { pressTogether } from "@/test-support/press-together"
 import { Colors } from "@/theme"
-import { composite } from "@/theme/contrast"
+import { composite, contrastRatio } from "@/theme/contrast"
 
 import { NativeListRadioDialog } from "./native-list-radio-dialog"
 
@@ -14,10 +16,11 @@ jest.mock("@/hooks/use-color-scheme", () => ({
 
 let mockFontScale = 1
 let mockHeight = 640
+let mockWidth = 360
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   __esModule: true,
   default: () => ({
-    width: 360,
+    width: mockWidth,
     height: mockHeight,
     scale: 3,
     fontScale: mockFontScale,
@@ -28,6 +31,7 @@ afterEach(() => {
   mockScheme = "light"
   mockFontScale = 1
   mockHeight = 640
+  mockWidth = 360
 })
 
 const select = jest.fn()
@@ -90,6 +94,31 @@ describe("NativeListRadioDialog on android", () => {
     await fireEvent(view.getByTestId("dialog"), "dismissRequest")
     expect(dismiss).toHaveBeenCalledTimes(1)
     expect(select).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["keeps the pick", undefined],
+    ["tells the pick", jest.fn()],
+  ])(
+    "confirms the last tap, also before it is drawn, when it %s",
+    async (_, onPick) => {
+      const props = { confirmLabel: "OK", ...(onPick && { onPick }) }
+      const view = await render(dialog(props))
+      const part = (id: string) => view.getByTestId(`dialog-${id}`)
+      await pressTogether(part("a"), part("confirm"))
+      await pressTogether(part("a"), part("b"), part("confirm"))
+      expect(select.mock.calls).toEqual([["a"], ["b"]])
+    },
+  )
+
+  it("confirms what it shows once a tap was not taken", async () => {
+    const props = { confirmLabel: "OK", onPick: jest.fn() }
+    const view = await render(dialog(props))
+    await fireEvent.press(view.getByTestId("dialog-a"))
+    // The question changed at the same moment, and its answer is still "b".
+    await view.rerender(dialog({ ...props, notice: "Changed" }))
+    await fireEvent.press(view.getByTestId("dialog-confirm"))
+    expect(select.mock.calls).toEqual([["b"]])
   })
 
   it("moves the tint with the selection, and commits on confirm", async () => {
@@ -160,6 +189,87 @@ describe("NativeListRadioDialog on android", () => {
     )
   })
 
+  describe("with what an answer needs", () => {
+    const withField = (props: Parameters<typeof dialog>[0] = {}) =>
+      dialog({
+        confirmLabel: "OK",
+        options: [
+          { label: "A", value: "a" },
+          {
+            label: "B",
+            value: "b",
+            content: <Text testID="field">field</Text>,
+            hint: [{ text: "Wrong", isError: true }],
+          },
+        ],
+        ...props,
+      })
+
+    it("shows it under the picked answer alone, with its lines", async () => {
+      const view = await render(withField())
+      expect(view.getByTestId("field")).toBeOnTheScreen()
+      expect(view.getByText("Wrong").props.color).toBe(Colors.light.error)
+      await fireEvent.press(view.getByTestId("dialog-a"))
+      expect(view.queryByTestId("field")).toBeNull()
+      expect(view.queryByText("Wrong")).toBeNull()
+      await fireEvent.press(view.getByTestId("dialog-b"))
+      expect(view.getByTestId("field")).toBeOnTheScreen()
+    })
+
+    it("keeps it out of the button that the answer is", async () => {
+      const view = await render(withField())
+      const answer = view.getByTestId("dialog-b")
+      expect(answer).toBeSelected()
+      expect(answer).not.toContainElement(view.getByTestId("field"))
+      expect(view.getByTestId("dialog-options")).toContainElement(
+        view.getByTestId("field"),
+      )
+    })
+
+    it("makes room for the keyboard", async () => {
+      const types = (view: Awaited<ReturnType<typeof render>>) =>
+        view.getByTestId("dialog").props.modifierTypes as string[]
+      const view = await render(withField())
+      expect(types(view)).toContain("imePadding")
+      await view.rerender(dialog())
+      expect(types(view)).not.toContain("imePadding")
+    })
+
+    it.each(["light", "dark"] as const)(
+      "is readable on the tint in %s",
+      (scheme) => {
+        const theme = Colors[scheme]
+        const ground =
+          scheme === "light" ? theme.background : theme.backgroundElement
+        const tint = composite(theme.primarySoft, ground)
+        for (const text of [theme.error, theme.textSecondary, theme.text])
+          expect(contrastRatio(text, tint)).toBeGreaterThanOrEqual(4.5)
+        expect(contrastRatio(theme.outline, tint)).toBeGreaterThanOrEqual(3)
+      },
+    )
+  })
+
+  // "Toutes les 2 semaines" and "vendredi" need 240 dp at the default size of the text.
+  it.each([
+    ["at the end of the line", 411, 1, 2],
+    ["under the label of a narrow window", 360, 1, 1],
+    ["under the label with large text", 411, 1.3, 1],
+    ["at the end of the line of a tablet with the largest text", 800, 2, 2],
+  ])("puts a detail %s", async (_, width, scale, columnsOfText) => {
+    mockWidth = width
+    mockFontScale = scale
+    const view = await render(
+      dialog({ options: [{ label: "A", value: "a", detail: "friday" }] }),
+    )
+    const answer = view.getByTestId("dialog-a")
+    expect(answer).toHaveTextContent("Afriday")
+    expect(view.getByText("friday").props.color).toBe(
+      Colors.light.textSecondary,
+    )
+    // The first child is the circle.
+    expect(answer.children).toHaveLength(1 + columnsOfText)
+  })
+
   it("lets the caller follow the answer that is picked", async () => {
     const pick = jest.fn()
     const props = { confirmLabel: "OK", onPick: pick }
@@ -212,6 +322,50 @@ describe("NativeListRadioDialog on android", () => {
     expect(view.queryAllByRole("radio")).toEqual([])
     await fireEvent.press(view.getByTestId("dialog-confirm"))
     expect(select).toHaveBeenCalledWith("b")
+  })
+
+  describe("with a last line that opens a page", () => {
+    const open = jest.fn()
+    const more = { label: "Custom", isSelected: false, onPress: open }
+
+    it("is a button under a divider, not one of the answers", async () => {
+      const view = await render(dialog({ more }))
+      expect(view.getByTestId("compose-divider")).toBeOnTheScreen()
+      expect(view.getAllByRole("radio")).toHaveLength(2)
+      const line = view.getByRole("button", { name: "Custom" })
+      expect(line).toHaveProp("testID", "dialog-more")
+      expect(line).not.toBeSelected()
+      expect(line.props.background).toBeUndefined()
+      const { top, bottom } = line.props.padding
+      expect(top + 24 + bottom).toBeGreaterThanOrEqual(48)
+      await fireEvent.press(line)
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(select).not.toHaveBeenCalled()
+      expect(dismiss).not.toHaveBeenCalled()
+    })
+
+    it("shows what was made there with the tint of the picked answer", async () => {
+      const view = await render(
+        dialog({
+          more: { ...more, detail: "Every 2 weeks", isSelected: true },
+        }),
+      )
+      const line = view.getByRole("button", { name: "Custom, Every 2 weeks" })
+      expect(line.props.background).toBe(
+        composite(Colors.light.primarySoft, Colors.light.background),
+      )
+      expect(view.getByText("Every 2 weeks")).toBeOnTheScreen()
+      expect(line).toBeSelected()
+      expect(view.getAllByRole("radio")).toHaveLength(2)
+      await fireEvent.press(line)
+      expect(open).toHaveBeenCalledTimes(1)
+    })
+
+    it("is not there for the others", async () => {
+      const view = await render(dialog())
+      expect(view.queryByTestId("compose-divider")).toBeNull()
+      expect(view.queryByTestId("dialog-more")).toBeNull()
+    })
   })
 
   it("renders nothing while hidden", async () => {

@@ -36,11 +36,12 @@ import {
 import { deedOf, type EditOutcome, runEdit } from "./run-edit"
 import type { Reader, ShownQuestion } from "./scope-words"
 import { SeriesQuestionDialog } from "./series-question-dialog"
-import { showQuestionSheet } from "./series-question-sheet"
+import { showQuestion } from "./series-question-ios"
 
 /**
- * How long a question that was asked again takes no answer, and how long a second press
- * counts as the one that asked.
+ * How long a question takes no answer: a press that comes sooner was for the page or the
+ * question before. A second press on what asks counts as the first one for as long, and so
+ * does one on a form that the question just gave back.
  */
 export const NEW_FOR_MS = 500
 
@@ -92,7 +93,7 @@ const FAILED = {
 function confirmDeletion(
   tasks: number,
   { t }: Reader,
-  onAnswer: (answer: boolean) => void,
+  onAnswer: (answer: true | null) => void,
 ) {
   Alert.alert(
     t("personalEvents.form.deleteConfirmation.title"),
@@ -104,7 +105,7 @@ function confirmDeletion(
       {
         text: t("personalEvents.form.deleteConfirmation.cancel"),
         style: "cancel",
-        onPress: () => onAnswer(false),
+        onPress: () => onAnswer(null),
       },
       {
         text: t("personalEvents.form.deleteConfirmation.confirm"),
@@ -113,23 +114,22 @@ function confirmDeletion(
       },
     ],
     Platform.OS === "android"
-      ? { cancelable: true, onDismiss: () => onAnswer(false) }
+      ? { cancelable: true, onDismiss: () => onAnswer(null) }
       : undefined,
   )
 }
 
-/** A question that was asked again: an answer that comes too soon was for the one before. */
-function askOnSheet(
-  shown: ShownQuestion,
-  reader: Reader,
+/** A question of the system closes with any press, so it is asked again after one too soon. */
+function askSystem<T>(
+  ask: (onAnswer: (answer: T | null) => void) => void,
   isOpen: () => boolean,
-  onAnswer: Answer,
+  onAnswer: (answer: T | null) => void,
 ) {
   const askedAt = Date.now()
-  showQuestionSheet(shown, reader, (answer) => {
-    const isTooSoon = shown.hasChanged && Date.now() - askedAt < NEW_FOR_MS
-    if (answer && isTooSoon && isOpen())
-      return askOnSheet(shown, reader, isOpen, onAnswer)
+  ask((answer) => {
+    const isTooSoon = Date.now() - askedAt < NEW_FOR_MS
+    if (answer !== null && isTooSoon && isOpen())
+      return askSystem(ask, isOpen, onAnswer)
     onAnswer(answer)
   })
 }
@@ -176,6 +176,7 @@ export function usePersonalEventEdit({
   useEffect(() => {
     latestShown.current = latest
   })
+  const running = useRef<{ isAsking: boolean }>(null)
   const lastQuestion = useRef<{ question: ScreenQuestion; at: number }>(null)
 
   const isNew = pending?.isNew === true
@@ -195,12 +196,16 @@ export function usePersonalEventEdit({
   ): Promise<SeriesAnswer | null> =>
     new Promise((resolve) => {
       if (Platform.OS === "ios")
-        return askOnSheet(shown, reader, isOpen, resolve)
+        return askSystem<SeriesAnswer>(
+          (onAnswer) => showQuestion(shown, reader, onAnswer),
+          isOpen,
+          resolve,
+        )
       const { hasChanged, asked } = shown
       setPending({
         shown,
         answer: pickIn(asked.question, picked ?? undefined),
-        isNew: hasChanged,
+        isNew: true,
         onAnswer: resolve,
       })
       if (hasChanged)
@@ -218,6 +223,11 @@ export function usePersonalEventEdit({
     const last = lastQuestion.current
     const isSecondPress = last !== null && Date.now() - last.at < NEW_FOR_MS
     if (last?.question.isOpen() && isSecondPress) return "cancelled"
+    // Before its question, and while it writes, the edit before goes to its end. A question
+    // does not hold the next one: an alert of iPhone can close without a word.
+    if (running.current?.isAsking === false) return "cancelled"
+    const run = { isAsking: false }
+    running.current = run
     let onEnd = () => {}
     const ended = new Promise<null>((resolve) => {
       onEnd = () => resolve(null)
@@ -236,7 +246,9 @@ export function usePersonalEventEdit({
     /** The answer, or null once the question ended: nothing is written then. */
     const answerTo = async <T,>(ask: () => Promise<T>): Promise<T | null> => {
       lastQuestion.current = { question, at: Date.now() }
+      run.isAsking = true
       const answer = await Promise.race([ask(), ended])
+      run.isAsking = false
       return question.isOpen() ? answer : null
     }
     const request = { ...toSeenDate(date), edit }
@@ -247,13 +259,17 @@ export function usePersonalEventEdit({
         confirmDeletion: async (tasks) =>
           (await answerTo(
             () =>
-              new Promise<boolean>((resolve) =>
-                confirmDeletion(tasks, reader, resolve),
+              new Promise<true | null>((resolve) =>
+                askSystem<true>(
+                  (onAnswer) => confirmDeletion(tasks, reader, onAnswer),
+                  question.isOpen,
+                  resolve,
+                ),
               ),
           )) === true,
         askWhich: (asked: AskedQuestion, picked) =>
           answerTo(async () => {
-            hasSheet = Platform.OS === "ios"
+            hasSheet = Platform.OS === "ios" && asked.question.ask === "choose"
             const shown = { asked, deed, title, hasChanged: picked !== null }
             const answer = await askWhich(shown, picked, question.isOpen)
             hasSheet = false
@@ -267,6 +283,7 @@ export function usePersonalEventEdit({
     } catch (error) {
       recordUnknownError(error, FAILED[deed])
     }
+    if (running.current === run) running.current = null
     if (!question.isOpen() && outcome === "cancelled") return outcome
     question.close()
     // Until here it stays on screen: a question asked again takes its place.
@@ -282,9 +299,18 @@ export function usePersonalEventEdit({
       shown={pending.shown}
       answer={pending.answer}
       reader={reader}
-      isClosed={pending.isNew}
-      onPick={(answer) => setPending({ ...pending, answer })}
-      onAnswer={pending.onAnswer}
+      // Not the first one: it would be read as a button that nobody can use.
+      isClosed={pending.isNew && pending.shown.hasChanged}
+      // Only the answer, and of this question: the wait can end at the same moment, and so
+      // can the question.
+      onPick={(answer) =>
+        setPending((current) =>
+          current?.shown === pending.shown ? { ...current, answer } : current,
+        )
+      }
+      onAnswer={(answer) => {
+        if (answer === null || !pending.isNew) pending.onAnswer(answer)
+      }}
     />
   ) : null
 

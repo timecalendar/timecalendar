@@ -10,7 +10,6 @@
 // FLOATING dates (stored as UTC midnight) and format off their UTC day proxy,
 // never the zone.
 
-import { format } from "date-fns"
 import { formatInTimeZone } from "date-fns-tz"
 import { enUS, fr } from "date-fns/locale"
 
@@ -56,6 +55,27 @@ export function resolveLocale(language: string): AppLocale {
 export function capitalized(text: string, locale: AppLocale): string {
   return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)
 }
+
+/** The first of a month is "1er" in French, which date-fns only writes alone. */
+export const withRank = (text: string, locale: AppLocale): string =>
+  locale === "fr"
+    ? text.replace(/(^|\s)1(?=\s|$)/gu, (_, before: string) => `${before}1er`)
+    : text
+
+/**
+ * A day as a date-fns pattern writes it, in the zone. Every date that a student reads goes
+ * through here, or the first of a month loses its rank. A number alone in a grid does not.
+ */
+export const formatDayAs = (
+  day: Date | string,
+  pattern: string,
+  locale: AppLocale,
+  zone: string,
+): string =>
+  withRank(
+    formatInTimeZone(day, zone, pattern, { locale: LOCALES[locale] }),
+    locale,
+  )
 
 /** Formats a normalized 0–23 hour start from an explicit device preference. */
 export function formatHourStartLabel(
@@ -134,16 +154,6 @@ export function formatClockTime(
   return hour12Formatter(locale, zone, true).format(date)
 }
 
-// A local-midnight proxy on a Date's UTC calendar day, so date-fns `format` (which
-// reads local fields) prints the RIGHT floating day for an all-day event. An all-day
-// event is stored as UTC midnight (a floating date — May 25 everywhere); formatting
-// its local fields would shift the day for a UTC-negative viewer. Mirrors the grid's
-// `utcDayKey`. Deliberately NOT zone-aware — a floating date never shifts with the
-// display-timezone preference.
-function utcDayProxy(date: Date): Date {
-  return new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
-}
-
 // The event-details title block's full date + time range (Flutter
 // `eventDateTimeText`, but 24-hour per R-3). A TIMED event (`allDay === false`)
 // shows same-day "<full date>, HH:mm – HH:mm" or, cross-day,
@@ -162,26 +172,28 @@ export function formatEventDateRange(
   zone: string,
   uses24HourClock: boolean | null = null,
 ): string {
-  const opts = { locale: LOCALES[locale] }
   if (allDay) {
-    const firstDay = utcDayProxy(start)
+    // An all-day event is a floating date, stored as UTC midnight: it never shifts with
+    // the zone. Mirrors the grid's `utcDayKey`.
+    const firstDay = formatDayAs(start, "PPPP", locale, "UTC")
     // `max(start, end − 1ms)` mirrors the grid mapper's guard so a degenerate
     // zero-duration all-day event (end === start) formats as the single date, not a
     // backwards "day-before – day" range.
-    const lastDay = utcDayProxy(
+    const lastDay = formatDayAs(
       new Date(Math.max(start.getTime(), end.getTime() - 1)),
+      "PPPP",
+      locale,
+      "UTC",
     )
-    return firstDay.getTime() === lastDay.getTime()
-      ? format(firstDay, "PPPP", opts)
-      : `${format(firstDay, "PPPP", opts)} – ${format(lastDay, "PPPP", opts)}`
+    return firstDay === lastDay ? firstDay : `${firstDay} – ${lastDay}`
   }
   const sameDay =
     formatInTimeZone(start, zone, "yyyy-MM-dd") ===
     formatInTimeZone(end, zone, "yyyy-MM-dd")
   if (sameDay) {
-    return `${formatInTimeZone(start, zone, "PPPP", opts)}, ${formatTimeRange(start, end, locale, zone, uses24HourClock)}`
+    return `${formatDayAs(start, "PPPP", locale, zone)}, ${formatTimeRange(start, end, locale, zone, uses24HourClock)}`
   }
-  return `${formatInTimeZone(start, zone, "PPPP", opts)} ${formatClockTime(start, locale, zone, uses24HourClock)} – ${formatInTimeZone(end, zone, "PPPP", opts)} ${formatClockTime(end, locale, zone, uses24HourClock)}`
+  return `${formatDayAs(start, "PPPP", locale, zone)} ${formatClockTime(start, locale, zone, uses24HourClock)} – ${formatDayAs(end, "PPPP", locale, zone)} ${formatClockTime(end, locale, zone, uses24HourClock)}`
 }
 
 // The "updated" footer's full date + time for `exportedAt` (Flutter
@@ -196,8 +208,7 @@ export function formatFullDateTime(
   zone: string,
   uses24HourClock: boolean | null = null,
 ): string {
-  const opts = { locale: LOCALES[locale] }
-  return `${formatInTimeZone(date, zone, "PPPP", opts)} ${AT[locale]} ${formatClockTime(date, locale, zone, uses24HourClock)}`
+  return `${formatDayAs(date, "PPPP", locale, zone)} ${AT[locale]} ${formatClockTime(date, locale, zone, uses24HourClock)}`
 }
 
 // The home today header's full localized date (Flutter `fullDayText`): the full
@@ -207,7 +218,7 @@ export function formatFullDay(
   locale: AppLocale,
   zone: string,
 ): string {
-  return formatInTimeZone(day, zone, "PPPP", { locale: LOCALES[locale] })
+  return formatDayAs(day, "PPPP", locale, zone)
 }
 
 const SHORT_DAYS = {
@@ -215,15 +226,41 @@ const SHORT_DAYS = {
   en: "EEE, MMM d, yyyy",
 } as const satisfies Record<AppLocale, string>
 
-/** A day of any year inside a line: "jeu. 5 nov. 2026" / "Thu, Nov 5, 2026". */
+/** A day of any year inside a line: "jeu. 1er oct. 2026" / "Thu, Oct 1, 2026". */
 export function formatShortDay(
   day: Date,
   locale: AppLocale,
   zone: string,
 ): string {
-  return formatInTimeZone(day, zone, SHORT_DAYS[locale], {
-    locale: LOCALES[locale],
-  })
+  return formatDayAs(day, SHORT_DAYS[locale], locale, zone)
+}
+
+const WHOLE_DAYS = {
+  fr: "EEE d MMMM yyyy",
+  en: "EEE, MMM d, yyyy",
+} as const satisfies Record<AppLocale, string>
+
+/** A day inside a sentence: "jeu. 1er octobre 2026" / "Thu, Oct 1, 2026". */
+export function formatWholeDay(
+  day: Date,
+  locale: AppLocale,
+  zone: string,
+): string {
+  return formatDayAs(day, WHOLE_DAYS[locale], locale, zone)
+}
+
+const LISTED_DAYS = {
+  fr: "EEE d MMM",
+  en: "EEE MMM d",
+} as const satisfies Record<AppLocale, string>
+
+/** A near day in a list with commas: "jeu. 1er oct." / "Thu Oct 1". */
+export function formatListedDay(
+  day: Date,
+  locale: AppLocale,
+  zone: string,
+): string {
+  return formatDayAs(day, LISTED_DAYS[locale], locale, zone)
 }
 
 export function formatDayMonth(
@@ -231,7 +268,7 @@ export function formatDayMonth(
   locale: AppLocale,
   zone: string,
 ): string {
-  return formatInTimeZone(day, zone, "EEEE d MMMM", { locale: LOCALES[locale] })
+  return formatDayAs(day, "EEEE d MMMM", locale, zone)
 }
 
 /** The name of a month or a weekday, from a civil day ("2026-10-15") that has it. */
@@ -273,6 +310,6 @@ export function formatShortDateTime(
   zone: string,
   uses24HourClock: boolean | null,
 ): string {
-  const day = formatInTimeZone(date, zone, "d MMM", { locale: LOCALES[locale] })
+  const day = formatDayAs(date, "d MMM", locale, zone)
   return `${day} ${formatClockTime(date, locale, zone, uses24HourClock)}`
 }

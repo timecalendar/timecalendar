@@ -8,6 +8,7 @@ import type { ReactElement } from "react"
 import { Text } from "react-native"
 
 import { queryClient } from "@/api/query-client"
+import { setThemePreference, SETTINGS_KEYS } from "@/features/settings/prefs"
 import { SettingsScreen } from "@/features/settings/ui"
 import i18n from "@/i18n"
 import { remove, STORAGE_KEYS } from "@/storage"
@@ -155,4 +156,33 @@ it("never shows the name of a route as the title of a page", async () => {
     expect(screen.getByTestId("account-signed-out")).toBeOnTheScreen(),
   )
   expect(titles()).toEqual([i18n.t("account.title")])
+})
+
+// iOS asks the page under a sheet, so the pages need it as much as the sheets.
+it("gives each page and each sheet the status bar of the theme", async () => {
+  /** Of the pages in the root stack, from the bottom. A sheet is a "modal" one. */
+  const styles = () =>
+    screen.container
+      .queryAll(({ type }) => /^RNS(Modal)?Screen$/u.test(type))
+      .map(({ props }) => props.statusBarStyle as unknown)
+  setThemePreference("dark")
+  try {
+    await renderRouter(
+      {
+        _layout: readRoute("_layout.tsx"),
+        "(tabs)/index": () => <Text>home</Text>,
+        "personal-event-form": () => <Text>form</Text>,
+      },
+      { initialUrl: "/" },
+    )
+    await waitFor(() => expect(screen.getByText("home")).toBeOnTheScreen())
+    await act(async () => router.push("/personal-event-form"))
+    await waitFor(() => expect(screen.getByText("form")).toBeOnTheScreen())
+    expect(styles()).toEqual(["light", "light"])
+
+    await act(async () => setThemePreference("light"))
+    expect(styles()).toEqual(["dark", "dark"])
+  } finally {
+    await act(async () => remove(SETTINGS_KEYS.theme))
+  }
 })

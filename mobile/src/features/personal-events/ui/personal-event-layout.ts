@@ -13,6 +13,18 @@ export type PersonalEventLayoutProps = {
   end: ReactElement
   /** What to know about these hours, under them. */
   timeNote: string | undefined
+  /** How the event repeats, when it can. */
+  repeat: {
+    line: ReactElement
+    notes: ReactElement | null
+    /** Its end, once it repeats. */
+    end: {
+      line: ReactElement
+      /** On iPhone, the row of its date or of its number. */
+      value: ReactElement | null
+      note: ReactElement | null
+    } | null
+  } | null
   color: ReactElement
   notes: ReactElement
   /** Present for an event that exists: the form ends with it. */
