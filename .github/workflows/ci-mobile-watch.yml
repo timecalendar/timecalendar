@@ -10,6 +10,7 @@ on:
     paths:
       - "mobile/watch/**"
       - "!mobile/watch/**/*.md"
+      - "!mobile/watch/**/*.test.ts"
       # The plugin of the watch app uses functions of this one.
       - "mobile/modules/schedule-widget/app.plugin.js"
       - "mobile/scripts/read-ios-package.js"
