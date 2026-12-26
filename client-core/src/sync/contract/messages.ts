@@ -40,12 +40,19 @@ export type SetChange<K extends KindName = KindName> = {
      * or when the token finds none.
      */
     readonly link?: Kind extends "calendar" ? string : never
+    readonly withEvent?: never
   }
 }[K]
 
 export type DeleteChange<K extends DeletableKind = DeletableKind> = {
   [Kind in K]: ChangeHead<Kind> & {
     readonly delete: true
+    /**
+     * The student deleted its event, and not the task itself. `at` is then the time of
+     * the move of the task to that event: a later move elsewhere keeps the task, and
+     * the answer is `older`. The server ignores it on any other change.
+     */
+    readonly withEvent?: Kind extends "task" ? true : never
     readonly set?: never
     readonly link?: never
   }
@@ -57,6 +64,7 @@ export type Change = SetChange | DeleteChange
 export type AnyChange = ChangeHead<string> & {
   readonly set?: Fields
   readonly delete?: true
+  readonly withEvent?: true
   readonly link?: string
 }
 
@@ -168,7 +176,10 @@ export type ChangeResult = { readonly id: string } & (
       /** The fields left out of an accepted creation. */
       readonly refused?: readonly Refusal[]
     }
-  /** Changed later elsewhere: `version` is the one of the value that stays. */
+  /**
+   * Changed later elsewhere: `version` is the one of the value that stays. Also the
+   * deletion of a task with `withEvent`, for its `owner`: nothing is deleted.
+   */
   | {
       readonly status: "older"
       readonly version: number

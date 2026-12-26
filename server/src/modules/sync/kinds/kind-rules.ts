@@ -86,6 +86,15 @@ export interface KindActions {
     tools: EditTools,
   ) => Outcome | null
   /**
+   * Answers the deletion of a live item that does not delete it. Null: a deletion like
+   * any other.
+   */
+  insteadOfDeletion?: (
+    change: SyncChange,
+    present: SyncItem,
+    tools: EditTools,
+  ) => Outcome | null
+  /**
    * The items that a deletion takes along, in the order of their versions. The
    * account may not have the item itself.
    */

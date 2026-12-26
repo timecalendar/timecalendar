@@ -1,4 +1,4 @@
-import { readTasks, type Task, useTasks } from "./tasks"
+import { loadTasksOfNow, readTasks, type Task, useTasks } from "./tasks"
 
 export interface ChecklistProgress {
   completed: number
@@ -35,6 +35,13 @@ export function readChecklistProgress(
   dateKeys: readonly string[],
 ): ChecklistProgressMap {
   return progressOf(readTasks().byDate, dateKeys)
+}
+
+/** The same from the database itself, for a read without a screen. */
+export function loadChecklistProgress(
+  dateKeys: readonly string[],
+): ChecklistProgressMap {
+  return progressOf(loadTasksOfNow().byDate, dateKeys)
 }
 
 /** One reactive, set-oriented checklist read for a whole summary screen. */

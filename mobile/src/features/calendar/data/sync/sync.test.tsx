@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react-native"
 
 import { customFetch } from "@/api/mutator"
@@ -15,6 +16,7 @@ import * as repository from "./repository"
 import {
   isPassiveRefreshDue,
   resetCalendarSyncCoordinatorForTests,
+  syncCalendars,
   useSyncCalendars,
 } from "./sync"
 
@@ -746,5 +748,73 @@ describe("useSyncCalendars", () => {
     expect(mockRecordUnknownError).toHaveBeenCalledTimes(1)
     expect(mockRecordUnknownError.mock.calls[0]?.[0]).toBe("plain string boom")
     expect(mockRecordUnknownError.mock.calls[0]?.[1]).toBe("calendar/sync")
+  })
+})
+
+describe("syncCalendars, without React", () => {
+  afterEach(() => onlineManager.setOnline(true))
+
+  it("asks and writes what the refresh of a screen does", async () => {
+    mockFetch.mockResolvedValue(syncResponse)
+    const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+    let ofScreen!: Awaited<ReturnType<typeof syncCalendars>>
+    await act(async () => {
+      ofScreen = await result.current.sync()
+    })
+
+    expect(await syncCalendars()).toEqual(ofScreen)
+
+    for (const step of [
+      mockFetch,
+      mockReplaceAll,
+      mockRefreshActivity,
+      mockUpdateNames,
+    ]) {
+      expect(step).toHaveBeenCalledTimes(2)
+      expect(step.mock.calls[1]).toEqual(step.mock.calls[0])
+    }
+    expect(await isPassiveRefreshDue()).toBe(false)
+  })
+
+  it("joins the refresh of a screen, or runs after it, and never beside it", async () => {
+    const response = deferred<typeof syncResponse>()
+    mockFetch
+      .mockReturnValueOnce(response.promise)
+      .mockResolvedValue(syncResponse)
+    const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+
+    await act(async () => {
+      const ofScreen = result.current.sync()
+      const joined = syncCalendars()
+      const after = syncCalendars({ freshAfterCurrent: true })
+      const afterToo = result.current.sync({ freshAfterCurrent: true })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+
+      response.resolve(syncResponse)
+      await Promise.all([ofScreen, joined, after, afterToo])
+    })
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+    expect(mockReplaceAll).toHaveBeenCalledTimes(2)
+  })
+
+  it("fails at once without a network, where a screen waits for it", async () => {
+    onlineManager.setOnline(false)
+    mockFetch.mockRejectedValueOnce(new Error("offline"))
+    expect(await syncCalendars()).toEqual({
+      status: "failed",
+      reason: "remote-read",
+    })
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+
+    mockFetch.mockResolvedValue(syncResponse)
+    const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+    await act(async () => {
+      const waiting = result.current.sync()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      onlineManager.setOnline(true)
+      expect(await waiting).toMatchObject({ status: "events-ready" })
+    })
   })
 })

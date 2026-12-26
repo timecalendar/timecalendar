@@ -58,28 +58,38 @@ describe("CalendarSyncMetricsService", () => {
     "error",
   ] as const)("records the bounded %s outcome", (outcome) => {
     const service = new CalendarSyncMetricsService()
-    service.recordBatch(1_500, outcome, {
-      selected: 7,
-      started: 3,
-      completed: 3,
-    })
+    service.recordBatch(
+      1_500,
+      outcome,
+      {
+        selected: 7,
+        started: 3,
+        completed: 3,
+      },
+      false,
+    )
 
     expect(
       mockInstruments.calendar_sync_batch_outcome_total.add,
-    ).toHaveBeenCalledWith(1, { outcome })
+    ).toHaveBeenCalledWith(1, { outcome, background: false })
     expect(
       mockInstruments.calendar_sync_batch_duration_seconds.record,
-    ).toHaveBeenCalledWith(1.5, { outcome })
+    ).toHaveBeenCalledWith(1.5, { outcome, background: false })
   })
 
   it("uses only fixed phase, state, and outcome label values", async () => {
     const service = new CalendarSyncMetricsService()
     await service.measurePhase("candidate_selection", async () => undefined)
-    service.recordBatch(10, "success", {
-      selected: 2,
-      started: 2,
-      completed: 2,
-    })
+    service.recordBatch(
+      10,
+      "success",
+      {
+        selected: 2,
+        started: 2,
+        completed: 2,
+      },
+      true,
+    )
 
     const attributes = Object.values(mockInstruments).flatMap((instrument) => [
       ...instrument.add.mock.calls.map((call) => call[1]),
@@ -94,10 +104,10 @@ describe("CalendarSyncMetricsService", () => {
     expect(attributes).toEqual(
       expect.arrayContaining([
         { phase: "candidate_selection" },
-        { outcome: "success" },
-        { state: "selected" },
-        { state: "started" },
-        { state: "completed" },
+        { outcome: "success", background: true },
+        { state: "selected", background: true },
+        { state: "started", background: true },
+        { state: "completed", background: true },
       ]),
     )
   })

@@ -33,6 +33,7 @@ import {
   button,
   click,
   openThe29th,
+  questionTakesAnswers,
   shownDates,
 } from "../../testing/seriesScreen"
 import {
@@ -206,6 +207,7 @@ describe("a question that is asked again", () => {
     await openThe29th()
     await click("Supprimer")
     await screen.findByRole("radio", { name: "Cet événement" })
+    await questionTakesAnswers()
     await userEvent.keyboard("{ArrowDown}{ArrowDown}")
     const confirm = await button("Supprimer 9 événements")
     await act(() => storeSeries(otherTab, { marks: [hideDate("2026-11-12")] }))

@@ -20,6 +20,7 @@ import {
   click,
   openDate as open,
   openThe29th,
+  questionTakesAnswers,
   shownDates as dates,
 } from "../../testing/seriesScreen"
 import {
@@ -110,6 +111,7 @@ describe("the deletion of a date", () => {
     await openThe29th()
     await click("Supprimer")
     await screen.findByRole("radio", { name: "Cet événement" })
+    await questionTakesAnswers()
     await userEvent.keyboard("{Enter}")
     await isClosed()
     expect(dates()).toEqual(without("10-29"))
@@ -123,6 +125,7 @@ describe("the deletion of a date", () => {
     await open("2026-10-19", "Vendredi 23 octobre")
     await click("Supprimer")
     await screen.findByRole("radio", { name: "Cet événement" })
+    await questionTakesAnswers()
     const said = () =>
       within(screen.getByRole("dialog")).getByText(/supprimées?\.$/)
     expect(said()).toHaveTextContent("1 tâche sera aussi supprimée.")
@@ -149,6 +152,7 @@ describe("the deletion of a date", () => {
     ;(await button("Supprimer")).focus()
     await userEvent.keyboard("{Enter}")
     await screen.findByRole("radio", { name: "Cet événement" })
+    await questionTakesAnswers()
     await userEvent.keyboard("{ArrowDown}{Enter}")
     await isClosed()
     expect(dates()).toEqual(ALL.slice(0, 2))
@@ -161,6 +165,7 @@ describe("the deletion of a date", () => {
     await openThe29th()
     await click("Supprimer")
     await screen.findByRole("radio", { name: "Cet événement" })
+    await questionTakesAnswers()
     const before = written.mock.calls.length
     await act(async () => {
       const sure = screen.getByRole("button", { name: "Supprimer" })
@@ -181,6 +186,7 @@ describe("the deletion of a date", () => {
     await openThe29th()
     await click("Supprimer")
     await screen.findByRole("radio", { name: "Cet événement" })
+    await questionTakesAnswers()
     await leave()
     expect(await button("Supprimer")).toHaveFocus()
     expect(screen.getByRole("dialog")).toHaveTextContent(/jeudi 29 octobre/i)
@@ -226,6 +232,7 @@ describe("the change of a date", () => {
     await rename("Handball")
     await click("Enregistrer")
     await screen.findByText("Modifier « Basket » ?")
+    await questionTakesAnswers()
     expect(screen.getByRole("radio", { name: "Cet événement" })).toHaveFocus()
     await click("Enregistrer")
     await screen.findByText("Événement modifié")
@@ -249,6 +256,7 @@ describe("the change of a date", () => {
     await rename("Handball")
     await click("Enregistrer")
     await screen.findByText("Modifier « Basket » ?")
+    await questionTakesAnswers()
     await pick("Tous les événements")
     await click("Enregistrer")
     await screen.findByText("Événements modifiés")
@@ -265,6 +273,7 @@ describe("the change of a date", () => {
     await rename("Handball")
     await click("Enregistrer")
     await screen.findByText("Modifier « Basket » ?")
+    await questionTakesAnswers()
     await pick("Cet événement et les suivants")
     await click("Enregistrer")
     await screen.findByText("Événements modifiés")
@@ -284,10 +293,12 @@ describe("the change of a date", () => {
     await rename("Handball")
     await click("Enregistrer")
     await screen.findByText("Modifier « Basket » ?")
+    await questionTakesAnswers()
     await userEvent.keyboard("{Escape}")
     expect(await field("Titre")).toHaveValue("Handball")
     expect(await button("Enregistrer")).toHaveFocus()
     expect(dates()).toEqual(ALL)
+    await questionTakesAnswers()
     await click("Enregistrer")
     await screen.findByText("Modifier « Basket » ?")
   })
@@ -347,6 +358,7 @@ describe("a question that is too old", () => {
     await openThe29th()
     await click("Supprimer")
     await screen.findByRole("radio", { name: "Cet événement" })
+    await questionTakesAnswers()
     await pick("Tous les événements")
     await act(() => storeSeries(otherTab, { marks: [hideDate("2026-11-12")] }))
     await click("Supprimer 9 événements")
@@ -370,6 +382,7 @@ describe("a question that is too old", () => {
     await open("2026-10-12", "Jeudi 15 octobre")
     await click("Supprimer")
     await screen.findByRole("radio", { name: "Cet événement" })
+    await questionTakesAnswers()
     await act(() =>
       writeWorkspace(otherTab, async (tx) => {
         await tx.remove("personalEvents", ON_FRIDAY.id)
@@ -388,6 +401,7 @@ describe("a question that is too old", () => {
     await openThe29th()
     await click("Supprimer")
     await screen.findByRole("radio", { name: "Cet événement" })
+    await questionTakesAnswers()
     await act(() => storeSeries(otherTab, { marks: [hideDate("2026-10-29")] }))
     await isClosed()
     expect(dates()).toEqual(without("10-29"))
@@ -398,6 +412,7 @@ it("says that an undo comes too late, and leaves what the other tab did", async 
   await openThe29th()
   await click("Supprimer")
   await screen.findByRole("radio", { name: "Cet événement" })
+  await questionTakesAnswers()
   await userEvent.keyboard("{ArrowDown}{Enter}")
   await isClosed()
   await act(() =>

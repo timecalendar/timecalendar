@@ -4704,6 +4704,333 @@
       "route": "POST /v1/sync",
       "is": "exchange",
       "status": 200,
+      "name": "tasks deleted with the event that they had just gone to",
+      "about": "This device moved four tasks to an event and deleted it, before the account heard of the moves. Another device moved the first one to a class later, and the second one at the same time. The account has the third one where it was before. The move of the last one was given back, without a time. The first and the last one stay.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 29,
+            "fields": {
+              "title": {
+                "value": "Dentiste",
+                "version": 29,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "color": {
+                "value": "#2F6FED",
+                "version": 29,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "time": {
+                "value": {
+                  "startsAt": "2026-10-20T13:00:00Z",
+                  "endsAt": "2026-10-20T13:30:00Z"
+                },
+                "version": 29,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "location": {
+                "value": "12 rue des Lilas",
+                "version": 29,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0002-0000-4000-8000-000000000002",
+            "version": 40,
+            "fields": {
+              "owner": {
+                "value": {
+                  "class": {
+                    "uid": "Cours-3651-1-INFO",
+                    "title": "Algèbre linéaire TD",
+                    "titleKey": "algèbre linéaire td",
+                    "start": "2026-10-05T06:00:00Z",
+                    "end": "2026-10-05T08:00:00Z",
+                    "location": "Amphi B",
+                    "calendarId": "dddd0001-0000-4000-8000-000000000001",
+                    "hadTwin": false
+                  }
+                },
+                "version": 40,
+                "typed": "2026-10-04T09:05:00Z"
+              },
+              "text": {
+                "value": "Rendre le TP avant midi",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "done": {
+                "value": false,
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "position": {
+                "value": "V",
+                "version": 30,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0013-0000-4000-8000-000000000013",
+            "version": 41,
+            "fields": {
+              "owner": {
+                "value": {
+                  "personalEvent": "eeee0003-0000-4000-8000-000000000003"
+                },
+                "version": 41,
+                "typed": "2026-10-04T08:55:02Z"
+              },
+              "text": {
+                "value": "Rendre le TP avant midi",
+                "version": 31,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "done": {
+                "value": false,
+                "version": 31,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "position": {
+                "value": "V",
+                "version": 31,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0014-0000-4000-8000-000000000014",
+            "version": 32,
+            "fields": {
+              "owner": {
+                "value": {
+                  "class": {
+                    "uid": "Cours-3651-1-INFO",
+                    "title": "Algèbre linéaire TD",
+                    "titleKey": "algèbre linéaire td",
+                    "start": "2026-10-05T06:00:00Z",
+                    "end": "2026-10-05T08:00:00Z",
+                    "location": "Amphi B",
+                    "calendarId": "dddd0001-0000-4000-8000-000000000001",
+                    "hadTwin": false
+                  }
+                },
+                "version": 32,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "text": {
+                "value": "Rendre le TP avant midi",
+                "version": 32,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "done": {
+                "value": false,
+                "version": 32,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "position": {
+                "value": "V",
+                "version": 32,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0015-0000-4000-8000-000000000015",
+            "version": 39,
+            "fields": {
+              "owner": {
+                "value": {
+                  "personalEvent": "eeee0003-0000-4000-8000-000000000003"
+                },
+                "version": 39,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "text": {
+                "value": "Rendre le TP avant midi",
+                "version": 33,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "done": {
+                "value": false,
+                "version": 33,
+                "typed": "2026-09-28T10:00:00Z"
+              },
+              "position": {
+                "value": "V",
+                "version": 33,
+                "typed": "2026-09-28T10:00:00Z"
+              }
+            }
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 38,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 38,
+            "delete": true
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "task",
+            "record": "aaaa0002-0000-4000-8000-000000000002",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 38,
+            "delete": true,
+            "withEvent": true
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "kind": "task",
+            "record": "aaaa0013-0000-4000-8000-000000000013",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 38,
+            "delete": true,
+            "withEvent": true
+          },
+          {
+            "id": "cccc0004-0000-4000-8000-000000000004",
+            "kind": "task",
+            "record": "aaaa0014-0000-4000-8000-000000000014",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 38,
+            "delete": true,
+            "withEvent": true
+          },
+          {
+            "id": "cccc0005-0000-4000-8000-000000000005",
+            "kind": "task",
+            "record": "aaaa0015-0000-4000-8000-000000000015",
+            "at": null,
+            "seen": 38,
+            "delete": true,
+            "withEvent": true
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "ok",
+            "version": 42
+          },
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "older",
+            "version": 40
+          },
+          {
+            "id": "cccc0003-0000-4000-8000-000000000003",
+            "status": "ok",
+            "version": 43
+          },
+          {
+            "id": "cccc0004-0000-4000-8000-000000000004",
+            "status": "ok",
+            "version": 44
+          },
+          {
+            "id": "cccc0005-0000-4000-8000-000000000005",
+            "status": "older",
+            "version": 39
+          }
+        ],
+        "records": [
+          {
+            "kind": "task",
+            "record": "aaaa0015-0000-4000-8000-000000000015",
+            "version": 39,
+            "fields": {
+              "owner": {
+                "personalEvent": "eeee0003-0000-4000-8000-000000000003"
+              },
+              "text": "Rendre le TP avant midi",
+              "done": false,
+              "position": "V"
+            }
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0002-0000-4000-8000-000000000002",
+            "version": 40,
+            "fields": {
+              "owner": {
+                "class": {
+                  "uid": "Cours-3651-1-INFO",
+                  "title": "Algèbre linéaire TD",
+                  "titleKey": "algèbre linéaire td",
+                  "start": "2026-10-05T06:00:00Z",
+                  "end": "2026-10-05T08:00:00Z",
+                  "location": "Amphi B",
+                  "calendarId": "dddd0001-0000-4000-8000-000000000001",
+                  "hadTwin": false
+                }
+              },
+              "text": "Rendre le TP avant midi",
+              "done": false,
+              "position": "V"
+            }
+          },
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 42,
+            "deleted": true
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0013-0000-4000-8000-000000000013",
+            "version": 43,
+            "deleted": true
+          },
+          {
+            "kind": "task",
+            "record": "aaaa0014-0000-4000-8000-000000000014",
+            "version": 44,
+            "deleted": true
+          }
+        ],
+        "position": 44,
+        "count": 2
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
       "name": "moves that delete no task",
       "about": "Another device moved the task later, to an event that is there: the older move and a repair both lose, and the task stays. Only a marker says that an event is deleted, so a move to an event that the account never had is an edit like any other.",
       "before": {

@@ -1,3 +1,4 @@
+import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded"
 import { buttonClasses, type ButtonProps } from "@mui/material/Button"
 import type { Components, CssVarsTheme, Theme } from "@mui/material/styles"
 import {
@@ -412,6 +413,18 @@ export const components: Components<Theme> = {
           "&.Mui-disabled": disabledRow(theme),
         }
       },
+    },
+  },
+  // The icon of the hours, which open a list too.
+  MuiSelect: {
+    defaultProps: { IconComponent: ExpandMoreRounded },
+    styleOverrides: {
+      icon: ({ theme }) => ({
+        right: 13,
+        top: "calc(50% - 0.625rem)",
+        fontSize: "1.25rem",
+        color: (theme.vars ?? theme).palette.fg.muted,
+      }),
     },
   },
   // The focus of a field is in ink: the brand red would read as an error.

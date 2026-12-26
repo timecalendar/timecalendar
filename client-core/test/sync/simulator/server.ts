@@ -378,6 +378,12 @@ class Exchange {
   #delete(change: AnyChange, kind: KindName): Applied {
     if (!KINDS[kind].deletable) return refuseAll("not_deletable")
     const present = this.#find(kind, change.record)
+    const owner = isLive(present) ? present.fields["owner"] : undefined
+    if (change.withEvent && kind === "task" && isLive(present) && owner) {
+      const typed = this.#typedAt(change)
+      if (this.#isOlder(change, present, "owner", typed))
+        return { outcome: { status: "older", version: owner.version } }
+    }
     const version =
       present && !isLive(present)
         ? present.version

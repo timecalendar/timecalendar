@@ -585,6 +585,10 @@ export interface NotificationSubscriptionCreate {
      */
     'timezone'?: string;
     /**
+     * The app can refresh the timetable when a message starts it in the background. Defaults to `false`.
+     */
+    'refreshesInBackground'?: boolean;
+    /**
      * Monotonic client intent generation used as an ordering fence so a delayed or timed-out PUT cannot recreate a subscription after a newer unsubscribe.
      */
     'clientGeneration'?: number;
@@ -911,6 +915,10 @@ export interface SyncAnswer {
 }
 export interface SyncCalendarsDto {
     'tokens': Array<string>;
+    /**
+     * The app refreshes without the student. The answer is what the server has saved: it asks no school and does not count the calendars as opened.
+     */
+    'background'?: boolean;
 }
 export interface SyncCalendarsV1Response {
     /**
@@ -963,6 +971,10 @@ export interface SyncDeleteChange {
      */
     'replaces'?: Array<string>;
     'delete': boolean;
+    /**
+     * Only for a task whose event the student deleted, and not the task itself. `at` is the time of its move to that event. When the task was moved later elsewhere, it stays, and the result is `older`. Ignored on any other change.
+     */
+    'withEvent'?: boolean;
 }
 export interface SyncDeletedRecord {
     /**
@@ -1066,7 +1078,7 @@ export interface SyncResult {
      */
     'id': string;
     /**
-     * `older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
+     * `older`: every field was changed later elsewhere, and those values stay, or the task of a deletion with `withEvent` was moved later, and it stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
      */
     'status': SyncResultStatusEnum;
     /**

@@ -4,22 +4,23 @@ import { SupportLayoutUI } from "@/modules/support/components/SupportLayoutUI"
 import {
   type SupportLanguage,
   supportSections,
+  type SupportTopics,
 } from "@/modules/support/constants"
 
-export type SupportPageProps = {
+export type SupportPageProps = Partial<SupportTopics> & {
   lang: SupportLanguage
-  /** Whether the answers about the account are shown. */
-  withAccount?: boolean
 }
 
 /** The help and support page in one language. */
 export function SupportPage({
   lang,
   withAccount = accountTextsArePublic(),
+  withRepeat = false,
 }: SupportPageProps) {
+  const topics = { withAccount, withRepeat }
   return (
-    <SupportLayoutUI lang={lang} sections={supportSections(lang, withAccount)}>
-      <SupportContentUI lang={lang} withAccount={withAccount} />
+    <SupportLayoutUI lang={lang} sections={supportSections(lang, topics)}>
+      <SupportContentUI lang={lang} {...topics} />
     </SupportLayoutUI>
   )
 }
