@@ -1,0 +1,102 @@
+name: Proof, speed of an arrival
+
+# How long a touch waits when the sync brings changes, on an Android emulator. For the
+# branch `proof/arrival-speed` alone: never merged, publishes nothing, reads no secret.
+on:
+  push:
+    branches: [proof/arrival-speed]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: proof-arrival-speed
+  cancel-in-progress: true
+
+env:
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
+  APP_VARIANT: development
+  BACKEND_ENVIRONMENT_CAPABILITY: development
+  EXPO_PUBLIC_API_URL: http://10.0.2.2:3005
+
+jobs:
+  build:
+    name: Build (${{ matrix.kind }})
+    strategy:
+      matrix:
+        # `plain` has the React of a release: the true waits. `counting` has the one that
+        # says what each part takes.
+        kind: [plain, counting]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --filter "mobile..."
+      - name: Put the timers in the app
+        run: python3 mobile/proof/instrument.py
+      - name: Take the React that counts
+        if: ${{ matrix.kind == 'counting' }}
+        run: python3 mobile/proof/patch_renderer.py mobile/node_modules/react-native
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Prebuild Android (dev variant)
+        working-directory: ./mobile
+        run: pnpm exec expo prebuild --platform android --clean
+      - name: Build release APK
+        working-directory: ./mobile/android
+        run: |
+          ./gradlew \
+            --no-daemon \
+            --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m" \
+            :app:assembleRelease
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-${{ matrix.kind }}
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 3
+
+  measure:
+    name: Measure (${{ matrix.kind }}, ${{ matrix.order }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [plain, counting]
+        order: [forwards, backwards]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-${{ matrix.kind }}
+          path: apps
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Measure
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          script: python3 mobile/proof/speed.py /tmp/proof "$PWD/apps/app-release.apk" "${{ matrix.order }}" 7
+      - name: Keep the numbers
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: arrival-speed-${{ matrix.kind }}-${{ matrix.order }}
+          path: /tmp/proof
+          retention-days: 7
