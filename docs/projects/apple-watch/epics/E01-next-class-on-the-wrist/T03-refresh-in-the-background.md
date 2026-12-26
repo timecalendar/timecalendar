@@ -36,6 +36,7 @@ A class moves, the notification comes, and the widget of the iPhone shows the ne
 ## Acceptance and verification
 
 - Tests with a slow server, no network, an answer after the deadline, two and three messages within 25 seconds, the daily message with no change, a student who opens the app during the work, a message during a refresh from a screen, a removal of data under way, and an account whose edits wait.
+- Tests of the two refreshes that meet without a network: a message that comes while a refresh from a screen waits for the network, and a refresh from a screen that comes while the one in the background has no network.
 - On a hosted Mac, from a message: the stored summary of the widgets has the new room, with the app suspended and stopped.
 - Android gets no new behaviour from this ticket. Its widget keeps its tests. The phone journeys pass on both platforms, on the branch, for each of the two pull requests.
 

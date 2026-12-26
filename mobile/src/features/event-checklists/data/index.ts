@@ -11,6 +11,7 @@ export { type ImportedTask, importTasks } from "./import"
 export {
   type ChecklistProgress,
   type ChecklistProgressMap,
+  loadChecklistProgress,
   readChecklistProgress,
   useChecklistProgress,
 } from "./progress"
