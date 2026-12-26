@@ -874,7 +874,8 @@ them from what the code answers.
 Each step of `edits` starts from the content that the one before it left. It has the date
 that is `open`, the `edit`, the `question` with the `answer` that the student gives, the
 `writes` in order, the `event` that then holds the open date, and the `calendar` that every
-device shows between `from` and `to`. A line of the calendar is one date: its start and its
+device shows between `from` and `to`. That date starts where the form says, or at `startsAt`
+where the step has one. A line of the calendar is one date: its start and its
 end, the title, the place, its tasks between brackets, then the id of its event and the day
 in its name. `writes` is null when nothing can be written. `asked` is the question that the
 student had answered, where another one must be asked now. `saved` has only the values

@@ -52,9 +52,6 @@ export type TypedChange = {
   isRepetitionNew: boolean
 }
 
-/** Where the open date goes. */
-type NewPlace = Pick<TypedChange, "onForm" | "day">
-
 export const isSameTime = (a: EventTime, b: EventTime) =>
   a.startsAt.getTime() === b.startsAt.getTime() &&
   a.endsAt.getTime() === b.endsAt.getTime()
@@ -353,19 +350,19 @@ export function isShownBy(
 }
 
 /**
- * The date of a new repetition that the open date becomes, when it already was an event
- * of its own. With its old name, it would leave the series, and hide an old date that the
- * new rule can still give.
+ * The date of a new repetition whose place the open date takes: the one on the day of the
+ * form. With its old name, it would show beside that date, and hide an old one that the new
+ * rule can still give. Null when it keeps its name. Their hours can differ, because the
+ * clocks change during one of them.
  */
 export function newNameOf(
   opened: DateOfSeries,
-  { onForm, day }: NewPlace,
+  { day }: Pick<TypedChange, "day">,
   next: Series<SeriesEvent>,
 ): Day | null {
   const name = nameOf(next.repeat, day)
-  return opened.own && name !== opened.day && isShownBy(next, onForm, name)
-    ? name
-    : null
+  const isGiven = gives(next, name) && !next.hidden.has(name)
+  return name !== opened.day && isGiven ? name : null
 }
 
 /** The rule from the open date on, for its words: nothing says that it leaves a date. */
@@ -416,13 +413,16 @@ export function timeAfter(
     : null
 }
 
-/** The rule of an event that starts to repeat, with its time if the picked days move it. */
+/**
+ * The rule of an event that starts to repeat, and its time. It is not always when the first
+ * date `startsAt`: the clocks can skip that hour there, or show it twice.
+ */
 export function readFirstRule(
   event: SeriesEvent,
   time: EventTime,
   rule: RuleChange,
   zoneClock: ZoneClock,
-): { repeat: Repeat; time: EventTime } | null {
+): { repeat: Repeat; time: EventTime; startsAt: Date } | null {
   const { unit, zone } = rule
   const clock = zone === undefined ? null : openWallClock(zone, zoneClock)
   if (!unit || !zone || !clock) return null
@@ -445,7 +445,6 @@ export function readFirstRule(
   const repeat = readRepeat({ ...endless, until }, () => clock)
   if (!repeat) return null
   const first = numberOfDay(repeat.from)
-  if (first === day) return { repeat, time }
   const series: Series<SeriesEvent> = {
     event,
     repeat,
@@ -461,5 +460,10 @@ export function readFirstRule(
     end,
     length: lengthOf(time),
   }
-  return { repeat, time: timeOfSeries(series) }
+  const { startsAt } = dateOn(series, first)
+  return {
+    repeat,
+    time: first === day ? time : timeOfSeries(series),
+    startsAt,
+  }
 }

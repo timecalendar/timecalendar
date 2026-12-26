@@ -101,8 +101,8 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     "the name that a changed date gets when all go to other days does not count as typed",
     [
       PLAN,
-      '{ ...texts, time: onForm, ...(partOf && { partOf }) },\n      "student",\n    )',
-      '{ ...texts, time: onForm },\n      "student",\n    )\n    if (partOf) writes.changeEvent(own, { partOf }, "repair")',
+      'writes.changeEvent(own, { ...typed, ...(partOf && { partOf }) }, "student")',
+      'writes.changeEvent(own, typed, "student")\n    if (partOf) writes.changeEvent(own, { partOf }, "repair")',
     ],
   ),
   bug(
@@ -438,13 +438,17 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
       `    const { id, ...own } = event
     writes.moveTasks(
       id,
-      writes.createSeries({ ...own, ...fields, repeat: null, partOf: null }),
+      writes.createEvent({ ...own, ...fields, repeat: null, partOf: null }),
     )
     const later = (at: string) =>
       new Date(Date.parse(at) + 6048e5).toISOString()
     const from = later(first.repeat.from).slice(0, 10) as never
-    const { startsAt, endsAt } = first.time as never
-    fields.time = { startsAt: later(startsAt), endsAt: later(endsAt) } as never
+    const { endsAt } = first.time as never
+    startsAt = new Date(later(startsAt as never))
+    fields.time = {
+      startsAt: startsAt.toISOString(),
+      endsAt: later(endsAt),
+    } as never
     fields.repeat = { ...first.repeat, from }
 `,
     ],

@@ -584,6 +584,7 @@ describe("shownAfter", () => {
     const after = receiveAll(before, plan.writes)
     expect(shownAfter(after, plan, clock)).toMatchObject({
       event: "notes15",
+      shownAt: new Date("2026-10-19T16:30:00Z"),
       name: { day: "2026-10-19" },
     })
   })
@@ -601,6 +602,7 @@ describe("shownAfter", () => {
     expect(shownAfter(after, plan, clock)).toMatchObject({
       event: "basket",
       isOnce: true,
+      shownAt: new Date("2026-10-15T17:30:00Z"),
       name: null,
     })
   })

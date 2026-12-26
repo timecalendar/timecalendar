@@ -347,3 +347,180 @@ describe("what the form says of a repetition, while the date changed elsewhere",
     }
   })
 })
+
+/** Every Sunday, in the zone and at the hours of its first date. */
+function sundays(from: string, hours: readonly [string, string], zone: string) {
+  const [startsAt, endsAt] = hours.map((hour) => new Date(`${from}T${hour}Z`))
+  const repeat = { ...BASKET!.repeat, from, until: null, zone }
+  const time = { startsAt: startsAt!, endsAt: endsAt! }
+  return { ...BASKETS, events: [{ ...BASKET!, time, repeat }] }
+}
+
+const linesFrom = (content: SeriesContent, from: string, zone: string) => {
+  const format = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    dateStyle: "short",
+    timeStyle: "short",
+    hourCycle: "h23",
+  })
+  const read = (date: Date) => format.format(date).replace(",", "")
+  const range = { from: new Date(from), to: new Date(Date.parse(from) + 1e9) }
+  return datesBetween(content, range, clock).map(
+    ({ startsAt, endsAt }) => `${read(startsAt)}-${read(endsAt).slice(11)}`,
+  )
+}
+
+describe("a date that the clocks make shorter or longer", () => {
+  // Its hours are 02:15 to 03:45, but this Sunday has no 02:15: it is on at 03:15.
+  const PARIS = {
+    zone: "Europe/Paris",
+    day: "2027-03-28",
+    before: ["18:30", "20:00"],
+    now: ["01:15", "02:45"],
+    ends: ["14:30", "15:30"],
+  } as const
+  const SAINT_JOHNS = {
+    zone: "America/St_Johns",
+    day: "2027-03-14",
+    before: ["23:00", "23:30"],
+    now: ["05:45", "07:15"],
+    ends: ["14:30", "15:30"],
+  } as const
+  const shift = (day: string, days: number) =>
+    new Date(Date.parse(day) + days * 24 * HOUR).toISOString().slice(0, 10)
+
+  /** Monday at 14:00, on the Mondays and Wednesdays, from a form opened before that. */
+  function onMondays(
+    { zone, day, before, now }: typeof PARIS | typeof SAINT_JOHNS,
+    isChanged: boolean,
+  ) {
+    const from = shift(day, -21)
+    const open: OpenDate = { event: "basket", day }
+    const opened = openIn(sundays(from, before, zone), open)
+    const content = sundays(from, now, zone)
+    const typed = typeIn(opened, {})
+    const next = shift(day, 1)
+    const hour = zone === "Europe/Paris" ? "12:00" : "16:30"
+    const startsAt = new Date(`${next}T${hour}Z`)
+    const length = opened.endsAt.getTime() - opened.startsAt.getTime()
+    const endsAt = new Date(startsAt.getTime() + length)
+    const edit: Change = {
+      ...typed,
+      form: { opened, saved: { ...opened, startsAt, endsAt } },
+      repeat: { weekdays: [1, 3] },
+    }
+    if (!isChanged) return { content, open, edit }
+    const room = openIn(content, open)
+    const form = { opened: room, saved: { ...room, location: "Gym" } }
+    const own = save(content, open, { do: "change", form }, "this")
+    return {
+      content: own.after,
+      open: { event: own.plan.event!, day },
+      edit,
+    }
+  }
+
+  it.each(
+    [PARIS, SAINT_JOHNS].flatMap((place) =>
+      (["following", "all"] as const).flatMap((answer) =>
+        [false, true].map(
+          (isChanged) => [place.zone, answer, isChanged, place] as const,
+        ),
+      ),
+    ),
+  )(
+    "takes the place of the Monday of a new rule: %s, %s, changed: %s",
+    (zone, answer, isChanged, place) => {
+      const { content, open, edit } = onMondays(place, isChanged)
+      const input = { content, open, edit, clock }
+      expect(answersTo(questionOfSeriesEdit(input))).toContain(answer)
+      const { plan, after } = save(content, open, edit, answer)
+      const [monday, wednesday] = [shift(place.day, 1), shift(place.day, 3)]
+      expect(linesFrom(after, monday, zone).slice(0, 2)).toEqual([
+        `${monday} 14:00-${place.ends[0]}`,
+        `${wednesday} 14:00-${place.ends[1]}`,
+      ])
+      expect(shownAfter(after, plan, clock)?.shownAt).toEqual(
+        edit.form.saved.startsAt,
+      )
+      const said = readRepeatForm({
+        ...input,
+        form: edit.form,
+        repeat: { choice: { unit: "week", every: 1, weekdays: [1, 3] } },
+        zone,
+      })
+      const range = {
+        from: new Date(monday),
+        to: new Date(shift(place.day, 15)),
+      }
+      const starts = datesBetween(after, range, clock).map(
+        ({ startsAt }) => startsAt,
+      )
+      expect(said.next).toEqual(starts.slice(0, 3))
+      const from = shift(place.day, -21)
+      expect(
+        linesFrom(receiveAll(after, plan.undo), from, zone).toSorted(),
+      ).toEqual(linesFrom(content, from, zone).toSorted())
+    },
+  )
+})
+
+describe("an event that starts to repeat in the hour when the clocks change", () => {
+  it.each([
+    // No 02:15 on 28 March: that Sunday is at 03:15, and the others at 02:15.
+    {
+      name: "on its first date, at an hour that this day does not have",
+      time: ["2027-03-27T01:15Z", "2027-03-27T02:45Z"],
+      zone: "Europe/Paris",
+      rule: { unit: "week", weekdays: [7] },
+      first: "2027-03-28T01:15Z",
+      lines: ["2027-03-28 03:15-03:45", "2027-04-04 02:15-03:45"],
+    },
+    {
+      name: "on its first date, at an hour that this day does not have",
+      time: ["2027-03-13T05:45Z", "2027-03-13T07:15Z"],
+      zone: "America/St_Johns",
+      rule: { unit: "week", weekdays: [7] },
+      first: "2027-03-14T05:45Z",
+      lines: ["2027-03-14 03:15-03:45", "2027-03-21 02:15-03:45"],
+    },
+    // A rule gives the first of the two.
+    {
+      name: "at the second of two equal hours",
+      time: ["2026-10-25T01:15Z", "2026-10-25T02:15Z"],
+      zone: "Europe/Paris",
+      rule: { unit: "week" },
+      first: "2026-10-25T00:15Z",
+      lines: ["2026-10-25 02:15-03:15", "2026-11-01 02:15-03:15"],
+    },
+    {
+      name: "at the second of two equal hours",
+      time: ["2026-11-01T04:45Z", "2026-11-01T05:45Z"],
+      zone: "America/St_Johns",
+      rule: { unit: "week" },
+      first: "2026-11-01T03:45Z",
+      lines: ["2026-11-01 01:15-02:15", "2026-11-08 01:15-02:15"],
+    },
+  ] as const)("is found $name: $zone", ({ time, zone, rule, first, lines }) => {
+    const [startsAt, endsAt] = time.map((text) => new Date(text))
+    const content = {
+      ...BASKETS,
+      events: [
+        {
+          ...BASKET!,
+          time: { startsAt: startsAt!, endsAt: endsAt! },
+          repeat: null,
+        },
+      ],
+    }
+    const open: OpenDate = { event: "basket", day: null }
+    const opened = openIn(content, open)
+    const { unit, ...parts } = rule
+    const edit = typeIn(opened, { repeat: { unit, zone, ...parts } })
+    const { plan, after } = save(content, open, edit, "this")
+    expect(plan.startsAt).toEqual(new Date(first))
+    expect(shownAfter(after, plan, clock)?.shownAt).toEqual(new Date(first))
+    const from = new Date(Date.parse(first) - HOUR).toISOString()
+    expect(linesFrom(after, from, zone).slice(0, 2)).toEqual(lines)
+  })
+})

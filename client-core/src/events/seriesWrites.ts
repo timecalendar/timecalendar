@@ -109,7 +109,7 @@ export class SeriesWrites {
     return { writes: this.#writes, undo, event, startsAt }
   }
 
-  createSeries(fields: SeriesEventFields): string {
+  createEvent(fields: SeriesEventFields): string {
     const record = this.#ids.newId()
     const kind = "personalEvent"
     this.#add({ do: "create", kind, record, by: "student", fields }, () => [

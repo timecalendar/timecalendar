@@ -168,6 +168,7 @@ function planLoneEvent(
   }
   const { texts, time, onForm } = readForm(edit.form)
   const fields: Partial<SeriesEventFields> = { ...texts }
+  let { startsAt } = time ? onForm : event.time
   if (time) fields.time = onForm
   if (edit.repeat) {
     const first = readFirstRule(event, onForm, edit.repeat, clock)
@@ -175,11 +176,12 @@ function planLoneEvent(
     if (hidden) writes.hideDate(hidden)
     writes.keepIdOf(event)
     fields.time = first.time
+    startsAt = first.startsAt
     fields.partOf = beginFamily(event, first.repeat.from, context)
     fields.repeat = first.repeat
   }
   writes.changeEvent(event, fields, "student")
-  return writes.finish(event.id, (fields.time ?? event.time).startsAt)
+  return writes.finish(event.id, startsAt)
 }
 
 const readExam = ({ exam }: Extract<SeriesEdit, { do: "own" }>) =>
@@ -203,6 +205,21 @@ function changeThis(
     typed,
     isAboutTasks(opened, "this"),
   )
+}
+
+/**
+ * The open date takes the place of another one that a new rule gives. Not `changeThis`,
+ * whose undo leaves the event there: the old rule does not give that date.
+ */
+function replaceDate(
+  opened: DateOfSeries,
+  fields: Partial<SeriesEventFields>,
+  { writes }: Context,
+): string {
+  const { event } = opened.series
+  const id = writes.createEvent({ ...fieldsOf(event), ...fields, repeat: null })
+  if (isAboutTasks(opened, "this")) writes.moveTasks(event.id, id, false)
+  return id
 }
 
 function deleteThis(opened: DateOfSeries, context: Context) {
@@ -296,24 +313,22 @@ function changeSeveral(
 
   // All of this before the series changes, so that no date is missing meanwhile.
   const isOnForm = isShownBy(next, onForm, isRepetitionNew ? undefined : day)
-  const kept =
-    own || isOnForm
-      ? null
-      : changeThis(opened, { ...texts, time: onForm }, context)
+  const name = newNameOf(opened, change, next)
+  const partOf = name && nameIn(series, name)
+  const typed = { ...texts, time: onForm }
+  let kept: string | null = null
   if (own) {
-    const name = newNameOf(opened, change, next)
     if (name) writes.freeDate(own)
-    const partOf = name && nameIn(series, name)
-    writes.changeEvent(
-      own,
-      { ...texts, time: onForm, ...(partOf && { partOf }) },
-      "student",
-    )
+    writes.changeEvent(own, { ...typed, ...(partOf && { partOf }) }, "student")
+  } else if (!isOnForm) {
+    kept = partOf
+      ? replaceDate(opened, { ...typed, partOf }, context)
+      : changeThis(opened, typed, context)
   }
 
   let { id } = series.event
   if (answer === "following") {
-    id = writes.createSeries({
+    id = writes.createEvent({
       ...fieldsOf(next.event),
       time: timeOfSeries(next),
       partOf: nameIn(series, startOf(next)),
