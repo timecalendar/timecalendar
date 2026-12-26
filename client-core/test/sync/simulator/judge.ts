@@ -3078,10 +3078,14 @@ export class Judge {
             !others.some((other) => isStillIn(other.dump, write)),
         ),
       )
-    // What a restore took, and an edit of this device that leaves with it hid.
+    // What a restore took, and an edit of this device that leaves with it hid. A copy
+    // of the calendar, added again, may have taken the place of that edit since.
+    const withReplaced = (write: Write | null): Write[] =>
+      write ? [write, ...withReplaced(write.replaced)] : []
     if (this.#restored.has(account))
       excuseTaken(
         [...writes.values()]
+          .flatMap(withReplaced)
           .flatMap((write) => this.#onlyShownBefore(write))
           .filter(
             (write) =>
