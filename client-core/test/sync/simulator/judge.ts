@@ -4363,14 +4363,23 @@ export class Judge {
         encode(this.#side(account).last.get(last.key)?.[field]) === value
       // A restore took that deletion too, with the text: a device that had not received it
       // before cannot hear of it any more. The others owe the text, and one of them has it.
+      // So does a device that still showed the text then.
       const death = this.#side(account).deaths.get(last.key)
-      const isTakenBack =
-        last.isTakenAway &&
-        this.#side(account).restores.some(
-          ({ at, backUp }) => at >= diedAt && !backUp.dead.has(last.key),
+      const takenBy = last.isTakenAway
+        ? this.#side(account).restores.find(
+            ({ at, backUp }) => at >= diedAt && !backUp.dead.has(last.key),
+          )
+        : undefined
+      const showedIt = ({ id }: Witness) => {
+        // A phone that was copied since shows what the first one did.
+        const [one] = [...this.#originsOf(id)].flatMap(
+          (origin) =>
+            takenBy?.holders.filter((held) => held.id === origin) ?? [],
         )
-      const isTellable = ({ id }: Witness) =>
-        !isTakenBack || !death?.course || death.heardBy.has(id)
+        return encode(one?.dump.get(last.key)?.fields[field]) === value
+      }
+      const isTellable = (one: Witness) =>
+        !takenBy || !death?.course || death.heardBy.has(one.id) || showedIt(one)
       const isTold =
         last.isSent &&
         isThrownAway &&
@@ -4390,7 +4399,7 @@ export class Judge {
       const silent = isTold
         ? (devices.find(
             (one) => one.joinedAt < first && isTellable(one) && !holds(one),
-          ) ?? (isTakenBack ? nobody : undefined))
+          ) ?? (takenBy ? nobody : undefined))
         : nobody
       const whyLeft = silent && isOfCreator ? this.#whyHoldersLeft(last) : null
       if (whyLeft) {

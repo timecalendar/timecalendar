@@ -2910,6 +2910,12 @@ const TAKEN_WITH_ITS_DELETION = [
     "blind spot: a restore takes a deletion, and in the end nobody has the title",
     takenWithItsDeletion(signOut(0)),
   ),
+  // Device 0 has it too. But device 2 showed it until that deletion.
+  spot(
+    "saysNothingNew",
+    "blind spot: a restore takes a deletion, and a device that shows the title says nothing",
+    takenWithItsDeletion(),
+  ),
 ]
 
 export const BLIND_SPOTS: readonly BlindSpot[] = [
