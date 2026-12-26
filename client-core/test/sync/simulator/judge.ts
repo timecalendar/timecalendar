@@ -1374,6 +1374,28 @@ export class Judge {
         "OFFER",
         `device ${device} showed ${left.value}, which waited for its answer, and has no line of 30 days for it now`,
       )
+    // A line that never offered this text "starts its 30 days again" (`design.md`). One
+    // that waits for the account is in no list.
+    const offered = before.flatMap(textsOf)
+    const isNew = ({ kind, name, value }: Text) =>
+      value !== NOTHING &&
+      !isEmptyText(value) &&
+      !offered.some(
+        (one) => one.kind === kind && one.name === name && one.value === value,
+      )
+    const aged = offers
+      .filter(
+        ({ offeredAt, restored }) =>
+          !restored &&
+          this.#leastShown(device, this.#now()) - Date.parse(offeredAt) > DAY,
+      )
+      .flatMap(textsOf)
+      .find(isNew)
+    if (aged)
+      throw new Violation(
+        "OFFER",
+        `device ${device} offers ${aged.value} for the first time, in a line that began more than a day ago`,
+      )
     // Closed or not, a line has its 30 days.
     // A text that waits keeps its line, and what else is there has had them too.
     const over = before
