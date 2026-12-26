@@ -1,0 +1,276 @@
+import {
+  add,
+  all,
+  bringBack,
+  canRead,
+  type Case,
+  clear,
+  define,
+  demand,
+  downgrade,
+  edit,
+  EVENT,
+  holds,
+  note,
+  remove,
+  script,
+  sync,
+  TASK,
+  type,
+  upgrade,
+} from "./cases"
+import { typeTask } from "./lineCases"
+import type { Action } from "./script"
+import type { End } from "./world"
+
+// A deletion brings a text while another one of the same field, typed here, still waits
+// (D02). Both are offered when this device had not received the one of the account.
+
+const DONE = 1
+const [HERE, THERE, OTHER] = [0, 1, 2]
+
+/** The open lines of a device: the first text of each, then those of its tasks. */
+const show =
+  (d: number, ...expected: readonly (readonly string[])[]) =>
+  ({ devices }: End): void => {
+    const found = (devices[d]?.offers ?? [])
+      .filter(({ closed }) => !closed)
+      .map((one) =>
+        [one, ...one.tasks].map(({ fields }) => {
+          const text = fields["title"] ?? fields["text"]
+          return typeof text === "string" ? text : ""
+        }),
+      )
+    const toOrdered = (some: readonly (readonly string[])[]) =>
+      JSON.stringify(
+        some
+          .map(([first, ...tasks]) => [first, ...tasks.toSorted()])
+          .toSorted((a, b) => (String(a) < String(b) ? -1 : 1)),
+      )
+    demand(
+      toOrdered(found) === toOrdered(expected),
+      `device ${d} to have the lines ${toOrdered(expected)}`,
+      found,
+    )
+  }
+
+const onThree = (actions: readonly Action[]) =>
+  script(
+    [EVENT, TASK],
+    0,
+    [
+      add(0),
+      type(0, "Dentist"),
+      add(0, 1),
+      typeTask(0, "old"),
+      sync(0),
+      sync(1),
+      sync(2),
+      ...actions,
+    ],
+    { devices: 3 },
+  )
+const three = (
+  name: string,
+  actions: readonly Action[],
+  check: Case["check"],
+) => define(`both texts: ${name}`, onThree(actions), { check })
+
+/** Device 0 changes something, and device 2 deletes the item without having seen it. */
+const deletedUnseen = (kind: number, ...changes: readonly Action[]) => [
+  ...changes,
+  sync(0),
+  remove(2, kind),
+  sync(2),
+]
+
+/** Device 1 downloads everything again: it had an older version of the app. */
+const beforeDownload = [
+  downgrade(1),
+  sync(1),
+  ...deletedUnseen(0, type(0, "Dentist at 5")),
+  type(1, "typed here"),
+  typeTask(1, "typed in the task"),
+  upgrade(1),
+]
+const clearedBeforeDownload = [
+  type(0, "a note", note),
+  sync(0),
+  downgrade(1),
+  sync(1),
+  ...deletedUnseen(0, type(0, "a later note", note)),
+  upgrade(1),
+  clear(1, note),
+]
+
+const TASKS: readonly Case[] = [
+  three(
+    "a task, and its event stays",
+    [...deletedUnseen(1, typeTask(0, "newer")), typeTask(1, "typed here")],
+    all(show(1, ["newer"], ["typed here"]), show(0, ["newer"])),
+  ),
+  three(
+    "a task that goes with its event",
+    [...deletedUnseen(0, typeTask(0, "newer")), typeTask(1, "typed here")],
+    all(
+      show(1, ["Dentist", "newer", "typed here"]),
+      show(0, ["Dentist", "newer"]),
+    ),
+  ),
+  three(
+    "one that was received before the typing is replaced",
+    [
+      typeTask(0, "newer"),
+      sync(0),
+      sync(1),
+      remove(2, 1),
+      sync(2),
+      typeTask(1, "typed here"),
+    ],
+    all(show(1, ["typed here"]), show(0, ["newer"])),
+  ),
+  three(
+    "[Restaurer] of both gives two tasks",
+    [
+      ...deletedUnseen(1, typeTask(0, "newer")),
+      typeTask(1, "typed here"),
+      sync(1),
+      bringBack(1),
+      bringBack(1),
+      sync(1),
+      sync(0),
+    ],
+    all(
+      holds("task", { text: "newer" }, { text: "typed here" }),
+      show(1),
+      show(0),
+    ),
+  ),
+  three(
+    "a tick typed here stays with the text of the account",
+    [
+      ...deletedUnseen(1, typeTask(0, "newer")),
+      typeTask(1, "typed here"),
+      edit(1, DONE, 1),
+      sync(1),
+      bringBack(1, 1),
+    ],
+    all(holds("task", { text: "newer", done: true }), show(1, ["typed here"])),
+  ),
+]
+
+const EVENTS: readonly Case[] = [
+  three(
+    "an event, and its tasks stay with the text of the account",
+    [...deletedUnseen(0, type(0, "Dentist at 5")), type(1, "typed here")],
+    all(
+      show(1, ["Dentist at 5", "old"], ["typed here"]),
+      show(0, ["Dentist at 5", "old"]),
+    ),
+  ),
+  three(
+    "an event whose title was received, and not its note",
+    [
+      type(0, "Dentist at 5"),
+      sync(0),
+      sync(1),
+      ...deletedUnseen(0, type(0, "a note", note)),
+      type(1, "typed here"),
+      type(1, "another note", note),
+    ],
+    show(1, ["typed here", "old"], ["typed here"]),
+  ),
+  three(
+    "a full download follows the same rule",
+    beforeDownload,
+    all(
+      show(1, ["Dentist at 5", "typed in the task"], ["typed here"]),
+      show(0, ["Dentist at 5", "old"]),
+    ),
+  ),
+  three(
+    "a note cleared here does not hide the one of the account, after a full download",
+    clearedBeforeDownload,
+    all(show(1, ["Dentist", "old"]), canRead(1, "a later note")),
+  ),
+]
+
+/**
+ * The browser types the newer text, syncs, deletes another event and signs out cleanly.
+ * The phone comes back with an older text, and a move to that event.
+ */
+const browserLeft = (name: string, first: readonly Action[]) =>
+  define(
+    `both texts: the browser signed out, and the phone comes back with a move, ${name}`,
+    script([EVENT, TASK], 0, [
+      add(0),
+      type(0, "Here"),
+      add(0),
+      { ...type(0, "There"), n: THERE },
+      add(0),
+      { ...type(0, "Other"), n: OTHER },
+      add(0, 1, HERE),
+      typeTask(0, "old"),
+      sync(0),
+      sync(1),
+      ...first,
+      typeTask(1, "newer"),
+      sync(1),
+      remove(1, 0, THERE),
+      sync(1),
+      { a: "signOut", d: 1, mode: "remove" },
+      sync(0),
+    ]),
+    { check: show(0, ["There", "newer", "older"]) },
+  )
+const toThere: Action = { a: "changeOwner", d: 0, n: 0, to: THERE }
+
+/** Without a check of their own: the rules of the judge find the bug. */
+export const BOTH_TEXTS_SPOTS = [
+  {
+    bug: "typedHidesOther",
+    one: define(
+      "both texts: the judge misses the one that was never received",
+      onThree([
+        ...deletedUnseen(1, typeTask(0, "newer")),
+        typeTask(1, "typed here"),
+      ]),
+    ),
+  },
+  {
+    bug: "otherHidesTyped",
+    one: define(
+      "both texts: the judge misses the one typed here, before the other one",
+      onThree([
+        typeTask(1, "typed here"),
+        ...deletedUnseen(1, typeTask(0, "newer")),
+      ]),
+    ),
+  },
+  {
+    bug: "typedHidesDownload",
+    one: define(
+      "both texts: the judge misses it after a full download",
+      onThree(beforeDownload),
+    ),
+  },
+  {
+    bug: "clearedHidesText",
+    one: define(
+      "both texts: the judge misses a note behind a cleared one",
+      onThree(clearedBeforeDownload),
+    ),
+  },
+]
+
+export const BOTH_TEXTS: readonly Case[] = [
+  ...BOTH_TEXTS_SPOTS.map(({ one }) => one),
+  ...TASKS,
+  ...EVENTS,
+  browserLeft("then a text", [toThere, typeTask(0, "older")]),
+  browserLeft("after a deletion and a text", [
+    remove(0, 0, OTHER),
+    typeTask(0, "older"),
+    toThere,
+  ]),
+]

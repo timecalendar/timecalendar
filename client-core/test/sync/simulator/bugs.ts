@@ -1,5 +1,6 @@
 import { type Plugin, runnerImport } from "vite"
 import { type App, loadOldApp } from "./apps"
+import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
 import type { WorldOptions } from "./world"
@@ -422,6 +423,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
   ...MOVED_TO_DELETED_BUGS,
+  ...BOTH_TEXTS_BUGS,
   {
     name: "stateNotRead",
     what: "a tab reads the queue again, and goes on saying what it said before",
@@ -635,8 +637,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  const local = draft.record(ref)?.fields\n  const rows",
-        "  discarded = undefined\n  const local = draft.record(ref)?.fields\n  const rows",
+        "  const { kind, record, discarded } = marker\n",
+        "  const { kind, record, discarded } = (marker = { ...marker, discarded: undefined })\n",
       ],
     ],
   },
@@ -2291,8 +2293,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "...discarded, ...typed }",
-        "...discarded, ...typed, ...(!discarded && rows.length > 1 && { text: null }) }",
+        "...discarded, ...replacing }",
+        "...discarded, ...replacing, ...(!discarded && rows.length > 1 && { text: null }) }",
       ],
     ],
   },
@@ -2437,8 +2439,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(name) => isMissed(name) && !(name in typed)",
-        "(name) => isMissed(name) && !(name in typed) && discarded[name] !== undefined",
+        "(name) => isMissed(name) && !(name in replacing)",
+        "(name) => isMissed(name) && !(name in replacing) && discarded[name] !== undefined",
       ],
       [
         `${ENGINE}/offers.ts`,

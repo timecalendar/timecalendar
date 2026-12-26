@@ -8,7 +8,7 @@ import type {
   RecordRef,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
-import { offerOver } from "../engine/earlierOffers"
+import { getReplacing, offerOver } from "../engine/earlierOffers"
 import { groupTasks, type InAccount, type Plan } from "./plan"
 import { getEventOf, has, isOfferedField, keyOf, textsOf } from "./values"
 
@@ -60,6 +60,13 @@ const canBeRemoved = (kind: string, rows: readonly QueueRow[]) =>
 const getTypedFields = (rows: readonly QueueRow[]) =>
   rows.filter(({ at }) => at !== null).flatMap(({ fields }) => fields)
 
+const getTyped = (item: LocalRecord, rows: readonly QueueRow[]): Fields => {
+  const names = getTypedFields(rows)
+  return Object.fromEntries(
+    Object.entries(item.fields).filter(([name]) => names.includes(name)),
+  )
+}
+
 /** It only gives back that something was cleared: nobody misses that, as in a page. */
 const isClearedOnly = ({ action, at, fields }: QueueRow, item: LocalRecord) =>
   action === "set" &&
@@ -74,23 +81,19 @@ const isSentBack = (rows: readonly QueueRow[]) =>
   )
 
 /**
- * The last text of the account, with what was typed here and never sent. The
- * deletion carries the whole item. So when this device's own text has a line of
- * its own, nothing of it goes into this one.
+ * The last text of the account, with what was typed here in its place. The deletion
+ * carries the whole item. So when this device's own text has a line of its own, nothing
+ * that it only shows goes into this one.
  */
 function getLastText(
   { fields }: LocalRecord,
-  rows: readonly QueueRow[],
+  replacing: Fields,
   { marker, isHeld }: { marker: AnyRecord | undefined; isHeld: boolean },
 ): Fields {
-  const names = getTypedFields(rows)
-  const typedHere = Object.entries(fields).filter(([name]) =>
-    names.includes(name),
-  )
   return {
     ...(!(isHeld && marker?.discarded) && fields),
     ...marker?.discarded,
-    ...Object.fromEntries(typedHere),
+    ...replacing,
   }
 }
 
@@ -138,12 +141,16 @@ export function applyDeletions(context: Context) {
     const hasOtherText =
       marker?.discarded !== undefined && context.isUnseenAt(marker.version)
     if (hasOtherText) sayOtherText(plan, item, rows, marker.discarded)
-    const isHeld = context.areBothOffered && (hasOtherText || isSentBack(rows))
+    const typed = getTyped(item, rows)
+    const replacing = getReplacing({ typed, rows }, item.kind, marker ?? {})
+    const isHeld =
+      Object.keys(typed).some((name) => !(name in replacing)) ||
+      (context.areBothOffered && (hasOtherText || isSentBack(rows)))
     lost.push({
       ...(isHeld && { held: item }),
       kind: item.kind,
       record: item.record,
-      fields: getLastText(item, rows, { marker, isHeld }),
+      fields: getLastText(item, replacing, { marker, isHeld }),
       deletedHere: rows.some(isDeletion),
       isUnseen:
         rows.length > 0 ||

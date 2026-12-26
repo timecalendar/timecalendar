@@ -1674,6 +1674,8 @@ const OFFERS_BROUGHT_BACK: readonly Case[] = [
         linesOf(0, "closed: first"),
         linesOf(1),
       ),
+      // The restore took the first text from the account, and one line has it.
+      accepts: ["restore"],
     },
   ),
   define(

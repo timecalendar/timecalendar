@@ -16,6 +16,7 @@ import { getRestoredId } from "./derivedIds"
 import {
   getEarlierId,
   getItems,
+  getReplacing,
   getTexts,
   isOtherText,
   joinTasks,
@@ -137,7 +138,7 @@ type Lost = {
   /** A text that the student may miss. */
   readonly isMissed: boolean
   readonly isDeletedHere: boolean
-  /** As this device shows it, with a text that it was sending back. */
+  /** As this device shows it, with a text that has a line of its own. */
   readonly held: LocalRecord | null
 }
 
@@ -151,11 +152,11 @@ function getOwnTexts(rows: readonly QueueRow[], fields: Fields): Fields {
   )
 }
 
-function lose(
-  draft: Draft,
-  { kind, record, discarded }: RecordRef & Pick<AnyRecord, "discarded">,
-  isLeft = false,
-): Lost {
+/** What the account says of an item that it deleted. */
+type Marker = RecordRef & Pick<AnyRecord, "discarded" | "discardedVersions">
+
+function lose(draft: Draft, marker: Marker, isLeft = false): Lost {
+  const { kind, record, discarded } = marker
   const ref = { kind, record }
   const local = draft.record(ref)?.fields
   const rows = draft.rowsOf(ref)
@@ -166,10 +167,11 @@ function lose(
     local ?? {},
   )
   const isMissed = (name: string) => isOfferedField(kind, name)
+  const replacing = getReplacing({ typed, rows }, kind, marker)
   // The deletion carries the whole item, so it lacks nothing by mistake.
   const isHeld =
     discarded !== undefined &&
-    Object.keys(own).some((name) => isMissed(name) && !(name in typed))
+    Object.keys(own).some((name) => isMissed(name) && !(name in replacing))
   if (!isLeft) {
     draft.unqueue(rows)
     draft.remove(ref)
@@ -178,7 +180,7 @@ function lose(
     ref,
     fields:
       local || discarded
-        ? { ...(!isHeld && local), ...discarded, ...typed }
+        ? { ...(!isHeld && local), ...discarded, ...replacing }
         : null,
     isMissed: discarded !== undefined || Object.keys(own).some(isMissed),
     isDeletedHere: rows.some(({ action }) => action === "delete"),
@@ -191,7 +193,7 @@ const toTasks = (lost: readonly Lost[]): readonly LocalRecord[] =>
 
 export type Deletions = {
   readonly draft: Draft
-  readonly deleted: readonly (RecordRef & Pick<AnyRecord, "discarded">)[]
+  readonly deleted: readonly Marker[]
   /** What this device shows of an item, with what comes with these deletions. */
   readonly find: (ref: RecordRef) => Fields | undefined
   /** Other pages follow, with the rest of these deletions. */

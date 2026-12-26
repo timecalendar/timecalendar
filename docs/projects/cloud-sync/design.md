@@ -439,6 +439,11 @@ work as follows.
   the same texts. A text that a restore took, and that this device still shows or sends back, gets such a line too. When an
   earlier text is thrown away once more, it takes the line of the item again, open and with 30 new days, and the other one moves
   aside.
+- When a text typed here waits and the deletion brings another text for the same field, the device compares
+  `discardedVersions` with the `seen` of its row. Not above: only the text typed here is offered. Above, or without a
+  version: both are. The text of the account takes the line of the item, with the tasks of the event. The one typed here
+  goes beside it, with an id made from its texts, or is one more task in the line of its event. A field that is not a
+  text stays in the line of the item. Downloading everything follows the same rule.
 - The deletion carries the whole item, so a line holds the values of one text only: a note that this device was giving back is
   in the line of its own text, never under another title. When one text is the other one and something more, one line shows both.
   Two values that look the same to a student (an accent, an instant, an empty text and none) are one text, with one id.
@@ -787,3 +792,7 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a task moved to an event already deleted is deleted too, and offered back): approved by advisor (Claude
   Opus 5.6 xhigh, task repeat-gate-move-to-deleted, round 1), 2026-12-25, verdict `approve option 1`, all texts applied;
   mandate: "hey can we go further and auto until the end this project"; evidence `main` at `3a2d69963`
+- Design, amendment (a deletion brings a text that this device never received, and another one typed here waits: both
+  are offered): approved by advisor (Claude Opus 5.6 xhigh, task advisor-two-texts, round 1), 2026-12-26, verdict
+  `approve_with_edits`; mandate: "auto until the end"; evidence `main` at `3a2d69963`, #979 at
+  `2216f071f`

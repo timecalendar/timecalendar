@@ -2630,7 +2630,7 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { page: 2, isSpread: true, devices: 3 },
     ),
-    { check: offers(1, "personalEvent", 1, "typed here") },
+    { check: offers(1, "personalEvent", 2, "older", "typed here") },
   ),
   define(
     "between pages: a page with results brings a merge, and not the calendar that stays",
@@ -2672,7 +2672,11 @@ const FROM_RANDOM: readonly Case[] = [
       { devices: 3 },
     ),
     {
-      check: all(hasTitle("personalEvent", "typed first"), canRead(0, "later")),
+      check: all(
+        hasTitle("personalEvent", "typed first"),
+        canRead(0, "typed later"),
+        canRead(1, "typed later"),
+      ),
     },
   ),
   define(
@@ -3362,7 +3366,7 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { page: 1, devices: 3 },
     ),
-    { check: offers(1, "personalEvent", 1, "typed here") },
+    { check: offers(1, "personalEvent", 2, "older", "typed here") },
   ),
   define(
     "random: a restore takes a second yes, and its only device removes its data",

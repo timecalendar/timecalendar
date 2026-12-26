@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**122 cases:** 13 impossible, 75 covered, 31 accepted, 1 later, 2 out.
+**123 cases:** 13 impossible, 76 covered, 31 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -173,6 +173,7 @@ design. Tickets refer to these numbers.
 | 117 | A text that was brought back loses in a rare order: this device read a newer text before its own, the item was deleted and brought back twice, or only a part of its line came back | Accepted | The text stays on the account screen. It has an open line too many, or stays in a closed one without a new notice | D02 |
 | 118 | An item is deleted offline, then a text of it is brought back before the next sync | Covered | The deletion goes first and wins. The text is offered again as it was last typed, and [Restaurer] then makes a new item | D02 |
 | 122 | A device moves a task to an event that another device has deleted, before it hears of it | Covered | The task is deleted with the event, whichever comes first, and offered on every device that held it. A move that loses to a newer one leaves the task where it is | D02 |
+| 123 | A device deletes an item whose newer text another device never received, while that one still holds a text of its own | Covered | Both texts are offered there, in two lines | D02 |
 | 109 | A device joins, and another one sends a value for the same field without having read it | Accepted | The value of the other device stays, and the student is not told | D02, D04 |
 | 111 | A restore erases an account. Its student starts again on another device, then deletes the new account. A device that still holds the erased one comes back | Accepted | The server knows nothing of the erased account, so it never says "deleted". The device keeps its data and its edits, and its session ends. A browser keeps them only if the box was ticked, until the student signs out | D08, D10, D11 |
 | 119 | The account refused a calendar that the server no longer had, then a restore brings it back | Accepted | It stays on its device, listed as not in the account. Changing it sends it again | D05, D11 |

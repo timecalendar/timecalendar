@@ -28,12 +28,14 @@ const marker = (
   { kind, record }: { kind: string; record: string },
   version: number,
   discarded?: OfferedText["fields"],
+  discardedVersions?: Readonly<Record<string, number>>,
 ): StoredRecord => ({
   kind,
   record,
   version,
   deleted: true,
   ...(discarded && { discarded }),
+  ...(discardedVersions && { discardedVersions }),
 })
 
 const offer = (
@@ -117,14 +119,16 @@ describe("an item that the account deleted", () => {
   })
 
   it("offers the last text of the account beside one that is only sent back", async () => {
-    const compareRow = async (at: string | null) => {
+    const compareRow = async (at: string | null, title = 50) => {
       const { after, result } = await compareWith(
         {
           records: [item("personalEvent", EVENT, DENTIST)],
           queue: [row(event, "sent", ["title"], { at })],
           memory: memory(),
         },
-        account(55, [marker(event, 55, { ...DENTIST, title: "Kiné" })]),
+        account(55, [
+          marker(event, 55, { ...DENTIST, title: "Kiné" }, { title }),
+        ]),
       )
       expect(result.differences).toEqual([])
       return after.offers.map(({ fields }) => fields["title"])
@@ -132,6 +136,8 @@ describe("an item that the account deleted", () => {
     // Nothing says which was typed last, and the restore took this one.
     expect(await compareRow(null)).toEqual([DENTIST["title"], "Kiné"])
     expect(await compareRow(NOW)).toEqual([DENTIST["title"]])
+    // This device had not received the other text when this one was typed.
+    expect(await compareRow(NOW, 51)).toEqual([DENTIST["title"], "Kiné"])
   })
 
   it("does the same for a value that only an update can send", async () => {
@@ -247,18 +253,32 @@ describe("an item that the account deleted", () => {
     ])
   })
 
-  it("prefers the text typed here and never sent to the one thrown away", async () => {
-    const mine = { ...REPORT, text: "Rendre le TP lundi" }
-    const { after } = await compareWith(
-      {
-        records: [item("task", CLASS_TASK, mine)],
-        queue: [row(task, "edit", ["text"])],
-        memory: memory(),
-      },
-      account(55, [marker(task, 55, { ...REPORT, done: true })]),
-    )
-    expect(after.offers).toEqual([offer(task, { ...mine, done: true })])
-  })
+  it.each<{ says: string; text?: number; both: boolean }>([
+    { says: "had seen", text: 50, both: false },
+    { says: "had not seen", text: 51, both: true },
+    { says: "cannot tell, as the server is older", both: true },
+  ])(
+    "offers the text typed here, and the one of the account that this device $says: $both",
+    async ({ text, both }) => {
+      const mine = { ...REPORT, text: "Rendre le TP lundi" }
+      const theirs = { ...REPORT, done: true }
+      const versions = text === undefined ? undefined : { done: 55, text }
+      const { after } = await compareWith(
+        {
+          records: [item("task", CLASS_TASK, mine)],
+          queue: [row(task, "edit", ["text"])],
+          memory: memory(),
+        },
+        account(55, [marker(task, 55, theirs, versions)]),
+      )
+      const isOfItem = ({ record }: OfferedText) => record === CLASS_TASK
+      expect(after.offers.filter(isOfItem)).toEqual([
+        offer(task, both ? theirs : { ...mine, done: true }),
+      ])
+      const beside = after.offers.filter((one) => !isOfItem(one))
+      expect(beside.map(({ fields }) => fields)).toEqual(both ? [mine] : [])
+    },
+  )
 
   it("adds open offers of its tasks to the one of the event", async () => {
     const { after } = await compareWith(

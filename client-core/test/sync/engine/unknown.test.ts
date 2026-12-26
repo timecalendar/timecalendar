@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest"
-import type { AnyRecord } from "../../../src/sync/contract"
 import { createDevice, event, EVENT, FIELDS, joined, page, row } from "./device"
 
 // Changes that only an update of the app can send: they wait, and hide nothing that
@@ -87,31 +86,41 @@ it.each([
   },
 )
 
-it("changes nothing when a deletion says the version of each value", async () => {
-  const [own, typed] = [event({ description: DESCRIPTION }), { title: "Typed" }]
-  const discarded = { ...FIELDS, title: "There" }
-  const versions = Object.keys(discarded).map((name) => [name, 8] as const)
-  const answers: Pick<AnyRecord, "discardedVersions">[] = [
-    {},
-    { discardedVersions: Object.fromEntries(versions) },
-  ]
-  const outcomes = answers.map(async (more) => {
-    const waiting = row({ id: "waiting", fields: ["title"] })
-    const device = await createDevice(
-      joined({}, [{ ...own, fields: { ...own.fields, ...typed } }], [waiting]),
-    )
-    const deletion = { kind: "personalEvent", record: EVENT, version: 9 }
-    device.answer(
-      page({ records: [{ ...deletion, deleted: true, discarded, ...more }] }),
-    )
+it.each<{ says: string; title?: number; both: boolean }>([
+  { says: "nothing, as an older server", both: true },
+  { says: "a version that this device had not seen", title: 8, both: true },
+  { says: "the version that this device had seen", title: 7, both: false },
+  { says: "an older version", title: 6, both: false },
+])(
+  "offers the text of the account beside the one typed here, when a deletion says $says",
+  async ({ title, both }) => {
+    const waiting = row({ id: "waiting", fields: ["title"], seen: 7 })
+    const typed = event({ title: "Typed", description: DESCRIPTION })
+    const device = await createDevice(joined({}, [typed], [waiting]))
+    const deletion = {
+      kind: "personalEvent",
+      record: EVENT,
+      version: 9,
+      deleted: true,
+      discarded: { ...FIELDS, title: "There" },
+      // Only the version of the title says something of the title.
+      ...(title !== undefined && {
+        discardedVersions: { description: 9, title },
+      }),
+    } as const
+    device.answer(page({ records: [deletion] }))
     await device.client.syncNow()
     const { records, queue, offers } = await device.read()
-    return { records, queue, offers, state: device.client.getState() }
-  })
-  const [before, after] = await Promise.all(outcomes)
-  expect(before?.offers).toHaveLength(1)
-  expect(after).toEqual(before)
-})
+    expect({ records, queue }).toEqual({ records: [], queue: [] })
+    // The text of the account takes the line of the item.
+    const ofItem = offers.filter(({ record }) => record === EVENT)
+    const beside = offers.filter(({ record }) => record !== EVENT)
+    const toTitles = (some: typeof offers) =>
+      some.map(({ fields }) => fields["title"])
+    expect(toTitles(ofItem)).toEqual([both ? "There" : "Typed"])
+    expect(toTitles(beside)).toEqual(both ? ["Typed"] : [])
+  },
+)
 
 it("offers the value that waits beside the one of the account", async () => {
   const device = await createDevice(

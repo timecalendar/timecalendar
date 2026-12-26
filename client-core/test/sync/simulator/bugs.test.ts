@@ -1,6 +1,7 @@
 import { readdirSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { BLIND_SPOTS } from "./blindSpotCases"
+import { BOTH_TEXTS_SPOTS } from "./bothTextsCases"
 import { findBug, getOrders, NEW_BUGS, RESEARCH_BUGS } from "./bugs"
 import { getBugsOf, PARTS } from "./playBugs"
 import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
@@ -30,6 +31,7 @@ describe("the bugs planted in the engine and in the model", () => {
   // Another script may find the same bug: this one must find it too.
   const spots = [
     ...BLIND_SPOTS,
+    ...BOTH_TEXTS_SPOTS,
     ...SERIES_SPOTS,
     ...SERIES_FAMILY_SPOTS,
     ...SERIES_REPAIR_SPOTS,

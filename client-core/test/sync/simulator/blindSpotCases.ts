@@ -2368,10 +2368,9 @@ const MOVED_LINES: readonly BlindSpot[] = [
 
 /** The one that typed first has its text in an open line, with the id of that text. */
 const BESIDE_WHAT_IS_BACK = [
-  ["besideClosed", "closed"],
   ["besideHidden", "in no list"],
   ["besideOtherText", "with the text that is back"],
-  ["besideOtherItem", "with the id of another item"],
+  ["besideWithoutLast", "without the last text of the account"],
 ].map(([bug = "", how]) =>
   spot(
     bug,
@@ -2761,12 +2760,12 @@ const besideOlderLine = (...synced: readonly Action[]) =>
   )
 const HAD_ANOTHER_LINE = [
   spot(
-    "besideWithoutLast",
+    "earlierTextOnly",
     "blind spot: a line stands beside the task that is back, and does not show the last text",
     besideOlderLine(sync(2)),
   ),
   spot(
-    "besideWithoutLast",
+    "earlierTextOnly",
     "blind spot: a line from before a deletion, on a device that never had the last text",
     besideOlderLine(),
   ),
