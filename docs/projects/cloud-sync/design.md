@@ -332,8 +332,9 @@ others are refused by name. When the item exists already, each field is decided 
 none was applied and no link was used. The fields applied by one change share one version.
 
 A repeated change receives its first result, with `older` and `refused`, and the item as it is now. The ids that a change
-replaced are remembered too, as changes that wrote nothing: `older`, or `gone` when a deletion replaced them, never `ok`. A
-refused change is not remembered: sent again, it is decided again.
+replaced are remembered too, as changes that wrote nothing: `older`, or `gone` when a deletion replaced them or when the
+change that replaced them was itself answered `gone`, never `ok`. A refused change is not remembered: sent again, it is
+decided again.
 
 **Deletions**
 

@@ -510,7 +510,8 @@ class Server {
       "version" in outcome
         ? outcome.version
         : (this.#find(change.kind, change.record)?.version ?? 0)
-    const status = change.delete ? "gone" : "older"
+    const isGone = change.delete || outcome.status === "gone"
+    const status = isGone ? "gone" : "older"
     for (const id of (change.replaces ?? []).slice(-ACCOUNT_LIMITS.replaces))
       if (!accepted.some(({ result }) => result.id === id))
         accepted.push({ result: { id, status, version }, written: null })

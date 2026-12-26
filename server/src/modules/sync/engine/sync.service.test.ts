@@ -577,6 +577,45 @@ describe("one sync", () => {
     })
   })
 
+  describe("a change that another one replaced, sent by a copied phone", () => {
+    const text = (id: string, ...replaces: string[]) => ({
+      ...eventChange(id, "event", { title: id }),
+      seen: 1,
+      replaces,
+    })
+    const answersTo = async (...changes: object[]) => {
+      const { results } = await send(changes, 1)
+      return results.map(({ id, status }) => `${id} ${status}`)
+    }
+    beforeEach(() => send([eventChange("creation", "event")]))
+
+    it("hears `older` while the item lives", async () => {
+      expect(await answersTo(text("second", "first"))).toEqual(["second ok"])
+      expect(await answersTo(text("first"))).toEqual(["first older"])
+    })
+
+    it("hears `gone` when the other one did, each time that it asks", async () => {
+      await answersTo(deletion("delete", "event", 1))
+      const third = text("third", "first", "second")
+      expect(await answersTo(third)).toEqual(["third gone"])
+      expect(await answersTo(third)).toEqual(["third gone"])
+      for (const id of ["first", "second", "first"])
+        expect(await answersTo(text(id))).toEqual([`${id} gone`])
+    })
+
+    it("keeps the first answer of an id that the server had already", async () => {
+      await answersTo(text("second", "first"))
+      await answersTo(deletion("delete", "event", 1))
+      expect(await answersTo(text("fourth", "first", "third"))).toEqual([
+        "fourth gone",
+      ])
+      expect(await answersTo(text("first"), text("third"))).toEqual([
+        "first older",
+        "third gone",
+      ])
+    })
+  })
+
   it("remembers 5,000 ids for one request, and the other changes wait", async () => {
     const replacing = (id: string, count: number) => ({
       ...eventChange(id, id),
