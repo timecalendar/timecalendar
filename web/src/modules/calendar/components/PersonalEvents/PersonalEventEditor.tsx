@@ -4,6 +4,7 @@ import {
   eventFieldsOf,
   type EventFormValues,
   type EventTime,
+  findShown,
   intlClock,
   questionOfSeriesEdit,
 } from "@timecalendar/client-core/events"
@@ -13,7 +14,7 @@ import type { EventSelection } from "../../business/useEventSelection"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
-import { findShown, seriesContentOf } from "../../store/seriesEdits"
+import { browserClock, seriesContentOf } from "../../store/seriesEdits"
 import { PersonalEventFormSheet } from "./PersonalEventFormSheet"
 import { useSeriesQuestion } from "./useSeriesQuestion"
 
@@ -36,7 +37,7 @@ function useDateOfForm({ date, initial }: PersonalEventFormState) {
     const content = seriesContentOf({ personalEvents, dateMarks, tasks })
     const given = { open: date, shownAt: initial.startsAt }
     return {
-      isGone: findShown(content, given) === null,
+      isGone: findShown(content, given, browserClock) === null,
       isOnlyThisDate: (time: EventTime) => {
         const saved = { ...initial, ...time }
         const question = questionOfSeriesEdit({

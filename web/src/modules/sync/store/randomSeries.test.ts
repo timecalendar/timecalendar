@@ -1,11 +1,13 @@
 import "fake-indexeddb/auto"
 import {
+  type AskedQuestion,
   dateFormValuesOf,
   type EventFormValues,
   planSeriesEdit,
   type SeriesContent,
   type SeriesEvent,
   type SeriesQuestion,
+  type SeriesRequest,
 } from "@timecalendar/client-core/events"
 import { describe, expect, it } from "vitest"
 import {
@@ -18,12 +20,7 @@ import {
   textOf,
 } from "../../../../../client-core/test/seriesEdits"
 import { createRandom } from "../../../../../client-core/test/sync/simulator/script"
-import {
-  type AskedQuestion,
-  askSeries,
-  editSeries,
-  type SeriesRequest,
-} from "../../calendar/store/seriesEdits"
+import { askSeries, editSeries } from "../../calendar/store/seriesEdits"
 import { UndoRefusedError } from "../../calendar/store/storeErrors"
 import { addTask, removeTask } from "../../calendar/store/taskEdits"
 import type { WorkspaceWork } from "../../calendar/store/workspaceWriter"

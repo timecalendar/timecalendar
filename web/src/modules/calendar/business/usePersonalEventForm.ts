@@ -1,13 +1,14 @@
 import {
   dateFormValuesOf,
-  eventFormValuesOf,
-  newEventFormValues,
   type EventFormValues,
+  eventFormValuesOf,
+  findShown,
+  newEventFormValues,
   type OpenDate,
 } from "@timecalendar/client-core/events"
 import { useState } from "react"
 import { useWorkspaceStore } from "../store/calendarStore"
-import { findShown, seriesContentOf } from "../store/seriesEdits"
+import { browserClock, seriesContentOf } from "../store/seriesEdits"
 import type { WorkspaceEvent } from "../types"
 import { eventInterval } from "./dateHelpers"
 import { eventFieldsOfRow, newEventStart } from "./personalEvents"
@@ -56,7 +57,11 @@ export function usePersonalEventForm() {
         return show(row.id, eventFormValuesOf(eventFieldsOfRow(row)))
       const open = { event: row.id, day: event.day ?? null }
       const shownAt = eventInterval(event).start
-      const shown = findShown(seriesContentOf(state), { open, shownAt })
+      const shown = findShown(
+        seriesContentOf(state),
+        { open, shownAt },
+        browserClock,
+      )
       if (shown) show(row.id, dateFormValuesOf(shown), open)
     },
     close: () =>
