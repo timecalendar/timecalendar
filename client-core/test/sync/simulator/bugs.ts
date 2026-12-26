@@ -1606,12 +1606,12 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "const record = getEarlierId(present)",
-        "const record = crypto.randomUUID()",
+        "? getFreeId(present, offers)\n      : getEarlierId(present)",
+        "? crypto.randomUUID()\n      : crypto.randomUUID()",
       ],
       [
         `${ENGINE}/earlierOffers.ts`,
-        "const record = getEarlierId(item)",
+        "const record = getFreeId(item, others)",
         "const record = crypto.randomUUID()",
       ],
     ],

@@ -19,16 +19,38 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     name: "movesWhatWasAskedClosed",
     what: "a line that waits for the account counts as closed by the student, when another text takes its place",
     research: [],
+    patches: [[EARLIER, "closed: isShut(present),", ""]],
+  },
+  {
+    name: "waitsForOneOfTwo",
+    what: "two lines that wait for the account become one, which waits for one of the two items only",
+    research: [],
     patches: [
-      [EARLIER, "isShut(present) && closed\n", "present.closed && closed\n"],
+      [EARLIER, "? getFreeId(present, offers)", "? getEarlierId(present)"],
     ],
   },
   {
-    name: "opensWhatWaits",
-    what: "two lines that wait for the account become one, and it opens while its text is on the screen",
+    name: "opensWhatWasClosed",
+    what: "a line that waits for the account moves, and opens the one with the same text that the student closed",
     research: [],
     patches: [
-      [EARLIER, "there?.restored\n      ? present.closed\n      : ", ""],
+      [
+        EARLIER,
+        "const isClosed = present.closed && closed",
+        "const isClosed = isShut(present) && closed",
+      ],
+    ],
+  },
+  {
+    name: "typedAsWhatWaits",
+    what: "a text typed here again has no line, because a line with the same text waits for another item",
+    research: [],
+    patches: [
+      [
+        EARLIER,
+        "const record = getFreeId(item, others)",
+        "const record = getEarlierId(item)",
+      ],
     ],
   },
   {

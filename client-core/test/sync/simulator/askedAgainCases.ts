@@ -46,16 +46,18 @@ const offersOpen =
       devices[d]?.offers,
     )
   }
-/** The line of this text waits for the account, and only that one says it. */
-const waitsWith =
+/** One line waits for the account, and the student finds another one in the list. */
+const waitsBeside =
   (d: number, text: string) =>
   ({ devices }: End): void => {
     const lines = (devices[d]?.offers ?? []).filter(({ fields, tasks }) =>
       JSON.stringify([fields, tasks]).includes(text),
     )
     demand(
-      lines.length === 1 && lines.every(({ restored }) => restored),
-      `one line with ${text} that waits on device ${d}`,
+      lines.length === 2 &&
+        lines.some(({ restored }) => restored) &&
+        lines.some(({ closed }) => !closed),
+      `one line with ${text} that waits and an open one on device ${d}`,
       devices[d]?.offers,
     )
   }
@@ -110,6 +112,66 @@ const deletedWith = (value: string) => [
   sync(1),
 ]
 
+/**
+ * Device 0 has a line of "asked" from before a restore of the server, under an id of its
+ * own, and the same title again in the event that the restore gave back. That event is
+ * deleted with "other", which device 0 does not know yet.
+ */
+const askedTwice = (...end: readonly Action[]): readonly Action[] => [
+  add(0),
+  add(0, 1),
+  sync(0),
+  sync(1),
+  sync(2),
+  backUpServer,
+  type(0, "old"),
+  remove(1),
+  sync(1),
+  sync(0),
+  wait(10 * 24),
+  restoreServer,
+  sync(0),
+  sync(1),
+  type(1, "old"),
+  sync(1),
+  type(0, "asked"),
+  remove(2),
+  sync(2),
+  sync(0),
+  wait(22 * 24),
+  restoreServer,
+  sync(0),
+  sync(2),
+  typeTask(0, "typed"),
+  remove(1, 1),
+  sync(1),
+  sync(0),
+  type(0, "asked"),
+  remove(0),
+  type(1, "other"),
+  sync(1),
+  remove(2),
+  sync(2),
+  ...end,
+]
+/** Then device 2 gives "other" back before device 0 sends its two texts. */
+const waitsTwice = (
+  between: readonly Action[],
+  ...end: readonly Action[]
+): readonly Action[] =>
+  askedTwice(
+    bringBackText(2, "other"),
+    sync(2),
+    bringBackText(0, "asked"),
+    ...between,
+    bringBack(0),
+    ...end,
+  )
+const change = (d: number, n = 0): Action => ({
+  ...type(d, "changed"),
+  n,
+})
+
 export const ASKED_AGAIN: readonly Case[] = [
   // One press, and no line was ever closed by the student.
   define(
@@ -163,9 +225,9 @@ export const ASKED_AGAIN: readonly Case[] = [
   ),
   // Device 0 has a line of "asked" from before the restore, and the same title again in
   // the event that the restore gave back. It asks for both, and "other" comes with the
-  // deletion of that event: both lines become one, and both texts are on the screen.
+  // deletion of that event. One line cannot wait for two items, so there is one more.
   define(
-    "asked again: two lines that wait become one, and it waits too",
+    "asked again: two lines of the same text wait, and a deletion of one item opens one more",
     script(
       [EVENT, TASK],
       0,
@@ -201,7 +263,163 @@ export const ASKED_AGAIN: readonly Case[] = [
       ],
       { devices: 3, page: 1 },
     ),
-    { check: waitsWith(0, "asked") },
+    { check: waitsBeside(0, "asked") },
+  ),
+  // The two items hold the same text, and each line is about its own: what the student does
+  // with one says nothing of the other one.
+  define(
+    "asked again: two lines of the same text wait, one item is rewritten, and the other one loses",
+    script([EVENT, TASK], 0, waitsTwice([change(0)], sync(0)), { devices: 3 }),
+    { check: offersOpen(0, "asked") },
+  ),
+  define(
+    "asked again: two lines of the same text wait, one item is deleted between two pages, and the other one loses",
+    script([EVENT, TASK], 0, waitsTwice([], step(0), remove(0), sync(0)), {
+      devices: 3,
+      page: 1,
+    }),
+    { check: offersOpen(0, "asked") },
+  ),
+  define(
+    "asked again: two lines of the same text wait, and the device downloads everything",
+    script(
+      [EVENT, TASK],
+      0,
+      askedTwice(
+        bringBackText(2, "other"),
+        sync(2),
+        backUpServer,
+        bringBackText(0, "asked"),
+        change(0),
+        bringBack(0),
+        restoreServer,
+        sync(0),
+      ),
+      { devices: 3 },
+    ),
+    { check: offersOpen(0, "asked") },
+  ),
+  // The student closed the line of "asked" that was there. The other one moves onto it.
+  define(
+    "asked again: a line moves onto the one that the student closed, which stays closed",
+    script([EVENT, TASK], 0, askedTwice(closeLine(0), bringBack(0), sync(0)), {
+      devices: 3,
+    }),
+    { check: keepsClosed(0, "asked") },
+  ),
+  // The first "asked" came back and is rewritten, so its line waits for that item. The
+  // second one is typed in the event that the restore gave back, and nobody sent it.
+  define(
+    "asked again: a text typed again has a line, while a line of the same text waits",
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        sync(0),
+        sync(2),
+        backUpServer,
+        sync(1),
+        type(1, "old"),
+        sync(1),
+        type(0, "asked"),
+        remove(2),
+        sync(2),
+        sync(0),
+        restoreServer,
+        sync(0),
+        sync(2),
+        bringBackText(0, "asked"),
+        change(0, 1),
+        type(0, "asked"),
+        sync(1),
+        remove(2),
+        sync(2),
+        sync(0),
+      ],
+      { devices: 3 },
+    ),
+    { check: offersOpen(0, "asked") },
+  ),
+  // The open line said the text already. Device 1 brings all of it back and writes over the
+  // task: "the line closes by itself" (`design.md`), in the page that takes the text away.
+  define(
+    "asked again: an open line of the same text closes by itself, because another device brought it back",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0),
+        add(0, 1),
+        typeTask(0, "asked"),
+        sync(0),
+        sync(1),
+        type(0, "first"),
+        sync(0),
+        remove(1),
+        sync(1),
+        type(0, "second"),
+        sync(2),
+        bringBack(1),
+        sync(0),
+        bringBack(2),
+        sync(2),
+        sync(0),
+        type(2, "third"),
+        sync(2),
+        remove(0),
+        sync(0),
+        sync(1),
+        bringBack(1),
+        typeTask(1, "later"),
+        sync(1),
+        bringClosedBack(0),
+        sync(0),
+      ],
+      { devices: 3 },
+    ),
+  ),
+  // The line that waits says the text of the task already, and another task of the same
+  // text joins it: the deletion opens it in the join.
+  define(
+    "asked again: a deletion in a join opens the line that waits",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        backUpServer,
+        signIn(0),
+        add(0),
+        { a: "add", d: 0, kind: 1, n: 1 },
+        sync(0),
+        signIn(1),
+        signIn(2),
+        signIn(3),
+        type(1, "between"),
+        sync(1),
+        remove(2),
+        sync(2),
+        {
+          a: "slow",
+          d: 0,
+          e: 0,
+          does: "changeOwner",
+          minutes: 1,
+          kind: 1,
+          n: 1,
+          field: 0,
+          fate: "ok",
+        },
+        bringBack(0),
+        restoreServer,
+        signIn(3),
+        remove(3),
+        remove(3, 1),
+        sync(3),
+        signIn(0),
+      ],
+      { devices: 4, signedIn: false },
+    ),
   ),
   // The limit of `design.md`: the student closed a line of this text, and brings it back
   // from another one.

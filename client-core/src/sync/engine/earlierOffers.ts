@@ -148,6 +148,18 @@ const getLater = (one: Instant, other: Instant): Instant =>
 const isShut = ({ closed, restored }: OfferedText): boolean =>
   closed && !restored
 
+/**
+ * The line of an earlier text. One line cannot wait for two items: when the line of this
+ * text waits already, it goes on, and the text gets one more.
+ */
+function getFreeId(item: LocalRecord, offers: readonly OfferedText[]): string {
+  const record = getEarlierId(item)
+  const isWaiting = offers.some(
+    (one) => one.restored && keyOf(one) === keyOf({ kind: item.kind, record }),
+  )
+  return isWaiting ? getFreeId({ ...item, record }, offers) : record
+}
+
 type Lines = {
   offer: (offer: OfferedText) => void
   dropOffer: (offer: RecordRef) => void
@@ -167,10 +179,10 @@ type NewLine = {
 /**
  * Offers the new line, and never loses an earlier text for it. The earlier text
  * of a task stays in the line of its event, as one more task. No text is in two
- * lines. A line that was brought back is an ordinary one again, open and with 30
+ * lines of a list. A line that was brought back is an ordinary one again, open and with 30
  * new days: a text that joins it, or the id that it moves to, is on no screen, and
- * the student did not close it. Only one that joins another line that waits for the
- * account waits with it, and so does a closed one.
+ * the student did not close it. Only when it joins a line that the student closed, it
+ * stays closed too.
  */
 export function offerOver(
   lines: Lines,
@@ -200,19 +212,21 @@ export function offerOver(
     ...again.filter(({ closed, restored }) => !closed || restored),
   ].flatMap(({ tasks }) => tasks)
   for (const offer of [...joined, ...again]) lines.dropOffer(offer)
+  let others = offers
   if (present && isOtherText(present, next.fields)) {
-    const record = getEarlierId(present)
+    const record = present.restored
+      ? getFreeId(present, offers)
+      : getEarlierId(present)
     const there = offers.find(isOf({ kind: present.kind, record }))
     // It is one line with the one that is there. A task that nobody has read keeps it
     // open, and what waits for the account goes on waiting.
     const { offeredAt, tasks, closed, restored } = there ?? {
       ...present,
       tasks: [],
+      closed: isShut(present),
       restored: false,
     }
-    const isClosed = there?.restored
-      ? present.closed
-      : isShut(present) && closed
+    const isClosed = present.closed && closed
     const moved = {
       ...present,
       record,
@@ -226,13 +240,11 @@ export function offerOver(
       restored: isClosed && restored,
     }
     lines.offer(moved)
+    others = [moved, ...offers.filter((one) => !isOf(moved)(one))]
   }
   for (const item of held.filter(isOf(next))) {
-    const record = getEarlierId(item)
-    const isThere = [
-      ...offers,
-      ...(present ? [{ ...present, record: getEarlierId(present) }] : []),
-    ].some(isOf({ kind: item.kind, record }))
+    const record = getFreeId(item, others)
+    const isThere = others.some(isOf({ kind: item.kind, record }))
     if (isThere || !isOtherText(item, next.fields)) continue
     const { deletedHere } = next
     const { kind } = item

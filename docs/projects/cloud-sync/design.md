@@ -440,12 +440,18 @@ work as follows.
   while the deletion of its item still waits is thrown away by that deletion, and is offered again as it was last typed, in
   an open line. The rest of the line goes once this device has read what the account keeps for each of its items. An answer
   alone is not enough, because the text that stays may come on a later page.
-- A text that the student rewrote or deleted after [Restaurer] is not offered again. Another text of the same item that they
-  did not touch still is. A refusal changes nothing: the text is on the screen, marked as refused.
+- A text that the student rewrote or deleted after [Restaurer] is not offered again, unless a later deletion opens its line, as
+  below. Another text of the same item that they did not touch still is. A refusal changes nothing: the text is on the screen,
+  marked as refused.
 - When a part cannot come back, because another device already wrote it, the line is closed and stays listed. Without an
   account nobody answers, and [Restaurer] ends the line at once.
 - A deletion that adds to a `restored` line, or moves it, makes it an ordinary line again, open and with 30 new days, because
-  the student did not close it. When it joins another line that waits for the account too, it waits with that line.
+  the student did not close it. It stays closed only when it moves onto a line that the student closed. The engine does not look
+  at the item then, so the student may see one line too many, for a text that is back on the screen or that they deleted since.
+- One line cannot wait for two items. When the line of an earlier text is `restored`, it goes on waiting for its own item. The
+  same text that waits in another line, or that was typed here again, then gets one more line when it is thrown away, with an
+  id made from the id of the first. Another device, where no line waits, gives it the usual id: when both bring it back, the
+  student has it twice.
 - A line never loses its text to a newer one, with one exception (D02, loss 10). An item that is offered may live again, then be
   deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, open or
   closed as it was, with the date of its first offer. Its id is made from its texts, so it is the same on every device that holds
