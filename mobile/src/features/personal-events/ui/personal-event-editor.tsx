@@ -7,7 +7,6 @@ import {
   validateEventForm,
   withStart,
 } from "@timecalendar/client-core/events"
-import { router } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AccessibilityInfo, Platform, StyleSheet } from "react-native"
@@ -40,13 +39,13 @@ import {
 import { ResponsiveContentWidths, Spacing } from "@/theme"
 
 import { useShareFormSheet } from "./form-sheet"
-import { leaveAfterDelete } from "./leave-after-delete"
 import {
   PersonalEventFields,
   type UpdateEventFormValue,
 } from "./personal-event-fields"
 import { repeatProblem } from "./repeat/repeat-form-words"
 import { useFormRepeat, useIsOnlyThisDate } from "./repeat/use-form-repeat"
+import { useCloseSheet } from "./use-close-route"
 import { useDiscardChangesGuard } from "./use-discard-changes-guard"
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -178,8 +177,13 @@ export function PersonalEventEditor({
   const { start, question, failure } = usePersonalEventEdit({ shown })
   const dirty =
     isEventFormDirty(values, initial) || repeat?.form.isChanged === true
-  const guard = useDiscardChangesGuard({ dirty, busy: saving })
-  useShareFormSheet(repeat, dirty || saving)
+  const closeSheet = useCloseSheet()
+  const guard = useDiscardChangesGuard({
+    dirty,
+    busy: saving,
+    close: closeSheet,
+  })
+  useShareFormSheet({ repeat, isLocked: dirty || saving, isSaving: saving })
 
   const update: UpdateEventFormValue = (key, value) => {
     setValues((previous) =>
@@ -247,7 +251,7 @@ export function PersonalEventEditor({
       isDone.current = true
       haptics.success()
       guard.allowLeave()
-      router.back()
+      closeSheet()
       return
     }
     refusedAt.current = Date.now()
@@ -267,7 +271,8 @@ export function PersonalEventEditor({
       isDone.current = true
       haptics.success()
       guard.allowLeave()
-      leaveAfterDelete(openedFromEventDetails)
+      // The details under the form would say that the event does not exist.
+      closeSheet(openedFromEventDetails ? 2 : 1)
     } else if (outcome !== "cancelled") haptics.error()
   }
 

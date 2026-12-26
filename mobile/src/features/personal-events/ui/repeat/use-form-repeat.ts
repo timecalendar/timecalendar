@@ -104,6 +104,8 @@ export function useFormRepeat(typed: TypedTime): FormRepeat | null {
     () => (canRepeat ? read(picked) : null),
     [canRepeat, read, picked],
   )
+  // What is picked does not wait out of sight for the switch to open again.
+  if (!canRepeat && Object.keys(picked).length > 0) setPicked({})
   // A line that goes away would come back with its dialog open.
   const hasLine = form && (openList === "choice" || form.choice)
   if (openList && !hasLine) setOpenList(null)

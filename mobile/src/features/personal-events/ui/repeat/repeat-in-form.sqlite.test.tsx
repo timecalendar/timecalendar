@@ -1,7 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { act, fireEvent } from "@testing-library/react-native"
-import { router } from "expo-router"
 import { AccessibilityInfo, Alert, Keyboard } from "react-native"
 
 import i18n from "@/i18n"
@@ -10,6 +9,7 @@ import {
   clearAppDatabase,
   migrateAppDatabase,
 } from "@/test-support/app-database"
+import { closeSheet } from "@/test-support/form-sheet"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { usePlatform } from "@/test-support/platform"
 import {
@@ -45,8 +45,10 @@ jest.unmock("drizzle-orm/expo-sqlite/migrator")
 const mockParams = jest.fn((): object => ({}))
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams(),
-  router: { back: jest.fn(), canDismiss: jest.fn(), dismiss: jest.fn() },
+  router: { back: jest.fn() },
   useFocusEffect: jest.fn(),
+  useNavigation: jest.requireActual("@/test-support/form-sheet")
+    .mockUseNavigation,
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
@@ -228,7 +230,7 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
     for (const value of values) await pick(view, value)
     await cancel(view)
     expect(alert).toHaveBeenCalledTimes(questions)
-    expect(router.back).toHaveBeenCalledTimes(1 - questions)
+    expect(closeSheet).toHaveBeenCalledTimes(1 - questions)
     alert.mockRestore()
   })
 
@@ -263,7 +265,7 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       // Only the repetition was changed: nothing is lost.
       await cancel(view)
       expect(alert).not.toHaveBeenCalled()
-      expect(router.back).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
       alert.mockRestore()
     })
 

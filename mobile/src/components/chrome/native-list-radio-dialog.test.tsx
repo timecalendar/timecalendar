@@ -308,6 +308,7 @@ describe("NativeListRadioDialog on android", () => {
       expect(view.getAllByRole("radio")).toHaveLength(2)
       const line = view.getByRole("button", { name: "Custom" })
       expect(line).toHaveProp("testID", "dialog-more")
+      expect(line).not.toBeSelected()
       expect(line.props.background).toBeUndefined()
       const { top, bottom } = line.props.padding
       expect(top + 24 + bottom).toBeGreaterThanOrEqual(48)
@@ -328,6 +329,10 @@ describe("NativeListRadioDialog on android", () => {
         composite(Colors.light.primarySoft, Colors.light.background),
       )
       expect(view.getByText("Every 2 weeks")).toBeOnTheScreen()
+      expect(line).toBeSelected()
+      expect(view.getAllByRole("radio")).toHaveLength(2)
+      await fireEvent.press(line)
+      expect(open).toHaveBeenCalledTimes(1)
     })
 
     it("is not there for the others", async () => {

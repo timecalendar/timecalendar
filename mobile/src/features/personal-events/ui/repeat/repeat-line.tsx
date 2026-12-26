@@ -84,7 +84,7 @@ export function RepeatLine({
           // Not before: the form would move under its menu.
           Keyboard.dismiss()
           if (value !== "custom") return pick(value)
-          // The end of a save closes the page on top, which must be the form.
+          // Nothing changes any more, and the page would close at once.
           if (isSaving) return
           // On an iPhone all that the page shows is already picked.
           if (!form.choice)

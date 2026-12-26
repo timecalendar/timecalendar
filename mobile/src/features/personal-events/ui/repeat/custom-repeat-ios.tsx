@@ -29,7 +29,7 @@ import { useSpokenChange } from "./use-spoken-change"
 
 /** The page of an iPhone, in the cards of the sheet. Back is all that is left to do. */
 export function CustomRepeatIos({
-  repeat: { form, picked, onPick },
+  repeat: { form, picked, onPick, read },
   reader,
   testID,
 }: {
@@ -44,9 +44,10 @@ export function CustomRepeatIos({
     onPick({ ...picked, choice: change(parts) })
 
   const units = unitNames(reader)
+  const pickedDays = new Set(weekdays)
   const interval = intervalText(draft, reader)
   const intervalLabel = t("personalEvents.repeat.page.interval")
-  const summary = customRepeatSummary(form, reader)
+  const summary = customRepeatSummary(read, picked, reader)
   // The form under the page says what else changed, such as the months that are skipped.
   useSpokenChange(
     [summary.rule, summary.next].filter((text) => text !== null).join(". "),
@@ -91,7 +92,7 @@ export function CustomRepeatIos({
           testID={`${testID}-days`}
         >
           {weekdaysOf(reader).map(({ day, name }) => {
-            const isPicked = weekdays.includes(day)
+            const isPicked = pickedDays.has(day)
             return (
               <ListRow
                 key={day}

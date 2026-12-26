@@ -1223,7 +1223,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       accessibilityRole: selectable
         ? selectable.role === "radioButton"
           ? "radio"
-          : selectable.role
+          : (selectable.role ?? semantics?.role)
         : toggleable
           ? "switch"
           : semantics?.role,

@@ -21,7 +21,7 @@ import {
   WITHOUT_THE_29TH,
 } from "@/test-support/repeat-form"
 import { saveEvents } from "@/test-support/task-database"
-import { BASKET } from "@/test-support/weekly-series"
+import { BASKET, ON_FRIDAY } from "@/test-support/weekly-series"
 
 // "Fin de la répétition" on the real form, with a real database.
 
@@ -49,8 +49,10 @@ jest.unmock("drizzle-orm/expo-sqlite/migrator")
 const mockParams = jest.fn((): object => ({}))
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams(),
-  router: { back: jest.fn(), canDismiss: jest.fn(), dismiss: jest.fn() },
+  router: { back: jest.fn() },
   useFocusEffect: jest.fn(),
+  useNavigation: jest.requireActual("@/test-support/form-sheet")
+    .mockUseNavigation,
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
@@ -195,6 +197,28 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
     // The picker keeps the end that is wrong: a first day would move it without a word.
     expect(view.getByTestId(endId("day")).props.range).toBeUndefined()
   })
+
+  it.each([
+    ["the day before", "2026-10-21", "Wed Oct 21 2026"],
+    ["the day after", "2026-10-23", "Fri Oct 23 2026"],
+  ])(
+    "can end on the day of a date moved to %s, and not before",
+    async (_, moved, earliest) => {
+      const at = (hour: string) => `${moved}T${hour}:00.000Z`
+      const row = { startsAt: at("16:30"), endsAt: at("18:00") }
+      saveEvents({ rows: [BASKET, { ...ON_FRIDAY, ...row }], marks: [] })
+      mockParams.mockReturnValue({ uid: ON_FRIDAY.uid, day: "2026-10-22" })
+      const view = await openForm()
+      const firstDay = async () => {
+        if (os === "ios")
+          return view.getByTestId(endId("day")).props.range.start as Date
+        await openEnd(view)
+        await fireEvent.press(view.getByTestId(endId("day")))
+        return view.getByTestId(endId("calendar")).props.minimumDate as Date
+      }
+      expect((await firstDay()).toDateString()).toBe(earliest)
+    },
+  )
 
   describe("a letter of the title", () => {
     const { readRepeatForm, questionOfSeriesEdit } = jest.mocked(events)

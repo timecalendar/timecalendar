@@ -48,6 +48,8 @@ jest.mock("expo-router", () => {
     router,
     useRouter: () => router,
     useFocusEffect: jest.fn(),
+    useNavigation: jest.requireActual("@/test-support/form-sheet")
+      .mockUseNavigation,
     useLocalSearchParams: () => mockParams(),
     Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
   }

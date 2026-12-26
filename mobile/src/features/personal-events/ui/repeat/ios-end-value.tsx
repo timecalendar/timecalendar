@@ -19,11 +19,11 @@ export function IosEndValue({
   testID: string
 }) {
   const themeVariant = useColorScheme() === "dark" ? "dark" : "light"
-  const { end, day } = form
+  const { end, start } = form
   if (end.by === "date") {
     const label = t("personalEvents.repeat.end.until")
     // When the start moved after the end, the picker still shows the end that is wrong.
-    const isBeforeStart = end.day !== null && end.day < day
+    const isBeforeStart = end.day !== null && end.day < start
     return (
       <IosControlRow label={label}>
         <DateTimePicker
@@ -32,8 +32,8 @@ export function IosEndValue({
           alignment="trailing"
           accessibilityLabel={label}
           themeVariant={themeVariant}
-          value={pickerDateOf(end.day ?? day)}
-          {...(isBeforeStart ? {} : { minimumDate: pickerDateOf(day) })}
+          value={pickerDateOf(end.day ?? start)}
+          {...(isBeforeStart ? {} : { minimumDate: pickerDateOf(start) })}
           onValueChange={(_event, date) =>
             onPick({ ...picked, end: { by: "date", day: dayOfPicker(date) } })
           }

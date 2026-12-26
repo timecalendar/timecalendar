@@ -1,5 +1,6 @@
 import {
   REPEAT_LIMITS,
+  type RepeatChoice,
   type RepeatDraft,
   type Weekday,
 } from "@timecalendar/client-core/events"
@@ -29,14 +30,14 @@ import { useRepeatDraft } from "./use-repeat-draft"
 
 /** The page of Android: the form changes only with "Appliquer". */
 export function CustomRepeatAndroid({
-  repeat: { form, picked, onPick, read },
+  repeat: { form, picked, read },
   reader,
-  onLeave,
+  onApply,
   testID,
 }: {
   repeat: FormRepeat
   reader: Reader
-  onLeave: () => void
+  onApply: (choice: RepeatChoice) => void
   testID: string
 }) {
   const { t } = reader
@@ -54,8 +55,7 @@ export function CustomRepeatAndroid({
         accented: true,
         onPress: () => {
           Keyboard.dismiss()
-          onPick({ ...picked, choice })
-          onLeave()
+          onApply(choice)
         },
       },
     ],
@@ -110,7 +110,7 @@ export function CustomRepeatAndroid({
         </Group>
       ) : null}
       <Summary
-        summary={customRepeatSummary(read({ ...picked, choice }), reader)}
+        summary={customRepeatSummary(read, { ...picked, choice }, reader)}
         testID={`${testID}-summary`}
       />
     </KeyboardSafeActionLayout>

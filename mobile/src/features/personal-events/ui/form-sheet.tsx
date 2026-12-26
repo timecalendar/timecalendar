@@ -13,11 +13,13 @@ import type { FormRepeat } from "./repeat/use-form-repeat"
 // picked stays in the form: the page reads it here and gives its answer to the same
 // functions, so nothing is kept in two places.
 
-interface FormSheet {
+export interface FormSheet {
   /** Null when no form is open, or when its event cannot repeat. */
   repeat: FormRepeat | null
   /** The form has something to lose: the whole sheet cannot be swiped away. */
   isLocked: boolean
+  /** The form adds the event: nothing can change it any more. */
+  isSaving: boolean
 }
 
 interface FormSheetStore {
@@ -26,7 +28,7 @@ interface FormSheetStore {
   subscribe: (onChange: () => void) => () => void
 }
 
-const NOTHING: FormSheet = { repeat: null, isLocked: false }
+const NOTHING: FormSheet = { repeat: null, isLocked: false, isSaving: false }
 
 function createFormSheetStore(): FormSheetStore {
   let sheet = NOTHING
@@ -56,19 +58,20 @@ export function FormSheetProvider({ children }: { children: ReactNode }) {
 }
 
 /** The form says what its sheet needs, for as long as it is there. */
-export function useShareFormSheet(
-  repeat: FormRepeat | null,
-  isLocked: boolean,
-) {
+export function useShareFormSheet({ repeat, isLocked, isSaving }: FormSheet) {
   const { write } = useContext(FormSheetContext)
-  useEffect(() => write({ repeat, isLocked }), [write, repeat, isLocked])
+  useEffect(
+    () => write({ repeat, isLocked, isSaving }),
+    [write, repeat, isLocked, isSaving],
+  )
   // Apart: between two values the page would see none, and close.
   useEffect(() => () => write(NOTHING), [write])
 }
 
-export function useSharedRepeat(): FormRepeat | null {
+/** What the page shows is `sheet`. `read` gives what is there now, to a press or an effect. */
+export function useFormSheet() {
   const { read, subscribe } = useContext(FormSheetContext)
-  return useSyncExternalStore(subscribe, () => read().repeat)
+  return { sheet: useSyncExternalStore(subscribe, read), read }
 }
 
 export function useIsSheetLocked(): boolean {

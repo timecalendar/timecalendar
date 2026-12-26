@@ -1,7 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { act, fireEvent } from "@testing-library/react-native"
-import { router } from "expo-router"
 import { AccessibilityInfo } from "react-native"
 
 import { addTask } from "@/features/event-checklists/data"
@@ -11,6 +10,7 @@ import {
   dump,
   migrateAppDatabase,
 } from "@/test-support/app-database"
+import { closeSheet } from "@/test-support/form-sheet"
 import { renderHeaderSide } from "@/test-support/header-actions"
 import {
   holdChanges,
@@ -50,8 +50,10 @@ jest.unmock("drizzle-orm/expo-sqlite/migrator")
 const mockParams = jest.fn((): object => ({}))
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams(),
-  router: { back: jest.fn(), canDismiss: jest.fn(), dismiss: jest.fn() },
+  router: { back: jest.fn() },
   useFocusEffect: jest.fn(),
+  useNavigation: jest.requireActual("@/test-support/form-sheet")
+    .mockUseNavigation,
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 jest.mock("@/features/settings/prefs", () => ({
@@ -85,8 +87,8 @@ const onSeries = (day: string) => {
   saveEvents({ rows: [BASKET], marks: [] })
   onDate(day)
 }
-const isClosed = () => expect(router.back).toHaveBeenCalledTimes(1)
-const isOpen = () => expect(router.back).not.toHaveBeenCalled()
+const isClosed = () => expect(closeSheet).toHaveBeenCalledTimes(1)
+const isOpen = () => expect(closeSheet).not.toHaveBeenCalled()
 const NOT_SAVED =
   /This event changed in the meantime\. Your change was not saved\./u
 
@@ -498,7 +500,7 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
     await pick(stopped, "never")
     await save(stopped)
     await question.answer(stopped)
-    expect(router.back).toHaveBeenCalledTimes(2)
+    expect(closeSheet).toHaveBeenCalledTimes(2)
     expect(linesShown()).toEqual(THURSDAYS.slice(0, 3))
   })
 })

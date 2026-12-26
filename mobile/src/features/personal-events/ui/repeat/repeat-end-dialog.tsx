@@ -50,7 +50,7 @@ export function RepeatEndDialog({
   const hasRoomForUnit = !isLarge || width >= ROOM_FOR_UNIT
 
   const form = draft ? read({ ...picked, end: draft }) : applied
-  const { end, day } = form
+  const { end, start } = form
   const note = endNote(form, reader)
   useSpokenChange(note ? plainEndNote(note) : undefined, { native: true })
 
@@ -115,9 +115,9 @@ export function RepeatEndDialog({
           themeVariant={themeVariant}
           // An end before the start cannot be picked, also when the start moved after it.
           value={pickerDateOf(
-            end.day === null || end.day < day ? day : end.day,
+            end.day === null || end.day < start ? start : end.day,
           )}
-          minimumDate={pickerDateOf(day)}
+          minimumDate={pickerDateOf(start)}
           onValueChange={(_event, date) => {
             setCalendarOpen(false)
             const next = dayOfPicker(date)

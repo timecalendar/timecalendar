@@ -820,7 +820,8 @@ const form = readRepeatForm({
 
 - `choice` and `end` are what the lines say. `presetsOn(form.day)` gives the lines of the
   menu and `presetOf` the picked one, which is null for "Personnaliser…". `form.day` is the
-  day that they name: "Tous les jeudis" for a practice moved once to a Friday.
+  day that they name: "Tous les jeudis" for a practice moved once to a Friday. `form.start`
+  is that Friday, the first day that "À une date" can take.
 - `rule` is for `summaryOfRepeat`. `first`, `skips`, `stops`, `dates` and `next` are the
   sentences around it, null or empty when there is nothing to say.
 - On an earlier day than the open date, a new repetition starts on the day of the form: its
@@ -842,7 +843,8 @@ const form = readRepeatForm({
   exists with `edit` as the `repeat` of its `SeriesEdit`. `isChanged` tells the form that
   closing it would lose something.
 - The page of a custom rule holds a `RepeatDraft`, from `draftOf` to `choiceOfDraft`. Its
-  sentence is what `readRepeatForm` answers for that choice.
+  sentence is what `readTriedRepeat` answers for that choice: without the end, and with the
+  next dates also while that end is wrong.
 - Under "Supprimer les dates suivantes ?", `deleted` in what `askAbout` gives has the first
   and the last date that go, and `deleted` in its question their number. The open date is
   not one of them, nor are those that stay. `planAnswer` writes nothing once they changed.

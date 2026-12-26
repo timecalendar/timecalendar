@@ -329,6 +329,23 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       expect(summary()).toHaveTextContent(/Les mois sans 31 sont ignorés\./u)
     })
 
+    it("has its next dates also when the end is too far", async () => {
+      await openForm()
+      await on.pick(view(), "year")
+      await on.pickEnd(view(), "times")
+      await on.apply(view())
+      await openPage()
+      for (let count = 1; count < 20; count += 1) await step("increment")
+      expect(summary()).toHaveTextContent(
+        "Every 20 years on October 17Next dates: Thu Oct 17, Mon Oct 17, Fri Oct 17",
+        { exact: true },
+      )
+      // The form keeps that end, and says what is wrong with it.
+      await finish()
+      await on.openEnd(view())
+      expect(screen.queryAllByText("Choose a smaller number.")).not.toEqual([])
+    })
+
     it("says one next date, and the first of a month", async () => {
       await speak("fr")
       await openForm(`${FORM}?prefillDay=2030-11-01`)
@@ -478,6 +495,33 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       await waitFor(() => expect(pathname()).toBe("/"))
     })
 
+    it.each([
+      ["the page", PAGE, FORM],
+      ["another screen", "/details", "/details"],
+    ])(
+      "closes when it is saved, also with a link to %s meanwhile",
+      async (_, link, shown) => {
+        let finishSaving = () => {}
+        const saving = new Promise<void>((resolve) => (finishSaving = resolve))
+        mockBeforeSaving.mockReturnValueOnce(saving)
+        await openForm()
+        await on.pick(view(), "week")
+        await fireEvent.changeText(screen.getByTestId(TITLE), "Basket")
+        if (isIos) await pressInTheBar("Save")
+        else await press("personal-event-save")
+        await go(link)
+        await waitFor(() => expect(pathname()).toBe(shown))
+        expect(screen.queryByTestId(`${ID}-page`)).toBeNull()
+        await act(async () => finishSaving())
+        const isThere = { includeHiddenElements: true }
+        await waitFor(() =>
+          expect(screen.queryByTestId(TITLE, isThere)).toBeNull(),
+        )
+        expect(pathname()).toBe(link === PAGE ? "/" : link)
+        expect(readContent().events).toHaveLength(1)
+      },
+    )
+
     it("closes as a whole when the event is saved", async () => {
       await openForm()
       await fireEvent.changeText(screen.getByTestId(TITLE), "Basket")
@@ -543,10 +587,13 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       })
     })
 
-    it("closes with the details under it when the event is deleted", async () => {
+    it.each<[string, string[]]>([
+      ["with the details under it", ["/details"]],
+      ["alone, without details under it", []],
+    ])("closes %s when the event is deleted", async (_, under) => {
       insertPersonalEvent("pers-1")
       await start()
-      await go("/details")
+      for (const href of under) await go(href)
       await go(`${FORM}?uid=pers-1&origin=event-details`)
       await waitFor(() => screen.getByTestId(TITLE))
       await openPage()
@@ -566,6 +613,22 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       await waitFor(() => screen.getByTestId(TITLE))
       await waitFor(() => expect(pathname()).toBe(FORM))
       expect(screen.queryByTestId(ID)).toBeNull()
+    })
+
+    it("opens the page by a link where the form has a repetition", async () => {
+      await openForm()
+      await on.pick(view(), "week")
+      await go(PAGE)
+      expect(pathname()).toBe(PAGE)
+      expect(summary()).toHaveTextContent(/^Every Thursday/u)
+    })
+
+    it("has nothing to change on an iPhone while the event does not repeat", async () => {
+      await openForm()
+      await go(PAGE)
+      expect(pathname()).toBe(isIos ? FORM : PAGE)
+      if (!isIos) await press(`${ID}-apply`)
+      says(isIos ? "Never" : "Every Thursday")
     })
   })
 
@@ -605,6 +668,19 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       on.endSays(view(), "Never")
     })
 
+    it("closes under the screen that is over it, and that one stays", async () => {
+      await openForm(DATE)
+      await openPage()
+      await step("increment")
+      await go("/details")
+      await receive([BASKET], WITHOUT_THE_29TH)
+      await tooLong()
+      expect(pathname()).toBe("/details")
+      await back()
+      expect(pathname()).toBe(FORM)
+      says("Never")
+    })
+
     it("stays when the date goes with its series", async () => {
       await openForm(DATE)
       await openPage()
@@ -631,6 +707,24 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       says("Never")
       expect(pathname()).toBe(FORM)
     })
+
+    it("drops for good what was picked when the event cannot repeat any more", async () => {
+      turnSwitch(false)
+      saveEvents({ rows: [BASKET, ON_FRIDAY], marks: [] })
+      await openForm(`${FORM}?uid=${ON_FRIDAY.uid}&day=2026-10-22`)
+      await on.pick(view(), "twoWeeks")
+      await on.pickEnd(view(), "times")
+      await on.apply(view())
+      expect(sheetOptions()).toHaveProperty("gestureEnabled", false)
+      const repeat = otherRule({ until: "2026-10-15" })
+      await receive([{ ...BASKET, repeat }, ON_FRIDAY])
+      expect(screen.queryByTestId(LINE)).toBeNull()
+      if (isIos) expect(sheetOptions()?.gestureEnabled).not.toBe(false)
+      await act(async () => turnSwitch(true))
+      says("Never")
+      await on.pick(view(), "week")
+      on.endSays(view(), "Never")
+    })
   })
 })
 
@@ -647,6 +741,18 @@ describe("on an iPhone", () => {
     await press(`${ID}-unit`)
     await press(`${ID}-unit-month`)
     underneath("Every month on the 17th")
+  })
+
+  it("closes when the repetition that it shows is gone", async () => {
+    saveEvents({ rows: [BASKET, ON_FRIDAY], marks: [] })
+    await openForm(`${FORM}?uid=${ON_FRIDAY.uid}&day=2026-10-22`)
+    await press(LINE)
+    await press(`${LINE}-custom`)
+    expect(pathname()).toBe(PAGE)
+    const repeat = otherRule({ until: "2026-10-15" })
+    await receive([{ ...BASKET, repeat }, ON_FRIDAY])
+    await waitFor(() => expect(pathname()).toBe(FORM))
+    repeatOn("ios").says(view(), "Never")
   })
 
   it.each([
@@ -706,14 +812,18 @@ describe("on Android", () => {
   })
   afterEach(() => jest.mocked(BackHandler.addEventListener).mockRestore())
   /** As the system does: the last one that listens answers first. */
-  const pressBack = () =>
-    act(async () => {
-      listeners
-        .toReversed()
-        .some((listener) =>
-          listener({ type: "hardwareBackPress", timeStamp: 0 }),
-        )
-    })
+  const goBack = () =>
+    void listeners
+      .toReversed()
+      .some((listener) => listener({ type: "hardwareBackPress", timeStamp: 0 }))
+  const pressBack = () => act(async () => goBack())
+  /** What a finger on "Appliquer" calls, to press it before the page is drawn again. */
+  const applyHandler = () => {
+    const { onClick } = screen.getByTestId(`${ID}-apply`).props as {
+      onClick: (event: object) => void
+    }
+    return () => onClick({})
+  }
 
   it("closes the list, then leaves the form as it was without Apply", async () => {
     await openForm()
@@ -746,18 +856,49 @@ describe("on Android", () => {
     alert.mockRestore()
   })
 
-  it("takes Apply only once", async () => {
+  it.each<[string, ("Back" | "Apply")[], string]>([
+    ["Apply twice", ["Apply", "Apply"], "Every Thursday"],
+    ["Back twice", ["Back", "Back"], "Never"],
+    ["Back, then Apply", ["Back", "Apply"], "Never"],
+    ["Apply, then Back", ["Apply", "Back"], "Every Thursday"],
+  ])("closes only itself for %s at once", async (_, presses, repeats) => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation()
     await openForm()
+    await fireEvent.changeText(screen.getByTestId(TITLE), "Basket")
     await openPage()
-    const apply = screen.getByTestId(`${ID}-apply`)
-    const { onPress } = apply.props as { onPress?: () => void }
+    const apply = applyHandler()
     await act(async () => {
-      fireEvent.press(apply)
-      fireEvent.press(apply)
-      onPress?.()
+      for (const press of presses) (press === "Back" ? goBack : apply)()
     })
     expect(pathname()).toBe(FORM)
-    on.says(view(), "Every Thursday")
+    expect(screen.getByTestId(TITLE)).toHaveProp("value", "Basket")
+    on.says(view(), repeats)
+    expect(alert).not.toHaveBeenCalled()
+    // The next one is for the form.
+    await pressBack()
+    expect(alert).toHaveBeenCalledTimes(1)
+    alert.mockRestore()
+  })
+
+  it("applies nothing once the date changed", async () => {
+    saveEvents({ rows: [BASKET], marks: [] })
+    await openForm(`${FORM}?uid=${BASKET.uid}&day=2026-10-29`)
+    await openPage()
+    await press(`${ID}-every-increase`)
+    const apply = applyHandler()
+    await receive([BASKET], WITHOUT_THE_29TH)
+    await tooLong()
+    await act(async () => apply())
+    expect(pathname()).toBe(FORM)
+    on.says(view(), "Never")
+  })
+
+  it("leaves Back to the screen over it", async () => {
+    await openForm()
+    await openPage()
+    await go("/details")
+    await pressBack()
+    expect(pathname()).toBe(PAGE)
   })
 
   it("applies the last number while the field is empty", async () => {

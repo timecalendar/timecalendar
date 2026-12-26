@@ -162,10 +162,10 @@ export const END_KINDS = [
 /** What a kind of end proposes. The one that is picked already keeps what it has. */
 export function endOfKind(
   kind: RepeatEnd["by"],
-  { end, day }: Pick<RepeatForm, "end" | "day">,
+  { end, start }: Pick<RepeatForm, "end" | "start">,
 ): RepeatEnd {
   if (kind === end.by) return end
-  if (kind === "date") return { by: "date", day: defaultRepeatEnd(day) }
+  if (kind === "date") return { by: "date", day: defaultRepeatEnd(start) }
   if (kind === "times") return { by: "times", times: DEFAULT_REPEAT_TIMES }
   return { by: "never" }
 }

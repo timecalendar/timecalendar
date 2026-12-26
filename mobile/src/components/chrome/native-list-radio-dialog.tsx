@@ -363,8 +363,9 @@ function MoreLine({
             clip(Shapes.RoundedCorner(ROW_RADIUS)),
             ...(isSelected ? [background(palette.secondaryContainer)] : []),
             testID(lineTestID),
-            clickable(onPress),
-            // Inside the two others, which it would clear.
+            // TalkBack says "selected" for one of the two only.
+            isSelected ? selectable(true, onPress) : clickable(onPress),
+            // Inside the others, which it would clear.
             composeSemantics({
               contentDescription: joinRowName([label, detail]),
               role: "button",

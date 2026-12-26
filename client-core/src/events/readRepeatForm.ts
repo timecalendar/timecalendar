@@ -60,6 +60,8 @@ export type RepeatForm = {
   end: RepeatEnd
   /** The day that the choices name: the one of the other dates, when this one was moved. */
   day: Day
+  /** The day of this date itself: its repetition cannot end before. */
+  start: Day
   /** The rule from this date on, for its words. Without its end when that one is wrong. */
   rule: Repeat | null
   /** Where an event that starts to repeat goes, when the picked days leave out its own. */
@@ -230,6 +232,7 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
   const choice = values.choice === undefined ? had : values.choice
   const nothing = {
     day,
+    start,
     rule: null,
     first: null,
     next: [],
@@ -331,4 +334,19 @@ function skipsOf({ unit, from }: Repeat): RepeatForm["skips"] {
   if (unit === "month" && date > 28) return { unit, date }
   const isLeapDay = date === 29 && monthOf(number) % 12 === 1
   return unit === "year" && isLeapDay ? { unit, date } : null
+}
+
+/**
+ * What a page says of a rule that is still tried there, without its end, which has its own
+ * fields. The next dates stop with the event, but an end that is wrong hides none of them.
+ */
+export function readTriedRepeat(
+  read: (repeat: RepeatValues) => RepeatForm,
+  repeat: RepeatValues,
+): RepeatForm {
+  const form = read(repeat)
+  const { error, rule } = form
+  if (error !== null && error !== "noDates")
+    return read({ ...repeat, end: NEVER })
+  return { ...form, rule: rule && { ...rule, until: null } }
 }

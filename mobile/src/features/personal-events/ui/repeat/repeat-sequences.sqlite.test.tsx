@@ -1,7 +1,5 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { router } from "expo-router"
-
 import type { PersonalEventRow, StoredEvents } from "@/features/personal-events"
 import i18n from "@/i18n"
 import {
@@ -9,6 +7,7 @@ import {
   dump,
   migrateAppDatabase,
 } from "@/test-support/app-database"
+import { closeSheet } from "@/test-support/form-sheet"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { usePlatform } from "@/test-support/platform"
 import { questionOn } from "@/test-support/question"
@@ -51,8 +50,10 @@ jest.unmock("drizzle-orm/expo-sqlite/migrator")
 const mockParams = jest.fn((): object => ({}))
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams(),
-  router: { back: jest.fn(), canDismiss: jest.fn(), dismiss: jest.fn() },
+  router: { back: jest.fn() },
   useFocusEffect: jest.fn(),
+  useNavigation: jest.requireActual("@/test-support/form-sheet")
+    .mockUseNavigation,
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
@@ -238,7 +239,7 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
     const before = dump(database)
     await save(view)
     expect(question.isAsked(view)).toBe(false)
-    expect(router.back).toHaveBeenCalledTimes(saved === null ? 0 : 1)
+    expect(closeSheet).toHaveBeenCalledTimes(saved === null ? 0 : 1)
     if (saved === null) return expect(dump(database)).toEqual(before)
     const dates = linesShown()
     expect(dates).toHaveLength(saved)
@@ -252,7 +253,7 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       if (question.isAsked(view)) await question.answer(view)
       expect(question.isAsked(view)).toBe(false)
       expect(dump(database)).toEqual(before)
-      expect(router.back).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
     }
 
     it.each(SEQUENCES)("Change: %s", async (_, run, shows) => {

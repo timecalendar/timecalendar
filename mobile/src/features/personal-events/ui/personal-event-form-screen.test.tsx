@@ -23,6 +23,7 @@ import {
 } from "@/features/personal-events/edits/use-personal-event-edit"
 import { useCreateEvent, useEventToEdit } from "@/features/personal-events/form"
 import i18n from "@/i18n"
+import { closeSheet } from "@/test-support/form-sheet"
 import { renderHeaderSide } from "@/test-support/header-actions"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
@@ -113,8 +114,10 @@ jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
 
 jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(),
-  router: { back: jest.fn(), canDismiss: jest.fn(), dismiss: jest.fn() },
+  router: { back: jest.fn() },
   useFocusEffect: jest.fn(),
+  useNavigation: jest.requireActual("@/test-support/form-sheet")
+    .mockUseNavigation,
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
@@ -132,8 +135,6 @@ const mockUseCreateEvent = useCreateEvent as jest.Mock
 const mockUsePersonalEventEdit = usePersonalEventEdit as jest.Mock
 const mockUseEventToEdit = useEventToEdit as jest.Mock
 const mockBack = router.back as jest.Mock
-const mockCanDismiss = router.canDismiss as jest.Mock
-const mockDismiss = router.dismiss as jest.Mock
 
 const found = (event: PersonalEvent) => ({ status: "found", event })
 let mockAlert: jest.SpiedFunction<typeof Alert.alert>
@@ -199,8 +200,7 @@ function latestAlert() {
 beforeEach(() => {
   mockAlert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
   mockBack.mockReset()
-  mockCanDismiss.mockReset().mockReturnValue(true)
-  mockDismiss.mockReset()
+  closeSheet.mockReset()
   stackToolbarMock.reset()
   mockCreate.mockClear().mockResolvedValue("saved")
   mockStart.mockReset().mockResolvedValue("saved")
@@ -216,7 +216,7 @@ afterEach(() => {
   try {
     mockAlert.mockRestore()
   } finally {
-    mockBack.mockReset()
+    closeSheet.mockReset()
   }
 })
 
@@ -306,7 +306,7 @@ describe("PersonalEventFormScreen", () => {
         resolveSave?.("saved")
         await Promise.resolve()
       })
-      expect(mockBack).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -323,7 +323,7 @@ describe("PersonalEventFormScreen", () => {
       await act(async () => {
         fireEvent.press(right.getByTestId("personal-event-save"))
       })
-      await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(closeSheet).toHaveBeenCalledTimes(1))
       expect(mockCreate).toHaveBeenCalledTimes(1)
     })
 
@@ -415,7 +415,7 @@ describe("PersonalEventFormScreen", () => {
         view.getByTestId("personal-event-end-picker-error"),
       ).toHaveTextContent("The end must be after the start.")
       expect(mockStart).not.toHaveBeenCalled()
-      expect(mockBack).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
     })
 
     it("asks to delete from the last row", async () => {
@@ -468,10 +468,10 @@ describe("PersonalEventFormScreen", () => {
           expect.any(Array),
           expect.objectContaining({ cancelable: true }),
         )
-        expect(mockBack).not.toHaveBeenCalled()
+        expect(closeSheet).not.toHaveBeenCalled()
 
         await act(async () => latestAlert().buttons[1]?.onPress?.())
-        expect(mockBack).toHaveBeenCalledTimes(1)
+        expect(closeSheet).toHaveBeenCalledTimes(1)
         // Leaving: Back now falls through to the navigator.
         expect(handlers.at(-1)?.(backPress)).toBe(false)
       } finally {
@@ -486,7 +486,7 @@ describe("PersonalEventFormScreen", () => {
       expect(stackToolbarMock.screenOptions.gestureEnabled).toBe(true)
       await fireEvent.press(cancelButton(view))
       expect(mockAlert).not.toHaveBeenCalled()
-      expect(mockBack).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
     })
 
     it("locks the swipe and asks before discarding a dirty form", async () => {
@@ -504,13 +504,13 @@ describe("PersonalEventFormScreen", () => {
         }),
       ])
       await act(async () => buttons[0]?.onPress?.())
-      expect(mockBack).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
       expect(view.getByDisplayValue("Draft")).toBeTruthy()
 
       await fireEvent.press(cancelButton(view))
       expect(mockAlert).toHaveBeenCalledTimes(2)
       await act(async () => latestAlert().buttons[1]?.onPress?.())
-      expect(mockBack).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
     })
 
     it("treats an edit restored to its original values as clean", async () => {
@@ -613,7 +613,7 @@ describe("PersonalEventFormScreen", () => {
       await typeTitle(view, "Gym")
       await fireEvent(title, "submitEditing")
       expect(mockCreate).not.toHaveBeenCalled()
-      expect(mockBack).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
     })
 
     it("does not autofocus the title of an existing event", async () => {
@@ -761,7 +761,7 @@ describe("PersonalEventFormScreen", () => {
         view.getByTestId("personal-event-end-picker-error"),
       ).toHaveTextContent("The end must be after the start.")
       expect(mockCreate).not.toHaveBeenCalled()
-      expect(mockBack).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
     })
   })
 
@@ -791,7 +791,7 @@ describe("PersonalEventFormScreen", () => {
       )
       expect(saved!.startsAt.getUTCMinutes() % 15).toBe(0)
       expect(mockAlert).not.toHaveBeenCalled()
-      expect(mockBack).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
     })
 
     it("saves a long title, a place and a long note as they were typed", async () => {
@@ -835,7 +835,7 @@ describe("PersonalEventFormScreen", () => {
       const view = await render(<PersonalEventFormScreen />)
       await typeTitle(view, "Lunch")
       await pressSave(view)
-      expect(mockBack).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
 
       mockUseCreateEvent.mockReturnValue({
         create: mockCreate,
@@ -909,7 +909,7 @@ describe("PersonalEventFormScreen", () => {
         ]),
       )
       expect(mockCreate).not.toHaveBeenCalled()
-      expect(mockBack).toHaveBeenCalled()
+      expect(closeSheet).toHaveBeenCalled()
     })
 
     it("does not let a stale event overwrite a changed route uid", async () => {
@@ -956,7 +956,7 @@ describe("PersonalEventFormScreen", () => {
       const view = await render(<PersonalEventFormScreen />)
       await pressSave(view)
       expect(mockStart).not.toHaveBeenCalled()
-      expect(mockBack).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
     })
 
     it("closes once for two quick presses, also when nothing changed", async () => {
@@ -967,7 +967,7 @@ describe("PersonalEventFormScreen", () => {
         void fireEvent.press(button)
         void fireEvent.press(button)
       })
-      expect(mockBack).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
     })
 
     it("stays open with all that is typed when the student closes the question", async () => {
@@ -977,13 +977,13 @@ describe("PersonalEventFormScreen", () => {
       const view = await render(<PersonalEventFormScreen />)
       await typeTitle(view, "Typed value")
       await pressSave(view)
-      expect(mockBack).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
       expect(error).not.toHaveBeenCalled()
       expect(titleInput(view)).toHaveProp("value", "Typed value")
       expect(saveButton(view)).toBeEnabled()
       await pressSave(view)
       expect(mockStart).toHaveBeenCalledTimes(2)
-      expect(mockBack).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
       // Nothing more is taken while the form closes.
       await pressSave(view)
       expect(mockStart).toHaveBeenCalledTimes(2)
@@ -1001,7 +1001,7 @@ describe("PersonalEventFormScreen", () => {
       const view = await render(<PersonalEventFormScreen />)
       await typeTitle(view, "Typed value")
       await pressSave(view)
-      expect(mockBack).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
       mockUsePersonalEventEdit.mockReturnValue(
         editWith({ deed: "change", reason }),
       )
@@ -1084,8 +1084,7 @@ describe("PersonalEventFormScreen", () => {
           },
         ],
       ])
-      expect(mockBack).toHaveBeenCalledTimes(1)
-      expect(mockDismiss).not.toHaveBeenCalled()
+      expect(closeSheet).toHaveBeenCalledTimes(1)
       expect(mockAlert).not.toHaveBeenCalled()
       await pressDelete(view)
       expect(mockStart).toHaveBeenCalledTimes(1)
@@ -1098,7 +1097,7 @@ describe("PersonalEventFormScreen", () => {
       await pressDelete(view)
       expect(view.getByDisplayValue("Old")).toBeTruthy()
       expect(view.getByDisplayValue("Library")).toBeTruthy()
-      expect(mockBack).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
       await pressDelete(view)
       expect(mockStart).toHaveBeenCalledTimes(2)
     })
@@ -1113,22 +1112,8 @@ describe("PersonalEventFormScreen", () => {
       mockUseEventToEdit.mockReturnValue(found(editEvent))
       const view = await render(<PersonalEventFormScreen />)
       await fireEvent.press(view.getByTestId("personal-event-delete"))
-      await waitFor(() => expect(mockDismiss).toHaveBeenCalledWith(2))
-      expect(mockDismiss).toHaveBeenCalledTimes(1)
-      expect(mockBack).not.toHaveBeenCalled()
-    })
-
-    it("falls back to a single back when the stack cannot be dismissed", async () => {
-      mockCanDismiss.mockReturnValue(false)
-      mockUseLocalSearchParams.mockReturnValue({
-        uid: editEvent.uid,
-        origin: "event-details",
-      })
-      mockUseEventToEdit.mockReturnValue(found(editEvent))
-      const view = await render(<PersonalEventFormScreen />)
-      await fireEvent.press(view.getByTestId("personal-event-delete"))
-      await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1))
-      expect(mockDismiss).not.toHaveBeenCalled()
+      await waitFor(() => expect(closeSheet).toHaveBeenCalledWith(2))
+      expect(closeSheet).toHaveBeenCalledTimes(1)
     })
 
     it("keeps populated values and the error visible after failure, then permits retry", async () => {
@@ -1136,7 +1121,7 @@ describe("PersonalEventFormScreen", () => {
       useEditEvent()
       const view = await render(<PersonalEventFormScreen />)
       await pressDelete(view)
-      expect(mockBack).not.toHaveBeenCalled()
+      expect(closeSheet).not.toHaveBeenCalled()
 
       mockUsePersonalEventEdit.mockReturnValue(
         editWith({ deed: "remove", reason: "failed" }),
@@ -1150,7 +1135,7 @@ describe("PersonalEventFormScreen", () => {
 
       await pressDelete(view)
       expect(mockStart).toHaveBeenCalledTimes(2)
-      expect(mockBack).toHaveBeenCalledTimes(1)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
     })
   })
 

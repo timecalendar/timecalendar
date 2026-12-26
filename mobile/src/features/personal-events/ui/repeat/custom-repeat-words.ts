@@ -1,7 +1,8 @@
-import type {
-  RepeatDraft,
-  RepeatForm,
-  Weekday,
+import {
+  readTriedRepeat,
+  type RepeatDraft,
+  type RepeatValues,
+  type Weekday,
 } from "@timecalendar/client-core/events"
 
 import {
@@ -13,6 +14,7 @@ import {
 } from "@/features/calendar/data"
 
 import { type Reader, repeatNotes } from "./repeat-form-words"
+import type { FormRepeat } from "./use-form-repeat"
 
 // The words of the page "Personnaliser".
 
@@ -70,10 +72,12 @@ export interface CustomRepeatSummary {
 }
 
 export function customRepeatSummary(
-  form: RepeatForm,
+  read: FormRepeat["read"],
+  picked: RepeatValues,
   reader: Reader,
 ): CustomRepeatSummary {
   const { t, locale, zone } = reader
+  const form = readTriedRepeat(read, picked)
   const { rule, next, error } = form
   // The same sentence as in the form, without the two that are about the other dates.
   const [note = null] = repeatNotes(
@@ -81,7 +85,7 @@ export function customRepeatSummary(
     reader,
   ).texts
   return {
-    rule: rule ? repeatText(t, locale, { ...rule, until: null }) : "",
+    rule: rule ? repeatText(t, locale, rule) : "",
     next:
       next.length > 0
         ? t("personalEvents.repeat.page.next", {
