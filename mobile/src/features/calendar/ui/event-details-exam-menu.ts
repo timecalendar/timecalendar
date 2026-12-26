@@ -12,10 +12,12 @@ import {
   type EventDetails,
   type MarkUndo,
   toClassShown,
+  toExamTarget,
   useExamOverrideActions,
   useExamOverrides,
 } from "@/features/calendar/data"
-import { isWholeSeries } from "@/features/personal-events/data"
+import { canHoldDate } from "@/features/personal-events/data"
+import { useDisplayZone } from "@/features/settings/prefs"
 
 import type { SessionScopeRequest } from "./event-details-scope"
 
@@ -33,6 +35,7 @@ export function useExamMenu({
   shownTitle,
   sessions,
   chooseScope,
+  isAway,
 }: {
   event: EventDetails
   /** The title as shown (a customized subject's name), matched for keywords. */
@@ -40,10 +43,14 @@ export function useExamMenu({
   /** Synced sessions sharing the feed title, this one included. */
   sessions: number
   chooseScope: (request: SessionScopeRequest) => void
+  /** The date is missing: a press does nothing. */
+  isAway: boolean
 }): {
   resolution: ExamResolution
   section: HeaderMenuSection
   failed: boolean
+  /** It failed because the date is not the one of the screen any more. */
+  hasChanged: boolean
 } {
   const { t } = useTranslation()
   const overrides = useExamOverrides()
@@ -67,6 +74,8 @@ export function useExamMenu({
       ? event.title
       : undefined
   const target = !resolution.isExam
+  const zone = useDisplayZone()
+  const session = toExamTarget(event, zone)
   const shown = toClassShown(event)
 
   const feedback = (saved: MarkUndo | undefined) => {
@@ -76,9 +85,11 @@ export function useExamMenu({
 
   const thisSession = () => {
     if (inherited.isExam === target) {
-      feedback(actions.clearByUid(shown))
+      feedback(actions.clearByUid(session))
     } else {
-      feedback(target ? actions.markByUid(shown) : actions.dismissByUid(shown))
+      feedback(
+        target ? actions.markByUid(session) : actions.dismissByUid(session),
+      )
     }
   }
 
@@ -107,24 +118,27 @@ export function useExamMenu({
   return {
     resolution,
     failed: actions.failed,
+    hasChanged: actions.hasChanged,
     section: {
       id: "exam",
-      actions: isWholeSeries(event)
-        ? []
-        : [
+      actions: canHoldDate(event)
+        ? [
             {
               id: target ? "exam-mark" : "exam-dismiss",
               label,
               icon: target ? MARK_ICON : DISMISS_ICON,
-              onPress: () =>
+              onPress: () => {
+                if (isAway) return
                 chooseScope({
                   title: label,
                   sessions: subject === undefined ? 1 : sessions,
                   onThisSession: thisSession,
                   onAllSessions: allSessions,
-                }),
+                })
+              },
             },
-          ],
+          ]
+        : [],
     },
   }
 }

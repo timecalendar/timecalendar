@@ -11,7 +11,11 @@ import {
   Separator,
   ThemedText,
 } from "@/design"
-import type { AppLocale, EventDetails } from "@/features/calendar/data"
+import {
+  type AppLocale,
+  type EventDetails,
+  toDateShown,
+} from "@/features/calendar/data"
 import { EventChecklist } from "@/features/event-checklists"
 import {
   type EffectiveSubject,
@@ -41,7 +45,9 @@ export function EventDetailsContentAndroid({
   isExam = false,
   locale,
   displayZone,
+  isAway,
   onChecklistReorderActiveChange,
+  onTaskText,
 }: EventDetailsContentProps) {
   const { t } = useTranslation()
   const calendarName = useNameOfSeveralCalendars(event)
@@ -100,8 +106,9 @@ export function EventDetailsContentAndroid({
       {subject ? <SubjectNoteRow subject={subject} /> : null}
       <EventChecklist
         eventUid={event.id}
-        day={event.day}
+        date={toDateShown(event, displayZone)}
         series={event.series}
+        isAway={isAway}
         eventColor={event.color}
         before={
           <View style={styles.beforeTasks}>
@@ -109,6 +116,7 @@ export function EventDetailsContentAndroid({
           </View>
         }
         onReorderActiveChange={onChecklistReorderActiveChange}
+        onText={onTaskText}
       />
       <UpdatedLine
         event={event}

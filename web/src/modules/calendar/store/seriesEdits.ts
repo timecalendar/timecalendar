@@ -1,15 +1,16 @@
 import {
   askAbout,
   type AskedQuestion,
-  datesBetween,
-  type DateOf,
-  eventsOfDate,
   familyOf,
+  findDate,
+  findShown,
   intlClock,
+  isOnDay,
   isSameValue,
-  type OpenDate,
   planAnswer,
   planOwnDate,
+  type SeenDate,
+  seenOf,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEvent,
@@ -19,10 +20,10 @@ import {
   type SeriesRequest,
   type SeriesWrite,
   shownAfter,
-  type StudentClock,
+  shownAfterUndo,
 } from "@timecalendar/client-core/events"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
-import { isSameDay } from "date-fns"
+import { browserClock } from "../business/dateHelpers"
 import { eventFieldsOfRow } from "../business/personalEvents"
 import { rowOfTask } from "../business/tasks"
 import { UndoRefusedError } from "./storeErrors"
@@ -62,15 +63,13 @@ export const seriesContentOf = (rows: SeriesRows): SeriesContent => ({
   ),
 })
 
+const readRows = async (tx: WorkspaceTransaction): Promise<SeriesRows> => ({
+  personalEvents: await tx.all("personalEvents"),
+  dateMarks: await tx.all("dateMarks"),
+  tasks: await tx.all("tasks"),
+})
 const readContent = async (tx: WorkspaceTransaction) =>
-  seriesContentOf({
-    personalEvents: await tx.all("personalEvents"),
-    dateMarks: await tx.all("dateMarks"),
-    tasks: await tx.all("tasks"),
-  })
-
-/** The clock of the browser, and its days. */
-export const browserClock: StudentClock = { clock: intlClock, isSameDay }
+  seriesContentOf(await readRows(tx))
 
 /** What to ask before an edit is written. */
 export const askSeries =
@@ -187,6 +186,15 @@ async function readLeft(
   return { families, places: placesOf(content, families), rows }
 }
 
+/** The date that an edit was about. */
+type EditedDate = {
+  from: SeenDate
+  /** Where the edit left it. */
+  to: SeenDate | null
+  /** The event that the plan put it in. */
+  event: string | null
+}
+
 /**
  * All of the edit is taken back, or nothing is: half of an undo would leave a date twice or
  * none. What its writes give depends on the whole family, so it is refused once an event or
@@ -195,7 +203,11 @@ async function readLeft(
  * delete holds them: with one of its own since, it stays, and the undo is refused.
  */
 const undoSeries =
-  (undo: readonly SeriesWrite[], left: Left): WorkspaceWork<void> =>
+  (
+    undo: readonly SeriesWrite[],
+    left: Left,
+    { from, to, event }: EditedDate,
+  ): WorkspaceWork<void> =>
   async (tx) => {
     const places = placesOf(await readContent(tx), left.families)
     const isInPlace =
@@ -242,13 +254,17 @@ const undoSeries =
       if (prepared) ready.push(prepared)
     }
     await applyWrites(tx, ready)
+    if (!to || !event) return
+    const content = await readContent(tx)
+    const again = shownAfterUndo(content, from, event, browserClock)
+    tx.moved({ from: to, to: again })
   }
 
 export type SeriesResult =
   | {
       status: "saved"
       /** The date where the edit left it. Null once it is deleted. */
-      shown: OpenDate | null
+      shown: SeenDate | null
       undo: WorkspaceWork<void>
     }
   /** The rows changed since the question: nothing is written. */
@@ -287,40 +303,60 @@ export const editSeries =
     const shown =
       plan.event === null
         ? null
-        : shownAfter(await readContent(tx), plan.event, request, intlClock)
-    return { status: "saved", shown, undo: undoSeries(plan.undo, left) }
+        : shownAfter(
+            await readContent(tx),
+            plan.event,
+            { day: date.day, edit: request.edit },
+            intlClock,
+          )
+    // The screen can be older than what is stored: it goes there from where it is.
+    for (const from of [seenOf(date), request]) tx.moved({ from, to: shown })
+    const edited = { from: seenOf(date), to: shown, event: plan.event }
+    return { status: "saved", shown, undo: undoSeries(plan.undo, left, edited) }
   }
 
 /**
  * The event that a task of this date belongs to. A date that a series gives becomes an
  * event of its own first, and the undo of the task leaves it so: nothing of it shows. Null
- * when the date shows no more.
+ * when the date shows no more, or left the day where the student saw it.
  */
 export async function holdDate(
   tx: WorkspaceTransaction,
-  open: OpenDate,
+  seen: SeenDate,
 ): Promise<string | null> {
-  const ids = createIds()
   const content = await readContent(tx)
-  const plan = planOwnDate(content, open, { clock: intlClock, ids })
-  if (!plan) return null
+  const plan = planOwnDate(content, seen, browserClock, createIds())
+  if (!plan?.event) return null
   await applyWrites(tx.withoutUndo, plan.writes)
+  const from = findShown(content, seen, browserClock)
+  if (from && from.event.id !== plan.event) {
+    const edited = { day: from.day, edit: { do: "own" } } as const
+    const now = await readContent(tx)
+    const to = shownAfter(now, plan.event, edited, intlClock)
+    tx.moved({ from: seenOf(from), to })
+  }
   return plan.event
 }
 
-/** The ids of the events that show the date of this name now. */
-export const idsShowing = async (tx: WorkspaceTransaction, date: DateOf) =>
-  eventsOfDate(await readContent(tx), date, intlClock).map(({ id }) => id)
+/** Where the tasks of an event show. Null when it shows no date. */
+export function dateOfTasks(rows: SeriesRows, id: string): SeenDate | null {
+  const open = { event: id, day: null }
+  const date = findDate(seriesContentOf(rows), open, intlClock)
+  return date?.event.id === id ? seenOf(date) : null
+}
 
-/** The date of a series that shows on a day of the student. */
-export async function findDateOn(
+/** That date, when it is still on the day where the student saw it. */
+export function findOnDay(rows: SeriesRows, seen: SeenDate) {
+  const date = findShown(seriesContentOf(rows), seen, browserClock)
+  return date && isOnDay(date, seen, browserClock) ? date : null
+}
+
+/** Whether this event shows that date, and no other one. */
+export async function isOnlyDate(
   tx: WorkspaceTransaction,
-  event: string,
-  day: { from: Date; to: Date },
-): Promise<OpenDate | null> {
-  const dates = datesBetween(await readContent(tx), day, intlClock)
-  const date = dates.find(
-    (one) => one.event.id === event && one.startsAt >= day.from,
-  )
-  return date ? { event, day: date.day } : null
+  id: string,
+  seen: SeenDate,
+): Promise<boolean> {
+  const date = findOnDay(await readRows(tx), seen)
+  return date?.event.id === id && !date.event.repeat
 }

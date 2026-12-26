@@ -18,7 +18,7 @@ import {
 import type { LostExam } from "@/features/class-marks/data"
 import type { ChecklistItem, Task } from "@/features/event-checklists/data"
 import {
-  isWholeSeries,
+  canHoldDate,
   nextDates,
   type PersonalEventRow,
   type StoredEvents,
@@ -321,8 +321,7 @@ export function selectDismissedUpcomingExams(
   return events
     .flatMap((event) => {
       if (event.canceled || !isNotFinished(event, now, zone)) return []
-      // The answer of a student is not kept on a whole series.
-      if (isWholeSeries(event)) return []
+      if (!canHoldDate(event)) return []
       const resolution = resolveExamEvent(event, examTypeUids, overrides)
       return resolution.autoDetected && !resolution.isExam
         ? [{ event, source: resolution.source }]
@@ -380,7 +379,7 @@ export function selectPickerEvents(
     .filter(
       (event) =>
         !event.canceled &&
-        !isWholeSeries(event) &&
+        canHoldDate(event) &&
         isNotFinished(event, now, zone),
     )
     .sort((a, b) => {

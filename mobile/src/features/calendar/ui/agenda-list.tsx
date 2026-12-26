@@ -52,7 +52,8 @@ import {
   type ChecklistProgressMap,
 } from "@/features/event-checklists"
 import { useHideActions } from "@/features/hidden-events/data"
-import { useDeleteEvent } from "@/features/personal-events"
+import { toDateOnScreen } from "@/features/personal-events/data"
+import { usePersonalEventDeletion } from "@/features/personal-events/edits"
 import { IconSize, Layout, Radii, Spacing, useTheme } from "@/theme"
 
 import {
@@ -240,7 +241,7 @@ export function AgendaList({
   // landing would read the next stretch, a runaway into earlier months.
   const loadedFrom = useRef<string | undefined>(undefined)
   const earlierArmed = useRef(false)
-  const onRowAction = useAgendaRowActions(onPressEvent)
+  const { onAction: onRowAction, question } = useAgendaRowActions(onPressEvent)
   const [openingScrollDone, setOpeningScrollDone] = useState(false)
   // The day section the opening scroll is heading for: until it is on screen
   // the list still shows its first days, which must not offer Today.
@@ -468,153 +469,157 @@ export function AgendaList({
   const upcomingRowKey = upcoming?.rowKey
 
   return (
-    <SectionList
-      ref={listRef}
-      testID="agenda-section-list"
-      sections={sections}
-      keyExtractor={agendaKeyExtractor}
-      // iOS: clears the translucent tab bar at the bottom. The list starts
-      // below any status banner, so no top inset is added.
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={[
-        laneStyle,
-        styles.content,
-        Platform.OS === "android" && styles.fabClearance,
-      ]}
-      stickySectionHeadersEnabled
-      // Half the default render window: the rows are cheap to re-measure, and
-      // fewer mounted cells keep long Agenda scrolls smooth on Android.
-      windowSize={11}
-      // Only preserve scroll position once sections exist. VirtualizedList
-      // adds +1 for ListHeaderComponent ("Show earlier days"), so keeping MVCP
-      // enabled on an empty list sets minIndexForVisible=1 on RCTScrollView,
-      // anchoring onto the "Show more days" footer and scrolling newly added
-      // events off the top of the viewport on iOS.
-      maintainVisibleContentPosition={
-        sections.length > 0 ? { minIndexForVisible: 0 } : undefined
-      }
-      // A pull to refresh is the user's too. On Android the refresh container
-      // takes that gesture, so the list never reports a drag.
-      refreshControl={
-        refreshControl &&
-        cloneElement(refreshControl, {
-          onRefresh: () => {
-            takeOver(waitingForDays)
-            refreshControl.props.onRefresh?.()
-          },
-        })
-      }
-      // Scrolling near the end reads the next stretch of days, as Calendar's
-      // list does; the "Show more days" footer stays as the accessible trigger.
-      onEndReachedThreshold={0.5}
-      onEndReached={() => {
-        if (loadedThrough.current === window.toDay) return
-        loadedThrough.current = window.toDay
-        onShowLater()
-      }}
-      // Scrolling up near the start reads the previous stretch the same way;
-      // maintainVisibleContentPosition keeps the day on screen in place while
-      // the earlier days land above it. "Show earlier days" stays as the
-      // accessible trigger.
-      onStartReachedThreshold={0.5}
-      onStartReached={() => {
-        if (!earlierArmed.current || loadedFrom.current === window.fromDay)
-          return
-        earlierArmed.current = false
-        loadedFrom.current = window.fromDay
-        onShowEarlier()
-      }}
-      onViewableItemsChanged={onViewableItemsChanged}
-      // Both raise how far the list can scroll: more rendered rows, or a
-      // shorter list once the tab bar takes its space.
-      onContentSizeChange={(_width, height) => {
-        listSizeRef.current.content = height
-        holdOpeningScroll()
-      }}
-      onLayout={({ nativeEvent }) => {
-        listSizeRef.current.view = nativeEvent.layout.height
-        holdOpeningScroll()
-      }}
-      onScroll={({ nativeEvent }) => {
-        const { contentSize, layoutMeasurement } = nativeEvent
-        phoneRangeRef.current = Math.max(
-          0,
-          contentSize.height - layoutMeasurement.height,
-        )
-      }}
-      // The list never moves under a finger. A touch comes before the drag, and
-      // before Android's refresh container takes the gesture.
-      onTouchStart={() => {
-        if (hasSections) takeOver(false)
-      }}
-      onScrollBeginDrag={() => {
-        takeOver(waitingForDays)
-        earlierArmed.current = true
-      }}
-      onScrollToIndexFailed={(info) => {
-        const key = pendingScrollKeyRef.current
-        if (key === null || scrollRetries.current >= MAX_SCROLL_RETRIES) return
-        scrollRetries.current += 1
-        listRef.current?.getScrollResponder()?.scrollTo({
-          y: info.averageItemLength * info.index,
-          animated: false,
-        })
-        // Bounded by MAX_SCROLL_RETRIES: one retry per failed measurement.
-        queueScroll(key)
-      }}
-      ListHeaderComponent={
-        <Button
-          variant="text"
-          size="small"
-          label={t("calendar.agenda.showEarlier")}
-          testID="agenda-show-earlier"
-          onPress={() => {
-            takeOver(waitingForDays)
-            onShowEarlier()
-          }}
-        />
-      }
-      ListFooterComponent={
-        <Button
-          variant="text"
-          size="small"
-          label={t("calendar.agenda.showLater")}
-          testID="agenda-show-later"
-          onPress={() => {
-            takeOver(waitingForDays)
-            onShowLater()
-          }}
-        />
-      }
-      renderSectionHeader={({ section }) => (
-        <DayHeader
-          day={section.day}
-          dayKey={section.key}
-          isToday={section.isToday}
-          monthLabel={section.monthLabel}
-          locale={locale}
-          zone={displayZone}
-        />
-      )}
-      renderItem={({ item, section }) => (
-        <EventTile
-          event={item}
-          progress={checklistProgress.get(eventKey(item.identity))}
-          locale={locale}
-          zone={displayZone}
-          uses24HourClock={uses24HourClock}
-          upcoming={
-            section.key === upcomingSectionKey &&
-            agendaRowKey(item) === upcomingRowKey
-          }
-          onPress={() => {
-            haptics.selection()
-            onPressEvent(item)
-          }}
-          onAction={(action) => onRowAction(item, action)}
-        />
-      )}
-    />
+    <>
+      <SectionList
+        ref={listRef}
+        testID="agenda-section-list"
+        sections={sections}
+        keyExtractor={agendaKeyExtractor}
+        // iOS: clears the translucent tab bar at the bottom. The list starts
+        // below any status banner, so no top inset is added.
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[
+          laneStyle,
+          styles.content,
+          Platform.OS === "android" && styles.fabClearance,
+        ]}
+        stickySectionHeadersEnabled
+        // Half the default render window: the rows are cheap to re-measure, and
+        // fewer mounted cells keep long Agenda scrolls smooth on Android.
+        windowSize={11}
+        // Only preserve scroll position once sections exist. VirtualizedList
+        // adds +1 for ListHeaderComponent ("Show earlier days"), so keeping MVCP
+        // enabled on an empty list sets minIndexForVisible=1 on RCTScrollView,
+        // anchoring onto the "Show more days" footer and scrolling newly added
+        // events off the top of the viewport on iOS.
+        maintainVisibleContentPosition={
+          sections.length > 0 ? { minIndexForVisible: 0 } : undefined
+        }
+        // A pull to refresh is the user's too. On Android the refresh container
+        // takes that gesture, so the list never reports a drag.
+        refreshControl={
+          refreshControl &&
+          cloneElement(refreshControl, {
+            onRefresh: () => {
+              takeOver(waitingForDays)
+              refreshControl.props.onRefresh?.()
+            },
+          })
+        }
+        // Scrolling near the end reads the next stretch of days, as Calendar's
+        // list does; the "Show more days" footer stays as the accessible trigger.
+        onEndReachedThreshold={0.5}
+        onEndReached={() => {
+          if (loadedThrough.current === window.toDay) return
+          loadedThrough.current = window.toDay
+          onShowLater()
+        }}
+        // Scrolling up near the start reads the previous stretch the same way;
+        // maintainVisibleContentPosition keeps the day on screen in place while
+        // the earlier days land above it. "Show earlier days" stays as the
+        // accessible trigger.
+        onStartReachedThreshold={0.5}
+        onStartReached={() => {
+          if (!earlierArmed.current || loadedFrom.current === window.fromDay)
+            return
+          earlierArmed.current = false
+          loadedFrom.current = window.fromDay
+          onShowEarlier()
+        }}
+        onViewableItemsChanged={onViewableItemsChanged}
+        // Both raise how far the list can scroll: more rendered rows, or a
+        // shorter list once the tab bar takes its space.
+        onContentSizeChange={(_width, height) => {
+          listSizeRef.current.content = height
+          holdOpeningScroll()
+        }}
+        onLayout={({ nativeEvent }) => {
+          listSizeRef.current.view = nativeEvent.layout.height
+          holdOpeningScroll()
+        }}
+        onScroll={({ nativeEvent }) => {
+          const { contentSize, layoutMeasurement } = nativeEvent
+          phoneRangeRef.current = Math.max(
+            0,
+            contentSize.height - layoutMeasurement.height,
+          )
+        }}
+        // The list never moves under a finger. A touch comes before the drag, and
+        // before Android's refresh container takes the gesture.
+        onTouchStart={() => {
+          if (hasSections) takeOver(false)
+        }}
+        onScrollBeginDrag={() => {
+          takeOver(waitingForDays)
+          earlierArmed.current = true
+        }}
+        onScrollToIndexFailed={(info) => {
+          const key = pendingScrollKeyRef.current
+          if (key === null || scrollRetries.current >= MAX_SCROLL_RETRIES)
+            return
+          scrollRetries.current += 1
+          listRef.current?.getScrollResponder()?.scrollTo({
+            y: info.averageItemLength * info.index,
+            animated: false,
+          })
+          // Bounded by MAX_SCROLL_RETRIES: one retry per failed measurement.
+          queueScroll(key)
+        }}
+        ListHeaderComponent={
+          <Button
+            variant="text"
+            size="small"
+            label={t("calendar.agenda.showEarlier")}
+            testID="agenda-show-earlier"
+            onPress={() => {
+              takeOver(waitingForDays)
+              onShowEarlier()
+            }}
+          />
+        }
+        ListFooterComponent={
+          <Button
+            variant="text"
+            size="small"
+            label={t("calendar.agenda.showLater")}
+            testID="agenda-show-later"
+            onPress={() => {
+              takeOver(waitingForDays)
+              onShowLater()
+            }}
+          />
+        }
+        renderSectionHeader={({ section }) => (
+          <DayHeader
+            day={section.day}
+            dayKey={section.key}
+            isToday={section.isToday}
+            monthLabel={section.monthLabel}
+            locale={locale}
+            zone={displayZone}
+          />
+        )}
+        renderItem={({ item, section }) => (
+          <EventTile
+            event={item}
+            progress={checklistProgress.get(eventKey(item.identity))}
+            locale={locale}
+            zone={displayZone}
+            uses24HourClock={uses24HourClock}
+            upcoming={
+              section.key === upcomingSectionKey &&
+              agendaRowKey(item) === upcomingRowKey
+            }
+            onPress={() => {
+              haptics.selection()
+              onPressEvent(item)
+            }}
+            onAction={(action) => onRowAction(item, action)}
+          />
+        )}
+      />
+      {question}
+    </>
   )
 }
 
@@ -904,47 +909,25 @@ function RepeatSymbol({ event }: { event: CalendarEvent }) {
 function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
   const { t } = useTranslation()
   const { hideByUid } = useHideActions()
-  const deletion = useDeleteEvent()
-  // One delete prompt at a time.
-  const deleting = useRef(false)
+  const { requestDelete, question } = usePersonalEventDeletion()
 
-  const confirmDelete = (event: CalendarEvent) => {
-    if (deleting.current) return
-    deleting.current = true
-    haptics.warning()
-    const release = () => {
-      deleting.current = false
-    }
-    Alert.alert(
-      t("personalEvents.form.deleteConfirmation.title"),
-      t("personalEvents.form.deleteConfirmation.message"),
-      [
-        {
-          text: t("personalEvents.form.deleteConfirmation.cancel"),
-          style: "cancel",
-          onPress: release,
-        },
-        {
-          text: t("personalEvents.form.deleteConfirmation.confirm"),
-          style: "destructive",
-          onPress: async () => {
-            const removed = await deletion.remove(event.identity)
-            release()
-            if (removed) haptics.success()
-            else {
-              haptics.error()
-              Alert.alert(t("calendar.agenda.menu.deleteError"))
-            }
-          },
-        },
-      ],
-      Platform.OS === "android"
-        ? { cancelable: true, onDismiss: release }
-        : undefined,
+  const confirmDelete = async ({
+    identity: { uid, day },
+    series,
+    startsAt,
+    title,
+  }: CalendarEvent) => {
+    const outcome = await requestDelete(
+      toDateOnScreen({ uid, day, series, startsAt }),
+      displayEventTitle(title, t("calendar.event.noTitle")),
     )
+    if (outcome === "changed")
+      Alert.alert(t("personalEvents.scope.eventChanged"))
+    else if (outcome === "failed")
+      Alert.alert(t("calendar.agenda.menu.deleteError"))
   }
 
-  return (event: CalendarEvent, action: AgendaRowAction) => {
+  const onAction = (event: CalendarEvent, action: AgendaRowAction) => {
     if (action === "open") {
       haptics.selection()
       onOpen(event)
@@ -952,7 +935,7 @@ function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
       haptics.selection()
       router.push(personalEventFormRoute(event.identity))
     } else if (action === "delete") {
-      confirmDelete(event)
+      void confirmDelete(event)
     } else if (action === "hide") {
       if (hideByUid(event.id)) haptics.success()
       else {
@@ -961,6 +944,7 @@ function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
       }
     }
   }
+  return { onAction, question }
 }
 
 const styles = StyleSheet.create({

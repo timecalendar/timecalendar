@@ -15,6 +15,7 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { changeEvent, deleteEvent } from "@/test-support/personal-event-edits"
 import { saveEvents } from "@/test-support/task-database"
 import {
   BASKET,
@@ -26,8 +27,8 @@ import {
 } from "@/test-support/weekly-series"
 
 import { usePersonalEvents } from "./hooks"
-import { isReadOnly } from "./read-only"
-import { change, getById, remove } from "./repository"
+import { isReadOnly, UnknownRuleError } from "./read-only"
+import { getById } from "./repository"
 
 // A newer version, or a phone that knows another zone, wrote a rule that this one cannot
 // read: the first date shows, says so, and nothing of it is written.
@@ -79,6 +80,7 @@ describe.each([
       rule: null,
       isOwn: false,
       isChanged: false,
+      family: BASKET.uid,
     })
     expect(repeatText(i18n.getFixedT("fr"), "fr", null)).toBe(
       "Répétition non prise en charge par cette version",
@@ -98,7 +100,7 @@ describe.each([
     for (const uid of [BASKET.uid, ON_FRIDAY.uid]) {
       const event = await getById(uid)
       expect(event && isReadOnly(event)).toBe(true)
-      await expect(remove(uid)).rejects.toThrow("does not write")
+      await expect(deleteEvent({ uid })).rejects.toThrow(UnknownRuleError)
     }
     expect(dump(database)).toEqual(before)
   })
@@ -126,11 +128,14 @@ describe("a series cut on 22 October into a part whose zone this phone does not 
       rule: null,
       isOwn: true,
       isChanged: false,
+      family: BASKET.uid,
     })
-    await expect(remove("moved")).rejects.toThrow("does not write")
-    await expect(change("moved", { title: "Match" })).rejects.toThrow(
-      "does not write",
+    await expect(deleteEvent({ uid: "moved" })).rejects.toThrow(
+      UnknownRuleError,
     )
+    await expect(
+      changeEvent({ uid: "moved" }, { title: "Match" }),
+    ).rejects.toThrow(UnknownRuleError)
     expect(dump(database)).toEqual(before)
   })
 
@@ -165,9 +170,9 @@ it.each([
       ]),
     )
 
-    await change(ON_FRIDAY.uid, { title: "Match" })
+    await changeEvent({ uid: ON_FRIDAY.uid }, { title: "Match" })
     expect((await getById(ON_FRIDAY.uid))?.title).toBe("Match")
-    await remove(ON_FRIDAY.uid)
+    await deleteEvent({ uid: ON_FRIDAY.uid })
     expect(await getById(ON_FRIDAY.uid)).toBeUndefined()
     expect(await getById(BASKET.uid)).toBeDefined()
   },

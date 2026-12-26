@@ -41,7 +41,7 @@ const openForm = (initial: EventFormValues, eventId: string | null = null) => {
   renderWithProviders(
     <PersonalEventEditor
       form={{ open: true, eventId, date: null, initial, session: 1 }}
-      selection={{ follow: vi.fn() }}
+      selection={{ follow: vi.fn(), goBack: vi.fn() }}
       onClose={onClose}
       onPlaced={vi.fn()}
     />,

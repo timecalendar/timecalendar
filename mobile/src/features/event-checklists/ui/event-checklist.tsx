@@ -35,8 +35,9 @@ import {
   useChecklistActions,
 } from "@/features/event-checklists/data"
 import {
+  canHoldDate,
+  type DateToHold,
   type EventSeries,
-  isWholeSeries,
 } from "@/features/personal-events/data"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
@@ -96,27 +97,33 @@ type RowCommand = "move-up" | "move-down" | "delete"
 
 export function EventChecklist({
   eventUid,
-  day,
+  date,
   series,
+  isAway = false,
   eventColor,
   before,
   onReorderActiveChange,
+  onText,
 }: {
   eventUid: string
-  /** The day in the name of a date of a series. */
-  day?: string | undefined
+  /** The date on screen, for an event of the student. */
+  date?: DateToHold | undefined
   /** For an event that repeats: its tasks are those of one date. */
   series?: EventSeries | undefined
+  /** The date is missing: what the student does is not written. */
+  isAway?: boolean | undefined
   /** What parts the tasks from the facts, when there is something to part. */
   before?: ReactNode
   /** Owning event hex color; tints the check rings to match Home & Tasks Hub. */
   eventColor?: string | undefined
   /** A row was lifted (true) or let go (false); the screen locks its scroll. */
   onReorderActiveChange?: ((active: boolean) => void) | undefined
+  /** At each letter: whether the text of this task is saved. */
+  onText?: ((uuid: string, isSaved: boolean) => void) | undefined
 }) {
   const { t } = useTranslation()
   const tint = useChecklistTint(eventColor)
-  const items = useChecklist(eventUid, day)
+  const saved = useChecklist(eventUid, date?.day)
   const {
     add,
     setContent,
@@ -125,8 +132,11 @@ export function EventChecklist({
     moveDown,
     reorder,
     remove,
+    unsaved,
     failed,
-  } = useChecklistActions(eventUid, items)
+    hasChanged,
+  } = useChecklistActions(date ?? eventUid, saved, isAway, onText)
+  const items = unsaved.length > 0 ? [...saved, ...unsaved] : saved
   const { rows, rowKey, drag, committedDragId, reduceMotion } =
     useChecklistReorder({
       items,
@@ -147,8 +157,7 @@ export function EventChecklist({
   // The React Compiler keeps this stable (it only closes over a state setter).
   const onAutoFocused = () => setFocusUuid(undefined)
 
-  // A task added to the series would show on its first date, not on the one on screen.
-  const canAdd = !isWholeSeries({ series })
+  const canAdd = canHoldDate({ series })
   if (!canAdd && items.length === 0) return null
 
   const completed = items.filter((item) => item.isChecked).length
@@ -167,7 +176,11 @@ export function EventChecklist({
       {failed && (
         <ErrorNotice
           compact
-          message={t("eventChecklist.error.writeFailed")}
+          message={t(
+            hasChanged
+              ? "personalEvents.scope.eventChanged"
+              : "eventChecklist.error.writeFailed",
+          )}
           style={styles.error}
         />
       )}

@@ -1,6 +1,7 @@
 import {
   dateFormValuesOf,
   type EventFormValues,
+  seenOf,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEdit,
@@ -63,8 +64,7 @@ export const requestOn = async (
   )?.date
   if (!date) throw new Error(`No date on ${day}`)
   return {
-    open: { event: date.event.id, day: date.day },
-    shownAt: date.startsAt,
+    ...seenOf(date),
     edit: editOf(dateFormValuesOf(date)),
   }
 }

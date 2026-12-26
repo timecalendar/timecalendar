@@ -69,6 +69,7 @@ const actions = {
   moveDown: jest.fn(),
   reorder: jest.fn((_order: readonly string[]) => Promise.resolve(true)),
   remove: jest.fn(),
+  unsaved: [] as ChecklistItem[],
   failed: false,
 }
 
@@ -172,8 +173,31 @@ describe("EventChecklist", () => {
   describe("of an event that repeats", () => {
     const ADD = "Add a task to the checklist"
 
-    it("is not there on a date without tasks: a task needs a date of its own", async () => {
-      await renderChecklist({ series: inSeries(), before: <Text>Before</Text> })
+    it("takes a task on each of its dates", async () => {
+      const date = {
+        uid: "ev-1",
+        day: "2026-10-22",
+        isOnce: false,
+        family: "basket",
+        startsAt: new Date("2026-10-22T16:30:00Z"),
+        zone: "Europe/Paris",
+      }
+      await renderChecklist({ series: inSeries(), date })
+      await fireEvent.press(screen.getByLabelText(ADD))
+      expect(actions.add).toHaveBeenCalledTimes(1)
+      expect(mockUseChecklistActions).toHaveBeenLastCalledWith(
+        date,
+        [],
+        false,
+        undefined,
+      )
+    })
+
+    it("is not there without tasks when this version does not know the rule", async () => {
+      await renderChecklist({
+        series: inSeries({ rule: null }),
+        before: <Text>Before</Text>,
+      })
       expect(screen.queryByRole("header")).toBeNull()
       expect(screen.queryByLabelText(ADD)).toBeNull()
       expect(screen.queryByText("Before")).toBeNull()
@@ -181,7 +205,10 @@ describe("EventChecklist", () => {
 
     it("shows the tasks that the event had before it repeated, and adds none", async () => {
       mockUseChecklist.mockReturnValue([item()])
-      await renderChecklist({ series: inSeries(), before: <Text>Before</Text> })
+      await renderChecklist({
+        series: inSeries({ rule: null }),
+        before: <Text>Before</Text>,
+      })
       expect(
         screen.getByRole("header", { name: "Tasks for this event" }),
       ).toBeOnTheScreen()
@@ -191,7 +218,7 @@ describe("EventChecklist", () => {
     })
 
     it("takes a task on a date that is an event of its own", async () => {
-      await renderChecklist({ series: inSeries({ isOwn: true }) })
+      await renderChecklist({ series: inSeries({ rule: null, isOwn: true }) })
       await fireEvent.press(screen.getByLabelText(ADD))
       expect(actions.add).toHaveBeenCalledTimes(1)
     })
@@ -543,6 +570,19 @@ describe("EventChecklist", () => {
       ),
     ).toBeTruthy()
   })
+
+  it("keeps the text of a task that is gone, until it is saved or removed", async () => {
+    mockUseChecklist.mockReturnValue([item({ uuid: "u-1", order: 1 })])
+    mockUseChecklistActions.mockReturnValue({
+      ...actions,
+      unsaved: [item({ uuid: "u-2", content: "Goggles and gloves", order: 2 })],
+      failed: true,
+    })
+    await renderChecklist()
+    expect(renderedOrder()).toEqual(["u-1", "u-2"])
+    expect(noteText("u-2")).toBe("Goggles and gloves")
+  })
+
   it("focuses the added item exactly once — later re-renders never steal focus back (G3-C5)", async () => {
     // The jest TextInput mock exposes `focus` as a shared prototype jest.fn.
     const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus

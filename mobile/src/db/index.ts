@@ -195,6 +195,7 @@ export {
 export { getTaskOrder, setTaskOrder, type TaskOrder } from "./task-order-source"
 export type {
   DeviceWrite,
+  EditOptions,
   StudentEdit,
   Transaction,
   WriteOptions,

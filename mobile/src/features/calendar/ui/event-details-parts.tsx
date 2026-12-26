@@ -47,8 +47,12 @@ export type EventDetailsContentProps = {
   isExam?: boolean | undefined
   locale: AppLocale
   displayZone: string
+  /** The date is missing: nothing can be done with its tasks. */
+  isAway?: boolean | undefined
   /** A checklist row was lifted (true) or let go (false). */
   onChecklistReorderActiveChange?: ((active: boolean) => void) | undefined
+  /** At each letter: whether the text of this task is saved. */
+  onTaskText?: ((uuid: string, isSaved: boolean) => void) | undefined
 }
 
 /** The calendar of the event, named only when the student holds several. */

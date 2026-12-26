@@ -9,6 +9,7 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { changeEvent, deleteEvent } from "@/test-support/personal-event-edits"
 import { ownerOf, saveEvents } from "@/test-support/task-database"
 import {
   BASKET,
@@ -18,11 +19,12 @@ import {
   WEEKLY_SERIES,
 } from "@/test-support/weekly-series"
 
-import { RepeatingEventError } from "./read-only"
-import { change, getById, remove } from "./repository"
+import { UnknownRuleError } from "./read-only"
+import { getById } from "./repository"
+import { EventChangedError } from "./series-edits"
 
-// This version shows an event that repeats and writes none: a change would be made on all
-// its dates without asking. Whatever screen asks, nothing reaches the database.
+// This version shows an event whose rule it does not know, and does not write it. And an id
+// alone never puts a task or a mark on a series: it would be on all its dates.
 
 jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
 jest.mock("expo-sqlite", () =>
@@ -48,37 +50,25 @@ const read = (uid: string) =>
     .find((row) => row.uid === uid)
 
 describe("a date of an event that repeats", () => {
-  it.each([
-    ["the series", BASKET.uid],
-    ["a changed date", ON_FRIDAY.uid],
-  ])("keeps %s as it is", async (_, uid) => {
-    const before = dump(database)
-    await expect(change(uid, { title: "Gym" })).rejects.toThrow(
-      RepeatingEventError,
-    )
-    await expect(remove(uid)).rejects.toThrow(RepeatingEventError)
-    expect(dump(database)).toEqual(before)
-  })
-
   it("keeps a series whose rule this version cannot read", async () => {
     const repeat = otherRule({ unit: "moon" })
     saveEvents({ rows: [{ ...BASKET, repeat }], marks: [] })
     const before = dump(database)
-    await expect(change(BASKET.uid, { title: "Gym" })).rejects.toThrow(
-      RepeatingEventError,
+    await expect(
+      changeEvent({ uid: BASKET.uid }, { title: "Gym" }),
+    ).rejects.toThrow(UnknownRuleError)
+    await expect(deleteEvent({ uid: BASKET.uid })).rejects.toThrow(
+      UnknownRuleError,
     )
-    await expect(remove(BASKET.uid)).rejects.toThrow(RepeatingEventError)
     expect(dump(database)).toEqual(before)
   })
 
-  it("takes no task and no exam mark on the series, which would be on every date", () => {
+  it("takes no task and no exam mark by its id alone, which would be on every date", () => {
     const task = addTask(DENTIST.uid, "Card")
     const before = dump(database)
-    expect(() => addTask(BASKET.uid, "Shoes")).toThrow(RepeatingEventError)
-    expect(() => attachTask(task, BASKET.uid)).toThrow(RepeatingEventError)
-    expect(() => setClassExam(BASKET.uid, "forced")).toThrow(
-      RepeatingEventError,
-    )
+    expect(() => addTask(BASKET.uid, "Shoes")).toThrow(EventChangedError)
+    expect(() => attachTask(task, BASKET.uid)).toThrow(EventChangedError)
+    expect(() => setClassExam(BASKET.uid, "forced")).toThrow(EventChangedError)
     expect(dump(database)).toEqual(before)
   })
 
@@ -93,7 +83,7 @@ describe("a date of an event that repeats", () => {
       // From another device, while the undo is still on screen.
       saveEvents({ rows: [{ ...DENTIST, repeat: BASKET.repeat }], marks: [] })
       const stored = dump(database)
-      expect(() => undoMarks(undo)).toThrow(RepeatingEventError)
+      expect(() => undoMarks(undo)).toThrow(EventChangedError)
       expect(dump(database)).toEqual(stored)
     },
   )
@@ -114,9 +104,9 @@ describe("a date of an event that repeats", () => {
 })
 
 it("changes and deletes an event that shows once, as before", async () => {
-  await change(DENTIST.uid, { title: "Orthodontist" })
+  await changeEvent({ uid: DENTIST.uid }, { title: "Orthodontist" })
   expect(read(DENTIST.uid)?.title).toBe("Orthodontist")
-  await remove(DENTIST.uid)
+  await deleteEvent({ uid: DENTIST.uid })
   expect(read(DENTIST.uid)).toBeUndefined()
 })
 

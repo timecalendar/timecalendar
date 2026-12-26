@@ -1,7 +1,7 @@
 import { router, Stack } from "expo-router"
 import { type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert, Platform, SectionList, StyleSheet, View } from "react-native"
+import { Platform, SectionList, StyleSheet, View } from "react-native"
 
 import {
   FloatingAction,
@@ -11,7 +11,6 @@ import {
 import {
   ColorDot,
   ErrorNotice,
-  haptics,
   headerScrollProps,
   ListRow,
   listRowPosition,
@@ -38,9 +37,10 @@ import {
 import {
   isReadOnly,
   type PersonalEvent,
+  toDateOnScreen,
   usePersonalEvents,
 } from "@/features/personal-events/data"
-import { useDeleteEvent } from "@/features/personal-events/form"
+import { usePersonalEventDeletion } from "@/features/personal-events/edits"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { ColorDotSize, Layout, PageRhythm } from "@/theme"
@@ -74,7 +74,7 @@ export function PersonalEventsList() {
   const [now] = useState(() => new Date())
   const events = usePersonalEvents(now)
   const [query, setQuery] = useState("")
-  const deletion = useDeleteEvent()
+  const deletion = usePersonalEventDeletion()
   const hasEvents = events.length > 0
   const uses24HourClock = useUses24HourClock()
   const openCreate = () => router.push("/personal-event-form")
@@ -107,30 +107,6 @@ export function PersonalEventsList() {
       title: t("personalEvents.list.past"),
       data: past,
     })
-
-  const requestDelete = (event: PersonalEvent) => {
-    haptics.warning()
-    Alert.alert(
-      t("personalEvents.form.deleteConfirmation.title"),
-      t("personalEvents.form.deleteConfirmation.message"),
-      [
-        {
-          text: t("personalEvents.form.deleteConfirmation.cancel"),
-          style: "cancel",
-        },
-        {
-          text: t("personalEvents.form.deleteConfirmation.confirm"),
-          style: "destructive",
-          onPress: async () => {
-            const removed = await deletion.remove(event)
-            if (removed) haptics.success()
-            else haptics.error()
-          },
-        },
-      ],
-      Platform.OS === "android" ? { cancelable: true } : undefined,
-    )
-  }
 
   return (
     <>
@@ -174,9 +150,13 @@ export function PersonalEventsList() {
                 Platform.OS === "android" && styles.fabClearance,
               ]}
               ListHeaderComponent={
-                deletion.failed ? (
+                deletion.failure ? (
                   <ErrorNotice
-                    message={t("personalEvents.list.deleteFailed")}
+                    message={t(
+                      deletion.failure === "changed"
+                        ? "personalEvents.scope.eventChanged"
+                        : "personalEvents.list.deleteFailed",
+                    )}
                     style={pageBlockStyle}
                     testID="personal-events-delete-error"
                   />
@@ -227,7 +207,12 @@ export function PersonalEventsList() {
                   <EventRow
                     event={item}
                     uses24HourClock={uses24HourClock}
-                    onDelete={() => requestDelete(item)}
+                    onDelete={() =>
+                      void deletion.requestDelete(
+                        toDateOnScreen(item),
+                        item.title,
+                      )
+                    }
                   />
                 </ListRowPositionContext.Provider>
               )}
@@ -241,6 +226,7 @@ export function PersonalEventsList() {
           </>
         )}
       </RootPage>
+      {deletion.question}
     </>
   )
 }

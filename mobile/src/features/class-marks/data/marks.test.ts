@@ -15,11 +15,7 @@ import {
 } from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { copyPresentClass } from "@/features/event-checklists/data/timetable"
-import {
-  change,
-  remove,
-  RepeatingEventError,
-} from "@/features/personal-events/data"
+import { EventChangedError } from "@/features/personal-events/data"
 import {
   clearAppDatabase,
   dump,
@@ -33,6 +29,7 @@ import {
   saveOldTexts,
 } from "@/test-support/class-marks-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { changeEvent, deleteEvent } from "@/test-support/personal-event-edits"
 import {
   classRow,
   insertCalendars,
@@ -337,14 +334,14 @@ describe("a personal event", () => {
     // Stored with blanks around its id, as the old app did.
     insertPersonalEvent(" pers-1 ")
     setClassExam("pers-1", "forced")
-    await change("pers-1", { title: "Oral" })
+    await changeEvent({ uid: "pers-1" }, { title: "Oral" })
     expect(examOfEvent("pers-1")).toBe("forced")
     expect(exams()).toEqual(["pers-1"])
     expect(db.select().from(personalEvents).all()).toHaveLength(1)
 
     await commitSync([LAW])
     expect(exams()).toEqual(["pers-1"])
-    await remove("pers-1")
+    await deleteEvent({ uid: "pers-1" })
     expect(exams()).toEqual([])
     expect(readMarkTable()).toEqual([])
   })
@@ -393,7 +390,7 @@ describe("a personal event", () => {
     it("plays it after a refusal, once the event does not repeat any more", () => {
       const undo = takeAway()
       setElsewhere({ repeat: BASKET_RULE })
-      expect(() => undoMarks(undo)).toThrow(RepeatingEventError)
+      expect(() => undoMarks(undo)).toThrow(EventChangedError)
       expect(examOfEvent("pers-1")).toBeNull()
       setElsewhere({ repeat: null })
       undoMarks(undo)

@@ -1,29 +1,24 @@
 import type { EventSeries } from "./dates"
 
-// What this version does not write yet. Every screen and every write asks here.
+// What this version does not write: an event whose rule a newer version wrote. Every screen
+// and every write asks here.
 
 interface MaybeInSeries {
   series?: EventSeries | undefined
 }
 
-/**
- * A date of an event that repeats is only shown: nothing asks yet whether a change is for
- * this date, the following ones or all.
- */
+/** A change here could replace its rule by accident. */
 export const isReadOnly = ({ series }: MaybeInSeries): boolean =>
-  series !== undefined
+  series?.rule === null
 
-/**
- * The series itself, on any of its dates. A task or an exam mark is on one date: it can
- * only go on a date that is an event of its own.
- */
-export const isWholeSeries = ({ series }: MaybeInSeries): boolean =>
-  series !== undefined && !series.isOwn
+/** Whether a task or an exam mark can go on this date: it needs an event of its own. */
+export const canHoldDate = ({ series }: MaybeInSeries): boolean =>
+  series === undefined || series.rule !== null || series.isOwn
 
-/** Refused before anything is written: the other dates would change too. */
-export class RepeatingEventError extends Error {
+/** Refused before anything is written. */
+export class UnknownRuleError extends Error {
   constructor() {
-    super("This version does not write an event that repeats")
-    this.name = "RepeatingEventError"
+    super("This version does not know the rule of this event")
+    this.name = "UnknownRuleError"
   }
 }

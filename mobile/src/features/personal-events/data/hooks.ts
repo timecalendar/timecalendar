@@ -86,13 +86,16 @@ export function usePersonalEventRowsInRange(range: { from: Date; to: Date }) {
   }
 }
 
+/** The event with its whole family, as every date of it needs. */
+export const useStoredEventsOf = (id: string) =>
+  useStoredEvents(useLiveQuery(selectPersonalEventRow(id), [id]))
+
 /** The event that a link names, at its date. */
 export function usePersonalEventRow(
   uid: string | undefined,
   day: string | undefined,
 ) {
-  const { stored, error, ready } = useStoredEvents(
-    useLiveQuery(selectPersonalEventRow(uid ?? ""), [uid]),
-  )
-  return { row: eventAtDate(stored, { uid: uid ?? "", day }), error, ready }
+  const id = uid ?? ""
+  const { stored, error, ready } = useStoredEventsOf(id)
+  return { row: eventAtDate(stored, { uid: id, day }), error, ready }
 }

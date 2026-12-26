@@ -1,5 +1,3 @@
-import type { EventFields } from "@timecalendar/client-core/events"
-
 import {
   and,
   dateMarks,
@@ -13,7 +11,6 @@ import {
   lt,
   or,
   personalEvents,
-  placeLearned,
   type Transaction,
   trimmedId,
   writeStudentEdits,
@@ -24,11 +21,9 @@ import {
   eventAtDate,
   isInSeries,
   type PersonalEventRow,
-  seriesOf,
   storedEvents,
   type StoredEvents,
 } from "./dates"
-import { isReadOnly, isWholeSeries, RepeatingEventError } from "./read-only"
 import { type PersonalEvent, rowToEvent } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
@@ -91,26 +86,6 @@ export async function getById(
   return row && rowToEvent(row)
 }
 
-/**
- * The event as this transaction writes it. What an account sent to an older version takes
- * its place first: the rule of an event can wait there since the update.
- */
-const readSeriesOf = (tx: Transaction, uid: string) => {
-  placeLearned(tx)
-  return {
-    series: seriesOf(withMarks(selectPersonalEventRow(uid, tx).all(), tx), uid),
-  }
-}
-
-function refuseReadOnly(tx: Transaction, uid: string): void {
-  if (isReadOnly(readSeriesOf(tx, uid))) throw new RepeatingEventError()
-}
-
-/** A task or an exam mark is on one date: never on the event that has them all. */
-export function refuseWholeSeries(tx: Transaction, uid: string): void {
-  if (isWholeSeries(readSeriesOf(tx, uid))) throw new RepeatingEventError()
-}
-
 /** Adds an event. A place or notes left empty were never filled. */
 export async function create({
   uid,
@@ -139,57 +114,8 @@ export async function create({
   ])
 }
 
-/**
- * Saves the fields that the student changed: another device, or another screen, can
- * have changed the others since. An event deleted meanwhile does not come back: the
- * save fails, and the form keeps what is typed.
- */
-export async function change(
-  uid: string,
-  { time, ...fields }: Partial<EventFields>,
-  now: Date = new Date(),
-): Promise<void> {
-  if (time === undefined && Object.keys(fields).length === 0) return
-  const { records } = db.transaction((tx) => {
-    refuseReadOnly(tx, uid)
-    return writeStudentEdits(
-      [
-        {
-          do: "change",
-          kind: "personalEvent",
-          record: uid,
-          fields: {
-            ...fields,
-            ...(time && {
-              time: {
-                startsAt: dateToIso(time.startsAt),
-                endsAt: dateToIso(time.endsAt),
-              },
-            }),
-          },
-          details: { exportedAt: dateToIso(now) },
-        },
-      ],
-      { tx, now },
-    )
-  })
-  if (records[0]?.outcome === "missing")
-    throw new Error("The personal event is no longer there")
-}
-
-// A personal event's uid never comes back once deleted (unlike a synced uid a
-// later sync may restore), so its tasks go with it, in the same write.
-export async function remove(uid: string): Promise<void> {
-  if (uid.trim().length === 0) return
-  db.transaction((tx) => {
-    refuseReadOnly(tx, uid)
-    writeStudentEdits([{ do: "delete", kind: "personalEvent", record: uid }], {
-      tx,
-    })
-  })
-}
-
 // The row of one event, also when an older version stored its id with spaces around it.
+// Every series comes with it.
 export function selectPersonalEventRow(
   uid: string,
   reader: Pick<Transaction, "select"> = db,

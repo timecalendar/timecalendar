@@ -1,17 +1,24 @@
 import {
-  datesBetween,
   type DatedEvent,
+  datesBetween,
   type DateMark,
+  familyOf,
+  findAgain,
   findDate,
+  findShown,
   firstDate,
   givenDates,
   intlClock,
   nextDate,
   readRepeat,
   type Repeat,
+  type SeenDate,
   type ShownDate,
+  stateOfSeen,
+  type StudentClock,
   unsureDates,
 } from "@timecalendar/client-core/events"
+import { formatInTimeZone } from "date-fns-tz"
 
 import {
   type dateMarks,
@@ -34,6 +41,8 @@ export interface EventSeries {
   isOwn: boolean
   /** Its texts or its hours are not those of the series. A task alone changes nothing. */
   isChanged: boolean
+  /** The first series of its family. With the day, it is the name of a date. */
+  family: string
 }
 
 /** A stored event, at the hours of one of its dates when a read below gave it. */
@@ -60,6 +69,21 @@ export const storedEvents = (
   })),
 })
 
+/**
+ * The row of an id. An older version could store two events whose ids differ by blanks
+ * alone: every read of one event takes the one that an edit would reach, the exact id.
+ */
+export function rowOf(
+  rows: readonly PersonalEventRow[],
+  uid: string,
+): PersonalEventRow | undefined {
+  const id = uid.trim()
+  return (
+    rows.find((row) => row.uid === id) ??
+    rows.find((row) => row.uid.trim() === id)
+  )
+}
+
 type DatedRow = DatedEvent &
   Pick<PersonalEventRow, "series"> & { row: PersonalEventRow }
 
@@ -71,7 +95,8 @@ const readObject = (text: string | null): object | null =>
 export const readRule = (repeat: object): Repeat | null =>
   readRepeat(repeat, intlClock)
 
-const toDatedEvent = (row: PersonalEventRow): DatedRow => ({
+/** As the shared rules read it. */
+export const toDatedEvent = (row: PersonalEventRow): DatedRow => ({
   id: row.uid.trim(),
   time: { startsAt: isoToDate(row.startsAt), endsAt: isoToDate(row.endsAt) },
   repeat: readObject(row.repeat),
@@ -105,18 +130,23 @@ function withSeries(events: readonly DatedRow[]): DatedRow[] {
   const unsure = unsureDates(content, intlClock)
   return events.map((event) => {
     const { id, row, time } = event
+    const family = familyOf(event)
     const date = given.get(id)
     const rule = rules.get(date ? date.event.id : id)
     if (rule === undefined)
       return unsure.has(id)
-        ? { ...event, series: { rule: null, isOwn: true, isChanged: false } }
+        ? {
+            ...event,
+            series: { rule: null, isOwn: true, isChanged: false, family },
+          }
         : event
     const isChanged =
       date !== undefined &&
       (hasOtherTexts(row, date.event.row) ||
         time.startsAt.getTime() !== date.startsAt.getTime() ||
         time.endsAt.getTime() !== date.endsAt.getTime())
-    return { ...event, series: { rule, isOwn: date !== undefined, isChanged } }
+    const isOwn = date !== undefined
+    return { ...event, series: { rule, isOwn, isChanged, family } }
   })
 }
 
@@ -276,11 +306,13 @@ export function datesForTasks({
 }
 
 /** What is said of the series of an event as it is stored. */
-export const seriesOf = (
+export function seriesOf(
   { rows }: StoredEvents,
   uid: string,
-): EventSeries | undefined =>
-  split(rows).inSeries.find(({ id }) => id === uid.trim())?.series
+): EventSeries | undefined {
+  const own = rowOf(rows, uid)
+  return split(rows).inSeries.find(({ row }) => row === own)?.series
+}
 
 /**
  * The event that a link, a reminder or the widget names, at its date. An event that does
@@ -292,11 +324,118 @@ export function eventAtDate(
   { uid, day }: EventDate,
 ): PersonalEventRow | undefined {
   const id = uid.trim()
-  const own =
-    stored.rows.find((row) => row.uid === id) ??
-    stored.rows.find((row) => row.uid.trim() === id)
+  const own = rowOf(stored.rows, id)
   if (own && !isInSeries(own)) return own
   const content = { events: split(stored.rows).inSeries, marks: stored.marks }
   const date = findDate(content, { event: id, day }, intlClock)
   return date && toRow(date)
 }
+
+/** The hours of the rules, and the days as this student sees them. */
+export const studentClock = (zone: string): StudentClock => {
+  const dayOf = (date: Date) => formatInTimeZone(date, zone, "yyyy-MM-dd")
+  return { clock: intlClock, isSameDay: (a, b) => dayOf(a) === dayOf(b) }
+}
+
+/**
+ * A date as a screen shows it: what every later read and every write of it finds again. The
+ * event and the start say which one it is, and the name only chooses the words.
+ */
+export interface DateOnScreen extends EventDate {
+  /** The event did not repeat, or it is a changed date. */
+  isOnce: boolean
+  /** Half of its name: the first series of its family, or its own id when it has no day. */
+  family: string
+  startsAt: Date
+}
+
+export const toDateOnScreen = ({
+  uid,
+  day,
+  series,
+  startsAt,
+}: EventDate & {
+  series?: EventSeries | undefined
+  startsAt: Date
+}): DateOnScreen => ({
+  uid,
+  day,
+  isOnce: !series || series.isOwn,
+  family: day === undefined ? uid.trim() : (series?.family ?? uid.trim()),
+  startsAt,
+})
+
+/** Whether both say the same of a date, for a screen that follows it. */
+export const isSamePlace = (a: DateOnScreen, b: DateOnScreen): boolean =>
+  a.uid === b.uid &&
+  a.day === b.day &&
+  a.isOnce === b.isOnce &&
+  a.family === b.family &&
+  a.startsAt.getTime() === b.startsAt.getTime()
+
+/** The same for the shared rules. */
+export const toSeenDate = ({
+  uid,
+  day,
+  isOnce,
+  family,
+  startsAt,
+}: DateOnScreen): SeenDate => ({
+  event: uid.trim(),
+  isOnce,
+  shownAt: startsAt,
+  name: day === undefined ? null : { event: family, day },
+})
+
+export const ofSeenDate = ({
+  event,
+  isOnce,
+  shownAt,
+  name,
+}: SeenDate): DateOnScreen => ({
+  uid: event,
+  day: name?.day,
+  isOnce,
+  family: name?.event ?? event,
+  startsAt: shownAt,
+})
+
+/** The events where a date on screen can be. Of two ids that differ by blanks, one alone. */
+function contentAround({ rows, marks }: StoredEvents, uid: string) {
+  const own = rowOf(rows, uid)
+  const id = uid.trim()
+  const events = split(rows).inSeries.filter(
+    (event) => event.id !== id || event.row === own,
+  )
+  if (own && !isInSeries(own)) events.push(toDatedEvent(own))
+  return { events, marks }
+}
+
+/**
+ * The date that a screen shows already, where it is now. Never another date in its place.
+ * `isAway`: it was missing, so only the very same one can come back.
+ */
+export function dateStillShown(
+  stored: StoredEvents,
+  last: DateOnScreen,
+  zone: string,
+  isAway = false,
+): PersonalEventRow | undefined {
+  const find = isAway ? findAgain : findShown
+  const content = contentAround(stored, last.uid)
+  const date = find(content, toSeenDate(last), studentClock(zone))
+  if (!date) return undefined
+  return isInSeries(date.event.row) ? toRow(date) : date.event.row
+}
+
+/** Whether something of that date still shows, so that the student can open it again. */
+export const isStillThere = (
+  stored: StoredEvents,
+  last: DateOnScreen,
+  zone: string,
+): boolean =>
+  stateOfSeen(
+    contentAround(stored, last.uid),
+    toSeenDate(last),
+    studentClock(zone),
+  ).is !== "gone"

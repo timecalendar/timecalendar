@@ -405,16 +405,17 @@ describe("selectUpcomingExams", () => {
 })
 
 describe("selectDismissedUpcomingExams", () => {
-  it("leaves out a series, which keeps no answer of the student", () => {
+  it("holds a date of a series, not one whose rule is unknown", () => {
     const at = ["2026-12-15T08:00:00Z", "2026-12-15T09:00:00Z"] as const
     const title = "Partiel blanc"
     const events = [
       timedEvent("once", ...at, { title }),
       timedEvent("series", ...at, { title, series: inSeries() }),
+      timedEvent("unknown", ...at, { title, series: inSeries({ rule: null }) }),
     ]
     const overrides = {
       ...emptyExamOverrides(),
-      dismissedUids: ["once", "series"],
+      dismissedUids: ["once", "series", "unknown"],
     }
     const exams = selectDismissedUpcomingExams(
       events,
@@ -423,7 +424,7 @@ describe("selectDismissedUpcomingExams", () => {
       ZONE,
       overrides,
     )
-    expect(exams.map(({ event }) => event.id)).toEqual(["once"])
+    expect(exams.map(({ event }) => event.id)).toEqual(["once", "series"])
   })
 })
 
@@ -445,17 +446,20 @@ describe("selectPickerEvents", () => {
     expect(picked.map((event) => event.id)).toEqual(["now", "a", "b"])
   })
 
-  it("leaves out a series, whose task would need a date, and keeps a changed date", () => {
+  it("offers a date of a series, not one whose rule is unknown", () => {
     const at = ["2026-12-15T08:00:00Z", "2026-12-15T09:00:00Z"] as const
     const picked = selectPickerEvents(
       [
         timedEvent("series", ...at, { series: inSeries() }),
-        timedEvent("own", ...at, { series: inSeries({ isOwn: true }) }),
+        timedEvent("own", ...at, {
+          series: inSeries({ rule: null, isOwn: true }),
+        }),
+        timedEvent("unknown", ...at, { series: inSeries({ rule: null }) }),
       ],
       NOW,
       ZONE,
     )
-    expect(picked.map((event) => event.id)).toEqual(["own"])
+    expect(picked.map((event) => event.id)).toEqual(["own", "series"])
   })
 
   it("caps the list", () => {

@@ -1,30 +1,58 @@
 export {
+  type DateOnScreen,
   eventAtDate,
   type EventSeries,
   firstDates,
+  isSamePlace,
   nextDates,
+  ofSeenDate,
   type PersonalEventRow,
   readRule,
   type StoredEvents,
+  studentClock,
+  toDateOnScreen,
+  toSeenDate,
 } from "./dates"
+export {
+  type DateOfForm,
+  type DatesOfList,
+  type DateToFollow,
+  type FollowedDate,
+  type LastShown,
+  useDateOfForm,
+  useFollowedDate,
+} from "./followed-date"
 export {
   usePersonalEventRow,
   usePersonalEventRows,
   usePersonalEventRowsInRange,
   usePersonalEvents,
 } from "./hooks"
-export { isReadOnly, isWholeSeries, RepeatingEventError } from "./read-only"
+export { onMovedDate, type SayMoved, tellAfter, tellMoved } from "./moved-dates"
+export { canHoldDate, isReadOnly, UnknownRuleError } from "./read-only"
 export {
-  change,
   create,
   findAll,
   getById,
   readPersonalEventRowsInRange,
-  refuseWholeSeries,
-  remove,
   withMarks,
 } from "./repository"
+export {
+  type Asked,
+  askSeries,
+  type DateOfTasks,
+  dateOfTasks,
+  type DateToHold,
+  editSeries,
+  EventChangedError,
+  holdDate,
+  isDateLeft,
+  isOnlyDate,
+  refuseManyDates,
+  refuseOtherDate,
+} from "./series-edits"
 export { type PersonalEvent, rowToEvent } from "./types"
+export { GONE_AFTER_MS } from "./use-when-missing"
 // The uid generator lives on the @/db seam (newId); re-exported here so form/ and
 // ui/ reach it through this data/ barrel (only data/ may import @/db — B-1).
 export { newId } from "@/db"
