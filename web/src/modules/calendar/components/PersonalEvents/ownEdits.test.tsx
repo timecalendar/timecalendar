@@ -39,7 +39,12 @@ import { seriesContentOf } from "../../store/seriesEdits"
 import { addTask } from "../../store/taskEdits"
 import { openElsewhere, OTHER_PLACES } from "../../testing/elsewhere"
 import { SeriesPage, tileOn } from "../../testing/SeriesPage"
-import { button, click, dateOn } from "../../testing/seriesScreen"
+import {
+  button,
+  click,
+  dateOn,
+  questionTakesAnswers,
+} from "../../testing/seriesScreen"
 
 // A text is typed in the details of a date, and is not submitted. Then the student changes
 // that date on this page, deletes it, or takes an edit back: the text goes with the date
@@ -89,6 +94,7 @@ const saveForAll = async () => {
   await userEvent.click(
     await screen.findByRole("radio", { name: "Tous les événements" }),
   )
+  await questionTakesAnswers()
   await click("Enregistrer")
 }
 const undo = async (message: string) => {
@@ -221,6 +227,7 @@ describe.each(OTHER_PLACES)("a text that waits, %s", (_name, open) => {
     await typeTask("Water")
     await click("Supprimer")
     await screen.findByRole("radio", { name: "Cet événement" })
+    await questionTakesAnswers()
     await userEvent.click(await button("Supprimer"))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await screen.findByText("Événement supprimé")
