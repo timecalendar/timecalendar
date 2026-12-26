@@ -292,6 +292,29 @@ const DATES: readonly Spot[] = [
     ],
   ),
   planned(
+    "changedNotFound",
+    "notes on a date with a task, and the series ends on it in the same save",
+    [
+      racket,
+      ...syncBoth,
+      save(laptop, third, 0, { notes: "Shoes", repeat: { until: third } }),
+      ...syncBoth,
+    ],
+  ),
+  planned(
+    "earlierDatesFreed",
+    "a date is deleted alone here, and later dates are deleted there and taken back",
+    [
+      save(laptop, second, "this", { title: "Match" }),
+      ...syncBoth,
+      removeDate(laptop, second, "this"),
+      removeDate(phone, fourth, "following"),
+      undo(phone),
+      ...syncBoth,
+      sync(laptop),
+    ],
+  ),
+  planned(
     "undoneStaysHidden",
     "a deleted date is taken back here, and there the series ends later than that date",
     [
@@ -597,7 +620,56 @@ const undoLate = (
       demand(isRight, `the account to have ${kinds.join() || "nothing"}`, found)
     },
   })
+/** The mark of a date that shows, left by an edit of that date, is there for the undo. */
+const undoneWhole = (
+  name: string,
+  before: readonly Action[],
+  dateBack: string,
+): Spot => ({
+  bug: "shownMarkLost",
+  one: define(
+    `excuse: ${name}, then its series is deleted, and taken back after a sign-in`,
+    script(
+      [TASK],
+      0,
+      [
+        club,
+        ...before,
+        removeDate(laptop, first, "all"),
+        signIn(laptop),
+        undo(laptop),
+        sync(laptop),
+      ],
+      { page: 1, signedIn: false },
+    ),
+    {
+      check: all(
+        shows(
+          "10-08 18:00 Club",
+          dateBack,
+          "10-22 18:00 Club",
+          "10-29 18:00 Club",
+          "11-05 18:00 Club",
+        ),
+        meets(),
+      ),
+    },
+  ),
+})
 const MARKS: readonly Spot[] = [
+  undoneWhole(
+    "notes and a task on one date",
+    [
+      save(laptop, second, "this", { notes: "Keep me" }),
+      addTask(laptop, second, "Books"),
+    ],
+    "10-15 18:00 Club, Keep me, [Books]",
+  ),
+  undoneWhole(
+    "a deleted date is taken back",
+    [removeDate(laptop, second, "this"), undo(laptop)],
+    "10-15 18:00 Club",
+  ),
   {
     bug: "undoneInPart",
     one: undoLate(
@@ -684,9 +756,10 @@ const STILL_REFUSED = devices(
 )
 
 /**
- * Accepted by `design.md` of the repeating events, and the judge keeps refusing it (seed
- * 191000599): an event made to repeat again keeps the last rule typed, the end of the phone,
- * and has no date at all. The notes that "Jamais" got here are on it, and show nowhere.
+ * Accepted by `design.md` of the repeating events, and the judge keeps refusing it: an event
+ * made to repeat again keeps the last rule typed, the end of the phone, and has no date at
+ * all. The notes that "Jamais" got here are on it, and show nowhere. Seed 191000599 led to
+ * this, and passes: a student read its notes on another date, and typed others there.
  */
 const RULE_WITHOUT_DATE = devices(
   "notes with Jamais on an event that repeats again on other days here, and Jamais on the second date there",
@@ -732,22 +805,6 @@ const SEEDS_REFUSED: readonly Case[] = [
     ),
     breaks: "CALENDAR",
   },
-  {
-    ...devices(
-      "seed 322013516: notes are taken back here before a restore, and those of the other device stay",
-      [
-        backUpServer,
-        save(phone, first, 0, { notes: "Bring water" }),
-        save(laptop, first, 0, { notes: "Bring shoes" }),
-        undo(laptop),
-        step(laptop),
-        restoreServer,
-      ],
-      null,
-      { start: plain },
-    ),
-    breaks: "LAST",
-  },
 ]
 
 /** The judge refused these, and nothing is lost in them but what the design accepts. */
@@ -755,6 +812,19 @@ const ALLOWED: readonly Case[] = [
   { ...STILL_REFUSED, breaks: "CALENDAR" },
   { ...RULE_WITHOUT_DATE, breaks: "CALENDAR" },
   ...SEEDS_REFUSED,
+  devices(
+    "seed 322013516: notes are taken back here before a restore, and those of the other device stay",
+    [
+      backUpServer,
+      save(phone, first, 0, { notes: "Bring water" }),
+      save(laptop, first, 0, { notes: "Bring shoes" }),
+      undo(laptop),
+      step(laptop),
+      restoreServer,
+    ],
+    null,
+    { start: plain, accepts: ["restore"] },
+  ),
   define(
     "seed 811001256: a title typed again, and the restore takes one that another device typed between",
     script(

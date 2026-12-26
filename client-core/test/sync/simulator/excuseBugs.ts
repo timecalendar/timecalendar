@@ -91,6 +91,15 @@ export const EXCUSE_BUGS: readonly Bug[] = [
 `,
     ],
   ),
+  bug(
+    "changedNotFound",
+    "an edit of a date that was changed alone writes nothing",
+    [
+      "src/events/seenDate.ts",
+      "    return isIt ? once : null\n",
+      "    return isIt && !once.event.partOf ? once : null\n",
+    ],
+  ),
   bug("datesTwice", "each event of one date shows twice", [
     DATES,
     "  const dates = [...alone]\n",
@@ -173,6 +182,19 @@ export const EXCUSE_BUGS: readonly Bug[] = [
     if (isWhole && mine?.fields.partOf && partIn(one) === partIn(mine))
       if (one.fields.repeat && one !== mine)
         edits.push({ do: "delete", kind: "personalEvent", record: one.record })
+`,
+    ],
+  ),
+  bug(
+    "earlierDatesFreed",
+    "the deletion of a date and the next ones shows the hidden dates before it again",
+    [
+      APP,
+      PLANNED,
+      `${PLANNED}  if (edit.do === "delete" && asked.answer === "following")
+    for (const { kind, record, fields } of records)
+      if (kind === "dateMark" && fields.hidden === true)
+        edits.push({ do: "change", kind, record, fields: { hidden: false } })
 `,
     ],
   ),
@@ -279,6 +301,11 @@ export const EXCUSE_BUGS: readonly Bug[] = [
     "lostMarkGoes",
     "a hidden date goes to an account that knows nothing of its series",
     ["src/sync/comparison/compare.ts", "  dropLostMarks(plan, account)\n", ""],
+  ),
+  bug(
+    "shownMarkLost",
+    "a mark that hides nothing goes away at a joining, and its deleted series cannot come back",
+    [FAMILIES, "    if (item.fields.hidden !== true) continue\n", ""],
   ),
   bug(
     "markOfDeviceLost",

@@ -237,6 +237,31 @@ export const FREED_DAY_CASES: readonly Case[] = [
     ],
     all(whole, meets()),
   ),
+  devices(
+    "a date is changed here, and kept two days later by Jamais there: it is deleted, Jamais is taken back, and its day stays empty",
+    [
+      ...bothShow({
+        jamais: save(phone, first, "following", { ...never, days: 2 }),
+      }),
+      remove(laptop, 0, 0),
+      undo(phone),
+      ...syncBoth,
+    ],
+    all(shows(...others), meets("keptThenMoved")),
+  ),
+  devices(
+    "a date is moved two days here, and one day with Jamais there: it is deleted, Jamais is taken back, and its day stays empty",
+    [
+      ...bothShow({
+        match: save(laptop, first, "this", { title: "Match", days: 2 }),
+        jamais: save(phone, first, "following", { ...never, days: 1 }),
+      }),
+      removeMatch,
+      undo(phone),
+      ...syncBoth,
+    ],
+    all(shows(...others), meets("keptThenMoved")),
+  ),
   deleted(
     "in a series that moved by a day, is deleted, and Jamais is taken back",
     [

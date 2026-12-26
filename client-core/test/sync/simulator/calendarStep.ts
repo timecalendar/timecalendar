@@ -18,6 +18,7 @@ import {
   numberOf,
   ownerIn,
   type Part,
+  partOfIn,
   type Read,
   READ,
   readCalendar,
@@ -366,6 +367,12 @@ const isHidden = ({ records }: Screen, date: DateOf) =>
         keyOfDate({ event: "", date }),
   )
 
+const isReplaced = ({ records }: Screen, date: DateOf) =>
+  [...records.values()].some(({ fields }) => {
+    const name = partOfIn(fields)
+    return name?.event === date.event && name.day === date.day
+  })
+
 const findPicked = (weekdays: readonly number[] | null, from: Day): Day =>
   [0, 1, 2, 3, 4, 5, 6]
     .map((later) => addDays(from, later))
@@ -373,7 +380,8 @@ const findPicked = (weekdays: readonly number[] | null, from: Day): Day =>
 
 /**
  * The new rule gives no date: its first one is after its end, or where the next part
- * begins, or each one was deleted alone. Or nothing says its unit.
+ * begins, or each one was deleted alone. An event that replaces one of them is a date. Or
+ * nothing says its unit.
  */
 export function isWithoutDate(
   now: Screen,
@@ -397,9 +405,10 @@ export function isWithoutDate(
   const every = repeat.every ?? old?.every ?? 1
   const rule = { ...before, from, unit, every, weekdays, until }
   const start = addDays(from, -before.shift)
-  return namesOf({ ...part, rule, start }).every((day) =>
-    isHidden(now, { event: family, day }),
-  )
+  return namesOf({ ...part, rule, start }).every((day) => {
+    const date = { event: family, day }
+    return isHidden(now, date) && !isReplaced(now, date)
+  })
 }
 
 /** The dates of a new rule, or of a new end. */

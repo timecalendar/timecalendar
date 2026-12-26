@@ -53,6 +53,8 @@ export const ACCEPTED = {
     "accepted: a device deleted one date alone, and another, which had not seen it, gave the series a new rule that replaces its day: the date of that rule shows",
   taskHidden:
     "design: one device chose Jamais on a date and typed a task there, and another, which had not seen it, deleted that date: the task shows nowhere when a third one ended the series later, or the first one cut it after that date",
+  keptThenMoved:
+    "accepted: one device chose Jamais on the first date and moved it, another deleted the event that had changed this date, and Jamais was taken back: that day stays empty",
   hiddenDateBack:
     "design: one device chose Jamais on the first date, and another made a part of the series: a date of it that was deleted shows again",
   deletedDateBack:
@@ -1210,7 +1212,7 @@ class End {
     const carriers = this.#carriersOf(key, date.event)
     if (this.#isBack(date)) return this.#accept("serverRestored")
     if (this.#isGivenBack(key, date)) return this.#accept("hiddenDateBack")
-    if (last.every(isDeletion) && this.#isBackWithOthers(key))
+    if (last.every(isDeletion) && this.#isBackWithOthers(key, date.event))
       return this.#accept("deletedDateBack")
     const part = this.#now.parts.find(({ record }) => record === date.event)
     /** Another part of now starts on the same day, and this device did not have both. */
@@ -1254,7 +1256,7 @@ class End {
           (one) =>
             givesBack(one, key) &&
             !one.was.has(key) &&
-            this.#isDeletionUndone(one),
+            this.#deletionUndoneBy(one) !== null,
         )
       if (isTakenBack) return this.#accept("undoneMeanwhile")
       const isCovered =
@@ -1291,19 +1293,21 @@ class End {
     )
   }
 
-  #isDeletionUndone(undo: Entry): boolean {
+  /** The deletion that this undo takes back. */
+  #deletionUndoneBy(undo: Entry): Entry | null {
+    if (undo.did.do !== "undo") return null
     const undone = this.#logs.findLast(
       ({ id, device, did }) =>
         id < undo.id && device === undo.device && did.do === "edit",
     )
-    return undo.did.do === "undo" && undone !== undefined && isDeletion(undone)
+    return undone && isDeletion(undone) ? undone : null
   }
 
   /**
    * This date was deleted alone. Another device, which had not seen that, deleted several
-   * dates, and one of them took such a deletion back.
+   * dates, and this one too. That deletion was taken back, or the one of the event of now.
    */
-  #isBackWithOthers(key: string): boolean {
+  #isBackWithOthers(key: string, event: string): boolean {
     const deletions = this.#logs.filter(isDeletion)
     const isAlone = ({ did }: Entry) =>
       did.do === "edit" && did.answer === "this"
@@ -1312,11 +1316,17 @@ class End {
     const alone = deletions.filter(
       (one) => isAlone(one) && one.was.has(key) && isStanding(one),
     )
-    const several = deletions.filter((one) => !isAlone(one))
+    const several = deletions.filter(
+      (one) => !isAlone(one) && one.was.has(key) && !one.is.has(key),
+    )
     return (
       alone.length > 0 &&
       alone.every((one) => several.some((other) => isConcurrent(one, other))) &&
-      this.#logs.some((one) => this.#isDeletionUndone(one))
+      this.#logs.some((undo) => {
+        const undone = this.#deletionUndoneBy(undo)
+        const isBack = has(undo.after, event) && !has(undo.before, event)
+        return undone && (isBack || several.includes(undone))
+      })
     )
   }
 
@@ -1535,6 +1545,32 @@ class End {
     return toText([was.repeat, was.time]) !== toText([is.repeat, is.time])
   }
 
+  /**
+   * The event that "Jamais" kept shows on another day than the changed date. The deletion of
+   * that one then hides its day, and the rule that another device gives back finds it hidden.
+   */
+  #isKeptElsewhere(
+    edit: Entry,
+    event: string,
+    others: readonly Entry[],
+  ): boolean {
+    const { did, before, after } = edit
+    if (did.do !== "edit" || did.answer !== "this" || !isDeletion(edit))
+      return false
+    const dayIn = (screen: Screen, id: string) => {
+      const date = screen.calendar.dates.find((one) => one.event === id)
+      return date && dayShown(date)
+    }
+    const changed = partOfIn(fieldsIn(before, did.open.event) ?? {})
+    const kept = dayIn(after, event)
+    return (
+      changed?.event === event &&
+      kept !== undefined &&
+      ![changed.day, dayIn(before, did.open.event)].includes(kept) &&
+      others.some((one) => this.#changesRule(one, event))
+    )
+  }
+
   /** The edits that made it show know its event, and another device took that away. */
   #isGone(key: string, last: readonly Entry[]): boolean {
     return last.every((edit) =>
@@ -1584,10 +1620,13 @@ class End {
           return this.#accept("ruleReplaced")
         // Both made this one date an event, and the other gave it a rule, or another day.
         const isMoved =
+          (!has(edit.before, event) || this.#movesDates(edit, event)) &&
           this.#now.calendar.dates.some((one) => one.event === event) &&
           others.some((one) => this.#movesDates(one, event))
         if (!isRepeated && !isInRule && isMoved)
           return this.#accept("ruleReplaced")
+        if (!isInRule && this.#isKeptElsewhere(edit, event, others))
+          return this.#accept("keptThenMoved")
         if (!isRepeated || !date) return false
         const part = this.#now.parts.find(({ record }) => record === event)
         const next = this.#now.parts.find(
