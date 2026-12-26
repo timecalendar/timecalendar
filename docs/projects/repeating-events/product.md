@@ -59,7 +59,7 @@ their classes. They add them in September or at the start of a semester, usually
   When a change of the rule leaves out a date that has tasks or that was changed, that date
   stays as an event of its own, with its tasks, and the question says so.
 - The three answers are the same on iPhone, Android and the website. On the first date, "this one and the following ones"
-  is not offered, because it means all.
+  is not offered, because it means all. On the last one neither, because it means this one.
 
 ### P03. It feels like the phone it runs on
 
@@ -197,3 +197,5 @@ Messages arrive through a new tool since December 2026, so the count of 2027 is 
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `186bce083f2c` (without this section)
 - Product, amendment (the details on Android after the fourth round): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-details-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `57cd58b77617` (without this section)
+- Product, amendment (the last date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 1), 2026-12-26, verdict
+  option A, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `f29f3ccf16bb` (without this section)
