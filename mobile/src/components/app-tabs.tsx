@@ -1,12 +1,9 @@
 import { useTranslation } from "react-i18next"
 
 import { NativeTabs } from "@/components/chrome"
-import { useIsCalendarBehind } from "@/features/calendar/data"
 
 export default function AppTabs() {
   const { t } = useTranslation()
-  // A press then comes to `CalendarTab`, which opens the tab with its new week.
-  const isCalendarBehind = useIsCalendarBehind()
 
   return (
     <NativeTabs>
@@ -17,11 +14,7 @@ export default function AppTabs() {
         <NativeTabs.Trigger.Icon sf="house" md="home" />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger
-        name="calendar"
-        disableScrollToTop
-        disabled={isCalendarBehind}
-      >
+      <NativeTabs.Trigger name="calendar" disableScrollToTop>
         <NativeTabs.Trigger.Label>
           {t("calendar.tab.label")}
         </NativeTabs.Trigger.Label>

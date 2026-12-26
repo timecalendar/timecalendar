@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react"
-
 // The three tabs stay mounted, so a change of the timetable also made the hidden Calendar
 // read and draw, in the same task as the screen of the student. A hidden Calendar only
 // notes the change. It reads when it is shown, or here once nobody touches the phone.
@@ -9,13 +7,6 @@ export const QUIET_MS = 2_000
 
 let work: (() => void) | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
-const listeners = new Set<() => void>()
-
-function setWork(next: (() => void) | undefined): void {
-  if (work === next) return
-  work = next
-  for (const listener of [...listeners]) listener()
-}
 
 function startTimer(): void {
   clearTimeout(timer)
@@ -32,13 +23,13 @@ function startTimer(): void {
  */
 export function waitForQuiet(next: () => void): void {
   if (work === undefined) startTimer()
-  setWork(next)
+  work = next
 }
 
 export function cancelHiddenWork(): void {
   clearTimeout(timer)
   timer = undefined
-  setWork(undefined)
+  work = undefined
 }
 
 const noteTouch = (): void => {
@@ -55,12 +46,3 @@ export const touchesOfApp = {
   onTouchEnd: noteTouch,
   onTouchCancel: noteTouch,
 }
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-/** Whether the hidden Calendar still shows what it was before a change. */
-export const useIsCalendarBehind = (): boolean =>
-  useSyncExternalStore(subscribe, () => work !== undefined)

@@ -77,8 +77,8 @@ export function useCalendarWindow(environment: {
   useEffect(() => {
     store.configure({ displayZone, firstWeekday })
   }, [store, displayZone, firstWeekday])
-  // In the draw that shows Calendar, not in an effect after it: the tab changes with this
-  // draw, and one of the old week would be on screen until the next.
+  // In the draw that shows Calendar, not in an effect after it: a link changes the tab with
+  // this draw, and the old week would be on screen until the next.
   const isShown = useIsCalendarShown()
   const snapshot = useSyncExternalStore(
     store.subscribe,
