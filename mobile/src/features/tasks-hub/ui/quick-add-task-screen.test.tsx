@@ -1,9 +1,8 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react-native"
-import { indexTimetable } from "@timecalendar/client-core/classes"
 import { router, useLocalSearchParams } from "expo-router"
 
 import { haptics } from "@/design"
-import { type CalendarEvent, toSchoolClass } from "@/features/calendar/data"
+import { toSchoolClass } from "@/features/calendar/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
 import {
   groupTasks,
@@ -29,12 +28,6 @@ jest.mock("@/features/tasks-hub/data", () => ({
   useTasksHub: jest.fn(),
   useTaskActions: jest.fn(),
 }))
-/** The classes of the last `hub()`. */
-let mockIndex = indexTimetable([], [])
-jest.mock("@/features/event-checklists/data", () => ({
-  ...jest.requireActual<object>("@/features/event-checklists/data"),
-  useTimetable: () => ({ index: mockIndex }),
-}))
 // The date on the real database: `quick-add-elsewhere.sqlite.test.tsx`.
 jest.mock("@/features/personal-events/data", () => ({
   ...jest.requireActual<object>("@/features/personal-events/data"),
@@ -55,14 +48,6 @@ const mockBack = router.back as jest.Mock
 
 const ZONE = "Europe/Paris"
 const NOW = new Date("2026-12-14T09:00:00Z")
-
-/** A class goes to the write as the sheet shows it, not by its id alone. */
-const asShown = ({ id, title, startsAt }: CalendarEvent): unknown =>
-  expect.objectContaining({
-    uid: id,
-    title,
-    start: startsAt.toISOString().replace(".000", ""),
-  })
 const bdd = timedEvent(
   "td-bdd",
   "2026-12-14T12:30:00Z",
@@ -82,7 +67,6 @@ const reseaux = timedEvent(
 )
 
 function hub(pickerEvents = [bdd, reseaux]): TasksHub {
-  mockIndex = indexTimetable(pickerEvents.map(toSchoolClass), [])
   return {
     ready: true,
     now: NOW,
@@ -160,7 +144,7 @@ describe("QuickAddTaskScreen", () => {
     await act(async () => {
       fireEvent.press(addButton(view))
     })
-    expect(addTask).toHaveBeenCalledWith(asShown(reseaux), "Rendre le TP")
+    expect(addTask).toHaveBeenCalledWith(toSchoolClass(reseaux), "Rendre le TP")
     expect(haptics.success).toHaveBeenCalled()
     expect(mockBack).toHaveBeenCalled()
   })
@@ -208,7 +192,7 @@ describe("QuickAddTaskScreen", () => {
     await act(async () => {
       fireEvent.press(addButton(view))
     })
-    expect(addTask).toHaveBeenCalledWith(asShown(bdd), "Lire")
+    expect(addTask).toHaveBeenCalledWith(toSchoolClass(bdd), "Lire")
   })
 
   it("keeps the sheet open on a failed write", async () => {
@@ -313,7 +297,7 @@ describe("QuickAddTaskScreen", () => {
     await act(async () => {
       fireEvent.press(addButton(view))
     })
-    expect(addTask).toHaveBeenCalledWith(asShown(far), "Préparer le TP")
+    expect(addTask).toHaveBeenCalledWith(toSchoolClass(far), "Préparer le TP")
   })
 
   it.each(["header", "footer"])(
@@ -397,7 +381,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      target: asShown(reseaux),
+      target: toSchoolClass(reseaux),
     })
     expect(onAttached).toHaveBeenCalledWith({ uuid: "lost-1", undo: EDITS })
     expect(addTask).not.toHaveBeenCalled()
@@ -434,7 +418,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      target: asShown(bdd),
+      target: toSchoolClass(bdd),
     })
   })
 
@@ -446,7 +430,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      target: asShown(bdd),
+      target: toSchoolClass(bdd),
     })
 
     await fireEvent.changeText(

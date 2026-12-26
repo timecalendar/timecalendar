@@ -6,6 +6,7 @@ import { router } from "expo-router"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { saveTaskPositionsAtStart } from "@/features/event-checklists"
 import { readTasks } from "@/features/event-checklists/data"
+import * as replacedCalendars from "@/features/event-checklists/data/replaced-calendars"
 import { GONE_AFTER_MS } from "@/features/personal-events/data"
 import { saveSubjectOverride } from "@/features/subject-customization/data"
 import i18n from "@/i18n"
@@ -189,7 +190,7 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
     return sheet
   }
 
-  it.each<[string, Row[], string]>([
+  const FOUND: [string, Row[], string][] = [
     ["two classes exchange their ids", EXCHANGED, "C-2"],
     [
       "they are at the same hour",
@@ -197,19 +198,23 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
       "C-2",
     ],
     [
-      "the class has a new id, and nothing has the old one",
-      [{ ...ALGEBRA, uid: "C-9" }, HISTORY],
-      "C-9",
+      "every class has a new id",
+      [
+        { ...ALGEBRA, uid: "N-1" },
+        { ...HISTORY, uid: "N-2" },
+      ],
+      "N-1",
     ],
-    [
-      "the class has a new id and a new room",
-      [{ ...ALGEBRA, uid: "C-9", location: "Z9" }, HISTORY],
-      "C-9",
-    ],
-    ["the class moves", [moved(ALGEBRA, 29), HISTORY], "C-1"],
     ["the class has a new room", [{ ...ALGEBRA, location: "Z9" }], "C-1"],
+    [
+      "the same class is in another calendar alone",
+      [HISTORY, { ...ALGEBRA, uid: "C-9", userCalendarId: "cal-2" }],
+      "C-9",
+    ],
     ["nothing changes", [ALGEBRA, HISTORY], "C-1"],
-  ])("follows its class when %s", async (_, rows, uid) => {
+  ]
+
+  it.each(FOUND)("follows its class when %s", async (_, rows, uid) => {
     const { refresh, save, ticked, notice } = await openOnAlgebra()
     await refresh(rows)
     expect(ticked()).toEqual([rowOf(uid)])
@@ -221,33 +226,8 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
     expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
   })
 
-  const CHANGES: [string, Row[], string][] = [
-    ["two classes exchange their ids", EXCHANGED, "C-2"],
-    [
-      "it has a new id and a new room, and another one has its id and its hour",
-      [
-        { ...ALGEBRA, uid: "C-9", location: "Z9" },
-        { ...moved(HISTORY, 27), uid: "C-1" },
-      ],
-      "C-9",
-    ],
-    ["the class moves", [moved(ALGEBRA, 29), HISTORY], "C-1"],
-    ["nothing changes", [ALGEBRA, HISTORY], "C-1"],
-  ]
-
-  it.each(CHANGES)(
-    "is on the same class on the screen and once saved, when %s",
-    async (_, rows, uid) => {
-      const { refresh, save, ticked } = await openOnAlgebra()
-      await refresh(rows)
-      expect(ticked()).toEqual([rowOf(uid)])
-      await save()
-      expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
-    },
-  )
-
   it.each(
-    CHANGES.flatMap(([name, rows, uid]) =>
+    FOUND.flatMap(([name, rows, uid]) =>
       (["saveDuring", "saveUntold"] as const).map((press) => ({
         name,
         rows,
@@ -275,14 +255,23 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
       "two classes come with its id, and it is the second one",
       [{ ...HISTORY, uid: "C-1" }, ALGEBRA],
     ],
+    ["it is at another hour", [moved(ALGEBRA, 29), HISTORY]],
+    ["it has another title", [{ ...ALGEBRA, title: "Algebra 2" }, HISTORY]],
     [
-      "the same class is in another calendar alone",
-      [HISTORY, { ...ALGEBRA, uid: "C-9", userCalendarId: "cal-2" }],
+      "it has a new id and a new room",
+      [{ ...ALGEBRA, uid: "C-9", location: "Z9" }, HISTORY],
+    ],
+    [
+      "it has a new id and a new room, and another one has its id and its hour",
+      [
+        { ...ALGEBRA, uid: "C-9", location: "Z9" },
+        { ...moved(HISTORY, 27), uid: "C-1" },
+      ],
     ],
   ]
 
   it.each(LOST)(
-    "goes nowhere when the class is gone and %s",
+    "goes nowhere when the class is not there as the student saw it: %s",
     async (_, rows) => {
       const { refresh, pick, save, ticked, waits } = await openOnAlgebra()
       await refresh(rows)
@@ -311,7 +300,7 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
       })),
     ),
   )(
-    "goes nowhere when it is saved before the sheet shows that the class is gone and $name ($press)",
+    "goes nowhere when it is saved before the sheet shows that $name ($press)",
     async ({ rows, press }) => {
       const sheet = await openOnAlgebra()
       const { notice, waits } = sheet
@@ -377,10 +366,13 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
     expect(dump(database)).toEqual(before)
   })
 
-  it("says that the class changed when its row shows another one", async () => {
+  it.each<[string, Row[]]>([
+    ["another class", [{ ...HISTORY, uid: "C-1" }]],
+    ["another hour", [moved(ALGEBRA, 29)]],
+    ["another title", [{ ...ALGEBRA, title: "Algebra 2" }]],
+  ])("says that the class changed when its row shows %s", async (_, rows) => {
     const { refresh, pick, notice } = await openOnAlgebra()
-    await refresh([{ ...HISTORY, uid: "C-1" }])
-    await tooLong()
+    await refresh(rows)
     expect(notice()).toHaveTextContent(
       "This event has changed. Open it again to continue.",
     )
@@ -388,24 +380,21 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
     expect(notice()).toBeNull()
   })
 
+  /** Two classes with the same name and hour. */
   const TWINS = [ALGEBRA, { ...ALGEBRA, uid: "C-3", location: "B2" }]
+  const TWINS_EXCHANGED = [
+    { ...ALGEBRA, uid: "C-3" },
+    { ...ALGEBRA, uid: "C-1", location: "B2" },
+  ]
   it.each<[string, Row[], string]>([
+    ["exchange their ids", TWINS_EXCHANGED, "C-3"],
     [
-      "in its room, when both have a new id",
+      "both have a new id",
       TWINS.map((row, index) => ({ ...row, uid: `N-${index}` })).reverse(),
       "N-0",
     ],
-    // As a task that is saved already: the id comes before the room.
-    [
-      "with its id, when both change rooms",
-      TWINS.map((row) => ({
-        ...row,
-        location: row.location === "A1" ? "B2" : "A1",
-      })),
-      "C-1",
-    ],
   ])(
-    "stays on the one of two classes with the same name and hour that is %s",
+    "stays in its room when two classes with the same name and hour %s",
     async (_, rows, uid) => {
       await commitSync(TWINS)
       const { refresh, save, ticked } = await openOnAlgebra()
@@ -415,6 +404,109 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
       expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
     },
   )
+
+  // The id that the class had at first is the one of another class by the second refresh.
+  it.each(
+    [
+      {
+        name: "gets a new id, then a new room while History takes its first id",
+        before: [ALGEBRA, HISTORY],
+        first: [{ ...ALGEBRA, uid: "C-9" }, HISTORY],
+        second: [
+          { ...ALGEBRA, uid: "C-9", location: "Z9" },
+          { ...moved(HISTORY, 27), uid: "C-1" },
+        ],
+        uid: "C-9",
+      },
+      {
+        name: "exchanges its id with one like it, then gets a new room",
+        before: TWINS,
+        first: TWINS_EXCHANGED,
+        second: [
+          { ...ALGEBRA, uid: "C-3", location: "Z9" },
+          { ...ALGEBRA, uid: "C-1", location: "B2" },
+        ],
+        uid: "C-3",
+      },
+    ].flatMap((one) =>
+      (["refresh", "saveDuring", "saveUntold"] as const).map((press) => ({
+        ...one,
+        press,
+      })),
+    ),
+  )(
+    "stays on its class when it $name ($press)",
+    async ({ before, first, second, uid, press }) => {
+      await commitSync(before)
+      const sheet = await openOnAlgebra()
+      await sheet.refresh(first)
+      await sheet[press](second)
+      if (press === "refresh") {
+        expect(sheet.ticked()).toEqual([rowOf(uid)])
+        await sheet.save()
+      }
+      expect(router.back).toHaveBeenCalledTimes(1)
+      expect(readTasks().tasks).toContainEqual(
+        expect.objectContaining({
+          item: expect.objectContaining({ content: "Water", eventUid: uid }),
+        }),
+      )
+      expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
+    },
+  )
+
+  it.each(["refresh", "saveDuring", "saveUntold"] as const)(
+    "goes to no class that takes its id and its hour after it moved (%s)",
+    async (press) => {
+      const { view, ...sheet } = await openOnAlgebra()
+      await sheet.refresh([moved(ALGEBRA, 29), HISTORY])
+      await sheet[press]([
+        { ...moved(ALGEBRA, 29), uid: "C-9" },
+        { ...moved(HISTORY, 27), uid: "C-1" },
+      ])
+      expect(sheet.ticked()).toEqual([])
+      await sheet.save()
+      expect(router.back).not.toHaveBeenCalled()
+      expect(classWithTask()).toEqual([])
+      sheet.waits()
+      expect(view.getByTestId("task-add-error")).toBeOnTheScreen()
+    },
+  )
+
+  it("goes to no class like it, that came between two sheets", async () => {
+    const first = await openOnAlgebra()
+    await first.view.unmount()
+    await commitSync(TWINS)
+    const { refresh, ticked, waits } = await openOnAlgebra()
+    await refresh(TWINS.slice(1))
+    expect(ticked()).toEqual([])
+    waits()
+  })
+
+  it("can be picked when the first read of the whole timetable fails", async () => {
+    await commitSync([HISTORY, ALGEBRA])
+    const read = jest
+      .spyOn(replacedCalendars, "readReplacedCalendars")
+      .mockImplementation(() => {
+        throw new Error("cannot read")
+      })
+    try {
+      const { ticked } = await openOnAlgebra()
+      expect(ticked()).toEqual([rowOf("C-1")])
+    } finally {
+      read.mockRestore()
+    }
+  })
+
+  it("goes to a class that the school writes with spaces around its texts", async () => {
+    await commitSync([{ ...ALGEBRA, title: " Algebra ", location: " A1 " }])
+    const { save } = await openOnAlgebra()
+    await save()
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(classWithTask()).toEqual([
+      ["C-1", expect.stringContaining("Algebra"), "found"],
+    ])
+  })
 
   it("follows a class that the student gave another name", async () => {
     await saveSubjectOverride({
@@ -439,14 +531,5 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
     await save()
     expect(router.back).toHaveBeenCalledTimes(1)
     expect(classWithTask()).toEqual([["C-1", "", "found"]])
-  })
-
-  // The rule of the saved tasks takes it for the same class under a new name.
-  it("stays on a class that has another title at the same hour", async () => {
-    const { refresh, save, ticked } = await openOnAlgebra()
-    await refresh([{ ...ALGEBRA, title: "Algebra 2" }, HISTORY])
-    expect(ticked()).toEqual([rowOf("C-1")])
-    await save()
-    expect(classWithTask()).toEqual([["C-1", "Algebra 2", "found"]])
   })
 })

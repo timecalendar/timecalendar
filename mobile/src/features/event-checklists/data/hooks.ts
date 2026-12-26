@@ -11,7 +11,7 @@ import {
   setTaskDone,
   setTaskText,
   setTextOfTaskLeft,
-  type TargetOfPage,
+  type TaskTarget,
 } from "./repository"
 import { useTasks } from "./tasks"
 import type { ChecklistItem } from "./types"
@@ -63,7 +63,7 @@ export interface ChecklistActions {
 // shows no more, and its screen is about to close. `onText` hears at each letter whether the
 // text of a task is saved: its field can go away with its event before it is drawn again.
 export function useChecklistActions(
-  target: TargetOfPage,
+  target: TaskTarget,
   items: ChecklistItem[],
   isAway = false,
   onText?: (uuid: string, isSaved: boolean) => void,

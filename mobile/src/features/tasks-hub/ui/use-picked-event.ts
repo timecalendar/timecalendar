@@ -1,9 +1,4 @@
-import {
-  copyClass,
-  findClass,
-  type SavedClass,
-  type Timetable,
-} from "@timecalendar/client-core/classes"
+import type { TimetableClass } from "@timecalendar/client-core/classes"
 import { useState } from "react"
 
 import {
@@ -11,93 +6,68 @@ import {
   toDateShown,
   toSchoolClass,
 } from "@/features/calendar/data"
-import { type TaskTarget, useTimetable } from "@/features/event-checklists/data"
+import { findPickedClass } from "@/features/event-checklists/data"
 import {
   type DateToFollow,
-  toDateOnScreen,
   useFollowedDate,
 } from "@/features/personal-events/data"
 
+/** A date of an event of the student, or a class as the list showed it last. */
 interface Picked {
-  start: DateToFollow
-  /**
-   * For a class, its copy as the list showed it: a refresh can give its id to another one.
-   * The sheet and the write both find it with this one.
-   */
-  savedClass: SavedClass | null
+  date?: DateToFollow
+  schoolClass?: TimetableClass
 }
 
-/** A class to follow, under the id that it had when the student picked it. */
-const followClass = (uid: string, { startsAt }: CalendarEvent) => ({
-  date: toDateOnScreen({ uid, day: undefined, startsAt }),
-  isClass: true,
-})
-
-/**
- * The events of the student in the list, and the class that is picked. That one is found
- * among all the classes: another one can look like the only one in the list.
- */
-function rowsToFollow(
-  events: readonly CalendarEvent[],
-  picked: Picked | null,
-  index: Timetable | undefined,
-  zone: string,
-): (DateToFollow & { event: CalendarEvent })[] {
-  const found = index && findClass(picked?.savedClass, index)?.events[0]
-  return events.flatMap((event) => {
+/** The rows of the list, to find the one that is picked. */
+function readRows(events: readonly CalendarEvent[], zone: string) {
+  const dates: (DateToFollow & { event: CalendarEvent })[] = []
+  const classes: (TimetableClass & { event: CalendarEvent })[] = []
+  for (const event of events) {
     const date = toDateShown(event, zone)
-    if (date) return [{ date, event }]
-    return picked && event.id === found?.uid.trim()
-      ? [{ ...followClass(picked.start.date.uid, event), event }]
-      : []
-  })
+    if (date) dates.push({ date, event })
+    else classes.push({ ...toSchoolClass(event), event })
+  }
+  return { dates, classes }
 }
 
 /**
- * What has the task: a row of the list, or nothing. It is followed while the list changes,
- * as the details follow their date. Once it is gone, or over, nothing is picked, also when a
- * class has its id or when it comes back later. `hasChanged`: the student can pick it again.
+ * What has the task: a row of the list, or nothing. A date is followed while the list
+ * changes, as the details follow theirs: once it is gone, or over, it is not picked any more,
+ * also when it comes back later. A class is picked while the list has the one that the
+ * student saw. `hasChanged`: the student can pick it again.
  */
 export function usePickedEvent(
   events: readonly CalendarEvent[],
   pinnedUid: string | undefined,
   zone: string,
 ) {
-  const index = useTimetable()?.index
   const [picked, setPicked] = useState<Picked | null>(null)
   const pick = (event: CalendarEvent) => {
     const date = toDateShown(event, zone)
-    if (date) setPicked({ start: { date }, savedClass: null })
-    else if (index)
-      setPicked({
-        start: followClass(event.id, event),
-        savedClass: copyClass(toSchoolClass(event), index),
-      })
+    setPicked(date ? { date: { date } } : { schoolClass: toSchoolClass(event) })
   }
   // For an event that repeats, its next date is the one ticked.
   const pinned = events.find(({ identity }) => identity.uid === pinnedUid)
-  if (!picked && pinned && index) pick(pinned)
+  if (!picked && pinned) pick(pinned)
 
-  const rows = rowsToFollow(events, picked, index, zone)
-  const followed = useFollowedDate(picked?.start ?? null, zone, rows)
-  const now = followed?.isAway ? undefined : followed
-  const event = rows.find(
-    ({ date, isClass }) =>
-      isClass === now?.isClass &&
-      date.uid === now?.date.uid &&
-      date.day === now.date.day,
-  )?.event
-  const target: TaskTarget | undefined =
-    event && (picked?.savedClass ?? toDateShown(event, zone))
-  // For a class: another one can stand under its id.
-  const isStillThere =
-    followed?.isStillThere ||
-    (followed?.isClass && events.some(({ id }) => id === followed.date.uid))
+  const { dates, classes } = readRows(events, zone)
+  const followed = useFollowedDate(picked?.date ?? null, zone, dates)
+  const day = followed?.isAway ? undefined : followed?.date
+  const last = picked?.schoolClass
+  const found = last && findPickedClass(last, classes)
+  // Another class can take its id, or its room, at the next refresh.
+  if (found && (found.uid !== last.uid || found.location !== last.location))
+    pick(found.event)
+
+  const row =
+    found ??
+    dates.find(({ date }) => date.uid === day?.uid && date.day === day.day)
   return {
-    event,
-    target,
-    isGone: picked !== null && !event,
-    hasChanged: followed?.gone != null && isStillThere === true,
+    event: row?.event,
+    isGone: picked !== null && !row,
+    hasChanged: last
+      ? !found && classes.some(({ uid }) => uid === last.uid)
+      : followed?.gone != null && followed.isStillThere,
     pick,
   }
 }

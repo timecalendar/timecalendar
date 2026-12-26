@@ -11,10 +11,9 @@ import {
   writeStudentEdits,
 } from "@/db"
 import {
-  type CalendarEvent,
   eventKey,
-  toDateShown,
   toExamTarget,
+  toTaskTarget,
   useEventDetails,
 } from "@/features/calendar/data"
 import { setClassExam, undoMarks } from "@/features/class-marks/data"
@@ -111,7 +110,7 @@ async function openDetails(day: string, uid = BASKET.uid) {
   const { result } = await renderHook(() => {
     const { event } = useEventDetails(uid, day)
     const tasks = useChecklist(event?.id ?? uid, event?.day)
-    const target = (event && toDateShown(event, ZONE)) ?? uid
+    const target = event ? toTaskTarget(event, ZONE) : uid
     return {
       event,
       tasks,
@@ -159,13 +158,6 @@ const inScreens = (edit: () => unknown) =>
   })
 
 const noLonger = /no longer shows this date/u
-
-/** What the sheet of a task gives for the date that is picked. */
-function toTaskTarget(event: CalendarEvent, zone: string) {
-  const date = toDateShown(event, zone)
-  if (!date) throw new Error("This is a class")
-  return date
-}
 
 /** One date as a screen that is open shows it. */
 const dateOn = async (day: string) =>

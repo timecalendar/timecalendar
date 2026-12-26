@@ -14,6 +14,7 @@ export {
   readChecklistProgress,
   useChecklistProgress,
 } from "./progress"
+export { findPickedClass } from "./picked-class"
 export {
   addTask,
   attachTask,
@@ -34,5 +35,4 @@ export {
   type TasksSnapshot,
   useTasks,
 } from "./tasks"
-export { useTimetable } from "./timetable"
 export type { ChecklistItem } from "./types"

@@ -1,4 +1,4 @@
-import { findClass, type SavedClass } from "@timecalendar/client-core/classes"
+import type { TimetableClass } from "@timecalendar/client-core/classes"
 import {
   compareTasks,
   type PlacedTask,
@@ -38,6 +38,7 @@ import {
   saveTaskPositions,
   saveTaskPositionsAtStart,
 } from "./first-positions"
+import { findPickedClass } from "./picked-class"
 import { loadTasks } from "./tasks"
 import { copyPresentClass, loadTimetable } from "./timetable"
 import type { ChecklistItem } from "./types"
@@ -48,11 +49,11 @@ import type { ChecklistItem } from "./types"
 /** What takes an edit back. It goes to `undoTaskEdit` whole. */
 export type TaskUndo = readonly StudentEdit[]
 
-/** What a page shows: the id of a class, or a date of an event of the student. */
-export type TargetOfPage = string | DateToHold
-
-/** For a class picked in a list: its copy, made when it was picked. */
-export type TaskTarget = TargetOfPage | SavedClass
+/**
+ * The id of a class on its page, a class picked in a list, or a date of an event of the
+ * student: these two as the screen shows them.
+ */
+export type TaskTarget = string | TimetableClass | DateToHold
 
 /**
  * One transaction reads the lists, looks at the event and writes. What an account sent to
@@ -182,12 +183,14 @@ function findEventOwner(tx: Transaction, uid: string): TaskOwner | null {
   return { uid, owner: { personalEvent: uid } }
 }
 
-/** The class that was picked, by the rule of the saved tasks: its id can be another's. */
-function findPickedClassOwner(tx: Transaction, picked: SavedClass): TaskOwner {
+/** The class that was picked in a list: its id can be another's by now. */
+function findPickedClassOwner(
+  tx: Transaction,
+  picked: TimetableClass,
+): TaskOwner {
   const timetable = loadTimetable(tx)
-  const found = findClass(picked, timetable.index)
-  const owner =
-    found && findClassOwner(tx, found.events[0].uid.trim(), timetable)
+  const found = findPickedClass(picked, [...timetable.classes.values()])
+  const owner = found && findClassOwner(tx, found.uid.trim(), timetable)
   if (!owner) throw new EventChangedError()
   return owner
 }
@@ -285,7 +288,7 @@ export const setTaskDone = (uuid: string, done: boolean): TaskUndo =>
 /** A task as a screen shows it, and where. */
 export interface ShownTask {
   item: ChecklistItem
-  target: TargetOfPage
+  target: TaskTarget
 }
 
 /**
@@ -315,7 +318,7 @@ function makeTaskAgain({ item, target }: ShownTask, text: string): TaskUndo {
   const uuid = newId()
   const undo = editLists((tx) => {
     const found =
-      typeof target === "string"
+      typeof target === "string" || !("zone" in target)
         ? findClassOwner(tx, item.eventUid)
         : isOnlyDate(tx, item.eventUid, target)
           ? findEventOwner(tx, item.eventUid)

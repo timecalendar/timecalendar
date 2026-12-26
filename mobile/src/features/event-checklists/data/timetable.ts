@@ -4,19 +4,16 @@ import {
   type Timetable,
   type TimetableClass,
 } from "@timecalendar/client-core/classes"
-import { useSyncExternalStore } from "react"
 
 import {
   calendarEvents,
   db,
   notInArray,
   type SavedClass,
-  subscribeToTableChanges,
   type Transaction,
   trackTableChanges,
   userCalendars,
 } from "@/db"
-import { recordUnknownError } from "@/firebase"
 
 import { readReplacedCalendars } from "./replaced-calendars"
 
@@ -114,39 +111,14 @@ export function copyPresentClass(
   return present ? copyClass(present, index) : null
 }
 
-const TABLES = [calendarEvents, userCalendars]
-
 let revision: (() => number) | undefined
 let known: { revision: number; timetable: StudentTimetable } | undefined
 
 /** The same, read again only when the timetable or the list of calendars changed. */
 export function readTimetable(): StudentTimetable {
-  revision ??= trackTableChanges(TABLES)
+  revision ??= trackTableChanges([calendarEvents, userCalendars])
   const now = revision()
   if (known?.revision !== now)
     known = { revision: now, timetable: loadTimetable() }
   return known.timetable
 }
-
-let shown: StudentTimetable | null = null
-
-function followTimetable(onChange: () => void): () => void {
-  const read = () => {
-    try {
-      shown = readTimetable()
-    } catch (error) {
-      // The one before stays.
-      recordUnknownError(error, "event-checklists/timetable")
-    }
-    onChange()
-  }
-  read()
-  return subscribeToTableChanges(TABLES, read)
-}
-
-/**
- * The same for a screen, drawn together with the lists that show the classes. Null until
- * the first read.
- */
-export const useTimetable = (): StudentTimetable | null =>
-  useSyncExternalStore(followTimetable, () => shown)
