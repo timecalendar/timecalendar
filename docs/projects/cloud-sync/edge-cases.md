@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**127 cases:** 13 impossible, 77 covered, 34 accepted, 1 later, 2 out.
+**128 cases:** 13 impossible, 77 covered, 35 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -183,3 +183,4 @@ design. Tickets refer to these numbers.
 | 121 | A phone added a lost calendar again. Before its link was accepted, restores of the server took the new calendar away and brought it back | Accepted | What the student typed reaches the account. The link does too, when the server has the calendar at that moment. Otherwise the phone says that the calendar is no longer available, and adding it again on one device repairs it everywhere | D02, D05 |
 | 126 | A repeating event with a changed date is renamed, and the rename still waits when the server is restored. Another device syncs first | Accepted | Every device ends with the new title on the event and the old one on the changed date. The app writes the title of that date by itself, without a time, so it fills an empty field and replaces nothing. No text is lost, and the student corrects that date by hand | D02 |
 | 127 | After a restore, a repeating event gets a new title and its first date another one. A second device has received them, but still shows the old title, which it is giving back. "Jamais" is chosen there on the second date | Accepted | The new title is on no date, and it is not offered back. The kept date has the old title, and the first date its own | D02 |
+| 128 | A date of a repeating event is deleted alone, then the whole event. The server is restored to a backup older than the account. The student signs in again, which makes a new account, and restores the event from its line | Accepted | The date that was deleted alone shows again. A hidden date goes to an account only with its event, and nothing had its event at the sign-in. No text is lost, and the student deletes that date again | D02 |

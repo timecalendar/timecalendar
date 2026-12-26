@@ -503,9 +503,10 @@ export function judgeJoining(
   // What the device had, under the names of the account, then what the account had.
   const expected = new Map<string, Item>()
   const allEvents = [...here, ...there].filter(({ kind }) => kind === EVENT)
-  /** A mark whose family has no event on either side: it goes away. */
+  /** A hidden date whose family has no event on either side: its mark goes away. */
   const isLost = (one: Item) =>
     one.kind === "dateMark" &&
+    one.fields["hidden"] === true &&
     !theirs.has(keyOf(one)) &&
     !allEvents.some(({ record }) => record === dateNamed(one)?.event) &&
     !familiesOf(allEvents).has(dateNamed(one)?.event ?? "")

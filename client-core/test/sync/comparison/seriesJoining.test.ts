@@ -521,6 +521,11 @@ describe("a mark that only the device has", () => {
       expect(sheet).toBeNull()
     }
   })
+  it("stays when it hides nothing: taking the deletion of its series back needs it", async () => {
+    const { marks, sheet } = await joinMarks([mark(HERE, DAY, false)])
+    expect(marks).toEqual([mine.record])
+    expect(sheet).toBeNull()
+  })
   it("stays when this version cannot read all of it", async () => {
     const fields = { ...mine.fields, invented: "?" }
     const { marks } = await joinMarks([{ ...mine, fields }])
