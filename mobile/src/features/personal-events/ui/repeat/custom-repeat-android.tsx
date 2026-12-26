@@ -161,7 +161,9 @@ function Summary({
   )
 }
 
-// "semaines" with its arrow. The field goes under the number when it has less.
+// "semaines" with its arrow. The field goes under the number when it has less: so it
+// never shrinks. Yoga counts the only child that grows and shrinks as 0 wide, and
+// would keep it on the line, cut.
 const UNIT_WIDTH = 140
 // Seven targets of 48 dp fit with the margins of the page, which `AndroidRoundDays`
 // enters by 4 on each side. A narrower window takes 16 instead of 24 for that row.
@@ -171,7 +173,7 @@ const styles = StyleSheet.create({
   page: { gap: Spacing.four },
   group: { gap: Spacing.two },
   interval: { flexDirection: "row", flexWrap: "wrap", gap: Spacing.three },
-  unit: { flexGrow: 1, flexShrink: 1 },
+  unit: { flexGrow: 1, flexShrink: 0, maxWidth: "100%" },
   narrowWeek: { marginHorizontal: Spacing.three - Spacing.four },
   summary: {
     gap: Spacing.one,

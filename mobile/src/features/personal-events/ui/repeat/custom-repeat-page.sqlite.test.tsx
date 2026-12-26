@@ -968,6 +968,10 @@ describe("on Android", () => {
             ?.flexBasis === unit,
       )
       expect(units).toHaveLength(1)
+      // With both, Yoga reads a width of 0 and the field never goes to a new line.
+      expect(StyleSheet.flatten(units[0]?.props.style as object)).toMatchObject(
+        { flexGrow: 1, flexShrink: 0 },
+      )
     },
   )
 })
