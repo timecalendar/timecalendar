@@ -5,6 +5,7 @@ import {
   backUpServer,
   bringBack,
   CALENDAR,
+  calendarColor,
   type Case,
   clone,
   define,
@@ -322,6 +323,32 @@ const leaves = (
     { accepts },
   )
 
+/**
+ * A restore takes the account and a calendar with a colour. Its phone changes this
+ * colour, adds the calendar a second time with another one, and answers [Do not add].
+ */
+const [groupB, withColor] = [1, 2]
+const refusesCopy = (name: string, last: Action, accepts: Case["accepts"]) =>
+  define(
+    `[Do not add], when a restore took a calendar that is there twice: ${name}`,
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(B, CALENDAR, groupB + withColor),
+        signIn(B),
+        sync(B),
+        restoreServer,
+        edit(B, calendarColor),
+        add(B, CALENDAR, groupB + withColor),
+        signIn(B, 0, "doNotAdd"),
+        last,
+      ],
+      { signedIn: false },
+    ),
+    { accepts },
+  )
+
 /** The laptop reads the messages of the account one by one, and stops before the last. */
 const [studio, room] = [{ place: "Studio" }, { place: "Room 2" }]
 const isUnderCopy = devices(
@@ -482,6 +509,10 @@ const ACCEPTED: readonly Case[] = [
     [{ ...LEAVES, mode: "keep" }],
     ["notSentYet"],
   ),
+  // Seed 305220569. The student threw all three colours away, and chose none since.
+  refusesCopy("added once more, without a colour", add(B, CALENDAR, groupB), [
+    "joined",
+  ]),
 ]
 
 const ITEM_BESIDE = [rename(B, "asked"), bringBack(A)]
@@ -615,6 +646,15 @@ export const LATER_SEED_SPOTS: readonly { bug: string; one: Case }[] = [
   {
     bug: "eventNotGivenBack",
     one: movedAndRestored("its phone is still there", []),
+  },
+  // Not a colour that was chosen after the answer.
+  {
+    bug: "newColorLost",
+    one: refusesCopy(
+      "added once more, with a colour",
+      add(B, CALENDAR, groupB + withColor),
+      [],
+    ),
   },
   // Not a link of the same account.
   {
