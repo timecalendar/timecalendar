@@ -1,4 +1,4 @@
-import { classifyUpstreamDomain, watchedUpstreamHost } from "./upstream-domain"
+import { boundHosts, classifyUpstreamDomain } from "./upstream-domain"
 
 describe("classifyUpstreamDomain", () => {
   it.each([
@@ -27,13 +27,37 @@ describe("classifyUpstreamDomain", () => {
   })
 })
 
-describe("watchedUpstreamHost", () => {
+describe("boundHosts", () => {
   it.each([
-    ["https://ADE.univ-tours.fr/jsp/feed", "ade.univ-tours.fr"],
-    ["https://other.univ-tours.fr/feed", "other"],
-    ["https://ade.univ-tours.fr.example.test/feed", "other"],
-    ["not a host", "other"],
-  ])("names %s %s", (input, expected) => {
-    expect(watchedUpstreamHost(input)).toBe(expected)
+    ["https://ADE.univ-tours.fr/jsp/feed", false, "ade.univ-tours.fr"],
+    ["https://edt.school.example/feed", true, "edt.school.example"],
+    ["https://edt.school.example/feed", false, "other"],
+    ["https://ade.univ-tours.fr.example.test/feed", false, "other"],
+    ["https://user:secret@edt.school.example/feed", true, "other"],
+    ["https://93.184.216.34/feed", true, "other"],
+    ["http://10.2.3.4/feed", true, "other"],
+    ["not a host", true, "other"],
+  ])("names %s (proven: %s) %s", (input, isProven, expected) => {
+    expect(boundHosts()(input, isProven)).toBe(expected)
+  })
+
+  it("keeps the name of a host that gave a calendar once", () => {
+    const hostOf = boundHosts()
+    hostOf("https://edt.school.example/a", true)
+    expect(hostOf("https://edt.school.example/b", false)).toBe(
+      "edt.school.example",
+    )
+  })
+
+  it("keeps a bounded number of hosts, and always the busiest ones", () => {
+    const hostOf = boundHosts()
+    const labels = new Set<string>()
+    for (let i = 0; i < 2_000; i++)
+      labels.add(hostOf(`https://s${i}.example.test/feed`, true))
+    expect(labels.size).toBeLessThanOrEqual(300)
+    expect(labels).toContain("other")
+    expect(hostOf("https://ade.univ-tours.fr/feed", false)).toBe(
+      "ade.univ-tours.fr",
+    )
   })
 })

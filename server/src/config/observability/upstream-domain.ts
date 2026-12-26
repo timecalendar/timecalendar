@@ -18,11 +18,7 @@ export const REVIEWED_UPSTREAM_DOMAINS = [
   "univ-st-etienne.fr",
 ] as const
 
-/**
- * The exact hosts with the most calendars, to see one that stops: a school can have
- * several, and many calendars have no school. Each host is a series of a metric, so
- * this list stays short.
- */
+/** The hosts with the most calendars. They always have their own series. */
 export const WATCHED_UPSTREAM_HOSTS = [
   "ade-consult.univ-artois.fr",
   "ade-edt.univ-lyon2.fr",
@@ -58,10 +54,6 @@ export const WATCHED_UPSTREAM_HOSTS = [
   "upplanning.appli.univ-poitiers.fr",
   "www.emploisdutemps.uha.fr",
 ] as const
-
-export type WatchedUpstreamHost =
-  | (typeof WATCHED_UPSTREAM_HOSTS)[number]
-  | "other"
 
 export type ReviewedUpstreamDomain = (typeof REVIEWED_UPSTREAM_DOMAINS)[number]
 export type UpstreamDomain = ReviewedUpstreamDomain | "custom" | "invalid"
@@ -149,7 +141,24 @@ export function classifyUpstreamDomain(input: string): UpstreamDomain {
   )
 }
 
-export const watchedUpstreamHost = (input: string): WatchedUpstreamHost => {
-  const hostname = parseHostname(input)
-  return WATCHED_UPSTREAM_HOSTS.find((host) => host === hostname) ?? "other"
+/** How many hosts one process keeps apart. About 130 are known schools. */
+const MAX_HOSTS = 300
+
+/**
+ * The host of a calendar, as a label, to see a school that stops: many calendars
+ * have no school, and a school can have several hosts. A student can paste any
+ * address, so a new host counts by its name only once it gave a calendar
+ * (`isProven`), and only while there is room. The rest is `other`.
+ */
+export const boundHosts = () => {
+  const hosts = new Set<string>(WATCHED_UPSTREAM_HOSTS)
+
+  return (input: string, isProven: boolean): string => {
+    const hostname = parseHostname(input)
+    if (!hostname || isIP(hostname)) return "other"
+    if (hosts.has(hostname)) return hostname
+    if (!isProven || hosts.size >= MAX_HOSTS) return "other"
+    hosts.add(hostname)
+    return hostname
+  }
 }

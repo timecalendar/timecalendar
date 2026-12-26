@@ -69,6 +69,22 @@ const isOutgoingHttpRequest = (
 ): request is ClientRequest =>
   typeof (request as ClientRequest).getHeader === "function"
 
+/**
+ * Gives a server span the pattern of its route, like `/v1/calendars/:id`, and
+ * never the address. The metrics of the requests get their `http_route` from it.
+ * An address that no route answers has none.
+ */
+export const nameRoute = (
+  span: Pick<Span, "setAttribute" | "updateName">,
+  // Express writes the route that answered on the request of Node.
+  request: Pick<IncomingMessage, "method"> & { route?: { path?: unknown } },
+) => {
+  const path = request.route?.path
+  if (typeof path !== "string") return
+  span.setAttribute("http.route", path)
+  span.updateName(`${request.method} ${path}`)
+}
+
 export const createNodeInstrumentations =
   (): NodeSDKConfiguration["instrumentations"] => [
     getNodeAutoInstrumentations({
@@ -95,6 +111,8 @@ export const createNodeInstrumentations =
         applyCustomAttributesOnSpan: (span, request) => {
           if (isOutgoingHttpRequest(request)) {
             annotateOutgoingHttpSpan(span, request)
+          } else {
+            nameRoute(span, request)
           }
         },
       },

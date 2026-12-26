@@ -9,7 +9,7 @@ jest.mock("config/observability/meter", () => {
     default: {
       createCounter: jest.fn((name: string) => instrument(name)),
       createHistogram: jest.fn((name: string) => instrument(name)),
-      createUpDownCounter: jest.fn((name: string) => instrument(name)),
+      createLevel: jest.fn((name: string) => instrument(name)),
     },
   }
 })
@@ -28,9 +28,17 @@ describe("CalendarSyncMetricsService", () => {
       const service = new CalendarSyncMetricsService()
       const add = mockInstruments.calendar_sync_fetch_outcome_total.add
       add.mockClear()
-      service.recordFetchOutcome(classification, disposition)
+      service.recordFetchOutcome(classification, disposition, {
+        url: "https://edt.school.example/feed?token=secret",
+        action: "update",
+      })
       expect(add).toHaveBeenCalledTimes(1)
-      expect(add).toHaveBeenCalledWith(1, { classification, disposition })
+      expect(add).toHaveBeenCalledWith(1, {
+        classification,
+        disposition,
+        action: "update",
+        host: "edt.school.example",
+      })
     },
   )
 
@@ -41,15 +49,23 @@ describe("CalendarSyncMetricsService", () => {
     attempt.mockClear()
     outcome.mockClear()
     service.recordAttempt()
-    service.recordFetchOutcome("rate_limited", "transient_exhausted")
-    expect(attempt).toHaveBeenCalledWith(1)
-    expect(outcome).toHaveBeenCalledWith(1, {
-      classification: "rate_limited",
-      disposition: "transient_exhausted",
+    // A new link that gave nothing proves no host: anybody can type one.
+    service.recordFetchOutcome("rate_limited", "transient_exhausted", {
+      url: "https://typed.example/feed?token=secret",
+      action: "create",
     })
-    expect(JSON.stringify([...attempt.mock.calls, ...outcome.mock.calls])).toBe(
-      '[[1],[1,{"classification":"rate_limited","disposition":"transient_exhausted"}]]',
-    )
+    expect(attempt.mock.calls).toEqual([[1]])
+    expect(outcome.mock.calls).toEqual([
+      [
+        1,
+        {
+          classification: "rate_limited",
+          disposition: "transient_exhausted",
+          action: "create",
+          host: "other",
+        },
+      ],
+    ])
   })
   it.each([
     "success",
