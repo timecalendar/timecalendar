@@ -1,0 +1,205 @@
+name: CI watch app
+
+# The iPhone app with the Apple Watch app inside, as a store build makes it, but
+# without a certificate: an archive that a script reads, and the watch app started on
+# the smallest and the largest watch. The switch of the stores is watch/channels.json
+# (mobile/watch/README.md); here the watch app is always in the build.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mobile/watch/**"
+      - "!mobile/watch/**/*.md"
+      - "!mobile/watch/**/*.test.ts"
+      # Not in the build. ci-watch-core.yml runs them.
+      - "!mobile/watch/core/Tests/**"
+      - "!mobile/watch/contract/**"
+      # The plugin of the watch app uses functions of this one.
+      - "mobile/modules/schedule-widget/app.plugin.js"
+      - "mobile/scripts/read-ios-package.js"
+      - "mobile/scripts/assert-ios-device-contract.mjs"
+      - ".github/workflows/ci-mobile-watch.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref != 'refs/heads/main' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # Outside any node_modules directory: see ci-mobile.yml.
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
+  APP_VARIANT: development
+  BACKEND_ENVIRONMENT_CAPABILITY: development
+  WATCH_APP: "1"
+
+jobs:
+  archive:
+    name: Archive the iPhone app with its watch app
+    # The runner of the releases.
+    runs-on: xcode-27
+    timeout-minutes: 80
+    env:
+      BUILD_NUMBER: "4242"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install mobile dependencies
+        run: pnpm install --frozen-lockfile --filter "mobile..."
+
+      - name: Generate the iOS project
+        working-directory: mobile
+        run: pnpm exec expo prebuild --platform ios --clean
+
+      - name: Check that a build for a phone still finds the iPhone app
+        working-directory: mobile
+        run: |
+          node scripts/assert-ios-device-contract.mjs --self-test
+          node scripts/assert-ios-device-contract.mjs ios
+
+      # As the release tool does it: every part must get the same number.
+      - name: Set the build number
+        working-directory: mobile/ios
+        run: agvtool new-version -all "$BUILD_NUMBER"
+
+      # Signed "to run locally", which needs no certificate and no profile, but
+      # writes the entitlements in each part.
+      - name: Archive
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/archive.log"
+          xcodebuild archive \
+            -workspace TimeCalendarDev.xcworkspace -scheme TimeCalendarDev \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/TimeCalendar.xcarchive" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES PROVISIONING_PROFILE_REQUIRED=NO \
+            > "$log" 2>&1 || {
+              grep -n 'error:' "$log" | head -n 30
+              tail -n 30 "$log"
+              exit 1
+            }
+
+      - name: Read the archive
+        run: |
+          node mobile/scripts/read-ios-package.js \
+            "$RUNNER_TEMP/TimeCalendar.xcarchive" --watch --build "$BUILD_NUMBER"
+
+      # The watches of before Series 9 need the program of 32 bits.
+      - name: Check that the watch app is for old and new watches
+        run: |
+          set -euo pipefail
+          app="$(echo "$RUNNER_TEMP"/TimeCalendar.xcarchive/Products/Applications/*.app/Watch/TimeCalendarWatch.app)"
+          for program in TimeCalendarWatch \
+            PlugIns/TimeCalendarWatchWidget.appex/TimeCalendarWatchWidget; do
+            lipo "$app/$program" -verify_arch arm64 arm64_32
+            lipo "$app/$program" -archs
+          done
+
+      - name: Keep the log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: watch-archive-log
+          path: ${{ runner.temp }}/archive.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  start:
+    name: Start the watch app on the smallest and the largest watch
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install mobile dependencies
+        run: pnpm install --frozen-lockfile --filter "mobile..."
+
+      # The watch app uses no pod.
+      - name: Generate the iOS project
+        working-directory: mobile
+        run: pnpm exec expo prebuild --platform ios --clean --no-install
+
+      - name: Build the watch app
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/build.log"
+          # The target: Xcode builds the iPhone app too for a scheme of the watch app.
+          xcodebuild build \
+            -project TimeCalendarDev.xcodeproj -target TimeCalendarWatch \
+            -configuration Release -sdk watchsimulator \
+            SYMROOT="$PWD/build" OBJROOT="$PWD/build/objects" CODE_SIGNING_ALLOWED=NO \
+            > "$log" 2>&1 || {
+              grep -n 'error:' "$log" | head -n 30
+              tail -n 30 "$log"
+              exit 1
+            }
+
+      # The oldest one that the watch app runs on. Apple serves it, about two minutes.
+      - name: Download watchOS 10.0
+        run: xcodebuild -downloadPlatform watchOS -buildVersion 10.0 > /dev/null
+
+      - name: Start it on the oldest and the newest watchOS
+        run: |
+          set -euo pipefail
+          app=mobile/ios/build/Release-watchsimulator/TimeCalendarWatch.app
+          id="$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
+          newest="$(xcrun simctl list runtimes --json | jq -er '
+            [.runtimes[] | select(.isAvailable and .platform == "watchOS")]
+            | max_by(.version | split(".") | map(tonumber)) | .identifier')"
+          mkdir "$RUNNER_TEMP/screens"
+          start() {
+            local watch screen="$RUNNER_TEMP/screens/$1-${2##*.}.png"
+            echo "== $1 on $2"
+            watch="$(xcrun simctl create "$1" \
+              "com.apple.CoreSimulator.SimDeviceType.Apple-Watch-$1" "$2")"
+            xcrun simctl bootstatus "$watch" -b > /dev/null
+            xcrun simctl install "$watch" "$app"
+            xcrun simctl launch "$watch" "$id"
+            sleep 10
+            xcrun simctl io "$watch" screenshot "$screen"
+            # An app that crashed is not in this list any more.
+            xcrun simctl spawn "$watch" launchctl list | grep -F "$id"
+            xcrun simctl shutdown "$watch"
+          }
+          oldest=com.apple.CoreSimulator.SimRuntime.watchOS-10-0
+          start SE-40mm-2nd-generation "$oldest"
+          start Ultra-2-49mm "$oldest"
+          start SE-3-40mm "$newest"
+          start Ultra-3-49mm "$newest"
+
+      - name: Keep the screens
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: watch-screens
+          path: |
+            ${{ runner.temp }}/screens
+            ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
+          retention-days: 7
