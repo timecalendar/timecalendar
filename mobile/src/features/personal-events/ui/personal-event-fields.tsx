@@ -2,8 +2,6 @@ import type {
   EventFormErrors,
   EventFormValues,
 } from "@timecalendar/client-core/events"
-import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
 import type { TFunction } from "i18next"
 import { type ReactNode, useRef } from "react"
 import { Platform } from "react-native"
@@ -18,6 +16,7 @@ import {
 import {
   type AppLocale,
   formatClockTime,
+  formatDayAs,
   formatShortDateTime,
 } from "@/features/calendar/data"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
@@ -54,8 +53,6 @@ type PersonalEventFieldsProps = {
   t: TFunction
 }
 
-const DATE_LOCALES = { en: enUS, fr } as const
-
 // What the form of an event asks for, the same on both systems. Each system then places
 // the fields as its own calendar does. The text fields have a placeholder and no visible
 // label; each keeps its label as its accessible name.
@@ -83,9 +80,7 @@ export function PersonalEventFields({
     formatValue: (date: Date) =>
       formatShortDateTime(date, locale, displayZone, uses24HourClock),
     formatDate: (date: Date) =>
-      formatInTimeZone(date, displayZone, "EEE d MMM", {
-        locale: DATE_LOCALES[locale],
-      }),
+      formatDayAs(date, "EEE d MMM", locale, displayZone),
     formatTime: (date: Date) =>
       formatClockTime(date, locale, displayZone, uses24HourClock),
   }

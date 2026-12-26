@@ -340,6 +340,30 @@ describe("PersonalEventFormScreen", () => {
       }
     })
 
+    describe("in French", () => {
+      beforeEach(() => i18n.changeLanguage("fr"))
+      afterEach(() => i18n.changeLanguage("en"))
+
+      it("writes the first of a month with its rank", async () => {
+        const zone = "Europe/Paris"
+        const view = await render(
+          <PersonalEventEditor
+            existing={undefined}
+            prefill={{ title: "Basket", dayKey: "2030-10-01" }}
+            locale="fr"
+            displayZone={zone}
+            now={() => fromZonedTime("2030-03-04T14:37:00", zone)}
+          />,
+        )
+        for (const row of ["start", "end"])
+          expect(
+            within(
+              view.getByTestId(`personal-event-${row}-picker-date`),
+            ).getByText("mar. 1er oct."),
+          ).toBeOnTheScreen()
+      })
+    })
+
     it("makes the title of the event the headline of a plain page", async () => {
       useEditEvent()
       const view = await render(<PersonalEventFormScreen />)

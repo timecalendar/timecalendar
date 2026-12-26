@@ -1,6 +1,7 @@
 import {
   formatClockTime,
   formatCompactMonthYear,
+  formatDayAs,
   formatDayHeaderParts,
   formatDayMonth,
   formatEventDateRange,
@@ -16,6 +17,7 @@ import {
   formatTimeRange,
   formatWholeDay,
   resolveLocale,
+  withRank,
 } from "./format"
 
 describe("formatClockTime", () => {
@@ -479,5 +481,69 @@ describe("resolveLocale", () => {
     expect(resolveLocale("en")).toBe("en")
     expect(resolveLocale("en-US")).toBe("en")
     expect(resolveLocale("de")).toBe("en")
+  })
+})
+
+describe("the first of a month", () => {
+  const PARIS = "Europe/Paris"
+  // Thursday 1 October 2026, 18:30 to 20:00 in Paris.
+  const start = new Date("2026-10-01T16:30:00.000Z")
+  const end = new Date("2026-10-01T18:00:00.000Z")
+  const allDay = new Date("2026-10-01T00:00:00.000Z")
+  const nextDay = new Date("2026-10-02T00:00:00.000Z")
+  const nextMonth = new Date("2026-11-02T00:00:00.000Z")
+
+  it("has its rank in each French date, and never in an hour", () => {
+    expect(formatFullDay(start, "fr", PARIS)).toBe("jeudi 1er octobre 2026")
+    expect(formatDayMonth(start, "fr", PARIS)).toBe("jeudi 1er octobre")
+    expect(formatShortDay(start, "fr", PARIS)).toBe("jeu. 1er oct. 2026")
+    expect(formatFullDateTime(start, "fr", PARIS)).toBe(
+      "jeudi 1er octobre 2026 à 18:30",
+    )
+    expect(
+      formatShortDateTime(new Date("2026-10-01T11:01:00Z"), "fr", PARIS, false),
+    ).toMatch(/^1er oct\. 1:01\sPM$/u)
+    expect(formatEventDateRange(start, end, "fr", false, PARIS)).toBe(
+      "jeudi 1er octobre 2026, 18:30 – 20:00",
+    )
+    expect(formatEventDateRange(start, nextMonth, "fr", false, PARIS)).toBe(
+      "jeudi 1er octobre 2026 18:30 – lundi 2 novembre 2026 01:00",
+    )
+  })
+
+  it.each([PARIS, "Pacific/Honolulu", "Pacific/Noumea"])(
+    "has it for whole days too, read in %s",
+    (zone) => {
+      const range = (until: Date) =>
+        formatEventDateRange(allDay, until, "fr", true, zone)
+      expect(range(nextDay)).toBe("jeudi 1er octobre 2026")
+      expect(range(nextMonth)).toBe(
+        "jeudi 1er octobre 2026 – dimanche 1er novembre 2026",
+      )
+    },
+  )
+
+  it("has it when the number closes the text", () => {
+    expect(formatDayAs(start, "EEE d", "fr", PARIS)).toBe("jeu. 1er")
+    expect(withRank("1 oct. 2026 à 01:01", "fr")).toBe("1er oct. 2026 à 01:01")
+  })
+
+  it("is the number alone in the header of a day", () => {
+    expect(formatDayHeaderParts(start, "fr", PARIS).dayOfMonth).toBe("1")
+  })
+
+  it("does not touch another day, nor English", () => {
+    for (const [day, text] of [
+      ["2026-10-11", "dimanche 11 octobre 2026"],
+      ["2026-10-21", "mercredi 21 octobre 2026"],
+      ["2026-10-31", "samedi 31 octobre 2026"],
+    ] as const)
+      expect(formatFullDay(new Date(`${day}T12:00:00Z`), "fr", PARIS)).toBe(
+        text,
+      )
+    expect(formatDayMonth(start, "en", PARIS)).toBe("Thursday 1 October")
+    expect(formatFullDay(start, "en", PARIS)).toBe(
+      "Thursday, October 1st, 2026",
+    )
   })
 })

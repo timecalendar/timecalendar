@@ -16,6 +16,7 @@ import {
 } from "@/features/personal-events/data"
 import { usePersonalEventEdit } from "@/features/personal-events/edits/use-personal-event-edit"
 import { setTimezonePreference, SETTINGS_KEYS } from "@/features/settings/prefs"
+import i18n from "@/i18n"
 import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
@@ -211,6 +212,31 @@ describe("PersonalEventsList", () => {
           getByTestId("personal-events-list").props.contentContainerStyle,
         ).paddingBottom,
       ).toBe(Layout.fabClearance)
+    })
+  })
+
+  describe("in French", () => {
+    beforeEach(() => i18n.changeLanguage("fr"))
+    afterEach(() => i18n.changeLanguage("en"))
+
+    it("writes the first of a month with its rank", async () => {
+      setTimezonePreference("Europe/Paris")
+      mockUsePersonalEvents.mockReturnValue([
+        {
+          uid: "u1",
+          title: "Lunch",
+          color: "#E91E63",
+          startsAt: new Date("2030-01-01T10:00:00.000Z"),
+          endsAt: new Date("2030-01-01T11:00:00.000Z"),
+          exportedAt: new Date("2030-01-01T09:00:00.000Z"),
+          location: undefined,
+          description: undefined,
+        },
+      ])
+      const { getByText } = await render(<PersonalEventsList />)
+      expect(
+        getByText("mardi 1er janvier 2030, 11:00 – 12:00"),
+      ).toBeOnTheScreen()
     })
   })
 

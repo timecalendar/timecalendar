@@ -1,22 +1,16 @@
 import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
 
 import {
   addDaysInZone,
   type AppLocale,
   capitalized,
   dayKey,
+  formatDayAs,
   startOfDayInZone,
 } from "@/features/calendar/data"
 
 // Home's compact day labels, on the display zone's calendar. They follow the
 // platform's short date style: "Fri 11 Dec" / "ven. 11 déc.".
-
-const LOCALES = { fr, en: enUS } as const
-
-function format(day: Date, zone: string, pattern: string, locale: AppLocale) {
-  return formatInTimeZone(day, zone, pattern, { locale: LOCALES[locale] })
-}
 
 /** "Fri 11 Dec" / "ven. 11 déc." — compact date label. */
 export function formatHomeDate(
@@ -24,7 +18,7 @@ export function formatHomeDate(
   locale: AppLocale,
   zone: string,
 ): string {
-  return format(day, zone, "EEE d MMM", locale)
+  return formatDayAs(day, "EEE d MMM", locale, zone)
 }
 
 /** "Friday, 11 December" / "Vendredi 11 décembre" — Home's natural date line. */
@@ -34,14 +28,14 @@ export function formatHomeFullDate(
   zone: string,
 ): string {
   const pattern = locale === "fr" ? "EEEE d MMMM" : "EEEE, d MMMM"
-  return capitalized(format(day, zone, pattern, locale), locale)
+  return capitalized(formatDayAs(day, pattern, locale, zone), locale)
 }
 
 export type HomeGreetingPhase = "morning" | "afternoon" | "evening"
 
 /** Time-of-day greeting phase in the display zone, for a warm arrival without accounts. */
 export function homeGreetingPhase(now: Date, zone: string): HomeGreetingPhase {
-  const hour = Number(format(now, zone, "H", "en"))
+  const hour = Number(formatDayAs(now, "H", "en", zone))
   if (hour >= 5 && hour < 12) return "morning"
   if (hour >= 12 && hour < 18) return "afternoon"
   return "evening"
@@ -67,7 +61,7 @@ export function formatHomeDayName(
   )
   const pattern =
     dayKey(day, zone) < dayKey(weekLater, zone) ? "EEEE" : "EEEE d MMM"
-  return capitalized(format(day, zone, pattern, locale), locale)
+  return capitalized(formatDayAs(day, pattern, locale, zone), locale)
 }
 
 const DAYS_PER_WEEK = 7
@@ -89,7 +83,7 @@ export function isTomorrow(day: Date, now: Date, zone: string): boolean {
  */
 export function isInLaterWeek(day: Date, now: Date, zone: string): boolean {
   // ISO weekday: Monday 1 … Sunday 7.
-  const weekday = Number(format(now, zone, "i", "en"))
+  const weekday = Number(formatDayAs(now, "i", "en", zone))
   const daysLeftInWeek = DAYS_PER_WEEK - weekday
   return civilDayNumber(day, zone) - civilDayNumber(now, zone) > daysLeftInWeek
 }
@@ -100,7 +94,7 @@ export function formatHomeDayHeading(
   locale: AppLocale,
   zone: string,
 ): string {
-  return capitalized(format(day, zone, "EEEE d MMM", locale), locale)
+  return capitalized(formatDayAs(day, "EEEE d MMM", locale, zone), locale)
 }
 
 const MINUTES_PER_HOUR = 60
@@ -121,8 +115,8 @@ export function formatHomeDayParts(
   zone: string,
 ): { weekday: string; dayOfMonth: string } {
   return {
-    weekday: format(day, zone, "EEE", locale),
-    dayOfMonth: format(day, zone, "d", locale),
+    weekday: formatDayAs(day, "EEE", locale, zone),
+    dayOfMonth: formatInTimeZone(day, zone, "d"),
   }
 }
 
@@ -142,6 +136,6 @@ export function formatUpdatedAt(
     sameDay,
     text: sameDay
       ? formatTime(updatedAt)
-      : format(updatedAt, zone, "d MMM", locale),
+      : formatDayAs(updatedAt, "d MMM", locale, zone),
   }
 }

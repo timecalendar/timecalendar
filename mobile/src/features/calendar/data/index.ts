@@ -89,6 +89,7 @@ export {
   capitalized,
   formatClockTime,
   formatCompactMonthYear,
+  formatDayAs,
   formatDayHeaderParts,
   formatDayMonth,
   formatEventDateRange,

@@ -149,6 +149,23 @@ describe.each(["ios", "android"] as const)("AboutScreen on %s", (platform) => {
     expect(view.getByTestId("about-update-published")).toBeOnTheScreen()
   })
 
+  it("writes the first of a month with its rank in French", async () => {
+    await i18n.changeLanguage("fr")
+    mockReadUpdateInfo.mockReturnValue({
+      update: {
+        kind: "ota",
+        id: "8f3c2a1b-1111-2222-3333-444455556666",
+        createdAt: new Date("2026-10-01T12:00:00.000Z"),
+      },
+      channel: { kind: "named", name: "preview" },
+      runtimeVersion: { kind: "known", value: "1ec41fdc" },
+    })
+    const view = await render(<AboutScreen />)
+    expect(
+      view.getByText(/^1er oct\. 2026/u, { includeHiddenElements: true }),
+    ).toBeTruthy()
+  })
+
   it("shows updates off and em-dash fallbacks when updates are disabled", async () => {
     mockReadUpdateInfo.mockReturnValue({
       update: { kind: "embedded" },

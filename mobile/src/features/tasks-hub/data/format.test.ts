@@ -144,6 +144,12 @@ describe("savedClassWhen", () => {
     )
   })
 
+  it("writes the first of a month with its rank", () => {
+    expect(when("2026-10-01T06:30:00Z", "2026-10-01T08:30:00Z").day).toBe(
+      "Jeu 1er oct.",
+    )
+  })
+
   it("gives a whole day without a time, on its own day", () => {
     expect(when("2026-12-17T00:00:00Z", "2026-12-18T00:00:00Z")).toEqual({
       day: "Jeu 17 déc.",
@@ -156,4 +162,10 @@ describe("savedClassWhen", () => {
     expect(savedClassWhen(null, NOW, "fr", ZONE, true)).toEqual(nothing)
     expect(when(null, null)).toEqual(nothing)
   })
+})
+
+it("writes the first of a month with its rank, in French only", () => {
+  const event = dateOnlyEvent("a", "2027-01-01", "2027-01-02")
+  expect(formatShortDay(event, "fr", ZONE)).toBe("Ven 1er")
+  expect(formatShortDay(event, "en", ZONE)).toBe("Fri 1")
 })

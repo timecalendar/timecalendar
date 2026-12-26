@@ -1,7 +1,9 @@
-import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
-
-import { type AppLocale, dayKey, utcDayKey } from "@/features/calendar/data"
+import {
+  type AppLocale,
+  dayKey,
+  formatDayAs,
+  utcDayKey,
+} from "@/features/calendar/data"
 
 // The relative date a result row shows: "Today" / "Tomorrow" / "Yesterday" as
 // localization keys, any other day as a short weekday + day number ("Mon 14",
@@ -12,8 +14,6 @@ import { type AppLocale, dayKey, utcDayKey } from "@/features/calendar/data"
 export type DayLabel =
   | { kind: "today" | "tomorrow" | "yesterday" }
   | { kind: "date"; text: string }
-
-const LOCALES = { fr, en: enUS } as const
 
 function shiftKey(key: string, days: number): string {
   const [year, month, day] = key.split("-").map(Number)
@@ -38,8 +38,6 @@ export function dayLabel(
   if (eventKey === shiftKey(todayKey, -1)) return { kind: "yesterday" }
   const sameYear = eventKey.slice(0, 4) === todayKey.slice(0, 4)
   const pattern = sameYear ? "EEE d" : "EEE d MMM yyyy"
-  const text = formatInTimeZone(start, allDay ? "UTC" : zone, pattern, {
-    locale: LOCALES[locale],
-  })
+  const text = formatDayAs(start, pattern, locale, allDay ? "UTC" : zone)
   return { kind: "date", text: text.charAt(0).toUpperCase() + text.slice(1) }
 }

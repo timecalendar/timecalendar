@@ -119,3 +119,9 @@ describe("activity-format", () => {
     expect(crossMeta.day).not.toContain("·")
   })
 })
+
+it("writes the first of a month with its rank, in French only", () => {
+  const first = new Date("2026-12-01T10:00:00.000Z")
+  expect(formatActivityDay(first, "fr", "UTC", NOW)).toBe("mar. 1er déc.")
+  expect(formatActivityDay(first, "en", "UTC", NOW)).toBe("Tue 1 Dec")
+})

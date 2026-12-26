@@ -4,7 +4,7 @@ import {
 } from "@/features/tasks-hub/data"
 import { dateOnlyEvent, timedEvent } from "@/test-support/tasks-hub-fixtures"
 
-import { groupPickerDays } from "./picker-days"
+import { formatPickerDay, groupPickerDays } from "./picker-days"
 
 // The quick-add picker's day grouping, fed by the real picker selector.
 
@@ -99,4 +99,9 @@ describe("groupPickerDays", () => {
   it("is empty for an empty schedule", () => {
     expect(groupPickerDays([], NOW, ZONE, "fr")).toEqual([])
   })
+})
+
+it("writes the first of a month with its rank, in French only", () => {
+  expect(formatPickerDay("2027-01-01", "fr")).toBe("Ven. 1er janv.")
+  expect(formatPickerDay("2027-01-01", "en")).toBe("Fri 1 Jan")
 })
