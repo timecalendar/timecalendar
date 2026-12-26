@@ -93,6 +93,7 @@ function read(steps: readonly Step[], end: Records, keyOf = keyOfDate) {
       device,
       did: did ?? { do: "other" },
       seen: new Set(seen),
+      waits: new Set(),
       before: was,
       after: is,
       open: was.calendar.dates[0] ?? null,

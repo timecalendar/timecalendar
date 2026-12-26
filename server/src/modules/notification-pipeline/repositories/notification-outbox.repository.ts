@@ -75,6 +75,21 @@ export class NotificationOutboxRepository {
     })
   }
 
+  /** In seconds, for every frequency: 0 when nothing waits. */
+  async findOldestAges(): Promise<[NotificationFrequency, number][]> {
+    const rows: { frequency: NotificationFrequency; age: number }[] =
+      await this.dataSource.query(
+        // One read of the index per frequency, however long the table is.
+        `SELECT f."frequency", COALESCE(EXTRACT(EPOCH FROM now()::timestamp - (
+           SELECT "createdAt" FROM "subscriber_calendar_log"
+           WHERE "frequency" = f."frequency"
+           ORDER BY "createdAt" LIMIT 1
+         )), 0)::float AS "age"
+         FROM unnest(enum_range(NULL::"notification_subscription_frequency_enum")) AS f("frequency")`,
+      )
+    return rows.map(({ frequency, age }) => [frequency, Math.max(0, age)])
+  }
+
   // One drain batch in one transaction: lock up to `batchSize` rows of the
   // tier (SKIP LOCKED makes overlapping runs safe), hand them to `handler`
   // (which enqueues pushes), then delete them. Handler failure rolls the

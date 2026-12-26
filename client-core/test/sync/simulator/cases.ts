@@ -142,11 +142,8 @@ export const clock = (d: number, minutes: number): Action => ({
   d,
   minutes,
 })
-export const signOut = (d: number): Action => ({
-  a: "signOut",
-  d,
-  mode: "keep",
-})
+export const signOut = (d: number) =>
+  ({ a: "signOut", d, mode: "keep" }) satisfies Action
 export const signIn = (
   d: number,
   account = 0,
@@ -181,7 +178,16 @@ export const slow = (
   minutes: number,
   field = title,
   fate: "ok" | "loseAnswer" | "twice" = "ok",
-): Action => ({ a: "slow", d, e, minutes, kind: 0, n: 0, field, fate })
+): Extract<Action, { a: "slow" }> => ({
+  a: "slow",
+  d,
+  e,
+  minutes,
+  kind: 0,
+  n: 0,
+  field,
+  fate,
+})
 /** The student deletes an item while a request of the same device is on its way. */
 export const removeDuring = (
   d: number,
@@ -3770,7 +3776,7 @@ const FROM_RANDOM: readonly Case[] = [
       sync(0),
       sync(1),
     ]),
-    { accepts: ["damaged"], check: holds("task") },
+    { accepts: [], check: holds("task") },
   ),
   define(
     "damaged: a device that lost its tasks is copied, and the copy deletes their event before its repair",
@@ -3786,7 +3792,7 @@ const FROM_RANDOM: readonly Case[] = [
       sync(2),
       sync(1),
     ]),
-    { accepts: ["damaged"], check: holds("task") },
+    { accepts: [], check: holds("task") },
   ),
   define(
     "restored: an item is deleted on two devices, and the second finishes a download of before the restore",
@@ -3837,7 +3843,7 @@ export const calendarName = 0
 /** Another edit of the calendar, so that a page brings it without a calendar. */
 const RENAMED_ELSEWHERE = [type(1, "elsewhere", calendarName), sync(1)]
 /** The student adds the calendar again while a page is on its way. */
-const addAgainDuring = (d: number): Action => ({
+export const addAgainDuring = (d: number): Action => ({
   a: "slow",
   d,
   e: d,
@@ -4456,7 +4462,7 @@ const COPIED_PHONE: readonly Case[] = [
           ...slow(3, 2, 1, 2),
           n: 1,
           fate: "loseRequest",
-        } as Action,
+        },
         step(3),
         {
           ...removeDuring(2, 0, 1),

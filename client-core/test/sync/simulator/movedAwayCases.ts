@@ -168,8 +168,11 @@ export const MOVED_AWAY: readonly Case[] = [
       sync(0),
       sync(1),
     ],
-    null,
-    ["lostDevice"],
+    // Its move is gone, but the deletion does not name it: the event comes back with it.
+    all(
+      offers(0, "personalEvent", 1, "Here", "old"),
+      offers(1, "personalEvent", 1, "Here", "old"),
+    ),
   ),
   // An old request with the first event comes a second time.
   devices(

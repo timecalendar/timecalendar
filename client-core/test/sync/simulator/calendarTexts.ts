@@ -293,13 +293,19 @@ class Texts {
     })
   }
 
+  /** It had arrived there, under a value that waited: no student read it (D02, `seen`). */
+  #isUnderWaiting(typed: Typed, { seen, waits }: Log, key: string): boolean {
+    return seen.has(typed.log.id) && waits.has(`${key}.${typed.field}`)
+  }
+
   /** Two students typed in one field of one event: the last one stays (D02 of the sync). */
   #isTypedOver(typed: Typed, other: Typed, key: string): boolean {
     const isIn = ({ records }: Screen) =>
       records.get(key)?.fields[typed.field] === other.text
     return (
       other.field === typed.field &&
-      areApart(other.log, typed.log) &&
+      (areApart(other.log, typed.log) ||
+        this.#isUnderWaiting(typed, other.log, key)) &&
       !isIn(other.log.before) &&
       isIn(other.log.after)
     )

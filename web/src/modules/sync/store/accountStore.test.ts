@@ -232,7 +232,9 @@ describe("an event deleted with its tasks", () => {
     expect(context.offers).toEqual([offer])
     const { records, offers, queue } = await one.storage.read("all")
     expect(records).toEqual([others])
-    expect(queue).toMatchObject([{ action: "delete", record: EVENT }])
+    expect(queue).toMatchObject([
+      { action: "delete", record: EVENT, fields: ["mine"] },
+    ])
     expect(offers).toMatchObject([{ record: EVENT, deletedHere: true }])
   })
 })

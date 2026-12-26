@@ -20,6 +20,7 @@ export const SYNC_LIMITS = {
   requestsPerMinute: 60,
   calendarMatches: 100,
   replaces: 500,
+  shownTasks: 500,
   recordIdBytes: 512,
   texts: {
     calendar: { name: SHORT_TEXT },

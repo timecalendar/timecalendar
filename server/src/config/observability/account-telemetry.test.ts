@@ -1,5 +1,6 @@
 import { fork } from "node:child_process"
 import { join } from "node:path"
+import { SpanKind } from "@opentelemetry/api"
 import { cleanPaths } from "./clean-paths"
 
 // The fixture compiles a part of the server in a process of its own.
@@ -10,7 +11,12 @@ const ID = "3e5b9d10-1111-4222-8333-444455556666"
 type Proof = {
   error?: string
   statuses: number[]
-  spans: { scope: string; attributes: Record<string, unknown> }[]
+  spans: {
+    name: string
+    kind: SpanKind
+    scope: string
+    attributes: Record<string, unknown>
+  }[]
 }
 
 const runFixture = () =>
@@ -85,6 +91,17 @@ describe("the traces of GET /v1/closed-accounts/{id}", () => {
       )
     },
   )
+
+  it("tell which route answered, and nothing of an unknown address", () => {
+    const served = proof.spans.filter(({ kind }) => kind === SpanKind.SERVER)
+    expect(
+      served.map(({ name, attributes }) => [name, attributes["http.route"]]),
+    ).toEqual([
+      ["GET /v1/closed-accounts/:id", "/v1/closed-accounts/:id"],
+      ["GET /v1/closed-accounts/:id", "/v1/closed-accounts/:id"],
+      ["GET", undefined],
+    ])
+  })
 
   it("keep the address of every other request", () => {
     expect(valuesOf("instrumentation-http", "http.target")).toContain(

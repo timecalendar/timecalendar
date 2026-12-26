@@ -151,6 +151,14 @@ const getValues = (row: QueueRow, record: LocalRecord): Fields =>
     }),
   )
 
+/** What the row of a deletion names: see `QueueRow`. */
+const toDeletion = (kind: string, fields: readonly string[]) => ({
+  delete: true as const,
+  ...(kind === "personalEvent" && { tasks: fields }),
+  ...(kind === "task" &&
+    fields.includes("owner") && { withEvent: true as const }),
+})
+
 function toChange(
   { kind, record, id, action, fields, at, seen, replaces }: QueueRow,
   set: Fields,
@@ -163,9 +171,7 @@ function toChange(
     at,
     seen,
     ...(replaces.length > 0 && { replaces }),
-    ...(action === "delete"
-      ? { delete: true, ...(fields.includes("owner") && { withEvent: true }) }
-      : { set }),
+    ...(action === "delete" ? toDeletion(kind, fields) : { set }),
     ...(link !== undefined && { link }),
   }
 }

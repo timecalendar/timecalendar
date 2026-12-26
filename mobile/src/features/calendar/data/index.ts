@@ -22,6 +22,7 @@ export {
   type PageStatus,
   selectPageEvents,
 } from "./calendar-window-store"
+export { CalendarShownContext } from "./calendar-shown"
 export { useCalendarClock } from "./clock"
 export {
   addDaysInZone,
@@ -108,6 +109,7 @@ export {
   inOnePiece,
   resolveLocale,
 } from "./format"
+export { touchesOfApp } from "./hidden-calendar"
 export { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"
 export {
   type Interval,

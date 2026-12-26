@@ -85,6 +85,7 @@ describe("calendar retry CI proof", () => {
     expect(metrics.recordFetchOutcome).toHaveBeenCalledWith(
       "http_client",
       "terminal",
+      { url: calendar.url, action: "update" },
     )
   })
 
@@ -106,6 +107,7 @@ describe("calendar retry CI proof", () => {
     expect(metrics.recordFetchOutcome).toHaveBeenCalledWith(
       "service_unavailable",
       "transient_exhausted",
+      { url: calendar.url, action: "update" },
     )
   })
 
@@ -129,6 +131,7 @@ describe("calendar retry CI proof", () => {
     expect(metrics.recordFetchOutcome).toHaveBeenCalledWith(
       "rate_limited",
       "transient_exhausted",
+      { url: calendar.url, action: "update" },
     )
   })
 
@@ -172,6 +175,7 @@ describe("calendar retry CI proof", () => {
     expect(metrics.recordFetchOutcome).toHaveBeenCalledWith(
       "timeout",
       "transient_exhausted",
+      { url: calendar.url, action: "update" },
     )
   })
 })

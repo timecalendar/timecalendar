@@ -40,6 +40,7 @@ import {
   saveSubscriptionsAtStart,
   usePendingCalendarDeletesRuntime,
 } from "@/features/calendar-sources"
+import { touchesOfApp } from "@/features/calendar/data"
 import { startClassMarks } from "@/features/class-marks/data"
 import {
   useClassReminderTapRouting,
@@ -204,7 +205,7 @@ function WidgetRuntime() {
 // screen (runtime.md → Native deps).
 function NativeRoot({ children }: { children: ReactNode }) {
   return (
-    <GestureHandlerRootView style={styles.root}>
+    <GestureHandlerRootView style={styles.root} {...touchesOfApp}>
       <KeyboardProvider>{children}</KeyboardProvider>
     </GestureHandlerRootView>
   )

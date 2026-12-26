@@ -4,9 +4,9 @@ import {
   type OnModuleDestroy,
   type OnModuleInit,
 } from "@nestjs/common"
-import type { ObservableResult } from "@opentelemetry/api"
 import { ACCOUNT_METRICS } from "config/observability/account-metrics"
 import meter from "config/observability/meter"
+import { oneAtATime } from "config/observability/one-at-a-time"
 import { describeSafely } from "modules/account/deletion/outside/outside-error"
 import { AccountDeletionRepository } from "modules/account/deletion/repositories/account-deletion.repository"
 
@@ -22,7 +22,7 @@ export class ClosedAccountsService implements OnModuleInit, OnModuleDestroy {
       unit: "s",
     },
   )
-  private readonly observe = async (result: ObservableResult) => {
+  private readonly observe = oneAtATime(this.logger, async (result) => {
     try {
       result.observe(await this.getPendingAge())
     } catch (error) {
@@ -30,7 +30,7 @@ export class ClosedAccountsService implements OnModuleInit, OnModuleDestroy {
         `The age of the deletions was not read: ${describeSafely(error)}`,
       )
     }
-  }
+  })
 
   constructor(private readonly repository: AccountDeletionRepository) {}
 
