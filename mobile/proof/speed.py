@@ -149,7 +149,7 @@ adb("root"); adb("wait-for-device")
 time.sleep(3)
 shell("settings put global hide_error_dialogs 1")
 seeded = None
-for kind in ("counting", "profiling", "wrapped"):
+for kind in ("plain", "counting", "profiling", "wrapped"):
     for apk in (apps / kind).glob("*.apk"):
         seeded = seeded or seed(kind, apk)
         if seeded and not (out / "build.txt").exists():

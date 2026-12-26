@@ -26,7 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [profiling]
+        # The React of a release: the true waits, with the two repairs of the calendar.
+        kind: [plain]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -43,8 +44,6 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter "mobile..."
       - name: Put the timers in the app
         run: python3 mobile/proof/instrument.py
-      - name: Take the React that counts
-        run: python3 mobile/proof/patch_renderer.py mobile/node_modules/react-native ${{ matrix.kind }}
       - uses: gradle/actions/setup-gradle@v6
       - name: Prebuild Android (dev variant)
         working-directory: ./mobile
@@ -64,7 +63,7 @@ jobs:
           retention-days: 3
 
   measure:
-    name: Measure (counting, ${{ matrix.order }})
+    name: Measure (plain, ${{ matrix.order }})
     needs: build
     strategy:
       fail-fast: false
@@ -76,8 +75,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: android-profiling
-          path: apps/profiling
+          name: android-plain
+          path: apps/plain
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -94,6 +93,6 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: arrival-speed-counting-${{ matrix.order }}
+          name: arrival-speed-repaired-${{ matrix.order }}
           path: /tmp/proof
           retention-days: 7
