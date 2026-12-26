@@ -46,7 +46,7 @@ function taskOn(content: SeriesContent, day: string, text: string) {
   const request = requestOn(content, day, { do: "own" })
   const owned = editElsewhere(content, request, "this")
   const owner = { personalEvent: dateOn(owned, day).event.id }
-  const task = { id: text, owner, text, done: false, position: 1 }
+  const task = { id: text, owner, text, done: false, position: "1" }
   return { ...owned, tasks: [...owned.tasks, task] }
 }
 
@@ -206,11 +206,13 @@ describe.each(ORDERS)("a changed date of two series, %s", (_, titles) => {
 
   // The two other ways that lost Swimming.
   it.each([
-    ["an exam mark", { do: "own", exam: true } as const],
-    ["another title", null],
-  ])("is still of neither after %s", (__, edit) => {
+    ["an exam mark", { do: "own", exam: "yes" } as const, { exam: "yes" }],
+    ["another title", null, { title: "Match" }],
+  ])("is still of neither after %s", (__, edit, written) => {
     const request = edit ? on5(edit) : renamed("Match")
     const edited = write(shared, request, "this")!
+    expect(dateOn(shared, "2026-11-05").event).not.toMatchObject(written)
+    expect(dateOn(edited, "2026-11-05").event).toMatchObject(written)
     const swimming = datesOf("Swimming", edited)
     expect(swimming).toHaveLength(2)
     const again = requestOn(edited, "2026-11-05")
