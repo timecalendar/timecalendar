@@ -1,0 +1,111 @@
+{
+  "about": "The night of 31 October 2027 in Paris: 03:00 becomes 02:00, and Sunday has 25 hours. 02:30 happens twice.",
+  "document": {
+    "version": 1,
+    "revision": 1797000000000,
+    "locale": "fr",
+    "timeZone": "Europe/Paris",
+    "state": "ready",
+    "through": "2027-11-13T00:00:00+01:00",
+    "refreshedAt": null,
+    "events": [
+      {
+        "uid": "premier",
+        "title": "Premier 02:30",
+        "location": "A1",
+        "startsAt": "2027-10-31T02:30:00+02:00",
+        "endsAt": "2027-10-31T02:45:00+02:00",
+        "color": "#3F51B5",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "second",
+        "title": "Second 02:30",
+        "location": "A2",
+        "startsAt": "2027-10-31T02:30:00+01:00",
+        "endsAt": "2027-10-31T02:45:00+01:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "lundi",
+        "title": "Algorithmique",
+        "location": "B204",
+        "startsAt": "2027-11-01T08:00:00+01:00",
+        "endsAt": "2027-11-01T10:00:00+01:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      }
+    ],
+    "allDay": []
+  },
+  "face": [
+    {
+      "at": "2027-10-31T02:35:00+02:00",
+      "why": "the first 02:35",
+      "rule": "justStarted",
+      "rectangle": "02:30 | Premier 02:30 | A1",
+      "small": "02:30 | A1"
+    },
+    {
+      "at": "2027-10-31T02:50:00+02:00",
+      "why": "the first 02:50: the next one is 40 minutes away",
+      "rule": "nextToday",
+      "rectangle": "02:30 | Second 02:30 | A2",
+      "small": "02:30 | A2"
+    },
+    {
+      "at": "2027-10-31T02:35:00+01:00",
+      "why": "the second 02:35",
+      "rule": "justStarted",
+      "rectangle": "02:30 | Second 02:30 | A2",
+      "small": "02:30 | A2"
+    },
+    {
+      "at": "2027-10-31T23:59:00+01:00",
+      "why": "almost 25 hours after midnight, still Sunday",
+      "rule": "nextDay",
+      "rectangle": "Demain 08:00 | Algorithmique | B204",
+      "small": "Lun. 08:00 | B204"
+    },
+    {
+      "at": "2027-11-01T00:00:00+01:00",
+      "why": "midnight, after the change",
+      "rule": "nextToday",
+      "rectangle": "08:00 | Algorithmique | B204",
+      "small": "08:00 | B204"
+    }
+  ],
+  "changesFrom": "2027-10-31T02:35:00+02:00",
+  "changes": [
+    "2027-10-31T02:40:00+02:00",
+    "2027-10-31T02:30:00+01:00",
+    "2027-10-31T02:40:00+01:00",
+    "2027-10-31T02:45:00+01:00",
+    "2027-11-01T00:00:00+01:00",
+    "2027-11-01T08:00:00+01:00",
+    "2027-11-01T08:10:00+01:00",
+    "2027-11-01T10:00:00+01:00",
+    "2027-11-13T00:00:00+01:00"
+  ],
+  "list": [
+    {
+      "at": "2027-10-31T02:00:00+02:00",
+      "why": "15 minutes and an hour: 45 minutes are not a free period",
+      "days": {
+        "Aujourd’hui": [
+          "02:30 – 02:45 | Premier 02:30 | A1",
+          "02:30 – 02:45 | Second 02:30 | A2"
+        ],
+        "Demain": ["08:00 – 10:00 | Algorithmique | B204"]
+      },
+      "ending": "Aucun cours jusqu’au 12 nov."
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "about": "Another zone than the one of the watch, in English, with events that cross midnight and one that begins at midnight.",
+  "document": {
+    "version": 1,
+    "revision": 1797000000000,
+    "locale": "en",
+    "timeZone": "America/Montreal",
+    "state": "ready",
+    "through": "2027-01-28T00:00:00-05:00",
+    "refreshedAt": null,
+    "events": [
+      {
+        "uid": "concert",
+        "title": "Concert",
+        "location": "Hall A",
+        "startsAt": "2027-01-14T22:00:00-05:00",
+        "endsAt": "2027-01-15T01:00:00-05:00",
+        "color": "#3F51B5",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "launch",
+        "title": "Launch",
+        "location": null,
+        "startsAt": "2027-01-15T00:00:00-05:00",
+        "endsAt": "2027-01-15T00:30:00-05:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "exam",
+        "title": "Final exam",
+        "location": "Room 12",
+        "startsAt": "2027-01-15T13:00:00-05:00",
+        "endsAt": "2027-01-15T15:00:00-05:00",
+        "color": "#E91E63",
+        "isExam": true,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "lab",
+        "title": "Lab",
+        "location": "Room 3",
+        "startsAt": "2027-01-18T09:00:00-05:00",
+        "endsAt": "2027-01-18T11:00:00-05:00",
+        "color": "#3F51B5",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      }
+    ],
+    "allDay": []
+  },
+  "face": [
+    {
+      "at": "2027-01-14T23:59:00-05:00",
+      "why": "the event in progress comes before the first one of tomorrow, in one minute",
+      "rule": "inProgress",
+      "rectangle": "Until 01:00 | Concert | Hall A",
+      "small": "ends 01:00 | Hall A"
+    },
+    {
+      "at": "2027-01-15T00:00:00-05:00",
+      "why": "it begins, during the one of yesterday",
+      "rule": "justStarted",
+      "rectangle": "00:00 | Launch",
+      "small": "00:00"
+    },
+    {
+      "at": "2027-01-15T15:00:00-05:00",
+      "why": "Friday, after the exam",
+      "rule": "nextDay",
+      "rectangle": "Monday 09:00 | Lab | Room 3",
+      "small": "Mon 09:00 | Room 3"
+    },
+    {
+      "at": "2027-01-15T18:05:00Z",
+      "why": "18:05 in Greenwich is 13:05 in Montreal",
+      "rule": "justStarted",
+      "rectangle": "13:00 | Final exam | Room 12 | Exam",
+      "small": "13:00 | Room 12"
+    },
+    {
+      "at": "2027-01-18T11:00:00-05:00",
+      "why": "nothing is left",
+      "rule": "nothingAhead",
+      "rectangle": "No classes through 27 Jan",
+      "small": "No classes through 27 Jan"
+    },
+    {
+      "at": "2027-01-28T00:00:00-05:00",
+      "why": "the data ran out",
+      "rule": "nothingAhead",
+      "rectangle": "Open TimeCalendar on your iPhone",
+      "small": "Open TimeCalendar on your iPhone"
+    }
+  ],
+  "changesFrom": "2027-01-14T23:59:00-05:00",
+  "changes": [
+    "2027-01-15T00:00:00-05:00",
+    "2027-01-15T00:10:00-05:00",
+    "2027-01-15T13:00:00-05:00",
+    "2027-01-15T13:10:00-05:00",
+    "2027-01-15T15:00:00-05:00",
+    "2027-01-17T00:00:00-05:00",
+    "2027-01-18T00:00:00-05:00",
+    "2027-01-18T09:00:00-05:00",
+    "2027-01-18T09:10:00-05:00",
+    "2027-01-18T11:00:00-05:00",
+    "2027-01-28T00:00:00-05:00"
+  ],
+  "list": [
+    {
+      "at": "2027-01-14T23:59:00-05:00",
+      "why": "the concert ends at 01:00 tomorrow: no free period before",
+      "days": {
+        "Today": ["Now | 22:00 – 01:00 | Concert | Hall A"],
+        "Tomorrow": [
+          "00:00 – 00:30 | Launch",
+          "12 h free",
+          "13:00 – 15:00 | Final exam | Room 12"
+        ],
+        "Monday": ["09:00 – 11:00 | Lab | Room 3"]
+      },
+      "ending": "No classes through 27 Jan"
+    },
+    {
+      "at": "2027-01-15T00:40:00-05:00",
+      "why": "the concert of yesterday is still in progress, so it is in today",
+      "days": {
+        "Today": [
+          "Now | 22:00 – 01:00 | Concert | Hall A",
+          "12 h free",
+          "13:00 – 15:00 | Final exam | Room 12"
+        ],
+        "Monday": ["09:00 – 11:00 | Lab | Room 3"]
+      },
+      "ending": "No classes through 27 Jan"
+    }
+  ]
+}

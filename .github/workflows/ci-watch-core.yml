@@ -1,0 +1,33 @@
+name: CI watch rules
+
+# The rules of time of the Apple Watch app (mobile/watch/core), without a Mac. The
+# examples of mobile/watch/contract are also read by Jest, in ci-mobile.yml.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mobile/watch/core/**"
+      - "mobile/watch/contract/examples/**"
+      - "!mobile/watch/**/*.md"
+      - ".github/workflows/ci-watch-core.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref != 'refs/heads/main' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Test the rules of time
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container: swift:6.2-noble
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Test
+        working-directory: mobile/watch/core
+        run: swift test
