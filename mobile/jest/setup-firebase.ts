@@ -11,9 +11,7 @@ jest.mock("@react-native-firebase/crashlytics", () => ({
   crash: jest.fn(),
 }))
 
-// Messaging: the module-init setBackgroundMessageHandler call (the one
-// documented top-level native access) hits a jest.fn() here, so importing
-// @/firebase stays safe off-device. getToken defaults to resolving a token;
+// Messaging: getToken defaults to resolving a token;
 // onMessage/onTokenRefresh return an unsubscribe spy so the seam can hand it
 // back. Tests override per-case (Platform.OS, null APNS, getToken rejection).
 jest.mock("@react-native-firebase/messaging", () => ({

@@ -98,6 +98,8 @@
   "developer.devImport.submit": "Importer",
   "developer.gallery.label": "Galerie de composants",
   "developer.gallery.hint": "Chaque état de composant, un écran chacun",
+  "developer.background.title": "Étapes en arrière-plan",
+  "developer.background.export": "Exporter les étapes",
   "developer.tasks.title": "Comment les tâches sont retrouvées",
   "developer.tasks.1": "Même cours",
   "developer.tasks.2": "Mêmes cours, heure et salle",
