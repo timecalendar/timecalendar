@@ -439,7 +439,9 @@ work as follows.
   had closed the first line. A deletion always leaves before what the student did after it. So a text that is brought back
   while the deletion of its item still waits is thrown away by that deletion, and is offered again as it was last typed, in
   an open line. The rest of the line goes once this device has read what the account keeps for each of its items. An answer
-  alone is not enough, because the text that stays may come on a later page.
+  alone is not enough, because the text that stays may come on a later page. When the student brought the same text back
+  twice, the line of the second copy waits for the first one too. When a copy loses this text and no other copy shows it, the
+  text is offered again, in an open line with 30 new days.
 - A text that the student rewrote or deleted after [Restaurer] is not offered again, unless a later deletion opens its line, as
   below. Another text of the same item that they did not touch still is. A refusal changes nothing: the text is on the screen,
   marked as refused.
