@@ -1188,11 +1188,19 @@ export class Judge {
   ): void {
     const itemsOf = (lines: readonly OfferedText[]) =>
       lines.flatMap((line) => [line, ...line.tasks])
+    // The first series of a family comes back under another id, and says whose it was.
+    const isItsFamily = (item: LocalRecord, shown: LocalRecord) =>
+      item.kind === "personalEvent" &&
+      Boolean(item.fields.repeat) &&
+      !item.fields.partOf &&
+      (shown.fields.partOf as { event?: string } | null)?.event === item.record
     const isWhole = (item: LocalRecord, shown: LocalRecord) =>
       Object.entries(item.fields).every(
         ([name, value]) =>
           // Its event has another id now.
-          name === "owner" || encode(shown.fields[name]) === encode(value),
+          name === "owner" ||
+          (name === "partOf" && isItsFamily(item, shown)) ||
+          encode(shown.fields[name]) === encode(value),
       )
     const items = itemsOf(offered)
     for (const [key, shown] of dump) {
@@ -3234,12 +3242,7 @@ export class Judge {
         ...[...this.#writes.values()].flat().filter(isStillThere),
       ]
       this.#excuse(
-        // Another device can have made the same changed date since.
-        waiting.filter(
-          ({ key, acceptedAt }) =>
-            refusedItems.has(key) &&
-            (!live.has(key) || acceptedAt.length === 0),
-        ),
+        waiting.filter(({ key }) => refusedItems.has(key) && !live.has(key)),
         "refused",
       )
     }
@@ -3301,11 +3304,24 @@ export class Judge {
       this.#use(isInPlaceOfNew ? "restoredCalendar" : deletion.excuse)
     }
 
-    const isDeleted = new Set(
-      deleted.filter(this.#isForGood).map(({ item }) => item),
+    const gone = deleted.filter(this.#isForGood)
+    const isDeleted = new Set(gone.map(({ item }) => item))
+    // A task that went with its event on a device can be on another one in the account. A
+    // device whose move to that event still waited deletes the task by its own name.
+    const isOnOthers = ({ key, goneWith }: Deletion) =>
+      [...this.#ownersOf(key)].some((event) => event !== goneWith)
+    const isDeletedAlone = new Set(
+      gone
+        .filter(
+          (deletion) =>
+            deletion.goneWith === null ||
+            !isOnOthers(deletion) ||
+            deletion.own.some((write) => fieldOf(write) === "owner"),
+        )
+        .map(({ item }) => item),
     )
     for (const name of side.known) {
-      if (names.has(name) || isDeleted.has(name) || side.givenUp.has(name))
+      if (names.has(name) || isDeletedAlone.has(name) || side.givenUp.has(name))
         continue
       if (this.#wentWithEvent(account, name, isDeleted)) continue
       if (devices.some(({ dump }) => this.#namesOf(dump).has(name))) continue
@@ -3628,13 +3644,20 @@ export class Judge {
   }
 
   /**
-   * A task moved to an event that the account had deleted: it goes with that event (D02).
-   * Its phone was copied before, and the copy still has the task where it was.
+   * A task moved to an event that the account had deleted by then: it goes with that event
+   * (D02). Its phone was copied before, and the copy still has the task where it was.
    */
   #isOnDeleted(account: number, write: Write): boolean {
     if (fieldOf(write) !== "owner") return false
+    const { dead, deaths, restores } = this.#side(account)
     const event = eventOf({ owner: JSON.parse(write.value) as Json })
-    return event !== null && this.#side(account).dead.has(event)
+    const diedAt = deaths.get(event ?? "")?.at ?? 0
+    const since = restores.at(-1)?.at ?? 0
+    return (
+      event !== null &&
+      dead.has(event) &&
+      !write.arrivedAt.some((at) => at > since && at < diedAt)
+    )
   }
 
   /** A restore took the deletion of this item, and what was typed there by then. */
@@ -3758,9 +3781,9 @@ export class Judge {
    */
   #isDeletedUnsent(write: Write): boolean {
     const { isTakenAway, account, at, value } = write
-    const restoredAt =
-      account === null ? null : this.#side(account).restores.at(-1)?.at
-    const since = isTakenAway ? (restoredAt ?? at) : at
+    const restored =
+      account === null ? null : this.#side(account).restores.at(-1)
+    const since = isTakenAway ? (restored?.at ?? at) : at
     const isUnder = (one: Write | null): boolean =>
       one !== null && (one === write || isUnder(one.replaced))
     const hadToLeave = (deletion: Deletion) =>
@@ -3773,11 +3796,17 @@ export class Judge {
           !refused.has(write.key) &&
           !refused.has(deletion.goneWith ?? ""),
       )
-    const wasShown = ({ key, shown, isBack }: Deletion) =>
+    // No other device had it when the restore took it: that one gives it back.
+    const isOnlyOn = (device: number) =>
+      !restored?.holders.some(
+        ({ id, dump }) => id !== device && this.#holds(dump, write),
+      )
+    const wasShown = ({ key, shown, isBack, device }: Deletion) =>
       isBack &&
       isTakenAway &&
       key === write.key &&
-      encode(shown[fieldOf(write)]) === value
+      encode(shown[fieldOf(write)]) === value &&
+      isOnlyOn(device)
     return (
       (isTakenAway ||
         write.carriers.every((one) => one.isRefused || one.isGone)) &&
@@ -4462,22 +4491,17 @@ export class Judge {
       if (!offered.includes(field) || !last) return []
       // The date followed its series after that, or a part was cut: the student saw the
       // later text there.
-      const isFollowed = own.some(
-        (one, index) =>
-          one.isRepair &&
-          (one.device === last.device || one.previous === last.value) &&
-          index > own.indexOf(last),
-      )
-      if (isFollowed) return []
+      const isFollowed = (text: Write) =>
+        own.some(
+          (one, index) =>
+            one.isRepair &&
+            (one.device === text.device || one.previous === text.value) &&
+            index > own.indexOf(text),
+        )
       const typed = own.filter(({ isRepair }) => !isRepair)
-      return [...new Set([last, ...this.#getHidden(account, typed)])].map(
-        (one) => ({
-          item,
-          field,
-          last: one,
-          latest: last,
-        }),
-      )
+      return [...new Set([last, ...this.#getHidden(account, typed)])]
+        .filter((one) => !isFollowed(one))
+        .map((one) => ({ item, field, last: one, latest: last }))
     })
     for (const { item, field, last, latest } of texts) {
       const { value } = last
