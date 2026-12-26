@@ -85,7 +85,7 @@ save is kept as typed. Days picked in "Répéter" change the rule and not `shift
 **When the repetition changes** (how often, or on which days), the day on the form is one of its dates. "The following ones" start on it.
 When that day is before the open date, and no other date shows or was changed from that day until the open one, the new series takes the name of that day: Thursday the 15th moved to Monday the 12th with "lun. et jeu."
 gives 12, 15, 19, and the open date needs no event of its own. The same holds for the first date of a later part, whose `partOf` then names that day. When another date is in between, it stays, the day typed is for the open date
-only, and the others go on after its old day. "All" counts from the first date, and is offered only when the new repetition then gives the same dates as "the following ones" from the day on the form on. On the first date that shows, the whole series starts on that day, also when an earlier date was removed. For a date that already had its own day or hour, the day that counts is the one the series gives for it. When the open date
+only, and the others go on after its old day. Another part of the series that starts from that day until the open date counts as such a date, also when it shows no date. "All" counts from the first date, and is offered only when the new repetition then gives the same dates as "the following ones" from the day on the form on. On the first date that shows, the whole series starts on that day, also when an earlier date was removed. For a date that already had its own day or hour, the day that counts is the one the series gives for it. When the open date
 already was an event of its own, with the day and the hour of the series, it becomes the date of the new repetition on that day: it takes its name, and its old name is free again. So the calendar has the same days with or
 without notes on that date. When the days of the week leave out the day just typed, that day stays on the open date only.
 
@@ -144,3 +144,5 @@ asks before it deletes, as today.
   option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `54933076cf73` (without this section)
 - D03, amendment (the last date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 1), 2026-12-26, verdict
   option A, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `607339e17e5d` (without this section)
+- D03, amendment (another part between the two days): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-part-between, round 3), 2026-12-26, verdict
+  approved with the text of the advisor, applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `728ade462bf6` (without this section)
