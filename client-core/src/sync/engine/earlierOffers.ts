@@ -141,6 +141,32 @@ export const getItems = (offer: OfferedText): readonly LocalRecord[] => [
 const getLater = (one: Instant, other: Instant): Instant =>
   Date.parse(one) < Date.parse(other) ? other : one
 
+/**
+ * The student closed it. A line that waits for the account is stored as closed too, but
+ * they asked for its text.
+ */
+const isShut = ({ closed, restored }: OfferedText): boolean =>
+  closed && !restored
+
+/**
+ * The line of an earlier text. A line that waits for the account is touched only for its
+ * own item: when the line of this text waits already, it goes on, and the text gets one
+ * more. So it does when the line would close at once (`isTaken`).
+ */
+export function getFreeId(
+  item: LocalRecord,
+  offers: readonly OfferedText[],
+  isTaken: (line: LocalRecord) => boolean = () => false,
+): string {
+  const line = { ...item, record: getEarlierId(item) }
+  const isWaiting = offers.some(
+    (one) => one.restored && keyOf(one) === keyOf(line),
+  )
+  return isWaiting || isTaken(line)
+    ? getFreeId(line, offers, isTaken)
+    : line.record
+}
+
 type Lines = {
   offer: (offer: OfferedText) => void
   dropOffer: (offer: RecordRef) => void
@@ -154,19 +180,22 @@ type NewLine = {
   readonly joined?: readonly OfferedText[]
   /** The texts on this device that the account lost, of the item and its tasks. */
   readonly held?: readonly LocalRecord[]
+  /** The text left the screen just now: its 30 days start, also in a line that is there. */
+  readonly isLost?: boolean
   readonly now: Instant
 }
 
 /**
  * Offers the new line, and never loses an earlier text for it. The earlier text
  * of a task stays in the line of its event, as one more task. No text is in two
- * lines. A line that was brought back is an ordinary one again: a text that
- * joins it, or the id that it moves to, is on no screen. Only a closed one that
- * joins a line that waits for the account waits with it.
+ * lines of a list. A line that was brought back is an ordinary one again, open and with 30
+ * new days: a text that joins it, or the id that it moves to, is on no screen, and
+ * the student did not close it. Only when it joins a line that the student closed, it
+ * stays closed too.
  */
 export function offerOver(
   lines: Lines,
-  { offers, next: newer, joined = [], held = [], now }: NewLine,
+  { offers, next: newer, joined = [], held = [], isLost, now }: NewLine,
 ): void {
   const isOf = (item: RecordRef) => (one: RecordRef) =>
     keyOf(one) === keyOf(item)
@@ -184,23 +213,29 @@ export function offerOver(
   const isTask = new Set(next.tasks.map(keyOf))
   const before = [...offered, ...held].filter((one) => isTask.has(keyOf(one)))
 
-  const again = offers.filter(isShownAgain(next))
-  // Nobody names here the tasks of a line under the id of an earlier text, nor those
-  // of one that waits for the answer of the account. What the student closed stays so.
+  // Not one that waits for the account: it is about its own item.
+  const again = offers
+    .filter(({ restored }) => !restored)
+    .filter(isShownAgain(next))
+  // Nobody names here the tasks of a line under the id of an earlier text, nor those of
+  // the line of this item when it was waiting. What the student closed stays so.
   const waiting = [
     ...(present?.restored ? [present] : []),
-    ...again.filter(({ closed, restored }) => !closed || restored),
+    ...again.filter(({ closed }) => !closed),
   ].flatMap(({ tasks }) => tasks)
   for (const offer of [...joined, ...again]) lines.dropOffer(offer)
+  let others = offers
   if (present && isOtherText(present, next.fields)) {
-    const record = getEarlierId(present)
+    const record = isShut(present)
+      ? getEarlierId(present)
+      : getFreeId(present, offers)
     const there = offers.find(isOf({ kind: present.kind, record }))
     // It is one line with the one that is there. A task that nobody has read keeps it
-    // open, and what waits for the account goes on waiting.
-    const { offeredAt, tasks, closed, restored } = there ?? {
+    // open. One that waits for the account says the same, and stays as it is.
+    const { offeredAt, tasks, closed } = there ?? {
       ...present,
       tasks: [],
-      restored: false,
+      closed: isShut(present),
     }
     const isClosed = present.closed && closed
     const moved = {
@@ -208,18 +243,21 @@ export function offerOver(
       record,
       fields: keepFamily(present),
       tasks,
-      offeredAt: getLater(present.offeredAt, offeredAt),
+      offeredAt:
+        present.restored && !isClosed
+          ? now
+          : getLater(present.offeredAt, offeredAt),
       closed: isClosed,
-      restored: isClosed && restored,
+      restored: false,
     }
-    lines.offer(moved)
+    if (!there?.restored) {
+      lines.offer(moved)
+      others = [moved, ...offers.filter((one) => !isOf(moved)(one))]
+    }
   }
   for (const item of held.filter(isOf(next))) {
-    const record = getEarlierId(item)
-    const isThere = [
-      ...offers,
-      ...(present ? [{ ...present, record: getEarlierId(present) }] : []),
-    ].some(isOf({ kind: item.kind, record }))
+    const record = getFreeId(item, others)
+    const isThere = others.some(isOf({ kind: item.kind, record }))
     if (isThere || !isOtherText(item, next.fields)) continue
     const { deletedHere } = next
     const { kind } = item
@@ -240,13 +278,15 @@ export function offerOver(
         ({ kind, fields }) => kind === item.kind && !isOtherText(item, fields),
       ),
   )
+  const isAsked = olds.some(({ restored }) => restored)
   lines.offer({
     ...line,
     ...(olds.length > 0 && {
-      offeredAt: isNew
-        ? now
-        : olds.map(({ offeredAt }) => offeredAt).reduce(getLater),
-      closed: !isNew && olds.every(({ closed }) => closed),
+      offeredAt:
+        isNew || isAsked || isLost
+          ? now
+          : olds.map(({ offeredAt }) => offeredAt).reduce(getLater),
+      closed: !isNew && olds.every(isShut),
     }),
     restored: false,
   })

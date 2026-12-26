@@ -440,17 +440,27 @@ work as follows.
   while the deletion of its item still waits is thrown away by that deletion, and is offered again as it was last typed, in
   an open line. The rest of the line goes once this device has read what the account keeps for each of its items. An answer
   alone is not enough, because the text that stays may come on a later page.
-- A text that the student rewrote or deleted after [Restaurer] is not offered again. Another text of the same item that they
-  did not touch still is. A refusal changes nothing: the text is on the screen, marked as refused.
+- A text that the student rewrote or deleted after [Restaurer] is not offered again, unless a later deletion opens its line, as
+  below. Another text of the same item that they did not touch still is. A refusal changes nothing: the text is on the screen,
+  marked as refused.
 - When a part cannot come back, because another device already wrote it, the line is closed and stays listed. Without an
   account nobody answers, and [Restaurer] ends the line at once.
-- A deletion that adds to a `restored` line, or moves it, makes it an ordinary line again.
+- A deletion that adds to a `restored` line, or moves it, makes it an ordinary line again, open and with 30 new days, because
+  the student did not close it. It stays closed only when it moves onto a line that the student closed. The engine does not look
+  at the item then, so the student may see one line too many, for a text that is back on the screen or that they deleted since.
+- A line that waits for the account is touched only for its own item, never for the work of another line. It is not merged,
+  replaced or dropped for another one, and it says nothing about what the student could read. When the same text needs a line
+  meanwhile (it is thrown away, it loses, it was typed here again, or its open line makes room for a newer text), it gets one
+  more line, with an id made from the id of the first. The student may see one line too many. Another device, where no line
+  waits, gives it the usual id: when both bring it back, the student has it twice.
+- A text that loses while an open line says it already has 30 new days in that line, because it was on the screen until now.
+  When the item of that line is back with another text, the line closes by itself, so the text gets one more line, open.
 - A line never loses its text to a newer one, with one exception (D02, loss 10). An item that is offered may live again, then be
   deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, open or
   closed as it was, with the date of its first offer. Its id is made from its texts, so it is the same on every device that holds
   the same texts. A text that a restore took, and that this device still shows or sends back, gets such a line too. When an
   earlier text is thrown away once more, it takes the line of the item again, open and with 30 new days, and the other one moves
-  aside.
+  aside. A line of that text that waits for the account stays.
 - When a text typed here waits and the deletion brings another text for the same field, the device compares
   `discardedVersions` with the `seen` of its row. Not above: only the text typed here is offered. Above, or without a
   version: both are. The text of the account takes the line of the item, with the tasks of the event. The one typed here
@@ -481,6 +491,10 @@ work as follows.
   line. After these 30 days nothing more is owed. When the student presses [Restaurer] while this same text is being sent
   already, the line becomes `restored`. A line that the student closed stays closed, whatever the account answers, also when
   the line moves to another event, unless they press [Restaurer] on it.
+- The student may also bring back the same text from another line, or only a part of a line may come back. When that text leaves
+  the screen before the account has it, it can stay in the closed line. Nothing announces it again: it is under "Textes
+  supprimés" until the 30 days of that line end. When these 30 days end before the account has answered, and only a part of the
+  line had come back, that text is gone.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. Only an open or a `restored` line whose own text is waiting to be sent stays longer: when this text loses, the line

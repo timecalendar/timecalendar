@@ -15,6 +15,7 @@ import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
 import {
   getEarlierId,
+  getFreeId,
   getItems,
   getReplacing,
   getTexts,
@@ -518,9 +519,9 @@ export function getExpiredOffers(
 }
 
 /**
- * Whether the student could read this text in a line before. Not in an open one,
- * or one that was brought back, that only waited for the answer about its item:
- * the text was on the screen. A line that the student closed was read. A line
+ * Whether the student could read this text in a line before. Not in an open one that only
+ * waited for the answer about its item: the text was on the screen. One that was brought
+ * back is in no list, so it says nothing. A line that the student closed was read. A line
  * moves to `getEarlierId` when a newer text takes its place, so each text is found
  * under both ids.
  */
@@ -531,12 +532,12 @@ function getIsRead({
 }: Before): (item: LocalRecord) => boolean {
   const sending = getFieldsOf(records, getSending(queue))
   const lines = new Map<string, { item: LocalRecord; closed: boolean }[]>()
-  for (const offer of offers)
+  for (const offer of offers.filter(({ restored }) => !restored))
     for (const item of getItems(offer))
       for (const record of [item.record, getEarlierId(item)]) {
         const key = keyOf({ kind: item.kind, record })
         const same = lines.get(key)
-        const line = { item, closed: offer.closed && !offer.restored }
+        const line = { item, closed: offer.closed }
         if (same) same.push(line)
         else lines.set(key, [line])
       }
@@ -559,9 +560,14 @@ function moveUnread(
   offer: OfferedText,
   unread: readonly LocalRecord[],
   find: Find,
-  now: Instant,
+  { offers, now }: Pick<Before, "offers" | "now">,
 ): OfferedText {
   if (unread.length === 0) return offer
+  // Its item is back with another text: a line there would close.
+  const isTaken = (line: LocalRecord) => {
+    const shown = find(restoredRef(line))
+    return shown !== undefined && isOtherText(line, shown)
+  }
   const moves = new Set(unread.map(keyOf))
   const left: OfferedText = {
     ...offer,
@@ -583,7 +589,7 @@ function moveUnread(
       find(restored) && { personalEvent: restored.record }
     const next: OfferedText = {
       kind: item.kind,
-      record: getEarlierId(item),
+      record: getFreeId(item, offers, isTaken),
       fields: { ...keepFamily(item), ...(owner && { owner }) },
       tasks: [],
       deletedHere: offer.deletedHere,
@@ -591,7 +597,7 @@ function moveUnread(
       closed: false,
       restored: false,
     }
-    offerOver(draft, { offers: draft.offers, next, now })
+    offerOver(draft, { offers: draft.offers, next, isLost: true, now })
   }
   return left
 }
@@ -668,12 +674,18 @@ export function closeRestored(
   // Few pages ask it.
   let isRead: ReturnType<typeof getIsRead> | null = null
   let isLost: ReturnType<typeof getIsLost> | null = null
+  let hasMoved = false
+  // As they were before the first one closed: their order changes nothing.
+  const page = { offers, now: before.now }
   for (const offer of offers) {
+    // A text of a line before this one is in it now, or took it along.
+    if (hasMoved && !draft.offers.includes(offer)) continue
     const items = getItems(offer)
     if (offer.restored) {
       isLost ??= getIsLost(before, find, offers)
       const lost = items.filter(isLost)
-      const left = moveUnread(draft, offer, lost, find, before.now)
+      const left = moveUnread(draft, offer, lost, find, page)
+      hasMoved ||= lost.length > 0
       if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)
       else if (left !== offer)
         draft.offer({ ...left, closed: true, restored: true })
@@ -688,7 +700,8 @@ export function closeRestored(
           isRead ??= getIsRead(before)
           return !isRead(item) && !isShown(item, find)
         })
-    endOffer(draft, moveUnread(draft, offer, unread, find, before.now), find)
+    endOffer(draft, moveUnread(draft, offer, unread, find, page), find)
+    hasMoved ||= unread.length > 0
   }
 }
 
