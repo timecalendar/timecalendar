@@ -1287,9 +1287,10 @@ export class Judge {
    * text loses, the line starts its 30 days then" (`design.md`). Not when only a part of
    * the line came back: that line waits for nothing after its 30 days.
    * And that line is open, because the student did not close it. One that was open
-   * before already announced the text, and keeps its date. The limit of `design.md` is a
-   * line with that text that was plainly closed before: they closed it, or a part of it
-   * could not come back.
+   * before already announced the text, and keeps its date. It closes by itself only when
+   * another device brought all of it back (`design.md`). The limit there is a line with
+   * that text that was plainly closed before: they closed it, or a part of it could not
+   * come back.
    */
   keepsAsked(device: number, before: Holding, after: Holding): void {
     const has =
@@ -1318,6 +1319,10 @@ export class Judge {
         `device ${device} was asked for ${lost.value}, which no account had, and holds it nowhere any more`,
       )
     const since = this.#leastShown(device, this.#now())
+    const isBack = (offer: OfferedText) =>
+      [offer, ...offer.tasks].every((item) =>
+        getRestoredKeys(item).some((key) => after.dump.has(key)),
+      )
     const silent = mine.find((one) => {
       const lines = linesOf(after, one)
       const hasLeft = isShown(before, one) && !isShown(after, one)
@@ -1325,10 +1330,15 @@ export class Judge {
       if (!hasLeft || lines.length === 0) return false
       const open = lines.filter(({ closed }) => !closed)
       const earlier = linesOf(before, one)
-      return open.length === 0
-        ? !earlier.some(({ closed }) => closed)
-        : earlier.every(({ closed }) => closed) &&
-            open.every(({ offeredAt }) => Date.parse(offeredAt) < since)
+      const wereOpen = earlier.filter(({ closed }) => !closed)
+      if (open.length === 0)
+        return wereOpen.length === 0
+          ? earlier.length === 0
+          : !wereOpen.some(isBack)
+      return (
+        wereOpen.length === 0 &&
+        open.every(({ offeredAt }) => Date.parse(offeredAt) < since)
+      )
     })
     if (silent)
       throw new Violation(
