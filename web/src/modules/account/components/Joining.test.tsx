@@ -1,7 +1,10 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import examples from "@timecalendar/client-core/examples/repeats.json"
-import type { FieldDifference } from "@timecalendar/client-core/sync"
+import type {
+  DateDifference,
+  FieldDifference,
+} from "@timecalendar/client-core/sync"
 import {
   DIFFERENCES,
   IDENTITIES,
@@ -12,7 +15,6 @@ import {
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { i18n } from "@/lib/i18n"
-import type { StoredEvents } from "@/modules/calendar/business/eventDates"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import {
   BASKET,
@@ -389,6 +391,12 @@ describe("joining", () => {
     field: "hidden",
     onDevice: true,
     inAccount: false,
+    date: {
+      startsAt: null,
+      question: "removed",
+      onDevice: "removed",
+      inAccount: "shown",
+    },
   }
 
   it.each([
@@ -419,58 +427,56 @@ describe("joining", () => {
     )
   })
 
-  it("does not call a date removed when an event replaces it", async () => {
+  const startsAt = "2026-11-05T17:30:00.000Z"
+  it.each<[DateDifference, string]>([
+    [
+      {
+        startsAt,
+        question: "removed",
+        onDevice: "removed",
+        inAccount: "shown",
+      },
+      "Date supprimée : jeu. 5 nov. 2026Dans ce navigateurOuiDans votre compteNon",
+    ],
+    [
+      {
+        startsAt,
+        question: "changed",
+        onDevice: "shown",
+        inAccount: "changed",
+      },
+      "Date modifiée : jeu. 5 nov. 2026Dans ce navigateurNonDans votre compteOui",
+    ],
+    [
+      { startsAt, question: null, onDevice: "changed", inAccount: "removed" },
+      "Date : jeu. 5 nov. 2026Dans ce navigateurModifiéeDans votre compteSupprimée",
+    ],
+    [
+      {
+        startsAt: null,
+        question: null,
+        onDevice: "removed",
+        inAccount: "changed",
+      },
+      "DateDans ce navigateurSuppriméeDans votre compteModifiée",
+    ],
+  ])("says what each side did of a date: %j", async (date, line) => {
+    // What this browser holds by then is another thing: the account is in it.
     const close = await openStoredSeries({
-      rows: [BASKET, ON_FRIDAY],
-      marks: [hideDate("2026-10-22"), hideDate("2026-11-05")],
+      rows: [{ ...BASKET, title: "Handball" }, ON_FRIDAY],
+      marks: [hideDate("2026-10-22")],
     })
-    const markOf = (day: string) => ({
+    const mark = {
       ...HIDDEN,
       name: "Basket",
-      record: getDerivedId("dateMark", BASKET.id, day),
-    })
-    const days = ["2026-10-22", "2026-11-05"]
-    arriving({ step: "ask", sheet: SHEETS.full }, days.map(markOf))
-    await press("Ajouter")
-    await press("Comparer")
-    const lines = within(await dialog("Comparer")).getAllByRole("listitem")
-    const values = "Dans ce navigateurOuiDans votre compteNon"
-    expect(lines.map(({ textContent }) => textContent)).toEqual([
-      `Basket · Date modifiée : jeu. 22 oct. 2026${values}`,
-      `Basket · Date supprimée : jeu. 5 nov. 2026${values}`,
-    ])
-    await close()
-  })
-
-  const time = {
-    start: "2026-10-16T16:30:00.000Z",
-    end: "2026-10-16T18:00:00.000Z",
-  }
-  const moved = { ...BASKET.repeat!, shift: 1, from: "2026-10-16" }
-  it.each<[string, StoredEvents["rows"], string]>([
-    [
-      "the day that the student saw, once the series is on Fridays",
-      [{ ...BASKET, time, repeat: moved }],
-      "Date supprimée : ven. 6 nov. 2026",
-    ],
-    [
-      "no day, with a rule of a later version",
-      [{ ...BASKET, repeat: { pattern: "laterPattern" } }],
-      "Date supprimée",
-    ],
-    ["no day, once the series is gone", [], "Date supprimée"],
-  ])("says of a removed date %s", async (_, rows, label) => {
-    const day = "2026-11-05"
-    const close = await openStoredSeries({ rows, marks: [hideDate(day)] })
-    const record = getDerivedId("dateMark", BASKET.id, day)
-    const mark = { ...HIDDEN, name: "Basket", record }
+      record: getDerivedId("dateMark", BASKET.id, "2026-10-22"),
+      date,
+    }
     arriving({ step: "ask", sheet: SHEETS.full }, [mark])
     await press("Ajouter")
     await press("Comparer")
     const sheet = within(await dialog("Comparer"))
-    expect(sheet.getByRole("heading", { level: 3 }).textContent).toBe(
-      `Basket · ${label}`,
-    )
+    expect(sheet.getByRole("listitem").textContent).toBe(`Basket · ${line}`)
     await close()
   })
 
@@ -485,6 +491,36 @@ describe("joining", () => {
       expect.stringMatching(/^Badminton · RépétitionDans ce navigateur/),
       "Badminton · RépétitionDans votre compte, une date de cet événement peut être en trop ou manquer. Vérifiez votre calendrier.",
     ])
+  })
+
+  it.each<[string, object, FieldDifference[], RegExp]>([
+    [
+      "shows two rules that a student can tell apart",
+      { unit: "month" },
+      [PART],
+      /Tous les jeudis.*Tous les mois, le 15$/,
+    ],
+    [
+      "says that dates can differ when both rules read the same",
+      { shift: 1 },
+      [PART],
+      /RépétitionDans votre compte, une date .* en trop ou manquer/,
+    ],
+    [
+      "says it too when the series it comes from is the same",
+      { shift: 1 },
+      [],
+      /RépétitionDans votre compte, une date .* en trop ou manquer/,
+    ],
+  ])("%s", async (_, change, more, text) => {
+    const { rule } = examples
+    const both = { onDevice: rule, inAccount: { ...rule, ...change } }
+    const all = [{ ...RULE, ...both }, ...more]
+    arriving({ step: "ask", sheet: SHEETS.full }, all)
+    await press("Ajouter")
+    await press("Comparer")
+    const sheet = within(await dialog("Comparer"))
+    expect(sheet.getByRole("listitem")).toHaveTextContent(text)
   })
 
   it("says once what it has no words for, and shows no code", async () => {

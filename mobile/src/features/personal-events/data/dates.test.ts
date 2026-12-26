@@ -240,7 +240,7 @@ it.each<[string, PersonalEventRow, (string | null)[]]>([
       [series, DENTIST, ON_FRIDAY],
       [
         { ...mark, id: "changed", day: "2026-10-22" },
-        { ...mark, id: "removed", day: "2026-11-05" },
+        { ...mark, id: "removed", day: "2026-11-05", hidden: false },
       ],
     ),
   ).toEqual(
@@ -248,7 +248,12 @@ it.each<[string, PersonalEventRow, (string | null)[]]>([
       ["changed", "removed"].map((id, index) => {
         const day = days[index]
         const startsAt = day ? new Date(day) : null
-        return [id, { isReplaced: id === "changed", startsAt }]
+        const isReplaced = id === "changed"
+        // The mark of a date that came back.
+        const isHidden = id === "changed"
+        // Nobody can tell which part of the series it is in.
+        const name = day ? "Basketball" : null
+        return [id, { name, isHidden, isReplaced, startsAt }]
       }),
     ),
   )

@@ -1,15 +1,12 @@
-import {
-  intlClock,
-  type MarkedDate,
-  markedDate,
-} from "@timecalendar/client-core/events"
+import { intlClock, markReader } from "@timecalendar/client-core/events"
+import type { TFunction } from "i18next"
 import { useMemo } from "react"
 import { isInSeries, toDatedEvent } from "@/modules/calendar/business/repeats"
 import {
   useWorkspaceStore,
   type WorkspaceStore,
 } from "@/modules/calendar/store/calendarStore"
-import type { DateMarkRow } from "@/modules/calendar/store/workspaceRows"
+import { dayOfYearOf } from "./moments"
 
 // What the mark of a date says to a student: a mark only has the name of its date.
 
@@ -17,30 +14,47 @@ import type { DateMarkRow } from "@/modules/calendar/store/workspaceRows"
 export const markLabel = ({ isReplaced }: { isReplaced: boolean }) =>
   isReplaced ? "changedDate" : "removedDate"
 
-type Marked = MarkedDate<ReturnType<typeof toDatedEvent>>
+/** "date" when what happened to it is said beside. */
+export type DateLabel = ReturnType<typeof markLabel> | "date"
+
+/** "Date supprimée : jeu. 5 nov. 2026", without a day when nothing here gives it. */
+export const dateText = (
+  { label, day }: { label: DateLabel; day: Date | null },
+  t: TFunction<"account">,
+  language: string,
+) =>
+  day
+    ? t(`compare.${label}On`, { day: dayOfYearOf(day, language) })
+    : t(`compare.fields.${label}`)
 
 /** Reads the marks of these events. */
-export function markReader(
-  events: WorkspaceStore["personalEvents"],
-): (mark: Pick<DateMarkRow, "date">) => Marked {
-  const content = {
-    events: events.filter(isInSeries).map(toDatedEvent),
-    marks: [],
-  }
-  return ({ date }) => markedDate(content, date, intlClock)
-}
+export const openMarks = (events: WorkspaceStore["personalEvents"]) =>
+  markReader(
+    { events: events.filter(isInSeries).map(toDatedEvent), marks: [] },
+    intlClock,
+  )
+
+type Marked = ReturnType<ReturnType<typeof openMarks>>
 
 /** By the record of a mark. */
 export type MarkedDates = ReadonlyMap<
   string,
-  Pick<Marked, "date" | "isReplaced">
+  Marked & {
+    /** False once the date is back in its series. */
+    isHidden: boolean
+  }
 >
 
 export function useMarkedDates(): MarkedDates {
   const events = useWorkspaceStore((state) => state.personalEvents)
   const marks = useWorkspaceStore((state) => state.dateMarks)
   return useMemo(() => {
-    const read = markReader(events)
-    return new Map(marks.map((mark) => [mark.id, read(mark)]))
+    const read = openMarks(events)
+    return new Map(
+      marks.map(({ id, date, hidden }) => [
+        id,
+        { ...read(date), isHidden: hidden },
+      ]),
+    )
   }, [events, marks])
 }

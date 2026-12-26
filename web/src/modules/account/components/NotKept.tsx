@@ -5,7 +5,6 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { countItems, haveNamedFields } from "../business/differences"
-import { useMarkedDates } from "../business/markedDates"
 import { DifferencesSheetUI } from "./DifferencesSheetUI"
 
 export type NotKeptProps = { differences: readonly FieldDifference[] }
@@ -14,7 +13,6 @@ export type NotKeptProps = { differences: readonly FieldDifference[] }
 export function NotKept({ differences }: NotKeptProps) {
   const { t } = useTranslation("account")
   const [comparing, setComparing] = useState(false)
-  const markedDates = useMarkedDates()
   const count = countItems(differences)
   const what = haveNamedFields(differences)
     ? "joining.notKeptSubjects"
@@ -28,7 +26,6 @@ export function NotKept({ differences }: NotKeptProps) {
       <DifferencesSheetUI
         open={comparing}
         differences={differences}
-        markedDates={markedDates}
         onClose={() => setComparing(false)}
       />
     </Stack>

@@ -36,10 +36,14 @@ it("follows the changed dates of the database", async () => {
   saveEvents({ rows: [BASKET], marks })
   const { result } = await renderHook(() => useMarkedDays())
   const thursday = {
+    name: "Basketball",
+    isHidden: true,
     isReplaced: false,
     startsAt: new Date("2026-10-22T16:30:00.000Z"),
   }
   const removed = {
+    name: "Basketball",
+    isHidden: true,
     isReplaced: false,
     startsAt: new Date("2026-11-05T17:30:00.000Z"),
   }

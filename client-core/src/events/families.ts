@@ -131,16 +131,24 @@ function openSeries<E extends DatedEvent>(
   }
 }
 
-/** Whether a series has a date of this name, hidden or not. */
-export function gives<E extends DatedEvent>(
+/** Whether a name is in the days of a series, which may give no date there. */
+export function covers<E extends DatedEvent>(
   { repeat, first, last }: Series<E>,
   name: Day,
 ): boolean {
   const day = numberOfDay(name) + repeat.shift
+  return day >= first && day <= last
+}
+
+/** Whether a series has a date of this name, hidden or not. */
+export function gives<E extends DatedEvent>(
+  series: Series<E>,
+  name: Day,
+): boolean {
+  const day = numberOfDay(name) + series.repeat.shift
   return (
-    day >= first &&
-    day <= last &&
-    daysOfRule(repeat, day, day).next().done === false
+    covers(series, name) &&
+    daysOfRule(series.repeat, day, day).next().done === false
   )
 }
 
@@ -151,7 +159,6 @@ export const nameOf = ({ shift }: Repeat, day: number): Day =>
 export const firstNameOf = (repeat: Repeat): Day =>
   nameOf(repeat, numberOfDay(repeat.from))
 
-/** Whether the part that covers this name is one that this version cannot read. */
 const isCoveredByUnread = <E>({ starts, unread }: Family<E>, name: Day) =>
   unread.has(starts.filter((day) => day <= name).at(-1) ?? null)
 
@@ -162,6 +169,8 @@ export type OpenContent<E extends DatedEvent> = {
   unsure: Map<string, DateOf>
   /** Those that two parts give: nothing says which one it is of, so it is of neither. */
   shared: Map<string, DateOf>
+  /** Whether the part that covers this name is one that this version cannot read. */
+  isUnread: (name: DateOf) => boolean
 }
 
 /** Every series, and `alone` the events that show once, at their own time. */
@@ -239,5 +248,9 @@ export function openContent<E extends DatedEvent>(
     }
     series.push(...own)
   }
-  return { series, alone, unsure, shared }
+  const isUnread = ({ event, day }: DateOf) => {
+    const family = families.get(event)
+    return family !== undefined && isCoveredByUnread(family, day)
+  }
+  return { series, alone, unsure, shared, isUnread }
 }

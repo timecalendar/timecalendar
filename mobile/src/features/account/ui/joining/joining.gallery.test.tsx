@@ -94,6 +94,8 @@ describe("for a screen reader", () => {
       ...["Basket", "Repeat", sentence],
       ...["Basket", "Changed date: Thu, Oct 22, 2026", ...mark],
       ...["Basket", "Deleted date: Thu, Nov 5, 2026", ...mark],
+      ...["Basket", "Date: Thu, Nov 12, 2026"],
+      ...["On this phone: Changed", "In your account: Deleted"],
     ])
   })
 

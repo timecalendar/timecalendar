@@ -19,14 +19,18 @@ export type LossWarningProps = {
 
 /** How many edits would be lost, which ones, and their texts to copy. */
 export function LossWarning({ ref, loss }: LossWarningProps) {
-  const { t } = useTranslation(["account", "calendar"])
+  const { t, i18n } = useTranslation(["account", "calendar"])
+  const { language } = i18n
   const copyText = useCopy()
   const countId = useId()
   const workspace = useWorkspaceStore()
   const repeatWords = useRepeatWords()
   const items = useMemo(
-    () => (loss ? readUnsentItems(workspace, loss.own, repeatWords) : []),
-    [workspace, loss, repeatWords],
+    () =>
+      loss
+        ? readUnsentItems(workspace, loss.own, { repeatWords, language })
+        : [],
+    [workspace, loss, repeatWords, language],
   )
 
   if (!loss?.count) return null

@@ -17,8 +17,8 @@ import { router } from "expo-router"
 import { AccountProvider } from "@/features/account/data"
 import { getJoining } from "@/features/account/data/joining"
 import { SyncStoppedNotice } from "@/features/account/ui/trouble/sync-stopped"
-import type { MarkedDay } from "@/features/personal-events/data"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
+import { BASKET_RULE } from "@/test-support/weekly-series"
 
 import { DifferencesContent } from "./differences-content"
 import { JoiningContent } from "./joining-content"
@@ -40,12 +40,6 @@ const mockSync = jest.fn()
 jest.mock("@/features/calendar/data", () => ({
   ...jest.requireActual("@/features/calendar/data/format"),
   useSyncCalendars: () => ({ sync: mockSync }),
-}))
-
-const mockMarkedDays = new Map<string, MarkedDay>()
-jest.mock("@/features/personal-events/data", () => ({
-  ...jest.requireActual<object>("@/features/personal-events/data"),
-  useMarkedDays: () => mockMarkedDays,
 }))
 
 const mockRouter = jest.mocked(router)
@@ -444,6 +438,26 @@ describe("the list of differences", () => {
     field: "hidden",
     onDevice: true,
     inAccount: false,
+    date: {
+      startsAt: null,
+      question: "removed",
+      onDevice: "removed",
+      inAccount: "shown",
+    },
+  } as const
+  const RULE = {
+    kind: "personalEvent",
+    record: "badminton",
+    name: "Badminton",
+    field: "repeat",
+    onDevice: { pattern: "laterPattern" },
+    inAccount: null,
+  } as const
+  const PART = {
+    ...RULE,
+    field: "partOf",
+    onDevice: null,
+    inAccount: { event: "3f0a", day: "2026-10-27" },
   } as const
   const openWith = async (...differences: readonly FieldDifference[]) => {
     const { client } = await open({
@@ -460,23 +474,37 @@ describe("the list of differences", () => {
     expect(screen.getByText("On this phone: Yes")).toBeOnTheScreen()
   })
 
-  it("says once what it has no words for", async () => {
-    const rule = {
-      ...HIDDEN,
-      kind: "personalEvent",
-      name: "Badminton",
-      field: "repeat",
-      onDevice: { pattern: "laterPattern" },
-      inAccount: null,
+  it("says what each side did of a date, when they did two things", async () => {
+    const date = {
+      startsAt: "2026-10-29T17:30:00.000Z",
+      question: null,
+      onDevice: "changed",
+      inAccount: "removed",
     } as const
-    const inAccount = { event: "3f0a", day: "2026-10-27" }
-    const later = { ...rule, field: "ofALaterVersion" }
-    await openWith(
-      rule,
-      { ...rule, field: "partOf", onDevice: null, inAccount },
-      later,
-      { ...later, field: "ofALaterVersionToo" },
-    )
+    await openWith({ ...HIDDEN, name: "Basket", date })
+    expect(screen.getByText("Basket")).toBeOnTheScreen()
+    expect(screen.getByText("Date: Thu, Oct 29, 2026")).toBeOnTheScreen()
+    expect(screen.getByText("On this phone: Changed")).toBeOnTheScreen()
+    expect(screen.getByText("In your account: Deleted")).toBeOnTheScreen()
+  })
+
+  it.each([
+    ["with the series it comes from", [PART]],
+    ["alone", []],
+  ])(
+    "says that dates can differ when two rules read the same, %s",
+    async (_, more) => {
+      const inAccount = { ...BASKET_RULE, shift: 1 }
+      await openWith({ ...RULE, onDevice: BASKET_RULE, inAccount }, ...more)
+      expect(screen.getAllByText("Repeat")).toHaveLength(1)
+      expect(screen.getAllByText(/may be extra or missing/)).toHaveLength(1)
+      expect(screen.queryByText(/Every Thursday/)).toBeNull()
+    },
+  )
+
+  it("says once what it has no words for", async () => {
+    const later = { ...RULE, field: "ofALaterVersion" }
+    await openWith(RULE, PART, later, { ...later, field: "ofALaterVersionToo" })
     expect(screen.getAllByText("Badminton")).toHaveLength(1)
     // The line of the rule tells the date that an event replaced too.
     expect(screen.getAllByText("Repeat")).toHaveLength(1)

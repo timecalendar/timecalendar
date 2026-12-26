@@ -11,6 +11,7 @@ import {
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import { toast } from "sonner"
 import { describe, expect, it, vi } from "vitest"
+import { i18n } from "@/lib/i18n"
 import type { StoredEvents } from "@/modules/calendar/business/eventDates"
 import {
   BASKET,
@@ -480,6 +481,32 @@ describe("the list of what would be lost", () => {
       await close()
     })
 
+    it("has its day in the language of the page", async () => {
+      const stored = { rows: [BASKET, ON_FRIDAY], marks: removed }
+      const waiting = [CHANGED, markOf(REMOVED_DAY)]
+      const { question, close } = await askWith(stored, waiting)
+      await act(() => i18n.changeLanguage("en"))
+      const lines = question.getAllByRole("listitem")
+      expect(lines.map(({ textContent }) => textContent)).toEqual([
+        expect.stringMatching(/^Personal event: Basket\nFri, Oct 23, 2026, /),
+        expect.stringMatching(/^Deleted date: Basket\nThu, Nov 5, 2026, /),
+      ])
+      await act(() => i18n.changeLanguage("fr"))
+      await close()
+    })
+
+    /** The series from this day on, under another title. */
+    const laterFrom = (day: string): StoredEvents["rows"][number] => ({
+      ...BASKET,
+      id: "later",
+      title: "Handball",
+      time: {
+        start: `${day}T17:30:00.000Z`,
+        end: `${day}T19:00:00.000Z`,
+      },
+      repeat: { ...BASKET.repeat!, from: day },
+      partOf: { event: BASKET.id, day },
+    })
     const repeat = { ...BASKET.repeat!, shift: 1 }
     const time = {
       start: "2026-10-16T16:30:00.000Z",
@@ -494,9 +521,19 @@ describe("the list of what would be lost", () => {
       [
         "a rule of a later version",
         [{ ...BASKET, repeat: { pattern: "laterPattern" } }],
-        /^Date supprimée : Basket$/,
+        /^Date supprimée$/,
       ],
       ["a series that is gone", [], /^Date supprimée$/],
+      [
+        "a part that is gone, beside a later one with another title",
+        [laterFrom("2026-11-12")],
+        /^Date supprimée$/,
+      ],
+      [
+        "a later part with another title",
+        [BASKET, laterFrom(REMOVED_DAY)],
+        /^Date supprimée : Handball\nJeu\. 5 nov/,
+      ],
     ])("has the words for %s", async (_, rows, line) => {
       const stored = { rows, marks: removed }
       const waiting = [markOf(REMOVED_DAY)]

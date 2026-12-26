@@ -17,6 +17,7 @@ import type { ReactElement } from "react"
 import { AccessibilityInfo, Alert } from "react-native"
 
 import { type AccountSession, AccountProvider } from "@/features/account/data"
+import type { MarkedDay } from "@/features/personal-events/data"
 import { readTexts } from "@/test-support/read-texts"
 import { setSignInHere } from "@/test-support/sign-in-here"
 import { BASKET_RULE } from "@/test-support/weekly-series"
@@ -30,6 +31,12 @@ import { type StoppedState, SyncStoppedNotice } from "./sync-stopped"
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+}))
+
+const mockMarkedDays = new Map<string, MarkedDay>()
+jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
+  useMarkedDays: () => mockMarkedDays,
 }))
 
 const mockPush = jest.mocked(router.push)
@@ -246,10 +253,49 @@ describe("the refused items", () => {
     expect(screen.queryByTestId("account-item-notice")).toBeNull()
   })
 
-  it("names a date that the student removed", async () => {
-    const mark = { ...refusedFor("account_full", "dateMark"), name: "" }
-    await open(<RefusedContent />, withRefused([mark]))
-    expect(screen.getByText("Date of an event")).toBeOnTheScreen()
+  describe("a date of an event, once the account is full", () => {
+    const REMOVED: MarkedDay = {
+      name: "Basket",
+      isHidden: true,
+      isReplaced: false,
+      startsAt: new Date("2026-11-05T17:30:00Z"),
+    }
+    // Nothing on this phone shows a deleted date: only another device can delete it.
+    const ELSEWHERE =
+      "Your account is full. Delete other items, then delete this date on another device too."
+    const HERE =
+      "Your account is full. Delete other items, then edit this one to try again."
+    afterEach(() => mockMarkedDays.clear())
+
+    it.each<[string, MarkedDay | null, string, string]>([
+      [
+        "deleted",
+        REMOVED,
+        "Basket · Deleted date: Thu, Nov 5, 2026",
+        ELSEWHERE,
+      ],
+      [
+        "deleted, on a day that nothing gives",
+        { ...REMOVED, startsAt: null },
+        "Basket · Deleted date",
+        ELSEWHERE,
+      ],
+      ["of an event that is gone", null, "Date of an event", ELSEWHERE],
+      [
+        "changed",
+        { ...REMOVED, isReplaced: true },
+        "Basket · Changed date: Thu, Nov 5, 2026",
+        HERE,
+      ],
+      // It shows again, and a change of it sends the mark.
+      ["back", { ...REMOVED, isHidden: false }, "Date of an event", HERE],
+    ])("says what to do about one %s", async (_, marked, name, text) => {
+      const mark = { ...refusedFor("account_full", "dateMark"), name: "" }
+      if (marked) mockMarkedDays.set(mark.record, marked)
+      await open(<RefusedContent />, withRefused([mark]))
+      expect(screen.getByText(name)).toBeOnTheScreen()
+      expect(screen.getByText(text)).toBeOnTheScreen()
+    })
   })
 
   it("reads nothing while no item is refused", async () => {

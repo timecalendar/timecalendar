@@ -161,7 +161,19 @@ describe("a series when a device joins", () => {
   const DIFFERENCES = [
     { ...series, field: "repeat", onDevice: RULE, inAccount: rule },
     { ...changed, field: "partOf", onDevice: DATE, inAccount: null },
-    { ...mark, field: "hidden", onDevice: true, inAccount: false },
+    {
+      ...mark,
+      field: "hidden",
+      onDevice: true,
+      inAccount: false,
+      date: {
+        // The rule of the account does not give it.
+        startsAt: null,
+        question: "changed",
+        onDevice: "changed",
+        inAccount: "shown",
+      },
+    },
   ].map((one) => ({ ...one, name: DENTIST.title }))
   const other = account(50, [
     stored(series.kind, series.record, 30, { ...DENTIST, repeat: rule }),
@@ -212,9 +224,10 @@ describe("a series when a device joins", () => {
       )
       expect(result.sheet?.notKept).toEqual(result.differences)
       const said = result.differences.filter(({ kind }) => kind === mark.kind)
-      const name = said[0]?.name
-      expect(said).toEqual([{ ...DIFFERENCES[2], name }])
-      return name
+      expect(said).toMatchObject([
+        { ...mark, field: "hidden", onDevice: true, inAccount: false },
+      ])
+      return said[0]?.name
     }
 
     it.each([

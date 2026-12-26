@@ -85,6 +85,9 @@
     "otherDates": "Dans votre compte, une date de cet événement peut être en trop ou manquer. Vérifiez votre calendrier.",
     "removedDateOn": "Date supprimée : {day}",
     "changedDateOn": "Date modifiée : {day}",
+    "dateOn": "Date : {day}",
+    "removed": "Supprimée",
+    "changed": "Modifiée",
     "fields": {
       "name": "Nom",
       "title": "Nom",
@@ -98,6 +101,7 @@
       "repeat": "Répétition",
       "removedDate": "Date supprimée",
       "changedDate": "Date modifiée",
+      "date": "Date",
       "location": "Lieu",
       "description": "Description",
       "text": "Texte",
@@ -132,6 +136,7 @@
   "refused": {
     "other": "Non synchronisé. Modifiez-le pour réessayer.",
     "accountFull": "Votre compte est plein. Supprimez d’autres éléments, puis modifiez celui-ci pour réessayer.",
+    "accountFullDate": "Votre compte est plein. Supprimez d’autres éléments, puis supprimez aussi cette date sur un autre appareil.",
     "tooManyCalendars": "Votre compte contient déjà {limit} calendriers. Supprimez-en un autre, puis modifiez celui-ci pour réessayer."
   },
   "tooLong": {

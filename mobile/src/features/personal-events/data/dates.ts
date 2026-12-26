@@ -9,7 +9,7 @@ import {
   firstDate,
   givenDates,
   intlClock,
-  markedDate,
+  markReader,
   nextDate,
   readRepeat,
   type Repeat,
@@ -265,6 +265,10 @@ export function listDates(
 
 /** What a student knows of the date of a mark. */
 export interface MarkedDay {
+  /** The title that the date had. Null when it is not here, or nobody can tell. */
+  name: string | null
+  /** False once the date is back in its series. */
+  isHidden: boolean
   /** The date is an event of its own: the student changed it, and did not remove it. */
   isReplaced: boolean
   /** When it showed in its series. Null when no rule that this version reads gives it. */
@@ -276,11 +280,20 @@ export function markedDays(
   rows: readonly PersonalEventRow[],
   marks: readonly (typeof dateMarks.$inferSelect)[],
 ): ReadonlyMap<string, MarkedDay> {
-  const content = { events: split(rows).inSeries, marks: [] }
+  const events = split(rows).inSeries
+  const read = markReader({ events, marks: [] }, intlClock)
   return new Map(
     marks.map((mark) => {
-      const { isReplaced, date } = markedDate(content, mark, intlClock)
-      return [mark.id, { isReplaced, startsAt: date?.startsAt ?? null }]
+      const { event, isReplaced, date } = read(mark)
+      return [
+        mark.id,
+        {
+          name: event?.row.title ?? null,
+          isHidden: mark.hidden,
+          isReplaced,
+          startsAt: date?.startsAt ?? null,
+        },
+      ]
     }),
   )
 }

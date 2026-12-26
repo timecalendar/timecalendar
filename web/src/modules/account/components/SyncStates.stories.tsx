@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor } from "storybook/test"
+import type { RefusedItem } from "@timecalendar/client-core/sync"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import {
   IDENTITIES,
   NOT_IN_ACCOUNT,
@@ -7,6 +9,11 @@ import {
   REFUSED,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
+import {
+  BASKET,
+  hideDate,
+  ON_FRIDAY,
+} from "@/modules/calendar/testing/weeklySeries"
 import {
   AccountStory,
   checkLayout,
@@ -18,7 +25,7 @@ import {
   storyDefaults,
 } from "../testing/accountStories"
 import { NO_REST } from "../testing/fakeAccount"
-import { openUnsentItems } from "../testing/unsentItems"
+import { openStoredSeries, openUnsentItems } from "../testing/unsentItems"
 
 /** 14:05 of today. */
 const today = new Date(new Date().setHours(14, 5, 0, 0)).toISOString()
@@ -199,25 +206,30 @@ export const RefusedList: Story = {
 export const RefusedListEnglishDark = inEnglishDark(RefusedList)
 export const RefusedListPhone = onPhone(RefusedList)
 
-/** The account is full: it refused a date that the student removed. */
+const markOf = (day: string): RefusedItem => ({
+  kind: "dateMark",
+  record: getDerivedId("dateMark", BASKET.id, day),
+  name: "",
+  refused: [{ field: null, reason: "account_full" }],
+})
+
+/** The account is full: it refused a date that was deleted, and one that was changed. */
 export const RefusedDate: Story = {
+  beforeEach: () =>
+    openStoredSeries({
+      rows: [BASKET, ON_FRIDAY],
+      marks: [hideDate("2026-10-22"), hideDate("2026-11-05")],
+    }),
   args: {
     scene: {
       state: STATES.itemsRefused,
-      refused: [
-        ...REFUSED,
-        {
-          kind: "dateMark",
-          record: "mark",
-          name: "",
-          refused: [{ field: null, reason: "account_full" }],
-        },
-      ],
+      refused: [...REFUSED, markOf("2026-11-05"), markOf("2026-10-22")],
     },
     path: ["title", "state.view"],
   },
 }
 export const RefusedDateEnglishDark = inEnglishDark(RefusedDate)
+export const RefusedDatePhone = onPhone(RefusedDate)
 
 export const OfferedTexts: Story = {
   args: { scene: { state: STATES.upToDate, offers: OFFERS } },

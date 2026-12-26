@@ -17,7 +17,7 @@ export {
   firstDate,
   givenDates,
   type MarkedDate,
-  markedDate,
+  markReader,
   nextDate,
   unsureDates,
 } from "./dates"

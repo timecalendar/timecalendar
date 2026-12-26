@@ -1,5 +1,7 @@
 import type { RefusalReason, RefusedItem } from "@timecalendar/client-core/sync"
 
+import type { MarkedDay } from "@/features/personal-events/data"
+
 /** Shortening the item is enough. */
 export const isTooLong = ({ refused }: RefusedItem) =>
   refused.length > 0 &&
@@ -21,10 +23,29 @@ const hasReason =
 const isAccountFull = hasReason("account_full")
 const isOneCalendarTooMany = hasReason("too_many_calendars")
 
-/** What the student can do about one item. */
-export function getRefusedText(item: RefusedItem) {
+/**
+ * The date shows no more on this device, so nothing here can send it again. The account
+ * gets it from another device, where it still shows. See `refusedDate.test.ts` of
+ * `client-core`.
+ */
+const isRemovedDate = (
+  { kind }: RefusedItem,
+  { isHidden, isReplaced }: Pick<MarkedDay, "isHidden" | "isReplaced">,
+) => kind === "dateMark" && isHidden && !isReplaced
+
+/** What the student can do about one item. `marked`: what the mark of a date says. */
+export function getRefusedText(
+  item: RefusedItem,
+  marked: Pick<MarkedDay, "isHidden" | "isReplaced"> = {
+    isHidden: true,
+    isReplaced: false,
+  },
+) {
   if (isTooLong(item)) return "account.leaving.refused.tooLong"
-  if (isAccountFull(item)) return "account.trouble.accountFull"
+  if (isAccountFull(item))
+    return isRemovedDate(item, marked)
+      ? "account.trouble.accountFullDate"
+      : "account.trouble.accountFull"
   if (isOneCalendarTooMany(item)) return "account.trouble.tooManyCalendars"
   return "account.trouble.notSynced"
 }

@@ -15,7 +15,6 @@ import { FilterChipRow } from "@/components/chrome"
 import { ListCell, ListSection } from "@/design"
 import type { GalleryMeta, GalleryStory } from "@/design/gallery"
 import type { JoiningFailure } from "@/features/account/data/joining"
-import type { MarkedDay } from "@/features/personal-events/data"
 import { Spacing } from "@/theme"
 
 import { JoiningDifferences } from "./differences"
@@ -29,7 +28,6 @@ type Props = ComponentProps<typeof JoiningQuestion>
 type Story = GalleryStory<Props>
 
 const nothing = () => undefined
-const NO_DAYS: ReadonlyMap<string, MarkedDay> = new Map()
 
 /** One subject with another name and another note. */
 const NOT_KEPT: readonly FieldDifference[] = [
@@ -175,7 +173,6 @@ function NotKeptDifferencesFixture() {
     <JoiningDifferences
       intro={getNotKeptText(differences, t)}
       differences={differences}
-      markedDays={NO_DAYS}
       device="phone"
     />
   )
@@ -221,7 +218,6 @@ function DifferencesFixture() {
     <JoiningDifferences
       intro={t("account.joining.compareIntro")}
       differences={DIFFERENCES}
-      markedDays={NO_DAYS}
       device="phone"
     />
   )
@@ -239,6 +235,7 @@ const SERIES_DATE = {
   onDevice: true,
   inAccount: false,
 } as const
+/** Changed on one side, removed on one, and changed on one and removed on the other. */
 const SERIES_DIFFERENCES: readonly FieldDifference[] = [
   {
     kind: "personalEvent",
@@ -248,20 +245,37 @@ const SERIES_DIFFERENCES: readonly FieldDifference[] = [
     onDevice: null,
     inAccount: { event: "3f0a", day: "2026-10-22" },
   },
-  { ...SERIES_DATE, record: "changed" },
-  { ...SERIES_DATE, record: "removed" },
+  {
+    ...SERIES_DATE,
+    record: "changed",
+    date: {
+      startsAt: "2026-10-22T16:30:00.000Z",
+      question: "changed",
+      onDevice: "changed",
+      inAccount: "shown",
+    },
+  },
+  {
+    ...SERIES_DATE,
+    record: "removed",
+    date: {
+      startsAt: "2026-11-05T17:30:00.000Z",
+      question: "removed",
+      onDevice: "removed",
+      inAccount: "shown",
+    },
+  },
+  {
+    ...SERIES_DATE,
+    record: "both",
+    date: {
+      startsAt: "2026-11-12T17:30:00.000Z",
+      question: null,
+      onDevice: "changed",
+      inAccount: "removed",
+    },
+  },
 ]
-
-const SERIES_DAYS: ReadonlyMap<string, MarkedDay> = new Map([
-  [
-    "changed",
-    { isReplaced: true, startsAt: new Date("2026-10-22T16:30:00.000Z") },
-  ],
-  [
-    "removed",
-    { isReplaced: false, startsAt: new Date("2026-11-05T17:30:00.000Z") },
-  ],
-])
 
 function SeriesDifferencesFixture() {
   const { t } = useTranslation()
@@ -269,7 +283,6 @@ function SeriesDifferencesFixture() {
     <JoiningDifferences
       intro={t("account.joining.compareIntro")}
       differences={SERIES_DIFFERENCES}
-      markedDays={SERIES_DAYS}
       device="phone"
     />
   )

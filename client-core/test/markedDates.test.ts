@@ -1,7 +1,7 @@
 import { expect, it } from "vitest"
 import {
   type DateOf,
-  markedDate,
+  markReader,
   type SeriesContent,
   type SeriesEvent,
 } from "../src/events"
@@ -44,6 +44,8 @@ const MOVED: SeriesEvent = {
   time: at("2026-10-16", "16:30", "18:00"),
   repeat: { ...RULE, from: "2026-10-16", shift: 1 },
 }
+/** The date after it. */
+const AFTER: DateOf = { event: BASKET.id, day: "2026-11-05" }
 const UNKNOWN: SeriesEvent = {
   ...BASKET,
   repeat: { pattern: "ofALaterVersion" },
@@ -55,7 +57,7 @@ const read = (events: readonly SeriesEvent[], date = DATE) => {
     marks: [{ date, hidden: true }],
     tasks: [],
   }
-  const marked = markedDate(content, date, clock)
+  const marked = markReader(content, clock)(date)
   return [
     marked.event?.title ?? null,
     marked.date?.startsAt.toISOString() ?? null,
@@ -80,12 +82,27 @@ it.each<[string, SeriesEvent[], (string | null)[]]>([
   [
     "one of a rule that this version cannot read",
     [UNKNOWN],
-    ["Basket", null, null, "removed"],
+    [null, null, null, "removed"],
   ],
   [
     "a changed one of such a rule",
     [MATCH, UNKNOWN],
-    ["Basket", null, null, "changed"],
+    [null, null, null, "changed"],
+  ],
+  [
+    "one of a later part that this version cannot read",
+    [BASKET, { ...LATER, repeat: UNKNOWN.repeat }],
+    [null, null, null, "removed"],
+  ],
+  [
+    "one of an earlier part, when a later one cannot be read",
+    [BASKET, { ...LATER, repeat: UNKNOWN.repeat, partOf: AFTER }],
+    ["Basket", ...HOURS, "removed"],
+  ],
+  [
+    "one of a first part that is gone, beside a later one",
+    [{ ...LATER, time: at(AFTER.day, "17:30", "19:00"), partOf: AFTER }],
+    [null, null, null, "removed"],
   ],
   [
     "one that no part gives any more",
@@ -95,7 +112,7 @@ it.each<[string, SeriesEvent[], (string | null)[]]>([
   [
     "a changed one whose series is gone",
     [MATCH],
-    ["Match", null, null, "changed"],
+    [null, null, null, "changed"],
   ],
   [
     "a removed one whose series is gone",
@@ -113,4 +130,25 @@ it("says no day for a name that is not one of the series", () => {
     null,
     "removed",
   ])
+})
+
+it("opens the series once for all their marks", () => {
+  let opened = 0
+  const events = Array.from({ length: 50 }, (_, rank) => ({
+    ...BASKET,
+    id: `basket ${rank}`,
+    // Read once each time that the series are opened.
+    get partOf() {
+      opened += 1
+      return null
+    },
+  }))
+  const reader = markReader({ events, marks: [] }, clock)
+  const before = opened
+  for (const { id } of events)
+    expect(reader({ event: id, day: DAY })).toMatchObject({
+      event: { id },
+      isReplaced: false,
+    })
+  expect(opened).toBe(before)
 })

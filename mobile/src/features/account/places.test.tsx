@@ -47,11 +47,6 @@ const mockOffered = jest.fn<boolean | null, []>()
 jest.mock("@/features/account/data/use-is-account-offered", () => ({
   useIsAccountOffered: () => mockOffered(),
 }))
-// The database of the tests cannot be read.
-jest.mock("@/features/personal-events/data", () => ({
-  ...jest.requireActual<object>("@/features/personal-events/data"),
-  useMarkedDays: () => new Map(),
-}))
 jest.mock("expo-constants", () => ({ expoConfig: { extra: {} } }))
 jest.mock("@/hooks/use-leave-to-home", () => ({ useLeaveToHome: jest.fn() }))
 jest.mock("expo-router", () => ({

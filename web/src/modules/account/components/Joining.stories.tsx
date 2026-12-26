@@ -1,6 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { screen } from "storybook/test"
-import type { Contents, FieldDifference } from "@timecalendar/client-core/sync"
+import type {
+  Contents,
+  DateDifference,
+  FieldDifference,
+} from "@timecalendar/client-core/sync"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import {
   DIFFERENCES,
@@ -9,11 +13,7 @@ import {
   STATES,
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
-import {
-  BASKET,
-  hideDate,
-  ON_FRIDAY,
-} from "@/modules/calendar/testing/weeklySeries"
+import { BASKET } from "@/modules/calendar/testing/weeklySeries"
 import {
   AccountStory,
   checkLayout,
@@ -26,7 +26,6 @@ import {
 } from "../testing/accountStories"
 import type { AccountStoryProps } from "../testing/accountStories"
 import { NO_REST } from "../testing/fakeAccount"
-import { openStoredSeries } from "../testing/unsentItems"
 
 /** Back from the sign-in page: the sheet opens by itself. */
 const arriving = (
@@ -196,22 +195,21 @@ export const Compare: Story = arriving(ask("full"), [
 export const CompareEnglishDark = inEnglishDark(Compare)
 export const ComparePhone = onPhone(Compare)
 
-const markOf = (day: string): FieldDifference => ({
+const markOf = (day: string, date: DateDifference): FieldDifference => ({
   kind: "dateMark",
   record: getDerivedId("dateMark", BASKET.id, day),
   name: "Basket",
   field: "hidden",
   onDevice: true,
   inAccount: false,
+  date,
 })
 
-/** The dates of two events that repeat: one changed, one removed, some that can differ. */
+/**
+ * The dates of two events that repeat: changed on one side, removed on one, changed on one
+ * and removed on the other, and some that can differ.
+ */
 export const CompareDates: Story = {
-  beforeEach: () =>
-    openStoredSeries({
-      rows: [BASKET, ON_FRIDAY],
-      marks: [hideDate("2026-10-22"), hideDate("2026-11-05")],
-    }),
   args: {
     ...Compare.args,
     scene: {
@@ -219,8 +217,24 @@ export const CompareDates: Story = {
       joinResult: {
         contents: SHEETS.full.inAccount,
         differences: [
-          markOf("2026-10-22"),
-          markOf("2026-11-05"),
+          markOf("2026-10-22", {
+            startsAt: "2026-10-22T16:30:00.000Z",
+            question: "changed",
+            onDevice: "changed",
+            inAccount: "shown",
+          }),
+          markOf("2026-11-05", {
+            startsAt: "2026-11-05T17:30:00.000Z",
+            question: "removed",
+            onDevice: "removed",
+            inAccount: "shown",
+          }),
+          markOf("2026-11-12", {
+            startsAt: "2026-11-12T17:30:00.000Z",
+            question: null,
+            onDevice: "changed",
+            inAccount: "removed",
+          }),
           {
             kind: "personalEvent",
             record: "badminton",

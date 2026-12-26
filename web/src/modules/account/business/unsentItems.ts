@@ -9,7 +9,7 @@ import {
 import { formatClassDate } from "@/modules/calendar/business/dateHelpers"
 import type { RepeatWords } from "@/modules/calendar/business/useRepeatWords"
 import type { WorkspaceStore } from "@/modules/calendar/store/calendarStore"
-import { markLabel, markReader } from "./markedDates"
+import { markLabel, openMarks } from "./markedDates"
 
 /** An item of this browser that the account does not have, as it is read. */
 export type UnsentItem = {
@@ -33,6 +33,12 @@ type Workspace = Pick<
   | "tasks"
   | "dateMarks"
 >
+/** What the readers share: the dates of the series are opened once for a whole list. */
+type Context = {
+  repeatWords: RepeatWords
+  language: string
+  readMark: ReturnType<typeof openMarks>
+}
 type Read = Pick<UnsentItem, "name" | "text"> & { label?: DateLabel }
 
 const lines = (...texts: (string | null | undefined)[]) =>
@@ -40,11 +46,7 @@ const lines = (...texts: (string | null | undefined)[]) =>
 
 const READERS: Record<
   KindName,
-  (
-    workspace: Workspace,
-    record: string,
-    repeatWords: RepeatWords,
-  ) => Read | undefined
+  (workspace: Workspace, record: string, context: Context) => Read | undefined
 > = {
   calendar: ({ calendars }, record) => {
     const calendar = calendars.find(({ id }) => id === record)
@@ -58,17 +60,22 @@ const READERS: Record<
     const [, { customTitle, rawTitle, note }] = found
     return { name: customTitle || rawTitle, text: note ?? "" }
   },
-  classMark: ({ classMarks }, record) => {
+  classMark: ({ classMarks }, record, { language }) => {
     const marked = classMarks.find(({ key }) => key === record)?.class
-    return marked && { name: marked.title, text: formatClassDate(marked) }
+    return (
+      marked && {
+        name: marked.title,
+        text: formatClassDate(marked, language),
+      }
+    )
   },
-  personalEvent: ({ personalEvents }, record, repeatWords) => {
+  personalEvent: ({ personalEvents }, record, { repeatWords, language }) => {
     const event = personalEvents.find(({ id }) => id === record)
     return (
       event && {
         name: event.title,
         text: lines(
-          formatClassDate(event.time),
+          formatClassDate(event.time, language),
           repeatWords(event.repeat),
           event.location,
           event.description,
@@ -80,19 +87,22 @@ const READERS: Record<
     const task = tasks.find(({ id }) => id === record)
     return task && { name: task.text, text: "" }
   },
-  dateMark: ({ dateMarks, personalEvents }, record) => {
+  dateMark: ({ dateMarks }, record, { readMark, language }) => {
     const mark = dateMarks.find(({ id }) => id === record)
     // A date that is back is only counted: it shows like the others.
     if (!mark?.hidden) return undefined
-    const { event, date, isReplaced } = markReader(personalEvents)(mark)
+    const { event, date, isReplaced } = readMark(mark.date)
     return {
       label: markLabel({ isReplaced }),
       name: event?.row.title ?? "",
       text: date
-        ? formatClassDate({
-            start: date.startsAt.toISOString(),
-            end: date.endsAt.toISOString(),
-          })
+        ? formatClassDate(
+            {
+              start: date.startsAt.toISOString(),
+              end: date.endsAt.toISOString(),
+            },
+            language,
+          )
         : "",
     }
   },
@@ -106,7 +116,7 @@ const labelOf = (kind: string) =>
 /** The workspace has it no more: the offer itself holds an event or a task. */
 export const readOffer = (
   { name, fields, tasks }: NamedOffer,
-  repeatWords: RepeatWords,
+  { repeatWords, language }: Omit<Context, "readMark">,
 ): Read => {
   const { time, repeat, location, description } = fields as Partial<
     FieldsByKind["personalEvent"]
@@ -114,7 +124,8 @@ export const readOffer = (
   return {
     name,
     text: lines(
-      time && formatClassDate({ start: time.startsAt, end: time.endsAt }),
+      time &&
+        formatClassDate({ start: time.startsAt, end: time.endsAt }, language),
       repeatWords(repeat),
       location,
       description,
@@ -130,11 +141,12 @@ export const readOffer = (
 export const readUnsentItems = (
   workspace: Workspace,
   { waiting, refused, offered }: SignOutList,
-  repeatWords: RepeatWords,
+  words: Omit<Context, "readMark">,
 ): UnsentItem[] => {
+  const context = { ...words, readMark: openMarks(workspace.personalEvents) }
   const items = [
     ...[...waiting, ...refused].flatMap(({ kind, record }) => {
-      const read = isRead(kind) && READERS[kind](workspace, record, repeatWords)
+      const read = isRead(kind) && READERS[kind](workspace, record, context)
       return read
         ? [{ id: `${kind} ${record}`, label: labelOf(kind), ...read }]
         : []
@@ -142,7 +154,7 @@ export const readUnsentItems = (
     ...offered.map((offer) => ({
       id: `${offer.kind} ${offer.record}`,
       label: labelOf(offer.kind),
-      ...readOffer(offer, repeatWords),
+      ...readOffer(offer, words),
     })),
   ]
   return [...new Map(items.map((item) => [item.id, item])).values()]

@@ -1,5 +1,6 @@
 import { type Day, DAY_MS, isDay, numberOfDay } from "./days"
 import {
+  covers,
   type DatedContent,
   type DatedEvent,
   familyOf,
@@ -159,9 +160,15 @@ export function givenDates<E extends DatedEvent>(
   return found
 }
 
+const keyOf = ({ event, day }: DateOf) => `${day} ${event}`
+
 /** What a mark says to a student. A mark alone only has the name of a date. */
 export type MarkedDate<E extends DatedEvent> = {
-  /** The series, or the event that replaces the date when that is all there is left. */
+  /**
+   * The part of the series that covers the date, whose title is the one that the student
+   * saw there. Null when it is gone, or when nobody can say which part it is: no title is
+   * better than the one of another activity.
+   */
   event: E | null
   /**
    * The day and the hours that the series would give, which are not those of the name once
@@ -172,30 +179,39 @@ export type MarkedDate<E extends DatedEvent> = {
   isReplaced: boolean
 }
 
-export function markedDate<E extends DatedEvent>(
+const only = <T>(items: readonly T[]): T | undefined =>
+  items.length === 1 ? items[0] : undefined
+
+/** Reads the marks of these events, however many: the series are opened once. */
+export function markReader<E extends DatedEvent>(
   content: DatedContent<E>,
-  { event: family, day }: DateOf,
   clock: ZoneClock,
-): MarkedDate<E> {
-  const { events } = content
-  const own = events.find(({ repeat, partOf }) => {
-    const name = repeat ? null : readDateOf(partOf)
-    return name?.event === family && name.day === day
-  })
-  const series = openContent(content, clock).series.find(
-    (one) => one.family === family && gives(one, day),
+): (name: DateOf) => MarkedDate<E> {
+  const { series, isUnread } = openContent(content, clock)
+  const families = new Map<string, Series<E>[]>()
+  for (const one of series) {
+    const parts = families.get(one.family)
+    if (parts) parts.push(one)
+    else families.set(one.family, [one])
+  }
+  const replaced = new Set(
+    content.events.flatMap(({ repeat, partOf }) => {
+      const name = repeat ? null : readDateOf(partOf)
+      return name ? [keyOf(name)] : []
+    }),
   )
-  const event =
-    series?.event ??
-    events.find(({ id }) => id === family) ??
-    events.find((one) => one.repeat && familyOf(one) === family) ??
-    own
-  return {
-    event: event ?? null,
-    date: series
-      ? dateOn(series, numberOfDay(day) + series.repeat.shift)
-      : null,
-    isReplaced: own !== undefined,
+  return (name) => {
+    const parts = isUnread(name) ? [] : (families.get(name.event) ?? [])
+    const covering = parts.filter((part) => covers(part, name.day))
+    // Two parts can start on one day. Then the one that gives the date is meant.
+    const giving = only(covering.filter((part) => gives(part, name.day)))
+    return {
+      event: (giving ?? only(covering))?.event ?? null,
+      date: giving
+        ? dateOn(giving, numberOfDay(name.day) + giving.repeat.shift)
+        : null,
+      isReplaced: replaced.has(keyOf(name)),
+    }
   }
 }
 

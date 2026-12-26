@@ -1,18 +1,19 @@
 import type {
+  DateDifference,
   FieldDifference,
   FieldsByKind,
   Json,
 } from "@timecalendar/client-core/sync"
 import type { ParseKeys, TFunction } from "i18next"
 
+import { getMarkText } from "@/features/account/ui/shared/mark-text"
 import {
   type AppLocale,
   formatEventDateRange,
   formatFullDateTime,
-  formatShortDay,
 } from "@/features/calendar/data"
 import { repeatText } from "@/features/calendar/data/repeat-words"
-import { type MarkedDay, readRule } from "@/features/personal-events/data"
+import { readRule } from "@/features/personal-events/data"
 import { SWATCH_NAME_KEYS } from "@/features/personal-events/ui/color-swatch-presets"
 import { SUBJECT_SWATCH_NAME_KEYS } from "@/features/subject-customization/ui/subject-palette"
 
@@ -60,29 +61,15 @@ export type ValueFormat = {
 
 export const hasWords = (field: string): boolean => field in FIELD_KEYS
 
-const NO_DAY: MarkedDay = { isReplaced: false, startsAt: null }
-
-type Difference = Pick<FieldDifference, "kind" | "field">
-
-const isMark = ({ kind, field }: Difference) =>
-  kind === "dateMark" && field === "hidden"
-
-/** `marked`: what the mark of a date says. None for another item, or without the mark. */
 export function getFieldName(
-  difference: Difference,
-  marked: MarkedDay | undefined,
+  { field, date }: Pick<FieldDifference, "field" | "date">,
   { t, locale, zone }: Omit<ValueFormat, "uses24HourClock">,
 ): string {
-  if (isMark(difference)) {
-    const { isReplaced, startsAt } = marked ?? NO_DAY
-    const key = isReplaced
-      ? "account.joining.field.changedDate"
-      : "account.joining.field.removedDate"
-    return startsAt
-      ? t(`${key}On`, { day: formatShortDay(startsAt, locale, zone) })
-      : t(key)
+  if (date) {
+    const { question, startsAt } = date
+    const day = startsAt === null ? null : new Date(startsAt)
+    return getMarkText({ what: question, day }, { t, locale, zone })
   }
-  const { field } = difference
   if (field === "partOf") return t(FIELD_KEYS.repeat)
   const names: Readonly<Record<string, ParseKeys>> = FIELD_KEYS
   return t(names[field] ?? "account.joining.field.other")
@@ -126,14 +113,24 @@ function getOwnerText(
   return `${copy["title"]}, ${date}`
 }
 
+/** Yes or no to the name of the line, or what this side did of the date. */
+export function getDateValue(
+  date: DateDifference,
+  side: "onDevice" | "inAccount",
+  t: TFunction,
+): string {
+  const state = date[side]
+  if (state === "shown") return t("account.joining.value.no")
+  return t(`account.joining.value.${date.question ? "yes" : state}`)
+}
+
 /** One value as the student knows it from the other screens. */
 export function getValueText(
-  difference: Difference,
+  field: string,
   value: Json,
   format: ValueFormat,
 ): string {
   const { t } = format
-  const { field } = difference
   const other = t("account.joining.value.other")
   if (value === null || value === "") return t("account.joining.value.empty")
   if (field === "exam")
@@ -147,10 +144,6 @@ export function getValueText(
       : t("account.joining.value.otherColor", { color: value })
   }
   if (typeof value === "boolean") {
-    if (isMark(difference))
-      return value
-        ? t("account.joining.value.yes")
-        : t("account.joining.value.no")
     if (field === "done")
       return value
         ? t("account.joining.value.done")

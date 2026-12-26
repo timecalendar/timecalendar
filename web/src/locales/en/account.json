@@ -85,6 +85,9 @@
     "otherDates": "In your account, one date of this event may be extra or missing. Check your calendar.",
     "removedDateOn": "Deleted date: {day}",
     "changedDateOn": "Changed date: {day}",
+    "dateOn": "Date: {day}",
+    "removed": "Deleted",
+    "changed": "Changed",
     "fields": {
       "name": "Name",
       "title": "Name",
@@ -98,6 +101,7 @@
       "repeat": "Repeat",
       "removedDate": "Deleted date",
       "changedDate": "Changed date",
+      "date": "Date",
       "location": "Place",
       "description": "Description",
       "text": "Text",
@@ -132,6 +136,7 @@
   "refused": {
     "other": "Not synced. Edit it to try again.",
     "accountFull": "Your account is full. Delete other items, then edit this one to try again.",
+    "accountFullDate": "Your account is full. Delete other items, then delete this date on another device too.",
     "tooManyCalendars": "Your account already has {limit} calendars. Delete another one, then edit this one to try again."
   },
   "tooLong": {
