@@ -1,6 +1,6 @@
 import { type AnswerDates, datesDeleted, datesOfAnswer } from "./answerDates"
 import { datesBetween } from "./dates"
-import type { ShownDate } from "./families"
+import { familyOf, type ShownDate } from "./families"
 import {
   findAgain,
   findShown,
@@ -20,6 +20,7 @@ import type {
 } from "./seriesEdit"
 import { planSeriesEdit } from "./seriesPlan"
 import { questionOfSeriesEdit, type SeriesQuestion } from "./seriesQuestion"
+import { isSame } from "./seriesWrites"
 import type { ZoneClock } from "./zones"
 
 // From the date on screen to an edit that can be written. The content can change at any
@@ -39,6 +40,8 @@ export type AskedQuestion = {
   dates: Partial<Record<SeriesAnswer, AnswerDates>>
   /** What "Jamais" deletes, without the open date nor those that stay. */
   deleted: AnswerDates | null
+  /** The tasks that a deletion can take, each after the id of its event. */
+  tasks: readonly string[]
 }
 
 const ANSWERS = ["this", "following", "all"] as const
@@ -47,6 +50,20 @@ const answersOf = (question: SeriesQuestion): readonly SeriesAnswer[] =>
   question.ask === "choose"
     ? question.answers.map(({ answer }) => answer)
     : [question.answer]
+
+const tasksOf = ({ events, tasks }: SeriesContent, open: SeriesEvent) => {
+  const family = familyOf(open)
+  const ids = new Set(
+    events.filter((one) => familyOf(one) === family).map(({ id }) => id),
+  )
+  return tasks
+    .flatMap(({ id, owner }) =>
+      "personalEvent" in owner && ids.has(owner.personalEvent)
+        ? [`${owner.personalEvent} ${id}`]
+        : [],
+    )
+    .sort()
+}
 
 /** Null when the edit cannot be written: often, the date shows no more. */
 export function askAbout(
@@ -73,10 +90,16 @@ export function askAbout(
   const isStop =
     question.ask === "confirm" && question.sentence === "deleteFollowing"
   const deleted = isStop ? datesDeleted({ ...input, now: at }) : null
-  return { question, at, date, dates, deleted }
+  // "Jamais" takes none: the changed dates stay, and the tasks of the series move.
+  const tasks =
+    request.edit.do === "delete" ? tasksOf(content, shown.event) : []
+  return { question, at, date, dates, deleted, tasks }
 }
 
-/** Whether both name the same days. `planSeriesEdit` compares the questions themselves. */
+/**
+ * Whether both name the same days and tasks. `planSeriesEdit` compares the questions
+ * themselves, which only count the tasks: another one can be in the place of one.
+ */
 export function saysSameDates(
   a: AskedQuestion,
   b: AskedQuestion,
@@ -99,6 +122,7 @@ export function saysSameDates(
   return (
     isSameDay(a.date, b.date) &&
     isSameAnswer(a.deleted, b.deleted) &&
+    isSame(a.tasks, b.tasks) &&
     ANSWERS.every((answer) => isSameAnswer(a.dates[answer], b.dates[answer]))
   )
 }

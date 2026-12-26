@@ -28,11 +28,13 @@ import {
   editElsewhere,
   linesOf,
   NOW,
+  RANGE,
   requestOn,
   STUDENT,
   studentIn,
 } from "./basketDates"
 import {
+  calendarOf,
   clock,
   contentOf,
   createIds,
@@ -423,6 +425,26 @@ describe("planAnswer", () => {
     const now = editElsewhere(BASKETS, elsewhere, answer)
     expect(planAnswer(now, request, given, STUDENT)).toBeNull()
   })
+
+  it("writes nothing when as many tasks would go, and not the same ones", () => {
+    const withTask = (id: string): SeriesContent => ({
+      ...BASKETS,
+      tasks: [
+        {
+          id,
+          owner: { personalEvent: "basket" },
+          text: id,
+          done: false,
+          position: "V",
+        },
+      ],
+    })
+    const asked = ask(withTask("ball"), request)
+    const all = { ...given, asked, answer: "all" as const }
+    const isWritten = (task: string) =>
+      planAnswer(withTask(task), request, all, STUDENT) !== null
+    expect(["ball", "shoes"].map(isWritten)).toEqual([true, false])
+  })
 })
 
 describe("the dates that Jamais deletes", () => {
@@ -501,6 +523,36 @@ describe("the dates that Jamais deletes", () => {
     expect(planAnswer(first, request, given, STUDENT)).not.toBeNull()
     expect(planAnswer(second, request, given, STUDENT)).toBeNull()
   })
+
+  it.each(["2026-10-15", "2026-10-22"])(
+    "never take a task, also one that came while the question was open: %s",
+    (day) => {
+      const changed = ["2026-10-15", "2026-10-29", "2026-11-05"].reduce(
+        (content, on) =>
+          editElsewhere(content, changeOn(content, on, 1, on), "this"),
+        BASKETS,
+      )
+      const withTasks = (name: string): SeriesContent => ({
+        ...changed,
+        tasks: changed.events.map(({ id }) => ({
+          id: `${name} of ${id}`,
+          owner: { personalEvent: id },
+          text: `${name} of ${id}`,
+          done: false,
+          position: "V",
+        })),
+      })
+      const now = withTasks("shoes")
+      const open = stopOn(now, day)
+      const asked = ask(withTasks("ball"), open)
+      const given = { asked, answer: "following" as const, ids: createIds() }
+      const { plan } = planAnswer(now, open, given, STUDENT)!
+      const after = calendarOf(receiveAll(now, plan.writes), RANGE)
+      const shown = after.flatMap(({ tasks }) => tasks.map(({ text }) => text))
+      expect(shown).toHaveLength(4)
+      expect(shown.sort()).toEqual(now.tasks.map(({ text }) => text).sort())
+    },
+  )
 
   it("are not deleted once the series has no end", () => {
     const given = {

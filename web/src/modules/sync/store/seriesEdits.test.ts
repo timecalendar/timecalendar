@@ -94,7 +94,13 @@ async function play(example: Example, until = example.steps.length) {
         request,
         // The dates of now, with the question of the example, which can be too old.
         {
-          ...(asked ?? { at, date: shownAt, dates: {}, deleted: null }),
+          ...(asked ?? {
+            at,
+            date: shownAt,
+            dates: {},
+            deleted: null,
+            tasks: [],
+          }),
           question: askedIn(step),
         },
         step.answer,
