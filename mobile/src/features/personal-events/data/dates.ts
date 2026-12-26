@@ -264,9 +264,10 @@ function seriesDatesIn(
       kept = { content, ranges: [found, ...others].slice(0, MAX_KEPT_RANGES) }
     }
   }
-  return found.dates
-    .filter(({ date }) => touches(date, range))
-    .map(({ row }) => row)
+  const shown: PersonalEventRow[] = []
+  for (const { date, row } of found.dates)
+    if (touches(date, range)) shown.push(row)
+  return shown
 }
 
 /**
