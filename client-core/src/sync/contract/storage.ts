@@ -25,10 +25,12 @@ export type QueueRow = RecordRef & {
   readonly id: string
   readonly action: "create" | "set" | "delete"
   /**
-   * One name for `set`, every field of a new item for `create`, else none. A
-   * calendar added again is a `create` too: the row that sends the link. An
-   * accepted `create` keeps only the fields really written: those of `older`
-   * leave it, and each refused one becomes a refused `set` row with a new id.
+   * One name for `set`, every field of a new item for `create`. None for `delete`, but
+   * `owner` for a task that goes only because its event does: it has the time of its
+   * move to that event, and is sent with `withEvent`. A calendar added again is a
+   * `create` too: the row that sends the link. An accepted `create` keeps only the
+   * fields really written: those of `older` leave it, and each refused one becomes a
+   * refused `set` row with a new id.
    */
   readonly fields: readonly string[]
   /** Null for a repair. */

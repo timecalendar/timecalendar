@@ -11,7 +11,10 @@ import type {
 import { applyPage } from "../../../src/sync/engine/answer"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { Draft } from "../../../src/sync/engine/draft"
-import { closeRestored } from "../../../src/sync/engine/offers"
+import {
+  closeRestored,
+  getExpiredOffers,
+} from "../../../src/sync/engine/offers"
 import { iso, live, MEMORY, NOW, row, task } from "./device"
 
 // Every page and every full download asks whether a line may close. A phone does
@@ -204,6 +207,15 @@ describe("the work to close the lines", () => {
     const draft = new Draft({ ...snapshot, offers: [] })
     const before = getLooks()
     closeRestored(draft, () => undefined, { ...snapshot, offers: [], now })
+    expect(getLooks()).toBe(before)
+  })
+
+  it("is nothing at the start of an app whose lines have not ended", () => {
+    const { snapshot, getLooks } = makeDevice(20)
+    const before = getLooks()
+    expect(snapshot.queue).toHaveLength(20)
+    expect(getExpiredOffers(snapshot, NOW)).toEqual([])
+    expect(getExpiredOffers({ ...snapshot, offers: [] }, NOW)).toEqual([])
     expect(getLooks()).toBe(before)
   })
 })

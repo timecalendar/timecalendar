@@ -12,6 +12,7 @@ Name | Type | Description | Notes
 **seen** | **number** | The counter the device had reached at the edit. | [default to undefined]
 **replaces** | **Array&lt;string&gt;** | Ids of earlier changes this one replaces, the oldest first. The server reads the last 500. | [optional] [default to undefined]
 **_delete** | **boolean** |  | [default to undefined]
+**withEvent** | **boolean** | Only for a task whose event the student deleted, and not the task itself. &#x60;at&#x60; is the time of its move to that event. When the task was moved later elsewhere, it stays, and the result is &#x60;older&#x60;. Ignored on any other change. | [optional] [default to undefined]
 
 ## Example
 
@@ -26,6 +27,7 @@ const instance: SyncDeleteChange = {
     seen,
     replaces,
     _delete,
+    withEvent,
 };
 ```
 

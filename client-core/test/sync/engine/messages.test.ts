@@ -56,7 +56,8 @@ function toRow(change: AnyChange): QueueRow {
     seen,
     replaces,
     action: change.delete ? "delete" : isCreation ? "create" : "set",
-    fields: Object.keys(set),
+    // The time of such a deletion is the one of the move that it replaced.
+    fields: change.withEvent ? ["owner"] : Object.keys(set),
     accepted: null,
     refused: [],
   }

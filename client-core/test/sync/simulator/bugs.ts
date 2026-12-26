@@ -4,6 +4,7 @@ import { ASKED_AGAIN_BUGS } from "./askedAgainBugs"
 import { GONE_WITH_EVENT_BUGS } from "./goneWithEventBugs"
 import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
 import { EXCUSE_BUGS } from "./excuseBugs"
+import { WITH_EVENT_BUGS } from "./withEventBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
 import { SERIES_EDIT_BUGS } from "./seriesEditBugs"
@@ -428,6 +429,7 @@ export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
   ...SERIES_EDIT_BUGS,
   ...MOVED_TO_DELETED_BUGS,
+  ...WITH_EVENT_BUGS,
   ...ASKED_AGAIN_BUGS,
   ...GONE_WITH_EVENT_BUGS,
   ...EXCUSE_BUGS,
@@ -959,7 +961,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     name: "ownText",
     what: "a text not sent yet is not offered back when its item is deleted",
     research: [],
-    patches: [[`${ENGINE}/offers.ts`, "hasTextBeside(kind, own, {})", "false"]],
+    patches: [[`${ENGINE}/offers.ts`, "|| hasTextBeside(kind, own, {})", ""]],
   },
   {
     name: "forgetsOwn",
@@ -1151,8 +1153,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "row.fields.every((field) => fields.includes(field))",
-        "row.fields.length >= 0",
+        "rows.filter((row) => isWithin(row, fields))",
+        "rows.filter((row) => row.fields.length >= 0)",
       ],
     ],
   },
@@ -2422,6 +2424,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/offers.ts`,
         "snapshot.queue.filter(({ refused }) => refused.length === 0)",
         "snapshot.queue",
+      ],
+    ],
+  },
+  {
+    name: "refusedBackExpires",
+    what: "the line of a text that was brought back ends after 30 days, while the account refuses it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "!isAwaited(getItems(offer), awaited)",
+        "!isAwaited(getItems(offer), refs)",
       ],
     ],
   },
@@ -3729,7 +3743,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "if (offer.restored) return !isAwaited(getItems(offer), refs)",
+        "if (offer.restored) return !isAwaited(getItems(offer), awaited)",
         "if (offer.restored) return true",
       ],
     ],
@@ -3767,6 +3781,11 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/offers.ts`,
         "snapshot.queue.filter(({ refused }) => refused.length === 0)",
         "snapshot.queue.filter(\n      ({ refused, accepted }) => refused.length === 0 && accepted === null,\n    )",
+      ],
+      [
+        `${ENGINE}/offers.ts`,
+        "getSending(hasAccount(snapshot.memory) ? snapshot.queue : [])",
+        "getSending(\n    (hasAccount(snapshot.memory) ? snapshot.queue : []).filter(\n      ({ accepted }) => accepted === null,\n    ),\n  )",
       ],
     ],
   },

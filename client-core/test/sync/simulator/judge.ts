@@ -524,6 +524,8 @@ type BackUp = {
 type Death = {
   readonly at: number
   readonly device: number | null
+  /** How long the request that deleted it was on its way. */
+  readonly delay: number
   readonly course: Heard | null
   /** What came with the request that deleted it. */
   readonly carried: Sent
@@ -2210,6 +2212,7 @@ export class Judge {
         side.deaths.set(key, {
           at: this.#now(),
           device,
+          delay,
           course,
           carried,
           screens,
@@ -3518,7 +3521,7 @@ export class Judge {
           (deletion) =>
             deletion.goneWith === null ||
             !isOnOthers(deletion) ||
-            deletion.isMoveWaiting,
+            (deletion.isMoveWaiting && !this.#isMoveBeaten(account, deletion)),
         )
         .map(({ item }) => item),
     )
@@ -3571,22 +3574,61 @@ export class Judge {
         write.value === encode(fields.owner),
     )
     const isWinner = (move: Write) =>
-      kept.length === 0 ||
-      kept.some(
-        (write) =>
-          move.at > write.at ||
-          move.isUncertain ||
-          write.isUncertain ||
-          this.#isByDelay(move, write) ||
-          this.#whyTimedLater(move, write) !== null ||
-          this.#isAfterForgotten(move, write),
-      )
+      kept.length === 0 || kept.some((write) => this.#couldWin(move, write))
     return owners.some(
       (move) =>
         // Also from another device, which gives it back after a restore.
         death.carried.get(move.what)?.has(move.value) === true &&
         isOnDeleted(JSON.parse(move.value) as Fields[string]) &&
         isWinner(move),
+    )
+  }
+
+  /** The time of this move, as the server counts it, may be the later one. */
+  #couldWin(move: Write, other: Write): boolean {
+    return (
+      move.at > other.at ||
+      move.isUncertain ||
+      other.isUncertain ||
+      this.#isByDelay(move, other) ||
+      this.#whyTimedLater(move, other) !== null ||
+      this.#isAfterForgotten(move, other)
+    )
+  }
+
+  /**
+   * The account had a later move of this task than the one that waited on the device
+   * that deleted its event, and that device had not received it: the task stays where
+   * that one put it (D02). The server counts the time of the waiting one from the request
+   * that deleted the event, and at equal times the deletion wins. A move that is given
+   * back after a restore has no time: it loses to each one that was not received.
+   */
+  #isMoveBeaten(account: number, deletion: Deletion): boolean {
+    const { item, key, device, at } = deletion
+    const death = this.#side(account).deaths.get(key)
+    const owners = this.#writes.get(`${item}.owner`) ?? []
+    const move = owners.findLast(
+      (one) => one.holders.has(device) && one.at <= at,
+    )
+    if (!death || !move) return false
+    const origins = this.#originsOf(device)
+    const isKnown = (one: Write) =>
+      (origins.has(one.device) && one.at <= move.at) ||
+      this.#hasReceived(move, one, { at, device })
+    const isGivenBack =
+      move.isTakenAway &&
+      move.carriers.some(({ id }) => this.#isTold(device, id, { by: at }))
+    const typed =
+      move.at + death.delay - this.#movedBy(device, move.at, death.at)
+    const isLater = (one: Write) =>
+      one.carriers.some((carrier) => this.#typedForServer(one, carrier) > typed)
+    return owners.some(
+      (one) =>
+        one.account === account &&
+        one.arrivedAt.some((time) => time <= death.at) &&
+        !one.isTakenAway &&
+        !isKnown(one) &&
+        (isGivenBack || isLater(one)),
     )
   }
 
@@ -4404,7 +4446,11 @@ export class Judge {
    * between the two does not count: a change tells "up to which the device had read
    * everything at that moment" (D02, `seen`).
    */
-  #hasReceived(later: Write, earlier: Write, sent: Carrier): boolean {
+  #hasReceived(
+    later: Write,
+    earlier: Write,
+    sent: Pick<Carrier, "at" | "device">,
+  ): boolean {
     const heard = getRead(later)
     // One that arrives again before the 180 days does nothing.
     const last = earlier.carriers.findLast(

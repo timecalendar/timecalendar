@@ -89,6 +89,14 @@ export class SyncSetChange extends SyncChangeBase {
 export class SyncDeleteChange extends SyncChangeBase {
   @ApiProperty({ type: Boolean, enum: [true] })
   delete: true
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    enum: [true],
+    description:
+      "Only for a task whose event the student deleted, and not the task itself. `at` is the time of its move to that event. When the task was moved later elsewhere, it stays, and the result is `older`. Ignored on any other change.",
+  })
+  withEvent?: true
 }
 
 @ApiExtraModels(SyncSetChange, SyncDeleteChange)
@@ -159,7 +167,7 @@ export class SyncResult {
   @ApiProperty({
     enum: ["ok", "older", "gone", "merged", "refused"],
     description:
-      "`older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.",
+      "`older`: every field was changed later elsewhere, and those values stay, or the task of a deletion with `withEvent` was moved later, and it stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.",
   })
   status: "ok" | "older" | "gone" | "merged" | "refused"
 
