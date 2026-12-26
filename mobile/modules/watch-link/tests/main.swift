@@ -3,6 +3,10 @@ import Foundation
 // The rules of the link with a false session, without a watch. ci-watch-link.yml runs it:
 //   swiftc ios/WatchEnvelope.swift ios/WatchLinkCore.swift tests/main.swift -o /tmp/t && /tmp/t
 
+func newFolder() -> URL {
+  FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+}
+
 final class FalseSession: WatchSession {
   var isActivated = true
   var isPaired = true
@@ -11,6 +15,7 @@ final class FalseSession: WatchSession {
   var isReachable = true
   var remainingComplicationUserInfoTransfers = 50
   var receivedApplicationContext: [String: Any] = [:]
+  var watchDirectoryURL: URL? = newFolder()
 
   var activations = 0
   var contexts: [[String: Any]] = []
@@ -330,6 +335,67 @@ test("something else than our format is left alone") { session, link, listener i
     link.received(message)
   }
   expect(listener.steps, [])
+}
+
+test("the revision that the watch holds, without any step") { session, link, listener in
+  link.stateChanged()
+  expect(link.currentState().keptRevision, nil)
+  link.received(["kept": Int64(1_798_000_000_000)])
+  expect(link.currentState().keptRevision, 1_798_000_000_000)
+  link.received(["kept": Int64(1_798_000_000_000), "sentAt": 2])
+  link.received(["kept": Int64(1_798_000_000_001)])
+  link.received(["sentAt": 3])
+  expect(listener.states.map(\.keptRevision), [nil, 1_798_000_000_000, 1_798_000_000_001, nil])
+  expect(listener.steps, [])
+}
+
+test("the revision comes with the steps too, and after a new start of the app") { session, link, listener in
+  var message = WatchEnvelope.pack(try! WatchEnvelope.compress("stored"), sentAt: Date())
+  message["kept"] = Int64(7)
+  link.received(message)
+  expect(listener.steps, ["stored"])
+  expect(WatchLinkCore(session: session).currentState().keptRevision, 7)
+}
+
+test("another watch never gets the revision of the one before") { session, link, listener in
+  let first = session.watchDirectoryURL
+  link.received(["kept": Int64(7)])
+  session.isActivated = false
+  link.stateChanged()
+  expect(link.currentState().keptRevision, nil)
+  link.deactivated()
+  session.isActivated = true
+  session.watchDirectoryURL = newFolder()
+  link.activationEnded(nil)
+  expect(link.currentState().keptRevision, nil)
+  link.received(["kept": Int64(3)])
+  session.watchDirectoryURL = first
+  expect(link.currentState().keptRevision, 7)
+  expect(listener.states.map(\.keptRevision), [7, nil, nil, 3])
+}
+
+test("no revision without a watch or without the app on it") { session, link, _ in
+  link.received(["kept": Int64(7)])
+  session.isWatchAppInstalled = false
+  expect(link.currentState().keptRevision, nil)
+  session.isWatchAppInstalled = true
+  session.watchDirectoryURL = nil
+  expect(link.currentState().keptRevision, nil)
+  link.received(["kept": Int64(7)])
+  expect(link.currentState().keptRevision, nil)
+}
+
+test("a revision that JavaScript cannot hold is no revision") { _, link, _ in
+  let largest: Int64 = 9_007_199_254_740_991
+  expect(link.currentState().body["keptRevision"] is NSNull, true)
+  link.received(["kept": largest])
+  expect(link.currentState().keptRevision, largest)
+  expect(link.currentState().body["keptRevision"] as? Double, 9_007_199_254_740_991)
+  for wrong in [largest + 1, Int64(0), Int64(-1), 1.5, Double.nan, Double.infinity, true, "7", Data()] as [Any] {
+    link.received(["kept": Int64(5)])
+    link.received(["kept": wrong])
+    expect(link.currentState().keptRevision, nil)
+  }
 }
 
 print("\(passed) tests of the watch link passed")

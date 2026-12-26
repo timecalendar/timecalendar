@@ -51,6 +51,7 @@ it("answers without a native module, as on Android", async () => {
     isAppInstalled: false,
     isWidgetOnFace: false,
     isReachable: false,
+    keptRevision: null,
     faceUpdatesLeft: 0,
   })
   expect(await sendToWatch("{}", { wakesFace: true })).toEqual({
@@ -66,6 +67,16 @@ it("answers without a native module, as on Android", async () => {
     addWatchStepsListener,
   ])
     add(jest.fn()).remove()
+})
+
+it("gives the revision that the watch holds in a production build too", async () => {
+  setCapability("production")
+  native.getState.mockResolvedValue({ keptRevision: 1_798_000_000_000 })
+  expect((await getWatchState()).keptRevision).toBe(1_798_000_000_000)
+  const listener = jest.fn()
+  addWatchStateListener(listener)
+  listeners.get("onStateChange")!({ keptRevision: null })
+  expect(listener).toHaveBeenCalledWith({ keptRevision: null })
 })
 
 it("gives the document as it is, and the answer as it is", async () => {

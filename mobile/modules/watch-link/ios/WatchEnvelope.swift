@@ -10,8 +10,8 @@ enum WatchEnvelope {
     try (Data(text.utf8) as NSData).compressed(using: .zlib) as Data
   }
 
-  /// The system does not deliver a context equal to the last one, so each sending has
-  /// its own time. The same bytes then reach a watch that lost them.
+  /// The system may not deliver a context equal to the last one, so each sending has its
+  /// own time. The same bytes then reach a watch that lost them.
   static func pack(_ data: Data, sentAt: Date) -> [String: Any] {
     [
       "format": format,
@@ -27,5 +27,17 @@ enum WatchEnvelope {
       let text = try? (data as NSData).decompressed(using: .zlib) as Data
     else { return nil }
     return String(data: text, encoding: .utf8)
+  }
+
+  /// The revision of the document that the watch holds, in what the watch sends back.
+  /// Nil for anything else than a whole positive number that JavaScript holds exactly.
+  static func keptRevision(_ message: [String: Any]) -> Int64? {
+    guard
+      let number = message["kept"] as? NSNumber,
+      CFGetTypeID(number) != CFBooleanGetTypeID(),
+      let revision = Int64(exactly: number),
+      (1...9_007_199_254_740_991).contains(revision)
+    else { return nil }
+    return revision
   }
 }

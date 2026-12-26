@@ -44,17 +44,34 @@ The three ways carry the same dictionary (`ios/WatchEnvelope.swift`):
 | `sentAt` | Int (64 bit) | the clock of the sender, in milliseconds. Not an order of documents |
 
 On watchOS, `(data as NSData).decompressed(using: .zlib)` reads it: `.zlib` is raw DEFLATE there.
-`sentAt` changes at each sending, because the system does not deliver a context equal to the
-last one.
+`sentAt` changes at each sending, because the system may not deliver a context equal to the last
+one. Apple does not document it.
 
 They arrive in `session(_:didReceiveApplicationContext:)`, `session(_:didReceiveMessage:)`
 (without a reply handler) and `session(_:didReceiveUserInfo:)`. The last context is also in
 `receivedApplicationContext`. The same document can arrive three times.
 
-**The steps of the watch,** in test builds only, come back in the same dictionary, by
-`updateApplicationContext` on the watch. The system keeps only the last one, so it holds every
-line that is still wanted. `getWatchSteps()` and `addWatchStepsListener` give the text.
-In a production build they give nothing.
+**What the watch sends back,** by `updateApplicationContext` on the watch:
+
+| Key              | Type         | When                                                                      |
+| ---------------- | ------------ | ------------------------------------------------------------------------- |
+| `kept`           | Int (64 bit) | every build: the revision of the document it holds. Absent if it has none |
+| `sentAt`         | Int (64 bit) | every build: the clock of the watch, so that no two contexts are equal    |
+| `format`, `data` | as above     | test builds only: the steps that the watch recorded                       |
+
+The system keeps only the last context, so each one has `kept`, and every step still wanted.
+The watch sends one when it stores a document, and when it refuses one: an iPhone that was
+installed again knows nothing until then.
+
+- `getWatchState()` gives `keptRevision`, and the state event leaves when it changes. It is null
+  without a watch, without our app on it, and for a value that is not a whole number from 1 to
+  2^53 - 1.
+- `getWatchSteps()` and `addWatchStepsListener` give the steps, and nothing in a production build.
+
+**Another watch.** Apple does not say whose context `receivedApplicationContext` holds after the
+student changes watch. It does say that `watchDirectoryURL` is a folder for the active watch
+alone, which iOS deletes when the watch is unpaired or the app removed. So the revision is kept
+in that folder, and a watch never gets the one of another watch.
 
 ## Tests
 

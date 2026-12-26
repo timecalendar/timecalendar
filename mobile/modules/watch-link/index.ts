@@ -15,6 +15,9 @@ export type WatchState = {
   isAppInstalled: boolean
   isWidgetOnFace: boolean
   isReachable: boolean
+  /** The revision of the document that this watch holds. Null when it holds none, or did
+   * not say so yet. */
+  keptRevision: number | null
 }
 
 export type WatchSendStep =
@@ -82,6 +85,7 @@ export async function getWatchState(): Promise<
       isAppInstalled: false,
       isWidgetOnFace: false,
       isReachable: false,
+      keptRevision: null,
       faceUpdatesLeft: 0,
     }
   )

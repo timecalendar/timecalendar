@@ -45,18 +45,6 @@ extension WatchLinkModule: WatchLinkListener {
   }
 }
 
-private extension WatchState {
-  var body: [String: Any] {
-    [
-      "isSettled": isSettled,
-      "isPaired": isPaired,
-      "isAppInstalled": isAppInstalled,
-      "isWidgetOnFace": isWidgetOnFace,
-      "isReachable": isReachable
-    ]
-  }
-}
-
 private extension WatchSendFailure {
   var body: [String: Any] { ["step": step.rawValue, "code": code] }
 }

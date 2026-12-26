@@ -9,6 +9,7 @@ protocol WatchSession: AnyObject {
   var isReachable: Bool { get }
   var remainingComplicationUserInfoTransfers: Int { get }
   var receivedApplicationContext: [String: Any] { get }
+  var watchDirectoryURL: URL? { get }
 
   func activate()
   func updateApplicationContext(_ message: [String: Any]) throws
@@ -23,6 +24,20 @@ struct WatchState: Equatable {
   var isAppInstalled = false
   var isWidgetOnFace = false
   var isReachable = false
+  /// The revision of the document that this watch holds, as far as it said.
+  var keptRevision: Int64?
+
+  /// What JavaScript receives.
+  var body: [String: Any] {
+    [
+      "isSettled": isSettled,
+      "isPaired": isPaired,
+      "isAppInstalled": isAppInstalled,
+      "isWidgetOnFace": isWidgetOnFace,
+      "isReachable": isReachable,
+      "keptRevision": keptRevision.map { Double($0) as Any } ?? NSNull()
+    ]
+  }
 }
 
 struct WatchSendFailure: Equatable {
@@ -161,6 +176,8 @@ final class WatchLinkCore {
   }
 
   func received(_ message: [String: Any]) {
+    remember(keptRevision: WatchEnvelope.keptRevision(message))
+    stateChanged()
     guard let steps = WatchEnvelope.open(message) else { return }
     listener?.watchStepsArrived(steps)
   }
@@ -177,8 +194,31 @@ final class WatchLinkCore {
       isPaired: session.isPaired,
       isAppInstalled: isAppInstalled,
       isWidgetOnFace: isAppInstalled && session.isComplicationEnabled,
-      isReachable: isAppInstalled && session.isReachable
+      isReachable: isAppInstalled && session.isReachable,
+      keptRevision: isAppInstalled ? readKeptRevision() : nil
     )
+  }
+
+  // The folder that iOS gives for this watch alone, so another watch never gets the
+  // revision of this one.
+  private var keptRevisionFile: URL? {
+    session?.watchDirectoryURL?.appendingPathComponent("watch-link-kept-revision")
+  }
+
+  private func readKeptRevision() -> Int64? {
+    guard let file = keptRevisionFile else { return nil }
+    return (try? String(contentsOf: file, encoding: .utf8)).flatMap { Int64($0) }
+  }
+
+  private func remember(keptRevision: Int64?) {
+    guard let file = keptRevisionFile else { return }
+    guard let keptRevision else {
+      try? FileManager.default.removeItem(at: file)
+      return
+    }
+    try? FileManager.default.createDirectory(
+      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? String(keptRevision).write(to: file, atomically: true, encoding: .utf8)
   }
 
   private func retryActivation() {
