@@ -2814,6 +2814,7 @@ export class World {
         }
         device.onTheWay = async () => {
           if (other && !other.isGone) await act(other)
+          for (const next of action.meanwhile ?? []) await this.#act(next)
           this.#now += action.minutes * MINUTE
         }
         return this.#syncWith(device, [action.fate], { rest: "offline" })

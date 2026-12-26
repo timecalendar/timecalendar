@@ -12,6 +12,7 @@ import { DELETED_TEXT_CASES } from "./deletedTextCases"
 import { EXCUSE_CASES } from "./excuseCases"
 import { GONE_DATES } from "./goneDateCases"
 import { WITH_EVENT } from "./withEventCases"
+import { SHOWN_TASKS } from "./shownTaskCases"
 import { GONE_WITH_EVENT } from "./goneWithEventCases"
 import { JOINING_CASES } from "./joiningCases"
 import { LATE_PAGES, PARTS_OF_CREATIONS } from "./latePageCases"
@@ -62,6 +63,7 @@ export const ALL_CASES = [
   ...ACCEPTED_LOSS_CASES,
   ...GONE_DATES,
   ...WITH_EVENT,
+  ...SHOWN_TASKS,
   ...GONE_WITH_EVENT,
   ...JOINING_CASES,
   ...JOINING_RULE_CASES,

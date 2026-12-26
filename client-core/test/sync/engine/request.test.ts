@@ -191,3 +191,34 @@ it("says of a deletion that its task goes with its event, and of no other one", 
     ["move", false],
   ])
 })
+
+it("sends the tasks that an event showed with its deletion, also when there were none", () => {
+  const deletion = (id: string, fields: readonly string[], more = {}) => ({
+    ...ofTask(id, id, { action: "delete", fields }),
+    kind: "personalEvent" as const,
+    ...more,
+  })
+  const queue = [
+    deletion("two", ["a", "b"]),
+    deletion("none", []),
+    // The id of a task is any text, also the name of a field.
+    deletion("odd", ["owner"]),
+    ofTask("task", "task", { action: "delete", fields: [] }),
+  ]
+  const { changes } = getOutgoing(
+    { queue, records: [] },
+    Number.POSITIVE_INFINITY,
+  )
+  expect(
+    changes.map((one) => ({
+      id: one.id,
+      tasks: "tasks" in one && one.tasks,
+      withEvent: "withEvent" in one,
+    })),
+  ).toEqual([
+    { id: "two", tasks: ["a", "b"], withEvent: false },
+    { id: "none", tasks: [], withEvent: false },
+    { id: "odd", tasks: ["owner"], withEvent: false },
+    { id: "task", tasks: false, withEvent: false },
+  ])
+})

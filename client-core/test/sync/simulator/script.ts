@@ -121,6 +121,8 @@ export type Action =
       n: number
       field: number
       fate: Fate
+      /** What happens before the server hears of this request. Never drawn. */
+      meanwhile?: readonly Action[]
     }
   /** A request that was stuck in the network arrives again. */
   | { a: "replay"; n: number }

@@ -41,6 +41,7 @@ export type SetChange<K extends KindName = KindName> = {
      */
     readonly link?: Kind extends "calendar" ? string : never
     readonly withEvent?: never
+    readonly tasks?: never
   }
 }[K]
 
@@ -53,6 +54,13 @@ export type DeleteChange<K extends DeletableKind = DeletableKind> = {
      * the answer is `older`. The server ignores it on any other change.
      */
     readonly withEvent?: Kind extends "task" ? true : never
+    /**
+     * The ids of the tasks that the device showed on this event, also when there are
+     * none. Any other task that the account has there counts as not seen: it is offered
+     * back with the event. Without this list only `seen` decides. The server reads the
+     * first 500, and ignores it on any other change. Never a reason to refuse.
+     */
+    readonly tasks?: Kind extends "personalEvent" ? readonly string[] : never
     readonly set?: never
     readonly link?: never
   }
@@ -65,6 +73,7 @@ export type AnyChange = ChangeHead<string> & {
   readonly set?: Fields
   readonly delete?: true
   readonly withEvent?: true
+  readonly tasks?: readonly string[]
   readonly link?: string
 }
 

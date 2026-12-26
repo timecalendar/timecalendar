@@ -307,7 +307,9 @@ describe("with an account", () => {
       fields: { text: "Carte Vitale" },
     })
     student({ do: "delete", kind: "personalEvent", record: "event-1" })
-    expect(await readQueue()).toEqual(["delete personalEvent event-1"])
+    expect(await readQueue()).toEqual([
+      "delete personalEvent event-1 task-1+task-2",
+    ])
     expect((await syncStorage.read("all")).records).toEqual([])
   })
 
@@ -535,7 +537,7 @@ describe("an undo", () => {
     expect([event, task]).not.toContain("task-1")
     expect(await owners()).toEqual([{ personalEvent: event }])
     expect(await readQueue()).toEqual([
-      "delete personalEvent event-1",
+      "delete personalEvent event-1 task-1",
       expect.stringContaining(`create personalEvent ${event} `),
       expect.stringContaining(`create task ${task} `),
     ])
@@ -545,7 +547,9 @@ describe("an undo", () => {
     seed()
     await signIn({ status: "kept" })
     expect(undoDeletion()).toEqual(["event-1", "task-1"])
-    expect(await readQueue()).not.toContain("delete personalEvent event-1")
+    expect((await readQueue()).join()).not.toContain(
+      "delete personalEvent event-1",
+    )
   })
 
   it("creates new items after signing out with keep when the deletion was recorded before", async () => {

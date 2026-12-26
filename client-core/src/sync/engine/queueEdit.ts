@@ -1,3 +1,4 @@
+import { ACCOUNT_LIMITS } from "../../limits"
 import {
   isKnownKind,
   KINDS,
@@ -237,6 +238,21 @@ const getSeen = (position: number, rows: readonly QueueRow[]) =>
 const isOf = (ref: RecordRef) => (row: QueueRow) => keyOf(row) === keyOf(ref)
 
 /**
+ * The tasks that the student saw on the event. The account may have another one there,
+ * which this device hides, moved or lost: it is offered back with the event (D02).
+ */
+const getShownTasks = (
+  { kind }: RecordRef,
+  records: Context["records"],
+): readonly string[] =>
+  kind === "personalEvent"
+    ? records
+        .filter((one) => one.kind === "task")
+        .slice(0, ACCOUNT_LIMITS.shownTasks)
+        .map(({ record }) => record)
+    : []
+
+/**
  * The tasks of a deleted event that the account may have on another owner, each with its
  * move to this event, which the account did not take: the deletion of the event does not
  * reach them there. Also when the creation of the task waits too: it may be in the
@@ -297,6 +313,7 @@ function queueRows(
     ref: RecordRef,
     replaced: readonly QueueRow[],
     removed: readonly QueueRow[],
+    fields: readonly string[],
     move?: QueueRow,
   ) =>
     replaceRows(
@@ -306,17 +323,17 @@ function queueRows(
         record: ref.record,
         id: newId(),
         action: "delete",
-        // The student deleted the event: a later move of the task elsewhere stays (D02).
-        fields: move ? ["owner"] : [],
+        fields,
         ...(move && { at: move.at }),
         seen: getSeen(memory.position, replaced),
       },
       { replaced, removed },
     )
   return [
-    ...deleteOne(edit, rows, rows),
+    ...deleteOne(edit, rows, rows, getShownTasks(edit, records)),
+    // The student deleted the event: a later move of the task elsewhere stays (D02).
     ...getMovedTasks(edit, context).flatMap(({ task, move }) =>
-      deleteOne(task, rows.filter(isOf(task)), [], move),
+      deleteOne(task, rows.filter(isOf(task)), [], ["owner"], move),
     ),
   ]
 }

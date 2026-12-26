@@ -128,11 +128,34 @@ describe("queueEdit", () => {
         row: row({
           id: "new-1",
           action: "delete",
-          fields: [],
+          fields: ["t"],
           replaces: ["title", "text"],
         }),
       },
     ])
+  })
+
+  it.each([
+    ["the tasks that the screen showed on it", 2, ["t0", "t1"]],
+    ["no task, when there was none", 0, []],
+    ["the first 500 only", 501, Array.from({ length: 500 }, (_, n) => `t${n}`)],
+  ])("names in the deletion of an event %s", (_, count, fields) => {
+    const tasks = Array.from({ length: count }, (_, n) => task("read", `t${n}`))
+    const operations = queueEdit(
+      { do: "delete", kind: "personalEvent", record: EVENT },
+      withContext({ records: [event(), ...tasks] }),
+    )
+    expect(rowsOf(operations)).toEqual([
+      row({ id: "new-1", action: "delete", fields }),
+    ])
+  })
+
+  it("names nothing in the deletion of a task", () => {
+    const operations = queueEdit(
+      { do: "delete", kind: "task", record: "t" },
+      withContext({ records: [event(), task("read", "t")] }),
+    )
+    expect(rowsOf(operations)).toMatchObject([{ record: "t", fields: [] }])
   })
 
   it("records no deletion while signed out with the data", () => {
@@ -467,6 +490,7 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
         do: "queue",
         row: deletion({
           id: "new-1",
+          fields: ["t"],
           seen: 7,
           replaces: ["title", "text", "move"],
         }),
@@ -492,7 +516,12 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
       ofTask({ id: "move" }),
     ]
     expect(rowsOf(deleteEvent(rows))).toEqual([
-      deletion({ id: "new-1", seen: 7, replaces: ["repair", "move"] }),
+      deletion({
+        id: "new-1",
+        fields: ["t"],
+        seen: 7,
+        replaces: ["repair", "move"],
+      }),
       deletion({
         id: "new-2",
         fields: ["owner"],
@@ -512,7 +541,7 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
       ofTask({ id: "move", at }),
     ]
     expect(rowsOf(deleteEvent(rows))).toMatchObject([
-      { kind: "personalEvent", fields: [], at: iso(NOW) },
+      { kind: "personalEvent", fields: ["t"], at: iso(NOW) },
       { kind: "task", fields: ["owner"], at },
     ])
   })
@@ -569,7 +598,11 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
       { do: "unqueue", ids: ["new", "move"] },
       {
         do: "queue",
-        row: deletion({ id: "new-1", replaces: ["new", "move"] }),
+        row: deletion({
+          id: "new-1",
+          fields: ["t"],
+          replaces: ["new", "move"],
+        }),
       },
       {
         do: "queue",
