@@ -505,6 +505,8 @@ type Saved = {
   readonly after: Dump
   /** The fields that waited just before. */
   readonly waits: ReadonlySet<string>
+  /** The fields that the account gets with the time of this save. Null when signed out. */
+  readonly sent: ReadonlySet<string> | null
 }
 
 export class World {
@@ -1221,6 +1223,7 @@ export class World {
       this.series.typed(
         [...edits, ...dates].filter((one) => one.do !== "delete"),
       )
+      const now = this.#timeOn(device)
       const operations = this.#toOperations(device, snapshot, [
         ...edits,
         ...dates,
@@ -1269,7 +1272,15 @@ export class World {
         return saved
       })
       if (result === "applied")
-        return { before, after, waits: toWaiting(queue) }
+        return {
+          before,
+          after,
+          waits: toWaiting(queue),
+          sent:
+            memory?.status === "on"
+              ? toWaiting(rowsIn(operations).filter(({ at }) => at === now))
+              : null,
+        }
     }
   }
 
@@ -1285,7 +1296,7 @@ export class World {
   /** The judge of the calendar hears of all that a student does. */
   #tell(device: Device, did: Did, saved: Saved): void {
     this.calendar?.heard(device.id, this.#getHeard(device.disk))
-    this.calendar?.wrote(device.id, did, saved, saved.waits)
+    this.calendar?.wrote(device.id, did, saved)
   }
 
   /** The device refuses what the account would never take, like the id of a deleted item. */
@@ -1298,12 +1309,16 @@ export class World {
     }
   }
 
+  #timeOn({ clock }: Device): string {
+    return new Date(this.#now + clock * MINUTE).toISOString()
+  }
+
   #toOperations(
     device: Device,
     { memory, queue, records, offers }: Snapshot,
     edits: readonly Edit[],
   ): SyncOperation[] {
-    const now = new Date(this.#now + device.clock * MINUTE).toISOString()
+    const now = this.#timeOn(device)
     const operations: SyncOperation[] = []
     let rows: readonly QueueRow[] = queue
     let present = records

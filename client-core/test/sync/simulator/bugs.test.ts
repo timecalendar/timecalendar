@@ -15,6 +15,7 @@ import { LATER_SEED_SPOTS } from "./laterSeedCases"
 import { COPIED_PHONE_SPOTS } from "./copiedPhoneCases"
 import { DELETED_TEXT_SPOTS } from "./deletedTextCases"
 import { EXCUSE_SPOTS } from "./excuseCases"
+import { FREED_DAY_SPOTS } from "./freedDayCases"
 import { SERIES_SPOTS } from "./seriesCases"
 import { SERIES_FAMILY_SPOTS } from "./seriesFamilyCases"
 import { SERIES_REPAIR_SPOTS } from "./seriesRepairCases"
@@ -47,6 +48,7 @@ describe("the bugs planted in the engine and in the model", () => {
     ...SEED_SPOTS,
     ...LATER_SEED_SPOTS,
     ...EXCUSE_SPOTS,
+    ...FREED_DAY_SPOTS,
     ...WITH_EVENT_SPOTS,
     ...SHOWN_TASK_SPOTS,
     ...MOVED_LINE_SPOTS,
