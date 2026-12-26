@@ -123,6 +123,51 @@ describe("what a page says of its date", () => {
   ])("%s", (_, content, on, is) => {
     expect(stateOfSeen(content, on, STUDENT).is).toBe(is)
   })
+
+  /** "Jamais" on another device: this date stays alone. */
+  const stop = (content: SeriesContent, day: string) => {
+    const request = changeOn(content, day, 0, "Basket")
+    if (request.edit.do !== "change") throw new Error("Not a change")
+    const edit = { ...request.edit, repeat: null }
+    return editElsewhere(content, { ...request, edit }, "following")
+  }
+  const aDayLater = changeOn(BASKETS, "2026-10-15", 24, "Basket")
+  const allMoved = editElsewhere(BASKETS, aDayLater, "all")
+  const firstMoved = editElsewhere(BASKETS, aDayLater, "this")
+
+  // Saved as a new event, a date that is still there would show twice.
+  it.each<[string, string, SeriesContent, string]>([
+    [
+      "the open date alone is left",
+      "2026-10-15",
+      stop(BASKETS, "2026-10-15"),
+      "changed",
+    ],
+    [
+      "another date alone is left",
+      "2026-10-29",
+      stop(BASKETS, "2026-10-15"),
+      "gone",
+    ],
+    ["all moved by a day", "2026-10-15", allMoved, "changed"],
+    // Its event is on another day, and nothing says that it was this date.
+    [
+      "all moved by a day, and that date alone is left",
+      "2026-10-15",
+      stop(allMoved, "2026-10-16"),
+      "gone",
+    ],
+    ["it moved alone by a day", "2026-10-15", firstMoved, "changed"],
+    [
+      "it moved alone by a day, and is alone left",
+      "2026-10-15",
+      stop(firstMoved, "2026-10-16"),
+      "changed",
+    ],
+  ])("once a series is stopped: %s", (_, day, content, is) => {
+    const open = seenOf(dateOn(BASKETS, day))
+    expect(stateOfSeen(content, open, STUDENT).is).toBe(is)
+  })
 })
 
 describe("a date that comes back", () => {

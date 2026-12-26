@@ -14,13 +14,19 @@ import { calendarOf, clock, createIds, receiveAll, textOf } from "./seriesEdits"
 
 // A series and what a student does to a date on their screen, by the day where it stands.
 
-export const days = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Europe/Paris",
-})
-export const STUDENT: StudentClock = {
-  clock,
-  isSameDay: (a, b) => days.format(a) === days.format(b),
+const daysIn = (timeZone: string) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone })
+export const days = daysIn("Europe/Paris")
+
+export type Student = StudentClock & { dayOf: (date: Date) => string }
+
+/** A student whose screens show this zone, which can be another one than the series has. */
+export function studentIn(zone: string): Student {
+  const format = daysIn(zone)
+  const dayOf = (date: Date) => format.format(date)
+  return { clock, dayOf, isSameDay: (a, b) => dayOf(a) === dayOf(b) }
 }
+export const STUDENT = studentIn("Europe/Paris")
 export const NOW = new Date("2026-10-23T12:00:00Z")
 export const RANGE = {
   from: new Date("2026-09-01"),

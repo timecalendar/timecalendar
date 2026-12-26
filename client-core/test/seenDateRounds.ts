@@ -14,7 +14,7 @@ import {
   shownAfter,
   type ShownDate,
 } from "../src/events"
-import { BASKETS, NOW, STUDENT } from "./basketDates"
+import { BASKETS, NOW, type Student, studentIn } from "./basketDates"
 import { clock, createIds, receiveAll, receiveBoth } from "./seriesEdits"
 import { createRandom, type Random } from "./sync/simulator/script"
 
@@ -112,9 +112,13 @@ function isInPlaceOf(now: SeriesContent, one: Shown, saw: Shown): boolean {
 }
 
 /** All that a screen can show of what the student saw, or nothing. */
-function rightDates(now: SeriesContent, all: Shown[], saw: Shown): Shown[] {
-  const isThatDay = (one: Shown) =>
-    STUDENT.isSameDay(one.startsAt, saw.startsAt)
+function rightDates(
+  { isSameDay }: Student,
+  now: SeriesContent,
+  all: Shown[],
+  saw: Shown,
+): Shown[] {
+  const isThatDay = (one: Shown) => isSameDay(one.startsAt, saw.startsAt)
   const itself = all.filter(({ event }) => event.id === saw.event.id)
   if (!saw.event.repeat) {
     const once = itself.filter(({ event }) => !event.repeat)
@@ -137,6 +141,7 @@ function rightDates(now: SeriesContent, all: Shown[], saw: Shown): Shown[] {
 
 function pickKind(
   random: Random,
+  student: Student,
   { date, dates, target, aim }: Picked,
 ): { edit: SeriesEdit; answer: SeriesAnswer } {
   const answer = random.pick(ANSWERS)
@@ -163,7 +168,7 @@ function pickKind(
     // Shorter or longer. An event that shows once starts to repeat.
     const until = random.isTrue(0.6)
       ? "2026-12-17"
-      : STUDENT_DAYS.format(random.pick(dates).startsAt)
+      : student.dayOf(random.pick(dates).startsAt)
     const zone = random.pick(ZONES)
     const start = date.event.repeat
       ? {}
@@ -179,10 +184,6 @@ function pickKind(
   const saved = { ...movedBy(hours), title }
   return { edit: { do: "change", form: { opened, saved } }, answer }
 }
-
-const STUDENT_DAYS = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Paris",
-})
 
 type Picked = {
   date: ShownDate<SeriesEvent>
@@ -226,14 +227,15 @@ type Made = Edit & {
 /** An edit through the question, as both apps make it. Null when it cannot be written. */
 function editDate(
   random: Random,
+  student: Student,
   content: SeriesContent,
   picked: Picked | null,
 ): Made | null {
   if (!picked) return null
   const { date } = picked
-  const { edit, answer: wished } = pickKind(random, picked)
+  const { edit, answer: wished } = pickKind(random, student, picked)
   const request = { ...seenOf(date), edit }
-  const asked = askAbout(content, request, STUDENT, NOW)
+  const asked = askAbout(content, request, student, NOW)
   if (!asked) return null
   const { question } = asked
   const answers =
@@ -242,7 +244,7 @@ function editDate(
       : [question.answer]
   const answer = answers.find((one) => one === wished) ?? answers[0]!
   const given = { asked, answer, ids: newIds() }
-  const planned = planAnswer(content, request, given, STUDENT)
+  const planned = planAnswer(content, request, given, student)
   if (!planned) return null
   const { plan } = planned
   const after = receiveAll(content, plan.writes)
@@ -320,6 +322,7 @@ type Count = ReturnType<typeof newCount>
 /** What is wrong in this round, if anything is. */
 async function playRound(
   seed: number,
+  student: Student,
   findDate: FindDate,
   count: Count,
 ): Promise<string | null> {
@@ -336,7 +339,7 @@ async function playRound(
   for (let left = random.upTo(3); left > 0 && !isOnce; left -= 1) {
     if (datesOf(now).length === 0) return null
     const any = seenOf(random.pick(datesOf(now)))
-    const one = editDate(random, now, pickDate(random, now, any))
+    const one = editDate(random, student, now, pickDate(random, now, any))
     if (!one) continue
     now = one.after
     story.push(`before: ${one.title}`)
@@ -354,12 +357,12 @@ async function playRound(
 
   function editElsewhere() {
     const screen = random.pick(screens).seen
-    const first = editDate(random, now, pickDate(random, now, screen))
+    const first = editDate(random, student, now, pickDate(random, now, screen))
     if (!first) return
     story.push(`elsewhere: ${first.title}`)
     // Another device can edit the same dates without knowing.
     const other = random.isTrue(0.3)
-      ? editDate(random, now, pickDate(random, now, screen))
+      ? editDate(random, student, now, pickDate(random, now, screen))
       : null
     if (other) story.push(`and without knowing: ${other.title}`)
     undos.push({ writes: first.plan.undo })
@@ -387,7 +390,7 @@ async function playRound(
     )
     if (!shown || isAway || isGone) return
     const picked = { date: shown, dates: datesOf(now), target: shown.startsAt }
-    const one = editDate(random, now, picked)
+    const one = editDate(random, student, now, picked)
     if (!one?.seen) return
     story.push(`the student: ${one.title}`)
     now = one.after
@@ -396,7 +399,7 @@ async function playRound(
     // A series has one 02:30 on the day of 25 hours, and an event that shows once has two.
     const left =
       mine.find((each) => isAt(each, one.savedAt)) ??
-      mine.find((each) => STUDENT.isSameDay(each.startsAt, one.savedAt))
+      mine.find((each) => student.isSameDay(each.startsAt, one.savedAt))
     if (!left) throw new Error(`${seed}: the edit left nothing on screen`)
     Object.assign(details, { seen: one.seen, saw: left, isAway: true })
     count.own += 1
@@ -409,11 +412,11 @@ async function playRound(
       if (screen.isGone) continue
       const { saw, isAway, name } = screen
       const found = await findDate(now, screen.seen, isAway)
-      const right = rightDates(now, all, saw).filter(
+      const right = rightDates(student, now, all, saw).filter(
         (one) => !isAway || isAt(one, saw.startsAt),
       )
       const isDecoy = (one: Shown) =>
-        !right.includes(one) && STUDENT.isSameDay(one.startsAt, saw.startsAt)
+        !right.includes(one) && student.isSameDay(one.startsAt, saw.startsAt)
       if (all.some(isDecoy)) count.decoys += 1
       const faultOf = (what: string) =>
         [...story, `${name}: ${what}`].join("\n  ")
@@ -431,7 +434,7 @@ async function playRound(
       )
       const saysWhat = `${keyOf(found)} for ${keyOf({ ...saw, event: saw.event.id })}`
       if (!one) return faultOf(`shows ${saysWhat}`)
-      const isOnDay = STUDENT.isSameDay(one.startsAt, saw.startsAt)
+      const isOnDay = student.isSameDay(one.startsAt, saw.startsAt)
       if ((found.saved !== null) !== isOnDay)
         return faultOf(`${isOnDay ? "refuses" : "saves"} a text on ${saysWhat}`)
       if (found.saved && !isAt(one, found.saved))
@@ -466,13 +469,23 @@ async function playRound(
 
 /** What is wrong in these rounds, each with all that happened in it. */
 export async function playRounds(
-  { first = 1, rounds }: { first?: number; rounds: number },
+  {
+    first = 1,
+    rounds,
+    zone = "Europe/Paris",
+  }: {
+    first?: number
+    rounds: number
+    /** The one of the student. */
+    zone?: string
+  },
   findDate: FindDate,
 ) {
+  const student = studentIn(zone)
   const count = newCount()
   const faults: string[] = []
   for (let seed = first; seed < first + rounds; seed += 1) {
-    const fault = await playRound(seed, findDate, count)
+    const fault = await playRound(seed, student, findDate, count)
     if (fault) faults.push(fault)
   }
   return { faults, count }

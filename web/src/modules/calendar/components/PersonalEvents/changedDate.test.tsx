@@ -177,3 +177,21 @@ describe.each(OTHER_PLACES)("a date that changes, %s", (_name, open) => {
     )
   })
 })
+
+it.each(OTHER_PLACES)(
+  "a date that is alone left, %s: its details close and say so",
+  async (_name, open) => {
+    toast.dismiss()
+    const { write, elsewhere } = await openElsewhere(open)
+    await elsewhere(() => write(storeContent(BASKETS)))
+    renderWithProviders(<SeriesPage day="2026-10-12" />)
+    await userEvent.click(tileOn("Jeudi 15 octobre"))
+    await screen.findByRole("dialog")
+    await elsewhere(() =>
+      write((tx) => tx.set("personalEvents", BASKET.id, { repeat: null })),
+    )
+    await isClosed()
+    expect(await screen.findAllByText(CHANGED)).toHaveLength(1)
+    expect(tileOn("Jeudi 15 octobre")).toBeInTheDocument()
+  },
+)

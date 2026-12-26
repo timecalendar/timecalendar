@@ -1,5 +1,5 @@
 import type { SeenDate, SeriesContent } from "@timecalendar/client-core/events"
-import { describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import {
   lineOf,
   OPEN_DATE_CASES,
@@ -27,6 +27,9 @@ const env = import.meta.env as Record<string, string | undefined>
 const ROUNDS = Number(env.VITE_RANDOM_ROUNDS ?? 150)
 const FIRST = Number(env.VITE_RANDOM_FIRST ?? 1)
 const TEXT = "Shoes"
+
+beforeAll(() => void vi.stubEnv("TZ", "Europe/Paris"))
+afterAll(() => vi.unstubAllEnvs())
 
 async function openStore(content: SeriesContent) {
   const backend = createMemoryBackend()
@@ -92,17 +95,22 @@ describe.each(OPEN_DATE_CASES)("an open date: $name", (one) => {
 })
 
 describe("an open date, after random edits", { timeout: 60_000 }, () => {
-  it("is what the student saw, for the details and for a task", async () => {
-    const { faults, count } = await playRounds(
-      { first: FIRST, rounds: ROUNDS },
-      async (content, seen, isAway) => {
-        const write = await openStore(content)
-        const found = follow(await readStored(write), seen, isAway)
-        return found && { ...found, saved: await placeOfTask(write, seen) }
-      },
-    )
-    expect(faults.slice(0, 3)).toEqual([])
-    const { found, gone, decoys } = count
-    expect(Math.min(found, gone, decoys)).toBeGreaterThan(ROUNDS / 2)
-  })
+  // The series have a clock of their own, and the computer can have another one.
+  it.each(["Europe/Paris", "UTC", "Pacific/Auckland"])(
+    "is what the student saw, for the details and for a task, in %s",
+    async (zone) => {
+      vi.stubEnv("TZ", zone)
+      const { faults, count } = await playRounds(
+        { first: FIRST, rounds: ROUNDS, zone },
+        async (content, seen, isAway) => {
+          const write = await openStore(content)
+          const found = follow(await readStored(write), seen, isAway)
+          return found && { ...found, saved: await placeOfTask(write, seen) }
+        },
+      )
+      expect(faults.slice(0, 3)).toEqual([])
+      const { found, gone, decoys } = count
+      expect(Math.min(found, gone, decoys)).toBeGreaterThan(ROUNDS / 2)
+    },
+  )
 })

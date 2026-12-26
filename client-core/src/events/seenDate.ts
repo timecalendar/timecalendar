@@ -160,8 +160,13 @@ export function stateOfSeen<E extends SeenEvent>(
   const date = findShown(content, seen, student)
   if (date) return { is: "found", date }
   const { event, isOnce, name } = seen
+  const own = content.events.find(({ id }) => id === event)
+  // After "Jamais" on the first date, a date of a series has no name any more.
+  const isOnItsDay =
+    own && !own.repeat && student.isSameDay(own.time.startsAt, seen.shownAt)
   const isThere =
-    (isOnce && content.events.some(({ id }) => id === event)) ||
+    (isOnce && own !== undefined) ||
+    isOnItsDay ||
     (name !== null &&
       datesOfName(openContent(content, student.clock), name).length > 0)
   return { is: isThere ? "changed" : "gone" }
