@@ -1,0 +1,33 @@
+name: Proof watch T01 run
+on:
+  push:
+    branches: ["proof/watch-t01-run"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: proof-watch-t01-run-${{ github.sha }}
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26]
+        updates: ["0", "1"]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      UPDATES: ${{ matrix.updates }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          gh run download "$(cat proof/build-run)" -n "app-${{ matrix.runner }}" -D /tmp/dl
+          mkdir -p /tmp/in && tar -C /tmp/in -xzf /tmp/dl/out.tgz
+      - run: MODES="$(cat proof/modes)" ./proof/run.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: shots-${{ matrix.runner }}-${{ matrix.updates }}
+          path: /tmp/shots
+          retention-days: 3
