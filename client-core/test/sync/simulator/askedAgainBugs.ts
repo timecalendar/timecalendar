@@ -31,4 +31,10 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
       [EARLIER, "there?.restored\n      ? present.closed\n      : ", ""],
     ],
   },
+  {
+    name: "opensWithOldDate",
+    what: "a line that was asked for opens again with its old date, and does not have 30 new days",
+    research: [],
+    patches: [[EARLIER, "isNew || isAsked\n", "isNew\n"]],
+  },
 ]

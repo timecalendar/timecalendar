@@ -1231,18 +1231,29 @@ export class Judge {
    * Once it leaves the screen, a line has it, however old the first one was: "when this
    * text loses, the line starts its 30 days then" (`design.md`). Not when only a part of
    * the line came back: that line waits for nothing after its 30 days.
+   * And that line is open, because the student did not close it. One that was open
+   * before already announced the text, and keeps its date. The limit of `design.md` is a
+   * line with that text that was plainly closed before: they closed it, or a part of it
+   * could not come back.
    */
   keepsAsked(device: number, before: Holding, after: Holding): void {
-    const isIn = ({ dump, offers }: Holding, { kind, name, value }: Asked) =>
-      [
-        ...dump.values(),
-        ...getListed(offers).flatMap((offer) => [offer, ...offer.tasks]),
-      ].some((one) => one.kind === kind && encode(one.fields[name]) === value)
-    const lost = this.#asked.find(
+    const has =
+      ({ kind, name, value }: Asked) =>
+      (one: LocalRecord) =>
+        one.kind === kind && encode(one.fields[name]) === value
+    const isShown = ({ dump }: Holding, one: Asked) =>
+      [...dump.values()].some(has(one))
+    const linesOf = ({ offers }: Holding, one: Asked) =>
+      getListed(offers).filter((offer) =>
+        [offer, ...offer.tasks].some(has(one)),
+      )
+    const isIn = (holding: Holding, one: Asked) =>
+      isShown(holding, one) || linesOf(holding, one).length > 0
+    const mine = this.#asked.filter((one) => one.device === device)
+    const lost = mine.find(
       (one) =>
-        one.device === device &&
         (this.#now() - Date.parse(one.offeredAt) <= 30 * DAY ||
-          (one.waits && isIn({ dump: before.dump, offers: [] }, one))) &&
+          (one.waits && isShown(before, one))) &&
         isIn(before, one) &&
         !isIn(after, one),
     )
@@ -1250,6 +1261,24 @@ export class Judge {
       throw new Violation(
         "ASKED",
         `device ${device} was asked for ${lost.value}, which no account had, and holds it nowhere any more`,
+      )
+    const since = this.#leastShown(device, this.#now())
+    const silent = mine.find((one) => {
+      const lines = linesOf(after, one)
+      const hasLeft = isShown(before, one) && !isShown(after, one)
+      // Without any line, the check above has decided.
+      if (!hasLeft || lines.length === 0) return false
+      const open = lines.filter(({ closed }) => !closed)
+      const earlier = linesOf(before, one)
+      return open.length === 0
+        ? !earlier.some(({ closed }) => closed)
+        : earlier.every(({ closed }) => closed) &&
+            open.every(({ offeredAt }) => Date.parse(offeredAt) < since)
+    })
+    if (silent)
+      throw new Violation(
+        "ASKED",
+        `device ${device} was asked for ${silent.value}, which left the screen before the account had it, and has no open line with 30 new days`,
       )
   }
 

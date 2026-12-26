@@ -12,6 +12,7 @@ import {
   remove,
   restoreServer,
   script,
+  signIn,
   signOut,
   step,
   sync,
@@ -58,6 +59,49 @@ const waitsWith =
       devices[d]?.offers,
     )
   }
+/** Only in a line that the student closed. */
+const keepsClosed =
+  (d: number, text: string) =>
+  ({ devices }: End): void => {
+    const lines = (devices[d]?.offers ?? []).filter((offer) =>
+      JSON.stringify(offer).includes(text),
+    )
+    demand(
+      lines.length === 1 &&
+        lines.every(({ closed, restored }) => closed && !restored),
+      `one closed line with ${text} on device ${d}`,
+      devices[d]?.offers,
+    )
+  }
+/**
+ * The title of the first event left the devices twice, with a new event in between: one
+ * line for each, of the same text.
+ */
+const lostTwice: readonly Action[] = [
+  add(0),
+  sync(0),
+  signIn(1),
+  sync(1),
+  signIn(2),
+  sync(2),
+  type(0, "typed"),
+  sync(0),
+  remove(1),
+  sync(1),
+  sync(0),
+  sync(2),
+  bringBack(1),
+  sync(1),
+  sync(2),
+  type(2, "between"),
+  sync(2),
+  type(2, "typed"),
+  sync(2),
+  remove(1),
+  sync(1),
+  sync(0),
+]
+const closeSecond: Action = { a: "closeOffer", d: 0, n: 1 }
 /** Device 1 deletes the task, and had not heard of the last text of device 0. */
 const deletedWith = (value: string) => [
   typeTask(0, value),
@@ -158,6 +202,18 @@ export const ASKED_AGAIN: readonly Case[] = [
       { devices: 3, page: 1 },
     ),
     { check: waitsWith(0, "asked") },
+  ),
+  // The limit of `design.md`: the student closed a line of this text, and brings it back
+  // from another one.
+  define(
+    "asked again: a line with the same text was closed, and keeps it without a notice",
+    script(
+      [EVENT],
+      0,
+      [signIn(0), ...lostTwice, closeSecond, bringBack(0), sync(0)],
+      { devices: 3, signedIn: false },
+    ),
+    { check: keepsClosed(0, "typed") },
   ),
   // Only the task comes back: device 0 brought the event back with another title. "A closed
   // line does not wait" (`design.md`), so nothing holds the text after these 30 days.
