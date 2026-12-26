@@ -64,7 +64,7 @@ export function PersonalEventEditor({
     onClose()
   }
 
-  /** Also the event that is gone, while nothing is left of it. */
+  /** Also the event that is gone: only once the form says so, and while it is true. */
   const add = async (
     values: EventFormValues,
     created: RepeatForm["created"] = null,
@@ -115,8 +115,8 @@ export function PersonalEventEditor({
     }
     const saved = await workspaceActions.changeOnce(seen, changes)
     if (!saved) return
-    // Another tab removed or changed it before this one heard of it.
-    if (!saved.value) return add(values)
+    // Another place removed or changed it, and the form does not say so yet.
+    if (!saved.value) return workspaceActions.sayEventChanged()
     if (changes.time) onPlaced(changes.time.startsAt)
     finish(t("personalEvents.changed"), saved.undo)
   }

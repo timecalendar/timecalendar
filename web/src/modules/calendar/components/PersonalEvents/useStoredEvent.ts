@@ -136,11 +136,15 @@ export function useStoredEvent({
   const isMissing = state === "away"
   useEffect(() => {
     if (!isMissing) return
-    const timer = setTimeout(
-      () => setKept((current) => ({ ...current, isLost: true })),
-      GONE_AFTER_MS,
-    )
-    return () => clearTimeout(timer)
+    const awaySince = Date.now()
+    const lose = () => setKept((current) => ({ ...current, isLost: true }))
+    const timer = setTimeout(lose, GONE_AFTER_MS)
+    return () => {
+      clearTimeout(timer)
+      // A tab in the background, or a computer at rest, holds the timer: the date can be
+      // back before it runs, and was gone all the same.
+      if (Date.now() - awaySince >= GONE_AFTER_MS) lose()
+    }
   }, [isMissing])
 
   /** What the form still shows of its date. */

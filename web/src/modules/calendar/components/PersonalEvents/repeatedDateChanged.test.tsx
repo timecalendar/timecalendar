@@ -24,8 +24,6 @@ import {
   rename,
   type Write,
 } from "../../../sync/testing/seriesElsewhere"
-import { createMemoryBackend } from "../../store/workspaceBackend"
-import { writeWorkspace } from "../../store/workspaceWriter"
 import { openElsewhere, OTHER_PLACES } from "../../testing/elsewhere"
 import {
   field,
@@ -43,7 +41,6 @@ import {
   shownDates,
 } from "../../testing/seriesScreen"
 import { BASKET, hideDate, ON_FRIDAY } from "../../testing/weeklySeries"
-import { openTestWorkspace } from "../../testing/workspace"
 
 // The date of the form is still in the calendar, and belongs to another event now: another
 // place changed it. The practice is on every Thursday from 15 October to 17 December 2026,
@@ -293,51 +290,6 @@ describe("a question, while its date is away for a moment", () => {
     await screen.findByText(NOT_SAVED)
     expect(shownDates()).toEqual(before)
   })
-})
-
-it("does not add a series again that came back, before the screen hears of it", async () => {
-  const backend = createMemoryBackend()
-  const write: Write = (work) => writeWorkspace(backend, work)
-  let isLate = false
-  const late: (() => void)[] = []
-  await openTestWorkspace({
-    ...backend,
-    watch: (table, send, fail) =>
-      backend.watch(
-        table,
-        (rows) => {
-          if (isLate) late.push(() => send(rows))
-          else send(rows)
-        },
-        fail,
-      ),
-  })
-  await act(() => write((tx) => tx.add("personalEvents", BASKET)))
-  await openDate("2026-10-26", "Jeudi 29 octobre")
-  await click("Modifier")
-  await repeatLine()
-  const undo = await act(() => editSeries(write, "10-15", deletion, "all"))
-  await screen.findByText(/^Cet événement n’existe plus\. Enregistrez-le/)
-  isLate = true
-  await write(undo)
-  await editSeries(write, "10-29", deletion, "this")
-  expect(shownDates()).toEqual([])
-  expect(await repeatLine()).toHaveTextContent("Tous les jeudis")
-
-  await click("Enregistrer")
-  await screen.findByText(NOT_SAVED)
-  isLate = false
-  act(() => late.forEach((send) => send()))
-  await screen.findByText(/^Cet événement n’existe plus, mais d’autres/)
-  expect(shownDates()).toHaveLength(9)
-  expect(await repeatLine()).toHaveTextContent("Jamais")
-
-  // Now the student knows, and adds this date alone.
-  await questionTakesAnswers()
-  await click("Enregistrer")
-  await formIsClosed()
-  expect(shownDates()).toHaveLength(10)
-  expect(storedEvents().filter(({ repeat }) => repeat)).toHaveLength(1)
 })
 
 describe("what is over the form", () => {
