@@ -20,10 +20,13 @@ import {
   writeStudentEdits,
 } from "@/db"
 import {
+  type DateOfTasks,
+  dateOfTasks,
   type DateToHold,
   EventChangedError,
   holdDate,
   refuseManyDates,
+  refuseOtherDate,
 } from "@/features/personal-events/data"
 
 import {
@@ -31,8 +34,9 @@ import {
   saveTaskPositions,
   saveTaskPositionsAtStart,
 } from "./first-positions"
-import { loadTasks, readTasks } from "./tasks"
+import { loadTasks } from "./tasks"
 import { copyPresentClass, readTimetable } from "./timetable"
+import type { ChecklistItem } from "./types"
 
 // Every edit of a task by the student, through the one function that writes them. A
 // throw means that nothing was saved.
@@ -95,17 +99,20 @@ const makeRoom = (task: PlacedTask): StudentEdit => ({
 })
 
 /**
- * The position of a task after those of `list`, and the edits of its neighbours when
- * nothing fits after them.
+ * The position of a task at this place of `list`, and the edits of its neighbours when
+ * nothing fits there.
  */
-function placeLast(list: readonly PlacedTask[], uuid: string) {
+function placeAt(list: readonly PlacedTask[], uuid: string, index: number) {
   let position = ""
   const neighbours: StudentEdit[] = []
-  for (const task of placeTask(list, uuid, list.length))
+  for (const task of placeTask(list, uuid, index))
     if (task.id === uuid) position = task.position
     else neighbours.push(makeRoom(task))
   return { position, neighbours }
 }
+
+const placeLast = (list: readonly PlacedTask[], uuid: string) =>
+  placeAt(list, uuid, list.length)
 
 const hasEvent = (tx: Transaction, eventUid: string): boolean =>
   tx
@@ -121,37 +128,57 @@ const hasTask = (tx: Transaction, uuid: string): boolean =>
     .where(eq(checklistItems.uuid, uuid))
     .get() !== undefined
 
-/** What takes back an edit of a task that was on no class or event: it goes back there. */
-const aloneBefore = new WeakSet<TaskUndo>()
+/** The date of the student that showed a task, before the edit that this takes back. */
+const dateBefore = new WeakMap<TaskUndo, DateOfTasks>()
 
-const isAlone = (uuid: string): boolean =>
-  readTasks().tasks.some(
-    ({ item, place }) => item.uuid === uuid && place === "notFound",
-  )
+/** Null for a task that was on a class, or on nothing: it can go back there. */
+function readDateOfTask(tx: Transaction, uuid: string): DateOfTasks | null {
+  const task = loadTasks(tx).tasks.find(({ item }) => item.uuid === uuid)
+  return task?.place === "personalEvent"
+    ? dateOfTasks(tx, task.item.eventUid)
+    : null
+}
+
+function keepDateBefore(undo: TaskUndo, date: DateOfTasks | null): TaskUndo {
+  if (date) dateBefore.set(undo, date)
+  return undo
+}
 
 interface TaskOwner {
   uid: string
   owner: RecordFields["task"]["owner"]
 }
 
-/**
- * What has a task that the student puts on this class or date. When both have the id,
- * the page of this id shows the class (`useEventDetails`).
- */
+const findClassOwner = (uid: string): TaskOwner | null => {
+  const copy = copyPresentClass(readTimetable(), uid)
+  return copy && { uid, owner: { class: copy } }
+}
+
+/** An event that shows once. Its id says which date the task is on. */
+function findEventOwner(tx: Transaction, uid: string): TaskOwner | null {
+  if (!hasEvent(tx, uid)) return null
+  refuseManyDates(tx, uid)
+  return { uid, owner: { personalEvent: uid } }
+}
+
+/** What has a task that the student puts on this class or date. */
 function findOwner(tx: Transaction, target: TaskTarget): TaskOwner {
-  const eventUid = (typeof target === "string" ? target : target.uid).trim()
-  const copy = copyPresentClass(readTimetable(), eventUid)
-  if (copy) return { uid: eventUid, owner: { class: copy } }
   if (typeof target !== "string") {
+    // Never a class that has the same id since: the student saw the event.
     const uid = holdDate(tx, target)
     return { uid, owner: { personalEvent: uid } }
   }
-  // A refresh took the class away while its screen was open: the task is kept, and
-  // shows with those that have no class.
-  if (!hasEvent(tx, eventUid))
-    return { uid: eventUid, owner: { classId: eventUid } }
-  refuseManyDates(tx, eventUid)
-  return { uid: eventUid, owner: { personalEvent: eventUid } }
+  const eventUid = target.trim()
+  return (
+    // When both have the id, the page of this id shows the class (`useEventDetails`).
+    findClassOwner(eventUid) ??
+    findEventOwner(tx, eventUid) ?? {
+      uid: eventUid,
+      // A refresh took the class away while its screen was open: the task is kept, and
+      // shows with those that have no class.
+      owner: { classId: eventUid },
+    }
+  )
 }
 
 /** Adds a task after those of its class or event, and gives its id. */
@@ -185,10 +212,11 @@ export function attachTask(
   target: TaskTarget,
   text?: string,
 ): TaskUndo {
-  const wasAlone = isAlone(uuid)
+  let before: DateOfTasks | null = null
   const undo = editLists((tx) => {
-    // Removed since: no date becomes an event for it.
-    if (!hasTask(tx, uuid)) return []
+    // Removed since: no date becomes an event for it, and its text stays in its field.
+    if (!hasTask(tx, uuid)) throw new EventChangedError()
+    before = readDateOfTask(tx, uuid)
     const { uid, owner } = findOwner(tx, target)
     const list = readList(tx, uid).filter(({ id }) => id !== uuid)
     const { position, neighbours } = placeLast(list, uuid)
@@ -209,21 +237,67 @@ export function attachTask(
       { tx },
     ).undo
   })
-  if (wasAlone) aloneBefore.add(undo)
-  return undo
+  return keepDateBefore(undo, before)
 }
 
-const change = (
-  uuid: string,
-  fields: { text: string } | { done: boolean },
-): TaskUndo =>
-  writeStudentEdits([{ do: "change", kind: "task", record: uuid, fields }]).undo
-
-export const setTaskText = (uuid: string, text: string): TaskUndo =>
-  change(uuid, { text })
+const change = (uuid: string, fields: { text: string } | { done: boolean }) =>
+  writeStudentEdits([{ do: "change", kind: "task", record: uuid, fields }])
 
 export const setTaskDone = (uuid: string, done: boolean): TaskUndo =>
-  change(uuid, { done })
+  change(uuid, { done }).undo
+
+/** A task as a screen shows it, and where. */
+export interface ShownTask {
+  item: ChecklistItem
+  target: TaskTarget
+}
+
+/** The tasks that were made again, by the id that a screen can still have. */
+const madeAgain = new Map<string, string>()
+
+/**
+ * Changes the text of a task. One that another device removed while the student typed is
+ * made again under a new id, on its own class, or on its own event when that one shows
+ * once. Throws when neither is there: the text then stays in its field.
+ */
+export function setTaskText(
+  uuid: string,
+  text: string,
+  shown?: ShownTask,
+): TaskUndo {
+  const { records, undo } = change(madeAgain.get(uuid) ?? uuid, { text })
+  if (records[0]?.outcome !== "missing") return undo
+  if (!shown) throw new EventChangedError()
+  return makeTaskAgain(shown, text)
+}
+
+function makeTaskAgain({ item, target }: ShownTask, text: string): TaskUndo {
+  const uuid = newId()
+  const undo = editLists((tx) => {
+    const found =
+      typeof target === "string"
+        ? findClassOwner(item.eventUid)
+        : findEventOwner(tx, item.eventUid)
+    if (!found) throw new EventChangedError()
+    const list = readList(tx, found.uid)
+    const at = Math.min(Math.max(item.order - 1, 0), list.length)
+    const { position, neighbours } = placeAt(list, uuid, at)
+    return writeStudentEdits(
+      [
+        ...neighbours,
+        {
+          do: "create",
+          kind: "task",
+          record: uuid,
+          fields: { owner: found.owner, text, position, done: item.isChecked },
+        },
+      ],
+      { tx },
+    ).undo
+  })
+  madeAgain.set(item.uuid, uuid)
+  return undo
+}
 
 /** The edits that put `tasks` in this order. */
 function planOrder(
@@ -272,27 +346,26 @@ export function reorderTasks(event: string, order: readonly string[]): void {
 }
 
 export function removeTask(uuid: string): TaskUndo {
-  const wasAlone = isAlone(uuid)
-  const undo = writeOrdered([{ do: "delete", kind: "task", record: uuid }])
-  if (wasAlone) aloneBefore.add(undo)
-  return undo
+  let before: DateOfTasks | null = null
+  const undo = writeOrdered([{ do: "delete", kind: "task", record: uuid }], {
+    check: (tx) => {
+      placeLearned(tx)
+      before = readDateOfTask(tx, uuid)
+    },
+  })
+  return keepDateBefore(undo, before)
 }
 
-/** An event took its tasks with it when it was deleted: none comes back without it. */
-function refuseGoneEvents(tx: Transaction, undo: TaskUndo): void {
-  for (const edit of undo) {
-    if (edit.kind !== "task" || edit.do === "delete") continue
-    const { owner } = edit.fields
-    if (!owner || !("personalEvent" in owner)) continue
-    if (!hasEvent(tx, owner.personalEvent.trim())) throw new EventChangedError()
-  }
-}
-
-/** Takes an edit back, unless the event of the task is gone since. */
+/**
+ * Takes an edit back, unless the date that showed the task shows no more: an event takes
+ * its tasks with it when it is deleted, and none comes back without it, or elsewhere.
+ */
 export function undoTaskEdit(undo: TaskUndo): void {
   writeOrdered(undo, {
     check: (tx) => {
-      if (!aloneBefore.has(undo)) refuseGoneEvents(tx, undo)
+      placeLearned(tx)
+      const before = dateBefore.get(undo)
+      if (before) refuseOtherDate(tx, before)
     },
   })
 }

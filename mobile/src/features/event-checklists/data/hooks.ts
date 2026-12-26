@@ -1,3 +1,5 @@
+import { useRef, useState } from "react"
+
 import { eventKey } from "@/features/calendar/data/event-date"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
@@ -43,6 +45,11 @@ export interface ChecklistActions {
    */
   reorder: (order: readonly string[]) => Promise<boolean>
   remove: (uuid: string) => void
+  /**
+   * Tasks that are gone, whose new text could not be saved: it stays in its field, until
+   * it is saved or removed.
+   */
+  unsaved: readonly ChecklistItem[]
   /** True after a write threw — the UI surfaces an accessible failure state. */
   failed: boolean
 }
@@ -54,6 +61,12 @@ export function useChecklistActions(
   items: ChecklistItem[],
 ): ChecklistActions {
   const { run, failed } = useRecordedAction("event-checklists")
+  const [held, setHeld] = useState<readonly ChecklistItem[]>([])
+  const unsaved = held.filter(
+    ({ uuid }) => !items.some((item) => item.uuid === uuid),
+  )
+  // A field can still send its text after the student removed its task.
+  const removed = useRef(new Set<string>())
 
   // The uuid only when the task is saved: the caller focuses its row.
   const add = (): string | undefined => {
@@ -65,7 +78,17 @@ export function useChecklistActions(
   }
 
   const setContent = (uuid: string, content: string) => {
-    run("setContent", () => void setTaskText(uuid, content))
+    if (removed.current.has(uuid)) return
+    const item = [...items, ...unsaved].find((one) => one.uuid === uuid)
+    const isSaved = run(
+      "setContent",
+      () => void setTaskText(uuid, content, item && { item, target }),
+    )
+    setHeld((current) => {
+      const others = current.filter((one) => one.uuid !== uuid)
+      if (!isSaved && item) return [...others, { ...item, content }]
+      return others.length < current.length ? others : current
+    })
   }
 
   const setChecked = (uuid: string, isChecked: boolean) => {
@@ -95,8 +118,11 @@ export function useChecklistActions(
     moveDown: (uuid) => move(uuid, 1),
     reorder: (order) => run("reorder", async () => saveOrder(order)),
     remove: (uuid) => {
-      run("remove", () => void removeTask(uuid))
+      if (!run("remove", () => void removeTask(uuid))) return
+      removed.current.add(uuid)
+      setHeld((current) => current.filter((one) => one.uuid !== uuid))
     },
+    unsaved,
     failed,
   }
 }

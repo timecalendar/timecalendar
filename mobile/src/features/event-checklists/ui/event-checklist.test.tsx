@@ -69,6 +69,7 @@ const actions = {
   moveDown: jest.fn(),
   reorder: jest.fn((_order: readonly string[]) => Promise.resolve(true)),
   remove: jest.fn(),
+  unsaved: [] as ChecklistItem[],
   failed: false,
 }
 
@@ -562,6 +563,19 @@ describe("EventChecklist", () => {
       ),
     ).toBeTruthy()
   })
+
+  it("keeps the text of a task that is gone, until it is saved or removed", async () => {
+    mockUseChecklist.mockReturnValue([item({ uuid: "u-1", order: 1 })])
+    mockUseChecklistActions.mockReturnValue({
+      ...actions,
+      unsaved: [item({ uuid: "u-2", content: "Goggles and gloves", order: 2 })],
+      failed: true,
+    })
+    await renderChecklist()
+    expect(renderedOrder()).toEqual(["u-1", "u-2"])
+    expect(noteText("u-2")).toBe("Goggles and gloves")
+  })
+
   it("focuses the added item exactly once — later re-renders never steal focus back (G3-C5)", async () => {
     // The jest TextInput mock exposes `focus` as a shared prototype jest.fn.
     const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus

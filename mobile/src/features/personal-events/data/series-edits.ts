@@ -2,7 +2,10 @@ import {
   askAbout,
   type AskedQuestion,
   type EventFormValues,
+  eventsOfDate,
   type EventTime,
+  familyOf,
+  findDate,
   findShown,
   intlClock,
   type OpenDate,
@@ -29,6 +32,7 @@ import {
   dateToIso,
   db,
   eq,
+  isoToDate,
   newId,
   placeLearned,
   readFields,
@@ -41,7 +45,9 @@ import {
 import type { EventDate } from "@/features/calendar/data/event-date"
 
 import {
+  isInSeries,
   type PersonalEventRow,
+  rowOf,
   seriesOf,
   type StoredEvents,
   toDatedEvent,
@@ -117,9 +123,14 @@ export function seriesContentOf(
   tx: Transaction,
   { rows, marks }: StoredEvents,
 ): SeriesContent {
-  const events = rows.map(toSeriesEvent)
-  const ids = new Set(events.map(({ id }) => id))
-  return { events, marks, tasks: readTasks(tx, ids) }
+  // Only the events that an edit can reach, each one once.
+  const byId = new Map<string, PersonalEventRow>()
+  for (const row of rows) {
+    const id = row.uid.trim()
+    if (row.uid === id || !byId.has(id)) byId.set(id, row)
+  }
+  const events = [...byId.values()].map(toSeriesEvent)
+  return { events, marks, tasks: readTasks(tx, new Set(byId.keys())) }
 }
 
 /** The event, and what is said of its series. Every other series comes with it. */
@@ -128,12 +139,39 @@ function readEvent(tx: Transaction, uid: string) {
   return { stored, series: seriesOf(stored, uid) }
 }
 
-/** Every series with its dates, the event itself, and their tasks. */
-function readContent(tx: Transaction, uid: string): SeriesContent {
-  const { stored, series } = readEvent(tx, uid)
+/**
+ * Whether the screen shows another event, whose id differs by blanks alone from the one
+ * that an edit would reach. Only its hours tell them apart.
+ */
+function isOfAnother(
+  { rows }: StoredEvents,
+  uid: string,
+  shownAt: Date,
+): boolean {
+  const sameId = rows.filter((row) => row.uid.trim() === uid.trim())
+  if (sameId.length < 2) return false
+  const own = rowOf(rows, uid)
+  return (
+    own !== undefined &&
+    !isInSeries(own) &&
+    isoToDate(own.startsAt).getTime() !== shownAt.getTime()
+  )
+}
+
+/**
+ * Every series with its dates, the event itself, and their tasks. Null when the event of
+ * the screen is out of reach.
+ */
+function readForEdit(
+  tx: Transaction,
+  { open, shownAt }: SeriesRequest,
+): SeriesContent | null {
+  const { stored, series } = readEvent(tx, open.event)
   // Its rule, or that of its series, must not be replaced by accident.
   if (series?.rule === null) throw new UnknownRuleError()
-  return seriesContentOf(tx, stored)
+  return isOfAnother(stored, open.event, shownAt)
+    ? null
+    : seriesContentOf(tx, stored)
 }
 
 /** Whether the other dates cannot follow the hours of the form. */
@@ -237,8 +275,10 @@ function askIn(
 export const askSeries = (request: SeriesRequest, zone: string): Asked =>
   db.transaction((tx) => {
     placeLearned(tx)
-    const content = readContent(tx, request.open.event)
-    return askIn(content, request, studentClock(zone))
+    const content = readForEdit(tx, request)
+    return content
+      ? askIn(content, request, studentClock(zone))
+      : { status: "changed" }
   })
 
 export type SeriesResult =
@@ -260,7 +300,8 @@ export const editSeries = (
   db.transaction((tx) => {
     placeLearned(tx)
     const student = studentClock(zone)
-    const content = readContent(tx, request.open.event)
+    const content = readForEdit(tx, request)
+    if (!content) return { status: "changed" }
     const answered = planAnswer(
       content,
       request,
@@ -274,7 +315,7 @@ export const editSeries = (
       plan.event === null
         ? null
         : shownAfter(
-            readContent(tx, plan.event),
+            seriesContentOf(tx, readEvent(tx, plan.event).stored),
             plan.event,
             request,
             student.clock,
@@ -311,6 +352,55 @@ export function refuseManyDates(tx: Transaction, uid: string): void {
   if (series && !series.isOwn) throw new EventChangedError()
 }
 
+/** The date that shows the tasks of an event: its first one that is left, if any is. */
+export interface DateOfTasks {
+  event: string
+  date: Pick<SeriesRequest, "open" | "shownAt"> | null
+}
+
+export function dateOfTasks(tx: Transaction, uid: string): DateOfTasks {
+  const event = uid.trim()
+  const content = seriesContentOf(tx, readEvent(tx, event).stored)
+  const date = findDate(content, { event }, intlClock)
+  return {
+    event,
+    date: date
+      ? { open: { event, day: date.day }, shownAt: date.startsAt }
+      : null,
+  }
+}
+
+/** Throws unless the tasks of the event show on the same date as they did. */
+export function refuseOtherDate(
+  tx: Transaction,
+  { event, date }: DateOfTasks,
+): void {
+  const { stored, series } = readEvent(tx, event)
+  const content = seriesContentOf(tx, stored)
+  const isThere = content.events.some(({ id }) => id === event)
+  // Only a series has days, and they are those of its zone.
+  const student = studentClock(series?.rule?.zone ?? "UTC")
+  const before = date && findShown(content, date, student)
+  const now = findDate(content, { event }, intlClock)
+  const isSame =
+    before?.event.id === now?.event.id &&
+    before?.startsAt.getTime() === now?.startsAt.getTime()
+  if (!isThere || (date && !(before && isSame))) throw new EventChangedError()
+}
+
+/**
+ * Whether one event shows the date that was open. When two devices changed it or cut its
+ * series there, nobody knows which one took its place, unless it is still the event of the
+ * screen.
+ */
+function isSure(content: SeriesContent, { event, day }: OpenDate): boolean {
+  if (day === null) return true
+  const named = content.events.find(({ id }) => id === event)
+  const name = { event: named ? familyOf(named) : event, day }
+  const shown = eventsOfDate(content, name, intlClock)
+  return shown.length < 2 || shown.some(({ id }) => id === event)
+}
+
 /**
  * The event that a task or an exam mark of this date belongs to. A date that a series gives
  * becomes an event of its own first, and an undo leaves it so: nothing of it shows. Throws
@@ -330,13 +420,15 @@ export function holdDate(
   // It started to repeat since the screen was drawn.
   if (series && !series.isOwn && date.day === undefined)
     throw new EventChangedError()
+  if (isOfAnother(stored, date.uid, startsAt)) throw new EventChangedError()
   const content = seriesContentOf(tx, stored)
   const student = studentClock(zone)
   const open = toOpenDate(date)
   const plan =
     findShown(content, { open, shownAt: startsAt }, student) &&
+    isSure(content, open) &&
     planOwnDate(content, open, { clock: student.clock, ids: createIds() })
-  if (!plan?.event) throw new EventChangedError()
+  if (!plan || !plan.event) throw new EventChangedError()
   applyWrites(tx, plan.writes, new Date())
   return plan.event
 }

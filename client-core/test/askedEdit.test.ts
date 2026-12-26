@@ -178,6 +178,28 @@ describe("the date on screen", () => {
     expect(findShown(alone, { open, shownAt }, STUDENT)).toBeNull()
   })
 
+  it("is the day that was open once the event started to repeat, and no other date", () => {
+    const { open, shownAt } = requestOn(BASKETS, "2026-10-29")
+    const lone = { open: { ...open, day: null }, shownAt }
+    expect(findShown(BASKETS, lone, STUDENT)?.startsAt).toEqual(shownAt)
+    const hidden = editElsewhere(
+      BASKETS,
+      requestOn(BASKETS, "2026-10-29"),
+      "this",
+    )
+    expect(findShown(hidden, lone, STUDENT)).toBeNull()
+  })
+
+  it("is an event that shows once wherever it is now", () => {
+    const [basket] = BASKETS.events
+    const alone = { ...BASKETS, events: [{ ...basket!, repeat: null }] }
+    const open = { event: "basket", day: null }
+    const shownAt = new Date("2026-10-29T17:30:00Z")
+    expect(findShown(alone, { open, shownAt }, STUDENT)?.startsAt).toEqual(
+      basket!.time.startsAt,
+    )
+  })
+
   it("is followed into the series that a cut gave it to", () => {
     const { open, shownAt } = requestOn(BASKETS, "2026-11-05")
     const cut = editElsewhere(

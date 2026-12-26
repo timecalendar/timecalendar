@@ -1,5 +1,6 @@
 import { type AnswerDates, datesOfAnswer } from "./answerDates"
 import { datesBetween, findDate } from "./dates"
+import { DAY_MS } from "./days"
 import type { ShownDate } from "./families"
 import type {
   OpenDate,
@@ -44,6 +45,8 @@ export type AskedQuestion = {
 
 const ANSWERS = ["this", "following", "all"] as const
 
+const addMs = (date: Date, ms: number) => new Date(date.getTime() + ms)
+
 const answersOf = (question: SeriesQuestion): readonly SeriesAnswer[] =>
   question.ask === "choose"
     ? question.answers.map(({ answer }) => answer)
@@ -51,19 +54,24 @@ const answersOf = (question: SeriesQuestion): readonly SeriesAnswer[] =>
 
 /**
  * The date of the screen, where it is now. A series that repeats no more keeps its id, and
- * its only event can be on another day: that is not the date that was open.
+ * its only event can be on another day: that is not the date that was open. In the same way
+ * an event that started to repeat is the date of the day that was open, and no other one.
  */
 export function findShown(
   content: SeriesContent,
   { open, shownAt }: Pick<SeriesRequest, "open" | "shownAt">,
   { clock, isSameDay }: StudentClock,
 ): ShownDate<SeriesEvent> | null {
+  const isOnThatDay = ({ startsAt }: ShownDate<SeriesEvent>) =>
+    isSameDay(startsAt, shownAt)
   const date = findDate(content, open, clock)
-  const isElsewhere =
-    open.day !== null &&
-    date?.day === null &&
-    !isSameDay(date.startsAt, shownAt)
-  return date && !isElsewhere ? date : null
+  if (!date) return null
+  const hasSameKind = (open.day === null) === (date.day === null)
+  if (hasSameKind || isOnThatDay(date)) return date
+  if (open.day !== null) return null
+  const around = { from: addMs(shownAt, -DAY_MS), to: addMs(shownAt, DAY_MS) }
+  const dates = datesBetween(content, around, clock).filter(isOnThatDay)
+  return dates.find(({ event }) => event.id === open.event) ?? null
 }
 
 /** The date can be in another series since, when its own was cut elsewhere. */

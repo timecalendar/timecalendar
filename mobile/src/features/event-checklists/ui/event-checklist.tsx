@@ -117,7 +117,7 @@ export function EventChecklist({
 }) {
   const { t } = useTranslation()
   const tint = useChecklistTint(eventColor)
-  const items = useChecklist(eventUid, date?.day)
+  const saved = useChecklist(eventUid, date?.day)
   const {
     add,
     setContent,
@@ -126,8 +126,10 @@ export function EventChecklist({
     moveDown,
     reorder,
     remove,
+    unsaved,
     failed,
-  } = useChecklistActions(date ?? eventUid, items)
+  } = useChecklistActions(date ?? eventUid, saved)
+  const items = unsaved.length > 0 ? [...saved, ...unsaved] : saved
   const { rows, rowKey, drag, committedDragId, reduceMotion } =
     useChecklistReorder({
       items,

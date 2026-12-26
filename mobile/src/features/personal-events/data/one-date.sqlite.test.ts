@@ -3,7 +3,13 @@
 import { act, renderHook } from "@testing-library/react-native"
 import type { Fields } from "@timecalendar/client-core/sync"
 
-import { db, personalEvents, writeStudentEdits } from "@/db"
+import {
+  calendarEvents,
+  db,
+  personalEvents,
+  syncUnknown,
+  writeStudentEdits,
+} from "@/db"
 import {
   eventKey,
   toExamTarget,
@@ -17,6 +23,8 @@ import {
   readTasks,
   removeTask,
   saveTaskOwnersAtStart,
+  setTaskDone,
+  setTaskText,
   undoTaskEdit,
   useChecklist,
   useChecklistActions,
@@ -33,10 +41,13 @@ import {
   deletion,
   editDates,
   linesShown,
+  moveBy,
   ZONE,
 } from "@/test-support/series-requests"
 import { applyToPhone, readQueue, signIn } from "@/test-support/sync-memory"
 import {
+  classRow,
+  insertCalendars,
   insertOldTask,
   readTaskRows,
   saveEvents,
@@ -145,6 +156,8 @@ const inScreens = (edit: () => unknown) =>
     await screensToFollow()
   })
 
+const noLonger = /no longer shows this date/u
+
 /** One date as a screen that is open shows it. */
 const dateOn = async (day: string) =>
   toTaskTarget((await openHub()).on(day), ZONE)
@@ -223,10 +236,23 @@ describe("a task", () => {
     expect(events()).toHaveLength(3)
   })
 
-  it("removed since makes no event of the date that it would go to", async () => {
+  it("removed since goes nowhere, and says it", async () => {
     const date = await dateOn("10-22")
     const before = dump(database)
-    attachTask("no such task", date)
+    expect(() => attachTask("no such task", date, "Shoes")).toThrow(noLonger)
+    expect(() => setTaskText("no such task", "Shoes")).toThrow(noLonger)
+    expect(dump(database)).toEqual(before)
+  })
+
+  it("never goes to a class that took the id of its event", async () => {
+    const card = await dateOn("10-27")
+    editDates("10-27", deletion, "this")
+    insertCalendars("cal-1")
+    db.insert(calendarEvents)
+      .values(classRow({ uid: DENTIST.uid }))
+      .run()
+    const before = dump(database)
+    expect(() => addTask(card, "Card")).toThrow(noLonger)
     expect(dump(database)).toEqual(before)
   })
 
@@ -239,9 +265,102 @@ describe("a task", () => {
   })
 })
 
-describe("the undo of a removed task", () => {
-  const noLonger = /no longer shows this date/u
+describe("a new text of a task that another device removed", () => {
+  /** The task is gone, and the screen does not know it yet. */
+  const removeElsewhere = (...uuids: string[]) =>
+    applyToPhone(
+      ...uuids.map((record) => ({
+        do: "remove" as const,
+        kind: "task" as const,
+        record,
+      })),
+    )
 
+  it("makes it again on its event, once, where it was", async () => {
+    const card = await dateOn("10-27")
+    const [first, second] = ["Card", "Keys", "Money"].map((text) =>
+      addTask(card, text),
+    )
+    setTaskDone(second!, true)
+    const details = await openDetails("2026-10-27", DENTIST.uid)
+    expect(details.texts()).toEqual(["Card", "Keys", "Money"])
+    await act(async () => {
+      const actions = details.actions()
+      await removeElsewhere(second!)
+      // Two letters, before the screen reads the tasks again.
+      actions.setContent(second!, "Keys o")
+      actions.setContent(second!, "Keys of")
+      await screensToFollow()
+    })
+    expect(details.texts()).toEqual(["Card", "Keys of", "Money"])
+    expect(details.actions().failed).toBe(false)
+    const made = readTasks().tasks.find(({ item }) => item.order === 2)!.item
+    expect(made.uuid).not.toBe(second)
+    expect(made.isChecked).toBe(true)
+    expect(readTaskRows().has(first!)).toBe(true)
+  })
+
+  it("makes it again on the event of one date of a series", async () => {
+    const uuid = addTask(await dateOn("10-22"), "Shoes")
+    const details = await openDetails("2026-10-22")
+    await act(async () => {
+      const actions = details.actions()
+      await removeElsewhere(uuid)
+      actions.setContent(uuid, "Shoe")
+      await screensToFollow()
+    })
+    expect(linesShown()).toEqual(withTasks({ "10-22": "Shoe" }))
+  })
+
+  it.each<[string, () => unknown]>([
+    ["is gone too", () => editDates("10-27", deletion, "this")],
+    [
+      "repeats now",
+      () =>
+        applyToPhone({
+          do: "put",
+          kind: "personalEvent",
+          record: DENTIST.uid,
+          fields: { repeat: JSON.parse(otherRule({ from: "2026-10-27" })) },
+        }),
+    ],
+  ])("stays in its field when its event %s", async (_, writeElsewhere) => {
+    await signIn()
+    const uuid = addTask(await dateOn("10-27"), "Card")
+    const details = await openDetails("2026-10-27", DENTIST.uid)
+    let before = {}
+    await act(async () => {
+      const actions = details.actions()
+      await removeElsewhere(uuid)
+      await writeElsewhere()
+      before = dump(database)
+      actions.setContent(uuid, "Card and keys")
+      await screensToFollow()
+    })
+    expect(dump(database)).toEqual(before)
+    expect(details.actions().failed).toBe(true)
+    expect(details.actions().unsaved).toMatchObject([
+      { uuid, content: "Card and keys" },
+    ])
+    // The student can leave it there, or remove it.
+    await inScreens(() => details.actions().remove(uuid))
+    expect(details.actions().unsaved).toEqual([])
+  })
+
+  it("does not come back after the student removed it here", async () => {
+    const uuid = addTask(await dateOn("10-27"), "Card")
+    const details = await openDetails("2026-10-27", DENTIST.uid)
+    await inScreens(() => {
+      const actions = details.actions()
+      actions.remove(uuid)
+      actions.setContent(uuid, "Cards")
+    })
+    expect(details.texts()).toEqual([])
+    expect(readTaskRows().size).toBe(0)
+  })
+})
+
+describe("the undo of a removed task", () => {
   it("puts it back on its date, once", async () => {
     const uuid = addTask(await dateOn("10-22"), "Shoes")
     const undo = removeTask(uuid)
@@ -267,6 +386,69 @@ describe("the undo of a removed task", () => {
     editDates("10-27", deletion, "this")
     expect(() => undoTaskEdit(undo)).toThrow(noLonger)
     expect(readTasks().tasks).toEqual([])
+  })
+
+  it("is refused when its event is gone, also for an owner that waited to be read", async () => {
+    // An older version of the app kept the owner aside, without reading it.
+    insertOldTask("card", "nowhere", 1, "Card")
+    db.insert(syncUnknown)
+      .values({
+        kind: "task",
+        record: "card",
+        fields: JSON.stringify({ owner: { personalEvent: DENTIST.uid } }),
+        whole: false,
+      })
+      .run()
+    const undo = removeTask("card")
+    editDates("10-27", deletion, "this")
+    const before = dump(database)
+    expect(() => undoTaskEdit(undo)).toThrow(noLonger)
+    expect(dump(database)).toEqual(before)
+  })
+
+  it("is refused when the date that had it shows no more, even if the event is there", async () => {
+    const undo = removeTask(addTask(await dateOn("10-27"), "Card"))
+    const weekly = (from: string) =>
+      applyToPhone({
+        do: "put",
+        kind: "personalEvent",
+        record: DENTIST.uid,
+        fields: { repeat: JSON.parse(otherRule({ from })) },
+      })
+    await weekly("2026-10-27")
+    await applyToPhone({
+      do: "put",
+      kind: "dateMark",
+      record: "dentist 27",
+      fields: {
+        date: { event: DENTIST.uid, day: "2026-10-27" },
+        hidden: true,
+      },
+    })
+    const before = dump(database)
+    expect(() => undoTaskEdit(undo)).toThrow(noLonger)
+    expect(dump(database)).toEqual(before)
+  })
+
+  it("puts it back when its event repeats from that date, or moved", async () => {
+    const undo = removeTask(addTask(await dateOn("10-27"), "Card"))
+    editDates("10-27", moveBy(1), "this")
+    undoTaskEdit(undo)
+    expect(linesShown()).toContain("10-28 Dentist Card")
+
+    const again = removeTask([...readTaskRows().keys()][0]!)
+    await applyToPhone({
+      do: "put",
+      kind: "personalEvent",
+      record: DENTIST.uid,
+      fields: {
+        repeat: JSON.parse(
+          otherRule({ from: "2026-10-28", until: "2026-11-04" }),
+        ),
+      },
+    })
+    undoTaskEdit(again)
+    expect(linesShown()).toContain("10-28 Dentist Card")
   })
 
   it("puts back one whose class was already gone", async () => {

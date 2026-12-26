@@ -60,6 +60,21 @@ export const storedEvents = (
   })),
 })
 
+/**
+ * The row of an id. An older version could store two events whose ids differ by blanks
+ * alone: every read of one event takes the one that an edit would reach, the exact id.
+ */
+export function rowOf(
+  rows: readonly PersonalEventRow[],
+  uid: string,
+): PersonalEventRow | undefined {
+  const id = uid.trim()
+  return (
+    rows.find((row) => row.uid === id) ??
+    rows.find((row) => row.uid.trim() === id)
+  )
+}
+
 type DatedRow = DatedEvent &
   Pick<PersonalEventRow, "series"> & { row: PersonalEventRow }
 
@@ -277,11 +292,13 @@ export function datesForTasks({
 }
 
 /** What is said of the series of an event as it is stored. */
-export const seriesOf = (
+export function seriesOf(
   { rows }: StoredEvents,
   uid: string,
-): EventSeries | undefined =>
-  split(rows).inSeries.find(({ id }) => id === uid.trim())?.series
+): EventSeries | undefined {
+  const own = rowOf(rows, uid)
+  return split(rows).inSeries.find(({ row }) => row === own)?.series
+}
 
 /**
  * The event that a link, a reminder or the widget names, at its date. An event that does
@@ -293,9 +310,7 @@ export function eventAtDate(
   { uid, day }: EventDate,
 ): PersonalEventRow | undefined {
   const id = uid.trim()
-  const own =
-    stored.rows.find((row) => row.uid === id) ??
-    stored.rows.find((row) => row.uid.trim() === id)
+  const own = rowOf(stored.rows, id)
   if (own && !isInSeries(own)) return own
   const content = { events: split(stored.rows).inSeries, marks: stored.marks }
   const date = findDate(content, { event: id, day }, intlClock)

@@ -25,12 +25,15 @@ export {
 export {
   type Asked,
   askSeries,
+  type DateOfTasks,
+  dateOfTasks,
   type DateOnScreen,
   type DateToHold,
   editSeries,
   EventChangedError,
   holdDate,
   refuseManyDates,
+  refuseOtherDate,
   toOpenDate,
 } from "./series-edits"
 export { type PersonalEvent, rowToEvent } from "./types"

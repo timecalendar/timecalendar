@@ -1,6 +1,9 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import type { SeriesAnswer } from "@timecalendar/client-core/events"
+import type {
+  SeriesAnswer,
+  SeriesRequest,
+} from "@timecalendar/client-core/events"
 
 import { db, personalEvents, writeStudentEdits } from "@/db"
 import { addTask } from "@/features/event-checklists/data"
@@ -22,7 +25,12 @@ import {
 } from "@/test-support/series-requests"
 import { applyToPhone, readQueue, signIn } from "@/test-support/sync-memory"
 import { readTaskRows, saveEvents } from "@/test-support/task-database"
-import { BASKET, DENTIST, otherRule } from "@/test-support/weekly-series"
+import {
+  BASKET,
+  DENTIST,
+  otherRule,
+  replaces,
+} from "@/test-support/weekly-series"
 
 import {
   askSeries,
@@ -238,6 +246,48 @@ describe("a date that takes a task or an exam mark", () => {
     ])
   })
 
+  it("is refused once two devices cut the series there, and none is that event", async () => {
+    await signIn()
+    const date = dateOn("10-29")
+    const cut = (record: string, title: string, shift: number) => ({
+      do: "put" as const,
+      kind: "personalEvent" as const,
+      record,
+      fields: {
+        title,
+        color: BASKET.color,
+        time: {
+          startsAt: `2026-10-${29 + shift}T17:30:00.000Z`,
+          endsAt: `2026-10-${29 + shift}T19:00:00.000Z`,
+        },
+        repeat: JSON.parse(
+          otherRule({ from: `2026-10-${29 + shift}`, shift, until: null }),
+        ),
+        partOf: JSON.parse(replaces("2026-10-29")),
+      },
+    })
+    await applyToPhone(
+      {
+        do: "put",
+        kind: "personalEvent",
+        record: BASKET.uid,
+        fields: { repeat: JSON.parse(otherRule({ until: "2026-10-22" })) },
+      },
+      cut("one", "Swimming", -1),
+      cut("two", "Handball", 0),
+    )
+    expect(linesShown().slice(2, 4)).toEqual([
+      "10-28 Swimming",
+      "10-29 Handball",
+    ])
+    const before = dump(database)
+    expect(() => hold(date)).toThrow(EventChangedError)
+    expect(dump(database)).toEqual(before)
+    // What shows now has a name of its own.
+    const own = hold(dateOn("10-29"))
+    expect(eventsOf().find(({ uid }) => uid === own)?.title).toBe("Handball")
+  })
+
   it("stays the same event when it shows once", () => {
     saveEvents({ rows: [DENTIST], marks: [] })
     const before = dump(database)
@@ -333,5 +383,53 @@ describe("an event that shows once", () => {
     const result = editSeries(request, asked, "this", ZONE)
     expect(result).toEqual({ status: "changed" })
     expect(linesShown()).toHaveLength(2)
+  })
+})
+
+describe("two events of an older version, whose ids differ by blanks", () => {
+  const LIBRARY = { ...DENTIST, uid: " dentist ", title: "Library" }
+  const ON_WEDNESDAY = {
+    startsAt: "2026-10-28T09:00:00.000Z",
+    endsAt: "2026-10-28T09:30:00.000Z",
+  }
+  const requestFor = (startsAt: string): SeriesRequest => ({
+    open: { event: "dentist", day: null },
+    shownAt: new Date(startsAt),
+    edit: { do: "delete" },
+  })
+  const titles = () => eventsOf().map(({ title }) => title)
+
+  it.each([
+    ["on another day", ON_WEDNESDAY],
+    [
+      "on the same day",
+      { ...ON_WEDNESDAY, startsAt: "2026-10-27T08:00:00.000Z" },
+    ],
+  ])("are never taken for one another, %s", (_, time) => {
+    saveEvents({ rows: [LIBRARY, { ...DENTIST, ...time }], marks: [] })
+    const before = dump(database)
+    // The writer reaches the exact id: nothing can be written to the other one.
+    const library = requestFor(LIBRARY.startsAt)
+    expect(askSeries(library, ZONE)).toEqual({ status: "changed" })
+    expect(() =>
+      hold({
+        uid: LIBRARY.uid,
+        day: undefined,
+        startsAt: new Date(LIBRARY.startsAt),
+        zone: ZONE,
+      }),
+    ).toThrow(EventChangedError)
+    expect(dump(database)).toEqual(before)
+
+    const dentist = requestFor(time.startsAt)
+    expect(editSeries(library, ask(dentist), "this", ZONE)).toEqual({
+      status: "changed",
+    })
+    expect(titles()).toEqual(["Library", "Dentist"])
+    expect(editSeries(dentist, ask(dentist), "this", ZONE).status).toBe("saved")
+    expect(titles()).toEqual(["Library"])
+    // Alone, it is found by its id.
+    expect(editSeries(library, ask(library), "this", ZONE).status).toBe("saved")
+    expect(titles()).toEqual([])
   })
 })
