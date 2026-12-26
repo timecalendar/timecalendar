@@ -4639,10 +4639,10 @@ export class Judge {
           field,
           last: one,
           latest: last,
-          came: one.isSent ? typed.slice(typed.indexOf(one) + 1) : [one],
+          since: typed.slice(typed.indexOf(one) + 1),
         }))
     })
-    for (const { item, field, last, latest, came } of texts) {
+    for (const { item, field, last, latest, since } of texts) {
       const { value } = last
       if (live.has(item) || isEmptyText(value)) continue
       const events = this.#ownersOf(item)
@@ -4669,14 +4669,19 @@ export class Judge {
       }
       if (last !== latest && itsDeletions.some(isReplaced)) continue
       // It came to the account before the item was deleted there, or with it, and lost.
-      // Or a later one did, and took the place of this one.
+      // Or the later one did, and took the place of this one. So did an earlier one that
+      // whoever deleted the item had typed, if the account took it.
       const { at: diedAt = first } =
         this.#side(account).deaths.get(last.key) ?? {}
-      if (
-        last !== latest &&
-        came.some(({ arrivedAt }) => arrivedAt.some((at) => at <= diedAt))
+      const ofDeleter = since.filter(
+        ({ device, isSent }) =>
+          isSent && itsDeletions.some((one) => one.device === device),
       )
-        continue
+      const came = last.isSent ? [latest, ...ofDeleter] : [last]
+      const isOver = came.some(({ arrivedAt }) =>
+        arrivedAt.some((at) => at <= diedAt),
+      )
+      if (last !== latest && isOver) continue
       if (givenBack.includes(value)) continue
       if (this.#isTypedOverWhenBack(account, item, field, value)) continue
       if (last.excuse) {
