@@ -22,7 +22,7 @@ import Testing
       through: through, refreshedAt: refreshedAt, events: events, allDay: [])
   }
 
-  /// Everything here falls on a whole minute, so reading the face at every minute misses nothing.
+  /// Everything here falls on a half minute, so reading the face at each of them misses nothing.
   @Test(arguments: 0..<200)
   func theFaceChangesOnlyAtTheInstantsOfTheList(_ seed: Int) {
     var random = SeededNumbers(seed: UInt64(seed))
@@ -31,12 +31,14 @@ import Testing
     // A day before the clocks change in Paris, or in Santiago.
     let start = instant(["2027-03-27T00:00:00Z", "2027-09-04T12:00:00Z"].randomElement(using: &random)!)
     let minutes = 3 * 24 * 60
-    func moment() -> Date { start + Double(Int.random(in: 0..<minutes, using: &random)) * 60 }
+    func moment() -> Date { start + Double(Int.random(in: 0..<(minutes * 2), using: &random)) * 30 }
 
     let events = (0..<Int.random(in: 0...12, using: &random)).map { index in
-      // On a quarter of an hour, so that some begin together.
+      // On a quarter of an hour, so that some begin together, also with 30 seconds between them.
       event(
-        "\(index)", start + Double(Int.random(in: 0..<(minutes / 15), using: &random)) * 15 * 60,
+        "\(index)",
+        start + Double(Int.random(in: 0..<(minutes / 15), using: &random)) * 15 * 60
+          + [0, 0, 30].randomElement(using: &random)!,
         minutes: Double([5, 10, 15, 60, 90, 240, 1435].randomElement(using: &random)!),
         isExam: Int.random(in: 0..<5, using: &random) == 0)
     }
@@ -47,8 +49,8 @@ import Testing
     #expect(entries.count < FaceTimeline.longest)
 
     var current = 0
-    for minute in 0...(minutes + 24 * 60) {
-      let now = start + Double(minute) * 60
+    for halfMinute in 0...((minutes + 24 * 60) * 2) {
+      let now = start + Double(halfMinute) * 30
       if current + 1 < entries.count, entries[current + 1].date <= now { current += 1 }
       let face = Face(at: now, document)
       guard face == entries[current].face else {
@@ -82,6 +84,33 @@ import Testing
     let timeline = FaceTimeline(from: monday, nil)
     #expect(timeline.entries.map(\.face.content) == [.nothingAhead(.openPhone(.nothingReceived))])
     #expect(!timeline.entries[0].face.isOld)
+  }
+
+  /// An exam at 08:00:00 and a class at 08:00:30 are one choice, for the same ten minutes.
+  @Test(arguments: [(0.0, 30.0), (30.0, 0.0)])
+  func theSecondsOfTheHoursChangeNothing(_ examSeconds: Double, _ classSeconds: Double) {
+    let eight = monday + 8 * 3600
+    let document = document(
+      [
+        event("exam", eight + examSeconds, minutes: 60, isExam: true),
+        event("class", eight + classSeconds, minutes: 60),
+        event("next", eight + 2 * 3600, minutes: 60),
+      ], through: monday + 14 * 86_400)
+    for second in stride(from: -60.0, to: 700, by: 5) {
+      let content = Face(at: eight + second, document).content
+      let choice: Choice
+      switch content {
+      case .nextToday(let next) where second < 0 || second >= 600: choice = next
+      case .justStarted(let started) where (0..<600).contains(second): choice = started
+      default:
+        Issue.record("\(second) seconds: \(content)")
+        return
+      }
+      #expect(choice.event.uid == (second < 600 ? "exam" : "next"), "\(second) seconds")
+      #expect(choice.others == (second < 600 ? 1 : 0), "\(second) seconds")
+    }
+    let entries = FaceTimeline(from: monday + 7.5 * 3600, document).entries
+    #expect(entries.prefix(3).map(\.date) == [monday + 7.5 * 3600, eight, eight + 600])
   }
 
   /// The order of the document must not decide.

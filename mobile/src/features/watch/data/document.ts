@@ -21,7 +21,7 @@ interface WatchEventBaseV1 {
   tasksLeft: number
 }
 
-/** An event with hours, shorter than 24 hours. */
+/** An event with hours, that ends after it begins and is shorter than 24 hours. */
 export interface WatchEventV1 extends WatchEventBaseV1 {
   startsAt: WatchInstant
   endsAt: WatchInstant
@@ -35,7 +35,7 @@ export interface WatchAllDayEventV1 extends WatchEventBaseV1 {
 
 export interface WatchDocumentV1 {
   version: typeof WATCH_DOCUMENT_VERSION
-  /** Milliseconds. The watch keeps a document only if this is higher than the one it has. */
+  /** Milliseconds. The watch keeps the higher one: the exception is in the contract. */
   revision: number
   locale: "fr" | "en"
   /** IANA. The watch refuses a document with a zone that it does not know. */

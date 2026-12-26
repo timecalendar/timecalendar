@@ -31,7 +31,7 @@ public struct Face: Equatable, Sendable {
     }
     let today = document.day(of: now)
     let inProgress = document.events.filter { $0.isInProgress(at: now) }
-    let ahead = document.events.filter { $0.startsAt > now }
+    let ahead = document.events.filter { $0.begins > now }
 
     let justStarted = inProgress.filter { now < $0.stopsBeingNew }
     if let choice = Choice(lastToBeginOf: justStarted) { return .justStarted(choice) }
@@ -56,15 +56,15 @@ public struct Choice: Equatable, Sendable {
   public let others: Int
 
   init?(firstToBeginOf events: [WatchEvent]) {
-    self.init(events, beginningAt: events.map(\.startMinute).min())
+    self.init(events, beginningAt: events.map(\.begins).min())
   }
 
   init?(lastToBeginOf events: [WatchEvent]) {
-    self.init(events, beginningAt: events.map(\.startMinute).max())
+    self.init(events, beginningAt: events.map(\.begins).max())
   }
 
-  private init?(_ events: [WatchEvent], beginningAt minute: Double?) {
-    let together = events.filter { $0.startMinute == minute }
+  private init?(_ events: [WatchEvent], beginningAt minute: Date?) {
+    let together = events.filter { $0.begins == minute }
     guard let event = together.min(by: WatchEvent.isChosenBefore) else { return nil }
     self.event = event
     others = together.count - 1
@@ -97,12 +97,16 @@ public enum Ending: Equatable, Sendable {
 }
 
 extension WatchEvent {
-  /// At the minute it ends, it is over.
-  func isInProgress(at now: Date) -> Bool { startsAt <= now && now < endsAt }
+  /// The minute on the face. Every rule counts from it: with their seconds, two events that
+  /// begin together would take turns on the face.
+  var begins: Date {
+    Date(timeIntervalSince1970: (startsAt.timeIntervalSince1970 / 60).rounded(.down) * 60)
+  }
 
-  var stopsBeingNew: Date { startsAt + 10 * 60 }
+  var stopsBeingNew: Date { begins + 10 * 60 }
 
-  var startMinute: Double { (startsAt.timeIntervalSince1970 / 60).rounded(.down) }
+  /// At the instant it ends, it is over.
+  func isInProgress(at now: Date) -> Bool { begins <= now && now < endsAt }
 
   /// Among events that begin together: an exam, then the one that ends first. The identifier
   /// decides last, so that the face never hesitates.

@@ -25,7 +25,7 @@ public struct WatchDocument: Equatable, Sendable {
 }
 
 /// An event with hours, shorter than 24 hours.
-public struct WatchEvent: Decodable, Equatable, Identifiable, Sendable {
+public struct WatchEvent: Equatable, Identifiable, Sendable {
   public let uid: String
   public let title: String?
   public let location: String?
@@ -41,7 +41,7 @@ public struct WatchEvent: Decodable, Equatable, Identifiable, Sendable {
 }
 
 /// An event without hours, or one of 24 hours or more.
-public struct AllDayEvent: Decodable, Equatable, Identifiable, Sendable {
+public struct AllDayEvent: Equatable, Identifiable, Sendable {
   public let uid: String
   public let title: String?
   public let location: String?
@@ -86,7 +86,9 @@ public enum Reading: Equatable, Sendable {
       self = .newerVersion
       return
     }
-    guard let document = try? decoder.decode(WatchDocument.self, from: data) else {
+    guard version == WatchDocument.supportedVersion,
+      let document = try? decoder.decode(WatchDocument.self, from: data)
+    else {
       self = .unreadable
       return
     }
@@ -99,19 +101,34 @@ public enum Reading: Equatable, Sendable {
   @Sendable private static func instant(from decoder: Decoder) throws -> Date {
     let container = try decoder.singleValueContainer()
     let text = try container.decode(String.self)
-    guard let date = seconds.date(from: text) ?? milliseconds.date(from: text) else {
+    guard let date = Date(strictly: text) else {
       throw DecodingError.dataCorruptedError(in: container, debugDescription: "Not an instant")
     }
     return date
   }
+}
 
-  // One of each: a document has up to two thousand instants.
-  private static let seconds = ISO8601DateFormatter()
-  private static let milliseconds = {
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return formatter
-  }()
+extension Date {
+  /// `ISO8601DateFormatter` reads "2026-11-31" as 1 December, and ignores what follows a date.
+  init?(strictly text: String) {
+    guard let parts = text.wholeMatch(of: Self.format), let day = Day(String(parts.day)),
+      let hours = Double(parts.hours), let minutes = Double(parts.minutes),
+      let seconds = Double(parts.seconds)
+    else { return nil }
+    let sinceMidnight = hours * 3600 + minutes * 60 + seconds
+    // "Z" has no offset.
+    let offsetHours = parts.offsetHours.flatMap { Double($0) } ?? 0
+    let offsetMinutes = parts.offsetMinutes.flatMap { Double($0) } ?? 0
+    let offset = (offsetHours * 3600 + offsetMinutes * 60) * (parts.sign == "-" ? -1 : 1)
+    self = day.startInGreenwich + sinceMidnight - offset
+  }
+
+  private static let format =
+    #/
+    (?<day> [-\d]{10} ) T
+    (?<hours> [01]\d | 2[0-3] ) : (?<minutes> [0-5]\d ) : (?<seconds> [0-5]\d (?: \.\d{3} )? )
+    (?: Z | (?<sign> [-+] ) (?<offsetHours> [01]\d | 2[0-3] ) : (?<offsetMinutes> [0-5]\d ) )
+    /#.asciiOnlyDigits()
 }
 
 extension WatchDocument: Decodable {
@@ -131,11 +148,56 @@ extension WatchDocument: Decodable {
     }
     timeZone = zone
     state = try values.decode(State.self, forKey: .state)
-    through = try values.decode(Date.self, forKey: .through)
-    // Null is an answer. Missing is a mistake, and would make old data look fresh.
+    let through = try values.decode(Date.self, forKey: .through)
+    self.through = through
+    // Here and in the events, null is an answer and missing is a mistake. `decode` with an
+    // optional type sees the difference, and the reader that Swift writes does not.
     refreshedAt = try values.decode(Date?.self, forKey: .refreshedAt)
-    events = try values.decode([WatchEvent].self, forKey: .events)
-    allDay = try values.decode([AllDayEvent].self, forKey: .allDay)
+    // One bad line of a school must not freeze the watch: only this event is left out.
+    events = try values.decode([WatchEvent].self, forKey: .events).filter {
+      $0.startsAt < $0.endsAt && $0.endsAt < $0.startsAt + 24 * 60 * 60 && $0.startsAt < through
+    }
+    allDay = try values.decode([AllDayEvent].self, forKey: .allDay).filter {
+      $0.firstDay < $0.dayAfterLast && $0.firstDay.start(in: zone) < through
+    }
+  }
+}
+
+extension WatchEvent: Decodable {
+  private enum Key: String, CodingKey {
+    case uid, title, location, startsAt, endsAt, color, isExam, teachers, tasksLeft
+  }
+
+  public init(from decoder: Decoder) throws {
+    let values = try decoder.container(keyedBy: Key.self)
+    uid = try values.decode(String.self, forKey: .uid)
+    title = try values.decode(String?.self, forKey: .title)
+    location = try values.decode(String?.self, forKey: .location)
+    startsAt = try values.decode(Date.self, forKey: .startsAt)
+    endsAt = try values.decode(Date.self, forKey: .endsAt)
+    color = try values.decode(String.self, forKey: .color)
+    isExam = try values.decode(Bool.self, forKey: .isExam)
+    teachers = try values.decode([String].self, forKey: .teachers)
+    tasksLeft = try values.decode(Int.self, forKey: .tasksLeft)
+  }
+}
+
+extension AllDayEvent: Decodable {
+  private enum Key: String, CodingKey {
+    case uid, title, location, firstDay, dayAfterLast, color, isExam, teachers, tasksLeft
+  }
+
+  public init(from decoder: Decoder) throws {
+    let values = try decoder.container(keyedBy: Key.self)
+    uid = try values.decode(String.self, forKey: .uid)
+    title = try values.decode(String?.self, forKey: .title)
+    location = try values.decode(String?.self, forKey: .location)
+    firstDay = try values.decode(Day.self, forKey: .firstDay)
+    dayAfterLast = try values.decode(Day.self, forKey: .dayAfterLast)
+    color = try values.decode(String.self, forKey: .color)
+    isExam = try values.decode(Bool.self, forKey: .isExam)
+    teachers = try values.decode([String].self, forKey: .teachers)
+    tasksLeft = try values.decode(Int.self, forKey: .tasksLeft)
   }
 }
 
@@ -144,22 +206,29 @@ extension WatchDocument: Decodable {
 /// What to do with a message from the iPhone. Only `keep` replaces the stored document.
 public enum Arrival: Equatable, Sendable {
   case keep(WatchDocument)
-  /// Not newer than the stored one: late, or sent twice.
+  /// The stored one stays: this one is late, or was sent twice.
   case notNewer
   /// Keep the stored document, and say to update the watch app.
   case needsUpdate
   case unreadable
 
-  public init(_ data: Data, stored: WatchDocument?) {
+  public init(_ data: Data, stored: WatchDocument?, at now: Date) {
     switch Reading(data) {
     case .newerVersion: self = .needsUpdate
     case .unreadable: self = .unreadable
     case .document(let received):
-      if let stored, received.revision <= stored.revision {
-        self = .notNewer
-      } else {
-        self = .keep(received)
-      }
+      let isKept = stored.map { received.replaces($0, at: now) } ?? true
+      self = isKept ? .keep(received) : .notNewer
     }
+  }
+}
+
+extension WatchDocument {
+  /// The higher revision wins. But a revision is a clock: one of the future, left by an iPhone
+  /// whose date was wrong, would refuse every document until then. It gives way to one of today.
+  func replaces(_ stored: WatchDocument, at now: Date) -> Bool {
+    let tomorrow = Int64((now.timeIntervalSince1970 + 24 * 60 * 60) * 1000)
+    if stored.revision > tomorrow && revision <= tomorrow { return true }
+    return revision > stored.revision
   }
 }

@@ -21,6 +21,17 @@
         "tasksLeft": 0
       },
       {
+        "uid": "soutien",
+        "title": "Soutien",
+        "location": "A1",
+        "startsAt": "2027-03-28T01:58:00+01:00",
+        "endsAt": "2027-03-28T03:20:00+02:00",
+        "color": "#FF9800",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
         "uid": "dimanche",
         "title": "Révisions",
         "location": "B204",
@@ -61,8 +72,15 @@
       "small": "01:30 | Hall"
     },
     {
-      "at": "2027-03-28T03:05:00+02:00",
-      "why": "one hour later on the clock, five minutes in truth",
+      "at": "2027-03-28T03:07:00+02:00",
+      "why": "9 minutes after 01:58, though the clock says more than an hour",
+      "rule": "justStarted",
+      "rectangle": "01:58 | Soutien | A1",
+      "small": "01:58 | A1"
+    },
+    {
+      "at": "2027-03-28T03:08:00+02:00",
+      "why": "10 minutes after 01:58",
       "rule": "nextToday",
       "rectangle": "23:30 | Révisions | B204",
       "small": "23:30 | B204"
@@ -87,6 +105,8 @@
     "2027-03-28T00:00:00+01:00",
     "2027-03-28T01:30:00+01:00",
     "2027-03-28T01:40:00+01:00",
+    "2027-03-28T01:58:00+01:00",
+    "2027-03-28T03:08:00+02:00",
     "2027-03-28T23:30:00+02:00",
     "2027-03-28T23:40:00+02:00",
     "2027-03-28T23:59:00+02:00",
@@ -103,6 +123,7 @@
       "days": {
         "Aujourd’hui": [
           "01:30 – 03:30 | Nuit de l’info | Hall",
+          "01:58 – 03:20 | Soutien | A1",
           "20 h de libre",
           "23:30 – 23:59 | Révisions | B204"
         ],

@@ -39,7 +39,7 @@ import Testing
     #expect(
       week.map { english.shortName(of: $0, .tomorrow) }
         == ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"])
-    let months = (1...12).map { Day("2026-\($0)-1")! }
+    let months = (1...12).map { Day("2026-\($0 < 10 ? "0" : "")\($0)-01")! }
     #expect(
       months.map(french.date) == [
         "1 janv.", "1 févr.", "1 mars", "1 avr.", "1 mai", "1 juin", "1 juil.", "1 août",

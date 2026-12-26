@@ -17,8 +17,8 @@ public struct Day: Hashable, Comparable, Sendable {
 
   /// "2026-12-14"
   public init?(_ text: String) {
-    let parts = text.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
-    guard parts.count == 3, let year = parts[0], let month = parts[1], let day = parts[2],
+    guard let parts = text.wholeMatch(of: Self.format),
+      let year = Int(parts.1), let month = Int(parts.2), let day = Int(parts.3),
       let date = Self.gregorian.date(from: DateComponents(year: year, month: month, day: day))
     else { return nil }
     self.init(date, in: Self.gregorian.timeZone)
@@ -42,13 +42,16 @@ public struct Day: Hashable, Comparable, Sendable {
     return calendar.startOfDay(for: noon)
   }
 
+  /// Midnight in Greenwich.
+  var startInGreenwich: Date { Date(timeIntervalSince1970: Double(number) * Self.seconds) }
+
   /// 0 is Sunday. 1 January 1970 was a Thursday.
   var weekday: Int { ((number + 4) % 7 + 7) % 7 }
   var month: Int { Self.gregorian.component(.month, from: startInGreenwich) }
   var dayOfMonth: Int { Self.gregorian.component(.day, from: startInGreenwich) }
 
-  private var startInGreenwich: Date { Date(timeIntervalSince1970: Double(number) * Self.seconds) }
   private static let seconds = 86_400.0
+  private static let format = #/(\d{4})-(\d\d)-(\d\d)/#.asciiOnlyDigits()
   private static let gregorian: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!

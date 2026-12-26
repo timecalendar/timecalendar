@@ -19,76 +19,115 @@ const EXAMPLES = fs.readdirSync(FOLDER).map((file) => {
   return { file, document }
 })
 
-/** Every field of a type, so that a new one is added to the examples. */
-const fieldsOf = <T>(fields: Record<keyof T, true>) =>
-  Object.keys(fields).sort()
+type Guard<T> = (value: unknown) => value is T
+/** One guard for each field. TypeScript refuses one that is forgotten or of another type. */
+type Guards<T> = { [Field in keyof T]-?: Guard<T[Field]> }
 
-const EVENT = {
-  uid: true,
-  title: true,
-  location: true,
-  color: true,
-  isExam: true,
-  teachers: true,
-  tasksLeft: true,
-} as const
-const DOCUMENT_FIELDS = fieldsOf<WatchDocumentV1>({
-  version: true,
-  revision: true,
-  locale: true,
-  timeZone: true,
-  state: true,
-  through: true,
-  refreshedAt: true,
-  events: true,
-  allDay: true,
-})
-const EVENT_FIELDS = fieldsOf<WatchEventV1>({
-  ...EVENT,
-  startsAt: true,
-  endsAt: true,
-})
-const ALL_DAY_FIELDS = fieldsOf<WatchAllDayEventV1>({
-  ...EVENT,
-  firstDay: true,
-  dayAfterLast: true,
-})
+/** The fields that are missing, unknown, or not of their type. */
+const wrongFields = <T>(guards: Guards<T>, value: object) => {
+  const byName = new Map<string, Guard<unknown>>(Object.entries(guards))
+  const fields = new Map<string, unknown>(Object.entries(value))
+  return [...new Set([...byName.keys(), ...fields.keys()])].filter(
+    (name) => !fields.has(name) || !byName.get(name)?.(fields.get(name)),
+  )
+}
 
-const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{3})?(Z|[+-]\d\d:\d\d)$/
+const written =
+  (format: RegExp): Guard<string> =>
+  (value): value is string =>
+    typeof value === "string" && format.test(value)
+const isText = written(/^/)
+const isInstant = written(
+  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{3})?(Z|[+-]\d\d:\d\d)$/,
+)
+const isDay = written(/^\d{4}-\d\d-\d\d$/)
+const isCount = (value: unknown): value is number =>
+  Number.isInteger(value) && Number(value) >= 0
+const isBoolean = (value: unknown): value is boolean =>
+  typeof value === "boolean"
+const orNull =
+  <T>(guard: Guard<T>): Guard<T | null> =>
+  (value): value is T | null =>
+    value === null || guard(value)
+const listOf =
+  <T>(guard: Guard<T>): Guard<T[]> =>
+  (value): value is T[] =>
+    Array.isArray(value) && value.every(guard)
+const oneOf =
+  <T>(...values: T[]): Guard<T> =>
+  (value): value is T =>
+    values.some((known) => known === value)
+const shape =
+  <T>(guards: Guards<T>): Guard<T> =>
+  (value): value is T =>
+    typeof value === "object" &&
+    value !== null &&
+    wrongFields(guards, value).length === 0
+
+const COMMON = {
+  uid: isText,
+  title: orNull(isText),
+  location: orNull(isText),
+  color: written(/^#[0-9A-F]{6}$/),
+  isExam: isBoolean,
+  teachers: listOf(isText),
+  tasksLeft: isCount,
+}
+const EVENT: Guards<WatchEventV1> = {
+  ...COMMON,
+  startsAt: isInstant,
+  endsAt: isInstant,
+}
+const ALL_DAY: Guards<WatchAllDayEventV1> = {
+  ...COMMON,
+  firstDay: isDay,
+  dayAfterLast: isDay,
+}
+const DOCUMENT: Guards<WatchDocumentV1> = {
+  version: oneOf(WATCH_DOCUMENT_VERSION),
+  revision: isCount,
+  locale: oneOf("fr", "en"),
+  timeZone: isText,
+  state: oneOf("ready", "empty"),
+  through: isInstant,
+  refreshedAt: orNull(isInstant),
+  events: listOf(shape(EVENT)),
+  allDay: listOf(shape(ALL_DAY)),
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000
 
 it("finds the examples", () => {
   expect(EXAMPLES.length).toBeGreaterThanOrEqual(9)
 })
 
+it.each([
+  ["a number as text", { tasksLeft: "2" }],
+  ["a boolean as text", { isExam: "false" }],
+  ["a teacher without a list", { teachers: "Mme Exemple" }],
+  ["no text and no null", { title: undefined }],
+  ["a field of another version", { note: "" }],
+])("notices %s in an event", (_, change) => {
+  const document = EXAMPLES.find(
+    ({ file }) => file === "overlaps.json",
+  )!.document
+  const events = document.events.map((event) => ({ ...event, ...change }))
+  expect(wrongFields(EVENT, events[0]!)).toEqual(Object.keys(change))
+  expect(wrongFields(DOCUMENT, { ...document, events })).toEqual(["events"])
+})
+
 describe.each(EXAMPLES)("$file", ({ document }) => {
   const { events, allDay } = document
 
-  it("has the fields of the version, and no other", () => {
-    expect(document.version).toBe(WATCH_DOCUMENT_VERSION)
-    expect(Object.keys(document).sort()).toEqual(DOCUMENT_FIELDS)
-    for (const event of events)
-      expect(Object.keys(event).sort()).toEqual(EVENT_FIELDS)
-    for (const event of allDay)
-      expect(Object.keys(event).sort()).toEqual(ALL_DAY_FIELDS)
-  })
-
-  it("has instants, days and colours that are written as agreed", () => {
-    for (const instant of [
-      document.through,
-      ...(document.refreshedAt === null ? [] : [document.refreshedAt]),
-      ...events.flatMap(({ startsAt, endsAt }) => [startsAt, endsAt]),
-    ])
-      expect(instant).toMatch(INSTANT)
-    for (const { firstDay, dayAfterLast } of allDay) {
-      expect([firstDay, dayAfterLast]).toEqual([
-        expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
-        expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
-      ])
-      expect(firstDay < dayAfterLast).toBe(true)
-    }
-    for (const { color } of [...events, ...allDay])
-      expect(color).toMatch(/^#[0-9A-F]{6}$/)
+  it("has the fields of the version with their types, and no other", () => {
+    // The events first: they say which field is wrong.
+    expect(events.map((event) => wrongFields(EVENT, event))).toEqual(
+      events.map(() => []),
+    )
+    expect(allDay.map((event) => wrongFields(ALL_DAY, event))).toEqual(
+      allDay.map(() => []),
+    )
+    expect(wrongFields(DOCUMENT, document)).toEqual([])
   })
 
   it("has sorted events with hours, shorter than 24 hours, before its end", () => {
@@ -100,6 +139,8 @@ describe.each(EXAMPLES)("$file", ({ document }) => {
       expect(length).toBeLessThan(DAY_MS)
       expect(Date.parse(startsAt)).toBeLessThan(Date.parse(document.through))
     }
+    for (const { firstDay, dayAfterLast } of allDay)
+      expect(firstDay < dayAfterLast).toBe(true)
     const uids = [...events, ...allDay].map(({ uid }) => uid)
     expect(new Set(uids).size).toBe(uids.length)
   })

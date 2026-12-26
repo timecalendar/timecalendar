@@ -21,19 +21,23 @@ public struct Agenda: Equatable, Sendable {
     let today = document.day(of: now)
     // An event that began yesterday and is not over belongs to today.
     let events = Dictionary(
-      grouping: document.events.filter { $0.startsAt > now || $0.isInProgress(at: now) },
+      grouping: document.events.filter { $0.endsAt > now },
       by: { max(document.day(of: $0.startsAt), today) })
     // A holiday of ten days is one line, on its first day that is not over.
     let allDay = Dictionary(
       grouping: document.allDay.filter { $0.lastDay >= today },
       by: { max($0.firstDay, today) })
 
+    // An event that goes on after midnight keeps the student busy on the next day.
+    var busyUntil = Date.distantPast
     days = Set(events.keys).union(allDay.keys).sorted().map { day in
-      AgendaDay(
+      let eventsOfDay = events[day, default: []]
+      defer { busyUntil = eventsOfDay.map(\.endsAt).reduce(busyUntil, max) }
+      return AgendaDay(
         day: day,
         distance: DayDistance(from: today, to: day),
         allDay: allDay[day, default: []],
-        rows: AgendaRow.list(events[day, default: []], at: now))
+        rows: AgendaRow.list(eventsOfDay, at: now, busyUntil: busyUntil))
     }
   }
 }
@@ -62,20 +66,20 @@ public enum AgendaRow: Equatable, Identifiable, Sendable {
   static let shortestFreePeriod: TimeInterval = 60 * 60
 
   /// A free period that has already begun is not listed, as on the Home screen of the iPhone.
-  static func list(_ events: [WatchEvent], at now: Date) -> [AgendaRow] {
+  /// The hours before the first event of the day are not one either.
+  static func list(_ events: [WatchEvent], at now: Date, busyUntil: Date) -> [AgendaRow] {
     let inOrder = events.sorted {
-      $0.startMinute == $1.startMinute
-        ? WatchEvent.isChosenBefore($0, $1) : $0.startMinute < $1.startMinute
+      $0.begins == $1.begins ? WatchEvent.isChosenBefore($0, $1) : $0.begins < $1.begins
     }
     var rows: [AgendaRow] = []
-    var busyUntil: Date?
+    var busyUntil = busyUntil
     for event in inOrder {
-      if let busyUntil, event.startsAt.timeIntervalSince(busyUntil) >= shortestFreePeriod {
+      if !rows.isEmpty, event.startsAt.timeIntervalSince(busyUntil) >= shortestFreePeriod {
         rows.append(.free(from: busyUntil, to: event.startsAt))
       }
       rows.append(.event(event, isInProgress: event.isInProgress(at: now)))
       // A short class inside a long one does not free the student.
-      busyUntil = max(busyUntil ?? event.endsAt, event.endsAt)
+      busyUntil = max(busyUntil, event.endsAt)
     }
     return rows
   }
