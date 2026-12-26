@@ -3,6 +3,7 @@ import {
   givenDates,
   intlClock,
   readRepeat,
+  unsureDates,
 } from "@timecalendar/client-core/events"
 import type { PersonalEventRow } from "../store/workspaceRows"
 import type { EventRepeat } from "../types"
@@ -33,7 +34,8 @@ export const hasOtherTexts = (a: Texts, b: Texts) =>
 
 /**
  * The rule of each event that repeats and of each changed date, by id. An event that shows
- * once is not there, and neither is a changed date once its series does not give its day.
+ * once is not there, and neither is a changed date once its series does not give its day. When
+ * this version cannot read the rule of that series, nobody can say, and the rule is null.
  */
 export function repeatsOf(
   rows: readonly PersonalEventRow[],
@@ -49,6 +51,8 @@ export function repeatsOf(
         isChanged: false,
       })
   const given = givenDates({ events, marks: [] }, intlClock)
+  for (const id of unsureDates({ events, marks: [] }, intlClock))
+    repeats.set(id, { rule: null, isOwn: true, isChanged: false })
   for (const { id, row, time } of events) {
     const date = given.get(id)
     if (!date) continue

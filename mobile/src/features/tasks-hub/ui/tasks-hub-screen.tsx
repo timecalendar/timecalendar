@@ -24,6 +24,7 @@ import {
   type MarkUndo,
   resolveLocale,
   toClassShown,
+  toExamTarget,
   useExamOverrideActions,
 } from "@/features/calendar/data"
 import type { TaskUndo } from "@/features/event-checklists/data"
@@ -35,6 +36,7 @@ import {
   useTaskActions,
   useTasksHub,
 } from "@/features/tasks-hub/data"
+import { useScreenQuestion } from "@/hooks/use-screen-question"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { Layout, PageRhythm, useIsAccessibilityTextSize } from "@/theme"
 
@@ -86,6 +88,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
   const { setChecked, removeTask, undoEdit, failed } = useTaskActions()
   const examActions = useExamOverrideActions()
   const [undo, setUndo] = useState<Undo | null>(null)
+  const beginQuestion = useScreenQuestion()
 
   useEffect(() => {
     if (undo === null) return
@@ -135,6 +138,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
 
   const dismissExam = (exam: UpcomingExam) => {
     const { event, source, autoDetected } = exam
+    const session = toExamTarget(event, hub.zone)
     const shown = toClassShown(event)
     const rawTitle =
       event.identity.source === "synced"
@@ -152,8 +156,8 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
     if (source === "manual-occurrence") {
       applyDismiss(
         autoDetected === true
-          ? examActions.dismissByUid(shown)
-          : examActions.clearByUid(shown),
+          ? examActions.dismissByUid(session)
+          : examActions.clearByUid(session),
       )
       return
     }
@@ -164,22 +168,28 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
     if (rawTitle !== undefined && count > 1) {
       haptics.selection()
       const label = displayEventTitle(event.title, t("calendar.event.noTitle"))
+      const question = beginQuestion()
+      // An alert of iPhone stays open when the student leaves the screen.
+      const answer = (dismiss: () => MarkUndo | undefined) => () => {
+        if (!question.isOpen()) return
+        question.close()
+        applyDismiss(dismiss())
+      }
       Alert.alert(
         t("tasksHub.exam.dismissScope.title"),
         t("tasksHub.exam.dismissScope.message", { title: label, count }),
         [
           {
             text: t("tasksHub.exam.dismissScope.onlyThis"),
-            onPress: () => applyDismiss(examActions.dismissByUid(shown)),
+            onPress: answer(() => examActions.dismissByUid(session)),
           },
           {
             text: t("tasksHub.exam.dismissScope.allSessions", { count }),
-            onPress: () =>
-              applyDismiss(
-                source === "manual-subject" && autoDetected !== true
-                  ? examActions.clearBySubject(subjectKey, shown)
-                  : examActions.dismissBySubject(subjectKey, shown),
-              ),
+            onPress: answer(() =>
+              source === "manual-subject" && autoDetected !== true
+                ? examActions.clearBySubject(subjectKey, shown)
+                : examActions.dismissBySubject(subjectKey, shown),
+            ),
           },
           { text: t("common.cancel"), style: "cancel" },
         ],
@@ -188,18 +198,18 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
       return
     }
 
-    applyDismiss(examActions.dismissByUid(shown))
+    applyDismiss(examActions.dismissByUid(session))
   }
 
   const restoreExam = (exam: UpcomingExam) => {
     const { event, source } = exam
-    const shown = toClassShown(event)
+    const session = toExamTarget(event, hub.zone)
     // Per-row restore always targets just this session (markByUid overrides a
     // subject-wide dismissal without silently clearing the subject rule).
     const saved =
       source === "dismissed-subject"
-        ? examActions.markByUid(shown)
-        : examActions.clearByUid(shown)
+        ? examActions.markByUid(session)
+        : examActions.clearByUid(session)
     if (saved) haptics.selection()
     else haptics.error()
   }

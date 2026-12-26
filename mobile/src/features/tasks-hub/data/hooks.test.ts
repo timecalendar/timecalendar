@@ -449,7 +449,7 @@ describe("useTaskActions", () => {
   it("attaches a task to a class, and takes the text and the class back at once", async () => {
     const { result } = await renderHook(() => useTask(LOST))
     const { answer } = await edit((actions) =>
-      actions.changeTask(LOST, { content: "Rendre le TP", eventUid: "ev-1" }),
+      actions.changeTask(LOST, { content: "Rendre le TP", target: "ev-1" }),
     )
     expect(ownerOf(LOST)).toMatchObject({ class: { uid: "ev-1" } })
     expect(result.current).toMatchObject({
@@ -469,7 +469,7 @@ describe("useTaskActions", () => {
       setChecked: (actions: TaskActions) => actions.setChecked("a", true),
       add: (actions: TaskActions) => actions.addTask("ev-1", "Task"),
       change: (actions: TaskActions) =>
-        actions.changeTask(LOST, { eventUid: "ev-1" }),
+        actions.changeTask(LOST, { target: "ev-1" }),
       remove: (actions: TaskActions) => actions.removeTask("a"),
     }
     for (const [name, run] of Object.entries(edits)) {

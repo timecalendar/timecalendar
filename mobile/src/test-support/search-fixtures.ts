@@ -1,7 +1,7 @@
 import type { PersonalEventRow } from "@/features/personal-events/data"
 import type {
-  ChecklistRow,
   SearchSources,
+  SearchTask,
   SyncedEventRow,
 } from "@/features/search/data"
 import {
@@ -50,27 +50,51 @@ export function personalRow(
     description: null,
     exam: null,
     fieldStates: null,
+    repeat: null,
+    partOf: null,
     ...overrides,
   }
 }
 
+type TaskOfEvent = SearchTask & { eventUid: string }
+
 export function checklistRow(
-  overrides: Partial<ChecklistRow> = {},
-): ChecklistRow {
+  overrides: Partial<TaskOfEvent> = {},
+): TaskOfEvent {
   return {
     eventUid: "sync-1",
     content: "Apporter la blouse",
     isChecked: false,
-    order: 1,
     ...overrides,
   }
 }
 
-export function sources(overrides: Partial<SearchSources> = {}): SearchSources {
+/** The tasks of each event, as `useTasks` gives them for events that do not repeat. */
+export function tasksOfEvents(
+  rows: readonly TaskOfEvent[],
+): Map<string, { item: TaskOfEvent }[]> {
+  const byEvent = new Map<string, { item: TaskOfEvent }[]>()
+  for (const item of rows)
+    byEvent.set(item.eventUid, [
+      ...(byEvent.get(item.eventUid) ?? []),
+      { item },
+    ])
+  return byEvent
+}
+
+export type SourcesInput = Partial<SearchSources> & {
+  checklistRows?: readonly TaskOfEvent[]
+}
+
+export function sources({
+  checklistRows = [],
+  ...overrides
+}: SourcesInput = {}): SearchSources {
   return {
     syncedRows: [],
     personalRows: [],
-    checklistRows: [],
+    taskRows: [],
+    tasksByDate: tasksOfEvents(checklistRows),
     hidden: { uidHiddenEvents: [], namedHiddenEvents: [] },
     visibleCalendarIds: new Set(["cal-1"]),
     subjects: new Map(),

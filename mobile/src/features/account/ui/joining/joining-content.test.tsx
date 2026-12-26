@@ -469,9 +469,13 @@ describe("the list of differences", () => {
       inAccount,
     })
     expect(screen.getAllByText("Badminton")).toHaveLength(1)
+    // The rule is told, the date that an event replaced is not.
+    expect(screen.getByText("Repeat")).toBeOnTheScreen()
+    expect(
+      screen.getByText(/This version does not support this repeat$/),
+    ).toBeOnTheScreen()
     expect(screen.getAllByText("Other information")).toHaveLength(1)
     expect(screen.getAllByText(/Different$/)).toHaveLength(1)
-    expect(screen.queryByText(/Empty$/)).toBeNull()
   })
 
   it("leaves when it opens alone", async () => {

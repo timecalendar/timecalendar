@@ -19,6 +19,7 @@ import { AccessibilityInfo, Alert } from "react-native"
 import { type AccountSession, AccountProvider } from "@/features/account/data"
 import { readTexts } from "@/test-support/read-texts"
 import { setSignInHere } from "@/test-support/sign-in-here"
+import { BASKET_RULE } from "@/test-support/weekly-series"
 
 import { HomeAccountLines, useHomeAccountLines } from "./home-lines"
 import { AccountItemNotice } from "./item-notice"
@@ -272,6 +273,20 @@ describe("the deleted texts, on the account screen", () => {
     expect(screen.getByText(/March 20th, 2026/)).toBeOnTheScreen()
     for (const text of ["Lyon", "Carte", "Task: Apporter la carte Vitale"])
       expect(screen.getByText(text)).toBeOnTheScreen()
+  })
+
+  it("says how a deleted event repeated", async () => {
+    const repeat = BASKET_RULE
+    await open(
+      <OfferedTextsList device="phone" />,
+      createStandInClient({
+        state: STATES.upToDate,
+        offers: [{ ...EVENT, fields: { ...EVENT.fields, repeat } }],
+      }),
+    )
+    expect(
+      screen.getByText("Every Thursday until Dec 17, 2026"),
+    ).toBeOnTheScreen()
   })
 
   it("keeps an entry whose line was closed", async () => {

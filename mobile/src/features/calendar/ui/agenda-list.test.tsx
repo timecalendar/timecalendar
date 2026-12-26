@@ -12,6 +12,7 @@ import {
   RefreshControl,
   SectionList,
   StyleSheet,
+  Text,
   VirtualizedList,
 } from "react-native"
 
@@ -21,9 +22,9 @@ import type {
   TimedCalendarEventV1,
 } from "@/features/calendar/data"
 import { useHideActions } from "@/features/hidden-events/data"
-import { useDeleteEvent } from "@/features/personal-events"
+import { usePersonalEventEdit } from "@/features/personal-events/edits/use-personal-event-edit"
 import { usePlatform } from "@/test-support/platform"
-import { dateKey } from "@/test-support/weekly-series"
+import { dateKey, inSeries } from "@/test-support/weekly-series"
 import { Colors, Spacing, TypeRamp } from "@/theme"
 
 import {
@@ -46,13 +47,14 @@ jest.mock("@/design/haptics", () => ({
 jest.mock("@/features/hidden-events/data", () => ({
   useHideActions: jest.fn(),
 }))
-jest.mock("@/features/personal-events", () => ({
-  useDeleteEvent: jest.fn(),
+jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
+  usePersonalEventEdit: jest.fn(),
 }))
 
 const ZONE = "Europe/Paris"
 const hideByUid = jest.fn(() => true)
-const remove = jest.fn(async () => true)
+/** The question has its own test. */
+const startEdit = jest.fn()
 
 function event(
   id: string,
@@ -120,7 +122,12 @@ beforeEach(() => {
     undo: jest.fn(),
     failed: false,
   } as never)
-  jest.mocked(useDeleteEvent).mockReturnValue({ remove, failed: false })
+  startEdit.mockReset().mockResolvedValue("saved")
+  jest.mocked(usePersonalEventEdit).mockReturnValue({
+    start: startEdit,
+    question: <Text>which dates?</Text>,
+    failure: null,
+  })
 })
 
 describe("AgendaList", () => {
@@ -314,8 +321,7 @@ describe("AgendaList row menu on android", () => {
     expect(haptics.success).toHaveBeenCalledTimes(1)
   })
 
-  it("offers Edit and a confirmed Delete for a personal event", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {})
+  it("offers Edit and Delete for a personal event", async () => {
     await renderAgenda([event("p", "personal")])
     await openRowMenu("p")
     expect(screen.queryByTestId("menu-action-hide")).toBeNull()
@@ -324,16 +330,39 @@ describe("AgendaList row menu on android", () => {
 
     await openRowMenu("p")
     await fireEvent.press(screen.getByTestId("menu-action-delete"))
-    expect(remove).not.toHaveBeenCalled()
-    const buttons = alert.mock.calls[0]?.[2] ?? []
-    await buttons.find((button) => button.style === "destructive")?.onPress?.()
-    expect(remove).toHaveBeenCalledWith(expect.objectContaining({ uid: "p" }))
+    expect(haptics.warning).toHaveBeenCalledTimes(1)
+    expect(startEdit).toHaveBeenCalledWith({
+      date: expect.objectContaining({
+        uid: "p",
+        startsAt: new Date("2026-06-16T07:00:00Z"),
+      }),
+      title: "Event p",
+      edit: { do: "delete" },
+    })
     expect(haptics.success).toHaveBeenCalledTimes(1)
-    alert.mockRestore()
+    expect(screen.getByText("which dates?")).toBeOnTheScreen()
   })
 
-  it("edits and deletes the date that was pressed, not the whole series", async () => {
-    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {})
+  it.each([
+    ["cancelled", 0],
+    ["failed", 1],
+    ["changed", 1],
+  ])(
+    "says so when nothing was deleted, unless the student wanted it: %s",
+    async (outcome, times) => {
+      const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {})
+      startEdit.mockResolvedValueOnce(outcome)
+      await renderAgenda([event("p", "personal")])
+      await openRowMenu("p")
+      await fireEvent.press(screen.getByTestId("menu-action-delete"))
+      expect(alert).toHaveBeenCalledTimes(times)
+      expect(haptics.error).toHaveBeenCalledTimes(times)
+      expect(haptics.success).not.toHaveBeenCalled()
+      alert.mockRestore()
+    },
+  )
+
+  it("edits and deletes the date that was pressed", async () => {
     const practice = (day: string) =>
       event("practice", "personal", {
         identity: { source: "personal", uid: "practice", day },
@@ -347,12 +376,11 @@ describe("AgendaList row menu on android", () => {
 
     await openRowMenu(dateKey("practice", "2026-06-16"))
     await fireEvent.press(screen.getByTestId("menu-action-delete"))
-    const buttons = alert.mock.calls[0]?.[2] ?? []
-    await buttons.find((button) => button.style === "destructive")?.onPress?.()
-    expect(remove).toHaveBeenCalledWith(
-      expect.objectContaining({ uid: "practice", day: "2026-06-16" }),
+    expect(startEdit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        date: expect.objectContaining({ uid: "practice", day: "2026-06-16" }),
+      }),
     )
-    alert.mockRestore()
   })
 
   it("exposes the row's menu commands as accessibility actions", async () => {
@@ -375,6 +403,58 @@ describe("AgendaList row menu on android", () => {
       { name: "edit", label: "Edit" },
       { name: "delete", label: "Delete event" },
     ])
+  })
+
+  describe("an event that repeats", () => {
+    const practice = (isInSeries: boolean, values = {}) =>
+      event("practice", "personal", {
+        ...(isInSeries && { series: inSeries(values) }),
+      })
+
+    it("has its symbol, and says that it repeats", async () => {
+      await renderAgenda([practice(true)])
+      expect(
+        screen.getByTestId("agenda-repeat-practice", {
+          includeHiddenElements: true,
+        }),
+      ).toBeOnTheScreen()
+      expect(
+        screen.getByTestId("agenda-event-practice").props.accessibilityLabel,
+      ).toMatch(/repeats/)
+    })
+
+    it("is edited and deleted as any other", async () => {
+      await renderAgenda([practice(true)])
+      expect(
+        screen.getByTestId("agenda-event-practice").props.accessibilityActions,
+      ).toHaveLength(2)
+      await openRowMenu("practice")
+      expect(screen.getByTestId("menu-action-edit")).toBeOnTheScreen()
+      expect(screen.getByTestId("menu-action-delete")).toBeOnTheScreen()
+    })
+
+    it("only opens when this version cannot read its rule", async () => {
+      await renderAgenda([practice(true, { rule: null })])
+      expect(
+        screen.getByTestId("agenda-event-practice").props.accessibilityActions,
+      ).toEqual([])
+      await openRowMenu("practice")
+      expect(screen.getByTestId("menu-action-open")).toBeOnTheScreen()
+      expect(screen.queryByTestId("menu-action-edit")).toBeNull()
+      expect(screen.queryByTestId("menu-action-delete")).toBeNull()
+    })
+
+    it("draws nothing on an event that shows once", async () => {
+      await renderAgenda([practice(false)])
+      expect(
+        screen.queryByTestId("agenda-repeat-practice", {
+          includeHiddenElements: true,
+        }),
+      ).toBeNull()
+      expect(
+        screen.getByTestId("agenda-event-practice").props.accessibilityLabel,
+      ).not.toMatch(/repeats/)
+    })
   })
 
   it("extracts keys for both event rows and VirtualizedSectionList section header tokens", () => {

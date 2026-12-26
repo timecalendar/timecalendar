@@ -34,6 +34,11 @@ import {
   useChecklist,
   useChecklistActions,
 } from "@/features/event-checklists/data"
+import {
+  canHoldDate,
+  type DateToHold,
+  type EventSeries,
+} from "@/features/personal-events/data"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { useIncreasedContrast } from "@/hooks/use-increased-contrast"
 import {
@@ -92,21 +97,33 @@ type RowCommand = "move-up" | "move-down" | "delete"
 
 export function EventChecklist({
   eventUid,
-  day,
+  date,
+  series,
+  isAway = false,
   eventColor,
+  before,
   onReorderActiveChange,
+  onText,
 }: {
   eventUid: string
-  /** The day in the name of a date of a series. */
-  day?: string | undefined
+  /** The date on screen, for an event of the student. */
+  date?: DateToHold | undefined
+  /** For an event that repeats: its tasks are those of one date. */
+  series?: EventSeries | undefined
+  /** The date is missing: what the student does is not written. */
+  isAway?: boolean | undefined
+  /** What parts the tasks from the facts, when there is something to part. */
+  before?: ReactNode
   /** Owning event hex color; tints the check rings to match Home & Tasks Hub. */
   eventColor?: string | undefined
   /** A row was lifted (true) or let go (false); the screen locks its scroll. */
   onReorderActiveChange?: ((active: boolean) => void) | undefined
+  /** At each letter: whether the text of this task is saved. */
+  onText?: ((uuid: string, isSaved: boolean) => void) | undefined
 }) {
   const { t } = useTranslation()
   const tint = useChecklistTint(eventColor)
-  const items = useChecklist(eventUid, day)
+  const saved = useChecklist(eventUid, date?.day)
   const {
     add,
     setContent,
@@ -115,8 +132,11 @@ export function EventChecklist({
     moveDown,
     reorder,
     remove,
+    unsaved,
     failed,
-  } = useChecklistActions(eventUid, items)
+    hasChanged,
+  } = useChecklistActions(date ?? eventUid, saved, isAway, onText)
+  const items = unsaved.length > 0 ? [...saved, ...unsaved] : saved
   const { rows, rowKey, drag, committedDragId, reduceMotion } =
     useChecklistReorder({
       items,
@@ -137,16 +157,30 @@ export function EventChecklist({
   // The React Compiler keeps this stable (it only closes over a state setter).
   const onAutoFocused = () => setFocusUuid(undefined)
 
+  const canAdd = canHoldDate({ series })
+  if (!canAdd && items.length === 0) return null
+
   const completed = items.filter((item) => item.isChecked).length
 
   return (
     <View testID="checklist-section">
-      <ChecklistHeading completed={completed} total={items.length} />
+      {before}
+      <ChecklistHeading
+        title={t(
+          series ? "eventChecklist.titleOfDate" : "eventChecklist.title",
+        )}
+        completed={completed}
+        total={items.length}
+      />
 
       {failed && (
         <ErrorNotice
           compact
-          message={t("eventChecklist.error.writeFailed")}
+          message={t(
+            hasChanged
+              ? "personalEvents.scope.eventChanged"
+              : "eventChecklist.error.writeFailed",
+          )}
           style={styles.error}
         />
       )}
@@ -176,7 +210,9 @@ export function EventChecklist({
             onRemove={() => remove(item.uuid)}
           />
         ))}
-        <AddItemRow key="checklist-add" color={tint.add} onAdd={onAdd} />
+        {canAdd ? (
+          <AddItemRow key="checklist-add" color={tint.add} onAdd={onAdd} />
+        ) : null}
       </ChecklistRows>
     </View>
   )
@@ -222,9 +258,11 @@ function useChecklistTint(eventColor: string | undefined): {
 
 /** The name of the list, then how many tasks are done. */
 function ChecklistHeading({
+  title,
   completed,
   total,
 }: {
+  title: string
   completed: number
   total: number
 }) {
@@ -258,7 +296,7 @@ function ChecklistHeading({
           style={styles.plainHeaderTitle}
           testID="checklist-title"
         >
-          {t("eventChecklist.title")}
+          {title}
         </ThemedText>
         {progress}
       </View>
@@ -268,7 +306,7 @@ function ChecklistHeading({
   return (
     <View style={styles.header}>
       <ListSectionHeader
-        title={t("eventChecklist.title")}
+        title={title}
         style={styles.headerTitle}
         testID="checklist-title"
       />

@@ -1,6 +1,7 @@
 import type { Json } from "@timecalendar/client-core/sync"
 
 import i18n from "@/i18n"
+import { BASKET_RULE } from "@/test-support/weekly-series"
 
 import { getFieldName, getValueText } from "./difference-value"
 
@@ -41,12 +42,19 @@ it.each<[field: string, value: Json, text: string]>([
   ["owner", { class: CLASS }, "Algebra, Tuesday, December 15th, 2026 at 09:00"],
   ["owner", { personalEvent: "3f0a" }, "Different"],
   ["later", 3, "Different"],
-  ["repeat", { pattern: "laterPattern" }, "Different"],
+  ["repeat", BASKET_RULE, "Every Thursday until Dec 17, 2026"],
+  [
+    "repeat",
+    { pattern: "laterPattern" },
+    "This version does not support this repeat",
+  ],
+  ["partOf", { event: "3f0a", day: "2026-10-27" }, "Different"],
 ])("tells %s %j as %s", (field, value, text) => {
   expect(getValueText({ field }, value, format)).toBe(text)
 })
 
 it("names the fields, and a field of a newer version", () => {
   expect(getFieldName("color", i18n.t)).toBe("Colour")
+  expect(getFieldName("repeat", i18n.t)).toBe("Repeat")
   expect(getFieldName("later", i18n.t)).toBe("Other information")
 })
