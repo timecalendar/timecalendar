@@ -13,7 +13,6 @@ import {
   clone,
   color,
   define,
-  ends,
   EVENT,
   exam,
   loseCalendar,
@@ -2687,8 +2686,9 @@ const AFTER_ITS_DELETION = [
     fullForTask(typeTask(1, "11"), sync(1)),
   ),
   spot(
-    // Seed 972101233 of the lines. The account has the task on the event that is back.
-    "goneFromElsewhere",
+    // Seed 972101233 of the lines. The device hears that the event is gone, and then it
+    // comes back with the task. `movedToDeletedCases.ts` has both in one page.
+    "orphanWithoutText",
     "blind spot: two texts are typed offline in a task that comes back, and its event goes",
     script(
       [EVENT, TASK],
@@ -2705,18 +2705,17 @@ const AFTER_ITS_DELETION = [
         sync(0),
         typeTask(2, "b"),
         sync(2),
-        { a: "closeOffer", d: 2, n: 1 },
         remove(0),
-        type(2, "c"),
-        { a: "closeOffer", d: 0, n: 2 },
-        { a: "restoreOffer", d: 2, n: 1, closed: true },
-        { a: "restoreOffer", d: 0, n: 0, closed: true },
+        onSecond(type(2, "c")),
+        bringBack(2),
+        sync(0),
+        bringBack(0),
         typeTask(2, "d"),
         typeTask(2, "e"),
+        step(2),
       ],
-      { devices: 3, page: 1 },
+      { devices: 3, page: 2 },
     ),
-    { check: ends("task", "e", "text") },
   ),
 ]
 

@@ -189,6 +189,9 @@ async function createDevices(pageSize: number) {
   return { first, second, openTab, readOwners, model }
 }
 
+const GONE = [undefined, undefined, undefined]
+const LONG = "x".repeat(2001)
+
 describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
   it("stays where another device put it, after a refusal that came late", async () => {
     const { first, second, readOwners } = await createDevices(pageSize)
@@ -387,15 +390,27 @@ describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
     expect(await first.readOfferedTexts()).toEqual([tooLong])
   })
 
+  it("stays until the account answers when only its text was refused", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
+    await first.save(type("task", LONG))
+    await first.sync()
+    expect(await first.readQueue()).toHaveLength(1)
+    await second.save(remove("B"))
+    await second.sync()
+    await first.syncOnce(move("task", on("B")))
+    expect(await first.readOwner("task")).toEqual(on("B"))
+    expect(await first.readOfferedTexts()).toEqual([])
+    expect(await readOwners("task")).toEqual(GONE)
+    expect(await first.readOfferedTexts()).toEqual([LONG])
+    expect(await second.readOfferedTexts()).toEqual(["task"])
+  })
+
   it("is deleted with the event it is on, wherever the account has it", async () => {
     const { first, readOwners } = await createDevices(pageSize)
     await first.save(move("task", on("B")), remove("B"))
     expect(await readOwners("task")).toEqual([undefined, undefined, undefined])
   })
 })
-
-const GONE = [undefined, undefined, undefined]
-const LONG = "x".repeat(2001)
 
 describe.each([1, 2, 50])(
   "a new task that moved, in pages of %i",

@@ -308,6 +308,38 @@ export const MOVED_TO_DELETED: readonly Case[] = [
     ],
     { check: all(offersNothing(0, 1), ends("task", "old", "text")) },
   ),
+  // Seed 972101233 of the lines. One page says that the event is gone and that the task is
+  // on the event that is back.
+  define(
+    "move to a deleted event: it comes back with the task, and the texts typed offline stay",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        add(0, event),
+        add(0, task),
+        sync(0),
+        sync(1),
+        sync(2),
+        remove(1, task),
+        sync(1),
+        write(0, "a"),
+        sync(0),
+        write(2, "b"),
+        sync(2),
+        { a: "closeOffer", d: 2, n: 1 },
+        removeEvent(0, HERE),
+        type(2, "c"),
+        { a: "closeOffer", d: 0, n: 2 },
+        { a: "restoreOffer", d: 2, n: 1, closed: true },
+        { a: "restoreOffer", d: 0, n: 0, closed: true },
+        write(2, "d"),
+        write(2, "e"),
+      ],
+      { devices: 3, page: 1 },
+    ),
+    { check: ends("task", "e", "text") },
+  ),
 ]
 
 /** Only in pages of 2, and with a server that `design.md` would allow: see `isSpread`. */

@@ -252,7 +252,10 @@ describe("a change of a task that the account no longer has", () => {
   })
 })
 
-it("takes the tasks of a deleted event, also when nothing says where they are", () => {
+it.each([
+  ["nothing says where they are", undefined],
+  ["the account brings them on this event", taskOf(EVENT, "old")],
+])("takes the tasks of a deleted event when %s", (_when, coming) => {
   const event = { kind: "personalEvent", record: EVENT }
   const records = [
     { ...event, fields: { title: "Dentist" } },
@@ -263,7 +266,7 @@ it("takes the tasks of a deleted event, also when nothing says where they are", 
     draft,
     deleted: [event],
     find: () => undefined,
-    findComing: () => undefined,
+    findComing: () => coming,
     now: NOW,
     newId: () => "new",
   })
