@@ -17,7 +17,7 @@ import { Share } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 
 import { EventDetailsScreen } from "@/features/calendar/ui/event-details-screen"
-import { addTask } from "@/features/event-checklists/data"
+import { addTask, readTasks } from "@/features/event-checklists/data"
 import {
   clearAppDatabase,
   dump,
@@ -82,7 +82,10 @@ beforeEach(() => {
     doNotFake: ["queueMicrotask", "nextTick"],
   })
   jest.clearAllMocks()
-  share.mockResolvedValue({ action: "sharedAction" })
+  share.mockResolvedValue({
+    action: "sharedAction",
+    activityType: undefined,
+  })
   mockIsOnTop = true
   mockParams.mockReturnValue({ uid: BASKET.uid, day: "2026-10-29" })
   clearAppDatabase(database)
@@ -198,6 +201,68 @@ it("goes back to the date of the series when its own event goes", async () => {
   })
   expect(hero()).toHaveTextContent(/Basketball/)
   shows("October 29")
+  await pass(GONE_AFTER_MS)
+  expect(router.back).not.toHaveBeenCalled()
+})
+
+const PRACTICE = {
+  ...BASKET,
+  uid: "practice",
+  startsAt: "2026-10-22T16:30:00.000Z",
+  endsAt: "2026-10-22T18:00:00.000Z",
+}
+
+it.each([
+  ["Shoes", { title: "Shoes" }],
+  // A task alone made an event of that date.
+  ["Basketball", {}],
+])(
+  "goes to the event that has its day once it repeats, %s",
+  async (title, texts) => {
+    const once = { ...PRACTICE, repeat: null }
+    mockParams.mockReturnValue({ uid: PRACTICE.uid })
+    saveEvents({ rows: [once], marks: [] })
+    await open()
+    shows("October 22")
+    await act(async () => {
+      const partOf = JSON.stringify({ event: PRACTICE.uid, day: "2026-10-22" })
+      saveEvents({
+        rows: [
+          { ...BASKET, uid: PRACTICE.uid },
+          { ...once, ...texts, uid: "own", partOf },
+        ],
+        marks: [],
+      })
+      jest.advanceTimersByTime(0)
+    })
+    shows("October 22")
+    expect(hero()).toHaveTextContent(new RegExp(title))
+    await fireEvent.press(screen.getByTestId("checklist-add"))
+    await act(async () => jest.advanceTimersByTime(0))
+    expect(readTasks().tasks.map(({ item }) => item.eventUid)).toEqual(["own"])
+    await pass(GONE_AFTER_MS)
+    expect(router.back).not.toHaveBeenCalled()
+  },
+)
+
+it("stays on its day of 25 hours when it repeats later on that day", async () => {
+  const at = (startsAt: string, endsAt: string) => ({
+    ...PRACTICE,
+    startsAt,
+    endsAt,
+  })
+  const midnight = at("2026-10-24T22:00:00.000Z", "2026-10-24T23:00:00.000Z")
+  const late = at("2026-10-18T21:30:00.000Z", "2026-10-18T21:45:00.000Z")
+  mockParams.mockReturnValue({ uid: PRACTICE.uid })
+  saveEvents({ rows: [{ ...midnight, repeat: null }], marks: [] })
+  await open()
+  shows("October 25")
+  await act(async () => {
+    const repeat = otherRule({ from: "2026-10-18" })
+    saveEvents({ rows: [{ ...late, repeat }], marks: [] })
+    jest.advanceTimersByTime(0)
+  })
+  shows("October 25")
   await pass(GONE_AFTER_MS)
   expect(router.back).not.toHaveBeenCalled()
 })

@@ -1,7 +1,12 @@
 import { type AnswerDates, datesOfAnswer } from "./answerDates"
 import { datesBetween, findDate } from "./dates"
 import { DAY_MS } from "./days"
-import type { DatedContent, DatedEvent, ShownDate } from "./families"
+import {
+  type DatedContent,
+  type DatedEvent,
+  familyOf,
+  type ShownDate,
+} from "./families"
 import type {
   OpenDate,
   SeriesAnswer,
@@ -66,12 +71,48 @@ export function findShown<E extends DatedEvent>(
     isSameDay(startsAt, shownAt)
   const date = findDate(content, open, clock)
   if (!date) return null
-  const hasSameKind = (open.day === null) === (date.day === null)
-  if (hasSameKind || isOnThatDay(date)) return date
-  if (open.day !== null) return null
-  const around = { from: addMs(shownAt, -DAY_MS), to: addMs(shownAt, DAY_MS) }
-  const dates = datesBetween(content, around, clock).filter(isOnThatDay)
-  return dates.find(({ event }) => event.id === open.event) ?? null
+  if (open.day !== null)
+    return date.day !== null || isOnThatDay(date) ? date : null
+  const opened = content.events.find(({ id }) => id === open.event)
+  if (date.day === null || !opened?.repeat) return date
+  return findOnDay({ content, opened, isOnThatDay }, shownAt, clock)
+}
+
+/**
+ * The date of a series on a day of the student, when only the day is known. It can be an
+ * event of its own already. Another date that was moved to this day is not the one that the
+ * rule gives there.
+ */
+function findOnDay<E extends DatedEvent>(
+  {
+    content,
+    opened,
+    isOnThatDay,
+  }: {
+    content: DatedContent<E>
+    opened: E
+    isOnThatDay: (date: ShownDate<E>) => boolean
+  },
+  shownAt: Date,
+  clock: ZoneClock,
+): ShownDate<E> | null {
+  // A day of the student can have 25 hours.
+  const range = {
+    from: addMs(shownAt, -2 * DAY_MS),
+    to: addMs(shownAt, 2 * DAY_MS),
+  }
+  const onThatDay = (among: DatedContent<E>) =>
+    datesBetween(among, range, clock).filter(isOnThatDay)
+  const given = onThatDay({ events: [opened], marks: [] })
+  const names = new Set(given.map(({ day }) => day))
+  const family = familyOf(opened)
+  const dates = onThatDay(content).filter(
+    ({ event, day }) =>
+      day !== null &&
+      familyOf(event) === family &&
+      (names.size === 0 || names.has(day)),
+  )
+  return dates.find(({ event }) => event.id === opened.id) ?? dates[0] ?? null
 }
 
 /** The date can be in another series since, when its own was cut elsewhere. */

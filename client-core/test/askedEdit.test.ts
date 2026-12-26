@@ -190,6 +190,76 @@ describe("the date on screen", () => {
     expect(findShown(hidden, lone, STUDENT)).toBeNull()
   })
 
+  describe("once the event started to repeat", () => {
+    /** The event that showed once, at this moment. */
+    const lone = (shownAt: string) => ({
+      open: { event: "basket", day: null },
+      shownAt: new Date(shownAt),
+    })
+    const THURSDAY = lone("2026-10-22T16:30:00Z")
+
+    it.each([
+      ["was changed", "Match", changeOn(BASKETS, "2026-10-22", 0)],
+      ["got a task", "Basket", requestOn(BASKETS, "2026-10-22", { do: "own" })],
+    ])("is the event that took its place when it %s", (_, title, request) => {
+      const own = editElsewhere(BASKETS, request, "this")
+      const shown = findShown(own, THURSDAY, STUDENT)
+      expect(shown?.event.id).not.toBe("basket")
+      expect(shown?.event.title).toBe(title)
+      expect(shown?.startsAt).toEqual(THURSDAY.shownAt)
+      expect(shown?.day).toBe("2026-10-22")
+    })
+
+    it("is never another date of the series that was moved to its day", () => {
+      const moved = editElsewhere(
+        BASKETS,
+        changeOn(BASKETS, "2026-10-29", -7 * 24 - 1),
+        "this",
+      )
+      const onThatDay = linesOf(moved).filter((line) =>
+        line.includes("2026-10-22"),
+      )
+      expect(onThatDay).toHaveLength(2)
+      expect(findShown(moved, THURSDAY, STUDENT)?.event.id).toBe("basket")
+      const removed = editElsewhere(
+        moved,
+        requestOn(BASKETS, "2026-10-22"),
+        "this",
+      )
+      expect(findShown(removed, THURSDAY, STUDENT)).toBeNull()
+    })
+
+    // The clocks go back that day in Paris: it has 25 hours.
+    it.each(["2026-10-24T22:00:00Z", "2026-10-24T22:01:00Z"])(
+      "is found on the whole day, from %s",
+      (from) => {
+        const [basket] = BASKETS.events
+        const late = {
+          ...basket!,
+          time: {
+            startsAt: new Date("2026-10-18T21:30:00Z"),
+            endsAt: new Date("2026-10-18T21:45:00Z"),
+          },
+          repeat: { ...basket!.repeat, from: "2026-10-18" },
+        }
+        const content = { ...BASKETS, events: [late] }
+        const shown = findShown(content, lone(from), STUDENT)
+        expect(shown?.startsAt).toEqual(new Date("2026-10-25T22:30:00Z"))
+      },
+    )
+
+    it("is followed into the series that a cut gave its day to", () => {
+      const cut = editElsewhere(
+        BASKETS,
+        changeOn(BASKETS, "2026-10-22", 0),
+        "following",
+      )
+      const shown = findShown(cut, THURSDAY, STUDENT)
+      expect(shown?.event.title).toBe("Match")
+      expect(shown?.startsAt).toEqual(THURSDAY.shownAt)
+    })
+  })
+
   it("is an event that shows once wherever it is now", () => {
     const [basket] = BASKETS.events
     const alone = { ...BASKETS, events: [{ ...basket!, repeat: null }] }
