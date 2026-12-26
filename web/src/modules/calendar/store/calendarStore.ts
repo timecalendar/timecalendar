@@ -197,9 +197,12 @@ function mirror(backend: WorkspaceBackend) {
   let newMoves: DateMove[] = []
   /**
    * What the edit being written leaves. `watch` tells of it too, table by table and later:
-   * the moves would then be on the screens before the rows. It wins once it was heard.
+   * the moves would then be on the screens before the rows. It wins once it was heard,
+   * but not with a read that started before the edit left its rows.
    */
   let written: WrittenTables = {}
+  /** What `written` was when the last read of each table started. */
+  const knownBy = new Map<ShownTable, WrittenTables>()
   /** Without `changed`, all of it takes the place of what is on the screens. */
   const publish = (
     changed: ReadonlySet<ShownTable> | null,
@@ -257,7 +260,7 @@ function mirror(backend: WorkspaceBackend) {
           table,
           (next) => {
             Object.assign(rows, { [table]: next })
-            delete written[table]
+            if (knownBy.get(table) === written) delete written[table]
             unread.delete(table)
             if (isRead) changedTables.add(table)
             publishNew()
@@ -272,6 +275,7 @@ function mirror(backend: WorkspaceBackend) {
             setState({ readFailed: true })
             reportStoreError(`read ${table}`, error)
           },
+          () => knownBy.set(table, written),
         ),
       )
   })

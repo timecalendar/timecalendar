@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto"
-import { Dexie } from "dexie"
+import { Dexie, type Table } from "dexie"
 import {
   afterEach,
   beforeEach,
@@ -41,6 +41,32 @@ const PLACES: [string, () => Promise<WorkspaceBackend>][] = [
   ["in this browser", () => openLocalDatabase(() => {})],
   ["in an account", async () => (await openServer().openBrowser()).workspace],
 ]
+
+/** The next read of the screens in this table has its rows, and gives them once released. */
+const holdRead = (name: string) => {
+  const read = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  const prototype = Dexie.prototype as Dexie
+  // oxlint-disable-next-line typescript/unbound-method -- called with its database below
+  const tableOf = prototype.table
+  const spy = vi.spyOn(prototype, "table").mockImplementation(function (
+    this: Dexie,
+    asked: string,
+  ) {
+    const table: Table<unknown, unknown> = tableOf.call(this, asked)
+    if (asked !== name || Dexie.currentTransaction) return table
+    spy.mockRestore()
+    const toArray = table.toArray.bind(table)
+    vi.spyOn(table, "toArray").mockImplementationOnce(() =>
+      toArray().then((rows) => {
+        read.resolve()
+        return Dexie.Promise.resolve(released.promise).then(() => rows)
+      }),
+    )
+    return table
+  })
+  return { read: read.promise, release: released.resolve }
+}
 
 const linesHere = () => linesOf(seriesContentOf(useWorkspaceStore.getState()))
 
@@ -131,6 +157,32 @@ describe.each(PLACES)("what an edit moves, %s", (place, open) => {
       expect(seen).toEqual([])
       for (const lines of shown) expect(lines).toContain(FIRST)
       expect(linesHere()).toContain(LAST)
+    },
+  )
+
+  it.runIf(isStored)(
+    "is with its rows when a read from before it ends in the middle of it",
+    async () => {
+      const seen = followMoves()
+      const move = await moveAll(7, "10-29")
+      const before = holdRead(
+        place === "in an account" ? "personalEvent" : "personalEvents",
+      )
+      await write((tx) => tx.set("personalEvents", "basket", { title: "Judo" }))
+      await before.read
+      const transaction = backend.transaction.bind(backend)
+      vi.spyOn(backend, "transaction").mockImplementationOnce((work) =>
+        transaction(async (tables) => {
+          const result = await work(tables)
+          before.release()
+          return result
+        }),
+      )
+      await move()
+      const now = linesOf(await read(write))
+      expect(now[0]).toBe("10-22 Judo")
+      expect(seen).toEqual([now])
+      await vi.waitFor(() => expect(linesHere()).toEqual(now))
     },
   )
 
