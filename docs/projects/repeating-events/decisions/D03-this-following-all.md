@@ -72,10 +72,13 @@ next part would end the new repetition.
 **A part can have no date left to show,** when the next part starts before its first day. It stays stored as it is, and an answer about another part never changes or deletes it. When the part that
 covers it goes, by a deletion or by "Jamais", its own dates show with what was typed on them. The student deletes them if they are not wanted. The series before it still ends where it starts.
 
-**When both cut it on the same day,** two parts show the same days until the student deletes one. The next change or deletion in one of them first makes that part a series of its own: its `partOf`
-is cleared. The first series has none to clear: when it is the one that is changed, it keeps the family and the other part leaves instead, with the same writes.
-It keeps its removed dates and its last day, and the series before the two parts ends on the day before them. This step alone changes nothing on screen, and from then on neither part can
-touch the other. An undo does not put the two parts together again.
+**When both cut it on the same day,** two parts show the same days until the student deletes one. The next change or deletion in one of them first makes each of these parts a series of its own: its
+`partOf` is cleared. The first series has none to clear: when it is one of them, it keeps the family and the others leave. Each part keeps its removed dates and its last day, and the series before them
+ends on the day before. This step alone changes nothing on screen, and an undo does not put the parts together again. When the series before them cannot hold that end, because it has no date to show or
+because the end is after 2199, only the part that is edited leaves.
+
+**All of them leave, because another device can still send a change made before.** That change names the family and the day, never the part. A part that stayed would take it: it would lose a date, and
+"all" on the late date would delete the wrong series. Now the late date is an ordinary event beside the one of its series, and the student deletes one.
 
 **A changed date that both parts give belongs to neither.** Nothing stored says which part it came from, and its title can have been typed on that date alone. It is an ordinary event: it is changed and
 deleted without a question, "Répéter" says "Jamais" on it, and an edit of it does not separate the parts. A change or a deletion of all the dates of one part leaves it as it is. When the parts separate,
@@ -157,3 +160,5 @@ asks before it deletes, as today.
   `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `9af55db99b36` (without this section)
 - D03, amendment (what the student did not touch): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-untouched-hour, round 1), 2026-12-26, verdict
   `approve_with_edits`, text of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `dd63aa770855` (without this section)
+- D03, amendment (every part of the same day leaves): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-late-date, round 1), 2026-12-26, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `6c29b067eae0` (without this section)

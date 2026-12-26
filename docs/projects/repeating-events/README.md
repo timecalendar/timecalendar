@@ -167,3 +167,7 @@ every date, on the phone and on the website. Today they type it again every week
   repeat-gate-note-once, round 7), 2026-12-26, verdict `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `5d5a3241acd8`
 - D03, amendment (what the student did not touch): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-untouched-hour, round 1), 2026-12-26, verdict
   `approve_with_edits`, text of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `dd63aa770855`
+- D03, amendment (every part of the same day leaves): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-late-date, round 1), 2026-12-26, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `6c29b067eae0`
+- Design, amendment (what arrives late after two parts of the same day separated; hidden dates that join an account): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-late-date, round 8),
+  2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `52b7ebbb9ddc`

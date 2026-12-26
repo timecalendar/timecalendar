@@ -102,6 +102,8 @@ type Day = string // "2026-10-15", in the zone of the rule
   A series shows the names from its own day until the one before the next series of the family starts. Two that start on the same day both show, so no text is hidden.
 - **A changed date belongs to a series while the rule of that series gives its name.** After a new rule, an earlier end or a deletion of the series, or when two parts that start on the
   same day both give it ([D03](decisions/D03-this-following-all.md)), it is an ordinary event: no question, no "Modifié pour cette date", and it follows nothing.
+- **A hidden date joins an account only with its family:** when no event of that family is on the device or in the account, it goes away with the joining, without a question. "Annuler" on the deletion of
+  the event is then refused, also in the short time after the return from the sign-in: the website says so and writes nothing.
 - **An event that replaces a date hides it by itself,** with or without its mark. The mark is there for the day an old app deletes that event.
   A mark says nothing about an event without a rule. Both of its fields are required when it is created.
 - `Repeat` is one field: two halves of a rule never mix. The rule itself has an equivalent in the calendar standard (RRULE), so an export is
@@ -241,7 +243,10 @@ code on newer data. An older website would leave the browsers already updated re
     deletes it apart.
   - Both cut it, and one part covers all the days of the other: the covered part, its notes and its tasks show nowhere until the part that covers it goes. Its dates then appear, which can look
     like a deletion that did not work.
-  - If a device that has not seen the other part changes one date meanwhile, that date can show twice in one part and be missing in the other. What was typed stays.
+  - If a device that has not seen the other part changes one date meanwhile, or its part from a date on, both versions show: the date of the series, and what was typed. What was typed stays, and the
+    student deletes one. If it deletes one date meanwhile, that date shows again, and the student deletes it once more. The other part loses nothing.
+  - In two cases the other part can still lose a date, and "Tous les événements" on the late date can then mean that other part: when one part had to stay in the family
+    ([D03](decisions/D03-this-following-all.md)), or when a third device deleted one part before it saw the other one.
   - Both start a part on the same day, then each changes the same date in its own part, while one has not seen the other part: one event stays, with all the tasks and the copied title, hour and
     place of the change that reached the account first. Of a field typed on both, such as the note, only the last one stays, and the other is not offered back. One part shows its ordinary date,
     and the other can miss that date.
@@ -316,3 +321,5 @@ code on newer data. An older website would leave the browsers already updated re
   `approve_with_edits`, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `1aa7044fd158` (without this section)
 - Design, amendment (a changed date that two parts give, a note typed on an event that shows once): approved by advisor (Claude Opus 5.6 xhigh, tasks repeat-gate-two-owners and
   repeat-gate-note-once, round 7), 2026-12-26, verdict `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `5d5a3241acd8` (without this section)
+- Design, amendment (what arrives late after two parts of the same day separated; hidden dates that join an account): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-late-date, round 8),
+  2026-12-26, verdict `revise`, texts of the advisor applied, the line on hidden dates written after the change it had approved; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `52b7ebbb9ddc` (without this section)
