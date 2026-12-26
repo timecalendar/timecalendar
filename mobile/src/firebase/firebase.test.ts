@@ -35,6 +35,7 @@ import {
   recordError,
   recordUnknownError,
   requestNotificationPermission,
+  setBackgroundMessageListener,
   setCrashlyticsAttributes,
 } from "@/firebase"
 
@@ -248,20 +249,14 @@ describe("firebase messaging wrapper", () => {
     expect(result).toBe(unsubscribe)
   })
 
-  it("registers the background-message handler exactly once on module load", () => {
-    // The registration is a module-init side-effect (the one documented
-    // top-level native access). Re-import in isolation to observe the call
-    // independently of the suite-wide clearAllMocks.
-    jest.isolateModules(() => {
-      const mock = setBackgroundMessageHandler as jest.Mock
-      mock.mockClear()
-      // require() (not import) so jest.isolateModules re-evaluates the seam's
-      // module-init registration in isolation.
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      require("@/firebase")
-      expect(mock).toHaveBeenCalledTimes(1)
-      expect(mock).toHaveBeenCalledWith(expect.anything(), expect.any(Function))
-    })
+  it("sets the background handler only when asked", () => {
+    expect(setBackgroundMessageHandler).not.toHaveBeenCalled()
+    const handler = jest.fn(() => Promise.resolve())
+    setBackgroundMessageListener(handler)
+    expect(setBackgroundMessageHandler).toHaveBeenCalledWith(
+      expect.anything(),
+      handler,
+    )
   })
 })
 

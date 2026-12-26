@@ -37,9 +37,7 @@ export type { RemoteMessage }
 // handler natively. Messaging auto-init is disabled in firebase.json so no FCM
 // token is minted before the user grants notification permission. Each helper
 // resolves the native instance lazily inside its body (never at module load) so
-// importing this file never touches native modules — with the SINGLE documented
-// exception of the messaging background-message handler registered at the
-// bottom (see ADR 026).
+// importing this file never touches native modules.
 
 /** Append a message to the current Crashlytics session log (breadcrumb). */
 export function logMessage(message: string): void {
@@ -238,12 +236,12 @@ export function onFcmTokenRefresh(
   return onTokenRefresh(getMessaging(), handler)
 }
 
-// The ONE documented exception to the no-native-on-import posture (ADR 026):
-// the background-message handler MUST be registered at the top level, before
-// the JS app finishes booting — RNFB drops background/quit-state messages for a
-// handler registered late (e.g. inside a component effect) and warns/throws.
-// This is the only top-level native access in the seam; it loads during boot
-// via the side-effect `import "@/firebase"` in src/app/_layout.tsx, and stays
-// Jest-safe because jest/setup-firebase.ts mocks the messaging module. Receive
-// only here — data-message action handling (tap-routing) is Ship C.
-setBackgroundMessageHandler(getMessaging(), async () => {})
+/**
+ * Set the handler of the messages that arrive in the background. RNFB drops them
+ * when it is set late, so only the entry file of the app does it (ADR 026).
+ */
+export function setBackgroundMessageListener(
+  handler: (message: RemoteMessage) => Promise<void>,
+): void {
+  setBackgroundMessageHandler(getMessaging(), handler)
+}

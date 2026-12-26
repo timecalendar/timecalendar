@@ -271,6 +271,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         // FCM background receive (ADR 026): remote-notification wakes the app for
         // background data messages so the top-level background handler can run.
         UIBackgroundModes: ["remote-notification"],
+        // Test builds keep the time of each background step (modules/background-start).
+        RecordsBackgroundSteps: backendEnvironmentCapability !== "production",
         // French is the app's primary market; English is the fallback. Both
         // localize the system permission strings via ./locales (InfoPlist.strings).
         CFBundleDevelopmentRegion: "fr",
