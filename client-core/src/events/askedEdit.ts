@@ -19,14 +19,26 @@ import type {
   SeriesPlan,
 } from "./seriesEdit"
 import { planSeriesEdit } from "./seriesPlan"
-import { questionOfSeriesEdit, type SeriesQuestion } from "./seriesQuestion"
+import {
+  questionOfSeriesEdit,
+  type SeriesQuestion,
+  tasksOfAnswer,
+} from "./seriesQuestion"
+import { isSame } from "./seriesWrites"
 import type { ZoneClock } from "./zones"
 
 // From the date on screen to an edit that can be written. The content can change at any
 // moment: before the question, and while it is open.
 
 /** What the student does, and on which date. */
-export type SeriesRequest = SeenDate & { edit: SeriesEdit }
+export type SeriesRequest = SeenDate & {
+  edit: SeriesEdit
+  /**
+   * The tasks that the student saw with the date, for an app that deletes it without a
+   * word: no other task goes with it.
+   */
+  seenTasks?: readonly string[]
+}
 
 /** A question and all that it says, from the same content. */
 export type AskedQuestion = {
@@ -39,6 +51,8 @@ export type AskedQuestion = {
   dates: Partial<Record<SeriesAnswer, AnswerDates>>
   /** What "Jamais" deletes, without the open date nor those that stay. */
   deleted: AnswerDates | null
+  /** The tasks that each answer deletes. */
+  tasks: Partial<Record<SeriesAnswer, readonly string[]>>
 }
 
 const ANSWERS = ["this", "following", "all"] as const
@@ -66,17 +80,27 @@ export function askAbout(
   const isUnseen = request.edit.do === "delete" && question.ask === "nothing"
   if (isUnseen && !isOnDay(shown, request, student)) return null
   const dates: AskedQuestion["dates"] = {}
+  const tasks: AskedQuestion["tasks"] = {}
   for (const answer of answersOf(question)) {
     const about = datesOfAnswer({ ...input, now: at }, answer)
     if (about) dates[answer] = about
+    tasks[answer] = tasksOfAnswer(input, answer)
   }
+  const { seenTasks } = request
+  const hasUnseenTask =
+    question.ask === "nothing" &&
+    tasks[question.answer]?.some((task) => seenTasks?.includes(task) === false)
+  if (hasUnseenTask) return null
   const isStop =
     question.ask === "confirm" && question.sentence === "deleteFollowing"
   const deleted = isStop ? datesDeleted({ ...input, now: at }) : null
-  return { question, at, date, dates, deleted }
+  return { question, at, date, dates, deleted, tasks }
 }
 
-/** Whether both name the same days. `planSeriesEdit` compares the questions themselves. */
+/**
+ * Whether both name the same days and tasks. `planSeriesEdit` compares the questions
+ * themselves, which only count the tasks: another one can be in the place of one.
+ */
 export function saysSameDates(
   a: AskedQuestion,
   b: AskedQuestion,
@@ -99,7 +123,11 @@ export function saysSameDates(
   return (
     isSameDay(a.date, b.date) &&
     isSameAnswer(a.deleted, b.deleted) &&
-    ANSWERS.every((answer) => isSameAnswer(a.dates[answer], b.dates[answer]))
+    ANSWERS.every(
+      (answer) =>
+        isSameAnswer(a.dates[answer], b.dates[answer]) &&
+        isSame(a.tasks[answer], b.tasks[answer]),
+    )
   )
 }
 

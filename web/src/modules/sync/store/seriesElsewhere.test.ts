@@ -1,5 +1,9 @@
 import "fake-indexeddb/auto"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  THURSDAYS_AND_SATURDAYS,
+  WITH_FRIDAYS,
+} from "../../../../../client-core/test/tasksOfAnswers"
 import { editSeries } from "../../calendar/store/seriesEdits"
 import {
   EventChangedError,
@@ -212,6 +216,23 @@ describe.each([
       // The student saw this one.
       await a(editSeries(request, value.asked!, "following"))
       expect(linesOf(await read(a))).toEqual(named(THURSDAYS.slice(0, 2)))
+    })
+
+    it("is for the task that it told of, and not for the one of another day", async () => {
+      await edit(a, "10-15", deletion, "all")
+      await a(storeContent(WITH_FRIDAYS))
+      await sync()
+      const request = await requestOn(a, "10-15", deletion)
+      const asked = await ask(a, request)
+      const repeat = THURSDAYS_AND_SATURDAYS
+      await b((tx) => tx.set("personalEvents", "basket", { repeat }))
+      await sync()
+      const { value } = await a(editSeries(request, asked, "all"))
+      if (value.status !== "changed") throw new Error("It was written")
+      expect(value.asked?.question).toEqual(asked.question)
+      expect(linesOf(await read(a))).toEqual(
+        expect.arrayContaining(["10-30 Basket Ball", "10-31 Basket Shoes"]),
+      )
     })
 
     it("is good for no other day than the one on screen", async () => {

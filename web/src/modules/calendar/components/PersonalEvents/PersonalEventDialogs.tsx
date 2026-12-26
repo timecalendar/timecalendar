@@ -83,6 +83,11 @@ export function PersonalEventDialogs({
   })
   const removeWithTasks = async (shown: WorkspaceEvent, id: string) => {
     const { moves: before } = useWorkspaceStore.getState()
+    // Read at the press: what comes on screen after it was not seen.
+    const seenTasks = [
+      ...tasks.tasksOf(shown).map((task) => task.id),
+      ...taskEditing.typedFor(shown),
+    ]
     const unsaved = await taskEditing.saveAll(shown)
     if (unsaved === "tooLong") toast.error(t("tasks.tooLongKept"))
     if (unsaved) return
@@ -93,9 +98,11 @@ export function PersonalEventDialogs({
     const isDate =
       shown.day !== undefined ||
       personalEvents.some((row) => row.id === id && isInSeries(row))
-    if (isDate) return series.start({ ...on, edit: { do: "delete" } })
+    if (isDate)
+      return series.start({ ...on, edit: { do: "delete" }, seenTasks })
     const { event: now, shownAt } = on
-    const saved = await workspaceActions.removePersonalEvent(now, shownAt)
+    const seen = { shownAt, tasks: seenTasks }
+    const saved = await workspaceActions.removePersonalEvent(now, seen)
     if (saved) finishRemoval(t("personalEvents.removed"), saved.undo)
   }
   const remove = async () => {

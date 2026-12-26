@@ -16,7 +16,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { useCalendarEventsSnapshot } from "@/features/calendar/data"
 import { AgendaList } from "@/features/calendar/ui/agenda-list"
 import { EventDetailsScreen } from "@/features/calendar/ui/event-details-screen"
-import { addTask } from "@/features/event-checklists/data"
+import { addTask, removeTask } from "@/features/event-checklists/data"
 import PersonalEventFormScreen from "@/features/personal-events/ui/personal-event-form-screen"
 import { PersonalEventsList } from "@/features/personal-events/ui/personal-events-list"
 import {
@@ -185,27 +185,44 @@ describe.each(waysTo(DENTIST.uid))(
   (_, page, shown, requestDelete) => {
     usePlatform("android")
 
-    it("says that its tasks go too, and waits for the answer", async () => {
+    const askWithATask = async () => {
       const alert = jest.spyOn(Alert, "alert").mockReset()
       mockParams.mockReturnValue({ uid: DENTIST.uid })
       saveEvents({ rows: [DENTIST], marks: [] })
-      addTask(DENTIST.uid, "Card")
+      const card = addTask(DENTIST.uid, "Card")
       const view = await render(
         <GestureHandlerRootView>{page}</GestureHandlerRootView>,
       )
       await waitFor(() => screen.getByTestId(shown))
       const before = dump(database)
       await requestDelete(view)
+      const confirm = () =>
+        act(async () => alert.mock.lastCall?.[2]?.[1]?.onPress?.())
+      return { alert, before, card, confirm }
+    }
+
+    it("says that its tasks go too, and waits for the answer", async () => {
+      const { alert, before, confirm } = await askWithATask()
       expect(alert).toHaveBeenCalledTimes(1)
-      const [, message, buttons] = alert.mock.lastCall!
+      const [, message] = alert.mock.lastCall!
       expect(message).toBe(
         "This event will be permanently deleted.\n1 task will also be deleted.",
       )
       expect(dump(database)).toEqual(before)
 
-      await act(async () => buttons?.[1]?.onPress?.())
+      await confirm()
       expect(readTaskRows().size).toBe(0)
       expect(linesShown().some((line) => line.endsWith("Dentist"))).toBe(false)
+    })
+
+    it("takes no task that came in the place of the one it told of", async () => {
+      const { card, confirm } = await askWithATask()
+      await act(async () => {
+        removeTask(card)
+        addTask(DENTIST.uid, "Shoes")
+      })
+      await confirm()
+      expect(linesShown()).toEqual(["10-27 Dentist Shoes"])
     })
   },
 )

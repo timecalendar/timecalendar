@@ -118,7 +118,13 @@ async function play(example: Example) {
     const asked: AskedQuestion = {
       ...(now.status === "asked"
         ? now.asked
-        : { at: new Date(), date: shownAt, dates: {}, deleted: null }),
+        : {
+            at: new Date(),
+            date: shownAt,
+            dates: {},
+            deleted: null,
+            tasks: {},
+          }),
       question: askedIn(step),
     }
     const result = editSeries(request, asked, step.answer, ZONE)

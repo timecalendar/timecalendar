@@ -224,6 +224,22 @@ describe("the student's own events", () => {
   })
 })
 
+it("the undo of an added event is refused once it has a task", async () => {
+  const { id, undo } = await add()
+  const task = { id: "card", owner: id, text: "Carte vitale", done: false }
+  await writeWorkspace(otherTab, (tx) =>
+    tx.add("tasks", { ...task, position: "V" }),
+  )
+  const reported = vi.spyOn(console, "error").mockReturnValue()
+  await undo()
+  reported.mockRestore()
+  expect(rows()).toMatchObject([{ id }])
+  expect(useWorkspaceStore.getState()).toMatchObject({
+    tasks: [task],
+    failure: { reason: "undoRefused" },
+  })
+})
+
 // The form writes one event: on a date of a series, it would write them all, or take the
 // day out of the family that needs it.
 describe("an event that repeats", () => {
@@ -302,10 +318,10 @@ describe("an event that repeats", () => {
     )
     const reported = vi.spyOn(console, "error").mockReturnValue()
     const remove = (day: string) =>
-      workspaceActions.removePersonalEvent(
-        BASKET.id,
-        new Date(`${day}T18:30:00`),
-      )
+      workspaceActions.removePersonalEvent(BASKET.id, {
+        shownAt: new Date(`${day}T18:30:00`),
+        tasks: [],
+      })
     expect(await remove("2026-10-29")).toBeNull()
     reported.mockRestore()
     expect(useWorkspaceStore.getState().failure).toEqual({
