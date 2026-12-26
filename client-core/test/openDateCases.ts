@@ -271,6 +271,15 @@ export const REUSED_NAMES: readonly OpenDateCase[] = [
 const LATER_HOURS = change(BASKETS, "2026-10-15", 2, "all", "Basket")
 const TASK_ON_29 = giveTask(BASKETS, "2026-10-29")
 const CUT_ON_29 = change(BASKETS, "2026-10-29", 0, "following", "Handball")
+/** A date of the part of Handball has a task, and both parts give its name. */
+const SHARED = mergeOf(
+  BASKETS,
+  giveTask(
+    change(BASKETS, "2026-10-29", 0, "following", "Handball"),
+    "2026-11-05",
+  ),
+  change(BASKETS, "2026-10-29", 0, "following", "Swimming"),
+)
 const [OWN_29] = TASK_ON_29.events.filter(({ partOf }) => partOf)
 
 /** What another device does to that date, and its undo. */
@@ -291,26 +300,26 @@ export const SIMPLE_CHANGES: readonly OpenDateCase[] = [
     "it has a task",
     datedOn(BASKETS, "2026-10-29"),
     [TASK_ON_29],
-    "2026-10-29 18:30 Basket",
+    // It is an event of its own there. Only the edits of this device say which one.
+    GONE,
   ),
   caseOf(
     "it had a task, and it was undone",
     datedOn(BASKETS, "2026-10-29"),
     [TASK_ON_29, BASKETS],
-    { inOne: "2026-10-29 18:30 Basket" },
+    { inOne: "2026-10-29 18:30 Basket", quickly: "2026-10-29 18:30 Basket" },
   ),
   caseOf(
     "its mark arrives before the event that takes its place",
     datedOn(BASKETS, "2026-10-29"),
     [remove(BASKETS, "2026-10-29"), TASK_ON_29],
-    { inOne: "2026-10-29 18:30 Basket", quickly: "2026-10-29 18:30 Basket" },
+    GONE,
   ),
   caseOf(
     "it has a task, and then all have new hours",
     datedOn(BASKETS, "2026-10-29"),
     [TASK_ON_29, change(TASK_ON_29, "2026-10-29", 2, "all", "Basket")],
-    // Nothing tells the copy from a changed date once it is not one any more.
-    { inOne: "2026-10-29 20:30 Basket", apart: "2026-10-29 20:30 Basket" },
+    GONE,
   ),
   caseOf(
     "two devices gave it a task, without knowing",
@@ -344,6 +353,21 @@ export const SIMPLE_CHANGES: readonly OpenDateCase[] = [
       ],
       GONE,
     ),
+  ),
+  caseOf(
+    "it is a date of two parts, and one of them has another title",
+    datedOn(SHARED, "2026-11-05"),
+    [
+      editElsewhere(
+        SHARED,
+        {
+          ...changeOn(SHARED, "2026-11-12", 0, "Volley"),
+          ...partOn(SHARED, "Swimming", "2026-11-12"),
+        },
+        "all",
+      ),
+    ],
+    "2026-11-05 18:30 Handball",
   ),
   caseOf(
     "the series was cut there",
@@ -383,11 +407,7 @@ export const STARTED_TO_REPEAT: readonly OpenDateCase[] = [
   ["nothing else changed", FROM_22, "2026-10-22 18:30 Basket"],
   ["its date was changed", change(FROM_22, "2026-10-22", 0, "this"), GONE],
   ["its date was moved", change(FROM_22, "2026-10-22", 48, "this"), GONE],
-  [
-    "its date got a task",
-    giveTask(FROM_22, "2026-10-22"),
-    "2026-10-22 18:30 Basket",
-  ],
+  ["its date got a task", giveTask(FROM_22, "2026-10-22"), GONE],
   ["another date was moved to its day", TWO_FROM_22, "2026-10-22 18:30 Basket"],
   [
     "another date was moved to its day, and its own was removed",

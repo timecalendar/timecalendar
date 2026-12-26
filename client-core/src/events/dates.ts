@@ -142,7 +142,7 @@ export function firstDate<E extends DatedEvent>(
 /**
  * What a series gives for each date that the student changed, by the id of the event that
  * replaces it: the series and the hours that this date would have. A changed date that no
- * rule gives any more is an ordinary event, and is not here.
+ * rule gives any more, or that two series give, is an ordinary event, and is not here.
  */
 export function givenDates<E extends DatedEvent>(
   content: DatedContent<E>,
@@ -150,10 +150,9 @@ export function givenDates<E extends DatedEvent>(
 ): Map<string, ShownDate<E>> {
   const { series } = openContent(content, clock)
   const found = new Map<string, ShownDate<E>>()
-  // Two series that start on the same day can both give it: each device takes the same one.
-  for (const one of series.sort((a, b) => compareTexts(a.event.id, b.event.id)))
+  for (const one of series)
     for (const { event, day } of one.changed)
-      if (day !== null && !found.has(event.id))
+      if (day !== null)
         found.set(event.id, dateOn(one, numberOfDay(day) + one.repeat.shift))
   return found
 }
@@ -212,8 +211,7 @@ function datesNamed<E extends DatedEvent>(
   const changed = parts.flatMap((one) =>
     one.changed.filter((date) => date.day === day),
   )
-  // One event can take the place of a date in two parts.
-  if (changed.length > 0) return [...new Set(changed)]
+  if (changed.length > 0) return changed
   return parts.flatMap((one) => {
     const number = numberOfDay(day) + one.repeat.shift
     return [...datesOf(one, number, number)]

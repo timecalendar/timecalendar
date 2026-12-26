@@ -7,6 +7,7 @@ export {
   saysSameDates,
   type SeriesRequest,
   shownAfter,
+  shownAfterUndo,
 } from "./askedEdit"
 export { DEFAULT_EVENT_COLOR, EVENT_COLORS } from "./colors"
 export {
@@ -76,13 +77,13 @@ export {
   untilAfterTimes,
 } from "./repeat"
 export {
+  type DateMove,
   findAgain,
   findShown,
+  isMovedBy,
   isOnDay,
-  isSameSeen,
   openOf,
   type SeenDate,
-  type SeenEvent,
   seenOf,
   type SeenState,
   stateOfSeen,

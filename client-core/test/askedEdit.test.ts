@@ -4,16 +4,18 @@ import {
   dateFormValuesOf,
   findAgain,
   findShown,
-  isSameSeen,
+  isMovedBy,
   planAnswer,
   planOwnDate,
   saysSameDates,
   type SeenDate,
+  type SeriesAnswer,
   seenOf,
   type SeriesContent,
   type SeriesEdit,
   type SeriesRequest,
   shownAfter,
+  shownAfterUndo,
   stateOfSeen,
 } from "../src/events"
 import {
@@ -188,15 +190,51 @@ describe("a date that comes back", () => {
   })
 })
 
-it("knows a date that a screen has moved on from", () => {
-  const seen = seenOf(dateOn(BASKETS, "2026-10-29"))
-  const other = seenOf(dateOn(BASKETS, "2026-11-05"))
-  const later = new Date(seen.shownAt.getTime() + 3_600_000)
-  expect(isSameSeen(seen, { ...seen, shownAt: later }, STUDENT)).toBe(true)
-  expect(isSameSeen(seen, other, STUDENT)).toBe(false)
-  expect(isSameSeen(seen, { ...seen, event: "other" }, STUDENT)).toBe(false)
-  const [once, moved] = [seen, other].map((one) => ({ ...one, isOnce: true }))
-  expect(isSameSeen(once!, moved!, STUDENT)).toBe(true)
+it("moves what is on the very date that an edit moved, and nothing of the same day", () => {
+  const from = seenOf(dateOn(BASKETS, "2026-10-29"))
+  const move = { from, to: null }
+  const later = new Date(from.shownAt.getTime() + 3_600_000)
+  expect(isMovedBy({ ...from }, move)).toBe(true)
+  expect(isMovedBy({ ...from, name: null }, move)).toBe(true)
+  expect(isMovedBy({ ...from, shownAt: later }, move)).toBe(false)
+  expect(isMovedBy({ ...from, event: "other" }, move)).toBe(false)
+})
+
+describe("shownAfterUndo", () => {
+  const before = seenOf(dateOn(BASKETS, "2026-10-29"))
+  /** The student renames, and takes it back. */
+  const undone = (answer: SeriesAnswer, title = "Match") => {
+    const request = changeOn(BASKETS, "2026-10-29", 0, title)
+    const given = { asked: ask(BASKETS, request), answer, ids: createIds() }
+    const { plan } = planAnswer(BASKETS, request, given, STUDENT)!
+    const writes = [...plan.writes, ...plan.undo]
+    const now = receiveAll(BASKETS, writes)
+    return { now, seen: shownAfterUndo(now, before, plan.event!, STUDENT) }
+  }
+
+  it.each(["following", "all"] as const)(
+    "is the date from before after %s",
+    (answer) => expect(undone(answer).seen).toEqual(before),
+  )
+
+  it("is the event of its own that the date keeps after Only this one", () => {
+    const { now, seen } = undone("this")
+    expect(seen).toEqual(seenOf(dateOn(now, "2026-10-29")))
+    expect(seen).toMatchObject({ isOnce: true, shownAt: before.shownAt })
+    expect(dateOn(now, "2026-10-29").event.title).toBe("Basket")
+  })
+
+  it("is nothing when that event is at another moment since", () => {
+    const { now, seen } = undone("this")
+    const events = now.events.map((event) =>
+      event.id === seen!.event
+        ? { ...event, time: BASKETS.events[0]!.time }
+        : event,
+    )
+    expect(
+      shownAfterUndo({ ...now, events }, before, seen!.event, STUDENT),
+    ).toBeNull()
+  })
 })
 
 describe("saysSameDates", () => {
@@ -367,7 +405,12 @@ describe("planOwnDate", () => {
     expect(event).not.toBe("basket")
     const own = receiveAll(BASKETS, writes)
     expect(linesOf(own)).toEqual(linesOf(BASKETS))
-    expect(plan(own, "2026-10-22")).toMatchObject({ event, writes: [] })
+    // The next one is for that event, which the first one named.
+    const seen = seenOf(dateOn(own, "2026-10-22"))
+    expect(seen.event).toBe(event)
+    const next = planOwnDate(own, seen, STUDENT, createIds())
+    expect(next).toMatchObject({ event, writes: [] })
+    expect(plan(own, "2026-10-22")).toBeNull()
   })
 
   it("is null for an event that left the day on screen, as nothing is asked", () => {

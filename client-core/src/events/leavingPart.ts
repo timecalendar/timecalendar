@@ -1,5 +1,5 @@
 import { type Day, dayOfNumber, numberOfDay } from "./days"
-import type { Series } from "./families"
+import { gives, type Series } from "./families"
 import {
   canEndBefore,
   changedOf,
@@ -58,9 +58,7 @@ function partToLeave(
 /** In an order where every device shows the same calendar after each step. */
 function stepsOf(
   part: Series<SeriesEvent>,
-  opened: DateOfSeries,
   { all, content }: Pick<Found, "all" | "content">,
-  isDeletion: boolean,
 ): LeavingStep[] {
   const { event, family, first, last } = part
   const start = startOf(part)
@@ -69,28 +67,16 @@ function stepsOf(
   const removed = content.marks.flatMap(({ date, hidden }) =>
     hidden && date.event === family && date.day >= start ? [date.day] : [],
   )
+  const given = part.changes.filter(({ day }) => gives(part, day))
+  const hidden = new Set([...removed, ...given.map(({ day }) => day)])
+  // Its own go with it. One that another part gives too is of neither, and stays so.
   const changed = changedOf(part)
-  const hidden = new Set([...removed, ...changed.map(({ day }) => day)])
-  // One that both hold goes with the part that is changed, and stays when it is deleted.
-  const taken = changed.filter((date) => {
-    const isShared = all.some(
-      (other) =>
-        other !== part &&
-        other.changed.some(({ event: one }) => one === date.event),
-    )
-    const isOfOpened = !isDeletion || date.event === opened.own
-    return !isShared || isOfOpened === (part === opened.series)
-  })
+  const isOwn = (event: SeriesEvent) =>
+    changed.some((date) => date.event === event)
 
-  // The tasks of a series show on its first date, and must stay there when that date goes
-  // with another one. Those of this part too: for one record, neither family gives it.
-  const moved = all.flatMap((one): LeavingStep[] => {
-    const event = firstChangedOf(one)
-    const isTaken = taken.some((date) => date.event === event)
-    return event && (isTaken || one === part)
-      ? [{ tasksOf: one.event.id, to: event.id }]
-      : []
-  })
+  // The tasks of a series show on its first date, and must stay there: for one record,
+  // neither family gives that date.
+  const holder = firstChangedOf(part)
 
   // Its family no longer says where it starts and ends.
   const [from = first] = daysOfRule(part.repeat, first, last)
@@ -109,10 +95,13 @@ function stepsOf(
         ? [{ event: one.event, fields: { repeat: endBy(one.repeat, until) } }]
         : []
     }),
-    ...moved,
-    ...taken.flatMap((date): LeavingStep[] => [
+    ...(holder ? [{ tasksOf: event.id, to: holder.id }] : []),
+    ...given.flatMap((date): LeavingStep[] => [
       { hide: { event: family, day: date.day } },
-      { event: date.event, fields: { partOf: nameIn(date.day) } },
+      {
+        event: date.event,
+        fields: { partOf: isOwn(date.event) ? nameIn(date.day) : null },
+      },
     ]),
     { event, fields: { repeat } },
     { event, fields: { partOf: null } },
@@ -146,7 +135,6 @@ function take(content: SeriesContent, step: LeavingStep): SeriesContent {
 export function openForEdit({
   content,
   open,
-  edit,
   clock,
 }: SeriesEditInput): { found: Found; steps: LeavingStep[] } | null {
   const steps: LeavingStep[] = []
@@ -156,7 +144,7 @@ export function openForEdit({
     if (!opened.series) break
     const part = partToLeave(opened, all)
     if (!part) break
-    const next = stepsOf(part, opened, found, edit.do === "delete")
+    const next = stepsOf(part, found)
     steps.push(...next)
     found = findOpenDate(next.reduce(take, current), open, clock)
   }

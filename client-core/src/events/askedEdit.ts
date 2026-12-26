@@ -2,6 +2,7 @@ import { type AnswerDates, datesDeleted, datesOfAnswer } from "./answerDates"
 import { datesBetween, findDate } from "./dates"
 import type { ShownDate } from "./families"
 import {
+  findAgain,
   findShown,
   isOnDay,
   openOf,
@@ -180,4 +181,26 @@ export function shownAfter(
     // Another device can change the hours while the form is open.
     findDate(content, { event, day }, clock)
   return date?.event.id === event ? seenOf(date) : null
+}
+
+/**
+ * Where the undo of an edit of this device puts the date again: `before`, or the `event`
+ * that the plan of the edit named. A date that got an event of its own keeps it after the
+ * undo, with what the series gives. Null when neither shows at that very moment.
+ */
+export function shownAfterUndo(
+  content: SeriesContent,
+  before: SeenDate,
+  event: string,
+  student: StudentClock,
+): SeenDate | null {
+  const again = findAgain(content, before, student)
+  if (again) return seenOf(again)
+  const from = before.shownAt
+  const range = { from, to: new Date(from.getTime() + 1) }
+  const held = datesBetween(content, range, student.clock).find(
+    (one) =>
+      one.event.id === event && one.startsAt.getTime() === from.getTime(),
+  )
+  return held ? seenOf(held) : null
 }

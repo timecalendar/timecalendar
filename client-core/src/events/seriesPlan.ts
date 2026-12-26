@@ -113,16 +113,17 @@ function beginFamily(
 
 /** An event that shows once. */
 function planLoneEvent(
-  { event, unsure }: LoneEvent,
+  { event, unsure, shared }: LoneEvent,
   edit: SeriesEdit,
   context: Context,
 ): SeriesPlan | null {
   const { writes, clock } = context
+  // A series would show that date again: its mark may never have arrived.
+  const hidden = unsure ?? shared
   if (edit.do === "delete") {
     const partOf = event.repeat ? readDateOf(event.partOf) : null
     if (partOf) endPrevious(partOf.event, partOf.day, context)
-    // Where its rule is understood, the series would show the date again.
-    if (unsure) writes.hideDate(unsure)
+    if (hidden) writes.hideDate(hidden)
     writes.deleteEvent(event)
     return writes.finish(null)
   }
@@ -138,6 +139,7 @@ function planLoneEvent(
   if (edit.repeat) {
     const first = readFirstRule(event, onForm, edit.repeat, clock)
     if (!first) return null
+    if (hidden) writes.hideDate(hidden)
     writes.keepIdOf(event)
     fields.time = first.time
     fields.partOf = beginFamily(event, first.repeat.from, context)

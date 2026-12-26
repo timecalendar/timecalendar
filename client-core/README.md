@@ -574,6 +574,10 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
 - A series cut in two is two series, and each shows its dates until the first one of the
   next. Two that start on the same date both show, so nothing the student typed is
   hidden.
+- **A changed date that two series give is of neither.** Two devices each cut a series on
+  one day, and its name then says no longer which part it is of. It is an ordinary event:
+  its form says "Jamais", it is changed and deleted alone, without a question, and "all" of
+  one part leaves it as it is.
 - `untilAfterTimes` turns "10 times" into the day to save in `until`, or answers null
   when no rule could be saved with that end, after 2199 for example. It counts the days
   of the rule, removed ones too unless `timesOn` answers 0 for them. For a series that
@@ -680,7 +684,8 @@ for (const write of plan.writes) save(write)
   which part a mark or a changed date is about. So the first edit of one of them starts
   with the records that make it a series of its own. They change nothing on screen, and an
   undo leaves them there. The first series gives its id to the family and cannot leave:
-  when it is the one that is edited, the other part leaves.
+  when it is the one that is edited, the other part leaves. An edit of a changed date that
+  both give separates nothing: that date is an ordinary event.
 - **A part can show no date**, when the next one starts before its first day. It stays
   stored as it is: an edit of another part never changes or deletes it. When the part that
   covers it goes, by a deletion or by "Jamais", its own dates show, with what was typed on
@@ -716,19 +721,20 @@ for (const write of plan.writes) save(write)
 transaction that writes. Most of it takes a `StudentClock`: the clock, and `isSameDay` for the
 days that the student sees. `src/events/seenDate.ts` finds the date again.
 
-| Function        | What it says                                                                         |
-| --------------- | ------------------------------------------------------------------------------------ |
-| `seenOf`        | What a screen keeps of a date that it shows: a `SeenDate`                            |
-| `findShown`     | That date, where it is now. Null when it is gone                                     |
-| `findAgain`     | The same for a date that was missing, or that an edit of this device just named      |
-| `stateOfSeen`   | `found` with the date, `changed` or `gone`, for the words of a page                  |
-| `isSameSeen`    | Whether two of these are the same date                                               |
-| `openOf`        | The `open` of an edit, for a date that was found                                     |
-| `askAbout`      | The question, with the days of each answer. Null when the edit cannot be written     |
-| `saysSameDates` | Whether two of these questions name the same days, and count as many that are over   |
-| `planAnswer`    | The plan of an answer. Null when the question would say other days now: ask it again |
-| `planOwnDate`   | The plan that gives a date an event of its own, before it gets a task                |
-| `shownAfter`    | The `SeenDate` that the edit leaves on screen. Null when it shows no more            |
+| Function         | What it says                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `seenOf`         | What a screen keeps of a date that it shows: a `SeenDate`                            |
+| `findShown`      | That date, where it is now. Null when it is gone                                     |
+| `findAgain`      | The same for a date that was missing, or that an edit of this device just named      |
+| `stateOfSeen`    | `found` with the date, `changed` or `gone`, for the words of a page                  |
+| `openOf`         | The `open` of an edit, for a date that was found                                     |
+| `askAbout`       | The question, with the days of each answer. Null when the edit cannot be written     |
+| `saysSameDates`  | Whether two of these questions name the same days, and count as many that are over   |
+| `planAnswer`     | The plan of an answer. Null when the question would say other days now: ask it again |
+| `planOwnDate`    | The plan that gives a date an event of its own, before it gets a task                |
+| `shownAfter`     | The `SeenDate` that the edit leaves on screen. Null when it shows no more            |
+| `shownAfterUndo` | Where the undo of that edit puts the date again. Null when it shows no more          |
+| `isMovedBy`      | Whether what is on a date goes with it, for an edit or an undo of this device        |
 
 **Only `findShown` says which date the open one has become**: the details, the forms, the
 tasks, the undo, a deletion and the list of a new task all ask it, with the `SeenDate` that
@@ -741,18 +747,18 @@ date: two parts can have the same names, and a series that moves gives them out 
 - An event that showed once is found on any day, as long as it shows once.
 - In a series, it is what the same event gives on the same **day** of the student, also at
   other hours. An event that showed once and repeats since follows this rule.
-- An event of its own that took the place of that date is let in when it shows just the
-  same: the hours, the title, the place, the description, the exam mark and the color.
-  The first task or mark of a date makes one, and an undo leaves one.
 - Anything else is gone, also when something similar shows there: a cut before that date,
-  a change of that date alone. A date that is gone by mistake costs one tap, and a task on
-  another date costs more.
+  a change of that date alone, its first task on another device. A date that is gone by
+  mistake costs one tap, and a task on another date costs more.
 
 An edit of this device gives another event when it moves the date or makes it an event of
-its own. The screen then takes what `shownAfter` says, and its undo gives back the
-`SeenDate` of before. **Look for it with `findAgain`**, as for a date that is missing
-between two messages of a sync: the same rules, at the same moment only. After half a
-second, a date that is missing is gone for good.
+its own, and so does the first task of a date. The screen then takes what `shownAfter`
+says. The undo asks `shownAfterUndo`: a date that got an event of its own keeps it, with the
+values of the series. Only what is on that very date moves with it, and `isMovedBy` says it
+by the exact moment: a student can have two dates of one series on one day.
+
+**Look for a date that is missing between two messages of a sync with `findAgain`**: the same
+rules, at the same moment only. After half a second, it is gone for good.
 
 **What is written without a question goes only to the day on screen**: a new task, and a
 deletion that asks nothing. `planOwnDate` and `askAbout` see to it for a date of a series.

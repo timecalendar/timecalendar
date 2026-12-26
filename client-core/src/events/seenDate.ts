@@ -37,15 +37,6 @@ export type SeenDate = {
   name: DateOf | null
 }
 
-/** An event with all that two dates have to share to be the same one on a screen. */
-export type SeenEvent = DatedEvent & {
-  title: string
-  color: string
-  location?: string | null | undefined
-  description?: string | null | undefined
-  exam?: string | null | undefined
-}
-
 /** What a screen keeps of a date that it shows. */
 export const seenOf = <E extends DatedEvent>({
   event,
@@ -69,24 +60,14 @@ export const openOf = ({ event, day }: ShownDate<DatedEvent>): OpenDate => ({
   day,
 })
 
-const TEXTS = ["title", "color", "location", "description", "exam"] as const
-
-/** Whether an event of its own shows just what its series would, as after its first task. */
-const isCopy = <E extends SeenEvent>(held: ShownDate<E>, date: ShownDate<E>) =>
-  held.startsAt.getTime() === date.startsAt.getTime() &&
-  held.endsAt.getTime() === date.endsAt.getTime() &&
-  TEXTS.every(
-    (name) => (held.event[name] ?? null) === (date.event[name] ?? null),
-  )
-
 /**
  * The date of the screen, where it is now, or nothing. An event that shows once is found on
  * any day, as long as it did not repeat. In a series, it is what the same event gives on
- * the same day of the student, also at other hours, or the event of its own that took its
- * place without any change. A date that is gone by mistake costs one tap, and a text on
- * another date costs more.
+ * the same day of the student, also at other hours. A date that became an event of its own
+ * is not that one: only an edit of this device says so, by `shownAfter`. A date that is gone
+ * by mistake costs one tap, and a text on another date costs more.
  */
-export function findShown<E extends SeenEvent>(
+export function findShown<E extends DatedEvent>(
   content: DatedContent<E>,
   { event, isOnce, shownAt }: SeenDate,
   { clock, isSameDay }: StudentClock,
@@ -106,16 +87,14 @@ export function findShown<E extends SeenEvent>(
   if (!gives(own, day)) return null
   const date = dateOn(own, number)
   if (!isSameDay(date.startsAt, shownAt)) return null
-  if (!own.hidden.has(day)) return date
-  const [held, ...others] = own.changed.filter((one) => one.day === day)
-  return held && others.length === 0 && isCopy(held, date) ? held : null
+  return own.hidden.has(day) ? null : date
 }
 
 /**
  * The same for a date that was missing, or that an edit of this device or its undo named:
  * only at the same moment, so that no other date comes in its place.
  */
-export function findAgain<E extends SeenEvent>(
+export function findAgain<E extends DatedEvent>(
   content: DatedContent<E>,
   seen: SeenDate,
   student: StudentClock,
@@ -133,14 +112,18 @@ export const isOnDay = (
   { isSameDay }: Pick<StudentClock, "isSameDay">,
 ): boolean => isSameDay(startsAt, shownAt)
 
-/** Whether both are the same date, for a screen that can have moved on since. */
-export const isSameSeen = (
-  a: SeenDate,
-  b: SeenDate,
-  { isSameDay }: Pick<StudentClock, "isSameDay">,
+/** Where an edit of this device, or its undo, put a date. */
+export type DateMove = { from: SeenDate; to: SeenDate | null }
+
+/**
+ * Whether what is on this date goes with it. The exact moment: a student can have two dates
+ * of one series on the same day, and other details or another text can be open since.
+ */
+export const isMovedBy = (
+  { event, shownAt }: SeenDate,
+  { from }: DateMove,
 ): boolean =>
-  a.event === b.event &&
-  ((a.isOnce && b.isOnce) || isSameDay(a.shownAt, b.shownAt))
+  event === from.event && shownAt.getTime() === from.shownAt.getTime()
 
 /**
  * What a page can say of its date. "changed": something of it still shows, so adding what
@@ -152,7 +135,7 @@ export type SeenState<E extends DatedEvent> =
   | { is: "gone" }
 
 /** The name says here which words to use, and never which event to write to. */
-export function stateOfSeen<E extends SeenEvent>(
+export function stateOfSeen<E extends DatedEvent>(
   content: DatedContent<E>,
   seen: SeenDate,
   student: StudentClock,

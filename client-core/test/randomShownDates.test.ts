@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { findAgain, findShown, planOwnDate, seenOf } from "../src/events"
 import { studentIn } from "./basketDates"
 import { playRounds } from "./seenDateRounds"
-import { createIds } from "./seriesEdits"
+import { createIds, receiveAll } from "./seriesEdits"
 
 const ROUNDS = Number(process.env["ROUNDS"] ?? 600)
 const FIRST = Number(process.env["FIRST"] ?? 1)
@@ -26,18 +26,29 @@ describe(
             )
             if (!date) return null
             const { event, startsAt } = date
-            const isSaved = planOwnDate(content, seen, student, createIds())
-            const saved = isSaved && startsAt
+            const plan = planOwnDate(content, seen, student, createIds())
+            const holder =
+              plan &&
+              receiveAll(content, plan.writes).events.find(
+                ({ id }) => id === plan.event,
+              )!
+            const saved = holder && {
+              event: holder.id,
+              title: holder.title,
+              startsAt: holder.time.startsAt,
+            }
             return { event: event.id, startsAt, seen: seenOf(date), saved }
           },
         )
         if (process.env["SAY"]) console.info(JSON.stringify(count))
         expect(faults.slice(0, 3)).toEqual([])
         // The run says nothing when all are gone, or when no other date can be taken.
-        const { found, gone, decoys, own, undone, later, copied, kept } = count
+        const { found, gone, decoys, own, undone, later, apart, kept } = count
         expect(Math.min(found, gone, decoys)).toBeGreaterThan(ROUNDS / 2)
         expect(own).toBeGreaterThan(ROUNDS / 5)
-        expect(Math.min(undone, later, copied, kept)).toBeGreaterThan(
+        expect(count.edits).toBeGreaterThan(ROUNDS)
+        expect(count.shared).toBeGreaterThan(ROUNDS / 10)
+        expect(Math.min(undone, later, apart, kept)).toBeGreaterThan(
           ROUNDS / 40,
         )
         // The price of the rule: a few close although what was seen is still there.
