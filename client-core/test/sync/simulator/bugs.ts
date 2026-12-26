@@ -1606,7 +1606,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "? getFreeId(present, offers)\n      : getEarlierId(present)",
+        "? getEarlierId(present)\n      : getFreeId(present, offers)",
         "? crypto.randomUUID()\n      : crypto.randomUUID()",
       ],
       [

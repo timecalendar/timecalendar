@@ -627,18 +627,27 @@ describe("the line of a text that came back beside another one", () => {
       expect(isExpired([])).toBe(true)
     })
 
-    it.each([false, true])(
-      "is open with the date of the one that moves, restored: %s",
-      (restored) => {
-        const there = { ...line, offeredAt: EARLIER, restored }
-        const draft = moveOnto(offerOf(asked.fields, there), {
-          from: { ...present, closed: false, offeredAt: NOW },
-        })
-        expect(draft.offers[0]).toEqual(
-          offerOf(asked.fields, { ...line, closed: false }),
-        )
-      },
-    )
+    it("is open with the date of the one that moves", () => {
+      const there = { ...line, offeredAt: EARLIER }
+      const draft = moveOnto(offerOf(asked.fields, there), {
+        from: { ...present, closed: false, offeredAt: NOW },
+      })
+      expect(draft.offers[0]).toEqual(
+        offerOf(asked.fields, { ...line, closed: false }),
+      )
+    })
+
+    it("has one more, open, when the one that is there waits", () => {
+      const hidden = offerOf(asked.fields, { ...line, restored: true })
+      const from = { ...present, closed: false, offeredAt: NOW }
+      const draft = moveOnto(hidden, { from })
+      const record = getEarlierId({ ...asked, record: line.record })
+      expect(draft.offers).toEqual([
+        hidden,
+        expect.objectContaining({ record: EVENT }),
+        { ...from, record },
+      ])
+    })
   })
 
   it.each<{ tasks: readonly string[]; more: Partial<OfferedText> }>([

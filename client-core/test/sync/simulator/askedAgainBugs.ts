@@ -26,7 +26,7 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     what: "two lines that wait for the account become one, which waits for one of the two items only",
     research: [],
     patches: [
-      [EARLIER, "? getFreeId(present, offers)", "? getEarlierId(present)"],
+      [EARLIER, ": getFreeId(present, offers)", ": getEarlierId(present)"],
     ],
   },
   {

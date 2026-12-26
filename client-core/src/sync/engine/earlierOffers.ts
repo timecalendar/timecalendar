@@ -218,9 +218,9 @@ export function offerOver(
   for (const offer of [...joined, ...again]) lines.dropOffer(offer)
   let others = offers
   if (present && isOtherText(present, next.fields)) {
-    const record = present.restored
-      ? getFreeId(present, offers)
-      : getEarlierId(present)
+    const record = isShut(present)
+      ? getEarlierId(present)
+      : getFreeId(present, offers)
     const there = offers.find(isOf({ kind: present.kind, record }))
     // It is one line with the one that is there. A task that nobody has read keeps it
     // open, and what waits for the account goes on waiting.
