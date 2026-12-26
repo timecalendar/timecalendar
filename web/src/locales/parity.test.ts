@@ -1,11 +1,18 @@
 import { IntlMessageFormat } from "intl-messageformat"
 import { describe, expect, it } from "vitest"
 import {
-  NAMESPACES,
+  NAMESPACES as BUNDLED,
   REFERENCE_LANGUAGE,
   SUPPORTED_LANGUAGES,
-  resources,
+  resources as bundled,
 } from "@/locales"
+import { REPEAT_NAMESPACE, repeatResources } from "@/locales/repeat"
+
+const NAMESPACES = [...BUNDLED, REPEAT_NAMESPACE] as const
+const resources = {
+  fr: { ...bundled.fr, repeat: repeatResources.fr },
+  en: { ...bundled.en, repeat: repeatResources.en },
+}
 
 type Catalog = Record<string, unknown>
 

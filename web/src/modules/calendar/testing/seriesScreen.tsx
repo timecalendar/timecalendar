@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react"
+import { act, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Day } from "@timecalendar/client-core/events"
 import { renderWithProviders } from "@/test/render"
@@ -49,6 +49,10 @@ export const button = (name: string | RegExp) =>
   screen.findByRole("button", { name })
 export const click = async (name: string | RegExp) =>
   userEvent.click(await button(name))
+
+/** A question that just appeared takes no answer: a second press was for the page before. */
+export const questionTakesAnswers = () =>
+  act(() => new Promise((resolve) => setTimeout(resolve, 550)))
 
 export const openDate = async (day: Day, tile: string) => {
   renderWithProviders(<SeriesPage day={day} />)

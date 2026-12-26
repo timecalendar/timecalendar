@@ -14,6 +14,7 @@ import {
   type SeriesContent,
   type SeriesEvent,
   type ShownDate,
+  type Weekday,
 } from "../src/events"
 import { clock, createIds, receiveAll } from "./seriesEdits"
 
@@ -27,6 +28,10 @@ const dayOf = (date: Date, zone: string): Day =>
     .toISOString()
     .slice(0, 10)
 
+/** 1 January 1970 was a Thursday. */
+const weekdayOf = (time: number) =>
+  (((Math.floor(time / DAY_MS) + 3) % 7) + 1) as Weekday
+
 type Row = ShownDate<SeriesEvent>
 type Shown = Pick<RepeatForm, "next"> & {
   count: number
@@ -36,12 +41,30 @@ type Shown = Pick<RepeatForm, "next"> & {
 const nameOfStart = (event: SeriesEvent): Day =>
   readDateOf(event.partOf)?.day ?? firstNameOf(event.repeat as Repeat)
 
+/** Whether the rule of a part gives this name, on a day near it. */
+const isNameOf = (part: SeriesEvent, day: Day) => {
+  const at = Date.parse(day)
+  const range = {
+    from: new Date(at - 40 * DAY_MS),
+    to: new Date(at + 40 * DAY_MS),
+  }
+  const alone = { events: [part], marks: [] }
+  return datesBetween(alone, range, clock).some((row) => row.day === day)
+}
+
 /** The part of its family that a name belongs to: the last one that starts by then. */
-const partWith = (content: SeriesContent, family: string, day: Day) =>
-  content.events
-    .filter((event) => event.repeat && familyOf(event) === family)
-    .sort((a, b) => (nameOfStart(a) < nameOfStart(b) ? -1 : 1))
-    .findLast((event) => nameOfStart(event) <= day)
+function partWith(content: SeriesContent, family: string, day: Day) {
+  const parts = content.events.filter(
+    (event) =>
+      event.repeat && familyOf(event) === family && nameOfStart(event) <= day,
+  )
+  const start = parts.map(nameOfStart).sort().at(-1)
+  const last = parts.filter((event) => nameOfStart(event) === start)
+  // Two devices can each start one on the same date.
+  return last.length > 1
+    ? (last.find((part) => isNameOf(part, day)) ?? last[0])
+    : last[0]
+}
 
 const isIn =
   (content: SeriesContent, part: SeriesEvent) =>
@@ -82,23 +105,24 @@ function firstCounted(
 ): Day | null {
   if (!name || !before?.repeat || !after?.repeat) return name
   const [old, repeat] = [before.repeat, after.repeat] as [Repeat, Repeat]
-  const rule = ({ unit, every, weekdays }: Repeat) =>
-    [unit, every, weekdays].join()
+  const rule = ({ unit, every, weekdays, from, shift }: Repeat) => {
+    const own = weekdayOf(Date.parse(from) - shift * DAY_MS)
+    return [unit, every, weekdays ?? (unit === "week" && own)].join()
+  }
   if (rule(old) === rule(repeat)) return name
   const day = Date.parse(dayOf(start, repeat.zone)) - repeat.shift * DAY_MS
   const onForm = new Date(day).toISOString().slice(0, 10)
   return onForm < name ? onForm : name
 }
 
-/** The dates of the open part from the open one on, once an answer is saved. */
-function savedBy(
+/** What is stored once an answer is saved, and the writes that did it. */
+function savedWith(
   input: RepeatFormInput,
-  form: RepeatForm,
+  { edit: repeat }: RepeatForm,
   answer: SeriesAnswer,
-): Shown {
+) {
   const { content, open } = input
   if (!open) throw new Error("A new event has no answer")
-  const { edit: repeat } = form
   const edit = {
     do: "change",
     form: input.form,
@@ -108,8 +132,18 @@ function savedBy(
   const question = questionOfSeriesEdit(asked)
   const ids = createIds()
   const plan = question && planSeriesEdit({ ...asked, question, answer, ids })
-  if (!plan) throw new Error(`${answer} is offered and writes nothing`)
-  const after = receiveAll(content, plan.writes)
+  if (!plan) throw new Error(`${answer} writes nothing`)
+  return { open, plan, after: receiveAll(content, plan.writes) }
+}
+
+/** The dates of the open part from the open one on, once an answer is saved. */
+function savedBy(
+  input: RepeatFormInput,
+  form: RepeatForm,
+  answer: SeriesAnswer,
+): Shown {
+  const { content } = input
+  const { open, plan, after } = savedWith(input, form, answer)
   const find = (id: string | null | undefined) =>
     after.events.find((event) => event.id === id)
   const opened = content.events.find(({ id }) => id === open.event)
@@ -208,6 +242,69 @@ function faultsOfAnswers(
     : [`the following ones are ${isOffered ? "" : "not "}offered on ${day}`]
 }
 
+/**
+ * For a date that was moved before, when only "the following ones" are offered: whether the
+ * same repetition, counted from the first date of the series, gives it the same dates from
+ * the one of the form on. "All" is then missing.
+ */
+function faultsOfMissingAll(
+  input: RepeatFormInput,
+  form: RepeatForm,
+  answers: readonly SeriesAnswer[],
+): string[] {
+  const { content, open } = input
+  const { edit } = form
+  const opened = content.events.find(({ id }) => id === open?.event)
+  const isOnlyFollowing = answers.join() === "following"
+  if (!isOnlyFollowing || !edit || !open?.day || !opened?.partOf) return []
+  if (opened.repeat) return []
+  const part = partWith(content, familyOf(opened), open.day)
+  if (!part?.repeat) return []
+  const { plan, after } = savedWith(input, form, "following")
+  const cut = plan.writes.find(
+    (write) => write.do === "create" && write.kind === "personalEvent",
+  )
+  const next = after.events.find(({ id }) => id === cut?.record)
+  if (!next?.repeat) return []
+  const [old, { until }] = [part.repeat, next.repeat] as [Repeat, Repeat]
+  const { every, unit, weekdays } = { ...old, ...edit }
+  const picked = unit === "week" ? (weekdays ?? []) : []
+  let from = Date.parse(old.from)
+  while (picked.length > 0 && !picked.includes(weekdayOf(from))) from += DAY_MS
+  const repeat: Repeat = {
+    ...old,
+    from: new Date(from).toISOString().slice(0, 10),
+    every,
+    unit,
+    weekdays: picked.length > 1 ? picked : null,
+    until,
+  }
+  const whole = { ...part, repeat }
+  const all = {
+    ...content,
+    events: content.events.map((event) => (event === part ? whole : event)),
+  }
+  const { startsAt } = input.form.saved
+  const range = rangeOf(form, startsAt)
+  const onForm = dayOf(startsAt, repeat.zone)
+  const [day, end] = [onForm, open.day].sort() as [Day, Day]
+  // Another date that the student changed between the two keeps "all" away, to be safe.
+  const isBetween = content.events.some((event) => {
+    const name = readDateOf(event.partOf)?.day
+    return event !== opened && name && name >= day && name <= end
+  })
+  if (isBetween) return []
+  const shownIn = (one: SeriesContent, series: SeriesEvent) =>
+    datesBetween(one, range, clock)
+      .filter(isIn(one, series))
+      .filter((row) => dayOf(row.startsAt, repeat.zone) >= day)
+      .map((row) => row.startsAt.toISOString())
+      .join()
+  return shownIn(all, whole) === shownIn(after, next)
+    ? ["all is not offered"]
+    : []
+}
+
 const textOf = ({ count, last, next }: Shown) =>
   `${count} until ${last?.toISOString()}: ${next.map((date) => date.toISOString()).join()}`
 
@@ -231,6 +328,7 @@ export function faultsOf(input: RepeatFormInput): {
   })
   if (input.open && answers.length === 0) faults.push("no answer is offered")
   faults.push(...faultsOfAnswers(input, form, answers))
+  faults.push(...faultsOfMissingAll(input, form, answers))
   if (dates && rule) {
     const isLast = dayOf(dates.last, rule.zone) === rule.until
     if (isLast !== dates.isLastOnEnd)

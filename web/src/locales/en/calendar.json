@@ -332,6 +332,7 @@
       "endBeforeStart": "The end must be after the start.",
       "dateMissing": "Enter a date and a time.",
       "onlyThisDate": "Your changes will apply to this event only.",
+      "goneAloneHelp": "This event no longer exists, but other dates are still there. Save it to add it again.",
       "goneHelp": "This event no longer exists. Save it to add it again."
     },
     "discard": {

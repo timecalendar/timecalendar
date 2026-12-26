@@ -1,0 +1,56 @@
+{
+  "label": "Répéter",
+  "never": "Jamais",
+  "custom": "Personnaliser…",
+  "choices": {
+    "day": "Tous les jours",
+    "workdays": "Du lundi au vendredi",
+    "week": "Toutes les semaines",
+    "twoWeeks": "Toutes les 2 semaines",
+    "month": "Tous les mois",
+    "year": "Tous les ans"
+  },
+  "ofMonth": "le {date, selectordinal, one {#er} other {#}}",
+  "ofYear": "{date, selectordinal, one {#er} other {#}} {month}",
+  "weekdays": "{every, plural, =1 {Toutes les semaines} other {Toutes les # semaines}}, {weekdays}",
+  "first": "Le premier événement sera le {date}.",
+  "stops": "Les dates suivantes seront supprimées.",
+  "stopsExcept": "Les dates suivantes seront supprimées, sauf celles que vous avez modifiées ou qui ont des tâches.",
+  "skipsMonths": "Les mois sans {date} sont ignorés.",
+  "skipsYears": "Les années sans 29 février sont ignorées.",
+  "noDates": "Aucune date avec cette répétition. Changez les jours ou la fin.",
+  "end": {
+    "label": "Fin de la répétition",
+    "never": "Jamais",
+    "date": "À une date",
+    "times": "Nombre de fois",
+    "until": "Jusqu’au",
+    "unit": "{times, plural, other {fois}}",
+    "events": "<strong>{count, plural, one {# événement} other {# événements}}</strong>",
+    "last": "Dernière date : <strong>{date}</strong>",
+    "lastClass": "Jusqu’au dernier cours, le {date}",
+    "endMissing": "Indiquez une date.",
+    "endBeforeStart": "La fin doit être après le début.",
+    "tooManyTimes": "Choisissez un nombre plus petit."
+  },
+  "page": {
+    "title": "Répétition personnalisée",
+    "every": {
+      "day": "Répéter tous les",
+      "week": "Répéter toutes les",
+      "month": "Répéter tous les",
+      "year": "Répéter tous les"
+    },
+    "unit": "Unité",
+    "units": {
+      "day": "{every, plural, one {jour} other {jours}}",
+      "week": "{every, plural, one {semaine} other {semaines}}",
+      "month": "{every, plural, other {mois}}",
+      "year": "{every, plural, one {an} other {ans}}"
+    },
+    "days": "Jours",
+    "next": "{count, plural, one {Prochaine date} other {Prochaines dates}} : <strong>{dates}</strong>",
+    "apply": "Appliquer",
+    "cancel": "Annuler"
+  }
+}

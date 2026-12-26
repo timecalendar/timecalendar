@@ -32,7 +32,7 @@ type Selected = {
  * and the timetable hears of each on its own: a date can be hidden just before the event
  * that takes its place is there.
  */
-const GONE_AFTER_MS = 500
+export const GONE_AFTER_MS = 500
 
 const placeOf = ({ event, next }: Pick<Selected, "event" | "next">) =>
   next ?? (event?.personalId ? seenDateOf(event.personalId, event) : undefined)
