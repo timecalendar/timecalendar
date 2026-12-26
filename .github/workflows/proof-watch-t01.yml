@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, xcode-27]
+        runner: [xcode-27]
         play: [starts, starts-with-update, taps]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
