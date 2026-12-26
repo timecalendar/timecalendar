@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { server } from "@/test/msw"
 import { renderWithProvidersAsync } from "@/test/render"
 import { CalendarWorkspacePage } from "../../calendar/pages/CalendarWorkspacePage"
+import { answerNothingOffered } from "../../calendar/testing/clientConfiguration"
 import {
   closeWorkspace,
   openWorkspace,
@@ -88,6 +89,7 @@ beforeEach(() => {
     now: new Date("2026-12-14T08:00:00.000Z"),
   })
   pointApiAtTestServer()
+  answerNothingOffered()
   window.__TIMECALENDAR_ENV__ = {
     ...window.__TIMECALENDAR_ENV__,
     VITE_ACCOUNT_SIGN_IN: "on",

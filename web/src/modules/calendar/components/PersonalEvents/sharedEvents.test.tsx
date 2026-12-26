@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderWithProviders } from "@/test/render"
 import { eventFieldsOfRow, newEventStart } from "../../business/personalEvents"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import { questionTakesAnswers } from "../../testing/seriesScreen"
 import { openTestWorkspace } from "../../testing/workspace"
 import { PersonalEventEditor } from "./PersonalEventEditor"
 
@@ -36,12 +37,16 @@ const save = async () =>
   userEvent.click(await screen.findByRole("button", { name: "Enregistrer" }))
 const events = () => useWorkspaceStore.getState().personalEvents
 
-const openForm = (initial: EventFormValues, eventId: string | null = null) => {
+const openForm = (initial: EventFormValues, event: string | null = null) => {
   const onClose = vi.fn()
+  const seen =
+    event === null
+      ? null
+      : { event, isOnce: true, shownAt: initial.startsAt, name: null }
   renderWithProviders(
     <PersonalEventEditor
-      form={{ open: true, eventId, date: null, initial, session: 1 }}
-      selection={{ follow: vi.fn(), goBack: vi.fn() }}
+      form={{ open: true, seen, initial, session: 1 }}
+      repeatOffer={null}
       onClose={onClose}
       onPlaced={vi.fn()}
     />,
@@ -202,6 +207,7 @@ describe("the website's form, on the examples shared with the phone", () => {
         description: "Tarif réduit",
       }
       await workspaceActions.changePersonalEvent(added!.value, elsewhere)
+      await questionTakesAnswers()
       await save()
       await waitFor(() => expect(onClose).toHaveBeenCalled())
       const after = eventFieldsOfRow(events()[0]!)

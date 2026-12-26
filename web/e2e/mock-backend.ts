@@ -224,6 +224,14 @@ function parseJsonRecord(raw: string): Record<string, unknown> {
     : {}
 }
 
+/** Repeating an event is open, and accounts are not there yet. */
+const CLIENT_CONFIGURATION = {
+  sync: { enabled: false, minimumVersion: null },
+  signIn: { offered: false, minimumVersion: null },
+  newAccounts: { enabled: false },
+  repeat: { offered: true, minimumVersion: null },
+}
+
 const server = createServer((req, res) => {
   const chunks: Buffer[] = []
   req.on("data", (chunk: Buffer) => chunks.push(chunk))
@@ -243,6 +251,10 @@ const server = createServer((req, res) => {
       const { url, changes } = parseJsonRecord(raw)
       changesByUrl.set(url as string, changes as Record<string, Change>)
       res.end(JSON.stringify({ ok: true }))
+      return
+    }
+    if (req.method === "GET" && req.url === "/v1/client-configuration") {
+      res.end(JSON.stringify(CLIENT_CONFIGURATION))
       return
     }
     if (req.method === "GET" && req.url === "/schools") {

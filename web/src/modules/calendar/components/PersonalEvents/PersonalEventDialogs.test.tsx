@@ -40,6 +40,7 @@ function Page() {
         </button>
       ))}
       <PersonalEventDialogs
+        events={events}
         selection={selection}
         form={form}
         onPlaced={goTo}
@@ -255,7 +256,7 @@ describe("an event that exists", () => {
     const form = await openEditForm()
     set("Titre", "Orthodontiste")
     await act(() => writeWorkspace(otherTab, removePersonalEvent(id)))
-    expect(within(form).getByRole("alert")).toHaveTextContent(
+    expect(await within(form).findByRole("alert")).toHaveTextContent(
       "Cet événement n’existe plus. Enregistrez-le pour l’ajouter de nouveau.",
     )
     await click("Enregistrer")

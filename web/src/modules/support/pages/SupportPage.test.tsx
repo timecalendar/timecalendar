@@ -2,7 +2,9 @@ import { screen, within } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import calendarEn from "@/locales/en/calendar.json"
 import supportEn from "@/locales/en/support.json"
+import repeatEn from "@/locales/en/repeat.json"
 import calendarFr from "@/locales/fr/calendar.json"
+import repeatFr from "@/locales/fr/repeat.json"
 import supportFr from "@/locales/fr/support.json"
 import {
   ACCOUNT_SECTION_KEYS,
@@ -10,6 +12,9 @@ import {
 } from "@/modules/support/constants"
 import { renderWithProviders } from "@/test/render"
 import { SupportPage } from "./SupportPage"
+
+const NO_TOPIC = { withAccount: false, withRepeat: false }
+const ACCOUNT = { ...NO_TOPIC, withAccount: true }
 
 describe("SupportPage", () => {
   it("says nothing about the account while its texts are not public", async () => {
@@ -21,7 +26,7 @@ describe("SupportPage", () => {
       await screen.findByText(/^TimeCalendar ne demande ni compte/),
     ).toBeInTheDocument()
     expect(screen.queryByText(/synchronis/i)).not.toBeInTheDocument()
-    for (const { title } of supportSections("fr", true).slice(4, 7))
+    for (const { title } of supportSections("fr", ACCOUNT).slice(4, 7))
       expect(
         screen.queryByRole("heading", { level: 2, name: title }),
       ).not.toBeInTheDocument()
@@ -34,9 +39,9 @@ describe("SupportPage", () => {
         route: "/",
       })
 
-      const sections = supportSections(lang, true)
+      const sections = supportSections(lang, ACCOUNT)
       expect(sections).toHaveLength(
-        supportSections(lang, false).length + ACCOUNT_SECTION_KEYS.length,
+        supportSections(lang, NO_TOPIC).length + ACCOUNT_SECTION_KEYS.length,
       )
       const contents = await screen.findByRole("navigation", {
         name: lang === "fr" ? "Sommaire" : "Contents",
@@ -74,6 +79,52 @@ describe("SupportPage", () => {
     },
   )
 
+  it("tells of events that repeat only where the website offers them", async () => {
+    renderWithProviders(<SupportPage lang="fr" />, { route: "/" })
+    await screen.findByRole("heading", { level: 1 })
+    expect(screen.queryByText(/répét|se répète/i)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ["fr", "Répéter un événement personnel", calendarFr, repeatFr],
+    ["en", "Repeat a personal event", calendarEn, repeatEn],
+  ] as const)(
+    "says how to repeat an event with the words of the form, in %s",
+    async (lang, title, { personalEvents }, repeat) => {
+      renderWithProviders(
+        <SupportPage lang={lang} withAccount={false} withRepeat />,
+        { route: "/" },
+      )
+
+      const heading = await screen.findByRole("heading", {
+        level: 2,
+        name: title,
+      })
+      const section = heading.closest("section") as HTMLElement
+      expect(screen.getByRole("link", { name: title })).toHaveAttribute(
+        "href",
+        `#${section.id}`,
+      )
+      const { this: only, following, all } = personalEvents.scope
+      expect(
+        [...section.querySelectorAll("li strong")].map((label) =>
+          label.textContent?.trim(),
+        ),
+      ).toEqual([
+        personalEvents.new,
+        repeat.label,
+        repeat.custom,
+        repeat.end.label,
+        only,
+        following,
+        all,
+        personalEvents.edit,
+        repeat.never,
+        repeat.label,
+      ])
+    },
+  )
+
   it("renders the French help page with a table of contents", async () => {
     renderWithProviders(<SupportPage lang="fr" withAccount={false} />, {
       route: "/",
@@ -85,10 +136,10 @@ describe("SupportPage", () => {
 
     const contents = screen.getByRole("navigation", { name: "Sommaire" })
     const entries = within(contents).getAllByRole("link")
-    expect(entries).toHaveLength(supportSections("fr", false).length)
+    expect(entries).toHaveLength(supportSections("fr", NO_TOPIC).length)
     for (const [index, { id, title }] of supportSections(
       "fr",
-      false,
+      NO_TOPIC,
     ).entries()) {
       expect(entries[index]).toHaveAccessibleName(title)
       expect(entries[index]).toHaveAttribute("href", `#${id}`)
@@ -122,7 +173,7 @@ describe("SupportPage", () => {
       within(screen.getByRole("navigation", { name: "Contents" })).getAllByRole(
         "link",
       ),
-    ).toHaveLength(supportSections("en", false).length)
+    ).toHaveLength(supportSections("en", NO_TOPIC).length)
 
     const importSection = screen
       .getByRole("heading", { level: 2, name: "Import your school timetable" })

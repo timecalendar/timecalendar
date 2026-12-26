@@ -4,6 +4,7 @@ import PaletteOutlined from "@mui/icons-material/PaletteOutlined"
 import PlaceOutlined from "@mui/icons-material/PlaceOutlined"
 import Box from "@mui/material/Box"
 import Typography from "@mui/material/Typography"
+import type { ReactNode } from "react"
 import { useController, type Control } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import type {
@@ -22,6 +23,8 @@ export type PersonalEventFieldsProps = {
   onEndsSameDay: () => void
   /** What the hours mean for the other dates of a series. */
   timeNote?: string | null
+  /** How the event repeats, under its time. */
+  repeat?: ReactNode
 }
 
 /** The fields of a personal event: its title, when, then the rest. */
@@ -30,6 +33,7 @@ export function PersonalEventFields({
   onChangeTime,
   onEndsSameDay,
   timeNote = null,
+  repeat,
 }: PersonalEventFieldsProps) {
   const { t } = useTranslation("calendar")
   const title = useController({ control, name: "title" })
@@ -82,6 +86,7 @@ export function PersonalEventFields({
           )}
         </Box>
       </DetailRow>
+      {repeat}
       <DetailRow icon={<PlaceOutlined />} alignTo="field">
         <CalendarTextFieldUI
           {...locationField}

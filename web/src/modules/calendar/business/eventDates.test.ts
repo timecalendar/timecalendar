@@ -38,7 +38,7 @@ import {
   type StoredEvents,
   type TimetableEvents,
 } from "./eventDates"
-import { findNextCourse } from "./nextCourse"
+import { findNextCourse, lastCourseDay } from "./nextCourse"
 import { hasOtherTexts } from "./repeats"
 import { createEventSearch } from "./searchEvents"
 import { buildTaskList } from "./taskList"
@@ -387,6 +387,24 @@ describe("the next date of each event", () => {
     const only = read({ rows, marks: [hideDate("2026-10-15")] })
     for (const now of ["2026-10-01T00:00:00Z", "2027-03-01T00:00:00Z"])
       expect(keysAt(now, only)).toEqual([keyOn("2026-10-22", "friday-23")])
+  })
+
+  it("is not the last class, which only the school gives", () => {
+    expect(lastCourseDay(events)).toBeNull()
+    const on = (key: string, start: string, parts: object = {}) => ({
+      ...course,
+      key,
+      start,
+      ...parts,
+    })
+    const classes = [
+      // Just after midnight in Paris.
+      on("night", "2026-11-19T23:30:00.000Z"),
+      on("algo", "2026-10-29T08:00:00.000Z"),
+      on("canceled", "2026-12-01T08:00:00.000Z", { canceled: true }),
+      on("holidays", "2026-12-19T00:00:00.000Z", { allDay: true }),
+    ]
+    expect(lastCourseDay(read(WEEKLY_SERIES, { classes }))).toBe("2026-11-20")
   })
 
   it("is on the card of the next class, which leaves out the one going on", () => {
