@@ -37,7 +37,7 @@ import {
   saveTaskPositions,
   saveTaskPositionsAtStart,
 } from "./first-positions"
-import { findPickedClass, type PickedClass } from "./picked-class"
+import { isAsShown, type PickedClass } from "./picked-class"
 import { loadTasks } from "./tasks"
 import { copyPresentClass, loadTimetable } from "./timetable"
 import type { ChecklistItem } from "./types"
@@ -182,11 +182,15 @@ function findEventOwner(tx: Transaction, uid: string): TaskOwner | null {
   return { uid, owner: { personalEvent: uid } }
 }
 
-/** The class that was picked in a list: its id can be another's by now. */
+/**
+ * The class that was picked in a list, when it is still as the sheet shows it. No other one
+ * is looked for: here are also those that the student hid. The sheet finds it again.
+ */
 function findPickedClassOwner(tx: Transaction, picked: PickedClass): TaskOwner {
   const timetable = loadTimetable(tx)
-  const found = findPickedClass(picked, [...timetable.classes.values()])
-  const owner = found && findClassOwner(tx, found.uid.trim(), timetable)
+  const now = timetable.classes.get(picked.uid)
+  const owner =
+    now && isAsShown(picked, now) && findClassOwner(tx, picked.uid, timetable)
   if (!owner) throw new EventChangedError()
   return owner
 }

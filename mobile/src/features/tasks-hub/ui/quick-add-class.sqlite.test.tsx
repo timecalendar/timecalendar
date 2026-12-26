@@ -5,6 +5,7 @@ import { router } from "expo-router"
 
 import { db, eq, userCalendars } from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
+import { hideClass } from "@/features/class-marks/data"
 import { saveTaskPositionsAtStart } from "@/features/event-checklists"
 import { readTasks } from "@/features/event-checklists/data"
 import * as replacedCalendars from "@/features/event-checklists/data/replaced-calendars"
@@ -24,6 +25,7 @@ import {
   classRow,
   insertCalendars,
   insertOldTask,
+  readTaskRows,
   screensToFollow,
 } from "@/test-support/task-database"
 
@@ -159,6 +161,31 @@ const tooLong = () =>
     await new Promise((resolve) => setTimeout(resolve, GONE_AFTER_MS + 50))
   })
 
+type Sheet = Awaited<ReturnType<typeof open>>
+
+/** Pressed before the sheet shows the refresh: nothing is written, and the text stays. */
+function expectRefused({ view, notice }: Sheet) {
+  expect(router.back).not.toHaveBeenCalled()
+  const texts = [...readTaskRows().values()].map(({ content }) => content)
+  expect(texts).toEqual(["Shoes"])
+  expect(view.getByTestId("task-add-content-input")).toHaveProp(
+    "value",
+    "Water",
+  )
+  expect(notice()).toHaveTextContent(
+    "This event changed in the meantime. Your change was not saved.",
+  )
+}
+
+/** Then the sheet still has the class, and the same button saves: no other press. */
+async function expectSavedAtSecondPress(sheet: Sheet, uid: string) {
+  expectRefused(sheet)
+  expect(sheet.ticked()).toEqual([rowOf(uid)])
+  await sheet.save()
+  expect(router.back).toHaveBeenCalledTimes(1)
+  expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
+}
+
 /** The class that shows the task "Water" today, with its id. */
 const classWithTask = () =>
   readTasks().tasks.flatMap(({ item, savedClass, place }) =>
@@ -209,10 +236,12 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
       "N-1",
     ],
     ["the class has a new room", [{ ...ALGEBRA, location: "Z9" }], "C-1"],
-    ["nothing changes", [ALGEBRA, HISTORY], "C-1"],
   ]
 
-  it.each(FOUND)("follows its class when %s", async (_, rows, uid) => {
+  it.each<[string, Row[], string]>([
+    ...FOUND,
+    ["nothing changes", [ALGEBRA, HISTORY], "C-1"],
+  ])("follows its class when %s", async (_, rows, uid) => {
     const { refresh, save, ticked, notice } = await openOnAlgebra()
     await refresh(rows)
     expect(ticked()).toEqual([rowOf(uid)])
@@ -234,12 +263,21 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
       })),
     ),
   )(
-    "goes to its class when it is saved before the sheet shows that $name ($press)",
+    "goes to its class at the second press when the first comes before the sheet shows that $name ($press)",
     async ({ rows, uid, press }) => {
       const sheet = await openOnAlgebra()
       await sheet[press](rows)
+      await expectSavedAtSecondPress(sheet, uid)
+    },
+  )
+
+  it.each(["saveDuring", "saveUntold"] as const)(
+    "is saved at the first press when a refresh changes nothing (%s)",
+    async (press) => {
+      const sheet = await openOnAlgebra()
+      await sheet[press]([HISTORY, ALGEBRA])
       expect(router.back).toHaveBeenCalledTimes(1)
-      expect(classWithTask()).toEqual([[uid, "Algebra", "found"]])
+      expect(classWithTask()).toEqual([["C-1", "Algebra", "found"]])
     },
   )
 
@@ -305,14 +343,10 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
     "goes nowhere when it is saved before the sheet shows that $name ($press)",
     async ({ rows, press }) => {
       const sheet = await openOnAlgebra()
-      const { notice, waits } = sheet
       await sheet[press](rows)
-      expect(router.back).not.toHaveBeenCalled()
-      expect(classWithTask()).toEqual([])
-      waits()
-      expect(notice()).toHaveTextContent(
-        "This event changed in the meantime. Your change was not saved.",
-      )
+      expectRefused(sheet)
+      expect(sheet.ticked()).toEqual([])
+      sheet.waits()
     },
   )
 
@@ -447,8 +481,8 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
       if (press === "refresh") {
         expect(sheet.ticked()).toEqual([rowOf(uid)])
         await sheet.save()
-      }
-      expect(router.back).toHaveBeenCalledTimes(1)
+        expect(router.back).toHaveBeenCalledTimes(1)
+      } else await expectSavedAtSecondPress(sheet, uid)
       expect(readTasks().tasks).toContainEqual(
         expect.objectContaining({
           item: expect.objectContaining({ content: "Water", eventUid: uid }),
@@ -507,12 +541,49 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
         isOn ? 1 : 0,
       )
       await sheet[press](rows)
-      if (press === "refresh") {
-        expect(sheet.ticked()).toEqual(uid ? [rowOf(uid)] : [])
-        await sheet.save()
-      }
-      expect(classWithTask()).toEqual(uid ? [[uid, "Algebra", "found"]] : [])
+      if (press !== "refresh") expectRefused(sheet)
+      expect(sheet.ticked()).toEqual(uid ? [rowOf(uid)] : [])
       if (!uid) sheet.waits()
+      await sheet.save()
+      expect(classWithTask()).toEqual(uid ? [[uid, "Algebra", "found"]] : [])
+    },
+  )
+
+  /** The same class again in the same room, that the student hid. */
+  const HIDDEN = { ...ALGEBRA, uid: "A-2" }
+  it.each(
+    [
+      {
+        name: "gets a new room",
+        rows: [HIDDEN, { ...ALGEBRA, location: "B2" }, HISTORY],
+        isThere: true,
+      },
+      { name: "is gone", rows: [HIDDEN, HISTORY], isThere: false },
+    ].flatMap((one) =>
+      (["refresh", "saveDuring", "saveUntold"] as const).map((press) => ({
+        ...one,
+        press,
+      })),
+    ),
+  )(
+    "never goes to the same class that is hidden when the one that was picked $name ($press)",
+    async ({ rows, isThere, press }) => {
+      await commitSync([HIDDEN, ALGEBRA, HISTORY])
+      hideClass("A-2")
+      const sheet = await openOnAlgebra()
+      await sheet[press](rows)
+      if (press !== "refresh") expectRefused(sheet)
+      expect(sheet.view.queryByTestId(rowOf("A-2"))).toBeNull()
+      expect(sheet.ticked()).toEqual(isThere ? [rowOf("C-1")] : [])
+      if (!isThere) {
+        sheet.waits()
+        await sheet.pick("C-2")
+      }
+      await sheet.save()
+      expect(router.back).toHaveBeenCalledTimes(1)
+      expect(classWithTask()).toEqual([
+        isThere ? ["C-1", "Algebra", "found"] : ["C-2", "History", "found"],
+      ])
     },
   )
 
@@ -549,12 +620,11 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
       ])
       expect(sheet.ticked()).toEqual([rowOf("N-1")])
       await sheet[press]([{ ...other, uid: "N-2" }])
-      if (press === "refresh") {
-        expect(sheet.ticked()).toEqual([])
-        await sheet.save()
-      }
-      expect(classWithTask()).toEqual([])
+      if (press !== "refresh") expectRefused(sheet)
+      expect(sheet.ticked()).toEqual([])
       sheet.waits()
+      await sheet.save()
+      expect(classWithTask()).toEqual([])
     },
   )
 
@@ -617,12 +687,12 @@ describe.each<[string, { eventUid?: string; task?: string }]>([
       rawTitle: "Algebra",
       customTitle: "Maths",
     })
-    const { refresh, saveDuring, ticked, view } = await openOnAlgebra()
-    expect(view.getByText("Maths")).toBeOnTheScreen()
-    await refresh(EXCHANGED)
-    expect(ticked()).toEqual([rowOf("C-2")])
-    await saveDuring([ALGEBRA, HISTORY])
-    expect(classWithTask()).toEqual([["C-1", "Algebra", "found"]])
+    const sheet = await openOnAlgebra()
+    expect(sheet.view.getByText("Maths")).toBeOnTheScreen()
+    await sheet.refresh(EXCHANGED)
+    expect(sheet.ticked()).toEqual([rowOf("C-2")])
+    await sheet.saveDuring([ALGEBRA, HISTORY])
+    await expectSavedAtSecondPress(sheet, "C-1")
   })
 
   it("goes to a class that has no title", async () => {
