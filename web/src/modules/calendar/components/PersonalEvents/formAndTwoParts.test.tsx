@@ -20,11 +20,16 @@ import {
   linesOf,
   moveBy,
   named,
+  read,
+  requestOn,
+  type Write,
 } from "../../../sync/testing/seriesElsewhere"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
 import { seriesContentOf } from "../../store/seriesEdits"
+import { addTask } from "../../store/taskEdits"
 import { openElsewhere, OTHER_PLACES } from "../../testing/elsewhere"
 import {
+  field as formField,
   fill,
   formIsClosed,
   pickRepeat,
@@ -36,7 +41,9 @@ import {
   click,
   openDate,
   questionTakesAnswers,
+  shownDates,
 } from "../../testing/seriesScreen"
+import { makeEventData } from "../../testing/workspace"
 
 // Two devices each cut the series on 29 October: Handball on Thursday 29, and Swimming on
 // Wednesday 28. Their dates have the same names until the first edit of one of them, which
@@ -234,4 +241,85 @@ describe.each(OTHER_PLACES)("two parts of one day, %s", (_name, open) => {
       expect(useWorkspaceStore.getState().tasks).toEqual([])
     })
   })
+})
+
+const CHANGED = "Cet événement a changé. Rouvrez-le pour continuer."
+
+/** As the details of the other place: its first task gives a date an event of its own. */
+const giveTask = async (write: Write, day: string) => {
+  const on = await requestOn(write, day, deletion)
+  const start = on.shownAt.toISOString()
+  const event = {
+    ...makeEventData({ start, end: start }),
+    personalId: on.event,
+  }
+  await write(addTask(event, "Water", undefined, on))
+}
+const giveTitle = (write: Write, day: string) =>
+  edit(
+    write,
+    day,
+    (opened) => ({
+      do: "change",
+      form: { opened, saved: { ...opened, title: "Final" } },
+    }),
+    "this",
+  )
+/** Its part is stopped, repeats again, and comes back from a deletion under another id. */
+const makeAgain = async (write: Write, day: string) => {
+  const weekly = { every: 1, unit: "week", zone: "Europe/Paris" } as const
+  const repeat = (rule: typeof weekly | null, answer: "this" | "following") =>
+    edit(
+      write,
+      day,
+      (opened) => ({
+        do: "change",
+        form: { opened, saved: opened },
+        repeat: rule,
+      }),
+      answer,
+    )
+  await repeat(null, "following")
+  await repeat(weekly, "this")
+  const undo = await edit(write, day, deletion, "all")
+  await write(undo)
+}
+
+describe.each(OTHER_PLACES)("a date of two parts, %s", (name, open) => {
+  const PARTS = [
+    { part: "Handball", day: "10-29", tile: "Jeudi 29 octobre" },
+    { part: "Swimming", day: "10-28", tile: "Mercredi 28 octobre" },
+  ]
+  const EDITS = [
+    { what: "gets a task", change: giveTask },
+    { what: "gets another title", change: giveTitle },
+  ]
+  const cases = PARTS.flatMap((of) => EDITS.map((by) => ({ ...of, ...by })))
+  // Only an account gives another id to what an undo brings back.
+  const again = { what: "is made again", change: makeAgain }
+  if (name === "in an account") cases.push({ ...PARTS[0]!, ...again })
+
+  it.each(cases)(
+    "is not added twice when $part $what elsewhere",
+    async ({ day, tile, change }) => {
+      toast.dismiss()
+      const { write, elsewhere } = await openElsewhere(open)
+      await elsewhere(() => write(storeContent(BASKETS)))
+      await elsewhere(() => cutTwice(write))
+      await openDate("2026-10-26", tile)
+      await click("Modifier")
+      await repeatLine()
+      await fill("Notes", "Bring shoes")
+      await elsewhere(() => change(write, day))
+      expect(await screen.findByRole("alert")).toHaveTextContent(CHANGED)
+      const before = shownDates()
+      expect(before.filter((date) => date.startsWith(day))).toHaveLength(1)
+      await questionTakesAnswers()
+      await click("Enregistrer")
+      await screen.findByText(/^Cet événement a changé entre-temps/)
+      expect(shownDates()).toEqual(before)
+      expect((await read(write)).events).toHaveLength(storedEvents().length)
+      expect(formField("Notes")).toHaveValue("Bring shoes")
+    },
+  )
 })
