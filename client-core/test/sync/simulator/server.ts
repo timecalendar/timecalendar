@@ -196,12 +196,12 @@ function toJsonb(value: Json): Json {
   )
 }
 
-const valuesOf = ({ fields }: Pick<Live, "fields">): Fields =>
+const valuesOf = ({ fields }: Live): Fields =>
   Object.fromEntries(
     Object.entries(fields).map(([name, { value }]) => [name, value]),
   )
 
-const versionsOf = ({ fields }: Pick<Live, "fields">): Record<string, number> =>
+const versionsOf = ({ fields }: Live): Record<string, number> =>
   Object.fromEntries(
     Object.entries(fields).map(([name, { version }]) => [name, version]),
   )
@@ -321,10 +321,11 @@ class Exchange {
   }
 
   /** The fields that win are written by the change that deletes the item. */
-  #markGone({ kind, record, fields }: Live, winning: Fields): number {
+  #markGone(item: Live, winning: Fields): number {
+    const { kind, record } = item
     const version = ++this.#account.version
-    const discarded = { ...valuesOf({ fields }), ...winning }
-    const discardedVersions = versionsOf({ fields })
+    const discarded = { ...valuesOf(item), ...winning }
+    const discardedVersions = versionsOf(item)
     for (const name of Object.keys(winning)) discardedVersions[name] = version
     const gone = { kind, record, version, discardedVersions }
     this.#store({ ...gone, deletedAt: this.#now, discarded })
