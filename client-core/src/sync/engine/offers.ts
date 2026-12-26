@@ -526,7 +526,7 @@ export function getRefsToExpire(
     ({ closed, restored }) => !closed || restored,
   )
   if (open.length === 0 || !hasAccount(snapshot.memory)) return []
-  // The 30 days go on for a text that the account refused.
+  // The 30 days of an open line go on for a text that the account refused.
   const sending = getSending(
     snapshot.queue.filter(({ refused }) => refused.length === 0),
   )
@@ -539,17 +539,23 @@ export function getRefsToExpire(
 
 /**
  * The lines whose 30 days are over. One of a text that is sent waits, when it is
- * open or was brought back.
+ * open or was brought back. One that was brought back also waits for a refused text.
  */
 export function getExpiredOffers(
   snapshot: Expiring & Pick<Snapshot, "records">,
   now: number,
 ): readonly OfferedText[] {
+  const over = getOver(snapshot, now)
+  if (over.length === 0) return []
   const refs = new Set(getRefsToExpire(snapshot, now).map(keyOf))
   const sending = getFieldsOf(snapshot.records, refs)
-  return getOver(snapshot, now).filter((offer) => {
+  // A `restored` line is in no list, and its refused text may still lose.
+  const awaited = over.some(({ restored }) => restored)
+    ? getSending(hasAccount(snapshot.memory) ? snapshot.queue : [])
+    : new Map<string, RecordRef>()
+  return over.filter((offer) => {
     // One text of it may be rewritten, and another one still on its way.
-    if (offer.restored) return !isAwaited(getItems(offer), refs)
+    if (offer.restored) return !isAwaited(getItems(offer), awaited)
     if (offer.closed) return true
     return !getItems(offer).some((item) => isSending(item, sending))
   })

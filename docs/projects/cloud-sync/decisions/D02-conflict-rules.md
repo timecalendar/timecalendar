@@ -224,8 +224,10 @@ all. A task deleted for itself is offered alone.
     the command is run late, the number of items differs, or an update brings a new field or kind. Only an item or a field
     that the account does not have at all stays, and is given back at that comparison. A text typed on another device since
     the restore is also lost, without an offer, when this device deletes the item without having received that text.
-15. A text of a line that came back only in part, when the 30 days of that line end before the account has answered, and the
-    text then loses to another one. It is not offered again.
+15. A text that was brought back, or that joined an event that is back, when the 30 days of its line end while the text still
+    waits for the account, and it then loses to another one: (a) only a part of the line had come back; (b) a deletion had made
+    the line an ordinary one again after [Restaurer]; (c) the line was open, and the account had refused the text. Until then
+    the text is on the screen. It is not offered again.
 
 An item can also **come back**, with the values that the account has for it. This loses nothing that the student had not
 deleted, except for a calendar (loss 12): deleted while signed out ([D04](D04-joining-and-leaving.md)), or deleted after
