@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react-native"
-import { StyleSheet, type TextStyle } from "react-native"
+import { StyleSheet, Text, type TextStyle } from "react-native"
 
 import { PageSurfaceContext } from "@/components/chrome"
 import { usePlatform } from "@/test-support/platform"
@@ -145,6 +145,47 @@ describe.each(["ios", "android"] as const)("ListSection on %s", (platform) => {
     expect(flat(view.getByTestId("section-footer")).paddingTop).toBe(
       PageRhythm.sectionFooterGap,
     )
+  })
+
+  it("places an element where it writes a text footer", async () => {
+    const view = await render(
+      <ListSection
+        testID="section"
+        footer={
+          <Text testID="summary">
+            Every week <Text>until December</Text>
+          </Text>
+        }
+      >
+        <ListRow label="Row" onPress={jest.fn()} testID="row" />
+      </ListSection>,
+    )
+    const footer = view.getByTestId("section-footer")
+    expect(footer).toContainElement(view.getByTestId("summary"))
+    expect(view.getByTestId("summary")).toHaveTextContent(
+      "Every week until December",
+    )
+    expect(flat(footer)).toEqual({
+      paddingHorizontal: ListGeometry.rowPaddingHorizontal,
+      paddingTop: PageRhythm.sectionFooterGap,
+    })
+    // The element stays the only thing a screen reader stops on.
+    expect(footer.props.accessible).toBeUndefined()
+  })
+
+  it("places an element without a testID, and draws no empty footer", async () => {
+    const view = await render(
+      <>
+        <ListSection footer={<Text testID="summary">Every week</Text>}>
+          <ListRow label="Row" onPress={jest.fn()} testID="row" />
+        </ListSection>
+        <ListSection testID="empty" footer="">
+          <ListRow label="Other" onPress={jest.fn()} testID="other" />
+        </ListSection>
+      </>,
+    )
+    expect(view.getByTestId("summary").parent?.props.testID).toBeUndefined()
+    expect(view.queryByTestId("empty-footer")).toBeNull()
   })
 
   it("draws the footer ListSectionFooter draws", async () => {

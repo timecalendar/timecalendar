@@ -70,6 +70,13 @@ async function renderField(props: Partial<ColorSwatchFieldProps> = {}) {
   return { onChange, view }
 }
 
+// SF Symbols take a size, the Material font a font size.
+const iconSize = () => {
+  const { props } = screen.getByTestId("color-#3F51B5-check", hidden)
+  const { fontSize, width } = StyleSheet.flatten(props.style) ?? {}
+  return props.size ?? fontSize ?? width
+}
+
 const swatchProps = (color: string) => {
   const props = mockPressableProps.mock.calls
     .map(([call]) => call)
@@ -175,6 +182,62 @@ describe.each(["ios", "android"] as const)("on %s", (platform) => {
     expect(SwatchSize + 2 * Number(swatchProps("#E91E63").hitSlop)).toBe(
       MinTouchTarget,
     )
+  })
+
+  // The numbers are written out: the circles of a present caller must not move.
+  it.each([
+    [undefined, { circle: 32, ring: -4, check: 16 }],
+    ["regular", { circle: 32, ring: -4, check: 16 }],
+    ["small", { circle: 28, ring: -5, check: 14 }],
+  ] as const)(
+    "draws size %s with a full touch target",
+    async (size, expected) => {
+      await renderField(size === undefined ? {} : { size })
+      expect(swatchStyle("#3F51B5")).toMatchObject({
+        width: expected.circle,
+        height: expected.circle,
+        borderRadius: Radii.pill,
+      })
+      expect(expected.circle + 2 * Number(swatchProps("#3F51B5").hitSlop)).toBe(
+        MinTouchTarget,
+      )
+      expect(
+        StyleSheet.flatten(
+          screen.getByTestId("color-#3F51B5-ring").props.style,
+        ),
+      ).toEqual({
+        position: "absolute",
+        borderRadius: Radii.pill,
+        borderWidth: 2,
+        borderColor: "#3F51B5",
+        top: expected.ring,
+        left: expected.ring,
+        right: expected.ring,
+        bottom: expected.ring,
+      })
+      expect(iconSize()).toBe(expected.check)
+      const row = screen.getByTestId("color-#3F51B5").parent?.parent
+      expect(StyleSheet.flatten(row?.props.style)).toEqual({
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: 16,
+        // The ring stays inside the row.
+        paddingVertical: -expected.ring,
+        paddingHorizontal: -expected.ring,
+      })
+    },
+  )
+
+  it("spreads a grouped row from edge to edge at both sizes", async () => {
+    for (const size of ["regular", "small"] as const) {
+      const { view } = await renderField({ variant: "grouped", size })
+      const row = screen.getByTestId("color-#3F51B5").parent?.parent
+      expect(StyleSheet.flatten(row?.props.style)).toMatchObject({
+        justifyContent: "space-between",
+        paddingHorizontal: 0,
+      })
+      await view.unmount()
+    }
   })
 
   it("marks only the selected swatch with a white check and a tinted ring", async () => {

@@ -1,15 +1,9 @@
 import { type ReactNode, useContext } from "react"
-import {
-  Platform,
-  type StyleProp,
-  StyleSheet,
-  View,
-  type ViewStyle,
-} from "react-native"
+import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native"
 
 import { useListPalette } from "@/components/chrome"
 import type { ButtonLayoutStyle } from "@/design/button/button"
-import { groupedShape } from "@/design/list/grouped-shape"
+import { groupedShape, useRowGeometry } from "@/design/list/grouped-shape"
 import { RowSeparator } from "@/design/list/list-row"
 import {
   ListPlainContext,
@@ -48,8 +42,7 @@ export function ListCell({
   const contextPosition = useContext(ListRowPositionContext)
   const position = contextPosition ?? ownPosition ?? "single"
   const plain = useContext(ListPlainContext)
-  const geometry =
-    Platform.OS === "ios" ? ListGeometry.ios : ListGeometry.android
+  const geometry = useRowGeometry()
   const content: ViewStyle = padded
     ? {
         minHeight: geometry.rowMinHeight,
@@ -65,7 +58,7 @@ export function ListCell({
       style={StyleSheet.flatten([
         styles.container,
         { backgroundColor: plain ? palette.canvas : palette.surface },
-        plain ? null : groupedShape(position),
+        plain ? null : groupedShape(position, geometry.surface),
         style,
       ])}
     >
