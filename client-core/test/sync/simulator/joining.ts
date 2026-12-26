@@ -13,7 +13,7 @@ import {
   getDerivedId,
   getRestoredId,
 } from "../../../src/sync/engine/derivedIds"
-import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
+import { getEarlierId, getFreeId } from "../../../src/sync/engine/earlierOffers"
 import { type Dump, Violation } from "./judge"
 import { toText as toJson } from "./toText"
 
@@ -644,6 +644,8 @@ export function checkOffers(
           key: `${kind}/${record}`,
           // A text that the account left out has a line of its own.
           moved: `${kind}/${getEarlierId({ kind, record, fields })}`,
+          // And the next id, when a line of the same text waits under that one.
+          movedOn: `${kind}/${getFreeId({ kind, record, fields }, before.offers)}`,
           lineNow: `${kind}/${getLineNow(joining, { kind, record, fields }, fieldsNow)}`,
           // Another device may have brought it back.
           restored: `${kind}/${getRestoredId({ kind, record })}`,
@@ -722,9 +724,9 @@ export function checkOffers(
     ({ key }) => !before.dump.has(key) && !settled.has(key),
   )
   for (const was of earlier) {
-    const { key, moved, lineNow, restored } = was
+    const { key, moved, movedOn, lineNow, restored } = was
     const found = now.filter(({ key: one }) =>
-      [key, moved, lineNow].includes(one),
+      [key, moved, movedOn, lineNow].includes(one),
     )
     if (!areKept) {
       if (found.length > 0) fail(`${key} is still offered to somebody else`)

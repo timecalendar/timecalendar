@@ -190,6 +190,15 @@ it("finds a line that moved, when it has the same text", () => {
   )
 })
 
+it("finds a line that moved on, when one of the same text waits there", () => {
+  const next = { ...MOVED, record: getEarlierId(MOVED) }
+  const waiting = { ...MOVED, restored: true }
+  const endWith = (...closed: OfferedText[]) =>
+    endLine({}, undefined, { offers: [next], closed })
+  expect(endWith(waiting)).not.toThrow()
+  expect(endWith()).toThrow("is no longer offered")
+})
+
 it("refuses a line that moved where the student cannot see it", () => {
   const offers = [{ ...MOVED, restored: true }]
   expect(endLine({}, undefined, { offers })).toThrow("is no longer offered")
