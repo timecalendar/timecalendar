@@ -17,6 +17,13 @@ func note(_ step: String) {
   var window: UIWindow?
   func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
     note("launch remote=\(options?[.remoteNotification] != nil)")
+    // One variant registers in its first launch only.
+    let once = Bundle.main.object(forInfoDictionaryKey: "RegistersOnce") != nil
+    if once && UserDefaults.standard.bool(forKey: "launched") {
+      note("not registering, isRegistered=\(app.isRegisteredForRemoteNotifications)")
+      return true
+    }
+    UserDefaults.standard.set(true, forKey: "launched")
     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .provisional]) { ok, _ in
       DispatchQueue.main.async { note("permission=\(ok)"); app.registerForRemoteNotifications() }
     }
