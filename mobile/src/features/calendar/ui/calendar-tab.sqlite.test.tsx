@@ -254,6 +254,8 @@ it("shows at once what the student just added on this phone", async () => {
       endsAt: new Date("2026-11-04T12:00:00.000Z"),
       color: "#E91E63",
       exportedAt: new Date(),
+      location: undefined,
+      description: undefined,
     })
     await jest.advanceTimersByTimeAsync(20)
   })
