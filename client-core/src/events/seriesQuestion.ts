@@ -106,13 +106,16 @@ function askWhichDates(
   offered: readonly Several[],
   scope: ScopeOf,
 ): SeriesQuestion {
-  const isAlone = !hasBefore(opened) && !hasAfter(opened)
-  if (isAlone && offered.includes("all")) return nothing(scope("all"))
-  return offered.length === 0
+  const isLast = !hasAfter(opened)
+  if (isLast && !hasBefore(opened) && offered.includes("all"))
+    return nothing(scope("all"))
+  // A new part of one date shows nowhere once another device deletes that date.
+  const others = offered.filter((answer) => !isLast || answer === "all")
+  return others.length === 0
     ? nothing(scope("this"))
     : {
         ask: "choose",
-        answers: (["this", ...offered] as const).map(scope),
+        answers: (["this", ...others] as const).map(scope),
         hasDatesThatStay: false,
       }
 }

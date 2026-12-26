@@ -151,6 +151,36 @@ export function answersOf(
   return others.length > 0 ? others : answers
 }
 
+/**
+ * With the rule as it is, "the following ones" are for a date between two others: on the
+ * last one they are this date alone, and on the first one all of them.
+ */
+function faultsOfAnswers(
+  { content, open, form }: RepeatFormInput,
+  { edit }: RepeatForm,
+  answers: readonly SeriesAnswer[],
+): string[] {
+  const opened = content.events.find(({ id }) => id === open?.event)
+  const day = open?.day
+  if (edit !== undefined || !day || !opened) return []
+  const part = opened.repeat ? opened : partWith(content, familyOf(opened), day)
+  if (!part) return []
+  const { startsAt } = form.opened
+  const from = new Date(startsAt.getTime() - 400 * DAY_MS)
+  const to = new Date(startsAt.getTime() + 1200 * DAY_MS)
+  const names = datesBetween(content, { from, to }, clock)
+    .filter(isIn(content, part))
+    .map((row) => row.day ?? "")
+  const isBetween =
+    names.some((name) => name < day) && names.some((name) => name > day)
+  const isOffered = answers.includes("following")
+  // A day that the others cannot follow is for this date only.
+  const isMoved = form.saved.startsAt.getTime() !== startsAt.getTime()
+  return isOffered === isBetween || (!isOffered && isMoved)
+    ? []
+    : [`the following ones are ${isOffered ? "" : "not "}offered on ${day}`]
+}
+
 const dayOf = (date: Date, zone: string): Day =>
   new Date(date.getTime() + (clock(zone)?.(date) ?? 0) * 60_000)
     .toISOString()
@@ -178,6 +208,7 @@ export function faultsOf(input: RepeatFormInput): {
       : [`${answer}: says ${textOf(said)}, and shows ${textOf(shown)}`]
   })
   if (input.open && answers.length === 0) faults.push("no answer is offered")
+  faults.push(...faultsOfAnswers(input, form, answers))
   if (dates && rule) {
     const isLast = dayOf(dates.last, rule.zone) === rule.until
     if (isLast !== dates.isLastOnEnd)

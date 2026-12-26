@@ -1021,6 +1021,31 @@ function checkScope(edited: Edited) {
   return faults
 }
 
+/**
+ * On its first date, "the following ones" are all of them. On its last one, they are
+ * this one alone.
+ */
+function checkOffered({ content, question, before, row, edit }: Edited) {
+  const { series, rows } = before
+  if (!series || edit.do === "own") return []
+  if (edit.do === "change" && edit.repeat !== undefined) return []
+  const names = rows
+    .filter(({ date }) => seriesOf(content, { date, tasks: [] }) === series)
+    .map(({ date }) => date.day ?? "")
+  const day = row.date.day ?? ""
+  const isBetween =
+    names.some((name) => name < day) && names.some((name) => name > day)
+  const isOffered = scopesOf(question).some(
+    ({ answer }) => answer === "following",
+  )
+  // A day that the others cannot follow is for this date only.
+  const isAsked = edit.do === "delete" || !edit.time
+  if (isOffered === isBetween || (!isOffered && !isAsked)) return []
+  return [
+    `the following ones are ${isOffered ? "" : "not "}offered on ${day}, one of ${names.join()}`,
+  ]
+}
+
 /** No event, mark or task takes the id of a deleted one. */
 function checkIds({ world, plan }: Edited) {
   const deleted = new Set(world.deleted)
@@ -1112,6 +1137,7 @@ const CHECKS = [
   checkUndo,
   checkOwnDate,
   checkReturn,
+  checkOffered,
   checkScope,
   checkIds,
   checkElsewhere,

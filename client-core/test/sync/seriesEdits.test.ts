@@ -709,7 +709,14 @@ describe("a new rule that starts on an earlier day, and another device", () => {
         sooner(AT),
         other(
           "c",
-          edited(both, october(15), into(15, "Salle B"), "following", "c"),
+          // Also a new end: on the last date of this part, only a new rule can cut.
+          edited(
+            both,
+            october(15),
+            { ...into(15, "Salle B"), repeat: { until: "2026-10-24" } },
+            "following",
+            "c",
+          ),
         ),
       ),
     )("starts after a cut of the part before it: $name", ({ edits }) => {

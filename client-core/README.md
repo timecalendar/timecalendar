@@ -644,8 +644,9 @@ for (const write of plan.writes) save(write)
 - **`question` is a kind and not a text.** `nothing` has the answer to apply, and
   `onlyThisDate` when the form must say why. `confirm` has a sentence: `changeAll`,
   `changeFollowing` or `deleteFollowing`. `choose` has the `answers` in the order of the
-  screen. `hasDatesThatStay` says that some dates the student changed, or that have tasks,
-  stay after a new rule. Null: this edit cannot be written, because the date shows no more
+  screen. On the first date that shows and on the last one, "the following ones" are not
+  one of them, unless the rule changes. `hasDatesThatStay` says that some dates the student
+  changed, or that have tasks, stay after a new rule. Null: this edit cannot be written, because the date shows no more
   or because the new rule leaves no date.
 - **Each answer says how much it is about:** `dates` is a number of dates, or null when the
   series has no end, and `tasks` is how many tasks a deletion takes. Say these numbers, and
