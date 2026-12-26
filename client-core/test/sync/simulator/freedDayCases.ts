@@ -128,6 +128,45 @@ const DELETED_IN_PART: readonly Case[] = [
     ),
   ),
   devices(
+    "a changed date is deleted here before a new part, then the following ones go there: the part shows it again",
+    [
+      ...changeThird,
+      deleteThird,
+      judoSince,
+      remove(phone, second, "following"),
+      ...syncAll,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-15 18:00 Judo",
+        "10-22 18:00 Judo",
+        "10-29 18:00 Judo",
+        "11-05 18:00 Judo",
+      ),
+      meets("twoCuts", "deletedDateInPart"),
+    ),
+  ),
+  devices(
+    "the following ones go there, then a changed date is deleted here after a new part: it stays deleted",
+    [
+      ...changeThird,
+      remove(phone, second, "following"),
+      judoSince,
+      deleteThird,
+      ...syncAll,
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-15 18:00 Judo",
+        "10-29 18:00 Judo",
+        "11-05 18:00 Judo",
+      ),
+      meets("twoCuts"),
+    ),
+  ),
+  devices(
     "a date that never changed is deleted here before a new part, then all go there: it stays deleted",
     [deleteThird, judoSince, deleteAll, ...syncAll],
     all(

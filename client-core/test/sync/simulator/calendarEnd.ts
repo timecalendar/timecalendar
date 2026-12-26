@@ -60,7 +60,7 @@ export const ACCEPTED = {
   deletedDateBack:
     "design: a device deleted a date of a series, another deleted the series without having seen that, and one of the two took its deletion of the series back: the date shows again",
   deletedDateInPart:
-    "design: a device deleted a date that was an event of its own, and another, which had not seen that, deleted the series later: a part that it did not know shows the date again",
+    "design: a device deleted a date that was an event of its own, and another, which had not seen that, deleted the series or the following dates later: a part that it did not know shows the date again",
   startHidden:
     "design: a device made an event repeat, then deleted or moved its first date, and another one had written on that event: it shows on the next dates",
   serverRestored:
@@ -1362,8 +1362,9 @@ class End {
 
   /**
    * Each time that this date was deleted alone, it was an event of its own, and another device,
-   * which had not seen that, deleted the whole series later. The date became visible with it, in
-   * a part that this device did not know. A date that is deleted last stays deleted.
+   * which had not seen that, deleted the series or the following dates later. The date became
+   * visible with it, in a part that this device did not know. A date that is deleted last stays
+   * deleted.
    */
   #isBackInPart(key: string, { event, isRepeated }: ShownDate): boolean {
     const alone = this.#logs.filter(
@@ -1374,7 +1375,8 @@ class End {
         one.was.has(key),
     )
     const showsLater = (one: Entry, other: Entry) =>
-      isAllDeleted(other) &&
+      isDeletion(other) &&
+      (isAllDeleted(other) || isCut(other)) &&
       other.id > one.id &&
       isConcurrent(one, other) &&
       !has(other.before, event) &&
