@@ -88,7 +88,8 @@ export function withStartText(
   fields: EventTimeFields,
   part: Partial<DateTimeText>,
 ): EventTimeFields {
-  const typing = part.date === undefined ? "time" : "date"
+  const typing: EventTimeFields["typing"] =
+    part.date === undefined ? "time" : "date"
   const from =
     isWhole(fields.start) && fields.typing !== typing
       ? {
