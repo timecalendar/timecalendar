@@ -5,6 +5,7 @@ import {
   exam,
   first,
   fourth,
+  isFull,
   laptop,
   last,
   meets,
@@ -102,6 +103,21 @@ const DELETED_DAY: readonly Case[] = [
 const WITHOUT_NAME: readonly Case[] = [
   {
     ...devices(
+      "a date of a new part is deleted here, then Jamais shows it again there",
+      [
+        save(laptop, second, "following", { title: "Judo" }),
+        save(laptop, second, "this", { title: "Match" }),
+        remove(phone, second, "this"),
+        remove(laptop, second, "this"),
+        jamais,
+        ...syncAll,
+      ],
+      null,
+    ),
+    breaks: "CALENDAR",
+  },
+  {
+    ...devices(
       "a deletion taken back long before says nothing of a date that a later end gives back",
       [
         remove(phone, second, "following"),
@@ -191,6 +207,62 @@ const HELD_DAY: readonly Case[] = [
       [match3, sync(laptop), sync(phone), jamais, ...undos, ...syncBoth],
       all(whole, meets()),
     ),
+  ),
+]
+
+/**
+ * Seed 730400519: "Match" hides its date on the laptop. The phone then deletes that date and
+ * chooses "Jamais", which shows it. "Match" is deleted last: its date is hidden again.
+ */
+const matchHere = [
+  save(laptop, second, "following", { title: "Judo" }),
+  save(laptop, second, "this", { title: "Match" }),
+]
+const shownThere = [remove(phone, second, "this"), jamais]
+const removeSecond = remove(laptop, second, "this")
+const judo = ["10-22 18:00 Judo", "10-29 18:00 Judo", "11-05 18:00 Judo"]
+const DELETED_LAST: readonly Case[] = [
+  ...[
+    { name: "the laptop syncs first", syncs: syncAll },
+    { name: "the phone syncs first", syncs: syncBoth },
+    { name: "the account is full", syncs: syncAll, isFullThen: true },
+  ].map(({ name, syncs, isFullThen = false }) =>
+    devices(
+      `a date is shown again there, then its changed one is deleted here, and ${name}: it stays deleted`,
+      [
+        ...matchHere,
+        ...(isFullThen ? [sync(laptop), isFull(true)] : []),
+        ...shownThere,
+        removeSecond,
+        ...syncs,
+      ],
+      all(shows("10-08 18:00 Club", ...judo), meets("twoCuts")),
+    ),
+  ),
+  devices(
+    "a date is shown again there, then its changed one is deleted here and taken back: it shows once",
+    [...matchHere, ...shownThere, removeSecond, undo(laptop), ...syncAll],
+    all(
+      shows("10-08 18:00 Club", "10-15 18:00 Match", ...judo),
+      meets("partMadeMeanwhile", "twoCuts"),
+    ),
+  ),
+  devices(
+    "the first date is shown again there, then its changed one is deleted here: it stays deleted",
+    [
+      match,
+      remove(phone, first, "this"),
+      save(phone, second, "following", never),
+      remove(laptop, first, "this"),
+      undo(phone),
+      ...syncAll,
+    ],
+    all(shows(...others), meets()),
+  ),
+  devices(
+    "a date that no mark hides is deleted, and Jamais comes there: it stays deleted",
+    [removeSecond, jamais, ...syncAll],
+    all(shows("10-08 18:00 Club"), meets()),
   ),
 ]
 
@@ -421,6 +493,7 @@ export const FREED_DAY_CASES: readonly Case[] = [
   ...DELETED_DAY,
   ...WITHOUT_NAME,
   ...HELD_DAY,
+  ...DELETED_LAST,
   ...OF_TWO_PARTS,
   LEAVES_WITH_DATE,
 ]

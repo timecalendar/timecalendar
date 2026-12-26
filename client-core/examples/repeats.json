@@ -5284,6 +5284,20 @@
           "event": null,
           "writes": [
             {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-22",
+              "by": "student",
+              "fields": { "hidden": false }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-22",
+              "by": "student",
+              "fields": { "hidden": true }
+            },
+            {
               "do": "delete",
               "kind": "personalEvent",
               "record": "task22",
@@ -12226,6 +12240,20 @@
           "writes": [
             { "do": "delete", "kind": "task", "record": "shoes" },
             {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-08",
+              "by": "student",
+              "fields": { "hidden": false }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-08",
+              "by": "student",
+              "fields": { "hidden": true }
+            },
+            {
               "do": "delete",
               "kind": "personalEvent",
               "record": "task8",
@@ -12271,6 +12299,20 @@
               "record": "shoes",
               "by": "student",
               "fields": { "owner": { "personalEvent": "task8" } }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-08",
+              "by": "student",
+              "fields": { "hidden": false }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-08",
+              "by": "student",
+              "fields": { "hidden": true }
             },
             {
               "do": "delete",
@@ -20261,6 +20303,20 @@
           "event": null,
           "writes": [
             { "do": "delete", "kind": "task", "record": "shoes" },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-29",
+              "by": "student",
+              "fields": { "hidden": false }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-29",
+              "by": "student",
+              "fields": { "hidden": true }
+            },
             {
               "do": "delete",
               "kind": "personalEvent",

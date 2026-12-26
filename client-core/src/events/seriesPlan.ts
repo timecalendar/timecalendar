@@ -214,7 +214,7 @@ function deleteThis(opened: DateOfSeries, context: Context) {
   // Before the date goes: the next one would show them.
   if (isAboutTasks(opened, "this")) writes.deleteTasks(series.event.id)
   if (own) {
-    writes.hideDate(date)
+    writes.hideDeletedDate(date)
     writes.deleteEvent(own)
   } else writes.hideDate(date)
 }

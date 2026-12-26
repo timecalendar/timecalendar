@@ -42,6 +42,26 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     ],
   ),
   bug(
+    "deletedDateNotSaid",
+    "the deletion of a changed date does not say again that its date is hidden",
+    [
+      WRITES,
+      "    this.#writes.push(this.#setMark(date, false), this.#setMark(date, true))\n",
+      "",
+    ],
+  ),
+  bug(
+    "undoShowsDate",
+    "to take back the deletion of a changed date shows the one of the series too",
+    [
+      WRITES,
+      "    this.#writes.push(this.#setMark(date, false), this.#setMark(date, true))\n",
+      `    this.#writes.push(this.#setMark(date, false))
+    this.#add(this.#setMark(date, true), () => [this.#setMark(date, false)])
+`,
+    ],
+  ),
+  bug(
     "copySentAsTyped",
     "the copy of the series in a changed date counts as typed there",
     [
