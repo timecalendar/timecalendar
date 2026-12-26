@@ -35,10 +35,12 @@ R8 has read T02, T35, T36 and T37. What had to be fixed in T36 is in #844 and ly
 support commands on preprod after it: 23 runs, all as expected.
 
 R8 is finished: T40 is read too, in three parts, on 2026-12-25. The rehearsals of a restore (#923), the published texts (#929, #937)
-and the nightly run with two phones (#918) are accepted. Three runs in a row passed, with their videos. Not seen at that time: the first
-planned run of the night on `main`, and a sign-in on an iPhone. Two small points are with the phone thread: a raw title for about one
-second when a link opens the account page and the app leaves it for Welcome, and a queue of its own for the planned run, which a run
-started by hand can cancel today.
+and the nightly run with two phones (#918) are accepted. Three runs in a row passed, with their videos. Two small
+findings, a raw title and a planned run that another run could cancel, are repaired in #957. The first planned run on `main` with two
+phones passed on 2026-12-26 (run 51932293531). Not proven: a sign-in on an iPhone. GitHub had no Mac for the iPhone journeys of that
+run, so they were started again the same day.
+
+The alert on a device whose position is ahead of the server, as after a wrong restore, is merged in lyrolab/platform#552.
 
 ## The first restore test
 
@@ -68,4 +70,4 @@ Once a phone release with #810 is out, production never goes back to a server wi
 
 To follow: `calendar_sync_total` counts a success before the calendar is saved.
 
-Task keys: `cloud-sync-ops-1-<ticket>-<role>-<n>`. Next action: read the result of the first planned run with two phones.
+Task keys: `cloud-sync-ops-1-<ticket>-<role>-<n>`. Next action: none. T39 belongs to the thread "Sign-in setup".

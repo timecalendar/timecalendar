@@ -2,7 +2,7 @@
 kind: ticket
 id: T37
 epic: E03
-status: planned
+status: done
 traces-to: [P02, P06, P09, D10, D11]
 depends-on: [T51, T17, T36]
 size: L
@@ -13,7 +13,7 @@ confidence: medium
 
 ## Outcome
 
-An encrypted copy of the TimeCalendar database is made every day outside the cluster, and a workflow proves on demand that it can be restored. The six alerts of [design.md](../../design.md) reach the operator, and one page shows the state of sync.
+An encrypted copy of the TimeCalendar database is made every day outside the cluster, and a workflow proves on demand that it can be restored. The alerts of [design.md](../../design.md) reach the operator, and one page shows the state of sync.
 
 ## Scope
 
