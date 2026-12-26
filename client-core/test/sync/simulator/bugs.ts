@@ -633,8 +633,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "(isFull || plan.differences.length > 0) && !device.setAside",
-        "isFull || plan.differences.length > 0",
+        "(isFull || differences.length > 0) && !device.setAside",
+        "isFull || differences.length > 0",
       ],
     ],
   },
@@ -884,6 +884,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/queueEdit.ts`,
         "? createAgain(creation, rows, changed, newId)",
         "? createAgain({ ...creation, at: context.now }, rows, changed, newId)",
+      ],
+    ],
+  },
+  {
+    name: "addedAgainNow",
+    what: "a calendar added again sends its waiting creation with the time of now",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "  if (creation)\n    return [\n      ...createAgain(creation, rows,",
+        "  if (creation)\n    return [\n      ...createAgain({ ...creation, at: now }, rows,",
       ],
     ],
   },
@@ -1681,7 +1693,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "isFull || plan.differences.length > 0",
+        "isFull || differences.length > 0",
         "isFull",
       ],
     ],
@@ -1711,8 +1723,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "(isFull || plan.differences.length > 0) && !device.setAside",
-        "isFull && plan.differences.length === 0 && !device.setAside",
+        "(isFull || differences.length > 0) && !device.setAside",
+        "isFull && differences.length === 0 && !device.setAside",
       ],
     ],
   },
@@ -2902,8 +2914,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "device.setAside ? plan.differences : []",
-        "plan.differences",
+        "device.setAside ? differences : []",
+        "differences",
       ],
     ],
   },
@@ -3312,7 +3324,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
       ],
       [
         WORLD,
-        `          this.#applyOf(device, process, operations, revision),
+        `          this.#applyOf(device, process, { operations, revision, decidedAt }),
         )`,
         `          (async () => {
             if (this.#saving.get(disk) < 2 || process.isStudent) return operations
@@ -3323,7 +3335,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
               .filter((one) => deleted.some((row) => keyOf(row) === keyOf(one)))
               .map(({ kind, record, fields }) => ({ do: "put", kind, record, fields }))
             return [...operations, ...back]
-          })().then((all) => this.#applyOf(device, process, all, revision)),
+          })().then((all) => this.#applyOf(device, process, { operations: all, revision, decidedAt })),
         ).finally(() => this.#saving.set(disk, this.#saving.get(disk) - 1))`,
       ],
     ],
@@ -3449,8 +3461,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "followMergedCalendars(plan, account)\n  applyDeletions",
-        "applyDeletions",
+        "followMergedCalendars(plan, account)\n  plan.keepSides(account)\n  applyDeletions",
+        "plan.keepSides(account)\n  applyDeletions",
       ],
     ],
   },
@@ -3908,6 +3920,44 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/offers.ts`,
         "if (live) return { owner: { personalEvent: live } }",
         "if (live && !offer.closed) return { owner: { personalEvent: live } }",
+      ],
+    ],
+  },
+  {
+    name: "signInDrops",
+    what: "a device that signs in again to the same account throws away the edits that waited",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "    ? { device: input.device, operations: [] }",
+        `    ? memory.status === "on"
+      ? { device: input.device, operations: [] }
+      : {
+          device: { ...input.device, queue: [] },
+          operations: [
+            {
+              do: "unqueue" as const,
+              ids: input.device.queue.map(({ id }) => id),
+            },
+          ],
+        }`,
+      ],
+    ],
+  },
+  {
+    name: "eventNotKept",
+    what: "the account says that it took an event whose task came first, and does not keep it",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "    const isSeveral = Object.keys(fields).length > 1 && older.length > 0",
+        `    const isOnIt = (one: Stored) =>
+      isLive(one) && ownerEventOf(valuesOf(one)) === record
+    if (!present && [...this.#account.records.values()].some(isOnIt))
+      this.#account.records.delete(keyOf(kind, record))
+    const isSeveral = Object.keys(fields).length > 1 && older.length > 0`,
       ],
     ],
   },

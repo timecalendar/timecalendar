@@ -11,6 +11,12 @@ appId: fr.samuelprak.timecalendar.dev
     timeout: 60000
 - tapOn:
     id: "onboarding-next"
+# A slow phone selects the page long after the press.
+- extendedWaitUntil:
+    visible:
+      id: "onboarding-page-indicator"
+      text: "Page 2 of 3"
+    timeout: 60000
 - tapOn:
     id: "onboarding-next"
 - tapOn:

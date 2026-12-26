@@ -74,7 +74,7 @@ leaves a marker even for an item the server never knew. **The text it throws awa
 | What happened | Who offers it back |
 | --- | --- |
 | A device sends a change to an item already deleted | That device, which holds the text |
-| A device deletes an item whose text was changed elsewhere since it last looked, or an event to which a task was moved since | Every device that held the item. The deletion they download carries the last text, for 30 days |
+| A device deletes an item whose text was changed elsewhere since it last looked, or an event to which a task was moved since | Every device that held the item. The deletion they download carries the last text of the account, for 30 days |
 | A device moves a task to an event already deleted in the account | Every device that held the task. The deletion carries the whole task, with this move, for 30 days |
 
 So the device where the text was typed offers it, whichever way it happened. One rare case remains. A new item waits on
@@ -143,7 +143,7 @@ all. A task deleted for itself is offered alone.
    of the phone sends the change with another clock, or when the two changes are so close that the delay of the network
    is longer than the gap between them. For a new item or a calendar added again, the time of typing is that of its
    creation, because it is sent with that time and with what the screen shows by then. A change never gets an earlier
-   time than the value it replaces, so it can also take over a wrong time from that value. Two rare cases do the same to
+   time than the value it replaces, so it can also take over a wrong time from that value. Three rare cases do the same to
    a later change that had seen the earlier one, when one of the three reasons above is also there. (a) The account knew
    the earlier change: it had accepted it, or the later one had replaced it before it was sent. A device that never got
    that answer, the phone itself or a copy of it, sends the earlier change, or the later one that replaced it, more than
@@ -152,21 +152,26 @@ all. A task deleted for itself is offered alone.
    replaced more than 500 others, because the server reads only 500 ids. (b) An item was edited before
    the account had it: a new item, a calendar added again, or an item given back after a restore. The account received
    the creation with the edited value in one request, and the edit itself in a later one. Another device read the value
-   from the creation, and changed it before it had received the edit itself.
+   from the creation, and changed it before it had received the edit itself. (c) A device added a calendar and never got the
+   answer. The server then lost this calendar, and the student added it again on that device, which sends its creation
+   once more, with the values and the time of the first one. When the clock of that device was set back meanwhile, by
+   more than the time between this creation and a later change on another device, the name, the colour or the visibility
+   of the creation replaces the later one.
 3. After a restore of the server, two devices hold different values of one field. A device that holds the value of the
    backup, or one from before it, sends nothing. Among the others, a change that still waits on a device wins over a
-   value that another device gives back, even one typed later, unless the backup held a value typed after that change.
-   Between two values given back, the first one to sync decides, even when its value is not the last one typed. So when
-   the student had changed a value and then put the old one back, the value in between can return, for example on a task
-   ticked by mistake. If the restore command was forgotten, a value written since the restore can also be replaced. When
-   the server is restored again, from a newer backup than at the last restore that a device heard of, this device gives
-   back only what did not change between the two backups. For the rest, the value of the newer backup stays, even when
-   this device had a later one. A restore that this device had not heard of does not count. A calendar added, or added
-   again, after the backup can be gone from the account too. If the backup has a living calendar in its place, that one
-   is back. Otherwise the student adds it again. An app that was not updated
-   cannot send a field or a kind that came after it for an item that the account has: it only keeps it. So when the
-   backup holds an earlier value of such a field, and the later one is left only on devices with such an app, the
-   earlier value stays, also after their update.
+   value that another device gives back, even one typed later, unless the backup held, with its time, a value typed
+   after that change. A value that a device had given back before that backup, or had brought when it joined, has no
+   time of its own: only that of the value that it replaced, if any. Between two values given back, the first one to
+   sync decides, even when its value is not the last one typed. So when the student had changed a value and then put the
+   old one back, the value in between can return, for example on a task ticked by mistake. If the restore command was
+   forgotten, a value written since the restore can also be replaced. When the server is restored again, from a newer
+   backup than at the last restore that a device heard of, this device gives back only what did not change between the
+   two backups. For the rest, the value of the newer backup stays, even when this device had a later one. A restore that
+   this device had not heard of does not count. A calendar added, or added again, after the backup can be gone from the
+   account too. If the backup has a living calendar in its place, that one is back. Otherwise the student adds it again.
+   An app that was not updated cannot send a field or a kind that came after it for an item that the account has: it
+   only keeps it. So when the backup holds an earlier value of such a field, and the later one is left only on devices
+   with such an app, the earlier value stays, also after their update.
 4. Changes not sent yet, when the device is lost, erased, or its app is removed or damaged. This is also true when the
    account had the new value only inside the creation of the item. A text brought back with [Restaurer] is such a change
    until the account has it. If the items of the device are damaged before that, its line goes too.
@@ -220,16 +225,26 @@ all. A task deleted for itself is offered alone.
 15. A text of a line that came back only in part, when the 30 days of that line end before the account has answered, and the
     text then loses to another one. It is not offered again.
 
-An item can also **come back**, which loses nothing, except for a calendar (loss 12): deleted while signed out
-([D04](D04-joining-and-leaving.md)), or deleted after the backup that the server was restored from.
+An item can also **come back**, with the values that the account has for it. This loses nothing that the student had not
+deleted, except for a calendar (loss 12): deleted while signed out ([D04](D04-joining-and-leaving.md)), or deleted after
+the backup that the server was restored from.
 
-The simulator accepts these cases, and four that other documents settle:
+**A text that a student typed and then deleted on the same device is not a loss of this list.** When the account does
+not have it, it goes with the item, as it would if this device were the only one, and it is not offered back. The same
+is true of a text typed in a task, when its event is deleted. Another device can then make the item show again with the
+older text of the account: it had moved the task to another event, it had changed the event, so that the deletion offers
+it back, or the item came back as above ([edge case 128](../edge-cases.md)). This never covers a text that the deleting
+device did not show: the rules and the numbered losses above apply to that one.
+
+The simulator accepts these cases, and five that other documents settle:
 
 - what the student removed from a device after the warning, and what a device that is signed out keeps until it returns
   ([D04](D04-joining-and-leaving.md));
 - one of two copies of a calendar that the student removed: the other one stays ([D05](D05-calendars.md));
 - a task that comes without its event, from a device whose tables were emptied ([edge case 46](../edge-cases.md)), or that
   was moving it to an event deleted meanwhile ([edge case 124](../edge-cases.md));
+- what the student typed and then deleted on the same device, when the account does not have it
+  ([edge case 128](../edge-cases.md));
 - what the account refuses, which stays on its device ([edge case 72](../edge-cases.md)).
 
 It accepts no other. It does not play loss 14, because it gives the new epoch at each restore: a rehearsal does
@@ -248,7 +263,8 @@ A new loss is sorted in this order:
 4. A repair never brings a loss into a more common story than the one it repairs. When two reviews in a row find a new loss
    made by the repair, it stops, and the loss gets a number.
 5. What loses no text, such as a short notice or one line too many, is an accepted case in
-   [edge-cases.md](../edge-cases.md).
+   [edge-cases.md](../edge-cases.md). So is a text that its student deleted on the device that showed it. To know, play
+   the script again without the other devices: the text must be gone in the same way.
 6. The shortest story stays as a written case with its accepted result. The nightly random run stays, and each new alarm is
    sorted in the same way.
 
@@ -403,3 +419,12 @@ A new loss is sorted in this order:
 - D02, no change of meaning (a short notice for a text of an event that was brought back, edge case 125): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-line-limit, round 1), 2026-12-26, verdict `approve_with_edits`;
   mandate: "auto until the end"; evidence #1005 at `fe2cf49e2`
+- D02, amendment (loss 2, case (c), the name of a calendar): approved by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-line-limit, round 1), 2026-12-26, verdict `approve_with_edits`, required edits applied;
+  mandate: "auto until the end"; evidence #1005 at `fe2cf49e2`
+- D02, amendment (loss 3, a value in the backup without its time): approved by advisor (Claude Opus 5.6 xhigh, task
+  cloud-sync-server-1-advisor-moved-text, round 1), 2026-12-26, verdict `approve_with_edits`, required edits applied;
+  mandate: "auto until the end"; evidence #1007 at `631699a95`, `main` at `2a572b732`
+- D02, amendment (a text deleted on the device where it was typed, edge case 128): approved by advisor (Claude Opus 5.6
+  xhigh, task cloud-sync-server-1-advisor-moved-text, round 1), 2026-12-26, verdict `approve_with_edits`, required edits
+  applied; mandate: "auto until the end"; evidence #1007 at `631699a95`, `main` at `2a572b732`

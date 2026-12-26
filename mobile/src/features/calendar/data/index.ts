@@ -94,6 +94,7 @@ export {
   formatNarrowWeekday,
   formatPartOfDay,
   formatShortDateTime,
+  formatShortDay,
   formatTime,
   formatTimeRange,
   resolveLocale,
@@ -151,6 +152,7 @@ export {
   toClassShown,
   toDateShown,
   toExamTarget,
+  toPickedClass,
   toTaskTarget,
 } from "./shown-class"
 export {

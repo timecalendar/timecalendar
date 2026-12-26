@@ -1,10 +1,12 @@
 import type {
+  DateDifference,
   FieldDifference,
   FieldsByKind,
   Json,
 } from "@timecalendar/client-core/sync"
 import type { ParseKeys, TFunction } from "i18next"
 
+import { getMarkText } from "@/features/account/ui/shared/mark-text"
 import {
   type AppLocale,
   formatEventDateRange,
@@ -21,7 +23,7 @@ type FieldName = {
 
 /**
  * The school's own title, the copy of a class and an order are never told. The date that
- * an event replaced, or that was removed, is told as another information.
+ * an event replaced has a sentence, and the one of a mark never changes.
  */
 type FieldWithoutWords = "rawTitle" | "class" | "position" | "partOf" | "date"
 
@@ -59,9 +61,28 @@ export type ValueFormat = {
 
 export const hasWords = (field: string): boolean => field in FIELD_KEYS
 
-export function getFieldName(field: string, t: TFunction): string {
+export function getFieldName(
+  { field, date }: Pick<FieldDifference, "field" | "date">,
+  { t, locale, zone }: Omit<ValueFormat, "uses24HourClock">,
+): string {
+  if (date) {
+    const { question, startsAt } = date
+    const day = startsAt === null ? null : new Date(startsAt)
+    return getMarkText({ what: question, day }, { t, locale, zone })
+  }
+  if (field === "partOf") return t(FIELD_KEYS.repeat)
   const names: Readonly<Record<string, ParseKeys>> = FIELD_KEYS
   return t(names[field] ?? "account.joining.field.other")
+}
+
+/** In place of both values, when the student could read neither. */
+export function getSentence(
+  { field, date }: Pick<FieldDifference, "field" | "date">,
+  t: TFunction,
+): string | null {
+  const isBoth = date !== undefined && date.onDevice === date.inAccount
+  if (field === "partOf" || isBoth) return t("account.joining.value.otherDates")
+  return hasWords(field) ? null : t("account.joining.value.other")
 }
 
 type JsonObject = { readonly [name: string]: Json }
@@ -96,9 +117,20 @@ function getOwnerText(
   return `${copy["title"]}, ${date}`
 }
 
+/** Yes or no to the name of the line, or what this side did of the date. */
+export function getDateValue(
+  date: DateDifference,
+  side: "onDevice" | "inAccount",
+  t: TFunction,
+): string {
+  const state = date[side]
+  if (state === "shown") return t("account.joining.value.no")
+  return t(`account.joining.value.${date.question ? "yes" : state}`)
+}
+
 /** One value as the student knows it from the other screens. */
 export function getValueText(
-  { field }: Pick<FieldDifference, "field">,
+  field: string,
   value: Json,
   format: ValueFormat,
 ): string {

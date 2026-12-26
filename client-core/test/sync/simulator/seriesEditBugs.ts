@@ -176,8 +176,17 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     "two parts of the same day stay in one family when one of them changes",
     [
       LEAVING,
-      "    const part = partToLeave(opened, all)\n    if (!part) break\n",
-      "    const part = partToLeave(opened, all)\n    if (part || !part) break\n",
+      "of partsToLeave(found.opened, found.all)) {",
+      "of partsToLeave(found.opened, found.all).slice(0, 0)) {",
+    ],
+  ),
+  bug(
+    "onePartLeaves",
+    "of two parts of the same day, only the one that changes leaves the family",
+    [
+      LEAVING,
+      "if (!canAllLeave && series.event.id !== family) return",
+      "if (series.event.id !== family) return",
     ],
   ),
   bug(

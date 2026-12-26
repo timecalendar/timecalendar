@@ -88,11 +88,18 @@ const FAILED = {
   remove: "Failed to delete personal event",
 } as const
 
-/** The usual confirmation: this event shows once. */
-function confirmDeletion({ t }: Reader, onAnswer: (answer: boolean) => void) {
+/** The usual confirmation: this event shows once. It says how many tasks go with it. */
+function confirmDeletion(
+  tasks: number,
+  { t }: Reader,
+  onAnswer: (answer: boolean) => void,
+) {
   Alert.alert(
     t("personalEvents.form.deleteConfirmation.title"),
-    t("personalEvents.form.deleteConfirmation.message"),
+    [
+      t("personalEvents.form.deleteConfirmation.message"),
+      ...(tasks > 0 ? [t("personalEvents.scope.tasks", { count: tasks })] : []),
+    ].join("\n"),
     [
       {
         text: t("personalEvents.form.deleteConfirmation.cancel"),
@@ -237,11 +244,11 @@ export function usePersonalEventEdit({
     let outcome: EditOutcome | "failed" = "failed"
     try {
       outcome = await runEdit(request, zone, {
-        confirmDeletion: async () =>
+        confirmDeletion: async (tasks) =>
           (await answerTo(
             () =>
               new Promise<boolean>((resolve) =>
-                confirmDeletion(reader, resolve),
+                confirmDeletion(tasks, reader, resolve),
               ),
           )) === true,
         askWhich: (asked: AskedQuestion, picked) =>

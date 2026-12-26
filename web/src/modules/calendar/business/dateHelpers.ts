@@ -270,18 +270,22 @@ export function formatCountdown(start: Date, now: Date): string {
   return capitalize(`${fmt(start, "EEE d MMM")} à ${formatTime(start)}`)
 }
 
-/** "Lun. 14 déc. 2026, 08:30 – 10:00", only the day of an all-day class. */
-export function formatClassDate({
-  start,
-  end,
-  allDay = false,
-}: {
-  start: string
-  end: string | null
-  allDay?: boolean
-}): string {
+/**
+ * "Lun. 14 déc. 2026, 08:30 – 10:00", only the day of an all-day class. In French, the
+ * language of the calendar, unless the page has another one: "Mon, Dec 14, 2026".
+ */
+export function formatClassDate(
+  {
+    start,
+    end,
+    allDay = false,
+  }: { start: string; end: string | null; allDay?: boolean },
+  language = "fr",
+): string {
   const interval = eventInterval({ start, end: end ?? start, allDay })
-  const day = capitalize(fmt(interval.start, "EEE d MMM yyyy"))
+  const day = language.startsWith("en")
+    ? format(interval.start, "EEE, MMM d, yyyy")
+    : capitalize(fmt(interval.start, "EEE d MMM yyyy"))
   if (allDay) return day
   return end
     ? `${day}, ${formatTimeRange(interval.start, interval.end)}`
