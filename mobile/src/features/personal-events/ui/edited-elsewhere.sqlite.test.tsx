@@ -42,6 +42,7 @@ import {
   BASKET,
   DENTIST,
   ON_FRIDAY,
+  otherRule,
   WEEKLY_SERIES,
 } from "@/test-support/weekly-series"
 
@@ -477,6 +478,62 @@ describe("a date of a series", () => {
       expect(view.getByTestId("personal-event-form-error")).toHaveTextContent(
         NOT_SAVED,
       )
+    })
+  })
+
+  // It was made to repeat elsewhere, and its id is gone: its first part was deleted, or an
+  // undo made the series again.
+  describe("that showed once, of which its series alone is left", () => {
+    const LONE: PersonalEventRow = {
+      ...BASKET,
+      uid: "lone",
+      startsAt: BASKET.startsAt.replace("10-15T16", "10-29T17"),
+      endsAt: BASKET.endsAt.replace("10-15T18", "10-29T19"),
+      repeat: null,
+    }
+    const seriesFrom = (day: string, rule = {}): PersonalEventRow => ({
+      ...BASKET,
+      uid: "made-again",
+      startsAt: BASKET.startsAt.replace("2026-10-15", day),
+      endsAt: BASKET.endsAt.replace("2026-10-15", day),
+      repeat: otherRule({ from: day, ...rule }),
+      partOf: JSON.stringify({ event: LONE.uid, day }),
+    })
+    beforeEach(() => {
+      mockParams.mockReturnValue({ uid: LONE.uid })
+      saveEvents({ rows: [LONE], marks: [] })
+    })
+
+    it("is not added beside its date of that day", async () => {
+      const { view, type, save } = await open()
+      await type("Match")
+      await receive([seriesFrom("2026-10-15")], [])
+      await tooLong()
+      const says = () => view.getByTestId("personal-event-form-error")
+      expect(says()).toHaveTextContent(CHANGED)
+      const before = dump(database)
+      await save()
+      expect(dump(database)).toEqual(before)
+      expect(router.back).not.toHaveBeenCalled()
+      expect(says()).toHaveTextContent(NOT_SAVED)
+      expect(view.getByTestId("personal-event-title-input")).toHaveProp(
+        "value",
+        "Match",
+      )
+    })
+
+    it("is added again when they are all on other days", async () => {
+      const { view, type, save } = await open()
+      await type("Match")
+      await receive([seriesFrom("2026-10-22", { every: 2 })], [])
+      await tooLong()
+      expect(view.getByTestId("personal-event-form-error")).toHaveTextContent(
+        GONE,
+      )
+      await save()
+      expect(router.back).toHaveBeenCalledTimes(1)
+      const lines = linesShown().filter((line) => line.startsWith("10-29"))
+      expect(lines).toEqual(["10-29 Match"])
     })
   })
 

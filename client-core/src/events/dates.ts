@@ -2,6 +2,7 @@ import { type Day, DAY_MS, isDay, numberOfDay } from "./days"
 import {
   type DatedContent,
   type DatedEvent,
+  familyOf,
   nameOf,
   openContent,
   readDateOf,
@@ -238,6 +239,27 @@ export function datesOfName<E extends DatedEvent>(
       const number = numberOfDay(day) + one.repeat.shift
       return [...datesOf(one, number, number)]
     })
+}
+
+/**
+ * Whether a family shows a date on the day of the student that has this instant: one of a
+ * series, one that the student changed, or what is left alone of it.
+ */
+export function isFamilyOnDay<E extends DatedEvent>(
+  { series, alone }: OpenContent<E>,
+  family: string,
+  instant: Date,
+  isSameDay: (a: Date, b: Date) => boolean,
+): boolean {
+  const isOnIt = ({ startsAt }: ShownDate<E>) => isSameDay(startsAt, instant)
+  if (alone.some((date) => familyOf(date.event) === family && isOnIt(date)))
+    return true
+  return series.some((one) => {
+    if (one.family !== family) return false
+    // The day of the student can be the one before or after in the zone of the rule.
+    const number = Math.floor(one.clock.shownAt(instant.getTime()) / DAY_MS)
+    return [...datesOf(one, number - 1, number + 1)].some(isOnIt)
+  })
 }
 
 /** The events that show the date of this name. */

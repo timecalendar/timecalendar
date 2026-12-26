@@ -8,6 +8,7 @@ import {
   planAnswer,
   planOwnDate,
   saysSameDates,
+  type EventFormValues,
   type SeenDate,
   type SeriesAnswer,
   seenOf,
@@ -29,6 +30,7 @@ import {
   NOW,
   requestOn,
   STUDENT,
+  studentIn,
 } from "./basketDates"
 import {
   clock,
@@ -169,6 +171,87 @@ describe("what a page says of its date", () => {
   ])("once a series is stopped: %s", (_, day, content, is) => {
     const open = seenOf(dateOn(BASKETS, day))
     expect(stateOfSeen(content, open, STUDENT).is).toBe(is)
+  })
+})
+
+// It repeats since, and an account gives another id to what an undo makes again.
+describe("an event that showed once, of which its series alone is left", () => {
+  const alone = dateOn(ALONE, "2026-10-15")
+  const once = seenOf(alone)
+  const repeating = (saved: Partial<EventFormValues> = {}, every = 1) => {
+    const opened = dateFormValuesOf(alone)
+    const repeat = { every, unit: "week" as const, zone: "Europe/Paris" }
+    const form = { opened, saved: { ...opened, ...saved } }
+    const edit: SeriesEdit = { do: "change", form, repeat }
+    return editElsewhere(ALONE, { ...once, edit }, "this")
+  }
+  /** Deleted, then made again by the undo. */
+  const madeAgain = (content: SeriesContent, day: string) => {
+    const request = requestOn(content, day)
+    const asked = ask(content, request)
+    const given = { asked, answer: "all" as const, ids: createIds() }
+    const { plan } = planAnswer(content, request, given, STUDENT)!
+    return receiveAll(receiveAll(content, plan.writes), plan.undo)
+  }
+  /** Cut on this day, and its first part deleted. */
+  const secondPart = (content: SeriesContent, cut: string, first: string) => {
+    const other = changeOn(content, cut, 0)
+    const parts = editElsewhere(content, other, "following")
+    return editElsewhere(parts, requestOn(parts, first), "all")
+  }
+  const from = (day: string) => ({
+    startsAt: new Date(`${day}T16:30:00Z`),
+    endsAt: new Date(`${day}T18:00:00Z`),
+  })
+  const EARLIER = repeating(from("2026-10-08"))
+  const moved = (content: SeriesContent, hours: number) =>
+    editElsewhere(content, changeOn(content, "2026-10-15", hours), "this")
+
+  it.each<[string, SeriesContent, string]>([
+    ["the undo", madeAgain(repeating(), "2026-10-15"), "changed"],
+    [
+      "the undo, from a week earlier",
+      madeAgain(EARLIER, "2026-10-08"),
+      "changed",
+    ],
+    ["a part", secondPart(EARLIER, "2026-10-15", "2026-10-08"), "changed"],
+    [
+      "a part, with other hours on that day",
+      moved(secondPart(EARLIER, "2026-10-15", "2026-10-08"), 2),
+      "changed",
+    ],
+    [
+      "a part that left that day",
+      moved(secondPart(EARLIER, "2026-10-15", "2026-10-08"), 24),
+      "gone",
+    ],
+    [
+      "a part of later days",
+      secondPart(EARLIER, "2026-10-22", "2026-10-08"),
+      "gone",
+    ],
+    [
+      "the undo, on other days only",
+      madeAgain(repeating(from("2026-10-08"), 2), "2026-10-08"),
+      "gone",
+    ],
+  ])("%s", (_, content, is) => {
+    expect(content.events.some(({ id }) => id === once.event)).toBe(false)
+    expect(stateOfSeen(content, once, STUDENT).is).toBe(is)
+  })
+
+  it("is looked for on the day of the student, and not on the one of the series", () => {
+    // 23:00 in Paris is the morning after in Tokyo.
+    const tokyo = studentIn("Asia/Tokyo")
+    const late = {
+      startsAt: new Date("2026-10-08T21:00:00Z"),
+      endsAt: new Date("2026-10-08T21:30:00Z"),
+    }
+    const content = madeAgain(repeating(late), "2026-10-08")
+    const at = (day: string) => ({ ...once, shownAt: new Date(day) })
+    const isOn = (day: string) => stateOfSeen(content, at(day), tokyo).is
+    expect(isOn("2026-10-16T09:00:00Z")).toBe("changed")
+    expect(isOn("2026-10-15T09:00:00Z")).toBe("gone")
   })
 })
 
