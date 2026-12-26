@@ -442,6 +442,10 @@ work as follows.
   alone is not enough, because the text that stays may come on a later page. When the student brought the same text back
   twice, the line of the second copy waits for the first one too. When a copy loses this text and no other copy shows it, the
   text is offered again, in an open line with 30 new days.
+- It also gets that line when its item is deleted before this device knows that the text lost: this device deletes the event
+  that another one moved the task to, or another device deletes the item while the answer is lost. Such a deletion only brings
+  the text that the account kept. The server does not say when both texts were the same, so the student may see one line too
+  many, for a text that they deleted on another device.
 - A text that the student rewrote or deleted after [Restaurer] is not offered again, unless a later deletion opens its line, as
   below. Another text of the same item that they did not touch still is. A refusal changes nothing: the text is on the screen,
   marked as refused.
