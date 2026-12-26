@@ -19,6 +19,7 @@ import {
 } from "./cases"
 import { otherIsThere, pressDuring } from "./askedAgainCases"
 import { lists } from "./goneWithEventCases"
+import { typeTask } from "./lineCases"
 import type { Action } from "./script"
 
 // One text in two items that were brought back. What the line of the one says of the
@@ -337,6 +338,42 @@ export const BROUGHT_BACK_TWICE: readonly Case[] = [
       sync(1),
     ]),
     { check: lists(1) },
+  ),
+  // Another device read "asked" there and typed over it, then this one deletes its event.
+  define(
+    "brought back twice: the answer is lost, and another device rewrites the text on an event deleted here",
+    script([EVENT, TASK], 0, [
+      add(0),
+      add(0),
+      add(0, 1),
+      sync(0),
+      sync(1),
+      typeTask(0, "asked"),
+      remove(1, 1),
+      sync(1),
+      sync(0),
+      bringBack(0),
+      step(0, "loseAnswer"),
+      sync(1),
+      typeTask(1, "renamed"),
+      { a: "changeOwner", d: 1, n: 0, to: 1 },
+      sync(1),
+      remove(0, 0, 1),
+      sync(0),
+    ]),
+    { check: lists(0, "personalEvent title 4", "renamed") },
+  ),
+  // The first item has the text, on the screen and in the account.
+  define(
+    "brought back twice: the second item is rewritten, and the first one keeps the text",
+    script([EVENT, TASK], 0, [
+      ...otherIsThere,
+      pressDuring(0),
+      bringBackText(0, "asked"),
+      at(1, type(0, "changed")),
+      sync(0),
+    ]),
+    { check: lists(0) },
   ),
   ...BROUGHT_BACK_TWICE_SPOTS.map(({ one }) => one),
 ]

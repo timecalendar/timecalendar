@@ -1472,19 +1472,34 @@ export class Judge {
         ({ kind, fields }) =>
           kind === text.kind && encode(fields[text.name]) === text.value,
       )
-    // The answer may be lost. The account took this text, another device read it there and
-    // deleted the item: a deletion offers what it "threw away" (`design.md`), so nothing
-    // when that student had typed another one since. A restore may bring the item back.
-    const isKnownToDeleter = ({ name, value }: Text, key: string) =>
-      !dump.has(key) &&
-      this.#deletions.some(
-        (one) =>
-          one.key === key &&
-          one.device !== device &&
-          one.undoneAt.length === 0 &&
-          this.#side(one.account).dead.has(key) &&
-          this.#wasShown(one.device, { what: `${key}.${name}`, value }, one.at),
+    // The answer may be lost. The account took this text, and the item is gone. Another
+    // device read it there and deleted it: a deletion offers what it "threw away"
+    // (`design.md`), so nothing when that student had typed another one since. Or it typed
+    // over it: "a device that had seen a value always replaces it" (D02). A restore may
+    // bring the item back.
+    const isKnownThere = ({ name, value }: Text, key: string) => {
+      const what = `${key}.${name}`
+      if (dump.has(key)) return false
+      const wasReadOn = (one: { device: number; at: number }) =>
+        one.device !== device &&
+        this.#wasShown(one.device, { what, value }, one.at)
+      return (
+        this.#deletions.some(
+          (one) =>
+            one.key === key &&
+            one.undoneAt.length === 0 &&
+            this.#side(one.account).dead.has(key) &&
+            wasReadOn(one),
+        ) ||
+        (this.#writes.get(what) ?? []).some(
+          (one) =>
+            !one.isFill &&
+            one.value !== value &&
+            one.acceptedAt.length > 0 &&
+            wasReadOn(one),
+        )
       )
+    }
     const isBackIn = (items: readonly LocalRecord[], { name, value }: Text) =>
       items
         .flatMap(getRestoredKeys)
@@ -1497,7 +1512,7 @@ export class Judge {
       getWaiting(text).some(
         ([key, one]) =>
           encode(dump.get(key)?.fields[text.name]) !== text.value &&
-          !isKnownToDeleter(text, key) &&
+          !isKnownThere(text, key) &&
           // It was deleted, and is back from there: an item of the account like another.
           !isBackIn([one], text),
       )
@@ -1509,7 +1524,7 @@ export class Judge {
       (text) =>
         isGone(text) &&
         (text.isOwed ||
-          !getWaiting(text).every(([key]) => isKnownToDeleter(text, key))),
+          !getWaiting(text).every(([key]) => isKnownThere(text, key))),
     )
     if (was !== NOWHERE)
       this.#onScreen.set(
