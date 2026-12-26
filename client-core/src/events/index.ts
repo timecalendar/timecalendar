@@ -17,6 +17,7 @@ export {
   firstDate,
   givenDates,
   nextDate,
+  touches,
   unsureDates,
 } from "./dates"
 export type { Day, Weekday } from "./days"
