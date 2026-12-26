@@ -20,6 +20,7 @@ import type { FormHelpers } from "../../types"
 import { DiscardChangesSheetUI } from "./DiscardChangesSheetUI"
 import { createEventFormSchema, isInvalidDate } from "./eventFormSchema"
 import { PersonalEventFields } from "./PersonalEventFields"
+import { useFormEvent } from "./useFormEvent"
 import { type EventRepeating, useFormRepeat } from "./useFormRepeat"
 import {
   refuseHeldEnter,
@@ -41,12 +42,10 @@ export type PersonalEventFormSheetProps = {
   open: boolean
   mode: "new" | "edit"
   /**
-   * What is typed stays when the event changes behind the form. Another day of the start
-   * takes the place of the one before, unless the student typed one.
+   * What the event has now. It can change behind the form: what is typed stays, and the rest
+   * is as the event has it.
    */
-  initialValues: EventFormValues
-  /** What the form of a date first opened with, on another day. */
-  openedOn?: (day: Date) => EventFormValues
+  event: EventFormValues
   /** What became of the event elsewhere since the form opened. */
   notice?: FormNotice | null
   /** Its series was there without it since: how it repeats starts again. */
@@ -63,8 +62,12 @@ export type PersonalEventFormSheetProps = {
     helpers: FormHelpers<EventFormValues>,
     /** Null while the form shows nothing of it. */
     repeat: RepeatForm | null,
-    /** What the form opened with, on the day that another one was typed over. */
-    opened: EventFormValues,
+    event: {
+      /** What the form knows of it. */
+      known: EventFormValues
+      /** The same, on the day that the student typed another one over. */
+      opened: EventFormValues
+    },
   ) => Promise<void>
   onClose: () => void
 }
@@ -73,8 +76,7 @@ export type PersonalEventFormSheetProps = {
 export function PersonalEventFormSheet({
   open,
   mode,
-  initialValues: initial,
-  openedOn,
+  event,
   notice = null,
   isNewEvent = false,
   isOnlyThisDate,
@@ -88,25 +90,24 @@ export function PersonalEventFormSheet({
   const formId = useId()
   const schema = useMemo(() => createEventFormSchema(t), [t])
   const [asksToDiscard, setAsksToDiscard] = useState(false)
-  const {
-    control,
-    handleSubmit,
-    getValues,
-    setValue,
-    setError,
-    reset,
-    trigger,
-    formState: { errors, isSubmitted, isSubmitting },
-  } = useForm<EventFormValues>({
+  const form = useForm<EventFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: initial,
+    defaultValues: event,
   })
+  const { control, handleSubmit, getValues, setValue } = form
+  const { setError, reset, trigger } = form
+  const { errors, isSubmitted, isSubmitting } = form.formState
+  const formEvent = useFormEvent(event, form, isSubmitted)
+  const { known } = formEvent
 
-  // The event can be on another day since.
-  const [replacedDay, setReplacedDay] = useState<Date | null>(null)
+  const [openedTime, setOpenedTime] = useState<EventTime>(known)
   const opened = useMemo(
-    () => (replacedDay && openedOn ? openedOn(replacedDay) : initial),
-    [replacedDay, openedOn, initial],
+    (): EventFormValues => ({
+      ...known,
+      startsAt: openedTime.startsAt,
+      endsAt: openedTime.endsAt,
+    }),
+    [known, openedTime],
   )
   const [startsAt, endsAt] = useWatch({ control, name: ["startsAt", "endsAt"] })
   const repeat = useFormRepeat({
@@ -118,6 +119,7 @@ export function PersonalEventFormSheet({
     showsErrors: isSubmitted,
   })
   const page = question ?? repeat.pageFor(getValues("title"))
+  if (page) formEvent.leaveAll()
   const isAlone =
     !isInvalidDate(startsAt) &&
     endsAt > startsAt &&
@@ -129,7 +131,7 @@ export function PersonalEventFormSheet({
   const guard = useSaveGuard(question !== null || asksToDiscard)
   const requestClose = () => {
     const isRepeatChanged = repeat.form?.isChanged === true
-    if (isRepeatChanged || isEventFormDirty(getValues(), initial))
+    if (isRepeatChanged || isEventFormDirty(getValues(), known))
       setAsksToDiscard(true)
     else onClose()
   }
@@ -137,14 +139,17 @@ export function PersonalEventFormSheet({
   const submit = async (values: EventFormValues) => {
     const read = repeat.readWith(values)
     if (read?.error) return repeat.focusError()
-    await onSubmit(values, { setError, reset }, read, opened)
+    await onSubmit(values, { setError, reset }, read, {
+      known,
+      opened,
+    })
     guard.wait()
   }
 
   const checkTime = () => void trigger(["startsAt", "endsAt"])
 
-  const changeTime = (time: EventTime, typedOver: Date | null) => {
-    setReplacedDay(typedOver)
+  const changeTime = (time: EventTime, typedOver: EventTime) => {
+    setOpenedTime(typedOver)
     setValue("startsAt", time.startsAt)
     setValue("endsAt", time.endsAt)
     if (isSubmitted || errors.startsAt || errors.endsAt) checkTime()
@@ -201,7 +206,8 @@ export function PersonalEventFormSheet({
             {notice && <Alert severity="warning">{t(NOTICES[notice])}</Alert>}
             <PersonalEventFields
               control={control}
-              day={initial.startsAt}
+              time={known}
+              formEvent={formEvent}
               onChangeTime={changeTime}
               onEndsSameDay={checkTime}
               timeNote={isAlone ? t("personalEvents.form.onlyThisDate") : null}

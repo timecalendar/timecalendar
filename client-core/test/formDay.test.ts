@@ -6,7 +6,9 @@ import {
   intlClock,
   isOfSeries,
   onDayOf,
+  openFormTime,
   replacedDayAfter,
+  timeTypedOver,
   type TypedDays,
   withDayOf,
   withEventMoved,
@@ -265,6 +267,29 @@ describe("the day that the student types over", () => {
 
   it("is the new one of an event that moved, once the first is typed back", () => {
     expect(replacedDayAfter(of23, of23, of25)).toBe(of25)
+  })
+})
+
+describe("the time that the student types a day over", () => {
+  const night = time("2026-10-23T23:30+02:00", "2026-10-24T01:00+02:00")
+  const now = time("2026-10-16T22:00+02:00", "2026-10-16T23:00+02:00")
+
+  it("is the one of the event, when no day is typed", () => {
+    expect(timeTypedOver(openFormTime(night), now, paris)).toBe(now)
+  })
+
+  it("has the hours of now, on the day that was typed over", () => {
+    const over23 = { ...openFormTime(night), replacedDay: "2026-10-23" }
+    expect(timeTypedOver(over23, now, paris)).toEqual(
+      time("2026-10-23T22:00+02:00", "2026-10-23T23:00+02:00"),
+    )
+  })
+
+  it("keeps an hour that the day of the event does not have", () => {
+    const early = time("2027-03-26T02:15+01:00", "2027-03-26T03:45+01:00")
+    const over26 = { ...openFormTime(early), replacedDay: "2027-03-26" }
+    const onSunday = time("2027-03-28T03:15+02:00", "2027-03-28T03:45+02:00")
+    expect(timeTypedOver(over26, onSunday, paris)).toEqual(early)
   })
 })
 

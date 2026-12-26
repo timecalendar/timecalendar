@@ -1,6 +1,6 @@
 import { intlClock, onDayOf } from "@timecalendar/client-core/events"
 import { fromZonedTime, toZonedTime } from "date-fns-tz"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react"
 import {
   Keyboard,
   Platform,
@@ -28,6 +28,9 @@ export type DateTimeFieldProps = {
   zone: string
   formatValue: (value: Date) => string
   onChange: (value: Date) => void
+  // Around a dialog, on Android. The picker of an iPhone does not say that it is open.
+  onOpen?: (() => void) | undefined
+  onClose?: (() => void) | undefined
   error?: string | null | undefined
   disabled?: boolean
   // `grouped` is the form-row layout for a ListCell: the label leads and the
@@ -148,9 +151,21 @@ function AndroidDateTimeField(props: DateTimeFieldProps) {
   return <AndroidChainedField {...props} />
 }
 
-function useClosedWhenDisabled(disabled: boolean) {
+function useDialogs({
+  disabled = false,
+  onOpen,
+  onClose,
+}: Pick<DateTimeFieldProps, "disabled" | "onOpen" | "onClose">) {
   const [step, setStep] = useState<AndroidStep>({ kind: "closed" })
-  if (disabled && step.kind !== "closed") setStep({ kind: "closed" })
+  const isOpen = step.kind !== "closed"
+  if (disabled && isOpen) setStep({ kind: "closed" })
+  const sayOpen = useEffectEvent(() => onOpen?.())
+  const sayClosed = useEffectEvent(() => onClose?.())
+  useEffect(() => {
+    if (!isOpen) return
+    sayOpen()
+    return () => sayClosed()
+  }, [isOpen])
   return [step, setStep] as const
 }
 
@@ -161,6 +176,8 @@ function AndroidPillsField({
   formatDate,
   formatTime,
   onChange,
+  onOpen,
+  onClose,
   error,
   disabled = false,
   testID,
@@ -169,7 +186,7 @@ function AndroidPillsField({
   formatDate: (value: Date) => string
   formatTime: (value: Date) => string
 }) {
-  const [step, setStep] = useClosedWhenDisabled(disabled)
+  const [step, setStep] = useDialogs({ disabled, onOpen, onClose })
   const pills = [
     { part: "date", text: formatDate(value), opens: "date-only" },
     { part: "time", text: formatTime(value), opens: "time-only" },
@@ -264,6 +281,8 @@ function AndroidChainedField({
   zone,
   formatValue,
   onChange,
+  onOpen,
+  onClose,
   error,
   disabled = false,
   variant = "boxed",
@@ -271,7 +290,7 @@ function AndroidChainedField({
   style,
 }: DateTimeFieldProps) {
   const grouped = variant === "grouped"
-  const [step, setStep] = useClosedWhenDisabled(disabled)
+  const [step, setStep] = useDialogs({ disabled, onOpen, onClose })
   const box = useFieldBoxStyle(
     { focused: false, error: Boolean(error) },
     variant,

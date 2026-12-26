@@ -20,7 +20,7 @@ const formOf = (startsAt: Date, endsAt: Date) => (
   <PersonalEventFormSheet
     open
     mode="edit"
-    initialValues={{
+    event={{
       title: "Garde",
       startsAt,
       endsAt,

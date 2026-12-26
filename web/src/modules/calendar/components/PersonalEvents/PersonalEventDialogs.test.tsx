@@ -225,10 +225,8 @@ describe("an event that exists", () => {
         changePersonalEvent(id, { title: "Médecin", location: "Hôpital" }),
       ),
     )
-    expect([value("Titre"), value("Lieu")]).toEqual([
-      "Orthodontiste",
-      "Centre-ville",
-    ])
+    await waitFor(() => expect(value("Lieu")).toBe("Hôpital"))
+    expect(value("Titre")).toBe("Orthodontiste")
     await click("Enregistrer")
     await waitFor(() =>
       expect(rows()).toMatchObject([

@@ -42,8 +42,7 @@ export function PersonalEventEditor({
   const {
     state,
     seen,
-    initial,
-    openedOn,
+    now: event,
     readSeen,
     isOfSeries,
     hasOtherDates,
@@ -83,7 +82,7 @@ export function PersonalEventEditor({
 
   const series = useSeriesQuestion({
     deed: "change",
-    title: initial.title,
+    title: event.title,
     session,
     seen,
     isOver: state !== "found",
@@ -94,7 +93,7 @@ export function PersonalEventEditor({
     values: EventFormValues,
     _: FormHelpers<EventFormValues>,
     repeat: RepeatForm | null,
-    opened: EventFormValues,
+    { known, opened }: { known: EventFormValues; opened: EventFormValues },
   ) => {
     if (!open) return
     // What is typed stays, and nothing is added a second time.
@@ -104,7 +103,7 @@ export function PersonalEventEditor({
     // The fields were checked meanwhile.
     const now = readSeen()
     if (!now) return workspaceActions.sayEventChanged()
-    const changes = changedEventFields(values, initial)
+    const changes = changedEventFields(values, known)
     const isRepeatChanged = repeat?.isChanged === true
     if (!isRepeatChanged && Object.keys(changes).length === 0) return onClose()
     if (isOfSeries || isRepeatChanged) {
@@ -129,8 +128,7 @@ export function PersonalEventEditor({
     <PersonalEventFormSheet
       open={open}
       mode={seen === null ? "new" : "edit"}
-      initialValues={initial}
-      openedOn={openedOn}
+      event={event}
       notice={open ? notice : null}
       isNewEvent={isNewEvent}
       isOnlyThisDate={isOnlyThisDate}

@@ -1,6 +1,7 @@
-import type {
-  EventFormErrors,
-  EventFormValues,
+import {
+  type EventFormErrors,
+  type EventFormValues,
+  TIME_FIELDS,
 } from "@timecalendar/client-core/events"
 import type { TFunction } from "i18next"
 import { type ReactNode, useRef } from "react"
@@ -32,6 +33,14 @@ export type UpdateEventFormValue = <K extends keyof EventFormValues>(
   value: EventFormValues[K],
 ) => void
 
+type Fields = readonly (keyof EventFormValues)[]
+
+/** Hears that the student is in these fields, or left them. */
+export type StudentOnField = {
+  enter: (fields: Fields) => void
+  leave: (fields: Fields) => void
+}
+
 type PersonalEventFieldsProps = {
   values: EventFormValues
   errors: EventFormErrors
@@ -47,6 +56,7 @@ type PersonalEventFieldsProps = {
   locale: AppLocale
   displayZone: string
   update: UpdateEventFormValue
+  student: StudentOnField
   /** Present for an existing event: the form ends with its Delete row. */
   onDelete: (() => void) | undefined
   busy: boolean
@@ -67,6 +77,7 @@ export function PersonalEventFields({
   locale,
   displayZone,
   update,
+  student,
   onDelete,
   busy,
   t,
@@ -85,6 +96,19 @@ export function PersonalEventFields({
       formatClockTime(date, locale, displayZone, uses24HourClock),
   }
 
+  /** Another device changes nothing in a field where the student is. */
+  const typedIn = (field: "title" | "location" | "description") => ({
+    onFocus: () => student.enter([field]),
+    onBlur: () => student.leave([field]),
+  })
+  const inTitle = typedIn("title")
+  const inLocation = typedIn("location")
+  const inNotes = typedIn("description")
+  // The start moves the end: both wait.
+  const whilePicking = {
+    onOpen: () => student.enter(TIME_FIELDS),
+    onClose: () => student.leave(TIME_FIELDS),
+  }
   const reader = { t, locale, zone: displayZone }
   const Layout = ios ? PersonalEventLayoutIos : PersonalEventLayoutAndroid
   return (
@@ -103,6 +127,7 @@ export function PersonalEventFields({
           placeholder={t("personalEvents.form.titlePlaceholder")}
           value={values.title}
           onChangeText={(text) => update("title", text)}
+          {...inTitle}
           autoFocus={autoFocusTitle}
           autoCapitalize="sentences"
           returnKeyType="next"
@@ -120,6 +145,7 @@ export function PersonalEventFields({
           placeholder={t("personalEvents.form.locationPlaceholder")}
           value={values.location}
           onChangeText={(text) => update("location", text)}
+          {...inLocation}
           returnKeyType="next"
           submitBehavior="submit"
           onSubmitEditing={() => notesRef.current?.focus()}
@@ -134,6 +160,7 @@ export function PersonalEventFields({
           zone={displayZone}
           {...formats}
           onChange={(date) => update("startsAt", date)}
+          {...whilePicking}
         />
       }
       end={
@@ -146,6 +173,7 @@ export function PersonalEventFields({
           {...formats}
           error={errors.range && t(`personalEvents.form.error.${errors.range}`)}
           onChange={(date) => update("endsAt", date)}
+          {...whilePicking}
         />
       }
       timeNote={
@@ -180,6 +208,7 @@ export function PersonalEventFields({
           placeholder={t("personalEvents.form.descriptionPlaceholder")}
           value={values.description}
           onChangeText={(text) => update("description", text)}
+          {...inNotes}
           multiline
         />
       }

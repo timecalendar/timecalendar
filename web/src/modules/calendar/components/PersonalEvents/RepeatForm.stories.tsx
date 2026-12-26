@@ -69,7 +69,7 @@ const meta = {
   args: {
     open: true,
     mode: "new",
-    initialValues: basket,
+    event: basket,
     repeating: repeatingWith(),
     onSubmit: fn<PersonalEventFormSheetProps["onSubmit"]>(() =>
       Promise.resolve(),

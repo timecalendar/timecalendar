@@ -54,14 +54,28 @@ export {
   daysBetween,
   type FormClock,
   type FormHours,
+  hoursOf,
   isOfSeries,
   onDayOf,
   replacedDayAfter,
+  timeTypedOver,
   type TypedDays,
   withDayOf,
   withEventMoved,
+  withHoursNow,
   withHoursTyped,
 } from "./formDay"
+export {
+  type HeldFields,
+  knownOf,
+  type TypedTexts,
+  textsOnForm,
+  textsToShow,
+  TIME_FIELDS,
+  withFieldsHeld,
+  withFieldsLeft,
+  withTextTyped,
+} from "./formTexts"
 export {
   type FormTime,
   openFormTime,

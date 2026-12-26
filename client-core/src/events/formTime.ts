@@ -4,10 +4,13 @@ import {
   dayAt,
   type FormClock,
   type FormHours,
+  hoursOf,
+  onDayOf,
   openFormClock,
   replacedDayAfter,
   type TypedDays,
   withEventMoved,
+  withHoursNow,
   withHoursTyped,
 } from "./formDay"
 import type { EventTime } from "./seriesEdit"
@@ -16,7 +19,7 @@ import type { WallClock } from "./zones"
 const MINUTE_MS = 60 * 1000
 
 // The start and the end of an open form whose fields always hold a whole moment, as those of
-// a phone do. What the student typed stays, and the rest goes with the event.
+// a phone do. What the student typed stays, and the rest is what the event has now.
 
 export type FormTime = TypedDays &
   FormHours & {
@@ -25,20 +28,37 @@ export type FormTime = TypedDays &
   }
 
 export const openFormTime = (first: EventTime): FormTime => ({
-  first,
-  asked: first,
+  ...hoursOf(first),
   left: first,
   replacedDay: null,
   isEndDayTyped: false,
 })
 
-/** What the form shows while its event is on the day of this moment. */
+/** The form once its event has the hours of this time. */
+function withTimeNow(
+  form: FormTime,
+  now: EventTime,
+  formClock: FormClock,
+): FormTime {
+  const next = withHoursNow(form, now, formClock)
+  if (next === form) return form
+  const { left, replacedDay, isStartTyped, isEndTyped } = form
+  if (replacedDay === null) return { ...next, left: next.asked }
+  const startsAt = isStartTyped
+    ? left.startsAt
+    : onDayOf(now, left.startsAt, formClock).startsAt
+  const endsAt = isEndTyped ? left.endsAt : withStart(now, startsAt).endsAt
+  return { ...next, left: { startsAt, endsAt } }
+}
+
+/** What the form shows while its event has this time. */
 export function timeOnForm(
   form: FormTime,
-  eventDay: Date,
+  now: EventTime,
   formClock: FormClock,
 ): EventTime {
-  const { left, asked, replacedDay } = form
+  const { left, asked, replacedDay } = withTimeNow(form, now, formClock)
+  const eventDay = now.startsAt
   const clock = openFormClock(formClock)
   const isThere = dayAt(clock, left.startsAt) === dayAt(clock, eventDay)
   return replacedDay !== null || isThere
@@ -76,13 +96,14 @@ function readPicked(
 
 /** The student picked another start, and the event keeps its duration. */
 export function withStartPicked(
-  form: FormTime,
+  before: FormTime,
   picked: Date,
-  eventDay: Date,
+  now: EventTime,
   formClock: FormClock,
 ): FormTime {
   const clock = openFormClock(formClock)
-  const shown = timeOnForm(form, eventDay, formClock)
+  const form = withTimeNow(before, now, formClock)
+  const shown = timeOnForm(form, now, formClock)
   const start = readPicked(clock, {
     shown: shown.startsAt,
     asked: form.asked.startsAt,
@@ -98,14 +119,13 @@ export function withStartPicked(
     ...(isEndAsked && { endsAt }),
   }
   return {
-    ...form,
+    ...withHoursTyped(form, typed, startsAt, formClock),
     left,
-    asked: withHoursTyped(form, typed, form, startsAt, formClock),
     replacedDay: start.isDayTyped
       ? replacedDayAfter(
           form.replacedDay,
           dayOfNumber(start.day),
-          dayOfNumber(dayAt(clock, eventDay)),
+          dayOfNumber(dayAt(clock, now.startsAt)),
         )
       : form.replacedDay,
   }
@@ -113,13 +133,14 @@ export function withStartPicked(
 
 /** The student picked another end. */
 export function withEndPicked(
-  form: FormTime,
+  before: FormTime,
   picked: Date,
-  eventDay: Date,
+  now: EventTime,
   formClock: FormClock,
 ): FormTime {
   const clock = openFormClock(formClock)
-  const { startsAt, endsAt: shown } = timeOnForm(form, eventDay, formClock)
+  const form = withTimeNow(before, now, formClock)
+  const { startsAt, endsAt: shown } = timeOnForm(form, now, formClock)
   const { first, asked } = form
   const end = readPicked(clock, { shown, asked: asked.endsAt, picked })
   const nights = dayAt(clock, first.endsAt) - dayAt(clock, first.startsAt)
@@ -127,16 +148,6 @@ export function withEndPicked(
     ? end.day - dayAt(clock, startsAt) !== nights
     : form.isEndDayTyped
   const endsAt = end.moment
-  return {
-    ...form,
-    left: { startsAt, endsAt },
-    isEndDayTyped,
-    asked: withHoursTyped(
-      form,
-      { endsAt },
-      { isEndDayTyped },
-      startsAt,
-      formClock,
-    ),
-  }
+  const next = { ...form, left: { startsAt, endsAt }, isEndDayTyped }
+  return withHoursTyped(next, { endsAt }, startsAt, formClock)
 }

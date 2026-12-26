@@ -1,3 +1,4 @@
+import type { EventFormValues } from "@timecalendar/client-core/events"
 import { useEffect, useEffectEvent, useState } from "react"
 
 import {
@@ -15,7 +16,7 @@ import {
 import { useStoredEventsOf } from "./hooks"
 import { isMovedFrom, onMovedDate } from "./moved-dates"
 import { type DateInRows, findInRows, readInRows } from "./repeat-form"
-import type { PersonalEvent } from "./types"
+import { formValuesOf, type PersonalEvent, rowToEvent } from "./types"
 import { useWhenMissing } from "./use-when-missing"
 
 // The one place that keeps a date of the student across time: the details, the form, the
@@ -244,10 +245,12 @@ export interface DateOfForm extends LastShown {
   isNewEvent: boolean
   /** The date with its series, as the rows had it last. */
   inRows: DateInRows | null
+  /** What the event had there. Null before the first read. */
+  values: EventFormValues | null
 }
 
 /** What the form keeps of its date from one read to the next. */
-interface Kept extends Pick<DateOfForm, "inRows" | "isNewEvent"> {
+interface Kept extends Pick<DateOfForm, "inRows" | "values" | "isNewEvent"> {
   from: { stored: StoredEvents; date: DateOnScreen } | null
 }
 
@@ -271,11 +274,12 @@ export function useDateOfForm(
   const [kept, setKept] = useState<Kept>(() => ({
     from: null,
     inRows: start ? readInRows(start.date, zone) : null,
+    values: null,
     isNewEvent: false,
   }))
   const followed = useFollowedDate(start ?? null, zone)
   if (!start) return null
-  const { inRows, isNewEvent } = kept
+  const { inRows, values, isNewEvent } = kept
   if (!followed)
     return {
       ...start,
@@ -285,6 +289,7 @@ export function useDateOfForm(
       hasOtherDates: false,
       isNewEvent,
       inRows,
+      values,
     }
   const { date, isAway, gone, row, stored } = followed
   const isDeleted = gone !== null && !followed.isStillThere
@@ -296,6 +301,7 @@ export function useDateOfForm(
       ...kept,
       from: { stored, date },
       inRows: findInRows(stored, date, zone) ?? inRows,
+      values: formValuesOf(rowToEvent(row)),
     })
   else if (hasOtherDates && !isNewEvent) setKept({ ...kept, isNewEvent: true })
   return {
@@ -306,5 +312,6 @@ export function useDateOfForm(
     hasOtherDates,
     isNewEvent,
     inRows,
+    values,
   }
 }

@@ -1,7 +1,6 @@
 import {
   type EventFormValues,
   eventFieldsOf,
-  eventFormValuesOf,
   newEventFormValues,
   type RepeatForm,
   roundUpToHalfHour,
@@ -9,6 +8,7 @@ import {
 import { formatInTimeZone } from "date-fns-tz"
 
 import {
+  formValuesOf,
   newId,
   type NewPersonalEvent,
   type PersonalEvent,
@@ -34,13 +34,7 @@ export const initialEventFormValues = (
   { now, zone }: { now: Date; zone: string },
 ): EventFormValues =>
   existing
-    ? eventFormValuesOf({
-        title: existing.title,
-        color: existing.color,
-        time: { startsAt: existing.startsAt, endsAt: existing.endsAt },
-        location: existing.location ?? null,
-        description: existing.description ?? null,
-      })
+    ? formValuesOf(existing)
     : newEventFormValues(nextHalfHour(now, zone))
 
 /**

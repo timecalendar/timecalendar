@@ -18,7 +18,7 @@ const meta = {
   args: {
     open: true,
     mode: "new",
-    initialValues: newEventFormValues(new Date(2026, 11, 15, 9, 0)),
+    event: newEventFormValues(new Date(2026, 11, 15, 9, 0)),
     onSubmit: fn(() => Promise.resolve()),
     onClose: fn(),
   },
@@ -50,7 +50,7 @@ export const New: Story = {
         }),
         expect.anything(),
         null,
-        args.initialValues,
+        { known: args.event, opened: args.event },
       ),
     )
   },
@@ -58,7 +58,7 @@ export const New: Story = {
 
 export const Errors: Story = {
   args: {
-    initialValues: { ...existing, title: "", endsAt: existing.startsAt },
+    event: { ...existing, title: "", endsAt: existing.startsAt },
   },
   play: async ({ args }) => {
     await userEvent.click(await saveButton("Enregistrer"))
@@ -99,7 +99,7 @@ const night = {
 
 /** Two dates, with their whole names. */
 export const EndsAnotherDay: Story = {
-  args: { mode: "edit", initialValues: night },
+  args: { mode: "edit", event: night },
   play: async () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Finit le même jour" }),
@@ -121,7 +121,7 @@ export const EndsAnotherDay: Story = {
 }
 
 export const EndsAnotherDayInDarkOnAPhone: Story = {
-  args: { mode: "edit", initialValues: night },
+  args: { mode: "edit", event: night },
   globals: { scheme: "dark", ...phone },
 }
 
@@ -129,7 +129,7 @@ export const EndsAnotherDayInDarkOnAPhone: Story = {
 export const LongTitle: Story = {
   args: {
     mode: "edit",
-    initialValues: {
+    event: {
       ...existing,
       title: "Révisions du partiel de probabilités avec toute la promo",
     },
@@ -140,7 +140,7 @@ export const LongTitle: Story = {
 export const Edit: Story = {
   args: {
     mode: "edit",
-    initialValues: { ...existing, color: "#123ABC" },
+    event: { ...existing, color: "#123ABC" },
   },
   play: async () => {
     await expect(
@@ -150,7 +150,7 @@ export const Edit: Story = {
 }
 
 export const EditInDark: Story = {
-  args: { mode: "edit", initialValues: existing },
+  args: { mode: "edit", event: existing },
   globals: { scheme: "dark" },
 }
 
@@ -184,12 +184,12 @@ export const NewOnASmallPhone: Story = {
 
 /** Another tab removed the event while the form was open. */
 export const Gone: Story = {
-  args: { mode: "edit", initialValues: existing, notice: "gone" },
+  args: { mode: "edit", event: existing, notice: "gone" },
 }
 
 /** Another tab changed the event: what is typed stays, and nothing can be saved. */
 export const Changed: Story = {
-  args: { mode: "edit", initialValues: existing, notice: "changed" },
+  args: { mode: "edit", event: existing, notice: "changed" },
   play: async () => {
     await expect(await screen.findByRole("alert")).toHaveTextContent(
       "Cet événement a changé. Rouvrez-le pour continuer.",
@@ -204,7 +204,7 @@ export const ChangedInDarkEnglishOnAPhone: Story = {
 
 /** A date of a series that has its own hours keeps them for itself. */
 export const OnlyThisDate: Story = {
-  args: { mode: "edit", initialValues: existing, isOnlyThisDate: () => true },
+  args: { mode: "edit", event: existing, isOnlyThisDate: () => true },
 }
 
 /** Closing asks first once something is typed. */

@@ -4,7 +4,6 @@ import {
   type AskedQuestion,
   type DateMove,
   type EventFields,
-  isOfSeries,
   type SeenDate,
   type SeriesAnswer,
   type SeriesRequest,
@@ -790,7 +789,7 @@ async function replaceMissingCalendar(
 /** The request about its date where it is now, with the day that the form then shows. */
 function requestNow(request: SeriesRequest, now: SeenDate): SeriesRequest {
   const { edit } = request
-  if (edit.do !== "change" || !isOfSeries(now)) return { ...request, ...now }
+  if (edit.do !== "change") return { ...request, ...now }
   const form = withDayOf(edit.form, now.shownAt, browserClock)
   return { ...now, edit: { ...edit, form } }
 }

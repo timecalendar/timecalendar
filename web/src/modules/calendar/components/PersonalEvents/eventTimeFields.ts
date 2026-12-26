@@ -2,9 +2,12 @@ import {
   daysBetween,
   type EventTime,
   type FormHours,
+  hoursOf,
+  onDayOf,
   replacedDayAfter,
   type TypedDays,
   withEventMoved,
+  withHoursNow,
   withHoursTyped,
   withStart,
 } from "@timecalendar/client-core/events"
@@ -41,7 +44,7 @@ export type EventTimeFields = TypedDays &
     day: string
     /** The student asked for the date of the end, or typed in it. */
     isEndDateAsked: boolean
-    /** The days from the start to the end when the form opened. */
+    /** The days from the start to the end of the event. */
     nights: number
     /**
      * The event whose duration the end keeps when the start changes. A browser reads
@@ -91,8 +94,7 @@ function withAsked(
     const moment = name === "startsAt" ? start : end
     if (isWhole(moment)) typed[name] = moment.value
   }
-  const asked = withHoursTyped(fields, typed, fields, noonOf(day), browserClock)
-  return { ...fields, asked }
+  return withHoursTyped(fields, typed, noonOf(day), browserClock)
 }
 
 /** The event on screen, for the next start. A wrong or incomplete end has none. */
@@ -111,8 +113,7 @@ export const fieldsOf = (first: EventTime): EventTimeFields => {
   const [start, end] = [momentAt(first.startsAt), momentAt(first.endsAt)]
   const day = start.text.date
   return measured({
-    first,
-    asked: first,
+    ...hoursOf(first),
     start,
     end,
     day,
@@ -168,7 +169,8 @@ export function withDayTyped(
   eventDay: string,
 ): EventTimeFields {
   // The hours stay as they were asked for. Only an end whose day was typed moves for good.
-  const next = { ...withStartText(fields, { date }), asked: fields.asked }
+  const { asked, isStartTyped } = fields
+  const next = { ...withStartText(fields, { date }), asked, isStartTyped }
   return {
     ...(fields.isEndDayTyped ? withAsked(["endsAt"], next) : next),
     replacedDay: replacedDayAfter(fields.replacedDay, date, eventDay),
@@ -176,7 +178,7 @@ export function withDayTyped(
 }
 
 /** The event is on this day now. What nobody typed goes there with its hours. */
-export function withDayMoved(
+function withDayMoved(
   fields: EventTimeFields,
   eventDay: string,
 ): EventTimeFields {
@@ -196,6 +198,47 @@ export function withDayMoved(
   if (isWhole(end)) next.end = momentAt(time.endsAt)
   else if (!isEndDayTyped) next.end = typed(end, { date })
   return isEndDayTyped ? measured(next) : next
+}
+
+/** The event has this time now. What nobody typed is as the event has it. */
+export function withTimeNow(
+  fields: EventTimeFields,
+  now: EventTime,
+): EventTimeFields {
+  const [nowStart, nowEnd] = [
+    toDateTimeText(now.startsAt),
+    toDateTimeText(now.endsAt),
+  ]
+  const next = withHoursNow(fields, now, browserClock)
+  if (next === fields) return withDayMoved(fields, nowStart.date)
+  const { start, end, isStartTyped, isEndTyped, isEndDayTyped } = fields
+  const isMoved = fields.replacedDay === null
+  const day = isMoved ? nowStart.date : fields.day
+  const nights = daysBetween(nowStart.date, nowEnd.date)
+  const there = onDayOf(now, noonOf(day), browserClock)
+  const isEndKept = isEndTyped || isEndDayTyped
+
+  if (!isWhole(start))
+    next.start = typed(start, {
+      ...(isMoved && { date: day }),
+      ...(!isStartTyped && start.hour !== "" && { time: nowStart.time }),
+    })
+  else if (!isStartTyped) next.start = momentAt(there.startsAt)
+  else if (isMoved) next.start = momentAt(next.asked.startsAt)
+
+  if (!isWhole(end))
+    next.end = isEndDayTyped
+      ? end
+      : typed(end, { date: daysAfter(day, nights) })
+  else if (!isEndKept) {
+    const { value } = next.start
+    const isAsItIs = !isWhole(next.start) || (isMoved && !isStartTyped)
+    next.end = momentAt(isAsItIs ? there.endsAt : withStart(now, value).endsAt)
+  } else if (isMoved) next.end = momentAt(next.asked.endsAt)
+
+  const from = isEndKept ? fields.from : { ...now, isEndDateAsked: false }
+  const shown = { ...next, day, nights, beforeToggle: null }
+  return isWhole(next.start) ? measured(shown) : { ...shown, from }
 }
 
 export const withEndText = (

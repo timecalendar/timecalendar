@@ -1,4 +1,8 @@
-import type { Repeat } from "@timecalendar/client-core/events"
+import {
+  type EventFormValues,
+  eventFormValuesOf,
+  type Repeat,
+} from "@timecalendar/client-core/events"
 
 import { isoToDate, nullToUndef } from "@/db"
 import type { EventDate } from "@/features/calendar/data"
@@ -51,3 +55,13 @@ export function rowToEvent(row: PersonalEventRow): PersonalEvent {
     description: nullToUndef(row.description),
   }
 }
+
+/** What the form of an event shows. */
+export const formValuesOf = (event: PersonalEvent): EventFormValues =>
+  eventFormValuesOf({
+    title: event.title,
+    color: event.color,
+    time: { startsAt: event.startsAt, endsAt: event.endsAt },
+    location: event.location ?? null,
+    description: event.description ?? null,
+  })

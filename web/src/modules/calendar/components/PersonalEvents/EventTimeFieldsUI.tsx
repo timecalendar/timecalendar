@@ -16,12 +16,13 @@ type Moment = {
 }
 
 export type EventTimeFieldsUIProps = {
-  /** Read once: what is half typed has no time of its own. */
-  initialTime: EventTime
-  /** The day of the event, until the student types another one. */
-  day: Date
+  /** The one of the event: what the student did not type shows it. */
+  now: EventTime
   /** A start or an end is an invalid date while its fields are incomplete. */
   onChange: ChangeTime
+  /** The student is in one of the fields, or left it. */
+  onEnter: (isHour: boolean) => void
+  onLeave: () => void
   start: Moment
   end: Moment
   /** The second date went away: the end can now be before the start. */
@@ -60,9 +61,10 @@ const widthsOf = (hasEndDate: boolean) =>
  * has its own line.
  */
 export function EventTimeFieldsUI({
-  initialTime,
-  day,
+  now,
   onChange,
+  onEnter,
+  onLeave,
   start,
   end,
   onEndsSameDay,
@@ -70,7 +72,7 @@ export function EventTimeFieldsUI({
   const { t } = useTranslation("calendar")
   const errorId = useId()
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const times = useEventTimeFields(initialTime, day, onChange)
+  const times = useEventTimeFields(now, onChange)
   const { hasEndDate } = times
 
   const toggleEndDate = () => {
@@ -104,7 +106,16 @@ export function EventTimeFieldsUI({
 
   return (
     <Box>
-      <Box sx={ROW} onBlur={times.leaveField}>
+      <Box
+        sx={ROW}
+        onFocus={({ target }) =>
+          onEnter(target instanceof HTMLInputElement && target.type === "time")
+        }
+        onBlur={() => {
+          times.leaveField()
+          onLeave()
+        }}
+      >
         <DateField
           {...stateOf(start)}
           label={hasEndDate ? names.startDate : t("personalEvents.form.date")}

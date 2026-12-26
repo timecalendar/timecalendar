@@ -1,49 +1,47 @@
-import type { EventTime } from "@timecalendar/client-core/events"
+import { type EventTime, timeTypedOver } from "@timecalendar/client-core/events"
 import { useLayoutEffect, useRef, useState } from "react"
-import { type DateTimeText, noonOf, toDateTimeText } from "./dateTimeText"
+import { browserClock } from "../../business/dateHelpers"
+import { type DateTimeText, toDateTimeText } from "./dateTimeText"
 import {
   fieldsOf,
   hasEndDate,
   isWhole,
-  withDayMoved,
   withDayTyped,
   withEndDateToggled,
   withEndText,
   withFieldLeft,
   withStartText,
+  withTimeNow,
   type EventTimeFields,
 } from "./eventTimeFields"
 
 export type ChangeTime = (
   time: EventTime,
-  /** The day of the event that the student typed another one over. */
-  replacedDay: Date | null,
+  /** The one of the event, on the day that the student typed another one over. */
+  opened: EventTime,
 ) => void
 
-/** What the fields of a start and an end show, and what the form gets of it. */
-export function useEventTimeFields(
-  initial: EventTime,
-  day: Date,
-  onChange: ChangeTime,
-) {
-  // As the student left them: a day where the event only passes leaves nothing in them.
-  const [left, setLeft] = useState(() => fieldsOf(initial))
-  const { date: eventDay } = toDateTimeText(day)
-  const fields = withDayMoved(left, eventDay)
-  const send = ({ start, end, replacedDay }: EventTimeFields) =>
+/** What the fields show of the time that an event has now, and what the form gets of it. */
+export function useEventTimeFields(now: EventTime, onChange: ChangeTime) {
+  // As the student left them: a time that the event only has for a while leaves nothing.
+  const [left, setLeft] = useState(() => fieldsOf(now))
+  const { date: eventDay } = toDateTimeText(now.startsAt)
+  const fields = withTimeNow(left, now)
+  const send = (next: EventTimeFields) =>
     onChange(
-      { startsAt: start.value, endsAt: end.value },
-      replacedDay === null ? null : noonOf(replacedDay),
+      { startsAt: next.start.value, endsAt: next.end.value },
+      timeTypedOver(next, now, browserClock),
     )
   const change = (next: EventTimeFields) => {
     setLeft(next)
     send(next)
   }
 
-  const sentOn = useRef(eventDay)
+  const time = `${now.startsAt.getTime()} ${now.endsAt.getTime()}`
+  const sentFor = useRef(time)
   useLayoutEffect(() => {
-    if (sentOn.current === eventDay) return
-    sentOn.current = eventDay
+    if (sentFor.current === time) return
+    sentFor.current = time
     send(fields)
   })
 

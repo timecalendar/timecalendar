@@ -239,15 +239,19 @@ describe.each(OTHER_PLACES)(
       partOf: { event: series.id, day: "2027-03-25" },
       time: inMarch(26, "01:15", "02:45"),
     }
-    let moveTo: (day: number) => Promise<void>
+    /** To this day at 10:00, or with the hours that it has. */
+    let moveTo: (day: number, keepsHours?: "its hours") => Promise<void>
     beforeEach(async () => {
       toast.dismiss()
       const { write, elsewhere } = await openElsewhere(open)
       const personalEvents = [series, own]
       const content = { personalEvents, dateMarks: [], tasks: [] }
       await elsewhere(() => write(storeContent(seriesContentOf(content))))
-      moveTo = async (day) => {
-        const time = inMarch(day, "08:00", "10:00")
+      moveTo = async (day, keepsHours) => {
+        const [start, end] = keepsHours
+          ? [day === 28 ? "01:15" : "00:15", "01:45"]
+          : ["08:00", "10:00"]
+        const time = inMarch(day, start, end)
         await elsewhere(() =>
           write((tx) => tx.set("personalEvents", NIGHT, { time })),
         )
@@ -276,18 +280,17 @@ describe.each(OTHER_PLACES)(
     )
 
     it("keeps no old hour: an end typed on the way", async () => {
-      await moveTo(28)
+      await moveTo(28, "its hours")
       await itShows("2027-03-28 03:15  03:45")
       await fill("Heure de fin", "05:00")
-      await moveTo(29)
+      await moveTo(29, "its hours")
       await itShows("2027-03-29 02:15  05:00")
       await questionTakesAnswers()
       await saves()
-      // The start of now, and the length on screen.
       await waitFor(() =>
         expect(storedNight()).toEqual({
           title: "Basket",
-          ...inMarch(29, "08:00", "10:45"),
+          ...inMarch(29, "00:15", "03:00"),
         }),
       )
     })
@@ -299,10 +302,10 @@ describe.each(OTHER_PLACES)(
       "keeps a start typed before, and an end typed on the way: %s",
       async (typed, onSunday, saved) => {
         await fill("Heure de début", typed)
-        await moveTo(28)
+        await moveTo(28, "its hours")
         await itShows(onSunday)
         await fill("Heure de fin", "05:00")
-        await moveTo(29)
+        await moveTo(29, "its hours")
         await itShows(`2027-03-29 ${typed}  05:00`)
         await questionTakesAnswers()
         await saves()
@@ -315,15 +318,18 @@ describe.each(OTHER_PLACES)(
       },
     )
 
-    // A known limit: that day shows 02:15 at 03:15 too, so nothing says that it was typed.
-    it("does not save on that day a start of 03:15 that was typed before", async () => {
+    it("keeps a start of 03:15 typed before, on the day that shows 02:15 there", async () => {
       await fill("Heure de début", "03:15")
       await moveTo(28)
-      await itShows("2027-03-28 03:15  04:45")
+      await userEvent.click(field("Titre"))
+      await itShows("2027-03-28 03:15  05:15")
       await questionTakesAnswers()
       await saves()
       await waitFor(() =>
-        expect(storedNight().start).toBe("2027-03-28T08:00:00.000Z"),
+        expect(storedNight()).toEqual({
+          title: "Basket",
+          ...inMarch(28, "01:15", "03:15"),
+        }),
       )
     })
   },
