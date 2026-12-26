@@ -2804,10 +2804,13 @@ export class World {
           if (action.does === "addAgain") return this.#addAgain(one, action.n)
           if (action.does === "changeOwner")
             return this.#changeOwner(one, action.n, action.field)
+          if (action.does === "press")
+            return this.#restoreOffer(one, action.n, action)
           return this.#edit(one, choice, action.n, action.field)
         }
         device.onTheWay = async () => {
           if (other && !other.isGone) await act(other)
+          for (const next of action.meanwhile ?? []) await this.#act(next)
           this.#now += action.minutes * MINUTE
         }
         return this.#syncWith(device, [action.fate], { rest: "offline" })

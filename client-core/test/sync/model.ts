@@ -286,14 +286,21 @@ class Server {
       ...(isLive(present) ? [present] : []),
       ...tasks.toSorted((a, b) => (a.record < b.record ? -1 : 1)),
     ]
-    const hasUnseen = items.some((item) =>
-      [
-        ...KINDS[item.kind as KindName].offeredBack,
-        ...(item === present ? [] : ["owner"]),
-      ].some(
-        (name) =>
-          (item.fields[name]?.version ?? 0) > this.#seenBy(change, item, name),
-      ),
+    // Without a list, only `seen` decides.
+    const shown = change.tasks?.slice(0, ACCOUNT_LIMITS.shownTasks)
+    const isNotShown = (item: LiveRecord) =>
+      item !== present && shown?.includes(item.record) === false
+    const hasUnseen = items.some(
+      (item) =>
+        isNotShown(item) ||
+        [
+          ...KINDS[item.kind as KindName].offeredBack,
+          ...(item === present ? [] : ["owner"]),
+        ].some(
+          (name) =>
+            (item.fields[name]?.version ?? 0) >
+            this.#seenBy(change, item, name),
+        ),
     )
     const [version = 0] = items.map((item) =>
       this.#mark(item.kind, item.record, hasUnseen ? item.fields : undefined),

@@ -14,7 +14,13 @@ export const WITH_EVENT_BUGS: readonly Bug[] = [
     name: "goneFlagNotSent",
     what: "a device deletes a task with its event, and does not say that it is why",
     research: [],
-    patches: [[REQUEST, '(fields.includes("owner") && {', "(false && {"]],
+    patches: [
+      [
+        REQUEST,
+        'fields.includes("owner") && { withEvent',
+        "false && { withEvent",
+      ],
+    ],
   },
   {
     name: "goneFlagIgnored",
@@ -59,8 +65,16 @@ export const WITH_EVENT_BUGS: readonly Bug[] = [
     patches: [
       [
         QUEUE_EDIT,
-        "...deleteOne(edit, rows, rows),",
-        "...deleteOne(edit, rows, rows, rows.findLast(isMove)),",
+        "...deleteOne(edit, rows, rows, getShownTasks(edit, records)),",
+        `...deleteOne(
+      edit,
+      rows,
+      rows,
+      edit.kind === "task" && rows.some(isMove)
+        ? ["owner"]
+        : getShownTasks(edit, records),
+      rows.findLast(isMove),
+    ),`,
       ],
     ],
   },

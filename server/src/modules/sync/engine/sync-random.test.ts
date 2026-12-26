@@ -220,6 +220,9 @@ class Student {
         ...change,
         delete: true,
         ...(this.often(0.5) && { withEvent: true }),
+        ...(this.often(0.6) && {
+          tasks: ["t1", "t2", "t3"].filter(() => this.often(0.6)),
+        }),
       }
     const all = this.fieldsOf(kind)
     // Whole items often enough: a creation needs its fields.

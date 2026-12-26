@@ -1404,6 +1404,7 @@ const deletions: Exchange[] = [
         at: AT,
         seen: 40,
         delete: true,
+        tasks: [],
       },
     ]),
     answer: {
@@ -1455,6 +1456,7 @@ const deletions: Exchange[] = [
         seen: 40,
         replaces: [id("c", 1)],
         delete: true,
+        tasks: [EVENT_TASK],
       },
     ]),
     answer: {
@@ -1501,6 +1503,7 @@ const deletions: Exchange[] = [
         seen: 40,
         replaces: [id("c", 1)],
         delete: true,
+        tasks: [EVENT],
       },
     ]),
     answer: {
@@ -1570,6 +1573,7 @@ const deletions: Exchange[] = [
         seen: 40,
         replaces: [id("c", 1)],
         delete: true,
+        tasks: [EVENT_TASK, id("a", 3)],
       },
     ]),
     answer: {
@@ -1602,6 +1606,60 @@ const deletions: Exchange[] = [
         },
       ],
       position: 45,
+      count: 0,
+    },
+  },
+  {
+    ...SYNC,
+    name: "an event deleted while one of its tasks was not on the screen",
+    about:
+      "This device had read everything, but it did not show the second task on the event: it had moved it elsewhere, and that move was lost. The deletion names the first task only, so the second one counts as not seen, whatever `seen` says. The event and both tasks carry their content.",
+    before: server(41, [
+      stored("personalEvent", EVENT, 30, DENTIST),
+      stored("task", EVENT_TASK, 30, VITALE),
+      stored("task", id("a", 3), 41, { ...VITALE, position: "k" }),
+    ]),
+    request: request(41, [
+      {
+        id: id("c", 1),
+        kind: "personalEvent",
+        record: EVENT,
+        at: LATER,
+        seen: 41,
+        delete: true,
+        tasks: [EVENT_TASK],
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 1), status: "ok", version: 42 }],
+      records: [
+        {
+          kind: "personalEvent",
+          record: EVENT,
+          version: 42,
+          deleted: true,
+          discarded: DENTIST,
+          discardedVersions: writtenAt(30, DENTIST),
+        },
+        {
+          kind: "task",
+          record: EVENT_TASK,
+          version: 43,
+          deleted: true,
+          discarded: VITALE,
+          discardedVersions: writtenAt(30, VITALE),
+        },
+        {
+          kind: "task",
+          record: id("a", 3),
+          version: 44,
+          deleted: true,
+          discarded: { ...VITALE, position: "k" },
+          discardedVersions: writtenAt(41, VITALE),
+        },
+      ],
+      position: 44,
       count: 0,
     },
   },
@@ -1844,6 +1902,7 @@ const deletions: Exchange[] = [
         at: LATER,
         seen: 38,
         delete: true,
+        tasks: [CLASS_TASK, OTHER_TASK, id("a", 14), id("a", 15)],
       },
       goneWithEvent(2, CLASS_TASK, AT),
       goneWithEvent(3, OTHER_TASK, AT),

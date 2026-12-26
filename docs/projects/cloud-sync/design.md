@@ -255,6 +255,9 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
 - A change carries `set` or `"delete": true`. The creation of a calendar carries `link` beside `set`.
   The deletion of a task carries `"withEvent": true` when the student deleted its event and not the task itself (see
   Deletions). The server ignores it on any other change.
+  The deletion of an event carries `tasks`, the ids of the tasks that the device showed on it, also when there are none.
+  The server reads at most 500. A task of the event that is not in the list counts as not seen. Without the list, only
+  `seen` decides. The list is never a reason to refuse the change, and the server ignores it on any other change.
 - A change of a calendar that the account already has may carry `link` too: this is how a student adds again a calendar that
   the server no longer has, or gives a new link to one that stopped. The server uses it only when it no longer has the
   calendar behind this subscription, or when that calendar stopped (its refresh failed for 5 days, on 3 different days, with
@@ -339,14 +342,17 @@ refused change is not remembered: sent again, it is decided again.
 
 - `discarded` is the whole item as it was. It accompanies a deletion that threw away a text the deleting device had
   not seen: the `text` of a task, or the `title`, `time`, `location`, `description` or `repeat` of an event
-  ([D02](decisions/D02-conflict-rules.md)). An event and its tasks count together: one such text among them, or a task
-  moved to the event since the device last looked, and the event and every task deleted with it all carry `discarded`. A
+  ([D02](decisions/D02-conflict-rules.md)). An event and its tasks count together: one such text among them, a task
+  moved to the event since the device last looked, or a task that is not in `tasks`, and the event and every task deleted
+  with it all carry `discarded`. A
   move does not count when the task is deleted by its own id. Every device receives it with the deletion. It disappears
   with the text of the item, after 30 days.
 - `discardedVersions` comes with `discarded`: for each field, the version it was written with. A field written by the change
   that deletes the item, as in a move to a deleted event, has the version of the marker.
 - Deleting an event deletes the tasks the account has for it: the event first, then each task by id, each with its own version.
   The device sends one deletion, the one of the event. Its `replaces` holds the ids waiting on the event and on its tasks.
+  Its `tasks` names the tasks that the device showed on the event, also when there are none. A device may have read that a
+  task is there and not show it: its own change of that task hides it, or its tables were emptied.
   A task that moved to this event is still on another one for the account until the account takes that move. Before that, the
   device deletes it by its own id too, with its own `seen`, also when the creation of the task waits: that creation may have
   arrived, and only its answer be lost. For a task that the account never had, this leaves a marker.
@@ -851,3 +857,6 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a task that goes only because its event does, `withEvent`): approved by advisor (Claude Opus 5.6
   xhigh, task cloud-sync-server-1-advisor-moved-task, round 1), 2026-12-26, verdict `approve_with_edits`, required edits
   applied; mandate: "auto until the end"; evidence `main` at `9f1be8882`
+- Design, amendment (the deletion of an event names its tasks, `tasks`): approved by advisor (Claude Opus 5.6 xhigh, task
+  93f77451-b3dc-4964-acdb-7c01836b1caf, round 1), 2026-12-26, verdict `revise`, option C chosen; mandate: "auto until the
+  end"

@@ -4,6 +4,7 @@ import { ASKED_AGAIN_BUGS } from "./askedAgainBugs"
 import { GONE_WITH_EVENT_BUGS } from "./goneWithEventBugs"
 import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
 import { EXCUSE_BUGS } from "./excuseBugs"
+import { SHOWN_TASK_BUGS } from "./shownTaskBugs"
 import { WITH_EVENT_BUGS } from "./withEventBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
@@ -430,6 +431,7 @@ export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_EDIT_BUGS,
   ...MOVED_TO_DELETED_BUGS,
   ...WITH_EVENT_BUGS,
+  ...SHOWN_TASK_BUGS,
   ...ASKED_AGAIN_BUGS,
   ...GONE_WITH_EVENT_BUGS,
   ...EXCUSE_BUGS,

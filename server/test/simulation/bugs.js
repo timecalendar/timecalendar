@@ -78,6 +78,13 @@ module.exports.SERVER_BUGS = {
   goneFlagIgnored: [
     [TASK_RULES, "if (!isWithEvent || ", "if (isWithEvent || !isWithEvent || "],
   ],
+  shownTasksIgnored: [
+    [
+      APPLIER,
+      "change.shownTasks?.has(item.recordId) === false",
+      "change.shownTasks?.has(item.recordId) === null",
+    ],
+  ],
   marker: [
     [APPLIER, "!present && this.work.hasRoomForAnItem()", "false as boolean"],
   ],
