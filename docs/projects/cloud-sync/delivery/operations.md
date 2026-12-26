@@ -68,6 +68,4 @@ with `POST /v1/calendars/sync`. The thread "Before version 4" has this for its r
 
 Once a phone release with #810 is out, production never goes back to a server without #744 and #792.
 
-To follow: `calendar_sync_total` counts a success before the calendar is saved.
-
 Task keys: `cloud-sync-ops-1-<ticket>-<role>-<n>`. Next action: none. T39 belongs to the thread "Sign-in setup".
