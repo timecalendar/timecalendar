@@ -236,6 +236,51 @@ const GOES: readonly Case[] = [
   ),
 ]
 
+/** A task whose class is gone, that the student puts on an event on two devices. */
+const WITHOUT_CLASS = {
+  before: [add(0, task), write(0, "old"), ...EVENTS, sync(0), sync(1)],
+}
+const ATTACHED: readonly Case[] = [
+  devices(
+    "a task of a class, that the other device attached to another event later",
+    [...GONE, move(1, THIRD), ...END],
+    staysOn("Third"),
+    WITHOUT_CLASS,
+  ),
+  devices(
+    "the same, and the answer of the first one is lost",
+    [
+      move(0, THERE),
+      loseAnswer(0),
+      sync(1),
+      removeEvent(0, THERE),
+      move(1, THIRD),
+      ...END,
+    ],
+    staysOn("Third"),
+    WITHOUT_CLASS,
+  ),
+  devices(
+    "a task of a class, that the other device attached to another event earlier",
+    [move(1, THIRD), ...GONE, ...END],
+    isGone,
+    WITHOUT_CLASS,
+  ),
+  // Accepted (edge case 122).
+  devices(
+    "a task of a class, and the account hears of the deletion first",
+    [...GONE, move(1, THIRD), sync(0), sync(1), sync(0)],
+    isGone,
+    WITHOUT_CLASS,
+  ),
+  devices(
+    "a task of a class, that the student deletes itself",
+    [move(0, THERE), remove(0, task), move(1, THIRD), ...END],
+    isGone,
+    WITHOUT_CLASS,
+  ),
+]
+
 const COPIED = [
   write(0, "typed"),
   move(0, THERE),
@@ -263,6 +308,19 @@ const BETWEEN: readonly Case[] = [
       ...END,
     ],
     staysOn("Here"),
+  ),
+  // This device reads the later move while its deletion waits, and leaves it out. The
+  // answer to the deletion brings the task again.
+  devices(
+    "the later move comes while the deletion waits",
+    [
+      move(0, THERE),
+      move(1, THIRD),
+      sync(1),
+      removeDuring(0, event, THERE),
+      ...END,
+    ],
+    staysOn("Third"),
   ),
   // The deletion of the event throws this text away, and the copy offers it. A text that
   // the account has before the deletion stays.
@@ -361,13 +419,14 @@ const FOR_THE_JUDGE: readonly Case[] = [
 
 const [, between] = STAYS
 const [earlier, itself, , earlierWithText] = GOES
+const [attachedLater, , attachedEarlier, , attachedItself] = ATTACHED
 /** What each bug of `goneWithEventBugs.ts` breaks. */
 export const GONE_WITH_EVENT_SPOTS = Object.entries({
-  goneFlagNotSent: STAYS,
-  goneFlagIgnored: [...STAYS, ...FOR_THE_JUDGE],
+  goneFlagNotSent: [...STAYS, attachedLater],
+  goneFlagIgnored: [...STAYS, attachedLater, ...FOR_THE_JUDGE],
   goneFlagNow: [between],
-  goneFlagWins: [earlier, earlierWithText],
-  goneFlagForItself: [itself],
+  goneFlagWins: [earlier, earlierWithText, attachedEarlier],
+  goneFlagForItself: [itself, attachedItself],
 }).flatMap(([bug, cases]) =>
   cases.flatMap((one) => (one ? [{ bug, one }] : [])),
 )
@@ -375,6 +434,7 @@ export const GONE_WITH_EVENT_SPOTS = Object.entries({
 export const GONE_WITH_EVENT: readonly Case[] = [
   ...STAYS,
   ...GOES,
+  ...ATTACHED,
   ...BETWEEN,
   ...FOR_THE_JUDGE,
 ]
