@@ -24,6 +24,17 @@ export const keyOf = ({ kind, recordId }: ItemName) => `${kind}\n${recordId}`
 /** The result of a change, without its id. */
 export type Outcome = Omit<SyncResult, "id">
 
+/** By field of `discarded`, the version that its value was written with. */
+export const discardedVersionsOf = ({
+  discarded,
+  fieldVersions,
+}: Pick<SyncItem, "discarded" | "fieldVersions">): Record<string, number> =>
+  Object.fromEntries(
+    Object.keys(discarded ?? {})
+      .filter((name) => fieldVersions[name])
+      .map((name) => [name, fieldVersions[name].version]),
+  )
+
 /** The size of a value in an answer and in the table, in bytes. */
 export const sizeOf = (value: unknown): number =>
   Buffer.byteLength(JSON.stringify(value))

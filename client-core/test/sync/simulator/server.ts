@@ -92,6 +92,7 @@ type Deleted = {
   version: number
   deletedAt: number
   discarded?: Fields
+  discardedVersions?: Record<string, number>
   mergedInto?: string
 }
 export type Stored = Live | Deleted
@@ -198,6 +199,11 @@ function toJsonb(value: Json): Json {
 const valuesOf = ({ fields }: Live): Fields =>
   Object.fromEntries(
     Object.entries(fields).map(([name, { value }]) => [name, value]),
+  )
+
+const versionsOf = ({ fields }: Live): Record<string, number> =>
+  Object.fromEntries(
+    Object.entries(fields).map(([name, { version }]) => [name, version]),
   )
 
 const ownerEventOf = (fields: Fields) =>
@@ -314,9 +320,15 @@ class Exchange {
     }
   }
 
-  #markGone({ kind, record }: Live, discarded: Fields): number {
+  /** The fields that win are written by the change that deletes the item. */
+  #markGone(item: Live, winning: Fields): number {
+    const { kind, record } = item
     const version = ++this.#account.version
-    this.#store({ kind, record, version, deletedAt: this.#now, discarded })
+    const discarded = { ...valuesOf(item), ...winning }
+    const discardedVersions = versionsOf(item)
+    for (const name of Object.keys(winning)) discardedVersions[name] = version
+    const gone = { kind, record, version, discardedVersions }
+    this.#store({ ...gone, deletedAt: this.#now, discarded })
     return version
   }
 
@@ -345,18 +357,21 @@ class Exchange {
           this.#seenOf(change, item.kind, item.record, name),
       ),
     )
-    const mark = (kindOf: string, id: string, discarded?: Fields) =>
+    const mark = (kindOf: string, id: string, item?: Live) => {
+      const discarded = item && valuesOf(item)
       this.#store({
         kind: kindOf,
         record: id,
         version: ++this.#account.version,
         deletedAt: this.#now,
         ...(discarded && hasUnseen && { discarded }),
+        ...(item && { discardedVersions: versionsOf(item) }),
       })
+    }
     // A marker, also for an item that the server never knew.
     if (live.length === 0 || !isLive(items[0])) mark(kind, record)
     const version = this.#account.version + (isLive(items[0]) ? 1 : 0)
-    for (const item of live) mark(item.kind, item.record, valuesOf(item))
+    for (const item of live) mark(item.kind, item.record, item)
     return version
   }
 
@@ -543,10 +558,7 @@ class Exchange {
       return {
         outcome: {
           status: "gone",
-          version: this.#markGone(present, {
-            ...valuesOf(present),
-            ...winning,
-          }),
+          version: this.#markGone(present, winning),
         },
       }
 
@@ -617,13 +629,17 @@ class Exchange {
           calendar: this.#calendars.byId.get(stored.calendar ?? "") ?? null,
         }),
       }
-    const { deletedAt, discarded, mergedInto } = stored
+    const { deletedAt, discarded, discardedVersions, mergedInto } = stored
     return {
       kind,
       record,
       version,
       deleted: true,
-      ...(discarded && this.#now - deletedAt <= 30 * DAY && { discarded }),
+      ...(discarded &&
+        this.#now - deletedAt <= 30 * DAY && {
+          discarded,
+          ...(discardedVersions && { discardedVersions }),
+        }),
       ...(mergedInto !== undefined && { mergedInto }),
     }
   }

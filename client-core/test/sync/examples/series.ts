@@ -12,6 +12,7 @@ import {
   server,
   stored,
   SYNC,
+  writtenAt,
 } from "./data"
 import type { Exchange } from "./types"
 
@@ -366,6 +367,7 @@ export const SERIES: Exchange[] = [
           version: 43,
           deleted: true,
           discarded: { ...PRACTICE, repeat: { ...RULE, every: 2 } },
+          discardedVersions: writtenAt(40, PRACTICE, { repeat: 42 }),
         },
       ],
       position: 43,

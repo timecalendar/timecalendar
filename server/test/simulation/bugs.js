@@ -71,8 +71,8 @@ module.exports.SERVER_BUGS = {
   moveNotOffered: [
     [
       TASK_RULES,
-      'work.mark("task", record, { discarded })',
-      'work.mark("task", record)',
+      "discarded,\n          written: Object.keys(winning),",
+      "written: Object.keys(winning),",
     ],
   ],
   marker: [
