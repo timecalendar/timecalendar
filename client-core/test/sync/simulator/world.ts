@@ -377,6 +377,13 @@ type Process = {
   kill: () => void
 }
 
+/** What an app writes, and when it decided to: another tab may write in between. */
+type Decided = {
+  operations: readonly SyncOperation[]
+  revision: Snapshot["revision"]
+  decidedAt: number
+}
+
 /** The storage, and all that was ever written in it, to copy a device. */
 type Disk = {
   storage: SyncStorage
@@ -707,6 +714,8 @@ export class World {
       },
       apply: async (operations, revision) => {
         const process = getProcess()
+        // The app has just decided. Another tab may take time before this is written.
+        const decidedAt = this.#now
         const { busy } = device
         if (busy && !process.isStudent && writes++ >= busy.before) {
           device.busy = null
@@ -716,7 +725,7 @@ export class World {
         }
         await this.#step(device, process)
         const result = await this.#inTurn(device.disk, () =>
-          this.#applyOf(device, process, operations, revision),
+          this.#applyOf(device, process, { operations, revision, decidedAt }),
         )
         await this.#step(device, process)
         return result
@@ -728,8 +737,7 @@ export class World {
   async #applyOf(
     device: Device,
     process: Process,
-    operations: readonly SyncOperation[],
-    revision: Snapshot["revision"],
+    { operations, revision, decidedAt }: Decided,
   ) {
     const before = await this.#dump(device)
     const { offers, queue, memory } = await device.disk.storage.read([])
@@ -801,7 +809,12 @@ export class World {
         const now = await this.#holdingOf(device)
         // Joining another account ends the lines: see `leaves`.
         if (device.account !== null)
-          this.judge.keepsAsked(device.id, { dump: before, offers }, now)
+          this.judge.keepsAsked(
+            device.id,
+            { dump: before, offers },
+            now,
+            decidedAt,
+          )
         const heard = this.#getHeard(device.disk)
         this.judge.received(
           device.id,
@@ -1132,18 +1145,17 @@ export class World {
       this.#checkSeries((rules) => {
         rules.holds(`account ${account}`, live)
       })
+      const isAsked =
+        device !== null && this.devices[device]?.session === account
       this.judge.served(account, live, {
         device,
-        sent,
+        sent: isAsked ? sent : new Map(),
         asked,
         settled: settled.map((change) => ({
           change,
           result: results.get(change.id) ?? null,
         })),
-        added:
-          device !== null && this.devices[device]?.session === account
-            ? added
-            : [],
+        added: isAsked ? added : [],
         refused,
         course: this.server.getCourse(String(account)),
         delay,
