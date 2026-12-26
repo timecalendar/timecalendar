@@ -21,7 +21,11 @@ import { renderHeaderSide } from "@/test-support/header-actions"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
-import { Colors, resolveResponsiveLayout } from "@/theme"
+import {
+  Colors,
+  resolveEventAppearance,
+  ResponsiveContentWidths,
+} from "@/theme"
 
 import { DEFAULT_SWATCH, SWATCH_PRESETS } from "./color-swatch-presets"
 import { PersonalEventEditor } from "./personal-event-editor"
@@ -356,15 +360,15 @@ describe("PersonalEventFormScreen", () => {
     })
   })
 
-  describe("inset-grouped form", () => {
-    it("lays the sections out in Apple Calendar order on the grouped canvas", async () => {
+  describe("the form of an iPhone", () => {
+    it("lays the cards out in the order of the system, on the greys of a sheet", async () => {
       useEditEvent()
       const view = await render(<PersonalEventFormScreen />)
       expect(
         StyleSheet.flatten(
           view.getByTestId("personal-event-form-layout-owner").props.style,
         ).backgroundColor,
-      ).toBe(Colors.light.backgroundGrouped)
+      ).toBe(Colors.light.backgroundSheet)
       const body = view.getByTestId(
         "personal-event-form-responsive-owner-content",
       )
@@ -388,6 +392,28 @@ describe("PersonalEventFormScreen", () => {
       expect(
         StyleSheet.flatten(body.props.contentContainerStyle),
       ).not.toHaveProperty("gap")
+    })
+
+    it("runs a bar in the color of the event beside its name and its hours", async () => {
+      const view = await render(<PersonalEventFormScreen />)
+      const bar = () =>
+        StyleSheet.flatten(
+          view.getByTestId("personal-event-bar", {
+            includeHiddenElements: true,
+          }).props.style,
+        )
+      const accentOf = (color: string) =>
+        resolveEventAppearance({
+          color,
+          scheme: "light",
+          increasedContrast: false,
+        }).accent
+      expect(bar()).toMatchObject({
+        width: 6,
+        backgroundColor: accentOf(DEFAULT_SWATCH),
+      })
+      await fireEvent.press(view.getByTestId("color-swatch-#3F51B5"))
+      expect(bar().backgroundColor).toBe(accentOf("#3F51B5"))
     })
 
     it("names the borderless inputs and chains the keyboard to the next field", async () => {
@@ -417,7 +443,7 @@ describe("PersonalEventFormScreen", () => {
       expect(titleInput(view)).toHaveProp("autoFocus", false)
     })
 
-    it("keeps the form in the readable lane at every width", async () => {
+    it("keeps the margin of a sheet, and a readable width, at every width", async () => {
       useEditEvent()
       const view = await render(<PersonalEventFormScreen />)
       const owner = view.getByTestId("personal-event-form-responsive-owner")
@@ -429,12 +455,9 @@ describe("PersonalEventFormScreen", () => {
           persist: jest.fn(),
           nativeEvent: { layout: { width, height: 0, x: 0, y: 0 } },
         })
-        const metrics = resolveResponsiveLayout(width, "readable")
         const style = StyleSheet.flatten(body.props.contentContainerStyle)
-        expect(style.maxWidth).toBe(
-          (metrics.maxContentWidth ?? 0) + 2 * metrics.gutter,
-        )
-        expect(style.paddingHorizontal).toBe(metrics.gutter)
+        expect(style.maxWidth).toBe(ResponsiveContentWidths.readable + 2 * 16)
+        expect(style.paddingHorizontal).toBe(16)
       }
     })
 
@@ -555,6 +578,24 @@ describe("PersonalEventFormScreen", () => {
       expect(saved!.startsAt.getUTCMinutes() % 15).toBe(0)
       expect(mockAlert).not.toHaveBeenCalled()
       expect(mockBack).toHaveBeenCalledTimes(1)
+    })
+
+    it("saves a long title and a long note as they were typed", async () => {
+      const title = "Entraînement de basket avec l'équipe de l'école ".repeat(5)
+      const note = "Certificat médical, chaussures de salle\n".repeat(40)
+      const view = await render(<PersonalEventFormScreen />)
+      await typeTitle(view, title)
+      await fireEvent.changeText(
+        view.getByTestId("personal-event-description-input"),
+        note,
+      )
+      expect(titleInput(view)).toHaveProp("value", title)
+      await pressSave(view)
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+      expect(mockCreate.mock.calls[0]?.[0]).toMatchObject({
+        title: title.trim(),
+        description: note.trim(),
+      })
     })
 
     it("saves the selected swatch value unchanged", async () => {

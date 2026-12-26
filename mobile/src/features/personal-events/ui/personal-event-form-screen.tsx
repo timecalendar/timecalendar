@@ -90,7 +90,7 @@ export default function PersonalEventFormScreen() {
       )}
       <RootPage
         scrollsUnderHeader={editable}
-        surface="grouped"
+        surface="sheet"
         lane="readable"
         testID="personal-event-form-layout-owner"
       >
