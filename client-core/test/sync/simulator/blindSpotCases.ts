@@ -2464,6 +2464,33 @@ const REFUSED_THEN_LOST = spot(
   ]),
 )
 
+/**
+ * An empty backup, then one with "first": the device that typed "last" gives nothing
+ * back, and "first" stays (D02, 3). A deletion that another device made before comes.
+ */
+const deletedAfterNewerBackup = (...syncs: readonly Action[]) =>
+  script([EVENT], 0, [
+    backUpServer,
+    add(0),
+    type(0, "first"),
+    sync(0),
+    sync(1),
+    backUpServer,
+    remove(1),
+    { a: "restoreServer", back: 1 },
+    type(0, "last"),
+    sync(0),
+    restoreServer,
+    ...syncs,
+  ])
+const DELETED_AFTER_NEWER_BACKUP: readonly BlindSpot[] = [
+  spot(
+    "silentAfterTwoRestores",
+    "blind spot: the deletion comes before the device has compared with the newer backup",
+    deletedAfterNewerBackup(sync(1), sync(0)),
+  ),
+]
+
 /** Its link is refused for a good reason, and the name behind it for none. */
 const NAME_OF_A_LOST_CALENDAR = spot(
   "shortNameRefused",
@@ -2849,6 +2876,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...BACK_AFTER_TWO_RESTORES,
   REFUSED_THEN_LOST,
   NAME_OF_A_LOST_CALENDAR,
+  ...DELETED_AFTER_NEWER_BACKUP,
   LINK_OF_TWO_RESTORES,
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,

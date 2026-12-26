@@ -2085,6 +2085,22 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "silentAfterTwoRestores",
+    what: "after a second restore, a deletion throws away a text and nothing says it",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/compare.ts`,
+        "      isRestored && version > commonPoint && (isAhead || isUnknown),\n",
+        `      memory.restores.length === 0 &&
+      isRestored &&
+      version > commonPoint &&
+      (isAhead || isUnknown),
+`,
+      ],
+    ],
+  },
+  {
     name: "shortNameRefused",
     what: "a name that is not too long is refused as if it were",
     research: [],

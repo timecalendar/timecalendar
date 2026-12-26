@@ -1,4 +1,5 @@
 import {
+  add,
   backUpServer,
   CALENDAR,
   calendarName,
@@ -8,6 +9,7 @@ import {
   EVENT,
   holds,
   note,
+  remove,
   restoreServer,
   script,
   signIn,
@@ -236,6 +238,28 @@ export const RESTORED_VALUES: readonly Case[] = [
     "restored value: a backup made after a restore is not later than what it lacks",
     seconds(older, backUpServer, restoreServer, sync(0), sync(1), older),
     { accepts: ["wrongOrder"], check: isSecond },
+  ),
+  define(
+    // Seed 1010469. "For the rest, the value of the newer backup stays": the device
+    // gave its title to the older one only, then the deletion of device 1 comes.
+    "restored value: a deletion after the newer backup took the place of the last one",
+    script([EVENT], 0, [
+      backUpServer,
+      add(0),
+      type(0, "first"),
+      sync(0),
+      sync(1),
+      backUpServer,
+      remove(1),
+      older,
+      type(0, "last"),
+      sync(0),
+      restoreServer,
+      sync(0),
+      sync(1),
+      sync(0),
+    ]),
+    { accepts: ["wrongOrder"] },
   ),
   define(
     // Seed 505332. The account did not receive the title as an edit after the first
