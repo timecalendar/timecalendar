@@ -236,6 +236,14 @@ export class SyncDeletedRecord {
   discarded?: Record<string, unknown>
 
   @ApiPropertyOptional({
+    type: "object",
+    additionalProperties: { type: "integer", minimum: 0 },
+    description:
+      "With `discarded`: by field name, the version that its value was written with. A field without one is not known.",
+  })
+  discardedVersions?: Record<string, number>
+
+  @ApiPropertyOptional({
     type: String,
     description: "For a calendar that was merged: the id that stays.",
   })

@@ -108,6 +108,13 @@ export type DeletedRecord<K extends DeletableKind = DeletableKind> = {
      * carry it, or none does. Disappears after 30 days.
      */
     readonly discarded?: Partial<Readonly<FieldsByKind[Kind]>>
+    /**
+     * With `discarded`: by field, the version that its value was written with. A
+     * field without one is not known, and an older server sends none.
+     */
+    readonly discardedVersions?: Readonly<
+      Partial<Record<keyof FieldsByKind[Kind], number>>
+    >
     /** This calendar was merged into the one with this id. */
     readonly mergedInto?: Kind extends "calendar" ? string : never
     readonly fields?: never
@@ -125,6 +132,7 @@ export type AnyRecord = {
   readonly fields?: Fields
   readonly deleted?: true
   readonly discarded?: Fields
+  readonly discardedVersions?: Readonly<Record<string, number>>
   readonly mergedInto?: string
   readonly calendar?: CalendarOnServer | null
 }

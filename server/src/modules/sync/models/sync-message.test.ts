@@ -86,6 +86,7 @@ const ANSWER = {
         done: false,
         position: "V",
       },
+      discardedVersions: { text: 4213, done: 4100, position: 4100 },
     },
     {
       kind: "calendar",
