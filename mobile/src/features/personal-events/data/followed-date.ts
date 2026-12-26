@@ -2,7 +2,7 @@ import type {
   EventFormValues,
   EventTime,
 } from "@timecalendar/client-core/events"
-import { useEffect, useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 
 import {
   type DateOnScreen,
@@ -78,17 +78,31 @@ interface Found {
   row?: PersonalEventRow
 }
 
+/** The row of the list that has this date, whatever its hour. */
+const rowOfList = (
+  list: DatesOfList | undefined,
+  date: DateOnScreen,
+  isClass = false,
+) =>
+  list?.find(
+    (one) =>
+      (one.isClass ?? false) === isClass &&
+      one.date.uid === date.uid &&
+      one.date.day === date.day,
+  )
+
 /**
  * Where the date is now, on a screen that shows all dates or in its list. What was missing,
- * or moved by an edit of the student, is found at the very same moment alone.
+ * or moved by an edit of the student, is found at the very same moment alone. The list
+ * speaks by itself for a class, and while the read of an event is not there.
  */
 function findNow(
   { date: last, isClass }: Following,
-  { stored, list, zone }: Read,
+  { stored, ready, list, zone }: Read,
   mustBeSameMoment: boolean,
 ): Found | undefined {
-  if (isClass) {
-    const now = list?.find((one) => one.isClass && one.date.uid === last.uid)
+  if (isClass || !ready) {
+    const now = rowOfList(list, last, isClass)
     const isSameMoment =
       now?.date.startsAt.getTime() === last.startsAt.getTime()
     return now && (isSameMoment || !mustBeSameMoment) ? now : undefined
@@ -96,13 +110,7 @@ function findNow(
   const row = dateStillShown(stored, last, zone, mustBeSameMoment)
   if (!row) return undefined
   const date = toDateOnScreen(rowToEvent(row))
-  const isListed =
-    !list ||
-    list.some(
-      (one) =>
-        !one.isClass && one.date.uid === date.uid && one.date.day === date.day,
-    )
-  return isListed ? { date, row } : undefined
+  return !list || rowOfList(list, date) ? { date, row } : undefined
 }
 
 /**
@@ -116,35 +124,57 @@ function afterRead(last: Following, found: Found | undefined): Following {
   return isSame ? last : { ...last, date: found.date, isMoved: false }
 }
 
+/**
+ * Where the date is now. A read that is on its way, or that failed, says nothing: the list
+ * alone then does. What is gone stays gone.
+ */
+function readNow(
+  last: Following,
+  read: Read,
+): { now: Following; found: Found | undefined } {
+  if (last.gone || (!read.ready && !read.list))
+    return { now: last, found: undefined }
+  const found = findNow(last, read, last.isAway || last.isMoved)
+  return { now: afterRead(last, found), found }
+}
+
+/** Where a date that was missing is, once its wait ended. */
+function afterWait(
+  last: Following,
+  found: Found | undefined,
+  isTooLate: boolean,
+  isThere: boolean,
+): Following {
+  if (isTooLate) return { ...last, gone: { wasChanged: isThere } }
+  if (!found) return last
+  return { ...last, date: found.date, isAway: false, isMoved: false }
+}
+
 /** Whether the student can open the date again, or pick it again in the list. */
 function isStillOffered(now: Following, read: Read): boolean {
-  if (now.isClass || !isStillThere(read.stored, now.date, read.zone))
-    return false
+  if (now.isClass) return false
   // An event that is over is not in the list any more.
   const isInList = findNow(now, read, false) !== undefined
+  if (!read.ready) return isInList
+  if (!isStillThere(read.stored, now.date, read.zone)) return false
   const isStored = findNow(now, { ...read, list: undefined }, false)
   return isInList || !isStored
 }
 
-/** What is known of the date, with the edits of the student that moved it. */
-function useFollowing(start: DateToFollow | null) {
-  const [state, setState] = useState<Following | null>(null)
-  useEffect(
-    () =>
-      onMovedDate((from, to) =>
-        setState((current) =>
-          current &&
-          !current.gone &&
-          !current.isClass &&
-          isMovedFrom(current.date, from)
-            ? { ...current, date: to, isAway: false, isMoved: true }
-            : current,
-        ),
-      ),
-    [],
-  )
-  const last = start && (state?.start === start ? state : begin(start))
-  return { state, last, setState }
+/**
+ * Where the date is after an edit of the student that moved it. A date that came back too
+ * late stays gone, also when the student edits it before the screen could say so.
+ */
+function afterMove(
+  last: Following,
+  from: DateOnScreen,
+  to: DateOnScreen,
+  isTooLate: boolean,
+): Following {
+  if (last.gone || last.isClass || !isMovedFrom(last.date, from)) return last
+  return isTooLate
+    ? { ...last, date: to, isAway: true, gone: { wasChanged: true } }
+    : { ...last, date: to, isAway: false, isMoved: true }
 }
 
 /**
@@ -158,27 +188,32 @@ export function useFollowedDate(
   zone: string,
   list?: DatesOfList,
 ): FollowedDate | null {
-  const { state, last, setState } = useFollowing(start)
+  const [state, setState] = useState<Following | null>(null)
+  const last = start && (state?.start === start ? state : begin(start))
   const { stored, ready } = useStoredEventsOf(last?.date.uid ?? "")
   const read = { stored, ready, list, zone }
-  // A read that is on its way, or that failed, says nothing. What is gone stays gone.
-  const isRead = last !== null && ready && !last.gone
-  const found = isRead
-    ? findNow(last, read, last.isAway || last.isMoved)
-    : undefined
-  const now = isRead ? afterRead(last, found) : last
+  const { now, found } = last
+    ? readNow(last, read)
+    : { now: null, found: undefined }
   if (now !== state) setState(now)
 
   const isThere = now !== null && (!now.isAway || isStillOffered(now, read))
   const missing = now?.isAway && !now.gone ? now.date : null
-  useWhenMissing(missing, found !== undefined, (isTooLate) =>
-    setState((current) => {
-      if (!current || current.date !== missing) return current
-      if (isTooLate) return { ...current, gone: { wasChanged: isThere } }
-      if (!found) return current
-      return { ...current, date: found.date, isAway: false, isMoved: false }
-    }),
+  const isTooLateNow = useWhenMissing(
+    missing,
+    found !== undefined,
+    (isTooLate) =>
+      setState((current) =>
+        current && current.date === missing
+          ? afterWait(current, found, isTooLate, isThere)
+          : current,
+      ),
   )
+  const move = useEffectEvent((from: DateOnScreen, to: DateOnScreen) => {
+    const isTooLate = isTooLateNow()
+    setState((current) => current && afterMove(current, from, to, isTooLate))
+  })
+  useEffect(() => onMovedDate((from, to) => move(from, to)), [])
 
   if (!now) return null
   const { start: _, ...followed } = now

@@ -9,13 +9,13 @@ export const GONE_AFTER_MS = 500
 /**
  * Tells how a wait ends: too late, or with the date back in time. The clock decides, also
  * when the date is back: a timer stops while the app sleeps. Another object starts to wait
- * again.
+ * again. Gives back whether the wait is over at this moment, also before it was told.
  */
 export function useWhenMissing(
   missing: object | null,
   isBack: boolean,
   onEnd: (isTooLate: boolean) => void,
-) {
+): () => boolean {
   const end = useEffectEvent(onEnd)
   const wait = useRef<{ missing: object; until: number }>(null)
   useEffect(() => {
@@ -27,4 +27,8 @@ export function useWhenMissing(
     const timer = setTimeout(() => end(true), left)
     return () => clearTimeout(timer)
   }, [missing, isBack])
+  return () =>
+    missing !== null &&
+    wait.current?.missing === missing &&
+    wait.current.until <= Date.now()
 }

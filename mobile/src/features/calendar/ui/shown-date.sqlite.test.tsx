@@ -330,6 +330,22 @@ describe("while another device changes it", () => {
     expect(alert.mock.calls).toEqual([[CHANGED]])
   })
 
+  it("closes too when the student adds a task just as the date is back", async () => {
+    await open()
+    await elsewhere("10-22", rename, "following")
+    jest.setSystemTime(Date.now() + 2 * GONE_AFTER_MS)
+    await act(async () => {
+      saveEvents({ rows: [BASKET], marks: [] })
+      const date = ofSeenDate(requestOn("10-29", deletion))
+      addTask({ ...date, zone: "Europe/Paris" }, "Whistle")
+      jest.advanceTimersByTime(0)
+    })
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(alert.mock.calls).toEqual([[CHANGED]])
+    // What was written stays.
+    expect(linesShown()).toContain("10-29 Basketball Whistle")
+  })
+
   it("closes once, with one message, while its page is slow to go", async () => {
     await open()
     await elsewhere("10-22", rename, "following")

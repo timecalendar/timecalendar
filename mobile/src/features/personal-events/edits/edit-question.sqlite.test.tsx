@@ -10,7 +10,11 @@ import { useEffect } from "react"
 import { AccessibilityInfo, ActionSheetIOS, Alert } from "react-native"
 
 import { addTask } from "@/features/event-checklists/data"
-import { GONE_AFTER_MS, ofSeenDate } from "@/features/personal-events/data"
+import {
+  GONE_AFTER_MS,
+  ofSeenDate,
+  tellMoved,
+} from "@/features/personal-events/data"
 import i18n from "@/i18n"
 import {
   clearAppDatabase,
@@ -33,6 +37,7 @@ import { saveEvents } from "@/test-support/task-database"
 import { BASKET, DENTIST, otherRule } from "@/test-support/weekly-series"
 import { Colors } from "@/theme"
 
+import { runEdit } from "./run-edit"
 import { NEW_FOR_MS, usePersonalEventEdit } from "./use-personal-event-edit"
 
 // The question on each system, on the real database: what it says, what it writes, and
@@ -668,6 +673,52 @@ describe("asked from a list, which follows no date", () => {
       await start(day, deletion)
       await answers[day]()
       expect(outcome).toBe("saved")
+    },
+  )
+
+  /** The student writes on that date, on the screen under the question. */
+  const writeHere = async (editOf: typeof rename) => {
+    const request = requestOn("10-15", editOf)
+    const written = await runEdit(request, "Europe/Paris", {
+      confirmDeletion: async () => true,
+      askWhich: async () => "this",
+      onMoved: (shown) => tellMoved(ofSeenDate(request), ofSeenDate(shown)),
+    })
+    expect(written).toBe("saved")
+  }
+  it.each<[string, () => unknown]>([
+    ["renames it", () => writeHere(rename)],
+    ["gives it another hour", () => writeHere(moveHours(1))],
+    ["moves it by a day", () => writeHere(moveBy(1))],
+    ["marks it", () => writeHere(() => ({ do: "own", exam: "yes" }))],
+    [
+      "adds a task to it",
+      () => {
+        const date = ofSeenDate(requestOn("10-15", deletion))
+        addTask({ ...date, zone: "Europe/Paris" }, "Whistle")
+      },
+    ],
+  ])(
+    "writes nothing when the date came back too late and the student %s at once",
+    async (_, change) => {
+      await render(<Harness />)
+      await start("10-15", deletion)
+      await act(async () => {
+        saveEvents({ rows: [DENTIST], marks: [] })
+        jest.advanceTimersByTime(0)
+      })
+      // The app sleeps: the time goes by, and no timer runs.
+      jest.setSystemTime(Date.now() + 2 * GONE_AFTER_MS)
+      await act(async () => {
+        saveEvents({ rows: [PRACTICE, DENTIST], marks: [] })
+        await change()
+        jest.advanceTimersByTime(0)
+      })
+      const before = dump(database)
+      await answers["10-15"]()
+      expect(outcome).toBe("changed")
+      expect(sheet).toHaveBeenCalledTimes(1)
+      expect(dump(database)).toEqual(before)
     },
   )
 

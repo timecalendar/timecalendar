@@ -15,6 +15,7 @@ import { saveTaskPositionsAtStart } from "@/features/event-checklists"
 import { addTask, removeTask } from "@/features/event-checklists/data"
 import type { PersonalEventRow } from "@/features/personal-events"
 import { GONE_AFTER_MS, ofSeenDate } from "@/features/personal-events/data"
+import * as repository from "@/features/personal-events/data/repository"
 import i18n from "@/i18n"
 import {
   clearAppDatabase,
@@ -462,6 +463,116 @@ describe.each([
     await save()
     expect(dump(database)).toEqual(before)
   })
+})
+
+/** The read of one event is held back until `release`, or fails. The list has its own. */
+function holdRead(uid: string, fails: boolean) {
+  const select = repository.selectPersonalEventRow
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const read = jest
+    .spyOn(repository, "selectPersonalEventRow")
+    .mockImplementation((id, ...others) => {
+      const query = select(id, ...others)
+      const isOfScreen = others.length === 0
+      if (id !== uid || !isOfScreen) return query
+      const answer = query.then.bind(query)
+      const fail = () => {
+        throw new Error("cannot read")
+      }
+      jest
+        .spyOn(query, "then")
+        .mockImplementation((onRead, onError) =>
+          fails
+            ? Promise.resolve().then(fail).then(onRead, onError)
+            : held.then(() => answer(onRead, onError)),
+        )
+      if (fails) query.all = fail
+      return query
+    })
+  return { release, restore: () => (release(), read.mockRestore()) }
+}
+
+describe.each([
+  ["is not there yet", false],
+  ["failed", true],
+])("while the read of the event that was picked %s", (_name, fails) => {
+  const insertClass = (day: string) =>
+    db
+      .insert(calendarEvents)
+      .values(
+        classRow({
+          uid: "C-1",
+          start: `2026-10-${day}T09:00:00.000Z`,
+          end: `2026-10-${day}T10:00:00.000Z`,
+        }),
+      )
+      .run()
+  const insertDentist = (day: string) =>
+    saveEvents({
+      rows: [
+        BASKET,
+        {
+          ...DENTIST,
+          startsAt: DENTIST.startsAt.replace("10-27", `10-${day}`),
+          endsAt: DENTIST.endsAt.replace("10-27", `10-${day}`),
+        },
+      ],
+      marks: [],
+    })
+  const kinds = [
+    {
+      kind: "a class",
+      uid: "C-1",
+      insert: insertClass,
+      remove: () => db.delete(calendarEvents).run(),
+    },
+    {
+      kind: "an event of the student",
+      uid: DENTIST.uid,
+      insert: insertDentist,
+      remove: () => saveEvents({ rows: [BASKET], marks: [] }),
+    },
+  ]
+  const returns = [
+    { day: "27", wait: "at once", isPicked: true },
+    { day: "29", wait: "at once", isPicked: false },
+    { day: "27", wait: "after half a second", isPicked: false },
+  ]
+  it.each(
+    kinds.flatMap((one) => returns.map((other) => ({ ...one, ...other }))),
+  )(
+    "$kind that left the list and is back on $day October $wait: picked is $isPicked",
+    async ({ uid, insert, remove, day, wait, isPicked }) => {
+      mockParams.mockReturnValue({})
+      insert("27")
+      const read = holdRead(uid, fails)
+      try {
+        const row = `task-add-event-${uid}`
+        const { view, pick, type, save, waits } = await open(row)
+        await pick(row)
+        await type("Water")
+        expect(ticked(view)).toEqual([row])
+        await elsewhere(remove)
+        waits("Water")
+        if (wait !== "at once") await tooLong()
+        await elsewhere(() => insert(day))
+        await elsewhere(read.release)
+        expect(ticked(view)).toEqual(isPicked ? [row] : [])
+        await save()
+        const added = [...readTaskRows().values()].filter(
+          ({ content }) => content === "Water",
+        )
+        expect(added.map(({ eventUid }) => eventUid)).toEqual(
+          isPicked ? [uid] : [],
+        )
+      } finally {
+        read.restore()
+      }
+    },
+  )
 })
 
 it("keeps the text when the class that was picked is gone", async () => {
