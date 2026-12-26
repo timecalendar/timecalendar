@@ -2,11 +2,12 @@ import { datesOf } from "./dates"
 import { type Day, dayOfNumber, numberOfDay } from "./days"
 import { gives, nameOf, readDateOf, type Series } from "./families"
 import { leftBy, untilAfter } from "./leftDates"
-import { type DateOfSeries, hasBefore, numberOf } from "./openDate"
-import { readRepeat } from "./repeat"
+import { type DateOfSeries, hasBefore, numberOf, startOf } from "./openDate"
+import { daysOfRule, readRepeat } from "./repeat"
 import type { SeriesEdit, SeriesEvent } from "./seriesEdit"
 import {
   dayShown,
+  isShownBy,
   moveRule,
   readChange,
   type TypedChange,
@@ -34,7 +35,8 @@ type Context = { all: readonly Series<SeriesEvent>[]; clock: ZoneClock }
 /**
  * The name of the first date of a new repetition. On an earlier day than the open date, it
  * takes the name of that day, so that no event of its own holds the open date. Not over
- * another date, which stays where it is.
+ * another date, which stays where it is, nor over the start of another part: that one would
+ * end this part, and show the dates that the open one covers.
  */
 function startOnForm(
   { series, day }: DateOfSeries,
@@ -42,6 +44,8 @@ function startOnForm(
   all: Context["all"],
 ): Day {
   if (name >= day) return day
+  const starts = series.starts.filter((start) => start >= name && start <= day)
+  if (starts.length > (startOf(series) >= name ? 1 : 0)) return day
   const isTaken = all.some(
     (one) =>
       one.family === series.family &&
@@ -95,6 +99,8 @@ function seriesAfter(
   const series = endlessAfter(opened, typed, answer, context)
   const { times } = typed.rule
   if (!series || times === undefined) return series
+  // Once is the open date alone, when the picked days leave it out.
+  if (times === 1 && typed.isLeftOut) return null
   const until = untilAfter(leftBy(opened, typed, series), times)
   return until === null
     ? null
@@ -107,15 +113,25 @@ function seriesAfter(
  */
 function isSameOnForm(
   { series, day }: DateOfSeries,
-  { onForm }: TypedChange,
+  { onForm, day: from }: TypedChange,
   { rest, all }: Record<"rest" | "all", Series<SeriesEvent>>,
 ): boolean {
   if (!gives(all, nameOf(all.repeat, numberOfDay(rest.repeat.from))))
     return false
   // Between the day of the form and the open date, only one that starts by then has dates.
   const shown = dayShown(onForm, series.clock)
-  const last = numberOf(series, day) - 1
-  return rest.first <= shown || !!datesOf(all, shown + 1, last).next().done
+  if (rest.first <= shown) return true
+  // The open date is the one of the series on the day of the form, or shows beside it.
+  const isOne = from === shown && isShownBy(all, onForm)
+  for (const number of daysOfRule(all.repeat, shown, numberOf(series, day))) {
+    const name = nameOf(all.repeat, number)
+    // The open date leaves its old day, which "all" gives again.
+    const isOpen = isOne && number === shown
+    const isGiven = !isOpen && !all.hidden.has(name)
+    const isChanged = all.changes.some((date) => date.day === name)
+    if (name === day || isGiven || isChanged) return false
+  }
+  return true
 }
 
 /**

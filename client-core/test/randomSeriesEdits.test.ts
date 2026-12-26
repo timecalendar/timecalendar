@@ -34,6 +34,7 @@ import {
   type Range,
   receive,
   receiveAll,
+  receiveBoth,
   type Row,
   tasksOfNewSeries,
   textOf,
@@ -54,6 +55,8 @@ const RANGE: Range = {
 /** The dates that an edit moves stay in the range. */
 const LAST_EDIT = new Date("2027-03-01")
 const FAMILIES = 400
+/** In several tests: one that plays them all takes too long on a slow machine. */
+const PER_TEST = 25
 const EDITS = 4
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -1317,52 +1320,6 @@ const inBothOrders = (...[one, two]: Both): Both[] => [
   [two, one],
 ]
 
-/** What the account holds once two devices wrote without having seen each other. */
-function receiveBoth(content: SeriesContent, [first, second]: Both) {
-  const typed = new Set(
-    first.flatMap((write) =>
-      write.do === "change" && write.by === "student"
-        ? Object.keys(write.fields).map((name) => `${write.record} ${name}`)
-        : [],
-    ),
-  )
-  return second.reduce(
-    (present, write) => {
-      const { do: action, kind, record } = write
-      const { events, tasks, marks } = present
-      const has =
-        kind === "dateMark"
-          ? marks.some(({ date }) => createIds().dateMark(date) === record)
-          : [...events, ...tasks].some(({ id }) => id === record)
-      if (action !== "create" && !has) return present
-      if (kind === "dateMark" && has) {
-        const { hidden } = write.fields
-        return receive(present, { ...write, do: "change", fields: { hidden } })
-      }
-      // Both made the same date an event of its own: the copies are the same.
-      if (action === "create" && has) return present
-      if (kind !== "personalEvent" || action === "create")
-        return receive(present, write)
-      if (action === "change") {
-        // What was typed on the other device wins over a repair.
-        const fields = Object.fromEntries(
-          Object.entries(write.fields).filter(
-            ([name]) =>
-              write.by === "student" || !typed.has(`${record} ${name}`),
-          ),
-        )
-        return receive(present, { ...write, fields })
-      }
-      const owned = tasks.filter(
-        ({ owner }) =>
-          "personalEvent" in owner && owner.personalEvent === record,
-      )
-      return receive(present, { ...write, tasks: owned.map(({ id }) => id) })
-    },
-    receiveAll(content, first),
-  )
-}
-
 /** Two devices each edit one of the parts: both edits hold, and no date comes back. */
 function checkBothAtOnce({ world, content, plan, twins }: Leaving) {
   const rows = calendarOf(content, RANGE)
@@ -1675,10 +1632,17 @@ function playFamily(seed: number): string[] {
 }
 
 describe("random edits of random series", { timeout: 60_000 }, () => {
-  it("keep every rule", () => {
-    for (let seed = 1; seed <= FAMILIES; seed += 1)
+  const firsts = Array.from(
+    { length: FAMILIES / PER_TEST },
+    (_, rank) => rank * PER_TEST + 1,
+  )
+
+  it.each(firsts)("keep every rule, from %i", (first) => {
+    for (let seed = first; seed < first + PER_TEST; seed += 1)
       expect({ seed, faults: playFamily(seed) }).toEqual({ seed, faults: [] })
-    // The seeds still draw every kind of edit.
+  })
+
+  it("still draw every kind of edit", () => {
     expect(played.edits).toBeGreaterThan(FAMILIES * 2)
     for (const answer of ["this", "following", "all"])
       for (const action of ["change", "delete"])

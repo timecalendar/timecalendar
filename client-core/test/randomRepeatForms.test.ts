@@ -16,11 +16,12 @@ import {
   type SeriesContent,
   type SeriesEdit,
   type SeriesEvent,
+  type SeriesWrite,
   type ShownDate,
   type Weekday,
 } from "../src/events"
 import { faultsOf } from "./repeatForms"
-import { clock, createIds, receiveAll } from "./seriesEdits"
+import { clock, createIds, receiveAll, receiveBoth } from "./seriesEdits"
 import { createRandom, type Random } from "./sync/simulator/script"
 
 // Random series and random forms, from fixed seeds: for each answer that is offered, the
@@ -29,6 +30,10 @@ import { createRandom, type Random } from "./sync/simulator/script"
 // edits too, as they are in the hands of a student.
 
 const SERIES = 400
+/** In several tests: one that plays them all takes too long on a slow machine. */
+const PER_TEST = 20
+/** More than a day, over the night when the clocks change: the first seeds have none. */
+const RARE = [60226]
 const FORMS = 5
 const DAY_MS = 24 * 60 * 60 * 1000
 const HOUR_MS = 60 * 60 * 1000
@@ -123,14 +128,14 @@ function movedIn(random: Random, row: Row): EventFormValues {
   return formOf(row.event, time)
 }
 
-/** What a student, or two devices at once, did to the series before. */
-function changeSome(
+/** An edit of the series, and an answer that is offered. */
+function writesIn(
   content: SeriesContent,
   random: Random,
   ids: ReturnType<typeof createIds>,
-): SeriesContent {
+): SeriesWrite[] {
   const rows = rowsOf(content)
-  if (rows.length === 0) return content
+  if (rows.length === 0) return []
   const row = random.pick(rows)
   const opened = formOf(row.event, row)
   const edit: SeriesEdit = random.isTrue(0.35)
@@ -144,14 +149,25 @@ function changeSome(
       }
   const asked = { content, open: openOf(row), edit, clock }
   const question = questionOfSeriesEdit(asked)
-  if (!question) return content
+  if (!question) return []
   const answer =
     question.ask === "choose"
       ? random.pick([...question.answers, ...question.answers.slice(0, 1)])
           .answer
       : question.answer
-  const plan = planSeriesEdit({ ...asked, question, answer, ids })
-  const after = plan ? receiveAll(content, plan.writes) : content
+  return planSeriesEdit({ ...asked, question, answer, ids })?.writes ?? []
+}
+
+/** What a student, or two devices at once, did to the series before. */
+function changeSome(
+  content: SeriesContent,
+  random: Random,
+  ids: ReturnType<typeof createIds>,
+): SeriesContent {
+  const writes = writesIn(content, random, ids)
+  const after = random.isTrue(0.25)
+    ? receiveBoth(content, [writes, writesIn(content, random, ids)])
+    : receiveAll(content, writes)
   const own = after.events.find(({ partOf, repeat }) => partOf && !repeat)
   if (!own || random.isTrue(0.85)) return after
   // Another device moved the same date, and both stay.
@@ -162,8 +178,17 @@ function changeSome(
   return { ...after, events: [...after.events, twin] }
 }
 
+/** The days that the series already has, picked by hand. */
+const sameDays = ({ every, unit, weekdays, from }: Repeat): RepeatChoice => ({
+  every,
+  unit,
+  weekdays:
+    unit === "week" ? (weekdays ?? [weekdayOf(numberOfDay(from))]) : null,
+})
+
 function choiceIn(random: Random, repeat: Repeat | null): RepeatChoice {
   if (repeat && random.isTrue(0.2)) return choiceOf(repeat)
+  if (repeat && random.isTrue(0.15)) return sameDays(repeat)
   const unit = random.pick(UNITS)
   const isPicked = unit === "week" && random.isTrue(0.6)
   return {
@@ -181,6 +206,29 @@ function endIn(random: Random, start: Date): RepeatEnd {
   return { by, day: dayOfNumber(day) }
 }
 
+/** A new repetition from some days before the open date, on both days or on one. */
+function earlierIn(random: Random, row: Row, zone: string) {
+  const days = random.pick([-6, -5, -4, -3, -2, -1])
+  const move = (date: Date) => new Date(date.getTime() + days * DAY_MS)
+  const { startsAt, endsAt } = row
+  const time = { startsAt: move(startsAt), endsAt: move(endsAt) }
+  const dayOf = (date: Date) =>
+    weekdayOf(Math.floor((date.getTime() + offsetOf(date, zone)) / DAY_MS))
+  const picked = new Set([
+    dayOf(time.startsAt),
+    random.isTrue() ? dayOf(startsAt) : random.pick(weekdaysIn(random)),
+  ])
+  const weekdays = [...picked].sort((a, b) => a - b)
+  const choice: RepeatChoice = { every: 1, unit: "week", weekdays }
+  return { saved: formOf(row.event, time), choice }
+}
+
+/** The end that the form shows already, by its day or by its number of times. */
+function sameEnd(input: RepeatFormInput, random: Random): RepeatEnd {
+  const { end, dates } = readRepeatForm(input)
+  return dates && random.isTrue(0.3) ? { by: "times", times: dates.count } : end
+}
+
 /** A form that a student could fill in, on a date of the calendar or on a new event. */
 function inputIn(
   content: SeriesContent,
@@ -192,7 +240,10 @@ function inputIn(
   const event = newEvent(random, zone)
   const row = isNew ? { event, day: null, ...event.time } : random.pick(rows)
   const opened = formOf(row.event, row)
-  const saved = random.isTrue(0.4) ? movedIn(random, row) : opened
+  const earlier =
+    !isNew && random.isTrue(0.2) ? earlierIn(random, row, zone) : null
+  const saved =
+    earlier?.saved ?? (random.isTrue(0.4) ? movedIn(random, row) : opened)
   const repeat =
     row.event.repeat ??
     content.events.find(
@@ -200,53 +251,73 @@ function inputIn(
     )?.repeat ??
     null
   const isChoice = !repeat || random.isTrue(0.6)
-  return {
+  const choice = earlier?.choice ?? choiceIn(random, repeat as Repeat | null)
+  const input: RepeatFormInput = {
     content,
     open: isNew ? null : openOf(row),
     form: { opened, saved },
     repeat: {
-      ...(isChoice && { choice: choiceIn(random, repeat as Repeat | null) }),
-      ...(random.isTrue(0.75) && { end: endIn(random, saved.startsAt) }),
+      ...((isChoice || earlier) && { choice }),
     },
     zone,
     clock,
   }
+  if (random.isTrue(0.2)) return input
+  const isSame = random.isTrue(0.15)
+  const end = isSame ? sameEnd(input, random) : endIn(random, saved.startsAt)
+  return { ...input, repeat: { ...input.repeat, end } }
 }
 
 const textOf = ({ content, open, form, repeat }: RepeatFormInput) =>
   JSON.stringify({ events: content.events, open, form, repeat })
 
 describe("random forms", () => {
-  it("say the dates that each answer leaves in the calendar", () => {
+  const seen: Record<string, number> = {}
+  const count = (name: string) => (seen[name] = (seen[name] ?? 0) + 1)
+  const firsts = Array.from(
+    { length: SERIES / PER_TEST },
+    (_, rank) => rank * PER_TEST + 1,
+  )
+
+  function faultsFrom(seed: number): string[] {
     const faults: string[] = []
-    const seen: Record<string, number> = {}
-    const count = (name: string) => (seen[name] = (seen[name] ?? 0) + 1)
-    for (let seed = 1; seed <= SERIES; seed += 1) {
-      const random = createRandom(seed)
-      let made = 0
-      const ids = { ...createIds(), newId: () => `before ${(made += 1)}` }
-      const zone = random.pick(ZONES)
-      const event = newEvent(random, zone)
-      const isLone = random.isTrue(0.1)
-      let content: SeriesContent = {
-        events: [isLone ? event : withRepeat(event, random, zone)],
-        marks: [],
-        tasks: [],
-      }
-      for (let left = random.upTo(4); left > 0; left -= 1)
-        content = changeSome(content, random, ids)
-      for (let left = FORMS; left > 0; left -= 1) {
-        const input = inputIn(content, random, zone)
-        if (!input) continue
-        const found = faultsOf(input)
-        const { error } = readRepeatForm(input)
-        count(error ?? (input.open ? found.answers.join() : "new"))
-        for (const fault of found.faults)
-          faults.push(`seed ${seed}: ${fault}\n${textOf(input)}`)
-      }
+    const random = createRandom(seed)
+    let made = 0
+    const ids = { ...createIds(), newId: () => `before ${(made += 1)}` }
+    const zone = random.pick(ZONES)
+    const event = newEvent(random, zone)
+    const isLone = random.isTrue(0.1)
+    let content: SeriesContent = {
+      events: [isLone ? event : withRepeat(event, random, zone)],
+      marks: [],
+      tasks: [],
     }
+    for (let left = random.upTo(4); left > 0; left -= 1)
+      content = changeSome(content, random, ids)
+    for (let left = FORMS; left > 0; left -= 1) {
+      const input = inputIn(content, random, zone)
+      if (!input) continue
+      const found = faultsOf(input)
+      const { error } = readRepeatForm(input)
+      count(error ?? (input.open ? found.answers.join() : "new"))
+      for (const fault of found.faults)
+        faults.push(`seed ${seed}: ${fault}\n${textOf(input)}`)
+    }
+    return faults
+  }
+
+  it.each(firsts)("say the dates that each answer leaves, from %i", (first) => {
+    const faults: string[] = []
+    for (let seed = first; seed < first + PER_TEST; seed += 1)
+      faults.push(...faultsFrom(seed))
     expect(faults.slice(0, 6)).toEqual([])
-    // What the seeds must keep reaching.
+  })
+
+  it.each(RARE)("say them for a rare series too: %i", (seed) => {
+    expect(faultsFrom(seed)).toEqual([])
+  })
+
+  it("reach every kind of answer", () => {
     for (const name of [
       "new",
       "all",

@@ -214,6 +214,7 @@ function isSameEnd(
   count: number | undefined,
 ): boolean {
   if (end.by === "never") return stored === null
+  if (until === null) return false
   if (until === stored || (end.by === "date" && until === shown)) return true
   return end.by === "times" && stored !== shown && end.times === count
 }
@@ -270,21 +271,21 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
   const picked = values.end ? readEnd(values.end, start) : { change: {} }
   const wrongEnd = "error" in picked ? picked.error : null
   const change = "error" in picked ? parts : { ...parts, ...picked.change }
-  const left = wrongEnd ? null : read(change).left
-  const until = wrongEnd
-    ? null
-    : values.end
-      ? (change.until ?? left?.series.repeat.until ?? null)
-      : shown
+  const typed = wrongEnd ? null : read(change).left
+  const typedUntil = change.until ?? typed?.series.repeat.until ?? null
+  const isEndChanged =
+    wrongEnd !== null ||
+    (values.end !== undefined &&
+      !isSameEnd(values.end, typedUntil, ends, kept.left?.dates?.count))
+  // The same end keeps the dates that are there, with those that moved after it.
+  const left = isEndChanged ? typed : kept.left
+  const isTyped = isEndChanged || values.end?.by === "date"
+  const until = wrongEnd ? null : isTyped ? typedUntil : shown
   const rule = kept.rule && { ...kept.rule, until }
   // In a series, the open date stays where it is. Said also while the end is typed.
   const isFirstLater = !repeat && rule !== null && rule.from !== kept.day
   const [first = null] = isFirstLater ? ((left ?? kept.left)?.next ?? []) : []
-  const isEndChanged =
-    values.end !== undefined &&
-    !isSameEnd(values.end, until, ends, kept.left?.dates?.count)
-  const isChanged =
-    !isSameChoice(choice, had) || wrongEnd !== null || isEndChanged
+  const isChanged = !isSameChoice(choice, had) || isEndChanged
 
   const errorWithoutDates = (): RepeatFormError => {
     // Once is the open date alone, when the picked days leave it out.
@@ -295,6 +296,7 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
       : "noDates"
   }
   const error = wrongEnd ?? (left ? null : errorWithoutDates())
+  const saved = isEndChanged ? change : parts
   return {
     ...nothing,
     next: left?.next ?? [],
@@ -312,7 +314,7 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
     skips: rule && skipsOf(rule),
     error,
     isChanged,
-    edit: isChanged && !error ? change : undefined,
+    edit: isChanged && !error ? saved : undefined,
     created:
       left && !found
         ? {

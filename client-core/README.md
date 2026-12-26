@@ -746,16 +746,19 @@ const form = readRepeatForm({
   sentences around it, null or empty when there is nothing to say.
 - On an earlier day than the open date, a new repetition starts on the day of the form: its
   first date takes the name of that day. When another date shows between the two, or was
-  changed there, it stays, and the open date alone goes before it. "Tous" is then offered
-  only when it gives the same dates.
+  changed there, or another part starts there, also one that shows no date, it stays, and
+  the open date alone goes before it. "Tous" is then offered only when it gives the same
+  dates: not when the open date would leave its old day to another one, or show twice.
 - The open date is always the first one, also when the picked days leave it out: "3 fois" is
-  that date and two more. Once is then an error, for nothing would repeat.
+  that date and two more. Once is then an error, for nothing would repeat. The days that
+  the series already has count as picked too, when the student picks them again.
 - The words are true for each answer that is offered. A number of times is kept as `times`
   in `edit`, and `planSeriesEdit` turns it into a day for the answer, with the dates that
   the series has at that moment. The answers can store other days, but their last date is
   the same.
 - A series cut in two ends, in the form, on the last date that its part shows, whatever its
-  rule holds. It is stored only when the student picks another end.
+  rule holds. It is stored only when the student picks another end: the same one, typed
+  again by its day or its number of times, keeps the dates that are there.
 - With an `error`, save nothing. Else a new event is saved with `created`, and an event that
   exists with `edit` as the `repeat` of its `SeriesEdit`. `isChanged` tells the form that
   closing it would lose something.

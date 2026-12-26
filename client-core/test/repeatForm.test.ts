@@ -641,6 +641,25 @@ describe("a part that another one follows", () => {
     expect(form.dates?.isLastOnEnd).toBe(false)
   })
 
+  it("keeps its dates when its end is typed again", () => {
+    const partOf = { event: "basket", day: "2026-10-15" }
+    const moved = eventOf("own", "10-13", { partOf })
+    const after = {
+      ...next,
+      partOf: { event: "basket", day: "2026-10-22" },
+      time: eventOf("next", "10-22").time,
+      repeat: { ...RULE, from: "2026-10-22", until: null },
+    }
+    const where = { ...cut(), content: thursdays({}, [moved, after]) }
+    const before = read({}, where)
+    expect(before).toMatchObject({
+      end: until("2026-10-13"),
+      dates: { count: 3, last: at("10-13"), isLastOnEnd: true },
+    })
+    for (const end of [until("2026-10-13"), times(3)])
+      expect(read({ end }, where)).toEqual({ ...before, end })
+  })
+
   it("cannot happen more often than it has dates", () => {
     expect(read({ end: times(3) }, cut())).toMatchObject({
       error: "tooManyTimes",
@@ -734,6 +753,154 @@ describe("a new rule from an earlier day", () => {
     const form = readRepeatForm(input)
     expect(form.next).toEqual([at("10-12"), at("10-15"), at("10-19")])
     expect(faultsOf(input)).toEqual({ faults: [], answers: ["all"] })
+  })
+})
+
+describe("all the events, for a new rule from an earlier day", () => {
+  const onSaturday = { open: OPEN, saved: "10-10" }
+  const until29 = { ...MONDAYS_AND_THURSDAYS, until: "2026-10-29" }
+  const own = (day: string) =>
+    eventOf("own", day.slice(5), {
+      title: "Match",
+      partOf: { event: "basket", day },
+    })
+
+  it.each([
+    // The new rule gives Thursday the 15th too, which this answer would leave there.
+    ["the day that the open date leaves", [], [4, 6], ["10-17", "10-22"]],
+    // Monday the 12th was changed: it belongs to the first part, or counts here.
+    [
+      "a changed date in between",
+      [own("2026-10-12")],
+      [1, 6],
+      ["10-17", "10-19"],
+    ],
+  ] as const)("is not offered over %s", (_, others, weekdays, dates) => {
+    const where = { ...onSaturday, content: thursdays(until29, [...others]) }
+    const choice = { ...week, weekdays }
+    const input = inputOf({ choice, end: times(3) }, where)
+    expect(readRepeatForm(input).next).toEqual(
+      ["10-10", ...dates].map((date) => at(date)),
+    )
+    expect(faultsOf(input)).toEqual({ faults: [], answers: ["following"] })
+  })
+
+  it("is not offered over the date that left the day of the form", () => {
+    const left = eventOf("own", "10-20", {
+      partOf: { event: "basket", day: "2026-10-12" },
+    })
+    const content = thursdays(until29, [left])
+    const choice = { ...week, weekdays: [1, 6] } as const
+    const where = { open: OPEN, saved: "10-12", content }
+    const input = inputOf({ choice, end: times(3) }, where)
+    // Only "all" would count the 20th among the three.
+    expect(readRepeatForm(input).dates?.last).toEqual(at("10-19"))
+    expect(faultsOf(input)).toEqual({ faults: [], answers: ["following"] })
+  })
+
+  it("is not offered on a date that was there before, which would show twice", () => {
+    const moved = eventOf("own", "10-10", {
+      partOf: { event: "basket", day: "2026-10-15" },
+    })
+    const where = {
+      content: thursdays(until29, [moved]),
+      open: { event: "own", day: "2026-10-15" },
+      opened: "10-10",
+      saved: "10-10",
+    }
+    const input = inputOf({ choice: { ...week, weekdays: [6] } }, where)
+    expect(readRepeatForm(input).next).toEqual(
+      ["10-10", "10-17", "10-24"].map((date) => at(date)),
+    )
+    expect(faultsOf(input)).toEqual({ faults: [], answers: ["following"] })
+  })
+
+  it("is offered when both give the same dates", () => {
+    const where = { ...onSaturday, content: thursdays(until29) }
+    const input = inputOf({ choice: { ...week, weekdays: [6] } }, where)
+    expect(faultsOf(input)).toEqual({
+      faults: [],
+      answers: ["following", "all"],
+    })
+  })
+})
+
+describe("a part that shows no date, before the one that moves", () => {
+  const partOf = (day: Day) => ({ event: "basket", day })
+  const part = (id: string, day: Day, from: Day) =>
+    eventOf(id, from.slice(5), {
+      repeat: { ...RULE, from, until: null },
+      partOf: partOf(day),
+    })
+  const choice = { ...week, weekdays: [1, 4] } as const
+  const where = (...others: SeriesEvent[]) => ({
+    content: thursdays({}, [
+      part("moved", "2026-10-22", "2026-10-22"),
+      ...others,
+    ]),
+    open: { event: "moved", day: "2026-10-22" },
+    opened: "10-22",
+    saved: "10-12",
+  })
+
+  // Two devices: one moved the 15th to the 29th, the other cut on the 22nd.
+  it("stays without a date when it starts between the two days", () => {
+    const silent = part("silent", "2026-10-15", "2026-10-29")
+    const input = inputOf({ choice, end: times(3) }, where(silent))
+    const form = readRepeatForm(input)
+    expect(form.next).toEqual([at("10-12"), at("10-26"), at("10-29")])
+    expect(faultsOf(input)).toEqual({ faults: [], answers: ["all"] })
+  })
+
+  it("does not cut the one that starts on the same day", () => {
+    const silent = part("silent", "2026-10-22", "2026-11-12")
+    const next = part("next", "2026-11-05", "2026-11-05")
+    const input = inputOf(
+      { choice, end: until("2026-12-17") },
+      where(silent, next),
+    )
+    const form = readRepeatForm(input)
+    expect(form.next).toEqual([at("10-12"), at("10-26"), at("10-29")])
+    expect(form.dates).toMatchObject({ count: 4, last: at("11-02") })
+    expect(faultsOf(input).faults).toEqual([])
+  })
+})
+
+describe("the days that the series already has, picked again", () => {
+  const onFriday = { open: OPEN, saved: "10-16" }
+
+  it.each([
+    ["Thursday", {}, [4], ["10-16", "10-22"]],
+    ["Monday and Thursday", MONDAYS_AND_THURSDAYS, [1, 4], ["10-16", "10-19"]],
+  ] as const)(
+    "win over the day of the form: %s",
+    (_, rule, weekdays, dates) => {
+      const where = { ...onFriday, content: thursdays(rule) }
+      const choice = { ...week, weekdays }
+      const input = inputOf({ choice, end: times(2) }, where)
+      const form = readRepeatForm(input)
+      expect(form.next).toEqual(dates.map((date) => at(date)))
+      expect(form.rule?.from).toBe("2026-10-15")
+      expect(faultsOf(input)).toEqual({
+        faults: [],
+        answers: ["following", "all"],
+      })
+      expect(read({ choice, end: times(1) }, where)).toMatchObject({
+        error: "noDates",
+        edit: undefined,
+      })
+    },
+  )
+
+  it("leave the others where they are when no other end is typed", () => {
+    const where = { ...onFriday, content: thursdays() }
+    const input = inputOf({ choice: { ...week, weekdays: [4] } }, where)
+    expect(readRepeatForm(input).next).toEqual([
+      at("10-16"),
+      at("10-22"),
+      at("10-29"),
+    ])
+    expect(faultsOf(input)).toEqual({ faults: [], answers: ["this"] })
   })
 })
 

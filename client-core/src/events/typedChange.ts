@@ -40,6 +40,8 @@ export type TypedChange = {
   rule: RuleChange
   /** The day or the hour stays on the open date, because the others cannot follow. */
   isTimeLeft: boolean
+  /** The student picked days of the week, and the one of the form is not among them. */
+  isLeftOut: boolean
   /** Another unit, interval or days of the week, and not only another end. */
   isRepetitionNew: boolean
 }
@@ -214,6 +216,10 @@ export function readChange(
   const isRepetitionNew = hasNewRepetition(repeat, rule)
   const weekdays = weekdaysAfter(repeat, rule)
   const isElsewhere = hasOwnTime(opened)
+  const isLeftOut =
+    rule.weekdays !== undefined &&
+    weekdays.length > 0 &&
+    !weekdays.includes(weekdayOf(dayShown(onForm, clock)))
   // A new repetition starts on the day of the form, also when the series was moved
   // elsewhere meanwhile, but not on one that its days of the week leave out.
   const next = isRepetitionNew ? dayShown(onForm, clock) : day + days
@@ -223,7 +229,7 @@ export function readChange(
       ? next === day ||
         weekdays.length === 0 ||
         weekdays.includes(weekdayOf(next))
-      : canMove(opened, days))
+      : canMove(opened, days) && !(isLeftOut && days !== 0))
   // Days of the week keep their dates, whichever comes first.
   const moved =
     !isFollowed || (isRepetitionNew && weekdays.length > 0) ? 0 : days
@@ -232,9 +238,11 @@ export function readChange(
     day: isFollowed ? next : day,
     days: moved,
     hours: isElsewhere ? null : hours,
-    // Days picked as they already were change nothing, also when the day moves.
+    // Days picked as they already were change nothing. When they leave out the day of the
+    // form, only the open date goes there.
     rule: isRepetitionNew ? rule : endIn(rule),
     isTimeLeft: time !== null && !isFollowed,
+    isLeftOut,
     isRepetitionNew,
   }
 }

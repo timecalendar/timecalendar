@@ -22,6 +22,11 @@ import { clock, createIds, receiveAll } from "./seriesEdits"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
+const dayOf = (date: Date, zone: string): Day =>
+  new Date(date.getTime() + (clock(zone)?.(date) ?? 0) * 60_000)
+    .toISOString()
+    .slice(0, 10)
+
 type Row = ShownDate<SeriesEvent>
 type Shown = Pick<RepeatForm, "next"> & {
   count: number
@@ -64,6 +69,25 @@ function rangeOf({ dates, next }: RepeatForm, start: Date) {
     from: new Date(start.getTime() - 60 * DAY_MS),
     to: new Date(last.getTime() + (dates ? 400 : 1) * DAY_MS),
   }
+}
+
+/**
+ * With another repetition, the dates count from the day of the form: one that was moved
+ * from there counts too. Its name may be that of the open date, or an earlier one.
+ */
+function firstCounted(
+  name: Day | null,
+  start: Date,
+  [before, after]: readonly (SeriesEvent | undefined)[],
+): Day | null {
+  if (!name || !before?.repeat || !after?.repeat) return name
+  const [old, repeat] = [before.repeat, after.repeat] as [Repeat, Repeat]
+  const rule = ({ unit, every, weekdays }: Repeat) =>
+    [unit, every, weekdays].join()
+  if (rule(old) === rule(repeat)) return name
+  const day = Date.parse(dayOf(start, repeat.zone)) - repeat.shift * DAY_MS
+  const onForm = new Date(day).toISOString().slice(0, 10)
+  return onForm < name ? onForm : name
 }
 
 /** The dates of the open part from the open one on, once an answer is saved. */
@@ -109,7 +133,10 @@ function savedBy(
     ({ event, startsAt }) =>
       event === own && startsAt.getTime() === start.getTime(),
   )
-  const from = opening?.day ?? open.day
+  const from = firstCounted(opening?.day ?? open.day, start, [
+    content.events.find(({ id }) => id === part.id),
+    find(part.id),
+  ])
   const isLeft = isIn(after, find(part.id) as SeriesEvent)
   return read(
     rows.filter(
@@ -180,11 +207,6 @@ function faultsOfAnswers(
     ? []
     : [`the following ones are ${isOffered ? "" : "not "}offered on ${day}`]
 }
-
-const dayOf = (date: Date, zone: string): Day =>
-  new Date(date.getTime() + (clock(zone)?.(date) ?? 0) * 60_000)
-    .toISOString()
-    .slice(0, 10)
 
 const textOf = ({ count, last, next }: Shown) =>
   `${count} until ${last?.toISOString()}: ${next.map((date) => date.toISOString()).join()}`
