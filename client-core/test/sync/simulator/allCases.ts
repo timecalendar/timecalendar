@@ -6,6 +6,7 @@ import { CASES } from "./cases"
 import { CUT_CREATIONS } from "./cutCreationCases"
 import { CLOSED_LINE_CASES } from "./closedLineCases"
 import { RESTORED_LINE_CASES } from "./restoredLineCases"
+import { EXCUSE_CASES } from "./excuseCases"
 import { JOINING_CASES } from "./joiningCases"
 import { LATE_PAGES, PARTS_OF_CREATIONS } from "./latePageCases"
 import { JOINING_RULE_CASES } from "./joiningRuleCases"
@@ -48,6 +49,7 @@ export const ALL_CASES = [
   ...CASES,
   ...CLOSED_LINE_CASES,
   ...RESTORED_LINE_CASES,
+  ...EXCUSE_CASES,
   ...JOINING_CASES,
   ...JOINING_RULE_CASES,
   ...LINE_CASES,

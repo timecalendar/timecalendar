@@ -1,6 +1,7 @@
 import { type Plugin, runnerImport } from "vite"
 import { type App, loadOldApp } from "./apps"
 import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
+import { EXCUSE_BUGS } from "./excuseBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
 import { SERIES_EDIT_BUGS } from "./seriesEditBugs"
@@ -425,6 +426,7 @@ export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
   ...SERIES_EDIT_BUGS,
   ...MOVED_TO_DELETED_BUGS,
+  ...EXCUSE_BUGS,
   ...BOTH_TEXTS_BUGS,
   {
     name: "saysNothingNew",
