@@ -1,0 +1,19 @@
+name: Proof watch T01
+on:
+  push:
+    branches: ["proof/watch-t01-probe"]
+permissions:
+  contents: read
+concurrency:
+  group: proof-watch-t01-probe-${{ github.sha }}
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./proof/run.sh
