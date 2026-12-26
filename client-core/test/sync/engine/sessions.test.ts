@@ -2000,7 +2000,8 @@ function makeSlow(storage: SyncStorage, steps: number): void {
 describe("the texts still offered when the account ends or changes", () => {
   const SOMEBODY = "b".repeat(32)
   const TEXT = "Thrown away"
-  const [GONE, CLOSED] = ["gone", "closed"] as const
+  // In the order of their ids: both are of the same hour.
+  const [GONE, CLOSED] = ["gone", "old"] as const
   const HERE = event({ title: "Still here" }, "here")
   const RESTORED = getRestoredId({ kind: "personalEvent", record: GONE })
   const offer = (record: string, closed = false): OfferedText => ({
