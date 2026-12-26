@@ -161,3 +161,7 @@ every date, on the phone and on the website. Today they type it again every week
 - Design, amendment (ten cases of two devices accepted without a repair, news asked when an event is opened; the exact copy leaves the search of an open screen, as the verdict of round 5 asks
   when a review finds a hole in it): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-ten-risks, round 6), 2026-12-26, verdict
   `approve_with_edits`, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `1aa7044fd158`
+- D03, amendment (a changed date that two parts give): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-two-owners, round 1), 2026-12-26, verdict
+  `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `9af55db99b36`
+- Design, amendment (a changed date that two parts give, a note typed on an event that shows once): approved by advisor (Claude Opus 5.6 xhigh, tasks repeat-gate-two-owners and
+  repeat-gate-note-once, round 7), 2026-12-26, verdict `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `5d5a3241acd8`

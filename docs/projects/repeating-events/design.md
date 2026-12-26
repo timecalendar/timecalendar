@@ -100,8 +100,8 @@ type Day = string // "2026-10-15", in the zone of the rule
   A move that would change a name is offered for one date only ([D03](decisions/D03-this-following-all.md)).
 - **A family** is the first series and everything that names it. The first series starts the family on its first day, any other one on the day of its `partOf`.
   A series shows the names from its own day until the one before the next series of the family starts. Two that start on the same day both show, so no text is hidden.
-- **A changed date belongs to a series while the rule of that series gives its name.** After a new rule, an earlier end or a deletion of the series, it is an ordinary event: no question, no
-  "Modifié pour cette date", and it follows nothing.
+- **A changed date belongs to a series while the rule of that series gives its name.** After a new rule, an earlier end or a deletion of the series, or when two parts that start on the
+  same day both give it ([D03](decisions/D03-this-following-all.md)), it is an ordinary event: no question, no "Modifié pour cette date", and it follows nothing.
 - **An event that replaces a date hides it by itself,** with or without its mark. The mark is there for the day an old app deletes that event.
   A mark says nothing about an event without a rule. Both of its fields are required when it is created.
 - `Repeat` is one field: two halves of a rule never mix. The rule itself has an equivalent in the calendar standard (RRULE), so an export is
@@ -237,7 +237,8 @@ code on newer data. An older website would leave the browsers already updated re
 - **Two devices that change one series before they sync** can leave a date to correct by hand:
   - One deletes the following dates, the other cuts the series earlier: the second series stays until its own end. After "Jamais" on the first date, a date
     deleted before can show again in that second series.
-  - Both cut it from the same date: both new series show, and the student deletes one.
+  - Both cut it from the same date: both new series show, and the student deletes one. A date changed before the two parts met follows neither of them: the student changes or
+    deletes it apart.
   - Both cut it, and one part covers all the days of the other: the covered part, its notes and its tasks show nowhere until the part that covers it goes. Its dates then appear, which can look
     like a deletion that did not work.
   - If a device that has not seen the other part changes one date meanwhile, that date can show twice in one part and be missing in the other. What was typed stays.
@@ -252,9 +253,10 @@ code on newer data. An older website would leave the browsers already updated re
     its own by a change, an exam or a task, ends or cuts the series before them, or gives the whole series other days. What was typed shows nowhere and is not offered back. It is gone for good when the last date that shows is deleted,
     when the first one gets "Jamais", or when the same field is typed again. One edit is enough when a single date would show it: the only date left in a series, also one kept by "Jamais" that another device makes repeat again, a new end on
     the open day, or later dates that all have their own title. An event made to repeat again on other days keeps the last rule typed, which can be the one of the other device: it can then have no date
-    at all. With three devices, a task can stay on a series without a date: the page "Tâches" still lists it, under the title of its event.
+    at all. The same goes for what was typed on an event that showed once, also a changed date that had become an ordinary event, when the other
+    device makes it repeat and then makes each of its dates an event of its own, for example with a task on each. With three devices, a task can stay on a series without a date: the page "Tâches" still lists it, under the title of its event.
   - One makes an ordinary event repeat, then deletes its first date or moves it after the next one, and the other, which has seen neither, adds a task to that event or types on it: the task shows on
-    the first date that is left, and a title, a place or notes on the dates of the series. Nothing is lost. The same for a date kept by "Jamais" that starts to repeat again,
+    the first date that is left, and a title, a place or notes on the dates of the series. Nothing is lost as long as the series still gives one of its dates. The same for a date kept by "Jamais" that starts to repeat again,
     whichever device makes it repeat, also for what was typed in the same save as "Jamais", and when the other device deleted that date with the following ones.
   - In the other cases, each title, place, note and task is still on a date or offered back, but a date is wrong or shows twice. The student sees it once both devices have synced.
     **A change made for all the dates is missing on some of them:** the other device had just cut the series, and the new part keeps the old title, place, notes, day or hour. The student opens a date of
@@ -312,3 +314,5 @@ code on newer data. An older website would leave the browsers already updated re
 - Design, amendment (ten cases of two devices accepted without a repair, news asked when an event is opened; the exact copy leaves the search of an open screen, as the verdict of round 5 asks
   when a review finds a hole in it): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-ten-risks, round 6), 2026-12-26, verdict
   `approve_with_edits`, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `1aa7044fd158` (without this section)
+- Design, amendment (a changed date that two parts give, a note typed on an event that shows once): approved by advisor (Claude Opus 5.6 xhigh, tasks repeat-gate-two-owners and
+  repeat-gate-note-once, round 7), 2026-12-26, verdict `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `5d5a3241acd8` (without this section)

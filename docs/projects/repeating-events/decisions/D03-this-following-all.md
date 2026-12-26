@@ -53,7 +53,7 @@ Only that difference goes to the series. On a date renamed "Match", a new room f
   marks are set back to visible. If that date already was an event of its own, that event stays, takes the tasks of the series, and the series is deleted. The following dates that were
   changed stay, and so do later parts.
 
-After a cut, each part is a series of its own: "all" and "the following ones" mean the dates of the part that is open. A changed date belongs to the part that covers its name.
+After a cut, each part is a series of its own: "all" and "the following ones" mean the dates of the part that is open. A changed date belongs to the part that covers its name, unless two parts give it (below).
 
 **An event of its own that starts to repeat begins a new family:** its `partOf` is cleared in the same edit. This holds for a changed date that no longer belongs to a series and for a date kept by
 "Jamais". Otherwise it would hide the old series from that day on, or end where the next part starts. The event keeps its id and its tasks. `partOf` is cleared before `repeat` is
@@ -71,8 +71,11 @@ covers it goes, by a deletion or by "Jamais", its own dates show with what was t
 **When both cut it on the same day,** two parts show the same days until the student deletes one. The next change or deletion in one of them first makes that part a series of its own: its `partOf`
 is cleared. The first series has none to clear: when it is the one that is changed, it keeps the family and the other part leaves instead, with the same writes.
 It keeps its removed dates and its last day, and the series before the two parts ends on the day before them. This step alone changes nothing on screen, and from then on neither part can
-touch the other. A date that was already an event of its own in both goes with the part that is changed. After a deletion it stays with the other part, unless it is the open date. An undo does not put
-the two parts together again.
+touch the other. An undo does not put the two parts together again.
+
+**A changed date that both parts give belongs to neither.** Nothing stored says which part it came from, and its title can have been typed on that date alone. It is an ordinary event: it is changed and
+deleted without a question, "Répéter" says "Jamais" on it, and an edit of it does not separate the parts. A change or a deletion of all the dates of one part leaves it as it is. When the parts separate,
+its `partOf` is cleared in the same edit and its name stays hidden in both. Once it is deleted, neither part shows that date again.
 
 **Changed dates follow, field by field.** When the following ones or all are changed, a changed date takes the new value of each field
 that still had the value of the series. It is written as a repair, so what the student typed for that date stays, also when it was typed on another device that had not synced. The
@@ -146,3 +149,5 @@ asks before it deletes, as today.
   option A, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `607339e17e5d` (without this section)
 - D03, amendment (another part between the two days): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-part-between, round 3), 2026-12-26, verdict
   approved with the text of the advisor, applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `728ade462bf6` (without this section)
+- D03, amendment (a changed date that two parts give): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-two-owners, round 1), 2026-12-26, verdict
+  `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `9af55db99b36` (without this section)
