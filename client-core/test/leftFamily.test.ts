@@ -81,6 +81,7 @@ describe.each([
       ["it gets its first task", own(TWO, day), "changed"],
       ["it has another title", change(TWO, day), "changed"],
       ["it has other hours", change(TWO, day, 2), "changed"],
+      ["it is on another day", change(TWO, day, 48), "changed"],
       [
         "it gets a task once they are apart",
         own(change(TWO, other), day),

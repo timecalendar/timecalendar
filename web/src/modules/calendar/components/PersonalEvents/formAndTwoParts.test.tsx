@@ -287,21 +287,37 @@ const makeAgain = async (write: Write, day: string) => {
 
 describe.each(OTHER_PLACES)("a date of two parts, %s", (name, open) => {
   const PARTS = [
-    { part: "Handball", day: "10-29", tile: "Jeudi 29 octobre" },
-    { part: "Swimming", day: "10-28", tile: "Mercredi 28 octobre" },
+    {
+      part: "Handball",
+      day: "10-29",
+      tile: "Jeudi 29 octobre",
+      later: "10-31",
+    },
+    {
+      part: "Swimming",
+      day: "10-28",
+      tile: "Mercredi 28 octobre",
+      later: "10-30",
+    },
   ]
   const EDITS = [
-    { what: "gets a task", change: giveTask },
-    { what: "gets another title", change: giveTitle },
+    { what: "gets a task", moves: false, change: giveTask },
+    { what: "gets another title", moves: false, change: giveTitle },
+    {
+      what: "goes to another day",
+      moves: true,
+      change: (write: Write, day: string) =>
+        edit(write, day, moveBy(2), "this"),
+    },
   ]
   const cases = PARTS.flatMap((of) => EDITS.map((by) => ({ ...of, ...by })))
   // Only an account gives another id to what an undo brings back.
-  const again = { what: "is made again", change: makeAgain }
+  const again = { what: "is made again", moves: false, change: makeAgain }
   if (name === "in an account") cases.push({ ...PARTS[0]!, ...again })
 
   it.each(cases)(
     "is not added twice when $part $what elsewhere",
-    async ({ day, tile, change }) => {
+    async ({ day, tile, later, moves, change }) => {
       toast.dismiss()
       const { write, elsewhere } = await openElsewhere(open)
       await elsewhere(() => write(storeContent(BASKETS)))
@@ -313,7 +329,9 @@ describe.each(OTHER_PLACES)("a date of two parts, %s", (name, open) => {
       await elsewhere(() => change(write, day))
       expect(await screen.findByRole("alert")).toHaveTextContent(CHANGED)
       const before = shownDates()
-      expect(before.filter((date) => date.startsWith(day))).toHaveLength(1)
+      const datesOn = (one: string) =>
+        before.filter((date) => date.startsWith(one)).length
+      expect([datesOn(day), datesOn(later)]).toEqual(moves ? [0, 1] : [1, 0])
       await questionTakesAnswers()
       await click("Enregistrer")
       await screen.findByText(/^Cet événement a changé entre-temps/)
