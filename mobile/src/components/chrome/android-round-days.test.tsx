@@ -40,16 +40,30 @@ function Days({ initial }: { initial: number[] }) {
   )
 }
 
-// How many days each line holds.
-async function linesAt(window: { width: number; fontScale: number }) {
-  Object.assign(mockWindow, window)
-  const view = await render(<Days initial={[1]} />)
+const TARGET_MARGIN = 4
+
+type View = Awaited<ReturnType<typeof render>>
+
+const giveRoom = (view: View, width: number) =>
+  fireEvent(view.getByTestId("days-room"), "layout", {
+    nativeEvent: { layout: { x: 0, y: 0, width, height: 48 } },
+  })
+
+async function open(initial: number[], room = 372) {
+  const view = await render(<Days initial={initial} />)
+  await giveRoom(view, room)
+  return view
+}
+
+function linesOf(view: View) {
   const group = view.getByTestId("days")
   const lines = group.children.length === 7 ? [group] : group.children
-  return lines.map((line) =>
-    typeof line === "string" ? 0 : line.children.length,
-  )
+  return lines.flatMap((line) => (typeof line === "string" ? [] : [line]))
 }
+
+// How many days each line holds.
+const daysPerLine = (view: View) =>
+  linesOf(view).map((line) => line.children.length)
 
 describe("AndroidRoundDays", () => {
   usePlatform("android")
@@ -60,7 +74,7 @@ describe("AndroidRoundDays", () => {
   })
 
   it("names each button with the whole day and says whether it is picked", async () => {
-    const view = await render(<Days initial={[1, 4]} />)
+    const view = await open([1, 4])
     for (const { day, name } of DAYS) {
       const button = view.getByRole("checkbox", { name })
       expect(button.props.accessibilityState.checked).toBe(
@@ -71,7 +85,7 @@ describe("AndroidRoundDays", () => {
   })
 
   it("adds and removes a day, in the order of the week", async () => {
-    const view = await render(<Days initial={[4]} />)
+    const view = await open([4])
     await fireEvent.press(view.getByTestId("days-1"))
     expect(onChange).toHaveBeenLastCalledWith([1, 4])
     await fireEvent.press(view.getByTestId("days-4"))
@@ -79,7 +93,7 @@ describe("AndroidRoundDays", () => {
   })
 
   it("keeps the last picked day", async () => {
-    const view = await render(<Days initial={[3]} />)
+    const view = await open([3])
     await fireEvent.press(view.getByTestId("days-3"))
     expect(onChange).not.toHaveBeenCalled()
     expect(view.getByTestId("days-3").props.accessibilityState.checked).toBe(
@@ -88,7 +102,7 @@ describe("AndroidRoundDays", () => {
   })
 
   it("fills a picked day with the brand color", async () => {
-    const view = await render(<Days initial={[3]} />)
+    const view = await open([3])
     expect(view.getByTestId("days-3").props.colors).toEqual({
       containerColor: Colors.light.backgroundElement,
       contentColor: Colors.light.text,
@@ -98,19 +112,46 @@ describe("AndroidRoundDays", () => {
   })
 
   it.each([
-    ["one line", 412, 1, [7]],
-    ["one line on a phone of 360 dp", 360, 1.3, [7]],
-    ["two lines with the largest text", 412, 2, [4, 3]],
-    ["two lines in a narrow window", 320, 1, [4, 3]],
-  ])("stands on %s", async (_case, width, fontScale, lines) => {
-    expect(await linesAt({ width, fontScale })).toEqual(lines)
+    ["one line", 412, 24, 1, [7]],
+    ["one line at 360 dp with margins of 16", 360, 16, 1.3, [7]],
+    ["two lines at 360 dp with the margins of a page", 360, 24, 1, [4, 3]],
+    ["two lines in a narrow window", 320, 24, 1, [4, 3]],
+    ["two lines in a dialog of a wide window", 412, 90, 1, [4, 3]],
+    ["two lines with the largest text", 412, 24, 2, [4, 3]],
+  ])("stands on %s", async (_case, window, margin, fontScale, lines) => {
+    Object.assign(mockWindow, { width: window, fontScale })
+    const view = await open([1], window - 2 * (margin - TARGET_MARGIN))
+    expect(daysPerLine(view)).toEqual(lines)
+  })
+
+  it("draws nothing before it knows its room, and follows it", async () => {
+    const view = await render(<Days initial={[1]} />)
+    expect(view.queryByTestId("days")).toBeNull()
+    await giveRoom(view, 335)
+    expect(daysPerLine(view)).toEqual([4, 3])
+    // 336 dp, through the pixels of a screen.
+    await giveRoom(view, 335.99997)
+    expect(daysPerLine(view)).toEqual([7])
+  })
+
+  it.each([
+    ["the gap of the page", 272, 1, 16],
+    ["what four targets leave", 231, 1, 13],
+    ["what four large targets leave", 233, 2, 3],
+    ["nothing, and never less", 200, 2, 0],
+  ])("puts %s between two days", async (_case, room, fontScale, gap) => {
+    Object.assign(mockWindow, { fontScale })
+    const view = await open([1], room)
+    for (const line of linesOf(view)) {
+      expect(line.props.horizontalArrangement).toEqual({ spacedBy: gap })
+    }
   })
 
   it("widens the circles with the largest text only", async () => {
-    const view = await render(<Days initial={[3]} />)
+    const view = await open([3])
     expect(view.getByTestId("days-1").props.size).toBeUndefined()
     Object.assign(mockWindow, { fontScale: 2 })
-    const large = await render(<Days initial={[3]} />)
+    const large = await open([3])
     expect(large.getByTestId("days-1").props.size).toEqual({
       width: 56,
       height: 56,

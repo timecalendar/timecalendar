@@ -5,8 +5,8 @@ import {
   Text as MaterialText,
 } from "@expo/ui/jetpack-compose"
 import { fillMaxWidth, size, testID } from "@expo/ui/jetpack-compose/modifiers"
-import type { ReactNode } from "react"
-import { StyleSheet, useWindowDimensions } from "react-native"
+import { useState } from "react"
+import { StyleSheet, View } from "react-native"
 
 import { SeededComposeHost } from "@/components/chrome/compose-host"
 import { composeSemantics } from "@/components/chrome/compose-semantics"
@@ -30,25 +30,31 @@ export type AndroidRoundDaysProps = {
 }
 
 // Material draws a circle of 40 dp in a target of 48. The first and the last target
-// reach into the margins of the page, so that the circles stand on them.
+// reach into the margins around the days, so that the circles stand on them.
 const TARGET_SIZE = 48
 const TARGET_MARGIN = 4
 const SPREAD_TARGET = 56
-const PAGE_MARGIN = Spacing.three
 
-// Seven targets, less what the outer two take of the margins.
-const ONE_LINE_WINDOW = 7 * TARGET_SIZE - 2 * TARGET_MARGIN + 2 * PAGE_MARGIN
+// A measure in dp is a number of pixels, divided: it can fall a hair short.
+const HAIR = 0.1
 
 // With the largest text a letter needs a wider circle, and seven of them two lines.
 const LARGE_CIRCLE = 56
-const LARGE_GAP = Spacing.three
 const FIRST_LINE = 4
+const LARGEST_GAP = Spacing.three
+
+// Two lines, with a smaller gap where four targets have little room.
+function gapOnTwoLines(room: number, target: number): number {
+  const gap = (room - FIRST_LINE * target) / (FIRST_LINE - 1)
+  return Math.max(0, Math.min(LARGEST_GAP, gap))
+}
 
 /**
  * Android only: the days of a week as the round toggle buttons of Material, on one
- * line. They go on two lines with the largest text, and in a window too narrow for
- * seven targets of 48 dp. The last picked day stays picked: a week without a day is
- * no answer.
+ * line. They go on two lines with the largest text, and where they do not have the
+ * room of seven targets of 48 dp: a phone of 360 dp has it with margins of 16, and
+ * not with those of `RootPage`. The last picked day stays picked: a week without a
+ * day is no answer.
  */
 export function AndroidRoundDays({
   days,
@@ -57,8 +63,11 @@ export function AndroidRoundDays({
   testID: groupTestID,
 }: AndroidRoundDaysProps) {
   const isLarge = useIsAccessibilityTextSize()
-  const { width } = useWindowDimensions()
-  const isOneLine = !isLarge && width >= ONE_LINE_WINDOW
+  // Measured, for the margins differ from one page to the next. Nothing is drawn
+  // before: a target is never laid over another, even for a moment.
+  const [room, setRoom] = useState<number | null>(null)
+  const target = isLarge ? LARGE_CIRCLE : TARGET_SIZE
+  const isOneLine = !isLarge && room !== null && room + HAIR >= 7 * target
 
   const pickedDays = new Set(picked)
 
@@ -82,30 +91,40 @@ export function AndroidRoundDays({
       />
     ))
 
-  return (
-    <SeededComposeHost matchContents={{ vertical: true }} style={styles.host}>
-      {isOneLine ? (
-        <Row
-          horizontalArrangement="spaceBetween"
-          modifiers={[fillMaxWidth(), testID(groupTestID)]}
-        >
-          {buttons(days)}
-        </Row>
-      ) : (
-        <Column
-          verticalArrangement={{ spacedBy: Spacing.two }}
-          modifiers={[fillMaxWidth(), testID(groupTestID)]}
-        >
-          <Line>{buttons(days.slice(0, FIRST_LINE))}</Line>
-          <Line>{buttons(days.slice(FIRST_LINE))}</Line>
-        </Column>
-      )}
-    </SeededComposeHost>
+  const line = (shown: readonly AndroidRoundDay[]) => (
+    <Row horizontalArrangement={{ spacedBy: gapOnTwoLines(room ?? 0, target) }}>
+      {buttons(shown)}
+    </Row>
   )
-}
 
-function Line({ children }: { children: ReactNode }) {
-  return <Row horizontalArrangement={{ spacedBy: LARGE_GAP }}>{children}</Row>
+  return (
+    <View
+      testID={`${groupTestID}-room`}
+      style={styles.room}
+      onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+    >
+      {room === null ? null : (
+        <SeededComposeHost matchContents={{ vertical: true }}>
+          {isOneLine ? (
+            <Row
+              horizontalArrangement="spaceBetween"
+              modifiers={[fillMaxWidth(), testID(groupTestID)]}
+            >
+              {buttons(days)}
+            </Row>
+          ) : (
+            <Column
+              verticalArrangement={{ spacedBy: Spacing.two }}
+              modifiers={[fillMaxWidth(), testID(groupTestID)]}
+            >
+              {line(days.slice(0, FIRST_LINE))}
+              {line(days.slice(FIRST_LINE))}
+            </Column>
+          )}
+        </SeededComposeHost>
+      )}
+    </View>
+  )
 }
 
 function RoundDay({
@@ -151,7 +170,7 @@ function RoundDay({
 }
 
 const styles = StyleSheet.create({
-  host: {
+  room: {
     alignSelf: "stretch",
     maxWidth: 7 * SPREAD_TARGET,
     marginHorizontal: -TARGET_MARGIN,
