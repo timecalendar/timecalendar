@@ -1,5 +1,6 @@
 import {
   add,
+  bringBack,
   bringBackText,
   type Case,
   define,
@@ -8,8 +9,10 @@ import {
   remove,
   removeDuring,
   script,
+  step,
   sync,
   TASK,
+  type,
 } from "./cases"
 import { typeTask } from "./lineCases"
 import type { Action } from "./script"
@@ -51,7 +54,7 @@ const lists =
       found,
     )
   }
-const THERE = 1
+const [HERE, THERE] = [0, 1]
 /** The title of the second event of a script, as `add` writes it. */
 const there = "personalEvent title 4"
 const move = (d: number, n: number, to: number): Action => ({
@@ -95,6 +98,31 @@ const moved = (...end: readonly Action[]): readonly Action[] => [
   ...isMovedThere,
   ...end,
 ]
+/** The account took "old" first, and device 1 never heard the answer about "asked". */
+const answerLost = (
+  kinds: readonly [number, number] | readonly [number],
+  ...end: readonly Action[]
+) => {
+  const kind = kinds.length - 1
+  const write = (d: number, value: string) => ({ ...type(d, value), kind })
+  return script(kinds, 0, [
+    add(0),
+    ...(kind === 1 ? [add(0, kind)] : []),
+    sync(0),
+    sync(1),
+    write(0, "old"),
+    sync(0),
+    remove(1, kind),
+    sync(1),
+    write(0, "asked"),
+    sync(0),
+    bringBack(1),
+    sync(1),
+    bringBackText(0, "asked"),
+    step(0, "loseAnswer"),
+    ...end,
+  ])
+}
 const three = { devices: 3 }
 const tasks = [EVENT, TASK] as const
 
@@ -231,5 +259,21 @@ export const GONE_WITH_EVENT: readonly Case[] = [
       three,
     ),
     { check: lists(1, "asked", there, "old") },
+  ),
+  // The deletion comes with the answer, and says nothing of the text that lost.
+  define(
+    "gone with its event: the account kept another text, the answer is lost, and the event is deleted",
+    answerLost(tasks, remove(1, 0, HERE), sync(1), sync(0)),
+    { check: lists(0, "asked") },
+  ),
+  define(
+    "gone with its event: the account kept another text, the answer is lost, and the item itself is deleted",
+    answerLost([EVENT], remove(1), sync(1), sync(0)),
+    { check: lists(0, "asked") },
+  ),
+  define(
+    "gone with its event: the answer is lost, and the student rewrote the text before the item is deleted",
+    answerLost([EVENT], type(0, "mine"), remove(1), sync(1), sync(0)),
+    { check: lists(0, "mine") },
   ),
 ]

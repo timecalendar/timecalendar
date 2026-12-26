@@ -369,6 +369,7 @@ export function applyPage(
   const told = new Set(records.map(keyOf))
   const context = { draft, newId, comes, told }
   const gone = applyResults(context, changes, results)
+  const answered = new Set(draft.queue.map(({ id }) => id))
   for (const { record, mergedInto } of records)
     if (mergedInto !== undefined) mergeCalendar(context, record, mergedInto)
 
@@ -411,6 +412,7 @@ export function applyPage(
     records: snapshot.records,
     queue: snapshot.queue,
     keptBack,
+    answered,
     now,
   })
   return draft.getOperations()

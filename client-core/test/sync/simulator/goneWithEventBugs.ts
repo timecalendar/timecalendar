@@ -32,7 +32,7 @@ export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
     patches: [
       [
         OFFERS,
-        `linesOf(ref).length > 0 &&
+        `(linesOf(ref).length > 0 || isNotTaken(ref, name)) &&
     !linesOf(ref)`,
         "!linesOf(ref)",
       ],
@@ -48,6 +48,18 @@ export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
         ` &&
     !isJustOffered.has(getTextKey(ref.kind, [name, value]))`,
         "",
+      ],
+    ],
+  },
+  {
+    name: "olderUnsaid",
+    what: "the answer that the account keeps another text comes with the deletion, and nobody reads it",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "(linesOf(ref).length > 0 || isNotTaken(ref, name))",
+        "linesOf(ref).length > 0",
       ],
     ],
   },
