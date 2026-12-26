@@ -71,7 +71,8 @@ const readObject = (text: string | null): object | null =>
 export const readRule = (repeat: object): Repeat | null =>
   readRepeat(repeat, intlClock)
 
-const toDatedEvent = (row: PersonalEventRow): DatedRow => ({
+/** As the shared rules read it. */
+export const toDatedEvent = (row: PersonalEventRow): DatedRow => ({
   id: row.uid.trim(),
   time: { startsAt: isoToDate(row.startsAt), endsAt: isoToDate(row.endsAt) },
   repeat: readObject(row.repeat),

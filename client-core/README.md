@@ -37,7 +37,8 @@ makes the public texts about the account appear.
   compares it with the shared move.
 - `examples/repeats.json` runs there too: `sharedRepeats.test.ts` on the website and
   `personal-events/data/shared-repeats.test.ts` on the phone, each with the time zones
-  of its own tests.
+  of its own tests. The tests of a store can import what reads its edits
+  (`@timecalendar/client-core/test/seriesEdits`), and no code of an app may.
 - Each app compiles the source with its own tools. A pattern with the `u` flag
   must not name halves of emojis: Babel can rewrite it into another pattern.
 - A change here reaches the students' phones with the next app update, like a

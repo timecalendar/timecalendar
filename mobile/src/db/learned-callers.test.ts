@@ -27,12 +27,12 @@ import {
   saveTaskOwnersAtStart,
   saveTaskPositionsAtStart,
 } from "@/features/event-checklists/data"
+import { change, getById, remove } from "@/features/personal-events/data"
 import {
-  change,
-  getById,
-  remove,
-  RepeatingEventError,
-} from "@/features/personal-events/data"
+  askSeries,
+  EventChangedError,
+  holdDate,
+} from "@/features/personal-events/data/series-edits"
 import {
   resetAllSubjectOverrides,
   saveSubjectOverride,
@@ -576,6 +576,18 @@ describe("a subject whose name at the school waits in a copy", () => {
 })
 
 describe("an event whose rule waits, after a start that never found room", () => {
+  const ON_SCREEN = {
+    uid: "event-1",
+    startsAt: new Date("2027-01-11T08:00:00Z"),
+  }
+  const askDeletion = () => {
+    const open = { event: ON_SCREEN.uid, day: null }
+    const shownAt = ON_SCREEN.startsAt
+    const request = { open, shownAt, edit: { do: "delete" as const } }
+    const { status } = askSeries(request, "Europe/Paris")
+    if (status !== "asked") throw new EventChangedError()
+  }
+
   /** The event shows as one that is there once, with its task and without its rule. */
   beforeEach(async () => {
     await signIn()
@@ -594,6 +606,12 @@ describe("an event whose rule waits, after a start that never found room", () =>
   const WRITES: [string, () => unknown][] = [
     ["a deletion", () => remove("event-1")],
     ["a change", () => change("event-1", { title: "Mine" })],
+    ["the question of a deletion", async () => askDeletion()],
+    [
+      "an event of its own for its date",
+      async () =>
+        db.transaction((tx) => holdDate(tx, ON_SCREEN, "Europe/Paris")),
+    ],
     ["a new task", async () => addTask("event-1", "Shoes")],
     ["a task of another event", async () => attachTask("task-2", "event-1")],
     ["an exam mark", async () => setClassExam("event-1", "forced")],
@@ -611,7 +629,9 @@ describe("an event whose rule waits, after a start that never found room", () =>
   it.each(WRITES)("refuses %s, and leaves every date", async (_, write) => {
     expect((await getById("event-1"))?.series).toBeUndefined()
     const stored = tables().personal_events
-    await expect(write()).rejects.toThrow(RepeatingEventError)
+    await expect(write()).rejects.toThrow(
+      /does not write an event that repeats|no longer shows this date/u,
+    )
     expect(await readQueue()).toEqual([])
     expect(tables().personal_events).toHaveLength(stored!.length)
     expect(tables().checklist_items).toHaveLength(2)
@@ -646,6 +666,7 @@ it("knows every file that writes an edit of the student", () => {
     "src/features/event-checklists/data/first-positions.ts",
     "src/features/event-checklists/data/repository.ts",
     "src/features/personal-events/data/repository.ts",
+    "src/features/personal-events/data/series-edits.ts",
     "src/features/subject-customization/data/repository.ts",
   ])
 })

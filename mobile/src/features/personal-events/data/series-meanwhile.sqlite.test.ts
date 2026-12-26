@@ -1,0 +1,331 @@
+/** @jest-environment ./jest/node-environment.js */
+
+import type { SeriesAnswer } from "@timecalendar/client-core/events"
+
+import { db, personalEvents, writeStudentEdits } from "@/db"
+import { addTask } from "@/features/event-checklists/data"
+import {
+  clearAppDatabase,
+  dump,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import {
+  ask,
+  deletion,
+  editDates,
+  linesShown,
+  moveBy,
+  rename,
+  requestOn,
+  ZONE,
+} from "@/test-support/series-requests"
+import { applyToPhone, readQueue, signIn } from "@/test-support/sync-memory"
+import { saveEvents } from "@/test-support/task-database"
+import { BASKET, DENTIST, otherRule } from "@/test-support/weekly-series"
+
+import {
+  askSeries,
+  editSeries,
+  EventChangedError,
+  holdDate,
+} from "./series-edits"
+
+// Something else writes to the database while a question is open: a sync, or another screen.
+// What the student answered to is not there any more, so nothing is written.
+
+jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+
+const THURSDAYS = ["10-15", "10-22", "10-29", "11-05", "11-12"]
+const FRIDAYS = ["10-16", "10-23", "10-30", "11-06", "11-13"]
+const named = (days: readonly string[], title = "Basketball") =>
+  days.map((day) => `${day} ${title}`)
+
+let database: NodeExpoDatabase
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+})
+beforeEach(() => {
+  jest.useFakeTimers({ now: new Date("2026-10-12T08:00:00Z") })
+  clearAppDatabase(database)
+  const repeat = otherRule({ until: "2026-11-12" })
+  saveEvents({ rows: [{ ...BASKET, repeat }], marks: [] })
+})
+afterEach(() => void jest.useRealTimers())
+
+/** Another device removed the date of the series. */
+const removeDate = (day: string) =>
+  applyToPhone({
+    do: "put",
+    kind: "dateMark",
+    record: `basket ${day}`,
+    fields: { date: { event: BASKET.uid, day }, hidden: true },
+  })
+
+const ELSEWHERE: [string, () => unknown][] = [
+  ["its date is removed", () => removeDate("2026-10-29")],
+  ["it is on another day", () => editDates("10-15", moveBy(1), "all")],
+  ["the series is cut", () => editDates("11-05", rename, "following")],
+  ["one more date goes", () => editDates("11-12", deletion, "this")],
+  ["all is deleted", () => editDates("10-15", deletion, "all")],
+]
+
+const isGone = ([name]: (typeof ELSEWHERE)[number]) =>
+  name === "its date is removed" || name === "all is deleted"
+const GONE = ELSEWHERE.filter(isGone)
+
+describe("the answer to a question, once", () => {
+  it.each(ELSEWHERE)("%s, writes nothing", async (_, writeElsewhere) => {
+    await signIn()
+    const request = requestOn("10-29", deletion)
+    const asked = ask(request)
+    await writeElsewhere()
+    const before = dump(database)
+    const queue = await readQueue()
+    expect(editSeries(request, asked, "following", ZONE).status).not.toBe(
+      "saved",
+    )
+    expect(dump(database)).toEqual(before)
+    expect(await readQueue()).toEqual(queue)
+  })
+
+  it.each<[SeriesAnswer, number]>([
+    ["all", 1],
+    ["this", 1],
+  ])("a task more would go with %s, tells it first", async (answer, tasks) => {
+    await signIn()
+    const request = requestOn("10-15", deletion)
+    const asked = ask(request)
+    await applyToPhone({
+      do: "put",
+      kind: "task",
+      record: "ball",
+      fields: { owner: { personalEvent: BASKET.uid }, text: "Ball" },
+    })
+    const result = editSeries(request, asked, answer, ZONE)
+    const again = result.status === "asked" ? result.asked : null
+    expect(again?.question).toMatchObject({
+      answers: expect.arrayContaining([
+        expect.objectContaining({ answer, tasks }),
+      ]),
+    })
+    expect(linesShown()[0]).toBe("10-15 Basketball Ball")
+  })
+
+  it("the days are others, is for the days that are asked again", () => {
+    const request = requestOn("10-29", deletion)
+    const asked = ask(request)
+    editDates("10-15", moveBy(1), "all")
+    const result = editSeries(request, asked, "this", ZONE)
+    const again = result.status === "asked" ? result.asked : null
+    expect(linesShown()).toEqual(named(FRIDAYS))
+    const start = again?.dates.this?.first.startsAt.toISOString()
+    expect(start).toContain("2026-10-30")
+    // The student saw this one.
+    expect(editSeries(request, again!, "this", ZONE).status).toBe("saved")
+    expect(linesShown()).toEqual(
+      named(FRIDAYS.filter((day) => day !== "10-30")),
+    )
+  })
+
+  it("a date is over, is still good", () => {
+    const request = requestOn("10-29", deletion)
+    const asked = ask(request)
+    expect(asked.dates.all?.past).toBe(0)
+    jest.setSystemTime(new Date("2026-10-23T08:00:00Z"))
+    expect(editSeries(request, asked, "all", ZONE).status).toBe("saved")
+    expect(linesShown()).toEqual([])
+  })
+})
+
+it.each<SeriesAnswer>(["this", "following", "all"])(
+  "keeps nothing of an answer (%s) when one of its writes fails",
+  (answer) => {
+    const request = requestOn("10-29", moveBy(1))
+    const asked = ask(request)
+    const before = dump(database)
+    const edit = (failsAt: number) => {
+      let writes = 0
+      database.onExecute = (source) => {
+        if (!/^(?:insert into|update|delete from) /iu.test(source)) return
+        writes += 1
+        if (writes === failsAt) throw new Error("disk full")
+      }
+      try {
+        return editSeries(request, asked, answer, ZONE)
+      } finally {
+        database.onExecute = undefined
+      }
+    }
+    let failures = 0
+    for (;;) {
+      try {
+        edit(failures + 1)
+        break
+      } catch {
+        failures += 1
+        expect(dump(database)).toEqual(before)
+      }
+    }
+    expect(failures).toBeGreaterThan(0)
+    expect(linesShown()).toContain("10-30 Basketball")
+  },
+)
+
+const eventsOf = () => db.select().from(personalEvents).all()
+const dateOn = (day: string) => {
+  const { open, shownAt } = requestOn(day, deletion)
+  return { uid: open.event, day: open.day ?? undefined, startsAt: shownAt }
+}
+const hold = (date: ReturnType<typeof dateOn>) =>
+  db.transaction((tx) => holdDate(tx, date, ZONE))
+
+describe("a date that takes a task or an exam mark", () => {
+  it("becomes an event of its own, once, and nothing of it shows", () => {
+    const own = hold(dateOn("10-29"))
+    expect(own).not.toBe(BASKET.uid)
+    expect(eventsOf()).toHaveLength(2)
+    expect(linesShown()).toEqual(named(THURSDAYS))
+    addTask(own, "Shoes")
+    expect(linesShown()).toEqual([
+      "10-15 Basketball",
+      "10-22 Basketball",
+      "10-29 Basketball Shoes",
+      "11-05 Basketball",
+      "11-12 Basketball",
+    ])
+    expect(hold(dateOn("10-29"))).toBe(own)
+    // By the name that a screen opened before still has.
+    const opened = { ...dateOn("10-29"), uid: BASKET.uid, day: "2026-10-29" }
+    expect(hold(opened)).toBe(own)
+    expect(eventsOf()).toHaveLength(2)
+  })
+
+  it.each(GONE)("is refused once %s", async (_, writeElsewhere) => {
+    await signIn()
+    const date = dateOn("10-29")
+    await writeElsewhere()
+    const before = dump(database)
+    expect(() => hold(date)).toThrow(EventChangedError)
+    expect(dump(database)).toEqual(before)
+  })
+
+  it("is still the date of its name on another day", () => {
+    const date = dateOn("10-29")
+    editDates("10-15", moveBy(1), "all")
+    addTask(hold(date), "Shoes")
+    expect(linesShown()[2]).toBe("10-30 Basketball Shoes")
+  })
+
+  it("is found in the part that has it since", () => {
+    const date = dateOn("11-05")
+    editDates("10-29", rename, "following")
+    const own = hold(date)
+    expect(eventsOf().find(({ uid }) => uid === own)?.title).toBe("Handball")
+    expect(linesShown()).toEqual([
+      ...named(THURSDAYS.slice(0, 2)),
+      ...named(THURSDAYS.slice(2), "Handball"),
+    ])
+  })
+
+  it("stays the same event when it shows once", () => {
+    saveEvents({ rows: [DENTIST], marks: [] })
+    const before = dump(database)
+    expect(hold(dateOn("10-27"))).toBe(DENTIST.uid)
+    expect(dump(database)).toEqual(before)
+  })
+})
+
+describe("an event that shows once", () => {
+  beforeEach(async () => {
+    await signIn()
+    saveEvents({ rows: [DENTIST], marks: [] })
+    addTask(DENTIST.uid, "Card")
+  })
+  const snapshot = async () => {
+    const { checklist_items: tasks, personal_events: events } = dump(database)
+    const queue = (await readQueue()).map((line) =>
+      line.replace(String(tasks?.[0]?.uuid), "card"),
+    )
+    return { tasks, events, queue }
+  }
+
+  it("is changed as before the events that repeat", async () => {
+    const request = requestOn("10-27", rename)
+    const asked = ask(request)
+    expect(asked.question).toMatchObject({ ask: "nothing", answer: "this" })
+    expect(editSeries(request, asked, "this", ZONE)).toEqual({
+      status: "saved",
+      shown: { event: DENTIST.uid, day: null },
+    })
+    const after = await snapshot()
+
+    clearAppDatabase(database)
+    await signIn()
+    saveEvents({ rows: [DENTIST], marks: [] })
+    addTask(DENTIST.uid, "Card")
+    writeStudentEdits([
+      {
+        do: "change",
+        kind: "personalEvent",
+        record: DENTIST.uid,
+        fields: { title: "Handball" },
+        details: { exportedAt: new Date().toISOString() },
+      },
+    ])
+    const { tasks, events, queue } = await snapshot()
+    expect(after.events).toEqual(events)
+    expect(after.queue).toEqual(queue)
+    expect(after.tasks).toHaveLength(tasks!.length)
+  })
+
+  it("is deleted with its tasks, without a question", async () => {
+    const request = requestOn("10-27", deletion)
+    const asked = ask(request)
+    expect(asked.question.ask).toBe("nothing")
+    expect(editSeries(request, asked, "this", ZONE)).toEqual({
+      status: "saved",
+      shown: null,
+    })
+    expect(await snapshot()).toMatchObject({
+      tasks: [],
+      events: [],
+      queue: [`delete personalEvent ${DENTIST.uid}`],
+    })
+    expect(askSeries(request, ZONE)).toEqual({ status: "gone" })
+  })
+
+  it("stays when it is not on the day of the screen", () => {
+    const request = requestOn("10-27", deletion)
+    const asked = ask(request)
+    editDates("10-27", moveBy(2), "this")
+    expect(askSeries(request, ZONE)).toEqual({ status: "changed" })
+    expect(editSeries(request, asked, "this", ZONE)).toEqual({
+      status: "changed",
+    })
+    expect(linesShown()).toEqual(["10-29 Dentist Card"])
+  })
+
+  it("stays once it repeats elsewhere", async () => {
+    const request = requestOn("10-27", deletion)
+    const asked = ask(request)
+    await applyToPhone({
+      do: "put",
+      kind: "personalEvent",
+      record: DENTIST.uid,
+      fields: {
+        repeat: JSON.parse(
+          otherRule({ from: "2026-10-27", until: "2026-11-03" }),
+        ),
+      },
+    })
+    const result = editSeries(request, asked, "this", ZONE)
+    expect(result).toEqual({ status: "changed" })
+    expect(linesShown()).toHaveLength(2)
+  })
+})

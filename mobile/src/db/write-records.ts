@@ -145,7 +145,8 @@ type Delete<K extends ItemKind> = { do: "delete"; kind: K; record: string }
  *   that the row needs. It never brings back an item that was deleted: the result
  *   says "missing".
  * - `null` on a mark (`hidden`, `exam`) empties it even when nobody had set it: it
- *   must win over an older mark of the same class. On any other field that was never
+ *   must win over an older mark of the same class. So does `null` on `repeat` and
+ *   `partOf`, which are read together by every device. On any other field that was never
  *   filled, it is an empty form field and changes nothing.
  * - "delete" of a personal event deletes its tasks, and that of a calendar
  *   removes its classes.
@@ -322,7 +323,13 @@ interface Context {
   hasPositions: boolean
 }
 
-const MARKS: ReadonlySet<string> = new Set(["exam", "hidden"])
+/** An app writes these with a meaning of their own, also when they are empty. */
+const NOT_IN_A_FORM: ReadonlySet<string> = new Set([
+  "exam",
+  "hidden",
+  "repeat",
+  "partOf",
+])
 
 /** An edit can name an item with blanks. Those of a task are a part of its id. */
 const cleanId = (kind: RecordKind, record: string): string =>
@@ -453,7 +460,10 @@ function diff(
       // given its nulls: an undo brings back what the student had emptied. A repair
       // comes from no form: a field that it fills is filled, also with nothing.
       const isFormField =
-        context.byStudent && !edit.isRepair && !isNewItem && !MARKS.has(name)
+        context.byStudent &&
+        !edit.isRepair &&
+        !isNewItem &&
+        !NOT_IN_A_FORM.has(name)
       if (known[name] === null || (isFormField && !(name in known))) continue
       Object.assign(patch, column.write(null))
       nextStates[name] = "cleared"
@@ -830,8 +840,11 @@ function save(context: Context, edit: Save): Outcome {
     )
     if (!changed && Object.keys(beside).length === 0)
       return { record: id, outcome: "unchanged" }
+    // The date and its mark leave together, as from the website: with the date alone, an
+    // account would show it in the middle of an edit.
+    const action = kind === "dateMark" ? "create" : edit.do
     if (changed && !back?.isAsBefore)
-      announce(context, { ...reduce(edit.do, id, before), unknown }, [])
+      announce(context, { ...reduce(action, id, before), unknown }, [])
     noteTyped(context, edit, id, before)
     if (kind === "task") lists.add((patch.eventUid as string).trim())
     statements.insert(table, { ...base, ...patch, ...beside })
