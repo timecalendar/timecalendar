@@ -420,7 +420,7 @@ const onDeletedStart = (
   const played = (
     what: string,
     edit: Action,
-    check: Case["check"],
+    check: NonNullable<Case["check"]>,
     from: number,
   ) =>
     inBothOrders(

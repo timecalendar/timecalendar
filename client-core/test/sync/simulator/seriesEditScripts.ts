@@ -41,7 +41,8 @@ export const plain: Action = {
   day: first,
   hour: ["18:00", 90],
 }
-type On = Extract<Action, { a: "editDate" }>["on"]
+type DateAction = Extract<Action, { a: "editDate" }>
+type On = DateAction["on"]
 type Change = Omit<Extract<DateEdit, { do: "change" }>, "do">
 
 export const save = (
@@ -49,7 +50,7 @@ export const save = (
   on: On,
   answer: SeriesAnswer | number,
   change: Change,
-): Action => ({
+): DateAction => ({
   a: "editDate",
   d,
   on,

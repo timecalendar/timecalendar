@@ -1,3 +1,4 @@
+import type { Weekday } from "../../../src/events"
 import { all, type Case, sync } from "./cases"
 import type { Action } from "./script"
 import {
@@ -25,7 +26,7 @@ const tablet = 2
 const judo = { title: "Judo" }
 const pool = { place: "Pool" }
 const water = { notes: "Bring water" }
-const weekly = (weekdays: number[]) => ({
+const weekly = (weekdays: readonly Weekday[]) => ({
   repeat: { unit: "week" as const, weekdays, until: last },
 })
 
@@ -213,7 +214,11 @@ const ORDERS = [
   [tablet, phone, laptop],
 ]
 /** Three devices: one gives the event its rule again, and another hides its only date. */
-const onThree = (name: string, typed: Action, check: Case["check"]) =>
+const onThree = (
+  name: string,
+  typed: Action,
+  check: NonNullable<Case["check"]>,
+) =>
   ORDERS.map((order) =>
     devices(
       `Jamais then ${name} here, that date is deleted there, and a third device ends the series, in the order ${order.join(", ")}`,
@@ -334,7 +339,7 @@ const COPY: readonly Case[] = [
 ]
 
 /** A changed date that is left alone moves, then repeats: its task is on its first date. */
-const repeatsAgain = (weekdays: number[]) => [
+const repeatsAgain = (weekdays: readonly Weekday[]) => [
   task(phone, second, "Racket"),
   remove(phone, first, "this"),
   remove(phone, third, "following"),

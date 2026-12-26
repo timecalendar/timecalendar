@@ -314,7 +314,7 @@ export function newEvent(
 const keyOf = ({ kind, record }: Pick<LocalRecord, "kind" | "record">) =>
   `${kind}/${record}`
 const toStored = ({ kind, record, fields }: LocalRecord) =>
-  [`${kind}/${record}`, fields] as const
+  [keyOf({ kind, record }), fields] as const
 
 /** What says which dates these families show, by event and by mark. */
 function placesOf(

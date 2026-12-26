@@ -132,6 +132,7 @@ export function drawPlanned(seed: number): Script {
   return {
     devices,
     signedIn: true,
+    oldApp: false,
     accounts: 1,
     kinds: [TASK],
     shared: 0,

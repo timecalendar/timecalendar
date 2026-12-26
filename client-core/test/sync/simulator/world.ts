@@ -1168,7 +1168,8 @@ export class World {
         // What the app writes by itself, then what the student typed in the same tap.
         // What it writes on an item that the same tap deletes is on no screen.
         const own = operations.filter(
-          (one) => "isRepair" in one && after.has(keyOf(one)),
+          (one) =>
+            one.do === "put" && "isRepair" in one && after.has(keyOf(one)),
         )
         const filled = own.length > 0 ? edited(before, own) : before
         const type = (from: Dump, to: Dump, isRepair: boolean) => {

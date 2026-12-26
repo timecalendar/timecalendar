@@ -298,7 +298,8 @@ function checkRule(
     part && opened.date ? timeOn(part, opened.date.day).startsAt : null
   const seriesDay =
     given === null ? null : dayOf(Math.floor(wallAt(given) / DAY))
-  const isPicked = weekdays?.includes(weekdayOf(numberOf(typed.day))) ?? true
+  const typedWeekday = weekdayOf(numberOf(typed.day))
+  const isPicked = weekdays?.some((one) => one === typedWeekday) ?? true
   const hasOwnTime =
     given !== null && !opened.isRepeated && opened.startsAt !== given
   const counted =
