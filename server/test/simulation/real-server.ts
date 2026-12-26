@@ -148,6 +148,9 @@ export class RealServer {
        ALTER TABLE "account" ALTER "id" SET DEFAULT "counted_id"(),
          ALTER "epoch" SET DEFAULT "counted_id"()`,
     )
+    // One clock for the whole run, and `call` sets its time. Jest never frees a
+    // clock: one for each call filled 4 GB in 38 minutes.
+    jest.useFakeTimers({ doNotFake: [...REAL_TIMERS] })
   }
 
   /** An empty server for the next script. */
@@ -167,7 +170,7 @@ export class RealServer {
 
   /** What the thread of the scripts asks, at the time of its world. */
   async call({ name, now, given }: Call): Promise<unknown> {
-    jest.useFakeTimers({ now, doNotFake: [...REAL_TIMERS] })
+    jest.setSystemTime(now)
     const [first, second] = given
     SYNC_LIMITS.messageBytes = this.pageSize + this.restores * RESTORE
     switch (name) {
