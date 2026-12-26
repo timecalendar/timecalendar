@@ -1620,6 +1620,8 @@
   "calendarSources.importFailure.checkStatus": "Vérifier l’état du service",
   "calendarSources.importFailure.checkStatusHint": "Ouvre la page d’état de TimeCalendar dans le navigateur intégré",
   "calendarSources.untitled": "Mon emploi du temps",
+  "gallery.formRow.title": "Ligne de formulaire",
+  "gallery.formRow.story.page": "Un formulaire sur une page",
   "gallery.plainRow.title": "Ligne simple",
   "gallery.plainRow.story.page": "Une page unie",
   "gallery.plainRow.place": "Gymnase",

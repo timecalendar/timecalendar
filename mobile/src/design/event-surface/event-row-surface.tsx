@@ -15,6 +15,8 @@ import { type EventAppearance, Radii, resolveEventAppearance } from "@/theme"
 // the theme's text colors.
 
 export const EVENT_ACCENT_BAR_WIDTH = 3
+// Beside whole cards the thin bar is lost.
+const LARGE_BAR_WIDTH = 6
 
 // The unfilled share of a progress bar, and a canceled event's whole bar: the
 // accent still names the course but reads as secondary.
@@ -137,6 +139,8 @@ export type EventAccentBarProps = {
    * event reads apart from a synced class at a glance; `solid` by default.
    */
   variant?: "solid" | "outline" | undefined
+  /** `large` stands beside whole cards, in the form of one event. */
+  size?: "regular" | "large" | undefined
   testID?: string | undefined
 }
 
@@ -144,6 +148,7 @@ export function EventAccentBar({
   progress,
   muted = false,
   variant = "solid",
+  size = "regular",
   testID,
 }: EventAccentBarProps) {
   const appearance = useContext(AccentContext)
@@ -155,13 +160,14 @@ export function EventAccentBar({
     variant === "outline"
       ? [styles.outline, { borderColor: appearance.accent }]
       : null
+  const bar = [styles.bar, size === "large" && styles.largeBar]
   if (progress === undefined) {
     return (
       <View
         testID={testID}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[styles.bar, outline ?? accent, muted && styles.muted]}
+        style={[bar, outline ?? accent, muted && styles.muted]}
       />
     )
   }
@@ -171,7 +177,7 @@ export function EventAccentBar({
       testID={testID}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.bar, outline]}
+      style={[bar, outline]}
     >
       {/* A hollow bar keeps its unfilled share empty. */}
       {outline === null ? (
@@ -199,6 +205,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     overflow: "hidden",
   },
+  largeBar: { width: LARGE_BAR_WIDTH },
   outline: { borderWidth: OUTLINE_BAR_BORDER },
   muted: { opacity: MUTED_BAR_OPACITY },
   fill: { position: "absolute", top: 0, start: 0, end: 0 },

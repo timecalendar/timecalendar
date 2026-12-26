@@ -2,6 +2,7 @@ import {
   act,
   fireEvent,
   render,
+  type RenderResult,
   waitFor,
   within,
 } from "@testing-library/react-native"
@@ -12,6 +13,7 @@ import { Alert, BackHandler, StyleSheet } from "react-native"
 
 import { haptics } from "@/design"
 import {
+  type DateOfForm,
   type PersonalEvent,
   toDateOnScreen,
 } from "@/features/personal-events/data"
@@ -26,7 +28,11 @@ import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { inSeries } from "@/test-support/weekly-series"
-import { Colors, resolveResponsiveLayout } from "@/theme"
+import {
+  Colors,
+  resolveEventAppearance,
+  ResponsiveContentWidths,
+} from "@/theme"
 
 import { DEFAULT_SWATCH, SWATCH_PRESETS } from "./color-swatch-presets"
 import { PersonalEventEditor } from "./personal-event-editor"
@@ -81,21 +87,21 @@ jest.mock("@/features/personal-events/form", () => {
     useEventToEdit: jest.fn(),
   }
 })
+type StateOfDate = Omit<DateOfForm, "date">
+const FOLLOWED: StateOfDate = {
+  isAway: false,
+  isGone: false,
+  isDeleted: false,
+  isOnlyThisDate: false,
+}
+let mockStateOfDate = FOLLOWED
 // The date of the form is read from the real database in edited-elsewhere.sqlite.test.tsx.
 jest.mock("@/features/personal-events/data", () => {
   const actual = jest.requireActual<
     typeof import("@/features/personal-events/data")
   >("@/features/personal-events/data")
   const useDateOfForm: typeof actual.useDateOfForm = (event) =>
-    event
-      ? {
-          date: actual.toDateOnScreen(event),
-          isAway: false,
-          isGone: false,
-          isDeleted: false,
-          isOnlyThisDate: false,
-        }
-      : null
+    event ? { date: actual.toDateOnScreen(event), ...mockStateOfDate } : null
   return { ...actual, useDateOfForm }
 })
 jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
@@ -172,6 +178,13 @@ function useEditEvent() {
   mockUseEventToEdit.mockReturnValue(found(editEvent))
 }
 
+/** The parts of the form that have a testID, from the top of the screen down. */
+const idsFromTop = (view: RenderResult): string[] =>
+  Array.from(
+    JSON.stringify(view.toJSON()).matchAll(/"testID":"([^"]+)"/gu),
+    ([, id = ""]) => id,
+  )
+
 function latestAlert() {
   const call = mockAlert.mock.calls[mockAlert.mock.calls.length - 1]
   if (call === undefined) {
@@ -188,6 +201,7 @@ beforeEach(() => {
   stackToolbarMock.reset()
   mockCreate.mockClear().mockResolvedValue(true)
   mockStart.mockReset().mockResolvedValue("saved")
+  mockStateOfDate = FOLLOWED
   mockUseLocalSearchParams.mockReturnValue({})
   mockUseCreateEvent.mockReturnValue({ create: mockCreate, failed: false })
   mockUsePersonalEventEdit.mockReturnValue(editWith(null))
@@ -322,6 +336,112 @@ describe("PersonalEventFormScreen", () => {
       }
     })
 
+    it("makes the title of the event the headline of a plain page", async () => {
+      useEditEvent()
+      const view = await render(<PersonalEventFormScreen />)
+      expect(stackToolbarMock.screenOptions).toMatchObject({
+        title: "Edit Event",
+        headerTitle: "",
+      })
+      expect(view.getByTestId("personal-event-form-layout-owner")).toHaveStyle({
+        backgroundColor: Colors.light.background,
+      })
+      const body = view.getByTestId(
+        "personal-event-form-responsive-owner-content",
+      )
+      expect(
+        StyleSheet.flatten(body.props.contentContainerStyle),
+      ).toMatchObject({ paddingTop: 0, paddingHorizontal: 0 })
+      expect(
+        within(body)
+          .getAllByTestId(/^personal-event-.*-cell$/)
+          .map((row) => row.props.testID),
+      ).toEqual(
+        ["title", "start", "end", "location", "color", "notes"].map(
+          (field) => `personal-event-${field}-cell`,
+        ),
+      )
+      expect(view.queryByTestId("personal-event-bar")).toBeNull()
+    })
+
+    it("keeps the title of the bar while there is no form to show", async () => {
+      mockUseLocalSearchParams.mockReturnValue({ uid: editEvent.uid })
+      mockUseEventToEdit.mockReturnValue({ status: "loading" })
+      await render(<PersonalEventFormScreen />)
+      expect(stackToolbarMock.screenOptions).not.toHaveProperty("headerTitle")
+    })
+
+    it("names each field that shows an icon in place of its label", async () => {
+      const view = await render(<PersonalEventFormScreen />)
+      expect(titleInput(view)).toHaveProp("accessibilityLabel", "Title")
+      expect(view.getByTestId("personal-event-location-input")).toHaveProp(
+        "accessibilityLabel",
+        "Location",
+      )
+      expect(view.getByTestId("personal-event-description-input")).toHaveProp(
+        "accessibilityLabel",
+        "Notes",
+      )
+      expect(view.queryByText("Color")).toBeNull()
+      const swatch = view.getByRole("radio", { name: "Color, Indigo" })
+      await fireEvent.press(swatch)
+      expect(view.getByRole("radio", { name: "Color, Indigo" })).toBeChecked()
+    })
+
+    it("says under the end that it comes before the start", async () => {
+      useEditEvent()
+      const view = await render(<PersonalEventFormScreen />)
+      // The clock of the suite picks 2 January, 03:04; the start goes after it.
+      await fireEvent.press(
+        view.getByTestId("personal-event-start-picker-date"),
+      )
+      await fireEvent.press(
+        view.getByRole("adjustable", { includeHiddenElements: true }),
+      )
+      await fireEvent.press(view.getByTestId("personal-event-end-picker-time"))
+      await fireEvent.press(
+        view.getByRole("adjustable", { includeHiddenElements: true }),
+      )
+      const right = await renderHeaderSide(
+        stackToolbarMock.screenOptions,
+        "right",
+      )
+      await fireEvent.press(right.getByTestId("personal-event-save"))
+      expect(
+        view.getByTestId("personal-event-end-picker-error"),
+      ).toHaveTextContent("The end must be after the start.")
+      expect(mockStart).not.toHaveBeenCalled()
+      expect(mockBack).not.toHaveBeenCalled()
+    })
+
+    it("asks to delete from the last row", async () => {
+      useEditEvent()
+      const view = await render(<PersonalEventFormScreen />)
+      await fireEvent.press(view.getByRole("button", { name: "Delete Event" }))
+      expect(mockStart.mock.calls).toEqual([
+        [expect.objectContaining({ edit: { do: "delete" } })],
+      ])
+    })
+
+    it("says under the hours that they are for this date alone", async () => {
+      mockStateOfDate = { ...FOLLOWED, isOnlyThisDate: true }
+      useEditEvent()
+      const view = await render(<PersonalEventFormScreen />)
+      expect(
+        within(view.getByTestId("personal-event-section-time")).getByText(
+          "Your changes will apply to this event only.",
+        ),
+      ).toHaveStyle({ color: Colors.light.textSecondary })
+    })
+
+    it("keeps the messages off the edge of the page", async () => {
+      mockUseCreateEvent.mockReturnValue({ create: mockCreate, failed: true })
+      const view = await render(<PersonalEventFormScreen />)
+      expect(view.getByTestId("personal-event-form-error")).toHaveStyle({
+        margin: 16,
+      })
+    })
+
     it("asks before Android Back drops a dirty form", async () => {
       const handlers: Parameters<typeof BackHandler.addEventListener>[1][] = []
       const backPress = { type: "hardwareBackPress", timeStamp: 0 }
@@ -396,15 +516,15 @@ describe("PersonalEventFormScreen", () => {
     })
   })
 
-  describe("inset-grouped form", () => {
-    it("lays the sections out in Apple Calendar order on the grouped canvas", async () => {
+  describe("the form of an iPhone", () => {
+    it("lays the cards out in the order of the system, on the greys of a sheet", async () => {
       useEditEvent()
       const view = await render(<PersonalEventFormScreen />)
       expect(
         StyleSheet.flatten(
           view.getByTestId("personal-event-form-layout-owner").props.style,
         ).backgroundColor,
-      ).toBe(Colors.light.backgroundGrouped)
+      ).toBe(Colors.light.backgroundSheet)
       const body = view.getByTestId(
         "personal-event-form-responsive-owner-content",
       )
@@ -428,6 +548,43 @@ describe("PersonalEventFormScreen", () => {
       expect(
         StyleSheet.flatten(body.props.contentContainerStyle),
       ).not.toHaveProperty("gap")
+    })
+
+    it("runs a bar in the color of the event beside its name and its hours", async () => {
+      const view = await render(<PersonalEventFormScreen />)
+      const bar = () =>
+        StyleSheet.flatten(
+          view.getByTestId("personal-event-bar", {
+            includeHiddenElements: true,
+          }).props.style,
+        )
+      const accentOf = (color: string) =>
+        resolveEventAppearance({
+          color,
+          scheme: "light",
+          increasedContrast: false,
+        }).accent
+      expect(bar()).toMatchObject({
+        width: 6,
+        backgroundColor: accentOf(DEFAULT_SWATCH),
+      })
+      await fireEvent.press(view.getByTestId("color-swatch-#3F51B5"))
+      expect(bar().backgroundColor).toBe(accentOf("#3F51B5"))
+    })
+
+    it("says under the cards, not beside their bar, that the hours are for this date alone", async () => {
+      const says = "Your changes will apply to this event only."
+      useEditEvent()
+      const view = await render(<PersonalEventFormScreen />)
+      expect(view.queryByText(says)).toBeNull()
+      mockStateOfDate = { ...FOLLOWED, isOnlyThisDate: true }
+      await view.rerender(<PersonalEventFormScreen />)
+      expect(view.getByText(says)).toBeOnTheScreen()
+      expect(
+        within(view.getByTestId("personal-event-section-time")).queryByText(
+          says,
+        ),
+      ).toBeNull()
     })
 
     it("names the borderless inputs and chains the keyboard to the next field", async () => {
@@ -457,7 +614,7 @@ describe("PersonalEventFormScreen", () => {
       expect(titleInput(view)).toHaveProp("autoFocus", false)
     })
 
-    it("keeps the form in the readable lane at every width", async () => {
+    it("keeps the margin of a sheet, and a readable width, at every width", async () => {
       useEditEvent()
       const view = await render(<PersonalEventFormScreen />)
       const owner = view.getByTestId("personal-event-form-responsive-owner")
@@ -469,12 +626,9 @@ describe("PersonalEventFormScreen", () => {
           persist: jest.fn(),
           nativeEvent: { layout: { width, height: 0, x: 0, y: 0 } },
         })
-        const metrics = resolveResponsiveLayout(width, "readable")
         const style = StyleSheet.flatten(body.props.contentContainerStyle)
-        expect(style.maxWidth).toBe(
-          (metrics.maxContentWidth ?? 0) + 2 * metrics.gutter,
-        )
-        expect(style.paddingHorizontal).toBe(metrics.gutter)
+        expect(style.maxWidth).toBe(ResponsiveContentWidths.readable + 2 * 16)
+        expect(style.paddingHorizontal).toBe(16)
       }
     })
 
@@ -506,6 +660,41 @@ describe("PersonalEventFormScreen", () => {
             await i18n.changeLanguage("en")
           })
         }
+      },
+    )
+  })
+
+  describe.each(["ios", "android"] as const)("a date gone on %s", (os) => {
+    usePlatform(os)
+
+    it.each([
+      ["changed", false, "This event has changed. Open it again to continue."],
+      [
+        "deleted",
+        true,
+        "This event no longer exists. Save it to add it again.",
+      ],
+    ])(
+      "says above the title that it is %s, and keeps the form",
+      async (_, isDeleted, message) => {
+        useEditEvent()
+        const view = await render(<PersonalEventFormScreen />)
+        await typeTitle(view, "Match")
+        expect(view.queryByTestId("personal-event-form-error")).toBeNull()
+
+        mockStateOfDate = { ...FOLLOWED, isAway: true, isGone: true, isDeleted }
+        await view.rerender(<PersonalEventFormScreen />)
+        const notice = view.getByTestId("personal-event-form-error")
+        expect(within(notice).getByText(message)).toBeOnTheScreen()
+        expect(titleInput(view)).toHaveProp("value", "Match")
+        const [first, second] = idsFromTop(view).filter((id) =>
+          /-form-error$|-(?:cell|input|picker|delete)$/u.test(id),
+        )
+        expect(first).toBe("personal-event-form-error")
+        expect(second).toBe("personal-event-title-cell")
+        // Nothing is left to delete, or the date is still somewhere.
+        const deletion = view.queryByTestId("personal-event-delete")
+        expect(deletion === null).toBe(isDeleted)
       },
     )
   })
@@ -595,6 +784,29 @@ describe("PersonalEventFormScreen", () => {
       expect(saved!.startsAt.getUTCMinutes() % 15).toBe(0)
       expect(mockAlert).not.toHaveBeenCalled()
       expect(mockBack).toHaveBeenCalledTimes(1)
+    })
+
+    it("saves a long title, a place and a long note as they were typed", async () => {
+      const title = "Entraînement de basket avec l'équipe de l'école ".repeat(5)
+      const note = "Certificat médical, chaussures de salle\n".repeat(40)
+      const view = await render(<PersonalEventFormScreen />)
+      await typeTitle(view, title)
+      await fireEvent.changeText(
+        view.getByTestId("personal-event-description-input"),
+        note,
+      )
+      await fireEvent.changeText(
+        view.getByTestId("personal-event-location-input"),
+        "Gymnase Jean-Moulin",
+      )
+      expect(titleInput(view)).toHaveProp("value", title)
+      await pressSave(view)
+      await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
+      expect(mockCreate.mock.calls[0]?.[0]).toMatchObject({
+        title: title.trim(),
+        description: note.trim(),
+        location: "Gymnase Jean-Moulin",
+      })
     })
 
     it("saves the selected swatch value unchanged", async () => {

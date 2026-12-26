@@ -142,6 +142,34 @@ describe("NativeListNumericEditor on Android", () => {
   })
 })
 
+describe("NativeListNumericEditor on Android in dark", () => {
+  usePlatform("android")
+
+  it("takes the colors of the app, with a grey Cancel", async () => {
+    const view = await render(<NativeListNumericEditor {...props} />)
+    expect(view.getByTestId("compose-host").props.colorOverrides).toMatchObject(
+      {
+        surfaceContainerHigh: Colors.dark.backgroundElement,
+        primary: Colors.dark.actionText,
+        error: Colors.dark.error,
+      },
+    )
+    const field = view.getByTestId(ids.field).props
+    expect(field.colors).toMatchObject({
+      focusedIndicatorColor: Colors.dark.text,
+      focusedTextColor: Colors.dark.text,
+      errorTextColor: Colors.dark.text,
+      cursorColor: Colors.dark.primary,
+    })
+    expect(field.textSelectionColors).toEqual({
+      handleColor: Colors.dark.primary,
+    })
+    expect(view.getByTestId(ids.cancel).props.colors).toEqual({
+      contentColor: Colors.dark.textSecondary,
+    })
+  })
+})
+
 describe.each(["ios", "android"] as const)(
   "NativeListNumericEditor placement on %s",
   (platform) => {

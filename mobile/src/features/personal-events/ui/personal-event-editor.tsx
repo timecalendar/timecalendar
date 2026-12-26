@@ -10,6 +10,7 @@ import {
 import { router } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Platform, StyleSheet } from "react-native"
 
 import { SheetHeader } from "@/components/chrome"
 import { haptics, KeyboardSafeActionLayout, pageBlockStyle } from "@/design"
@@ -37,6 +38,7 @@ import {
   useCreateEvent,
 } from "@/features/personal-events/form"
 import { recordUnknownError } from "@/firebase"
+import { ResponsiveContentWidths, Spacing } from "@/theme"
 
 import { leaveAfterDelete } from "./leave-after-delete"
 import {
@@ -131,9 +133,9 @@ type PersonalEventEditorProps = {
 }
 
 // The modal editor (Apple Calendar's New Event sheet, the M3 full-screen
-// dialog): Cancel / title / Save live in the native header, the fields scroll
-// alone in an inset-grouped form so the focused one is kept above the keyboard,
-// and Delete is the calm last row of an existing event.
+// dialog): Cancel and Save live in the native header, the fields scroll alone so
+// the focused one is kept above the keyboard, and Delete is the calm last row of
+// an existing event.
 export function PersonalEventEditor({
   openedFromEventDetails = false,
   existing,
@@ -257,7 +259,12 @@ export function PersonalEventEditor({
         loading={saving}
         dismissDisabled={dirty || saving}
       />
-      <KeyboardSafeActionLayout testID="personal-event-form-responsive-owner">
+      <KeyboardSafeActionLayout
+        testID="personal-event-form-responsive-owner"
+        contentContainerStyle={
+          Platform.OS === "ios" ? styles.sheet : styles.edgeToEdge
+        }
+      >
         <PersonalEventFields
           values={values}
           errors={errors}
@@ -266,7 +273,10 @@ export function PersonalEventEditor({
             existing === undefined ? null : (
               <AccountItemNotice
                 item={{ kind: "personalEvent", id: existing.uid }}
-                style={pageBlockStyle}
+                style={[
+                  pageBlockStyle,
+                  Platform.OS === "android" && styles.noticeInPage,
+                ]}
               />
             )
           }
@@ -286,3 +296,15 @@ export function PersonalEventEditor({
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  // The margin of the cards in a sheet of the system, under the buttons of its bar.
+  sheet: {
+    maxWidth: ResponsiveContentWidths.readable + 2 * Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.three,
+  },
+  // The lines between the groups of Material run across the page.
+  edgeToEdge: { paddingTop: 0, paddingHorizontal: 0 },
+  noticeInPage: { marginTop: Spacing.two, marginHorizontal: Spacing.three },
+})
