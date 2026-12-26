@@ -18,6 +18,7 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { saveEvents } from "@/test-support/task-database"
 import {
   BASKET,
+  dateKey,
   DENTIST,
   ON_FRIDAY,
   otherRule,
@@ -141,3 +142,33 @@ describe("a series cut on 22 October into a part whose zone this phone does not 
     })
   })
 })
+
+it.each([
+  ["an impossible day", '{"event":"basket","day":"2026-10-45"}'],
+  ["no day", '{"event":"basket"}'],
+  ["another shape", "[]"],
+])(
+  "reads a changed date with %s as an event that shows once",
+  async (_, partOf) => {
+    saveEvents({ rows: [BASKET, { ...ON_FRIDAY, partOf }], marks: [] })
+    expect((await getById(ON_FRIDAY.uid))?.series).toBeUndefined()
+
+    // The series goes on, and still has the date that the damaged name was about.
+    const { result } = await renderHook(() => useCalendarEventsSnapshot(AUTUMN))
+    const keys = result.current.events.map(({ identity }) => eventKey(identity))
+    expect(keys).toHaveLength(11)
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        ON_FRIDAY.uid,
+        dateKey(BASKET.uid, "2026-10-15"),
+        dateKey(BASKET.uid, "2026-10-22"),
+      ]),
+    )
+
+    await change(ON_FRIDAY.uid, { title: "Match" })
+    expect((await getById(ON_FRIDAY.uid))?.title).toBe("Match")
+    await remove(ON_FRIDAY.uid)
+    expect(await getById(ON_FRIDAY.uid)).toBeUndefined()
+    expect(await getById(BASKET.uid)).toBeDefined()
+  },
+)
