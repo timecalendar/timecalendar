@@ -12,7 +12,7 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
-import { editDates, rename } from "@/test-support/series-requests"
+import { editDates, moveHours, rename } from "@/test-support/series-requests"
 import { readQueue, signIn } from "@/test-support/sync-memory"
 import { saveEvents } from "@/test-support/task-database"
 import { BASKET } from "@/test-support/weekly-series"
@@ -78,3 +78,21 @@ it("a note for all goes to a changed date without one", async () => {
   editDates("10-15", describeAs(NOTE), "all")
   expect((await copy())!.fields).toHaveProperty("description", NOTE)
 })
+
+it.each<SeriesAnswer>(["this", "following", "all"])(
+  "a new title for %s says nothing of a note, a place or an exam that nobody set",
+  async (answer) => {
+    saveEvents({ rows: [{ ...BASKET, location: null }], marks: [] })
+    editDates("11-12", moveHours(1), "this")
+    editDates("10-29", rename, answer)
+    const { records } = await syncStorage.read("all")
+    const events = records.filter(({ kind }) => kind === "personalEvent")
+    expect(events.length).toBeGreaterThan(1)
+    for (const { fields } of events)
+      for (const name of ["location", "description", "exam"])
+        expect(fields).not.toHaveProperty(name)
+    expect((await readQueue()).join(" ")).not.toMatch(
+      /location|description|exam/u,
+    )
+  },
+)

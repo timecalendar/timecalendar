@@ -112,6 +112,12 @@ type Change<K extends RecordKind> = {
    * edit comes first.
    */
   isRepair?: true | undefined
+  /**
+   * These fields were compared with what the screen showed, and only name what the student
+   * changed. So `null` was emptied by them, also where this item never had a value: an
+   * account could otherwise fill it with an old one from another device.
+   */
+  isCompared?: true | undefined
 } & Partial<OnServer<K>> &
   (K extends "classMark"
     ? { shown?: ShownMarks | undefined }
@@ -147,7 +153,7 @@ type Delete<K extends ItemKind> = { do: "delete"; kind: K; record: string }
  * - `null` on a mark (`hidden`, `exam`) empties it even when nobody had set it: it
  *   must win over an older mark of the same class. So does `null` on `repeat` and
  *   `partOf`, which are read together by every device. On any other field that was never
- *   filled, it is an empty form field and changes nothing.
+ *   filled, it is an empty form field and changes nothing, unless the edit `isCompared`.
  * - "delete" of a personal event deletes its tasks, and that of a calendar
  *   removes its classes.
  */
@@ -462,6 +468,7 @@ function diff(
       const isFormField =
         context.byStudent &&
         !edit.isRepair &&
+        !(edit.do === "change" && edit.isCompared) &&
         !isNewItem &&
         !NOT_IN_A_FORM.has(name)
       if (known[name] === null || (isFormField && !(name in known))) continue

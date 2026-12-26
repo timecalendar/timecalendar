@@ -238,9 +238,10 @@ function toStudentEdit(write: SeriesWrite, now: Date): StudentEdit {
       ? { isRepair: true as const }
       : { details: { exportedAt: dateToIso(now) } }),
   } as const
+  // A plan leaves out what the student did not touch.
   return write.do === "create"
     ? { do: "create", ...event }
-    : { do: "change", ...event }
+    : { do: "change", ...event, isCompared: true }
 }
 
 /** Each record is an edit of its own: a device can receive one without the next. */
