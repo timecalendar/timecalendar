@@ -252,7 +252,6 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
   const choice = values.choice === undefined ? had : values.choice
   const nothing = {
     day,
-    start,
     rule: null,
     first: null,
     next: [],
@@ -267,6 +266,7 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
     const question = had && found && considerEdit(found, stop, clock).question
     return {
       ...nothing,
+      start: read({}).start,
       choice,
       end: values.end ?? NEVER,
       stops: question && question.ask === "confirm" ? question : null,
@@ -323,6 +323,7 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
   const saved = isEndChanged ? change : parts
   return {
     ...nothing,
+    start,
     next: left?.next ?? [],
     dates: left?.dates
       ? {

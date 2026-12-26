@@ -1,4 +1,5 @@
 import {
+  readTriedRepeat,
   type RepeatChoice,
   type RepeatForm,
   type RepeatValues,
@@ -15,26 +16,9 @@ export type RepeatPageOptions = {
   onOpenPage: (page: RepeatPage | null) => void
   form: Pick<RepeatForm, "choice" | "day">
   /** What the form would say with this choice, with the end that is picked or another. */
-  read: (
-    values: Pick<RepeatValues, "end"> & { choice: RepeatChoice },
-  ) => RepeatForm
+  read: (values: RepeatValues) => RepeatForm
   onChange: (choice: RepeatChoice | null) => void
   formId: string
-}
-
-/**
- * The next dates stop where the event does, and the sentence does not say the end, which has
- * its own fields. An end that is still wrong hides no date.
- */
-function readPage(
-  read: RepeatPageOptions["read"],
-  choice: RepeatChoice,
-): RepeatForm {
-  const form = read({ choice })
-  const { error, rule } = form
-  if (error !== null && error !== "noDates")
-    return read({ choice, end: { by: "never" } })
-  return { ...form, rule: rule && { ...rule, until: null } }
 }
 
 /** A page of "Répéter", over the form in the same sheet. */
@@ -59,7 +43,7 @@ export function repeatPageOf({
           formId={formId}
           choice={choice}
           day={day}
-          readChoice={(picked) => readPage(read, picked)}
+          readChoice={(choice) => readTriedRepeat(read, { choice })}
           onApply={pick}
         />
       ) : (

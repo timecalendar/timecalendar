@@ -21,7 +21,9 @@ import {
   PersonalEventFormLayout,
   PersonalEventFormScreen,
 } from "@/features/personal-events/ui"
+import { SETTINGS_KEYS } from "@/features/settings/prefs"
 import i18n from "@/i18n"
+import { setString } from "@/storage"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -89,6 +91,8 @@ beforeAll(async () => {
 beforeEach(() => {
   clearAppDatabase(database)
   turnSwitch(true)
+  // The days of the tests are those of Paris, wherever the phone is.
+  setString(SETTINGS_KEYS.timezone, "Europe/Paris")
   mockWindow.mockReturnValue(PHONE)
   // Expo Router and expo-notifications say what a build does not have here.
   jest.spyOn(console, "warn").mockImplementation(() => undefined)

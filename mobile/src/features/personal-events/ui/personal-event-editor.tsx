@@ -39,14 +39,12 @@ import {
 import { ResponsiveContentWidths, Spacing } from "@/theme"
 
 import { useShareFormSheet } from "./form-sheet"
-import {
-  PersonalEventFields,
-  type UpdateEventFormValue,
-} from "./personal-event-fields"
+import { PersonalEventFields } from "./personal-event-fields"
 import { repeatProblem } from "./repeat/repeat-form-words"
 import { useFormRepeat, useIsOnlyThisDate } from "./repeat/use-form-repeat"
 import { useCloseSheet } from "./use-close-route"
 import { useDiscardChangesGuard } from "./use-discard-changes-guard"
+import { useFormValues } from "./use-form-values"
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -167,7 +165,7 @@ export function PersonalEventEditor({
   now = () => new Date(),
 }: PersonalEventEditorProps) {
   const { t } = useTranslation()
-  const [initial] = useState<EventFormValues>(() => {
+  const [first] = useState<EventFormValues>(() => {
     const currentNow = now()
     const base = initialEventFormValues(existing, {
       now: currentNow,
@@ -184,7 +182,6 @@ export function PersonalEventEditor({
     const title = prefill.title?.trim()
     return title !== undefined && title.length > 0 ? { ...timed, title } : timed
   })
-  const [values, setValues] = useState<EventFormValues>(initial)
   const [errors, setErrors] = useState<EventFormErrors>({})
   const [saving, setSaving] = useState(false)
   // A double tap lands both presses before `saving` re-renders, and nothing more is
@@ -193,17 +190,15 @@ export function PersonalEventEditor({
   // A second press on a question, or on what refused to save, is not for the form.
   const refusedAt = useRef(0)
   const creation = useCreateEvent()
-  const { startsAt, endsAt } = values
-  const time = { startsAt, endsAt }
   const shown = useDateOfForm(existing, displayZone)
-  const repeat = useFormRepeat({
+  const { values, time, initial, opened, update } = useFormValues(
+    first,
     shown,
-    opened: initial,
-    time,
-    zone: displayZone,
-  })
+    displayZone,
+  )
+  const repeat = useFormRepeat({ shown, opened, time, zone: displayZone })
   const isOnlyThisDate = useIsOnlyThisDate(
-    { shown, opened: initial, time },
+    { shown, opened, time },
     repeat?.form.edit,
   )
   const { start, question, failure } = usePersonalEventEdit({ shown })
@@ -217,14 +212,6 @@ export function PersonalEventEditor({
     close: closeSheet,
   })
   useShareFormSheet({ repeat, isLocked: dirty || saving, isSaving: saving })
-
-  const update: UpdateEventFormValue = (key, value) => {
-    setValues((previous) =>
-      key === "startsAt"
-        ? withStart(previous, value as Date)
-        : { ...previous, [key]: value },
-    )
-  }
 
   /** The student was told that nothing is left of `lost`, and adds it again. */
   async function add(lost: DateOfForm | null) {
@@ -260,7 +247,7 @@ export function PersonalEventEditor({
       title: initial.title,
       edit: {
         do: "change",
-        form: { opened: initial, saved: values },
+        form: { opened, saved: values },
         ...(rule !== undefined && { repeat: rule }),
       },
       onWrite: rule === null ? haptics.warning : undefined,

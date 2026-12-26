@@ -756,6 +756,11 @@ When the event goes to another day, `withEventMoved` gives what the form shows: 
 nobody typed goes there with its hours, and the end with the start. Give it the hours that were
 typed, or the first ones, always on the day where the form opened and never where a move put
 them: on a day when the clocks skip its hour 02:15 is 03:15, and would stay so on the next one.
+`withHoursTyped` puts an hour that was typed on that day.
+
+When the fields hold whole moments, as on a phone, `src/events/formTime.ts` does all of this:
+start with `openFormTime`, give each pick to `withStartPicked` or `withEndPicked`, and show
+what `timeOnForm` gives.
 
 `opened` is what the form first opened with, by `onDayOf` on the `replacedDay`, or on the day
 of the event when there is none. Without that, a day typed on the day where the event now is

@@ -16,11 +16,16 @@ const UTC: WallClock = {
 }
 
 /** A device that does not know its own zone shows UTC. */
-const openClock = ({ zone, clock }: FormClock) =>
+export const openFormClock = ({ zone, clock }: FormClock) =>
   openWallClock(zone, clock) ?? UTC
 
-const dayAt = (clock: WallClock, moment: Date) =>
+/** The day of this moment, as a number. */
+export const dayAt = (clock: WallClock, moment: Date) =>
   Math.floor(clock.shownAt(moment.getTime()) / DAY_MS)
+
+/** The same hour, so many days later. */
+const daysLater = (clock: WallClock, moment: Date, days: number) =>
+  new Date(clock.instantOf(clock.shownAt(moment.getTime()) + days * DAY_MS))
 
 /** Whether this date is one of a series, or was. An event that shows once stays apart. */
 export const isOfSeries = ({ isOnce, name }: SeenDate): boolean =>
@@ -35,12 +40,11 @@ export function onDayOf<T extends EventTime>(
   day: Date,
   formClock: FormClock,
 ): T {
-  const clock = openClock(formClock)
+  const clock = openFormClock(formClock)
   const days = dayAt(clock, day) - dayAt(clock, time.startsAt)
   if (days === 0) return time
-  const moved = (moment: Date) =>
-    new Date(clock.instantOf(clock.shownAt(moment.getTime()) + days * DAY_MS))
-  const [startsAt, endsAt] = [moved(time.startsAt), moved(time.endsAt)]
+  const startsAt = daysLater(clock, time.startsAt, days)
+  const endsAt = daysLater(clock, time.endsAt, days)
   const duration = time.endsAt.getTime() - time.startsAt.getTime()
   const isTurned = duration > 0 && endsAt <= startsAt
   return {
@@ -58,7 +62,7 @@ export function withDayOf(
   day: Date,
   formClock: FormClock,
 ): Form {
-  const clock = openClock(formClock)
+  const clock = openFormClock(formClock)
   if (dayAt(clock, opened.startsAt) !== dayAt(clock, saved.startsAt))
     return { opened, saved }
   return {
@@ -109,4 +113,37 @@ export function withEventMoved<T extends EventTime>(
   if (replacedDay !== null) return time
   const moved = onDayOf(time, day, formClock)
   return isEndDayTyped ? { ...moved, endsAt: time.endsAt } : moved
+}
+
+/** The hours of an open form. */
+export type FormHours = {
+  /** What the form opened with. */
+  first: EventTime
+  /** Its hours, or those typed over them, still on the day of `first`. */
+  asked: EventTime
+}
+
+/**
+ * `asked` once these were typed, in a form whose start is on the day of this moment. An hour
+ * that this day shows for the first one is the first one.
+ */
+export function withHoursTyped(
+  { first, asked }: FormHours,
+  typed: Partial<EventTime>,
+  { isEndDayTyped }: Pick<TypedDays, "isEndDayTyped">,
+  day: Date,
+  formClock: FormClock,
+): EventTime {
+  const clock = openFormClock(formClock)
+  const days = dayAt(clock, first.startsAt) - dayAt(clock, day)
+  const untouched = onDayOf(first, day, formClock)
+  const askedFor = (name: keyof EventTime): Date => {
+    const value = typed[name]
+    if (!value) return asked[name]
+    // The day of an end that was typed stays, wherever the start goes.
+    if (name === "endsAt" && isEndDayTyped) return value
+    if (value.getTime() === untouched[name].getTime()) return first[name]
+    return daysLater(clock, value, days)
+  }
+  return { startsAt: askedFor("startsAt"), endsAt: askedFor("endsAt") }
 }

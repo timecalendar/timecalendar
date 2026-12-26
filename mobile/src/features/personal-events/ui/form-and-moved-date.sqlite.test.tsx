@@ -1,0 +1,351 @@
+/** @jest-environment ./jest/node-environment.js */
+
+import { act, fireEvent } from "@testing-library/react-native"
+
+import { db, personalEvents, writeSyncOperations } from "@/db"
+import type { PersonalEventRow } from "@/features/personal-events"
+import { SETTINGS_KEYS } from "@/features/settings/prefs"
+import i18n from "@/i18n"
+import { setString } from "@/storage"
+import {
+  clearAppDatabase,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import { closeSheet } from "@/test-support/form-sheet"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { usePlatform } from "@/test-support/platform"
+import { questionOn, questionTakesAnswers } from "@/test-support/question"
+import {
+  type FormView,
+  openForm,
+  repeatOn,
+  turnSwitch,
+} from "@/test-support/repeat-form"
+import { saveEvents, screensToFollow } from "@/test-support/task-database"
+import {
+  BASKET,
+  DENTIST,
+  ON_FRIDAY,
+  otherRule,
+  replaces,
+} from "@/test-support/weekly-series"
+
+// The date of an open form goes to other days on another device. What the student typed
+// stays, and the rest goes with the date. The website tells the same stories in
+// `typedByHand.test.tsx`: Basketball, every Thursday, and a night of its own on a Friday.
+
+jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.mock("expo-application", () => ({
+  applicationId: "app.test",
+  nativeApplicationVersion: "4.0.0",
+  nativeBuildVersion: "1",
+}))
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+const mockParams = jest.fn((): object => ({}))
+jest.mock("expo-router", () => ({
+  useLocalSearchParams: () => mockParams(),
+  router: { back: jest.fn() },
+  useFocusEffect: jest.fn(),
+  useNavigation: jest.requireActual("@/test-support/form-sheet")
+    .mockUseNavigation,
+  Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+}))
+/** A picker that gives the moment of the test, and shows the one that it has. */
+jest.mock("@/components/chrome/date-time-picker", () => {
+  const { Text } = jest.requireActual("react-native")
+  const { format } = jest.requireActual("date-fns")
+  return {
+    DateTimePicker: ({
+      value,
+      ...props
+    }: {
+      value: Date
+      testID?: string
+      onValueChange: (event: object, date: Date) => void
+    }) => <Text {...props}>{format(value, "yyyy-MM-dd HH:mm")}</Text>,
+  }
+})
+
+let database: NodeExpoDatabase
+
+const NIGHT: PersonalEventRow = {
+  ...ON_FRIDAY,
+  uid: "night",
+  startsAt: "2026-10-23T21:30:00.000Z",
+  endsAt: "2026-10-23T23:00:00.000Z",
+}
+
+beforeAll(async () => {
+  await i18n.changeLanguage("en")
+  database = await migrateAppDatabase()
+})
+beforeEach(() => {
+  clearAppDatabase(database)
+  jest.clearAllMocks()
+  turnSwitch(true)
+  setString(SETTINGS_KEYS.timezone, "Europe/Paris")
+})
+
+describe("a form whose date goes to another day", () => {
+  usePlatform("ios")
+  const question = questionOn("ios")
+  const { save } = repeatOn("ios")
+  beforeEach(question.forget)
+
+  const openOn = (rows: PersonalEventRow[], params: object) => {
+    saveEvents({ rows, marks: [] })
+    mockParams.mockReturnValue(params)
+    return openForm()
+  }
+  const openNight = () =>
+    openOn([BASKET, DENTIST, NIGHT], { uid: "night", day: "2026-10-22" })
+
+  const receiveTime = (record: string, startsAt: string, endsAt: string) =>
+    act(async () => {
+      writeSyncOperations([
+        {
+          do: "put",
+          kind: "personalEvent",
+          record,
+          fields: { time: { startsAt, endsAt } },
+        },
+      ])
+      await screensToFollow()
+    })
+  /** The same hours on another day before the clocks change: 23:30 to 01:00. */
+  const nightOf = (day: number) =>
+    [`2026-10-${day}T21:30:00.000Z`, `2026-10-${day}T23:00:00.000Z`] as const
+  const moveTo = (day: number) => receiveTime("night", ...nightOf(day))
+
+  const START = "personal-event-start-picker"
+  const END = "personal-event-end-picker"
+  /** "2026-10-23 23:30", as the student picks it. */
+  const pick = (view: FormView, field: string, text: string) =>
+    fireEvent(
+      view.getByTestId(field),
+      "valueChange",
+      {},
+      new Date(text.replace(" ", "T")),
+    )
+  const shows = (view: FormView, start: string, end: string) => {
+    expect(view.getByTestId(START)).toHaveTextContent(start)
+    expect(view.getByTestId(END)).toHaveTextContent(end)
+  }
+  const typeTitle = (view: FormView, title: string) =>
+    fireEvent.changeText(view.getByTestId("personal-event-title-input"), title)
+  const stored = (uid = "night") => {
+    const { title, startsAt, endsAt } = db
+      .select()
+      .from(personalEvents)
+      .all()
+      .find((row) => row.uid === uid)!
+    return [title, startsAt, endsAt]
+  }
+  /** Without a question: only this date has a new time. */
+  const saves = async (view: FormView) => {
+    await questionTakesAnswers()
+    await save(view)
+    expect(question.isAsked(view)).toBe(false)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
+  }
+
+  it("goes with its date when nothing is typed, and has nothing to save", async () => {
+    const view = await openNight()
+    shows(view, "2026-10-23 23:30", "2026-10-24 01:00")
+    await moveTo(16)
+    shows(view, "2026-10-16 23:30", "2026-10-17 01:00")
+    await fireEvent.press(view.getByTestId("toolbar-button-xmark"))
+    // No question about what would be lost.
+    expect(question.isAsked(view)).toBe(false)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
+    expect(stored()).toEqual(["Basketball", ...nightOf(16)])
+  })
+
+  it("saves a title and leaves the date where it is now", async () => {
+    const view = await openNight()
+    await typeTitle(view, "Match")
+    await moveTo(16)
+    await save(view)
+    // The other dates can take a title.
+    await question.answer(view, "this")
+    expect(closeSheet).toHaveBeenCalledTimes(1)
+    expect(stored()).toEqual(["Match", ...nightOf(16)])
+  })
+
+  it("keeps an hour that was typed, on every day where the date goes", async () => {
+    const view = await openNight()
+    await pick(view, START, "2026-10-23 22:00")
+    shows(view, "2026-10-23 22:00", "2026-10-23 23:30")
+    await moveTo(16)
+    await moveTo(15)
+    shows(view, "2026-10-15 22:00", "2026-10-15 23:30")
+    await saves(view)
+    expect(stored()).toEqual([
+      "Basketball",
+      "2026-10-15T20:00:00.000Z",
+      "2026-10-15T21:30:00.000Z",
+    ])
+  })
+
+  it("keeps an hour when the date comes to it and leaves", async () => {
+    const view = await openNight()
+    await pick(view, START, "2026-10-23 23:00")
+    const early = [
+      "2026-10-23T21:00:00.000Z",
+      "2026-10-23T22:30:00.000Z",
+    ] as const
+    await receiveTime("night", ...early)
+    await moveTo(23)
+    shows(view, "2026-10-23 23:00", "2026-10-24 00:30")
+    await saves(view)
+    expect(stored()).toEqual(["Basketball", ...early])
+  })
+
+  it("keeps an end that was typed, and the start goes with the date", async () => {
+    const view = await openNight()
+    await pick(view, END, "2026-10-25 01:00")
+    await moveTo(22)
+    shows(view, "2026-10-22 23:30", "2026-10-25 01:00")
+    // Typed back, it is the one of the date again.
+    await moveTo(23)
+    await pick(view, END, "2026-10-24 01:00")
+    await moveTo(16)
+    shows(view, "2026-10-16 23:30", "2026-10-17 01:00")
+  })
+
+  it("keeps a day when the date comes to it and leaves", async () => {
+    const view = await openNight()
+    await pick(view, START, "2026-10-24 23:30")
+    await moveTo(24)
+    await moveTo(23)
+    shows(view, "2026-10-24 23:30", "2026-10-25 01:00")
+    await saves(view)
+    expect(stored()).toEqual(["Basketball", ...nightOf(24)])
+  })
+
+  it("keeps the first day, typed once the date is on another one", async () => {
+    const view = await openNight()
+    await moveTo(16)
+    await pick(view, START, "2026-10-23 23:30")
+    await moveTo(23)
+    await moveTo(15)
+    shows(view, "2026-10-23 23:30", "2026-10-24 01:00")
+  })
+
+  it("closes without a question when what was typed is what the date has now", async () => {
+    const view = await openNight()
+    await pick(view, START, "2026-10-22 23:30")
+    await moveTo(22)
+    await fireEvent.press(view.getByTestId("toolbar-button-xmark"))
+    expect(question.isAsked(view)).toBe(false)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
+  })
+
+  it("takes the last of two moments that are picked before the form is drawn", async () => {
+    const view = await openNight()
+    const { onValueChange } = view.getByTestId(START).props as {
+      onValueChange: (event: object, date: Date) => void
+    }
+    await act(async () => {
+      onValueChange({}, new Date("2026-10-22T23:30"))
+      onValueChange({}, new Date("2026-10-23T22:00"))
+    })
+    await moveTo(16)
+    shows(view, "2026-10-16 22:00", "2026-10-16 23:30")
+  })
+
+  it("deletes the date from the day where it is now", async () => {
+    const view = await openNight()
+    await moveTo(16)
+    await fireEvent.press(view.getByTestId("personal-event-delete"))
+    await question.answer(view)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
+    expect(
+      db
+        .select()
+        .from(personalEvents)
+        .all()
+        .map(({ uid }) => uid),
+    ).not.toContain("night")
+  })
+
+  it("keeps the day of an event that shows once", async () => {
+    const view = await openOn([DENTIST], { uid: "dentist" })
+    await receiveTime(
+      "dentist",
+      "2026-10-29T09:00:00.000Z",
+      "2026-10-29T09:30:00.000Z",
+    )
+    shows(view, "2026-10-27 10:00", "2026-10-27 10:30")
+    await typeTitle(view, "Doctor")
+    await saves(view)
+    expect(stored("dentist")).toEqual([
+      "Doctor",
+      "2026-10-29T09:00:00.000Z",
+      "2026-10-29T09:30:00.000Z",
+    ])
+  })
+
+  it("counts the days in the zone that the phone displays", async () => {
+    setString(SETTINGS_KEYS.timezone, "Asia/Tokyo")
+    const view = await openNight()
+    // 23:30 in Paris is already the next day there.
+    shows(view, "2026-10-24 06:30", "2026-10-24 08:00")
+    await pick(view, START, "2026-10-24 07:00")
+    await moveTo(16)
+    shows(view, "2026-10-17 07:00", "2026-10-17 08:30")
+  })
+
+  describe("on the night when the clocks change", () => {
+    const inMarch = (day: number, start: string, end: string) =>
+      [
+        `2027-03-${day}T${start}:00.000Z`,
+        `2027-03-${day}T${end}:00.000Z`,
+      ] as const
+    const [startsAt, endsAt] = inMarch(26, "01:15", "02:45")
+    const EARLY: PersonalEventRow = {
+      ...NIGHT,
+      startsAt,
+      endsAt,
+      partOf: replaces("2027-03-25"),
+    }
+    const SERIES: PersonalEventRow = {
+      ...BASKET,
+      repeat: otherRule({ from: "2027-03-11", until: "2027-04-15" }),
+      startsAt: "2027-03-11T16:30:00.000Z",
+      endsAt: "2027-03-11T18:00:00.000Z",
+    }
+    const openEarly = () =>
+      openOn([SERIES, EARLY], { uid: "night", day: "2027-03-25" })
+    const move = (day: number) =>
+      receiveTime("night", ...inMarch(day, "08:00", "10:00"))
+
+    // No 02:15 on Sunday 28.
+    it("shows the hour of the start again on the next day", async () => {
+      const view = await openEarly()
+      shows(view, "2027-03-26 02:15", "2027-03-26 03:45")
+      await move(28)
+      shows(view, "2027-03-28 03:15", "2027-03-28 03:45")
+      await pick(view, END, "2027-03-28 05:00")
+      await move(29)
+      shows(view, "2027-03-29 02:15", "2027-03-29 05:00")
+      await saves(view)
+      // The start of now, and the length on screen.
+      expect(stored()).toEqual(["Basketball", ...inMarch(29, "08:00", "10:45")])
+    })
+
+    // A known limit: that day shows 02:15 at 03:15 too, so nothing says that it was typed.
+    it("does not save on that day a start of 03:15 that was typed before", async () => {
+      const view = await openEarly()
+      await pick(view, START, "2027-03-26 03:15")
+      await move(28)
+      shows(view, "2027-03-28 03:15", "2027-03-28 04:45")
+      await saves(view)
+      expect(stored()[1]).toBe("2027-03-28T08:00:00.000Z")
+    })
+  })
+})

@@ -155,7 +155,8 @@ describe.each(["ios", "android"] as const)("AboutScreen on %s", (platform) => {
       update: {
         kind: "ota",
         id: "8f3c2a1b-1111-2222-3333-444455556666",
-        createdAt: new Date("2026-10-01T12:00:00.000Z"),
+        // This page tells the hour of the phone itself.
+        createdAt: new Date(2026, 9, 1, 12),
       },
       channel: { kind: "named", name: "preview" },
       runtimeVersion: { kind: "known", value: "1ec41fdc" },

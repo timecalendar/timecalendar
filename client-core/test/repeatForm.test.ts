@@ -469,6 +469,7 @@ describe("an event that repeats", () => {
         content: seriesOf({ until: null }),
       }
       expect(onSeries({}, where).start).toBe(start)
+      expect(onSeries({ choice: null }, where).start).toBe(start)
       expect(onSeries({ end: until(start) }, where).error).toBeNull()
       expect(onSeries({ end: until(before) }, where).error).toBe(
         "endBeforeStart",

@@ -3,8 +3,9 @@
 import { act, fireEvent } from "@testing-library/react-native"
 import { AccessibilityInfo, Alert, Keyboard } from "react-native"
 
+import { SETTINGS_KEYS } from "@/features/settings/prefs"
 import i18n from "@/i18n"
-import { remove, STORAGE_KEYS } from "@/storage"
+import { remove, setString, STORAGE_KEYS } from "@/storage"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -68,6 +69,8 @@ beforeEach(() => {
   clearAppDatabase(database)
   jest.clearAllMocks()
   turnSwitch(true)
+  // The days of the tests are those of Paris, wherever the phone is.
+  setString(SETTINGS_KEYS.timezone, "Europe/Paris")
   onNewEvent()
 })
 
@@ -232,6 +235,18 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
     expect(alert).toHaveBeenCalledTimes(questions)
     expect(closeSheet).toHaveBeenCalledTimes(1 - questions)
     alert.mockRestore()
+  })
+
+  it("names the day of the zone on screen, and a series keeps the one of its own", async () => {
+    // Thursday evening in Paris is already Friday there.
+    setString(SETTINGS_KEYS.timezone, "Pacific/Kiritimati")
+    saveEvents({ rows: [BASKET], marks: [] })
+    onDate("2026-10-29")
+    const view = await openForm()
+    says(view, "Every Thursday")
+    await receive([])
+    await tooLong()
+    says(view, "Every Friday")
   })
 
   describe("when the date goes away", () => {

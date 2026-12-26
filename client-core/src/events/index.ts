@@ -53,13 +53,22 @@ export {
 export {
   daysBetween,
   type FormClock,
+  type FormHours,
   isOfSeries,
   onDayOf,
   replacedDayAfter,
   type TypedDays,
   withDayOf,
   withEventMoved,
+  withHoursTyped,
 } from "./formDay"
+export {
+  type FormTime,
+  openFormTime,
+  timeOnForm,
+  withEndPicked,
+  withStartPicked,
+} from "./formTime"
 export {
   readRepeatForm,
   readTriedRepeat,
