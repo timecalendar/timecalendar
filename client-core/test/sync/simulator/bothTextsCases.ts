@@ -1,3 +1,4 @@
+import type { Fields } from "../../../src/sync/contract"
 import {
   add,
   all,
@@ -52,6 +53,22 @@ const show =
       toOrdered(found) === toOrdered(expected),
       `device ${d} to have the lines ${toOrdered(expected)}`,
       found,
+    )
+  }
+
+/** An open line of this device has these fields. */
+const offersFields =
+  (d: number, fields: Fields) =>
+  ({ devices }: End): void => {
+    const open = (devices[d]?.offers ?? []).filter(({ closed }) => !closed)
+    demand(
+      open.some((one) =>
+        Object.entries(fields).every(
+          ([name, value]) => (one.fields[name] ?? null) === value,
+        ),
+      ),
+      `device ${d} to offer ${JSON.stringify(fields)}`,
+      open,
     )
   }
 
@@ -196,6 +213,107 @@ const EVENTS: readonly Case[] = [
   ),
 ]
 
+/** What device 1 cleared, and the one line that it offers. */
+const cleared = (
+  name: string,
+  {
+    before,
+    typed,
+    line,
+  }: {
+    /** Device 1 receives it, and not what comes after. */
+    before: readonly Action[]
+    typed: Action
+    line: { readonly title: string; readonly description: string | null }
+  },
+  ...unseen: readonly Action[]
+) =>
+  [false, true].map((isDownload) =>
+    three(
+      `${name}, ${isDownload ? "in a full download" : "in a page"}`,
+      [
+        ...before,
+        sync(0),
+        sync(1),
+        ...(isDownload ? [downgrade(1), sync(1)] : []),
+        ...deletedUnseen(0, ...unseen),
+        ...(isDownload ? [upgrade(1)] : []),
+        typed,
+      ],
+      all(show(1, [line.title, "old"]), offersFields(1, line)),
+    ),
+  )
+
+/** Everybody had every text, so a clear is all that the deletion throws away. */
+const clearedOnly = [clear(1, note), type(1, "", note)].flatMap((typed) =>
+  [false, true].map((isDownload) =>
+    three(
+      `a note ${typed.a === "clear" ? "cleared" : "emptied"} here is no text to offer, ${isDownload ? "in a full download" : "in a page"}`,
+      [
+        type(0, "a note", note),
+        sync(0),
+        sync(1),
+        ...(isDownload ? [downgrade(1), sync(1)] : []),
+        sync(2),
+        ...deletedUnseen(0),
+        ...(isDownload ? [upgrade(1)] : []),
+        typed,
+      ],
+      show(1),
+    ),
+  ),
+)
+
+const newer = [type(0, "New title"), type(0, "new note", note)]
+const NEWER = { title: "New title", description: "new note" }
+const isBackWithoutNote = holds("personalEvent", {
+  title: "Dentist",
+  description: null,
+})
+const CLEARED: readonly Case[] = [
+  ...clearedOnly,
+  ...cleared("a note that was received and cleared here stays cleared", {
+    before: [type(0, "a note", note)],
+    typed: clear(1, note),
+    line: { title: "Dentist", description: null },
+  }),
+  ...cleared(
+    "a note cleared here brings no old title back",
+    { before: [type(0, "a note", note)], typed: clear(1, note), line: NEWER },
+    ...newer,
+  ),
+  ...cleared(
+    "a note emptied here brings no old title back",
+    {
+      before: [type(0, "a note", note)],
+      typed: type(1, "", note),
+      line: NEWER,
+    },
+    ...newer,
+  ),
+  ...cleared(
+    "a title emptied here brings no old note back",
+    { before: [type(0, "a note", note)], typed: type(1, ""), line: NEWER },
+    ...newer,
+  ),
+  three(
+    "a note cleared here stays cleared when both devices bring the event back",
+    [
+      type(0, "a note", note),
+      sync(0),
+      sync(1),
+      ...deletedUnseen(0),
+      clear(1, note),
+      sync(1),
+      sync(0),
+      bringBack(1),
+      bringBack(0),
+      sync(1),
+    ],
+    isBackWithoutNote,
+  ),
+]
+
 /**
  * The browser types the newer text, syncs, deletes another event and signs out cleanly.
  * The phone comes back with an older text, and a move to that event.
@@ -268,6 +386,7 @@ export const BOTH_TEXTS: readonly Case[] = [
   ...BOTH_TEXTS_SPOTS.map(({ one }) => one),
   ...TASKS,
   ...EVENTS,
+  ...CLEARED,
   browserLeft("then a text", [toThere, typeTask(0, "older")]),
   browserLeft("after a deletion and a text", [
     remove(0, 0, OTHER),

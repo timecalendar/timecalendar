@@ -8,7 +8,7 @@ import type {
   RecordRef,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
-import { getReplacing, offerOver } from "../engine/earlierOffers"
+import { getReplacing, hasTextBeside, offerOver } from "../engine/earlierOffers"
 import { groupTasks, type InAccount, type Plan } from "./plan"
 import { getEventOf, has, isOfferedField, keyOf, textsOf } from "./values"
 
@@ -72,6 +72,16 @@ const isClearedOnly = ({ action, at, fields }: QueueRow, item: LocalRecord) =>
   action === "set" &&
   at === null &&
   fields.every((name) => (item.fields[name] ?? null) === null)
+
+/** What was typed is a text that is empty now: nobody misses that either. */
+const isTextCleared = ({ action, fields }: QueueRow, item: LocalRecord) =>
+  action === "set" &&
+  fields.every((name) => isOfferedField(item.kind, name)) &&
+  !hasTextBeside(
+    item.kind,
+    Object.fromEntries(fields.map((name) => [name, item.fields[name] ?? null])),
+    {},
+  )
 
 /** This device gives back a text that a restore took. */
 const isSentBack = (rows: readonly QueueRow[]) =>
@@ -144,7 +154,7 @@ export function applyDeletions(context: Context) {
     const typed = getTyped(item, rows)
     const replacing = getReplacing({ typed, rows }, item.kind, marker ?? {})
     const isHeld =
-      Object.keys(typed).some((name) => !(name in replacing)) ||
+      hasTextBeside(item.kind, typed, replacing) ||
       (context.areBothOffered && (hasOtherText || isSentBack(rows)))
     lost.push({
       ...(isHeld && { held: item }),
@@ -153,7 +163,7 @@ export function applyDeletions(context: Context) {
       fields: getLastText(item, replacing, { marker, isHeld }),
       deletedHere: rows.some(isDeletion),
       isUnseen:
-        rows.length > 0 ||
+        rows.some((row) => !isTextCleared(row, item)) ||
         !marker ||
         marker.discarded !== undefined ||
         context.isUnseenAt(marker.version),

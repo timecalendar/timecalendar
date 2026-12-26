@@ -43,10 +43,12 @@ export const isSeenBy = (
   version: number | undefined,
 ): boolean =>
   version !== undefined &&
-  rows.some(
-    ({ at, fields, seen }) =>
-      at !== null && fields.includes(field) && seen >= version,
-  )
+  rows
+    .filter(isOnlyHere)
+    .some(
+      ({ at, fields, seen }) =>
+        at !== null && fields.includes(field) && seen >= version,
+    )
 
 /** A repair has no time: it is before everything that a student typed. */
 export const timeOf = ({ at }: QueueRow): number =>

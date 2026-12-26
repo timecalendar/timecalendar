@@ -903,9 +903,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     name: "ownText",
     what: "a text not sent yet is not offered back when its item is deleted",
     research: [],
-    patches: [
-      [`${ENGINE}/offers.ts`, "Object.keys(own).some(isMissed)", "false"],
-    ],
+    patches: [[`${ENGINE}/offers.ts`, "hasTextBeside(kind, own, {})", "false"]],
   },
   {
     name: "forgetsOwn",
@@ -2439,8 +2437,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(name) => isMissed(name) && !(name in replacing)",
-        "(name) => isMissed(name) && !(name in replacing) && discarded[name] !== undefined",
+        "hasTextBeside(kind, own, replacing)",
+        "Object.keys(own).some((name) => !(name in replacing) && discarded[name] !== undefined)",
       ],
       [
         `${ENGINE}/offers.ts`,

@@ -27,7 +27,7 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
       [
         "src/sync/engine/offers.ts",
         "held: local && isHeld ? { ...ref, fields: local } : null,",
-        "held: local && isHeld && !Object.keys(typed).some(isMissed) ? { ...ref, fields: local } : null,",
+        "held: local && isHeld && !hasTextBeside(kind, typed, {}) ? { ...ref, fields: local } : null,",
       ],
     ],
   },
@@ -45,13 +45,25 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
   },
   {
     name: "clearedHidesText",
-    what: "after a full download, a field cleared here hides the text of the account",
+    what: "a field cleared here hides a text of the account that this device never received",
     research: [],
     patches: [
       [
         LINES,
         "      name in typed &&\n",
         "      (typed[name] ?? null) !== null &&\n",
+      ],
+    ],
+  },
+  {
+    name: "clearOpensLine",
+    what: "a text cleared here opens a line of its own, with an old title that was replaced",
+    research: [],
+    patches: [
+      [
+        LINES,
+        '  getTexts({ kind, record: "", fields: own }).some(\n    ([name]) =>',
+        "  textsOf(kind).some(\n    (name) => name in own &&",
       ],
     ],
   },

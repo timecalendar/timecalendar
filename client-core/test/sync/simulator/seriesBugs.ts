@@ -267,9 +267,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "const isMissed = (name: string) => isOfferedField(kind, name)\n",
-        `const isMissed = (name: string) =>
-    !["repeat", "until"].includes(name) && isOfferedField(kind, name)\n`,
+        "hasTextBeside(kind, own, {})",
+        "hasTextBeside(kind, { ...own, repeat: null, until: null }, {})",
       ],
     ],
   },

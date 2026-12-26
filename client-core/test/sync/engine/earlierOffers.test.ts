@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 import type { Fields, OfferedText, QueueRow } from "../../../src/sync/contract"
-import { getReplacing, offerOver } from "../../../src/sync/engine/earlierOffers"
+import {
+  getReplacing,
+  hasTextBeside,
+  offerOver,
+} from "../../../src/sync/engine/earlierOffers"
 
 const RECORD = "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
 const NOW = "2026-10-20T08:00:00.000Z"
@@ -198,12 +202,30 @@ describe("what was typed here, when a deletion brings another text", () => {
     expect(namesWith({})).toContain("title")
     expect(namesWith({ at: null })).not.toContain("title")
     expect(namesWith({ fields: ["color"] })).not.toContain("title")
+    // Its value came to the account, and another one waits.
+    expect(namesWith({ accepted: 7 })).not.toContain("title")
   })
 
   it("does not say one text twice", () => {
     const own = { title: "Cafe\u0301" }
     const discarded = { title: "Caf\u00e9" }
     expect(getNames({ discarded }, { own })).toEqual(["title"])
+  })
+
+  it("counts a text that was cleared here as typed, and never as a text", () => {
+    const own = { title: "here", description: null }
+    const marker = { discarded: there, discardedVersions: at(5, 5) }
+    const rows = [waiting()]
+    const replacing = getReplacing(
+      { typed: own, rows },
+      "personalEvent",
+      marker,
+    )
+    expect(replacing).toEqual(own)
+    expect(hasTextBeside("personalEvent", own, {})).toBe(true)
+    expect(hasTextBeside("personalEvent", own, { title: "here" })).toBe(false)
+    const empty = { description: "", color: "#000001" }
+    expect(hasTextBeside("personalEvent", empty, {})).toBe(false)
   })
 
   it("loses no text to a field that was cleared here", () => {

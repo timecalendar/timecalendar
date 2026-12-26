@@ -443,7 +443,8 @@ work as follows.
   `discardedVersions` with the `seen` of its row. Not above: only the text typed here is offered. Above, or without a
   version: both are. The text of the account takes the line of the item, with the tasks of the event. The one typed here
   goes beside it, with an id made from its texts, or is one more task in the line of its event. A field that is not a
-  text stays in the line of the item. Downloading everything follows the same rule.
+  text stays in the line of the item. Downloading everything follows the same rule. A text that was cleared here
+  counts as typed: it replaces the one that this device had received, and no other, and never opens a line.
 - The deletion carries the whole item, so a line holds the values of one text only: a note that this device was giving back is
   in the line of its own text, never under another title. When one text is the other one and something more, one line shows both.
   Two values that look the same to a student (an accent, an instant, an empty text and none) are one text, with one id.

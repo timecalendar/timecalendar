@@ -419,8 +419,17 @@ const copyOf = ({ writes, deletions, unheard, fills }: Pending): Pending => ({
   unheard: new Set(unheard),
 })
 
+/** The same field of the item, once it was brought back. */
+const getRestoredWhat = (what: string): string => {
+  const [key = "", field = ""] = what.split(".")
+  const [kind = "", record = ""] = key.split("/")
+  return `${kind}/${getRestoredId({ kind, record })}.${field}`
+}
+
 const DAY = 24 * 60 * 60 * 1000
 const NOTHING = "null"
+/** To a student, a text that was emptied is one that was cleared. */
+const isEmptyText = (value: string) => value === NOTHING || value === '""'
 /** The calendar behind a subscription, judged like a field that was typed. */
 const LINK = "link"
 /** A field never set and a field cleared look the same to a student. */
@@ -1481,8 +1490,12 @@ export class Judge {
     }
   }
 
-  #isCleared = (what: string) =>
-    (this.#writes.get(what) ?? []).some(({ value }) => value === NOTHING)
+  /** Also when it came back under another id, from a line where the field was empty. */
+  #isCleared = (what: string): boolean =>
+    (this.#writes.get(what) ?? []).some(({ value }) => value === NOTHING) ||
+    [...this.#writes.keys()].some(
+      (one) => getRestoredWhat(one) === what && this.#isCleared(one),
+    )
 
   /** Until the account has it, no download takes an own change off the screen. */
   received(
@@ -4008,7 +4021,7 @@ export class Judge {
     })
     for (const { item, field, last, latest } of texts) {
       const { value } = last
-      if (live.has(item) || value === NOTHING) continue
+      if (live.has(item) || isEmptyText(value)) continue
       const events = this.#ownersOf(item)
       const itsDeletions = deleted.filter(
         (one) =>

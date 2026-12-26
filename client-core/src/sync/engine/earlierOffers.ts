@@ -54,7 +54,8 @@ export const isOtherText = (item: LocalRecord, other: Fields): boolean =>
 
 /**
  * What was typed here, but for each text that waits while the deletion brings another
- * one that this device had not received. That one is not replaced: both are offered.
+ * one that this device had not received. That one is not replaced: both are offered. To
+ * clear a text is to type too, and only replaces a text that was received.
  */
 export function getReplacing(
   { typed, rows }: { typed: Fields; rows: readonly QueueRow[] },
@@ -75,6 +76,19 @@ export function getReplacing(
     Object.entries(typed).filter(([name]) => !names.has(name)),
   )
 }
+
+/**
+ * One of these texts of this device has no place in the line of the item, and needs a
+ * line of its own. Never one that was cleared: nobody misses what is empty.
+ */
+export const hasTextBeside = (
+  kind: string,
+  own: Fields,
+  replacing: Fields,
+): boolean =>
+  getTexts({ kind, record: "", fields: own }).some(
+    ([name]) => !(name in replacing),
+  )
 
 /** The same on every device that offers this text, like a restored id. */
 export const getEarlierId = (item: LocalRecord): string =>
