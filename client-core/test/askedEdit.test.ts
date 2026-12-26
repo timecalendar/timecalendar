@@ -178,9 +178,13 @@ describe("what a page says of its date", () => {
 describe("an event that showed once, of which its series alone is left", () => {
   const alone = dateOn(ALONE, "2026-10-15")
   const once = seenOf(alone)
-  const repeating = (saved: Partial<EventFormValues> = {}, every = 1) => {
+  const repeating = (
+    saved: Partial<EventFormValues> = {},
+    every = 1,
+    zone = "Europe/Paris",
+  ) => {
     const opened = dateFormValuesOf(alone)
-    const repeat = { every, unit: "week" as const, zone: "Europe/Paris" }
+    const repeat = { every, unit: "week" as const, zone }
     const form = { opened, saved: { ...opened, ...saved } }
     const edit: SeriesEdit = { do: "change", form, repeat }
     return editElsewhere(ALONE, { ...once, edit }, "this")
@@ -253,6 +257,35 @@ describe("an event that showed once, of which its series alone is left", () => {
     expect(isOn("2026-10-16T09:00:00Z")).toBe("changed")
     expect(isOn("2026-10-15T09:00:00Z")).toBe("gone")
   })
+
+  // The clocks go back on November 1 in St. John's: a day of 25 hours, of which the first
+  // and the last minutes are two days apart in the zone of the series.
+  const EARLY = "2026-11-01T02:35:00Z"
+  const LATE = "2026-11-02T03:15:00Z"
+  it.each([
+    ["last", EARLY, LATE, "2026-11-02T03:40:00Z"],
+    ["first", LATE, EARLY, "2026-11-01T02:25:00Z"],
+  ])(
+    "is found at the %s minutes of the longest day",
+    (_, shownAt, startsAt, onOtherDay) => {
+      const student = studentIn("America/St_Johns")
+      const stateFrom = (start: string) => {
+        const time = {
+          startsAt: new Date(start),
+          endsAt: new Date(Date.parse(start) + 5 * 60_000),
+        }
+        const zone = "America/Argentina/Buenos_Aires"
+        const content = madeAgain(
+          repeating(time, 1, zone),
+          STUDENT.dayOf(time.startsAt),
+        )
+        const seen = { ...once, shownAt: new Date(shownAt) }
+        return stateOfSeen(content, seen, student).is
+      }
+      expect(stateFrom(startsAt)).toBe("changed")
+      expect(stateFrom(onOtherDay)).toBe("gone")
+    },
+  )
 })
 
 describe("a date that comes back", () => {

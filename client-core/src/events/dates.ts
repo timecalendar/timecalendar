@@ -256,9 +256,10 @@ export function isFamilyOnDay<E extends DatedEvent>(
     return true
   return series.some((one) => {
     if (one.family !== family) return false
-    // The day of the student can be the one before or after in the zone of the rule.
+    // The day of the student is on two or three days in the zone of the rule. On a day of
+    // 25 hours, the last one is two days after the first.
     const number = Math.floor(one.clock.shownAt(instant.getTime()) / DAY_MS)
-    return [...datesOf(one, number - 1, number + 1)].some(isOnIt)
+    return [...datesOf(one, number - 2, number + 2)].some(isOnIt)
   })
 }
 
