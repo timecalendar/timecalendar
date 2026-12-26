@@ -753,3 +753,35 @@ export function checkEdit(
   checkIn(step, { ...edit, edit: now }, { opened, part, scope, answer })
   return step.faults
 }
+
+/**
+ * An event leaves its date, and a series still gives that day. Another device can have shown
+ * the day since: the account must hear that it is hidden with the time of this edit, also
+ * when it was hidden already.
+ */
+export function checkHidden(
+  before: Screen,
+  after: Screen,
+  edit: PlannedEdit,
+  sent: ReadonlySet<string>,
+): readonly string[] {
+  const opened = findOpen(before, edit)
+  if (!opened?.date || opened.isRepeated) return []
+  const { date } = opened
+  const isLeft = !after.calendar.dates.some(
+    (one) => !one.isRepeated && toText(one.date) === toText(date),
+  )
+  const isGiven = after.parts.some(
+    (part) => part.family === date.event && hasName(part, date.day),
+  )
+  const isSaid = [...after.records].some(
+    ([key, { kind, fields }]) =>
+      kind === "dateMark" &&
+      toText(fields.date) === toText(date) &&
+      fields.hidden === true &&
+      sent.has(`${key}.hidden`),
+  )
+  return isLeft && isGiven && !isSaid
+    ? [`nothing says now that ${date.day} is hidden`]
+    : []
+}

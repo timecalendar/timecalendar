@@ -222,6 +222,18 @@ export class SeriesWrites {
   }
 
   /**
+   * For an event that has this date and leaves it: it is deleted, or begins a family. The
+   * mark can hide the date already, and another device can have shown it since: it is said
+   * again, with the time of now. The apps save nothing for an equal value, so it changes
+   * twice. Of the two, the queue only keeps the last one. An undo leaves the date hidden, as
+   * it was.
+   */
+  hideLeftDate(date: DateOf) {
+    if (!this.#markOf(date)?.hidden) return this.hideDate(date)
+    this.#writes.push(this.#setMark(date, false), this.#setMark(date, true))
+  }
+
+  /**
    * A deleted id never comes back, and nothing else says that the computed one of a date
    * was used: its mark can have been lost, or come in a later message.
    */

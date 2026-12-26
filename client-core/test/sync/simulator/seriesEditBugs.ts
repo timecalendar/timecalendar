@@ -42,6 +42,49 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     ],
   ),
   bug(
+    "deletedDateNotSaid",
+    "the deletion of a changed date does not say again that its date is hidden",
+    [
+      WRITES,
+      "    this.#writes.push(this.#setMark(date, false), this.#setMark(date, true))\n",
+      "",
+    ],
+  ),
+  bug(
+    "sharedDateNotSaid",
+    "the deletion of a date that two parts give does not say again that it is hidden",
+    [
+      PLAN,
+      "if (hidden) writes.hideLeftDate(hidden)\n    // That",
+      "if (hidden) writes.hideDate(hidden)\n    // That",
+    ],
+  ),
+  bug(
+    "sharedStartNotSaid",
+    "a date that two parts give begins to repeat, and does not say again that it is hidden",
+    [
+      PLAN,
+      "if (hidden) writes.hideLeftDate(hidden)\n    writes.keep",
+      "if (hidden) writes.hideDate(hidden)\n    writes.keep",
+    ],
+  ),
+  bug(
+    "jamaisShowsLaterPart",
+    '"Jamais" on the first series shows a date that was deleted in the part after it',
+    [PLAN, " && number <= series.last && !isHeld(day)", " && !isHeld(day)"],
+  ),
+  bug(
+    "undoShowsDate",
+    "to take back the deletion of a changed date shows the one of the series too",
+    [
+      WRITES,
+      "    this.#writes.push(this.#setMark(date, false), this.#setMark(date, true))\n",
+      `    this.#writes.push(this.#setMark(date, false))
+    this.#add(this.#setMark(date, true), () => [this.#setMark(date, false)])
+`,
+    ],
+  ),
+  bug(
     "copySentAsTyped",
     "the copy of the series in a changed date counts as typed there",
     [

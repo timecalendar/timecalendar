@@ -912,7 +912,111 @@ const ALLOWED: readonly Case[] = [
   ),
 ]
 
+// --- A date taken back, and a deletion that a backup forgot ------------------------
+
+const tablet = 2
+const BACK: readonly Spot[] = [
+  {
+    bug: "seriesTitleIgnored",
+    one: devices(
+      "a title for all does not reach a part made there, and an end typed here is taken back",
+      [
+        save(phone, third, "following", { title: "Yoga" }),
+        undo(phone),
+        sync(phone),
+        save(phone, last, "following", { days: -1 }),
+        save(laptop, first, "all", { title: "Judo" }),
+        save(laptop, last, "following", {
+          place: "Pool",
+          repeat: { until: "2026-11-15" },
+        }),
+        sync(laptop),
+        undo(laptop),
+      ],
+      all(
+        shows(
+          "10-08 18:00 Judo",
+          "10-15 18:00 Judo",
+          "10-22 18:00 Judo",
+          "10-29 18:00 Judo",
+          "11-04 18:00 Club",
+          "11-11 18:00 Club",
+          "11-18 18:00 Club",
+        ),
+        meets("partMadeMeanwhile"),
+      ),
+      { start: { ...club, repeat: { until: "2026-11-20" } } },
+    ),
+  },
+  {
+    bug: "seriesHourIgnored",
+    one: devices(
+      "a backup forgets a deletion, and an hour is taken back while another day starts the series",
+      [
+        sync(tablet),
+        removeDate(laptop, first, "this"),
+        sync(laptop),
+        save(tablet, first, 0, {
+          repeat: { unit: "day", every: 5, until: last },
+        }),
+        save(phone, first, 0, { hour: ["20:00", 90] }),
+        restoreServer,
+        sync(phone),
+        save(tablet, first, "all", {
+          place: "Pool",
+          repeat: {
+            unit: "week",
+            weekdays: [1, 2, 3, 5, 7],
+            until: "2026-10-12",
+          },
+        }),
+        sync(tablet),
+        undo(phone),
+      ],
+      all(
+        shows("10-09 18:00 Club, Pool", "10-11 18:00 Club, Pool"),
+        meets("serverRestored"),
+      ),
+      { devices: 3, start: plain, accepts: ["restoredItem"] },
+    ),
+  },
+  {
+    bug: "partForgetsRule",
+    one: devices(
+      "two parts start on one date, and one goes to another weekday while the other leaves",
+      [
+        save(phone, third, "following", { days: 1, title: "Yoga" }),
+        save(laptop, third, "following", { title: "Judo" }),
+        sync(laptop),
+        sync(phone),
+        save(laptop, third, 0, {
+          place: "Pool",
+          repeat: { unit: "week", weekdays: [1] },
+        }),
+        save(phone, 7, "all", { notes: "Bring water" }),
+        sync(phone),
+      ],
+      all(
+        shows(
+          "10-08 18:00 Club",
+          "10-15 18:00 Club",
+          "10-23 18:00 Yoga, Bring water",
+          "10-26 18:00 Judo, Pool",
+          "10-30 18:00 Yoga, Bring water",
+          "11-02 18:00 Judo, Pool",
+          "11-06 18:00 Yoga, Bring water",
+          "11-09 18:00 Judo, Pool",
+          "11-13 18:00 Yoga, Bring water",
+        ),
+        meets("partMadeMeanwhile", "detachedPart"),
+      ),
+      { start: { ...club, repeat: { until: "2026-11-12" } } },
+    ),
+  },
+]
+
 export const EXCUSE_SPOTS: readonly Spot[] = [
+  ...BACK,
   ...SYNC,
   ...DATES,
   ...LATER,

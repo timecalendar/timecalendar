@@ -264,6 +264,20 @@ function edited(before: Dump, operations: readonly SyncOperation[]): Dump {
     }
   return after
 }
+/** What the student changed, also a value that the same tap put back: the apps send it. */
+function changedIn(before: Dump, operations: readonly SyncOperation[]) {
+  const changed = new Set<string>()
+  let now = before
+  for (const one of operations) {
+    if (one.do !== "put" || "isRepair" in one) continue
+    const old = now.get(keyOf(one))?.fields
+    for (const [field, value] of Object.entries(one.fields))
+      if (toText(old?.[field]) !== toText(value))
+        changed.add(`${keyOf(one)}.${field}`)
+    now = edited(now, [one])
+  }
+  return changed
+}
 const ownerEventOf = ({ fields }: Pick<LocalRecord, "fields">) =>
   (fields.owner as { personalEvent?: string } | undefined)?.personalEvent
 
@@ -491,6 +505,8 @@ type Saved = {
   readonly after: Dump
   /** The fields that waited just before. */
   readonly waits: ReadonlySet<string>
+  /** The fields that the account gets with the time of this save. Null when signed out. */
+  readonly sent: ReadonlySet<string> | null
 }
 
 export class World {
@@ -1207,6 +1223,7 @@ export class World {
       this.series.typed(
         [...edits, ...dates].filter((one) => one.do !== "delete"),
       )
+      const now = this.#timeOn(device)
       const operations = this.#toOperations(device, snapshot, [
         ...edits,
         ...dates,
@@ -1237,6 +1254,7 @@ export class World {
             creations: toWaiting(queue.filter(isCreation)),
             waits: toWaiting(queue),
             others: others.map(({ dump }) => dump),
+            changed: isRepair ? new Set() : changedIn(from, operations),
           })
         }
         if (own.length > 0) type(before, filled, true)
@@ -1254,7 +1272,15 @@ export class World {
         return saved
       })
       if (result === "applied")
-        return { before, after, waits: toWaiting(queue) }
+        return {
+          before,
+          after,
+          waits: toWaiting(queue),
+          sent:
+            memory?.status === "on"
+              ? toWaiting(rowsIn(operations).filter(({ at }) => at === now))
+              : null,
+        }
     }
   }
 
@@ -1270,7 +1296,7 @@ export class World {
   /** The judge of the calendar hears of all that a student does. */
   #tell(device: Device, did: Did, saved: Saved): void {
     this.calendar?.heard(device.id, this.#getHeard(device.disk))
-    this.calendar?.wrote(device.id, did, saved, saved.waits)
+    this.calendar?.wrote(device.id, did, saved)
   }
 
   /** The device refuses what the account would never take, like the id of a deleted item. */
@@ -1283,12 +1309,16 @@ export class World {
     }
   }
 
+  #timeOn({ clock }: Device): string {
+    return new Date(this.#now + clock * MINUTE).toISOString()
+  }
+
   #toOperations(
     device: Device,
     { memory, queue, records, offers }: Snapshot,
     edits: readonly Edit[],
   ): SyncOperation[] {
-    const now = new Date(this.#now + device.clock * MINUTE).toISOString()
+    const now = this.#timeOn(device)
     const operations: SyncOperation[] = []
     let rows: readonly QueueRow[] = queue
     let present = records
@@ -2664,7 +2694,8 @@ export class World {
     this.#tell(
       device,
       { do: "other" },
-      { before, after, waits: toWaiting(queue) },
+      // `sent` is only read for an edit of a date. An offer gives back, and deletes none.
+      { before, after, waits: toWaiting(queue), sent: null },
     )
     this.judge.typed(device.id, device.account, before, after, {
       isSignedIn: memory?.status === "on",

@@ -294,6 +294,46 @@ describe("a task is on another date at the end", () => {
   })
 })
 
+describe("an end is taken back, and a part made elsewhere has the dates after it", () => {
+  // A part ends the series before it: that one stays as it is.
+  const part = (title: string): Item => ({
+    ...judo(LAST),
+    record: title,
+    fields: { ...judo(LAST).fields, title },
+  })
+  const series = recordsOf(club(LAST))
+  const chess = recordsOf(club(LAST, "Chess"))
+  const yoga = recordsOf(club(LAST), part("Yoga"))
+  const ended = recordsOf(club(SECOND, "Chess"))
+  const steps: Step[] = [
+    { did: { do: "other" }, before: recordsOf(), after: series },
+    { did: save("Yoga"), before: series, after: yoga, seen: [0] },
+    { did: undo, before: yoga, after: series, seen: [0, 1] },
+    { did: save("Chess"), before: series, after: chess, seen: [0] },
+    {
+      did: save("Club"),
+      before: series,
+      after: recordsOf(club(LAST), part("Club")),
+      seen: [0, 1, 2],
+    },
+    { did: save("Chess"), before: chess, after: ended, seen: [0, 3] },
+    { did: undo, before: ended, after: chess, seen: [0, 1, 2, 3, 5] },
+  ]
+
+  it("accepts that the part keeps its title", () => {
+    const end = recordsOf(club(LAST, "Chess"), part("Club"))
+    const { faults, met } = read(steps, end)
+    expect(faults).toEqual([])
+    expect(met).toEqual(["partMadeMeanwhile"])
+  })
+  it("refuses a title that was taken back before the part was made", () => {
+    const end = recordsOf(club(LAST, "Chess"), part("Yoga"))
+    expect(read(steps, end).faults.join()).toContain(
+      `club ${LAST} has title "Yoga", not "Club" (2) or "Chess" (3)`,
+    )
+  })
+})
+
 describe("a deleted date shows again, and two devices changed the rule", () => {
   const isHidden = (hidden: boolean): Item => ({
     ...hide(SECOND),
@@ -336,6 +376,54 @@ describe("a deleted date shows again, and two devices changed the rule", () => {
     expect(read(stories(true), end).faults).toContain(
       `club ${SECOND} shows again (1)`,
     ))
+})
+
+describe("a date is deleted in a new part, and Jamais gives it back", () => {
+  const { repeat: _, ...fields } = club(LAST).fields
+  const series = recordsOf(club(LAST))
+  const cut = recordsOf(club(FIRST), judo(LAST))
+  const shown: Item = {
+    ...hide(THIRD),
+    fields: { ...hide(THIRD).fields, hidden: false },
+  }
+  const once: Item = { ...club(LAST), fields }
+  const end = recordsOf(once, judo(LAST), shown)
+  /** The steps that the deletion in the part, and Jamais, had seen of the other device. */
+  const play = (deletion: number[], ofJamais: number[]) => {
+    const steps: Step[] = [
+      { did: { do: "other" }, before: recordsOf(), after: series },
+      { did: save("Judo"), before: series, after: cut, seen: [0] },
+      {
+        did: remove(THIRD),
+        on: THIRD,
+        before: series,
+        after: recordsOf(club(LAST), hide(THIRD)),
+        seen: [0],
+      },
+      {
+        did: remove(THIRD),
+        on: THIRD,
+        before: cut,
+        after: recordsOf(club(FIRST), judo(LAST), hide(THIRD)),
+        seen: [0, 1, ...deletion],
+      },
+      {
+        did: jamais,
+        before: recordsOf(club(LAST), hide(THIRD)),
+        after: recordsOf(once, shown),
+        seen: [0, 2, ...ofJamais],
+      },
+    ]
+    return read(steps, end).faults.join()
+  }
+  const again = `${THIRD} shows again`
+
+  it("accepts it when neither had seen the other", () =>
+    expect(play([], [])).not.toContain(again))
+  it("refuses it when Jamais had seen the part and its deletion", () =>
+    expect(play([], [1, 3])).toContain(again))
+  it("refuses it when the deletion had seen Jamais", () =>
+    expect(play([2, 4], [])).toContain(again))
 })
 
 describe("an event shows once again, beside a date of it that was changed alone", () => {
@@ -468,4 +556,63 @@ describe("two devices make one event repeat, and one changes its first date alon
     expect(tell({ seen: [0, 1] }).faults.join()).toContain(twice))
   it("refuses it when the event repeated already on that device", () =>
     expect(tell({ starter: start() }).faults.join()).toContain(twice))
+})
+
+describe("a part leaves another one of the same day, and has a new weekday elsewhere", () => {
+  const MONDAY = "2026-10-26"
+  const ended = club(SECOND)
+  const part = (record: string, fields: Fields = {}): Item => ({
+    ...judo(LAST),
+    record,
+    fields: { ...judo(LAST).fields, title: record, ...fields },
+  })
+  const series = recordsOf(club(LAST))
+  const both = recordsOf(ended, part("Judo"), part("Yoga"))
+  const left = { partOf: null }
+  const alone = recordsOf(ended, part("Judo", left), part("Yoga", left))
+  const onMondays = weekly(MONDAY, LAST)
+  const mine = recordsOf(ended, part("Judo"))
+  const moved = recordsOf(ended, part("Judo", onMondays))
+  const tell = (now: Item, leaving = alone) =>
+    read(
+      [
+        { did: save("Judo"), before: series, after: mine },
+        {
+          did: save("Yoga"),
+          before: series,
+          after: recordsOf(ended, part("Yoga")),
+        },
+        { did: save("Judo"), before: mine, after: moved, seen: [0] },
+        { did: save("Yoga"), before: both, after: leaving, seen: [0, 1] },
+      ],
+      recordsOf(ended, now, part("Yoga", left)),
+      [],
+      // The judge knows that each part still has the Thursdays of the series.
+      (date) =>
+        [THIRD, FOURTH, LAST].includes(date.date?.day ?? "")
+          ? `club ${date.date?.day}`
+          : keyOf(date),
+    )
+  const noMore = `club ${MONDAY} shows no more (2)`
+
+  it("accepts its new days under its own name", () => {
+    const { faults, met } = tell(part("Judo", { ...onMondays, ...left }))
+    expect(faults).toEqual([])
+    expect(met).toContain("detachedPart")
+  })
+  it("refuses that it forgets its new weekday", () =>
+    expect(tell(part("Judo", left)).faults).toContain(noMore))
+  it("refuses that its new days have another hour", () => {
+    const time = {
+      startsAt: `${MONDAY}T17:00:00.000Z`,
+      endsAt: `${MONDAY}T18:00:00.000Z`,
+    }
+    const late = part("Judo", { ...onMondays, ...left, time })
+    expect(tell(late).faults).toContain(noMore)
+  })
+  it("refuses it when that part did not leave", () => {
+    const yoga = recordsOf(ended, part("Judo"), part("Yoga", left))
+    const now = part("Judo", { ...onMondays, ...left })
+    expect(tell(now, yoga).faults).toContain(noMore)
+  })
 })

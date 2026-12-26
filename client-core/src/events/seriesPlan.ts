@@ -154,7 +154,7 @@ function planLoneEvent(
   if (edit.do === "delete") {
     const partOf = event.repeat ? readDateOf(event.partOf) : null
     if (partOf) endPrevious(partOf.event, partOf.day, context)
-    if (hidden) writes.hideDate(hidden)
+    if (hidden) writes.hideLeftDate(hidden)
     // That one stays for the date, and its series gives it again when "Jamais" is taken back.
     else if (!partOf && isKeptBeside(event, context)) writes.freeDate(event)
     writes.deleteEvent(event)
@@ -173,7 +173,7 @@ function planLoneEvent(
   if (edit.repeat) {
     const first = readFirstRule(event, onForm, edit.repeat, clock)
     if (!first) return null
-    if (hidden) writes.hideDate(hidden)
+    if (hidden) writes.hideLeftDate(hidden)
     writes.keepIdOf(event)
     fields.time = first.time
     startsAt = first.startsAt
@@ -214,7 +214,7 @@ function deleteThis(opened: DateOfSeries, context: Context) {
   // Before the date goes: the next one would show them.
   if (isAboutTasks(opened, "this")) writes.deleteTasks(series.event.id)
   if (own) {
-    writes.hideDate(date)
+    writes.hideLeftDate(date)
     writes.deleteEvent(own)
   } else writes.hideDate(date)
 }

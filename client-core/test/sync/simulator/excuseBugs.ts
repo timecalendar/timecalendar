@@ -52,6 +52,34 @@ export const EXCUSE_BUGS: readonly Bug[] = [
     keepIf('name === "owner"'),
   ]),
   bug(
+    "seriesTitleIgnored",
+    "the account accepts a title for a series, and keeps the old one",
+    [
+      SERVER,
+      WRITTEN,
+      keepIf('name === "title" && Boolean(record.fields.repeat?.value)'),
+    ],
+  ),
+  bug(
+    "seriesHourIgnored",
+    "the account accepts an hour for a series, and keeps the old one",
+    [
+      SERVER,
+      WRITTEN,
+      keepIf('name === "time" && Boolean(record.fields.repeat?.value)'),
+    ],
+  ),
+  bug(
+    "partForgetsRule",
+    "the account accepts a rule for a part that left its family, and keeps the old one",
+    [
+      SERVER,
+      WRITTEN,
+      keepIf(`name === "repeat" && !record.fields.partOf?.value &&
+        Number(record.fields.partOf?.version) > Number(record.fields.repeat?.version)`),
+    ],
+  ),
+  bug(
     "refusedStays",
     "what waits behind a refused creation is not sent when another device made the item",
     [
