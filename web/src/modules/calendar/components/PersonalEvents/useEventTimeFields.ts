@@ -7,6 +7,7 @@ import {
   isWhole,
   withEndDateToggled,
   withEndText,
+  withFieldLeft,
   withStartText,
   type EventTimeFields,
 } from "./eventTimeFields"
@@ -31,6 +32,7 @@ export function useEventTimeFields(
       change(withStartText(fields, part)),
     changeEnd: (part: Partial<DateTimeText>) =>
       change(withEndText(fields, part)),
+    leaveField: () => setFields(withFieldLeft),
     toggleEndDate: () => change(withEndDateToggled(fields)),
   }
 }

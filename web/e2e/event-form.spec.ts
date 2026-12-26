@@ -85,6 +85,41 @@ test("asks before losing an end on another day", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0)
 })
 
+test("moves the end with the start, from when a field is left", async ({
+  page,
+}) => {
+  await openForm(page)
+  await page.keyboard.type("Garde")
+  const [start, end] = [
+    field(page, "Heure de début"),
+    field(page, "Heure de fin"),
+  ]
+  await start.fill("18:00")
+  await expect(end).toHaveValue("19:00")
+  // An end that is set while the start has no hour.
+  await start.focus()
+  await page.keyboard.press("Backspace")
+  await expect(start).toHaveValue("")
+  await end.focus()
+  await page.keyboard.type("1000p")
+  await expect(end).toHaveValue("22:00")
+  await start.focus()
+  await page.keyboard.type("0800p")
+  await expect(start).toHaveValue("20:00")
+  await expect(end).toHaveValue("22:00")
+  await field(page, "Lieu").focus()
+  // From here it lasts two hours.
+  await start.focus()
+  await page.keyboard.press("ArrowUp")
+  await expect(start).toHaveValue("21:00")
+  await expect(end).toHaveValue("23:00")
+  await page.keyboard.press("Enter")
+  await expect(form(page)).toBeHidden()
+  await expect(
+    page.getByRole("main").getByText("Garde", { exact: true }).first(),
+  ).toBeVisible()
+})
+
 test("says the day of the week until the date is typed", async ({ page }) => {
   await openForm(page)
   const date = field(page, "Date de début")

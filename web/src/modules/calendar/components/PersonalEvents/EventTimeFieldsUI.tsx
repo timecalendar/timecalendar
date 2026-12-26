@@ -101,7 +101,7 @@ export function EventTimeFieldsUI({
 
   return (
     <Box>
-      <Box sx={ROW}>
+      <Box sx={ROW} onBlur={times.leaveField}>
         <DateField
           {...stateOf(start)}
           label={hasEndDate ? names.startDate : t("personalEvents.form.date")}

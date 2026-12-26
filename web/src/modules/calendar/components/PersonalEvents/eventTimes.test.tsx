@@ -168,6 +168,30 @@ describe("an event that ends the same day", () => {
     expect(await saved()).toEqual([at(10, 19, 18), at(10, 20, 19)])
   })
 
+  it("keeps its new duration once a field was left", async () => {
+    open(at(10, 16, 18), at(10, 16, 19))
+    set("Heure de début", "")
+    await userEvent.click(field("Heure de fin"))
+    set("Heure de fin", "22:00")
+    await userEvent.click(field("Heure de début"))
+    set("Heure de début", "20:00")
+    expect(shown()).toBe("2026-10-16 20:00 22:00")
+    await userEvent.click(field("Lieu"))
+    set("Heure de début", "21:00")
+    expect(shown()).toBe("2026-10-16 21:00 23:00")
+    expect(await saved()).toEqual([at(10, 16, 21), at(10, 16, 23)])
+  })
+
+  it("is refused without the hour of its start, and keeps its end", async () => {
+    open(at(10, 16, 18), at(10, 16, 19))
+    await userEvent.click(field("Heure de début"))
+    set("Heure de début", "")
+    await click("Enregistrer")
+    expect(await screen.findByText(MISSING)).toBeVisible()
+    expect(save).not.toHaveBeenCalled()
+    expect(field("Heure de fin")).toHaveValue("19:00")
+  })
+
   it("asks for a date that exists, once, and points at it", async () => {
     open(at(10, 15, 18), at(10, 15, 20))
     // What a browser gives for 31 February.
