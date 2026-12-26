@@ -21,7 +21,7 @@ import {
   ZONE,
 } from "@/test-support/series-requests"
 import { applyToPhone, readQueue, signIn } from "@/test-support/sync-memory"
-import { saveEvents } from "@/test-support/task-database"
+import { readTaskRows, saveEvents } from "@/test-support/task-database"
 import { BASKET, DENTIST, otherRule } from "@/test-support/weekly-series"
 
 import {
@@ -254,8 +254,9 @@ describe("an event that shows once", () => {
   })
   const snapshot = async () => {
     const { checklist_items: tasks, personal_events: events } = dump(database)
+    const [card] = readTaskRows().keys()
     const queue = (await readQueue()).map((line) =>
-      line.replace(String(tasks?.[0]?.uuid), "card"),
+      line.replace(String(card), "card"),
     )
     return { tasks, events, queue }
   }

@@ -191,7 +191,7 @@ function toStudentEdit(write: SeriesWrite, now: Date): StudentEdit {
     record,
     fields: fieldsHere(write.fields),
     ...(write.by === "repair"
-      ? { isRepair: true }
+      ? { isRepair: true as const }
       : { details: { exportedAt: dateToIso(now) } }),
   } as const
   return write.do === "create"

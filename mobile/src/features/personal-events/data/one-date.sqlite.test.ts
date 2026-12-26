@@ -1,6 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
 import { act, renderHook } from "@testing-library/react-native"
+import type { Fields } from "@timecalendar/client-core/sync"
 
 import { db, personalEvents, writeStudentEdits } from "@/db"
 import {
@@ -344,7 +345,7 @@ describe("an exam mark", () => {
 })
 
 describe("is written nowhere", () => {
-  const put = (record: string, fields: Record<string, unknown>) =>
+  const put = (record: string, fields: Fields) =>
     applyToPhone({ do: "put", kind: "personalEvent", record, fields })
   const WRITES: [string, string, string, () => unknown][] = [
     [
