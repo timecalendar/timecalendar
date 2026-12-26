@@ -1,4 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import {
   calendarEvents,
@@ -9,6 +14,7 @@ import {
   userCalendars,
 } from "@/db"
 
+import { useIsCalendarShown } from "./calendar-shown"
 import { readCalendarWindow } from "./calendar-window-reader"
 import {
   type CalendarWindowReader,
@@ -16,6 +22,7 @@ import {
   type CalendarWindowStore,
   createCalendarWindowStore,
 } from "./calendar-window-store"
+import { cancelHiddenWork, waitForQuiet } from "./hidden-calendar"
 import { createCalendarRejectionReporter } from "./rejection-diagnostics"
 import type { FirstWeekday } from "./week"
 
@@ -39,6 +46,7 @@ function createStore(
   return createCalendarWindowStore({
     reader,
     subscribeToChanges: subscribeToCalendarChanges,
+    later: { wait: waitForQuiet, cancel: cancelHiddenWork },
     displayZone: environment.displayZone,
     firstWeekday: environment.firstWeekday,
     onRejectedRows: (revision, counts) => reporter.report(revision, counts),
@@ -69,6 +77,13 @@ export function useCalendarWindow(environment: {
   useEffect(() => {
     store.configure({ displayZone, firstWeekday })
   }, [store, displayZone, firstWeekday])
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  // In the draw that shows Calendar, not in an effect after it: the tab changes with this
+  // draw, and one of the old week would be on screen until the next.
+  const isShown = useIsCalendarShown()
+  const snapshot = useSyncExternalStore(
+    store.subscribe,
+    isShown ? store.getShownSnapshot : store.getSnapshot,
+  )
+  useLayoutEffect(() => store.setShown(isShown), [store, isShown])
   return { store, snapshot }
 }

@@ -8,6 +8,7 @@ import type { ReactElement } from "react"
 import { Text } from "react-native"
 
 import { queryClient } from "@/api/query-client"
+import { touchesOfApp } from "@/features/calendar/data"
 import { SettingsScreen } from "@/features/settings/ui"
 import i18n from "@/i18n"
 import { remove, STORAGE_KEYS } from "@/storage"
@@ -107,6 +108,14 @@ it("contacts the login server after a tap on a sign-in button, never before", as
     { initialUrl: "/" },
   )
   await waitFor(() => expect(screen.getByText("home")).toBeOnTheScreen())
+  // A finger anywhere in the app makes the hidden Calendar wait.
+  expect(
+    screen.container.queryAll(({ props }) =>
+      Object.entries(touchesOfApp).every(
+        ([name, note]) => props[name] === note,
+      ),
+    ),
+  ).not.toEqual([])
 
   await act(async () => router.push("/settings" as never))
   await waitFor(() =>
