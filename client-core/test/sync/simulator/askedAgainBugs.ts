@@ -4,6 +4,7 @@ import type { Bug } from "./bugs"
 // one is found by a script of `askedAgainCases.ts`.
 
 const EARLIER = "src/sync/engine/earlierOffers.ts"
+const OFFERS = "src/sync/engine/offers.ts"
 
 export const ASKED_AGAIN_BUGS: readonly Bug[] = [
   {
@@ -11,7 +12,7 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     what: "a line that waits for the account counts as closed by the student, when a deletion adds to it",
     research: [],
     patches: [
-      [EARLIER, "isNew || isAsked\n", "isNew\n"],
+      [EARLIER, "isNew || isAsked || isLost", "isNew || isLost"],
       [EARLIER, "olds.every(isShut)", "olds.every(({ closed }) => closed)"],
     ],
   },
@@ -57,6 +58,6 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     name: "opensWithOldDate",
     what: "a line that was asked for opens again with its old date, and does not have 30 new days",
     research: [],
-    patches: [[EARLIER, "isNew || isAsked\n", "isNew\n"]],
+    patches: [[EARLIER, "isNew || isAsked || isLost", "isNew || isLost"]],
   },
 ]

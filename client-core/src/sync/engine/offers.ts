@@ -592,7 +592,7 @@ function moveUnread(
       closed: false,
       restored: false,
     }
-    offerOver(draft, { offers: draft.offers, next, now })
+    offerOver(draft, { offers: draft.offers, next, isLost: true, now })
   }
   return left
 }

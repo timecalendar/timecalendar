@@ -1584,7 +1584,11 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "a new text of a task has the days that are left of its line",
     research: [],
     patches: [
-      [`${ENGINE}/earlierOffers.ts`, "isNew || isAsked\n", "isAsked\n"],
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "isNew || isAsked || isLost\n",
+        "isAsked || isLost\n",
+      ],
     ],
   },
   {

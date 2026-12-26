@@ -177,6 +177,8 @@ type NewLine = {
   readonly joined?: readonly OfferedText[]
   /** The texts on this device that the account lost, of the item and its tasks. */
   readonly held?: readonly LocalRecord[]
+  /** The text left the screen just now: its 30 days start, also in a line that is there. */
+  readonly isLost?: boolean
   readonly now: Instant
 }
 
@@ -190,7 +192,7 @@ type NewLine = {
  */
 export function offerOver(
   lines: Lines,
-  { offers, next: newer, joined = [], held = [], now }: NewLine,
+  { offers, next: newer, joined = [], held = [], isLost, now }: NewLine,
 ): void {
   const isOf = (item: RecordRef) => (one: RecordRef) =>
     keyOf(one) === keyOf(item)
@@ -277,7 +279,7 @@ export function offerOver(
     ...line,
     ...(olds.length > 0 && {
       offeredAt:
-        isNew || isAsked
+        isNew || isAsked || isLost
           ? now
           : olds.map(({ offeredAt }) => offeredAt).reduce(getLater),
       closed: !isNew && olds.every(isShut),

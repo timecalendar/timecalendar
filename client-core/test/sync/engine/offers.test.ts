@@ -561,6 +561,29 @@ describe("the line of a text that came back beside another one", () => {
     },
   )
 
+  it("gives its text to the open line that says it already, for 30 new days", () => {
+    const draft = bringBack()
+    const record = getEarlierId({ ...asked, record: line.record })
+    const offeredAt = "2026-10-01T08:00:00.000Z"
+    const there = {
+      ...offerOf(asked.fields, { record, tasks: [], offeredAt }),
+      closed: false,
+    }
+    const open = new Draft({
+      ...toSnapshot(draft),
+      offers: [...draft.offers, there],
+    })
+    // Both items come back in this page, and the account has other texts of them.
+    const after = read(open, (one) => {
+      one.unqueue(one.queue)
+      one.put(eventOf("theirs", beside))
+      one.put(
+        eventOf("newer", getRestoredId({ kind: "personalEvent", record })),
+      )
+    })
+    expect(after.offers).toEqual([{ ...there, offeredAt: NOW }])
+  })
+
   it("waits under its own id, when a line that is shown has the other one", () => {
     const another = { ...taskWith("another"), record: "another" }
     const there = offerOf(asked.fields, { ...line, tasks: [another] })
