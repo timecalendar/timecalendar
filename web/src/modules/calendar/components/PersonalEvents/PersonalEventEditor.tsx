@@ -42,6 +42,7 @@ export function PersonalEventEditor({
   const {
     state,
     seen,
+    readSeen,
     isOfSeries,
     hasOtherDates,
     isNewEvent,
@@ -100,12 +101,15 @@ export function PersonalEventEditor({
     if (state === "away" || state === "changed")
       return workspaceActions.sayEventChanged()
     if (seen === null || state === "gone") return add(values, repeat?.created)
+    // The fields were checked meanwhile.
+    const now = readSeen()
+    if (!now) return workspaceActions.sayEventChanged()
     const changes = changedEventFields(values, initial)
     const isRepeatChanged = repeat?.isChanged === true
     if (!isRepeatChanged && Object.keys(changes).length === 0) return onClose()
     if (isOfSeries || isRepeatChanged) {
       const isSaved = await series.start({
-        ...seen,
+        ...now,
         edit: changeOf({ opened: initial, saved: values }, repeat?.edit),
       })
       // The details follow the date of a series, and nothing follows a lone event.
@@ -113,7 +117,7 @@ export function PersonalEventEditor({
       if (isSaved && !isOfSeries && placed) onPlaced(placed)
       return
     }
-    const saved = await workspaceActions.changeOnce(seen, changes)
+    const saved = await workspaceActions.changeOnce(now, changes)
     if (!saved) return
     // Another place removed or changed it, and the form does not say so yet.
     if (!saved.value) return workspaceActions.sayEventChanged()

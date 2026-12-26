@@ -23,6 +23,7 @@ import { seriesContentOf } from "../../store/seriesEdits"
 import { openElsewhere, OTHER_PLACES } from "../../testing/elsewhere"
 import { field, fill, formIsClosed } from "../../testing/repeatForm"
 import {
+  button,
   click,
   dateOn,
   openDate,
@@ -108,4 +109,30 @@ describe.each(OTHER_PLACES)("the open form of a date, %s", (_name, open) => {
       ]),
     )
   })
+})
+
+it("follows a task that is written while the fields are checked", async () => {
+  toast.dismiss()
+  const { write, elsewhere } = await openElsewhere(OTHER_PLACES[0][1])
+  await elsewhere(() => write(storeContent(BASKETS)))
+  // The task is stored, and the screen hears of it later.
+  const early = useWorkspaceStore.getState()
+  await act(() => workspaceActions.addTask(dateOn("2026-10-29"), "Ball"))
+  const { personalEvents, dateMarks, tasks, moves } =
+    useWorkspaceStore.getState()
+  act(() => useWorkspaceStore.setState(early))
+  await openDate("2026-10-26", "Jeudi 29 octobre")
+  await click("Modifier")
+  await fill("Titre", "Match")
+
+  const save = await button("Enregistrer")
+  act(() => {
+    save.click()
+    useWorkspaceStore.setState({ personalEvents, dateMarks, tasks, moves })
+  })
+  await screen.findByRole("radio", { name: "Cet événement" })
+  await questionTakesAnswers()
+  await userEvent.keyboard("{Enter}")
+  await formIsClosed()
+  await waitFor(() => expect(lines()).toContain("10-29 Match Ball"))
 })

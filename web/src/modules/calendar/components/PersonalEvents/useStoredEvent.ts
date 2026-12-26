@@ -101,7 +101,7 @@ export function useStoredEvent({
     heard: moves.length,
   }))
   const kept = useMemo(() => afterMoves(stored, moves), [stored, moves])
-  const { seen, last, isAway, isLost, isNewEvent } = kept
+  const { seen, last, isAway, isLost, isNewEvent, heard } = kept
 
   const found = useMemo(() => {
     if (!seen || isLost) return null
@@ -171,6 +171,9 @@ export function useStoredEvent({
     return {
       state,
       seen,
+      /** Also with an edit of this page that was written since the press of a button. */
+      readSeen: () =>
+        seen && movedBy(seen, useWorkspaceStore.getState().moves.slice(heard)),
       isOfSeries,
       hasOtherDates,
       isNewEvent,
@@ -204,6 +207,7 @@ export function useStoredEvent({
     isOfSeries,
     hasOtherDates,
     isNewEvent,
+    heard,
     initial,
   ])
 }
