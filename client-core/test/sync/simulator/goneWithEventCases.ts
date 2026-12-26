@@ -41,10 +41,11 @@ const move = (d: number, to: number): Action => ({
 })
 const removeEvent = (d: number, n: number) => remove(d, event, n)
 const loseAnswer = (d: number) => step(d, "loseAnswer")
-const setClock = (d: number, days: number): Action => ({
+const DAY = 24 * 60
+const setClock = (d: number, minutes: number): Action => ({
   a: "clock",
   d,
-  minutes: days * 24 * 60,
+  minutes,
 })
 
 const EVENTS = [
@@ -67,17 +68,19 @@ const devices = (
   check: Case["check"],
   {
     before = KNOWN,
-    count = 2,
+    page,
     accepts = [],
   }: {
     before?: readonly Action[]
-    count?: number
+    page?: number
     accepts?: Case["accepts"]
   } = {},
 ) =>
   define(
     `gone with its event: ${name}`,
-    script([EVENT, TASK], 0, [...before, ...actions], { devices: count }),
+    script([EVENT, TASK], 0, [...before, ...actions], {
+      ...(page && { page }),
+    }),
     { check, accepts },
   )
 
@@ -289,6 +292,41 @@ const COPIED = [
   move(1, THIRD),
 ]
 
+/** The clock of device 0 changes by these minutes between its move and its deletion. */
+const withClock = (minutes: number) => [
+  move(0, THERE),
+  setClock(0, minutes),
+  removeEvent(0, THERE),
+  move(1, THIRD),
+  ...END,
+]
+/** The account forgets the first move, and gets it back without a time. */
+const RESTORED = [
+  backUpServer,
+  move(0, THERE),
+  sync(0),
+  restoreServer,
+  removeEvent(0, THERE),
+  move(1, THIRD),
+  ...END,
+]
+/** Here the move that is given back still waits when its event is deleted. */
+const givenBack = (first: readonly Action[], last: readonly Action[]) => [
+  backUpServer,
+  ...first,
+  move(0, THERE),
+  sync(0),
+  restoreServer,
+  // It hears of the restore, then of the records.
+  step(0),
+  step(0),
+  removeEvent(0, THERE),
+  ...last,
+  ...END,
+]
+const GIVEN_BACK = givenBack([], [move(1, THIRD)])
+const GIVEN_BACK_LATER = givenBack([move(1, THIRD)], [])
+
 /** What else can happen between the two. */
 const BETWEEN: readonly Case[] = [
   devices(
@@ -351,39 +389,58 @@ const BETWEEN: readonly Case[] = [
   ),
   devices(
     "the clock goes forward between the move and the deletion",
-    [
-      move(0, THERE),
-      setClock(0, 2),
-      removeEvent(0, THERE),
-      move(1, THIRD),
-      ...END,
-    ],
+    withClock(2 * DAY),
     staysOn("Third"),
   ),
   devices(
     "the clock goes back between the move and the deletion",
-    [
-      move(0, THERE),
-      setClock(0, -2),
-      removeEvent(0, THERE),
-      move(1, THIRD),
-      ...END,
-    ],
+    withClock(-2 * DAY),
+    isGone,
+  ),
+  // The two moves are five minutes apart: the server sees one minute, then none.
+  devices(
+    "the clock goes back, and the later move stays later by one minute",
+    withClock(-4),
+    staysOn("Third"),
+  ),
+  devices(
+    "the clock goes back, and the two moves have the same time",
+    withClock(-5),
     isGone,
   ),
   // A move that is given back has no time: it wins over none that the device had not seen.
   devices(
     "a restore of the server takes the move, and the event is deleted then",
+    RESTORED,
+    staysOn("Third"),
+  ),
+  devices(
+    "the same, and the move waits to be given back",
+    GIVEN_BACK,
+    staysOn("Third"),
+  ),
+  devices(
+    "the same, and the other device moved it earlier without the network",
+    GIVEN_BACK_LATER,
+    staysOn("Third"),
+  ),
+  devices(
+    "the same, and this device had received the other move",
+    [move(1, THIRD), sync(1), sync(0), ...givenBack([], [])],
+    isGone,
+  ),
+  devices(
+    "a restore takes the move before its answer came, and it keeps its time",
     [
+      move(1, THIRD),
       backUpServer,
       move(0, THERE),
-      sync(0),
+      loseAnswer(0),
       restoreServer,
       removeEvent(0, THERE),
-      move(1, THIRD),
       ...END,
     ],
-    staysOn("Third"),
+    isGone,
   ),
   // Accepted (D02): what a restore took is given back without a time, and beats nothing.
   devices(
@@ -402,6 +459,97 @@ const BETWEEN: readonly Case[] = [
   ),
 ]
 
+const tick = (d: number): Action => ({
+  a: "edit",
+  d,
+  kind: task,
+  n: 0,
+  field: 1,
+})
+const rename = (d: number, n: number, value: string): Action => ({
+  ...type(d, value),
+  n,
+})
+const typeDuring = (d: number): Action => ({
+  ...removeDuring(d, task, 0),
+  does: "edit",
+})
+const LAST = [sync(1), sync(0), sync(2), sync(0), sync(1), sync(2)]
+/** Device 2 is a copy of device 0, and holds the move that the deletion replaced there. */
+const COPY_MOVES = [
+  move(0, THERE),
+  clone(0),
+  removeEvent(0, THERE),
+  move(1, THIRD),
+  sync(1),
+  sync(0),
+]
+/** Device 2 is a copy of device 1, and holds what the deletion replaced there. */
+const copyHolds = (change: Action) => [
+  change,
+  clone(1),
+  move(0, THERE),
+  sync(0),
+  removeEvent(1, HERE),
+  sync(1),
+]
+const isDone = ({ accounts: [account = []] }: End): void => {
+  const tasks = account.filter(({ kind }) => kind === "task")
+  demand(tasks.length === 1 && tasks[0]?.fields.done === true, "done", tasks)
+}
+const offersTyped = offers(2, "personalEvent", 1, "Here", "typed")
+
+/**
+ * The account answers `gone` to a change of the copy, and still has the task: only that
+ * change is over. What the student does there since is kept.
+ */
+const OVER: readonly Case[] = [
+  devices(
+    "a copy sends the old move, and the student deletes the task meanwhile",
+    [...COPY_MOVES, removeDuring(2, task, 0), ...LAST],
+    isGone,
+  ),
+  devices(
+    "a copy sends the old move, and a tick waits for the next request",
+    [...COPY_MOVES, rename(2, HERE, "Here again"), tick(2), ...LAST],
+    all(staysOn("Third"), isDone),
+    { page: 1 },
+  ),
+  devices(
+    "a copy sends the old move, and a text waits for the next request",
+    [...COPY_MOVES, rename(2, HERE, "Here again"), write(2, "typed"), ...LAST],
+    staysOn("Third", "typed"),
+    { page: 1 },
+  ),
+  // The later text replaced the old one on that screen, so nobody misses it.
+  devices(
+    "a copy sends an old text, and the student types another one meanwhile",
+    [write(0, "typed"), ...COPY_MOVES, typeDuring(2), ...LAST],
+    nobodyOffers,
+  ),
+  devices(
+    "a copy sends an old text, and the student deletes the task meanwhile",
+    [...copyHolds(write(1, "typed")), removeDuring(2, task, 0), ...LAST],
+    isGone,
+  ),
+  devices(
+    "a copy sends an old text, and a tick waits for the next request",
+    [
+      ...copyHolds(write(1, "typed")),
+      rename(2, THERE, "There again"),
+      tick(2),
+      ...LAST,
+    ],
+    all(areOn("old on There again"), isDone, offersNothing(0, 1), offersTyped),
+    { page: 1 },
+  ),
+  devices(
+    "a copy sends an old tick, and the student deletes the task meanwhile",
+    [...copyHolds(tick(1)), removeDuring(2, task, 0), ...LAST],
+    isGone,
+  ),
+]
+
 /** The rules of the judge find what is wrong: these have no check of their own. */
 const FOR_THE_JUDGE: readonly Case[] = [
   devices(
@@ -415,18 +563,33 @@ const FOR_THE_JUDGE: readonly Case[] = [
     [...GONE, move(1, THIRD), move(1, HERE), ...END],
     null,
   ),
+  devices("the clock goes forward, for the judge", withClock(2 * DAY), null),
+  devices("the clock goes back a little, for the judge", withClock(-4), null),
+  devices("a restore takes the move, for the judge", GIVEN_BACK, null),
+  devices(
+    "a restore takes the move, which was the later one, for the judge",
+    GIVEN_BACK_LATER,
+    null,
+  ),
 ]
 
 const [, between] = STAYS
 const [earlier, itself, , earlierWithText] = GOES
+const copyStillHolds = BETWEEN[3]
+const copyTicks = OVER[5]
+const sameTime = BETWEEN.find(({ name }) => name.endsWith("the same time"))
 const [attachedLater, , attachedEarlier, , attachedItself] = ATTACHED
 /** What each bug of `goneWithEventBugs.ts` breaks. */
 export const GONE_WITH_EVENT_SPOTS = Object.entries({
   goneFlagNotSent: [...STAYS, attachedLater],
   goneFlagIgnored: [...STAYS, attachedLater, ...FOR_THE_JUDGE],
   goneFlagNow: [between],
+  goneFlagStaysEqual: [sameTime],
   goneFlagWins: [earlier, earlierWithText, attachedEarlier],
   goneFlagForItself: [itself, attachedItself],
+  goneTakesItem: OVER,
+  goneTakesOthers: OVER,
+  goneSaysNothing: [copyStillHolds, copyTicks],
 }).flatMap(([bug, cases]) =>
   cases.flatMap((one) => (one ? [{ bug, one }] : [])),
 )
@@ -436,5 +599,6 @@ export const GONE_WITH_EVENT: readonly Case[] = [
   ...GOES,
   ...ATTACHED,
   ...BETWEEN,
+  ...OVER,
   ...FOR_THE_JUDGE,
 ]

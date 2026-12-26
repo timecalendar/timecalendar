@@ -83,7 +83,7 @@ const readChange = (change: unknown): SyncChange | UnreadableChange | null => {
     replaces: replaces.slice(-SYNC_LIMITS.replaces),
     isDeletion,
     // Never a reason to refuse the change.
-    isWithEvent: isDeletion && change.withEvent === true,
+    isWithEvent: change.withEvent === true,
     set: isDeletion ? null : (set as Values),
     link: link ?? null,
   }

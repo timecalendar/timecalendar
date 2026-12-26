@@ -314,7 +314,7 @@ The server, in one transaction:
 | --- | --- | --- |
 | `ok` | Applied, or already applied before. Deleting what is already deleted is `ok` too | `version`. `older`, the names of the fields where the value of the account stays. `refused`, the optional fields left out of a creation |
 | `older` | Changed later elsewhere, and that value stays. Also the deletion of a task with `withEvent`, when another device moved the task later: nothing is deleted | `version` of that value. `refused`, if any |
-| `gone` | The item is deleted. The device offers the text back | `version` of the deletion |
+| `gone` | The item is deleted. The device offers the text back. When the account still has the item, `gone` speaks only of the change that it names: that change leaves, its text is offered, and the item with its other waiting changes stays | `version` of the deletion |
 | `merged` | This calendar is already in the account. When it was created or added again, the fields the account never had were filled from this one. An edit applied nothing | `into`, the id that stays. `older` and `refused`, as with `ok` |
 | `refused` | Nothing was applied | `refused`, a list of `{ "field", "reason" }`. `field` is null for the whole item. A refused creation gives every reason, the one of the whole item first |
 

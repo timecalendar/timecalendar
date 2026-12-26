@@ -5,6 +5,8 @@ import type { Bug } from "./bugs"
 
 const SERVER = "test/sync/simulator/server.ts"
 const REQUEST = "src/sync/engine/request.ts"
+const ANSWER = "src/sync/engine/answer.ts"
+const OFFERS = "src/sync/engine/offers.ts"
 const QUEUE_EDIT = "src/sync/engine/queueEdit.ts"
 
 export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
@@ -27,6 +29,18 @@ export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
     patches: [[QUEUE_EDIT, "        ...(move && { at: move.at }),\n", ""]],
   },
   {
+    name: "goneFlagStaysEqual",
+    what: "a task that goes with its event stays, also when the two moves have the same time",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        '      if (this.#isOlder(change, present, "owner", typed))',
+        '      if (this.#isOlder(change, present, "owner", typed - 1))',
+      ],
+    ],
+  },
+  {
     name: "goneFlagWins",
     what: "the server keeps a task that goes with its event, also when it was moved earlier",
     research: [],
@@ -47,6 +61,43 @@ export const GONE_WITH_EVENT_BUGS: readonly Bug[] = [
         QUEUE_EDIT,
         "...deleteOne(edit, rows, rows),",
         "...deleteOne(edit, rows, rows, rows.findLast(isMove)),",
+      ],
+    ],
+  },
+  // `gone` for one change of a task that the account still has.
+  {
+    name: "goneTakesItem",
+    what: "the answer to one change takes away a living task, with all that waits on it",
+    research: [],
+    patches: [
+      [
+        ANSWER,
+        "gone.filter((ref) => !told.has(keyOf(ref)))",
+        "gone.filter((ref) => !told.has(keyOf(ref)) || comes.has(keyOf(ref)))",
+      ],
+    ],
+  },
+  {
+    name: "goneTakesOthers",
+    what: "a change that is over takes the other changes of its task along",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "  const own = getOwnTexts(kind, rows, fields ?? {})\n  draft.unqueue(rows)\n",
+        "  const own = getOwnTexts(kind, rows, fields ?? {})\n  draft.unqueue(draft.rowsOf(ref))\n",
+      ],
+    ],
+  },
+  {
+    name: "goneSaysNothing",
+    what: "a text goes with the change that is over, and no line offers it",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "    isMissed: hasTextBeside(kind, own, {}),",
+        "    isMissed: false,",
       ],
     ],
   },

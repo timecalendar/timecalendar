@@ -517,6 +517,23 @@ describe("queueEdit, for a task that moved from an event to another one", () => 
     ])
   })
 
+  // That deletion names `owner` for its time only: it holds no value to keep.
+  it("is replaced whole when the task is created again without an event", () => {
+    const rows = [
+      ofTask({ id: "gone", action: "delete" }),
+      ofTask({ id: "owner" }),
+    ]
+    const create = {
+      do: "create",
+      kind: "task",
+      record: "t",
+      fields: { text: "Shoes" },
+    } as const
+    expect(
+      rowsOf(queueEdit(create, withContext({ rows, records: [] }))),
+    ).toMatchObject([{ replaces: ["gone"] }])
+  })
+
   it("does not say so of a task that the student deletes itself", () => {
     const operations = queueEdit(
       { do: "delete", kind: "task", record: "t" },
