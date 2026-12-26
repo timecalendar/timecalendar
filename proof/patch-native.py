@@ -26,6 +26,33 @@ sub("  public func application(\n    _ application: UIApplication,\n    didRecei
     return true
   }
 
+  // The simulator gives no message to an app in memory. The same call, for an app that
+  // left the screen a moment ago.
+  public func applicationDidEnterBackground(_ application: UIApplication) {
+    Self.waitForMessage(application, task: application.beginBackgroundTask(), left: 40)
+  }
+
+  @MainActor
+  private static func waitForMessage(_ application: UIApplication, task: UIBackgroundTaskIdentifier, left: Int) {
+    guard left > 0, application.applicationState == .background else {
+      application.endBackgroundTask(task)
+      return
+    }
+    guard UserDefaults.standard.bool(forKey: "proof-message") else {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        MainActor.assumeIsolated { waitForMessage(application, task: task, left: left - 1) }
+      }
+      return
+    }
+    UserDefaults.standard.removeObject(forKey: "proof-message")
+    application.delegate?.application?(
+      application, didReceiveRemoteNotification: ["gcm.message_id": "2", "aps": ["content-available": 1]],
+      fetchCompletionHandler: { _ in
+        StepRecorder.record("iOS is told it is over")
+        MainActor.assumeIsolated { application.endBackgroundTask(task) }
+      })
+  }
+
   public func application(
     _ application: UIApplication,
     didReceiveRemoteNotification""")
