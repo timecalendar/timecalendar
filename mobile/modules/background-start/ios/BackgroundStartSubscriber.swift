@@ -81,7 +81,7 @@ public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppCont
   private func startHost(_ factory: RCTReactNativeFactory, bundle: RCTBundleConfiguration) {
     StepRecorder.record("host started")
     factory.rootViewFactory.initializeReactHost(
-      withLaunchOptions: nil,
+      launchOptions: nil,
       bundleConfiguration: bundle,
       devMenuConfiguration: factory.devMenuConfiguration ?? RCTDevMenuConfiguration.default()
     )
