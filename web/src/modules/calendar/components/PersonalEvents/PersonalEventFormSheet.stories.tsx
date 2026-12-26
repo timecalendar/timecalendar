@@ -88,6 +88,52 @@ export const ErrorsInEnglish: Story = {
   },
 }
 
+const night = {
+  ...existing,
+  title: "Garde",
+  startsAt: new Date(2026, 11, 15, 20, 0),
+  endsAt: new Date(2026, 11, 16, 8, 0),
+}
+
+/** Two dates, with their whole names. */
+export const EndsAnotherDay: Story = {
+  args: { mode: "edit", initialValues: night },
+  play: async () => {
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Finit le même jour" }),
+    )
+    // The hour stays, and the form says at once what is wrong with it.
+    await waitFor(() =>
+      expect(
+        screen.getByText("La fin doit être après le début."),
+      ).toBeVisible(),
+    )
+    await userEvent.click(
+      screen.getByRole("button", { name: "Finit un autre jour" }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByText("La fin doit être après le début.")).toBeNull(),
+    )
+    await expect(screen.getByLabelText("Date de fin")).toHaveValue("2026-12-16")
+  },
+}
+
+export const EndsAnotherDayInDarkOnAPhone: Story = {
+  args: { mode: "edit", initialValues: night },
+  globals: { scheme: "dark", ...phone },
+}
+
+/** The end is cut until the student is in the field. */
+export const LongTitle: Story = {
+  args: {
+    mode: "edit",
+    initialValues: {
+      ...existing,
+      title: "Révisions du partiel de probabilités avec toute la promo",
+    },
+  },
+}
+
 /** A colour that is no preset stays on offer. */
 export const Edit: Story = {
   args: {
@@ -111,7 +157,28 @@ export const EditInDarkEnglishOnAPhone: Story = {
   globals: { scheme: "dark", language: "en", ...phone },
 }
 
-export const NewOnAPhone: Story = { globals: phone }
+/** The eight colors are on one line. */
+export const NewOnAPhone: Story = {
+  globals: phone,
+  play: async () => {
+    const sheet = await screen.findByRole("dialog")
+    // Once it has slid in.
+    await waitFor(() =>
+      expect(sheet.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        window.innerHeight,
+      ),
+    )
+    const lines = screen
+      .getAllByRole("radio")
+      .map((color) => Math.round(color.getBoundingClientRect().top))
+    await expect(lines).toHaveLength(8)
+    await expect(new Set(lines).size).toBe(1)
+  },
+}
+
+export const NewOnASmallPhone: Story = {
+  globals: { viewport: { value: "smallPhone", isRotated: false } },
+}
 
 /** Another tab removed the event while the form was open. */
 export const Gone: Story = {

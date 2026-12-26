@@ -32,7 +32,11 @@ async function type(page: Page, { title, start, end, place }: Typed) {
     await page.getByLabel("Heure de début").fill(start[1])
   }
   if (end) {
-    await page.getByLabel("Date de fin").fill(end[0])
+    const endDate = page.getByLabel("Date de fin")
+    const startDay = await page.getByLabel("Date de début").inputValue()
+    if (end[0] !== startDay && (await endDate.count()) === 0)
+      await page.getByRole("button", { name: "Finit un autre jour" }).click()
+    if ((await endDate.count()) > 0) await endDate.fill(end[0])
     await page.getByLabel("Heure de fin").fill(end[1])
   }
   if (place !== undefined) await placeField(page).fill(place)
@@ -200,7 +204,7 @@ for (const { month, day, end, duration } of [
       end: ["2027-02-10", "03:30"],
     })
     await type(page, { start: [day, "01:30"] })
-    await expect(page.getByLabel("Date de fin")).toHaveValue(day)
+    await expect(page.getByLabel("Date de fin")).toHaveCount(0)
     await expect(page.getByLabel("Heure de fin")).toHaveValue(end)
     await page.getByRole("button", { name: "Enregistrer" }).click()
     await expect(form(page)).toBeHidden()

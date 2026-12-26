@@ -2,8 +2,11 @@ import AccessTimeRounded from "@mui/icons-material/AccessTimeRounded"
 import NotesRounded from "@mui/icons-material/NotesRounded"
 import PlaceOutlined from "@mui/icons-material/PlaceOutlined"
 import Stack from "@mui/material/Stack"
+import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect } from "storybook/test"
+import { withLargeText } from "../../testing/largeText"
 import { DetailRow } from "./DetailRow"
 
 const meta = {
@@ -42,4 +45,39 @@ export const Several: Story = {
 export const SeveralInDark: Story = {
   ...Several,
   globals: { scheme: "dark" },
+}
+
+/** In a form, the icon is in the middle of its field. */
+export const BesideFields: Story = {
+  args: { alignTo: "field" },
+  render: (args) => (
+    <Stack spacing={4} sx={{ width: 340, maxWidth: "100%" }}>
+      <DetailRow {...args}>
+        <TextField label="Lieu" size="small" fullWidth />
+      </DetailRow>
+      <DetailRow {...args} icon={<NotesRounded />}>
+        <TextField label="Notes" size="small" fullWidth multiline minRows={2} />
+      </DetailRow>
+    </Stack>
+  ),
+}
+
+/** On a small phone with a large text, the fields take the place of the icons. */
+export const BesideFieldsWithLargeText: Story = {
+  ...BesideFields,
+  decorators: [
+    (Story) => (
+      <div style={{ width: 272 }}>
+        <Story />
+      </div>
+    ),
+  ],
+  beforeEach: withLargeText,
+  play: async ({ canvas, canvasElement }) => {
+    for (const icon of canvasElement.querySelectorAll("[data-testid]"))
+      await expect(icon).not.toBeVisible()
+    await expect(canvas.getByLabelText("Lieu").parentElement!.offsetWidth).toBe(
+      272,
+    )
+  },
 }
