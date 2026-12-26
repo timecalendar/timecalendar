@@ -4419,17 +4419,14 @@ export class Judge {
           isIn(getSpansAfter(getSpans(restores, backUp.at), spans), time),
         )
       const heard = [
-        ...second.holders
-          .filter(holds)
-          .map(({ id }) => ({
-            id,
-            first: this.#lastHeard(account, id, second.at),
-          }))
-          .filter(({ id, first }) => canKnow(id, first)),
+        ...second.holders.filter(holds).map(({ id }) => ({
+          id,
+          first: this.#lastHeard(account, id, second.at),
+        })),
         ...copies
           .filter((one) => one.at > second.at && holds(one))
           .map(({ id, heard: first }) => ({ id, first })),
-      ]
+      ].filter(({ id, first }) => canKnow(id, first))
       const stays = (dump: Dump | undefined) =>
         dump !== undefined && this.#valueIn(dump, what) === source.value
       const stillHolds = (id: number) => {

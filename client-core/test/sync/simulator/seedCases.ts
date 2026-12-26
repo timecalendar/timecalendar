@@ -9,6 +9,7 @@ import {
   ends,
   EVENT,
   holds,
+  MARK,
   offers,
   offersNothing,
   remove,
@@ -290,6 +291,28 @@ const ACCEPTED: readonly Case[] = [
     ]),
     { accepts: ["refused"], check: isAlone(0, 0, 1) },
   ),
+  define(
+    // The copy has the first "yes" (D02, 3).
+    "copied phone: yes, no and yes again, and two restores, the second from a newer backup",
+    script(
+      [MARK],
+      1,
+      [
+        backUpServer,
+        type(0, "no", 0),
+        sync(0),
+        backUpServer,
+        { a: "restoreServer", back: 1 },
+        sync(0),
+        type(0, "yes", 0),
+        sync(0),
+        restoreServer,
+        clone(2),
+      ],
+      three,
+    ),
+    { accepts: ["wrongOrder"], check: ends("classMark", "no", "exam") },
+  ),
   titles(
     "clock: a line ends after 30 days of a phone that is two days ahead",
     [
@@ -433,6 +456,25 @@ export const SEED_SPOTS: readonly Spot[] = [
       ],
       {},
       three,
+    ),
+  },
+  {
+    bug: "noRepair",
+    one: titles(
+      "copied phone: its backup has the title that two restores took",
+      [
+        type(0, "in between"),
+        sync(0),
+        backUpServer,
+        type(0, "last"),
+        sync(0),
+        { a: "backUp", d: 0 },
+        { a: "restoreServer", back: 1 },
+        sync(0),
+        restoreServer,
+        { a: "fromBackup", d: 0 },
+      ],
+      {},
     ),
   },
   {
