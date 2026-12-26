@@ -95,8 +95,9 @@ const isTextOf = (
   const isAtStart = on.shownAt.getTime() === Date.parse(start)
   if (!isNamed) return (isIt || isOfIt) && isAtStart
   if (isIt) return true
-  if (wasShared) return (!repeat || repeat.isOwn) && (isOfIt || isAtStart)
-  return !hasOwnDate(useWorkspaceStore.getState(), on.event, name)
+  const isElsewhere = hasOwnDate(useWorkspaceStore.getState(), on.event, name)
+  if (!wasShared) return !isElsewhere
+  return (!repeat || repeat.isOwn) && (isOfIt || (isAtStart && !isElsewhere))
 }
 
 const dateOf = ({ owner }: Task) =>

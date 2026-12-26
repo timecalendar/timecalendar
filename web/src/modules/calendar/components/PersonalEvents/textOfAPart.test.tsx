@@ -1,7 +1,12 @@
 import "fake-indexeddb/auto"
-import { act, configure, screen, waitFor } from "@testing-library/react"
+import { act, configure, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import type { EventFormValues } from "@timecalendar/client-core/events"
+import {
+  datesBetween,
+  type EventFormValues,
+  intlClock,
+  seenOf,
+} from "@timecalendar/client-core/events"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { renderWithProviders } from "@/test/render"
 import { openServer } from "../../../sync/testing/oneServer"
@@ -13,12 +18,11 @@ import {
   linesOf,
   read,
   rename,
-  requestOn,
   type Write,
 } from "../../../sync/testing/seriesElsewhere"
 import { useWorkspaceStore } from "../../store/calendarStore"
 import { addTask } from "../../store/taskEdits"
-import { SeriesPage, tileOn } from "../../testing/SeriesPage"
+import { SeriesPage } from "../../testing/SeriesPage"
 import { makeEventData, openTestWorkspace } from "../../testing/workspace"
 
 // Browsers of one student cut the same series on 29 October, each without knowing of the
@@ -63,8 +67,11 @@ const toSwimming = (opened: EventFormValues) => {
   return { do: "change" as const, form: { opened, saved } }
 }
 
-const addTaskOn = async (write: Write, day: string, text: string) => {
-  const on = await requestOn(write, day, deletion)
+/** The last days of October, when each part has one date. */
+const CUT = { from: new Date("2026-10-28"), to: new Date("2026-10-30") }
+const addTaskTo = async (write: Write, title: string, text: string) => {
+  const dates = datesBetween(await read(write), CUT, intlClock)
+  const on = seenOf(dates.find(({ event }) => event.title === title)!)
   const start = on.shownAt.toISOString()
   const target = {
     ...makeEventData({ start, end: start }),
@@ -81,16 +88,19 @@ const typed = () =>
 const isClosed = () =>
   waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 const open = async (day: string, title: string) => {
-  await userEvent.click(tileOn(day))
+  const tiles = within(screen.getByRole("region", { name: day }))
+  await userEvent.click(
+    tiles.getByRole("button", { name: new RegExp(title, "u") }),
+  )
   expect(await screen.findByRole("dialog")).toHaveTextContent(title)
 }
 const close = async () => {
   await userEvent.click(screen.getByRole("button", { name: "sheet.close" }))
   await isClosed()
 }
-const typeOnSwimming = async () => {
+const typeOnSwimming = async (day = SWIMMING) => {
   renderWithProviders(<SeriesPage day="2026-10-26" />)
-  await open(SWIMMING, "Swimming")
+  await open(day, "Swimming")
   await userEvent.click(
     await screen.findByRole("button", { name: "Ajouter une tâche" }),
   )
@@ -119,12 +129,11 @@ const openBrowsers = async () => {
 }
 
 /** Handball is the first series itself, whose earlier dates are gone. */
-const openWithFirstSeries = async () => {
-  const { a, b, syncAll } = await openBrowsers()
-  await edit(a.write, "10-15", deletion, "this")
-  await edit(a.write, "10-22", deletion, "this")
+const makeFirstHandball = async (write: Write) => {
+  await edit(write, "10-15", deletion, "this")
+  await edit(write, "10-22", deletion, "this")
   await edit(
-    a.write,
+    write,
     "10-29",
     (opened) => ({
       do: "change",
@@ -133,11 +142,15 @@ const openWithFirstSeries = async () => {
     }),
     "all",
   )
+}
+const openWithFirstSeries = async () => {
+  const { a, b, syncAll } = await openBrowsers()
+  await makeFirstHandball(a.write)
   await edit(b.write, "10-29", toSwimming, "following")
   await syncAll(a, b)
   await openTestWorkspace(a.workspace)
   await typeOnSwimming()
-  await addTaskOn(b.write, "10-28", "Towel")
+  await addTaskTo(b.write, "Swimming", "Towel")
   await act(() => syncAll(a, b))
   await isRefused()
   return b.write
@@ -150,13 +163,13 @@ const openWithLateTask = async () => {
   await edit(a.write, "10-29", rename, "following")
   // The third one knows Handball only, and nobody has its task yet.
   await syncAll(a, c)
-  await addTaskOn(c.write, "10-29", "Shoes")
+  await addTaskTo(c.write, "Handball", "Shoes")
   await edit(b.write, "10-29", toSwimming, "following")
   await syncAll(a, b)
   await openTestWorkspace(a.workspace)
   await typeOnSwimming()
   await edit(b.write, "10-29", deletion, "all")
-  await addTaskOn(b.write, "10-28", "Towel")
+  await addTaskTo(b.write, "Swimming", "Towel")
   await act(() => syncAll(a, b))
   await isRefused()
   await act(async () => {
@@ -215,7 +228,7 @@ describe("a text of Swimming, which starts at another time since", () => {
     await openTestWorkspace(a.workspace)
     await typeOnSwimming()
     await edit(b.write, "10-29", deletion, "all")
-    await addTaskOn(b.write, "10-28", "Towel")
+    await addTaskTo(b.write, "Swimming", "Towel")
     await act(() => syncAll(a, b))
     await isRefused()
     const elsewhere = async (work: () => Promise<unknown>) => {
@@ -270,4 +283,82 @@ describe("a text of Swimming, which starts at another time since", () => {
       1,
     )
   })
+})
+
+describe("a text of Swimming, when Handball starts at the same time", () => {
+  const start = async (hasShoes: boolean) => {
+    const { a, b, syncAll } = await openBrowsers()
+    await makeFirstHandball(a.write)
+    await edit(
+      b.write,
+      "10-29",
+      (opened) => ({
+        do: "change",
+        form: { opened, saved: { ...opened, title: "Swimming" } },
+      }),
+      "following",
+    )
+    await syncAll(a, b)
+    await openTestWorkspace(a.workspace)
+    await typeOnSwimming(HANDBALL)
+    await addTaskTo(b.write, "Swimming", "Towel")
+    if (hasShoes) await addTaskTo(b.write, "Handball", "Shoes")
+    await act(() => syncAll(a, b))
+    await isRefused()
+    const settle = () => act(() => syncAll(a, b))
+    return { write: b.write, settle }
+  }
+  const typeOnHandball = async (keys: string) => {
+    const add = screen.queryByRole("button", { name: "Ajouter une tâche" })
+    if (add) await userEvent.click(add)
+    await userEvent.type(field(), keys)
+  }
+
+  // Each part has a date of its own there, with the task that it got.
+  it.each([
+    { what: "looked at", shoes: "elsewhere", keys: "", saved: "Shoes" },
+    { what: "typed on", shoes: "elsewhere", keys: "!", saved: "Shoes !" },
+    {
+      what: "typed on and emptied",
+      shoes: "elsewhere",
+      keys: "!{Backspace}",
+      saved: "Shoes",
+    },
+    { what: "submitted", shoes: "elsewhere", keys: "{Enter}", saved: "Shoes" },
+    { what: "looked at", shoes: "nowhere", keys: "", saved: "" },
+    { what: "looked at", shoes: "here", keys: "", saved: "Shoes" },
+    { what: "typed on", shoes: "here", keys: "!", saved: "Shoes !" },
+    {
+      what: "typed on and emptied",
+      shoes: "here",
+      keys: "!{Backspace}",
+      saved: "Shoes",
+    },
+  ])(
+    "stays there when Handball, with a task added $shoes, is $what",
+    async ({ shoes, keys, saved }) => {
+      const { write, settle } = await start(shoes === "elsewhere")
+      if (shoes === "here") {
+        await open(HANDBALL, "Handball")
+        await typeOnHandball("Shoes{Enter}")
+        await waitFor(() =>
+          expect(useWorkspaceStore.getState().tasks).toHaveLength(2),
+        )
+        await close()
+      }
+      await open(HANDBALL, "Handball")
+      const shown = typed()
+      if (keys !== "") await typeOnHandball(keys)
+      await close()
+      await settle()
+      await open(HANDBALL, "Swimming")
+      expect({ onHandball: shown, onSwimming: typed() }).toEqual({
+        onHandball: "",
+        onSwimming: "Goggles",
+      })
+      const lines = linesOf(await read(write))
+      expect(lines).toContain(`10-29 Handball ${saved}`.trimEnd())
+      expect(lines).toContain("10-29 Swimming Towel")
+    },
+  )
 })
