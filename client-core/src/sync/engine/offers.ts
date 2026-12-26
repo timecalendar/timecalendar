@@ -597,21 +597,42 @@ function moveUnread(
 }
 
 /**
- * A text that was brought back, and that this page or download replaced: the
- * account had another one first. One text is enough, because the student may have
- * rewritten the others. An item that is gone has a line already, as any other
- * that is deleted. But the account may have accepted the item without this text:
- * then its row no longer names it, and the deletion says nothing of it. A row for one
- * field, as of a repair or of a value that an older app held, says nothing of the
+ * The texts of an item that was brought back, once this page or download took them
+ * off the screen before the account had them. One text is enough, because the student
+ * may have rewritten the others.
+ */
+function getGone({ records, queue }: Before, find: Find) {
+  const sent = getFieldsOf(records, getSending(queue))
+  return (item: LocalRecord) => {
+    if (sent.size === 0) return []
+    const refs = [restoredRef(item), besideRef(item)]
+    const now = refs.map(find)
+    return refs.flatMap((ref) =>
+      getTexts(item).flatMap(([name, value]) => {
+        const isIn = (fields: Fields | undefined) =>
+          fields !== undefined && isSame(name, value, fields[name] ?? null)
+        const isGone = isIn(sent.get(keyOf(ref))) && !now.some(isIn)
+        return isGone ? [{ ref, name, value }] : []
+      }),
+    )
+  }
+}
+
+type Gone = ReturnType<typeof getGone>
+
+/**
+ * The account had another text there first. An item that is gone has a line already, as
+ * any other that is deleted. But the account may have accepted the item without this
+ * text: then its row no longer names it, and the deletion says nothing of it. A row for
+ * one field, as of a repair or of a value that an older app held, says nothing of the
  * others while it names its own.
  */
 function getIsLost(
-  { records, queue }: Before,
+  { queue }: Before,
   find: Find,
   offers: readonly OfferedText[],
+  getGoneOf: Gone,
 ): (item: LocalRecord) => boolean {
-  const sent = getFieldsOf(records, getSending(queue))
-  if (sent.size === 0) return () => false
   const isLeftOut = (ref: RecordRef, name: string) =>
     queue.some(
       (row) =>
@@ -629,23 +650,46 @@ function getIsLost(
       .some(
         (one) => keyOf(one) === keyOf(ref) && !isOtherText(item, one.fields),
       )
-  return (item) => {
-    const refs = [restoredRef(item), besideRef(item)]
-    const now = refs.map(find)
-    return refs.some((ref, index) => {
-      const before = sent.get(keyOf(ref))
-      if (!before) return false
-      return getTexts(item).some(([name, value]) => {
-        const isIn = (fields: Fields | undefined) =>
-          fields !== undefined && isSame(name, value, fields[name] ?? null)
-        if (!isIn(before) || now.some(isIn)) return false
-        return (
-          now[index] !== undefined ||
-          (isLeftOut(ref, name) && !isOffered(item, ref))
-        )
-      })
-    })
-  }
+  return (item) =>
+    getGoneOf(item).some(
+      ({ ref, name }) =>
+        find(ref) !== undefined ||
+        (isLeftOut(ref, name) && !isOffered(item, ref)),
+    )
+}
+
+/**
+ * The student asked for a text again, and it left the screen before the account had
+ * it. So it is in an open line, for 30 new days, also when they had closed that line
+ * before they asked. Last, once every line is written, and the same for a page and a
+ * download.
+ *
+ * What they asked for is in a `restored` line, or in a closed one of which another part
+ * could not come back. A closed line that was all on the screen, they closed since.
+ */
+function openAsked(
+  draft: Pick<Draft, "offers" | "offer">,
+  { offers, records, now }: Before,
+  getGoneOf: Gone,
+): void {
+  const shown = new Map(records.map((one) => [keyOf(one), one.fields]))
+  const wasShown = (item: LocalRecord) =>
+    isShown(item, (ref) => shown.get(keyOf(ref)))
+  const asked = offers.filter(
+    (line) => line.closed && (line.restored || !getItems(line).every(wasShown)),
+  )
+  for (const item of asked.flatMap(getItems))
+    for (const { name, value } of getGoneOf(item)) {
+      const lines = draft.offers.filter((line) =>
+        getItems(line).some(
+          ({ kind, fields }) =>
+            kind === item.kind && isSame(name, value, fields[name] ?? null),
+        ),
+      )
+      const [line] = lines
+      if (line && lines.every(({ closed }) => closed))
+        draft.offer({ ...line, offeredAt: now, closed: false, restored: false })
+    }
 }
 
 /**
@@ -667,11 +711,11 @@ export function closeRestored(
   const sending = getSendingFields(queue, find)
   // Few pages ask it.
   let isRead: ReturnType<typeof getIsRead> | null = null
-  let isLost: ReturnType<typeof getIsLost> | null = null
+  const getGoneOf = getGone(before, find)
+  const isLost = getIsLost(before, find, offers, getGoneOf)
   for (const offer of offers) {
     const items = getItems(offer)
     if (offer.restored) {
-      isLost ??= getIsLost(before, find, offers)
       const lost = items.filter(isLost)
       const left = moveUnread(draft, offer, lost, find, before.now)
       if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)
@@ -690,6 +734,7 @@ export function closeRestored(
         })
     endOffer(draft, moveUnread(draft, offer, unread, find, before.now), find)
   }
+  openAsked(draft, before, getGoneOf)
 }
 
 /**

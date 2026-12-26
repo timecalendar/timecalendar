@@ -1,5 +1,6 @@
 import { type Plugin, runnerImport } from "vite"
 import { type App, loadOldApp } from "./apps"
+import { ASKED_AGAIN_BUGS } from "./askedAgainBugs"
 import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
@@ -424,6 +425,7 @@ export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
   ...MOVED_TO_DELETED_BUGS,
   ...BOTH_TEXTS_BUGS,
+  ...ASKED_AGAIN_BUGS,
   {
     name: "saysNothingNew",
     what: "a device that hears of a restore offers nothing that it did not offer before",
