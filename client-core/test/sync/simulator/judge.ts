@@ -994,6 +994,11 @@ export class Judge {
           creation?.isSent === true &&
           creation.idForgottenAt === null &&
           !this.#isForgotten(creation)
+        const over = waits.has(`${key}.${field}`)
+          ? (replaced ??
+            this.#findOwn(device, what, previous) ??
+            this.#findTakenAway(what, previous))
+          : null
         const write: Write = {
           what,
           key,
@@ -1011,15 +1016,12 @@ export class Judge {
           broughtAt: null,
           replaced,
           under,
-          over: waits.has(`${key}.${field}`)
-            ? (replaced ??
-              this.#findOwn(device, what, previous) ??
-              this.#findTakenAway(what, previous))
-            : null,
-          // It keeps the time of the edit that it takes the place of.
+          over,
+          // It keeps the time of the edit that it takes the place of, also when the
+          // account has that one and this device never heard it.
           isUncertain:
             (creation !== null && !isKnown) ||
-            (isRepair && replaced?.isUncertain === true),
+            (isRepair && over?.isUncertain === true),
           goesWith: isKnown ? creation : null,
           isClockChanged: false,
           carriers: [],
