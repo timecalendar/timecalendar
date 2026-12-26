@@ -908,13 +908,14 @@ export const workspaceActions = {
   /** Its value is false when the event is no longer the one that the student saw. */
   changeOnce: (seen: SeenDate, changes: Partial<EventFields>) =>
     saveEdit(seriesEdits.changeOnce(seen, changes)),
-  /** `shownAt` is where the student saw it: it stays when it is no longer on that day. */
-  removePersonalEvent: (id: string, shownAt?: Date) =>
-    shownAt
-      ? saveOnDate({ event: id, isOnce: true, shownAt, name: null }, (now) =>
-          edits.removePersonalEvent(now.event, now.shownAt),
-        )
-      : saveEdit(edits.removePersonalEvent(id)),
+  /** It stays when it is no longer as the student saw it. */
+  removePersonalEvent: (id: string, seen?: edits.SeenEvent) => {
+    if (!seen) return saveEdit(edits.removePersonalEvent(id))
+    const { shownAt, tasks } = seen
+    return saveOnDate({ event: id, isOnce: true, shownAt, name: null }, (now) =>
+      edits.removePersonalEvent(now.event, { shownAt: now.shownAt, tasks }),
+    )
+  },
   askSeries,
   editSeries,
   /** An edit was not written: its event is no longer what the student saw. */
@@ -925,11 +926,13 @@ export const workspaceActions = {
     text: string,
     /** Where it was typed, when it was left there and not submitted. */
     on?: SeenDate,
+    /** The id of the task, for who must know it before it is saved. */
+    id?: string,
   ) => {
     const { eventCache } = getState()
     const { personalId } = target
     const add = (now?: SeenDate) =>
-      taskEdits.addTask(target, text, eventCache, now)
+      taskEdits.addTask(target, text, eventCache, now, id)
     return personalId === undefined
       ? saveEdit(add())
       : saveOnDate(on ?? seenDateOf(personalId, target), add)

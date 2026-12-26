@@ -318,10 +318,10 @@ describe("an event that repeats", () => {
     )
     const reported = vi.spyOn(console, "error").mockReturnValue()
     const remove = (day: string) =>
-      workspaceActions.removePersonalEvent(
-        BASKET.id,
-        new Date(`${day}T18:30:00`),
-      )
+      workspaceActions.removePersonalEvent(BASKET.id, {
+        shownAt: new Date(`${day}T18:30:00`),
+        tasks: [],
+      })
     expect(await remove("2026-10-29")).toBeNull()
     reported.mockRestore()
     expect(useWorkspaceStore.getState().failure).toEqual({

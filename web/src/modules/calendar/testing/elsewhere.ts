@@ -99,9 +99,21 @@ export async function openElsewhere(open: () => Promise<Places>) {
       },
     }
   }
+  /** The other place writes this after a press here, and before what the press writes. */
+  const cutIn = (work: () => Promise<unknown>) => {
+    const transaction = storage.transaction.bind(storage)
+    const first = vi.spyOn(storage, "transaction")
+    first.mockImplementationOnce(async (edit) => {
+      first.mockRestore()
+      await work()
+      await send()
+      return transaction(edit)
+    })
+  }
   return {
     write,
     settle,
+    cutIn,
     holdWrites,
     /** The storage of this page takes nothing more, until the function that it gives. */
     slowDown: () => holdWrites().writeAll,

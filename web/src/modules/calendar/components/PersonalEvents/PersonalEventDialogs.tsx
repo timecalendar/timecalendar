@@ -86,6 +86,7 @@ export function PersonalEventDialogs({
     const unsaved = await taskEditing.saveAll(shown)
     if (unsaved === "tooLong") toast.error(t("tasks.tooLongKept"))
     if (unsaved) return
+    const seenTasks = taskEditing.seenWith(tasks.tasksOf(shown))
     const { personalEvents, moves } = useWorkspaceStore.getState()
     // The first task of a date, just saved, gives it an event of its own.
     const on = movedBy(seenDateOf(id, shown), moves.slice(before.length))
@@ -93,9 +94,11 @@ export function PersonalEventDialogs({
     const isDate =
       shown.day !== undefined ||
       personalEvents.some((row) => row.id === id && isInSeries(row))
-    if (isDate) return series.start({ ...on, edit: { do: "delete" } })
+    if (isDate)
+      return series.start({ ...on, edit: { do: "delete" }, seenTasks })
     const { event: now, shownAt } = on
-    const saved = await workspaceActions.removePersonalEvent(now, shownAt)
+    const seen = { shownAt, tasks: seenTasks }
+    const saved = await workspaceActions.removePersonalEvent(now, seen)
     if (saved) finishRemoval(t("personalEvents.removed"), saved.undo)
   }
   const remove = async () => {

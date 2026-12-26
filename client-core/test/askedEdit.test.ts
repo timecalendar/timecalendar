@@ -88,6 +88,30 @@ describe("askAbout", () => {
     const own: SeriesRequest = { ...elsewhere, edit: { do: "own" } }
     expect(askAbout(alone, own, STUDENT, NOW)).not.toBeNull()
   })
+
+  it("never deletes without a word a task that the student did not see", () => {
+    const task = {
+      id: "ball",
+      owner: { personalEvent: "basket" },
+      text: "Ball",
+      done: false,
+      position: "V",
+    }
+    const isAsked = (
+      content: SeriesContent,
+      seen: { seenTasks?: string[] },
+    ) => {
+      const request = { ...requestOn(content, "2026-10-15"), ...seen }
+      const now = { ...content, tasks: [task] }
+      return askAbout(now, request, STUDENT, NOW) !== null
+    }
+    expect(isAsked(ALONE, { seenTasks: [] })).toBe(false)
+    expect(isAsked(ALONE, { seenTasks: ["shoes", "ball"] })).toBe(true)
+    // An app that tells how many tasks go does not say which ones were on screen.
+    expect(isAsked(ALONE, {})).toBe(true)
+    // The question tells them.
+    expect(isAsked(BASKETS, { seenTasks: [] })).toBe(true)
+  })
 })
 
 const CUT = editElsewhere(

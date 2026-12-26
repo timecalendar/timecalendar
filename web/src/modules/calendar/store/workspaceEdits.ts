@@ -390,20 +390,27 @@ export const changePersonalEvent =
     return true
   }
 
+/** Where the student saw an event, and the ids of the tasks that they saw with it. */
+export type SeenEvent = { shownAt: Date; tasks: readonly string[] }
+
 /**
  * Removes an event with its tasks, in one edit: one undo brings back all of them.
  * False when it no longer exists. Throws when it left the day where the student saw it:
- * the only event left of a series has the id of all its dates.
+ * the only event left of a series has the id of all its dates. Throws too when it has a
+ * task that they did not see, since nothing is asked.
  */
 export const removePersonalEvent =
-  (id: string, shownAt?: Date): WorkspaceWork<boolean> =>
+  (id: string, seen?: SeenEvent): WorkspaceWork<boolean> =>
   async (tx) => {
     if (!(await isThere(tx, id))) return false
     const { time } = (await tx.get("personalEvents", id))!
-    if (shownAt && !isSameDay(time.start, shownAt))
-      throw new EventChangedError()
-    for (const task of await tx.all("tasks"))
-      if (task.owner === id) await tx.remove("tasks", task.id)
+    const tasks = (await tx.all("tasks")).filter(({ owner }) => owner === id)
+    const isAsSeen =
+      !seen ||
+      (isSameDay(time.start, seen.shownAt) &&
+        tasks.every((task) => seen.tasks.includes(task.id)))
+    if (!isAsSeen) throw new EventChangedError()
+    for (const task of tasks) await tx.remove("tasks", task.id)
     await tx.remove("personalEvents", id)
     return true
   }

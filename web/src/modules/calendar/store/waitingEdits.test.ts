@@ -214,7 +214,10 @@ describe.each(OTHER_PLACES)("an edit that waits, %s", (_name, open) => {
           endsAt: new Date("2026-10-16T18:00:00.000Z"),
         },
       }),
-      removePersonalEvent(BASKET.id, new Date(date.start)),
+      removePersonalEvent(BASKET.id, {
+        shownAt: new Date(date.start),
+        tasks: [],
+      }),
     ])
     await settle()
     isAllSaved()
@@ -250,7 +253,10 @@ describe.each(OTHER_PLACES)("an edit that waits, %s", (_name, open) => {
     await show(BASKETS)
     const date = dateOn("2026-10-29")
     const [refused, added] = await Promise.all([
-      removePersonalEvent(BASKET.id, new Date("2026-12-01")),
+      removePersonalEvent(BASKET.id, {
+        shownAt: new Date("2026-12-01"),
+        tasks: [],
+      }),
       addTask(date, "Shoes"),
     ])
     await settle()

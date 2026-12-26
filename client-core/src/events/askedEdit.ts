@@ -31,7 +31,14 @@ import type { ZoneClock } from "./zones"
 // moment: before the question, and while it is open.
 
 /** What the student does, and on which date. */
-export type SeriesRequest = SeenDate & { edit: SeriesEdit }
+export type SeriesRequest = SeenDate & {
+  edit: SeriesEdit
+  /**
+   * The tasks that the student saw with the date, for an app that deletes it without a
+   * word: no other task goes with it.
+   */
+  seenTasks?: readonly string[]
+}
 
 /** A question and all that it says, from the same content. */
 export type AskedQuestion = {
@@ -79,6 +86,11 @@ export function askAbout(
     if (about) dates[answer] = about
     tasks[answer] = tasksOfAnswer(input, answer)
   }
+  const { seenTasks } = request
+  const hasUnseenTask =
+    question.ask === "nothing" &&
+    tasks[question.answer]?.some((task) => seenTasks?.includes(task) === false)
+  if (hasUnseenTask) return null
   const isStop =
     question.ask === "confirm" && question.sentence === "deleteFollowing"
   const deleted = isStop ? datesDeleted({ ...input, now: at }) : null
