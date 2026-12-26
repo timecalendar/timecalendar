@@ -1,6 +1,7 @@
 import {
   add,
   all,
+  backUpServer,
   bringBack,
   canRead,
   type Case,
@@ -656,11 +657,8 @@ const noRule: readonly Action[] = [
 const otherSeriesColor = [edit(1, 2)]
 
 /** Device 1 deletes a task unseen, and the text of that task is in a line on it. */
-const lineOnDevice1: readonly Action[] = [
-  add(0, 1),
-  add(0, 1),
-  sync(0),
-  sync(1),
+const withTwoTasks = [add(0, 1), add(0, 1), sync(0), sync(1)]
+const lineOfOne = [
   typeTask(0, "a line on device 1"),
   sync(0),
   remove(1, 1),
@@ -668,6 +666,7 @@ const lineOnDevice1: readonly Action[] = [
   sync(0),
   sync(2),
 ]
+const lineOnDevice1: readonly Action[] = [...withTwoTasks, ...lineOfOne]
 
 /**
  * Device 1 deletes an event and brings it back, while two devices type in its task.
@@ -692,17 +691,43 @@ export const typedWhileBroughtBack = (
     { devices: 3 },
   )
 /** The same, but device 2 has received the last text, and types over it. */
+const typesOverLast = (last: string): readonly Action[] => [
+  ...lineOfOne,
+  typeTask(0, last),
+  sync(0),
+  sync(2),
+  remove(1),
+  typeTask(2, "typed over it"),
+  bringBack(1),
+]
 export const typedOverLast: Script = script(
   [EVENT, TASK],
   1,
+  [...withTwoTasks, ...typesOverLast("typed last")],
+  { devices: 3 },
+)
+const allSync = [sync(0), sync(1), sync(2)]
+/** All of it twice, after a restore. The student closed the line the first time only. */
+export const typedOverLastTwice: Script = script(
+  [EVENT, TASK],
+  1,
   [
-    ...lineOnDevice1,
-    typeTask(0, "typed last"),
-    sync(0),
+    ...withTwoTasks,
     sync(2),
-    remove(1),
-    typeTask(2, "typed over it"),
-    bringBack(1),
+    backUpServer,
+    ...typesOverLast("typed last"),
+    sync(1),
+    sync(2),
+    closeLine(2),
+    wait(31 * 24),
+    ...allSync,
+    restoreServer,
+    ...[0, 1, 2].map((d): Action => ({ a: "wipe", d })),
+    ...allSync,
+    ...typesOverLast("typed last again"),
+    sync(1),
+    sync(2),
+    sync(2),
   ],
   { devices: 3 },
 )

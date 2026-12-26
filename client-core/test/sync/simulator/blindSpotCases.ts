@@ -57,6 +57,7 @@ import {
   joinsChanged,
   otherColor,
   typedOverLast,
+  typedOverLastTwice,
   typedWhileBroughtBack,
 } from "./restoredLineCases"
 import type { Action } from "./script"
@@ -2394,6 +2395,12 @@ const BESIDE_LAST = [
   ),
 )
 
+const CLOSED_BEFORE = spot(
+  "besideClosed",
+  "blind spot: the student closed a line with the same id, before a restore of the server",
+  typedOverLastTwice,
+)
+
 /** `calendar_not_found` is only for a link whose calendar the server lost (D05). */
 const NOT_FOUND = [
   spot(
@@ -2853,6 +2860,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...MOVED_LINES,
   ...BESIDE_WHAT_IS_BACK,
   ...BESIDE_LAST,
+  CLOSED_BEFORE,
   NOTHING_IS_BACK,
   ...NOT_FOUND,
   ...BACK_AFTER_TWO_RESTORES,

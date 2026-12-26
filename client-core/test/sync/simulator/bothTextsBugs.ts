@@ -79,4 +79,28 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
       ],
     ],
   },
+  {
+    name: "emptyTaskOffered",
+    what: "a full download offers a new task that has no text",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/deletions.ts",
+        "if (!discarded && getTexts(item).length === 0) continue",
+        "",
+      ],
+    ],
+  },
+  {
+    name: "downloadLosesNote",
+    what: "after a full download, the line of a deleted event has lost its note",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/deletions.ts",
+        "    ...replacing,\n  }",
+        "    ...replacing,\n    ...(marker?.discarded?.['description'] && { description: null }),\n  }",
+      ],
+    ],
+  },
 ]

@@ -2,6 +2,7 @@ import type { Fields } from "../../../src/sync/contract"
 import {
   add,
   all,
+  backUpServer,
   bringBack,
   bringBackText,
   canRead,
@@ -17,13 +18,16 @@ import {
   holds,
   note,
   remove,
+  restoreServer,
   script,
   signIn,
+  step,
   sync,
   TASK,
   type,
   upgrade,
 } from "./cases"
+import { makeRefused } from "./judge"
 import { typeTask } from "./lineCases"
 import type { Action } from "./script"
 import type { End } from "./world"
@@ -347,6 +351,107 @@ const browserLeft = (name: string, first: readonly Action[]) =>
   )
 const toThere: Action = { a: "changeOwner", d: 0, n: 0, to: THERE }
 
+/**
+ * The task of one event, and another event that device 2 deletes. Device 0 moves the task
+ * there: that message takes its text first, and deletes the task.
+ */
+const inOneMessage = (actions: readonly Action[]) =>
+  script(
+    [EVENT, TASK],
+    0,
+    [
+      add(0),
+      type(0, "Here"),
+      add(0),
+      { ...type(0, "There"), n: THERE },
+      add(0, 1, HERE),
+      typeTask(0, "old"),
+      sync(0),
+      sync(1),
+      sync(2),
+      ...actions,
+    ],
+    { devices: 3 },
+  )
+const deleteThere = [remove(2, 0, THERE), sync(2)]
+/** Device 1 sends this text, that device 0 has not received when it types its own. */
+const unseenNewer = [typeTask(1, "newer"), sync(1)]
+const MOVED: readonly Case[] = [
+  define(
+    "both texts: one message brings a text and deletes its task: nobody misses the older one",
+    inOneMessage([
+      typeTask(0, "sent with the move"),
+      ...deleteThere,
+      toThere,
+      typeTask(1, "typed here"),
+    ]),
+    {
+      check: all(
+        show(0, ["There", "sent with the move"]),
+        show(1, ["There", "sent with the move", "typed here"]),
+        show(2, ["sent with the move"]),
+      ),
+    },
+  ),
+  define(
+    "both texts: one message brings a text that loses and deletes its task",
+    inOneMessage([
+      typeTask(0, "loses"),
+      ...unseenNewer,
+      ...deleteThere,
+      toThere,
+    ]),
+    {
+      check: all(
+        show(0, ["There", "newer"]),
+        show(1, ["There", "newer"]),
+        show(2, ["newer"]),
+      ),
+    },
+  ),
+]
+const MOVED_SPOTS = [
+  define(
+    "both texts: the judge misses one that came in the message that deleted its task",
+    inOneMessage([
+      typeTask(1, "typed here"),
+      typeTask(0, "sent with the move"),
+      ...deleteThere,
+      toThere,
+      sync(0),
+    ]),
+  ),
+  // The text in that message counts for nothing: the account has the one of device 2.
+  ...[
+    { how: "loses", text: "loses" },
+    { how: "is refused", text: makeRefused(1).padEnd(10_001, "x") },
+  ].map(({ how, text }) =>
+    define(
+      `both texts: the judge misses the one of the account when the text sent with the deletion ${how}`,
+      inOneMessage([
+        typeTask(0, text),
+        typeTask(2, "newer"),
+        sync(2),
+        typeTask(1, "typed here"),
+        ...deleteThere,
+        toThere,
+        sync(0),
+      ]),
+    ),
+  ),
+  define(
+    "both texts: the judge misses one that came with the deletion and had not seen the other",
+    inOneMessage([
+      ...unseenNewer,
+      typeTask(1, "typed here"),
+      ...deleteThere,
+      typeTask(0, "sent with the move"),
+      toThere,
+      sync(0),
+    ]),
+  ),
+].map((one) => ({ bug: "typedHidesOther", one }))
+
 /** A text that one device types hides the one of the account, that it never received. */
 const HIDDEN = [
   define(
@@ -459,6 +564,194 @@ const HIDDEN = [
   ),
 ].map((one) => ({ bug: "typedHidesOther", one }))
 
+/**
+ * Device 1 has not heard that the event was deleted, by a student who had seen all of it.
+ * What it typed there meanwhile is all that anybody may miss.
+ */
+const emptied = (
+  name: string,
+  typed: readonly Action[],
+  ...lines: readonly (readonly string[])[]
+) =>
+  [false, true].map((isDownload) =>
+    define(
+      `both texts: ${name}, ${isDownload ? "in a full download" : "in a page"}`,
+      script([EVENT, TASK], 0, [
+        add(0),
+        type(0, "Dentist"),
+        sync(0),
+        sync(1),
+        ...(isDownload ? [downgrade(1), sync(1)] : []),
+        remove(0),
+        sync(0),
+        ...(isDownload ? [upgrade(1)] : []),
+        ...typed,
+        sync(1),
+      ]),
+      { check: show(1, ...lines) },
+    ),
+  )
+/** Device 0 saw the new task and deleted it, and device 1 never heard that it arrived. */
+const emptyAlone = [false, true].map((isDownload) =>
+  define(
+    `both texts: nobody misses a new task without a text whose answer was lost, ${isDownload ? "in a full download" : "in a page"}`,
+    script([EVENT, TASK], 0, [
+      ...(isDownload ? [downgrade(1), sync(1)] : []),
+      add(1, 1),
+      typeTask(1, ""),
+      step(1, "loseAnswer"),
+      sync(0),
+      remove(0, 1),
+      sync(0),
+      ...(isDownload ? [upgrade(1)] : []),
+      sync(1),
+    ]),
+    { check: show(1) },
+  ),
+)
+const EMPTIED: readonly Case[] = [
+  ...emptied("nobody misses a new task without a text, whose event is gone", [
+    add(1, 1),
+    typeTask(1, ""),
+  ]),
+  ...emptied(
+    "an event with an emptied title is offered with its new task",
+    [type(1, ""), add(1, 1), typeTask(1, "kept")],
+    ["", "kept"],
+  ),
+  ...emptyAlone,
+]
+
+const left = (d: number): Action => ({ a: "signOut", d, mode: "remove" })
+/** Every device has the event, and the server is restored from a backup in between. */
+const restoredBetween = (
+  name: string,
+  before: readonly Action[],
+  after: readonly Action[],
+  accepts: Case["accepts"] = [],
+) => ({
+  bug: "typedHidesOther",
+  one: define(
+    `both texts: the judge misses ${name}`,
+    script(
+      [EVENT],
+      0,
+      [
+        add(0),
+        type(0, "start"),
+        sync(0),
+        sync(1),
+        sync(2),
+        sync(3),
+        ...before,
+        restoreServer,
+        ...after,
+        type(3, "typed on the last device"),
+        sync(3),
+      ],
+      { devices: 4 },
+    ),
+    { accepts },
+  ),
+})
+/** Device 0 gives it back to the account, and device 2 deletes the event unseen. */
+const givenBack = [
+  sync(2),
+  sync(3),
+  sync(0),
+  remove(2),
+  sync(2),
+  type(1, "typed over it"),
+]
+const afterBackUp = [backUpServer, type(0, "typed after"), sync(0), sync(1)]
+const RESTORED = [
+  restoredBetween(
+    "one that a restore took and that was given back",
+    afterBackUp,
+    givenBack,
+  ),
+  restoredBetween(
+    "one that was given back, and the device that typed over it left",
+    afterBackUp,
+    [...givenBack, left(1)],
+    ["removed"],
+  ),
+  restoredBetween(
+    "one of the backup, whose later one was taken by the restore",
+    [
+      type(0, "in the backup"),
+      sync(0),
+      sync(1),
+      backUpServer,
+      type(1, "typed after"),
+      sync(1),
+    ],
+    [left(1), remove(2), sync(2), sync(0), left(0), left(2)],
+  ),
+]
+
+/** Devices 0 and 1 each bring back the event that device 2 deleted. */
+const bothBringBack = [bringBack(1), bringBack(0), sync(1)]
+const noted = [
+  add(0),
+  type(0, "Dentist"),
+  type(0, "old note", note),
+  sync(0),
+  sync(1),
+  sync(2),
+]
+const newNote = [type(0, "new note", note), sync(0)]
+const BACK_WITHOUT_NOTE = [
+  {
+    bug: "clearedHidesText",
+    one: define(
+      "both texts: the judge misses a note that comes back empty, cleared by who had not seen it",
+      script(
+        [EVENT],
+        0,
+        [
+          ...noted,
+          ...newNote,
+          remove(2),
+          sync(2),
+          clear(1, note),
+          sync(1),
+          sync(0),
+          ...bothBringBack,
+        ],
+        { devices: 3 },
+      ),
+    ),
+  },
+  {
+    bug: "downloadLosesNote",
+    one: define(
+      "both texts: the judge misses a note that comes back empty, after an earlier one was cleared",
+      script(
+        [EVENT],
+        0,
+        [
+          ...noted,
+          clear(0, note),
+          sync(0),
+          sync(1),
+          sync(2),
+          ...newNote,
+          downgrade(1),
+          sync(1),
+          remove(2),
+          sync(2),
+          upgrade(1),
+          sync(1),
+          sync(0),
+          ...bothBringBack,
+        ],
+        { devices: 3 },
+      ),
+    ),
+  },
+]
+
 /** Without a check of their own: the rules of the judge find the bug. */
 export const BOTH_TEXTS_SPOTS = [
   {
@@ -496,6 +789,9 @@ export const BOTH_TEXTS_SPOTS = [
     ),
   },
   ...HIDDEN,
+  ...MOVED_SPOTS,
+  ...RESTORED,
+  ...BACK_WITHOUT_NOTE,
 ]
 
 export const BOTH_TEXTS: readonly Case[] = [
@@ -503,6 +799,8 @@ export const BOTH_TEXTS: readonly Case[] = [
   ...TASKS,
   ...EVENTS,
   ...CLEARED,
+  ...MOVED,
+  ...EMPTIED,
   browserLeft("then a text", [toThere, typeTask(0, "older")]),
   browserLeft("after a deletion and a text", [
     remove(0, 0, OTHER),
