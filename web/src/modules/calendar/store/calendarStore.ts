@@ -70,7 +70,6 @@ import {
   type DateMarkRow,
   type PersonalEventRow,
   type TaskRow,
-  type WorkspaceRows,
   type WorkspaceTable,
 } from "./workspaceRows"
 import {
@@ -85,6 +84,7 @@ import {
   undoWork,
   writeWorkspace,
   type WorkspaceWork,
+  type WrittenTables,
 } from "./workspaceWriter"
 
 // The student's workspace, of this browser or of an account (`modules/sync`).
@@ -142,19 +142,25 @@ export const useWorkspaceStore = create<WorkspaceStore>()(() => INITIAL)
 
 const { setState, getState } = useWorkspaceStore
 
-type Release = (moves?: readonly DateMove[]) => void
+/** An edit that is being written: the screens hear of nothing until it is released. */
+type Hold = {
+  /** What it leaves in the tables that it changed. */
+  leave: (written: WrittenTables) => void
+  /**
+   * The screens then have its rows and what it moved, at the same time. Null when it was
+   * not saved.
+   */
+  release: (moves: readonly DateMove[] | null) => void
+}
 const none = () => {}
+const NO_HOLD: Hold = { leave: none, release: none }
 
 /** A calendar that this page opened. The screens show nothing of it at first. */
 type OpenedCalendar = {
   backend: WorkspaceBackend
   /** Puts it on the screens, all at once. */
   show: () => void
-  /**
-   * An edit is being written: the screens hear of nothing until the function that it gives
-   * is called, with what the edit moved.
-   */
-  hold: () => Release
+  hold: () => Hold
   /** Stops following it. The database stays open until `backend.close`. */
   stop: () => void
 }
@@ -172,8 +178,8 @@ let opened: Promise<OpenedCalendar> | null = null
 let shown: OpenedCalendar | null = null
 const isShown = (backend: WorkspaceBackend) => shown?.backend === backend
 
-type AllRows = { [T in ShownTable]: WorkspaceRows[T][] }
-type ShownTable = Exclude<WorkspaceTable, "meta">
+type AllRows = Required<WrittenTables>
+type ShownTable = keyof AllRows
 const SHOWN_TABLES = WORKSPACE_TABLES.filter((table) => table !== "meta")
 
 const hasAll = (rows: Partial<AllRows>): rows is AllRows =>
@@ -189,6 +195,11 @@ function mirror(backend: WorkspaceBackend) {
   let writing = 0
   let changedTables = new Set<ShownTable>()
   let newMoves: DateMove[] = []
+  /**
+   * What the edit being written leaves. `watch` tells of it too, table by table and later:
+   * the moves would then be on the screens before the rows. It wins once it was heard.
+   */
+  let written: WrittenTables = {}
   /** Without `changed`, all of it takes the place of what is on the screens. */
   const publish = (
     changed: ReadonlySet<ShownTable> | null,
@@ -246,6 +257,7 @@ function mirror(backend: WorkspaceBackend) {
           table,
           (next) => {
             Object.assign(rows, { [table]: next })
+            delete written[table]
             unread.delete(table)
             if (isRead) changedTables.add(table)
             publishNew()
@@ -271,12 +283,23 @@ function mirror(backend: WorkspaceBackend) {
       isRead = true
       publish(null, others)
     },
-    hold: (): Release => {
+    hold: (): Hold => {
       writing += 1
-      return (moves = []) => {
-        writing -= 1
-        newMoves.push(...moves)
-        publishNew()
+      return {
+        leave: (left) => {
+          written = left
+        },
+        release: (moves) => {
+          writing -= 1
+          if (moves) {
+            Object.assign(rows, written)
+            for (const table of SHOWN_TABLES)
+              if (written[table]) changedTables.add(table)
+            newMoves.push(...moves)
+          }
+          written = {}
+          publishNew()
+        },
       }
     },
     stop: () => {
@@ -292,7 +315,11 @@ function mirror(backend: WorkspaceBackend) {
  * When the storage is full, all of it is tried again without the timetables that
  * the server can send again. Those of missing calendars are never given up.
  */
-async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
+async function write<R>(
+  backend: WorkspaceBackend,
+  work: WorkspaceWork<R>,
+  onWritten?: Hold["leave"],
+) {
   if (getState().outdated) throw new OutdatedPageError()
   const attempt = (withTimetables: boolean) =>
     writeWorkspace(backend, work, {
@@ -300,6 +327,7 @@ async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
       verdicts: () => heardOf(backend),
       // What the screens show is of one workspace, and says nothing of another.
       held: () => (isShown(backend) ? getState().eventCache : {}),
+      onWritten,
     })
   try {
     const written = await attempt(true).catch((error: unknown) => {
@@ -506,7 +534,7 @@ async function prepare(opening: WorkspaceBackend): Promise<OpenedCalendar> {
       backend.onShown?.()
       unfollowOthers = follow(backend)
     },
-    hold: () => view?.hold() ?? none,
+    hold: () => view?.hold() ?? NO_HOLD,
     stop: () => {
       unfollowOthers()
       unfollow?.()
@@ -558,7 +586,7 @@ export function emptyWorkspace() {
   shown = {
     backend: createEmptyBackend(),
     show: none,
-    hold: () => none,
+    hold: () => NO_HOLD,
     stop: none,
   }
   opened = Promise.resolve(shown)
@@ -654,11 +682,11 @@ async function saveNow<R>(
 ): Promise<SavedEdit<R> | null> {
   const calendar = await openWorkspace()
   const { backend } = calendar
-  const release = calendar.hold()
-  let moves: readonly DateMove[] = []
+  const { leave, release } = calendar.hold()
+  let moves: readonly DateMove[] | null = null
   try {
     if (!isShown(backend)) throw new ClosedCalendarError()
-    const written = await write(backend, work)
+    const written = await write(backend, work, leave)
     const { value, changes } = written
     moves = written.moves
     if (backend.account && changes.some(staysHere)) setState({ keptHere: {} })
@@ -752,7 +780,7 @@ async function replaceMissingCalendar(
   return { value, undo: undo && undoOnce(undo) }
 }
 
-/** How many moves were known when each question was asked for. */
+/** How many moves were known when the first question about an edit was asked for. */
 const askedWhen = new WeakMap<AskedQuestion, number>()
 
 /** What to ask about an edit. Its value is null when the edit cannot be written. */
@@ -774,14 +802,19 @@ async function editSeries(
   asked: AskedQuestion,
   answer: SeriesAnswer,
 ) {
+  const heard = askedWhen.get(asked) ?? getState().moves.length
   const saved = await saveOnDate(
     request,
     (now) => seriesEdits.editSeries({ ...request, ...now }, asked, answer),
-    askedWhen.get(asked),
+    heard,
   )
   if (!saved) return null
   const result = saved.value
-  if (result.status === "changed") return result
+  if (result.status === "changed") {
+    // The request still says where the student saw the date first.
+    if (result.asked) askedWhen.set(result.asked, heard)
+    return result
+  }
   return { ...result, undo: takeBackOnce(result.undo) }
 }
 

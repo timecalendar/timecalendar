@@ -72,25 +72,39 @@ export async function openElsewhere(open: () => Promise<Places>) {
         expect(inOrder(useWorkspaceStore.getState())).toEqual(inOrder(value)),
       )
     })
+  /** Each write of this page waits, until one of these functions. */
+  const holdWrites = () => {
+    const transaction = storage.transaction.bind(storage)
+    const waiting: (() => void)[] = []
+    const isOneWaiting = () =>
+      vi.waitFor(() => expect(waiting).not.toHaveLength(0))
+    const slow = vi
+      .spyOn(storage, "transaction")
+      .mockImplementation(async (work) => {
+        await new Promise<void>((resolve) => waiting.push(resolve))
+        return transaction(work)
+      })
+    return {
+      /** Writes the first one, until the next one waits. */
+      writeOne: () =>
+        act(async () => {
+          await isOneWaiting()
+          waiting.shift()!()
+          await isOneWaiting()
+        }),
+      writeAll: async () => {
+        slow.mockRestore()
+        waiting.forEach((goOn) => goOn())
+        await settle()
+      },
+    }
+  }
   return {
     write,
     settle,
+    holdWrites,
     /** The storage of this page takes nothing more, until the function that it gives. */
-    slowDown: () => {
-      const transaction = storage.transaction.bind(storage)
-      const { promise, resolve } = Promise.withResolvers<void>()
-      const slow = vi
-        .spyOn(storage, "transaction")
-        .mockImplementation(async (work) => {
-          await promise
-          return transaction(work)
-        })
-      return async () => {
-        slow.mockRestore()
-        resolve()
-        await settle()
-      }
-    },
+    slowDown: () => holdWrites().writeAll,
     /** What the other place does, until the screen shows it. */
     elsewhere: async <R>(work: () => Promise<R>): Promise<R> => {
       const result = await work()

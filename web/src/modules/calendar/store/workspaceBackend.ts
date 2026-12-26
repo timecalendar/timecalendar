@@ -31,9 +31,9 @@ export type TableAccess<Rows = WorkspaceRows> = {
    */
   assumed?: (table: TableOf<Rows>, key: string) => readonly string[]
   /**
-   * The last thing a transaction does. Asks for every write at once: a page that
-   * closes leaves all or nothing. `writes` is the outcome, and `edits` say how it came:
-   * without them, it is one edit.
+   * The last write of a transaction, which can only read after it. Asks for every write
+   * at once: a page that closes leaves all or nothing. `writes` is the outcome, and
+   * `edits` say how it came: without them, it is one edit.
    */
   save: (
     writes: TableWrites<Rows>,

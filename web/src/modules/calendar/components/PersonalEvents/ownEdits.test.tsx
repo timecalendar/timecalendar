@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto"
 import {
+  act,
   configure,
   fireEvent,
   screen,
@@ -30,6 +31,7 @@ import {
   deletion,
   edit,
   linesOf,
+  THURSDAYS,
   type Write,
 } from "../../../sync/testing/seriesElsewhere"
 import { useWorkspaceStore } from "../../store/calendarStore"
@@ -68,6 +70,8 @@ const DAILY: SeriesContent = {
     },
   ],
 }
+
+const PRACTICES = THURSDAYS.map((day) => `${day} Basket`)
 
 const field = (name: string) => screen.findByRole("textbox", { name })
 const newField = () => field("Nouvelle tâche")
@@ -118,10 +122,12 @@ describe.each(OTHER_PLACES)("a text that waits, %s", (_name, open) => {
   type Page = Awaited<ReturnType<typeof openElsewhere>>
   let elsewhere: Page["elsewhere"]
   let slowDown: Page["slowDown"]
+  let holdWrites: Page["holdWrites"]
   beforeEach(async () => {
     toast.dismiss()
     const reported = vi.spyOn(console, "error").mockReturnValue()
-    ;({ write, settle, elsewhere, slowDown } = await openElsewhere(open))
+    const page = await openElsewhere(open)
+    ;({ write, settle, elsewhere, slowDown, holdWrites } = page)
     return () => reported.mockRestore()
   })
   const show = async (
@@ -256,6 +262,86 @@ describe.each(OTHER_PLACES)("a text that waits, %s", (_name, open) => {
     )
     expect(screen.queryByText(NOT_SAVED)).toBeNull()
   })
+
+  it("stays in the details while the one before it is slow to be saved", async () => {
+    await show(BASKETS, "Jeudi 29 octobre")
+    await click("Ajouter une tâche")
+    const { writeOne, writeAll } = holdWrites()
+    await userEvent.type(await newField(), "Shoes{Enter}")
+    await userEvent.type(await newField(), "Socks{Enter}")
+    await userEvent.type(await newField(), "Water")
+    // The date has an event of its own now, and the second task still waits.
+    await writeOne()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)))
+    expect(screen.getByRole("dialog")).toHaveTextContent("Shoes")
+    expect(await newField()).toHaveValue("Water")
+    await userEvent.keyboard("{Enter}")
+    await writeAll()
+    await waitFor(() => expect(withTasks()[0]).toContain("Water"))
+    expect(withTasks()).toHaveLength(1)
+    expect(withTasks()[0]).toMatch(/^10-29 (?=.*Shoes)(?=.*Socks)/u)
+    expect(screen.queryByText(NOT_SAVED)).toBeNull()
+  })
+
+  /** All the practices one week later, from the form of 29 October. */
+  const moveAllByAWeek = async () => {
+    await click("Modifier")
+    fireEvent.change(screen.getByLabelText("Date de début"), {
+      target: { value: "2026-11-05" },
+    })
+    await saveForAll()
+    await waitFor(() =>
+      expect(screen.getByRole("dialog")).toHaveTextContent(/jeudi 5 novembre/i),
+    )
+  }
+
+  it("goes with the one before it when the student takes a move back just before", async () => {
+    await show(BASKETS, "Jeudi 29 octobre")
+    await moveAllByAWeek()
+    await click("Ajouter une tâche")
+    const { writeOne, writeAll } = holdWrites()
+    await undo("Événements modifiés")
+    await userEvent.type(await newField(), "Shoes{Enter}")
+    await userEvent.type(await newField(), "Water")
+    await writeOne()
+    await userEvent.type(await newField(), "{Enter}")
+    await writeAll()
+    await waitFor(() => expect(withTasks()[0]).toContain("Water"))
+    expect(withTasks()).toHaveLength(1)
+    expect(withTasks()[0]).toMatch(/^10-29 (?=.*Shoes)/u)
+  })
+
+  it.each(["Cet événement", "Cet événement et les suivants"])(
+    "asks again about its own date once the move is taken back: %s",
+    async (answer) => {
+      await show(BASKETS, "Jeudi 29 octobre")
+      await moveAllByAWeek()
+      await click("Supprimer")
+      await userEvent.click(await screen.findByRole("radio", { name: answer }))
+      await undo("Événements modifiés")
+      await waitFor(() => expect(lines()).toEqual(PRACTICES))
+      // The dates are others: it is asked again, about 29 October.
+      await click(/^Supprimer/u)
+      await screen.findByText(/ont changé entre-temps/u)
+      expect(lines()).toEqual(PRACTICES)
+      expect(screen.getByRole("dialog")).toHaveTextContent("29 octobre 2026")
+      expect(screen.getByRole("dialog")).not.toHaveTextContent(/5 nov/u)
+      await waitFor(async () =>
+        expect(await button(/^Supprimer/u)).toHaveAttribute(
+          "aria-disabled",
+          "false",
+        ),
+      )
+      await click(/^Supprimer/u)
+      await waitFor(() => expect(lines()).not.toContain("10-29 Basket"))
+      const isOne = answer === "Cet événement"
+      expect(lines()).toEqual(
+        PRACTICES.filter((day) =>
+          isOne ? !day.startsWith("10-29") : day < "10-29",
+        ),
+      )
+    },
+  )
 
   it("is there for a deletion pressed while the storage is slow", async () => {
     await show(BASKETS, "Jeudi 29 octobre")

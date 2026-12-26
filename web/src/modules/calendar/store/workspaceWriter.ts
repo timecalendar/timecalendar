@@ -139,6 +139,11 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
 
 export type WorkspaceWork<R> = (tx: WorkspaceTransaction) => Promise<R>
 
+/** Whole tables, as a write leaves them. */
+export type WrittenTables = {
+  [T in Exclude<WorkspaceTable, "meta">]?: WorkspaceRows[T][]
+}
+
 const same = (a: unknown, b: unknown) =>
   a === b || JSON.stringify(a) === JSON.stringify(b)
 
@@ -423,6 +428,8 @@ const searches = new WeakMap<WorkspaceBackend, string>()
  * other page know it too. `withTimetables: false` makes room: the server can send
  * the timetables again, except those of the calendars that it no longer has.
  * `held` are the timetables of this page, which a full storage did not save.
+ * `onWritten` gets the tables that changed, at the end of the transaction: it can still
+ * fail then.
  */
 export async function writeWorkspace<R>(
   backend: WorkspaceBackend,
@@ -431,10 +438,12 @@ export async function writeWorkspace<R>(
     withTimetables = true,
     verdicts = () => ({}),
     held = () => ({}),
+    onWritten,
   }: {
     withTimetables?: boolean
     verdicts?: () => Verdicts
     held?: () => EventCache
+    onWritten?: ((written: WrittenTables) => void) | undefined
   } = {},
 ) {
   const isAccount = backend.account !== undefined
@@ -501,6 +510,13 @@ export async function writeWorkspace<R>(
         isRepair: draft.isRepairIn(rank),
       }))
       await tables.save(draft.writes, edits)
+      if (onWritten) {
+        const written: WrittenTables = {}
+        for (const table of draft.writes.keys())
+          if (table !== "meta")
+            Object.assign(written, { [table]: await tables.all(table) })
+        onWritten(written)
+      }
       return {
         comparison,
         search,
