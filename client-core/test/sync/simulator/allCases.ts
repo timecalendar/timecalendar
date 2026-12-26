@@ -8,6 +8,7 @@ import { CLOSED_LINE_CASES } from "./closedLineCases"
 import { RESTORED_LINE_CASES } from "./restoredLineCases"
 import { DELETED_TEXT_CASES } from "./deletedTextCases"
 import { EXCUSE_CASES } from "./excuseCases"
+import { GONE_WITH_EVENT } from "./goneWithEventCases"
 import { JOINING_CASES } from "./joiningCases"
 import { LATE_PAGES, PARTS_OF_CREATIONS } from "./latePageCases"
 import { JOINING_RULE_CASES } from "./joiningRuleCases"
@@ -54,6 +55,7 @@ export const ALL_CASES = [
   ...RESTORED_LINE_CASES,
   ...DELETED_TEXT_CASES,
   ...EXCUSE_CASES,
+  ...GONE_WITH_EVENT,
   ...JOINING_CASES,
   ...JOINING_RULE_CASES,
   ...LINE_CASES,

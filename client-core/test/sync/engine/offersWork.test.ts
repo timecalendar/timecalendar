@@ -22,8 +22,7 @@ import { iso, live, MEMORY, NOW, row, task } from "./device"
 const newId = () => "new"
 const now = iso(NOW)
 
-/** `size` lines, as many waiting changes, and ten times as many items. */
-function makeDevice(size: number) {
+function countLooks() {
   let looks = 0
   const watch = <T extends RecordRef>(one: T): T =>
     Object.defineProperty({ ...one }, "kind", {
@@ -33,6 +32,12 @@ function makeDevice(size: number) {
         return one.kind
       },
     })
+  return { watch, getLooks: () => looks }
+}
+
+/** `size` lines, as many waiting changes, and ten times as many items. */
+function makeDevice(size: number) {
+  const { watch, getLooks } = countLooks()
   const records: LocalRecord[] = []
   const offers: OfferedText[] = []
   const queue: QueueRow[] = []
@@ -80,9 +85,52 @@ function makeDevice(size: number) {
   const downloaded = records
     .filter(({ record }) => record.startsWith("quiet"))
     .map((record): AnyRecord => live(record, 7))
-  return { snapshot, downloaded, getLooks: () => looks }
+  return { snapshot, downloaded, getLooks }
 }
 type Device = ReturnType<typeof makeDevice>
+
+/**
+ * `size` texts brought back, deleted elsewhere once the account did not take them. Each
+ * has the line of that deletion already, so none moves.
+ */
+function makeGone(size: number) {
+  const { watch, getLooks } = countLooks()
+  const texts = Array.from({ length: size }, (_, rank) =>
+    task(`text ${rank}`, `old ${rank}`),
+  )
+  const back = texts.map((one) => ({ ...one, record: getRestoredId(one) }))
+  const toLine = (item: LocalRecord, isBack: boolean): OfferedText => ({
+    ...item,
+    tasks: [],
+    deletedHere: false,
+    offeredAt: now,
+    closed: isBack,
+    restored: isBack,
+  })
+  const creations = back.map(({ kind, record, fields }, rank) =>
+    row({
+      kind,
+      record,
+      id: `change ${rank}`,
+      action: "create",
+      at: null,
+      fields: Object.keys(fields),
+    }),
+  )
+  const snapshot: Snapshot = {
+    revision: 1,
+    memory: MEMORY,
+    download: null,
+    setAside: null,
+    queue: creations.map(watch),
+    records: back.map(watch),
+    offers: [
+      ...texts.map((one) => toLine(one, true)),
+      ...back.map((one) => toLine(one, false)),
+    ].map(watch),
+  }
+  return { snapshot, getLooks }
+}
 
 const WORK: readonly (readonly [string, (device: Device) => void])[] = [
   [
@@ -131,6 +179,21 @@ describe("the work to close the lines", () => {
       const device = makeDevice(size)
       work(device)
       return device.getLooks()
+    })
+    expect(small).toBeGreaterThan(0)
+    expect(large).toBeLessThanOrEqual(2 * (small ?? 0))
+  })
+
+  it("grows like the data when the items of all the lines are gone", () => {
+    const [small, large] = [20, 40].map((size) => {
+      const { snapshot, getLooks } = makeGone(size)
+      const draft = new Draft({ ...snapshot, queue: [], records: [] })
+      const notTaken = new Map(
+        snapshot.queue.map((one) => [one.id, one.fields]),
+      )
+      closeRestored(draft, () => undefined, { ...snapshot, notTaken, now })
+      expect(draft.offers).toHaveLength(size)
+      return getLooks()
     })
     expect(small).toBeGreaterThan(0)
     expect(large).toBeLessThanOrEqual(2 * (small ?? 0))

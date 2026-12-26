@@ -352,6 +352,23 @@ export function getRefsToAnswer(
   ]
 }
 
+/** The fields of each change where the account keeps another value, as this answer says. */
+const getNotTaken = (
+  queue: readonly QueueRow[],
+  results: readonly ChangeResult[],
+): ReadonlyMap<string, readonly string[]> => {
+  const answers = new Map(results.map((result) => [result.id, result]))
+  return new Map(
+    queue.flatMap(({ id, fields }) => {
+      const answer = answers.get(id)
+      if (answer?.status === "older") return [[id, fields] as const]
+      return answer?.status === "ok" && answer.older
+        ? [[id, answer.older] as const]
+        : []
+    }),
+  )
+}
+
 /**
  * What one page changes on this device, in one transaction with its position.
  * `snapshot` was read after the answer: the student may have written meanwhile.
@@ -393,6 +410,13 @@ export function applyPage(
     newId,
   })
   for (const record of live) receive(context, record)
+  // It goes with its event, which is deleted here. Until then the item shows a text that
+  // the account may have replaced, and nothing says it later.
+  const keptBack = new Map(
+    live
+      .filter((record) => isEventDeletedHere(draft.queue, record))
+      .map((record) => [keyOf(record), find(record)]),
+  )
   draft.unqueue(
     draft.queue.filter(
       ({ accepted }) => accepted !== null && accepted <= position,
@@ -403,6 +427,8 @@ export function applyPage(
     offers: snapshot.offers,
     records: snapshot.records,
     queue: snapshot.queue,
+    keptBack,
+    notTaken: getNotTaken(snapshot.queue, results),
     now,
   })
   return draft.getOperations()

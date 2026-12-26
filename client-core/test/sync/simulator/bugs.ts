@@ -1,6 +1,7 @@
 import { type Plugin, runnerImport } from "vite"
 import { type App, loadOldApp } from "./apps"
 import { ASKED_AGAIN_BUGS } from "./askedAgainBugs"
+import { GONE_WITH_EVENT_BUGS } from "./goneWithEventBugs"
 import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
 import { EXCUSE_BUGS } from "./excuseBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
@@ -428,6 +429,7 @@ export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_EDIT_BUGS,
   ...MOVED_TO_DELETED_BUGS,
   ...ASKED_AGAIN_BUGS,
+  ...GONE_WITH_EVENT_BUGS,
   ...EXCUSE_BUGS,
   ...BOTH_TEXTS_BUGS,
   {
@@ -715,8 +717,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(isLeftOut(ref, name) && !isOffered(item, ref))",
-        "false",
+        "return isLeftOut(ref, text[0]) && !isOffered",
+        "return false",
       ],
     ],
   },
@@ -727,8 +729,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(isLeftOut(ref, name) && !isOffered(item, ref))",
-        "!isOffered(item, ref)",
+        "return isLeftOut(ref, text[0]) && !isOffered",
+        "return !isOffered",
       ],
     ],
   },
@@ -754,8 +756,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(isLeftOut(ref, name) && !isOffered(item, ref))",
-        "isLeftOut(ref, name)",
+        "return isLeftOut(ref, text[0]) && !isOffered",
+        "return isLeftOut(ref, text[0])",
       ],
     ],
   },
