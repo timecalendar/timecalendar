@@ -325,6 +325,7 @@ describe.each(OTHER_PLACES)("a text that waits, %s", (_name, open) => {
       await moveAllByAWeek()
       await click("Supprimer")
       await userEvent.click(await screen.findByRole("radio", { name: answer }))
+      await questionTakesAnswers()
       await undo("Événements modifiés")
       await waitFor(() => expect(lines()).toEqual(PRACTICES))
       // The dates are others: it is asked again, about 29 October.
