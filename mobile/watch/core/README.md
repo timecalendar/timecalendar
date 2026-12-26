@@ -17,8 +17,9 @@ A Swift package with Foundation only. The rules come from
 
 `document` is null when the watch has received nothing.
 
-- **No date comes from the system.** Its words change with the version of watchOS, and the tests run
-  on Linux. `WatchWords` writes them, as `formatHomeDate` does on the iPhone.
+- **No date comes from the system.** `WatchWords` writes them as the Home screen of the iPhone does:
+  in English, the system writes "Dec 1" and "8:00 AM" where the app writes "1 Dec" and "08:00". In
+  French, both write the same.
 - **`Int` has 32 bits on many watches.** Milliseconds need `Int64`.
 - **A new case** is a moment in `../contract/examples/`, written by hand from the product, never
   copied from the answer of the code.

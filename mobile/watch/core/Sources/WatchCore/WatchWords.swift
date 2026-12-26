@@ -2,8 +2,8 @@ import Foundation
 
 /// The words, hours and days of the watch, with the terms of the iPhone app.
 ///
-/// They are written here, not asked to the system: a new version of watchOS changes the dates that
-/// it writes, and the tests run on Linux.
+/// They are written here, not asked to the system, which writes "Dec 1" where the Home screen of the
+/// iPhone writes "1 Dec".
 public struct WatchWords: Equatable, Sendable {
   let language: Language
   let timeZone: TimeZone
