@@ -1,6 +1,7 @@
 import { Stack } from "expo-router"
 
 import { buildCompactRootScreenOptions } from "@/components/chrome"
+import { CalendarTab } from "@/features/calendar/ui"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { Colors } from "@/theme"
 
@@ -15,5 +16,9 @@ export default function CalendarStackLayout() {
   const screenOptions = buildCompactRootScreenOptions(
     Colors[colorScheme === "dark" ? "dark" : "light"],
   )
-  return <Stack screenOptions={screenOptions} />
+  return (
+    <CalendarTab>
+      <Stack screenOptions={screenOptions} />
+    </CalendarTab>
+  )
 }
