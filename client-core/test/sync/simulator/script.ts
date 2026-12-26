@@ -2,7 +2,9 @@
 // so any part of a script still runs. That is what makes a script short after a
 // failure.
 
+import type { Day, SeriesAnswer } from "../../../src/events"
 import { makeRefused } from "./judge"
+import type { DateEdit, NewEvent } from "./plannedEdits"
 
 export type Fate = "ok" | "loseRequest" | "loseAnswer" | "twice"
 
@@ -62,8 +64,26 @@ export type Action =
   | { a: "delete"; d: number; kind: number; n: number }
   | { a: "undo"; d: number }
   | { a: "move"; d: number; n: number; to: number }
-  /** Puts a task on another event, by its number. No script is drawn with it. */
+  /** Puts a task on another event, by its number. */
   | { a: "changeOwner"; d: number; n: number; to: number }
+  | ({ a: "addEvent"; d: number } & NewEvent)
+  /**
+   * The student changes one date of the screen with `planSeriesEdit`: the one of this
+   * rank, or the first one of this day. No script of `drawScript` does it.
+   */
+  | {
+      a: "editDate"
+      d: number
+      on: number | Day
+      edit: DateEdit
+      /** One of those that are offered, or its rank among them. */
+      answer?: SeriesAnswer | number
+      /** What happens while the form is open, then while the question is. */
+      opened?: readonly Action[]
+      asked?: readonly Action[]
+    }
+  /** The last change of a date on this device, as one step. */
+  | { a: "undoEdit"; d: number }
   | { a: "openForm"; d: number; kind: number; n: number }
   | { a: "saveForm"; d: number; field: number; mode: "all" | "changed" }
   /** From the line, or from the account screen once the line is closed. */
@@ -378,6 +398,21 @@ const DRAWS: {
     loseCalendar: [2, (random) => ({ n: random.upTo(5) })],
     addAgain: [3, some],
     changeOwner: [0, (random) => ({ ...some(random), to: random.upTo(5) })],
+    // Those of `plannedScript.ts`.
+    addEvent: [
+      0,
+      (random) => ({
+        ...device(random),
+        title: "Event",
+        day: "2026-10-08",
+        hour: ["18:00", 90],
+      }),
+    ],
+    editDate: [
+      0,
+      (random) => ({ ...device(random), on: 0, edit: { do: "delete" } }),
+    ],
+    undoEdit: [0, device],
     fillAccounts: [0, () => ({ isFull: false })],
     forget: [1, nothing],
   }
@@ -472,6 +507,24 @@ export function drawScript(
     // Drawn last. Chance alone almost never ends a message there.
     isCut: random.isTrue(0.25),
   }
+}
+
+/**
+ * The tasks go from one event to another, also while a request is on its way. A weight
+ * in `DRAWS` would change every seed of `drawScript`.
+ */
+export function drawMoves(seed: number): Script {
+  const random = createRandom(seed)
+  const drawn = drawScript(seed)
+  const actions = drawn.actions.flatMap((action): Action[] => {
+    if (action.a === "slow" && random.isTrue(0.6))
+      return [{ ...action, does: "changeOwner" }]
+    if (!random.isTrue(0.2)) return [action]
+    const d = random.upTo(2)
+    const move = { n: random.upTo(5), to: random.upTo(5) }
+    return [{ a: "changeOwner", d, ...move }, action]
+  })
+  return { ...drawn, kinds: [1, 2], actions }
 }
 
 /**
@@ -832,6 +885,8 @@ export async function shorten(
     if ("busy" in action) await at({ busy: undefined })
     if ("fates" in action && action.fates?.length) await at({ fates: [] })
     if ("under" in action) await at({ under: undefined })
+    if ("opened" in action) await at({ opened: undefined })
+    if ("asked" in action) await at({ asked: undefined })
   }
   return best
 }
