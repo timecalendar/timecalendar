@@ -1,7 +1,6 @@
 import type { ComponentProps } from "react"
 import { Platform } from "react-native"
 
-import { composeDayOf, fromComposeDay } from "./compose-date-day"
 import { IosDateTimePicker } from "./date-time-picker-ios"
 import { ExpoDateTimePicker } from "./expo-ui"
 
@@ -11,68 +10,19 @@ export type DateTimePickerProps = ComponentProps<typeof ExpoDateTimePicker> & {
 }
 
 // Takes and reports device-local Dates on both platforms, with events that
-// describe the reported Date. The Android date picker speaks UTC-midnight days,
-// so its day is converted here, the value's local time of day is kept, and the
-// event is rebuilt from the converted Date. Invalid and epoch Dates are the
-// Compose "no selection" confirm and pass through with their event, for the
-// consumer to treat as a cancel.
+// describe the reported Date. The Android date dialog speaks UTC days, and
+// `@expo/ui` converts them itself, keeping the value's time of day: do not
+// convert again here (android-date-dialog.test.tsx goes through its code).
 //
 // On iOS, `alignment` and `accessibilityLabel` opt into the composed SwiftUI
 // picker, which can hug the leading or the trailing edge (a grouped form row)
 // and carry a name; Android ignores them.
 export function DateTimePicker(pickerProps: DateTimePickerProps) {
   const { alignment, accessibilityLabel, ...props } = pickerProps
-  const { value, mode, onValueChange, onChange } = props
   if (
     Platform.OS === "ios" &&
     (alignment !== undefined || accessibilityLabel !== undefined)
   )
     return <IosDateTimePicker {...pickerProps} />
-  if (Platform.OS !== "android" || mode === "time")
-    return <ExpoDateTimePicker {...props} />
-
-  function toLocal<Event extends { nativeEvent: object }>(
-    event: Event,
-    picked: Date,
-  ): [Event, Date] {
-    if (!isPickedDay(picked)) return [event, picked]
-    const local = fromComposeDay(picked, value)
-    return [
-      {
-        ...event,
-        nativeEvent: {
-          ...event.nativeEvent,
-          timestamp: local.getTime(),
-          utcOffset: -local.getTimezoneOffset(),
-        },
-      },
-      local,
-    ]
-  }
-
-  return (
-    <ExpoDateTimePicker
-      {...props}
-      value={composeDayOf(value)}
-      {...(onValueChange
-        ? {
-            onValueChange: (event, date) =>
-              onValueChange(...toLocal(event, date)),
-          }
-        : {})}
-      {...(onChange
-        ? {
-            onChange: (event, date) =>
-              date === undefined
-                ? onChange(event, date)
-                : onChange(...toLocal(event, date)),
-          }
-        : {})}
-    />
-  )
-}
-
-function isPickedDay(date: Date): boolean {
-  const time = date.getTime()
-  return Number.isFinite(time) && time !== 0
+  return <ExpoDateTimePicker {...props} />
 }

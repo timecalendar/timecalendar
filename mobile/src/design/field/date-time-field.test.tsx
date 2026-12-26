@@ -11,10 +11,10 @@ import { Colors, StateOpacity } from "@/theme"
 import { DateTimeField, type DateTimeFieldProps } from "./date-time-field"
 
 // Overrides the suite-wide picker mock (jest/setup-expo-ui.ts) for this file to
-// mirror the @expo/ui Android Compose contract (DatePickerView.kt): the date
-// dialog confirms UTC midnight of the picked day, the time dialog confirms the
-// received value with its local hour and minute replaced, and either dialog can
-// be dismissed. The iOS field renders the SwiftUI DatePicker from the suite mock.
+// mirror what @expo/ui reports on Android: the date dialog confirms the received
+// value with its local day replaced, the time dialog the same value with its
+// local hour and minute replaced, and either dialog can be dismissed. The iOS
+// field renders the SwiftUI DatePicker from the suite mock.
 jest.mock("@expo/ui/community/datetime-picker", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react")
@@ -22,9 +22,9 @@ jest.mock("@expo/ui/community/datetime-picker", () => {
   const { Pressable, Text, View } = require("react-native")
 
   function confirmed(mode: string, value: Date): Date {
-    if (mode === "date") return new Date(Date.UTC(2030, 0, 2))
     const date = new Date(value)
-    date.setHours(9, 41, 0, 0)
+    if (mode === "date") date.setFullYear(2030, 0, 2)
+    else date.setHours(9, 41, 0, 0)
     return date
   }
 
@@ -420,13 +420,7 @@ describe.each([DEVICE_ZONE, NOUMEA])(
       await press("field")
       const wallClock = toZonedTime(INITIAL, zone)
       expect(getByTestId("date-confirm")).toHaveTextContent(
-        new Date(
-          Date.UTC(
-            wallClock.getFullYear(),
-            wallClock.getMonth(),
-            wallClock.getDate(),
-          ),
-        ).toISOString(),
+        wallClock.toISOString(),
       )
 
       await press("date-confirm")

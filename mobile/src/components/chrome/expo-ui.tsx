@@ -31,8 +31,7 @@ import {
 //    package — it rides the same already-installed, autolinking `@expo/ui` and
 //    the same ADR-010 universal posture as `Picker` (one library, one seam, one
 //    blast radius). See ADR 012. Re-exported raw as `ExpoDateTimePicker` for
-//    `date-time-picker.tsx`, which owns the Android day conversion (ADR 066);
-//    the barrel exports only that wrapper.
+//    `date-time-picker.tsx` (ADR 066); the barrel exports only that wrapper.
 //  - `MenuView` + `MenuComponentRef` — anchored native action menus, including
 //    the calendar view trigger and per-calendar actions.
 //

@@ -4,17 +4,17 @@ import type { ComponentProps } from "react"
 import { DateTimePicker } from "@/components/chrome"
 import { usePlatform } from "@/test-support/platform"
 
-let mockPicked = new Date(Date.UTC(2030, 0, 5))
+const mockPicked = new Date(2030, 0, 5, 23, 30)
 const mockEvents = new Map<string, unknown>()
 const mockDescribing = (date: Date) => ({
   timestamp: date.getTime(),
   utcOffset: -date.getTimezoneOffset(),
 })
 
-// The Compose date picker reads its value as a UTC-midnight day and confirms
-// one, whatever the device zone (DatePickerView.kt, pinned in
-// compose-date-day.test.ts). Events are built from the Date the way @expo/ui's
-// buildChangeEvent does, and a dismissal without onDismiss reports `value`.
+// Stands for the picker of @expo/ui, which takes and reports device-local Dates.
+// What its Android code does with days is in android-date-dialog.test.tsx. Events
+// are built from the Date the way its buildChangeEvent does, and a dismissal
+// without onDismiss reports `value`.
 jest.mock("@expo/ui/community/datetime-picker", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react")
@@ -56,11 +56,6 @@ jest.mock("@expo/ui/community/datetime-picker", () => {
         onPress: () =>
           onChange?.({ ...eventOf(value), type: "dismissed" }, value),
       }),
-      React.createElement(Pressable, {
-        testID: "native-dismiss-without-date",
-        onPress: () =>
-          onChange?.({ ...eventOf(value), type: "dismissed" }, undefined),
-      }),
     )
   }
 
@@ -69,153 +64,34 @@ jest.mock("@expo/ui/community/datetime-picker", () => {
 
 const VALUE = new Date(2030, 0, 2, 23, 30)
 
-const localFields = (date: Date) => [
-  date.getFullYear(),
-  date.getMonth(),
-  date.getDate(),
-  date.getHours(),
-  date.getMinutes(),
-]
-
-beforeEach(() => {
-  mockPicked = new Date(Date.UTC(2030, 0, 5))
-})
-
 describe("on Android", () => {
   usePlatform("android")
 
-  describe.each([
-    ["date", "dialog"],
-    ["date", "inline"],
-    ["datetime", "dialog"],
-  ] as const)("in %s mode (%s)", (mode, presentation) => {
-    it("hands the native picker the local day as UTC midnight", async () => {
-      const view = await render(
-        <DateTimePicker
-          mode={mode}
-          presentation={presentation}
-          value={VALUE}
-        />,
-      )
-      expect(view.getByText("2030-01-02T00:00:00.000Z")).toBeOnTheScreen()
-    })
-
-    it("maps the picked UTC day back to a local Date at the value's time", async () => {
+  it.each(["date", "datetime", "time", undefined] as const)(
+    "hands the value, the listeners and what they receive through unchanged (mode %s)",
+    async (mode) => {
       const onValueChange = jest.fn()
       const onChange = jest.fn()
       const view = await render(
         <DateTimePicker
-          mode={mode}
-          presentation={presentation}
+          {...(mode ? { mode } : {})}
           value={VALUE}
           onValueChange={onValueChange}
           onChange={onChange}
         />,
       )
+      expect(view.getByText(VALUE.toISOString())).toBeOnTheScreen()
       await fireEvent.press(view.getByTestId("native-picker"))
-      expect(localFields(onValueChange.mock.calls[0][1])).toEqual([
-        2030, 0, 5, 23, 30,
-      ])
-      expect(localFields(onChange.mock.calls[0][1])).toEqual([
-        2030, 0, 5, 23, 30,
-      ])
-    })
-
-    it("reports events that describe the reported Date", async () => {
-      const onValueChange = jest.fn()
-      const onChange = jest.fn()
-      const view = await render(
-        <DateTimePicker
-          mode={mode}
-          presentation={presentation}
-          value={VALUE}
-          onValueChange={onValueChange}
-          onChange={onChange}
-        />,
-      )
-      await fireEvent.press(view.getByTestId("native-picker"))
-      const [changeEvent, changed] = onValueChange.mock.calls[0]
-      expect(changeEvent.nativeEvent).toEqual(mockDescribing(changed))
-      const [setEvent, set] = onChange.mock.calls[0]
-      expect(setEvent).toEqual({
-        type: "set",
-        nativeEvent: mockDescribing(set),
-      })
-    })
-
-    it("reports a dismissal with the original value and a matching event", async () => {
-      const onChange = jest.fn()
-      const view = await render(
-        <DateTimePicker
-          mode={mode}
-          presentation={presentation}
-          value={VALUE}
-          onChange={onChange}
-        />,
-      )
       await fireEvent.press(view.getByTestId("native-dismiss"))
-      const [event, date] = onChange.mock.calls[0]
-      expect(date.getTime()).toBe(VALUE.getTime())
-      expect(event).toEqual({
-        type: "dismissed",
-        nativeEvent: mockDescribing(VALUE),
-      })
-    })
-  })
-
-  it("reports a dismissal through the deprecated onChange without a Date", async () => {
-    const onChange = jest.fn()
-    const view = await render(
-      <DateTimePicker mode="date" value={VALUE} onChange={onChange} />,
-    )
-    await fireEvent.press(view.getByTestId("native-dismiss-without-date"))
-    expect(onChange).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "dismissed" }),
-      undefined,
-    )
-  })
-
-  it("treats a missing mode as a date picker", async () => {
-    const view = await render(<DateTimePicker value={VALUE} />)
-    expect(view.getByText("2030-01-02T00:00:00.000Z")).toBeOnTheScreen()
-  })
-
-  it("passes the time picker through unchanged", async () => {
-    const onValueChange = jest.fn()
-    const view = await render(
-      <DateTimePicker
-        mode="time"
-        presentation="dialog"
-        value={VALUE}
-        onValueChange={onValueChange}
-      />,
-    )
-    expect(view.getByText(VALUE.toISOString())).toBeOnTheScreen()
-    await fireEvent.press(view.getByTestId("native-picker"))
-    expect(onValueChange.mock.calls[0][1]).toBe(mockPicked)
-  })
-
-  it.each([
-    ["an invalid", new Date(Number.NaN)],
-    ["the epoch", new Date(0)],
-  ])("passes %s picked Date through unchanged", async (_name, picked) => {
-    mockPicked = picked
-    const onValueChange = jest.fn()
-    const onChange = jest.fn()
-    const view = await render(
-      <DateTimePicker
-        mode="date"
-        value={VALUE}
-        onValueChange={onValueChange}
-        onChange={onChange}
-      />,
-    )
-    await fireEvent.press(view.getByTestId("native-picker"))
-    expect(onValueChange.mock.calls[0][1]).toBe(picked)
-    expect(onChange.mock.calls[0][1]).toBe(picked)
-    expect(onValueChange.mock.calls[0][0]).toBe(mockEvents.get("onValueChange"))
-    expect(onChange.mock.calls[0][0]).toBe(mockEvents.get("onChange"))
-  })
+      expect(onValueChange.mock.calls).toEqual([
+        [mockEvents.get("onValueChange"), mockPicked],
+      ])
+      expect(onChange.mock.calls).toEqual([
+        [mockEvents.get("onChange"), mockPicked],
+        [{ type: "dismissed", nativeEvent: mockDescribing(VALUE) }, VALUE],
+      ])
+    },
+  )
 
   it("hands the community picker neither the alignment nor the label", async () => {
     const view = await render(
