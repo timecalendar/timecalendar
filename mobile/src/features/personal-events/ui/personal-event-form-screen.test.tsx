@@ -679,7 +679,7 @@ describe("PersonalEventFormScreen", () => {
       expect(mockBack).toHaveBeenCalledTimes(1)
     })
 
-    it("saves a long title and a long note as they were typed", async () => {
+    it("saves a long title, a place and a long note as they were typed", async () => {
       const title = "Entraînement de basket avec l'équipe de l'école ".repeat(5)
       const note = "Certificat médical, chaussures de salle\n".repeat(40)
       const view = await render(<PersonalEventFormScreen />)
@@ -688,12 +688,17 @@ describe("PersonalEventFormScreen", () => {
         view.getByTestId("personal-event-description-input"),
         note,
       )
+      await fireEvent.changeText(
+        view.getByTestId("personal-event-location-input"),
+        "Gymnase Jean-Moulin",
+      )
       expect(titleInput(view)).toHaveProp("value", title)
       await pressSave(view)
       await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
       expect(mockCreate.mock.calls[0]?.[0]).toMatchObject({
         title: title.trim(),
         description: note.trim(),
+        location: "Gymnase Jean-Moulin",
       })
     })
 

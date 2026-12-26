@@ -32,6 +32,15 @@ function firstParam(param: string | string[] | undefined): string | undefined {
   return raw !== undefined && raw.length > 0 ? raw : undefined
 }
 
+const formSurface = () => (Platform.OS === "ios" ? "sheet" : "plain")
+
+/** On Android the title of the event is the headline of the form, and the bar has none. */
+function barTitle(title: string, hasForm: boolean) {
+  return Platform.OS === "android" && hasForm
+    ? { title, headerTitle: "" }
+    : { title }
+}
+
 export default function PersonalEventFormScreen() {
   const { i18n, t } = useTranslation()
   const locale = resolveLocale(i18n.language)
@@ -70,14 +79,12 @@ export default function PersonalEventFormScreen() {
   return (
     <>
       <Stack.Screen
-        options={{
-          title:
-            uid === undefined
-              ? t("personalEvents.form.createTitle")
-              : t("personalEvents.form.editTitle"),
-          // On Android the title of the event is the headline of the page.
-          ...(Platform.OS === "android" && editable && { headerTitle: "" }),
-        }}
+        options={barTitle(
+          uid === undefined
+            ? t("personalEvents.form.createTitle")
+            : t("personalEvents.form.editTitle"),
+          editable,
+        )}
       />
       {editable ? null : (
         // The editor brings its own Cancel / Save; a status page still needs
@@ -92,7 +99,7 @@ export default function PersonalEventFormScreen() {
       )}
       <RootPage
         scrollsUnderHeader={editable}
-        surface={Platform.OS === "ios" ? "sheet" : "plain"}
+        surface={formSurface()}
         lane="readable"
         testID="personal-event-form-layout-owner"
       >
