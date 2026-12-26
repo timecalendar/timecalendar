@@ -3322,7 +3322,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
       ],
       [
         WORLD,
-        `          this.#applyOf(device, process, operations, revision),
+        `          this.#applyOf(device, process, { operations, revision, decidedAt }),
         )`,
         `          (async () => {
             if (this.#saving.get(disk) < 2 || process.isStudent) return operations
@@ -3333,7 +3333,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
               .filter((one) => deleted.some((row) => keyOf(row) === keyOf(one)))
               .map(({ kind, record, fields }) => ({ do: "put", kind, record, fields }))
             return [...operations, ...back]
-          })().then((all) => this.#applyOf(device, process, all, revision)),
+          })().then((all) => this.#applyOf(device, process, { operations: all, revision, decidedAt })),
         ).finally(() => this.#saving.set(disk, this.#saving.get(disk) - 1))`,
       ],
     ],
