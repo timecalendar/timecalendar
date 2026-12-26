@@ -2535,6 +2535,11 @@ export class World {
         : one,
     )
     await this.#checkOffering(device, asked)
+    if (run !== "killed")
+      this.judge.showsLines(device.id, offered, [offer, ...ended], before, {
+        dump: after,
+        offers,
+      })
     // A closed line stays when only a part of it could come back.
     if (!isStillThere || (isClosed && !isSame))
       this.judge.gaveBack(device.id, device.account, offer, before, {
