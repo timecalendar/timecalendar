@@ -586,6 +586,42 @@ import { KINDS } from "../contract"
     ],
   },
   {
+    name: "followTakesCreation",
+    what: "a new title of the series takes the time when the student created the date",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
+        "at: own.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
+      ],
+    ],
+  },
+  {
+    name: "splitLosesTime",
+    what: "a typed value of a refused creation is sent without its time, once the date follows its series",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "...since.filter((row) => isTyped(row) || speaksFor(row, creation)),",
+        "...since,",
+      ],
+    ],
+  },
+  {
+    name: "earlierDateNotCounted",
+    what: "the sheet of a joining leaves out a changed date from before the day of its series",
+    research: [],
+    patches: [
+      [
+        "src/events/families.ts",
+        "    first: numberOfDay(from) + repeat.shift,",
+        "    first: Number.NEGATIVE_INFINITY,",
+      ],
+    ],
+  },
+  {
     name: "lastDateNotCounted",
     what: "all that a joining adds is a changed date, and the sheet says nothing of it",
     research: [],

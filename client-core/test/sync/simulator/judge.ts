@@ -464,6 +464,8 @@ type Death = {
   readonly at: number
   readonly device: number | null
   readonly course: Heard | null
+  /** What the screen of each device showed by then. */
+  readonly screens: ReadonlyMap<number, Dump>
 }
 /** A device with the data of an account, signed in or not. */
 export type Holder = {
@@ -589,6 +591,8 @@ export class Judge {
   }[] = []
   /** The last value typed on each device, in each field. */
   readonly #lastTyped = new Map<number, ReadonlyMap<string, string>>()
+  /** What each device shows now. */
+  readonly #screens = new Map<number, Dump>()
   /** The events of a task: that of a restored one is restored too. */
   readonly #owners = new Map<string, ReadonlySet<string>>()
   readonly #names = new Map<string, string>()
@@ -839,6 +843,7 @@ export class Judge {
     } = {},
   ): void {
     this.#see(after)
+    this.#screens.set(device, after)
     const pending = this.#pendingOf(device)
     for (const [key, record] of after) {
       const old = before.get(key)
@@ -1534,6 +1539,7 @@ export class Judge {
     ids: readonly string[],
   ): void {
     this.#see(after)
+    this.#screens.set(device, after)
     if (account === null) return
     for (const [key, record] of after)
       for (const link of this.#writes.get(
@@ -1903,7 +1909,8 @@ export class Judge {
     for (const [key, { fields }] of side.live)
       if (!dump.has(key)) {
         side.dead.add(key)
-        side.deaths.set(key, { at: this.#now(), device, course })
+        const screens = new Map(this.#screens)
+        side.deaths.set(key, { at: this.#now(), device, course, screens })
         const texts = this.#textsBeforeDeath(key, answered)
         textsBefore.set(key, texts)
         side.last.set(key, { ...fields, ...texts })
@@ -1999,8 +2006,12 @@ export class Judge {
           deletion.account === account &&
           sent.has(deletion.key) &&
           !dump.has(deletion.key)
-        )
+        ) {
           side.dead.add(deletion.key)
+          // The account had refused it, and put it with no other: it is removed alone.
+          if (this.#merged.get(deletion.key)?.isRefused)
+            this.#merged.delete(deletion.key)
+        }
         if (
           deletion.account === account &&
           (side.dead.has(deletion.key) ||
@@ -2060,6 +2071,7 @@ export class Judge {
     { live, before, after }: Record<"live" | "before" | "after", Dump>,
   ): void {
     this.#see(after)
+    this.#screens.set(device, after)
     const pending = this.#pendingOf(device)
     const side = this.#side(account)
     if (this.#damaged.has(device) && from !== null && from !== account)
@@ -2312,6 +2324,7 @@ export class Judge {
         heard: pending.heard,
       })
     this.#copies.set(to, from)
+    this.#screens.set(to, dump)
     this.#clocks.set(to, pending.clocks)
     this.#told.set(to, pending.told)
     for (const write of [...this.#writes.values()].flat()) {
@@ -3967,14 +3980,20 @@ export class Judge {
    * device that held the lost value had compared its data with that older one, so
    * it gave back only what did not change between the two backups. One that had
    * not, or a copy of a phone made before, still gives the lost value back.
+   *
+   * With `death`, the item was deleted then. A device that had not compared its data
+   * again still showed the lost value: there the deletion did throw it away, also when
+   * it is a copied phone that `canKnow` leaves out.
    */
   #isWrongOrder(
     account: number,
     what: string,
     source: Write,
     lost: Write,
+    death: Death | null = null,
   ): boolean {
-    const { restores, copies } = this.#side(account)
+    const { restores: all, copies } = this.#side(account)
+    const restores = all.filter(({ at }) => at < (death?.at ?? Infinity))
     if (source.value === lost.value) return false
     const holds = ({ dump }: { dump: Dump }) => this.#holds(dump, lost)
     return restores.some((second, index) => {
@@ -4012,12 +4031,17 @@ export class Judge {
             id,
             first: this.#lastHeard(account, id, second.at),
           }))
-          .filter(({ id, first }) => canKnow(id, first))
-          .map(({ first }) => first),
+          .filter(({ id, first }) => canKnow(id, first)),
         ...copies
           .filter((one) => one.at > second.at && holds(one))
-          .map((one) => one.heard),
+          .map(({ id, heard: first }) => ({ id, first })),
       ]
+      const stays = (dump: Dump | undefined) =>
+        dump !== undefined && this.#valueIn(dump, what) === source.value
+      const stillHolds = (id: number) => {
+        const dump = death?.screens.get(id)
+        return dump !== undefined && holds({ dump })
+      }
       return (
         heard.length > 0 &&
         // The value that stays is the one of this backup, and of all those after.
@@ -4027,18 +4051,33 @@ export class Judge {
             ({ backUp }) => this.#valueIn(backUp.live, what) === source.value,
           ) &&
         lost.acceptedAt.some((at) => !isIn(spans, at)) &&
-        heard.every((first) => first !== undefined && isNewer(first)) &&
-        this.#witnesses.every(
-          ({ dump }) => this.#valueIn(dump, what) === source.value,
-        )
+        heard.every(({ first }) => first !== undefined && isNewer(first)) &&
+        (death
+          ? heard.every(({ id }) => stays(death.screens.get(id))) &&
+            !second.holders.some(({ id }) => stillHolds(id))
+          : this.#witnesses.every(({ dump }) => stays(dump)))
       )
     })
   }
 
   /** An earlier value had already won when the item was deleted. */
   #whyBeaten(account: number, last: Write): Exception | null {
-    const fields = this.#side(account).last.get(last.key)
-    return fields ? this.#whyLost(last, encode(fields[fieldOf(last)])) : null
+    const { last: fieldsOf, deaths } = this.#side(account)
+    const fields = fieldsOf.get(last.key)
+    const death = deaths.get(last.key)
+    if (!fields || !death) return null
+    const value = encode(fields[fieldOf(last)])
+    const why = this.#whyLost(last, value)
+    if (why) return why
+    // "For the rest, the value of the newer backup stays" (D02, 3), and only that one
+    // was there when the item was deleted.
+    const isOfNewerBackup = (this.#writes.get(last.what) ?? []).some(
+      (one) =>
+        one.value === value &&
+        one.account === account &&
+        this.#isWrongOrder(account, last.what, one, last, death),
+    )
+    return isOfNewerBackup ? "wrongOrder" : null
   }
 
   /** The case of D02, 2 that let an earlier value win over this one. */
