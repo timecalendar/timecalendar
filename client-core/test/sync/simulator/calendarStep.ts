@@ -377,7 +377,7 @@ const findPicked = (weekdays: readonly number[] | null, from: Day): Day =>
  */
 function dayCounted(
   opened: ShownDate,
-  part: Part | undefined,
+  part: Part | null | undefined,
   weekdays: readonly number[] | null,
   day: Day,
 ) {
