@@ -352,7 +352,7 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
   ),
   bug("lengthOfForm", "a save gives back the length of when the form opened", [
     TYPED,
-    "typed.isLengthChanged ? saved : now",
+    "isLengthOnForm ? saved : now",
     "saved",
   ]),
   // --- The undo ---
