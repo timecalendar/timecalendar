@@ -1,5 +1,5 @@
 import { type AnswerDates, datesDeleted, datesOfAnswer } from "./answerDates"
-import { datesBetween, findDate } from "./dates"
+import { datesBetween } from "./dates"
 import type { ShownDate } from "./families"
 import {
   findAgain,
@@ -11,7 +11,6 @@ import {
   type StudentClock,
 } from "./seenDate"
 import type {
-  OpenDate,
   SeriesAnswer,
   SeriesContent,
   SeriesEdit,
@@ -155,32 +154,29 @@ export function planOwnDate(
     : null
 }
 
+/** The date of this event that starts at this very moment. */
+const findAt = (
+  content: SeriesContent,
+  event: string,
+  from: Date,
+  clock: ZoneClock,
+) =>
+  datesBetween(content, { from, to: new Date(from.getTime() + 1) }, clock).find(
+    (one) =>
+      one.event.id === event && one.startsAt.getTime() === from.getTime(),
+  )
+
 /**
- * The date that an edit of this device leaves open, by the `event` of its plan that holds
- * it now. `day` is the one of the date that was edited. Read it from the content that the
- * plan was just written to. Null when it shows no more.
+ * The date that an edit of this device leaves open, by its plan. Read it from the content
+ * that the plan was just written to. Null when it shows no more.
  */
 export function shownAfter(
   content: SeriesContent,
-  event: string,
-  { day, edit }: { day: OpenDate["day"]; edit: SeriesEdit },
+  { event, startsAt }: Pick<SeriesPlan, "event" | "startsAt">,
   clock: ZoneClock,
 ): SeenDate | null {
-  const saved = edit.do === "change" ? edit.form.saved.startsAt : null
-  const range = saved && {
-    from: saved,
-    to: new Date(saved.getTime() + 1),
-  }
-  const date =
-    (range &&
-      datesBetween(content, range, clock).find(
-        (one) =>
-          one.event.id === event &&
-          one.startsAt.getTime() === range.from.getTime(),
-      )) ??
-    // Another device can change the hours while the form is open.
-    findDate(content, { event, day }, clock)
-  return date?.event.id === event ? seenOf(date) : null
+  const date = event && startsAt && findAt(content, event, startsAt, clock)
+  return date ? seenOf(date) : null
 }
 
 /**
@@ -196,11 +192,6 @@ export function shownAfterUndo(
 ): SeenDate | null {
   const again = findAgain(content, before, student)
   if (again) return seenOf(again)
-  const from = before.shownAt
-  const range = { from, to: new Date(from.getTime() + 1) }
-  const held = datesBetween(content, range, student.clock).find(
-    (one) =>
-      one.event.id === event && one.startsAt.getTime() === from.getTime(),
-  )
+  const held = findAt(content, event, before.shownAt, student.clock)
   return held ? seenOf(held) : null
 }
