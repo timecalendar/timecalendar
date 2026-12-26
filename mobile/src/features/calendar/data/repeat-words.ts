@@ -25,7 +25,7 @@ function rankInMonth(date: number, locale: AppLocale): string {
 }
 
 /** "Oct 15" has no rank in English, and "1er octobre" has one in French. */
-const dateInText = (date: number, locale: AppLocale) =>
+export const dateInText = (date: number, locale: AppLocale) =>
   locale === "fr" ? rankInMonth(date, locale) : String(date)
 
 function joinDays(t: TFunction, names: readonly string[]): string {

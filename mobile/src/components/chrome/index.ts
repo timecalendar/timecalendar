@@ -133,4 +133,7 @@ export {
   type NativeListNumericEditorProps,
   type NativeListNumericEditorRange,
 } from "@/components/chrome/native-list-numeric-editor"
-export { NativeListRadioDialog } from "@/components/chrome/native-list-radio-dialog"
+export {
+  NativeListRadioDialog,
+  type NativeListRadioDialogHint,
+} from "@/components/chrome/native-list-radio-dialog"

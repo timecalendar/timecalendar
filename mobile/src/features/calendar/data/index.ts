@@ -72,7 +72,7 @@ export {
   useCalendarEventsSnapshot,
 } from "./events"
 export { isExamCalendarEvent, resolveExamCalendarEvent } from "./exam-detection"
-export { repeatText } from "./repeat-words"
+export { dateInText, repeatText } from "./repeat-words"
 export { encodeExamOverrides, parseExamOverrides } from "./exam-overrides"
 export {
   type ExamOverrideActions,
@@ -92,6 +92,7 @@ export {
   formatHourStartLabel,
   formatMonthYear,
   formatNarrowWeekday,
+  formatPartOfDay,
   formatShortDateTime,
   formatTime,
   formatTimeRange,

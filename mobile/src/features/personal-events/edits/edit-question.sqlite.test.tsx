@@ -1,0 +1,490 @@
+/** @jest-environment ./jest/node-environment.js */
+
+import { recordError } from "@react-native-firebase/crashlytics"
+import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import type {
+  EventFormValues,
+  SeriesEdit,
+} from "@timecalendar/client-core/events"
+import { useEffect } from "react"
+import { AccessibilityInfo, ActionSheetIOS, Alert } from "react-native"
+
+import { addTask } from "@/features/event-checklists/data"
+import i18n from "@/i18n"
+import {
+  clearAppDatabase,
+  dump,
+  migrateAppDatabase,
+} from "@/test-support/app-database"
+import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { usePlatform } from "@/test-support/platform"
+import {
+  deletion,
+  editDates,
+  linesShown,
+  moveBy,
+  rename,
+  requestOn,
+} from "@/test-support/series-requests"
+import { saveEvents } from "@/test-support/task-database"
+import { BASKET, DENTIST, otherRule } from "@/test-support/weekly-series"
+import { Colors } from "@/theme"
+
+import { NEW_FOR_MS, usePersonalEventEdit } from "./use-personal-event-edit"
+
+// The question on each system, on the real database: what it says, what it writes, and
+// what happens when the events change while it is open.
+
+jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
+jest.mock("expo-sqlite", () =>
+  jest.requireActual<object>("@/test-support/node-expo-sqlite"),
+)
+jest.unmock("drizzle-orm/expo-sqlite")
+jest.unmock("drizzle-orm/expo-sqlite/migrator")
+jest.mock("@/features/settings/prefs", () => ({
+  ...jest.requireActual<object>("@/features/settings/prefs"),
+  useDisplayZone: () => "Europe/Paris",
+}))
+
+/** Thursdays from 17 September to 17 December: 14 dates, and 4 of them are over. */
+const PRACTICE = {
+  ...BASKET,
+  title: "Basket",
+  startsAt: "2026-09-17T16:30:00.000Z",
+  endsAt: "2026-09-17T18:00:00.000Z",
+  repeat: otherRule({ from: "2026-09-17" }),
+}
+const NOW = new Date("2026-10-14T08:00:00Z")
+
+let database: NodeExpoDatabase
+const alert = jest.spyOn(Alert, "alert")
+const sheet = jest.spyOn(ActionSheetIOS, "showActionSheetWithOptions")
+const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility")
+
+beforeAll(async () => {
+  database = await migrateAppDatabase()
+})
+beforeEach(async () => {
+  jest.useFakeTimers({ now: NOW, doNotFake: ["queueMicrotask", "nextTick"] })
+  alert.mockReset()
+  sheet.mockReset()
+  announce.mockReset()
+  jest.mocked(recordError).mockClear()
+  await i18n.changeLanguage("fr")
+  clearAppDatabase(database)
+  saveEvents({ rows: [PRACTICE], marks: [] })
+})
+afterEach(async () => {
+  jest.useRealTimers()
+  await i18n.changeLanguage("en")
+})
+
+type Edit = ReturnType<typeof usePersonalEventEdit>
+let edit: Edit
+let outcome: string | null
+
+function Harness() {
+  const current = usePersonalEventEdit()
+  useEffect(() => {
+    edit = current
+  })
+  return current.question
+}
+
+async function start(
+  day: string,
+  editOf: (opened: EventFormValues) => SeriesEdit,
+  title = "Basket",
+) {
+  outcome = null
+  const { open, shownAt, edit: wanted } = requestOn(day, editOf)
+  await act(async () => {
+    void edit
+      .start({
+        date: {
+          uid: open.event,
+          day: open.day ?? undefined,
+          startsAt: shownAt,
+        },
+        title,
+        edit: wanted,
+      })
+      .then((result) => (outcome = result))
+  })
+}
+
+/** "Jamais": the dates that follow are deleted. */
+const endHere = (opened: EventFormValues): SeriesEdit => ({
+  do: "change",
+  form: { opened, saved: opened },
+  repeat: null,
+})
+
+const TESTID = "personal-event-scope"
+const press = async (part: string) => {
+  await fireEvent.press(screen.getByTestId(`${TESTID}-${part}`))
+}
+const rowTexts = (answer: string) => screen.getByTestId(`${TESTID}-${answer}`)
+const titleShown = () => screen.getByRole("header")
+
+describe("on Android", () => {
+  usePlatform("android")
+
+  it("asks which dates to delete, and tells what each answer is about", async () => {
+    await render(<Harness />)
+    await start("10-15", deletion)
+    expect(titleShown()).toHaveTextContent("Supprimer « Basket » ?")
+    expect(rowTexts("this")).toHaveTextContent(
+      "Cet événementJeu. 15 octobre 2026",
+    )
+    expect(rowTexts("following")).toHaveTextContent(
+      "Cet événement et les suivantsDu 15 oct. au 17 déc. 202610 événements",
+    )
+    expect(rowTexts("all")).toHaveTextContent(
+      "Tous les événementsDu 17 sept. au 17 déc. 202614 événements, dont 4 passés",
+    )
+    expect(screen.getAllByRole("radio")[0]).toBeSelected()
+    const confirm = screen.getByTestId(`${TESTID}-confirm`)
+    expect(confirm).toHaveTextContent("Supprimer")
+    expect(confirm.props.colors).toEqual({
+      contentColor: Colors.light.destructiveAction,
+    })
+    await press("following")
+    expect(confirm).toHaveTextContent("Supprimer 10 événements")
+    expect(outcome).toBeNull()
+
+    await press("confirm")
+    expect(outcome).toBe("saved")
+    expect(linesShown()).toHaveLength(4)
+    expect(screen.queryByTestId(TESTID)).toBeNull()
+  })
+
+  it("asks it in English", async () => {
+    await i18n.changeLanguage("en")
+    await render(<Harness />)
+    await start("10-15", rename)
+    expect(titleShown()).toHaveTextContent("Change “Basket”?")
+    expect(rowTexts("this")).toHaveTextContent("This eventThu, Oct 15, 2026")
+    expect(rowTexts("following")).toHaveTextContent(
+      "This and following eventsOct 15 to Dec 17, 202610 events",
+    )
+    expect(rowTexts("all")).toHaveTextContent(
+      "All eventsSep 17 to Dec 17, 202614 events, 4 in the past",
+    )
+    const confirm = screen.getByTestId(`${TESTID}-confirm`)
+    expect(confirm).toHaveTextContent("Save")
+    expect(confirm.props.colors).toBeUndefined()
+    await press("confirm")
+    expect(linesShown().filter((line) => line.includes("Handball"))).toEqual([
+      "10-15 Handball",
+    ])
+  })
+
+  it.each(["cancel", "back"])("writes nothing on %s", async (way) => {
+    await render(<Harness />)
+    const before = dump(database)
+    await start("10-15", rename)
+    await press("all")
+    if (way === "cancel") await press("cancel")
+    else await fireEvent(screen.getByTestId(TESTID), "dismissRequest")
+    expect(outcome).toBe("cancelled")
+    expect(dump(database)).toEqual(before)
+    expect(screen.queryByTestId(TESTID)).toBeNull()
+  })
+
+  it("does not offer the following ones on the first date", async () => {
+    await render(<Harness />)
+    await start("09-17", deletion)
+    expect(screen.queryByTestId(`${TESTID}-following`)).toBeNull()
+    expect(screen.getAllByRole("radio")).toHaveLength(2)
+  })
+
+  it("tells the tasks that go with the answer that is picked, aloud too", async () => {
+    editDates("10-15", rename, "this")
+    const own = requestOn("10-15", deletion).open.event
+    addTask(own, "Chaussures")
+    addTask(own, "Eau")
+    await render(<Harness />)
+    await start("10-22", deletion)
+    expect(screen.queryByText(/tâche/)).toBeNull()
+    await press("all")
+    expect(
+      screen.getByText("2 tâches seront aussi supprimées."),
+    ).toBeOnTheScreen()
+    expect(announce).toHaveBeenLastCalledWith(
+      "2 tâches seront aussi supprimées.",
+    )
+  })
+
+  it("asks again when the dates changed, and takes no answer at once", async () => {
+    await render(<Harness />)
+    await start("10-15", deletion)
+    await press("all")
+    editDates("12-17", deletion, "this")
+    await press("confirm")
+    expect(linesShown()).toHaveLength(13)
+    expect(outcome).toBeNull()
+    const changed =
+      "Ces événements ont changé entre-temps. Vérifiez votre choix."
+    expect(screen.getByTestId(`${TESTID}-notice`)).toHaveTextContent(changed)
+    expect(announce).toHaveBeenCalledWith(changed)
+    // What the student picked is still picked, and says the new number.
+    const confirm = () => screen.getByTestId(`${TESTID}-confirm`)
+    expect(confirm()).toHaveTextContent("Supprimer 13 événements")
+    expect(confirm()).toBeDisabled()
+    await press("confirm")
+    expect(linesShown()).toHaveLength(13)
+    await act(async () => jest.advanceTimersByTime(NEW_FOR_MS))
+    await press("confirm")
+    expect(outcome).toBe("saved")
+    expect(linesShown()).toEqual([])
+  })
+
+  it("does not write the only date that is left without a word", async () => {
+    await render(<Harness />)
+    await start("10-15", rename)
+    editDates("10-22", deletion, "following")
+    editDates("10-08", deletion, "this")
+    for (const day of ["09-17", "09-24", "10-01"])
+      editDates(day, deletion, "this")
+    await press("confirm")
+    expect(outcome).toBe("changed")
+    expect(edit.failure).toEqual({ deed: "change", reason: "changed" })
+    expect(linesShown()).toEqual(["10-15 Basket"])
+    expect(screen.queryByTestId(TESTID)).toBeNull()
+  })
+
+  it("asks to confirm when there is one answer", async () => {
+    editDates("11-05", rename, "this")
+    await render(<Harness />)
+    await start("10-15", endHere)
+    expect(titleShown()).toHaveTextContent("Supprimer les dates suivantes ?")
+    expect(screen.queryAllByRole("radio")).toEqual([])
+    expect(
+      screen.getByText(
+        "Les dates que vous avez modifiées ou qui ont des tâches resteront.",
+      ),
+    ).toBeOnTheScreen()
+    expect(screen.getByTestId(`${TESTID}-confirm`)).toHaveTextContent(
+      "Supprimer",
+    )
+    await press("confirm")
+    expect(outcome).toBe("saved")
+    expect(linesShown().slice(-2)).toEqual(["10-15 Basket", "11-05 Handball"])
+  })
+
+  it("has no number and no last date without an end", async () => {
+    const repeat = otherRule({ from: "2026-10-01", until: null })
+    const first = {
+      startsAt: "2026-10-01T16:30:00.000Z",
+      endsAt: "2026-10-01T18:00:00.000Z",
+    }
+    saveEvents({ rows: [{ ...PRACTICE, ...first, repeat }], marks: [] })
+    await render(<Harness />)
+    await start("10-15", deletion)
+    expect(rowTexts("following")).toHaveTextContent(
+      "Cet événement et les suivantsÀ partir du 15 octobre 2026",
+    )
+    expect(rowTexts("all")).toHaveTextContent(
+      "Tous les événementsÀ partir du 1er octobre 2026",
+    )
+    await press("all")
+    expect(screen.getByTestId(`${TESTID}-confirm`)).toHaveTextContent(
+      "Supprimer",
+    )
+  })
+
+  it("names both years when there are two", async () => {
+    const repeat = otherRule({ from: "2026-09-17", until: "2027-01-07" })
+    saveEvents({ rows: [{ ...PRACTICE, repeat }], marks: [] })
+    await render(<Harness />)
+    await start("10-15", deletion)
+    expect(rowTexts("following")).toHaveTextContent(
+      /Du 15 oct. 2026 au 7 janv. 2027/,
+    )
+  })
+
+  it("asks one thing at a time", async () => {
+    await render(<Harness />)
+    await start("10-15", deletion)
+    await start("10-22", deletion)
+    expect(outcome).toBe("cancelled")
+    expect(rowTexts("this")).toHaveTextContent(/15 octobre/)
+  })
+})
+
+describe("on iPhone", () => {
+  usePlatform("ios")
+
+  const lastSheet = () => {
+    const call = sheet.mock.lastCall
+    if (!call) throw new Error("No action sheet")
+    const [options, answer] = call
+    return {
+      options,
+      answer: (index: number) => act(async () => answer(index)),
+    }
+  }
+
+  it("asks with the sheet of the system, where nothing is picked", async () => {
+    await render(<Harness />)
+    await start("10-15", deletion)
+    expect(lastSheet().options).toEqual({
+      title: "Supprimer « Basket » ?",
+      message: "Jeu. 15 octobre 2026\n4 des 14 événements sont passés.",
+      options: [
+        "Cet événement",
+        "Cet événement et les suivants (10)",
+        "Tous les événements (14)",
+        "Annuler",
+      ],
+      cancelButtonIndex: 3,
+      destructiveButtonIndex: [0, 1, 2],
+    })
+    await lastSheet().answer(1)
+    expect(outcome).toBe("saved")
+    expect(linesShown()).toHaveLength(4)
+  })
+
+  it("asks it in English, and says that tasks go with their dates", async () => {
+    await i18n.changeLanguage("en")
+    editDates("10-15", moveBy(1), "this")
+    addTask(requestOn("10-16", deletion).open.event, "Shoes")
+    await render(<Harness />)
+    await start("10-16", deletion)
+    expect(lastSheet().options).toMatchObject({
+      title: "Delete “Basket”?",
+      message:
+        "Fri, Oct 16, 2026\n4 of the 14 events are in the past.\n" +
+        "Tasks of the deleted dates will be deleted too.",
+      options: [
+        "This event",
+        "This and following events (10)",
+        "All events (14)",
+        "Cancel",
+      ],
+    })
+  })
+
+  it("changes in the usual color, and writes nothing on Annuler", async () => {
+    await render(<Harness />)
+    const before = dump(database)
+    await start("10-15", rename)
+    expect(lastSheet().options.title).toBe("Modifier « Basket » ?")
+    expect(lastSheet().options.destructiveButtonIndex).toBeUndefined()
+    await lastSheet().answer(3)
+    expect(outcome).toBe("cancelled")
+    expect(dump(database)).toEqual(before)
+  })
+
+  it("asks to confirm when there is one answer", async () => {
+    await render(<Harness />)
+    await start("10-15", endHere)
+    expect(lastSheet().options).toEqual({
+      title: "Supprimer les dates suivantes ?",
+      message: "Jeu. 15 octobre 2026",
+      options: ["Supprimer", "Annuler"],
+      cancelButtonIndex: 1,
+      destructiveButtonIndex: [0],
+    })
+  })
+
+  it("asks again when the dates changed, and not for a double tap", async () => {
+    await render(<Harness />)
+    await start("10-15", deletion)
+    editDates("12-17", deletion, "this")
+    await lastSheet().answer(1)
+    expect(lastSheet().options.message).toBe(
+      "Ces événements ont changé entre-temps. Vérifiez votre choix.\n" +
+        "Jeu. 15 octobre 2026\n4 des 13 événements sont passés.",
+    )
+    // The second tap was for the question before.
+    await lastSheet().answer(1)
+    expect(sheet).toHaveBeenCalledTimes(3)
+    expect(linesShown()).toHaveLength(13)
+    jest.advanceTimersByTime(NEW_FOR_MS)
+    await lastSheet().answer(1)
+    expect(outcome).toBe("saved")
+    expect(linesShown()).toHaveLength(4)
+  })
+})
+
+describe("an event that shows once", () => {
+  beforeEach(() => {
+    clearAppDatabase(database)
+    saveEvents({ rows: [DENTIST], marks: [] })
+  })
+  const answer = (index: number) =>
+    act(async () => alert.mock.lastCall?.[2]?.[index]?.onPress?.())
+
+  it("is changed without a word", async () => {
+    await render(<Harness />)
+    await start("10-27", rename, "Dentist")
+    expect(outcome).toBe("saved")
+    expect(alert).not.toHaveBeenCalled()
+    expect(sheet).not.toHaveBeenCalled()
+    expect(linesShown()).toEqual(["10-27 Handball"])
+  })
+
+  it("is deleted after the usual confirmation", async () => {
+    await render(<Harness />)
+    await start("10-27", deletion, "Dentist")
+    expect(alert).toHaveBeenCalledWith(
+      "Supprimer l’événement ?",
+      "Cet événement sera supprimé définitivement.",
+      expect.any(Array),
+      undefined,
+    )
+    await answer(0)
+    expect(outcome).toBe("cancelled")
+    await start("10-27", deletion, "Dentist")
+    await answer(1)
+    expect(outcome).toBe("saved")
+    expect(linesShown()).toEqual([])
+  })
+
+  it("stays when it left the day of the screen", async () => {
+    await render(<Harness />)
+    await start("10-27", deletion, "Dentist")
+    editDates("10-27", moveBy(2), "this")
+    await answer(1)
+    expect(outcome).toBe("changed")
+    expect(edit.failure).toEqual({ deed: "remove", reason: "changed" })
+    expect(linesShown()).toEqual(["10-29 Dentist"])
+  })
+
+  it.each([
+    ["deleted elsewhere is deleted", deletion, "saved"],
+    ["deleted elsewhere is not made again by a change", rename, "failed"],
+  ])("%s", async (_, editOf, wanted) => {
+    const { open, shownAt, edit: values } = requestOn("10-27", editOf)
+    editDates("10-27", deletion, "this")
+    await render(<Harness />)
+    await act(async () => {
+      const date = { uid: open.event, startsAt: shownAt }
+      outcome = await edit.start({ date, title: "Dentist", edit: values })
+    })
+    expect(outcome).toBe(wanted)
+    expect(linesShown()).toEqual([])
+  })
+
+  it("reports a phone that cannot write, and says so", async () => {
+    await render(<Harness />)
+    await start("10-27", deletion, "Dentist")
+    database.onExecute = (source) => {
+      if (/^delete from /iu.test(source)) throw new Error("disk full")
+    }
+    await answer(1)
+    database.onExecute = undefined
+    expect(outcome).toBe("failed")
+    expect(edit.failure).toEqual({ deed: "remove", reason: "failed" })
+    expect(recordError).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ message: expect.stringMatching(/disk full/) }),
+    )
+    // The next one that is written takes the message away.
+    await start("10-27", deletion, "Dentist")
+    await answer(1)
+    expect(edit.failure).toBeNull()
+  })
+})
