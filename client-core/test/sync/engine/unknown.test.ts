@@ -86,6 +86,31 @@ it.each([
   },
 )
 
+it("changes nothing when a deletion says the version of each value", async () => {
+  const [own, typed] = [event({ description: DESCRIPTION }), { title: "Typed" }]
+  const discarded = { ...FIELDS, title: "There" }
+  const versions = Object.keys(discarded).map((name) => [name, 8] as const)
+  const outcomes = [
+    {},
+    { discardedVersions: Object.fromEntries(versions) },
+  ].map(async (more) => {
+    const waiting = row({ id: "waiting", fields: ["title"] })
+    const device = await createDevice(
+      joined({}, [{ ...own, fields: { ...own.fields, ...typed } }], [waiting]),
+    )
+    const deletion = { kind: "personalEvent", record: EVENT, version: 9 }
+    device.answer(
+      page({ records: [{ ...deletion, deleted: true, discarded, ...more }] }),
+    )
+    await device.client.syncNow()
+    const { records, queue, offers } = await device.read()
+    return { records, queue, offers, state: device.client.getState() }
+  })
+  const [before, after] = await Promise.all(outcomes)
+  expect(before?.offers).toHaveLength(1)
+  expect(after).toEqual(before)
+})
+
 it("offers the value that waits beside the one of the account", async () => {
   const device = await createDevice(
     joined({}, [event({ later: "here" })], [held("later")]),

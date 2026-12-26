@@ -38,6 +38,7 @@ import {
   SYNC,
   TIME,
   VITALE,
+  writtenAt,
 } from "./data"
 import { SERIES } from "./series"
 import type { AcceptedChange, Exchange } from "./types"
@@ -211,6 +212,7 @@ const design: Exchange = {
         version: 4214,
         deleted: true,
         discarded: VITALE,
+        discardedVersions: writtenAt(4100, VITALE, { text: 4207 }),
       },
     ],
     position: 4214,
@@ -1403,6 +1405,7 @@ const deletions: Exchange[] = [
           version: 42,
           deleted: true,
           discarded: DENTIST,
+          discardedVersions: writtenAt(30, DENTIST),
         },
         {
           kind: "task",
@@ -1410,6 +1413,7 @@ const deletions: Exchange[] = [
           version: 43,
           deleted: true,
           discarded: VITALE,
+          discardedVersions: writtenAt(41, VITALE),
         },
       ],
       position: 43,
@@ -1498,6 +1502,7 @@ const deletions: Exchange[] = [
           version: 43,
           deleted: true,
           discarded: { ...DENTIST, title: "Orthodontiste" },
+          discardedVersions: writtenAt(30, DENTIST, { title: 41 }),
         },
         {
           kind: "task",
@@ -1505,6 +1510,7 @@ const deletions: Exchange[] = [
           version: 44,
           deleted: true,
           discarded: { ...VITALE, text: "Apporter la carte et l'ordonnance" },
+          discardedVersions: writtenAt(30, VITALE, { text: 42 }),
         },
       ],
       position: 44,
@@ -1565,6 +1571,7 @@ const deletions: Exchange[] = [
           version: 43,
           deleted: true,
           discarded: DENTIST,
+          discardedVersions: writtenAt(30, DENTIST),
         },
         {
           kind: "task",
@@ -1572,6 +1579,7 @@ const deletions: Exchange[] = [
           version: 44,
           deleted: true,
           discarded: { ...VITALE, text: "Apporter la carte et l'ordonnance" },
+          discardedVersions: writtenAt(30, VITALE, { text: 42 }),
         },
         {
           kind: "task",
@@ -1579,6 +1587,7 @@ const deletions: Exchange[] = [
           version: 45,
           deleted: true,
           discarded: { ...VITALE, text: "Prendre rendez-vous", position: "k" },
+          discardedVersions: writtenAt(30, VITALE, { text: 41 }),
         },
       ],
       position: 45,
@@ -1723,6 +1732,7 @@ const deletions: Exchange[] = [
           version: 42,
           deleted: true,
           discarded: { ...REPORT, owner: VITALE.owner },
+          discardedVersions: writtenAt(30, REPORT, { owner: 42 }),
         },
       ],
       position: 42,
@@ -1778,6 +1788,11 @@ const deletions: Exchange[] = [
             text: "Rendre le TP avant 11 h",
             done: true,
           },
+          discardedVersions: writtenAt(30, REPORT, {
+            text: 40,
+            owner: 42,
+            done: 42,
+          }),
         },
         {
           kind: "task",
@@ -1785,6 +1800,7 @@ const deletions: Exchange[] = [
           version: 43,
           deleted: true,
           discarded: { ...REPORT, owner: VITALE.owner },
+          discardedVersions: writtenAt(31, REPORT, { owner: 43 }),
         },
       ],
       position: 43,

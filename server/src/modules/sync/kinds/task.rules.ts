@@ -44,7 +44,10 @@ export const taskRules: KindRules<TaskFields> = {
         const winning = win(present, fields)
         if (!isOnDeletedEvent(winning)) return null
         const discarded = { ...present.fields, ...winning }
-        const { version } = work.mark("task", record, { discarded })
+        const { version } = work.mark("task", record, {
+          discarded,
+          written: Object.keys(winning),
+        })
         return { status: "gone", version }
       },
     }

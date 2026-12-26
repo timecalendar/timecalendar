@@ -244,14 +244,25 @@ class Server {
     return { version, older }
   }
 
-  #mark(kind: string, record: string, discarded?: Fields): number {
+  /** A field of `content` without a version is written by this very change. */
+  #mark(
+    kind: string,
+    record: string,
+    content?: Record<string, { value: Fields[string]; version?: number }>,
+  ): number {
     const version = ++this.#state.account.version
+    const discarded: Record<string, Fields[string]> = {}
+    const discardedVersions: Record<string, number> = {}
+    for (const [name, field] of Object.entries(content ?? {})) {
+      discarded[name] = field.value
+      discardedVersions[name] = field.version ?? version
+    }
     this.#store({
       kind,
       record,
       version,
       deleted: true,
-      ...(discarded && { discarded }),
+      ...(content && { discarded, discardedVersions }),
     })
     return version
   }
@@ -285,11 +296,7 @@ class Server {
       ),
     )
     const [version = 0] = items.map((item) =>
-      this.#mark(
-        item.kind,
-        item.record,
-        hasUnseen ? valuesOf(item) : undefined,
-      ),
+      this.#mark(item.kind, item.record, hasUnseen ? item.fields : undefined),
     )
     return marker ?? version
   }
@@ -445,16 +452,14 @@ class Server {
     const moved =
       "owner" in winning &&
       this.#find("personalEvent", ownerEventOf(fields) ?? "")
-    if (moved && !isLive(moved)) {
-      const taken = Object.entries(winning).map(
-        ([name, { value }]) => [name, value] as const,
-      )
-      const discarded = { ...valuesOf(present), ...Object.fromEntries(taken) }
+    if (moved && !isLive(moved))
       return {
         status: "gone",
-        version: this.#mark(present.kind, present.record, discarded),
+        version: this.#mark(present.kind, present.record, {
+          ...present.fields,
+          ...winning,
+        }),
       }
-    }
     const { version, older } = this.#write(change, fields, present)
     if (version !== null)
       return { status: "ok", version, ...(older.length > 0 && { older }) }

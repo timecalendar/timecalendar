@@ -4426,6 +4426,14 @@
             "additionalProperties": true,
             "description": "The whole item as it was, when the deletion threw away a text the deleting device had not seen. An event and the tasks deleted with it all have it, or none. For 30 days."
           },
+          "discardedVersions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "With `discarded`: by field name, the version that its value was written with. A field without one is not known."
+          },
           "mergedInto": {
             "type": "string",
             "description": "For a calendar that was merged: the id that stays."

@@ -1141,6 +1141,11 @@ export interface SyncLiveRecord {
  */
 export type SyncDeletedRecordDiscarded = { [key: string]: unknown }
 
+/**
+ * With `discarded`: by field name, the version that its value was written with. A field without one is not known.
+ */
+export type SyncDeletedRecordDiscardedVersions = { [key: string]: number }
+
 export interface SyncDeletedRecord {
   /** Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know. */
   kind: string
@@ -1151,6 +1156,8 @@ export interface SyncDeletedRecord {
   deleted: true
   /** The whole item as it was, when the deletion threw away a text the deleting device had not seen. An event and the tasks deleted with it all have it, or none. For 30 days. */
   discarded?: SyncDeletedRecordDiscarded
+  /** With `discarded`: by field name, the version that its value was written with. A field without one is not known. */
+  discardedVersions?: SyncDeletedRecordDiscardedVersions
   /** For a calendar that was merged: the id that stays. */
   mergedInto?: string
 }

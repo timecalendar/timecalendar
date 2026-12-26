@@ -181,6 +181,16 @@ export function stored(
   return { kind, record, version: Math.max(...versions), fields: all }
 }
 
+/** Fields that were all written with `version`, except those of `later`. */
+export const writtenAt = (
+  version: number,
+  fields: Fields,
+  later: Record<string, number> = {},
+): Record<string, number> => ({
+  ...Object.fromEntries(Object.keys(fields).map((name) => [name, version])),
+  ...later,
+})
+
 /** `calendar` is the id of the calendar of the server, null when it is gone. */
 export const storedCalendar = (
   record: string,
