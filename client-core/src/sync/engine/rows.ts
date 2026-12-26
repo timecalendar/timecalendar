@@ -114,7 +114,8 @@ const speaksFor = (row: QueueRow, creation: QueueRow) =>
  * The rows of an item without this creation, which is over. A field typed again
  * since has its own edit, and so has one whose earlier edit is as recent, or was
  * refused. The others get one each, with the time and the place of the creation: an
- * older edit, sent again after a restore, stays before them.
+ * older edit, sent again after a restore, stays before them. So does a typed field that
+ * the device itself wrote again since: that row has no time, and ends as an older one.
  */
 export function splitCreation(
   rows: readonly QueueRow[],
@@ -124,7 +125,11 @@ export function splitCreation(
   const place = rows.indexOf(creation)
   const since = rows.slice(place + 1)
   const before = rows.slice(0, place).filter((row) => speaksFor(row, creation))
-  const others = [...before, ...since]
+  const isTyped = (row: QueueRow) => !isOnlyHere(row) || row.at !== null
+  const others = [
+    ...before,
+    ...since.filter((row) => isTyped(row) || speaksFor(row, creation)),
+  ]
   const isEdited = new Set(others.flatMap(({ fields }) => fields))
   const own = toEdits(creation).filter(
     ({ fields: [field = ""] }) => !isEdited.has(field),

@@ -389,8 +389,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "...(isRepair && asRepair(field, { position, own, leftOut })),",
-        "...(isRepair && { ...asRepair(field, { position, own, leftOut }), at: now }),",
+        "...(isRepair && asRepair(field, { position, own, before, leftOut })),",
+        "...(isRepair && { ...asRepair(field, { position, own, before, leftOut }), at: now }),",
       ],
     ],
   },
@@ -401,8 +401,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "...(isRepair && asRepair(field, { position, own, leftOut })),",
-        `...(isRepair && asRepair(field, { position, own, leftOut })),
+        "...(isRepair && asRepair(field, { position, own, before, leftOut })),",
+        `...(isRepair && asRepair(field, { position, own, before, leftOut })),
         ...(isRepair && getOwnCreation(own) && { at: now }),`,
       ],
     ],
@@ -470,7 +470,7 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "at: own.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
+        "at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
         "at: null,",
       ],
     ],
@@ -583,6 +583,30 @@ import { KINDS } from "../contract"
         `${COMPARISON}/contents.ts`,
         "const isInSeries = dates ?? findDatesOfSeries(list)",
         "const isInSeries = new Set<string>()",
+      ],
+    ],
+  },
+  {
+    name: "followTakesCreation",
+    what: "a new title of the series takes the time when the student created the date",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
+        "at: own.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
+      ],
+    ],
+  },
+  {
+    name: "splitLosesTime",
+    what: "a typed value of a refused creation is sent without its time, once the date follows its series",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "...since.filter((row) => isTyped(row) || speaksFor(row, creation)),",
+        "...since,",
       ],
     ],
   },
