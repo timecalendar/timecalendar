@@ -12,7 +12,10 @@ export type RecordRef = { readonly kind: string; readonly record: string }
 /** An item of this device, with the fields and kinds it does not know. */
 export type LocalRecord = RecordRef & {
   readonly fields: Fields
-  /** Kind `calendar` only. Null when the server no longer has it. */
+  /**
+   * Kind `calendar` only. Null when the account said that the server has none, or this
+   * device never had a link.
+   */
   readonly calendar?: CalendarOnServer | null
 }
 

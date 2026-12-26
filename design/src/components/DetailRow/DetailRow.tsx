@@ -4,24 +4,49 @@ import type { ReactNode } from "react"
 
 export type DetailRowProps = {
   icon: ReactNode
+  /** What the icon stands next to: the first line of a text, or a small field. */
+  alignTo?: "text" | "field"
   children: ReactNode
 }
 
-/** One line of the details of a class or an event: a muted icon and its content. */
-export const DetailRow = ({ icon, children }: DetailRowProps) => (
-  <Stack direction="row" spacing={3} sx={{ alignItems: "flex-start" }}>
-    <Box
-      aria-hidden
-      sx={{
-        display: "flex",
-        color: "text.secondary",
-        // Next to the first line of the text.
-        pt: "2px",
-        "& > svg": { fontSize: 20 },
-      }}
+/** In the middle of a small field, which grows with the text. */
+const BESIDE_FIELD = "calc((1.4375rem + 17px - 20px) / 2)"
+
+/**
+ * With a large text on a small phone, the fields need the room more than an icon
+ * that says nothing: a date and its button are then whole.
+ */
+const IS_NARROW = "@container (max-width: calc(8rem + 64px))"
+
+/**
+ * One line of the details of a class or an event, or one group of its form: a
+ * muted icon and its content.
+ */
+export const DetailRow = ({
+  icon,
+  alignTo = "text",
+  children,
+}: DetailRowProps) => (
+  <Box sx={{ containerType: alignTo === "field" ? "inline-size" : undefined }}>
+    <Stack
+      direction="row"
+      spacing={3}
+      useFlexGap
+      sx={{ alignItems: "flex-start" }}
     >
-      {icon}
-    </Box>
-    <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
-  </Stack>
+      <Box
+        aria-hidden
+        sx={{
+          display: "flex",
+          color: "text.secondary",
+          pt: alignTo === "field" ? BESIDE_FIELD : "2px",
+          "& > svg": { fontSize: 20 },
+          ...(alignTo === "field" && { [IS_NARROW]: { display: "none" } }),
+        }}
+      >
+        {icon}
+      </Box>
+      <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box>
+    </Stack>
+  </Box>
 )

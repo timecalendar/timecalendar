@@ -175,6 +175,15 @@ describe("the items as an account names them", () => {
     expect(await readAll()).toEqual([withoutServer])
   })
 
+  it("gives the link of a calendar that this phone marked as missing", async () => {
+    const [calendar] = EVERYTHING
+    await applyToPhone(put(calendar!))
+    db.update(userCalendars)
+      .set({ unavailableSince: "2026-12-24T09:00:00.000Z" })
+      .run()
+    expect(await readAll()).toEqual([calendar])
+  })
+
   it("names an event without the blanks that an import left around its id", async () => {
     writeStudentEdits([
       {

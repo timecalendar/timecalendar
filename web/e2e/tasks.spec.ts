@@ -67,7 +67,7 @@ async function createEvent(page: Page, title: string) {
   const today = new Date().toLocaleDateString("sv-SE")
   await page.getByLabel("Date de début").fill(today)
   await page.getByLabel("Heure de début").fill("10:00")
-  await expect(page.getByLabel("Date de fin")).toHaveValue(today)
+  await expect(page.getByLabel("Date de fin")).toHaveCount(0)
   await page.getByRole("button", { name: "Enregistrer" }).click()
 }
 
