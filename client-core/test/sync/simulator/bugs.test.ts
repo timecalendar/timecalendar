@@ -9,6 +9,7 @@ import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
 import { MOVED_LINE_SPOTS } from "./movedTaskCases"
 import { runCase } from "./runCase"
 import { SEED_SPOTS } from "./seedCases"
+import { DELETED_TEXT_SPOTS } from "./deletedTextCases"
 import { EXCUSE_SPOTS } from "./excuseCases"
 import { SERIES_SPOTS } from "./seriesCases"
 import { SERIES_FAMILY_SPOTS } from "./seriesFamilyCases"
@@ -37,6 +38,7 @@ describe("the bugs planted in the engine and in the model", () => {
     ...BLIND_SPOTS,
     ...BOTH_TEXTS_SPOTS,
     ...BROUGHT_BACK_TWICE_SPOTS,
+    ...DELETED_TEXT_SPOTS,
     ...SEED_SPOTS,
     ...EXCUSE_SPOTS,
     ...MOVED_LINE_SPOTS,

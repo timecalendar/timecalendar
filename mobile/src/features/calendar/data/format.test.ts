@@ -10,6 +10,7 @@ import {
   formatMonthYear,
   formatNarrowWeekday,
   formatShortDateTime,
+  formatShortDay,
   formatTime,
   formatTimeRange,
   resolveLocale,
@@ -75,6 +76,18 @@ describe("formatHourStartLabel", () => {
 
 // 09:00 UTC on Monday 2026-06-15 → 11:00 Paris, 20:00 Nouméa.
 const monday = new Date("2026-06-15T09:00:00.000Z")
+
+describe("formatShortDay", () => {
+  it("has the year, in the display zone", () => {
+    expect(formatShortDay(monday, "fr", "Europe/Paris")).toBe(
+      "lun. 15 juin 2026",
+    )
+    const lateEvening = new Date("2026-06-15T23:30:00.000Z")
+    expect(formatShortDay(lateEvening, "en", "Pacific/Noumea")).toBe(
+      "Tue, Jun 16, 2026",
+    )
+  })
+})
 
 describe("formatDayMonth", () => {
   it("formats the Home date in the display zone without the redundant year", () => {

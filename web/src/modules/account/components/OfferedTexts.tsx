@@ -13,7 +13,7 @@ import { useAccount } from "../data/accountContext"
  * event can have two lines, which only their texts tell apart.
  */
 export function OfferedTexts() {
-  const { t } = useTranslation("account")
+  const { t, i18n } = useTranslation("account")
   const { client } = useAccount()
   const { isRunning, run } = useAction()
   const offers = useClientList(readOffers)
@@ -23,7 +23,10 @@ export function OfferedTexts() {
     <Stack component="ul" spacing={3} sx={{ listStyle: "none", m: 0, p: 0 }}>
       {offers.map((offer) => {
         const { kind, record, name, deletedHere } = offer
-        const { text } = readOffer(offer, repeatWords)
+        const { text } = readOffer(offer, {
+          repeatWords,
+          language: i18n.language,
+        })
         return (
           <Stack
             component="li"

@@ -1,9 +1,17 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import type { FieldDifference } from "@timecalendar/client-core/sync"
+import type {
+  DateDifference,
+  FieldDifference,
+} from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { ResponsiveSheet } from "@timecalendar/design/components"
+import {
+  type RepeatWords,
+  useRepeatWords,
+} from "@/modules/calendar/business/useRepeatWords"
+import { type DateLabel, dateText } from "../business/markedDates"
 import { DifferenceValueUI } from "./DifferenceValueUI"
 
 const FIELDS = [
@@ -22,15 +30,66 @@ const FIELDS = [
   "text",
   "done",
 ] as const
-
-/** This version has no words for the others, such as the name of a date. */
-const labelOf = (field: string) =>
-  FIELDS.find((each) => each === field) ?? "other"
+type Label = (typeof FIELDS)[number] | "other"
+type Line = FieldDifference & { label: Label }
 
 export type DifferencesSheetUIProps = {
   open: boolean
   differences: readonly FieldDifference[]
   onClose: () => void
+}
+
+const keyOf = ({ kind, record }: FieldDifference) => `${kind} ${record}`
+
+const labelOf = (field: string): Label =>
+  field === "partOf"
+    ? "repeat"
+    : (FIELDS.find((each) => each === field) ?? "other")
+
+/** One line for each label of an item: all that has no words is one. */
+function toLines(
+  differences: readonly FieldDifference[],
+  repeatWords: RepeatWords,
+): ReadonlyMap<string, Line> {
+  // Two rules can read the same. Then their line says that dates can differ.
+  const toRead = new Set(
+    differences
+      .filter(
+        ({ field, onDevice, inAccount }) =>
+          field === "repeat" &&
+          repeatWords(onDevice) !== repeatWords(inAccount),
+      )
+      .map(keyOf),
+  )
+  return new Map(
+    differences
+      // Nobody can read a series by its id. The line of the rule already says it.
+      .filter((one) => one.field !== "partOf" || !toRead.has(keyOf(one)))
+      .map((one) => {
+        const label = labelOf(one.field)
+        const field =
+          label === "repeat" && !toRead.has(keyOf(one)) ? "partOf" : one.field
+        return [`${keyOf(one)} ${label}`, { ...one, field, label }]
+      }),
+  )
+}
+
+const DATE_LABELS = {
+  removed: "removedDate",
+  changed: "changedDate",
+} satisfies Record<NonNullable<DateDifference["question"]>, DateLabel>
+
+const dateLabelOf = ({ question }: DateDifference) =>
+  question ? DATE_LABELS[question] : "date"
+
+/** Yes or no to the label, or what this side did of the date. */
+const dateValueOf = (
+  date: DateDifference,
+  side: "onDevice" | "inAccount",
+): "yes" | "no" | "removed" | "changed" => {
+  const state = date[side]
+  if (state === "shown") return "no"
+  return date.question ? "yes" : state
 }
 
 /** Both values of each field that differed. The one of the account was kept. */
@@ -39,19 +98,22 @@ export function DifferencesSheetUI({
   differences,
   onClose,
 }: DifferencesSheetUIProps) {
-  const { t } = useTranslation("account")
-  // All that has no words is one line of its item.
-  const lines = new Map(
-    differences.map((one) => [
-      `${one.kind} ${one.record} ${labelOf(one.field)}`,
-      one,
-    ]),
-  )
+  const { t, i18n } = useTranslation("account")
+  const lines = toLines(differences, useRepeatWords())
+  const labelText = ({ label, date }: Line) => {
+    if (!date) return t(`compare.fields.${label}`)
+    const day = date.startsAt === null ? null : new Date(date.startsAt)
+    return dateText({ label: dateLabelOf(date), day }, t, i18n.language)
+  }
   return (
     <ResponsiveSheet open={open} onClose={onClose} title={t("compare.title")}>
       <Stack component="ul" spacing={4} sx={{ listStyle: "none", m: 0, p: 0 }}>
-        {[...lines].map(([key, { name, field, ...values }]) => {
-          const label = labelOf(field)
+        {[...lines].map(([key, line]) => {
+          const { name, field, label, date } = line
+          const sentence =
+            field === "partOf" || (date && date.onDevice === date.inAccount)
+              ? t("compare.otherDates")
+              : label === "other" && t("compare.other")
           return (
             <li key={key}>
               <Typography
@@ -59,10 +121,10 @@ export function DifferencesSheetUI({
                 variant="label"
                 sx={{ overflowWrap: "anywhere" }}
               >
-                {`${name ?? t("compare.dateOfEvent")} · ${t(`compare.fields.${label}`)}`}
+                {`${name ?? t("compare.dateOfEvent")} · ${labelText(line)}`}
               </Typography>
-              {label === "other" ? (
-                <Typography>{t("compare.other")}</Typography>
+              {sentence ? (
+                <Typography>{sentence}</Typography>
               ) : (
                 <Box
                   component="dl"
@@ -90,7 +152,11 @@ export function DifferencesSheetUI({
                           whiteSpace: "pre-wrap",
                         }}
                       >
-                        <DifferenceValueUI field={field} value={values[side]} />
+                        {date ? (
+                          t(`compare.${dateValueOf(date, side)}`)
+                        ) : (
+                          <DifferenceValueUI field={field} value={line[side]} />
+                        )}
                       </Typography>
                     </Box>
                   ))}

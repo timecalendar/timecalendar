@@ -81,6 +81,24 @@ describe.each(["fr", "en"] as const)("in %s", (language) => {
 })
 
 describe("for a screen reader", () => {
+  it("reads the sentence about other dates once, and names what became of a date", async () => {
+    const view = await open("series-differences")
+    const sentence =
+      "In your account, one date of this event may be extra or missing. Check your calendar."
+    expect(view.getAllByText(sentence)).toHaveLength(1)
+    // Cut at no size of text.
+    expect(view.getByText(sentence)).not.toHaveProp("numberOfLines")
+    const texts = read(view.container)
+    const mark = ["On this phone: Yes", "In your account: No"]
+    expect(texts.slice(1)).toEqual([
+      ...["Basket", "Repeat", sentence],
+      ...["Basket", "Changed date: Thu, Oct 22, 2026", ...mark],
+      ...["Basket", "Deleted date: Thu, Nov 5, 2026", ...mark],
+      ...["Basket", "Date: Thu, Nov 12, 2026"],
+      ...["On this phone: Changed", "In your account: Deleted"],
+    ])
+  })
+
   it("reads the consequence with each button, once", async () => {
     const view = await open("question")
     for (const name of [

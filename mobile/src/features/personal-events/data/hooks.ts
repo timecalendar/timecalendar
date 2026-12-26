@@ -6,6 +6,8 @@ import {
   eventAtDate,
   hasOtherTexts,
   listDates,
+  type MarkedDay,
+  markedDays,
   nextDates,
   type PersonalEventRow,
   storedEvents,
@@ -64,6 +66,13 @@ export function usePersonalEvents(now: Date): PersonalEvent[] {
     useLiveQuery(db.select().from(personalEvents)),
   )
   return listDates(stored, now).map(rowToEvent)
+}
+
+/** What became of each date that has a mark, and its day, by the id of the mark. */
+export function useMarkedDays(): ReadonlyMap<string, MarkedDay> {
+  const events = useLiveQuery(db.select().from(personalEvents))
+  const marks = useLiveQuery(selectDateMarks())
+  return markedDays(events.data, marks.data)
 }
 
 export function usePersonalEventRowsInRange(range: { from: Date; to: Date }) {

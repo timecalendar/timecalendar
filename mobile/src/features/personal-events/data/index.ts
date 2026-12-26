@@ -4,6 +4,7 @@ export {
   type EventSeries,
   firstDates,
   isSamePlace,
+  type MarkedDay,
   nextDates,
   ofSeenDate,
   type PersonalEventRow,
@@ -27,6 +28,7 @@ export {
   usePersonalEventRows,
   usePersonalEventRowsInRange,
   usePersonalEvents,
+  useMarkedDays,
 } from "./hooks"
 export { onMovedDate, type SayMoved, tellAfter, tellMoved } from "./moved-dates"
 export { canHoldDate, isReadOnly, UnknownRuleError } from "./read-only"
