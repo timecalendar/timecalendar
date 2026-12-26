@@ -134,17 +134,36 @@ describe("a change of the shared rules reaches the phone", () => {
   })
 
   // Without the dots, pnpm installs the phone's own packages only.
-  it.each(["ci-mobile.yml", "ci-mobile-e2e.yml", "mobile-ota.yaml"])(
-    "installs the shared rules with the phone in %s",
-    (name) => {
-      const installs = Object.values(readWorkflow(name).jobs)
-        .flatMap(({ steps = [] }) => steps.map(({ run = "" }) => run))
-        .flatMap((run) => run.match(/pnpm install .*/g) ?? [])
-      expect(installs.length).toBeGreaterThan(0)
-      for (const install of installs)
-        expect(install).toContain('--filter "mobile..."')
-    },
-  )
+  it.each([
+    "ci-mobile.yml",
+    "ci-mobile-e2e.yml",
+    "ci-mobile-watch.yml",
+    "mobile-ota.yaml",
+  ])("installs the shared rules with the phone in %s", (name) => {
+    const installs = Object.values(readWorkflow(name).jobs)
+      .flatMap(({ steps = [] }) => steps.map(({ run = "" }) => run))
+      .flatMap((run) => run.match(/pnpm install .*/g) ?? [])
+    expect(installs.length).toBeGreaterThan(0)
+    for (const install of installs)
+      expect(install).toContain('--filter "mobile..."')
+  })
+})
+
+describe("the build with the watch app", () => {
+  it.each([
+    ["mobile/watch/app/TimeCalendarWatchApp.swift", true],
+    ["mobile/watch/channels.json", true],
+    ["mobile/modules/schedule-widget/app.plugin.js", true],
+    ["mobile/scripts/read-ios-package.js", true],
+    // It takes hosted Macs, so nothing else starts it.
+    ["mobile/watch/README.md", false],
+    ["mobile/src/app/_layout.tsx", false],
+    ["mobile/package.json", false],
+  ])("after a change of %s: %s", (file, isBuilt) => {
+    expect(starts(pushPaths(readWorkflow("ci-mobile-watch.yml")), file)).toBe(
+      isBuilt,
+    )
+  })
 })
 
 describe("what reaches a phone was checked", () => {

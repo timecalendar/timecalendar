@@ -1,0 +1,180 @@
+name: CI watch app
+
+# The iPhone app with the Apple Watch app inside, as a store build makes it, but
+# without a certificate: an archive that a script reads, and the watch app started on
+# the smallest and the largest watch. The switch of the stores is watch/channels.json
+# (mobile/watch/README.md); here the watch app is always in the build.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mobile/watch/**"
+      - "!mobile/watch/**/*.md"
+      # The plugin of the watch app uses functions of this one.
+      - "mobile/modules/schedule-widget/app.plugin.js"
+      - "mobile/scripts/read-ios-package.js"
+      - "mobile/scripts/assert-ios-device-contract.mjs"
+      - ".github/workflows/ci-mobile-watch.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref != 'refs/heads/main' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # Outside any node_modules directory: see ci-mobile.yml.
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
+  APP_VARIANT: development
+  BACKEND_ENVIRONMENT_CAPABILITY: development
+  WATCH_APP: "1"
+
+jobs:
+  archive:
+    name: Archive the iPhone app with its watch app
+    # The runner of the releases.
+    runs-on: xcode-27
+    timeout-minutes: 80
+    env:
+      BUILD_NUMBER: "4242"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install mobile dependencies
+        run: pnpm install --frozen-lockfile --filter "mobile..."
+
+      - name: Generate the iOS project
+        working-directory: mobile
+        run: pnpm exec expo prebuild --platform ios --clean
+
+      - name: Check that a build for a phone still finds the iPhone app
+        working-directory: mobile
+        run: |
+          node scripts/assert-ios-device-contract.mjs --self-test
+          node scripts/assert-ios-device-contract.mjs
+
+      # As the release tool does it: every part must get the same number.
+      - name: Set the build number
+        working-directory: mobile/ios
+        run: agvtool new-version -all "$BUILD_NUMBER"
+
+      # Signed "to run locally", which needs no certificate and no profile, but
+      # writes the entitlements in each part.
+      - name: Archive
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/archive.log"
+          xcodebuild archive \
+            -workspace TimeCalendarDev.xcworkspace -scheme TimeCalendarDev \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/TimeCalendar.xcarchive" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES PROVISIONING_PROFILE_REQUIRED=NO \
+            > "$log" 2>&1 || {
+              grep -n 'error:' "$log" | head -n 30
+              tail -n 30 "$log"
+              exit 1
+            }
+
+      - name: Read the archive
+        run: |
+          node mobile/scripts/read-ios-package.js \
+            "$RUNNER_TEMP/TimeCalendar.xcarchive" --watch --build "$BUILD_NUMBER"
+
+      - name: Keep the log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: watch-archive-log
+          path: ${{ runner.temp }}/archive.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  start:
+    name: Start the watch app on the smallest and the largest watch
+    # This image has older versions of watchOS than the one of the releases.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install mobile dependencies
+        run: pnpm install --frozen-lockfile --filter "mobile..."
+
+      # The watch app uses no pod.
+      - name: Generate the iOS project
+        working-directory: mobile
+        run: pnpm exec expo prebuild --platform ios --clean --no-install
+
+      - name: Build the watch app
+        working-directory: mobile/ios
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/build.log"
+          xcodebuild build \
+            -project TimeCalendarDev.xcodeproj -scheme TimeCalendarWatch \
+            -configuration Release -destination 'generic/platform=watchOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            > "$log" 2>&1 || {
+              grep -n 'error:' "$log" | head -n 30
+              tail -n 30 "$log"
+              exit 1
+            }
+
+      - name: Start it on the oldest watchOS of this Mac
+        run: |
+          set -euo pipefail
+          app=mobile/ios/build/Build/Products/Release-watchsimulator/TimeCalendarWatch.app
+          id="$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
+          runtime="$(xcrun simctl list runtimes --json | jq -er '
+            [.runtimes[] | select(.isAvailable and .platform == "watchOS")]
+            | min_by(.version | split(".") | map(tonumber)) | .identifier')"
+          echo "$runtime"
+          mkdir "$RUNNER_TEMP/screens"
+          for size in SE-3-40mm Ultra-3-49mm; do
+            watch="$(xcrun simctl create "$size" \
+              "com.apple.CoreSimulator.SimDeviceType.Apple-Watch-$size" "$runtime")"
+            xcrun simctl bootstatus "$watch" -b
+            xcrun simctl install "$watch" "$app"
+            xcrun simctl launch "$watch" "$id"
+            sleep 10
+            xcrun simctl io "$watch" screenshot "$RUNNER_TEMP/screens/$size.png"
+            # An app that crashed is not in this list any more.
+            xcrun simctl spawn "$watch" launchctl list | grep -F "$id"
+            xcrun simctl shutdown "$watch"
+          done
+
+      - name: Keep the screens
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: watch-screens
+          path: |
+            ${{ runner.temp }}/screens
+            ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
+          retention-days: 7
