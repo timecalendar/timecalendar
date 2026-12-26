@@ -3,11 +3,14 @@ import {
   backUpServer,
   bringBack,
   type Case,
+  clock,
   clone,
   define,
   ends,
   EVENT,
   holds,
+  offers,
+  offersNothing,
   remove,
   restoreServer,
   script,
@@ -18,6 +21,7 @@ import {
   TASK,
   tooLong,
   type,
+  wait,
 } from "./cases"
 import type { Action, Script } from "./script"
 
@@ -115,7 +119,37 @@ const taskThenItsEvent = [
   moveTo(1, THERE),
 ]
 
+/**
+ * Device 0 types after device 1. The clock of 1 goes back before it sends its text, which
+ * then looks typed last (D02, 2), and wins. Device 0 does not hear of it.
+ */
+const wonByClock = [write(1, "won"), write(0, "lost"), clock(1, -92)]
+
+/** A task comes back in its event. Device 0 deletes that one, and device 1 joins again. */
+const joinsWithTaskBack = (...change: readonly Action[]) =>
+  script([EVENT, TASK], 0, [
+    add(0, event),
+    add(0, task),
+    sync(0),
+    sync(1),
+    restoreServer,
+    remove(1, task),
+    sync(0),
+    sync(1),
+    remove(0, event),
+    bringBack(1),
+    ...change,
+    sync(0),
+    signOut(1),
+    signIn(1),
+  ])
+
 const ACCEPTED: readonly Case[] = [
+  tasks(
+    "beaten before a restore: the device that has the winner gives it back",
+    [...wonByClock, sync(0), backUpServer, sync(1), restoreServer],
+    { accepts: ["clock"], check: ends("task", "won", "text") },
+  ),
   titles(
     "same value twice: a restore takes a title, one that is refused hides it, and the other device never sent its own",
     [
@@ -226,6 +260,123 @@ const ACCEPTED: readonly Case[] = [
     three,
   ),
   define(
+    "brought back: the text is typed over, and the event goes before the next join",
+    joinsWithTaskBack(write(1, "beta")),
+    { check: offers(1, "personalEvent", 1, "beta") },
+  ),
+  define(
+    "brought back: the task is ticked, and the event goes before the next join",
+    joinsWithTaskBack(tick(1)),
+    { check: offers(1, "personalEvent", 1, '"done":true') },
+  ),
+  define(
+    "refused: a student leaves, and the task of the refused event is in the account",
+    script([EVENT, TASK], 0, [
+      add(0, event),
+      add(0, task),
+      sync(0),
+      sync(1),
+      remove(0, event),
+      sync(0),
+      tooLong(1),
+      sync(1),
+      bringBack(1),
+      { a: "signOut", d: 1, mode: "remove", online: true },
+    ]),
+    { accepts: ["refused"] },
+  ),
+  titles(
+    "clock: a line ends after 30 days of a phone that is two days ahead",
+    [
+      type(1, "typed"),
+      clock(1, 48 * 60),
+      remove(0),
+      sync(0),
+      sync(1),
+      wait(31 * 24),
+    ],
+    { check: offersNothing(0, 1) },
+  ),
+  define(
+    "cleared: the empty text of a line goes, and the later one is offered",
+    script(
+      [TASK],
+      1,
+      [
+        sync(2),
+        type(1, ""),
+        sync(1),
+        type(1, "later"),
+        remove(2),
+        sync(2),
+        remove(0),
+        restoreServer,
+        sync(1),
+      ],
+      three,
+    ),
+    {},
+  ),
+  define(
+    "cleared: a student brings back a task, its event is typed empty, and it goes",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0, event),
+        add(0, event),
+        add(0, task),
+        sync(0),
+        sync(1),
+        sync(2),
+        remove(2, event, THERE),
+        sync(2),
+        moveTo(1, 1),
+        sync(1),
+        bringBack(1),
+        named(THERE, ""),
+        sync(0),
+        bringBack(0),
+        sync(1),
+      ],
+      three,
+    ),
+    {},
+  ),
+  define(
+    "beaten before a restore: a third device types too, and the item is deleted",
+    script(
+      [EVENT],
+      1,
+      [
+        sync(2),
+        type(1, "first"),
+        sync(1),
+        backUpServer,
+        type(0, "second"),
+        sync(0),
+        remove(0),
+        type(2, "third"),
+        restoreServer,
+      ],
+      three,
+    ),
+    { check: offers(2, "personalEvent", 0, "third") },
+  ),
+  titles(
+    "deleted twice: the second deletion waits, the items are damaged, and the server is restored",
+    [
+      remove(0),
+      sync(0),
+      restoreServer,
+      sync(0),
+      remove(0),
+      { a: "wipe", d: 0 },
+      { a: "restoreServer", back: 2 },
+    ],
+    { check: holds("personalEvent") },
+  ),
+  define(
     "request cut: a task goes to an event that never leaves, and the phone is erased",
     script(
       [EVENT, TASK],
@@ -260,6 +411,43 @@ const textBesideTheOneBack = [
 
 type Spot = { readonly bug: string; readonly one: Case }
 export const SEED_SPOTS: readonly Spot[] = [
+  {
+    bug: "noRepair",
+    one: tasks(
+      "beaten before a restore: the winner is gone with its device, and the other text is there",
+      [
+        sync(2),
+        write(2, "first"),
+        sync(2),
+        ...wonByClock,
+        backUpServer,
+        sync(0),
+        sync(1),
+        removeData(1),
+        restoreServer,
+      ],
+      {},
+      three,
+    ),
+  },
+  {
+    bug: "signInDrops",
+    one: titles(
+      "sent without an answer: a restore takes the title, and the device sends it again",
+      [
+        backUpServer,
+        type(1, "first"),
+        sync(1),
+        type(0, "second"),
+        step(0, "loseAnswer"),
+        signOut(0),
+        restoreServer,
+        sync(1),
+        signIn(0),
+      ],
+      {},
+    ),
+  },
   {
     bug: "noRepair",
     one: titles(

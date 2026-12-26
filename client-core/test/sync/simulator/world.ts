@@ -33,6 +33,7 @@ import { createMemoryStorage } from "../../../src/sync/testing"
 import { type App, getOldApp, NEW_APP, STORING_APP } from "./apps"
 import { ownerIn } from "./calendar"
 import { CalendarJudge, type Did } from "./calendarJudge"
+import { findChosen, screenOf } from "./calendarStep"
 import { getCommonPoint } from "./commonPoint"
 import { EditRules } from "./editRules"
 import { addInvented, INVENTED_CHOICES, INVENTED_FIELD } from "./invented"
@@ -1517,7 +1518,8 @@ export class World {
   ): Promise<void> {
     if (!device.app.shows("personalEvent", "repeat")) return
     const read = async () => (await device.disk.storage.read("all")).records
-    const shown = pickDate(await read(), on)
+    const then = await read()
+    const shown = pickDate(then, on)
     if (!shown) return this.#isMistake(`no date on ${on}`)
     const form = fill(shown, edit)
     for (const action of opened) await this.#act(action)
@@ -1545,8 +1547,13 @@ export class World {
       const { account } = device
       device.undoEdit = { account, done: planned, left: saved.after }
       const { edit: typed, task } = form
-      const did = { open: planned.open, edit: typed, task, answer: chosen }
-      this.#tell(device, { do: "edit", ...did }, saved)
+      if (this.calendar) {
+        const opening = screenOf(new Map(then.map((one) => [keyOf(one), one])))
+        const open =
+          findChosen(opening, form.open, screenOf(saved.before)) ?? form.open
+        const did = { open, edit: typed, task, answer: chosen }
+        this.#tell(device, { do: "edit", ...did }, saved)
+      }
       this.#forget(device, saved)
       return
     }

@@ -1,4 +1,11 @@
-import { all, bringBack, type Case, restoreServer, sync } from "./cases"
+import {
+  all,
+  bringBack,
+  type Case,
+  remove as removeTask,
+  restoreServer,
+  sync,
+} from "./cases"
 import type { Action } from "./script"
 import {
   club,
@@ -121,6 +128,16 @@ const twoDays: Action = {
   ...club,
   repeat: { until: last, weekdays: [4, 6] },
 } as Action
+
+/** It ends on a Sunday, three days after its last date. */
+const toSunday: Action = {
+  a: "addEvent",
+  d: laptop,
+  title: "Club",
+  day: first,
+  hour: ["18:00", 90],
+  repeat: { until: "2026-10-18" },
+}
 
 const ONE_DAY: readonly Case[] = [
   ...inBothOrders(
@@ -586,7 +603,139 @@ const BACK_ON_SERIES: readonly Case[] = [
   ),
 ]
 
+/** Nothing is lost in these, and the judge had refused them. */
+const REFUSED: readonly Case[] = [
+  devices(
+    "Jamais here and an exam there keep the first date twice, and the changed one repeats again",
+    [
+      save(laptop, first, "following", never),
+      {
+        a: "editDate",
+        d: phone,
+        on: first,
+        answer: "this",
+        edit: { do: "exam", exam: "yes" },
+      },
+      save(laptop, first, 0, { days: 7 }),
+      sync(phone),
+      sync(laptop),
+      save(laptop, first, 0, {
+        repeat: { unit: "day", every: 3, until: second },
+      }),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-11 18:00 Club",
+        "10-14 18:00 Club",
+        "10-15 18:00 Club",
+      ),
+      meets("jamaisTwice"),
+    ),
+  ),
+  devices(
+    "a task is typed and taken away on the date that Jamais keeps, and there that date goes",
+    [
+      sync(tablet),
+      save(laptop, second, "following", never),
+      save(tablet, first, "following", never),
+      task(tablet, first, "Racket"),
+      removeTask(tablet),
+      save(laptop, first, "all", {
+        place: "Pool",
+        repeat: { unit: "week", weekdays: [1, 2, 3, 4] },
+      }),
+      remove(phone, first, "this"),
+      undo(laptop),
+    ],
+    all(shows("10-15 18:00 Club"), meets("dateKept")),
+    { devices: 3 },
+  ),
+  devices(
+    "an event has a task here and repeats there, and the second date moves before the first one",
+    [
+      task(laptop, first, "Racket"),
+      save(phone, first, 0, { repeat: { unit: "day", until: "2026-10-10" } }),
+      save(phone, "2026-10-10", "this", { days: -2, hour: ["09:00", 60] }),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(
+      shows(
+        "10-08 09:00 Club, [Racket]",
+        "10-08 18:00 Club",
+        "10-09 18:00 Club",
+      ),
+      meets(),
+    ),
+    { start: plain },
+  ),
+  devices(
+    "notes are typed over those of an undo that comes later, and a third device deletes the event",
+    [
+      sync(tablet),
+      save(laptop, first, 0, { notes: "Bring water" }),
+      sync(laptop),
+      sync(phone),
+      save(phone, first, 0, { notes: "Bring shoes" }),
+      remove(tablet, first, 0),
+      undo(laptop),
+      sync(laptop),
+      sync(phone),
+      sync(tablet),
+    ],
+    all(shows(), meets("dateDeleted")),
+    { devices: 3, start: plain },
+  ),
+  devices(
+    "an event is deleted and undone here, and there an exam mark is put on it: it repeats on both",
+    [
+      remove(phone, first, "this"),
+      undo(phone),
+      save(laptop, first, 0, {
+        place: "Pool",
+        repeat: { unit: "day", every: 3, until: "2026-10-11" },
+      }),
+      {
+        a: "editDate",
+        d: laptop,
+        on: first,
+        answer: "this",
+        edit: { do: "exam", exam: "no" },
+      },
+      save(phone, first, 0, {
+        repeat: { unit: "day", every: 2, until: "2026-10-10" },
+      }),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(
+      shows("10-08 18:00 Club", "10-08 18:00 Club, Pool", "10-10 18:00 Club"),
+      meets("undoneMeanwhile", "seriesDeleted"),
+    ),
+    { start: plain },
+  ),
+  devices(
+    "the first date is deleted here, Jamais there, and an undo gives the rule back to a cut series",
+    [
+      sync(tablet),
+      remove(laptop, first, "this"),
+      save(tablet, second, "following", {
+        repeat: { unit: "week", weekdays: [7] },
+      }),
+      save(phone, first, "following", never),
+      save(laptop, second, "following", never),
+      undo(laptop),
+    ],
+    all(shows("10-18 18:00 Club"), meets("ruleReplaced")),
+    { devices: 3, start: toSunday },
+  ),
+]
+
 export const SERIES_SEED_CASES: readonly Case[] = [
+  ...REFUSED,
   ...RESTORED,
   ...ONE_DAY,
   ...FIRST_TAKEN,

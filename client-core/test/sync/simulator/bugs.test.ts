@@ -7,6 +7,7 @@ import { getBugsOf, PARTS } from "./playBugs"
 import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
 import { runCase } from "./runCase"
 import { SEED_SPOTS } from "./seedCases"
+import { EXCUSE_SPOTS } from "./excuseCases"
 import { SERIES_SPOTS } from "./seriesCases"
 import { SERIES_FAMILY_SPOTS } from "./seriesFamilyCases"
 import { SERIES_REPAIR_SPOTS } from "./seriesRepairCases"
@@ -34,6 +35,7 @@ describe("the bugs planted in the engine and in the model", () => {
     ...BLIND_SPOTS,
     ...BOTH_TEXTS_SPOTS,
     ...SEED_SPOTS,
+    ...EXCUSE_SPOTS,
     ...SERIES_SPOTS,
     ...SERIES_FAMILY_SPOTS,
     ...SERIES_REPAIR_SPOTS,

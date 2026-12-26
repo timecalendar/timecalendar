@@ -233,4 +233,24 @@ export const MOVED_AWAY: readonly Case[] = [
     ),
     { check: isOn("There") },
   ),
+  // Its event was the only one that it was ever on.
+  define(
+    "task that leaves: a restore erased the account, and its event is deleted on its device",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        signIn(0),
+        sync(0),
+        signIn(1),
+        add(1, task),
+        move(1, HERE),
+        sync(1),
+        restoreServer,
+        removeEvent(1, HERE),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["restoredItem"] },
+  ),
 ]

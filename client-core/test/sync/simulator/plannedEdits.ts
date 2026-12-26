@@ -230,7 +230,6 @@ export const answersTo = (question: SeriesQuestion): SeriesAnswer[] =>
     : [question.answer]
 
 export type Plan = {
-  open: OpenDate
   /** Of the date, before the edit. */
   family: string
   edits: readonly Edit[]
@@ -253,7 +252,7 @@ export function plan(
   const edits = writes.map(toEdit)
   const opened = content.events.find(({ id }) => id === input.open.event)
   const family = opened ? familyOf(opened) : input.open.event
-  if (task === null) return { open: input.open, family, edits, undo }
+  if (task === null) return { family, edits, undo }
   if (event === null) return null
   const [kind, record] = ["task", newId()] as const
   const fields = {
@@ -263,7 +262,6 @@ export function plan(
     position: "a0",
   }
   return {
-    open: input.open,
     family,
     edits: [...edits, { do: "create", kind, record, fields }],
     // The date stays an event of its own, and nothing of it shows.

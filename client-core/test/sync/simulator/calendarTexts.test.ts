@@ -203,6 +203,61 @@ describe("a title on a series that nobody shows", () => {
     ).toEqual(lost))
 })
 
+describe("a title on an event that shows once, and repeats elsewhere", () => {
+  const own: Item = {
+    ...club(null),
+    record: "own",
+    fields: { ...club(null).fields, partOf: { event: "club", day: FIRST } },
+  }
+  const once = recordsOf(club(null))
+  const ruled = recordsOf(club(DAY_BEFORE_SECOND))
+  const end = recordsOf(club(DAY_BEFORE_SECOND, "Judo"), own)
+  const typing = {
+    device: 0,
+    before: once,
+    after: recordsOf(club(null, "Judo")),
+    did: {
+      do: "edit",
+      open: { event: "club", day: null },
+      answer: "this",
+      edit: {
+        do: "change",
+        form: { opened: formOf("Club"), saved: formOf("Judo") },
+      },
+      task: null,
+    } satisfies Did,
+  }
+  const ruling = { device: 1, before: once, after: ruled }
+  const making = {
+    device: 1,
+    before: ruled,
+    after: recordsOf(club(DAY_BEFORE_SECOND), own),
+  }
+  const lost = ['"Judo", typed by 0 in title, shows nowhere']
+  const steps = [
+    { ...typing, seen: [] },
+    { ...ruling, seen: [] },
+    { ...making, seen: [1] },
+  ]
+
+  it("accepts it when the date became an event of its own unseen", () =>
+    expect(read(steps, end)).toEqual({ faults: [], met: ["typedOnce"] }))
+  it("accepts it when an edit removed the last of it since", () => {
+    const removing = { device: 1, seen: [0, 1, 2], before: end }
+    expect(
+      read([...steps, { ...removing, after: recordsOf(own) }], recordsOf(own)),
+    ).toEqual({ faults: [], met: ["typedOnce"] })
+  })
+  it("refuses it when the student had seen the rule", () =>
+    expect(
+      read([{ ...typing, seen: [1] }, ...steps.slice(1)], end).faults,
+    ).toEqual(lost))
+  it("refuses it when the event of that date is a copy without the title", () =>
+    expect(
+      read([...steps.slice(0, 2), { ...making, seen: [0, 1] }], end).faults,
+    ).toEqual(lost))
+})
+
 it("refuses a title that left a date by itself, beside an earlier part", () => {
   const [was, typed] = [recordsOf(part("Club")), recordsOf(part("Judo"))]
   const saturday: Item = {

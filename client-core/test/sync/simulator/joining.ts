@@ -636,6 +636,11 @@ export function checkOffers(
       ? { ...item.fields, owner: { personalEvent: back } }
       : item.fields
   }
+  // A task that was brought back is in the event that came back with it.
+  const getOwnText = (item: OfferedItem) => {
+    const { owner: _, ...own } = getFieldsNow(item)
+    return encode(own)
+  }
   const list = (offers: readonly OfferedText[]) =>
     offers.flatMap((offer) =>
       [offer, ...offer.tasks].map(({ kind, record, fields }) => {
@@ -652,12 +657,7 @@ export function checkOffers(
           movedText: encode(
             getMovedFields({ kind, record, fields: fieldsNow }),
           ),
-          // A task that was brought back is in the event that came back with it.
-          ownText: encode(
-            Object.fromEntries(
-              Object.entries(fieldsNow).filter(([name]) => name !== "owner"),
-            ),
-          ),
+          ownText: getOwnText({ kind, record, fields }),
           closed: offer.closed,
           // Brought back: the student sees it in no list.
           isHidden: offer.restored,
@@ -749,12 +749,13 @@ export function checkOffers(
           !one.isHidden &&
           (was.isHidden || one.closed === was.closed)
     // Its text was on the screen under this id. The account deleted that item, so
-    // the student sees the text in the line of it (D02).
+    // the student sees in the line of it what they saw last (D02).
+    const shown = before.dump.get(restored)
     const isLineOfShown = (one: (typeof now)[number]) =>
       was.isHidden &&
-      before.dump.has(restored) &&
+      shown !== undefined &&
       one.key === restored &&
-      one.ownText === was.ownText &&
+      one.ownText === getOwnText(shown) &&
       !one.closed &&
       !one.isHidden
     if (!found.some(isSameLine) && !now.some(isLineOfShown))
