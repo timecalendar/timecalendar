@@ -733,8 +733,12 @@ export function checkOffers(
     const [old, renamed] = [key, lineNow].map((id) =>
       found.find((one) => one.key === id),
     )
-    if (key !== lineNow && old && renamed && old.text === renamed.text)
-      fail(`${key} is offered twice`)
+    // The old one may still have the names of this device.
+    const isTwice =
+      old !== renamed &&
+      old !== undefined &&
+      [old.text, old.textNow].includes(renamed?.text ?? "")
+    if (isTwice) fail(`${key} is offered twice`)
     if (account.has(key) || account.has(restored)) continue
     // The student must see a line that moved, as open or closed as it was. One that
     // was hidden is news.

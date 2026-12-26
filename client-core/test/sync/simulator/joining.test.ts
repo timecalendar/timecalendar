@@ -8,6 +8,7 @@ import type {
 import { compare } from "../../../src/sync/comparison"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
 import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
+import { addDays } from "./calendar"
 import {
   checkAdded,
   checkOffers,
@@ -305,17 +306,16 @@ it("asks that an offered date names the family that its own one met", () => {
     expect(end).toThrow("is no longer offered")
 })
 
+/** Its name is the day that it had before its series moved. */
+const laterLine = (family: string, shift: number, title = "Late") =>
+  toLine("personalEvent", {
+    title,
+    repeat: { ...RULE, from: LATER, shift },
+    partOf: { event: family, day: addDays(LATER, -shift) },
+  })
+
 it("asks that a later series is offered on its days, under the id of its text", () => {
-  const text = (family: string, day: string, shift: number, title = "Late") =>
-    toLine("personalEvent", {
-      title,
-      repeat: { ...RULE, from: LATER, shift },
-      partOf: { event: family, day },
-    })
-  const [was, now] = [
-    text(EVENT.record, "2026-10-11", 1),
-    text(TWIN.record, LATER, 0),
-  ]
+  const [was, now] = [laterLine(EVENT.record, 1), laterLine(TWIN.record, 0)]
   const endWith = (after: OfferedText) => () =>
     endLine(
       {
@@ -335,8 +335,8 @@ it("asks that a later series is offered on its days, under the id of its text", 
 
   // The line of an earlier text, beside the one of the item.
   const earlier = { ...was, record: getEarlierId(was) }
-  const newer = text(EVENT.record, "2026-10-11", 1, "Polo")
-  const newerNow = text(TWIN.record, LATER, 0, "Polo")
+  const newer = laterLine(EVENT.record, 1, "Polo")
+  const newerNow = laterLine(TWIN.record, 0, "Polo")
   const joining = (...lines: OfferedText[]): Joining => ({
     before: {
       dump: toDump(series(EVENT.record, 1)),
@@ -376,6 +376,55 @@ it("asks that a later series is offered on its days, under the id of its text", 
   const old = { ...right, record: earlier.record }
   expect(end(right, old)).toThrow("is offered twice")
 })
+
+// With its names, or with those that this device had.
+it.each([1, -2])(
+  "asks that an earlier line is there once when its series moved by %i days",
+  (shift) => {
+    const FAMILIES = { here: EVENT.record, there: TWIN.record }
+    const [was, now] = [
+      { family: FAMILIES.here, shift },
+      { family: FAMILIES.there, shift: 0 },
+    ].map(({ family, shift: days }) => ({
+      polo: laterLine(family, days, "Polo"),
+      first: laterLine(family, days, "Late"),
+      series: series(family, days),
+    }))
+    if (!was || !now) throw new Error("no series")
+    const nameOf = (line: OfferedText) => ({
+      ...line,
+      record: getEarlierId(line),
+    })
+    const [old, renamed] = [nameOf(was.first), nameOf(now.first)]
+    const account = toDump(now.series)
+    const end =
+      (isAdded: boolean, ...offers: OfferedText[]) =>
+      () =>
+        checkOffers(
+          {
+            before: {
+              dump: toDump(was.series),
+              queue: [],
+              offers: [was.polo, old],
+            },
+            after: { dump: account, queue: [], offers: [now.polo, ...offers] },
+            account,
+            deleted: new Set(),
+            setAside: null,
+            earlierCopy: null,
+            isCopyOver: false,
+            addressOf: (token) => token,
+            knows: () => true,
+          },
+          { areKept: true, isAdded, whyGone: () => undefined },
+        )
+    for (const isAdded of [true, false]) {
+      expect(end(isAdded, renamed)).not.toThrow()
+      for (const twice of [old, { ...renamed, record: old.record }])
+        expect(end(isAdded, renamed, twice)).toThrow("is offered twice")
+    }
+  },
+)
 
 /** The last screen says it, and `checkAdded` does not read it. */
 const NOTHING: Contents = {
