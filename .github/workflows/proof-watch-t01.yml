@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         runner: [macos-26]
-        play: [starts, starts-with-update, taps]
+        play: [crash]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     env:

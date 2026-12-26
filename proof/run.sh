@@ -57,6 +57,7 @@ stop() { local p; p="$(pid)"; case "$1" in system) kill -9 "$p" ;; hand) $S term
 begin() { echo; echo "##### $1"; }
 
 if [ "${PLAY:-starts}" = taps ]; then . "$HERE/taps.sh"; exit 0; fi
+if [ "$PLAY" = crash ]; then . "$HERE/crash.sh"; exit 0; fi
 
 begin "first launch"
 open_app; sleep 15; shot first
