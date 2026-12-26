@@ -156,7 +156,7 @@ const leavesAgain = (
   typeTask(2, "other"),
   sync(2),
   sync(1),
-  { ...bringBackText(1, "asked"), closed: true },
+  { a: "restoreOffer", d: 1, n: 0, text: "asked", closed: true },
   ...beside,
   move(1, 1, THERE),
   sync(1),
