@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [xcode-27]
+        runner: [macos-26, xcode-27]
         play: [crash]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: |
-          gh run download "$(cat proof/build-run)" -n "app-${{ matrix.runner }}" -D /tmp/dl
+          gh run download "${{ matrix.runner == 'xcode-27' && '51959522330' || '51954309683' }}" -n "app-${{ matrix.runner }}" -D /tmp/dl
           mkdir -p /tmp/in && tar -C /tmp/in -xzf /tmp/dl/out.tgz
       - if: matrix.play == 'taps'
         run: |
