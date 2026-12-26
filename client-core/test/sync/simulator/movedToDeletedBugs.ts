@@ -18,7 +18,21 @@ export const MOVED_TO_DELETED_BUGS: readonly Bug[] = [
     name: "waitingMoveDropped",
     what: "the deletion of an event takes away a task whose move to it did not leave yet",
     research: [],
-    patches: [[OFFERS, "(rows.some(isMove) && !isNew)", "(false && !isNew)"]],
+    patches: [
+      [OFFERS, "(rows.some(isMove) && !isRefused)", "(false && !isRefused)"],
+    ],
+  },
+  {
+    name: "acceptedMoveWaits",
+    what: "an event goes without a task that the account took there, because its move is still in the queue",
+    research: [],
+    patches: [
+      [
+        OFFERS,
+        "const rows = draft.rowsOf(task).filter(isOnlyHere)\n    const isRefused",
+        "const rows = draft.rowsOf(task)\n    const isRefused",
+      ],
+    ],
   },
   {
     name: "goneFromElsewhere",
@@ -27,7 +41,7 @@ export const MOVED_TO_DELETED_BUGS: readonly Bug[] = [
     patches: [
       [
         OFFERS,
-        '!isEvent.has(getOwnerEvent(find(task) ?? {}) ?? "") ||',
+        '!isEvent.has(getOwnerEvent(find(task) ?? task.fields) ?? "") ||',
         "false ||",
       ],
     ],

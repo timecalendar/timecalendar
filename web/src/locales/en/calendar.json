@@ -269,6 +269,33 @@
     "added": "Event added",
     "changed": "Event changed",
     "removed": "Event deleted",
+    "changedSeveral": "Events changed",
+    "removedSeveral": "Events deleted",
+    "scope": {
+      "change": "Change “{title}”?",
+      "remove": "Delete “{title}”?",
+      "changeAll": "Change all events?",
+      "changeFollowing": "Change this and following events?",
+      "deleteFollowing": "Delete the following dates?",
+      "this": "This event",
+      "following": "This and following events",
+      "all": "All events",
+      "day": "{weekday}, {month} {date}, {year}",
+      "dayOfYear": "{month} {date}",
+      "dayOfAnyYear": "{month} {date}, {year}",
+      "fromTo": "{first} to {last}",
+      "from": "From {first}",
+      "events": "{count, plural, one {# event} other {# events}}",
+      "past": "{count, plural, other {# in the past}}",
+      "tasks": "{count, plural, one {# task will also be deleted.} other {# tasks will also be deleted.}}",
+      "kept": "Dates you changed or that have tasks will stay.",
+      "changedMeanwhile": "These events changed in the meantime. Check your choice.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "confirmChange": "Change",
+      "confirmRemove": "Delete",
+      "confirmRemoveSeveral": "Delete {count} events"
+    },
     "repeat": {
       "repeats": "repeats",
       "days": "{every, plural, =1 {Every day} other {Every # days}}",
@@ -298,6 +325,7 @@
       "titleRequired": "A title is required.",
       "endBeforeStart": "The end must be after the start.",
       "dateMissing": "Enter a date and a time.",
+      "onlyThisDate": "Your changes will apply to this event only.",
       "goneHelp": "This event no longer exists. Save it to add it again."
     },
     "discard": {
@@ -494,7 +522,9 @@
     "notSaved": {
       "full": "This browser’s storage is full. Your change was not saved.",
       "failed": "Your change was not saved. Try again.",
-      "outdated": "Your change was not saved. Reload the page."
+      "outdated": "Your change was not saved. Reload the page.",
+      "eventChanged": "This event changed in the meantime. Your change was not saved.",
+      "undoRefused": "This event changed since then. It can no longer be undone."
     },
     "loading": "Opening your timetable",
     "slowLoading": "This is taking longer than expected. Reload the page."

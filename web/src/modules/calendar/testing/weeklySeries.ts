@@ -1,4 +1,5 @@
 import type { Day } from "@timecalendar/client-core/events"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import {
   firstDates,
   inOrder,
@@ -74,8 +75,11 @@ export const storeSeries = (
 ) =>
   writeWorkspace(tab, async (tx) => {
     for (const row of rows) await tx.add("personalEvents", row)
-    for (const mark of marks)
-      await tx.add("dateMarks", { ...mark, id: `hidden-${mark.date.day}` })
+    for (const mark of marks) {
+      const { event, day } = mark.date
+      const id = getDerivedId("dateMark", event, day)
+      await tx.add("dateMarks", { ...mark, id })
+    }
   })
 
 const taskRow = (owner: string, text: string): TaskRow => ({

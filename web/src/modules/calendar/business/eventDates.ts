@@ -2,10 +2,12 @@ import {
   datesBetween,
   type DatedContent,
   type DatedEvent,
+  familyOf,
   findDate,
   firstDate,
   intlClock,
   nextDate,
+  readDateOf,
   type ShownDate,
 } from "@timecalendar/client-core/events"
 import { taskCountOf } from "@timecalendar/client-core/tasks"
@@ -78,15 +80,20 @@ export function splitEvents(
 
 /** An event at the hours of a date, which can be the one of an event that replaced it. */
 function atDate({
-  event: { id, event },
+  event: stored,
   day,
   startsAt,
   endsAt,
 }: ShownDate<SeriesEvent>): WorkspaceEvent {
+  const { id, event } = stored
   const times = { start: startsAt.toISOString(), end: endsAt.toISOString() }
-  return day === null
-    ? { ...event, ...times }
-    : { ...event, ...times, day, key: keyOfDate({ id, day }) }
+  if (day !== null) {
+    const dateOf = { event: familyOf(stored), day }
+    return { ...event, ...times, day, dateOf, key: keyOfDate({ id, day }) }
+  }
+  // No series gives it any more, and it still has the name of its date.
+  const dateOf = stored.repeat ? null : readDateOf(stored.partOf)
+  return { ...event, ...times, ...(dateOf && { dateOf }) }
 }
 
 const withTasks =

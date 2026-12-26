@@ -43,10 +43,13 @@ import {
   checkOffers,
   type GoneBy,
   checkQuestion,
+  checkAsks,
+  checkKept,
   checkUntouched,
   type Copy,
   isSameDump,
   type Joining,
+  type Holding,
 } from "./joining"
 import {
   type Before,
@@ -83,6 +86,8 @@ import { toText } from "./toText"
 // judge and the server know the real time.
 
 const START = Date.UTC(2026, 9, 1, 8)
+/** After a sync that nothing stopped. What still waits cannot be sent. */
+const ALL_HEARD: readonly string[] = ["upToDate", "itemsRefused", "waiting"]
 const MINUTE = 60 * 1000
 /** Between two actions of the students. */
 const PACE = MINUTE
@@ -375,6 +380,10 @@ type Device = {
   busy: Busy | null
   /** The changes that the last answer settled, until the device has written it. */
   answered: readonly string[]
+  /** What the server said last, when it was no page. */
+  lastError: ErrorCode | null
+  /** What it held when the server last said that it does not know its account. */
+  unknownWith: Holding | null
 }
 
 type Kept = Pick<
@@ -397,6 +406,8 @@ export type WorldOptions = {
   readonly trace?: (line: string) => void
   /** Draws another order for what happens at once, as in two tabs. */
   readonly order?: number | undefined
+  /** A script written by hand: a sign-in that does nothing is a mistake in it. */
+  readonly isWritten?: boolean
   /** T54 connects the real server here. */
   readonly createServer?: (options: {
     now: () => number
@@ -428,6 +439,9 @@ export class World {
   readonly #getOldApp: () => Promise<App>
   readonly #apps: NonNullable<WorldOptions["apps"]>
   readonly #random: Random
+  readonly #isWritten: boolean
+  /** The calendars that the server once had: their token, then their id. */
+  readonly #imported = new Map<string, string>()
   /** Only the model spreads the records of a change over two pages. */
   readonly #isSpread: boolean
   readonly #addresses = new Map<string, string>()
@@ -435,6 +449,8 @@ export class World {
   readonly #subscriptions = new Map<string, string>()
   /** Nobody adds these as a new subscription: two of them would merge. */
   readonly #lostAddresses = new Set<string>()
+  /** The changes refused while the server did not have their calendar. */
+  readonly #rightlyRefused = new Set<string>()
   readonly #kept = new Map<number, Kept>()
   /** How far a device was after each of its writes. */
   readonly #progress = new WeakMap<Written, Progress>()
@@ -470,6 +486,7 @@ export class World {
       options.createStorage ?? (() => createMemoryStorage({ keeps: "device" }))
     this.#trace = options.trace ?? (() => {})
     this.#getOldApp = options.getOldApp ?? getOldApp
+    this.#isWritten = options.isWritten ?? false
     this.#apps = options.apps ?? { newest: NEW_APP, storing: STORING_APP }
     this.#isSpread = script.isSpread === true && !options.createServer
     this.judge = new Judge(
@@ -869,8 +886,11 @@ export class World {
       this.#trace(`      -> ${JSON.stringify(served)}`)
       await this.#step(device, process)
       if (fate === "loseAnswer") return lost
+      device.lastError = "error" in served ? served.error : null
       if ("error" in served) {
         const { error: code } = served
+        if (code === "ACCOUNT_NOT_STARTED")
+          device.unknownWith = await this.#read(device)
         const isErased = this.#erased.has(Number(person))
         // The request names its person, and somebody else took the session.
         const isOther =
@@ -900,7 +920,9 @@ export class World {
             })
             this.#sent.push({ person, request, device: device.id, at })
             this.#requested.push({ device: device.id, request })
-            return this.#serve(person, request)
+            const served = this.#serve(person, request)
+            this.#checkAnswer(request, served)
+            return served
           },
           request,
           { changes: request.changes, toPage: (answer) => answer },
@@ -1021,6 +1043,9 @@ export class World {
     const added = settled
       .filter((one) => one.link !== undefined && !one.delete)
       .map(keyOf)
+    const isRefused = ({ id }: AnyChange) =>
+      results.get(id)?.status === "refused"
+    const refused = new Set(settled.filter(isRefused).map(keyOf))
     for (let account = 0; account < this.#script.accounts; account += 1) {
       // With an account go all its items, and nobody deleted one of them.
       if (this.#ended.has(account)) continue
@@ -1040,6 +1065,7 @@ export class World {
           device !== null && this.devices[device]?.session === account
             ? added
             : [],
+        refused,
         course: this.server.getCourse(String(account)),
         delay,
       })
@@ -1306,6 +1332,7 @@ export class World {
       createdAt,
     }
     this.#addresses.set(token, address)
+    this.#imported.set(token, calendar.id)
     this.server.addCalendar(address, calendar)
     return calendar
   }
@@ -1461,11 +1488,24 @@ export class World {
   async #sync(device: Device, tab = 0): Promise<void> {
     if (device.isWithoutQueue || device.session === null) return
     this.#requests = 0
+    const since = this.#now
+    const isAlone = !device.busy && !device.onTheWay
     await this.#run(device, tab, (client) => client.start())
+    const { download } = await device.disk.storage.read([])
+    const before = await this.#read(device)
+    Object.assign(device, { unknownWith: null })
     for (let failures = 0; failures < 3; failures += 1) {
       const run = await this.#run(device, tab, (client) => client.syncNow())
       if (run === "killed") return
+      if (isAlone && device.unknownWith) {
+        // A download that was whole is compared first, and changes what is here.
+        if (download?.count == null) checkAsks(before, device.unknownWith)
+        checkKept(device.unknownWith, await this.#read(device))
+      }
       await this.#checkState(device, tab)
+      const status = device.tabs[tab]?.client.getState().status ?? "offline"
+      if (ALL_HEARD.includes(status) && run.retryAfterMs === null)
+        this.judge.synced(device, since, (await this.#read(device)).queue)
       if (run.retryAfterMs === null) return
       if (device.rest === "offline" && device.fates.length === 0) return
     }
@@ -1550,6 +1590,11 @@ export class World {
     device.account = null
   }
 
+  /** A random script does it often. In one written by hand, it is a mistake. */
+  #doesNothing({ id }: Device): void {
+    if (this.#isWritten) throw new Error(`signIn does nothing on device ${id}`)
+  }
+
   /**
    * What the student sees until the account is joined, or is not. D04 is checked
    * at each step: see `joining.ts`.
@@ -1564,7 +1609,9 @@ export class World {
       fates = [],
     }: Omit<SignIn, "a" | "d">,
   ): Promise<void> {
-    if (device.isWithoutQueue || account >= this.#script.accounts) return
+    if (device.isWithoutQueue || account >= this.#script.accounts)
+      return this.#doesNothing(device)
+    // The world also does it at the end, for each device.
     if (this.#ended.has(account)) return
     const { account: old, session: was } = device
     const { memory, download } = await device.disk.storage.read([])
@@ -1577,7 +1624,8 @@ export class World {
     const isOurs = old === account && memory?.account === this.#idOf(account)
     // A restore erased the account. Its student starts it again.
     const isAgain = old === account && !isOurs
-    if (was !== null && !(was === account && isAgain)) return
+    if (was !== null && !(was === account && isAgain))
+      return this.#doesNothing(device)
     this.#now += PACE
     if (isOurs) {
       this.judge.allows(account, await this.#dump(device))
@@ -1752,7 +1800,14 @@ export class World {
       isCopyOver:
         earlierCopy !== null &&
         isExpired(earlierCopy.savedAt, this.#now + device.clock * MINUTE),
-      addressOf: (token) => this.#addresses.get(token) ?? token,
+      // The server pairs two calendars by address only while it has both. Once a
+      // restore took the one of the device, nobody can know (`design.md`).
+      // The school link of a calendar that the server lost is known no more. So
+      // the sheet can count as added a calendar that the account holds already.
+      addressOf: (token) =>
+        this.server.hasCalendar(this.#imported.get(token) ?? "")
+          ? (this.#addresses.get(token) ?? token)
+          : token,
       knows: device.app.knows,
     }
     if (!isJoined || isOurs) checkCopyKept(joining)
@@ -1801,6 +1856,21 @@ export class World {
     for (const action of under.a === "all" ? under.actions : [under])
       await this.#act(action)
     Object.assign(device, { fates, session })
+  }
+
+  /**
+   * Case 111 of `edge-cases.md`: a restore erased the account of this device, and its
+   * student deleted the next one. The server knows neither, and tells it nothing more.
+   */
+  async #isForgotten({ disk, session, lastError }: Device): Promise<boolean> {
+    const { memory } = await disk.storage.read([])
+    return (
+      session !== null &&
+      this.#ended.has(session) &&
+      lastError === "ACCOUNT_NOT_STARTED" &&
+      memory !== null &&
+      !this.#deletedIds.has(memory.account)
+    )
   }
 
   /** Whether the account of this device was erased, and maybe started again. */
@@ -2012,6 +2082,8 @@ export class World {
       onTheWay: null,
       busy: null,
       answered: [],
+      lastError: null,
+      unknownWith: null,
     }
     this.devices.push(device)
     if (from) {
@@ -2099,7 +2171,20 @@ export class World {
   async #restoreServer(back = 0): Promise<void> {
     const ids = this.#describeAccounts().map(({ id }) => id)
     const holders = await this.#listHolders()
+    const there = [...this.#imported].filter(([, id]) =>
+      this.server.hasCalendar(id),
+    )
     if (!this.server.restore(back)) return
+    // Its backup holds every table: a calendar imported since is gone (T37).
+    const gone = there.filter(([, id]) => !this.server.hasCalendar(id))
+    this.judge.calendarsLost(new Set(gone.map(([token]) => token)))
+    this.judge.calendarsBack(
+      new Set(
+        [...this.#imported]
+          .filter(([, id]) => this.server.hasCalendar(id))
+          .map(([token]) => token),
+      ),
+    )
     // The deletions are done again before the server opens (D10).
     for (const account of this.#ended) {
       this.server.deleteAccount(String(account))
@@ -2580,15 +2665,20 @@ export class World {
     for (let round = 0; round < 3; round += 1)
       for (const device of signedIn) await this.#syncWith(device, [])
 
+    const forgotten = new Set<Device>()
+    for (const device of signedIn)
+      if (await this.#isForgotten(device)) forgotten.add(device)
     for (const device of this.devices) {
       if (device.isGone) continue
       const holding = await this.#holdingOf(device)
       this.judge.stillOffers(holding.offers)
-      if (device.session === null)
+      if (device.session === null || forgotten.has(device))
         this.judge.stillOut(device.id, device.account, holding)
     }
     for (let account = 0; account < this.#script.accounts; account += 1) {
-      const own = signedIn.filter(({ session }) => session === account)
+      const own = signedIn.filter(
+        (one) => one.session === account && !forgotten.has(one),
+      )
       if (own.length === 0) continue
       for (const device of own) await this.#compare(device, account)
       const witnesses = await Promise.all(
@@ -2616,10 +2706,49 @@ export class World {
   }
 
   /**
+   * `calendar_not_found` is right only for the link of a calendar that a server gave
+   * once, and does not have at that moment.
+   */
+  #checkAnswer(
+    request: Request,
+    served: ReturnType<SimulatedServer["sync"]>,
+  ): void {
+    if (!("answer" in served)) return
+    for (const result of served.answer.results) {
+      const refused = "refused" in result ? (result.refused ?? []) : []
+      if (!refused.some(({ reason }) => reason === "calendar_not_found"))
+        continue
+      const { id } = result
+      const change = request.changes.find((one) => one.id === id)
+      if (!change) continue
+      const { kind, link } = change
+      const calendar =
+        kind === "calendar" ? this.#imported.get(link ?? "") : undefined
+      if (!calendar)
+        throw new Violation(
+          "REFUSED",
+          `the server finds no calendar for a ${kind} with the link ${link}, which nobody gave`,
+        )
+      if (this.server.hasCalendar(calendar))
+        throw new Violation(
+          "REFUSED",
+          `the server has the calendar of ${link}, and refuses it`,
+        )
+      if (refused.every(({ reason }) => reason === "calendar_not_found"))
+        this.#rightlyRefused.add(id)
+    }
+  }
+
+  /**
    * The server refuses a text that is too long, a calendar it does not have, and
    * any new item in an account that is full.
    */
-  #checkRefusal({ id }: Device, dump: Dump, row: QueueRow): void {
+  #checkRefusal(
+    { id }: Device,
+    dump: Dump,
+    row: QueueRow,
+    { queue, theirs }: { queue: readonly QueueRow[]; theirs: Dump },
+  ): void {
     if (row.refused.length === 0) return
     // No text and no lost calendar makes a change that the engine built wrong.
     const isBadlyBuilt = row.refused.some(
@@ -2642,10 +2771,26 @@ export class World {
     const isTooLong = names.some((name) =>
       isRefused(JSON.stringify(item.fields[name] ?? null)),
     )
-    const isLost = item.kind === "calendar" && this.#isMissing(item)
+    // The account has the item: nothing is refused for its calendar any more.
+    const isLost =
+      !theirs.has(keyOf(row)) &&
+      item.kind === "calendar" &&
+      this.#isMissing(item)
     const isFull = this.#wasFull && row.action === "create"
-    const isRight = isTooLong || isLost || isFull
-    if (!isRight && !this.#isFirstRefusal(id, keyOf(row), names))
+    // It was right when the server gave it (`#checkAnswer`). A restore may have
+    // brought the calendar back since: it stays refused until the student changes it
+    // (D05), and so do the edits that wait behind it. But not once the account has it.
+    const isRight =
+      !theirs.has(keyOf(row)) &&
+      queue.some(
+        (one) =>
+          this.#rightlyRefused.has(one.id) &&
+          (one.id === row.id ||
+            (keyOf(one) === keyOf(row) &&
+              row.refused.every(({ reason }) => reason === "incomplete"))),
+      )
+    const isFirst = () => this.#isFirstRefusal(id, keyOf(row), names)
+    if (!isTooLong && !isLost && !isFull && !isRight && !isFirst())
       throw new Violation(
         "REFUSED",
         `device ${id} may not send ${keyOf(row)}, and nothing is wrong with it: ${JSON.stringify(row.refused)}`,
@@ -2710,7 +2855,8 @@ export class World {
       }),
     )
     const mine = toDump(records)
-    for (const row of queue) this.#checkRefusal(device, mine, row)
+    for (const row of queue)
+      this.#checkRefusal(device, mine, row, { queue, theirs })
     const describe = (dump: Dump, key: string) => {
       const found = dump.get(key)
       if (!found) return "nothing"

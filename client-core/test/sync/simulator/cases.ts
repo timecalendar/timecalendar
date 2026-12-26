@@ -2479,11 +2479,11 @@ const FROM_RANDOM: readonly Case[] = [
       [CALENDAR],
       0,
       [
-        backUpServer,
         add(0),
+        add(2),
+        backUpServer,
         sync(0),
         sync(1),
-        add(2),
         remove(0),
         type(1, "my name"),
         restoreServer,
@@ -3445,6 +3445,8 @@ const FROM_RANDOM: readonly Case[] = [
       add(1),
       { a: "backUp", d: 1 },
       add(0, 0, 2),
+      // The backup has the calendars, and nothing of the account yet.
+      backUpServer,
       sync(0),
       edit(1, calendarColor),
       { a: "kill", d: 1, after: 12 },
@@ -3476,6 +3478,7 @@ const FROM_RANDOM: readonly Case[] = [
       edit(1, calendarColor),
       wipe,
       add(0, 0, 4),
+      backUpServer,
       sync(1),
       step(0),
       step(0),
@@ -3915,6 +3918,94 @@ const ADDED_AGAIN: readonly Case[] = [
       { devices: 1 },
     ),
     { accepts: ["secondLink"], check: keepsFirstLink },
+  ),
+  define(
+    // Seed 17154187. The restore took the calendar "K" of device 1, which adds it
+    // twice: once again with a new link, and once as another one. Both go into the
+    // one of device 0, that the account has by then (D05).
+    "again: two calendars of one address in one request, and the account has a third",
+    script([CALENDAR], 1, [
+      add(1, 0, 1),
+      sync(1),
+      restoreServer,
+      add(0, 0, 1),
+      add(1, 0, 1),
+      addAgain(1, 1),
+      sync(0),
+      sync(1),
+    ]),
+    { check: isLinked(2) },
+  ),
+  define(
+    // Seed 17325817. The server refuses the calendar whose link went with the restore.
+    // Added again, it goes into the new one of the same school.
+    "again: a refused calendar went into no other one, and goes into the new one later",
+    script(
+      [CALENDAR],
+      1,
+      [remove(0), add(0), restoreServer, sync(0), add(0), addAgain(0, 1)],
+      {},
+    ),
+    { check: isLinked(1) },
+  ),
+  define(
+    // Seed 17300792. Device 0 has two calendars of one school, and the restore took
+    // the link of the first. It stays there with its name, and the account has the second.
+    "again: a device joins with two calendars of one school, and one is refused",
+    script(
+      [CALENDAR],
+      0,
+      [
+        add(0),
+        restoreServer,
+        add(0),
+        edit(0, calendarName),
+        signIn(0),
+        edit(0, calendarName),
+      ],
+      { devices: 1, signedIn: false },
+    ),
+    { accepts: ["refused"] },
+  ),
+  define(
+    // Seed 17206258. The new link is typed in the first account. The restore brings
+    // the calendar back while device 0 takes it to the second one.
+    "again: a calendar that a restore brought back goes to another account with its first link",
+    script(
+      [CALENDAR],
+      1,
+      [
+        { a: "signOut", d: 0, mode: "keep" },
+        loseCalendar,
+        addAgain(1),
+        { a: "signIn", d: 0, account: 1, choice: "add", under: restoreServer },
+      ],
+      { accounts: 2 },
+    ),
+    { accepts: ["restore"], check: isLinked(1) },
+  ),
+  define(
+    // Seed 17024515. The restore erased the account and brought the calendar back.
+    // Device 0 starts the account again with the first link.
+    "again: the account starts again with a calendar that is back, and the second link comes later",
+    script(
+      [CALENDAR],
+      1,
+      [
+        signIn(0),
+        sync(0),
+        loseCalendar,
+        signIn(1),
+        restoreServer,
+        addAgain(1),
+        signIn(0),
+        signIn(1),
+        sync(0),
+        sync(1),
+      ],
+      { signedIn: false },
+    ),
+    { accepts: ["secondLink"], check: isLinked() },
   ),
   define(
     "again: a calendar lost a second time takes the second link",
@@ -4382,9 +4473,9 @@ const comparedCopies = (...edits: readonly Action[]): Script =>
     add(0),
     sync(0),
     sync(1),
-    backUpServer,
     remove(0),
     add(0),
+    backUpServer,
     sync(0),
     sync(1),
     restoreServer,
@@ -4575,9 +4666,9 @@ const AFTER_RESTORE: readonly Case[] = [
     "again: a restore takes the first of two links, and the second still waits",
     script([CALENDAR], 1, [
       loseCalendar,
-      backUpServer,
       addAgain(0),
       addAgain(1),
+      backUpServer,
       sync(0),
       restoreServer,
     ]),
@@ -4591,11 +4682,10 @@ const AFTER_RESTORE: readonly Case[] = [
       backUpServer,
       add(0),
       sync(0),
-      loseCalendar,
       sync(1),
       type(0, "typed", calendarName),
-      addAgain(1),
       restoreServer,
+      addAgain(1),
       sync(1),
       sync(0),
     ]),
@@ -4750,8 +4840,8 @@ const NEVER_SENT: readonly Case[] = [
         add(0),
         signIn(0),
         signIn(1),
-        backUpServer,
         add(1),
+        backUpServer,
         type(1, "typed later"),
         sync(1),
         restoreServer,

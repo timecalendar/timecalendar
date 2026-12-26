@@ -1,7 +1,7 @@
 import {
   add,
-  all,
   backUpServer,
+  all,
   CALENDAR,
   type Case,
   calendarColor,
@@ -157,9 +157,10 @@ export const REMOVED_CALENDARS: readonly Case[] = [
     shared(
       remove(0),
       { a: "backUp", d: 0 },
+      add(0),
+      backUpServer,
       { a: "tabs", d: 0, fates: [] },
       { a: "fromBackup", d: 0 },
-      add(0),
       restoreServer,
     ),
     { accepts: ["restoredCalendar"], check: isGone },
@@ -227,6 +228,7 @@ export const REMOVED_CALENDARS: readonly Case[] = [
     script([CALENDAR], 1, [
       remove(0),
       add(0),
+      backUpServer,
       type(0, "new", calendarName),
       sync(0),
       sync(1),
@@ -330,6 +332,7 @@ export const REMOVED_CALENDARS: readonly Case[] = [
       0,
       [
         add(0),
+        backUpServer,
         join(0, "add"),
         sync(0),
         join(1, "add"),

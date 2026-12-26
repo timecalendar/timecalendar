@@ -309,3 +309,42 @@ export const MOVED_TO_DELETED: readonly Case[] = [
     { check: all(offersNothing(0, 1), ends("task", "old", "text")) },
   ),
 ]
+
+/** Only in pages of 2, and with a server that `design.md` would allow: see `isSpread`. */
+export const MOVED_BETWEEN_PAGES: readonly Case[] = [
+  // The account took the move, and the server says so before the deletion of the event. The
+  // page that brings this deletion ends before the one of the task: an edit that lost puts
+  // another event on it.
+  define(
+    "move to a deleted event: its move is in the account, and its deletion comes later",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        ...["Here", "There", "Older", "Other"].flatMap((name, n) => [
+          add(0, event),
+          named(n, name),
+        ]),
+        add(0, task, HERE),
+        write(0, "old"),
+        sync(0),
+        sync(1),
+        moveTo(0, THERE),
+        named(2, "Older again"),
+        { ...named(2, "Newer"), d: 1 },
+        { ...named(3, "Changed"), d: 1 },
+        sync(1),
+        step(0),
+        write(0, "important"),
+        sync(1),
+        removeEvent(1, THERE),
+        sync(1),
+        step(0),
+        sync(0),
+        sync(1),
+      ],
+      { page: 2, isSpread: true },
+    ),
+    { check: offers(0, "personalEvent", 1, "There", "important") },
+  ),
+]

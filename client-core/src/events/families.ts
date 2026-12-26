@@ -145,6 +145,10 @@ export function gives<E extends DatedEvent>(
 export const nameOf = ({ shift }: Repeat, day: number): Day =>
   dayOfNumber(day - shift)
 
+/** The name of the first date of a rule, also when that date is hidden. */
+export const firstNameOf = (repeat: Repeat): Day =>
+  nameOf(repeat, numberOfDay(repeat.from))
+
 /** Every series, and `alone` the events that show once, at their own time. */
 export function openContent<E extends DatedEvent>(
   { events, marks }: DatedContent<E>,
@@ -177,8 +181,7 @@ export function openContent<E extends DatedEvent>(
     if (event.repeat) {
       const repeat = isDamaged ? null : readRepeat(event.repeat, clockOf)
       const clock = repeat && clockOf(repeat.zone)
-      const from =
-        partOf?.day ?? (repeat && nameOf(repeat, numberOfDay(repeat.from)))
+      const from = partOf?.day ?? (repeat && firstNameOf(repeat))
       const family = openFamily(partOf?.event ?? event.id)
       if (from) family.starts.push(from)
       if (repeat && clock && from)

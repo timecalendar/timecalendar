@@ -17,6 +17,7 @@ import {
   EVENT,
   holds,
   lines,
+  loseCalendar,
   MARK,
   note,
   offers,
@@ -71,8 +72,8 @@ const leaveWith = (
 })
 /** Only device 0 has the color, and it removes the calendar between two restores. */
 const removedThenErased: readonly Action[] = [
-  backUpServer,
   add(0),
+  backUpServer,
   join(0, "add"),
   sync(0),
   join(1, "add"),
@@ -302,6 +303,40 @@ const RESTORES: readonly Case[] = [
   ),
 ]
 
+/** Device 1 has an edit of an erased account. Its student starts it again on device 0. */
+const nextOneOpen: readonly Action[] = [
+  ...sharedThenErased,
+  type(1, "not sent"),
+  join(0, "add"),
+  sync(0),
+]
+const nextOneEnded = [...nextOneOpen, { a: "endAccount", d: 0 }] as const
+/** Case 111 of `edge-cases.md`. */
+export const STILL_SIGNED_IN = apart([EVENT], [...nextOneEnded, sync(1)])
+export const NEXT_ONE_OPEN = apart([EVENT], [...nextOneOpen, step(1)])
+const keepsItsEdit = all(shows(1, "not sent"), ({ devices }) => {
+  const queue = devices[1]?.queue
+  demand(queue?.length === 1, "the edit still waits on device 1", queue)
+})
+
+/** A bug or a tool empties the tables of device 0, and its student adds an event. */
+const wipe: Action = { a: "wipe", d: 0 }
+export const TYPED_AFTER_WIPE = apart(
+  [EVENT],
+  [
+    add(0),
+    join(0, "add"),
+    sync(0),
+    restoreServer,
+    type(0, "lost with the tables"),
+    wipe,
+    add(0, 0, 1),
+    type(0, "typed later", title, 1),
+    sync(0),
+    sync(0),
+  ],
+)
+
 /** Its lost value was typed after the first restore: nothing had to be repaired. */
 export const TYPED_BETWEEN =
   "restore: two backups in the wrong order, with a value typed between them"
@@ -391,6 +426,7 @@ const CALENDARS: readonly Case[] = [
       [CALENDAR],
       [
         add(0),
+        backUpServer,
         join(0, "add"),
         sync(0),
         join(1, "add"),
@@ -867,22 +903,78 @@ const ERASED: readonly Case[] = [
     "erased account: another phone starts it again and deletes it, and this one keeps its data and its edit",
     apart(
       [EVENT],
+      [...nextOneEnded, sync(1), { a: "signOut", d: 1, mode: "ended" }],
+    ),
+    { check: keepsItsEdit },
+  ),
+  define(
+    // Seed 235504350 of the offers. The server knows neither account any more.
+    "erased account: another phone starts it again and deletes it, and this one stays signed in",
+    STILL_SIGNED_IN,
+    { check: keepsItsEdit },
+  ),
+  define(
+    // Seeds 5337, 9553 and 10667. The subject of its repair is gone: nothing to send.
+    "erased account: the tables of a device were emptied before it asks",
+    apart([SUBJECT], [join(0, "add"), restoreServer, wipe, sync(0)], {
+      shared: 1,
+    }),
+    {
+      check: ({ devices }) => {
+        const { queue = [], records = [] } = devices[0] ?? {}
+        demand(queue.length + records.length === 0, "nothing left", devices)
+      },
+    },
+  ),
+  define(
+    "erased account: the tables were emptied, and its student types again",
+    TYPED_AFTER_WIPE,
+    { check: shows(0, "typed later") },
+  ),
+  define(
+    // The whole download is compared before the server says that it knows nothing.
+    "erased account: a restore comes between a download and its comparison",
+    apart(
+      [EVENT],
       [
-        ...sharedThenErased,
-        type(1, "not sent"),
+        backUpServer,
         join(0, "add"),
+        join(1, "add"),
+        add(0),
+        type(0, "downloaded"),
         sync(0),
-        { a: "endAccount", d: 0 },
+        { a: "upgrade", d: 1 },
+        { a: "kill", d: 1, after: 12 },
         sync(1),
-        { a: "signOut", d: 1, mode: "ended" },
+        restoreServer,
+        sync(1),
+      ],
+      { oldApp: true },
+    ),
+    { check: shows(1, "downloaded") },
+  ),
+  define(
+    // The refusal of its creation comes from the device itself, before it asks.
+    "erased account: a calendar is renamed on a phone that never had its link",
+    apart(
+      [CALENDAR],
+      [
+        backUpServer,
+        join(0, "add"),
+        join(1, "add"),
+        backUpServer,
+        add(0),
+        sync(0),
+        loseCalendar,
+        sync(1),
+        restoreServer,
+        sync(1),
+        type(1, "renamed", calendarName),
+        { a: "restoreServer", back: 1 },
+        sync(1),
       ],
     ),
-    {
-      check: all(shows(1, "not sent"), ({ devices }) => {
-        const queue = devices[1]?.queue
-        demand(queue?.length === 1, "the edit still waits on device 1", queue)
-      }),
-    },
+    { check: shows(1, "renamed") },
   ),
   define(
     "erased account: a value typed twice waits, and another phone was first",

@@ -1,4 +1,5 @@
 import {
+  backUpServer,
   add,
   all,
   bringBack,
@@ -147,6 +148,7 @@ export const JOINING_RULE_CASES: readonly Case[] = [
       [CALENDAR],
       [
         add(0),
+        backUpServer,
         signIn(0),
         sync(0),
         signIn(1),

@@ -1,7 +1,15 @@
 import { act, renderHook } from "@testing-library/react"
 import type { Day } from "@timecalendar/client-core/events"
 import { startOfDay } from "date-fns"
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest"
 import { collectDayItems } from "../components/MobileDayView/dayItems"
 import { collectUpcomingExams } from "../components/UpcomingExamsPanel/upcomingExams"
 import { useWorkspaceStore } from "../store/calendarStore"
@@ -446,6 +454,47 @@ describe("an event and its day", () => {
     return hook
   }
 
+  /** The time after which a date that is missing is gone. */
+  const pass = () => act(() => void vi.advanceTimersByTime(1000))
+  beforeEach(() => {
+    vi.useFakeTimers()
+    return () => vi.useRealTimers()
+  })
+
+  // The timetable hears of the marks and of the events one after the other.
+  it("stays open while a date gets its own event, and while an undo takes it back", () => {
+    const { result, rerender } = openDetails()
+    const day = "2026-11-12"
+    const time = {
+      start: "2026-11-12T17:30:00.000Z",
+      end: "2026-11-12T19:00:00.000Z",
+    }
+    const own = {
+      ...BASKET,
+      id: "own",
+      title: "Match",
+      time,
+      repeat: null,
+      partOf: { event: "basket", day },
+    }
+    const { rows, marks } = WEEKLY_SERIES
+    const hidden = [...marks, hideDate(day)]
+    act(() => result.current.follow({ event: "own", day }))
+    rerender(read({ rows, marks: hidden }))
+    expect(result.current.open).toBe(true)
+    rerender(read({ rows: [...rows, own], marks: hidden }))
+    pass()
+    expect(result.current.open).toBe(true)
+    expect(result.current.selectedEvent?.title).toBe("Match")
+
+    rerender(read({ rows, marks: hidden }))
+    expect(result.current.open).toBe(true)
+    rerender(events)
+    pass()
+    expect(result.current.open).toBe(true)
+    expect(result.current.selectedEvent?.title).toBe("Basket")
+  })
+
   it("stays open on its own date when the series changes", () => {
     const { result, rerender } = openDetails()
     const rows = [{ ...BASKET, title: "Volley" }, ON_FRIDAY]
@@ -466,6 +515,7 @@ describe("an event and its day", () => {
   ])("closes when %s, and stays closed after an undo", (_name, stored) => {
     const { result, rerender } = openDetails()
     rerender(read(stored))
+    pass()
     expect(result.current.open).toBe(false)
     // The sheet does not empty while it closes.
     expect(result.current.selectedEvent?.start).toBe("2026-11-12T17:30:00.000Z")

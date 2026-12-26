@@ -106,6 +106,67 @@ describe("writeWorkspace", () => {
   })
 })
 
+describe("a work of several edits", () => {
+  const saved = async (work: WorkspaceWork<void>) => {
+    const edits: string[][] = []
+    const spied: WorkspaceBackend = {
+      ...backend,
+      transaction: (run) =>
+        backend.transaction((tables) =>
+          run({
+            ...tables,
+            save: (writes, all = []) => {
+              for (const { writes: own, order } of all)
+                edits.push(
+                  order.map(
+                    ([table, key]) =>
+                      `${key} ${JSON.stringify(own.get(table)?.get(key))}`,
+                  ),
+                )
+              return tables.save(writes, all)
+            },
+          }),
+        ),
+    }
+    await writeWorkspace(spied, work)
+    return edits
+  }
+
+  it("gives each one its own rows, and saves the last of each", async () => {
+    const edits = await saved(async (tx) => {
+      await tx.add("subjects", { key: "algo", note: "PC" })
+      tx.separate()
+      await tx.add("subjects", { key: "maths", note: "Règle" })
+      tx.separate()
+      await tx.set("subjects", "algo", { note: "Souris" })
+    })
+    expect(edits).toEqual([
+      ['algo {"key":"algo","note":"PC"}'],
+      ['maths {"key":"maths","note":"Règle"}'],
+      ['algo {"key":"algo","note":"Souris"}'],
+    ])
+    expect(await savedSubject()).toEqual({ key: "algo", note: "Souris" })
+  })
+
+  it("is one edit when nothing separates it", async () => {
+    const edits = await saved(async (tx) => {
+      await tx.add("subjects", { key: "algo", note: "PC" })
+      await tx.set("subjects", "algo", { note: "Souris" })
+    })
+    expect(edits).toEqual([['algo {"key":"algo","note":"Souris"}']])
+  })
+
+  it("leaves out of the undo what is not for it", async () => {
+    const { changes } = await write(async (tx) => {
+      await tx.withoutUndo.add("subjects", { key: "algo", note: "PC" })
+      await tx.set("calendars", "c1", { name: "M1" })
+    })
+    await write(undoWork(changes))
+    expect(await savedSubject()).toEqual({ key: "algo", note: "PC" })
+    expect(await savedCalendar()).toEqual(calendar)
+  })
+})
+
 describe("the timetables of a write", () => {
   const TOKEN = "token-one"
   const row = (syncedAt: string) => ({ token: TOKEN, events: [], syncedAt })

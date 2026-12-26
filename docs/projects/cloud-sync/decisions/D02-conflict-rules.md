@@ -153,7 +153,9 @@ all. A task deleted for itself is offered alone.
    ticked by mistake. If the restore command was forgotten, a value written since the restore can also be replaced. When
    the server is restored again, from a newer backup than at the last restore that a device heard of, this device gives
    back only what did not change between the two backups. For the rest, the value of the newer backup stays, even when
-   this device had a later one. A restore that this device had not heard of does not count. An app that was not updated
+   this device had a later one. A restore that this device had not heard of does not count. A calendar added, or added
+   again, after the backup can be gone from the account too. If the backup has a living calendar in its place, that one
+   is back. Otherwise the student adds it again. An app that was not updated
    cannot send a field or a kind that came after it for an item that the account has: it only keeps it. So when the
    backup holds an earlier value of such a field, and the later one is left only on devices with such an app, the
    earlier value stays, also after their update.
@@ -334,6 +336,9 @@ It accepts no other. It does not play loss 14, because it gives the new epoch at
 - D02, no new rule (loss 4 also covers a text that was brought back and not sent yet): approved by advisor (Claude Opus 5.6
   xhigh, task cloud-sync-server-1-advisor-restored-marker-r3, round 3), 2026-12-25, verdict `approve_with_edits`; mandate:
   "auto until the end"; evidence seed 9615 of `--offers` at `34c35703d`
+- D02, amendment (a calendar added, or added again, after the backup, in the third loss): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-refused-calendar-restore-r1, round 1), 2026-12-25, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `584de508a`
 - D02, amendment (an undo puts back what the phone keeps without showing it): approved by advisor (Claude Opus 5.6 xhigh,
   task repeat-gate-oldApp-r2, round 2), 2026-12-25, verdict `approve_with_edits`, required edits applied; mandate: "hey
   can we go further and auto until the end this project"; evidence #906 at `d7b8e1381`

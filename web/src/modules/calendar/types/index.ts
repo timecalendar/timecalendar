@@ -1,4 +1,4 @@
-import type { Day, Repeat } from "@timecalendar/client-core/events"
+import type { DateOf, Day, Repeat } from "@timecalendar/client-core/events"
 import type { ExamResolution } from "@timecalendar/client-core/exams"
 import type { ImportFailure } from "@timecalendar/client-core/import-recovery"
 import type { TaskCount } from "@timecalendar/client-core/tasks"
@@ -129,6 +129,11 @@ export type WorkspaceEvent = CalendarEventData & {
   personalId?: string
   /** The day in the name of this date, when the event repeats. */
   day?: Day
+  /**
+   * The name of a date of a series, or of an event that replaced one. It stays when the
+   * date gets another id or another day.
+   */
+  dateOf?: DateOf
   /** Set when the event repeats, and on a changed date of one that repeats. */
   repeat?: EventRepeat
   /** Original feed title when customized by a local subject rule. */

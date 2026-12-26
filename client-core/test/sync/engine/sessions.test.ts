@@ -382,6 +382,71 @@ describe("a refused calendar that the account has later", () => {
     ])
   })
 
+  it("sends the name of the calendar added again, when an older one was accepted", async () => {
+    const creation = row({
+      ...CALENDAR,
+      id: "creation",
+      action: "create",
+      fields: ["name"],
+      at: iso(NOW - 120_000),
+      refused: missing,
+    })
+    const name = row({ ...CALENDAR, id: "name", fields: ["name"], at: typedAt })
+    const device = await createDevice(
+      joined({}, [here], [{ ...name, accepted: 42 }, creation]),
+    )
+    device.answer(heard, accept)
+    await device.client.syncNow()
+    expect(device.requests[1]?.changes).toMatchObject([
+      { at: creation.at, set: { name: "Typed here" }, replaces: ["creation"] },
+    ])
+    expect((await device.read()).records).toMatchObject([
+      { fields: { name: "Typed here" }, calendar: { token: "again" } },
+    ])
+  })
+
+  it("sends nothing older than a later name that the account took", async () => {
+    const creation = row({
+      ...CALENDAR,
+      id: "creation",
+      action: "create",
+      fields: ["name", "visible"],
+      at: iso(NOW - 120_000),
+      refused: tooLong,
+    })
+    const name = row({ ...CALENDAR, id: "name", fields: ["name"], at: typedAt })
+    const device = await createDevice(
+      joined({}, [here], [creation, { ...name, accepted: 42 }]),
+    )
+    device.answer(heard, accept)
+    await device.client.syncNow()
+    expect(device.requests[1]?.changes).toEqual([
+      expect.objectContaining({ at: creation.at, set: { visible: true } }),
+    ])
+    expect((await device.read()).queue).toEqual([])
+  })
+
+  it("sends the name with the time of the calendar added again, when an older one waited", async () => {
+    const ref = { ...CALENDAR, fields: ["name"] }
+    const queue = [
+      row({ ...ref, id: "name", at: typedAt, refused: behind }),
+      row({
+        ...ref,
+        id: "creation",
+        action: "create",
+        at: iso(NOW),
+        refused: missing,
+      }),
+    ]
+    const device = await createDevice(joined({}, [here], queue))
+    device.answer(heard, accept)
+    await device.client.syncNow()
+    expect(device.requests[1]?.changes.at(-1)).toMatchObject({
+      at: iso(NOW),
+      set: { name: "Typed here" },
+    })
+  })
+
   it("sends them to the calendar that stays, when the account has another copy", async () => {
     const color = { ...CALENDAR, fields: ["color"], at: typedAt }
     const device = await createDevice(
@@ -427,6 +492,126 @@ describe("a refused calendar that the account has later", () => {
     ])
     expect((await device.read()).queue).toMatchObject([
       { record: "kept", fields: ["name"], refused: tooLong },
+    ])
+  })
+
+  // The app was updated, so it reads the whole account before it sends anything.
+  const afterUpdate = async (
+    calendar: NonNullable<LocalRecord["calendar"]> | null,
+    {
+      at = null,
+      isDead = false,
+      queue = [
+        row({
+          ...CALENDAR,
+          id: "creation",
+          action: "create",
+          fields: ["name"],
+          at,
+        }),
+        row({ ...CALENDAR, id: "hide", fields: ["visible"], at: typedAt }),
+      ],
+    }: {
+      at?: string | null
+      isDead?: boolean
+      queue?: readonly QueueRow[]
+    } = {},
+  ) => {
+    const fields = { name: "Typed here", visible: false }
+    const hidden = { ...CALENDAR, fields, calendar }
+    const device = await createDevice(joined({ format: 0 }, [hidden], queue))
+    device.answer(
+      page({
+        records: [live({ ...there, ...(isDead && { calendar: null }) }, 42)],
+        position: 42,
+        count: 1,
+      }),
+      (request) =>
+        request.changes.length > 0
+          ? accept(request)
+          : ok(page({ position: 42 })),
+    )
+    await device.client.syncNow()
+    return device
+  }
+
+  it("takes the link of the account when this phone never had one", async () => {
+    const device = await afterUpdate(null)
+    expect(device.requests[1]?.changes).toMatchObject([
+      { at: null, set: { name: "Typed here" } },
+      { at: typedAt, set: { visible: false } },
+    ])
+    for (const change of device.requests[1]?.changes ?? [])
+      expect(change).not.toHaveProperty("link")
+    expect((await device.read()).records).toMatchObject([
+      { calendar: { token: "again" } },
+    ])
+  })
+
+  it("sends the edits when neither side has a link: that creation is over", async () => {
+    const typed = await afterUpdate(null, { isDead: true, at: typedAt })
+    expect(typed.requests[1]?.changes).toMatchObject([
+      { at: typedAt, set: { name: "Typed here" } },
+      { at: typedAt, set: { visible: false } },
+    ])
+    for (const change of typed.requests[1]?.changes ?? [])
+      expect(change).not.toHaveProperty("link")
+    expect((await typed.read()).queue).toEqual([])
+    // The same for a creation that nobody typed.
+    const repair = await afterUpdate(null, { isDead: true })
+    expect(repair.requests[1]?.changes).toMatchObject([
+      { at: null, set: { name: "Typed here" } },
+      { at: typedAt, set: { visible: false } },
+    ])
+  })
+
+  it("takes the living calendar of the account in place of a link it cannot give", async () => {
+    const device = await afterUpdate(null, { at: typedAt })
+    expect(device.requests[1]?.changes).toMatchObject([
+      { at: typedAt, set: { name: "Typed here" } },
+      { at: typedAt, set: { visible: false } },
+    ])
+    expect((await device.read()).records).toMatchObject([
+      { calendar: { token: "again" } },
+    ])
+  })
+
+  // The other field changed after the repair, which was made again behind the name.
+  const nameThenRepair = (refused: QueueRow["refused"]) => [
+    row({ ...CALENDAR, id: "name", fields: ["name"], at: typedAt, refused }),
+    row({
+      ...CALENDAR,
+      id: "repair",
+      action: "create",
+      fields: ["name", "visible"],
+      at: null,
+    }),
+    row({ ...CALENDAR, id: "hide", fields: ["visible"], at: iso(NOW) }),
+  ]
+
+  it("sends a name once, that was typed before the repair", async () => {
+    const device = await afterUpdate(null, { queue: nameThenRepair([]) })
+    expect(device.requests[1]?.changes).toMatchObject([
+      { id: "name", at: typedAt, set: { name: "Typed here" } },
+      { id: "hide", set: { visible: false } },
+    ])
+  })
+
+  it("does not send a refused name again with the values of a repair", async () => {
+    const device = await afterUpdate(null, { queue: nameThenRepair(tooLong) })
+    expect(device.requests[1]?.changes).toMatchObject([
+      { id: "hide", set: { visible: false } },
+    ])
+    expect((await device.read()).queue).toMatchObject([
+      { id: "name", refused: tooLong },
+    ])
+  })
+
+  it("sends the link of this phone when it has one", async () => {
+    const device = await afterUpdate(onServer("mine"))
+    expect(device.requests[1]?.changes).toMatchObject([
+      { link: "mine" },
+      { at: typedAt, set: { visible: false } },
     ])
   })
 

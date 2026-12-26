@@ -8,6 +8,7 @@ export async function runCase(
   options: WorldOptions = {},
 ): Promise<{ failure: Error | null; used: readonly Exception[] }> {
   const { failure, used, end } = await runScript(script, {
+    isWritten: true,
     ...options,
     order: options.order ?? order,
   })

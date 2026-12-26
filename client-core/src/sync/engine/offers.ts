@@ -338,14 +338,17 @@ export function applyDeletions(deletions: Deletions): void {
       isCut && rows.length > 0 && rows.every(({ action }) => action === "set")
     )
   }
-  // The account has this task on another event. The answer to its move says later what
-  // becomes of it, also when that move goes to this event.
-  const isElsewhere = (task: RecordRef) => {
+  // The account has this task on another event, or may have it: a creation can be there
+  // with its answer lost. The answer to its move says later what becomes of it, also when
+  // that move goes to this event.
+  const isElsewhere = (task: LocalRecord) => {
     const rows = draft.rowsOf(task).filter(isOnlyHere)
-    const isNew = rows.some(({ action }) => action === "create")
+    const isRefused = rows.some(
+      ({ action, refused }) => action === "create" && refused.length > 0,
+    )
     return (
-      !isEvent.has(getOwnerEvent(find(task) ?? {}) ?? "") ||
-      (rows.some(isMove) && !isNew)
+      !isEvent.has(getOwnerEvent(find(task) ?? task.fields) ?? "") ||
+      (rows.some(isMove) && !isRefused)
     )
   }
   // The tasks that the server never knew have no deletion of their own.

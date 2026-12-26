@@ -24,11 +24,11 @@ const create = (event: string): Edit => ({
   record: event,
   fields: FIELDS,
 })
-const createTask = (record: string, event: string): Edit => ({
+const createTask = (record: string, event: string, text = record): Edit => ({
   do: "create",
   kind: "task",
   record,
-  fields: { owner: on(event), text: record, done: false, position: "a0" },
+  fields: { owner: on(event), text, done: false, position: "a0" },
 })
 const remove = (event: string): Edit => ({
   do: "delete",
@@ -349,14 +349,30 @@ describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
     expect(await first.readOfferedTexts()).toEqual([])
   })
 
-  it("goes with the event at once when it is new", async () => {
-    const { first, second } = await createDevices(pageSize)
+  // Only its answer can be missing, and the account then has it on the other event.
+  it("stays with its move when its creation has no answer yet", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
     await second.save(remove("B"))
     await second.sync()
     await first.syncOnce(createTask("new", "A"), move("new", on("B")))
-    await first.syncOnce()
-    expect(await first.readOwner("new")).toBeUndefined()
+    expect(await first.readOwner("new")).toEqual(on("B"))
+    expect(await first.readOfferedTexts()).toEqual([])
+    expect(await readOwners("new")).toEqual([undefined, undefined, undefined])
     expect(await first.readOfferedTexts()).toEqual(["new"])
+  })
+
+  it("goes with the event at once when its creation was refused", async () => {
+    const { first, second } = await createDevices(pageSize)
+    const tooLong = "a".repeat(5000)
+    await first.save(createTask("new", "A", tooLong))
+    await first.sync()
+    expect(await first.readQueue()).toHaveLength(1)
+    await second.save(remove("B"))
+    await second.sync()
+    await first.syncOnce(move("new", on("B")))
+    expect(await first.readOwner("new")).toBeUndefined()
+    expect(await first.readQueue()).toEqual([])
+    expect(await first.readOfferedTexts()).toEqual([tooLong])
   })
 
   it("is deleted with the event it is on, wherever the account has it", async () => {

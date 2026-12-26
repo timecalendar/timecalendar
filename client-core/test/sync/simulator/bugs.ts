@@ -487,6 +487,46 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "forgottenEmptied",
+    what: "a device whose account the server does not know loses its data",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        '    if (code === "OTHER_ACCOUNT") {',
+        `    if (code === "ACCOUNT_NOT_STARTED")
+      await this.#write(() => [{ do: "erase", parts: ["records"] }])
+    if (code === "OTHER_ACCOUNT") {`,
+      ],
+    ],
+  },
+  {
+    name: "emptiedTakesAll",
+    what: "a row without a value takes every other one with it, before the server is asked",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "ids: outgoing.emptied.map(({ id }) => id)",
+        "ids: snapshot.queue.map(({ id }) => id)",
+      ],
+    ],
+  },
+  {
+    name: "forgottenWithoutEdits",
+    what: "a device whose account the server does not know loses its edits",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        '    if (code === "OTHER_ACCOUNT") {',
+        `    if (code === "ACCOUNT_NOT_STARTED")
+      await this.#write(() => [{ do: "erase", parts: ["queue"] }])
+    if (code === "OTHER_ACCOUNT") {`,
+      ],
+    ],
+  },
+  {
     name: "closedLogin",
     what: "the server says that an erased account was deleted, once its student deleted the next one",
     research: [],
@@ -983,6 +1023,29 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         'present.kind !== "calendar" || !known',
         'present.kind !== "calendar" || true || !known',
       ],
+    ],
+  },
+  {
+    name: "renameLosesLink",
+    what: "a new name takes the link of a calendar away",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "      version,\n      fields: { ...record.fields, ...Object.fromEntries(written) },\n",
+        `      version,
+      fields: { ...record.fields, ...Object.fromEntries(written) },
+      ...(record.version > 0 && "name" in fields && { calendar: "none" }),
+`,
+      ],
+    ],
+  },
+  {
+    name: "refusesLivingCalendar",
+    what: "the server refuses a calendar that it has, as one that it lost",
+    research: [],
+    patches: [
+      [SERVER, "if (isCreatedCalendar && !known)", "if (isCreatedCalendar)"],
     ],
   },
   {
@@ -1835,8 +1898,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         SERVER,
-        "      accounts = copyAll(backup)\n",
-        `      accounts = copyAll(backup)
+        "      accounts = copyAll(backup.accounts)\n",
+        `      accounts = copyAll(backup.accounts)
       for (const { records } of accounts.values())
         for (const { fields } of [...records.values()].filter(isLive))
           if (fields.description?.value === null)
@@ -1910,6 +1973,151 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "the other text of a task is offered with the deleted event, not with the one that is back",
     research: [],
     patches: [[`${ENGINE}/offers.ts`, "...(owner && { owner })", ""]],
+  },
+  {
+    name: "besideClosed",
+    what: "the line of a text beside the item that is back is closed at the next sync",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    const items = getItems(offer)\n    if (offer.restored) {",
+        `    const items = getItems(offer)
+    const isOld = before.offers.some((one) => keyOf(one) === keyOf(offer))
+    const event = eventRef(getOwnerEvent(offer.fields) ?? "")
+    if (offer.kind === "task" && isOld && !offer.closed && find(event)) {
+      draft.offer({ ...offer, closed: true, restored: false })
+      continue
+    }
+    if (offer.restored) {`,
+      ],
+    ],
+  },
+  {
+    name: "besideHidden",
+    what: "the line of a text beside the item that is back leaves every list at the next sync",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "    const items = getItems(offer)\n    if (offer.restored) {",
+        `    const items = getItems(offer)
+    const isOld = before.offers.some((one) => keyOf(one) === keyOf(offer))
+    const event = eventRef(getOwnerEvent(offer.fields) ?? "")
+    if (offer.kind === "task" && isOld && !offer.closed && find(event)) {
+      draft.offer({ ...offer, closed: true, restored: true })
+      continue
+    }
+    if (offer.restored) {`,
+      ],
+    ],
+  },
+  {
+    name: "besideOtherText",
+    what: "the line of a text beside the item that is back shows the one that is back",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "      fields: { ...keepFamily(item), ...(owner && { owner }) },",
+        "      fields: { ...item.fields, ...find(restoredRef(item)) },",
+      ],
+    ],
+  },
+  {
+    name: "besideOtherItem",
+    what: "the line of a text beside the item that is back is of another item",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "      record: getEarlierId(item),\n      fields: {",
+        "      record: getEarlierId({ ...item, record: offer.record }),\n      fields: {",
+      ],
+    ],
+  },
+  {
+    name: "retryLosesLink",
+    what: "the server creates a calendar without its link when a refused one is sent again",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "      target.calendar = known.calendar.id\n",
+        "      target.calendar = change.replaces ? null : known.calendar.id\n",
+      ],
+    ],
+  },
+  {
+    name: "eventWithoutCalendar",
+    what: "the server refuses a new event as a calendar that it lost",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "if (isCreatedCalendar && !known)",
+        'if (!present && kind !== "task" && !known)',
+      ],
+    ],
+  },
+  {
+    name: "wrongLink",
+    what: "a calendar is sent with a link that no server ever gave",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "isNewCalendar ? record?.calendar?.token : undefined",
+        'isNewCalendar ? "of-nobody" : undefined',
+      ],
+    ],
+  },
+  {
+    name: "refusalStays",
+    what: "a refused calendar stays refused once another device gave it to the account",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        "  if (!creation) return null\n",
+        "  if (rows.length >= 0 || !creation) return null\n",
+      ],
+    ],
+  },
+  {
+    name: "textNotSent",
+    what: "a task that was brought back is not sent when its text was typed since",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "    const change = toChange(row, values, link)\n",
+        `    const isText = (one: QueueRow) =>
+      one.action === "set" && one.fields.includes("text")
+    const own = queue.filter((one) => keyOf(one) === keyOf(row))
+    if (row.kind === "task" && own.length > 1 && own.some(isText)) continue
+    const change = toChange(row, values, link)
+`,
+      ],
+    ],
+  },
+  {
+    name: "earlierTextOnly",
+    what: "the newer text of a task goes when the line of its event has an earlier one",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "    tasks: joinTasks([...waiting, ...before, ...next.tasks]),",
+        `    tasks: joinTasks([...waiting, ...before, ...next.tasks]).filter(
+      (task, _, all) =>
+        next.deletedHere ||
+        !all.some(
+          (one) => one.record === getEarlierId({ ...one, record: task.record }),
+        ),
+    ),`,
+      ],
+    ],
   },
   {
     name: "restoredTwiceApart",
@@ -2077,6 +2285,61 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "orphanWithoutText",
+    what: "an event is gone, and its line has its task without the text typed here",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "...discarded, ...typed }",
+        "...discarded, ...typed, ...(!discarded && rows.length > 1 && { text: null }) }",
+      ],
+    ],
+  },
+  {
+    name: "lineEndsEarly",
+    what: "a line leaves the list a day before its 30 days are over",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "offers.filter(({ offeredAt }) => isExpired(offeredAt, now))",
+        "offers.filter(({ offeredAt }) => isExpired(offeredAt, now + DAY))",
+      ],
+    ],
+  },
+  {
+    name: "besideWithoutLast",
+    what: "a task goes with its event while a line of it is open: its last text is in no line",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "    tasks: joinTasks([...waiting, ...before, ...next.tasks]),",
+        `    tasks: joinTasks([
+      ...waiting,
+      ...before,
+      ...(!next.deletedHere &&
+      offers.some((one) => one.kind === "task" && !one.closed && !one.restored)
+        ? []
+        : next.tasks),
+    ]),`,
+      ],
+    ],
+  },
+  {
+    name: "incompleteSpeaks",
+    what: "a value that only waited counts as refused, and the one of a calendar added again is not sent",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        'refused.some(({ reason }) => reason !== "incomplete")',
+        "refused.length > 0",
+      ],
+    ],
+  },
+  {
     name: "askedTextLost",
     what: "the student asks for a text that is sent already, its line goes, and the text loses",
     research: [],
@@ -2203,6 +2466,30 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [[`${COMPARISON}/items.ts`, "  plan.sendRefused(key)\n", ""]],
   },
   {
+    name: "linkOfNobody",
+    what: "a whole comparison keeps the creation of a calendar whose link this device does not have",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "keepLastCreation(plan, key, canBeCreated(here))",
+        "keepLastCreation(plan, key)",
+      ],
+    ],
+  },
+  {
+    name: "ownLinkDropped",
+    what: "a whole comparison drops the new link of this device, once the account has another",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/items.ts`,
+        "keepLastCreation(plan, key, canBeCreated(here))",
+        'keepLastCreation(plan, key, here.kind !== "calendar")',
+      ],
+    ],
+  },
+  {
     name: "refusedHoldsAll",
     what: "one refused value holds back the others, although the account has the item by now",
     research: [],
@@ -2236,7 +2523,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
       [
         SERVER,
         'const known = this.#calendars.byToken.get(link ?? "")',
-        'const known = link === "token-10" ? undefined : this.#calendars.byToken.get(link ?? "")',
+        'const known = link === "token-11" ? undefined : this.#calendars.byToken.get(link ?? "")',
       ],
     ],
   },
@@ -2360,7 +2647,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        "const isEdited = new Set(since.flatMap(",
+        "const isEdited = new Set(others.flatMap(",
         "const isEdited = new Set(rows.filter((row) => row !== creation).flatMap(",
       ],
     ],
@@ -2370,7 +2657,11 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "after a restore, a calendar added again twice is created twice",
     research: [],
     patches: [
-      [`${COMPARISON}/items.ts`, "!last || creations.length === 0", "true"],
+      [
+        `${COMPARISON}/items.ts`,
+        "  if (creations.length === 0) return rows\n",
+        "  if (creations.length >= 0) return rows\n",
+      ],
     ],
   },
   {
@@ -2769,8 +3060,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         SERVER,
-        "accounts = copyAll(backup)\n",
-        `accounts = copyAll(backup)
+        "accounts = copyAll(backup.accounts)\n",
+        `accounts = copyAll(backup.accounts)
       for (const { records } of accounts.values())
         for (const one of records.values())
           if (one.kind === "calendar" && isLive(one)) one.calendar = null

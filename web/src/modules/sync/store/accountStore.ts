@@ -362,9 +362,9 @@ export function createAccountStore(
             work({
               all: (table) => readWorkspace(draft, table),
               assumed: readAssumed(draft),
-              save: async (writes, history) => {
+              save: async (writes, edits) => {
                 if (statusOf(draft) === "joining") throw new NotJoinedError()
-                await saveWorkspace(draft, context, writes, history)
+                await saveWorkspace(draft, context, writes, edits)
                 await save()
               },
             }),

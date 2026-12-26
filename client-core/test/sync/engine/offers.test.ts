@@ -251,6 +251,23 @@ describe("a change of a task that the account no longer has", () => {
   })
 })
 
+it("takes the tasks of a deleted event, also when nothing says where they are", () => {
+  const event = { kind: "personalEvent", record: EVENT }
+  const records = [
+    { ...event, fields: { title: "Dentist" } },
+    { ...TASK, fields: taskOf(EVENT, "typed") },
+  ]
+  const draft = new Draft({ records, queue: [], offers: [] })
+  applyDeletions({
+    draft,
+    deleted: [event],
+    find: () => undefined,
+    now: NOW,
+    newId: () => "new",
+  })
+  expect(draft.records).toEqual([])
+})
+
 describe("a value that this version does not know", () => {
   const event: LocalRecord = {
     kind: "personalEvent",
