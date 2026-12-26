@@ -1,0 +1,46 @@
+name: Proof watch link
+on:
+  push:
+    branches: ["proof/watch-t09-**"]
+permissions:
+  contents: read
+concurrency:
+  group: proof-watch-t09-bridge
+  cancel-in-progress: true
+env:
+  PNPM_CONFIG_STORE_DIR: ${{ github.workspace }}-pnpm-store
+jobs:
+  bridge:
+    name: Compile the module and its bridge for an iPhone
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Swift tests, and each old behaviour makes one fail
+        run: |
+          xcodebuild -version
+          ./proof-link/run.sh mobile/modules/watch-link
+          python3 proof-link/mutate.py mobile/modules/watch-link ./proof-link/run.sh
+      - uses: pnpm/action-setup@v6
+        if: ${{ !cancelled() }}
+      - uses: actions/setup-node@v7
+        if: ${{ !cancelled() }}
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile --filter "mobile..."
+        if: ${{ !cancelled() }}
+      - working-directory: ./mobile
+        if: ${{ !cancelled() }}
+        env:
+          APP_VARIANT: development
+        run: pnpm exec expo prebuild --platform ios --clean
+      - working-directory: ./mobile/ios
+        if: ${{ !cancelled() }}
+        env:
+          APP_VARIANT: development
+        run: |
+          set -o pipefail
+          xcodebuild -workspace *.xcworkspace -scheme WatchLink -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > /tmp/build.log || { grep -E "error:" /tmp/build.log | head -20; exit 1; }
+          grep -oE "SwiftCompile .*(WatchLinkModule|WatchLinkAppDelegateSubscriber|PhoneWatchLink)\.swift" /tmp/build.log | sed 's#.*/##' | sort -u
+          grep -E "watch-link/ios/.*(warning|error)" /tmp/build.log | sed 's#.*/watch-link/##' | sort -u || echo "no warning in our files"
