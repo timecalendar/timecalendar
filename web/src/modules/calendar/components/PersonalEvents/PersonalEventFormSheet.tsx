@@ -65,7 +65,7 @@ export type PersonalEventFormSheetProps = {
     event: {
       /** What the form knows of it. */
       known: EventFormValues
-      /** The same, on the day that the student typed another one over. */
+      /** The same, with the texts and the day that the student typed over. */
       opened: EventFormValues
     },
   ) => Promise<void>
@@ -98,16 +98,16 @@ export function PersonalEventFormSheet({
   const { setError, reset, trigger } = form
   const { errors, isSubmitted, isSubmitting } = form.formState
   const formEvent = useFormEvent(event, form, isSubmitted)
-  const { known } = formEvent
+  const { known, texts, typedOver } = formEvent
 
   const [openedTime, setOpenedTime] = useState<EventTime>(known)
   const opened = useMemo(
     (): EventFormValues => ({
-      ...known,
+      ...typedOver,
       startsAt: openedTime.startsAt,
       endsAt: openedTime.endsAt,
     }),
-    [known, openedTime],
+    [typedOver, openedTime],
   )
   const [startsAt, endsAt] = useWatch({ control, name: ["startsAt", "endsAt"] })
   const repeat = useFormRepeat({
@@ -118,15 +118,20 @@ export function PersonalEventFormSheet({
     formId,
     showsErrors: isSubmitted,
   })
-  const page = question ?? repeat.pageFor(getValues("title"))
+  const page = question ?? repeat.pageFor(texts.title)
   if (page) formEvent.leaveAll()
-  const isAlone =
-    !isInvalidDate(startsAt) &&
-    endsAt > startsAt &&
-    isOnlyThisDate?.(
-      { opened, saved: { ...opened, startsAt, endsAt } },
-      repeat.form?.edit,
-    ) === true
+  const rule = repeat.form?.edit
+  // It reads the whole series: not at each letter of a text.
+  const isAlone = useMemo(
+    () =>
+      !isInvalidDate(startsAt) &&
+      endsAt > startsAt &&
+      isOnlyThisDate?.(
+        { opened, saved: { ...opened, startsAt, endsAt } },
+        rule,
+      ) === true,
+    [isOnlyThisDate, opened, startsAt, endsAt, rule],
+  )
 
   const guard = useSaveGuard(question !== null || asksToDiscard)
   const requestClose = () => {

@@ -39,7 +39,7 @@ export const initialEventFormValues = (
 
 /**
  * The new event of a valid form, with the rule that the form shows: its first date can be
- * later than the day that was typed. An edit only saves `changedEventFields`.
+ * later than the day that was typed. An edit only saves `changesToSave`.
  */
 export function buildEventFromForm(
   values: EventFormValues,

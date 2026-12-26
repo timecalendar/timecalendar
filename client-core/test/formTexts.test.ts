@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest"
 import {
+  changedEventFields,
   type EventFormValues,
   type HeldFields,
   knownOf,
   textsOnForm,
   textsToShow,
+  textsTypedOver,
   TIME_FIELDS,
   type TypedTexts,
   withFieldsHeld,
@@ -24,7 +26,7 @@ const eventNamed = (title: string): EventFormValues => ({
 /** The title of the event, what the student types, and where they are. */
 type Step = { now: string } | { type: string } | "enter" | "leave"
 
-function play(steps: readonly Step[]): string {
+function play(steps: readonly Step[]) {
   let now = eventNamed("Basket")
   let typed: TypedTexts = {}
   let held: HeldFields = {}
@@ -34,7 +36,17 @@ function play(steps: readonly Step[]): string {
     else if ("now" in step) now = eventNamed(step.now)
     else typed = withTextTyped(typed, "title", step.type, knownOf(now, held))
   }
-  return textsOnForm(typed, knownOf(now, held)).title
+  const known = knownOf(now, held)
+  const [saved, opened] = [
+    textsOnForm(typed, known),
+    textsTypedOver(typed, known),
+  ]
+  return {
+    shown: saved.title,
+    /** What the save says that the student changed. */
+    change: changedEventFields({ ...now, ...saved }, { ...now, ...opened })
+      .title,
+  }
 }
 
 describe("a text of an open form", () => {
@@ -70,7 +82,56 @@ describe("a text of an open form", () => {
       "Basket",
     ],
   ])("%s", (_, steps, expected) => {
-    expect(play(steps)).toBe(expected)
+    expect(play(steps).shown).toBe(expected)
+  })
+
+  it.each<[string, Step[], string | undefined]>([
+    ["nothing typed", [{ now: "Match" }], undefined],
+    ["typed", [{ type: "Match" }], "Match"],
+    [
+      "typed, and the same comes",
+      [{ type: "Match" }, { now: "Match" }],
+      "Match",
+    ],
+    [
+      "typed, and the same comes and leaves",
+      [{ type: "Match" }, { now: "Match" }, { now: "Final" }],
+      "Match",
+    ],
+    [
+      "typed on, once the same came",
+      [{ type: "Match" }, { now: "Match" }, { type: "Match!" }],
+      "Match!",
+    ],
+    [
+      "typed back to what it has now",
+      [{ type: "Final" }, { now: "Match" }, { type: "Match" }],
+      undefined,
+    ],
+    [
+      "typed back to what it had",
+      [{ type: "Final" }, { now: "Match" }, { type: "Basket" }],
+      "Basket",
+    ],
+    [
+      "the same, and it has that again",
+      [
+        { type: "Final" },
+        { now: "Match" },
+        { type: "Basket" },
+        { now: "Basket" },
+      ],
+      "Basket",
+    ],
+    [
+      "typed back at once with a space, as a keyboard completes a word",
+      [{ type: "Final" }, { now: "Match" }, { type: "Basket " }],
+      "Basket",
+    ],
+    ["only a space typed after it", [{ type: "Basket " }], undefined],
+    ["emptied", [{ type: "" }, { now: "Match" }], ""],
+  ])("is a change to save or not: %s", (_, steps, expected) => {
+    expect(play(steps).change).toBe(expected)
   })
 
   it("leaves the other fields as the event has them", () => {

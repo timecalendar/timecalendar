@@ -25,6 +25,7 @@ import {
   field,
   fill,
   formIsClosed,
+  pickRepeat,
   storedEvents,
 } from "../../testing/repeatForm"
 import {
@@ -34,6 +35,7 @@ import {
   questionTakesAnswers,
 } from "../../testing/seriesScreen"
 import { BASKET, DENTIST, ON_FRIDAY } from "../../testing/weeklySeries"
+import { toDateTimeText } from "./dateTimeText"
 
 // The form of an event is open, and another place edits that event. What nobody typed is
 // what the event has now, what was typed stays, and nothing changes in a field where the
@@ -172,6 +174,65 @@ describe.each(PLACES)(
         }),
       )
       expect(new Date(stored().end).getHours()).toBe(23)
+    })
+
+    it("saves a title that the event had for a while, before the question", async () => {
+      await fill("Titre", "Match")
+      await fill("Lieu", "Piscine")
+      await change({ title: "Match", description: "Venir en avance" })
+      await itShows("Notes", "Venir en avance")
+      await questionTakesAnswers()
+      await click("Enregistrer")
+      if (row.partOf) {
+        await screen.findByRole("radio", { name: "Cet événement" })
+        await change({ title: "Tournoi" })
+        await questionTakesAnswers()
+        await userEvent.keyboard("{Enter}")
+      }
+      await formIsClosed()
+      await waitFor(() =>
+        expect(stored()).toMatchObject({
+          title: "Match",
+          location: "Piscine",
+          description: "Venir en avance",
+        }),
+      )
+    })
+
+    it("saves nothing, and asks nothing, when only spaces were typed", async () => {
+      await fill("Titre", `${row.title} `)
+      await fill("Lieu", `${row.location ?? ""} `)
+      await fill("Notes", " ")
+      const elsewhere = {
+        title: "Tournoi",
+        location: "Stade",
+        description: "Venir en avance",
+      }
+      await change({ ...elsewhere, time })
+      await itShows("Heure de fin", hourOf(time.end))
+      await saves()
+      expect(stored()).toMatchObject({ ...elsewhere, ...time })
+    })
+
+    it("keeps an hour that was typed while the day was missing", async () => {
+      await userEvent.clear(field("Date de début"))
+      await fill("Heure de début", "13:00")
+      await fill("Date de début", toDateTimeText(new Date(time.start)).date)
+      await leaveTitle()
+      await change({ time })
+      await change({ location: "Stade" })
+      await itShows("Lieu", "Stade")
+      expect(field("Heure de début")).toHaveValue("13:00")
+      await click("Annuler")
+      await button("Abandonner")
+    })
+
+    it("says the title of now over the page of a custom rule", async () => {
+      await pickRepeat(/^Personnaliser/)
+      await screen.findByText(`${row.title} · `, { exact: false })
+      await change({ title: "Tournoi" })
+      await screen.findByText("Tournoi · ", { exact: false })
+      expect(screen.queryByText(`${row.title} · `, { exact: false })).toBeNull()
     })
 
     it("follows again once the text is typed back", async () => {

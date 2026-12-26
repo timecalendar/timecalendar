@@ -43,6 +43,7 @@ export {
 } from "./families"
 export {
   changedEventFields,
+  changesToSave,
   type EventFields,
   type EventFormErrors,
   type EventFormValues,
@@ -71,6 +72,7 @@ export {
   type TypedTexts,
   textsOnForm,
   textsToShow,
+  textsTypedOver,
   TIME_FIELDS,
   withFieldsHeld,
   withFieldsLeft,

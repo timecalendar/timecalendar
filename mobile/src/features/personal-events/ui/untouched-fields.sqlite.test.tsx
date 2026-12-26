@@ -186,6 +186,39 @@ describe.each([
       })
     })
 
+    it("saves a title that the event had for a while, before the question", async () => {
+      const view = await open()
+      await type(view, "title", "Match")
+      await type(view, "location", "Pool")
+      await change({ title: "Match" })
+      await questionTakesAnswers()
+      await save(view)
+      if (row.partOf) {
+        await change({ title: "Tournament" })
+        await question.answer(view, "this")
+      }
+      expect(closeSheet).toHaveBeenCalledTimes(1)
+      expect(stored()).toMatchObject({ title: "Match", location: "Pool" })
+    })
+
+    it("saves nothing, and asks nothing, when only spaces were typed", async () => {
+      const view = await open()
+      await type(view, "title", `${row.title} `)
+      await type(view, "location", `${row.location ?? ""} `)
+      await type(view, "description", " ")
+      const now = {
+        title: "Tournament",
+        location: "Stadium",
+        description: "Bring water",
+      }
+      await change({ ...now, time })
+      await questionTakesAnswers()
+      await save(view)
+      expect(question.isAsked(view)).toBe(false)
+      expect(closeSheet).toHaveBeenCalledTimes(1)
+      expect(stored()).toMatchObject({ ...now, ...time })
+    })
+
     it("follows again once the text is typed back", async () => {
       const view = await open()
       await type(view, "title", "Match")

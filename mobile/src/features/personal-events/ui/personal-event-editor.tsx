@@ -1,5 +1,5 @@
 import {
-  changedEventFields,
+  changesToSave,
   DEFAULT_EVENT_START_HOUR,
   type EventFormErrors,
   type EventFormValues,
@@ -233,7 +233,7 @@ export function PersonalEventEditor({
     const rule = repeat?.form.edit
     const isChanged =
       rule !== undefined ||
-      Object.keys(changedEventFields(values, known)).length > 0
+      Object.keys(changesToSave(values, { known, opened })).length > 0
     // What is away cannot be saved, and the form says so rather than close.
     if (!isChanged && !shown.isAway) {
       isDone.current = true

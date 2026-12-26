@@ -5,6 +5,7 @@ import {
   onDayOf,
   textsOnForm,
   textsToShow,
+  textsTypedOver,
   TIME_FIELDS,
   type TypedTexts,
   withFieldsHeld,
@@ -42,11 +43,21 @@ export function useFormEvent(
       setValue(field, texts[field], { shouldValidate: isSubmitted })
   })
 
+  const { title, color, location, description } = textsTypedOver(typed, known)
+  const typedOver = useMemo(
+    () => ({ title, color, location, description }),
+    [title, color, location, description],
+  )
+
   const enter = (fields: Fields) =>
     setHeld((before) => withFieldsHeld(before, fields, now))
 
   return {
     known,
+    /** What the form shows. Its fields get it once this is drawn. */
+    texts,
+    /** What the event has, or had where the student typed: the same while they type. */
+    typedOver,
     enter,
     enterTime: (isHour: boolean) => {
       enter(TIME_FIELDS)

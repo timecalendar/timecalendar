@@ -760,9 +760,9 @@ there. `knownOf(now, held)` puts over it the fields where the student is. Give t
 after. The start and the end wait together (`TIME_FIELDS`), since the start moves the end. The
 picker of an iPhone does not say that it is open, so nothing waits there.
 
-**The texts and the colour** are in `src/events/formTexts.ts`. Keep what was typed alone, with
-`withTextTyped`, and show what `textsOnForm` gives. Compare the save with `known`, so that only
-what was typed is saved.
+**The texts and the colour** are in `src/events/formTexts.ts`. Give what is typed to
+`withTextTyped`, which keeps it with the text that it was typed over, and show what
+`textsOnForm` gives.
 
 **The days** are in `src/events/formDay.ts`. The form keeps two things that the student typed,
 `TypedDays`, and starts with `{ replacedDay: null, isEndDayTyped: false }`:
@@ -787,9 +787,13 @@ When the fields hold whole moments, as on a phone, `src/events/formTime.ts` does
 start with `openFormTime`, give each pick to `withStartPicked` or `withEndPicked`, and show
 what `timeOnForm` gives.
 
-`opened` is `known`, with the time of `timeTypedOver`: the one of the event, on the day that
-was typed over. Without that, a day typed on the day where the event now is would not look
-typed. Give the same `opened` to the lines of the form, to the question and to the save.
+`opened` is `known`, with the texts of `textsTypedOver` and the time of `timeTypedOver`: what
+the student typed over, and the hours of the event on the day that they typed over. Without
+that, a title or a day that the event gets too would not look typed, and would be lost when
+the event changes again while the question is open. Give the same `opened` to the lines of the
+form, to the question and to the save: `changesToSave` says what there is to save, and an
+empty answer closes the form. Only a form that closes asks `known`: nothing is lost when the
+event has all that was typed.
 `withDayOf` moves a form that waits behind a question.
 
 #### From the screen to the plan

@@ -1,4 +1,4 @@
-import type { EventFormValues } from "./form"
+import { type EventFormValues, isSavedAs } from "./form"
 import type { EventTime } from "./seriesEdit"
 
 // The other fields of an open form follow its event too: what nobody typed is what the event
@@ -9,24 +9,48 @@ export type FormTexts = Omit<EventFormValues, keyof EventTime>
 
 const TEXTS = ["title", "color", "location", "description"] as const
 
-/** What the student typed over the event. */
-export type TypedTexts = Partial<FormTexts>
-
-/** What the form shows, with what it knows of its event. */
-export function textsOnForm(typed: TypedTexts, known: FormTexts): FormTexts {
-  const { title, color, location, description } = { ...known, ...typed }
-  return { title, color, location, description }
+/** What the student typed, with what the event had there: the text that it was typed over. */
+export type TypedTexts = {
+  [K in keyof FormTexts]?: { text: string; over: string }
 }
 
-/** Typed back to what the event has, a text is not typed any more. */
-export function withTextTyped<K extends keyof FormTexts>(
+const textsWith = (
+  part: "text" | "over",
   typed: TypedTexts,
-  field: K,
-  text: FormTexts[K],
+  known: FormTexts,
+): FormTexts => {
+  const of = (field: keyof FormTexts) => typed[field]?.[part] ?? known[field]
+  return {
+    title: of("title"),
+    color: of("color"),
+    location: of("location"),
+    description: of("description"),
+  }
+}
+
+/** What the form shows, with what it knows of its event. */
+export const textsOnForm = (typed: TypedTexts, known: FormTexts) =>
+  textsWith("text", typed, known)
+
+/**
+ * What the event has, and what the student typed over where they did. A text that the event
+ * gets too for a while still looks typed: it can change again before the student answers.
+ */
+export const textsTypedOver = (typed: TypedTexts, known: FormTexts) =>
+  textsWith("over", typed, known)
+
+/** Typed back to what the event has, a text is not typed any more. */
+export function withTextTyped(
+  typed: TypedTexts,
+  field: keyof FormTexts,
+  text: string,
   known: FormTexts,
 ): TypedTexts {
-  const next = { ...typed, [field]: text }
+  const next = { ...typed }
+  const over = typed[field]?.over ?? known[field]
   if (text === known[field]) delete next[field]
+  // The first text, typed back once the event has another one, is typed over that one.
+  else next[field] = { text, over: isSavedAs(text, over) ? known[field] : over }
   return next
 }
 

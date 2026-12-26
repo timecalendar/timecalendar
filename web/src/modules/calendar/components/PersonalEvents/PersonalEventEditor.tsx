@@ -1,5 +1,5 @@
 import {
-  changedEventFields,
+  changesToSave,
   eventFieldsOf,
   type EventFormValues,
   type RepeatForm,
@@ -103,7 +103,7 @@ export function PersonalEventEditor({
     // The fields were checked meanwhile.
     const now = readSeen()
     if (!now) return workspaceActions.sayEventChanged()
-    const changes = changedEventFields(values, known)
+    const changes = changesToSave(values, { known, opened })
     const isRepeatChanged = repeat?.isChanged === true
     if (!isRepeatChanged && Object.keys(changes).length === 0) return onClose()
     if (isOfSeries || isRepeatChanged) {

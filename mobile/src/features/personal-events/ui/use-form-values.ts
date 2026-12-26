@@ -7,6 +7,7 @@ import {
   knownOf,
   openFormTime,
   textsOnForm,
+  textsTypedOver,
   timeOnForm,
   timeTypedOver,
   type TypedTexts,
@@ -31,7 +32,7 @@ interface FormValues {
   time: EventTime
   /** What the form knows of its event. */
   known: EventFormValues
-  /** The same on the day that another one was typed over. */
+  /** The same, with the texts and the day that the student typed over. */
   opened: EventFormValues
   /** When the event started as the student saw it last, before a day that they typed. */
   seenStart: Date
@@ -78,9 +79,16 @@ export function useFormValues(
     () => timeTypedOver(form, eventTime, { zone, clock: intlClock }),
     [form, eventTime, zone],
   )
+  const over = textsTypedOver(typed, known)
   const opened = useMemo(
-    () => ({ ...known, ...openedTime }),
-    [known, openedTime],
+    () => ({
+      title: over.title,
+      color: over.color,
+      location: over.location,
+      description: over.description,
+      ...openedTime,
+    }),
+    [over.title, over.color, over.location, over.description, openedTime],
   )
 
   // Not the day of `opened`: the first one, typed back once the event is on another day,
