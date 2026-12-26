@@ -9,12 +9,12 @@ import {
   eq,
   writeSyncOperations,
 } from "@/db"
-import { remove } from "@/features/personal-events/data"
 import {
   clearAppDatabase,
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { deleteEvent } from "@/test-support/personal-event-edits"
 import {
   classRow,
   insertCalendars,
@@ -105,7 +105,7 @@ describe("addTask", () => {
     insertPersonalEvent("C-1")
     const uuid = addTask("C-1", "From the page of the class")
     expect(ownerOf(uuid)).toMatchObject({ class: { uid: "C-1" } })
-    await remove("C-1")
+    await deleteEvent({ uid: "C-1" })
     expect(texts("C-1")).toEqual(["From the page of the class"])
   })
 

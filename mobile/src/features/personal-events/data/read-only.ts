@@ -1,17 +1,14 @@
 import type { EventSeries } from "./dates"
 
-// What this version does not write yet. Every screen and every write asks here.
+// What this version does not write. Every screen and every write asks here.
 
 interface MaybeInSeries {
   series?: EventSeries | undefined
 }
 
-/**
- * A date of an event that repeats is only shown: nothing asks yet whether a change is for
- * this date, the following ones or all.
- */
+/** A newer version wrote its rule: a change here could replace it by accident. */
 export const isReadOnly = ({ series }: MaybeInSeries): boolean =>
-  series !== undefined
+  series?.rule === null
 
 /**
  * The series itself, on any of its dates. A task or an exam mark is on one date: it can

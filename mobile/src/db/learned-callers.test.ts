@@ -27,7 +27,7 @@ import {
   saveTaskOwnersAtStart,
   saveTaskPositionsAtStart,
 } from "@/features/event-checklists/data"
-import { change, getById, remove } from "@/features/personal-events/data"
+import { getById } from "@/features/personal-events/data"
 import {
   askSeries,
   EventChangedError,
@@ -45,6 +45,7 @@ import {
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { withoutKnowing } from "@/test-support/older-version"
+import { changeEvent, deleteEvent } from "@/test-support/personal-event-edits"
 import { applyToPhone, readQueue, signIn } from "@/test-support/sync-memory"
 import {
   classRow,
@@ -604,8 +605,8 @@ describe("an event whose rule waits, after a start that never found room", () =>
   })
 
   const WRITES: [string, () => unknown][] = [
-    ["a deletion", () => remove("event-1")],
-    ["a change", () => change("event-1", { title: "Mine" })],
+    ["a deletion", () => deleteEvent({ uid: "event-1" })],
+    ["a change", () => changeEvent({ uid: "event-1" }, { title: "Mine" })],
     ["the question of a deletion", async () => askDeletion()],
     [
       "an event of its own for its date",

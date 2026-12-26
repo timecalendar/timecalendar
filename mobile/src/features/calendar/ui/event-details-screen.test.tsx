@@ -10,14 +10,15 @@ import { setRenderResult } from "@testing-library/react-native/dist/screen"
 import { useLocalSearchParams, useRouter } from "expo-router"
 import * as WebBrowser from "expo-web-browser"
 import type { ReactNode } from "react"
-import { Alert, Platform, Share, StyleSheet } from "react-native"
+import { Alert, Platform, Share, StyleSheet, Text } from "react-native"
 
 import { haptics, PaneProvider } from "@/design"
 import { useUserCalendars } from "@/features/calendar-sources"
 import { type EventDetails, useEventDetails } from "@/features/calendar/data"
 import * as classMarks from "@/features/class-marks/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
-import { useDeleteEvent } from "@/features/personal-events"
+import { tellMoved } from "@/features/personal-events/edits/moved-dates"
+import { usePersonalEventEdit } from "@/features/personal-events/edits/use-personal-event-edit"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useEventSubject } from "@/features/subject-customization"
 import { getExams, resetMarks } from "@/test-support/class-marks"
@@ -122,9 +123,8 @@ jest.mock("expo-router", () => ({
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
-jest.mock("@/features/personal-events", () => ({
-  ...jest.requireActual("@/features/personal-events"),
-  useDeleteEvent: jest.fn(),
+jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
+  usePersonalEventEdit: jest.fn(),
 }))
 
 // The subject's live read is replaced by a controllable effective subject;
@@ -145,9 +145,21 @@ const mockUseRouter = useRouter as jest.Mock
 const mockUseHiddenEvents = useHiddenEvents as jest.Mock
 const mockUseHideActions = useHideActions as jest.Mock
 const mockUseDisplayZone = useDisplayZone as jest.Mock
-const mockUseDeleteEvent = useDeleteEvent as jest.Mock
+const mockUsePersonalEventEdit = usePersonalEventEdit as jest.Mock
 const mockUseEventSubject = useEventSubject as jest.Mock
-const deletion = { remove: jest.fn(() => Promise.resolve(true)), failed: false }
+/** The question has its own test. */
+const startEdit = jest.fn()
+const editWith = (failure: object | null = null) => ({
+  start: startEdit,
+  question: null,
+  failure,
+})
+/** What a press on Delete asks for. */
+const deletionOf = (title: string, day?: string) => ({
+  date: { uid: "pers-1", day, startsAt: new Date(EV_1_START) },
+  title,
+  edit: { do: "delete" },
+})
 
 // The header's `•••` menu: iOS declares every item in the Stack.Toolbar tree;
 // Android renders a Compose dropdown in headerRight that opens on press.
@@ -298,7 +310,8 @@ beforeEach(() => {
   jest.clearAllMocks()
   resetMarks()
   stackToolbarMock.reset()
-  mockUseDeleteEvent.mockReturnValue({ ...deletion, failed: false })
+  startEdit.mockReset().mockResolvedValue("saved")
+  mockUsePersonalEventEdit.mockReturnValue(editWith())
   mockScheme = "light"
   mockIncreasedContrast = false
   mockUses24HourClock = null
@@ -1143,11 +1156,6 @@ describe.each(["ios", "android"] as const)(
         }),
         loading: false,
       })
-      jest
-        .spyOn(Alert, "alert")
-        .mockImplementation((_title, _message, buttons) => {
-          void buttons?.[1]?.onPress?.()
-        })
       await render(<EventDetailsScreen />)
       expect(mockUseEventDetails).toHaveBeenCalledWith("pers-1", "2026-10-29")
       await pressEdit()
@@ -1155,10 +1163,9 @@ describe.each(["ios", "android"] as const)(
         "/personal-event-form?uid=pers-1&day=2026-10-29&origin=event-details",
       )
       await pressMenuItem("delete", "Delete Event")
-      expect(deletion.remove).toHaveBeenCalledWith({
-        uid: "pers-1",
-        day: "2026-10-29",
-      })
+      expect(startEdit).toHaveBeenCalledWith(
+        deletionOf("Algorithms", "2026-10-29"),
+      )
     })
 
     describe("that repeats", () => {
@@ -1176,14 +1183,14 @@ describe.each(["ios", "android"] as const)(
         await render(<EventDetailsScreen />)
       }
 
-      it("says how, and offers no edit, no exam and no delete", async () => {
+      it("says how, and is edited and deleted, but is no exam", async () => {
         await showDate(inSeries())
         expect(
           screen.getByText("Every Thursday until Dec 17, 2026"),
         ).toBeOnTheScreen()
         expect(screen.queryByText("Changed for this date")).toBeNull()
-        expect(await hasEdit()).toBe(false)
-        expect(await menuItems()).toEqual(["Share"])
+        expect(await hasEdit()).toBe(true)
+        expect(await menuItems()).toEqual(["Share", "Delete Event"])
       })
 
       it("says that a date was changed, which can still be an exam", async () => {
@@ -1192,8 +1199,12 @@ describe.each(["ios", "android"] as const)(
           screen.getByText("Every Thursday until Dec 17, 2026"),
         ).toBeOnTheScreen()
         expect(screen.getByText("Changed for this date")).toBeOnTheScreen()
-        expect(await hasEdit()).toBe(false)
-        expect(await menuItems()).toEqual(["Share", "Mark as exam"])
+        expect(await hasEdit()).toBe(true)
+        expect(await menuItems()).toEqual([
+          "Share",
+          "Mark as exam",
+          "Delete Event",
+        ])
       })
 
       it("says when this version does not know the rule", async () => {
@@ -1202,6 +1213,7 @@ describe.each(["ios", "android"] as const)(
           screen.getByText("This version does not support this repeat"),
         ).toBeOnTheScreen()
         expect(await hasEdit()).toBe(false)
+        expect(await menuItems()).toEqual(["Share"])
       })
     })
 
@@ -1219,51 +1231,44 @@ describe.each(["ios", "android"] as const)(
       ])
     })
 
-    it("confirms Delete, then deletes with haptics and pops back", async () => {
+    it("asks to delete with haptics, then pops back", async () => {
       const warning = jest.spyOn(haptics, "warning")
       const success = jest.spyOn(haptics, "success")
-      const alert = jest
-        .spyOn(Alert, "alert")
-        .mockImplementation((_title, _message, buttons) => {
-          void buttons?.[1]?.onPress?.()
-        })
       const back = jest.fn()
       mockUseRouter.mockReturnValue({ back, push: jest.fn() })
-      await render(<EventDetailsScreen />)
-      await pressMenuItem("delete", "Delete Event")
-      expect(alert.mock.calls[0]?.[0]).toBe("Delete event?")
-      expect(warning).toHaveBeenCalledTimes(1)
-      expect(deletion.remove).toHaveBeenCalledWith({
-        uid: "pers-1",
-        day: undefined,
+      mockUsePersonalEventEdit.mockReturnValue({
+        ...editWith(),
+        question: <Text>which dates?</Text>,
       })
-      await Promise.resolve()
+      await render(<EventDetailsScreen />)
+      expect(screen.getByText("which dates?")).toBeOnTheScreen()
+      await pressMenuItem("delete", "Delete Event")
+      expect(startEdit).toHaveBeenCalledWith(deletionOf("Dentist"))
+      expect(warning).toHaveBeenCalledTimes(1)
       expect(success).toHaveBeenCalledTimes(1)
-      expect(back).toHaveBeenCalled()
+      expect(back).toHaveBeenCalledTimes(1)
     })
 
-    it("does nothing when Delete is cancelled", async () => {
-      jest
-        .spyOn(Alert, "alert")
-        .mockImplementation((_title, _message, buttons) => {
-          buttons?.[0]?.onPress?.()
-        })
+    it("stays when Delete is cancelled", async () => {
+      const error = jest.spyOn(haptics, "error")
+      const back = jest.fn()
+      mockUseRouter.mockReturnValue({ back, push: jest.fn() })
+      startEdit.mockResolvedValue("cancelled")
       await render(<EventDetailsScreen />)
       await pressMenuItem("delete", "Delete Event")
-      expect(deletion.remove).not.toHaveBeenCalled()
+      expect(startEdit).toHaveBeenCalledTimes(1)
+      expect(error).not.toHaveBeenCalled()
+      expect(back).not.toHaveBeenCalled()
     })
 
     it("stays and shows the error when the delete fails", async () => {
       const error = jest.spyOn(haptics, "error")
-      const remove = jest.fn(() => Promise.resolve(false))
-      mockUseDeleteEvent.mockReturnValue({ remove, failed: true })
-      jest
-        .spyOn(Alert, "alert")
-        .mockImplementation((_title, _message, buttons) => {
-          void buttons?.[1]?.onPress?.()
-        })
       const back = jest.fn()
       mockUseRouter.mockReturnValue({ back, push: jest.fn() })
+      startEdit.mockResolvedValue("failed")
+      mockUsePersonalEventEdit.mockReturnValue(
+        editWith({ deed: "remove", reason: "failed" }),
+      )
       await render(<EventDetailsScreen />)
       expect(
         screen.getByRole("alert", {
@@ -1271,14 +1276,119 @@ describe.each(["ios", "android"] as const)(
         }),
       ).toBeTruthy()
       await pressMenuItem("delete", "Delete Event")
-      await Promise.resolve()
-      await Promise.resolve()
-      expect(remove).toHaveBeenCalledWith({ uid: "pers-1", day: undefined })
       expect(error).toHaveBeenCalledTimes(1)
       expect(back).not.toHaveBeenCalled()
     })
   },
 )
+
+describe("a date that leaves the screen", () => {
+  const THURSDAY = "2026-10-29"
+  const dateOf = (values: Partial<EventDetails> = {}) =>
+    eventDetails({
+      kind: "personal",
+      id: "pers-1",
+      title: "Basketball",
+      day: THURSDAY,
+      userCalendarId: "",
+      series: inSeries(),
+      ...values,
+    })
+  /** What the calendar holds now. */
+  const hold = (...events: EventDetails[]) =>
+    mockUseEventDetails.mockImplementation((uid?: string, day?: string) => ({
+      event: events.find((one) => one.id === uid && one.day === day) ?? null,
+      loading: false,
+    }))
+  const isGone = () =>
+    screen.queryByText("This event is no longer available.") !== null
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    mockUseLocalSearchParams.mockReturnValue({ uid: "pers-1", day: THURSDAY })
+    hold(dateOf())
+  })
+  afterEach(() => jest.useRealTimers())
+
+  it("stays half a second, and nothing can be done with it", async () => {
+    const push = jest.fn()
+    mockUseRouter.mockReturnValue({ back: jest.fn(), push })
+    const view = await render(<EventDetailsScreen />)
+    hold()
+    await view.rerender(<EventDetailsScreen />)
+    expect(screen.getByRole("header", { name: "Basketball" })).toBeOnTheScreen()
+    await pressEdit()
+    await pressMenuItem("delete", "Delete Event")
+    expect(push).not.toHaveBeenCalled()
+    expect(startEdit).not.toHaveBeenCalled()
+
+    await act(async () => jest.advanceTimersByTime(499))
+    expect(isGone()).toBe(false)
+    await act(async () => jest.advanceTimersByTime(1))
+    expect(isGone()).toBe(true)
+  })
+
+  it("goes on when the date is back before that", async () => {
+    const view = await render(<EventDetailsScreen />)
+    hold()
+    await view.rerender(<EventDetailsScreen />)
+    await act(async () => jest.advanceTimersByTime(300))
+    hold(dateOf({ title: "Final" }))
+    await view.rerender(<EventDetailsScreen />)
+    await act(async () => jest.advanceTimersByTime(1000))
+    expect(screen.getByRole("header", { name: "Final" })).toBeOnTheScreen()
+    await pressMenuItem("delete", "Delete Event")
+    expect(startEdit).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not wait for an event that shows once", async () => {
+    hold(dateOf({ series: undefined }))
+    const view = await render(<EventDetailsScreen />)
+    hold()
+    await view.rerender(<EventDetailsScreen />)
+    expect(isGone()).toBe(true)
+  })
+
+  it("does not show the date of another link", async () => {
+    const view = await render(<EventDetailsScreen />)
+    mockUseLocalSearchParams.mockReturnValue({ uid: "gone", day: THURSDAY })
+    await view.rerender(<EventDetailsScreen />)
+    expect(isGone()).toBe(true)
+  })
+
+  it("is followed where the student moved it, as often as it moves", async () => {
+    await render(<EventDetailsScreen />)
+    const friday = dateOf({ day: "2026-10-30", title: "On Friday" })
+    const own = dateOf({ id: "own", day: THURSDAY, title: "On its own" })
+    hold(friday, own)
+    await act(async () =>
+      tellMoved(
+        { uid: "pers-1", day: THURSDAY },
+        { uid: "pers-1", day: "2026-10-30" },
+      ),
+    )
+    expect(screen.getByRole("header", { name: "On Friday" })).toBeOnTheScreen()
+    await act(async () =>
+      tellMoved(
+        { uid: "pers-1", day: "2026-10-30" },
+        { uid: "own", day: THURSDAY },
+      ),
+    )
+    expect(screen.getByRole("header", { name: "On its own" })).toBeOnTheScreen()
+  })
+
+  it("does not follow another date", async () => {
+    await render(<EventDetailsScreen />)
+    await act(async () =>
+      tellMoved(
+        { uid: "pers-1", day: "2026-11-05" },
+        { uid: "pers-1", day: "2026-11-06" },
+      ),
+    )
+    expect(screen.getByRole("header", { name: "Basketball" })).toBeOnTheScreen()
+    expect(mockUseEventDetails).toHaveBeenLastCalledWith("pers-1", THURSDAY)
+  })
+})
 
 describe.each(["ios", "android"] as const)(
   "EventDetailsScreen subject customization on %s",

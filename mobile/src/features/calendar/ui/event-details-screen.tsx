@@ -17,7 +17,6 @@ import {
   eventDayFromParam,
   eventUidFromParam,
   resolveLocale,
-  useEventDetails,
 } from "@/features/calendar/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import {
@@ -41,6 +40,7 @@ import {
   EventDetailsNotFound,
 } from "./event-details-status"
 import { eventDetailsSurface } from "./event-details-surface"
+import { useShownEvent } from "./use-shown-event"
 
 // The route stays a thin re-export. This screen owns only route/data inputs and
 // the three read outcomes; resolved-event actions and presentation remain
@@ -74,7 +74,8 @@ export function EventDetailsView({
     event,
     loading,
     subjectOccurrenceCount = 1,
-  } = useEventDetails(uid, day)
+    isAway,
+  } = useShownEvent(uid, day)
   // A synced course the student customized reads under its own name, emoji
   // and color. The overrides are read HERE, beside the event read, and the
   // loading state holds until both resolved: resolving them only once the
@@ -112,6 +113,7 @@ export function EventDetailsView({
       event={event}
       subject={subject}
       subjectOccurrenceCount={subjectOccurrenceCount}
+      isAway={isAway}
       onClose={onClose}
     />
   )
@@ -121,11 +123,14 @@ function ResolvedEventDetails({
   event,
   subject,
   subjectOccurrenceCount,
+  isAway,
   onClose,
 }: {
   event: EventDetails
   subject: EffectiveSubject | undefined
   subjectOccurrenceCount: number
+  /** The date is missing: its actions do nothing. */
+  isAway: boolean
   onClose?: (() => void) | undefined
 }) {
   const { t, i18n } = useTranslation()
@@ -148,8 +153,9 @@ function ResolvedEventDetails({
     shownTitle: shown.title,
     sessions: subjectOccurrenceCount,
     chooseScope,
+    isAway,
   })
-  const { toolbar, failure } = useEventDetailsToolbar(event, {
+  const { toolbar, failure, question } = useEventDetailsToolbar(event, {
     shown,
     onCustomizeSubject:
       subject === undefined
@@ -158,6 +164,7 @@ function ResolvedEventDetails({
     examSection: exam.section,
     sessions: subjectOccurrenceCount,
     chooseScope,
+    isAway,
     onClose,
   })
 
@@ -228,6 +235,7 @@ function ResolvedEventDetails({
         )}
       </RootPage>
       {scopeDialog}
+      {question}
     </>
   )
 }

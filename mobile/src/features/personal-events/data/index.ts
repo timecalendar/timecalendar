@@ -8,6 +8,7 @@ export {
   type StoredEvents,
 } from "./dates"
 export {
+  useIsOnlyThisDate,
   usePersonalEventRow,
   usePersonalEventRows,
   usePersonalEventRowsInRange,
@@ -15,13 +16,11 @@ export {
 } from "./hooks"
 export { isReadOnly, isWholeSeries, RepeatingEventError } from "./read-only"
 export {
-  change,
   create,
   findAll,
   getById,
   readPersonalEventRowsInRange,
   refuseWholeSeries,
-  remove,
   withMarks,
 } from "./repository"
 export {

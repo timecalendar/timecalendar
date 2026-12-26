@@ -1,5 +1,6 @@
 import type {
   AskedQuestion,
+  OpenDate,
   SeriesAnswer,
   SeriesDeed,
   SeriesRequest,
@@ -24,6 +25,8 @@ export interface EditPrompts {
   ) => Promise<SeriesAnswer | null>
   /** The student answered, and the edit is written now. */
   onWrite?: (() => void) | undefined
+  /** Where the edit left the date. */
+  onMoved: (shown: OpenDate) => void
 }
 
 export const deedOf = ({ edit }: SeriesRequest): SeriesDeed =>
@@ -37,7 +40,7 @@ export const deedOf = ({ edit }: SeriesRequest): SeriesDeed =>
 export async function runEdit(
   request: SeriesRequest,
   zone: string,
-  { confirmDeletion, askWhich, onWrite }: EditPrompts,
+  { confirmDeletion, askWhich, onWrite, onMoved }: EditPrompts,
 ): Promise<EditOutcome> {
   const removes = deedOf(request) === "remove"
   let picked: SeriesAnswer | null = null
@@ -55,7 +58,10 @@ export async function runEdit(
     }
     onWrite?.()
     const result = editSeries(request, asked, picked, zone)
-    if (result.status === "saved") return "saved"
+    if (result.status === "saved") {
+      if (result.shown) onMoved(result.shown)
+      return "saved"
+    }
     found = result
   }
   if (found.status === "changed") return "changed"

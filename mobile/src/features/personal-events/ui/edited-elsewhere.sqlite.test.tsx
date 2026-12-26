@@ -2,15 +2,24 @@
 
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
 import { router } from "expo-router"
+import { ActionSheetIOS, Alert } from "react-native"
 
 import { db, personalEvents, writeSyncOperations } from "@/db"
 import i18n from "@/i18n"
 import {
   clearAppDatabase,
+  dump,
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
-import { insertPersonalEvent } from "@/test-support/task-database"
+import { linesShown } from "@/test-support/series-requests"
+import { insertPersonalEvent, saveEvents } from "@/test-support/task-database"
+import {
+  BASKET,
+  DENTIST,
+  ON_FRIDAY,
+  WEEKLY_SERIES,
+} from "@/test-support/weekly-series"
 
 import PersonalEventFormScreen from "./personal-event-form-screen"
 
@@ -22,8 +31,9 @@ jest.mock("expo-sqlite", () =>
 )
 jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
+const mockParams = jest.fn((): object => ({ uid: "pers-1" }))
 jest.mock("expo-router", () => ({
-  useLocalSearchParams: () => ({ uid: "pers-1" }),
+  useLocalSearchParams: () => mockParams(),
   router: { back: jest.fn(), canDismiss: jest.fn(), dismiss: jest.fn() },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
@@ -38,6 +48,7 @@ beforeAll(async () => {
 beforeEach(() => {
   clearAppDatabase(database)
   jest.clearAllMocks()
+  mockParams.mockReturnValue({ uid: "pers-1" })
   insertPersonalEvent("pers-1")
 })
 
@@ -115,4 +126,88 @@ it("does not bring back an event deleted meanwhile, and keeps what is typed", as
     "value",
     "Dentist, bring the x-ray",
   )
+})
+
+it("does not delete an event that is on another day than the form", async () => {
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {})
+  const { view } = await open()
+  const time = {
+    startsAt: "2026-12-19T10:00:00.000Z",
+    endsAt: "2026-12-19T11:00:00.000Z",
+  }
+  await act(async () => {
+    writeSyncOperations([
+      { do: "put", kind: "personalEvent", record: "pers-1", fields: { time } },
+    ])
+  })
+  await act(async () => {
+    fireEvent.press(view.getByTestId("personal-event-delete"))
+  })
+  expect(row()).toMatchObject(time)
+  expect(router.back).not.toHaveBeenCalled()
+  expect(view.getByTestId("personal-event-form-error")).toBeOnTheScreen()
+  alert.mockRestore()
+})
+
+describe("a date of a series", () => {
+  const sheet = jest
+    .spyOn(ActionSheetIOS, "showActionSheetWithOptions")
+    .mockImplementation(() => {})
+  /** The answers of the last question: this one, the following ones, all, none. */
+  const answer = (index: number) =>
+    act(async () => sheet.mock.lastCall?.[1](index))
+
+  beforeEach(() => {
+    clearAppDatabase(database)
+    saveEvents(WEEKLY_SERIES)
+    mockParams.mockReturnValue({ uid: BASKET.uid, day: "2026-10-29" })
+  })
+  const footer = "Your changes will apply to this event only."
+
+  it("has its own hours, keeps what is typed when the question closes, and changes", async () => {
+    const { view, type, save } = await open()
+    expect(view.getByTestId("personal-event-start-cell")).toHaveTextContent(
+      /2026-10-29T17:30/u,
+    )
+    expect(view.queryByText(footer)).toBeNull()
+    await type("Match")
+    const before = dump(database)
+    await save()
+    await answer(3)
+    expect(dump(database)).toEqual(before)
+    expect(router.back).not.toHaveBeenCalled()
+    expect(view.getByTestId("personal-event-title-input")).toHaveProp(
+      "value",
+      "Match",
+    )
+    expect(view.queryByTestId("personal-event-form-error")).toBeNull()
+
+    await save()
+    await answer(0)
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(linesShown().filter((line) => line.includes("Match"))).toEqual([
+      "10-29 Match",
+    ])
+  })
+
+  it("says when its new hours are for it alone, and then asks nothing", async () => {
+    // It was moved before: the others do not follow it.
+    mockParams.mockReturnValue({ uid: ON_FRIDAY.uid, day: "2026-10-22" })
+    const { view, save } = await open()
+    await act(async () => {
+      fireEvent.press(view.getByTestId("personal-event-start-picker"))
+    })
+    expect(view.getByText(footer)).toBeOnTheScreen()
+    await save()
+    expect(sheet).not.toHaveBeenCalled()
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(db.select().from(personalEvents).all()).toEqual([
+      BASKET,
+      DENTIST,
+      expect.objectContaining({
+        uid: ON_FRIDAY.uid,
+        startsAt: "2030-01-02T03:04:00.000Z",
+      }),
+    ])
+  })
 })

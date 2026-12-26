@@ -33,6 +33,7 @@ export function useExamMenu({
   shownTitle,
   sessions,
   chooseScope,
+  isAway,
 }: {
   event: EventDetails
   /** The title as shown (a customized subject's name), matched for keywords. */
@@ -40,6 +41,8 @@ export function useExamMenu({
   /** Synced sessions sharing the feed title, this one included. */
   sessions: number
   chooseScope: (request: SessionScopeRequest) => void
+  /** The date is missing: a press does nothing. */
+  isAway: boolean
 }): {
   resolution: ExamResolution
   section: HeaderMenuSection
@@ -116,13 +119,15 @@ export function useExamMenu({
               id: target ? "exam-mark" : "exam-dismiss",
               label,
               icon: target ? MARK_ICON : DISMISS_ICON,
-              onPress: () =>
+              onPress: () => {
+                if (isAway) return
                 chooseScope({
                   title: label,
                   sessions: subject === undefined ? 1 : sessions,
                   onThisSession: thisSession,
                   onAllSessions: allSessions,
-                }),
+                })
+              },
             },
           ],
     },

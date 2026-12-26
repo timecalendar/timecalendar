@@ -1,3 +1,8 @@
+import type {
+  EventFormValues,
+  EventTime,
+} from "@timecalendar/client-core/events"
+
 import { db, personalEvents, useLiveQuery } from "@/db"
 
 import {
@@ -15,6 +20,7 @@ import {
   selectPersonalEventRow,
   selectPersonalEventRowsInRange,
 } from "./repository"
+import { isOnlyThisDate } from "./series-edits"
 import { type PersonalEvent, rowToEvent } from "./types"
 
 // Reactive reads over the seam's useLiveQuery (re-exported from @/db, never a direct
@@ -95,4 +101,18 @@ export function usePersonalEventRow(
     useLiveQuery(selectPersonalEventRow(uid ?? ""), [uid]),
   )
   return { row: eventAtDate(stored, { uid: uid ?? "", day }), error, ready }
+}
+
+/** Whether the form has to say that its changes are for this date alone. */
+export function useIsOnlyThisDate(
+  date: PersonalEvent | undefined,
+  opened: EventFormValues,
+  time: EventTime,
+): boolean {
+  const { stored } = useStoredEvents(
+    useLiveQuery(selectPersonalEventRow(date?.uid ?? ""), [date?.uid]),
+  )
+  return (
+    date?.series !== undefined && isOnlyThisDate(stored, date, opened, time)
+  )
 }

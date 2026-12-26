@@ -947,26 +947,34 @@ describe("the menu of a class on Home, on Android", () => {
     expect(mockPush).toHaveBeenLastCalledWith("/personal-event-form?uid=gym")
   })
 
-  it("offers neither edit nor delete on a date of a series, and says that it repeats", async () => {
-    const series = inSeries()
-    setEvents([
-      makeEvent(
-        "practice",
-        new Date(2026, 11, 11, 15),
-        new Date(2026, 11, 11, 16),
-        { identity: { uid: "practice", source: "personal" }, series },
-      ),
-    ])
-    await render(<HomeScreen />)
-    expect(
-      screen.getByTestId("home-event-practice").props.accessibilityLabel,
-    ).toMatch(/repeats/)
-    await longPress("practice")
-    expect(screen.getByTestId("menu-action-open")).toBeOnTheScreen()
-    expect(screen.getByTestId("menu-action-share")).toBeOnTheScreen()
-    expect(screen.queryByTestId("menu-action-edit")).toBeNull()
-    expect(screen.queryByTestId("menu-action-delete")).toBeNull()
-  })
+  it.each([
+    ["offers to edit", inSeries(), true],
+    [
+      "does not edit, when it cannot read its rule,",
+      inSeries({ rule: null }),
+      false,
+    ],
+  ])(
+    "%s a date of a series, and says that it repeats",
+    async (_, series, isEdited) => {
+      setEvents([
+        makeEvent(
+          "practice",
+          new Date(2026, 11, 11, 15),
+          new Date(2026, 11, 11, 16),
+          { identity: { uid: "practice", source: "personal" }, series },
+        ),
+      ])
+      await render(<HomeScreen />)
+      expect(
+        screen.getByTestId("home-event-practice").props.accessibilityLabel,
+      ).toMatch(/repeats/)
+      await longPress("practice")
+      expect(screen.getByTestId("menu-action-open")).toBeOnTheScreen()
+      expect(screen.getByTestId("menu-action-share")).toBeOnTheScreen()
+      expect(screen.queryByTestId("menu-action-edit") !== null).toBe(isEdited)
+    },
+  )
 
   it("opens and edits the date that was pressed, not the whole series", async () => {
     const practice = (day: string, hour: number) =>

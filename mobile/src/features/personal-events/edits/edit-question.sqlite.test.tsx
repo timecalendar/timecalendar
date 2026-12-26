@@ -443,6 +443,32 @@ describe("an event that shows once", () => {
     expect(linesShown()).toEqual([])
   })
 
+  it("can be asked again after a confirmation that closed without a word", async () => {
+    // The escape gesture of VoiceOver.
+    await render(<Harness />)
+    await start("10-27", deletion, "Dentist")
+    await start("10-27", deletion, "Dentist")
+    expect(alert).toHaveBeenCalledTimes(2)
+    await answer(1)
+    expect(linesShown()).toEqual([])
+  })
+
+  describe("on Android", () => {
+    usePlatform("android")
+
+    it("stays when the confirmation is left with the back button", async () => {
+      await render(<Harness />)
+      await start("10-27", deletion, "Dentist")
+      const options = alert.mock.lastCall?.[3]
+      expect(options?.cancelable).toBe(true)
+      await act(async () => options?.onDismiss?.())
+      expect(outcome).toBe("cancelled")
+      expect(linesShown()).toEqual(["10-27 Dentist"])
+      await start("10-27", deletion, "Dentist")
+      expect(alert).toHaveBeenCalledTimes(2)
+    })
+  })
+
   it("stays when it left the day of the screen", async () => {
     await render(<Harness />)
     await start("10-27", deletion, "Dentist")

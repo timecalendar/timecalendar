@@ -14,6 +14,7 @@ import { type DateOnScreen, toOpenDate } from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { recordUnknownError } from "@/firebase"
 
+import { tellMoved } from "./moved-dates"
 import { deedOf, type EditOutcome, runEdit } from "./run-edit"
 import type { Reader, ShownQuestion } from "./scope-words"
 import { SeriesQuestionDialog } from "./series-question-dialog"
@@ -159,6 +160,8 @@ export function usePersonalEventEdit(): PersonalEventEdit {
         askWhich: (asked: AskedQuestion, picked) =>
           askWhich({ asked, deed, title, hasChanged: picked !== null }, picked),
         onWrite,
+        onMoved: ({ event, day }) =>
+          tellMoved(date, { uid: event, day: day ?? undefined }),
       })
     } catch (error) {
       recordUnknownError(error, FAILED[deed])

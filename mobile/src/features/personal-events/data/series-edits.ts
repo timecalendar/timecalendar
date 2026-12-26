@@ -1,11 +1,14 @@
 import {
   askAbout,
   type AskedQuestion,
+  type EventFormValues,
+  type EventTime,
   findShown,
   intlClock,
   type OpenDate,
   planAnswer,
   planOwnDate,
+  questionOfSeriesEdit,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEvent,
@@ -125,6 +128,22 @@ function readContent(tx: Transaction, uid: string): SeriesContent {
   // Its rule, or that of its series, must not be replaced by accident.
   if (seriesOf(stored, uid)?.rule === null) throw new RepeatingEventError()
   return seriesContentOf(tx, stored)
+}
+
+/** Whether the other dates cannot follow the hours of the form. */
+export function isOnlyThisDate(
+  { rows, marks }: StoredEvents,
+  date: EventDate,
+  opened: EventFormValues,
+  time: EventTime,
+): boolean {
+  const question = questionOfSeriesEdit({
+    open: toOpenDate(date),
+    edit: { do: "change", form: { opened, saved: { ...opened, ...time } } },
+    content: { events: rows.map(toSeriesEvent), marks, tasks: [] },
+    clock: intlClock,
+  })
+  return question?.ask === "nothing" && question.sentence === "onlyThisDate"
 }
 
 const createIds = (): SeriesIds => ({

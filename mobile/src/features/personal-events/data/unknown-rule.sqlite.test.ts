@@ -15,6 +15,7 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { changeEvent, deleteEvent } from "@/test-support/personal-event-edits"
 import { saveEvents } from "@/test-support/task-database"
 import {
   BASKET,
@@ -27,7 +28,7 @@ import {
 
 import { usePersonalEvents } from "./hooks"
 import { isReadOnly } from "./read-only"
-import { change, getById, remove } from "./repository"
+import { getById } from "./repository"
 
 // A newer version, or a phone that knows another zone, wrote a rule that this one cannot
 // read: the first date shows, says so, and nothing of it is written.
@@ -98,7 +99,7 @@ describe.each([
     for (const uid of [BASKET.uid, ON_FRIDAY.uid]) {
       const event = await getById(uid)
       expect(event && isReadOnly(event)).toBe(true)
-      await expect(remove(uid)).rejects.toThrow("does not write")
+      await expect(deleteEvent({ uid })).rejects.toThrow("does not write")
     }
     expect(dump(database)).toEqual(before)
   })
@@ -127,10 +128,12 @@ describe("a series cut on 22 October into a part whose zone this phone does not 
       isOwn: true,
       isChanged: false,
     })
-    await expect(remove("moved")).rejects.toThrow("does not write")
-    await expect(change("moved", { title: "Match" })).rejects.toThrow(
+    await expect(deleteEvent({ uid: "moved" })).rejects.toThrow(
       "does not write",
     )
+    await expect(
+      changeEvent({ uid: "moved" }, { title: "Match" }),
+    ).rejects.toThrow("does not write")
     expect(dump(database)).toEqual(before)
   })
 
@@ -165,9 +168,9 @@ it.each([
       ]),
     )
 
-    await change(ON_FRIDAY.uid, { title: "Match" })
+    await changeEvent({ uid: ON_FRIDAY.uid }, { title: "Match" })
     expect((await getById(ON_FRIDAY.uid))?.title).toBe("Match")
-    await remove(ON_FRIDAY.uid)
+    await deleteEvent({ uid: ON_FRIDAY.uid })
     expect(await getById(ON_FRIDAY.uid)).toBeUndefined()
     expect(await getById(BASKET.uid)).toBeDefined()
   },

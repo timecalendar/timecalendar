@@ -20,20 +20,28 @@ import {
   dayKey,
   dayKeyToDate,
 } from "@/features/calendar/data"
-import type { PersonalEvent } from "@/features/personal-events/data"
+import {
+  type DateOnScreen,
+  type PersonalEvent,
+  useIsOnlyThisDate,
+} from "@/features/personal-events/data"
+import {
+  type PersonalEventEditFailure,
+  usePersonalEventEdit,
+} from "@/features/personal-events/edits"
 import {
   buildEventFromForm,
   initialEventFormValues,
   nextHalfHour,
-  useSaveEvent,
+  useCreateEvent,
 } from "@/features/personal-events/form"
 
+import { leaveAfterDelete } from "./leave-after-delete"
 import {
   PersonalEventFields,
   type UpdateEventFormValue,
 } from "./personal-event-fields"
 import { useDiscardChangesGuard } from "./use-discard-changes-guard"
-import { usePersonalEventDeleteConfirmation } from "./use-personal-event-delete-confirmation"
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
@@ -62,6 +70,32 @@ function resolvePrefillStart(
     if (dayKey(start, zone) === prefillDay) return start
   }
   return atHourInZone(dayStart, DEFAULT_EVENT_START_HOUR, zone)
+}
+
+/** Not in the screen: the React Compiler does not take a try/finally in a component. */
+async function whileSaving(
+  setSaving: (saving: boolean) => void,
+  work: () => Promise<boolean>,
+): Promise<boolean> {
+  setSaving(true)
+  try {
+    return await work()
+  } finally {
+    setSaving(false)
+  }
+}
+
+/** Why the form is still there, once the student saved or deleted. */
+function failureKey(
+  isCreateFailed: boolean,
+  failure: PersonalEventEditFailure | null,
+) {
+  if (isCreateFailed) return "personalEvents.form.error.saveFailed"
+  if (!failure) return undefined
+  if (failure.deed === "remove") return "personalEvents.form.error.deleteFailed"
+  return failure.reason === "changed"
+    ? "personalEvents.scope.eventChanged"
+    : "personalEvents.form.error.saveFailed"
 }
 
 type PersonalEventEditorProps = {
@@ -109,17 +143,23 @@ export function PersonalEventEditor({
   const [values, setValues] = useState<EventFormValues>(initial)
   const [errors, setErrors] = useState<EventFormErrors>({})
   const [saving, setSaving] = useState(false)
-  // A double tap lands both presses before `saving` re-renders.
-  const saveInFlight = useRef(false)
-  const save = useSaveEvent()
-  const deletion = usePersonalEventDeleteConfirmation(existing, {
-    openedFromEventDetails,
-    // Called after the delete resolves, long after `guard` below exists.
-    beforeLeave: () => guard.allowLeave(),
+  // A double tap lands both presses before `saving` re-renders, and nothing more is
+  // taken once the form closes. An edit has its own lock, while it asks and writes.
+  const isDone = useRef(false)
+  const creation = useCreateEvent()
+  const { start, question, failure } = usePersonalEventEdit()
+  const isOnlyThisDate = useIsOnlyThisDate(existing, initial, {
+    startsAt: values.startsAt,
+    endsAt: values.endsAt,
   })
-  const busy = saving || deletion.isDeleting
+  /** The date of this form: the event can be on another day since. */
+  const asShown = ({ uid, day }: PersonalEvent): DateOnScreen => ({
+    uid,
+    day,
+    startsAt: initial.startsAt,
+  })
   const dirty = isEventFormDirty(values, initial)
-  const guard = useDiscardChangesGuard({ dirty, busy })
+  const guard = useDiscardChangesGuard({ dirty, busy: saving })
 
   const update: UpdateEventFormValue = (key, value) => {
     setValues((previous) =>
@@ -129,38 +169,59 @@ export function PersonalEventEditor({
     )
   }
 
+  /** Unless this says "saved", the form stays with all that is typed. */
+  async function save() {
+    if (existing === undefined) {
+      isDone.current = true
+      const isCreated = await whileSaving(setSaving, () =>
+        creation.create(buildEventFromForm(values)),
+      )
+      isDone.current = isCreated
+      return isCreated ? "saved" : "failed"
+    }
+    const changes = changedEventFields(values, initial)
+    if (Object.keys(changes).length === 0) return "saved"
+    return start({
+      date: asShown(existing),
+      title: initial.title,
+      edit: { do: "change", form: { opened: initial, saved: values } },
+    })
+  }
+
   async function onSave() {
-    if (busy || saveInFlight.current) return
+    if (isDone.current) return
     const found = validateEventForm(values)
     setErrors(found)
     if (found.title || found.range) {
       haptics.error()
       return
     }
-    saveInFlight.current = true
-    setSaving(true)
-    const write =
-      existing === undefined
-        ? save.create(buildEventFromForm(values))
-        : save.change(existing, changedEventFields(values, initial))
-    const saved = await write.finally(() => {
-      saveInFlight.current = false
-      setSaving(false)
-    })
-    if (saved) {
+    const outcome = await save()
+    if (outcome === "saved") {
+      isDone.current = true
       haptics.success()
       guard.allowLeave()
       router.back()
-      return
-    }
-    haptics.error()
+    } else if (outcome !== "cancelled") haptics.error()
   }
 
-  const failure = save.failed
-    ? t("personalEvents.form.error.saveFailed")
-    : deletion.deleteFailed
-      ? t("personalEvents.form.error.deleteFailed")
-      : undefined
+  async function onDelete(event: PersonalEvent) {
+    if (isDone.current) return
+    const outcome = await start({
+      date: asShown(event),
+      title: initial.title,
+      edit: { do: "delete" },
+      onWrite: haptics.warning,
+    })
+    if (outcome === "saved") {
+      isDone.current = true
+      haptics.success()
+      guard.allowLeave()
+      leaveAfterDelete(openedFromEventDetails)
+    } else if (outcome !== "cancelled") haptics.error()
+  }
+
+  const failed = failureKey(creation.failed, failure)
 
   return (
     <>
@@ -169,21 +230,21 @@ export function PersonalEventEditor({
         cancel={{
           label: t("personalEvents.form.cancel"),
           onPress: guard.requestClose,
-          disabled: busy,
+          disabled: saving,
         }}
         save={{
           label: t("personalEvents.form.save"),
           onPress: () => void onSave(),
-          disabled: values.title.trim().length === 0 || busy,
+          disabled: values.title.trim().length === 0 || saving,
         }}
         loading={saving}
-        dismissDisabled={dirty || busy}
+        dismissDisabled={dirty || saving}
       />
       <KeyboardSafeActionLayout testID="personal-event-form-responsive-owner">
         <PersonalEventFields
           values={values}
           errors={errors}
-          failure={failure}
+          failure={failed && t(failed)}
           notice={
             existing === undefined ? null : (
               <AccountItemNotice
@@ -192,15 +253,17 @@ export function PersonalEventEditor({
               />
             )
           }
+          isOnlyThisDate={isOnlyThisDate}
           autoFocusTitle={existing === undefined && initial.title.length === 0}
           locale={locale}
           displayZone={displayZone}
           update={update}
-          onDelete={existing === undefined ? undefined : deletion.requestDelete}
-          busy={busy}
+          onDelete={existing && (() => void onDelete(existing))}
+          busy={saving}
           t={t}
         />
       </KeyboardSafeActionLayout>
+      {question}
     </>
   )
 }

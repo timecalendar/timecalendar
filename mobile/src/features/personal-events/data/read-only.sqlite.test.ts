@@ -9,6 +9,7 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { changeEvent, deleteEvent } from "@/test-support/personal-event-edits"
 import { ownerOf, saveEvents } from "@/test-support/task-database"
 import {
   BASKET,
@@ -19,7 +20,7 @@ import {
 } from "@/test-support/weekly-series"
 
 import { RepeatingEventError } from "./read-only"
-import { change, getById, remove } from "./repository"
+import { getById } from "./repository"
 
 // This version shows an event that repeats and writes none: a change would be made on all
 // its dates without asking. Whatever screen asks, nothing reaches the database.
@@ -48,26 +49,16 @@ const read = (uid: string) =>
     .find((row) => row.uid === uid)
 
 describe("a date of an event that repeats", () => {
-  it.each([
-    ["the series", BASKET.uid],
-    ["a changed date", ON_FRIDAY.uid],
-  ])("keeps %s as it is", async (_, uid) => {
-    const before = dump(database)
-    await expect(change(uid, { title: "Gym" })).rejects.toThrow(
-      RepeatingEventError,
-    )
-    await expect(remove(uid)).rejects.toThrow(RepeatingEventError)
-    expect(dump(database)).toEqual(before)
-  })
-
   it("keeps a series whose rule this version cannot read", async () => {
     const repeat = otherRule({ unit: "moon" })
     saveEvents({ rows: [{ ...BASKET, repeat }], marks: [] })
     const before = dump(database)
-    await expect(change(BASKET.uid, { title: "Gym" })).rejects.toThrow(
+    await expect(
+      changeEvent({ uid: BASKET.uid }, { title: "Gym" }),
+    ).rejects.toThrow(RepeatingEventError)
+    await expect(deleteEvent({ uid: BASKET.uid })).rejects.toThrow(
       RepeatingEventError,
     )
-    await expect(remove(BASKET.uid)).rejects.toThrow(RepeatingEventError)
     expect(dump(database)).toEqual(before)
   })
 
@@ -114,9 +105,9 @@ describe("a date of an event that repeats", () => {
 })
 
 it("changes and deletes an event that shows once, as before", async () => {
-  await change(DENTIST.uid, { title: "Orthodontist" })
+  await changeEvent({ uid: DENTIST.uid }, { title: "Orthodontist" })
   expect(read(DENTIST.uid)?.title).toBe("Orthodontist")
-  await remove(DENTIST.uid)
+  await deleteEvent({ uid: DENTIST.uid })
   expect(read(DENTIST.uid)).toBeUndefined()
 })
 
