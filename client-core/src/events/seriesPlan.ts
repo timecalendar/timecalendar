@@ -86,11 +86,22 @@ function endPrevious(family: string, start: Day, context: Context) {
     endBefore(series, start, context)
 }
 
-/** The marks of the dates that a series covers, once nothing else covers them. */
-function showHiddenDates(series: Series<SeriesEvent>, { writes }: Context) {
+/**
+ * The marks of the removed dates that a series covers, once nothing else covers them. Not of
+ * one that an event of its own holds: another device can delete that event alone.
+ */
+function showHiddenDates(
+  series: Series<SeriesEvent>,
+  { content, writes }: Context,
+) {
+  const isHeld = (day: Day) =>
+    content.events.some(
+      ({ repeat, partOf }) =>
+        !repeat && isSame(readDateOf(partOf), nameIn(series, day)),
+    )
   writes.showDates(series.family, (day) => {
     const number = numberOf(series, day)
-    return number >= series.first && number <= series.last
+    return number >= series.first && number <= series.last && !isHeld(day)
   })
 }
 
@@ -111,6 +122,25 @@ function beginFamily(
   return isNamed ? { event: ids.newId(), day: from } : null
 }
 
+const dayOfStart = ({ time }: SeriesEvent) =>
+  time.startsAt.toISOString().slice(0, 10)
+
+/**
+ * "Jamais" on the first date keeps its event, and the date can be another event already: on
+ * a device that had not received it. Then the two show.
+ */
+function isKeptBeside(event: SeriesEvent, { content }: Context): boolean {
+  const date = readDateOf(event.partOf)
+  if (!date) return false
+  return content.events.some((one) => {
+    if (one.id === event.id || one.repeat) return false
+    // The first series has no name left, and its days can have moved.
+    if (one.id === date.event)
+      return [date.day, dayOfStart(event)].includes(dayOfStart(one))
+    return isSame(readDateOf(one.partOf), date)
+  })
+}
+
 /** An event that shows once. */
 function planLoneEvent(
   { event, unsure, shared }: LoneEvent,
@@ -124,6 +154,8 @@ function planLoneEvent(
     const partOf = event.repeat ? readDateOf(event.partOf) : null
     if (partOf) endPrevious(partOf.event, partOf.day, context)
     if (hidden) writes.hideDate(hidden)
+    // That one stays for the date, and its series gives it again when "Jamais" is taken back.
+    else if (!partOf && isKeptBeside(event, context)) writes.freeDate(event)
     writes.deleteEvent(event)
     return writes.finish(null)
   }

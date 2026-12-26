@@ -135,6 +135,16 @@ describe.each(ORDERS)("a changed date of two series, %s", (_, titles) => {
     expect(differenceOf(content, after)).toEqual({ gone: [SOCKS], added: [] })
   })
 
+  // "Jamais" on another device can have kept a second event for the same date.
+  it("is deleted beside another event of its day, and stays hidden in both series", () => {
+    const { event } = dateOn(shared, "2026-11-05")
+    const kept = { ...event, id: "kept", title: "Kept" }
+    const beside = { ...shared, events: [...shared.events, kept] }
+    const after = write(beside, on5(), "this")!
+    expect(after.events.map(({ id }) => id)).not.toContain(event.id)
+    expect(after.marks).toEqual(beside.marks)
+  })
+
   it("is changed alone, without a word about it", () => {
     expect(ask(shared, renamed("Match")).question).toMatchObject({
       ask: "nothing",
