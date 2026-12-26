@@ -27,6 +27,7 @@ import {
   SUBJECT,
   sync,
   TASK,
+  title,
   type,
   typeDuringAnswer,
   upgrade,
@@ -2904,6 +2905,85 @@ const COMES_BACK_WHOLE = [
 ]
 
 /**
+ * Device 0 deletes an event, with a title of device 2 that it had not received. Then a
+ * restore takes both, and device 1 deletes the event of the backup.
+ */
+const takenWithItsDeletion = (...then: readonly Action[]) =>
+  script(
+    [EVENT],
+    1,
+    [
+      add(2),
+      sync(2),
+      sync(0),
+      remove(0, 0, 1),
+      edit(2, title, 0, 1),
+      sync(1),
+      step(2),
+      sync(0),
+      remove(1, 0, 1),
+      ...then,
+      restoreServer,
+    ],
+    three,
+  )
+const TAKEN_WITH_ITS_DELETION = [
+  // Device 1 never received that deletion, and has no title to offer. Device 0 has.
+  spot(
+    "discarded",
+    "blind spot: a restore takes a deletion, and a device that received it says nothing",
+    takenWithItsDeletion(),
+  ),
+  spot(
+    "forgetsAfterRestore",
+    "blind spot: a restore takes a deletion, and a device forgets what it offered",
+    takenWithItsDeletion(sync(1)),
+    { accepts: ["restoredItem"] },
+  ),
+  // Only device 2 is left to offer it.
+  spot(
+    "saysNothingNew",
+    "blind spot: a restore takes a deletion, and in the end nobody has the title",
+    takenWithItsDeletion(signOut(0)),
+  ),
+  // Device 0 has it too. But device 2 showed it until that deletion.
+  spot(
+    "saysNothingNew",
+    "blind spot: a restore takes a deletion, and a device that shows the title says nothing",
+    takenWithItsDeletion(),
+  ),
+]
+
+/** The student asks for a text on day 29, and the account says on day 31 that it lost. */
+const ASKED_LATE = spot(
+  "oldLineTakesNewOne",
+  "blind spot: a text was asked for on day 29, and has no line on day 31",
+  script(
+    [EVENT],
+    0,
+    [
+      add(0),
+      sync(0),
+      sync(1),
+      type(0, "typed"),
+      sync(0),
+      remove(1),
+      sync(1),
+      sync(0),
+      wait(29 * 24),
+      bringBack(1),
+      sync(1),
+      remove(1),
+      sync(1),
+      bringBack(0),
+      wait(2 * 24),
+      sync(0),
+    ],
+    three,
+  ),
+)
+
+/**
  * The title of the backup was put back, and device 0 is signed out with a change that
  * waits: only a title could win over that one (D02, loss 3), and here it is a note.
  */
@@ -2981,6 +3061,8 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...HAD_ANOTHER_LINE,
   ADDED_AGAIN_LATER,
   ...COMES_BACK_WHOLE,
+  ...TAKEN_WITH_ITS_DELETION,
+  ASKED_LATE,
   NOTE_WAITS_SIGNED_OUT,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)
