@@ -926,6 +926,7 @@ describe("PersonalEventFormScreen", () => {
                 form: {
                   opened: OPENED,
                   saved: { ...OPENED, title: "Typed value" },
+                  zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                 },
               },
             },

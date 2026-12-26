@@ -56,7 +56,12 @@ export type SeriesEdit =
        * The series gets what differs. So does the open date: the day, the start or the
        * length that nobody typed is the one that it has when the edit is saved.
        */
-      form: { opened: EventFormValues; saved: EventFormValues }
+      form: {
+        opened: EventFormValues
+        saved: EventFormValues
+        /** The one where the form shows its days and hours. Without it, the one of the rule. */
+        zone?: string
+      }
       /** Null is "Jamais". */
       repeat?: RuleChange | null
     }

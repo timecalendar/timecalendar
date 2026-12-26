@@ -55,7 +55,7 @@ function useReader({ shown, opened, time, zone }: TypedTime) {
 
 /** Whether the form says that its changes are for this date alone. */
 export function useIsOnlyThisDate(
-  { shown, opened, time }: Omit<TypedTime, "zone">,
+  { shown, opened, time, zone }: TypedTime,
   edit: RepeatForm["edit"],
 ): boolean {
   const { startsAt, endsAt } = time
@@ -67,8 +67,9 @@ export function useIsOnlyThisDate(
         opened,
         { startsAt, endsAt },
         edit,
+        zone,
       ),
-    [inRows, isNewEvent, isAway, opened, startsAt, endsAt, edit],
+    [inRows, isNewEvent, isAway, opened, startsAt, endsAt, edit, zone],
   )
 }
 

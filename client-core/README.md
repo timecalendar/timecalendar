@@ -667,7 +667,9 @@ for (const write of plan.writes) save(write)
   `dateFormValuesOf(shown)`, keep these values, and give them with those of the save, also
   when nothing was typed. The record of a series holds the time of its first date: a form
   that starts from it would move the open date there, so `eventFormValuesOf` refuses an
-  event that can repeat. The series gets only what differs between the two.
+  event that can repeat. The series gets only what differs between the two. Its `zone` is the
+  one where the form shows its days and hours. Always give it: 23:00 typed on the day before
+  can be the same day in the zone of the series, and would not look like another day.
   `repeat` has only the parts of the rule that the student changed, or null for "Jamais".
   The other edits are `delete`, and `own` for a date that gets a task or an exam mark.
 - **`question` is a kind and not a text.** `nothing` has the answer to apply, and
@@ -691,7 +693,9 @@ for (const write of plan.writes) save(write)
   day, a start and a length. Each is what was typed, or else what the date has at that
   moment: another device can change it while the form is open. The form is not to be
   corrected before it is given: `planSeriesEdit`, the question and `readRepeatForm` do it
-  the same way. What was typed is a day and not a number of days. With only the end typed,
+  the same way. What was typed is a day and not a number of days. All of this is read in
+  the `zone` of the form, so the day that it shows is the one that is saved. The other dates
+  move by the days between the two in the zone of the series. With only the end typed,
   the length is the one of the form, so the end can be another one than on screen.
 - **A new repetition starts on the day of the form**, at the hour of now. A date that is
   an event of its own keeps the day that it has now.

@@ -17,6 +17,7 @@ import {
   timeNow,
 } from "./openDate"
 import { changedEventFields } from "./form"
+import { openFormClock } from "./formDay"
 import { daysOfRule, readRepeat, type Repeat, untilAfterTimes } from "./repeat"
 import type {
   EventTime,
@@ -205,30 +206,51 @@ function differenceOf(
   }
 }
 
+/** The clock of the rule, and the one that the student typed on. */
+type Clocks = { rule: WallClock; form: WallClock }
+
+const clocksOf = (
+  { zone }: Change["form"],
+  rule: WallClock,
+  clock: ZoneClock,
+): Clocks => ({
+  rule,
+  form: zone === undefined ? rule : openFormClock({ zone, clock }),
+})
+
 /**
  * The form with what the open date has now, where the student typed nothing: it can have
  * changed elsewhere while the form was open. A new repetition starts on the day of the
- * form, unless the date left the others: it keeps its own day then.
+ * form, unless the date left the others: it keeps its own day then. All of it is read on the
+ * clock of the form: another day there can be the same one on the clock of the rule.
  */
 function withNow(
   opened: Opened,
   form: Change["form"],
-  clock: WallClock,
+  { rule, form: clock }: Clocks,
   isRepetitionNew: boolean,
 ): Change["form"] {
   const { opened: before, saved } = form
   const now = timeNow(opened)
   if (isSameTime(now, before)) return form
   const typed = readTyped({ before, after: saved }, clock)
+  // Where the clocks change on one of the two, another hour there is no edit.
+  const elsewhere = [clock, rule].map((one) =>
+    readTyped({ before, after: now }, one),
+  )
   const { day, start } = wallTimeOf(now, clock)
   const isDayTyped = typed.days !== 0
   const isDayKept =
     isRepetitionNew && !isDayTyped && !(opened.series && opened.own)
   // For `opened` too: that day is not a move, because the form opened there.
   const from = isDayKept ? typed.shown.day : day
-  const timeAt = (shown: number, length: EventTime): EventTime => {
+  const timeAt = (
+    shown: number,
+    starts: readonly EventTime[],
+    length: EventTime,
+  ): EventTime => {
     // An hour that a clock shows twice stays the one that is stored, or typed.
-    const known = [now, saved].find(
+    const known = starts.find(
       ({ startsAt }) => clock.shownAt(startsAt.getTime()) === shown,
     )
     const startsAt = known?.startsAt.getTime() ?? clock.instantOf(shown)
@@ -242,15 +264,28 @@ function withNow(
       ),
     }
   }
+  const openedNow = timeAt(from * DAY_MS + start, [now], now)
+  const withTime = (time: EventTime) => ({
+    ...form,
+    opened: { ...before, ...openedNow },
+    saved: { ...saved, ...time },
+  })
+  if (isSameTime(before, saved)) return withTime(openedNow)
+  const { isStartChanged: isStartTyped, isLengthChanged: isLengthTyped } = typed
+  // What changed nowhere else is as the form shows it.
+  const isStartOnForm =
+    isStartTyped ||
+    (isDayTyped && !elsewhere.every(({ isStartChanged }) => isStartChanged))
+  const isLengthOnForm =
+    isLengthTyped || !elsewhere.every(({ isLengthChanged }) => isLengthChanged)
   const midnight = (isDayTyped ? typed.shown.day : from) * DAY_MS
-  const hour = typed.isStartChanged ? typed.shown.start : start
-  return {
-    opened: { ...before, ...timeAt(from * DAY_MS + start, now) },
-    saved: {
-      ...saved,
-      ...timeAt(midnight + hour, typed.isLengthChanged ? saved : now),
-    },
-  }
+  return withTime(
+    timeAt(
+      midnight + (isStartOnForm ? typed.shown.start : start),
+      isStartTyped ? [saved, now] : [now, saved],
+      isLengthOnForm ? saved : now,
+    ),
+  )
 }
 
 /** What everything that reads a form reads. */
@@ -262,11 +297,13 @@ export function readAgain(
   const { series } = opened
   if (series) {
     const isNew = !!repeat && hasNewRepetition(series.repeat, repeat)
-    return withNow(opened, form, series.clock, isNew)
+    const clocks = clocksOf(form, series.clock, zoneClock)
+    return withNow(opened, form, clocks, isNew)
   }
   // An event that shows once, and stays so, gets only the fields that were typed.
   const clock = repeat?.zone && openWallClock(repeat.zone, zoneClock)
-  return clock ? withNow(opened, form, clock, true) : form
+  if (!clock) return form
+  return withNow(opened, form, clocksOf(form, clock, zoneClock), true)
 }
 
 /** Whether the open date is already on another day or hour than the others. */
@@ -277,11 +314,12 @@ const hasOwnTime = (opened: DateOfSeries): boolean =>
 export const dayOnForm = (
   opened: DateOfSeries,
   form: Change["form"],
+  zoneClock: ZoneClock,
 ): number => {
   const { series, day } = opened
-  return hasOwnTime(opened)
-    ? numberOf(series, day)
-    : dayShown(withNow(opened, form, series.clock, true).saved, series.clock)
+  if (hasOwnTime(opened)) return numberOf(series, day)
+  const clocks = clocksOf(form, series.clock, zoneClock)
+  return dayShown(withNow(opened, form, clocks, true).saved, series.clock)
 }
 
 const endIn = ({ until, times }: RuleChange): RuleChange => ({

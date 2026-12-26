@@ -30,7 +30,7 @@ export type EventForm = { opened: EventFormValues; saved: EventFormValues }
 /** The edit of the form, with the rule that it gives when that one is touched. */
 export const changeOf = (form: EventForm, repeat: RepeatForm["edit"]) => ({
   do: "change" as const,
-  form,
+  form: { ...form, zone: browserClock.zone },
   ...(repeat !== undefined && { repeat }),
 })
 

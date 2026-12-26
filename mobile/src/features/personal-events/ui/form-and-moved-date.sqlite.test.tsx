@@ -21,6 +21,7 @@ import {
   repeatOn,
   turnSwitch,
 } from "@/test-support/repeat-form"
+import { shownDates } from "@/test-support/series-requests"
 import { saveEvents, screensToFollow } from "@/test-support/task-database"
 import {
   BASKET,
@@ -315,6 +316,126 @@ describe("a form whose date goes to another day", () => {
     await pick(view, START, "2026-10-24 07:00")
     await moveTo(16)
     shows(view, "2026-10-17 07:00", "2026-10-17 08:30")
+  })
+
+  // On Friday at 17:30 in Paris, and on Saturday at 00:30 in Tokyo. The day before at 23:00
+  // is still Friday in Paris. The website tells the same in `typedInAnotherZone.test.tsx`.
+  describe("in another zone than the series", () => {
+    const eveningOf = (day: string) => ({
+      startsAt: `2026-10-${day}T15:30:00.000Z`,
+      endsAt: `2026-10-${day}T17:00:00.000Z`,
+    })
+    const FRIDAYS: PersonalEventRow = {
+      ...BASKET,
+      repeat: otherRule({ from: "2026-10-09", until: "2026-10-30" }),
+      ...eveningOf("09"),
+    }
+    const OWN: PersonalEventRow = { ...NIGHT, ...eveningOf("23") }
+    const DAY_BEFORE = "2026-10-23 23:00"
+    const MORNING = "2026-10-24 09:00"
+
+    beforeEach(() => setString(SETTINGS_KEYS.timezone, "Asia/Tokyo"))
+
+    const openThe24th = async (rows: PersonalEventRow[], params: object) => {
+      const view = await openOn(rows, params)
+      shows(view, "2026-10-24 00:30", "2026-10-24 02:00")
+      return view
+    }
+    const openSeries = () =>
+      openThe24th([FRIDAYS], { uid: "basket", day: "2026-10-23" })
+    /** 18:30 to 20:00 in Paris. */
+    const allStartAnHourLater = () =>
+      receiveTime(
+        "basket",
+        "2026-10-09T16:30:00.000Z",
+        "2026-10-09T18:00:00.000Z",
+      )
+    /** The clocks of Paris change on the 25th. */
+    const startsShown = () =>
+      shownDates().map(({ date }) => date.startsAt.toISOString().slice(5, 16))
+
+    it.each([
+      ["this", ["10-09T16:30", "10-16T16:30", "10-23T14:00", "10-30T17:30"]],
+      [
+        "following",
+        ["10-09T16:30", "10-16T16:30", "10-23T14:00", "10-30T15:00"],
+      ],
+      ["all", ["10-09T14:00", "10-16T14:00", "10-23T14:00", "10-30T15:00"]],
+    ] as const)(
+      "saves the day that was typed, for %s",
+      async (answer, starts) => {
+        const view = await openSeries()
+        await pick(view, START, DAY_BEFORE)
+        await allStartAnHourLater()
+        shows(view, DAY_BEFORE, "2026-10-24 00:30")
+        await questionTakesAnswers()
+        await save(view)
+        await question.answer(view, answer)
+        expect(closeSheet).toHaveBeenCalledTimes(1)
+        expect(startsShown()).toEqual(starts)
+      },
+    )
+
+    // 09:00 in Tokyo is 02:00 in Paris, on the day after the evening.
+    it.each([
+      ["this", ["10-09T16:30", "10-16T16:30", "10-24T00:00", "10-30T17:30"]],
+      ["all", ["10-10T00:00", "10-17T00:00", "10-24T00:00", "10-31T01:00"]],
+    ] as const)(
+      "saves the hour that was typed, for %s",
+      async (answer, starts) => {
+        const view = await openSeries()
+        await pick(view, START, MORNING)
+        await allStartAnHourLater()
+        shows(view, MORNING, "2026-10-24 10:30")
+        await questionTakesAnswers()
+        await save(view)
+        await question.answer(view, answer)
+        expect(closeSheet).toHaveBeenCalledTimes(1)
+        expect(startsShown()).toEqual(starts)
+      },
+    )
+
+    it.each([
+      [DAY_BEFORE, "2026-10-24 00:30", "23T14:00", "23T15:30"],
+      [MORNING, "2026-10-17 10:30", "17T00:00", "17T01:30"],
+    ])(
+      "saves what it shows of a date changed alone: %s",
+      async (typed, end, startsAt, endsAt) => {
+        const view = await openThe24th([BASKET, OWN], {
+          uid: "night",
+          day: "2026-10-22",
+        })
+        await pick(view, START, typed)
+        const { startsAt: from, endsAt: to } = eveningOf("16")
+        await receiveTime("night", from, to)
+        const start = typed === MORNING ? "2026-10-17 09:00" : typed
+        shows(view, start, end)
+        await saves(view)
+        expect(stored()).toEqual([
+          "Basketball",
+          `2026-10-${startsAt}:00.000Z`,
+          `2026-10-${endsAt}:00.000Z`,
+        ])
+      },
+    )
+
+    it("says that a day typed on a date changed alone is for this one", async () => {
+      const view = await openThe24th([BASKET, OWN], {
+        uid: "night",
+        day: "2026-10-22",
+      })
+      await pick(view, START, DAY_BEFORE)
+      // The same hour on another day: only the day is still typed.
+      await receiveTime(
+        "night",
+        "2026-10-16T14:00:00.000Z",
+        "2026-10-16T15:30:00.000Z",
+      )
+      shows(view, DAY_BEFORE, "2026-10-24 00:30")
+      expect(
+        view.getByText("Your changes will apply to this event only."),
+      ).toBeOnTheScreen()
+    })
   })
 
   describe("on the night when the clocks change", () => {

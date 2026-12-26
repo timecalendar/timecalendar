@@ -198,7 +198,7 @@ export function PersonalEventEditor({
   )
   const repeat = useFormRepeat({ shown, opened, time, zone: displayZone })
   const isOnlyThisDate = useIsOnlyThisDate(
-    { shown, opened, time },
+    { shown, opened, time, zone: displayZone },
     repeat?.form.edit,
   )
   const { start, question, failure } = usePersonalEventEdit({ shown })
@@ -247,7 +247,7 @@ export function PersonalEventEditor({
       title: initial.title,
       edit: {
         do: "change",
-        form: { opened, saved: values },
+        form: { opened, saved: values, zone: displayZone },
         ...(rule !== undefined && { repeat: rule }),
       },
       onWrite: rule === null ? haptics.warning : undefined,

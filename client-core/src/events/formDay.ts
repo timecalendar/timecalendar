@@ -59,18 +59,21 @@ export function onDayOf<T extends EventTime>(
   }
 }
 
-type Form = { opened: EventFormValues; saved: EventFormValues }
+type Form = {
+  opened: EventFormValues
+  saved: EventFormValues
+  /** Goes with them: see `SeriesEdit`. */
+  zone?: string
+}
 
 /** The form once its date is on the day of this moment. Typed over, the day stays so. */
-export function withDayOf(
-  { opened, saved }: Form,
-  day: Date,
-  formClock: FormClock,
-): Form {
+export function withDayOf(form: Form, day: Date, formClock: FormClock): Form {
+  const { opened, saved } = form
   const clock = openFormClock(formClock)
   if (dayAt(clock, opened.startsAt) !== dayAt(clock, saved.startsAt))
-    return { opened, saved }
+    return form
   return {
+    ...form,
     opened: onDayOf(opened, day, formClock),
     saved: onDayOf(saved, day, formClock),
   }
