@@ -191,11 +191,8 @@ export function PersonalEventEditor({
   const refusedAt = useRef(0)
   const creation = useCreateEvent()
   const shown = useDateOfForm(existing, displayZone)
-  const { values, time, known, opened, update, student } = useFormValues(
-    first,
-    shown,
-    displayZone,
-  )
+  const { values, time, known, opened, seenStart, update, student } =
+    useFormValues(first, shown, displayZone)
   const repeat = useFormRepeat({ shown, opened, time, zone: displayZone })
   const isOnlyThisDate = useIsOnlyThisDate(
     { shown, opened, time, zone: displayZone },
@@ -282,8 +279,8 @@ export function PersonalEventEditor({
   async function onDelete({ date }: DateOfForm) {
     if (isDone.current) return
     const outcome = await start({
-      // The day of this form: a deletion without a question must be on it.
-      date: { ...date, startsAt: known.startsAt },
+      // A deletion without a question must be on the day that the student saw.
+      date: { ...date, startsAt: seenStart },
       title: known.title,
       edit: { do: "delete" },
       onWrite: haptics.warning,

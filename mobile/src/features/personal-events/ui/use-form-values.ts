@@ -33,6 +33,8 @@ interface FormValues {
   known: EventFormValues
   /** The same on the day that another one was typed over. */
   opened: EventFormValues
+  /** When the event started as the student saw it last, before a day that they typed. */
+  seenStart: Date
   update: UpdateEventFormValue
   /** Hears where the student is. */
   student: StudentOnField
@@ -81,6 +83,12 @@ export function useFormValues(
     [known, openedTime],
   )
 
+  // Not the day of `opened`: the first one, typed back once the event is on another day,
+  // is typed over that one, which no field shows.
+  const [seenStart, setSeenStart] = useState(first.startsAt)
+  if (form.replacedDay === null && seenStart !== eventTime.startsAt)
+    setSeenStart(eventTime.startsAt)
+
   const update: UpdateEventFormValue = (key, value) => {
     if (key !== "startsAt" && key !== "endsAt")
       return setTyped((before) =>
@@ -95,5 +103,5 @@ export function useFormValues(
     leave: (fields) => setHeld((before) => withFieldsLeft(before, fields)),
   }
   const values = { ...textsOnForm(typed, known), ...time }
-  return { values, time, known, opened, update, student }
+  return { values, time, known, opened, seenStart, update, student }
 }

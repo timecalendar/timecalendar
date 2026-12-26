@@ -291,6 +291,43 @@ describe("a form whose date goes to another day", () => {
     ).not.toContain("night")
   })
 
+  it.each([
+    ["the day that was picked shows", ["2026-10-28 10:00"], []],
+    ["the day of before is picked back", ["2026-10-28 10:00"], [27]],
+    ["the day where it went is picked", [], [29]],
+  ])(
+    "does not delete an event from a day that nobody saw: %s",
+    async (_, before, after) => {
+      const view = await openOn([DENTIST], { uid: "dentist" })
+      await pick(view, START, before[0] ?? "2026-10-30 10:00")
+      const there = [
+        "2026-10-29T09:00:00.000Z",
+        "2026-10-29T09:30:00.000Z",
+      ] as const
+      await receiveTime("dentist", ...there)
+      for (const day of after) await pick(view, START, `2026-10-${day} 10:00`)
+      await fireEvent.press(view.getByTestId("personal-event-delete"))
+      if (question.isAsked(view)) await question.answer(view)
+      expect(stored("dentist")).toEqual(["Dentist", ...there])
+      expect(closeSheet).not.toHaveBeenCalled()
+      expect(view.getByTestId("personal-event-form-error")).toBeOnTheScreen()
+    },
+  )
+
+  it("deletes an event from its own day, once another one was picked", async () => {
+    const view = await openOn([DENTIST], { uid: "dentist" })
+    await receiveTime(
+      "dentist",
+      "2026-10-29T09:00:00.000Z",
+      "2026-10-29T09:30:00.000Z",
+    )
+    await pick(view, START, "2026-10-28 10:00")
+    await fireEvent.press(view.getByTestId("personal-event-delete"))
+    await question.answer(view)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
+    expect(db.select().from(personalEvents).all()).toEqual([])
+  })
+
   it("goes with an event that shows once", async () => {
     const view = await openOn([DENTIST], { uid: "dentist" })
     await receiveTime(
