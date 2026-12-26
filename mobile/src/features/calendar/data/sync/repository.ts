@@ -163,7 +163,7 @@ export async function commitSync(
       ),
     )
     const kept = held.filter(({ id }) => !replaced.has(id))
-    const keptIds = kept.map(({ id }) => id)
+    const keptIds = new Set(kept.map(({ id }) => id))
     if (answer) saveMissing(tx, held, answer)
     const shownClasses = readClassesShownBy(tx, kept)
     return {
@@ -174,10 +174,10 @@ export async function commitSync(
           const userCalendarId = shownClasses.get(row.uid) ?? row.userCalendarId
           return [{ ...row, userCalendarId }]
         }),
-        keptIds,
+        [...keptIds],
       ),
       received: answer
-        ? new Set([...answer.received].filter((id) => !keptIds.includes(id)))
+        ? new Set([...answer.received].filter((id) => !keptIds.has(id)))
         : replaced,
     }
   })
