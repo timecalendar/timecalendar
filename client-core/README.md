@@ -745,6 +745,7 @@ days that the student sees. `src/events/seenDate.ts` finds the date again.
 | `findShown`      | That date, where it is now. Null when it is gone                                     |
 | `findAgain`      | The same for a date that was missing, or that an edit of this device just named      |
 | `stateOfSeen`    | `found` with the date, `changed` or `gone`, for the words of a page                  |
+| `hasSeriesOf`    | Whether the series of a date is still there, with or without that date               |
 | `openOf`         | The `open` of an edit, for a date that was found                                     |
 | `askAbout`       | The question, with the days of each answer. Null when the edit cannot be written     |
 | `saysSameDates`  | Whether two of these questions name the same days, and count as many that are over   |
@@ -790,6 +791,9 @@ event can name a family since: it repeats, or an edit separated two parts of one
 date of that family on the day on screen is something of it, also under another id. On
 another day, only its name says it. "Changed" where nothing is certain costs a tap, and
 "gone" by mistake makes two events.
+
+A page that would add it **with its rule** asks `hasSeriesOf` too: when the series is still
+there, the date is added alone, or there would be two series.
 
 `test/openDateCases.ts` has the cases, and each app plays them on its store too.
 `test/seenDateRounds.ts` plays random edits. Its judge copies what the student saw, and asks

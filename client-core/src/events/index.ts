@@ -82,6 +82,7 @@ export {
   type DateMove,
   findAgain,
   findShown,
+  hasSeriesOf,
   isMovedBy,
   isOnDay,
   openOf,

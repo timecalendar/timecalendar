@@ -4,6 +4,7 @@ import {
   dateFormValuesOf,
   findAgain,
   findShown,
+  hasSeriesOf,
   isMovedBy,
   planAnswer,
   planOwnDate,
@@ -171,6 +172,30 @@ describe("what a page says of its date", () => {
   ])("once a series is stopped: %s", (_, day, content, is) => {
     const open = seenOf(dateOn(BASKETS, day))
     expect(stateOfSeen(content, open, STUDENT).is).toBe(is)
+  })
+
+  // Added again with its rule, a date would bring a second series beside the first.
+  it.each<[string, SeriesContent, SeenDate, boolean]>([
+    ["with the date", BASKETS, seen, true],
+    ["without the date", REMOVED, seen, true],
+    ["cut before the date", CUT, seen, true],
+    ["deleted", nothing, seen, false],
+    ["stopped", stop(BASKETS, "2026-10-15"), seen, false],
+    ["started since, on the event of the date", BASKETS, once, true],
+    ["not there, for an event that shows once", ALONE, once, false],
+  ])("knows a series that is %s", (_, content, on, isThere) => {
+    expect(hasSeriesOf(content, on)).toBe(isThere)
+  })
+
+  it("knows the part that is left of the series of a date", () => {
+    const other = changeOn(BASKETS, "2026-10-22", 0)
+    const parts = editElsewhere(BASKETS, other, "following")
+    const second = editElsewhere(parts, requestOn(parts, "2026-10-15"), "all")
+    expect(second.events.map(({ id }) => id)).not.toContain("basket")
+    const first = seenOf(dateOn(BASKETS, "2026-10-15"))
+    expect(hasSeriesOf(second, first)).toBe(true)
+    const another = { ...first, event: "other", name: null }
+    expect(hasSeriesOf(second, another)).toBe(false)
   })
 })
 
