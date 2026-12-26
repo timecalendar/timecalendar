@@ -380,6 +380,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Explicit Android Auto Backup + D2D allowlist (SQLite, MMKV, and legacy
       // v3 Flutter migration files; excludes Firebase/FCM prefs and caches).
       "./plugins/with-android-backup.js",
+      // The Apple Watch app and its widget. Listed only when they are in the build,
+      // because Expo hashes every plugin listed here, for both platforms.
+      // Before the schedule widgets: the last plugin changes the Xcode project first,
+      // and `prebuild --no-clean` must find the targets in the same order.
+      ...(isWatchAppIn ? ["./watch/app.plugin.js"] : []),
       // Home/lock screen schedule widgets (src/features/widgets). iOS: adds the
       // TimeCalendarWidget WidgetKit extension target and the
       // `group.<bundleIdentifier>` App Group on both targets, so each identity
@@ -391,9 +396,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         "./modules/schedule-widget/app.plugin.js",
         { ios: process.env.SCHEDULE_WIDGET_IOS !== "0" },
       ],
-      // The Apple Watch app and its widget. Listed only when they are in the build,
-      // because Expo hashes every plugin listed here, for both platforms.
-      ...(isWatchAppIn ? ["./watch/app.plugin.js"] : []),
       "./plugins/with-android-release-signing.js",
       // Android's sampled memory checker can freeze a cold start on x86_64.
       "./plugins/with-android-gwp-asan-off.js",
