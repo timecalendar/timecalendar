@@ -17,6 +17,7 @@ export {
 export {
   addTask,
   attachTask,
+  refuseMissingClass,
   removeTask,
   reorderTasks,
   setTaskDone,

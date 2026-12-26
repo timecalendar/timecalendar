@@ -7,6 +7,7 @@ import { EventTypeEnum as EventTypeEnumValues } from "@/api/generated/timeCalend
 import { calendarEvents, db, eq, isoToDate, sql, useLiveQuery } from "@/db"
 import {
   type EventSeries,
+  type LastShown,
   type PersonalEventRow,
   usePersonalEventRow,
 } from "@/features/personal-events/data"
@@ -191,10 +192,12 @@ export interface UseEventDetails {
 // resolved, so a personal event isn't briefly shown as not-found while the synced
 // query is still pending.
 //
-// `day` names one date of an event that repeats: the details show its hours.
+// `day` names one date of an event that repeats: the details show its hours. `last` is the
+// date that the screen shows already: no other date takes its place.
 export function useEventDetails(
   uid: string | undefined,
   day?: string,
+  last?: LastShown,
 ): UseEventDetails {
   const synced = useLiveQuery(
     db
@@ -203,7 +206,7 @@ export function useEventDetails(
       .where(eq(calendarEvents.uid, uid ?? "")),
     [uid],
   )
-  const personal = usePersonalEventRow(uid, day)
+  const personal = usePersonalEventRow(uid, day, last)
   // useLiveQuery leaves updatedAt undefined until the first query resolves —
   // that is the loading window. A uid is loading until BOTH tables resolve. A
   // missing uid is resolved (not-found), never loading. A failed read never

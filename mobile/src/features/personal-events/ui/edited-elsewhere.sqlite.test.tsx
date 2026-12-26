@@ -12,8 +12,12 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
-import { linesShown } from "@/test-support/series-requests"
-import { insertPersonalEvent, saveEvents } from "@/test-support/task-database"
+import { deletion, editDates, linesShown } from "@/test-support/series-requests"
+import {
+  insertPersonalEvent,
+  saveEvents,
+  screensToFollow,
+} from "@/test-support/task-database"
 import {
   BASKET,
   DENTIST,
@@ -26,6 +30,7 @@ import PersonalEventFormScreen from "./personal-event-form-screen"
 // Case 38, on the real form and a real database: an event is open when another
 // device changes it.
 
+jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
 )
@@ -35,6 +40,7 @@ const mockParams = jest.fn((): object => ({ uid: "pers-1" }))
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams(),
   router: { back: jest.fn(), canDismiss: jest.fn(), dismiss: jest.fn() },
+  useFocusEffect: jest.fn(),
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
@@ -188,6 +194,68 @@ describe("a date of a series", () => {
     expect(linesShown().filter((line) => line.includes("Match"))).toEqual([
       "10-29 Match",
     ])
+  })
+
+  it("closes once for two presses on Save, with one question", async () => {
+    const { view, type } = await open()
+    await type("Match")
+    sheet.mockClear()
+    const button = view.getByTestId("toolbar-button-checkmark")
+    await act(async () => {
+      fireEvent.press(button)
+      fireEvent.press(button)
+    })
+    expect(sheet).toHaveBeenCalledTimes(1)
+    await answer(0)
+    expect(router.back).toHaveBeenCalledTimes(1)
+  })
+
+  it("says it too when another device made a new series from an earlier date", async () => {
+    saveEvents({ rows: [BASKET], marks: [] })
+    const { view, save } = await open()
+    sheet.mockClear()
+    // Every Tuesday and Thursday from there: one of its dates cannot change its day alone.
+    await act(async () => {
+      const result = editDates(
+        "10-22",
+        (opened) => ({
+          do: "change",
+          form: { opened, saved: opened },
+          repeat: {
+            every: 1,
+            unit: "week",
+            weekdays: [2, 4],
+            until: "2026-12-17",
+          },
+        }),
+        "following",
+      )
+      expect(result.status).toBe("saved")
+      await screensToFollow()
+    })
+    await act(async () => {
+      fireEvent.press(view.getByTestId("personal-event-start-picker"))
+    })
+    expect(view.getByText(footer)).toBeOnTheScreen()
+    await save()
+    expect(sheet).not.toHaveBeenCalled()
+    expect(router.back).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not say it of a date that shows no more", async () => {
+    mockParams.mockReturnValue({ uid: ON_FRIDAY.uid, day: "2026-10-22" })
+    const { view, save } = await open()
+    await act(async () => {
+      editDates("10-23", deletion, "this")
+      await screensToFollow()
+    })
+    await act(async () => {
+      fireEvent.press(view.getByTestId("personal-event-start-picker"))
+    })
+    expect(view.queryByText(footer)).toBeNull()
+    await save()
+    expect(router.back).not.toHaveBeenCalled()
+    expect(view.getByTestId("personal-event-form-error")).toBeOnTheScreen()
   })
 
   it("says when its new hours are for it alone, and then asks nothing", async () => {

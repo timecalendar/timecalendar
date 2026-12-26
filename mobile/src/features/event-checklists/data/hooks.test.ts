@@ -51,10 +51,10 @@ beforeEach(() => {
 })
 
 /** The list of a class as its screen uses it. */
-async function openList(eventUid = "C-1") {
+async function openList(eventUid = "C-1", isAway = false) {
   const { result } = await renderHook(() => {
     const items = useChecklist(eventUid)
-    return { items, actions: useChecklistActions(eventUid, items) }
+    return { items, actions: useChecklistActions(eventUid, items, isAway) }
   })
   return {
     result,
@@ -188,5 +188,34 @@ describe("useChecklistActions", () => {
       expect.any(Error),
       "event-checklists/reorder",
     )
+  })
+
+  it("writes nothing once the date is away, but the text that was typed", async () => {
+    insertOldTask("a", "C-1", 1, "Shoes")
+    insertOldTask("b", "C-1", 2, "Water")
+    const list = await openList("C-1", true)
+    let saved: boolean | undefined
+    await list.act(async (actions) => {
+      expect(actions.add()).toBeUndefined()
+      actions.setChecked("a", true)
+      actions.moveUp("b")
+      actions.remove("a")
+      saved = await actions.reorder(["b", "a"])
+    })
+    expect(saved).toBe(false)
+    expect(list.uuids()).toEqual(["a", "b"])
+    expect(list.result.current.items[0]).toMatchObject({ isChecked: false })
+
+    await list.act((actions) => {
+      actions.setContent("a", "Shoes and socks")
+      actions.setContent("gone", "Typed on a task that is gone")
+    })
+    expect(list.result.current.items.map(({ content }) => content)).toEqual([
+      "Shoes and socks",
+      "Water",
+    ])
+    expect(readTaskRows().size).toBe(2)
+    expect(list.result.current.actions.failed).toBe(false)
+    expect(mockRecord).not.toHaveBeenCalled()
   })
 })

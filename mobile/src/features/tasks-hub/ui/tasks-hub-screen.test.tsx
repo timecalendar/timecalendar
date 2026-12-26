@@ -60,9 +60,18 @@ jest.mock("@/features/tasks-hub/data", () => ({
 }))
 
 const mockPush = jest.fn()
+let mockLeave: (() => void) | undefined
 jest.mock("expo-router", () => ({
   router: { push: (href: unknown) => mockPush(href) },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+  // As on a screen that stays in front, until a test leaves it.
+  useFocusEffect: (effect: () => (() => void) | undefined) => {
+    const { useEffect } = jest.requireActual<typeof import("react")>("react")
+    useEffect(() => {
+      mockLeave = effect()
+      return mockLeave
+    }, [effect])
+  },
 }))
 
 // RN's Jest preset reports a 2x font scale, an accessibility text size; the
@@ -1023,27 +1032,34 @@ describe("TasksHubScreen", () => {
         ...hub([todayTask], [examOf(partiel)]),
         examSubjectCounts: new Map([["partiel bdd", 4]]),
       })
-      await act(async () => {
-        fireEvent(
-          view.getByTestId("tasks-hub-exam-partiel"),
-          "accessibilityAction",
-          {
-            nativeEvent: { actionName: "dismiss" },
-          },
-        )
-      })
+      const ask = () =>
+        act(async () => {
+          fireEvent(
+            view.getByTestId("tasks-hub-exam-partiel"),
+            "accessibilityAction",
+            { nativeEvent: { actionName: "dismiss" } },
+          )
+        })
+      const answer = (index: number) =>
+        act(async () => alert.mock.lastCall?.[2]?.[index]?.onPress?.())
+      await ask()
       expect(alert).toHaveBeenCalledTimes(1)
-      const buttons = alert.mock.lastCall?.[2]
-      await act(async () => {
-        buttons?.[1]?.onPress?.()
-      })
+
+      // The alert of the system stays when the screen goes: a late answer does nothing.
+      const mark = jest.spyOn(classMarks, "setClassExam")
+      await act(async () => mockLeave?.())
+      await answer(0)
+      await answer(1)
+      expect(mark).not.toHaveBeenCalled()
+      expect(getExams().dismissedSubjects).toEqual([])
+
+      await ask()
+      await answer(1)
       expect(getExams().dismissedSubjects).toEqual(["partiel bdd"])
 
       // The class as it was shown: a refresh can give its id to another one.
-      const mark = jest.spyOn(classMarks, "setClassExam")
-      await act(async () => {
-        buttons?.[0]?.onPress?.()
-      })
+      await ask()
+      await answer(0)
       expect(mark).toHaveBeenCalledWith(
         expect.objectContaining({
           uid: "partiel",

@@ -1,7 +1,7 @@
 import { type AnswerDates, datesOfAnswer } from "./answerDates"
 import { datesBetween, findDate } from "./dates"
 import { DAY_MS } from "./days"
-import type { ShownDate } from "./families"
+import type { DatedContent, DatedEvent, ShownDate } from "./families"
 import type {
   OpenDate,
   SeriesAnswer,
@@ -57,12 +57,12 @@ const answersOf = (question: SeriesQuestion): readonly SeriesAnswer[] =>
  * its only event can be on another day: that is not the date that was open. In the same way
  * an event that started to repeat is the date of the day that was open, and no other one.
  */
-export function findShown(
-  content: SeriesContent,
+export function findShown<E extends DatedEvent>(
+  content: DatedContent<E>,
   { open, shownAt }: Pick<SeriesRequest, "open" | "shownAt">,
   { clock, isSameDay }: StudentClock,
-): ShownDate<SeriesEvent> | null {
-  const isOnThatDay = ({ startsAt }: ShownDate<SeriesEvent>) =>
+): ShownDate<E> | null {
+  const isOnThatDay = ({ startsAt }: ShownDate<E>) =>
     isSameDay(startsAt, shownAt)
   const date = findDate(content, open, clock)
   if (!date) return null

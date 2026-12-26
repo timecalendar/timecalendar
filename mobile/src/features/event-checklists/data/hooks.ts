@@ -9,6 +9,7 @@ import {
   reorderTasks,
   setTaskDone,
   setTaskText,
+  setTextOfTaskLeft,
   type TaskTarget,
 } from "./repository"
 import { useTasks } from "./tasks"
@@ -55,10 +56,12 @@ export interface ChecklistActions {
 }
 
 // The write controller of the checklist. The phone holds the only copy of these tasks,
-// so a write that throws is recorded and shown (ADR 024 / decision 6).
+// so a write that throws is recorded and shown (ADR 024 / decision 6). `isAway`: the date
+// shows no more, and its screen is about to close.
 export function useChecklistActions(
   target: TaskTarget,
   items: ChecklistItem[],
+  isAway = false,
 ): ChecklistActions {
   const { run, failed } = useRecordedAction("event-checklists")
   const [held, setHeld] = useState<readonly ChecklistItem[]>([])
@@ -70,6 +73,7 @@ export function useChecklistActions(
 
   // The uuid only when the task is saved: the caller focuses its row.
   const add = (): string | undefined => {
+    if (isAway) return undefined
     let uuid: string | undefined
     run("add", () => {
       uuid = addTask(target, "")
@@ -79,6 +83,10 @@ export function useChecklistActions(
 
   const setContent = (uuid: string, content: string) => {
     if (removed.current.has(uuid)) return
+    if (isAway) {
+      run("setContent", () => setTextOfTaskLeft(uuid, content))
+      return
+    }
     const item = [...items, ...unsaved].find((one) => one.uuid === uuid)
     const isSaved = run(
       "setContent",
@@ -92,6 +100,7 @@ export function useChecklistActions(
   }
 
   const setChecked = (uuid: string, isChecked: boolean) => {
+    if (isAway) return
     run("setChecked", () => void setTaskDone(uuid, isChecked))
   }
 
@@ -102,6 +111,7 @@ export function useChecklistActions(
   }
 
   const move = (uuid: string, delta: number) => {
+    if (isAway) return
     const order = items.map((item) => item.uuid)
     const from = order.indexOf(uuid)
     const to = from + delta
@@ -116,8 +126,10 @@ export function useChecklistActions(
     setChecked,
     moveUp: (uuid) => move(uuid, -1),
     moveDown: (uuid) => move(uuid, 1),
-    reorder: (order) => run("reorder", async () => saveOrder(order)),
+    reorder: async (order) =>
+      !isAway && run("reorder", async () => saveOrder(order)),
     remove: (uuid) => {
+      if (isAway) return
       if (!run("remove", () => void removeTask(uuid))) return
       removed.current.add(uuid)
       setHeld((current) => current.filter((one) => one.uuid !== uuid))

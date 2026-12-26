@@ -35,6 +35,7 @@ export function EventDetailsContent({
   isExam = false,
   locale,
   displayZone,
+  isAway,
   onChecklistReorderActiveChange,
 }: EventDetailsContentProps) {
   const { t } = useTranslation()
@@ -58,6 +59,7 @@ export function EventDetailsContent({
         eventUid={event.id}
         date={toDateShown(event, displayZone)}
         series={event.series}
+        isAway={isAway}
         eventColor={event.color}
         onReorderActiveChange={onChecklistReorderActiveChange}
       />

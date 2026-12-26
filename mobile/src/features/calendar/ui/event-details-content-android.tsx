@@ -45,6 +45,7 @@ export function EventDetailsContentAndroid({
   isExam = false,
   locale,
   displayZone,
+  isAway,
   onChecklistReorderActiveChange,
 }: EventDetailsContentProps) {
   const { t } = useTranslation()
@@ -106,6 +107,7 @@ export function EventDetailsContentAndroid({
         eventUid={event.id}
         date={toDateShown(event, displayZone)}
         series={event.series}
+        isAway={isAway}
         eventColor={event.color}
         before={
           <View style={styles.beforeTasks}>

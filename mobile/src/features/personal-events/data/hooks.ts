@@ -8,8 +8,10 @@ import { db, personalEvents, useLiveQuery } from "@/db"
 import {
   datesForTasks,
   datesInRange,
+  dateStillShown,
   eventAtDate,
   hasOtherTexts,
+  type LastShown,
   listDates,
   nextDates,
   type PersonalEventRow,
@@ -92,15 +94,25 @@ export function usePersonalEventRowsInRange(range: { from: Date; to: Date }) {
   }
 }
 
-/** The event that a link names, at its date. */
+/**
+ * The event that a link names, at its date. Once a screen shows it, `last` is that date:
+ * the read finds it again, or nothing.
+ */
 export function usePersonalEventRow(
   uid: string | undefined,
   day: string | undefined,
+  last?: LastShown,
 ) {
+  const own = last?.uid ?? uid
   const { stored, error, ready } = useStoredEvents(
-    useLiveQuery(selectPersonalEventRow(uid ?? ""), [uid]),
+    useLiveQuery(selectPersonalEventRow([uid ?? "", own ?? ""]), [uid, own]),
   )
-  return { row: eventAtDate(stored, { uid: uid ?? "", day }), error, ready }
+  const date = { uid: uid ?? "", day }
+  return {
+    row: last ? dateStillShown(stored, date, last) : eventAtDate(stored, date),
+    error,
+    ready,
+  }
 }
 
 /** Whether the form has to say that its changes are for this date alone. */
@@ -108,11 +120,13 @@ export function useIsOnlyThisDate(
   date: PersonalEvent | undefined,
   opened: EventFormValues,
   time: EventTime,
+  zone: string,
 ): boolean {
   const { stored } = useStoredEvents(
     useLiveQuery(selectPersonalEventRow(date?.uid ?? ""), [date?.uid]),
   )
   return (
-    date?.series !== undefined && isOnlyThisDate(stored, date, opened, time)
+    date !== undefined &&
+    isOnlyThisDate(stored, { uid: date.uid, day: date.day, zone }, opened, time)
   )
 }

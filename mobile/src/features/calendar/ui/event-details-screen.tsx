@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from "expo-router"
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Platform, StyleSheet } from "react-native"
@@ -11,10 +11,12 @@ import {
   RootPage,
   StatusView,
   useIsPane,
+  usePaneContext,
 } from "@/design"
 import {
   type EventDetails,
   eventDayFromParam,
+  eventKey,
   eventUidFromParam,
   resolveLocale,
 } from "@/features/calendar/data"
@@ -75,7 +77,9 @@ export function EventDetailsView({
     loading,
     subjectOccurrenceCount = 1,
     isAway,
+    isGone,
   } = useShownEvent(uid, day)
+  useCloseWhenGone(isGone, onClose)
   // A synced course the student customized reads under its own name, emoji
   // and color. The overrides are read HERE, beside the event read, and the
   // loading state holds until both resolved: resolving them only once the
@@ -110,6 +114,8 @@ export function EventDetailsView({
 
   return (
     <ResolvedEventDetails
+      // What is open in it (a question, a text) is about this event.
+      key={eventKey({ uid: uid ?? "", day })}
       event={event}
       subject={subject}
       subjectOccurrenceCount={subjectOccurrenceCount}
@@ -117,6 +123,24 @@ export function EventDetailsView({
       onClose={onClose}
     />
   )
+}
+
+/**
+ * The date of the details shows no more: they close, as soon as nothing is over them. No
+ * other date takes its place.
+ */
+function useCloseWhenGone(
+  isGone: boolean,
+  onClose: (() => void) | undefined,
+): void {
+  const router = useRouter()
+  const pane = usePaneContext()
+  useFocusEffect(() => {
+    if (!isGone) return
+    if (pane.presentation === "pane") (onClose ?? pane.onClose)?.()
+    else if (router.canGoBack()) router.back()
+    else router.replace("/")
+  })
 }
 
 function ResolvedEventDetails({
@@ -229,6 +253,7 @@ function ResolvedEventDetails({
               isExam={exam.resolution.isExam}
               locale={locale}
               displayZone={displayZone}
+              isAway={isAway}
               onChecklistReorderActiveChange={setReordering}
             />
           </KeyboardAwareScrollView>

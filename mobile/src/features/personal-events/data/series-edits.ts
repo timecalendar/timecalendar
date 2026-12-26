@@ -7,6 +7,7 @@ import {
   familyOf,
   findDate,
   findShown,
+  followDate,
   intlClock,
   type OpenDate,
   planAnswer,
@@ -24,7 +25,6 @@ import {
   type StudentClock,
 } from "@timecalendar/client-core/events"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
-import { formatInTimeZone } from "date-fns-tz"
 
 import {
   calendarEvents,
@@ -50,6 +50,7 @@ import {
   rowOf,
   seriesOf,
   type StoredEvents,
+  studentClock,
   toDatedEvent,
 } from "./dates"
 import { UnknownRuleError } from "./read-only"
@@ -61,12 +62,6 @@ import { selectPersonalEventRow, withMarks } from "./repository"
 
 const EXAMS = { forced: "yes", dismissed: "no" } as const
 const EXAM_MARKS = { yes: "forced", no: "dismissed" } as const
-
-/** The hours of the rules, and the days as this student sees them. */
-export const studentClock = (zone: string): StudentClock => {
-  const dayOf = (date: Date) => formatInTimeZone(date, zone, "yyyy-MM-dd")
-  return { clock: intlClock, isSameDay: (a, b) => dayOf(a) === dayOf(b) }
-}
 
 export const toOpenDate = ({ uid, day }: EventDate): OpenDate => ({
   event: uid.trim(),
@@ -174,18 +169,26 @@ function readForEdit(
     : seriesContentOf(tx, stored)
 }
 
-/** Whether the other dates cannot follow the hours of the form. */
+/**
+ * Whether the other dates cannot follow the hours of the form. The date is found where the
+ * write finds it.
+ */
 export function isOnlyThisDate(
   { rows, marks }: StoredEvents,
-  date: EventDate,
+  { zone, ...date }: Omit<DateToHold, "startsAt">,
   opened: EventFormValues,
   time: EventTime,
 ): boolean {
+  const content = { events: rows.map(toSeriesEvent), marks, tasks: [] }
+  const open = toOpenDate(date)
+  const student = studentClock(zone)
+  const shown = findShown(content, { open, shownAt: opened.startsAt }, student)
+  if (!shown) return false
   const question = questionOfSeriesEdit({
-    open: toOpenDate(date),
+    open: followDate(open, shown),
     edit: { do: "change", form: { opened, saved: { ...opened, ...time } } },
-    content: { events: rows.map(toSeriesEvent), marks, tasks: [] },
-    clock: intlClock,
+    content,
+    clock: student.clock,
   })
   return question?.ask === "nothing" && question.sentence === "onlyThisDate"
 }

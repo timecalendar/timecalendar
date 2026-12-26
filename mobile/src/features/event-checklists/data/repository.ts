@@ -161,6 +161,12 @@ function findEventOwner(tx: Transaction, uid: string): TaskOwner | null {
   return { uid, owner: { personalEvent: uid } }
 }
 
+/** Throws when the class that the student picks in a list is gone. */
+export function refuseMissingClass(target: TaskTarget): void {
+  if (typeof target === "string" && !findClassOwner(target.trim()))
+    throw new EventChangedError()
+}
+
 /** What has a task that the student puts on this class or date. */
 function findOwner(tx: Transaction, target: TaskTarget): TaskOwner {
   if (typeof target !== "string") {
@@ -269,6 +275,11 @@ export function setTaskText(
   if (records[0]?.outcome !== "missing") return undo
   if (!shown) throw new EventChangedError()
   return makeTaskAgain(shown, text)
+}
+
+/** The same for a date that shows no more: only a task that is still there is changed. */
+export function setTextOfTaskLeft(uuid: string, text: string): void {
+  change(madeAgain.get(uuid) ?? uuid, { text })
 }
 
 function makeTaskAgain({ item, target }: ShownTask, text: string): TaskUndo {

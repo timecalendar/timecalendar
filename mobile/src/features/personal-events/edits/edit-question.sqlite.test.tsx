@@ -35,6 +35,21 @@ import { NEW_FOR_MS, usePersonalEventEdit } from "./use-personal-event-edit"
 // The question on each system, on the real database: what it says, what it writes, and
 // what happens when the events change while it is open.
 
+const mockScreens = new Set<() => void>()
+jest.mock("expo-router", () => ({
+  useFocusEffect: (effect: () => () => void) =>
+    jest.requireActual<typeof import("react")>("react").useEffect(() => {
+      const leave = effect()
+      mockScreens.add(leave)
+      return () => {
+        mockScreens.delete(leave)
+        leave()
+      }
+    }, [effect]),
+}))
+/** Another screen comes over this one, or its tab is left. */
+const leaveScreen = () =>
+  act(async () => mockScreens.forEach((leave) => leave()))
 jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -59,6 +74,7 @@ const NOW = new Date("2026-10-14T08:00:00Z")
 let database: NodeExpoDatabase
 const alert = jest.spyOn(Alert, "alert")
 const sheet = jest.spyOn(ActionSheetIOS, "showActionSheetWithOptions")
+const dismissSheet = jest.spyOn(ActionSheetIOS, "dismissActionSheet")
 const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility")
 
 beforeAll(async () => {
@@ -68,6 +84,7 @@ beforeEach(async () => {
   jest.useFakeTimers({ now: NOW, doNotFake: ["queueMicrotask", "nextTick"] })
   alert.mockReset()
   sheet.mockReset()
+  dismissSheet.mockReset()
   announce.mockReset()
   jest.mocked(recordError).mockClear()
   await i18n.changeLanguage("fr")
@@ -83,8 +100,8 @@ type Edit = ReturnType<typeof usePersonalEventEdit>
 let edit: Edit
 let outcome: string | null
 
-function Harness() {
-  const current = usePersonalEventEdit()
+function Harness({ isAway }: { isAway?: boolean }) {
+  const current = usePersonalEventEdit({ isAway })
   useEffect(() => {
     edit = current
   })
@@ -304,6 +321,24 @@ describe("on Android", () => {
     )
   })
 
+  it("closes the question with its screen, and writes nothing", async () => {
+    const view = await render(<Harness />)
+    const before = dump(database)
+    await start("10-15", deletion)
+    await leaveScreen()
+    expect(outcome).toBe("cancelled")
+    expect(screen.queryByTestId(TESTID)).toBeNull()
+
+    await start("10-15", deletion)
+    expect(screen.getByTestId(TESTID)).toBeOnTheScreen()
+    // The date of the screen shows no more.
+    await view.rerender(<Harness isAway />)
+    expect(outcome).toBe("cancelled")
+    expect(screen.queryByTestId(TESTID)).toBeNull()
+    expect(dump(database)).toEqual(before)
+    expect(edit.failure).toBeNull()
+  })
+
   it("asks one thing at a time", async () => {
     await render(<Harness />)
     await start("10-15", deletion)
@@ -407,6 +442,47 @@ describe("on iPhone", () => {
     expect(outcome).toBe("saved")
     expect(linesShown()).toHaveLength(4)
   })
+
+  it.each(["left", "closed"])(
+    "does nothing with an answer to a page that is %s",
+    async (way) => {
+      const view = await render(<Harness />)
+      const before = dump(database)
+      await start("10-15", deletion)
+      const late = lastSheet()
+      if (way === "left") await leaveScreen()
+      else await view.unmount()
+      expect(outcome).toBe("cancelled")
+      expect(dismissSheet).toHaveBeenCalledTimes(1)
+      await late.answer(2)
+      expect(dump(database)).toEqual(before)
+      expect(sheet).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it("does not ask again for a page that is left", async () => {
+    await render(<Harness />)
+    await start("10-15", deletion)
+    editDates("12-17", deletion, "this")
+    await lastSheet().answer(1)
+    expect(sheet).toHaveBeenCalledTimes(2)
+    const late = lastSheet()
+    await leaveScreen()
+    await late.answer(1)
+    expect(sheet).toHaveBeenCalledTimes(2)
+    expect(linesShown()).toHaveLength(13)
+  })
+
+  it("asks once for two quick presses", async () => {
+    await render(<Harness />)
+    await start("10-15", deletion)
+    await start("10-15", deletion)
+    expect(outcome).toBe("cancelled")
+    expect(sheet).toHaveBeenCalledTimes(1)
+    await lastSheet().answer(0)
+    expect(linesShown()).toHaveLength(13)
+    expect(dismissSheet).not.toHaveBeenCalled()
+  })
 })
 
 describe("an event that shows once", () => {
@@ -447,10 +523,24 @@ describe("an event that shows once", () => {
     // The escape gesture of VoiceOver.
     await render(<Harness />)
     await start("10-27", deletion, "Dentist")
+    const closed = alert.mock.lastCall
+    jest.advanceTimersByTime(NEW_FOR_MS)
     await start("10-27", deletion, "Dentist")
     expect(alert).toHaveBeenCalledTimes(2)
+    await act(async () => closed?.[2]?.[1]?.onPress?.())
+    expect(linesShown()).toEqual(["10-27 Dentist"])
     await answer(1)
     expect(linesShown()).toEqual([])
+  })
+
+  it("is not deleted by an answer to a page that is left", async () => {
+    // An app cannot close an alert of the system.
+    await render(<Harness />)
+    await start("10-27", deletion, "Dentist")
+    await leaveScreen()
+    await answer(1)
+    expect(outcome).toBe("cancelled")
+    expect(linesShown()).toEqual(["10-27 Dentist"])
   })
 
   describe("on Android", () => {

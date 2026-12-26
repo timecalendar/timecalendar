@@ -99,6 +99,7 @@ export function EventChecklist({
   eventUid,
   date,
   series,
+  isAway = false,
   eventColor,
   before,
   onReorderActiveChange,
@@ -108,6 +109,8 @@ export function EventChecklist({
   date?: DateToHold | undefined
   /** For an event that repeats: its tasks are those of one date. */
   series?: EventSeries | undefined
+  /** The date is missing: what the student does is not written. */
+  isAway?: boolean | undefined
   /** What parts the tasks from the facts, when there is something to part. */
   before?: ReactNode
   /** Owning event hex color; tints the check rings to match Home & Tasks Hub. */
@@ -128,7 +131,7 @@ export function EventChecklist({
     remove,
     unsaved,
     failed,
-  } = useChecklistActions(date ?? eventUid, saved)
+  } = useChecklistActions(date ?? eventUid, saved, isAway)
   const items = unsaved.length > 0 ? [...saved, ...unsaved] : saved
   const { rows, rowKey, drag, committedDragId, reduceMotion } =
     useChecklistReorder({

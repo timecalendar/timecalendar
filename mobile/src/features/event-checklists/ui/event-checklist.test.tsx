@@ -183,7 +183,7 @@ describe("EventChecklist", () => {
       await renderChecklist({ series: inSeries(), date })
       await fireEvent.press(screen.getByLabelText(ADD))
       expect(actions.add).toHaveBeenCalledTimes(1)
-      expect(mockUseChecklistActions).toHaveBeenLastCalledWith(date, [])
+      expect(mockUseChecklistActions).toHaveBeenLastCalledWith(date, [], false)
     })
 
     it("is not there without tasks when this version does not know the rule", async () => {

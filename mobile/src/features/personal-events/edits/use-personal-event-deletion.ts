@@ -18,8 +18,10 @@ interface PersonalEventDeletion {
 }
 
 /** The "Delete" command of a menu, a swipe or a header. The form has its own row. */
-export function usePersonalEventDeletion(): PersonalEventDeletion {
-  const { start, question, failure } = usePersonalEventEdit()
+export function usePersonalEventDeletion(options?: {
+  isAway: boolean
+}): PersonalEventDeletion {
+  const { start, question, failure } = usePersonalEventEdit(options)
 
   const requestDelete = async (date: DateOnScreen, title: string) => {
     haptics.warning()

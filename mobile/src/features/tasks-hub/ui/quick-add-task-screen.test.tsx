@@ -379,6 +379,34 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     expect(mockBack).toHaveBeenCalled()
   })
 
+  it("never says that it worked when the class that was picked is gone", async () => {
+    const view = await open()
+    await fireEvent.press(view.getByTestId("task-add-event-cm-res"))
+    await fireEvent.changeText(
+      view.getByTestId("task-add-content-input"),
+      "Rendre le TP 2",
+    )
+    mockUseTasksHub.mockReturnValue(hub([bdd]))
+    await view.rerender(
+      <>
+        <Hub />
+        <QuickAddTaskScreen />
+      </>,
+    )
+    changeTask.mockResolvedValue(undefined)
+    await save(view)
+    // The write decides, and the text stays.
+    expect(changeTask).toHaveBeenCalledWith("lost-1", {
+      content: "Rendre le TP 2",
+      target: "cm-res",
+    })
+    expect(mockBack).not.toHaveBeenCalled()
+    expect(view.getByTestId("task-add-content-input")).toHaveProp(
+      "value",
+      "Rendre le TP 2",
+    )
+  })
+
   it("attaches one that never had a text", async () => {
     const view = await open("")
     await fireEvent.press(view.getByTestId("task-add-event-td-bdd"))

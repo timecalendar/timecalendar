@@ -34,7 +34,6 @@ import {
 import {
   type CalendarEvent,
   displayEventTitle,
-  type EventDate,
   eventKey,
   eventUidFromParam,
   resolveLocale,
@@ -81,6 +80,23 @@ async function whileSaving(
   }
 }
 
+/**
+ * What has the task. One that left the list stays picked, and no other takes its place:
+ * the write says whether it is still there.
+ */
+function usePickedEvent(
+  events: readonly CalendarEvent[],
+  pinnedUid: string | undefined,
+) {
+  const [picked, setPicked] = useState<CalendarEvent>()
+  // For an event that repeats, its next date is the one ticked.
+  const pinned = events.find(({ identity }) => identity.uid === pinnedUid)
+  if (!picked && pinned) setPicked(pinned)
+  const key = picked && eventKey(picked.identity)
+  const now = events.find(({ identity }) => eventKey(identity) === key)
+  return [now ?? picked, setPicked] as const
+}
+
 export function QuickAddTaskScreen() {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
@@ -91,14 +107,10 @@ export function QuickAddTaskScreen() {
   }>()
   const isEdit = params.task !== undefined
   const edited = useTask(params.task)
-  const [selected, setSelected] = useState<EventDate | undefined>(() => {
-    const uid = eventUidFromParam(params.eventUid)
-    return uid === undefined ? undefined : { uid }
-  })
+  const pinnedEventUid = eventUidFromParam(params.eventUid)
   // The preselected event stays pickable even past the picker's cap.
-  const { pickerEvents, now, zone } = useTasksHub({
-    pinnedEventUid: eventUidFromParam(params.eventUid),
-  })
+  const { pickerEvents, now, zone } = useTasksHub({ pinnedEventUid })
+  const [event, setPicked] = usePickedEvent(pickerEvents, pinnedEventUid)
   const { addTask, changeTask, failed } = useTaskActions()
   const [draft, setDraft] = useState<string>()
   const saved = edited?.content ?? ""
@@ -111,12 +123,6 @@ export function QuickAddTaskScreen() {
   // Without a word on a long text that was already there: it is never cut, and the
   // task can still go to a class.
   const isTooLong = hasNewText && problem === "textTooLong"
-  // Opened for an event that repeats, without a day: its next date is the one ticked.
-  const event = pickerEvents.find(
-    ({ identity: { uid, day } }) =>
-      uid === selected?.uid &&
-      (selected.day === undefined || selected.day === day),
-  )
   const hasEvent = event !== undefined
   // A task that never had a text can still be attached.
   const ready = isEdit
@@ -301,7 +307,7 @@ export function QuickAddTaskScreen() {
                   disabled={saving}
                   onPress={() => {
                     haptics.selection()
-                    setSelected(item.identity)
+                    setPicked(item)
                   }}
                 />
               )

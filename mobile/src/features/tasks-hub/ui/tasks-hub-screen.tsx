@@ -36,6 +36,7 @@ import {
   useTaskActions,
   useTasksHub,
 } from "@/features/tasks-hub/data"
+import { useScreenQuestion } from "@/hooks/use-screen-question"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import { Layout, PageRhythm, useIsAccessibilityTextSize } from "@/theme"
 
@@ -87,6 +88,7 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
   const { setChecked, removeTask, undoEdit, failed } = useTaskActions()
   const examActions = useExamOverrideActions()
   const [undo, setUndo] = useState<Undo | null>(null)
+  const beginQuestion = useScreenQuestion()
 
   useEffect(() => {
     if (undo === null) return
@@ -166,22 +168,28 @@ export function TasksHubView({ onClose }: TasksHubViewProps = {}) {
     if (rawTitle !== undefined && count > 1) {
       haptics.selection()
       const label = displayEventTitle(event.title, t("calendar.event.noTitle"))
+      const question = beginQuestion()
+      // An alert of iPhone stays open when the student leaves the screen.
+      const answer = (dismiss: () => MarkUndo | undefined) => () => {
+        if (!question.isOpen()) return
+        question.close()
+        applyDismiss(dismiss())
+      }
       Alert.alert(
         t("tasksHub.exam.dismissScope.title"),
         t("tasksHub.exam.dismissScope.message", { title: label, count }),
         [
           {
             text: t("tasksHub.exam.dismissScope.onlyThis"),
-            onPress: () => applyDismiss(examActions.dismissByUid(session)),
+            onPress: answer(() => examActions.dismissByUid(session)),
           },
           {
             text: t("tasksHub.exam.dismissScope.allSessions", { count }),
-            onPress: () =>
-              applyDismiss(
-                source === "manual-subject" && autoDetected !== true
-                  ? examActions.clearBySubject(subjectKey, shown)
-                  : examActions.dismissBySubject(subjectKey, shown),
-              ),
+            onPress: answer(() =>
+              source === "manual-subject" && autoDetected !== true
+                ? examActions.clearBySubject(subjectKey, shown)
+                : examActions.dismissBySubject(subjectKey, shown),
+            ),
           },
           { text: t("common.cancel"), style: "cancel" },
         ],

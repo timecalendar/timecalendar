@@ -91,6 +91,7 @@ jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
 jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(),
   router: { back: jest.fn(), canDismiss: jest.fn(), dismiss: jest.fn() },
+  useFocusEffect: jest.fn(),
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
 }))
 
@@ -717,6 +718,17 @@ describe("PersonalEventFormScreen", () => {
       const view = await render(<PersonalEventFormScreen />)
       await pressSave(view)
       expect(mockStart).not.toHaveBeenCalled()
+      expect(mockBack).toHaveBeenCalledTimes(1)
+    })
+
+    it("closes once for two quick presses, also when nothing changed", async () => {
+      useEditEvent()
+      const view = await render(<PersonalEventFormScreen />)
+      const button = saveButton(view)
+      await act(async () => {
+        void fireEvent.press(button)
+        void fireEvent.press(button)
+      })
       expect(mockBack).toHaveBeenCalledTimes(1)
     })
 

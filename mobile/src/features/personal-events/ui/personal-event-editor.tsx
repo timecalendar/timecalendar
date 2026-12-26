@@ -148,10 +148,12 @@ export function PersonalEventEditor({
   const isDone = useRef(false)
   const creation = useCreateEvent()
   const { start, question, failure } = usePersonalEventEdit()
-  const isOnlyThisDate = useIsOnlyThisDate(existing, initial, {
-    startsAt: values.startsAt,
-    endsAt: values.endsAt,
-  })
+  const isOnlyThisDate = useIsOnlyThisDate(
+    existing,
+    initial,
+    { startsAt: values.startsAt, endsAt: values.endsAt },
+    displayZone,
+  )
   /** The date of this form: the event can be on another day since. */
   const asShown = ({ uid, day }: PersonalEvent): DateOnScreen => ({
     uid,
@@ -180,7 +182,10 @@ export function PersonalEventEditor({
       return isCreated ? "saved" : "failed"
     }
     const changes = changedEventFields(values, initial)
-    if (Object.keys(changes).length === 0) return "saved"
+    if (Object.keys(changes).length === 0) {
+      isDone.current = true
+      return "saved"
+    }
     return start({
       date: asShown(existing),
       title: initial.title,

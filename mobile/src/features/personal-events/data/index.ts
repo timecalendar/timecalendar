@@ -2,6 +2,7 @@ export {
   eventAtDate,
   type EventSeries,
   firstDates,
+  type LastShown,
   nextDates,
   type PersonalEventRow,
   readRule,

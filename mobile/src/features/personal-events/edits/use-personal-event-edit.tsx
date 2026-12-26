@@ -7,12 +7,21 @@ import {
 } from "@timecalendar/client-core/events"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AccessibilityInfo, Alert, Platform } from "react-native"
+import {
+  AccessibilityInfo,
+  ActionSheetIOS,
+  Alert,
+  Platform,
+} from "react-native"
 
 import { resolveLocale } from "@/features/calendar/data"
 import { type DateOnScreen, toOpenDate } from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { recordUnknownError } from "@/firebase"
+import {
+  type ScreenQuestion,
+  useScreenQuestion,
+} from "@/hooks/use-screen-question"
 
 import { tellMoved } from "./moved-dates"
 import { deedOf, type EditOutcome, runEdit } from "./run-edit"
@@ -20,7 +29,10 @@ import type { Reader, ShownQuestion } from "./scope-words"
 import { SeriesQuestionDialog } from "./series-question-dialog"
 import { showQuestionSheet } from "./series-question-sheet"
 
-/** How long a question that was asked again takes no answer. */
+/**
+ * How long a question that was asked again takes no answer, and how long a second press
+ * counts as the one that asked.
+ */
 export const NEW_FOR_MS = 500
 
 export interface PersonalEventEditRequest {
@@ -42,7 +54,8 @@ export interface PersonalEventEditFailure {
 interface PersonalEventEdit {
   /**
    * Asks which dates, when there is a choice, then writes them. The only way to change or
-   * delete a personal event, whether it repeats or not.
+   * delete a personal event, whether it repeats or not. "cancelled" when the student said
+   * no, and when the question ended with its screen.
    */
   start: (request: PersonalEventEditRequest) => Promise<EditOutcome | "failed">
   /** Where the question of Android shows. */
@@ -90,22 +103,34 @@ function confirmDeletion({ t }: Reader, onAnswer: (answer: boolean) => void) {
 }
 
 /** A question that was asked again: an answer that comes too soon was for the one before. */
-function askOnSheet(shown: ShownQuestion, reader: Reader, onAnswer: Answer) {
+function askOnSheet(
+  shown: ShownQuestion,
+  reader: Reader,
+  isOpen: () => boolean,
+  onAnswer: Answer,
+) {
   const askedAt = Date.now()
   showQuestionSheet(shown, reader, (answer) => {
     const isTooSoon = shown.hasChanged && Date.now() - askedAt < NEW_FOR_MS
-    if (answer && isTooSoon) return askOnSheet(shown, reader, onAnswer)
+    if (answer && isTooSoon && isOpen())
+      return askOnSheet(shown, reader, isOpen, onAnswer)
     onAnswer(answer)
   })
 }
 
-export function usePersonalEventEdit(): PersonalEventEdit {
+/** `isAway`: the event of the screen is missing, and nothing can be done with it. */
+export function usePersonalEventEdit({
+  isAway,
+}: {
+  isAway?: boolean | undefined
+} = {}): PersonalEventEdit {
   const { t, i18n } = useTranslation()
   const zone = useDisplayZone()
   const reader: Reader = { t, locale: resolveLocale(i18n.language), zone }
   const [pending, setPending] = useState<Pending | null>(null)
   const [failure, setFailure] = useState<PersonalEventEditFailure | null>(null)
-  const isAsking = useRef(false)
+  const beginQuestion = useScreenQuestion({ isAway })
+  const lastQuestion = useRef<{ question: ScreenQuestion; at: number }>(null)
 
   const isNew = pending?.isNew === true
   useEffect(() => {
@@ -120,9 +145,11 @@ export function usePersonalEventEdit(): PersonalEventEdit {
   const askWhich = (
     shown: ShownQuestion,
     picked: SeriesAnswer | null,
+    isOpen: () => boolean,
   ): Promise<SeriesAnswer | null> =>
     new Promise((resolve) => {
-      if (Platform.OS === "ios") return askOnSheet(shown, reader, resolve)
+      if (Platform.OS === "ios")
+        return askOnSheet(shown, reader, isOpen, resolve)
       const { hasChanged, asked } = shown
       setPending({
         shown,
@@ -142,23 +169,45 @@ export function usePersonalEventEdit(): PersonalEventEdit {
     edit,
     onWrite,
   }: PersonalEventEditRequest): Promise<EditOutcome | "failed"> => {
-    if (isAsking.current) return "cancelled"
-    isAsking.current = true
-    // An alert of iPhone can close without a word (the escape gesture of VoiceOver): the
-    // next press asks again.
-    if (Platform.OS === "ios")
-      queueMicrotask(() => {
-        isAsking.current = false
-      })
+    const last = lastQuestion.current
+    const isSecondPress = last !== null && Date.now() - last.at < NEW_FOR_MS
+    if (last?.question.isOpen() && isSecondPress) return "cancelled"
+    let onEnd = () => {}
+    const ended = new Promise<null>((resolve) => {
+      onEnd = () => resolve(null)
+    })
+    let hasSheet = false
+    const question = beginQuestion(() => {
+      onEnd()
+      setPending(null)
+      if (hasSheet) ActionSheetIOS.dismissActionSheet()
+    })
+    /** The answer, or null once the question ended: nothing is written then. */
+    const answerTo = async <T,>(ask: () => Promise<T>): Promise<T | null> => {
+      lastQuestion.current = { question, at: Date.now() }
+      const answer = await Promise.race([ask(), ended])
+      return question.isOpen() ? answer : null
+    }
     const request = { open: toOpenDate(date), shownAt: date.startsAt, edit }
     const deed = deedOf(request)
     let outcome: EditOutcome | "failed" = "failed"
     try {
       outcome = await runEdit(request, zone, {
-        confirmDeletion: () =>
-          new Promise((resolve) => confirmDeletion(reader, resolve)),
+        confirmDeletion: async () =>
+          (await answerTo(
+            () =>
+              new Promise<boolean>((resolve) =>
+                confirmDeletion(reader, resolve),
+              ),
+          )) === true,
         askWhich: (asked: AskedQuestion, picked) =>
-          askWhich({ asked, deed, title, hasChanged: picked !== null }, picked),
+          answerTo(async () => {
+            hasSheet = Platform.OS === "ios"
+            const shown = { asked, deed, title, hasChanged: picked !== null }
+            const answer = await askWhich(shown, picked, question.isOpen)
+            hasSheet = false
+            return answer
+          }),
         onWrite,
         onMoved: ({ event, day }) =>
           tellMoved(date, { uid: event, day: day ?? undefined }),
@@ -166,7 +215,8 @@ export function usePersonalEventEdit(): PersonalEventEdit {
     } catch (error) {
       recordUnknownError(error, FAILED[deed])
     }
-    isAsking.current = false
+    if (!question.isOpen() && outcome === "cancelled") return outcome
+    question.close()
     // Until here it stays on screen: a question asked again takes its place.
     setPending(null)
     if (outcome === "saved") setFailure(null)

@@ -79,7 +79,7 @@ export function useEventDetailsToolbar(
     pane.presentation === "pane"
       ? () => (onClose ?? pane.onClose)?.()
       : () => router.back()
-  const share = useShareEvent(shown)
+  const share = useShareEvent(shown, isAway)
   const hide = useHideMenu(event, sessions, chooseScope, dismiss)
   const remove = useDeleteMenu(event, isAway, dismiss)
 
@@ -160,11 +160,12 @@ export function useEventDetailsToolbar(
   }
 }
 
-function useShareEvent(event: EventDetails) {
+function useShareEvent(event: EventDetails, isAway: boolean) {
   const { t, i18n } = useTranslation()
   const zone = useDisplayZone()
   const uses24HourClock = useUses24HourClock()
   return () => {
+    if (isAway) return
     const lines = [
       event.canceled ? t("home.agenda.canceled") : undefined,
       displayEventTitle(event.title, t("calendar.event.noTitle")),
@@ -268,7 +269,9 @@ function useDeleteMenu(
   question: ReactNode
 } {
   const { t } = useTranslation()
-  const { requestDelete, question, failed } = usePersonalEventDeletion()
+  const { requestDelete, question, failed } = usePersonalEventDeletion({
+    isAway,
+  })
 
   const confirmDelete = async () => {
     if (isAway) return

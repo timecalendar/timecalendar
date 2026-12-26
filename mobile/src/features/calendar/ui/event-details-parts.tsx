@@ -47,6 +47,8 @@ export type EventDetailsContentProps = {
   isExam?: boolean | undefined
   locale: AppLocale
   displayZone: string
+  /** The date is missing: nothing can be done with its tasks. */
+  isAway?: boolean | undefined
   /** A checklist row was lifted (true) or let go (false). */
   onChecklistReorderActiveChange?: ((active: boolean) => void) | undefined
 }

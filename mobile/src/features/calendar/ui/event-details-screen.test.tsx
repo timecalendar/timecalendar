@@ -118,6 +118,10 @@ jest.mock("@/hooks/use-increased-contrast", () => ({
 // Stack.Screen merges its options and Stack.Toolbar renders inspectable items,
 // so the header's Edit button and `•••` menu are reachable on both platforms.
 jest.mock("expo-router", () => ({
+  useFocusEffect: (effect: () => undefined | (() => void)) =>
+    jest
+      .requireActual<typeof import("react")>("react")
+      .useEffect(effect, [effect]),
   useLocalSearchParams: jest.fn(),
   useRouter: jest.fn(),
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
@@ -626,7 +630,11 @@ describe("EventDetailsScreen", () => {
   it("reads the already-decoded uid param without decoding it again", async () => {
     mockUseLocalSearchParams.mockReturnValue({ uid: "50%/a?b#c" })
     await render(<EventDetailsScreen />)
-    expect(mockUseEventDetails).toHaveBeenCalledWith("50%/a?b#c", undefined)
+    expect(mockUseEventDetails).toHaveBeenCalledWith(
+      "50%/a?b#c",
+      undefined,
+      undefined,
+    )
   })
 
   it("preserves two identical tag occurrences", async () => {
@@ -784,7 +792,11 @@ describe("EventDetailsScreen", () => {
     async (param, uid) => {
       mockUseLocalSearchParams.mockReturnValue({ uid: param })
       await render(<EventDetailsScreen />)
-      expect(mockUseEventDetails).toHaveBeenCalledWith(uid, undefined)
+      expect(mockUseEventDetails).toHaveBeenCalledWith(
+        uid,
+        undefined,
+        undefined,
+      )
     },
   )
 
@@ -1157,7 +1169,11 @@ describe.each(["ios", "android"] as const)(
         loading: false,
       })
       await render(<EventDetailsScreen />)
-      expect(mockUseEventDetails).toHaveBeenCalledWith("pers-1", "2026-10-29")
+      expect(mockUseEventDetails).toHaveBeenCalledWith(
+        "pers-1",
+        "2026-10-29",
+        undefined,
+      )
       await pressEdit()
       expect(push).toHaveBeenCalledWith(
         "/personal-event-form?uid=pers-1&day=2026-10-29&origin=event-details",
@@ -1314,9 +1330,10 @@ describe("a date that leaves the screen", () => {
   })
   afterEach(() => jest.useRealTimers())
 
-  it("stays half a second, and nothing can be done with it", async () => {
+  it("stays half a second, does nothing, then closes", async () => {
     const push = jest.fn()
-    mockUseRouter.mockReturnValue({ back: jest.fn(), push })
+    const back = jest.fn()
+    mockUseRouter.mockReturnValue({ back, push, canGoBack: () => true })
     const view = await render(<EventDetailsScreen />)
     hold()
     await view.rerender(<EventDetailsScreen />)
@@ -1327,9 +1344,24 @@ describe("a date that leaves the screen", () => {
     expect(startEdit).not.toHaveBeenCalled()
 
     await act(async () => jest.advanceTimersByTime(499))
-    expect(isGone()).toBe(false)
+    expect(back).not.toHaveBeenCalled()
     await act(async () => jest.advanceTimersByTime(1))
-    expect(isGone()).toBe(true)
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(isGone()).toBe(false)
+  })
+
+  it("closes the pane of a tablet", async () => {
+    const onClose = jest.fn()
+    const inPane = () => (
+      <PaneProvider presentation="pane" role="companion">
+        <EventDetailsView uid="pers-1" day={THURSDAY} onClose={onClose} />
+      </PaneProvider>
+    )
+    const view = await render(inPane())
+    hold()
+    await view.rerender(inPane())
+    await act(async () => jest.advanceTimersByTime(500))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it("goes on when the date is back before that", async () => {
@@ -1390,7 +1422,12 @@ describe("a date that leaves the screen", () => {
       ),
     )
     expect(screen.getByRole("header", { name: "Basketball" })).toBeOnTheScreen()
-    expect(mockUseEventDetails).toHaveBeenLastCalledWith("pers-1", THURSDAY)
+    expect(mockUseEventDetails).toHaveBeenLastCalledWith("pers-1", THURSDAY, {
+      uid: "pers-1",
+      day: THURSDAY,
+      startsAt: new Date(EV_1_START),
+      zone: expect.any(String),
+    })
   })
 })
 

@@ -3,6 +3,7 @@ import {
   type DatedEvent,
   type DateMark,
   findDate,
+  findShown,
   firstDate,
   givenDates,
   intlClock,
@@ -10,8 +11,10 @@ import {
   readRepeat,
   type Repeat,
   type ShownDate,
+  type StudentClock,
   unsureDates,
 } from "@timecalendar/client-core/events"
+import { formatInTimeZone } from "date-fns-tz"
 
 import {
   type dateMarks,
@@ -315,4 +318,39 @@ export function eventAtDate(
   const content = { events: split(stored.rows).inSeries, marks: stored.marks }
   const date = findDate(content, { event: id, day }, intlClock)
   return date && toRow(date)
+}
+
+/** The hours of the rules, and the days as this student sees them. */
+export const studentClock = (zone: string): StudentClock => {
+  const dayOf = (date: Date) => formatInTimeZone(date, zone, "yyyy-MM-dd")
+  return { clock: intlClock, isSameDay: (a, b) => dayOf(a) === dayOf(b) }
+}
+
+/** The date that a screen shows already, and the zone that says its day. */
+export interface LastShown extends EventDate {
+  startsAt: Date
+  zone: string
+}
+
+/**
+ * The date that a screen shows already, where it is now: by its own event, then by the
+ * name of the link, which finds a changed date that its series has again. Never another
+ * date in its place.
+ */
+export function dateStillShown(
+  { rows, marks }: StoredEvents,
+  { uid, day }: EventDate,
+  { startsAt, zone, ...last }: LastShown,
+): PersonalEventRow | undefined {
+  const { inSeries, others } = split(rows)
+  const content = { events: [...inSeries, ...others.map(toDatedEvent)], marks }
+  const student = studentClock(zone)
+  for (const name of [last, { uid, day: day ?? last.day }]) {
+    const own = rowOf(rows, name.uid)
+    if (own && !isInSeries(own) && name.day === undefined) return own
+    const open = { event: name.uid.trim(), day: name.day ?? null }
+    const date = findShown(content, { open, shownAt: startsAt }, student)
+    if (date) return toRow(date)
+  }
+  return undefined
 }
