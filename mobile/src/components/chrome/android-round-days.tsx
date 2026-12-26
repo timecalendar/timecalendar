@@ -40,13 +40,29 @@ const HAIR = 0.1
 
 // With the largest text a letter needs a wider circle, and seven of them two lines.
 const LARGE_CIRCLE = 56
-const FIRST_LINE = 4
+const MOST_PER_LINE = 4
+const SMALLEST_GAP = Spacing.one
 const LARGEST_GAP = Spacing.three
 
-// Two lines, with a smaller gap where four targets have little room.
-function gapOnTwoLines(room: number, target: number): number {
-  const gap = (room - FIRST_LINE * target) / (FIRST_LINE - 1)
-  return Math.max(0, Math.min(LARGEST_GAP, gap))
+const between = (least: number, value: number, most: number) =>
+  Math.max(least, Math.min(value, most))
+
+// Several lines. Where they have little room the gaps shrink, then the circles down to
+// a target, then a line holds fewer days.
+function linesIn(room: number, isLarge: boolean) {
+  const perLine = between(
+    1,
+    Math.floor((room + HAIR) / TARGET_SIZE),
+    MOST_PER_LINE,
+  )
+  const gaps = Math.max(1, perLine - 1)
+  const target = between(
+    TARGET_SIZE,
+    (room - gaps * SMALLEST_GAP) / perLine,
+    isLarge ? LARGE_CIRCLE : TARGET_SIZE,
+  )
+  const gap = between(0, (room - perLine * target) / gaps, LARGEST_GAP)
+  return { perLine, target, gap }
 }
 
 /**
@@ -66,8 +82,11 @@ export function AndroidRoundDays({
   // Measured, for the margins differ from one page to the next. Nothing is drawn
   // before: a target is never laid over another, even for a moment.
   const [room, setRoom] = useState<number | null>(null)
-  const target = isLarge ? LARGE_CIRCLE : TARGET_SIZE
-  const isOneLine = !isLarge && room !== null && room + HAIR >= 7 * target
+  const isOneLine = !isLarge && room !== null && room + HAIR >= 7 * TARGET_SIZE
+  const { perLine, target, gap } = linesIn(room ?? 0, isLarge)
+  const starts = days.flatMap((_day, index) =>
+    index % perLine === 0 ? [index] : [],
+  )
 
   const pickedDays = new Set(picked)
 
@@ -85,17 +104,11 @@ export function AndroidRoundDays({
         letter={letter}
         name={name}
         isPicked={pickedDays.has(day)}
-        isLarge={isLarge}
+        circle={isLarge ? target : undefined}
         onPress={() => toggle(day)}
         testID={`${groupTestID}-${day}`}
       />
     ))
-
-  const line = (shown: readonly AndroidRoundDay[]) => (
-    <Row horizontalArrangement={{ spacedBy: gapOnTwoLines(room ?? 0, target) }}>
-      {buttons(shown)}
-    </Row>
-  )
 
   return (
     <View
@@ -117,8 +130,11 @@ export function AndroidRoundDays({
               verticalArrangement={{ spacedBy: Spacing.two }}
               modifiers={[fillMaxWidth(), testID(groupTestID)]}
             >
-              {line(days.slice(0, FIRST_LINE))}
-              {line(days.slice(FIRST_LINE))}
+              {starts.map((start) => (
+                <Row key={start} horizontalArrangement={{ spacedBy: gap }}>
+                  {buttons(days.slice(start, start + perLine))}
+                </Row>
+              ))}
             </Column>
           )}
         </SeededComposeHost>
@@ -131,14 +147,15 @@ function RoundDay({
   letter,
   name,
   isPicked,
-  isLarge,
+  circle,
   onPress,
   testID: dayTestID,
 }: {
   letter: string
   name: string
   isPicked: boolean
-  isLarge: boolean
+  /** Its size, when it is not the one of Material. */
+  circle: number | undefined
   onPress: () => void
   testID: string
 }) {
@@ -153,10 +170,7 @@ function RoundDay({
         checkedContainerColor: theme.primaryStrong,
         checkedContentColor: theme.onPrimary,
       }}
-      modifiers={[
-        testID(dayTestID),
-        ...(isLarge ? [size(LARGE_CIRCLE, LARGE_CIRCLE)] : []),
-      ]}
+      modifiers={[testID(dayTestID), ...(circle ? [size(circle, circle)] : [])]}
     >
       <MaterialText
         maxLines={1}
@@ -174,5 +188,7 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     maxWidth: 7 * SPREAD_TARGET,
     marginHorizontal: -TARGET_MARGIN,
+    // One line, held before the days are drawn.
+    minHeight: TARGET_SIZE,
   },
 })

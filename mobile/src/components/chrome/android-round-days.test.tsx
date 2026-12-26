@@ -134,17 +134,50 @@ describe("AndroidRoundDays", () => {
     expect(daysPerLine(view)).toEqual([7])
   })
 
+  // [room, scale of the text, size of a target, gap, days per line]
   it.each([
-    ["the gap of the page", 272, 1, 16],
-    ["what four targets leave", 231, 1, 13],
-    ["what four large targets leave", 233, 2, 3],
-    ["nothing, and never less", 200, 2, 0],
-  ])("puts %s between two days", async (_case, room, fontScale, gap) => {
-    Object.assign(mockWindow, { fontScale })
-    const view = await open([1], room)
-    for (const line of linesOf(view)) {
-      expect(line.props.horizontalArrangement).toEqual({ spacedBy: gap })
-    }
+    [272, 1, 48, 16, [4, 3]],
+    [231, 1, 48, 13, [4, 3]],
+    [192, 1, 48, 0, [4, 3]],
+    [191, 1, 48, 16, [3, 3, 1]],
+    [272, 2, 56, 16, [4, 3]],
+    [236, 2, 56, 4, [4, 3]],
+    [220, 2, 52, 4, [4, 3]],
+    [200, 2, 48, 8 / 3, [4, 3]],
+    [192, 2, 48, 0, [4, 3]],
+    // 192 dp, through the pixels of a screen.
+    [191.99997, 2, 48, 0, [4, 3]],
+    [191, 2, 56, 11.5, [3, 3, 1]],
+    [150, 2, 48, 3, [3, 3, 1]],
+    [100, 2, 48, 4, [2, 2, 2, 1]],
+  ])(
+    "fits in %s dp with a text of %s",
+    async (room, fontScale, target, gap, lines) => {
+      Object.assign(mockWindow, { fontScale })
+      const view = await open([1], room)
+      expect(daysPerLine(view)).toEqual(lines)
+      for (const { day } of DAYS) {
+        // Material keeps a target of 48 dp around a circle without a size.
+        const { width, height } = view.getByTestId(`days-${day}`).props
+          .size ?? { width: 48, height: 48 }
+        expect(width).toBeCloseTo(target)
+        expect(height).toBe(width)
+        expect(width).toBeGreaterThanOrEqual(48)
+      }
+      for (const line of linesOf(view)) {
+        const { spacedBy } = line.props.horizontalArrangement
+        expect(spacedBy).toBeCloseTo(gap)
+        expect(spacedBy).toBeGreaterThanOrEqual(0)
+        const days = line.children.length
+        const taken = days * target + (days - 1) * spacedBy
+        expect(taken).toBeLessThanOrEqual(room + 0.1)
+      }
+    },
+  )
+
+  it("holds the height of one line before it knows its room", async () => {
+    const view = await render(<Days initial={[1]} />)
+    expect(view.getByTestId("days-room")).toHaveStyle({ minHeight: 48 })
   })
 
   it("widens the circles with the largest text only", async () => {
