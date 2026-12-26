@@ -4383,17 +4383,19 @@ export class Judge {
         broughtBackBy(id).some(
           (one) => isBesideItem(one) && isOwn({ id, fields: one.fields }),
         ) ||
-        // Beside the item that is back on this device, it has an open line of its
-        // own, with an id made from the text (design.md). The student may close it. A
-        // line that is older than this deletion does not count.
-        (dump.has(restored) &&
+        // Beside the item that is back on this device, or was deleted again since, it
+        // has an open line of its own, with an id made from the text (design.md). The
+        // student may close it. A line that is older than this deletion does not count.
+        ((dump.has(restored) || this.#side(account).dead.has(restored)) &&
           offers.some(
             (one) =>
               !(one.closed && !this.#isClosedByStudent(id, one, first)) &&
               !one.restored &&
               Date.parse(one.offeredAt) >= this.#leastShown(id, first) &&
-              isBesideItem(one) &&
-              isOwn({ id, fields: one.fields }),
+              [one, ...one.tasks].some(
+                (part) =>
+                  isBesideItem(part) && isOwn({ id, fields: part.fields }),
+              ),
           ))
       // The server forgot who deleted it with a restore, and can tell nobody
       // new. A device that heard it before still holds the text. A restore may
