@@ -605,7 +605,8 @@ class Exchange {
         "version" in result
           ? result.version
           : (this.#find(change.kind, change.record)?.version ?? 0)
-      const status = change.delete ? "gone" : "older"
+      const isGone = change.delete || result.status === "gone"
+      const status = isGone ? "gone" : "older"
       for (const id of getReplaced(change))
         if (!known.has(id))
           known.set(id, { result: { id, status, version }, wrote: null })
