@@ -519,9 +519,9 @@ export function getExpiredOffers(
 }
 
 /**
- * Whether the student could read this text in a line before. Not in an open one,
- * or one that was brought back, that only waited for the answer about its item:
- * the text was on the screen. A line that the student closed was read. A line
+ * Whether the student could read this text in a line before. Not in an open one that only
+ * waited for the answer about its item: the text was on the screen. One that was brought
+ * back is in no list, so it says nothing. A line that the student closed was read. A line
  * moves to `getEarlierId` when a newer text takes its place, so each text is found
  * under both ids.
  */
@@ -532,12 +532,12 @@ function getIsRead({
 }: Before): (item: LocalRecord) => boolean {
   const sending = getFieldsOf(records, getSending(queue))
   const lines = new Map<string, { item: LocalRecord; closed: boolean }[]>()
-  for (const offer of offers)
+  for (const offer of offers.filter(({ restored }) => !restored))
     for (const item of getItems(offer))
       for (const record of [item.record, getEarlierId(item)]) {
         const key = keyOf({ kind: item.kind, record })
         const same = lines.get(key)
-        const line = { item, closed: offer.closed && !offer.restored }
+        const line = { item, closed: offer.closed }
         if (same) same.push(line)
         else lines.set(key, [line])
       }
