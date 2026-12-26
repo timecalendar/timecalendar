@@ -404,6 +404,8 @@ type Asked = {
   readonly name: string
   readonly value: string
   readonly offeredAt: string
+  /** When the student asked. */
+  readonly at: number
 }
 /** What goes with a copy of a device, or with its backup. */
 type Remembered = Pending & {
@@ -1155,6 +1157,7 @@ export class Judge {
           kind: item.kind,
           ...text,
           offeredAt,
+          at: this.#now(),
         })),
     )
     this.#asked = [...this.#asked, ...texts]
@@ -1165,16 +1168,26 @@ export class Judge {
    * stays. Then this device still has the text that the student asked for, on the
    * screen or in a line: for the 30 days of that line, or until the account had it.
    * A `restored` line does not count, because no student can read it.
+   * And one that leaves the screen, because of a deletion or of another text there, "is
+   * offered again as it was last typed, in an open line", and "has 30 new days"
+   * (`design.md`): the student asked for it after they closed that line.
    */
   keepsAsked(device: number, before: Holding, after: Holding): void {
-    const isIn = ({ dump, offers }: Holding, { kind, name, value }: Asked) =>
-      [
-        ...dump.values(),
-        ...getListed(offers).flatMap((offer) => [offer, ...offer.tasks]),
-      ].some((one) => one.kind === kind && encode(one.fields[name]) === value)
-    const lost = this.#asked.find(
+    const has =
+      ({ kind, name, value }: Asked) =>
+      (one: LocalRecord) =>
+        one.kind === kind && encode(one.fields[name]) === value
+    const linesOf = ({ offers }: Holding, one: Asked) =>
+      getListed(offers).filter((offer) =>
+        [offer, ...offer.tasks].some(has(one)),
+      )
+    const isShown = ({ dump }: Holding, one: Asked) =>
+      [...dump.values()].some(has(one))
+    const isIn = (holding: Holding, one: Asked) =>
+      isShown(holding, one) || linesOf(holding, one).length > 0
+    const mine = this.#asked.filter((one) => one.device === device)
+    const lost = mine.find(
       (one) =>
-        one.device === device &&
         this.#now() - Date.parse(one.offeredAt) <= 30 * DAY &&
         isIn(before, one) &&
         !isIn(after, one),
@@ -1184,6 +1197,30 @@ export class Judge {
         "ASKED",
         `device ${device} was asked for ${lost.value}, which no account had, and holds it nowhere any more`,
       )
+    const isOpen = ({ closed }: OfferedText) => !closed
+    for (const one of mine) {
+      if (!isShown(before, one) || isShown(after, one)) continue
+      const lines = linesOf(after, one)
+      if (lines.length === 0) continue
+      const open = lines.filter(isOpen)
+      const wasOpen = linesOf(before, one).some(isOpen)
+      const since = this.#leastShown(device, one.at)
+      if (
+        !open.some(({ offeredAt }) => wasOpen || Date.parse(offeredAt) >= since)
+      )
+        throw new Violation(
+          "ASKED",
+          `device ${device} was asked for ${one.value}, which left the screen again, and has no open line with 30 new days`,
+        )
+      const latest = open
+        .map(({ offeredAt }) => offeredAt)
+        .sort()
+        .at(-1)
+      if (latest)
+        this.#asked = this.#asked.map((other) =>
+          other === one ? { ...one, offeredAt: latest } : other,
+        )
+    }
   }
 
   /** They may be about another account: the offers follow the data (D02). */
