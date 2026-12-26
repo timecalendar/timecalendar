@@ -10,7 +10,7 @@ design. Tickets refer to these numbers.
 - **Later:** a known improvement that needs no change to stored data.
 - **Out:** not something this product does.
 
-**130 cases:** 13 impossible, 77 covered, 37 accepted, 1 later, 2 out.
+**131 cases:** 13 impossible, 77 covered, 38 accepted, 1 later, 2 out.
 
 ## Joining an account
 
@@ -178,6 +178,7 @@ design. Tickets refer to these numbers.
 | 125 | A deletion brings another text of an event that was brought back, and this device hears of the two in two syncs, or a task of that line still waits for the account | Accepted | The line with that text is open until a later sync, often the next one, then it closes by itself. The student may miss the notice. The text stays under "Textes supprimés" until the 30 days of the line end | D02 |
 | 128 | A student types a text without a network, then deletes the item on the same device. Meanwhile another device moved the task to another event, or changed the event | Accepted | The text goes with the item, as with one device. The task stays on its other event, or the event is offered back, with the older text of the account. Undoing the deletion, where the screen offers it, gives the text back. A text typed on another device and not shown here follows D02 | D02 |
 | 130 | An event with a task becomes weekly. A device deletes its first date, and another device renames that date before it hears of it | Accepted | The date stays with its new title, and its task is gone from every device without an offer, whichever syncs first. A screen that lets a student move a task to another event must first make the series send `withEvent` for its tasks: otherwise such a move is lost in the same way | D02 |
+| 131 | A device moves a task off an event, deletes that event, then deletes the task or its new event, before the account has the move | Accepted | The first event is offered back once with the task, on every device, although the student deleted both knowingly. Nothing is lost | D02 |
 | 109 | A device joins, and another one sends a value for the same field without having read it | Accepted | The value of the other device stays, and the student is not told | D02, D04 |
 | 111 | A restore erases an account. Its student starts again on another device, then deletes the new account. A device that still holds the erased one comes back | Accepted | The server knows nothing of the erased account, so it never says "deleted". The device keeps its data and its edits, and its session ends. A browser keeps them only if the box was ticked, until the student signs out | D08, D10, D11 |
 | 119 | The account refused a calendar that the server no longer had, then a restore brings it back | Accepted | It stays on its device, listed as not in the account. Changing it sends it again | D05, D11 |

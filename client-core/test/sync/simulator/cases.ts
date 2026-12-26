@@ -3774,7 +3774,7 @@ const FROM_RANDOM: readonly Case[] = [
       sync(0),
       sync(1),
     ]),
-    { accepts: ["damaged"], check: holds("task") },
+    { accepts: [], check: holds("task") },
   ),
   define(
     "damaged: a device that lost its tasks is copied, and the copy deletes their event before its repair",
@@ -3790,7 +3790,7 @@ const FROM_RANDOM: readonly Case[] = [
       sync(2),
       sync(1),
     ]),
-    { accepts: ["damaged"], check: holds("task") },
+    { accepts: [], check: holds("task") },
   ),
   define(
     "restored: an item is deleted on two devices, and the second finishes a download of before the restore",

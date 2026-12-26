@@ -54,8 +54,6 @@ export const EXCEPTIONS = {
     "D05: the student removed one of the two copies of a calendar, and the other one stays",
   forgotten:
     "D02, 2 (a): a device without the answer sends a change again after the server forgot its id (180 days), and it replaces one that had seen it",
-  damaged:
-    "D02, 8: a device whose tables were emptied deletes an event before its repair, and its tasks were not on that screen",
   taskAlone:
     "Edge case 46: a device whose tables were emptied joined another account, and brought a task without its event",
   movedAlone:
@@ -273,8 +271,6 @@ type Deletion = {
   shown: Fields
   /** Neither the account nor another device had the item by then. */
   isLast: boolean
-  /** Tasks of this event that a damaged device had lost. */
-  missing: ReadonlySet<string>
   /** Every item on that screen, and what the device had heard of the account. */
   screen: ReadonlySet<string>
   /** The items whose creation waited on that device. */
@@ -1075,9 +1071,6 @@ export class Judge {
           isLast: ![this.#side(account).live, ...others].some((one) =>
             one.has(key),
           ),
-          missing: this.#damaged.has(device)
-            ? this.#tasksMissing(account, key, before)
-            : new Set(),
           screen: new Set(before.keys()),
           waiting: new Set(
             [...creations].map((one) => one.slice(0, one.lastIndexOf("."))),
@@ -1141,17 +1134,6 @@ export class Judge {
     const pending = this.#pendingOf(device)
     for (const deletion of unheard) pending.unheard.add(deletion)
     for (const deletion of deletions) pending.deletions.add(deletion)
-  }
-
-  #tasksMissing(account: number, event: string, shown: Dump): Set<string> {
-    const { live } = this.#side(account)
-    return new Set(
-      [...live]
-        .filter(
-          ([key, { fields }]) => eventOf(fields) === event && !shown.has(key),
-        )
-        .map(([key]) => key),
-    )
   }
 
   /** `before`: what the device showed when the student asked. `after`: what it holds now. */
@@ -4881,26 +4863,6 @@ export class Judge {
       // first, which the deletion saw.
       if (last.isTakenAway && this.#isTypedAgain(last)) {
         this.#use("restore")
-        continue
-      }
-      if (itsDeletions.some(({ missing }) => missing.has(last.key))) {
-        this.#use("damaged")
-        continue
-      }
-      // Its student had moved it to another event before that. The data was damaged, and
-      // only the deletion left.
-      const isMoveLost = (this.#writes.get(`${item}.owner`) ?? []).some(
-        ({ device, at, excuse, value: owner }) =>
-          excuse === "lostDevice" &&
-          itsDeletions.some(
-            (one) =>
-              one.device === device &&
-              one.at > at &&
-              owner !== encode({ personalEvent: one.key.split("/")[1] ?? "" }),
-          ),
-      )
-      if (isMoveLost) {
-        this.#use("lostDevice")
         continue
       }
       if (last.isSent && this.#now() - first > 30 * DAY) {

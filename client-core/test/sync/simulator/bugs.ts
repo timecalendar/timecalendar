@@ -4,6 +4,7 @@ import { ASKED_AGAIN_BUGS } from "./askedAgainBugs"
 import { GONE_WITH_EVENT_BUGS } from "./goneWithEventBugs"
 import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
 import { EXCUSE_BUGS } from "./excuseBugs"
+import { SHOWN_TASK_BUGS } from "./shownTaskBugs"
 import { WITH_EVENT_BUGS } from "./withEventBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
@@ -283,7 +284,11 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     name: "movedTask",
     what: "an event is deleted with a task that was moved to it, and nobody says so",
     research: [],
-    patches: [[SERVER, '...(item === items[0] ? [] : ["owner"]),', ""]],
+    patches: [
+      [SERVER, '...(item === items[0] ? [] : ["owner"]),', ""],
+      // The list of tasks says so too.
+      [SERVER, "        isNotShown(item) ||\n", ""],
+    ],
   },
   {
     name: "creation",
@@ -430,6 +435,7 @@ export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_EDIT_BUGS,
   ...MOVED_TO_DELETED_BUGS,
   ...WITH_EVENT_BUGS,
+  ...SHOWN_TASK_BUGS,
   ...ASKED_AGAIN_BUGS,
   ...GONE_WITH_EVENT_BUGS,
   ...EXCUSE_BUGS,
@@ -982,8 +988,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         SERVER,
-        "        (name) =>\n          (item.fields[name]?.version ?? 0) >",
-        '        (name) =>\n          name !== "location" &&\n          (item.fields[name]?.version ?? 0) >',
+        "(name) =>\n            (item.fields[name]?.version ?? 0) >",
+        '(name) =>\n            name !== "location" &&\n            (item.fields[name]?.version ?? 0) >',
       ],
     ],
   },

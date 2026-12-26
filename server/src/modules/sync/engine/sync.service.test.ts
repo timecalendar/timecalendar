@@ -940,6 +940,108 @@ describe("one sync", () => {
     })
   })
 
+  describe("deletes an event that names the tasks its screen showed", () => {
+    const task = (record: string) =>
+      taskChange(`add-${record}`, record, {
+        owner: { personalEvent: "here" },
+        text: `Rendre la clé ${record}`,
+        done: false,
+        position: "V",
+      })
+    const removal = (more: object = {}) => ({
+      ...deletion("delete", "here", 3),
+      ...more,
+    })
+    const isOfferedBack = async () => {
+      const items = await Promise.all(["here", "one", "two"].map(stored))
+      expect(items.every(({ deletedAt }) => deletedAt !== null)).toBe(true)
+      const kept = items.filter(({ discarded }) => discarded !== null)
+      // The event and its tasks come back together, or nothing does.
+      expect([0, 3]).toContain(kept.length)
+      return kept.length > 0
+    }
+    const ids = (count: number) =>
+      Array.from({ length: count }, (_, n) => `other-${n}`)
+
+    /** The event with its two tasks: the device has read everything, at position 3. */
+    beforeEach(() =>
+      send([eventChange("event", "here"), task("one"), task("two")]),
+    )
+
+    it.each<[string, unknown, boolean]>([
+      ["both tasks", ["one", "two"], false],
+      ["both, and one that is not there", ["two", "gone", "one"], false],
+      ["one of the two", ["one"], true],
+      ["none", [], true],
+      ["no list", undefined, false],
+      ["null", null, false],
+      ["a text", "one", false],
+      ["an object", { 0: "one" }, false],
+      ["what no task is called", [null, 7, ["one"], { one: true }], true],
+      [
+        "499 others before one of them, and the other after",
+        [...ids(498), "one", "two"],
+        false,
+      ],
+      ["500 others before one of them", ["one", ...ids(499), "two"], true],
+    ])("and gives back what it did not name: %s", async (_, tasks, isBack) => {
+      const { results } = await send([removal({ tasks })], 3)
+
+      expect(results).toEqual([{ id: "delete", status: "ok", version: 4 }])
+      expect(await isOfferedBack()).toBe(isBack)
+    })
+
+    it("and still gives back an unseen text of a task that it named", async () => {
+      await send([taskChange("typed", "two", { text: "Rendre les deux clés" })])
+
+      await send([removal({ tasks: ["one", "two"] })], 3)
+
+      expect(await isOfferedBack()).toBe(true)
+      expect((await stored("two")).discarded).toMatchObject({
+        text: "Rendre les deux clés",
+      })
+    })
+
+    it("and counts no task that is on another event, or deleted before", async () => {
+      await send([
+        eventChange("other", "there"),
+        {
+          ...taskChange("move", "one", { owner: { personalEvent: "there" } }),
+          seen: 3,
+        },
+        { ...deletion("gone", "two", 3), kind: "task" },
+      ])
+
+      await send([{ ...removal({ tasks: [] }), seen: 6 }], 6)
+
+      expect((await stored("here")).discarded).toBeNull()
+      expect((await stored("one")).deletedAt).toBeNull()
+    })
+
+    it("and answers the same when the deletion is repeated", async () => {
+      await send([removal({ tasks: ["one"] })], 3)
+
+      const { results } = await send([removal({ tasks: [] })], 3)
+
+      expect(results).toEqual([{ id: "delete", status: "ok", version: 4 }])
+    })
+
+    it("and reads no such list on any other change", async () => {
+      const { results } = await send(
+        [
+          { ...deletion("delete", "one", 3), kind: "task", tasks: [] },
+          { ...eventChange("title", "here"), seen: 3, tasks: [] },
+          { ...task("two"), id: "edit", seen: 3, tasks: "two" },
+        ],
+        3,
+      )
+
+      expect(results.map(({ status }) => status)).toEqual(["ok", "ok", "ok"])
+      expect((await stored("one")).discarded).toBeNull()
+      expect((await stored("here")).deletedAt).toBeNull()
+    })
+  })
+
   describe("deletes a task only because its event was deleted", () => {
     const hour = 3_600_000
     const at = (hours: number) =>

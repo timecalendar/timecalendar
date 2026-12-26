@@ -115,6 +115,8 @@ all. A task deleted for itself is offered alone.
 - **Cleared is a value.** Emptying a note is a change like another. "Never set" is an absent field.
 - **Deleting an event deletes its tasks.** A task added to it meanwhile on another device follows the table above.
   A task moved to it is deleted too, whether the move or the deletion comes first.
+  The deletion of an event names the tasks that the screen showed on it. The server counts every other task that it has
+  on that event as not seen, whatever `seen` says, and offers it back with the event.
 - **Undo is a new change, except for a deletion that was never recorded for the account.** It restores only what the
   action changed, with the time of the undo.
   - Undoing a recorded deletion creates a new item. In the same account, it also receives what the device keeps for the
@@ -195,8 +197,8 @@ all. A task deleted for itself is offered alone.
    back from its own backup, or a restore of the server brought one back. The calendar of the account stays. If the two links
    were different, the second is lost, and the student is not told. The name, the colour and the visibility sent with it are
    kept.
-8. The texts of the tasks of an event, when the event is deleted on a device whose tables were emptied by accident and
-   not repaired yet. The tasks were not on its screen, and their texts are not offered back.
+8. No longer happens: the deletion of an event names its tasks, so the texts of those that were not on the screen are
+   offered back.
 9. After a restore, a change made after the backup that no device holds any more, for example because a phone signed out
    and removed its data before it heard of the restore.
 10. A text in a closed line, when its event lives again, after a restore of the server or because it was deleted while signed
@@ -435,3 +437,6 @@ A new loss is sorted in this order:
 - D02, amendment (a later move stays when the event that the task had gone to is deleted): approved by advisor (Claude
   Opus 5.6 xhigh, task cloud-sync-server-1-advisor-moved-task, round 1), 2026-12-26, verdict `approve_with_edits`,
   required edits applied; mandate: "auto until the end"; evidence `main` at `9f1be8882`
+- D02, amendment (the deletion of an event names its tasks, loss 8 repaired): approved by advisor (Claude Opus 5.6 xhigh,
+  task 93f77451-b3dc-4964-acdb-7c01836b1caf, round 1), 2026-12-26, verdict `revise`, option C chosen; mandate: "auto
+  until the end"
