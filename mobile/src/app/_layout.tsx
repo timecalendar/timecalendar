@@ -24,6 +24,7 @@ import {
   modalRoute,
   pageRoute,
   sheetRoute,
+  statusBarRoute,
 } from "@/components/chrome"
 import { RootErrorBoundary } from "@/components/root-error-boundary"
 import { runMigrations } from "@/db/migrate"
@@ -229,6 +230,7 @@ export default function RootLayout() {
   const rootScreenOptions = {
     ...pageRoute(),
     ...buildCompactRootScreenOptions(Colors[resolvedScheme]),
+    ...statusBarRoute(resolvedScheme),
     // Each screen sets its own title. Until then the bar would show the name of the
     // route, like "account/index".
     title: "",

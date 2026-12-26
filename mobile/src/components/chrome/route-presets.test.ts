@@ -3,6 +3,7 @@ import {
   pageRoute,
   SheetCornerRadius,
   sheetRoute,
+  statusBarRoute,
 } from "./route-presets"
 
 describe("pageRoute", () => {
@@ -61,5 +62,16 @@ describe("sheetRoute", () => {
 
   it("pins the 24pt sheet corner", () => {
     expect(SheetCornerRadius).toBe(24)
+  })
+})
+
+describe("statusBarRoute", () => {
+  it("gives the iPhone light glyphs on the dark theme, and dark ones on the light", () => {
+    expect(statusBarRoute("dark", "ios")).toEqual({ statusBarStyle: "light" })
+    expect(statusBarRoute("light", "ios")).toEqual({ statusBarStyle: "dark" })
+  })
+
+  it("leaves Android to the app's own status bar", () => {
+    expect(statusBarRoute("dark", "android")).toEqual({})
   })
 })

@@ -82,6 +82,7 @@ export {
   SheetCornerRadius,
   type SheetDetent,
   sheetRoute,
+  statusBarRoute,
 } from "@/components/chrome/route-presets"
 export {
   SegmentedControl,
