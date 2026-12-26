@@ -196,10 +196,19 @@ export interface WriteResult {
 export interface WriteOptions {
   /**
    * Joins a transaction that is already open. When the call fails, all of it is
-   * undone, even if the caller goes on.
+   * undone, even if the caller goes on. An undo that is played in it can be played again,
+   * since nothing says whether that transaction is saved: for an undo, use `check`.
    */
   tx?: Transaction
   now?: Date
+}
+
+export interface EditOptions extends WriteOptions {
+  /**
+   * Looks at the database in the transaction of the edits, before the first one. When it
+   * throws, nothing is written, and an undo can still be played.
+   */
+  check?: (tx: Transaction) => void
 }
 
 type Outcome = WriteResult["records"][number] & { undo?: StudentEdit[] }
@@ -1297,13 +1306,14 @@ export function createRecordWriter(
   const run = (
     changes: readonly DeviceWrite[],
     byStudent: boolean,
-    { tx, now = new Date() }: WriteOptions = {},
+    { tx, check, now = new Date() }: EditOptions = {},
   ): WriteResult => {
     // The database has the same methods, and would save each write on its own.
     if (tx && typeof tx.rollback !== "function")
       throw new TypeError("tx is not a transaction")
     const played: Context["played"] = new Map()
     const apply = (writer: Transaction): WriteResult => {
+      check?.(writer)
       const context: Context = {
         tx: writer,
         statements: createStatements(writer),
@@ -1345,7 +1355,7 @@ export function createRecordWriter(
     /** What the student did, on any screen. An account receives it. */
     writeStudentEdits: (
       edits: readonly StudentEdit[],
-      options?: WriteOptions,
+      options?: EditOptions,
     ): WriteResult => run(edits, true, options),
 
     /**

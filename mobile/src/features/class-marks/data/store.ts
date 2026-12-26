@@ -164,11 +164,9 @@ export const showMarksOfNewTimetable = (): void => refresh(loadTimetable)
  * An exam mark is on one date. The event that takes one is read again here, whoever asks:
  * since the screen was drawn it can have a rule, and the mark would be on all its dates.
  */
-function writeMarks(tx: Transaction, edits: readonly StudentEdit[]): MarkUndo {
-  if (edits.length === 0) return []
+const refuseSeries = (tx: Transaction, edits: readonly StudentEdit[]): void => {
   for (const { kind, record } of edits)
     if (kind === "personalEvent") refuseWholeSeries(tx, record)
-  return writeStudentEdits(edits, { tx }).undo
 }
 
 /** Writes the edits that `plan` makes from the marks of now, and shows the result. */
@@ -183,7 +181,10 @@ export function editMarks(
     const shown = source?.text === textOf(rows) ? source.placed : null
     const placed =
       shown?.timetable === timetable ? shown : placeMarks(rows, timetable)
-    return writeMarks(tx, plan(rows, placed))
+    const edits = plan(rows, placed)
+    if (edits.length === 0) return []
+    refuseSeries(tx, edits)
+    return writeStudentEdits(edits, { tx }).undo
   })
   refresh()
   return undo
@@ -192,9 +193,12 @@ export function editMarks(
 /** Takes back one action, and nothing else. */
 export function undoMarks(edits: MarkUndo): void {
   if (edits.length === 0) return
-  db.transaction((tx) => {
-    placeLearned(tx)
-    writeMarks(tx, edits)
+  // The writer opens the transaction: it is the one that knows what was played.
+  writeStudentEdits(edits, {
+    check: (tx) => {
+      placeLearned(tx)
+      refuseSeries(tx, edits)
+    },
   })
   refresh()
 }

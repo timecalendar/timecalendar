@@ -19,6 +19,7 @@ import {
   type StudentEdit,
   subjectOverrides,
   syncUnknown,
+  type Transaction,
   userCalendars,
   writeDeviceData,
   writeStudentEdits,
@@ -1309,6 +1310,22 @@ describe("a call inside the transaction of the caller", () => {
     }
     expect(readRecord("personalEvent", "pers-1")).toBeUndefined()
     expect(readRecord("personalEvent", "pers-2")).toEqual(eventFields)
+  })
+
+  it("looks first in the transaction of its edits, and writes nothing when it refuses", () => {
+    const seen: unknown[] = []
+    const check = (tx: Transaction) => {
+      writeStudentEdits([newEvent("pers-1")], { tx })
+      seen.push(readRecord("personalEvent", "pers-1", { tx }))
+      if (seen.length === 1) throw new Error("refused")
+    }
+    const write = () => writeStudentEdits([newTask("task-1")], { check })
+    expect(write).toThrow("refused")
+    expect(readRecord("personalEvent", "pers-1")).toBeUndefined()
+    expect(readRecord("task", "task-1")).toBeUndefined()
+    write()
+    expect(seen).toEqual([eventFields, eventFields])
+    expect(readRecord("task", "task-1")).toBeDefined()
   })
 
   it("does not take the database for a transaction", () => {

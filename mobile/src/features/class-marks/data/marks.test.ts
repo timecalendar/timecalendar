@@ -14,9 +14,14 @@ import {
 } from "@/db"
 import { commitSync } from "@/features/calendar/data/sync/repository"
 import { copyPresentClass } from "@/features/event-checklists/data/timetable"
-import { change, remove } from "@/features/personal-events/data"
+import {
+  change,
+  remove,
+  RepeatingEventError,
+} from "@/features/personal-events/data"
 import {
   clearAppDatabase,
+  dump,
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import {
@@ -32,6 +37,7 @@ import {
   insertCalendars,
   insertPersonalEvent,
 } from "@/test-support/task-database"
+import { BASKET_RULE } from "@/test-support/weekly-series"
 
 import {
   hideClass,
@@ -354,6 +360,77 @@ describe("a personal event", () => {
     expect(marksOfToday().dismissedUids).toEqual(["pers-1"])
     undoMarks(undo)
     expect(marksOfToday().dismissedUids).toEqual([])
+  })
+
+  describe("whose mark was taken away, with an undo", () => {
+    const setElsewhere = (fields: Record<string, unknown>) =>
+      writeSyncOperations([
+        { do: "put", kind: "personalEvent", record: "pers-1", fields },
+      ])
+    const takeAway = () => {
+      insertPersonalEvent("pers-1")
+      setClassExam("pers-1", "forced")
+      return setClassExam("pers-1", null)
+    }
+
+    it.each([
+      ["taken away again", () => void setClassExam("pers-1", null), null],
+      [
+        "changed on another device",
+        () => void setElsewhere({ exam: "dismissed" }),
+        "dismissed",
+      ],
+    ])("plays it once: a mark %s stays so", (_, meanwhile, exam) => {
+      const undo = takeAway()
+      undoMarks(undo)
+      expect(examOfEvent("pers-1")).toBe("forced")
+      meanwhile()
+      undoMarks(undo)
+      expect(examOfEvent("pers-1")).toBe(exam)
+    })
+
+    it("plays it after a refusal, once the event does not repeat any more", () => {
+      const undo = takeAway()
+      setElsewhere({ repeat: BASKET_RULE })
+      expect(() => undoMarks(undo)).toThrow(RepeatingEventError)
+      expect(examOfEvent("pers-1")).toBeNull()
+      setElsewhere({ repeat: null })
+      undoMarks(undo)
+      expect(examOfEvent("pers-1")).toBe("forced")
+    })
+
+    it.each(["personal_events", "subject_overrides"])(
+      "plays it after a failure on %s, whole",
+      (table) => {
+        insertPersonalEvent("pers-1")
+        setClassExam("pers-1", "dismissed")
+        const undo = setSubjectExam(
+          normalizeSubjectKey("Droit"),
+          "forced",
+          "pers-1",
+        )
+        expect(undo).toHaveLength(2)
+        const before = dump(database)
+        let failures = 0
+        database.onExecute = (source) => {
+          if (
+            !new RegExp(`^(insert into|update) "${table}"`, "iu").test(source)
+          )
+            return
+          failures += 1
+          throw new Error("disk full")
+        }
+        expect(() => undoMarks(undo)).toThrow("disk full")
+        database.onExecute = undefined
+        expect(failures).toBe(1)
+        expect(dump(database)).toEqual(before)
+        undoMarks(undo)
+        expect(marksOfToday()).toMatchObject({
+          dismissedUids: ["pers-1"],
+          forcedSubjects: [],
+        })
+      },
+    )
   })
 })
 
