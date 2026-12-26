@@ -13,6 +13,7 @@ import {
   clone,
   color,
   define,
+  ends,
   EVENT,
   exam,
   loseCalendar,
@@ -2686,8 +2687,8 @@ const AFTER_ITS_DELETION = [
     fullForTask(typeTask(1, "11"), sync(1)),
   ),
   spot(
-    // Seed 972101233 of the lines.
-    "orphanWithoutText",
+    // Seed 972101233 of the lines. The account has the task on the event that is back.
+    "goneFromElsewhere",
     "blind spot: two texts are typed offline in a task that comes back, and its event goes",
     script(
       [EVENT, TASK],
@@ -2715,6 +2716,7 @@ const AFTER_ITS_DELETION = [
       ],
       { devices: 3, page: 1 },
     ),
+    { check: ends("task", "e", "text") },
   ),
 ]
 

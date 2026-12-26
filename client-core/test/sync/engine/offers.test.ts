@@ -85,6 +85,7 @@ function deleteTask(
     draft,
     deleted: [{ ...TASK, discarded: taskOf(EVENT, discarded) }],
     find,
+    findComing: () => undefined,
     now: NOW,
     newId: () => "new",
   })
@@ -262,6 +263,7 @@ it("takes the tasks of a deleted event, also when nothing says where they are", 
     draft,
     deleted: [event],
     find: () => undefined,
+    findComing: () => undefined,
     now: NOW,
     newId: () => "new",
   })
@@ -302,6 +304,7 @@ describe("a value that this version does not know", () => {
         draft,
         deleted: [item],
         find: (ref) => draft.record(ref)?.fields,
+        findComing: () => undefined,
         now: NOW,
         newId: () => "new",
       })
@@ -400,7 +403,14 @@ describe("the line of a text that came back beside another one", () => {
     change(draft)
     const now = NOW
     const newId = () => "new"
-    applyDeletions({ draft, deleted, find: find(draft), now, newId })
+    applyDeletions({
+      draft,
+      deleted,
+      find: find(draft),
+      findComing: () => undefined,
+      now,
+      newId,
+    })
     closeRestored(draft, find(draft), { ...held, now })
     return draft
   }

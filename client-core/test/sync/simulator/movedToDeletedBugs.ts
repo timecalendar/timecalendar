@@ -41,7 +41,7 @@ export const MOVED_TO_DELETED_BUGS: readonly Bug[] = [
     patches: [
       [
         OFFERS,
-        '!isEvent.has(getOwnerEvent(find(task) ?? task.fields) ?? "") ||',
+        '(coming !== undefined && !isEvent.has(getOwnerEvent(coming) ?? "")) ||',
         "false ||",
       ],
     ],

@@ -194,6 +194,8 @@ export type Deletions = {
   readonly deleted: readonly (RecordRef & Pick<AnyRecord, "discarded">)[]
   /** What this device shows of an item, with what comes with these deletions. */
   readonly find: (ref: RecordRef) => Fields | undefined
+  /** The item as the account has it, when it comes with these deletions. */
+  readonly findComing: (ref: RecordRef) => Fields | undefined
   /** Other pages follow, with the rest of these deletions. */
   readonly isCut?: boolean
   readonly now: Instant
@@ -319,7 +321,7 @@ function offerTask(deletions: Deletions, task: Lost): void {
 
 /** Removes the items deleted in the account, and offers back their texts. */
 export function applyDeletions(deletions: Deletions): void {
-  const { draft, deleted, find, isCut = false } = deletions
+  const { draft, deleted, findComing, isCut = false } = deletions
   const lost = deleted.map((marker) => lose(draft, marker))
   const events = lost.filter(({ ref }) => ref.kind === "personalEvent")
   const isEvent = new Set(events.map(({ ref }) => ref.record))
@@ -338,16 +340,17 @@ export function applyDeletions(deletions: Deletions): void {
       isCut && rows.length > 0 && rows.every(({ action }) => action === "set")
     )
   }
-  // The account has this task on another event, or may have it: a creation can be there
-  // with its answer lost. The answer to its move says later what becomes of it, also when
-  // that move goes to this event.
-  const isElsewhere = (task: LocalRecord) => {
+  // The account has this task on another event, or may have it there: a creation can have
+  // arrived with its answer lost. The answer to its move says later what becomes of it,
+  // also when that move goes to this event.
+  const isElsewhere = (task: RecordRef) => {
+    const coming = findComing(task)
     const rows = draft.rowsOf(task).filter(isOnlyHere)
     const isRefused = rows.some(
       ({ action, refused }) => action === "create" && refused.length > 0,
     )
     return (
-      !isEvent.has(getOwnerEvent(find(task) ?? task.fields) ?? "") ||
+      (coming !== undefined && !isEvent.has(getOwnerEvent(coming) ?? "")) ||
       (rows.some(isMove) && !isRefused)
     )
   }
