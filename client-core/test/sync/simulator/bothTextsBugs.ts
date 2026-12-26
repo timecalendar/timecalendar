@@ -8,6 +8,30 @@ const IS_UNSEEN = "!isSeenBy(rows, name, discardedVersions?.[name]),"
 
 export const BOTH_TEXTS_BUGS: readonly Bug[] = [
   {
+    name: "typedSawHidden",
+    what: "a second edit says that it saw a text of the account that the first one hid",
+    research: [],
+    patches: [
+      [
+        "src/sync/engine/queueEdit.ts",
+        "Math.min(getSeen(position, own), ",
+        "Math.min(isRepair ? getSeen(position, own) : position, ",
+      ],
+    ],
+  },
+  {
+    name: "typedSawLess",
+    what: "an edit says that it did not see a value that the screen showed, beside a new item",
+    research: [],
+    patches: [
+      [
+        "src/sync/engine/queueEdit.ts",
+        "leftOut = isRepair",
+        "leftOut = position >= 0",
+      ],
+    ],
+  },
+  {
     name: "typedHidesOther",
     what: "a text typed here always takes the place of the one of the account",
     research: [],

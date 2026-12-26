@@ -6,6 +6,7 @@ import {
   define,
   demand,
   EVENT,
+  note,
   remove,
   script,
   sync,
@@ -13,6 +14,7 @@ import {
   type,
 } from "./cases"
 import { closeLine, typeTask } from "./lineCases"
+import { hasNoLine } from "./lineEndCases"
 import type { Action } from "./script"
 import type { End } from "./world"
 
@@ -89,5 +91,24 @@ export const ASKED_AGAIN: readonly Case[] = [
       clone(1),
       { a: "signOut", d: 2, mode: "remove" },
     ]),
+  ),
+  define(
+    "asked again: the student deletes the text that came back beside, and the other one is rewritten",
+    script([EVENT], 1, [
+      type(0, "asked"),
+      sync(0),
+      remove(1),
+      sync(1),
+      type(0, "a note", note),
+      bringBack(1),
+      sync(1),
+      sync(0),
+      bringBack(0),
+      remove(0, 0, 1),
+      type(1, "other"),
+      sync(1),
+      sync(0),
+    ]),
+    { check: hasNoLine(0) },
   ),
 ]

@@ -2053,27 +2053,6 @@ const NO_TIME_TO_COMPARE = ["firstWins", "firstArrivalStays"].map((bug) =>
 const NOT_AS_FAR_AS_IT_WAS = [
   spot(
     "positionStays",
-    "blind spot: a device reads all again before it types, and the server forgets the ids",
-    script(
-      [EVENT],
-      0,
-      [
-        add(1),
-        type(1, "A"),
-        step(1),
-        { a: "replay", n: 0 },
-        upgrade(1),
-        step(1),
-        type(1, "B"),
-        clock(1, 60),
-        { a: "forget" },
-        sync(1),
-      ],
-      { isCut: true, oldApp: true },
-    ),
-  ),
-  spot(
-    "positionStays",
     "blind spot: another device reads all again before it types, with a wrong clock",
     script(
       [EVENT],
@@ -2703,7 +2682,8 @@ const NEVER_LEFT = [
 ]
 
 /** Device 1 brings a task back in its event, types there, sends it and deletes both. */
-const typedInTheirTask = (...before: readonly Action[]) =>
+const typedInTheirTask = (...before: readonly Action[]) => typedAndSent(before)
+const typedAndSent = (before: readonly Action[], ...after: readonly Action[]) =>
   script([EVENT, TASK], 2, [
     typeTask(0, "9"),
     sync(0),
@@ -2718,6 +2698,7 @@ const typedInTheirTask = (...before: readonly Action[]) =>
     typeTask(1, "10"),
     sync(1),
     sync(0),
+    ...after,
     remove(1),
   ])
 
@@ -2740,6 +2721,11 @@ const AFTER_ITS_DELETION = [
     "textNotSent",
     "blind spot: a task is deleted here with its event, after a sync that did not send its text",
     typedInTheirTask(),
+  ),
+  spot(
+    "textNotSent",
+    "blind spot: the same, and another text is typed over it before the deletion",
+    typedAndSent([], typeTask(1, "11")),
   ),
   spot(
     "textNotSent",
@@ -2947,6 +2933,31 @@ const ASKED_LATE = spot(
   ),
 )
 
+/**
+ * The title of the backup was put back, and device 0 is signed out with a change that
+ * waits: only a title could win over that one (D02, loss 3), and here it is a note.
+ */
+const NOTE_WAITS_SIGNED_OUT = spot(
+  "noteIsTitle",
+  "blind spot: a title of the backup is lost while a note waits on a device that is signed out",
+  script([EVENT], 1, [
+    type(1, "same"),
+    sync(1),
+    type(1, "A"),
+    sync(1),
+    backUpServer,
+    signOut(0, "keep"),
+    type(1, "between"),
+    sync(1),
+    type(1, "A"),
+    sync(1),
+    type(0, "same", note),
+    restoreServer,
+    signIn(0),
+    sync(1),
+  ]),
+)
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -3001,5 +3012,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ADDED_AGAIN_LATER,
   ...TAKEN_WITH_ITS_DELETION,
   ASKED_LATE,
+  NOTE_WAITS_SIGNED_OUT,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

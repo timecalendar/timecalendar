@@ -100,8 +100,8 @@ export class EditRules {
   /**
    * What is typed is typed now. What the device writes by itself has no time, unless it
    * takes the place of an edit that waits: that one was typed, and the account never heard
-   * of it. What waits may also hide a newer value of the account. So may a creation that was
-   * accepted without this field, until its page comes.
+   * of it. What waits may also hide a newer value of the account. From what the device writes
+   * by itself, so may a creation that was accepted without this field, until its page comes.
    */
   #read(
     { isRepair }: Extract<Edit, { do: "create" | "change" }>,
@@ -123,15 +123,9 @@ export class EditRules {
     const creation = waiting.find(({ action }) => action === "create")
     const beside =
       creation && !replaces.includes(creation.id) ? creation.id : null
-    if (!isRepair)
-      return {
-        at: Date.parse(now),
-        seen: Math.max(position, written),
-        creation: beside,
-        epoch,
-      }
     const leftOut = rows.filter(
       ({ action, accepted, fields }) =>
+        isRepair &&
         action === "create" &&
         accepted !== null &&
         accepted > position &&
@@ -146,7 +140,7 @@ export class EditRules {
       (own, index) => waiting[index] !== creation && own?.at != null,
     )
     return {
-      at: typed?.at ?? null,
+      at: isRepair ? (typed?.at ?? null) : Date.parse(now),
       seen: Math.max(hidden, written),
       creation: beside ?? owns.find((own) => own?.creation)?.creation ?? null,
       epoch,

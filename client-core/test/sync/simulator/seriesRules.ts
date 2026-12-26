@@ -7,6 +7,7 @@ import type {
   QueueRow,
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import { isDateOf, isRepeat } from "../dateParts"
 import type { App } from "./apps"
 import {
@@ -110,6 +111,21 @@ export class SeriesRules {
         if (NAMES.includes(field) && value) this.#name(field, value as DateOf)
       }
     }
+  }
+
+  /**
+   * A line may hold another text of a series, under an id that no device ever had. And a
+   * text comes back under such an id beside another one that is back already.
+   */
+  mayComeBack(offer: LocalRecord): void {
+    const { kind, record, fields } = offer
+    if (kind !== "personalEvent" || !fields.repeat) return
+    const seen = new Set(this.#cameFrom.values())
+    const isOf = (one: string) =>
+      getEarlierId({ ...offer, record: one }) === record
+    const from = [...seen].find(isOf) ?? record
+    for (const one of [record, getEarlierId(offer)])
+      this.#cameFrom.set(getRestoredId({ kind, record: one }), from)
   }
 
   /**

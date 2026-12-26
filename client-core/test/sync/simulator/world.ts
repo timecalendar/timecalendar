@@ -1120,6 +1120,7 @@ export class World {
             isFill: isFill || isRepair,
             heard: this.#getHeard(device.disk),
             creations: toWaiting(queue.filter(isCreation)),
+            waits: toWaiting(queue),
             others: others.map(({ dump }) => dump),
           })
         }
@@ -2326,6 +2327,7 @@ export class World {
     this.#now += PACE
     const before = await this.#dump(device)
     const offered = (await device.disk.storage.read([])).offers
+    for (const one of offered) this.series.mayComeBack(one)
     const process = device.tabs[0]
     if (process) process.isStudent = true
     const run = await this.#run(device, 0, (client) =>

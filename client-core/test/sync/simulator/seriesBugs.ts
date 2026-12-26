@@ -388,8 +388,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "...(isRepair && asRepair(field, { position, own, before, leftOut })),",
-        "...(isRepair && { ...asRepair(field, { position, own, before, leftOut }), at: now }),",
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: now,",
       ],
     ],
   },
@@ -400,9 +400,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "...(isRepair && asRepair(field, { position, own, before, leftOut })),",
-        `...(isRepair && asRepair(field, { position, own, before, leftOut })),
-        ...(isRepair && getOwnCreation(own) && { at: now }),`,
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: isRepair && !getOwnCreation(own) ? getRepairTime(before) : now,",
       ],
     ],
   },
@@ -414,7 +413,7 @@ export const SERIES_BUGS: readonly Bug[] = [
       [
         `${ENGINE}/queueEdit.ts`,
         "Math.min(getSeen(position, own), ",
-        "Math.min(position, ",
+        "Math.min(isRepair ? position : getSeen(position, own), ",
       ],
     ],
   },
@@ -425,8 +424,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "    getOwnVersion(own, field),\n  ),",
-        "  ),",
+        "          getOwnVersion(own, field),\n        ),",
+        "          isRepair ? 0 : getOwnVersion(own, field),\n        ),",
       ],
     ],
   },
@@ -469,8 +468,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
-        "at: null,",
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: isRepair ? null : now,",
       ],
     ],
   },
@@ -592,8 +591,8 @@ import { KINDS } from "../contract"
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
-        "at: own.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: isRepair ? getRepairTime(own) : now,",
       ],
     ],
   },

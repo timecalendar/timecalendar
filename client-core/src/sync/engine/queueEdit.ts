@@ -116,28 +116,11 @@ const isLeftOut = (
   action === "create" && (accepted ?? 0) > position && !fields.includes(field)
 
 /**
- * What a repair says of itself. It has no time: nobody typed it, so it never wins
- * over an edit. When it replaces an edit that still waits, that one was typed, and
- * gives its time. It saw no more than what may hide another value of the same field.
+ * A repair has no time: nobody typed it, so it never wins over an edit. When it replaces
+ * an edit that still waits, that one was typed, and gives its time.
  */
-const asRepair = (
-  field: string,
-  {
-    position,
-    own,
-    before,
-    leftOut,
-  }: { position: number } & Record<
-    "own" | "before" | "leftOut",
-    readonly QueueRow[]
-  >,
-): Pick<QueueRow, "at" | "seen"> => ({
-  at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,
-  seen: Math.max(
-    Math.min(getSeen(position, own), ...leftOut.map(({ seen }) => seen)),
-    getOwnVersion(own, field),
-  ),
-})
+const getRepairTime = (before: readonly QueueRow[]): QueueRow["at"] =>
+  before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null
 
 /** One row for each field. */
 function setFields(
@@ -157,7 +140,10 @@ function setFields(
     const before = own.filter(
       (row) => !(row.action === "create" && isOnlyHere(row)),
     )
-    const leftOut = rows.filter((row) => isLeftOut(row, field, position))
+    // Whoever types saw what the screen showed. A repair saw nothing.
+    const leftOut = isRepair
+      ? rows.filter((row) => isLeftOut(row, field, position))
+      : []
     return replaceRows(
       {
         kind,
@@ -165,9 +151,12 @@ function setFields(
         id: newId(),
         action: "set",
         fields: [field],
-        at: now,
-        seen: Math.max(position, getOwnVersion(rows, field)),
-        ...(isRepair && asRepair(field, { position, own, before, leftOut })),
+        at: isRepair ? getRepairTime(before) : now,
+        // No more than what may hide another value of this field on the screen.
+        seen: Math.max(
+          Math.min(getSeen(position, own), ...leftOut.map(({ seen }) => seen)),
+          getOwnVersion(own, field),
+        ),
       },
       { replaced: before, removed: before.filter(isOnlyHere) },
     )
