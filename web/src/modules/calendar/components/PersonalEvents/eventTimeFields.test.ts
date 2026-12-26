@@ -47,6 +47,8 @@ const day =
   (date: number, eventDay = 16): Step =>
   (fields) =>
     withDayTyped(fields, `2026-10-${date}`, `2026-10-${eventDay}`)
+/** The day is cleared. */
+const day0: Step = (fields) => withDayTyped(fields, "", "2026-10-16")
 /** Another device, or an undo, moves the event, which keeps its hours. */
 const movedTo =
   (eventDay: Date): Step =>
@@ -612,6 +614,36 @@ describe("an event that gets other hours while its form is open", () => {
       "an hour typed, and the event comes to it and leaves",
       [start("20:00"), later, now([16, 8], [16, 9])],
       "16 20:00 > 21:00",
+    ],
+    [
+      "an hour typed while the day is missing: it stays once the day is back",
+      [day0, start("10:00"), day(16), later],
+      "16 10:00 > 12:00",
+    ],
+    [
+      "the same, and the event changes before the day is back",
+      [day0, start("10:00"), later, day(16)],
+      "16 10:00 > 12:00",
+    ],
+    [
+      "the same, and only the day of the event changes",
+      [day0, start("10:00"), day(16), moved(19)],
+      "19 10:00 > 11:00",
+    ],
+    [
+      "both hours typed while the day is missing: they stay",
+      [day0, start("10:00"), end("13:00"), day(16), later],
+      "16 10:00 > 13:00",
+    ],
+    [
+      "an hour typed while the day is missing, and typed back: it follows",
+      [day0, start("10:00"), start("18:00"), day(16), later],
+      "16 20:00 > 22:00",
+    ],
+    [
+      "an hour typed while the day is missing, then another day",
+      [day0, start("10:00"), day(17), later],
+      "17 10:00 > 12:00",
     ],
     [
       "an hour typed beside the hours of now, which change again",

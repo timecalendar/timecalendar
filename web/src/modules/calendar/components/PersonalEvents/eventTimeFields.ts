@@ -59,7 +59,8 @@ export type EventTimeFields = TypedDays &
     > | null
   }
 
-export const isWhole = ({ value }: Moment) => !Number.isNaN(value.getTime())
+export const isWhole = ({ value }: Pick<Moment, "value">) =>
+  !Number.isNaN(value.getTime())
 
 function momentAt(value: Date): Moment {
   const text = toDateTimeText(value)
@@ -154,12 +155,18 @@ export function withStartText(
       isEndDateAsked: from.isEndDateAsked,
     })
   const isShown = hasEndDate(fields)
-  return withAsked(["startsAt"], {
+  const changed = {
     ...next,
     end: isShown ? fields.end : typed(fields.end, { date: day }),
     // It stays on screen when the start comes to its day.
     isEndDateAsked: isShown,
-  })
+  }
+  if (isWhole(start)) return withAsked(["startsAt"], changed)
+  // An hour is typed also while the day is missing: it waits on the last one.
+  const { value: startsAt } = typed(start, { date: day })
+  if (part.time === undefined || !isWhole({ value: startsAt })) return changed
+  const asked = from ? withStart(from, startsAt) : { startsAt }
+  return withHoursTyped(changed, asked, noonOf(day), browserClock)
 }
 
 /** The student typed in the date of the start, while the event is on this day. */
