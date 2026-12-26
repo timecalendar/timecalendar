@@ -8,6 +8,7 @@ import {
   clock,
   clone,
   define,
+  edit,
   ends,
   EVENT,
   holds,
@@ -647,6 +648,36 @@ const ACCEPTED: readonly Case[] = [
       remove(1, event, THERE),
     ],
     { check: holds("task") },
+  ),
+  // `--moves` 967004136. The first tab decides to write the line, the request of the
+  // other one takes 200 ms, and the line is written after it: its 30 days are new.
+  define(
+    "a text asked for loses in one tab, while a request of the other tab is on its way",
+    script(
+      [EVENT, TASK],
+      3,
+      [
+        remove(0, task),
+        edit(2, 2, task),
+        {
+          a: "tabs",
+          d: 0,
+          fates: [],
+          busy: { before: 1, kind: event, n: 3, field: 8 },
+        },
+        step(2),
+        { a: "closeOffer", d: 0, n: 0 },
+        remove(0),
+        edit(0, 2),
+        { a: "sync", d: 2, fates: ["loseRequest"] },
+        moveTo(1, THERE),
+        sync(0),
+        sync(1),
+        bringBack(2),
+        { a: "tabs", d: 2, fates: ["loseAnswer"] },
+      ],
+      { devices: 3, page: 2 },
+    ),
   ),
 ]
 

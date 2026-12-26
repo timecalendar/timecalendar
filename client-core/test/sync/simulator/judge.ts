@@ -1333,8 +1333,14 @@ export class Judge {
    * another device brought all of it back (`design.md`). The limit there is a line with
    * that text that was plainly closed before: they closed it, or a part of it could not
    * come back.
+   * The 30 days count from the moment when the app decided to write the line, `decidedAt`.
    */
-  keepsAsked(device: number, before: Holding, after: Holding): void {
+  keepsAsked(
+    device: number,
+    before: Holding,
+    after: Holding,
+    decidedAt: number,
+  ): void {
     const has =
       ({ kind, name, value }: Asked) =>
       (one: LocalRecord) =>
@@ -1362,7 +1368,7 @@ export class Judge {
         "ASKED",
         `device ${device} was asked for ${lost.value}, which no account had, and holds it nowhere any more`,
       )
-    const since = this.#leastShown(device, this.#now())
+    const since = this.#leastShown(device, decidedAt)
     const isBack = (offer: OfferedText) =>
       [offer, ...offer.tasks].every((item) => isInItsPlace(after.dump, item))
     const silent = mine.find((one) => {
