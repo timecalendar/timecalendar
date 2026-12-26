@@ -25,6 +25,7 @@ const plist = createRequire(require.resolve("xcode"))("simple-plist")
 const USAGE =
   "Usage: read-ios-package.js <.app | .xcarchive | .ipa> [--watch] [--signed] [--build <number>]"
 
+const VERSIONS = ["CFBundleShortVersionString", "CFBundleVersion"]
 const GROUPS = "com.apple.security.application-groups"
 const APP_ID = "application-identifier"
 const TEAM = "com.apple.developer.team-identifier"
@@ -38,11 +39,13 @@ const WATCH_PROCESSORS = ["arm64", "arm64_32"]
 // Numbers of the format of programs, <mach-o/loader.h>, <mach-o/fat.h> and the
 // signatures of <kern/cs_blobs.h>.
 const FOR_SEVERAL = 0xcafebabe
+const FOR_SEVERAL_64 = 0xcafebabf
 const HEADER_SIZES = { 0xfeedface: 28, 0xfeedfacf: 32 }
 const PROCESSORS = { 0x0100000c: "arm64", 0x0200000c: "arm64_32" }
 const CODE_SIGNATURE = 0x1d
 const SIGNATURE = 0xfade0cc0
 const ENTITLEMENTS_SLOT = 5
+const ENTITLEMENTS = 0xfade7171
 
 const [watchApp, watchWidget] = PARTS
 const PHONE = [
@@ -104,47 +107,86 @@ function readEmbeddedPlist(content, start) {
   return plist.parse(content.subarray(start, end + "</plist>".length))
 }
 
+/** `size` bytes from `start`, or null when there are none or they are not all there. */
+const cut = (content, start, size) =>
+  size > 0 && start + size <= content.length
+    ? content.subarray(start, start + size)
+    : null
+
+/** A blob of a signature: its kind and its length come first. */
+function cutBlob(content, start, kind) {
+  const blob = cut(content, start, content.readUInt32BE(start + 4))
+  return blob?.readUInt32BE(0) === kind ? blob : null
+}
+
 /** The program of each processor, from a file made for one or for several. */
 function readPrograms(file) {
+  const name = path.basename(file)
   const content = fs.readFileSync(file)
-  const programs =
-    content.readUInt32BE(0) === FOR_SEVERAL
-      ? // Their count, then for each one: number, kind, start, size, alignment.
-        Array.from({ length: content.readUInt32BE(4) }, (_, index) => {
-          const start = content.readUInt32BE(16 + 20 * index)
-          const size = content.readUInt32BE(20 + 20 * index)
-          return content.subarray(start, start + size)
-        })
-      : [content]
-  return programs.map((program) => {
-    if (!HEADER_SIZES[program.readUInt32LE(0)])
-      throw new Error(`${path.basename(file)} is not a program`)
-    const number = program.readUInt32LE(4)
-    return {
-      processor: PROCESSORS[number] ?? `processor ${number}`,
-      entitlements: readEntitlements(program),
-    }
-  })
+  const kind = content.readUInt32BE(0)
+  if (kind === FOR_SEVERAL_64)
+    throw new Error(
+      `${name} has a table of 64 bits, which this script does not read`,
+    )
+  if (kind !== FOR_SEVERAL && !HEADER_SIZES[content.readUInt32LE(0)])
+    throw new Error(`${name} is not a program`)
+  try {
+    return (kind === FOR_SEVERAL ? readSlices(content) : [content]).map(
+      (program) => ({
+        processor: readProcessor(program),
+        entitlements: readEntitlements(program),
+      }),
+    )
+  } catch {
+    // Something is missing, or a number leads out of the file.
+    throw new Error(`${name} is not a complete program`)
+  }
+}
+
+/** The programs of a file made for several processors. */
+function readSlices(content) {
+  const table = cut(content, 8, 20 * content.readUInt32BE(4))
+  // For each one: number, kind, start, size, alignment.
+  return Array.from({ length: table.length / 20 }, (_, index) =>
+    cut(
+      content,
+      table.readUInt32BE(20 * index + 8),
+      table.readUInt32BE(20 * index + 12),
+    ),
+  )
+}
+
+function readProcessor(program) {
+  const number = program.readUInt32LE(4)
+  return PROCESSORS[number] ?? `processor ${number}`
 }
 
 /** The entitlements in the signature of a program made for one processor. */
 function readEntitlements(program) {
-  let command = HEADER_SIZES[program.readUInt32LE(0)]
+  const commands = cut(
+    program,
+    HEADER_SIZES[program.readUInt32LE(0)],
+    program.readUInt32LE(20),
+  )
+  let start = 0
   for (let left = program.readUInt32LE(16); left > 0; left -= 1) {
-    if (program.readUInt32LE(command) === CODE_SIGNATURE) {
-      const signature = program.subarray(program.readUInt32LE(command + 8))
-      if (signature.readUInt32BE(0) !== SIGNATURE) return {}
-      for (let index = 0; index < signature.readUInt32BE(8); index += 1)
-        if (signature.readUInt32BE(12 + 8 * index) === ENTITLEMENTS_SLOT)
-          // After a number and a length.
-          return readEmbeddedPlist(
-            signature,
-            signature.readUInt32BE(16 + 8 * index) + 8,
-          )
-      return {}
-    }
-    command += program.readUInt32LE(command + 4)
+    const command = cut(commands, start, commands.readUInt32LE(start + 4))
+    if (command.readUInt32LE(0) === CODE_SIGNATURE)
+      return readSignature(
+        cut(program, command.readUInt32LE(8), command.readUInt32LE(12)),
+      )
+    start += command.length
   }
+  return {}
+}
+
+function readSignature(content) {
+  const signature = cutBlob(content, 0, SIGNATURE)
+  for (let index = 0; index < signature.readUInt32BE(8); index += 1)
+    if (signature.readUInt32BE(12 + 8 * index) === ENTITLEMENTS_SLOT) {
+      const start = signature.readUInt32BE(16 + 8 * index)
+      return plist.parse(cutBlob(signature, start, ENTITLEMENTS).subarray(8))
+    }
   return {}
 }
 
@@ -154,6 +196,10 @@ function readProfile(folder) {
   const content = fs.readFileSync(file)
   return readEmbeddedPlist(content, content.indexOf("<?xml"))
 }
+
+/** A text also has `includes`, and it would accept a part of a longer name. */
+const hasGroup = (entitlements, group) =>
+  Array.isArray(entitlements[GROUPS]) && entitlements[GROUPS].includes(group)
 
 /** What is wrong with one part. `owner` is the profile of the iPhone app. */
 function checkPart(folder, part, { app, owner, build, signed }) {
@@ -172,7 +218,7 @@ function checkPart(folder, part, { app, owner, build, signed }) {
     info.CFBundleIdentifier === id,
     `its identifier is ${info.CFBundleIdentifier}, not ${id}`,
   )
-  for (const key of ["CFBundleShortVersionString", "CFBundleVersion"])
+  for (const key of VERSIONS)
     need(
       info[key] === app[key],
       `${key} is ${info[key]}, and ${app[key]} in the iPhone app`,
@@ -234,7 +280,7 @@ function checkPart(folder, part, { app, owner, build, signed }) {
 
   for (const { processor, entitlements } of programs)
     need(
-      entitlements[GROUPS]?.includes(group),
+      hasGroup(entitlements, group),
       `its entitlements for ${processor} do not have ${group}`,
     )
 
@@ -251,7 +297,7 @@ function checkPart(folder, part, { app, owner, build, signed }) {
       allowed[TEAM] && allowed[TEAM] === owner[TEAM],
       `its profile is of the team ${allowed[TEAM]}, and the one of the iPhone app is of ${owner[TEAM]}`,
     )
-    need(allowed[GROUPS]?.includes(group), `its profile does not have ${group}`)
+    need(hasGroup(allowed, group), `its profile does not have ${group}`)
     need(profile?.ExpirationDate > new Date(), "its profile is over")
     for (const { processor, entitlements } of programs)
       for (const key of [APP_ID, TEAM])
@@ -272,6 +318,9 @@ function checkApp(folder, { watch = false, signed = false, build } = {}) {
   const problems = found
     .filter((part) => !expected.some((other) => other.path === part))
     .map((part) => `${part} must not be there`)
+  for (const key of VERSIONS)
+    if (typeof app[key] !== "string" || app[key].trim() === "")
+      problems.push(`The iPhone app: it has no ${key}`)
   for (const part of expected) {
     const name = part.path || "The iPhone app"
     if (!found.includes(part.path)) {
@@ -337,11 +386,14 @@ function readArguments() {
     options: {
       watch: { type: "boolean" },
       signed: { type: "boolean" },
-      build: { type: "string" },
+      build: { type: "string", multiple: true },
     },
   })
+  const { build: builds = [], ...options } = values
   if (positionals.length !== 1) throw new Error("One package")
-  return { file: positionals[0], options: values }
+  if (builds.length > 1 || !builds.every((build) => /^\d+$/.test(build)))
+    throw new Error("One build number")
+  return { file: positionals[0], options: { ...options, build: builds[0] } }
 }
 
 function main() {

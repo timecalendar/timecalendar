@@ -27,8 +27,10 @@ type Files = Record<string, string[]>
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const xcode = require("xcode") as { project(path: string): XcodeProject }
-const { addWidgetExtensionTarget } =
-  require("../modules/schedule-widget/app.plugin") as {
+const withScheduleWidget =
+  require("../modules/schedule-widget/app.plugin") as ((
+    config: ExpoConfig,
+  ) => ExpoConfig) & {
     addWidgetExtensionTarget(
       project: XcodeProject,
       options: { bundleIdentifier: string; swiftFiles: string[] },
@@ -63,7 +65,7 @@ const loadProject = () => xcode.project(FIXTURE).parseSync()
 const addWatch = (project: XcodeProject) =>
   plugin.addWatchTargets(project, { bundleIdentifier: BUNDLE_ID, files: FILES })
 const addPhoneWidget = (project: XcodeProject) =>
-  addWidgetExtensionTarget(project, {
+  withScheduleWidget.addWidgetExtensionTarget(project, {
     bundleIdentifier: BUNDLE_ID,
     swiftFiles: ["ScheduleWidget.swift"],
   })
@@ -257,11 +259,16 @@ describe("a second prebuild of the same project", () => {
     ios: { bundleIdentifier: BUNDLE_ID, supportsTablet: true },
   }
 
-  /** Runs the mods as Expo does, with the one that sets the devices of each target. */
+  /**
+   * Runs the mods as Expo does, with the plugin of the iPhone widget, in the order of
+   * app.config.ts, and the one that sets the devices of each target.
+   */
   async function prebuild(root: string, ios: ExpoConfig["ios"] = {}) {
     const config = { ...CONFIG, ios: { ...CONFIG.ios, ...ios } }
     await compileModsAsync(
-      IOSConfig.DeviceFamily.withDeviceFamily(plugin(config)),
+      IOSConfig.DeviceFamily.withDeviceFamily(
+        withScheduleWidget(plugin(config)),
+      ),
       { projectRoot: root, platforms: ["ios"] },
     )
     const file = join(root, "ios/HelloWorld.xcodeproj/project.pbxproj")
@@ -273,6 +280,7 @@ describe("a second prebuild of the same project", () => {
       fs.mkdirSync(join(root, "ios/HelloWorld.xcodeproj"), { recursive: true })
       fs.mkdirSync(join(root, "ios/HelloWorld"))
       fs.writeFileSync(join(root, "ios/HelloWorld/AppDelegate.swift"), "")
+      fs.writeFileSync(join(root, "ios/HelloWorld/Info.plist"), plist.build({}))
       fs.copyFileSync(
         FIXTURE,
         join(root, "ios/HelloWorld.xcodeproj/project.pbxproj"),

@@ -63,6 +63,6 @@ merged:
 3. If it is complete, start the workflow again with `submit` on and the number of that run in
    `artifact_run_id`: it sends the same file. If not, revert the pull request.
 
-In preview, the merge also starts a build that goes to TestFlight without this check, when the
-repository variable `MOBILE_OTA_AUTO_PREVIEW` is `true`. It has the same source, but it is not the
-file that you read.
+In preview, a merge also starts a build that goes to TestFlight without this check, while the
+repository variable `MOBILE_OTA_AUTO_PREVIEW` is `true`. Turn it off before you merge the pull
+request that turns preview on, and turn it on again after step 3.

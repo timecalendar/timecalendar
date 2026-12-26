@@ -387,7 +387,11 @@ describe("Apple Watch app configuration", () => {
     expect(JSON.stringify(off)).not.toMatch(/watch/i)
 
     const on = resolveConfig({ ...DEVELOPMENT, WATCH_APP: "1" })
-    expect(on.plugins).toContain(PLUGIN)
+    // `app.plugin.test.ts` proves a second prebuild with the plugins in this order.
+    const names = on.plugins!.map((entry) => [entry].flat()[0])
+    expect(names.indexOf(PLUGIN)).toBe(
+      names.indexOf("./modules/schedule-widget/app.plugin.js") - 1,
+    )
     const { watchApp, ...extra } = on.extra!
     expect(watchApp).toMatch(/^[0-9a-f]{40}$/)
     expect({

@@ -259,6 +259,12 @@ it.each<[string, string, Partial<Part>, string]>([
     `its entitlements for arm64_32 do not have ${GROUP}`,
   ],
   [
+    "the name of a longer App Group in its signature",
+    WATCH,
+    { signatures: { [ARM64]: { [GROUPS]: `${GROUP}.other` } } },
+    `its entitlements for arm64 do not have ${GROUP}`,
+  ],
+  [
     "no App Group for new watches",
     WATCH,
     { signatures: { [ARM64]: { [GROUPS]: undefined } } },
@@ -289,6 +295,12 @@ it.each<[string, string, Partial<Part>, string]>([
     `its profile does not have ${GROUP}`,
   ],
   [
+    "the name of a longer App Group in its profile",
+    WATCH_WIDGET,
+    { profile: { [GROUPS]: `${GROUP}.other` } },
+    `its profile does not have ${GROUP}`,
+  ],
+  [
     "an old profile",
     WATCH,
     { profile: { until: new Date(0) } },
@@ -300,6 +312,23 @@ it.each<[string, string, Partial<Part>, string]>([
     `${part}: ${problem}`,
   ])
 })
+
+it.each([undefined, "", 42])(
+  "refuses %p as the version of all parts",
+  (value) => {
+    const info = { CFBundleShortVersionString: value, CFBundleVersion: value }
+    const app = writeApp(
+      ALL,
+      Object.fromEntries(
+        ALL.map((part) => [part, { info: { ...PARTS[part]!.info, ...info } }]),
+      ),
+    )
+    expect(checkPackage(app, { watch: true, signed: true })).toEqual([
+      "The iPhone app: it has no CFBundleShortVersionString",
+      "The iPhone app: it has no CFBundleVersion",
+    ])
+  },
+)
 
 it("refuses the profile of another part", () => {
   const app = writeApp(ALL, {
@@ -373,16 +402,83 @@ describe("a file that is not a package", () => {
     })
   })
 
-  it.each([[[]], [["a.ipa", "b.ipa"]], [["a.ipa", "--other"]], [["--build"]]])(
-    "says how to call it after %j",
-    (args) => {
-      expect(run(...args)).toEqual({
+  it.each([
+    [[]],
+    [["a.ipa", "b.ipa"]],
+    [["a.ipa", "--other"]],
+    [["--build"]],
+    [["a.ipa", "--build="]],
+    [["a.ipa", "--build", "ABC"]],
+    [["a.ipa", "--build", "41", "--build", "42"]],
+  ])("says how to call it after %j", (args) => {
+    expect(run(...args)).toEqual({
+      status: 2,
+      stdout: "",
+      lines: [expect.stringMatching(/^Usage: /)],
+    })
+  })
+
+  const CUT = "Program is not a complete program"
+  const thin = thinProgram(ARM64, "", {
+    [APP_ID]: `${TEAM}.${ID}`,
+    [TEAM_KEY]: TEAM,
+    [GROUPS]: [GROUP],
+  })
+  const fat = fatProgram([{ processor: ARM64, content: thin }])
+  /** The program with another number at a place, from its end when it is negative. */
+  const withNumber = (program: Buffer, place: number, number: number) => {
+    const changed = Buffer.from(program)
+    changed.writeUInt32LE(number, place)
+    return changed
+  }
+  // After a header of 32 bytes: a command of 16, then the one of the signature.
+  const SIGNATURE_COMMAND = 48
+  const signature = thin.readUInt32LE(SIGNATURE_COMMAND + 8)
+  const big = (number: number) => bigWords(number).readUInt32LE(0)
+
+  it.each<[string, Buffer, string]>([
+    ["for no processor", bigWords(0xcafebabe, 0), CUT],
+    ["with a slice that is too long", withNumber(fat, 20, big(1e6)), CUT],
+    ["with an empty slice", withNumber(fat, 20, 0), CUT],
+    ["with a cut table", fat.subarray(0, 20), CUT],
+    ["with a cut signature", thin.subarray(0, -1), CUT],
+    ["with commands that are too long", withNumber(thin, 20, 1e6), CUT],
+    ["with a command of no length", withNumber(thin, 36, 0), CUT],
+    [
+      "with a command outside the others",
+      withNumber(thin, SIGNATURE_COMMAND + 4, 17),
+      CUT,
+    ],
+    [
+      "with an empty signature",
+      withNumber(thin, SIGNATURE_COMMAND + 12, 0),
+      CUT,
+    ],
+    [
+      "with a signature longer than its place",
+      withNumber(thin, signature + 4, big(1e6)),
+      CUT,
+    ],
+    [
+      "with entitlements longer than the signature",
+      withNumber(thin, signature + 44, big(1e6)),
+      CUT,
+    ],
+    [
+      "with a table of 64 bits",
+      Buffer.concat([bigWords(0xcafebabf, 1), Buffer.alloc(64)]),
+      "Program has a table of 64 bits, which this script does not read",
+    ],
+  ])("refuses a program %s", (_, program, reason) => {
+    for (const part of PHONE_ONLY) {
+      const app = writeApp(ALL)
+      fs.writeFileSync(path.join(app, part, "Program"), program)
+      expect(run(app, "--signed", "--watch")).toMatchObject({
         status: 2,
-        stdout: "",
-        lines: [expect.stringMatching(/^Usage: /)],
+        lines: [`::error::Cannot read ${app}: ${reason}`],
       })
-    },
-  )
+    }
+  })
 
   it.each<[string, () => string, string]>([
     [
