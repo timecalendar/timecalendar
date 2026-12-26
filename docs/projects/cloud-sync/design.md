@@ -513,10 +513,11 @@ work as follows.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. Only an open or a `restored` line whose own text is waiting to be sent, or a `restored` one whose text
-  was refused, stays longer: when this text loses, the line starts its 30 days then. A closed line does not wait, and neither
-  does an open line whose text was changed since. A `restored` line does wait until the account has answered about its items.
-  A device that signed out and kept its data still holds the queue, and sends it when the student comes back: its line
-  waits too.
+  was refused, stays longer: when this text loses, the line starts its 30 days then. One exception (D02, loss 15): a line
+  that a deletion made an ordinary one again after [Restaurer] does not know the copy that waits. It ends after its 30 days,
+  and does not start them again when the text of that copy loses. A closed line does not wait, and neither does an open line
+  whose text was changed since. A `restored` line does wait until the account has answered about its items. A device that
+  signed out and kept its data still holds the queue, and sends it when the student comes back: its line waits too.
   [Restaurer] and [Fermer] work without an account: the item is created on the device, nothing is queued, and it enters the
   next account like any other item.
 - At a join, the offers stay only when the stored person is the one who joins. Otherwise the transaction of the join

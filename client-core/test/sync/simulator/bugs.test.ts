@@ -8,6 +8,7 @@ import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
 import { WITH_EVENT_SPOTS } from "./withEventCases"
 import { MOVED_LINE_SPOTS } from "./movedTaskCases"
 import { runCase } from "./runCase"
+import { ACCEPTED_LOSS_SPOTS } from "./acceptedLossCases"
 import { SEED_SPOTS } from "./seedCases"
 import { COPIED_PHONE_SPOTS } from "./copiedPhoneCases"
 import { DELETED_TEXT_SPOTS } from "./deletedTextCases"
@@ -36,6 +37,7 @@ describe("the bugs planted in the engine and in the model", () => {
 
   // Another script may find the same bug: this one must find it too.
   const spots = [
+    ...ACCEPTED_LOSS_SPOTS,
     ...BLIND_SPOTS,
     ...BOTH_TEXTS_SPOTS,
     ...COPIED_PHONE_SPOTS,

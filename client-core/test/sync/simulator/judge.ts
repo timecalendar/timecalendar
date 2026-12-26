@@ -66,6 +66,10 @@ export const EXCEPTIONS = {
     "D02, 12: a calendar was removed and added again since the backup, so the old one came back in its place, or a removal of the old one took both away",
   removedCalendar:
     "D02, 13: a removal took away a copy of that calendar that another device added, and that the account had merged before",
+  lineEnded:
+    "D02, 15: the 30 days of an open line ended while its text waited, and then the text lost: the account had refused it, or the line did not know the copy that waited",
+  broughtBackTwice:
+    "D02, 16: a text that the student brought back twice, because the account had not taken the first copy yet, then changed or deleted in the second copy",
 } as const
 export type Exception = keyof typeof EXCEPTIONS
 
@@ -352,11 +356,14 @@ const canSay = (
 export type Before = {
   readonly dump: Dump
   readonly waiting: ReadonlySet<string>
+  /** The items that the account refused, or a value of them. */
+  readonly refused: ReadonlySet<string>
   readonly isStudent: boolean
 }
 const NOWHERE: Before = {
   dump: new Map(),
   waiting: new Set(),
+  refused: new Set(),
   isStudent: true,
 }
 type Holding = {
@@ -442,6 +449,23 @@ type Asked = {
    */
   readonly waits: boolean
 }
+/** Each time that the student brought one text of one item back on a device. */
+type Pressed = Text & {
+  readonly keys: ReadonlySet<string>
+  /** Where the first copy came back. */
+  readonly first: string
+  /** Where the next one came back, while the first one was still there. */
+  readonly second: string | null
+  /** The student typed over the text of the second copy, or deleted that copy. */
+  readonly isRemoved: boolean
+}
+const isSameText = (one: Text, other: Text): boolean =>
+  one.kind === other.kind &&
+  one.name === other.name &&
+  one.value === other.value
+const hasText = (dump: Dump, key: string, { name, value }: Text): boolean =>
+  encode(dump.get(key)?.fields[name]) === value
+
 /** The student deletes the item with this text, or types over it: it is asked for no more. */
 const isRemovedHere = (
   { kind, name, value }: Asked,
@@ -692,6 +716,10 @@ export class Judge {
   readonly #told = new Map<number, readonly Told[]>()
   /** The texts of a line that are also in an item which waits for its answer. */
   readonly #onScreen = new Map<number, readonly Text[]>()
+  /** The texts whose open line had its 30 days while they waited (D02, 15). */
+  readonly #ended = new Map<number, readonly Text[]>()
+  /** What the student brought back on each device (D02, 16). */
+  readonly #pressed = new Map<number, readonly Pressed[]>()
   /** What `#findWaitingAlone` said when its data left the account. */
   readonly #leftAlone = new Map<number, readonly [string, string][]>()
   /** The devices that stopped holding their data, with what they had by then. */
@@ -950,6 +978,16 @@ export class Judge {
     this.#show(device, after)
     this.#asked = this.#asked.filter(
       (one) => one.device !== device || !isRemovedHere(one, before, after),
+    )
+    this.#pressed.set(
+      device,
+      (this.#pressed.get(device) ?? []).map((one) =>
+        one.second !== null &&
+        hasText(before, one.second, one) &&
+        !hasText(after, one.second, one)
+          ? { ...one, isRemoved: true }
+          : one,
+      ),
     )
     const pending = this.#pendingOf(device)
     for (const [key, record] of after) {
@@ -1301,6 +1339,7 @@ export class Judge {
     this.#taken.set(device, [...(this.#taken.get(device) ?? []), ...items])
     if (account === null) return
     this.#side(account).givenBack += toText(items)
+    for (const item of items) this.#press(device, item, after)
     const { offeredAt } = line
     const waits = [line, ...line.tasks].every((item) =>
       getTextsOf(item).every(({ name, value }) =>
@@ -1323,6 +1362,101 @@ export class Judge {
         })),
     )
     this.#asked = [...this.#asked, ...texts]
+  }
+
+  /** One more copy of these texts, when it came back in a place of its own. */
+  #press(device: number, item: LocalRecord, after: Dump): void {
+    const keys = getRestoredKeys(item)
+    for (const { name, value } of getTextsOf(item)) {
+      const text = { kind: item.kind, name, value }
+      const all = this.#pressed.get(device) ?? []
+      const places = keys.filter((key) => hasText(after, key, text))
+      const before = all.findLast(
+        (one) => isSameText(one, text) && keys.some((key) => one.keys.has(key)),
+      )
+      const second = places.find((key) => key !== before?.first)
+      if (before && second !== undefined && hasText(after, before.first, text))
+        this.#pressed.set(
+          device,
+          all.map((one) =>
+            one === before ? { ...one, second, isRemoved: false } : one,
+          ),
+        )
+      else if (!before && places[0] !== undefined)
+        this.#pressed.set(device, [
+          ...all,
+          {
+            ...text,
+            keys: new Set(keys),
+            first: places[0],
+            second: null,
+            isRemoved: false,
+          },
+        ])
+    }
+  }
+
+  /**
+   * An open line ends after its 30 days when the account refused its text, or when the
+   * copy that waits is not in the place of this line: "a line that a deletion made an
+   * ordinary one again after [Restaurer] does not know the copy that waits"
+   * (`design.md`). Nothing is owed then (D02, 15). A `restored` line is not open.
+   */
+  #endLines(
+    device: number,
+    ended: readonly OfferedText[],
+    { dump, waiting, refused }: Before,
+  ): void {
+    const texts = ended
+      .filter(({ closed }) => !closed)
+      .flatMap((line) => [line, ...line.tasks])
+      .flatMap((item) =>
+        getTextsOf(item).flatMap(({ name, value }) => {
+          const text = { kind: item.kind, name, value }
+          const copies = [...dump.keys()].filter(
+            (key) =>
+              hasText(dump, key, text) &&
+              dump.get(key)?.kind === item.kind &&
+              waiting.has(`${key}.${name}`),
+          )
+          const isOwed = copies.some(
+            (key) => !refused.has(key) && getRestoredKeys(item).includes(key),
+          )
+          return copies.length > 0 && !isOwed ? [text] : []
+        }),
+      )
+    if (texts.length > 0)
+      this.#ended.set(device, [...(this.#ended.get(device) ?? []), ...texts])
+  }
+
+  /** A text that is in the list again has 30 new days. */
+  #startLines(device: number, lines: readonly OfferedText[]): void {
+    const ended = this.#ended.get(device)
+    if (!ended) return
+    const listed = lines
+      .filter(({ closed }) => !closed)
+      .flatMap((line) => [line, ...line.tasks])
+    const isListed = ({ kind, name, value }: Text) =>
+      listed.some(
+        (item) => item.kind === kind && encode(item.fields[name]) === value,
+      )
+    this.#ended.set(
+      device,
+      ended.filter((text) => !isListed(text)),
+    )
+  }
+
+  /**
+   * Why nothing is owed for a text that left the screen without a line (D02). It does not
+   * compare the item: that is safe while each text that the simulator types is unique.
+   */
+  #whyNothingIsOwed(device: number, text: Text): Exception | null {
+    const isIt = (one: Text) => isSameText(one, text)
+    if (this.#ended.get(device)?.some(isIt)) return "lineEnded"
+    const isTwice = this.#pressed
+      .get(device)
+      ?.some((one) => one.isRemoved && isIt(one))
+    return isTwice ? "broughtBackTwice" : null
   }
 
   /**
@@ -1361,13 +1495,18 @@ export class Judge {
     const mine = this.#asked.filter(
       (one) => one.device === device && !isEmptyText(one.value),
     )
-    const lost = mine.find(
+    const gone = mine.filter(
       (one) =>
         (this.#now() - Date.parse(one.offeredAt) <= 30 * DAY ||
           (one.waits && isShown(before, one))) &&
         isIn(before, one) &&
         !isIn(after, one),
     )
+    const lost = gone.find((one) => {
+      const isOver = this.#whyNothingIsOwed(device, one) === "lineEnded"
+      if (isOver) this.#use("lineEnded")
+      return !isOver
+    })
     if (lost)
       throw new Violation(
         "ASKED",
@@ -1457,11 +1596,21 @@ export class Judge {
         ({ kind, fields }) =>
           kind === text.kind && encode(fields[text.name]) === text.value,
       )
-    const left = waiting.find(
+    this.#endLines(device, before.filter(isOver), was)
+    this.#startLines(
+      device,
+      offers.filter((one) => !isOver(one)),
+    )
+    const gone = waiting.filter(
       (text) =>
         !isIn([...dump.values()], text) &&
         !isIn(itemsOf(offers.filter((one) => !isOver(one))), text),
     )
+    const left = gone.find((text) => {
+      const reason = was.isStudent ? null : this.#whyNothingIsOwed(device, text)
+      if (reason) this.#use(reason)
+      return !reason
+    })
     if (left && !was.isStudent)
       throw new Violation(
         "OFFER",

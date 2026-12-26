@@ -13,9 +13,7 @@ export async function runCase(
     order: options.order ?? order,
   })
   const names = [...used.keys()].toSorted()
-  const onServer = options.createServer ? checkOnServer : undefined
-  // A situation that the real server never brings breaks nothing there.
-  if (breaks !== null && !onServer) {
+  if (breaks !== null) {
     const isBroken = failure instanceof Violation && failure.rule === breaks
     return {
       failure: isBroken
@@ -24,7 +22,7 @@ export async function runCase(
       used: names,
     }
   }
-  const expect = onServer ?? check
+  const expect = (options.createServer ? checkOnServer : undefined) ?? check
   if (failure || !end || !expect) return { failure, used: names }
   try {
     expect(end)

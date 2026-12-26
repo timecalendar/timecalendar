@@ -22,7 +22,7 @@ import {
   presentPage,
   usePagePresenter,
 } from "./page-presenter"
-import type { TimedCalendarEventV1 } from "./types"
+import type { CalendarEvent, TimedCalendarEventV1 } from "./types"
 import { chunkOfPage } from "./window-chunks"
 
 jest.mock("@/features/hidden-events/data", () => ({
@@ -279,6 +279,197 @@ describe("presentPage", () => {
     )
     expect(next).not.toBe(first)
     expect(uids(next)).toEqual(["b"])
+  })
+})
+
+describe("when the chunk is read again", () => {
+  const NEXT = INDEX + 1
+  const NEXT_WEEK = {
+    ...event("next"),
+    startsAt: new Date("2026-10-12T08:00:00.000Z"),
+    endsAt: new Date("2026-10-12T09:00:00.000Z"),
+  }
+  const PROGRESS = new Map([
+    ["a", { completed: 0, total: 1, isComplete: false }],
+  ])
+  const HOLIDAY: CalendarEvent = {
+    ...event("holiday"),
+    kind: "date-only",
+    allDay: true,
+    startDay: "2026-10-06",
+    endDay: "2026-10-07",
+  }
+  const before = {
+    status: "ready" as const,
+    events: [...EVENTS, HOLIDAY, NEXT_WEEK],
+    checklist: PROGRESS,
+  }
+
+  /** The two weeks before and after a read that gives fresh rows with these changes. */
+  function readAgain(
+    change: Partial<ChunkEntry>,
+    after: Partial<PagePresenterSource> = {},
+  ) {
+    const input = source({ snapshot: snapshot(before) })
+    const pages = (from: PagePresenterSource) => [
+      presentPage(from, INDEX),
+      presentPage(from, NEXT),
+    ]
+    const old = pages(input)
+    const next = pages({
+      ...input,
+      snapshot: snapshot({
+        ...structuredClone(before),
+        revision: 2,
+        ...change,
+      }),
+      ...after,
+    })
+    return {
+      page: next[0]!,
+      isSame: next.map((page, index) => page === old[index]),
+    }
+  }
+
+  const changed = (values: Partial<CalendarEvent>) => ({
+    events: before.events.map((one) =>
+      one.id === "a" ? ({ ...one, ...values } as CalendarEvent) : one,
+    ),
+  })
+
+  it("holds both weeks in one chunk", () => {
+    expect(chunkOfPage(SPACE, NEXT)).toBe(CHUNK)
+  })
+
+  it("keeps each page whose rows are the same", () => {
+    expect(readAgain({}).isSame).toEqual([true, true])
+  })
+
+  it("follows the state of an empty week that loads, fails, then answers", () => {
+    const input = source()
+    const states: PageStatus[] = ["loading", "error", "ready"]
+    expect(
+      states.map(
+        (status) =>
+          presentPage(
+            { ...input, snapshot: snapshot({ status, events: [] }) },
+            INDEX,
+          ).status,
+      ),
+    ).toEqual(states)
+  })
+
+  it.each<[string, Partial<ChunkEntry>]>([
+    ["a title", changed({ title: "Algèbre" })],
+    ["no title", changed({ title: undefined })],
+    ["a feed title", changed({ originalTitle: "Partiel" })],
+    ["a colour", changed({ color: "#aa0000" })],
+    ["a place", changed({ location: "B12" })],
+    ["a description", changed({ description: "Salle 2" })],
+    ["a teacher", changed({ teachers: ["Curie"] })],
+    ["a tag", changed({ tags: ["TD"] })],
+    ["a cancelled class", changed({ canceled: true })],
+    ["a start", changed({ startsAt: new Date("2026-10-05T08:15:00.000Z") })],
+    ["an end", changed({ endsAt: new Date("2026-10-05T09:15:00.000Z") })],
+    [
+      "a rule",
+      changed({
+        series: { rule: null, isOwn: false, isChanged: false, family: "a" },
+      }),
+    ],
+    ["a new class", { events: [...before.events, event("c")] }],
+    ["a class less", { events: before.events.slice(1) }],
+    [
+      "an all-day event",
+      {
+        events: before.events.map((one) =>
+          one.id === "holiday" && one.kind === "date-only"
+            ? { ...one, endDay: "2026-10-08" }
+            : one,
+        ),
+      },
+    ],
+    [
+      "a task done",
+      {
+        checklist: new Map([
+          ["a", { completed: 1, total: 1, isComplete: true }],
+        ]),
+      },
+    ],
+    ["a task less", { checklist: new Map() }],
+    [
+      "a first task",
+      {
+        checklist: new Map([
+          ...PROGRESS,
+          ["b", { completed: 0, total: 1, isComplete: false }],
+        ]),
+      },
+    ],
+  ])("builds this week alone after %s", (_name, change) => {
+    expect(readAgain(change).isSame).toEqual([false, true])
+  })
+
+  it("draws what the last read says", () => {
+    expect(
+      readAgain(changed({ title: "Algèbre" })).page.accessibilityOrder[0],
+    ).toMatchObject({ title: "Algèbre", checklist: { completed: 0, total: 1 } })
+    // And again after a page that was kept.
+    const input = source({ snapshot: snapshot(before) })
+    presentPage(input, INDEX)
+    const read = (revision: number, change: Partial<ChunkEntry>) =>
+      presentPage(
+        { ...input, snapshot: snapshot({ ...before, revision, ...change }) },
+        INDEX,
+      ).accessibilityOrder[0]?.title
+    expect(read(2, {})).toBe("Course a")
+    expect(read(3, changed({ title: "Algèbre" }))).toBe("Algèbre")
+    expect(read(4, {})).toBe("Course a")
+  })
+
+  it("leaves both weeks when a class moves to the other one", () => {
+    const moved = changed({
+      startsAt: new Date("2026-10-13T08:00:00.000Z"),
+      endsAt: new Date("2026-10-13T09:00:00.000Z"),
+    })
+    expect(readAgain(moved).isSame).toEqual([false, false])
+  })
+
+  it.each<[string, Partial<PagePresentationEnvironment>]>([
+    ["the language", { locale: "fr" }],
+    ["the zone", { displayZone: "Europe/Paris" }],
+    ["the days of the week", { showWeekends: false }],
+    ["the theme", { scheme: "dark" }],
+    ["the contrast", { increasedContrast: true }],
+    ["the words for no title", { localizedNoTitle: "(Sans titre)" }],
+    ["the clock of 12 hours", { uses24HourClock: false }],
+  ])("builds every page after a change of %s", (_name, values) => {
+    const environment = { ...ENVIRONMENT, ...values }
+    expect(readAgain({}, { environment }).isSame).toEqual([false, false])
+  })
+
+  it("builds every page after a change of the names, colours or hidden classes", () => {
+    const filter = {
+      hiddenUids: new Set<string>(),
+      hiddenNames: new Set<string>(),
+      subjects: SUBJECTS,
+    }
+    const { isSame, page } = readAgain({}, { filter, filterRevision: 1 })
+    expect(isSame).toEqual([false, false])
+    expect(page.accessibilityOrder[0]?.title).toBe("💻 Algorithmique")
+  })
+
+  it("builds every page after a calendar was hidden", () => {
+    const hidden = {
+      // The rows were not read again: the list of calendars alone changed.
+      ...snapshot(before),
+      visibleCalendarIds: new Set<string>(),
+      calendarsRevision: 2,
+    }
+    const { isSame, page } = readAgain({}, { snapshot: hidden })
+    expect(isSame).toEqual([false, false])
+    expect(uids(page)).toEqual([])
   })
 })
 
