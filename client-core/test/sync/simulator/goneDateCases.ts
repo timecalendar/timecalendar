@@ -15,7 +15,7 @@ import {
 
 // An event with a task becomes weekly, so its first date and the series are one event for
 // the account. One device deletes that date, and another one gives it a title. The date
-// stays, and its task goes without an offer: edge case 129, accepted. A repair of it must
+// stays, and its task goes without an offer: edge case 130, accepted. A repair of it must
 // change these two scripts.
 export const GONE_DATES: readonly Case[] = inBothOrders(
   "the first date goes with its task here, and gets a title there",
