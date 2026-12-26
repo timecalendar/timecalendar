@@ -208,12 +208,15 @@ export function offerOver(
   const isTask = new Set(next.tasks.map(keyOf))
   const before = [...offered, ...held].filter((one) => isTask.has(keyOf(one)))
 
-  const again = offers.filter(isShownAgain(next))
-  // Nobody names here the tasks of a line under the id of an earlier text, nor those
-  // of one that waits for the answer of the account. What the student closed stays so.
+  // Not one that waits for the account: it is about its own item.
+  const again = offers
+    .filter(({ restored }) => !restored)
+    .filter(isShownAgain(next))
+  // Nobody names here the tasks of a line under the id of an earlier text, nor those of
+  // the line of this item when it was waiting. What the student closed stays so.
   const waiting = [
     ...(present?.restored ? [present] : []),
-    ...again.filter(({ closed, restored }) => !closed || restored),
+    ...again.filter(({ closed }) => !closed),
   ].flatMap(({ tasks }) => tasks)
   for (const offer of [...joined, ...again]) lines.dropOffer(offer)
   let others = offers

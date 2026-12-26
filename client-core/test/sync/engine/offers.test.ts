@@ -517,13 +517,15 @@ describe("the line of a text that came back beside another one", () => {
     tasks,
   })
 
-  it("is one line with the item, deleted again with the same text", () => {
+  it("goes on waiting when the item is deleted again with the same text", () => {
     const deleted = [{ ...ref, discarded: asked.fields }]
     const after = read(bringBack(), () => {}, deleted)
-    // It has the task too, and both are on their way.
+    // The line of the item is about that item: one line too many loses nothing.
     expect(toLines(after)).toEqual([
-      { ...at(EVENT, "asked", ["text"]), restored: false },
+      { ...at(line.record, "asked", ["text"]), restored: true },
+      { ...at(EVENT, "asked", []), restored: false },
     ])
+    // The text is back beside the other one: both go.
     expect(read(after, (draft) => draft.unqueue(draft.queue)).offers).toEqual(
       [],
     )
@@ -652,7 +654,6 @@ describe("the line of a text that came back beside another one", () => {
 
   it.each<{ tasks: readonly string[]; more: Partial<OfferedText> }>([
     { tasks: ["text"], more: { closed: false } },
-    { tasks: ["text"], more: { restored: true } },
     // The student closed it: it is not in a line that opens.
     { tasks: [], more: {} },
   ])(
