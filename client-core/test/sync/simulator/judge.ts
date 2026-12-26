@@ -67,6 +67,13 @@ export const EXCEPTIONS = {
 } as const
 export type Exception = keyof typeof EXCEPTIONS
 
+/**
+ * What the device had received when nothing of this field waited there yet. A page that
+ * comes later is not on the screen, which keeps what waits.
+ */
+const getRead = ({ heard, over }: Write): Heard | null =>
+  over ? getRead(over) : heard
+
 export class Violation extends Error {
   readonly rule: string
   constructor(rule: string, message: string) {
@@ -102,6 +109,8 @@ type Write = {
   replaced: Write | null
   /** That one, or the creation that still waited for its answer. */
   under: Write | null
+  /** What this device had typed there, and waited for its answer, also when the account had it. */
+  over: Write | null
   /** A clock was changed before it was sent. */
   isUncertain: boolean
   /**
@@ -405,6 +414,18 @@ type Asked = {
   readonly value: string
   readonly offeredAt: string
 }
+/** The student deletes the item with this text, or types over it: it is asked for no more. */
+const isRemovedHere = (
+  { kind, name, value }: Asked,
+  before: Dump,
+  after: Dump,
+): boolean =>
+  [...before].some(
+    ([key, { kind: its, fields }]) =>
+      its === kind &&
+      encode(fields[name]) === value &&
+      encode(after.get(key)?.fields[name]) !== value,
+  )
 /** What goes with a copy of a device, or with its backup. */
 type Remembered = Pending & {
   readonly isDamaged: boolean
@@ -445,6 +466,15 @@ const kindOf = (name: string) => name.slice(0, name.indexOf("/"))
 const eventOf = (fields: Fields) => {
   const { personalEvent } = (fields.owner ?? {}) as { personalEvent?: string }
   return personalEvent === undefined ? null : `personalEvent/${personalEvent}`
+}
+/** The same owner, once its event was brought back under another id. */
+const restoredOwner = (value: string) => {
+  const owner = JSON.parse(value) as { personalEvent?: string } | null
+  if (!owner?.personalEvent) return value
+  const record = owner.personalEvent
+  return encode({
+    personalEvent: getRestoredId({ kind: "personalEvent", record }),
+  })
 }
 const isLink = (write: { what: string }) => fieldOf(write) === LINK
 const linkOf = ({ calendar }: LocalRecord) => calendar?.token ?? null
@@ -855,6 +885,7 @@ export class Judge {
       isFill = false,
       heard = null,
       creations = new Set(),
+      waits = new Set(),
       others = [],
     }: {
       isSignedIn?: boolean
@@ -862,12 +893,17 @@ export class Judge {
       heard?: Heard | null
       /** The fields of the creations that this device has no answer for. */
       creations?: ReadonlySet<string>
+      /** All the fields that this device has no answer for. */
+      waits?: ReadonlySet<string>
       /** What the other devices of the account show. */
       others?: readonly Dump[]
     } = {},
   ): void {
     this.#see(after)
     this.#show(device, after)
+    this.#asked = this.#asked.filter(
+      (one) => one.device !== device || !isRemovedHere(one, before, after),
+    )
     const pending = this.#pendingOf(device)
     for (const [key, record] of after) {
       const old = before.get(key)
@@ -922,6 +958,11 @@ export class Judge {
           broughtAt: null,
           replaced,
           under,
+          over: waits.has(`${key}.${field}`)
+            ? (replaced ??
+              this.#findOwn(device, what, previous) ??
+              this.#findTakenAway(what, previous))
+            : null,
           isUncertain: creation !== null && !isKnown,
           goesWith: isKnown ? creation : null,
           isClockChanged: false,
@@ -2173,6 +2214,7 @@ export class Judge {
           broughtAt: null,
           replaced: null,
           under: null,
+          over: null,
           isUncertain: false,
           goesWith: null,
           isClockChanged: false,
@@ -2421,8 +2463,9 @@ export class Judge {
   #savedAfter({ what, at, account, isSent }: Write): Write | null {
     const last = account === null ? null : this.#side(account).restores.at(-1)
     if (!last || isSent) return null
-    const saved = (this.#writes.get(what) ?? []).findLast((one) =>
-      this.#holds(last.backUp.live, one),
+    // The same value may have been typed again after the backup.
+    const saved = (this.#writes.get(what) ?? []).findLast(
+      (one) => one.at <= last.backUp.at && this.#holds(last.backUp.live, one),
     )
     return saved && saved.at > at ? saved : null
   }
@@ -3336,12 +3379,17 @@ export class Judge {
     )
   }
 
-  /** A task that came back by itself has the values of the deleted one. */
+  /**
+   * A task that came back by itself has the values of the deleted one. Its event may
+   * be the one that came back in place of the event of the deleted task.
+   */
   #isOfOriginal({ known }: Side, what: string, value: string): boolean {
     const end = what.lastIndexOf(".")
     const original = findOriginalTask(known, what.slice(0, end))
     return (this.#writes.get(`${original}${what.slice(end)}`) ?? []).some(
-      (write) => write.value === value,
+      (write) =>
+        write.value === value ||
+        (fieldOf(write) === "owner" && restoredOwner(write.value) === value),
     )
   }
 
@@ -3535,9 +3583,12 @@ export class Judge {
    * device, and the task is back from another one (`isBackElsewhere`). What is
    * typed in that task after the deletion counts as always. A sync that began
    * with this text and ended well had to send it. One that the account refused with
-   * its item did not leave either: a full account takes no new task.
+   * its item did not leave either: a full account takes no new task. Nor did one that
+   * the student typed over before the deletion.
    */
   #isDeletedUnsent(write: Write): boolean {
+    const isUnder = (one: Write | null): boolean =>
+      one !== null && (one === write || isUnder(one.replaced))
     const hadToLeave = (deletion: Deletion) =>
       this.#syncs.some(
         ({ device, account, from, to, refused }) =>
@@ -3553,7 +3604,7 @@ export class Judge {
       this.#deletions.some(
         (deletion) =>
           deletion.goneWith !== null &&
-          deletion.own.includes(write) &&
+          deletion.own.some(isUnder) &&
           !hadToLeave(deletion),
       )
     )
@@ -3739,7 +3790,7 @@ export class Judge {
     const itself = first.carriers.find(({ id }) => id !== creation?.id)
     if (!creation || !itself || itself.at <= creation.at) return false
     if (later.device === first.device) return false
-    const { heard } = later
+    const heard = getRead(later)
     const hasReceived =
       heard === null ||
       heard.epoch !== itself.course?.epoch ||
@@ -3896,7 +3947,8 @@ export class Judge {
    * between the two does not count: a change tells "up to which the device had read
    * everything at that moment" (D02, `seen`).
    */
-  #hasReceived({ heard }: Write, earlier: Write, sent: Carrier): boolean {
+  #hasReceived(later: Write, earlier: Write, sent: Carrier): boolean {
+    const heard = getRead(later)
     // One that arrives again before the 180 days does nothing.
     const last = earlier.carriers.findLast(
       (one) => one.at < sent.at && this.#isNew(earlier, one),
@@ -4156,7 +4208,8 @@ export class Judge {
    */
   #hasReplaced(typed: Write | undefined, last: Write): boolean {
     if (!typed) return false
-    const { at, device, heard, previous, value } = typed
+    const { at, device, previous, value } = typed
+    const heard = getRead(typed)
     return (
       previous === last.value ||
       this.#wasShown(device, last, at) ||
@@ -4310,32 +4363,39 @@ export class Judge {
       const hasIt = ({ dump, offers }: Holding) =>
         toText(getListed(offers)).includes(value) ||
         [...dump.values()].some((one) => encode(one.fields[field]) === value)
+      const isBesideItem = (one: LocalRecord) =>
+        one.kind === kind && one.record === getEarlierId({ ...one, record })
+      const broughtBackBy = (id: number) =>
+        [...this.#originsOf(id)].flatMap((one) => this.#taken.get(one) ?? [])
       const holds = ({ id, dump, offers }: Witness) =>
         hasIt({ dump, offers }) ||
         // It stood in the offer that another device restored with that text.
         isOwn({ id, fields: dump.get(restored)?.fields ?? {} }) ||
         [
           ...offers.flatMap((offer) => [offer, ...offer.tasks]),
-          ...[...this.#originsOf(id)].flatMap(
-            (one) => this.#taken.get(one) ?? [],
-          ),
+          ...broughtBackBy(id),
         ].some(
           (one) =>
             `${one.kind}/${one.record}` === item &&
             isOwn({ id, fields: one.fields }),
         ) ||
-        // Beside the item that is back on this device, it has an open line of its
-        // own, with an id made from the text (design.md). The student may close it. A
-        // line that is older than this deletion does not count.
-        (dump.has(restored) &&
+        // It came back from the line of its own that comes next.
+        broughtBackBy(id).some(
+          (one) => isBesideItem(one) && isOwn({ id, fields: one.fields }),
+        ) ||
+        // Beside the item that is back on this device, or was deleted again since, it
+        // has an open line of its own, with an id made from the text (design.md). The
+        // student may close it. A line that is older than this deletion does not count.
+        ((dump.has(restored) || this.#side(account).dead.has(restored)) &&
           offers.some(
             (one) =>
               !(one.closed && !this.#isClosedByStudent(id, one, first)) &&
               !one.restored &&
               Date.parse(one.offeredAt) >= this.#leastShown(id, first) &&
-              one.kind === kind &&
-              one.record === getEarlierId({ ...one, record }) &&
-              isOwn({ id, fields: one.fields }),
+              [one, ...one.tasks].some(
+                (part) =>
+                  isBesideItem(part) && isOwn({ id, fields: part.fields }),
+              ),
           ))
       // The server forgot who deleted it with a restore, and can tell nobody
       // new. A device that heard it before still holds the text. A restore may

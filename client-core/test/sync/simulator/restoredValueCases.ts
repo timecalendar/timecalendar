@@ -13,6 +13,7 @@ import {
   restoreServer,
   script,
   signIn,
+  signOut,
   step,
   sync,
   type,
@@ -362,5 +363,23 @@ export const RESTORED_VALUES: readonly Case[] = [
       { accounts: 2 },
     ),
     { check: holds("calendar", { name: "on the copy" }) },
+  ),
+  define(
+    // Seed 99802690: D02, loss 3. The later title is the one of the backup, so no
+    // device sends it again. The change of device 0 waits until it signs in.
+    "restored value: the title of the backup came back, and a change waits on a device that is signed out",
+    devices([
+      ...start,
+      type(0, "waits"),
+      signOut(0),
+      type(1, "between"),
+      sync(1),
+      type(1, "A"),
+      sync(1),
+      restoreServer,
+      signIn(0),
+      sync(1),
+    ]),
+    { accepts: ["restore"], check: ends("personalEvent", "waits") },
   ),
 ]

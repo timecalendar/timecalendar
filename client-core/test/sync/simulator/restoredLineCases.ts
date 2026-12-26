@@ -1134,6 +1134,34 @@ const JUDGED: readonly Case[] = [
       { devices: 3, page: 10 },
     ),
   ),
+  define(
+    // Seed 99801726 of the lines. In pages of 2, device 1 brings the event back
+    // before it has the last version of the task: the event then holds it twice.
+    "restored line: two devices bring the event back, and its task may be there twice",
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0),
+        add(0, 1),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        typeTask(0, "typed"),
+        sync(0),
+        remove(1, 1),
+        sync(1),
+        sync(0),
+        remove(1, 1),
+        bringBack(1),
+        remove(0),
+        step(0),
+        step(1),
+        bringBack(1),
+      ],
+      { devices: 3, page: 2 },
+    ),
+  ),
 ]
 
 export const RESTORED_LINE_CASES: readonly Case[] = [

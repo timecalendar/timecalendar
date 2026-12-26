@@ -4,6 +4,7 @@ import {
   all,
   backUpServer,
   bringBack,
+  bringBackText,
   canRead,
   type Case,
   clone,
@@ -344,6 +345,24 @@ const TOGETHER: readonly Case[] = [
     ]),
     // The series names the family that it began, as its changed date does.
     { check: counts(1, 2, 1) },
+  ),
+  // The other text has an id of its own in its line, and no device ever had it.
+  ...["first", "last"].map((text) =>
+    define(
+      `series: deleted elsewhere after two texts, and "${text}" is brought back`,
+      devices([
+        remove(1),
+        type(0, "first", seriesTitle),
+        step(0, "loseAnswer"),
+        type(0, "last", seriesTitle),
+        sync(1),
+        sync(0),
+        bringBackText(0, text),
+        sync(0),
+        sync(1),
+      ]),
+      { check: every(counts(1, 2, 1), hasEvents({ title: text })) },
+    ),
   ),
   define(
     "series: its task is deleted with it, the changed date and its mark are not",

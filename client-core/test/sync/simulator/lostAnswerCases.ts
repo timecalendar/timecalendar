@@ -129,6 +129,22 @@ const EARLIER_STAYS: readonly Case[] = [
       sync(1),
     ),
   ),
+  // Read back while the first one still waited: the device cannot say that it saw it.
+  earlier(
+    "the device reads the earlier text before it types the later one",
+    "A",
+    ["forgotten"],
+    updated(
+      ...beforeUpdate,
+      arriveAgain,
+      upgrade,
+      step(1),
+      type(1, "B"),
+      clock(1, 60),
+      forget,
+      sync(1),
+    ),
+  ),
   // Without any id that is forgotten.
   earlier(
     "a text takes over the wrong time of the one that it replaces",
@@ -236,19 +252,6 @@ export const LAST_STAYS: Readonly<
   "the clock went forward before the later text": [
     "firstArrivalStays",
     alone(A, isLost, clock(0, 60), B, forget),
-  ],
-  "the device reads the earlier text before it types the later one": [
-    "readingForgotten",
-    updated(
-      ...beforeUpdate,
-      arriveAgain,
-      upgrade,
-      step(1),
-      type(1, "B"),
-      clock(1, 60),
-      forget,
-      sync(1),
-    ),
   ],
   "a clock goes forward, and nothing is forgotten": [
     "noProof",
