@@ -7,7 +7,7 @@ import { useFocusFallback } from "../../business/useFocusFallback"
 import type { PersonalEventFormControls } from "../../business/usePersonalEventForm"
 import type { WorkspaceTasks } from "../../business/tasks"
 import { useIsMobile } from "../../business/useIsMobile"
-import { eventInterval } from "../../business/dateHelpers"
+import { movedBy, seenDateOf } from "../../business/personalEvents"
 import { isInSeries } from "../../business/repeats"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import type { TaskEditing } from "../../business/useTaskEditing"
@@ -16,7 +16,8 @@ import type { WorkspaceEvent } from "../../types"
 import { EventTasks } from "../Tasks/EventTasks"
 import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
 import { PersonalEventEditor } from "./PersonalEventEditor"
-import { useSeriesQuestion } from "./useSeriesQuestion"
+import { useChangedMessage } from "./useChangedMessage"
+import { type SeriesFollower, useSeriesQuestion } from "./useSeriesQuestion"
 
 export type PersonalEventDialogsProps = {
   selection: EventSelection
@@ -28,6 +29,9 @@ export type PersonalEventDialogsProps = {
   tasks: WorkspaceTasks
   taskEditing: TaskEditing
 }
+
+/** The store says itself where an edit puts a date (`moves`), to all that is open on it. */
+const HEARD: SeriesFollower = { follow: () => {}, goBack: () => {} }
 
 /** What is pressed there does nothing. The focus stays, which `inert` would take away. */
 const ignorePress = (event: MouseEvent) => {
@@ -55,6 +59,11 @@ export function PersonalEventDialogs({
 
   useFocusFallback(mainRef, open || form.form?.open === true)
 
+  // The form has its own message, over the details.
+  useChangedMessage(
+    selection,
+    () => !form.form?.open && !(event && taskEditing.isWaiting(event)),
+  )
   const [isRemoving, setRemoving] = useState(false)
   const finishRemoval = (message: string, undo: () => Promise<unknown>) => {
     closeEvent()
@@ -66,22 +75,25 @@ export function PersonalEventDialogs({
     deed: "remove",
     title: event?.title ?? "",
     session: selection.session,
-    selection,
+    seen: event?.personalId ? seenDateOf(event.personalId, event) : null,
+    selection: HEARD,
     onSaved: finishRemoval,
   })
   const removeWithTasks = async (shown: WorkspaceEvent, id: string) => {
+    const { moves: before } = useWorkspaceStore.getState()
     const unsaved = await taskEditing.saveAll(shown)
     if (unsaved === "tooLong") toast.error(t("tasks.tooLongKept"))
     if (unsaved) return
-    const { personalEvents } = useWorkspaceStore.getState()
-    if (personalEvents.some((row) => row.id === id && isInSeries(row)))
-      return series.start({
-        open: { event: id, day: shown.day ?? null },
-        shownAt: eventInterval(shown).start,
-        edit: { do: "delete" },
-      })
-    const { start } = eventInterval(shown)
-    const saved = await workspaceActions.removePersonalEvent(id, start)
+    const { personalEvents, moves } = useWorkspaceStore.getState()
+    // The first task of a date, just saved, gives it an event of its own.
+    const on = movedBy(seenDateOf(id, shown), moves.slice(before.length))
+    if (!on) return
+    const isDate =
+      shown.day !== undefined ||
+      personalEvents.some((row) => row.id === id && isInSeries(row))
+    if (isDate) return series.start({ ...on, edit: { do: "delete" } })
+    const { event: now, shownAt } = on
+    const saved = await workspaceActions.removePersonalEvent(now, shownAt)
     if (saved) finishRemoval(t("personalEvents.removed"), saved.undo)
   }
   const remove = async () => {
@@ -124,7 +136,7 @@ export function PersonalEventDialogs({
         <PersonalEventEditor
           key={form.form.session}
           form={form.form}
-          selection={selection}
+          selection={HEARD}
           onClose={form.close}
           onPlaced={onPlaced}
         />

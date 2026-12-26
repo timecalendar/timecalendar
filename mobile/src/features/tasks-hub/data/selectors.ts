@@ -18,6 +18,7 @@ import {
 import type { LostExam } from "@/features/class-marks/data"
 import type { ChecklistItem, Task } from "@/features/event-checklists/data"
 import {
+  canHoldDate,
   nextDates,
   type PersonalEventRow,
   type StoredEvents,
@@ -320,6 +321,7 @@ export function selectDismissedUpcomingExams(
   return events
     .flatMap((event) => {
       if (event.canceled || !isNotFinished(event, now, zone)) return []
+      if (!canHoldDate(event)) return []
       const resolution = resolveExamEvent(event, examTypeUids, overrides)
       return resolution.autoDetected && !resolution.isExam
         ? [{ event, source: resolution.source }]
@@ -374,7 +376,12 @@ export function selectPickerEvents(
   pinnedUid?: string,
 ): CalendarEvent[] {
   const sorted = events
-    .filter((event) => !event.canceled && isNotFinished(event, now, zone))
+    .filter(
+      (event) =>
+        !event.canceled &&
+        canHoldDate(event) &&
+        isNotFinished(event, now, zone),
+    )
     .sort((a, b) => {
       const byStart = a.startsAt.getTime() - b.startsAt.getTime()
       return byStart === 0 ? a.id.localeCompare(b.id) : byStart

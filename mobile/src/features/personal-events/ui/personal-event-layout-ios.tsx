@@ -7,6 +7,7 @@ import {
   ListCell,
   ListRow,
   ListSection,
+  ListSectionFooter,
 } from "@/design"
 import { PageRhythm, Spacing } from "@/theme"
 
@@ -22,6 +23,7 @@ export function PersonalEventLayoutIos({
   location,
   start,
   end,
+  timeNote,
   color,
   notes,
   deletion,
@@ -38,7 +40,7 @@ export function PersonalEventLayoutIos({
       ) : null}
       {notice}
 
-      <View style={styles.event}>
+      <View style={[styles.event, timeNote ? null : styles.eventEnd]}>
         <EventRowSurface eventColor={eventColor} style={styles.bar}>
           <EventAccentBar testID="personal-event-bar" size="large" />
         </EventRowSurface>
@@ -58,6 +60,14 @@ export function PersonalEventLayoutIos({
           </ListSection>
         </View>
       </View>
+      {timeNote ? (
+        <View style={styles.timeNote}>
+          <ListSectionFooter
+            testID="personal-event-section-time-footer"
+            text={timeNote}
+          />
+        </View>
+      ) : null}
 
       <ListSection testID="personal-event-section-color">
         <ListCell testID="personal-event-color-cell">{color}</ListCell>
@@ -81,8 +91,10 @@ const styles = StyleSheet.create({
   event: {
     flexDirection: "row",
     gap: Spacing.two + Spacing.half,
-    marginBottom: PageRhythm.sectionGap,
   },
+  eventEnd: { marginBottom: PageRhythm.sectionGap },
+  // Under the cards, not under their bar.
+  timeNote: { marginStart: Spacing.three, marginBottom: PageRhythm.sectionGap },
   bar: { flexDirection: "row" },
   cards: { flex: 1, gap: Spacing.twoHalf },
   card: { marginBottom: 0 },

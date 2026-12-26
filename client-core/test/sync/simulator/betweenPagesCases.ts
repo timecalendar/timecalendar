@@ -3,7 +3,9 @@ import {
   backUpServer,
   bringBack,
   type Case,
+  clock,
   define,
+  edit,
   EVENT,
   lines,
   note,
@@ -14,6 +16,7 @@ import {
   signIn,
   signOut,
   step,
+  SUBJECT,
   sync,
   TASK,
   type,
@@ -21,6 +24,7 @@ import {
 import { typeTask } from "./lineCases"
 import { hasNoLine } from "./lineEndCases"
 import type { Action, Script } from "./script"
+import { CHANGED_DATE, SERIES } from "./series"
 
 // The account answers a change with one page, and what it did with it comes with a
 // later one. Between the two, this device shows a text that the account may not
@@ -111,7 +115,52 @@ const isHalfRefused = (...later: readonly Action[]) =>
     { page: 10 },
   )
 
+/**
+ * The creation of device 0 has its answer and not its page. The field was never in it,
+ * and device 0 shows what device 1 typed there: the student saw that value.
+ */
+const SEEN_BESIDE_CREATION: readonly Case[] = [
+  {
+    about: "a note typed over one that the screen showed",
+    kinds: [SUBJECT, EVENT],
+    shared: 0,
+    before: [
+      add(1, 0),
+      type(1, "note of 1", note, 0),
+      sync(1),
+      add(1, 1),
+      sync(1),
+      add(0, 0),
+      step(0),
+      step(0),
+      type(0, "note of 0", note, 0),
+    ],
+  },
+  {
+    about: "a room typed over one that the screen showed",
+    kinds: [SERIES, CHANGED_DATE, EVENT],
+    shared: 1,
+    before: [
+      add(1, 1, 0),
+      type(1, "room of 1", 1, 1),
+      sync(1),
+      edit(0, note, 2),
+      add(0, 1, 1),
+      step(0),
+      step(0),
+      step(0),
+      type(0, "room of 0", 1, 1),
+    ],
+  },
+].map(({ about, kinds, shared, before }) =>
+  define(
+    `between two pages: ${about} wins, also with a wrong clock`,
+    script(kinds, shared, [...before, clock(0, 60), sync(0), sync(1)], SPREAD),
+  ),
+)
+
 export const BETWEEN_PAGES: readonly Case[] = [
+  ...SEEN_BESIDE_CREATION,
   define(
     "left out: a refused note, and the item is deleted: one line",
     isHalfRefused(),

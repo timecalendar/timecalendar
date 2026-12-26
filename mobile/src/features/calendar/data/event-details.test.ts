@@ -40,6 +40,9 @@ jest.mock("@/db", () => {
       __token: "calendarEvents",
     },
     personalEvents: { uid: "personalEvents.uid", __token: "personalEvents" },
+    dateMarks: { __token: "dateMarks" },
+    inArray: (col: string) => ({ op: "inArray", col }),
+    isNotNull: () => null,
     eq: jest.fn((col, val) => ({ op: "eq", col, val })),
     or: jest.fn((...terms) => ({ op: "or", terms })),
     sql: jest.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({
@@ -48,7 +51,11 @@ jest.mock("@/db", () => {
       values,
     })),
     useLiveQuery: (query: { __token?: string }) =>
-      query?.__token === "personalEvents" ? mockPersonalLive : mockSyncedLive,
+      query.__token === "dateMarks"
+        ? { data: [], updatedAt: new Date(0) }
+        : query.__token === "personalEvents"
+          ? mockPersonalLive
+          : mockSyncedLive,
     // The row→domain mappers now live on the @/db seam — supply the real impls.
     ...jest.requireActual<object>("@/db/mappers"),
     trimmedId: (column: string) => `trimmed ${column}`,
@@ -243,12 +250,14 @@ describe("useEventDetails", () => {
     expect(result.current.event?.title).toBe("Dentist")
     // Routed onward under the trimmed uid, like every other surface.
     expect(result.current.event?.id).toBe("pers-1")
-    // The personal lookup matches the exact uid OR the trimmed stored one.
+    // The personal lookup matches the exact uid OR the trimmed stored one,
+    // and takes the series too.
     expect(mockWhere.personalEvents).toEqual({
       op: "or",
       terms: [
         { op: "eq", col: "personalEvents.uid", val: "pers-1" },
         { op: "eq", col: "trimmed personalEvents.uid", val: "pers-1" },
+        expect.objectContaining({ op: "or" }),
       ],
     })
   })

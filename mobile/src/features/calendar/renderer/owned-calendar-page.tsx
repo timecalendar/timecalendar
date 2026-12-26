@@ -15,7 +15,7 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated"
 
-import { EventSurfaceContext, ThemedText } from "@/design"
+import { EventSurfaceContext, Icon, ThemedText } from "@/design"
 import {
   type EventDate,
   eventKey,
@@ -36,7 +36,12 @@ import {
 } from "./owned-calendar-geometry"
 import { pagingLog } from "./owned-calendar-paging-log"
 import type { OwnedCalendarProbeDiagnostic } from "./owned-calendar-shell"
-import { cappedLineHeight, drawnPlace, roughLineCount } from "./tile-text"
+import {
+  cappedLineHeight,
+  drawnPlace,
+  roughLineCount,
+  titleBesideSymbol,
+} from "./tile-text"
 
 /** Diameter of the indicator's leading cap — its non-color shape cue. */
 const NOW_CAP_SIZE = 8
@@ -56,6 +61,12 @@ const THREE_LINE_PLACE_ROOM = 7
  * narrow for a word like "Bâtiment" would only cut it in two.
  */
 const WRAPPED_PLACE_MIN_WIDTH = 48
+const REPEAT_SIZE = 13
+const REPEAT_INSET = 2
+/** What the symbol takes from the first line of the title, with a gap before it. */
+const REPEAT_ROOM = REPEAT_SIZE + REPEAT_INSET
+/** A tile without room for a short word beside the symbol leaves it out. */
+const REPEAT_MIN_WIDTH = 48
 const PIXEL_RATIO = PixelRatio.get()
 const PAGE_PLATFORM = Platform.OS === "ios" ? "ios" : "android"
 const MINIMUM_TARGET = PAGE_PLATFORM === "ios" ? 44 : 48
@@ -383,18 +394,13 @@ function tileWidth(tile: PageTileV1, columnWidth: number) {
  * that a short title leaves.
  */
 function placeLineCount(
-  tile: PageTileV1,
+  title: string,
   place: string,
-  width: number,
+  textWidth: number,
   lines: number,
   textScale: number,
 ) {
   if (lines < TWO_LINE_PLACE_ROOM) return 1
-  const textWidth =
-    width -
-    2 * TILE_PADDING_HORIZONTAL -
-    TILE_STRIPE_WIDTH -
-    2 * tileBorderWidth(tile)
   if (textWidth < WRAPPED_PLACE_MIN_WIDTH * textScale) return 1
   const fontSize = TILE_FONT_SIZE * textScale
   return Math.min(
@@ -402,7 +408,7 @@ function placeLineCount(
     Math.max(
       1,
       roughLineCount(place, textWidth, fontSize),
-      lines - roughLineCount(tile.title, textWidth, fontSize),
+      lines - roughLineCount(title, textWidth, fontSize),
     ),
   )
 }
@@ -413,12 +419,14 @@ function TileTexts({
   width,
   lines,
   showsPlace,
+  showsRepeat,
   fontScale,
 }: {
   tile: PageTileV1
   width: number
   lines: number
   showsPlace: boolean
+  showsRepeat: boolean
   fontScale: number
 }) {
   const lineHeight = cappedLineHeight(
@@ -426,17 +434,25 @@ function TileTexts({
     fontScale,
     TILE_MAX_FONT_SCALE,
   )
+  const textScale = Math.min(fontScale, TILE_MAX_FONT_SCALE)
+  const textWidth =
+    width -
+    2 * TILE_PADDING_HORIZONTAL -
+    TILE_STRIPE_WIDTH -
+    2 * tileBorderWidth(tile)
+  const besideRepeat =
+    showsRepeat && lines > 1
+      ? titleBesideSymbol(
+          tile.title,
+          textWidth,
+          REPEAT_ROOM,
+          TILE_FONT_SIZE * textScale,
+        )
+      : undefined
+  const title = besideRepeat ?? tile.title
   const place = showsPlace && tile.location ? drawnPlace(tile.location) : ""
   const placeLines =
-    place === ""
-      ? 0
-      : placeLineCount(
-          tile,
-          place,
-          width,
-          lines,
-          Math.min(fontScale, TILE_MAX_FONT_SCALE),
-        )
+    place === "" ? 0 : placeLineCount(title, place, textWidth, lines, textScale)
   return (
     <>
       <ThemedText
@@ -449,10 +465,13 @@ function TileTexts({
           styles.tileText,
           styles.tileTitle,
           tile.canceled && styles.tileTitleCanceled,
+          showsRepeat &&
+            besideRepeat === undefined &&
+            styles.tileTitleBesideRepeat,
           { color: tile.appearance.foreground, lineHeight },
         ]}
       >
-        {tile.title}
+        {title}
       </ThemedText>
       {placeLines > 0 && (
         <ThemedText
@@ -520,6 +539,11 @@ function TileContent({
     tile.checklist.total > 0 &&
     settledHeight >= 40 &&
     width >= 28
+  // The title keeps the room of a tile that is too small for both.
+  const showsRepeat =
+    tile.repeats &&
+    width >= REPEAT_MIN_WIDTH &&
+    settledHeight >= REPEAT_SIZE + 2 * REPEAT_INSET
   // The ring is 12–14pt tall plus its corner inset: dropping one text line is
   // 1–3pt short on medium tiles, so the text budget ends above the ring.
   const ringReserve = (width < 48 ? 12 : 14) + Spacing.one + 2
@@ -545,8 +569,21 @@ function TileContent({
         width={width}
         lines={narrow ? Math.min(lines, 2) : lines}
         showsPlace={!narrow && lines >= 2}
+        showsRepeat={showsRepeat}
         fontScale={fontScale}
       />
+      {showsRepeat && (
+        <View pointerEvents="none" style={styles.tileRepeat}>
+          <Icon
+            ios="repeat"
+            android="repeat"
+            size={REPEAT_SIZE}
+            color={tile.appearance.secondaryForeground}
+            scaling="fixed"
+            testID={`calendar-tile-repeat-${tile.key}`}
+          />
+        </View>
+      )}
       {showsChecklist && (
         <View pointerEvents="none" style={styles.tileChecklistBadge}>
           <EventSurfaceContext value={tile.appearance}>
@@ -894,6 +931,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
+  },
+  tileTitleBesideRepeat: { paddingEnd: REPEAT_ROOM - TILE_PADDING_HORIZONTAL },
+  tileRepeat: {
+    position: "absolute",
+    end: REPEAT_INSET,
+    top: REPEAT_INSET,
   },
   tileChecklistBadge: {
     position: "absolute",

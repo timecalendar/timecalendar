@@ -1,6 +1,12 @@
 import { StyleSheet } from "react-native"
 
-import { ErrorNotice, FormActionRow, FormGroup, FormRow } from "@/design"
+import {
+  ErrorNotice,
+  FormActionRow,
+  FormGroup,
+  FormRow,
+  ThemedText,
+} from "@/design"
 import { Spacing } from "@/theme"
 
 import type { PersonalEventLayoutProps } from "./personal-event-layout"
@@ -14,6 +20,7 @@ export function PersonalEventLayoutAndroid({
   location,
   start,
   end,
+  timeNote,
   color,
   notes,
   deletion,
@@ -38,6 +45,17 @@ export function PersonalEventLayoutAndroid({
           {start}
         </FormRow>
         <FormRow testID="personal-event-end-cell">{end}</FormRow>
+        {timeNote ? (
+          <FormRow>
+            <ThemedText
+              testID="personal-event-section-time-footer"
+              type="small"
+              tone="secondary"
+            >
+              {timeNote}
+            </ThemedText>
+          </FormRow>
+        ) : null}
       </FormGroup>
       <FormGroup testID="personal-event-section-place">
         <FormRow icon="location_on" testID="personal-event-location-cell">

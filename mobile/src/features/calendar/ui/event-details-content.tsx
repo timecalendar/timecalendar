@@ -3,7 +3,11 @@ import { useTranslation } from "react-i18next"
 import { StyleSheet, View } from "react-native"
 
 import { Icon, ListCell, ListSection, ThemedText } from "@/design"
-import type { AppLocale, EventDetails } from "@/features/calendar/data"
+import {
+  type AppLocale,
+  type EventDetails,
+  toDateShown,
+} from "@/features/calendar/data"
 import { EventChecklist } from "@/features/event-checklists"
 import { EventSubjectNoteSection } from "@/features/subject-customization"
 import { IconSize, ListGeometry, Radii, Spacing, useTheme } from "@/theme"
@@ -12,6 +16,7 @@ import {
   type EventDetailsContentProps,
   EventLabels,
   EventName,
+  EventRepeat,
   EventWhen,
   LinkedText,
   UpdatedLine,
@@ -30,7 +35,9 @@ export function EventDetailsContent({
   isExam = false,
   locale,
   displayZone,
+  isAway,
   onChecklistReorderActiveChange,
+  onTaskText,
 }: EventDetailsContentProps) {
   const { t } = useTranslation()
 
@@ -51,9 +58,12 @@ export function EventDetailsContent({
       ) : null}
       <EventChecklist
         eventUid={event.id}
-        day={event.day}
+        date={toDateShown(event, displayZone)}
+        series={event.series}
+        isAway={isAway}
         eventColor={event.color}
         onReorderActiveChange={onChecklistReorderActiveChange}
+        onText={onTaskText}
       />
       <UpdatedLine
         event={event}
@@ -132,6 +142,7 @@ function Hero({
       <View style={styles.heroText}>
         <EventName event={event} />
         <EventWhen event={event} locale={locale} zone={zone} />
+        <EventRepeat event={event} locale={locale} />
         <EventLabels
           isCanceled={event.canceled}
           isExam={isExam}

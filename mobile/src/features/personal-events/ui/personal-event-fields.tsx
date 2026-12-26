@@ -38,6 +38,8 @@ type PersonalEventFieldsProps = {
   failure: string | undefined
   /** What the account says of this event, shown above the form. */
   notice?: ReactNode
+  /** The other dates of its series cannot follow these hours. */
+  isOnlyThisDate: boolean
   autoFocusTitle: boolean
   locale: AppLocale
   displayZone: string
@@ -58,6 +60,7 @@ export function PersonalEventFields({
   errors,
   failure,
   notice,
+  isOnlyThisDate,
   autoFocusTitle,
   locale,
   displayZone,
@@ -143,6 +146,9 @@ export function PersonalEventFields({
           error={errors.range && t(`personalEvents.form.error.${errors.range}`)}
           onChange={(date) => update("endsAt", date)}
         />
+      }
+      timeNote={
+        isOnlyThisDate ? t("personalEvents.scope.onlyThisDate") : undefined
       }
       color={
         <ColorSwatchField

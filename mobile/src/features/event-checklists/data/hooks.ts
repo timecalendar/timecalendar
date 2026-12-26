@@ -1,4 +1,7 @@
+import { useRef, useState } from "react"
+
 import { eventKey } from "@/features/calendar/data/event-date"
+import { EventChangedError } from "@/features/personal-events/data"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
 import {
@@ -7,6 +10,8 @@ import {
   reorderTasks,
   setTaskDone,
   setTaskText,
+  setTextOfTaskLeft,
+  type TaskTarget,
 } from "./repository"
 import { useTasks } from "./tasks"
 import type { ChecklistItem } from "./types"
@@ -42,32 +47,70 @@ export interface ChecklistActions {
    */
   reorder: (order: readonly string[]) => Promise<boolean>
   remove: (uuid: string) => void
+  /**
+   * Tasks that are gone, whose new text could not be saved: it stays in its field, until
+   * it is saved or removed.
+   */
+  unsaved: readonly ChecklistItem[]
   /** True after a write threw — the UI surfaces an accessible failure state. */
   failed: boolean
+  /** It threw because the date is not the one of the screen any more. */
+  hasChanged: boolean
 }
 
 // The write controller of the checklist. The phone holds the only copy of these tasks,
-// so a write that throws is recorded and shown (ADR 024 / decision 6).
+// so a write that throws is recorded and shown (ADR 024 / decision 6). `isAway`: the date
+// shows no more, and its screen is about to close. `onText` hears at each letter whether the
+// text of a task is saved: its field can go away with its event before it is drawn again.
 export function useChecklistActions(
-  eventUid: string,
+  target: TaskTarget,
   items: ChecklistItem[],
+  isAway = false,
+  onText?: (uuid: string, isSaved: boolean) => void,
 ): ChecklistActions {
-  const { run, failed } = useRecordedAction("event-checklists")
+  const { run, failed, error } = useRecordedAction("event-checklists")
+  const [held, setHeld] = useState<readonly ChecklistItem[]>([])
+  const unsaved = held.filter(
+    ({ uuid }) => !items.some((item) => item.uuid === uuid),
+  )
+  // A field can still send its text after the student removed its task.
+  const removed = useRef(new Set<string>())
 
   // The uuid only when the task is saved: the caller focuses its row.
   const add = (): string | undefined => {
+    if (isAway) return undefined
     let uuid: string | undefined
     run("add", () => {
-      uuid = addTask(eventUid, "")
+      uuid = addTask(target, "")
     })
     return uuid
   }
 
   const setContent = (uuid: string, content: string) => {
-    run("setContent", () => void setTaskText(uuid, content))
+    if (removed.current.has(uuid)) return
+    if (isAway) {
+      let isKept = false
+      run("setContent", () => {
+        isKept = setTextOfTaskLeft(uuid, content)
+      })
+      onText?.(uuid, isKept)
+      return
+    }
+    const item = [...items, ...unsaved].find((one) => one.uuid === uuid)
+    const isSaved = run(
+      "setContent",
+      () => void setTaskText(uuid, content, item && { item, target }),
+    )
+    onText?.(uuid, isSaved)
+    setHeld((current) => {
+      const others = current.filter((one) => one.uuid !== uuid)
+      if (!isSaved && item) return [...others, { ...item, content }]
+      return others.length < current.length ? others : current
+    })
   }
 
   const setChecked = (uuid: string, isChecked: boolean) => {
+    if (isAway) return
     run("setChecked", () => void setTaskDone(uuid, isChecked))
   }
 
@@ -78,6 +121,7 @@ export function useChecklistActions(
   }
 
   const move = (uuid: string, delta: number) => {
+    if (isAway) return
     const order = items.map((item) => item.uuid)
     const from = order.indexOf(uuid)
     const to = from + delta
@@ -92,10 +136,17 @@ export function useChecklistActions(
     setChecked,
     moveUp: (uuid) => move(uuid, -1),
     moveDown: (uuid) => move(uuid, 1),
-    reorder: (order) => run("reorder", async () => saveOrder(order)),
+    reorder: async (order) =>
+      !isAway && run("reorder", async () => saveOrder(order)),
     remove: (uuid) => {
-      run("remove", () => void removeTask(uuid))
+      if (isAway) return
+      if (!run("remove", () => void removeTask(uuid))) return
+      removed.current.add(uuid)
+      onText?.(uuid, true)
+      setHeld((current) => current.filter((one) => one.uuid !== uuid))
     },
+    unsaved,
     failed,
+    hasChanged: error instanceof EventChangedError,
   }
 }

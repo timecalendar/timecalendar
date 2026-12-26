@@ -67,6 +67,13 @@ export const EXCEPTIONS = {
 } as const
 export type Exception = keyof typeof EXCEPTIONS
 
+/**
+ * What the device had received when nothing of this field waited there yet. A page that
+ * comes later is not on the screen, which keeps what waits.
+ */
+const getRead = ({ heard, over }: Write): Heard | null =>
+  over ? getRead(over) : heard
+
 export class Violation extends Error {
   readonly rule: string
   constructor(rule: string, message: string) {
@@ -102,6 +109,8 @@ type Write = {
   replaced: Write | null
   /** That one, or the creation that still waited for its answer. */
   under: Write | null
+  /** What this device had typed there, and waited for its answer, also when the account had it. */
+  over: Write | null
   /** A clock was changed before it was sent. */
   isUncertain: boolean
   /**
@@ -364,6 +373,9 @@ const getRestored = (item: LocalRecord): readonly LocalRecord[] =>
   }))
 const getRestoredKeys = (item: LocalRecord): readonly string[] =>
   getRestored(item).map(({ kind, record }) => `${kind}/${record}`)
+/** Under its new id. The one beside may be of another line with the same text. */
+const isInItsPlace = (dump: Dump, item: LocalRecord): boolean =>
+  dump.has(getRestoredKeys(item)[0] ?? "")
 /** A device that is signed in at the end. */
 export type Witness = Holding & {
   readonly id: number
@@ -404,7 +416,25 @@ type Asked = {
   readonly name: string
   readonly value: string
   readonly offeredAt: string
+  /**
+   * The line waits for the account: it is `restored`, "once all its texts are on the
+   * screen". When only a part came back, it stays closed, and "a closed line does not
+   * wait" (`design.md`).
+   */
+  readonly waits: boolean
 }
+/** The student deletes the item with this text, or types over it: it is asked for no more. */
+const isRemovedHere = (
+  { kind, name, value }: Asked,
+  before: Dump,
+  after: Dump,
+): boolean =>
+  [...before].some(
+    ([key, { kind: its, fields }]) =>
+      its === kind &&
+      encode(fields[name]) === value &&
+      encode(after.get(key)?.fields[name]) !== value,
+  )
 /** What goes with a copy of a device, or with its backup. */
 type Remembered = Pending & {
   readonly isDamaged: boolean
@@ -412,6 +442,8 @@ type Remembered = Pending & {
   readonly shown: ReadonlyMap<string, number>
   readonly clocks: readonly ClockChange[]
   readonly told: readonly Told[]
+  readonly taken: readonly LocalRecord[]
+  readonly asked: readonly Asked[]
   /** The last restore that it had compared its data with. */
   readonly heard: Restored | undefined
 }
@@ -446,6 +478,15 @@ const eventOf = (fields: Fields) => {
   const { personalEvent } = (fields.owner ?? {}) as { personalEvent?: string }
   return personalEvent === undefined ? null : `personalEvent/${personalEvent}`
 }
+/** The same owner, once its event was brought back under another id. */
+const restoredOwner = (value: string) => {
+  const owner = JSON.parse(value) as { personalEvent?: string } | null
+  if (!owner?.personalEvent) return value
+  const record = owner.personalEvent
+  return encode({
+    personalEvent: getRestoredId({ kind: "personalEvent", record }),
+  })
+}
 const isLink = (write: { what: string }) => fieldOf(write) === LINK
 const linkOf = ({ calendar }: LocalRecord) => calendar?.token ?? null
 /** A text that no account accepts, for the action `tooLong`. */
@@ -467,6 +508,8 @@ type Death = {
   readonly course: Heard | null
   /** What the screen of each device showed by then. */
   readonly screens: ReadonlyMap<number, Dump>
+  /** The devices that received it. */
+  readonly heardBy: Set<number>
 }
 /** A device with the data of an account, signed in or not. */
 export type Holder = {
@@ -617,6 +660,8 @@ export class Judge {
   readonly #copies = new Map<number, number>()
   /** Of the calendars that the server does not have now. */
   readonly #lostLinks = new Set<string>()
+  /** The links that a device still had when it joined an account without them. */
+  readonly #heldLinks: { what: string; value: string; at: number }[] = []
   /** When the clock of each device was changed. A copy has the one it came with. */
   readonly #clocks = new Map<number, readonly ClockChange[]>()
   /** Each time that 180 days went by. */
@@ -723,7 +768,7 @@ export class Judge {
 
   /**
    * The link of a calendar that a restore of the server brought back, in the
-   * account or on a device that starts the account again, and why no later one took
+   * account or on a device that starts or joins the account, and why no later one took
    * its place: it came when the calendar was there (D02, 7), its own calendar went
    * with the restore, or it never left its device. The restores of the other account
    * count too: a device takes its calendars from one to the other. An address with no
@@ -736,12 +781,19 @@ export class Judge {
     link: string,
     writes: readonly Write[],
   ): readonly Exception[] | null {
+    const isHeldAfter = (restoredAt: number) =>
+      this.#heldLinks.some(
+        (one) =>
+          one.what === what && one.value === link && one.at >= restoredAt,
+      )
     const had = this.#sides
       .flatMap(({ restores }) => restores)
-      .some(({ before, backUp, holders }) =>
-        [before, backUp.live, ...holders.map(({ dump }) => dump)].some(
-          (one) => this.#valueIn(one, what) === link,
-        ),
+      .some(
+        ({ at, before, backUp, holders }) =>
+          isHeldAfter(at) ||
+          [before, backUp.live, ...holders.map(({ dump }) => dump)].some(
+            (one) => this.#valueIn(one, what) === link,
+          ),
       )
     if (!isLink({ what }) || !had) return null
     const used: Exception[] = []
@@ -855,6 +907,7 @@ export class Judge {
       isFill = false,
       heard = null,
       creations = new Set(),
+      waits = new Set(),
       others = [],
     }: {
       isSignedIn?: boolean
@@ -862,12 +915,17 @@ export class Judge {
       heard?: Heard | null
       /** The fields of the creations that this device has no answer for. */
       creations?: ReadonlySet<string>
+      /** All the fields that this device has no answer for. */
+      waits?: ReadonlySet<string>
       /** What the other devices of the account show. */
       others?: readonly Dump[]
     } = {},
   ): void {
     this.#see(after)
     this.#show(device, after)
+    this.#asked = this.#asked.filter(
+      (one) => one.device !== device || !isRemovedHere(one, before, after),
+    )
     const pending = this.#pendingOf(device)
     for (const [key, record] of after) {
       const old = before.get(key)
@@ -922,6 +980,11 @@ export class Judge {
           broughtAt: null,
           replaced,
           under,
+          over: waits.has(`${key}.${field}`)
+            ? (replaced ??
+              this.#findOwn(device, what, previous) ??
+              this.#findTakenAway(what, previous))
+            : null,
           isUncertain: creation !== null && !isKnown,
           goesWith: isKnown ? creation : null,
           isClockChanged: false,
@@ -1095,10 +1158,56 @@ export class Judge {
             !writes.has(`${key}.${name}`),
         )
     this.#ask(
-      { device, account, offeredAt: offer.offeredAt },
+      { device, account, line: offer, after: after.dump },
       [offer, ...offer.tasks],
       (item, text) => !isFromAccount(item, text),
     )
+  }
+
+  /**
+   * Right after [Restaurer]. An item that this made shows every value of its line. The
+   * texts of each item asked for are on the screen. Or another text stands in its place,
+   * and they stay in a line that the student can open. `asked`: some of `offered`.
+   */
+  showsLines(
+    device: number,
+    offered: readonly OfferedText[],
+    asked: readonly OfferedText[],
+    before: Dump,
+    { dump, offers }: Holding,
+  ): void {
+    const itemsOf = (lines: readonly OfferedText[]) =>
+      lines.flatMap((line) => [line, ...line.tasks])
+    const isWhole = (item: LocalRecord, shown: LocalRecord) =>
+      Object.entries(item.fields).every(
+        ([name, value]) =>
+          // Its event has another id now.
+          name === "owner" || encode(shown.fields[name]) === encode(value),
+      )
+    const items = itemsOf(offered)
+    for (const [key, shown] of dump) {
+      const lines = items.filter((item) => getRestoredKeys(item).includes(key))
+      if (before.has(key) || lines.length === 0) continue
+      if (!lines.some((item) => isWhole(item, shown)))
+        throw new Violation(
+          "OFFER",
+          `device ${device} brings ${key} back as ${toText(shown.fields)}, and its line had ${toText(lines[0]?.fields)}`,
+        )
+    }
+    const left = itemsOf(offers.filter(({ restored }) => !restored))
+    for (const item of itemsOf(asked)) {
+      const hasTexts = (one: Omit<LocalRecord, "record">) =>
+        one.kind === item.kind &&
+        getTextsOf(item).every(
+          ({ name, value }) => encode(one.fields[name]) === value,
+        )
+      const others = isInItsPlace(dump, item) ? left : []
+      if (![...dump.values(), ...others].some(hasTexts))
+        throw new Violation(
+          "OFFER",
+          `the student of device ${device} asks for ${item.kind}/${item.record}, which does not come back`,
+        )
+    }
   }
 
   /**
@@ -1125,23 +1234,38 @@ export class Judge {
           )
         }),
       )
-      this.#ask({ device, account, offeredAt: offer.offeredAt }, back)
+      this.#ask({ device, account, line: offer, after }, back)
     }
   }
 
   /** The student has these texts on the screen again, and nobody loses one. */
   #ask(
-    from: Pick<Asked, "device" | "offeredAt"> & { account: number | null },
+    from: {
+      device: number
+      account: number | null
+      line: OfferedText
+      /** The screen after the press. */
+      after: Dump
+    },
     items: readonly LocalRecord[],
     isOnlyHere: (
       item: LocalRecord,
       text: Pick<Asked, "name" | "value">,
     ) => boolean = () => true,
   ): void {
-    const { device, account, offeredAt } = from
+    const { device, account, line, after } = from
     this.#taken.set(device, [...(this.#taken.get(device) ?? []), ...items])
     if (account === null) return
     this.#side(account).givenBack += toText(items)
+    const { offeredAt } = line
+    const waits = [line, ...line.tasks].every((item) =>
+      getTextsOf(item).every(({ name, value }) =>
+        [...after.values()].some(
+          ({ kind, fields }) =>
+            kind === item.kind && encode(fields[name]) === value,
+        ),
+      ),
+    )
     const texts = items.flatMap((item) =>
       getTextsOf(item)
         .filter((text) => isOnlyHere(item, text))
@@ -1151,6 +1275,7 @@ export class Judge {
           kind: item.kind,
           ...text,
           offeredAt,
+          waits,
         })),
     )
     this.#asked = [...this.#asked, ...texts]
@@ -1161,17 +1286,33 @@ export class Judge {
    * stays. Then this device still has the text that the student asked for, on the
    * screen or in a line: for the 30 days of that line, or until the account had it.
    * A `restored` line does not count, because no student can read it.
+   * Once it leaves the screen, a line has it, however old the first one was: "when this
+   * text loses, the line starts its 30 days then" (`design.md`). Not when only a part of
+   * the line came back: that line waits for nothing after its 30 days.
+   * And that line is open, because the student did not close it. One that was open
+   * before already announced the text, and keeps its date. It closes by itself only when
+   * another device brought all of it back (`design.md`). The limit there is a line with
+   * that text that was plainly closed before: they closed it, or a part of it could not
+   * come back.
    */
   keepsAsked(device: number, before: Holding, after: Holding): void {
-    const isIn = ({ dump, offers }: Holding, { kind, name, value }: Asked) =>
-      [
-        ...dump.values(),
-        ...getListed(offers).flatMap((offer) => [offer, ...offer.tasks]),
-      ].some((one) => one.kind === kind && encode(one.fields[name]) === value)
-    const lost = this.#asked.find(
+    const has =
+      ({ kind, name, value }: Asked) =>
+      (one: LocalRecord) =>
+        one.kind === kind && encode(one.fields[name]) === value
+    const isShown = ({ dump }: Holding, one: Asked) =>
+      [...dump.values()].some(has(one))
+    const linesOf = ({ offers }: Holding, one: Asked) =>
+      getListed(offers).filter((offer) =>
+        [offer, ...offer.tasks].some(has(one)),
+      )
+    const isIn = (holding: Holding, one: Asked) =>
+      isShown(holding, one) || linesOf(holding, one).length > 0
+    const mine = this.#asked.filter((one) => one.device === device)
+    const lost = mine.find(
       (one) =>
-        one.device === device &&
-        this.#now() - Date.parse(one.offeredAt) <= 30 * DAY &&
+        (this.#now() - Date.parse(one.offeredAt) <= 30 * DAY ||
+          (one.waits && isShown(before, one))) &&
         isIn(before, one) &&
         !isIn(after, one),
     )
@@ -1179,6 +1320,31 @@ export class Judge {
       throw new Violation(
         "ASKED",
         `device ${device} was asked for ${lost.value}, which no account had, and holds it nowhere any more`,
+      )
+    const since = this.#leastShown(device, this.#now())
+    const isBack = (offer: OfferedText) =>
+      [offer, ...offer.tasks].every((item) => isInItsPlace(after.dump, item))
+    const silent = mine.find((one) => {
+      const lines = linesOf(after, one)
+      const hasLeft = isShown(before, one) && !isShown(after, one)
+      // Without any line, the check above has decided.
+      if (!hasLeft || lines.length === 0) return false
+      const open = lines.filter(({ closed }) => !closed)
+      const earlier = linesOf(before, one)
+      const wereOpen = earlier.filter(({ closed }) => !closed)
+      if (open.length === 0)
+        return wereOpen.length === 0
+          ? earlier.length === 0
+          : !wereOpen.some(isBack)
+      return (
+        wereOpen.length === 0 &&
+        open.every(({ offeredAt }) => Date.parse(offeredAt) < since)
+      )
+    })
+    if (silent)
+      throw new Violation(
+        "ASKED",
+        `device ${device} was asked for ${silent.value}, which left the screen before the account had it, and has no open line with 30 new days`,
       )
   }
 
@@ -1247,6 +1413,28 @@ export class Judge {
       throw new Violation(
         "OFFER",
         `device ${device} showed ${left.value}, which waited for its answer, and has no line of 30 days for it now`,
+      )
+    // A line that never offered this text "starts its 30 days again" (`design.md`). One
+    // that is closed says what the screen has, and keeps its date.
+    const offered = before.flatMap(textsOf)
+    const isNew = ({ kind, name, value }: Text) =>
+      value !== NOTHING &&
+      !isEmptyText(value) &&
+      !offered.some(
+        (one) => one.kind === kind && one.name === name && one.value === value,
+      )
+    const aged = offers
+      .filter(
+        ({ offeredAt, closed }) =>
+          !closed &&
+          this.#leastShown(device, this.#now()) - Date.parse(offeredAt) > DAY,
+      )
+      .flatMap(textsOf)
+      .find(isNew)
+    if (aged)
+      throw new Violation(
+        "OFFER",
+        `device ${device} offers ${aged.value} for the first time, in a line that began more than a day ago`,
       )
     // Closed or not, a line has its 30 days.
     // A text that waits keeps its line, and what else is there has had them too.
@@ -1581,14 +1769,15 @@ export class Judge {
       this.#told.set(device, [...told, { at: this.#now(), ids }])
     const { writes, deletions, unheard, fills } = this.#pendingOf(device)
     const side = this.#side(account)
-    for (const deletion of unheard) {
-      const course = side.deaths.get(deletion.key)?.course
+    for (const { course, heardBy } of side.deaths.values())
       if (
         course?.epoch === heard?.epoch &&
         (heard?.position ?? 0) >= (course?.position ?? Infinity)
       )
+        heardBy.add(device)
+    for (const deletion of unheard)
+      if (side.deaths.get(deletion.key)?.heardBy.has(device))
         unheard.delete(deletion)
-    }
     this.#seeMerges(side, device, before, after)
     if ([...side.live.keys()].every((key) => after.has(key)))
       this.#damaged.delete(device)
@@ -1934,7 +2123,13 @@ export class Judge {
       if (!dump.has(key)) {
         side.dead.add(key)
         const screens = new Map(this.#screens)
-        side.deaths.set(key, { at: this.#now(), device, course, screens })
+        side.deaths.set(key, {
+          at: this.#now(),
+          device,
+          course,
+          screens,
+          heardBy: new Set(),
+        })
         const texts = this.#textsBeforeDeath(key, answered)
         textsBefore.set(key, texts)
         side.last.set(key, { ...fields, ...texts })
@@ -2116,6 +2311,13 @@ export class Judge {
     for (const [key, record] of after) {
       const name = this.#nameOf(key, record)
       side.known.add(name)
+      const link = { what: `${name}.${LINK}`, value: encode(linkOf(record)) }
+      if (
+        link.value !== NOTHING &&
+        this.#valueIn(before, link.what) === link.value &&
+        this.#valueIn(live, link.what) === NOTHING
+      )
+        this.#heldLinks.push({ ...link, at: this.#now() })
       for (const [field, one] of Object.entries(record.fields)) {
         const what = `${name}.${field}`
         const value = encode(one)
@@ -2173,6 +2375,7 @@ export class Judge {
           broughtAt: null,
           replaced: null,
           under: null,
+          over: null,
           isUncertain: false,
           goesWith: null,
           isClockChanged: false,
@@ -2326,6 +2529,8 @@ export class Judge {
       shown: new Map(this.#shown.get(device)),
       clocks: this.#clocks.get(device) ?? [],
       told: this.#told.get(device) ?? [],
+      taken: this.#taken.get(device) ?? [],
+      asked: this.#asked.filter((one) => one.device === device),
       heard:
         account === null
           ? undefined
@@ -2353,6 +2558,11 @@ export class Judge {
     this.#show(to, dump)
     this.#clocks.set(to, pending.clocks)
     this.#told.set(to, pending.told)
+    this.#taken.set(to, pending.taken)
+    this.#asked = [
+      ...this.#asked,
+      ...pending.asked.map((one) => ({ ...one, device: to })),
+    ]
     for (const write of [...this.#writes.values()].flat()) {
       if (write.holders.has(from) && this.#holds(dump, write))
         write.holders = new Set([...write.holders, to])
@@ -2421,8 +2631,9 @@ export class Judge {
   #savedAfter({ what, at, account, isSent }: Write): Write | null {
     const last = account === null ? null : this.#side(account).restores.at(-1)
     if (!last || isSent) return null
-    const saved = (this.#writes.get(what) ?? []).findLast((one) =>
-      this.#holds(last.backUp.live, one),
+    // The same value may have been typed again after the backup.
+    const saved = (this.#writes.get(what) ?? []).findLast(
+      (one) => one.at <= last.backUp.at && this.#holds(last.backUp.live, one),
     )
     return saved && saved.at > at ? saved : null
   }
@@ -2845,6 +3056,7 @@ export class Judge {
           one.acceptedAt.some((at) => at > (write.acceptedAt.at(-1) ?? 0)) &&
           wasThere(one),
       )
+    const spans = getSpans(side.restores, backUp.at)
     for (const writes of this.#writes.values()) {
       let isTaken = false
       let olderWaiting: readonly Write[] = []
@@ -2859,9 +3071,11 @@ export class Judge {
         )
         // A value comes again: the backup may hold the earlier one, and the value
         // in between comes back from a device that has it.
+        // The one that the account had by then is there, whoever typed it again.
         const isInBackup =
           this.#holds(dump, write) &&
-          writes.filter(({ value }) => value === write.value).length === 1
+          (writes.filter(({ value }) => value === write.value).length === 1 ||
+            write.enteredAt.some((at) => isIn(spans, at)))
         const isSame =
           this.#holds(dump, write) && this.#holds(side.live, write) && isAgreed
         const isKept =
@@ -2939,7 +3153,6 @@ export class Judge {
     side.reached = new Set(backUp.reached)
     side.live = dump
     // The account forgot these merges, and a device still has the calendar.
-    const spans = getSpans(side.restores, backUp.at)
     for (const [key, merge] of this.#merged)
       if (
         merge.side === side &&
@@ -3336,12 +3549,17 @@ export class Judge {
     )
   }
 
-  /** A task that came back by itself has the values of the deleted one. */
+  /**
+   * A task that came back by itself has the values of the deleted one. Its event may
+   * be the one that came back in place of the event of the deleted task.
+   */
   #isOfOriginal({ known }: Side, what: string, value: string): boolean {
     const end = what.lastIndexOf(".")
     const original = findOriginalTask(known, what.slice(0, end))
     return (this.#writes.get(`${original}${what.slice(end)}`) ?? []).some(
-      (write) => write.value === value,
+      (write) =>
+        write.value === value ||
+        (fieldOf(write) === "owner" && restoredOwner(write.value) === value),
     )
   }
 
@@ -3535,9 +3753,12 @@ export class Judge {
    * device, and the task is back from another one (`isBackElsewhere`). What is
    * typed in that task after the deletion counts as always. A sync that began
    * with this text and ended well had to send it. One that the account refused with
-   * its item did not leave either: a full account takes no new task.
+   * its item did not leave either: a full account takes no new task. Nor did one that
+   * the student typed over before the deletion.
    */
   #isDeletedUnsent(write: Write): boolean {
+    const isUnder = (one: Write | null): boolean =>
+      one !== null && (one === write || isUnder(one.replaced))
     const hadToLeave = (deletion: Deletion) =>
       this.#syncs.some(
         ({ device, account, from, to, refused }) =>
@@ -3553,7 +3774,7 @@ export class Judge {
       this.#deletions.some(
         (deletion) =>
           deletion.goneWith !== null &&
-          deletion.own.includes(write) &&
+          deletion.own.some(isUnder) &&
           !hadToLeave(deletion),
       )
     )
@@ -3739,7 +3960,7 @@ export class Judge {
     const itself = first.carriers.find(({ id }) => id !== creation?.id)
     if (!creation || !itself || itself.at <= creation.at) return false
     if (later.device === first.device) return false
-    const { heard } = later
+    const heard = getRead(later)
     const hasReceived =
       heard === null ||
       heard.epoch !== itself.course?.epoch ||
@@ -3896,7 +4117,8 @@ export class Judge {
    * between the two does not count: a change tells "up to which the device had read
    * everything at that moment" (D02, `seen`).
    */
-  #hasReceived({ heard }: Write, earlier: Write, sent: Carrier): boolean {
+  #hasReceived(later: Write, earlier: Write, sent: Carrier): boolean {
+    const heard = getRead(later)
     // One that arrives again before the 180 days does nothing.
     const last = earlier.carriers.findLast(
       (one) => one.at < sent.at && this.#isNew(earlier, one),
@@ -4156,7 +4378,8 @@ export class Judge {
    */
   #hasReplaced(typed: Write | undefined, last: Write): boolean {
     if (!typed) return false
-    const { at, device, heard, previous, value } = typed
+    const { at, device, previous, value } = typed
+    const heard = getRead(typed)
     return (
       previous === last.value ||
       this.#wasShown(device, last, at) ||
@@ -4310,32 +4533,39 @@ export class Judge {
       const hasIt = ({ dump, offers }: Holding) =>
         toText(getListed(offers)).includes(value) ||
         [...dump.values()].some((one) => encode(one.fields[field]) === value)
+      const isBesideItem = (one: LocalRecord) =>
+        one.kind === kind && one.record === getEarlierId({ ...one, record })
+      const broughtBackBy = (id: number) =>
+        [...this.#originsOf(id)].flatMap((one) => this.#taken.get(one) ?? [])
       const holds = ({ id, dump, offers }: Witness) =>
         hasIt({ dump, offers }) ||
         // It stood in the offer that another device restored with that text.
         isOwn({ id, fields: dump.get(restored)?.fields ?? {} }) ||
         [
           ...offers.flatMap((offer) => [offer, ...offer.tasks]),
-          ...[...this.#originsOf(id)].flatMap(
-            (one) => this.#taken.get(one) ?? [],
-          ),
+          ...broughtBackBy(id),
         ].some(
           (one) =>
             `${one.kind}/${one.record}` === item &&
             isOwn({ id, fields: one.fields }),
         ) ||
-        // Beside the item that is back on this device, it has an open line of its
-        // own, with an id made from the text (design.md). The student may close it. A
-        // line that is older than this deletion does not count.
-        (dump.has(restored) &&
+        // It came back from the line of its own that comes next.
+        broughtBackBy(id).some(
+          (one) => isBesideItem(one) && isOwn({ id, fields: one.fields }),
+        ) ||
+        // Beside the item that is back on this device, or was deleted again since, it
+        // has an open line of its own, with an id made from the text (design.md). The
+        // student may close it. A line that is older than this deletion does not count.
+        ((dump.has(restored) || this.#side(account).dead.has(restored)) &&
           offers.some(
             (one) =>
               !(one.closed && !this.#isClosedByStudent(id, one, first)) &&
               !one.restored &&
               Date.parse(one.offeredAt) >= this.#leastShown(id, first) &&
-              one.kind === kind &&
-              one.record === getEarlierId({ ...one, record }) &&
-              isOwn({ id, fields: one.fields }),
+              [one, ...one.tasks].some(
+                (part) =>
+                  isBesideItem(part) && isOwn({ id, fields: part.fields }),
+              ),
           ))
       // The server forgot who deleted it with a restore, and can tell nobody
       // new. A device that heard it before still holds the text. A restore may
@@ -4343,6 +4573,25 @@ export class Judge {
       const isThrownAway =
         !last.isTakenAway ||
         encode(this.#side(account).last.get(last.key)?.[field]) === value
+      // A restore took that deletion too, with the text: a device that had not received it
+      // before cannot hear of it any more. The others owe the text, and one of them has it.
+      // So does a device that still showed the text then.
+      const death = this.#side(account).deaths.get(last.key)
+      const takenBy = last.isTakenAway
+        ? this.#side(account).restores.find(
+            ({ at, backUp }) => at >= diedAt && !backUp.dead.has(last.key),
+          )
+        : undefined
+      const showedIt = ({ id }: Witness) => {
+        // A phone that was copied since shows what the first one did.
+        const [one] = [...this.#originsOf(id)].flatMap(
+          (origin) =>
+            takenBy?.holders.filter((held) => held.id === origin) ?? [],
+        )
+        return encode(one?.dump.get(last.key)?.fields[field]) === value
+      }
+      const isTellable = (one: Witness) =>
+        !takenBy || !death?.course || death.heardBy.has(one.id) || showedIt(one)
       const isTold =
         last.isSent &&
         isThrownAway &&
@@ -4355,11 +4604,15 @@ export class Judge {
         offeredOut.includes(value) ||
         devices.some((one) => last.holders.has(one.id) && hasIt(one))
       if (isTold && isOfCreator && isOffered) continue
-      const silent = isTold
-        ? devices.find((one) => one.joinedAt < first && !holds(one))
-        : offeredOut.includes(value) || devices.some(hasIt)
+      const nobody =
+        offeredOut.includes(value) || devices.some(hasIt)
           ? undefined
           : devices[0]
+      const silent = isTold
+        ? (devices.find(
+            (one) => one.joinedAt < first && isTellable(one) && !holds(one),
+          ) ?? (takenBy ? nobody : undefined))
+        : nobody
       const whyLeft = silent && isOfCreator ? this.#whyHoldersLeft(last) : null
       if (whyLeft) {
         this.#use(whyLeft)

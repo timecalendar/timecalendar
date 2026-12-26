@@ -517,13 +517,15 @@ describe("the line of a text that came back beside another one", () => {
     tasks,
   })
 
-  it("is one line with the item, deleted again with the same text", () => {
+  it("goes on waiting when the item is deleted again with the same text", () => {
     const deleted = [{ ...ref, discarded: asked.fields }]
     const after = read(bringBack(), () => {}, deleted)
-    // It has the task too, and both are on their way.
+    // The line of the item is about that item: one line too many loses nothing.
     expect(toLines(after)).toEqual([
-      { ...at(EVENT, "asked", ["text"]), restored: false },
+      { ...at(line.record, "asked", ["text"]), restored: true },
+      { ...at(EVENT, "asked", []), restored: false },
     ])
+    // The text is back beside the other one: both go.
     expect(read(after, (draft) => draft.unqueue(draft.queue)).offers).toEqual(
       [],
     )
@@ -558,6 +560,59 @@ describe("the line of a text that came back beside another one", () => {
       expect(toLines(draft)[0]?.restored).toBe(restored)
     },
   )
+
+  it.each([
+    [false, "gives its text to the open line that says it already"],
+    [true, "has a line of its own, when the item of that one is back too"],
+  ])("a text that loses, item back too: %s, %s", (isBackToo) => {
+    const draft = bringBack()
+    const record = getEarlierId({ ...asked, record: line.record })
+    const offeredAt = "2026-10-01T08:00:00.000Z"
+    const there = {
+      ...offerOf(asked.fields, { record, tasks: [], offeredAt }),
+      closed: false,
+    }
+    const open = new Draft({
+      ...toSnapshot(draft),
+      offers: [...draft.offers, there],
+    })
+    const after = read(open, (one) => {
+      one.unqueue(one.queue)
+      one.put(eventOf("theirs", beside))
+      const back = getRestoredId({ kind: "personalEvent", record })
+      if (isBackToo) one.put(eventOf("newer", back))
+    })
+    // Its 30 days are new. The line whose item is back closes by itself.
+    const next = getEarlierId({ ...asked, record })
+    expect(after.offers).toEqual(
+      isBackToo
+        ? [
+            { ...there, closed: true },
+            { ...there, record: next, offeredAt: NOW },
+          ]
+        : [{ ...there, offeredAt: NOW }],
+    )
+  })
+
+  it("takes the open line of the same text along, and that is one line", () => {
+    const draft = bringBack()
+    const next = getEarlierId({ ...asked, record: line.record })
+    const last = getEarlierId({ ...asked, record: next })
+    const open = offerOf(asked.fields, { record: last, closed: false })
+    const both = [...draft.offers, open]
+    const after = read(
+      new Draft({ ...toSnapshot(draft), offers: both }),
+      (one) => {
+        one.unqueue(one.queue)
+        one.put(eventOf("theirs", beside))
+        const back = getRestoredId({ kind: "personalEvent", record: last })
+        one.put(eventOf("newer", back))
+      },
+    )
+    expect(toLines(after)).toEqual([
+      { ...at(next, "asked", ["text"]), restored: false },
+    ])
+  })
 
   it("waits under its own id, when a line that is shown has the other one", () => {
     const another = { ...taskWith("another"), record: "another" }
@@ -615,7 +670,9 @@ describe("the line of a text that came back beside another one", () => {
       const waiting = bringBack()
       const [hidden] = waiting.offers
       if (!hidden) throw new Error("It is in no line")
-      const draft = moveOnto(hidden, toSnapshot(waiting))
+      // The student deletes the event of the one that moves, and has just closed it.
+      const from = { ...present, deletedHere: true, offeredAt: NOW }
+      const draft = moveOnto(hidden, { ...toSnapshot(waiting), from })
       expect(draft.offers[0]).toEqual(hidden)
       const later = Date.parse(NOW) + 31 * 24 * 60 * 60 * 1000
       const memory = { status: "on" } as Snapshot["memory"]
@@ -627,23 +684,31 @@ describe("the line of a text that came back beside another one", () => {
       expect(isExpired([])).toBe(true)
     })
 
-    it.each([false, true])(
-      "is open with the date of the one that moves, restored: %s",
-      (restored) => {
-        const there = { ...line, offeredAt: EARLIER, restored }
-        const draft = moveOnto(offerOf(asked.fields, there), {
-          from: { ...present, closed: false, offeredAt: NOW },
-        })
-        expect(draft.offers[0]).toEqual(
-          offerOf(asked.fields, { ...line, closed: false }),
-        )
-      },
-    )
+    it("is open with the date of the one that moves", () => {
+      const there = { ...line, offeredAt: EARLIER }
+      const draft = moveOnto(offerOf(asked.fields, there), {
+        from: { ...present, closed: false, offeredAt: NOW },
+      })
+      expect(draft.offers[0]).toEqual(
+        offerOf(asked.fields, { ...line, closed: false }),
+      )
+    })
+
+    it("has one more, open, when the one that is there waits", () => {
+      const hidden = offerOf(asked.fields, { ...line, restored: true })
+      const from = { ...present, closed: false, offeredAt: NOW }
+      const draft = moveOnto(hidden, { from })
+      const record = getEarlierId({ ...asked, record: line.record })
+      expect(draft.offers).toEqual([
+        hidden,
+        expect.objectContaining({ record: EVENT }),
+        { ...from, record },
+      ])
+    })
   })
 
   it.each<{ tasks: readonly string[]; more: Partial<OfferedText> }>([
     { tasks: ["text"], more: { closed: false } },
-    { tasks: ["text"], more: { restored: true } },
     // The student closed it: it is not in a line that opens.
     { tasks: [], more: {} },
   ])(

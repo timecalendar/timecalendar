@@ -29,6 +29,7 @@ const KIND_OF_TABLE: Record<string, string> = {
   userCalendars: "calendar",
   subjectOverrides: "subject",
   classMarks: "classMark",
+  dateMarks: "dateMark",
 }
 
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8")

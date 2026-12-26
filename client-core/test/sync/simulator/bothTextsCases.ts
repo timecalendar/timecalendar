@@ -25,7 +25,9 @@ import {
   step,
   sync,
   TASK,
+  tooLong,
   type,
+  typeDuringAnswer,
   upgrade,
 } from "./cases"
 import { makeRefused } from "./judge"
@@ -753,8 +755,121 @@ const BACK_WITHOUT_NOTE = [
   },
 ]
 
+/** What device 1 gives back after a restore hides the text of device 2 on its screen. */
+const TYPED_OVER_REPAIR = define(
+  "both texts: one that was hidden by what the device gives back is not replaced by an edit",
+  script(
+    [EVENT],
+    0,
+    [
+      add(0),
+      type(0, "first"),
+      sync(0),
+      sync(1),
+      sync(2),
+      backUpServer,
+      type(0, "taken"),
+      sync(0),
+      sync(1),
+      restoreServer,
+      sync(2),
+      type(2, "account"),
+      sync(2),
+      step(1),
+      step(1),
+      type(1, "local"),
+      remove(1),
+      sync(1),
+      sync(0),
+      sync(2),
+    ],
+    { devices: 3 },
+  ),
+  {
+    check: all(
+      show(0, ["account"], ["taken"]),
+      show(1, ["account"]),
+      show(2, ["account"]),
+    ),
+  },
+)
+
+/**
+ * Seed 82002381 of the lines. Device 1 types over the text that it sent, and brings the
+ * newer one back from a line of its own. Device 0 still offers the one it replaced.
+ */
+const TYPED_OVER_THEN_BACK = define(
+  "both texts: the newer one is brought back from a line of its own, and stays",
+  script([EVENT, TASK], 0, [
+    add(0),
+    add(0, 1),
+    typeTask(0, "old"),
+    add(0, 1),
+    { ...typeTask(0, "other"), n: 1 },
+    sync(0),
+    sync(1),
+    remove(1, 1, 1),
+    sync(1),
+    { ...typeTask(0, "other again"), n: 1 },
+    sync(0),
+    remove(0),
+    typeTask(1, "sent"),
+    sync(1),
+    bringBack(0),
+    typeTask(1, "typed over it"),
+    sync(0),
+    sync(1),
+    bringBack(1),
+  ]),
+  {
+    check: holds(
+      "task",
+      { text: "old" },
+      { text: "other again" },
+      { text: "typed over it" },
+    ),
+  },
+)
+
+/**
+ * Seed 85000590 of the lines. Device 0 types over a text that it has seen, and the newer
+ * one gets a line of its own beside the task that is back. That one is deleted again.
+ */
+const besideThenDeleted = (name: string, ...last: readonly Action[]) =>
+  define(
+    `both texts: the newer one has a line of its own, and ${name}`,
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0),
+        add(0, 1),
+        sync(0),
+        sync(1),
+        sync(2),
+        typeTask(1, "seen"),
+        sync(1),
+        sync(0),
+        remove(2),
+        step(2),
+        typeTask(1, "brought back"),
+        sync(1),
+        bringBack(1),
+        sync(1),
+        typeTask(0, "typed over it"),
+        ...last,
+      ],
+      { devices: 3 },
+    ),
+  )
+const BESIDE_THEN_DELETED = [
+  besideThenDeleted("the task that is back is deleted", remove(1, 1)),
+  besideThenDeleted("the event that is back is deleted", sync(0), remove(0)),
+]
+
 /** Without a check of their own: the rules of the judge find the bug. */
 export const BOTH_TEXTS_SPOTS = [
+  { bug: "typedSawHidden", one: TYPED_OVER_REPAIR },
   {
     bug: "typedHidesOther",
     one: define(
@@ -793,6 +908,76 @@ export const BOTH_TEXTS_SPOTS = [
   ...MOVED_SPOTS,
   ...RESTORED,
   ...BACK_WITHOUT_NOTE,
+]
+
+/** The text of the account comes while one typed here waits, and it is typed again. */
+const accountText = [type(0, "account"), sync(0)]
+const TYPED_TWICE: readonly Case[] = [
+  three(
+    "one that a first edit hid is not replaced by a second one",
+    [
+      ...accountText,
+      typeDuringAnswer(1, "local 1"),
+      type(1, "local 2"),
+      remove(2),
+      sync(2),
+    ],
+    all(show(1, ["account", "old"], ["local 2"]), show(0, ["account", "old"])),
+  ),
+  three(
+    "one that a refused edit hid is not replaced by its correction",
+    [
+      tooLong(1),
+      sync(1),
+      ...accountText,
+      sync(1),
+      type(1, "local 2"),
+      remove(2),
+      sync(2),
+    ],
+    all(show(1, ["account", "old"], ["local 2"]), show(0, ["account", "old"])),
+  ),
+  three(
+    "one that a first edit hid in a full download is not replaced by a second one",
+    [
+      downgrade(1),
+      sync(1),
+      ...accountText,
+      type(1, "local 1"),
+      upgrade(1),
+      typeDuringAnswer(1, "local 2"),
+      type(1, "local 3"),
+      remove(2),
+      sync(2),
+    ],
+    all(show(1, ["account", "old"], ["local 3"]), show(0, ["account", "old"])),
+  ),
+  three(
+    "one that two edits hid is offered everywhere when the same device deletes the item",
+    [
+      ...accountText,
+      typeDuringAnswer(1, "local 1"),
+      type(1, "local 2"),
+      remove(1),
+    ],
+    all(
+      show(0, ["account", "old"]),
+      show(1, ["account", "old"]),
+      show(2, ["account", "old"]),
+    ),
+  ),
+  three(
+    "one that was received before two edits is replaced by them",
+    [
+      ...accountText,
+      sync(1),
+      type(1, "local 1"),
+      type(1, "local 2"),
+      remove(2),
+      sync(2),
+    ],
+    all(show(1, ["local 2", "old"]), show(0, ["account", "old"])),
+  ),
 ]
 
 /** A restore brings a text back, and the device that deletes the item saw it replaced. */
@@ -860,9 +1045,12 @@ const ANSWER_LOST = three(
 )
 
 export const BOTH_TEXTS: readonly Case[] = [
+  ...TYPED_TWICE,
   ...SEEN_REPLACED,
   ANSWER_LOST,
   JOINED_THEN_DELETED,
+  TYPED_OVER_THEN_BACK,
+  ...BESIDE_THEN_DELETED,
   ...BOTH_TEXTS_SPOTS.map(({ one }) => one),
   ...TASKS,
   ...EVENTS,

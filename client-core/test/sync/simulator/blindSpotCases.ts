@@ -27,6 +27,7 @@ import {
   SUBJECT,
   sync,
   TASK,
+  title,
   type,
   typeDuringAnswer,
   upgrade,
@@ -2052,27 +2053,6 @@ const NO_TIME_TO_COMPARE = ["firstWins", "firstArrivalStays"].map((bug) =>
 const NOT_AS_FAR_AS_IT_WAS = [
   spot(
     "positionStays",
-    "blind spot: a device reads all again before it types, and the server forgets the ids",
-    script(
-      [EVENT],
-      0,
-      [
-        add(1),
-        type(1, "A"),
-        step(1),
-        { a: "replay", n: 0 },
-        upgrade(1),
-        step(1),
-        type(1, "B"),
-        clock(1, 60),
-        { a: "forget" },
-        sync(1),
-      ],
-      { isCut: true, oldApp: true },
-    ),
-  ),
-  spot(
-    "positionStays",
     "blind spot: another device reads all again before it types, with a wrong clock",
     script(
       [EVENT],
@@ -2702,7 +2682,8 @@ const NEVER_LEFT = [
 ]
 
 /** Device 1 brings a task back in its event, types there, sends it and deletes both. */
-const typedInTheirTask = (...before: readonly Action[]) =>
+const typedInTheirTask = (...before: readonly Action[]) => typedAndSent(before)
+const typedAndSent = (before: readonly Action[], ...after: readonly Action[]) =>
   script([EVENT, TASK], 2, [
     typeTask(0, "9"),
     sync(0),
@@ -2717,6 +2698,7 @@ const typedInTheirTask = (...before: readonly Action[]) =>
     typeTask(1, "10"),
     sync(1),
     sync(0),
+    ...after,
     remove(1),
   ])
 
@@ -2739,6 +2721,11 @@ const AFTER_ITS_DELETION = [
     "textNotSent",
     "blind spot: a task is deleted here with its event, after a sync that did not send its text",
     typedInTheirTask(),
+  ),
+  spot(
+    "textNotSent",
+    "blind spot: the same, and another text is typed over it before the deletion",
+    typedAndSent([], typeTask(1, "11")),
   ),
   spot(
     "textNotSent",
@@ -2867,6 +2854,160 @@ const ADDED_AGAIN_LATER = spot(
   ),
 )
 
+/** Right after [Restaurer], the screen shows what the line had. */
+const COMES_BACK_WHOLE = [
+  spot(
+    "comesBackWithoutNote",
+    "blind spot: the student brings an event back, and its note is not there",
+    script([EVENT], 1, [
+      type(0, "a note", note),
+      sync(0),
+      remove(1),
+      sync(1),
+      bringBack(1),
+    ]),
+  ),
+  spot(
+    "comesBackAlone",
+    "blind spot: the student brings a line of three items back, and only the event comes",
+    script([EVENT, TASK], 1, [
+      add(0, 1),
+      typeTask(0, "one"),
+      add(0, 1),
+      { ...typeTask(0, "two"), n: 1 },
+      sync(0),
+      remove(1),
+      sync(1),
+      bringBack(1),
+    ]),
+  ),
+  // The task is back already with another text, so its own one stays in the line.
+  spot(
+    "partHidden",
+    "blind spot: a part of a line cannot come back, and no list shows it",
+    script([EVENT, TASK], 1, [
+      add(0, 1),
+      typeTask(0, "one"),
+      add(0, 1),
+      { ...typeTask(0, "two"), n: 1 },
+      sync(0),
+      remove(1),
+      sync(1),
+      sync(0),
+      bringBack(0),
+      typeTask(0, "one, later"),
+      remove(0, 1, 1),
+      sync(0),
+      sync(1),
+      bringBack(1),
+    ]),
+  ),
+]
+
+/**
+ * Device 0 deletes an event, with a title of device 2 that it had not received. Then a
+ * restore takes both, and device 1 deletes the event of the backup.
+ */
+const takenWithItsDeletion = (...then: readonly Action[]) =>
+  script(
+    [EVENT],
+    1,
+    [
+      add(2),
+      sync(2),
+      sync(0),
+      remove(0, 0, 1),
+      edit(2, title, 0, 1),
+      sync(1),
+      step(2),
+      sync(0),
+      remove(1, 0, 1),
+      ...then,
+      restoreServer,
+    ],
+    three,
+  )
+const TAKEN_WITH_ITS_DELETION = [
+  // Device 1 never received that deletion, and has no title to offer. Device 0 has.
+  spot(
+    "discarded",
+    "blind spot: a restore takes a deletion, and a device that received it says nothing",
+    takenWithItsDeletion(),
+  ),
+  spot(
+    "forgetsAfterRestore",
+    "blind spot: a restore takes a deletion, and a device forgets what it offered",
+    takenWithItsDeletion(sync(1)),
+    { accepts: ["restoredItem"] },
+  ),
+  // Only device 2 is left to offer it.
+  spot(
+    "saysNothingNew",
+    "blind spot: a restore takes a deletion, and in the end nobody has the title",
+    takenWithItsDeletion(signOut(0)),
+  ),
+  // Device 0 has it too. But device 2 showed it until that deletion.
+  spot(
+    "saysNothingNew",
+    "blind spot: a restore takes a deletion, and a device that shows the title says nothing",
+    takenWithItsDeletion(),
+  ),
+]
+
+/** The student asks for a text on day 29, and the account says on day 31 that it lost. */
+const ASKED_LATE = spot(
+  "oldLineTakesNewOne",
+  "blind spot: a text was asked for on day 29, and has no line on day 31",
+  script(
+    [EVENT],
+    0,
+    [
+      add(0),
+      sync(0),
+      sync(1),
+      type(0, "typed"),
+      sync(0),
+      remove(1),
+      sync(1),
+      sync(0),
+      wait(29 * 24),
+      bringBack(1),
+      sync(1),
+      remove(1),
+      sync(1),
+      bringBack(0),
+      wait(2 * 24),
+      sync(0),
+    ],
+    three,
+  ),
+)
+
+/**
+ * The title of the backup was put back, and device 0 is signed out with a change that
+ * waits: only a title could win over that one (D02, loss 3), and here it is a note.
+ */
+const NOTE_WAITS_SIGNED_OUT = spot(
+  "noteIsTitle",
+  "blind spot: a title of the backup is lost while a note waits on a device that is signed out",
+  script([EVENT], 1, [
+    type(1, "same"),
+    sync(1),
+    type(1, "A"),
+    sync(1),
+    backUpServer,
+    signOut(0, "keep"),
+    type(1, "between"),
+    sync(1),
+    type(1, "A"),
+    sync(1),
+    type(0, "same", note),
+    restoreServer,
+    signIn(0),
+    sync(1),
+  ]),
+)
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -2919,5 +3060,9 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...THIRTY_DAYS,
   ...HAD_ANOTHER_LINE,
   ADDED_AGAIN_LATER,
+  ...COMES_BACK_WHOLE,
+  ...TAKEN_WITH_ITS_DELETION,
+  ASKED_LATE,
+  NOTE_WAITS_SIGNED_OUT,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

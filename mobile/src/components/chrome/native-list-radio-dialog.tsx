@@ -25,15 +25,25 @@ import { useState } from "react"
 import { Platform, useWindowDimensions } from "react-native"
 
 import { useDialogColorRoles } from "@/components/chrome/compose-app-colors"
-import { SeededComposeHost } from "@/components/chrome/compose-host"
+import {
+  SeededComposeHost,
+  useResolvedScheme,
+} from "@/components/chrome/compose-host"
 import { composeOuterMargin } from "@/components/chrome/compose-outer-margin"
 import { composeSemantics } from "@/components/chrome/compose-semantics"
 import { useAssertOutsideNativeList } from "@/components/chrome/native-list-context"
-import { isAccessibilityTextSize } from "@/theme"
+import { Colors, isAccessibilityTextSize } from "@/theme"
+
+/** Small lines under an answer. What is `strong` closes its line, in bold. */
+export type NativeListRadioDialogHint = {
+  text: string
+  strong?: string | undefined
+}
 
 type NativeListRadioDialogOption<Value extends string> = {
   label: string
   value: Value
+  hint?: readonly NativeListRadioDialogHint[] | undefined
 }
 
 type NativeListRadioDialogProps<Value extends string> = {
@@ -41,14 +51,24 @@ type NativeListRadioDialogProps<Value extends string> = {
   title: string
   cancelLabel: string
   value: Value
+  /** Without any, the dialog only asks to confirm. */
   options: readonly NativeListRadioDialogOption<Value>[]
   testID: string
+  /** What the student must read before the answers. */
+  notice?: string | undefined
+  /** What comes with the answer, under them all. */
+  notes?: readonly string[] | undefined
   /**
    * With a confirm label the dialog is a confirmation dialog (M3): a tap only
    * moves the selection, and the confirm button commits it. Without one, a
    * tap selects and closes (the simple-dialog pattern for settings).
    */
   confirmLabel?: string | undefined
+  /** The answer deletes something. */
+  isDestructive?: boolean | undefined
+  isConfirmDisabled?: boolean | undefined
+  /** A tap before the confirmation. `value` is then the one that is picked. */
+  onPick?: ((value: Value) => void) | undefined
   onSelect: (value: Value) => void
   onDismiss: () => void
 }
@@ -68,7 +88,11 @@ const ROW_PADDING = 12
 const LABEL_GAP = 12
 const RADIO_SIZE = 24
 
+const TEXT_GAP = 16
+
 const labelStyle = { typography: "bodyLarge", letterSpacing: 0 } as const
+const textStyle = { typography: "bodyMedium", letterSpacing: 0 } as const
+const strongStyle = { fontWeight: "bold" } as const
 
 /**
  * Android: one choice among a few, in a dialog. Use it for a setting with a short
@@ -95,6 +119,22 @@ export function NativeListRadioDialog<Value extends string>(
   )
 }
 
+/** The room and the title for this window and this size of text. */
+function useDialogLayout() {
+  const { height, fontScale } = useWindowDimensions()
+  const largeText = isAccessibilityTextSize(fontScale)
+  const short = height < (largeText ? LARGE_TEXT_SHORT_WINDOW : SHORT_WINDOW)
+  const shortTypography = largeText ? "titleSmall" : "titleMedium"
+  return {
+    short,
+    titleTypography: short ? shortTypography : "headlineSmall",
+    margins: [
+      largeText ? LARGE_TEXT_EDGE_MARGIN : EDGE_MARGIN,
+      short ? SHORT_WINDOW_EDGE_MARGIN : EDGE_MARGIN,
+    ],
+  } as const
+}
+
 function RadioDialog<Value extends string>({
   title,
   cancelLabel,
@@ -102,20 +142,22 @@ function RadioDialog<Value extends string>({
   value,
   options,
   testID: dialogTestID,
+  notice,
+  notes,
+  isDestructive = false,
+  isConfirmDisabled = false,
+  onPick,
   onSelect,
   onDismiss,
 }: NativeListRadioDialogProps<Value>) {
   const palette = useMaterialColors()
-  const { height, fontScale } = useWindowDimensions()
-  const largeText = isAccessibilityTextSize(fontScale)
-  const short = height < (largeText ? LARGE_TEXT_SHORT_WINDOW : SHORT_WINDOW)
+  const scheme = useResolvedScheme()
+  const { short, titleTypography, margins } = useDialogLayout()
   // Mounted only while visible, so each opening starts from `value`.
   const [pending, setPending] = useState(value)
   const confirms = confirmLabel !== undefined
-  const selected = confirms ? pending : value
-  const pick = confirms ? setPending : onSelect
-  const shortTypography = largeText ? "titleSmall" : "titleMedium"
-  const titleTypography = short ? shortTypography : "headlineSmall"
+  const selected = confirms && !onPick ? pending : value
+  const pick = confirms ? (onPick ?? setPending) : onSelect
   const heading = (
     <MaterialText
       color={palette.onSurface}
@@ -134,13 +176,7 @@ function RadioDialog<Value extends string>({
       key={short ? "short" : "tall"}
       // The default width of the platform leaves too little for the largest text.
       properties={{ usePlatformDefaultWidth: false }}
-      modifiers={[
-        testID(dialogTestID),
-        composeOuterMargin(
-          largeText ? LARGE_TEXT_EDGE_MARGIN : EDGE_MARGIN,
-          short ? SHORT_WINDOW_EDGE_MARGIN : EDGE_MARGIN,
-        ),
-      ]}
+      modifiers={[testID(dialogTestID), composeOuterMargin(...margins)]}
       onDismissRequest={onDismiss}
     >
       {short ? null : <AlertDialog.Title>{heading}</AlertDialog.Title>}
@@ -153,17 +189,14 @@ function RadioDialog<Value extends string>({
           ]}
         >
           {short ? heading : null}
-          <Column modifiers={[fillMaxWidth(), selectableGroup()]}>
-            {options.map((option) => (
-              <RadioRow
-                key={option.value}
-                label={option.label}
-                selected={option.value === selected}
-                testID={`${dialogTestID}-${option.value}`}
-                onSelect={() => pick(option.value)}
-              />
-            ))}
-          </Column>
+          <DialogBody
+            notice={notice}
+            options={options}
+            notes={notes}
+            selected={selected}
+            testID={dialogTestID}
+            onPick={pick}
+          />
         </Column>
       </AlertDialog.Text>
       <AlertDialog.DismissButton>
@@ -178,7 +211,11 @@ function RadioDialog<Value extends string>({
       {confirms ? (
         <AlertDialog.ConfirmButton>
           <TextButton
-            onClick={() => onSelect(pending)}
+            onClick={() => onSelect(selected)}
+            enabled={!isConfirmDisabled}
+            {...(isDestructive && {
+              colors: { contentColor: Colors[scheme].destructiveAction },
+            })}
             modifiers={[testID(`${dialogTestID}-confirm`)]}
           >
             <MaterialText>{confirmLabel}</MaterialText>
@@ -189,14 +226,76 @@ function RadioDialog<Value extends string>({
   )
 }
 
+/** What scrolls: the notice, the answers, then what comes with them. */
+function DialogBody<Value extends string>({
+  notice,
+  options,
+  notes = [],
+  selected,
+  testID: bodyTestID,
+  onPick,
+}: Pick<
+  NativeListRadioDialogProps<Value>,
+  "notice" | "options" | "notes" | "testID"
+> & {
+  selected: Value
+  onPick: (value: Value) => void
+}) {
+  const palette = useMaterialColors()
+  return (
+    <>
+      {notice === undefined ? null : (
+        <MaterialText
+          color={palette.onSurface}
+          style={textStyle}
+          modifiers={[
+            testID(`${bodyTestID}-notice`),
+            padding(0, 0, 0, TEXT_GAP),
+          ]}
+        >
+          {notice}
+        </MaterialText>
+      )}
+      <Column modifiers={[fillMaxWidth(), selectableGroup()]}>
+        {options.map((option) => (
+          <RadioRow
+            key={option.value}
+            label={option.label}
+            hint={option.hint}
+            selected={option.value === selected}
+            testID={`${bodyTestID}-${option.value}`}
+            onSelect={() => onPick(option.value)}
+          />
+        ))}
+      </Column>
+      {notes.map((note, index) => (
+        <MaterialText
+          key={note}
+          color={palette.onSurface}
+          style={textStyle}
+          modifiers={
+            index === 0 && options.length === 0
+              ? []
+              : [padding(0, TEXT_GAP, 0, 0)]
+          }
+        >
+          {note}
+        </MaterialText>
+      ))}
+    </>
+  )
+}
+
 /** The whole line is the target: 24 dp of text or circle, and 12 above and under. */
 function RadioRow({
   label,
+  hint = [],
   selected,
   testID: rowTestID,
   onSelect,
 }: {
   label: string
+  hint?: readonly NativeListRadioDialogHint[] | undefined
   selected: boolean
   testID: string
   onSelect: () => void
@@ -228,9 +327,23 @@ function RadioRow({
           defaultMinSize({ minHeight: RADIO_SIZE }),
         ]}
       >
-        <MaterialText color={palette.onSurface} style={labelStyle}>
-          {label}
-        </MaterialText>
+        <Column>
+          <MaterialText color={palette.onSurface} style={labelStyle}>
+            {label}
+          </MaterialText>
+          {hint.map(({ text, strong }) => (
+            <MaterialText
+              key={text}
+              color={palette.onSurfaceVariant}
+              style={textStyle}
+            >
+              {text}
+              {strong === undefined ? null : (
+                <MaterialText style={strongStyle}>{strong}</MaterialText>
+              )}
+            </MaterialText>
+          ))}
+        </Column>
       </Box>
     </Row>
   )

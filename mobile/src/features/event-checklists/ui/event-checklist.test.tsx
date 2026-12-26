@@ -7,7 +7,8 @@ import {
   within,
 } from "@testing-library/react-native"
 import { STATES } from "@timecalendar/client-core/sync/testing"
-import { Keyboard, Platform, StyleSheet, TextInput } from "react-native"
+import type { ComponentProps } from "react"
+import { Keyboard, Platform, StyleSheet, Text, TextInput } from "react-native"
 import { GestureHandlerRootView, State } from "react-native-gesture-handler"
 import {
   fireGestureHandler,
@@ -22,6 +23,7 @@ import {
 } from "@/features/event-checklists/data"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
+import { inSeries } from "@/test-support/weekly-series"
 import { Colors } from "@/theme"
 import { contrastRatio } from "@/theme/contrast"
 
@@ -67,12 +69,13 @@ const actions = {
   moveDown: jest.fn(),
   reorder: jest.fn((_order: readonly string[]) => Promise.resolve(true)),
   remove: jest.fn(),
+  unsaved: [] as ChecklistItem[],
   failed: false,
 }
 
 // GestureDetector requires the root view the app layout mounts.
 function renderChecklist(
-  props: { onReorderActiveChange?: (active: boolean) => void } = {},
+  props: Partial<ComponentProps<typeof EventChecklist>> = {},
 ) {
   return render(<EventChecklist eventUid="ev-1" {...props} />, {
     wrapper: GestureHandlerRootView,
@@ -165,6 +168,60 @@ describe("EventChecklist", () => {
       ),
     ).toHaveStyle({ color: Colors.light.actionText })
     expect(screen.queryByTestId("checklist-progress")).toBeNull()
+  })
+
+  describe("of an event that repeats", () => {
+    const ADD = "Add a task to the checklist"
+
+    it("takes a task on each of its dates", async () => {
+      const date = {
+        uid: "ev-1",
+        day: "2026-10-22",
+        isOnce: false,
+        family: "basket",
+        startsAt: new Date("2026-10-22T16:30:00Z"),
+        zone: "Europe/Paris",
+      }
+      await renderChecklist({ series: inSeries(), date })
+      await fireEvent.press(screen.getByLabelText(ADD))
+      expect(actions.add).toHaveBeenCalledTimes(1)
+      expect(mockUseChecklistActions).toHaveBeenLastCalledWith(
+        date,
+        [],
+        false,
+        undefined,
+      )
+    })
+
+    it("is not there without tasks when this version does not know the rule", async () => {
+      await renderChecklist({
+        series: inSeries({ rule: null }),
+        before: <Text>Before</Text>,
+      })
+      expect(screen.queryByRole("header")).toBeNull()
+      expect(screen.queryByLabelText(ADD)).toBeNull()
+      expect(screen.queryByText("Before")).toBeNull()
+    })
+
+    it("shows the tasks that the event had before it repeated, and adds none", async () => {
+      mockUseChecklist.mockReturnValue([item()])
+      await renderChecklist({
+        series: inSeries({ rule: null }),
+        before: <Text>Before</Text>,
+      })
+      expect(
+        screen.getByRole("header", { name: "Tasks for this event" }),
+      ).toBeOnTheScreen()
+      expect(screen.getByRole("checkbox")).toBeOnTheScreen()
+      expect(screen.getByText("Before")).toBeOnTheScreen()
+      expect(screen.queryByLabelText(ADD)).toBeNull()
+    })
+
+    it("takes a task on a date that is an event of its own", async () => {
+      await renderChecklist({ series: inSeries({ rule: null, isOwn: true }) })
+      await fireEvent.press(screen.getByLabelText(ADD))
+      expect(actions.add).toHaveBeenCalledTimes(1)
+    })
   })
 
   it("renders an item's content + a checkbox exposing its checked state", async () => {
@@ -513,6 +570,19 @@ describe("EventChecklist", () => {
       ),
     ).toBeTruthy()
   })
+
+  it("keeps the text of a task that is gone, until it is saved or removed", async () => {
+    mockUseChecklist.mockReturnValue([item({ uuid: "u-1", order: 1 })])
+    mockUseChecklistActions.mockReturnValue({
+      ...actions,
+      unsaved: [item({ uuid: "u-2", content: "Goggles and gloves", order: 2 })],
+      failed: true,
+    })
+    await renderChecklist()
+    expect(renderedOrder()).toEqual(["u-1", "u-2"])
+    expect(noteText("u-2")).toBe("Goggles and gloves")
+  })
+
   it("focuses the added item exactly once — later re-renders never steal focus back (G3-C5)", async () => {
     // The jest TextInput mock exposes `focus` as a shared prototype jest.fn.
     const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus

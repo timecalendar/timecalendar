@@ -37,7 +37,8 @@ makes the public texts about the account appear.
   compares it with the shared move.
 - `examples/repeats.json` runs there too: `sharedRepeats.test.ts` on the website and
   `personal-events/data/shared-repeats.test.ts` on the phone, each with the time zones
-  of its own tests.
+  of its own tests. The tests of a store can import what reads its edits
+  (`@timecalendar/client-core/test/seriesEdits`), and no code of an app may.
 - Each app compiles the source with its own tools. A pattern with the `u` flag
   must not name halves of emojis: Babel can rewrite it into another pattern.
 - A change here reaches the students' phones with the next app update, like a
@@ -63,14 +64,14 @@ engine that both apps ship. No app uses any of it yet.
 | `sync/engine`        | `sync/engine`         | `createSyncClient` (`CreateSyncClient`) and the rows of an edit (`QueueEdit`)                          | T19       |
 | `sync/comparison`    | `sync/comparison`     | `Compare`: a device against a full download                                                            | T42       |
 | `sync/configuration` | `sync/configuration`  | Reading the public configuration (`ClientConfiguration`)                                               | T16       |
-| `sync/format`        | `sync`, `sync/format` | `SYNC_FORMAT`, and the format of each app, which the store build of the phone app reads                | T50       |
+| `sync/format`        | `sync`, `sync/format` | `SYNC_FORMAT`, which the store build of the phone app reads too                                        | T50       |
 
 A change of the contract is a pull request of its own.
 
-**An app says its own format**, and not the highest one that this package knows.
-`SYNC_FORMAT` is 2 since repeating events. The website shows them and says 2. The phone
-still says 1 (`PHONE_SYNC_FORMAT`): it keeps the new fields and the new kind `dateMark` as
-they came, shows nothing of them and says nothing of them, and says 2 once it shows them.
+**An app says a format once it has a place for all of it.** `SYNC_FORMAT` is 2 since
+repeating events, and the website and the phone both say it. When a next one comes first in
+this package, each app goes on saying 2 from a constant of its own beside `SYNC_FORMAT`: it
+keeps the new fields and kinds as they came, and says nothing of them.
 `format.test.ts` holds the names, types and required fields of each format. Those of a
 format that an app already says never change.
 
@@ -147,7 +148,7 @@ const client = createSyncClient({
   server,
   whenDeleted,
   compare,
-  format: PHONE_SYNC_FORMAT, // the one of this app: SYNC_FORMAT on the website
+  format: SYNC_FORMAT,
 })
 await client.start() // once, when the app opens
 const { retryAfterMs } = await client.syncNow()
@@ -565,9 +566,18 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
   never did.
 - An event whose start or end is damaged never shows. When it is a changed date, the
   series does not show that date either.
+- **A changed date must not be changed when nobody can read the series that covers its
+  name.** `unsureDates` gives these events, by their id. A changed date names the first
+  series of its family only, so the rule that counts can be the one of a later part. The
+  student can delete such a date: `planSeriesEdit` then marks its name as removed, or a
+  device that reads the rule would show it again.
 - A series cut in two is two series, and each shows its dates until the first one of the
   next. Two that start on the same date both show, so nothing the student typed is
   hidden.
+- **A changed date that two series give is of neither.** Two devices each cut a series on
+  one day, and its name then says no longer which part it is of. It is an ordinary event:
+  its form says "Jamais", it is changed and deleted alone, without a question, and "all" of
+  one part leaves it as it is.
 - `untilAfterTimes` turns "10 times" into the day to save in `until`, or answers null
   when no rule could be saved with that end, after 2199 for example. It counts the days
   of the rule, removed ones too unless `timesOn` answers 0 for them. For a series that
@@ -674,7 +684,8 @@ for (const write of plan.writes) save(write)
   which part a mark or a changed date is about. So the first edit of one of them starts
   with the records that make it a series of its own. They change nothing on screen, and an
   undo leaves them there. The first series gives its id to the family and cannot leave:
-  when it is the one that is edited, the other part leaves.
+  when it is the one that is edited, the other part leaves. An edit of a changed date that
+  both give separates nothing: that date is an ordinary event.
 - **A part can show no date**, when the next one starts before its first day. It stays
   stored as it is: an edit of another part never changes or deletes it. When the part that
   covers it goes, by a deletion or by "Jamais", its own dates show, with what was typed on
@@ -707,21 +718,64 @@ for (const write of plan.writes) save(write)
 
 **An app has a screen before the question**, and other devices write while both are open.
 `src/events/askedEdit.ts` goes from the one to the other, and each app calls it in the
-transaction that writes. All of it takes a `StudentClock`: the clock, and `isSameDay` for the
-days that the student sees.
+transaction that writes. Most of it takes a `StudentClock`: the clock, and `isSameDay` for the
+days that the student sees. `src/events/seenDate.ts` finds the date again.
 
-| Function        | What it says                                                                         |
-| --------------- | ------------------------------------------------------------------------------------ |
-| `findShown`     | The date on screen, where it is now. Null when it is gone                            |
-| `followDate`    | Its name now: a cut can have given it to another series                              |
-| `askAbout`      | The question, with the days of each answer. Null when the edit cannot be written     |
-| `saysSameDates` | Whether two of these questions name the same days                                    |
-| `planAnswer`    | The plan of an answer. Null when the question would say other days now: ask it again |
-| `planOwnDate`   | The plan that gives a date an event of its own, before it gets a task                |
-| `shownAfter`    | The date that the edit leaves on screen                                              |
+| Function         | What it says                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `seenOf`         | What a screen keeps of a date that it shows: a `SeenDate`                            |
+| `findShown`      | That date, where it is now. Null when it is gone                                     |
+| `findAgain`      | The same for a date that was missing, or that an edit of this device just named      |
+| `stateOfSeen`    | `found` with the date, `changed` or `gone`, for the words of a page                  |
+| `openOf`         | The `open` of an edit, for a date that was found                                     |
+| `askAbout`       | The question, with the days of each answer. Null when the edit cannot be written     |
+| `saysSameDates`  | Whether two of these questions name the same days, and count as many that are over   |
+| `planAnswer`     | The plan of an answer. Null when the question would say other days now: ask it again |
+| `planOwnDate`    | The plan that gives a date an event of its own, before it gets a task                |
+| `shownAfter`     | The `SeenDate` that the edit leaves on screen. Null when it shows no more            |
+| `shownAfterUndo` | Where the undo of that edit puts the date again. Null when it shows no more          |
+| `isMovedBy`      | Whether what is on a date goes with it, for an edit or an undo of this device        |
 
-A deletion that asks nothing is refused when the event is no longer on the day where the
-student saw it (`shownAt`).
+**Only `findShown` says which date the open one has become**: the details, the forms, the
+tasks, the undo, a deletion and the list of a new task all ask it, with the `SeenDate` that
+their screen keeps: the event, whether it showed once, and when it started. After each
+change, a screen keeps the `seenOf` of what was found.
+
+**The id of the event decides, never the name.** A later edit can give a name to another
+date: two parts can have the same names, and a series that moves gives them out again.
+
+- An event that showed once is found on any day, as long as it shows once.
+- In a series, it is what the same event gives on the same **day** of the student, also at
+  other hours. An event that showed once and repeats since follows this rule.
+- Anything else is gone, also when something similar shows there: a cut before that date,
+  a change of that date alone, its first task on another device. A date that is gone by
+  mistake costs one tap, and a task on another date costs more.
+
+An edit of this device gives another event when it moves the date or makes it an event of
+its own, and so does the first task of a date. The screen then takes what `shownAfter`
+says. The undo asks `shownAfterUndo`: a date that got an event of its own keeps it, with the
+values of the series. Only what is on that very date moves with it, and `isMovedBy` says it
+by the exact moment: a student can have two dates of one series on one day.
+
+**Look for a date that is missing between two messages of a sync with `findAgain`**: the same
+rules, at the same moment only. After half a second, it is gone for good.
+
+**What is written without a question goes only to the day on screen**: a new task, and a
+deletion that asks nothing. `planOwnDate` and `askAbout` see to it for a date of a series.
+`isOnDay` says it for an event that shows once. A text that was typed keeps the `SeenDate`
+of where it was typed, and is saved by itself only there. `name` is only for the words, and
+to show that text again: never to choose where to write.
+
+A page that adds what was typed when its event is gone asks `stateOfSeen` first. After
+`changed`, something of it still shows, and adding it again would make two of them. An
+event that showed once can repeat since and have lost its id, by an undo or because its
+first part was deleted: any date of its family on the day on screen is something of it.
+
+`test/openDateCases.ts` has the cases, and each app plays them on its store too.
+`test/seenDateRounds.ts` plays random edits. Its judge copies what the student saw, and asks
+nothing to `findShown`. It counts the dates that close although what was seen is still
+there, the price of these rules: a rule with the clock of another country puts such a date
+on another of its days.
 
 ### "Répéter" in the form
 

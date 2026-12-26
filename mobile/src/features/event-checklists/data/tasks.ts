@@ -10,6 +10,7 @@ import { useSyncExternalStore } from "react"
 import {
   calendarEvents,
   checklistItems,
+  dateMarks,
   db,
   getTaskOrder,
   ID_PADDING,
@@ -27,7 +28,7 @@ import { type EventDate, eventKey } from "@/features/calendar/data/event-date"
 import {
   firstDates,
   type PersonalEventRow,
-  storedEvents,
+  withMarks,
 } from "@/features/personal-events/data"
 import { recordUnknownError } from "@/firebase"
 
@@ -203,8 +204,9 @@ export function loadTasks(
   order: TaskOrder = getTaskOrder(),
 ): TaskBook {
   const rows = reader.select().from(checklistItems).all()
-  const stored = storedEvents(
+  const stored = withMarks(
     rows.length === 0 ? [] : reader.select().from(personalEvents).all(),
+    reader,
   )
   const tasks = rows.map((row): Found => ({
     ...readOwnerOnce(row),
@@ -259,7 +261,13 @@ export function loadTasks(
   }
 }
 
-const TABLES = [checklistItems, calendarEvents, personalEvents, userCalendars]
+const TABLES = [
+  checklistItems,
+  calendarEvents,
+  personalEvents,
+  dateMarks,
+  userCalendars,
+]
 
 let revision: (() => number) | undefined
 let known: { revision: number; book: TaskBook } | undefined

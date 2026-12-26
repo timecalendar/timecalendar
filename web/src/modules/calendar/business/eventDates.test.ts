@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react"
-import type { Day } from "@timecalendar/client-core/events"
+import type { DateMove, Day } from "@timecalendar/client-core/events"
 import { startOfDay } from "date-fns"
 import {
   afterAll,
@@ -461,10 +461,40 @@ describe("an event and its day", () => {
     return () => vi.useRealTimers()
   })
 
+  // 25 October has 25 hours in Paris, and two dates of a series that is in UTC.
+  it.each([
+    ["from there", "2026-10-24T22:30:00.000Z", "2026-10-24"],
+    ["from the day before", "2026-10-25T22:30:00.000Z", "2026-10-25"],
+  ] as const)("stay on its date once it repeats %s", (_, start, day) => {
+    const once = { ...DENTIST, time: { start, end: start } }
+    const { once: shown } = read({ rows: [once], marks: [] })
+    const hook = renderHook(
+      (now: TimetableEvents) => useEventSelection(now, () => {}),
+      { initialProps: read({ rows: [once], marks: [] }) },
+    )
+    act(() => hook.result.current.openEvent(shown[0]!))
+    const first = "2026-10-24T22:30:00.000Z"
+    const daily = {
+      ...once,
+      time: { start: first, end: first },
+      repeat: {
+        ...BASKET.repeat,
+        from: "2026-10-24",
+        unit: "day",
+        zone: "UTC",
+      },
+    }
+    hook.rerender(read({ rows: [daily], marks: [] }))
+    pass()
+    expect(hook.result.current.isGone).toBe(false)
+    expect(hook.result.current.selectedEvent).toMatchObject({ day, start })
+  })
+
   // The timetable hears of the marks and of the events one after the other.
   it("stays open while a date gets its own event, and while an undo takes it back", () => {
     const { result, rerender } = openDetails()
     const day = "2026-11-12"
+    const partOf = { event: BASKET.id, day }
     const time = {
       start: "2026-11-12T17:30:00.000Z",
       end: "2026-11-12T19:00:00.000Z",
@@ -475,11 +505,25 @@ describe("an event and its day", () => {
       title: "Match",
       time,
       repeat: null,
-      partOf: { event: "basket", day },
+      partOf,
     }
     const { rows, marks } = WEEKLY_SERIES
     const hidden = [...marks, hideDate(day)]
-    act(() => result.current.follow({ event: "own", day }))
+    const before = {
+      event: BASKET.id,
+      isOnce: false,
+      shownAt: new Date(time.start),
+      name: partOf,
+    }
+    const next = { ...before, event: "own", isOnce: true }
+    /** What the store says with an edit, or with its undo. */
+    const say = (move: DateMove) =>
+      act(() =>
+        useWorkspaceStore.setState(({ moves }) => ({
+          moves: [...moves, move],
+        })),
+      )
+    say({ from: before, to: next })
     rerender(read({ rows, marks: hidden }))
     expect(result.current.open).toBe(true)
     rerender(read({ rows: [...rows, own], marks: hidden }))
@@ -487,6 +531,7 @@ describe("an event and its day", () => {
     expect(result.current.open).toBe(true)
     expect(result.current.selectedEvent?.title).toBe("Match")
 
+    say({ from: next, to: before })
     rerender(read({ rows, marks: hidden }))
     expect(result.current.open).toBe(true)
     rerender(events)
@@ -522,6 +567,30 @@ describe("an event and its day", () => {
     rerender(events)
     expect(result.current.open).toBe(false)
   })
+
+  // The timers of a tab in the background stop, or run late.
+  it.each([
+    [300, true],
+    [900, false],
+  ])(
+    "counts the %i ms without its date while the tab sleeps",
+    (time, isOpen) => {
+      const { result, rerender } = openDetails()
+      const marks = [hideDate("2026-11-12")]
+      rerender(read({ ...WEEKLY_SERIES, marks }))
+      vi.setSystemTime(Date.now() + time)
+      rerender(events)
+      expect(result.current.open).toBe(isOpen)
+      expect(result.current.hasChanged).toBe(!isOpen)
+      pass()
+      expect(result.current.open).toBe(isOpen)
+
+      // A date opened after is another one, with a wait of its own.
+      act(() => result.current.openEvent(result.current.selectedEvent!))
+      expect(result.current.open).toBe(true)
+      expect(result.current.hasChanged).toBe(false)
+    },
+  )
 })
 
 describe("the tasks of a series", () => {

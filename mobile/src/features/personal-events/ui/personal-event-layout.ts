@@ -11,6 +11,8 @@ export type PersonalEventLayoutProps = {
   location: ReactElement
   start: ReactElement
   end: ReactElement
+  /** What to know about these hours, under them. */
+  timeNote: string | undefined
   color: ReactElement
   notes: ReactElement
   /** Present for an event that exists: the form ends with it. */

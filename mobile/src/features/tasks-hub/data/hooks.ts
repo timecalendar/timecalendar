@@ -19,14 +19,17 @@ import {
   addTask as addTaskToEvent,
   attachTask,
   type ChecklistItem,
+  refuseMissingClass,
   removeTask as deleteTask,
   setTaskDone,
   setTaskText,
+  type TaskTarget,
   type TaskUndo,
   undoTaskEdit,
   useTasks,
 } from "@/features/event-checklists/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
+import { EventChangedError } from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import {
   useSubjectOverrideSnapshot,
@@ -227,15 +230,15 @@ export function useTask(uuid: string | undefined): ChecklistItem | undefined {
 /** What the student changed on a task that has no class. */
 export interface TaskChange {
   content?: string | undefined
-  /** The class or event to put it on. */
-  eventUid?: string | undefined
+  /** The class or the date to put it on. */
+  target?: TaskTarget | undefined
 }
 
 export interface TaskActions {
   /** Tick or untick a task; `true` when the write persisted. */
   setChecked: (uuid: string, isChecked: boolean) => Promise<boolean>
   /** Append a task to an event's checklist; `true` when it persisted. */
-  addTask: (eventUid: string, content: string) => Promise<boolean>
+  addTask: (target: TaskTarget, content: string) => Promise<boolean>
   /** Change the text of a task, its class or both; what `undoEdit` needs. */
   changeTask: (
     uuid: string,
@@ -247,12 +250,15 @@ export interface TaskActions {
   undoEdit: (undo: TaskUndo) => Promise<boolean>
   /** True after a write threw — the screen shows an accessible notice. */
   failed: boolean
+  /** It threw because the date is not the one of the screen any more. */
+  hasChanged: boolean
 }
 
 // The hub's writes go through the event-checklists repository (the one owner of the
 // tasks); a throw is recorded under "tasks-hub/<action>".
 export function useTaskActions(): TaskActions {
-  const { run, failed } = useRecordedAction("tasks-hub")
+  const { run, failed, error } = useRecordedAction("tasks-hub")
+  const zone = useDisplayZone()
 
   const runWithUndo = async (action: string, write: () => TaskUndo) => {
     let undo: TaskUndo | undefined
@@ -265,23 +271,22 @@ export function useTaskActions(): TaskActions {
   return {
     setChecked: (uuid, isChecked) =>
       run("setChecked", async () => void setTaskDone(uuid, isChecked)),
-    addTask: (eventUid, content) =>
-      run(
-        "add",
-        async () => void addTaskToEvent(eventUid, cleanTaskText(content)),
-      ),
-    changeTask: (uuid, { content, eventUid }) =>
-      runWithUndo("change", () =>
-        eventUid === undefined
-          ? setTaskText(uuid, cleanTaskText(content ?? ""))
-          : attachTask(
-              uuid,
-              eventUid,
-              content === undefined ? undefined : cleanTaskText(content),
-            ),
-      ),
+    addTask: (target, content) =>
+      run("add", async () => {
+        refuseMissingClass(target)
+        addTaskToEvent(target, cleanTaskText(content))
+      }),
+    changeTask: (uuid, { content, target }) =>
+      runWithUndo("change", () => {
+        if (target === undefined)
+          return setTaskText(uuid, cleanTaskText(content ?? ""))
+        refuseMissingClass(target)
+        const text = content === undefined ? undefined : cleanTaskText(content)
+        return attachTask(uuid, target, text)
+      }),
     removeTask: (uuid) => runWithUndo("remove", () => deleteTask(uuid)),
-    undoEdit: (undo) => run("undo", async () => undoTaskEdit(undo)),
+    undoEdit: (undo) => run("undo", async () => undoTaskEdit(undo, zone)),
     failed,
+    hasChanged: error instanceof EventChangedError,
   }
 }

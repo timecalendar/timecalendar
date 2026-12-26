@@ -1,5 +1,6 @@
 import { type Plugin, runnerImport } from "vite"
 import { type App, loadOldApp } from "./apps"
+import { ASKED_AGAIN_BUGS } from "./askedAgainBugs"
 import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
@@ -86,8 +87,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "seen: Math.max(position, getOwnVersion(rows, field))",
-        "seen: position",
+        "          getOwnVersion(own, field),\n        ),",
+        "          isRepair ? getOwnVersion(own, field) : 0,\n        ),",
       ],
     ],
   },
@@ -340,8 +341,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "        at: now,\n        seen: Math.max",
-        "        at: rows.find((row) => isAbout(row, field))?.at ?? now,\n        seen: Math.max",
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: isRepair ? getRepairTime(before) : (rows.find((row) => isAbout(row, field))?.at ?? now),",
       ],
     ],
   },
@@ -423,7 +424,44 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
   ...MOVED_TO_DELETED_BUGS,
+  ...ASKED_AGAIN_BUGS,
   ...BOTH_TEXTS_BUGS,
+  {
+    name: "saysNothingNew",
+    what: "a device that hears of a restore offers nothing that it did not offer before",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/compare.ts",
+        "    now,\n  })\n  return {\n    sheet: null,",
+        "    now,\n  })\n  if (isRestored) for (const one of plan.offers) if (!device.offers.some((old) => keyOf(old) === keyOf(one))) plan.dropOffer(one)\n  return {\n    sheet: null,",
+      ],
+    ],
+  },
+  {
+    name: "oldLineTakesNewOne",
+    what: "a text that the student asked for loses, and its new line ends with the first one, after 30 days",
+    research: [],
+    patches: [
+      [
+        "src/sync/engine/offers.ts",
+        "      if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)\n",
+        "      if (!isAwaited(items, getSending(queue))) {\n        draft.dropOffer(offer)\n        if (Date.parse(before.now) - Date.parse(offer.offeredAt) > DAYS_OFFERED * DAY) for (const one of draft.offers) if (!one.restored) draft.dropOffer(one)\n      }\n",
+      ],
+    ],
+  },
+  {
+    name: "forgetsAfterRestore",
+    what: "a device forgets a text it was told of, because the server was restored since",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/compare.ts",
+        "  })\n  sendMissing(plan, account)\n",
+        "  })\n  sendMissing(plan, account)\n  if (isRestored) for (const one of device.offers) plan.dropOffer(one)\n",
+      ],
+    ],
+  },
   {
     name: "stateNotRead",
     what: "a tab reads the queue again, and goes on saying what it said before",
@@ -1524,8 +1562,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "closed: !isNew && olds.every(({ closed }) => closed)",
-        "closed: olds.every(({ closed }) => closed)",
+        "closed: !isNew && olds.every(isShut)",
+        "closed: olds.every(isShut)",
       ],
     ],
   },
@@ -1546,7 +1584,11 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "a new text of a task has the days that are left of its line",
     research: [],
     patches: [
-      [`${ENGINE}/earlierOffers.ts`, "offeredAt: isNew", "offeredAt: false"],
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "isNew || isAsked || isLost\n",
+        "isAsked || isLost\n",
+      ],
     ],
   },
   {
@@ -1568,12 +1610,12 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "const record = getEarlierId(present)",
-        "const record = crypto.randomUUID()",
+        "? getEarlierId(present)\n      : getFreeId(present, offers)",
+        "? crypto.randomUUID()\n      : crypto.randomUUID()",
       ],
       [
         `${ENGINE}/earlierOffers.ts`,
-        "const record = getEarlierId(item)",
+        "const record = getFreeId(item, others)",
         "const record = crypto.randomUUID()",
       ],
     ],
@@ -1819,8 +1861,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "seen: Math.max(position, getOwnVersion(rows, field))",
-        "seen: getOwnVersion(rows, field)",
+        "Math.min(getSeen(position, own), ",
+        "Math.min(isRepair ? getSeen(position, own) : 0, ",
       ],
     ],
   },
@@ -2062,8 +2104,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "      record: getEarlierId(item),\n      fields: {",
-        "      record: getEarlierId({ ...item, record: offer.record }),\n      fields: {",
+        "record: getFreeId(item, offers, isTaken)",
+        "record: getFreeId({ ...item, record: offer.record }, offers, isTaken)",
       ],
     ],
   },
@@ -2496,6 +2538,40 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${COMPARISON}/deletions.ts`,
         "...(!(isHeld && marker?.discarded) && fields)",
         "...fields",
+      ],
+    ],
+  },
+  {
+    name: "oldTaskLines",
+    what: "a comparison ends the line of a task that got a newer text meanwhile",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        "const joined = plan.offers.filter(",
+        "const joined = linesBefore.filter(",
+      ],
+      [
+        `${COMPARISON}/deletions.ts`,
+        "  const offered = new Set<string>()\n",
+        `  const linesBefore = plan.offers
+  const offered = new Set<string>()
+`,
+      ],
+    ],
+  },
+  {
+    name: "oldLineDate",
+    what: "a comparison gives a new text the date of a line that is over",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        `  const findOffer = (key: string): OfferedText | undefined =>
+    plan.offers.find(`,
+        `  const once = plan.offers
+  const findOffer = (key: string): OfferedText | undefined =>
+    once.find(`,
       ],
     ],
   },
@@ -3597,6 +3673,30 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "comesBackWithoutNote",
+    what: "[Restaurer] brings an event back without its note",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  draft.put({ ...ref, fields })",
+        "  const { description, ...rest } = fields\n  draft.put({ ...ref, fields: description ? { ...rest, description: null } : fields })",
+      ],
+    ],
+  },
+  {
+    name: "comesBackAlone",
+    what: "[Restaurer] brings the first item of a line back, and leaves the others in it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "for (const item of missing) restore(item, getRestoredId(item))",
+        "for (const item of missing.slice(0, 1)) restore(item, getRestoredId(item))",
+      ],
+    ],
+  },
+  {
     name: "partHidden",
     what: "a line is in no list, although a part of it could not come back",
     research: [],
@@ -3701,6 +3801,20 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/offers.ts`,
         "else if (left !== offer)",
         "else if (left === offer)",
+      ],
+    ],
+  },
+  {
+    name: "noteIsTitle",
+    what: "a note that is sent takes the place of the title too",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "return value === undefined ? [] : [[field, value] as const]",
+        `if (value && field === "description")
+        return [[field, value] as const, ["title", value] as const]
+      return value === undefined ? [] : [[field, value] as const]`,
       ],
     ],
   },

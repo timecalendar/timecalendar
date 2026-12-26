@@ -60,6 +60,16 @@ describe("against the storage in memory", () => {
     }
   }
 
+  const repeat = (every: number) => ({
+    from: "2027-01-11",
+    shift: 0,
+    every,
+    unit: "week",
+    weekdays: null,
+    until: null,
+    zone: "Europe/Paris",
+  })
+
   function makeSide(random: () => number, side: string): LocalRecord[] {
     const has = (part: number) => random() < part
     const pick = (count: number) => 1 + Math.floor(random() * count)
@@ -94,6 +104,15 @@ describe("against the storage in memory", () => {
           record: `mark-${slot}`,
           fields: { class: { uid: `class-${slot}` }, hidden: has(0.5) },
         })
+      if (has(0.5))
+        records.push({
+          kind: "dateMark",
+          record: `date-${slot}`,
+          fields: {
+            date: { event: `event-${slot}`, day: "2027-01-18" },
+            hidden: has(0.5),
+          },
+        })
       if (has(0.7))
         records.push({
           kind: "personalEvent",
@@ -106,6 +125,7 @@ describe("against the storage in memory", () => {
               endsAt: "2027-01-11T10:00:00Z",
             },
             ...(has(0.3) && { description: `${side} text` }),
+            ...(has(0.3) && { repeat: has(0.7) ? repeat(pick(2)) : null }),
           },
         })
       if (has(0.3))

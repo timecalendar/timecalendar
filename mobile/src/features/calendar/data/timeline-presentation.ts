@@ -38,6 +38,7 @@ export interface TimedTileV1 {
   /** The event goes on past this display-zone day (an overnight segment). */
   continuesAfter: boolean
   checklist: TimelineChecklistProgressV1 | undefined
+  repeats: boolean
   column: number
   columns: number
   startX: number
@@ -287,6 +288,7 @@ export function bucketTimedTiles(
         continuesBefore: segment.continuesBefore,
         continuesAfter: segment.continuesAfter,
         checklist: options.checklistProgress?.get(eventKey(supported.identity)),
+        repeats: supported.series !== undefined,
         column: 0,
         columns: 1,
         startX: 0,

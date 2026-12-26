@@ -23,6 +23,7 @@ jest.mock("@/features/class-marks/data", () =>
 jest.mock("@/db", () => ({
   calendarEvents: { name: "calendar_events" },
   personalEvents: { name: "personal_events" },
+  dateMarks: { name: "date_marks" },
   db: {
     select: () => ({ from: (table: unknown) => ({ table }) }),
   },
@@ -37,7 +38,7 @@ jest.mock("@/db", () => ({
 }))
 type SearchTask = ReturnType<typeof checklistRow>
 let mockTasks: Pick<TasksSnapshot, "ready" | "error"> & {
-  byEvent: Map<string, { item: SearchTask }[]>
+  byDate: Map<string, { item: SearchTask }[]>
 }
 jest.mock("@/features/event-checklists/data", () => ({
   useTasks: () => mockTasks,
@@ -62,13 +63,16 @@ jest.mock("@/features/subject-customization/data", () => ({
 }))
 
 const mockTables =
-  jest.requireMock<Record<"calendarEvents" | "personalEvents", unknown>>("@/db")
+  jest.requireMock<
+    Record<"calendarEvents" | "personalEvents" | "dateMarks", unknown>
+  >("@/db")
 const mockHidden = jest.mocked(useHiddenEvents)
 const mockCalendars = jest.mocked(useUserCalendarsSnapshot)
 
 beforeEach(() => {
   mockReads.clear()
-  mockTasks = { byEvent: new Map(), ready: true, error: undefined }
+  mockReads.set(mockTables.dateMarks, { data: [] })
+  mockTasks = { byDate: new Map(), ready: true, error: undefined }
   mockSubjects = { map: new Map(), ready: true, signature: "" }
   mockHidden.mockReturnValue({ uidHiddenEvents: [], namedHiddenEvents: [] })
   mockCalendars.mockReturnValue({
@@ -102,7 +106,7 @@ describe("useSearchIndex", () => {
       ],
     })
     mockReads.set(mockTables.personalEvents, { data: [personalRow()] })
-    mockTasks.byEvent.set("shown", [
+    mockTasks.byDate.set("shown", [
       { item: checklistRow({ eventUid: "shown" }) },
     ])
     mockHidden.mockReturnValue({

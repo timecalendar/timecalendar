@@ -13,6 +13,7 @@ import {
 import i18n from "@/i18n"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { checklistItem, timedEvent } from "@/test-support/tasks-hub-fixtures"
+import { dateKey, inSeries } from "@/test-support/weekly-series"
 
 import { useAttachedTask } from "./attached-task"
 import { QuickAddTaskScreen } from "./quick-add-task-screen"
@@ -25,6 +26,12 @@ jest.mock("@/features/tasks-hub/data", () => ({
   useTask: jest.fn(),
   useTasksHub: jest.fn(),
   useTaskActions: jest.fn(),
+}))
+// The date on the real database: `quick-add-elsewhere.sqlite.test.tsx`.
+jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
+  useFollowedDate: (start: object | null) =>
+    start && { ...start, isAway: false, isStillThere: true },
 }))
 jest.mock("expo-router", () => ({
   router: { back: jest.fn() },
@@ -139,6 +146,38 @@ describe("QuickAddTaskScreen", () => {
     expect(addTask).toHaveBeenCalledWith("cm-res", "Rendre le TP")
     expect(haptics.success).toHaveBeenCalled()
     expect(mockBack).toHaveBeenCalled()
+  })
+
+  it("adds the task to the date that is picked of an event that repeats", async () => {
+    const practice = (day: string) =>
+      timedEvent("basket", `${day}T17:30:00Z`, `${day}T19:00:00Z`, {
+        identity: { source: "personal", uid: "basket", day },
+        userCalendarId: undefined,
+        series: inSeries(),
+      })
+    const dates = ["2026-12-17", "2026-12-24"].map(practice)
+    mockUseTasksHub.mockReturnValue(hub(dates))
+    const view = await render(<QuickAddTaskScreen />)
+    await fireEvent.changeText(
+      view.getByTestId("task-add-content-input"),
+      "Shoes",
+    )
+    const key = dateKey("basket", "2026-12-24")
+    await fireEvent.press(view.getByTestId(`task-add-event-${key}`))
+    await act(async () => {
+      fireEvent.press(addButton(view))
+    })
+    expect(addTask).toHaveBeenCalledWith(
+      {
+        uid: "basket",
+        day: "2026-12-24",
+        isOnce: false,
+        family: "basket",
+        startsAt: new Date("2026-12-24T17:30:00Z"),
+        zone: ZONE,
+      },
+      "Shoes",
+    )
   })
 
   it("preselects the class passed as a route param", async () => {
@@ -341,11 +380,35 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      eventUid: "cm-res",
+      target: "cm-res",
     })
     expect(onAttached).toHaveBeenCalledWith({ uuid: "lost-1", undo: EDITS })
     expect(addTask).not.toHaveBeenCalled()
     expect(mockBack).toHaveBeenCalled()
+  })
+
+  it("never says that it worked when the class that was picked is gone", async () => {
+    const view = await open()
+    await fireEvent.press(view.getByTestId("task-add-event-cm-res"))
+    await fireEvent.changeText(
+      view.getByTestId("task-add-content-input"),
+      "Rendre le TP 2",
+    )
+    mockUseTasksHub.mockReturnValue(hub([bdd]))
+    await view.rerender(
+      <>
+        <Hub />
+        <QuickAddTaskScreen />
+      </>,
+    )
+    expect(addButton(view)).toBeDisabled()
+    await save(view)
+    expect(changeTask).not.toHaveBeenCalled()
+    expect(mockBack).not.toHaveBeenCalled()
+    expect(view.getByTestId("task-add-content-input")).toHaveProp(
+      "value",
+      "Rendre le TP 2",
+    )
   })
 
   it("attaches one that never had a text", async () => {
@@ -354,7 +417,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      eventUid: "td-bdd",
+      target: "td-bdd",
     })
   })
 
@@ -366,7 +429,7 @@ describe("QuickAddTaskScreen on a task without a class", () => {
     await save(view)
     expect(changeTask).toHaveBeenCalledWith("lost-1", {
       content: undefined,
-      eventUid: "td-bdd",
+      target: "td-bdd",
     })
 
     await fireEvent.changeText(

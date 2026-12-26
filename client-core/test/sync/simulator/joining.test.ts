@@ -49,20 +49,25 @@ const endLine =
       areKept = true,
       isAdded = true,
       line = LINE,
+      closed = [],
+      deleted = [],
       offers = [],
     }: {
       areKept?: boolean
       isAdded?: boolean
       line?: OfferedText
+      /** Lines that the student closed, before and after. */
+      closed?: readonly OfferedText[]
+      deleted?: readonly LocalRecord[]
       offers?: OfferedText[]
     } = {},
   ) =>
   () => {
     const joining: Joining = {
-      before: { dump: before, queue: [], offers: [line] },
-      after: { dump: after, queue: [], offers },
+      before: { dump: before, queue: [], offers: [line, ...closed] },
+      after: { dump: after, queue: [], offers: [...offers, ...closed] },
       account,
-      deleted: new Set(),
+      deleted: new Set(toDump(...deleted).keys()),
       setAside: null,
       earlierCopy: null,
       isCopyOver: false,
@@ -155,6 +160,23 @@ it("finds a hidden text in the line of the item that was on the screen", () => {
   ).toThrow("is no longer offered")
 })
 
+it("finds it in a line that was closed only when the account deleted the item", () => {
+  const closed = [{ ...LINE, record: BACK.record, restored: false }]
+  const before = toDump(BACK)
+  const deleted = [BACK]
+  expect(endLine({ before }, undefined, { closed, deleted })).not.toThrow()
+  // The item is still there, or the account said nothing of it.
+  for (const [after, more] of [
+    [before, { closed }],
+    [before, { closed, deleted }],
+    [toDump(), { closed }],
+    [toDump(), { closed, deleted, isAdded: false }],
+  ] as const)
+    expect(endLine({ before, after }, undefined, more)).toThrow(
+      "is no longer offered",
+    )
+})
+
 const MOVED = { ...LINE, record: getEarlierId(LINE), restored: false }
 
 it("finds a line that moved, when it has the same text", () => {
@@ -166,6 +188,15 @@ it("finds a line that moved, when it has the same text", () => {
   expect(endLine({}, undefined, { offers: [another] })).toThrow(
     "is no longer offered",
   )
+})
+
+it("finds a line that moved on, when one of the same text waits there", () => {
+  const next = { ...MOVED, record: getEarlierId(MOVED) }
+  const waiting = { ...MOVED, restored: true }
+  const endWith = (...closed: OfferedText[]) =>
+    endLine({}, undefined, { offers: [next], closed })
+  expect(endWith(waiting)).not.toThrow()
+  expect(endWith()).toThrow("is no longer offered")
 })
 
 it("refuses a line that moved where the student cannot see it", () => {

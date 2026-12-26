@@ -6,6 +6,7 @@ import type {
   QueueRow,
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import { getOldApp, NEW_APP, STORING_APP } from "./apps"
 import { type Dump, Violation } from "./judge"
 import { markOf } from "./series"
@@ -129,6 +130,35 @@ describe("what a device or an account holds", () => {
     const other = { ...start, day: "2027-01-05" }
     breaks(() => holds(event(BACK, { repeat: rule, partOf: other })))
     breaks(() => holds(event(BACK, { repeat: null, partOf: start })))
+  })
+
+  it("names it too when the text of a line comes back under an id of its own", () => {
+    const rules = new SeriesRules()
+    const holds = holding(rules)
+    rules.typed([event("", { repeat: rule })])
+    holds(event("series", { repeat: rule }))
+    const other = event("series", { title: "Tennis", repeat: rule })
+    const line = { ...other, record: getEarlierId(other) }
+    const back = event(getRestoredId(line), { repeat: rule, partOf: start })
+    breaks(() => holds(back))
+    // The line of another item says nothing of this one.
+    rules.mayComeBack({ ...line, record: "another" })
+    breaks(() => holds(back))
+    rules.mayComeBack(line)
+    holds(back)
+  })
+
+  it("names it too when the text of a line comes back beside another one", () => {
+    const rules = new SeriesRules()
+    const holds = holding(rules)
+    rules.typed([event("", { repeat: rule })])
+    holds(event("series", { repeat: rule }))
+    const line = event("series", { title: "Tennis", repeat: rule })
+    const record = getRestoredId({ ...line, record: getEarlierId(line) })
+    const back = event(record, { repeat: rule, partOf: start })
+    breaks(() => holds(back))
+    rules.mayComeBack(line)
+    holds(back)
   })
 
   it("is never half of a mark, nor a mark under another id", () => {
