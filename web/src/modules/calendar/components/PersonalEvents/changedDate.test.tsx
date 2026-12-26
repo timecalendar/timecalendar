@@ -138,6 +138,11 @@ describe.each(OTHER_PLACES)("a date that changes, %s", (_name, open) => {
     expect(await screen.findAllByText(CHANGED)).toHaveLength(1)
     expect(screen.getByRole("alert")).toHaveTextContent(CHANGED)
     expect(await titleField()).toHaveValue("Basket de rue")
+    const before = shownLines()
+    await click("Enregistrer")
+    await screen.findByText(NOT_SAVED)
+    expect(shownLines()).toEqual(before)
+    expect(await titleField()).toHaveValue("Basket de rue")
   })
 
   it("has a task and an event of its own: the question closes, and deletes nothing", async () => {

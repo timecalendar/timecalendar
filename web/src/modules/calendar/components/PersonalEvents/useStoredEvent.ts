@@ -1,4 +1,5 @@
 import {
+  type DateMove,
   type EventFormValues,
   type EventTime,
   findAgain,
@@ -16,6 +17,7 @@ import {
 } from "@timecalendar/client-core/events"
 import { useEffect, useMemo, useState } from "react"
 import { browserClock } from "../../business/dateHelpers"
+import { movedBy } from "../../business/personalEvents"
 import { GONE_AFTER_MS } from "../../business/useEventSelection"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
 import { useWorkspaceStore } from "../../store/calendarStore"
@@ -51,6 +53,19 @@ type Kept = {
    * Also when the rest of the series goes away.
    */
   isNewEvent: boolean
+  /** How many of the `moves` of the store it heard. */
+  heard: number
+}
+
+/** The form, with what the other edits of this page said since: a task, or an undo. */
+function afterMoves(kept: Kept, moves: readonly DateMove[]): Kept {
+  if (kept.heard === moves.length) return kept
+  const now = { ...kept, heard: moves.length }
+  if (!kept.seen || kept.isLost) return now
+  const seen = movedBy(kept.seen, moves.slice(kept.heard))
+  if (seen === kept.seen) return now
+  // The date is only there: another one can be at its first place since.
+  return seen ? { ...now, seen, isAway: true } : { ...now, isLost: true }
 }
 
 export type EventState =
@@ -72,17 +87,20 @@ export function useStoredEvent({
   const personalEvents = useWorkspaceStore((store) => store.personalEvents)
   const dateMarks = useWorkspaceStore((store) => store.dateMarks)
   const tasks = useWorkspaceStore((store) => store.tasks)
+  const moves = useWorkspaceStore((store) => store.moves)
   const content = useMemo(
     () => seriesContentOf({ personalEvents, dateMarks, tasks }),
     [personalEvents, dateMarks, tasks],
   )
-  const [kept, setKept] = useState<Kept>(() => ({
+  const [stored, setKept] = useState<Kept>(() => ({
     seen: opened,
     last: null,
     isAway: false,
     isLost: false,
     isNewEvent: false,
+    heard: moves.length,
   }))
+  const kept = useMemo(() => afterMoves(stored, moves), [stored, moves])
   const { seen, last, isAway, isLost, isNewEvent } = kept
 
   const found = useMemo(() => {
@@ -113,6 +131,7 @@ export function useStoredEvent({
     })
   else if (seen && !found && !isAway) setKept({ ...kept, isAway: true })
   else if (hasOtherDates && !isNewEvent) setKept({ ...kept, isNewEvent: true })
+  else if (kept !== stored) setKept(kept)
 
   const isMissing = state === "away"
   useEffect(() => {

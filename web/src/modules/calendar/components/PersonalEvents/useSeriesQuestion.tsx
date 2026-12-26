@@ -32,14 +32,6 @@ export type SheetPage = {
   onBack: () => void
 }
 
-/** What stays on a date that is edited here: its details, and what is typed there. */
-export type SeriesFollower = {
-  /** Null once it is deleted. */
-  follow: (next: SeenDate | null, from: SeenDate) => void
-  /** After the undo of that edit. */
-  goBack: (from: SeenDate, to: SeenDate) => void
-}
-
 export type SeriesQuestionOptions = {
   deed: SeriesDeed
   /** What the event is called on the page under the question. */
@@ -53,7 +45,6 @@ export type SeriesQuestionOptions = {
    * write alone would take the date that came back in its place.
    */
   isOver: boolean
-  selection: SeriesFollower
   onSaved: (message: string, undo: () => Promise<unknown>) => void
 }
 
@@ -78,7 +69,6 @@ export function useSeriesQuestion({
   session,
   seen,
   isOver,
-  selection,
   onSaved,
 }: SeriesQuestionOptions): {
   /**
@@ -138,12 +128,8 @@ export function useSeriesQuestion({
     // The student was told, and the question stays.
     if (!result) return false
     if (result.status === "saved") {
-      const { shown, undo } = result
-      selection.follow(shown, request)
       const scope = scopeOf(asked.question, answer) ?? { dates: 1 }
-      onSaved(doneMessage(t, deed, scope), async () => {
-        if ((await undo()) && shown) selection.goBack(shown, request)
-      })
+      onSaved(doneMessage(t, deed, scope), result.undo)
       return true
     }
     const again = result.asked

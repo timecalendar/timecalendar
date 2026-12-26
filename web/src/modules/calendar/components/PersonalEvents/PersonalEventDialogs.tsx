@@ -19,7 +19,7 @@ import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
 import { PersonalEventEditor } from "./PersonalEventEditor"
 import { useChangedMessage } from "./useChangedMessage"
 import { useRepeatOffer } from "./useRepeatOffer"
-import { type SeriesFollower, useSeriesQuestion } from "./useSeriesQuestion"
+import { useSeriesQuestion } from "./useSeriesQuestion"
 
 export type PersonalEventDialogsProps = {
   events: TimetableEvents
@@ -32,9 +32,6 @@ export type PersonalEventDialogsProps = {
   tasks: WorkspaceTasks
   taskEditing: TaskEditing
 }
-
-/** The store says itself where an edit puts a date (`moves`), to all that is open on it. */
-const HEARD: SeriesFollower = { follow: () => {}, goBack: () => {} }
 
 /** What is pressed there does nothing. The focus stays, which `inert` would take away. */
 const ignorePress = (event: MouseEvent) => {
@@ -82,7 +79,6 @@ export function PersonalEventDialogs({
     session: selection.session,
     seen: event?.personalId ? seenDateOf(event.personalId, event) : null,
     isOver: isGone || !open,
-    selection: HEARD,
     onSaved: finishRemoval,
   })
   const removeWithTasks = async (shown: WorkspaceEvent, id: string) => {
@@ -142,7 +138,6 @@ export function PersonalEventDialogs({
         <PersonalEventEditor
           key={form.form.session}
           form={form.form}
-          selection={HEARD}
           repeatOffer={repeatOffer}
           onClose={form.close}
           onPlaced={onPlaced}

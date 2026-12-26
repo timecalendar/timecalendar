@@ -16,13 +16,11 @@ import {
   PersonalEventFormSheet,
 } from "./PersonalEventFormSheet"
 import type { RepeatOffer } from "./useRepeatOffer"
-import { type SeriesFollower, useSeriesQuestion } from "./useSeriesQuestion"
+import { useSeriesQuestion } from "./useSeriesQuestion"
 import { changeOf, useStoredEvent } from "./useStoredEvent"
 
 export type PersonalEventEditorProps = {
   form: PersonalEventFormState
-  /** The details under the form, which follow the date that it changes. */
-  selection: SeriesFollower
   /** Null while there is nothing to show of a repetition. */
   repeatOffer: RepeatOffer | null
   onClose: () => void
@@ -33,7 +31,6 @@ export type PersonalEventEditorProps = {
 /** Adds an event of the student's own, or changes one. */
 export function PersonalEventEditor({
   form,
-  selection,
   repeatOffer,
   onClose,
   onPlaced,
@@ -90,7 +87,6 @@ export function PersonalEventEditor({
     session,
     seen,
     isOver: state !== "found",
-    selection,
     onSaved: finish,
   })
 
@@ -121,14 +117,8 @@ export function PersonalEventEditor({
     if (!saved) return
     // Another tab removed or changed it before this one heard of it.
     if (!saved.value) return add(values)
-    if (!changes.time) return finish(t("personalEvents.changed"), saved.undo)
-    const moved = { ...seen, shownAt: changes.time.startsAt }
-    selection.follow(moved, seen)
-    onPlaced(moved.shownAt)
-    finish(t("personalEvents.changed"), async () => {
-      await saved.undo()
-      selection.goBack(moved, seen)
-    })
+    if (changes.time) onPlaced(changes.time.startsAt)
+    finish(t("personalEvents.changed"), saved.undo)
   }
 
   return (

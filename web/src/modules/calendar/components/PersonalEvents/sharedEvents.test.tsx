@@ -46,7 +46,6 @@ const openForm = (initial: EventFormValues, event: string | null = null) => {
   renderWithProviders(
     <PersonalEventEditor
       form={{ open: true, seen, initial, session: 1 }}
-      selection={{ follow: vi.fn(), goBack: vi.fn() }}
       repeatOffer={null}
       onClose={onClose}
       onPlaced={vi.fn()}

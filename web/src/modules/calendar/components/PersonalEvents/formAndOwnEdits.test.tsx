@@ -1,0 +1,111 @@
+import "fake-indexeddb/auto"
+import { act, configure, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { toast } from "sonner"
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest"
+import { storeContent } from "../../../sync/testing/seriesContent"
+import {
+  BASKETS,
+  linesOf,
+  named,
+  THURSDAYS,
+} from "../../../sync/testing/seriesElsewhere"
+import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import { seriesContentOf } from "../../store/seriesEdits"
+import { openElsewhere, OTHER_PLACES } from "../../testing/elsewhere"
+import { field, fill, formIsClosed } from "../../testing/repeatForm"
+import {
+  click,
+  dateOn,
+  openDate,
+  questionTakesAnswers,
+} from "../../testing/seriesScreen"
+
+// The form of 29 October is open, and an edit of this very page changes its date: a task
+// that was being saved, or the undo of the edit before. The form follows it. The same thing
+// from another place never does: see `changedDate.test.tsx`.
+
+vi.mock("../../data/repeatServerFns", () => ({
+  readIsRepeatOffered: () => Promise.resolve(true),
+}))
+vi.setConfig({ testTimeout: 60_000 })
+configure({ asyncUtilTimeout: 10_000 })
+
+const CHANGED = "Cet événement a changé. Rouvrez-le pour continuer."
+
+const lines = () => linesOf(seriesContentOf(useWorkspaceStore.getState()))
+const undo = async (message: string) => {
+  const notice = (await screen.findByText(message)).closest("li")!
+  within(notice).getByRole("button", { name: "Annuler", hidden: true }).focus()
+  await userEvent.keyboard("{Enter}")
+}
+const saves = async (answer: string) => {
+  await click("Enregistrer")
+  await userEvent.click(await screen.findByRole("radio", { name: answer }))
+  await questionTakesAnswers()
+  await userEvent.keyboard("{Enter}")
+  await formIsClosed()
+}
+const saysNothing = async () => {
+  // Longer than a date can be missing.
+  await questionTakesAnswers()
+  expect(screen.queryByText(CHANGED)).toBeNull()
+}
+
+beforeAll(() => void vi.stubEnv("TZ", "Europe/Paris"))
+afterAll(() => void vi.unstubAllEnvs())
+
+describe.each(OTHER_PLACES)("the open form of a date, %s", (_name, open) => {
+  beforeEach(async () => {
+    toast.dismiss()
+    const { write, elsewhere } = await openElsewhere(open)
+    await elsewhere(() => write(storeContent(BASKETS)))
+    await openDate("2026-10-26", "Jeudi 29 octobre")
+    await click("Modifier")
+  })
+
+  it("follows the first task, which makes the date an event of its own", async () => {
+    await fill("Titre", "Match")
+    const date = dateOn("2026-10-29")
+    await act(() => workspaceActions.addTask(date, "Ball"))
+    expect(lines()).toContain("10-29 Basket Ball")
+    await saysNothing()
+    expect(field("Titre")).toHaveValue("Match")
+    await saves("Cet événement")
+    await waitFor(() =>
+      expect(lines()).toEqual([
+        ...named(THURSDAYS.slice(0, 2)),
+        "10-29 Match Ball",
+        ...named(THURSDAYS.slice(3)),
+      ]),
+    )
+  })
+
+  it("follows the undo, which gives the date back to its first series", async () => {
+    await fill("Titre", "Handball")
+    await saves("Cet événement et les suivants")
+    await waitFor(() => expect(lines()).toContain("10-29 Handball"))
+    await click("Modifier")
+    await fill("Titre", "Match")
+    await undo("Événements modifiés")
+    await waitFor(() => expect(lines()).toEqual(named(THURSDAYS)))
+    await saysNothing()
+    expect(field("Titre")).toHaveValue("Match")
+    await saves("Cet événement")
+    await waitFor(() =>
+      expect(lines()).toEqual([
+        ...named(THURSDAYS.slice(0, 2)),
+        "10-29 Match",
+        ...named(THURSDAYS.slice(3)),
+      ]),
+    )
+  })
+})
