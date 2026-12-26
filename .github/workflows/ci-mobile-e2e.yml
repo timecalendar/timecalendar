@@ -18,6 +18,11 @@ on:
         description: Git ref or commit SHA to test
         required: true
         type: string
+      watch_app:
+        description: Put the Apple Watch app in the iPhone app (mobile/watch/README.md)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -473,6 +478,7 @@ jobs:
       # below relaunches the driver by retrying instead. Give each attempt 4 min
       # (generous vs the sub-minute happy path, fails fast on a crash). Value in ms.
       MAESTRO_DRIVER_STARTUP_TIMEOUT: "240000"
+      WATCH_APP: ${{ inputs.watch_app && '1' || '' }}
     steps:
       - name: Checkout selected target
         uses: actions/checkout@v7
@@ -573,13 +579,15 @@ jobs:
           # (TimeCalendarDev.xcworkspace -> scheme TimeCalendarDev). Do NOT use
           # `-list` schemes[0] — that picks an alphabetically-first CocoaPods
           # scheme (e.g. EXConstants), which builds a static lib and no .app.
+          # A destination, not `-sdk iphonesimulator`: that one is for every
+          # target, so the watch app would not build.
           SCHEME="${WORKSPACE%.xcworkspace}"
           echo "Building workspace=$WORKSPACE scheme=$SCHEME"
           xcodebuild \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
-            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             build
