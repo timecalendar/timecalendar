@@ -459,7 +459,8 @@ work as follows.
 - After a restore, a task may be in the line of its event and be deleted alone with the same text. It then also has a line of
   its own: the student sees it twice, and loses nothing.
 - The line closes by itself only when every task of the offer exists in the restored event. A task that arrives after the restore
-  is created there. When the line is closed, the task joins it, and a text that was never offered opens it.
+  is created there, but only offered while the student's deletion of it under that id still waits here. When the line is
+  closed, the task joins it, and a text that was never offered opens it.
 - An event or a task that was brought back already may be thrown away again with another text, which nobody has read. The line
   would close at once, so this text has a line of its own, open. [Restaurer] puts a task in its own event, or in the one that
   is back when its own is gone.

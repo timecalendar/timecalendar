@@ -1,0 +1,75 @@
+import {
+  add,
+  bringBack,
+  type Case,
+  define,
+  demand,
+  EVENT,
+  remove,
+  script,
+  sync,
+  TASK,
+} from "./cases"
+import { closeLine, typeTask } from "./lineCases"
+import type { Action } from "./script"
+import type { End } from "./world"
+
+// The student asked for a text again, and a deletion throws it away once more.
+
+const bringClosedBack = (d: number, n = 0): Action => ({
+  a: "restoreOffer",
+  d,
+  n,
+  closed: true,
+})
+/** The real server cuts a page by its bytes: the next item is on another one. */
+const LONG = "typed ".repeat(60).trim()
+/** In a line that the student finds in the list. */
+const offersOpen =
+  (d: number, text: string) =>
+  ({ devices }: End): void => {
+    const open = (devices[d]?.offers ?? []).filter(({ closed }) => !closed)
+    demand(
+      JSON.stringify(open).includes(text),
+      `an open line with ${text} on device ${d}`,
+      devices[d]?.offers,
+    )
+  }
+/** Device 1 deletes the task, and had not heard of the last text of device 0. */
+const deletedWith = (value: string) => [
+  typeTask(0, value),
+  sync(0),
+  remove(1, 1),
+  sync(1),
+]
+
+export const ASKED_AGAIN: readonly Case[] = [
+  // The deletion of the task that came back waits. Until it left, the text is
+  // only offered: made again under this id, it would leave with the deletion.
+  define(
+    "asked again: the student deletes the task that came back, and it stays deleted",
+    script(
+      [EVENT, TASK],
+      1,
+      [
+        add(0, 1),
+        sync(0),
+        sync(1),
+        ...deletedWith(LONG),
+        sync(0),
+        sync(2),
+        bringBack(0),
+        sync(0),
+        remove(1),
+        sync(1),
+        closeLine(2),
+        sync(2),
+        bringBack(2),
+        bringClosedBack(2, 2),
+        remove(2, 1),
+      ],
+      { devices: 3, page: 1 },
+    ),
+    { check: offersOpen(2, LONG) },
+  ),
+]

@@ -1530,6 +1530,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "backUnderDeletion",
+    what: "a task is made again under an id whose deletion waits",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "find(restoredEvent) && !isDeleting",
+        "find(restoredEvent)",
+      ],
+    ],
+  },
+  {
     name: "newTextOld",
     what: "a new text of a task has the days that are left of its line",
     research: [],
