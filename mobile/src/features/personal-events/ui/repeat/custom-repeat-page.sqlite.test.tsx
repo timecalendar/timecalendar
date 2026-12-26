@@ -24,6 +24,7 @@ import {
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { usePlatform } from "@/test-support/platform"
+import { pressTogether } from "@/test-support/press-together"
 import {
   type FormView,
   messageOf,
@@ -878,6 +879,20 @@ describe("on Android", () => {
     await pressBack()
     expect(alert).toHaveBeenCalledTimes(1)
     alert.mockRestore()
+  })
+
+  it("applies the last taps, also before they are drawn", async () => {
+    await openForm()
+    await openPage()
+    await fireEvent(screen.getByTestId(`${ID}-days-room`), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 392, height: 48 } },
+    })
+    const parts = ["every-increase", "days-1", "apply"]
+    await pressTogether(
+      ...parts.map((part) => screen.getByTestId(`${ID}-${part}`)),
+    )
+    expect(pathname()).toBe(FORM)
+    on.says(view(), "Every 2 weeks, Mon and Thu")
   })
 
   it("applies nothing once the date changed", async () => {

@@ -42,7 +42,7 @@ export function CustomRepeatAndroid({
 }) {
   const { t } = reader
   const { width, fontScale } = useWindowDimensions()
-  const { draft, choice, change } = useRepeatDraft(form)
+  const { draft, choice, readChoice, change } = useRepeatDraft(form)
   const { every, unit, weekdays } = draft
   const everyLabel = t(`personalEvents.repeat.page.every.${unit}`)
   const applyLabel = t("personalEvents.repeat.end.apply")
@@ -55,7 +55,7 @@ export function CustomRepeatAndroid({
         accented: true,
         onPress: () => {
           Keyboard.dismiss()
-          onApply(choice)
+          onApply(readChoice())
         },
       },
     ],
