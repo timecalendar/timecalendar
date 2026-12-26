@@ -6,7 +6,7 @@ import {
   getById,
   type PersonalEvent,
 } from "@/features/personal-events/data"
-import { checkAccount } from "@/features/sync/data/pull"
+import { askForNews } from "@/features/sync/data/pull"
 import { recordUnknownError } from "@/firebase"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
@@ -68,7 +68,7 @@ export function useEventToEdit(uid?: string, day?: string): EventToEdit {
       return
     }
     // Another device can have changed it since. The form does not wait for the answer.
-    checkAccount()
+    askForNews()
     let active = true
     getById(uid, day)
       .then((loaded) => {

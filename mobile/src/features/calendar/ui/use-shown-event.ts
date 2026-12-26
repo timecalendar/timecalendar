@@ -13,7 +13,7 @@ import {
   useFollowedDate,
 } from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
-import { checkAccount } from "@/features/sync/data/pull"
+import { askForNews } from "@/features/sync/data/pull"
 
 /** What the student looks at. */
 interface Shown {
@@ -72,7 +72,7 @@ export function useShownEvent(uid: string | undefined, day?: string) {
   // leaves the start as it is: the same opening does not ask again.
   const isOpen = now.start !== null
   useEffect(() => {
-    if (isOpen) checkAccount()
+    if (isOpen) askForNews()
   }, [asked, isOpen])
 
   const base = {
