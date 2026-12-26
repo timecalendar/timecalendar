@@ -630,6 +630,47 @@ export const ASKED_AGAIN: readonly Case[] = [
     ),
     { check: offersOpen(0, "asked") },
   ),
+  // The other line is over a page before: a line there would close at the next page.
+  define(
+    "asked again: a text loses once the item of the line of the same text is back with another one",
+    script(
+      [EVENT, TASK],
+      0,
+      typedAgain(
+        { isCopied: true },
+        ...deletedWithOther,
+        ...refusedOnce,
+        bringBackText(0, "asked"),
+        change(0, 2),
+      ),
+      { devices: 3, page: 1 },
+    ),
+    { check: offersOpen(0, "asked") },
+  ),
+  // The copy did all of it first, so the line opens on the page that gives its item back.
+  define(
+    "asked again: a text loses, and the line of the same text opens with its item back already",
+    script(
+      [EVENT, TASK],
+      0,
+      typedAgain(
+        {},
+        ...deletedWithOther,
+        bringBackText(2, "other"),
+        sync(2),
+        bringBackText(0, "asked"),
+        bringBack(0),
+        clone(0),
+        { ...type(3, "win"), n: 0 },
+        sync(3),
+        bringBackText(3, "asked"),
+        change(3, 2),
+        sync(3),
+      ),
+      { devices: 3 },
+    ),
+    { check: offersOpen(0, "asked") },
+  ),
   // For an open line that makes room for another text.
   define(
     "asked again: an open line moves, and the line of the same text that waits goes on",

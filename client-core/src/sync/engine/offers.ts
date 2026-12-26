@@ -560,9 +560,14 @@ function moveUnread(
   offer: OfferedText,
   unread: readonly LocalRecord[],
   find: Find,
-  now: Instant,
+  { offers, now }: Pick<Before, "offers" | "now">,
 ): OfferedText {
   if (unread.length === 0) return offer
+  // Its item is back with another text: a line there would close.
+  const isTaken = (line: LocalRecord) => {
+    const shown = find(restoredRef(line))
+    return shown !== undefined && isOtherText(line, shown)
+  }
   const moves = new Set(unread.map(keyOf))
   const left: OfferedText = {
     ...offer,
@@ -584,7 +589,7 @@ function moveUnread(
       find(restored) && { personalEvent: restored.record }
     const next: OfferedText = {
       kind: item.kind,
-      record: getFreeId(item, draft.offers),
+      record: getFreeId(item, offers, isTaken),
       fields: { ...keepFamily(item), ...(owner && { owner }) },
       tasks: [],
       deletedHere: offer.deletedHere,
@@ -670,6 +675,8 @@ export function closeRestored(
   let isRead: ReturnType<typeof getIsRead> | null = null
   let isLost: ReturnType<typeof getIsLost> | null = null
   let hasMoved = false
+  // As they were before the first one closed: their order changes nothing.
+  const page = { offers, now: before.now }
   for (const offer of offers) {
     // A text of a line before this one is in it now, or took it along.
     if (hasMoved && !draft.offers.includes(offer)) continue
@@ -677,7 +684,7 @@ export function closeRestored(
     if (offer.restored) {
       isLost ??= getIsLost(before, find, offers)
       const lost = items.filter(isLost)
-      const left = moveUnread(draft, offer, lost, find, before.now)
+      const left = moveUnread(draft, offer, lost, find, page)
       hasMoved ||= lost.length > 0
       if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)
       else if (left !== offer)
@@ -693,7 +700,7 @@ export function closeRestored(
           isRead ??= getIsRead(before)
           return !isRead(item) && !isShown(item, find)
         })
-    endOffer(draft, moveUnread(draft, offer, unread, find, before.now), find)
+    endOffer(draft, moveUnread(draft, offer, unread, find, page), find)
     hasMoved ||= unread.length > 0
   }
 }

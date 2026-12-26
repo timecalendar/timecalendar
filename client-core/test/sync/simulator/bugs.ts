@@ -2104,8 +2104,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "record: getFreeId(item, draft.offers)",
-        "record: getFreeId({ ...item, record: offer.record }, draft.offers)",
+        "record: getFreeId(item, offers, isTaken)",
+        "record: getFreeId({ ...item, record: offer.record }, offers, isTaken)",
       ],
     ],
   },

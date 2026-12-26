@@ -151,17 +151,20 @@ const isShut = ({ closed, restored }: OfferedText): boolean =>
 /**
  * The line of an earlier text. A line that waits for the account is touched only for its
  * own item: when the line of this text waits already, it goes on, and the text gets one
- * more.
+ * more. So it does when the line would close at once (`isTaken`).
  */
 export function getFreeId(
   item: LocalRecord,
   offers: readonly OfferedText[],
+  isTaken: (line: LocalRecord) => boolean = () => false,
 ): string {
-  const record = getEarlierId(item)
+  const line = { ...item, record: getEarlierId(item) }
   const isWaiting = offers.some(
-    (one) => one.restored && keyOf(one) === keyOf({ kind: item.kind, record }),
+    (one) => one.restored && keyOf(one) === keyOf(line),
   )
-  return isWaiting ? getFreeId({ ...item, record }, offers) : record
+  return isWaiting || isTaken(line)
+    ? getFreeId(line, offers, isTaken)
+    : line.record
 }
 
 type Lines = {

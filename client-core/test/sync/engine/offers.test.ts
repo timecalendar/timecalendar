@@ -561,7 +561,10 @@ describe("the line of a text that came back beside another one", () => {
     },
   )
 
-  it("gives its text to the open line that says it already, for 30 new days", () => {
+  it.each([
+    [false, "gives its text to the open line that says it already"],
+    [true, "has a line of its own, when the item of that one is back too"],
+  ])("a text that loses, item back too: %s, %s", (isBackToo) => {
     const draft = bringBack()
     const record = getEarlierId({ ...asked, record: line.record })
     const offeredAt = "2026-10-01T08:00:00.000Z"
@@ -573,15 +576,42 @@ describe("the line of a text that came back beside another one", () => {
       ...toSnapshot(draft),
       offers: [...draft.offers, there],
     })
-    // Both items come back in this page, and the account has other texts of them.
     const after = read(open, (one) => {
       one.unqueue(one.queue)
       one.put(eventOf("theirs", beside))
-      one.put(
-        eventOf("newer", getRestoredId({ kind: "personalEvent", record })),
-      )
+      const back = getRestoredId({ kind: "personalEvent", record })
+      if (isBackToo) one.put(eventOf("newer", back))
     })
-    expect(after.offers).toEqual([{ ...there, offeredAt: NOW }])
+    // Its 30 days are new. The line whose item is back closes by itself.
+    const next = getEarlierId({ ...asked, record })
+    expect(after.offers).toEqual(
+      isBackToo
+        ? [
+            { ...there, closed: true },
+            { ...there, record: next, offeredAt: NOW },
+          ]
+        : [{ ...there, offeredAt: NOW }],
+    )
+  })
+
+  it("takes the open line of the same text along, and that is one line", () => {
+    const draft = bringBack()
+    const next = getEarlierId({ ...asked, record: line.record })
+    const last = getEarlierId({ ...asked, record: next })
+    const open = offerOf(asked.fields, { record: last, closed: false })
+    const both = [...draft.offers, open]
+    const after = read(
+      new Draft({ ...toSnapshot(draft), offers: both }),
+      (one) => {
+        one.unqueue(one.queue)
+        one.put(eventOf("theirs", beside))
+        const back = getRestoredId({ kind: "personalEvent", record: last })
+        one.put(eventOf("newer", back))
+      },
+    )
+    expect(toLines(after)).toEqual([
+      { ...at(next, "asked", ["text"]), restored: false },
+    ])
   })
 
   it("waits under its own id, when a line that is shown has the other one", () => {

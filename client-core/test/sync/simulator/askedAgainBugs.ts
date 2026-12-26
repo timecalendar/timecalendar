@@ -67,9 +67,17 @@ export const ASKED_AGAIN_BUGS: readonly Bug[] = [
     patches: [
       [
         OFFERS,
-        "record: getFreeId(item, draft.offers)",
+        "record: getFreeId(item, offers, isTaken)",
         "record: getEarlierId(item)",
       ],
+    ],
+  },
+  {
+    name: "lostWhereItIsBack",
+    what: "a text that lost goes into a line whose item is back already, which closes it",
+    research: [],
+    patches: [
+      [OFFERS, "getFreeId(item, offers, isTaken)", "getFreeId(item, offers)"],
     ],
   },
   {

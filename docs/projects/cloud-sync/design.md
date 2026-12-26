@@ -454,6 +454,7 @@ work as follows.
   more line, with an id made from the id of the first. The student may see one line too many. Another device, where no line
   waits, gives it the usual id: when both bring it back, the student has it twice.
 - A text that loses while an open line says it already has 30 new days in that line, because it was on the screen until now.
+  When the item of that line is back with another text, the line closes by itself, so the text gets one more line, open.
 - A line never loses its text to a newer one, with one exception (D02, loss 10). An item that is offered may live again, then be
   deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, open or
   closed as it was, with the date of its first offer. Its id is made from its texts, so it is the same on every device that holds
