@@ -4,6 +4,10 @@ import type {
   SeriesAnswer,
   SeriesRequest,
 } from "@timecalendar/client-core/events"
+import {
+  THURSDAYS_AND_SATURDAYS,
+  WITH_FRIDAYS,
+} from "@timecalendar/client-core/test/tasksOfAnswers"
 
 import { db, personalEvents, writeStudentEdits } from "@/db"
 import { addTask } from "@/features/event-checklists/data"
@@ -13,6 +17,7 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { storeContent } from "@/test-support/series-content"
 import {
   ask,
   cutOnThe22nd,
@@ -152,6 +157,24 @@ describe("the answer to a question, once", () => {
     await putTask("shoes")
     expect(editSeries(request, asked, "all", ZONE).status).toBe("asked")
     expect(linesShown()[0]).toBe("10-15 Basketball shoes")
+  })
+
+  it("another day of the series has the task to delete, tells it first", async () => {
+    await signIn()
+    clearAppDatabase(database)
+    storeContent(WITH_FRIDAYS)
+    const request = requestOn("10-15", deletion)
+    const asked = ask(request)
+    await applyToPhone({
+      do: "put",
+      kind: "personalEvent",
+      record: "basket",
+      fields: { repeat: THURSDAYS_AND_SATURDAYS },
+    })
+    expect(editSeries(request, asked, "all", ZONE).status).toBe("asked")
+    expect(linesShown()).toEqual(
+      expect.arrayContaining(["10-30 Basket Ball", "10-31 Basket Shoes"]),
+    )
   })
 
   it("the other days are others, is for the days that are asked again", () => {

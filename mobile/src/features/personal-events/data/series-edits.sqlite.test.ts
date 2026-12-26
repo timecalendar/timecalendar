@@ -123,7 +123,7 @@ async function play(example: Example) {
             date: shownAt,
             dates: {},
             deleted: null,
-            tasks: [],
+            tasks: {},
           }),
       question: askedIn(step),
     }

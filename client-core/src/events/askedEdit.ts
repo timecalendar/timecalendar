@@ -1,6 +1,6 @@
 import { type AnswerDates, datesDeleted, datesOfAnswer } from "./answerDates"
 import { datesBetween } from "./dates"
-import { familyOf, type ShownDate } from "./families"
+import type { ShownDate } from "./families"
 import {
   findAgain,
   findShown,
@@ -19,7 +19,11 @@ import type {
   SeriesPlan,
 } from "./seriesEdit"
 import { planSeriesEdit } from "./seriesPlan"
-import { questionOfSeriesEdit, type SeriesQuestion } from "./seriesQuestion"
+import {
+  questionOfSeriesEdit,
+  type SeriesQuestion,
+  tasksOfAnswer,
+} from "./seriesQuestion"
 import { isSame } from "./seriesWrites"
 import type { ZoneClock } from "./zones"
 
@@ -40,8 +44,8 @@ export type AskedQuestion = {
   dates: Partial<Record<SeriesAnswer, AnswerDates>>
   /** What "Jamais" deletes, without the open date nor those that stay. */
   deleted: AnswerDates | null
-  /** The tasks that a deletion can take, each after the id of its event. */
-  tasks: readonly string[]
+  /** The tasks that each answer deletes. */
+  tasks: Partial<Record<SeriesAnswer, readonly string[]>>
 }
 
 const ANSWERS = ["this", "following", "all"] as const
@@ -50,20 +54,6 @@ const answersOf = (question: SeriesQuestion): readonly SeriesAnswer[] =>
   question.ask === "choose"
     ? question.answers.map(({ answer }) => answer)
     : [question.answer]
-
-const tasksOf = ({ events, tasks }: SeriesContent, open: SeriesEvent) => {
-  const family = familyOf(open)
-  const ids = new Set(
-    events.filter((one) => familyOf(one) === family).map(({ id }) => id),
-  )
-  return tasks
-    .flatMap(({ id, owner }) =>
-      "personalEvent" in owner && ids.has(owner.personalEvent)
-        ? [`${owner.personalEvent} ${id}`]
-        : [],
-    )
-    .sort()
-}
 
 /** Null when the edit cannot be written: often, the date shows no more. */
 export function askAbout(
@@ -83,16 +73,15 @@ export function askAbout(
   const isUnseen = request.edit.do === "delete" && question.ask === "nothing"
   if (isUnseen && !isOnDay(shown, request, student)) return null
   const dates: AskedQuestion["dates"] = {}
+  const tasks: AskedQuestion["tasks"] = {}
   for (const answer of answersOf(question)) {
     const about = datesOfAnswer({ ...input, now: at }, answer)
     if (about) dates[answer] = about
+    tasks[answer] = tasksOfAnswer(input, answer)
   }
   const isStop =
     question.ask === "confirm" && question.sentence === "deleteFollowing"
   const deleted = isStop ? datesDeleted({ ...input, now: at }) : null
-  // "Jamais" takes none: the changed dates stay, and the tasks of the series move.
-  const tasks =
-    request.edit.do === "delete" ? tasksOf(content, shown.event) : []
   return { question, at, date, dates, deleted, tasks }
 }
 
@@ -122,8 +111,11 @@ export function saysSameDates(
   return (
     isSameDay(a.date, b.date) &&
     isSameAnswer(a.deleted, b.deleted) &&
-    isSame(a.tasks, b.tasks) &&
-    ANSWERS.every((answer) => isSameAnswer(a.dates[answer], b.dates[answer]))
+    ANSWERS.every(
+      (answer) =>
+        isSameAnswer(a.dates[answer], b.dates[answer]) &&
+        isSame(a.tasks[answer], b.tasks[answer]),
+    )
   )
 }
 

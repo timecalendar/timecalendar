@@ -42,6 +42,7 @@ import {
   EXAMPLES,
   receiveAll,
 } from "./seriesEdits"
+import { WITH_FRIDAYS, WITH_SATURDAYS } from "./tasksOfAnswers"
 
 // From the date on screen to an edit, while the content changes behind it.
 
@@ -444,6 +445,44 @@ describe("planAnswer", () => {
     const isWritten = (task: string) =>
       planAnswer(withTask(task), request, all, STUDENT) !== null
     expect(["ball", "shoes"].map(isWritten)).toEqual([true, false])
+  })
+
+  it("writes nothing when another day of the series has the task to delete", () => {
+    const open = requestOn(WITH_FRIDAYS, "2026-10-15")
+    const asked = ask(WITH_FRIDAYS, open)
+    const now = ask(WITH_SATURDAYS, open)
+    expect(now.question).toEqual(asked.question)
+    expect(now.dates.all?.past).toBe(asked.dates.all?.past)
+    const isWritten = (answer: SeriesAnswer) =>
+      planAnswer(WITH_SATURDAYS, open, { ...given, asked, answer }, STUDENT)
+    expect(isWritten("all")).toBeNull()
+    expect(asked.tasks).toEqual({ this: [], all: ["Ball"] })
+  })
+
+  it("writes all the same when another part of the series got a task", () => {
+    const cut = editElsewhere(
+      BASKETS,
+      changeOn(BASKETS, "2026-10-29", 0),
+      "following",
+    )
+    const later = dateOn(cut, "2026-10-29").event.id
+    const open = requestOn(cut, "2026-10-15")
+    const asked = ask(cut, open)
+    const task = {
+      id: "ball",
+      owner: { personalEvent: later },
+      text: "Ball",
+      done: false,
+      position: "V",
+    }
+    const now = { ...cut, tasks: [task] }
+    const { plan } = planAnswer(
+      now,
+      open,
+      { ...given, asked, answer: "all" },
+      STUDENT,
+    )!
+    expect(linesOf(receiveAll(now, plan.writes))).toEqual(linesOf(now).slice(2))
   })
 })
 

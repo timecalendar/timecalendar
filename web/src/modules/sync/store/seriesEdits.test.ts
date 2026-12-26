@@ -99,7 +99,7 @@ async function play(example: Example, until = example.steps.length) {
             date: shownAt,
             dates: {},
             deleted: null,
-            tasks: [],
+            tasks: {},
           }),
           question: askedIn(step),
         },
