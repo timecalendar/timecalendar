@@ -2853,6 +2853,41 @@ const ADDED_AGAIN_LATER = spot(
   ),
 )
 
+/** Right after [Restaurer], the screen shows what the line had. */
+const COMES_BACK_WHOLE = [
+  spot(
+    "comesBackWithoutNote",
+    "blind spot: the student brings an event back, and its note is not there",
+    script([EVENT], 1, [
+      type(0, "a note", note),
+      sync(0),
+      remove(1),
+      sync(1),
+      bringBack(1),
+    ]),
+  ),
+  spot(
+    "comesBackAlone",
+    "blind spot: the student brings a line of three items back, and only the event comes",
+    script([EVENT, TASK], 1, [
+      add(0, 1),
+      typeTask(0, "one"),
+      add(0, 1),
+      { ...typeTask(0, "two"), n: 1 },
+      sync(0),
+      remove(1),
+      sync(1),
+      bringBack(1),
+    ]),
+  ),
+  // The task is back already with another text, so its own one stays in the line.
+  spot(
+    "partHidden",
+    "blind spot: a part of a line cannot come back, and no list shows it",
+    script([EVENT, TASK], 0, PARTLY_BACK),
+  ),
+]
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,

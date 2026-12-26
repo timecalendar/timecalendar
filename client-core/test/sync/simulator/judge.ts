@@ -1143,6 +1143,52 @@ export class Judge {
   }
 
   /**
+   * Right after [Restaurer]. An item that this made shows every value of its line. The
+   * texts of each item asked for are on the screen. Or another text stands in its place,
+   * and they stay in a line that the student can open. `asked`: some of `offered`.
+   */
+  showsLines(
+    device: number,
+    offered: readonly OfferedText[],
+    asked: readonly OfferedText[],
+    before: Dump,
+    { dump, offers }: Holding,
+  ): void {
+    const itemsOf = (lines: readonly OfferedText[]) =>
+      lines.flatMap((line) => [line, ...line.tasks])
+    const isWhole = (item: LocalRecord, shown: LocalRecord) =>
+      Object.entries(item.fields).every(
+        ([name, value]) =>
+          // Its event has another id now.
+          name === "owner" || encode(shown.fields[name]) === encode(value),
+      )
+    const items = itemsOf(offered)
+    for (const [key, shown] of dump) {
+      const lines = items.filter((item) => getRestoredKeys(item).includes(key))
+      if (before.has(key) || lines.length === 0) continue
+      if (!lines.some((item) => isWhole(item, shown)))
+        throw new Violation(
+          "OFFER",
+          `device ${device} brings ${key} back as ${toText(shown.fields)}, and its line had ${toText(lines[0]?.fields)}`,
+        )
+    }
+    const left = itemsOf(offers.filter(({ restored }) => !restored))
+    for (const item of itemsOf(asked)) {
+      const hasTexts = (one: Omit<LocalRecord, "record">) =>
+        one.kind === item.kind &&
+        getTextsOf(item).every(
+          ({ name, value }) => encode(one.fields[name]) === value,
+        )
+      const isInItsPlace = dump.has(getRestoredKeys(item)[0] ?? "")
+      if (![...dump.values(), ...(isInItsPlace ? left : [])].some(hasTexts))
+        throw new Violation(
+          "OFFER",
+          `the student of device ${device} asks for ${item.kind}/${item.record}, which does not come back`,
+        )
+    }
+  }
+
+  /**
    * With the line of a task, the event that it needs comes back too, from its own
    * line and with its other tasks. Only a text that is on the screen now: another
    * one is not back.
