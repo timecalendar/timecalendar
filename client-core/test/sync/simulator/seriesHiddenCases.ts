@@ -9,6 +9,7 @@ import {
   last,
   meets,
   never,
+  offersPlace,
   phone,
   plain,
   remove,
@@ -17,6 +18,7 @@ import {
   shows,
   task,
   third,
+  undo,
   weekly,
 } from "./seriesEditScripts"
 
@@ -41,6 +43,58 @@ const fourDays: Action = {
 const judo = { title: "Judo" }
 const pool = { place: "Pool" }
 const water = { notes: "Bring water" }
+
+/** The text is on an event that shows once, and another device gave that event a rule. */
+const TYPED_ONCE: readonly Case[] = [
+  devices(
+    "an event has new notes here, and repeats there with a task on each date, then Jamais here",
+    [
+      save(laptop, first, "this", water),
+      save(phone, first, 0, { repeat: { unit: "week", until: second } }),
+      task(phone, first, "Racket"),
+      task(phone, second, "Ball"),
+      sync(laptop),
+      sync(phone),
+      sync(laptop),
+      save(laptop, first, 0, never),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(
+      shows("10-08 18:00 Club, [Racket]", "10-15 18:00 Club, [Ball]"),
+      meets("typedOnce"),
+    ),
+    { start: plain },
+  ),
+  devices(
+    "the same with a changed date that its series gives no more",
+    [
+      save(laptop, third, "this", { place: "Stadium" }),
+      save(laptop, first, "all", { repeat: { until: second } }),
+      sync(laptop),
+      sync(phone),
+      save(laptop, third, "this", water),
+      save(phone, third, 0, { repeat: { unit: "week", until: fourth } }),
+      task(phone, third, "Racket"),
+      task(phone, fourth, "Ball"),
+      sync(laptop),
+      sync(phone),
+      sync(laptop),
+      save(laptop, third, 0, never),
+      sync(laptop),
+      sync(phone),
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club",
+        "10-15 18:00 Club",
+        "10-22 18:00 Club, Stadium, [Racket]",
+        "10-29 18:00 Club, Stadium, [Ball]",
+      ),
+      meets("typedOnce"),
+    ),
+  ),
+]
 
 /** The last date is changed alone (D03), so what is typed there is on an event of its own. */
 const LAST_DATE: readonly Case[] = [
@@ -186,7 +240,7 @@ const NOWHERE: readonly Case[] = [
     ],
     all(
       shows("10-08 18:00 Club, Pool"),
-      meets("hiddenMeanwhile", "dateMadeMeanwhile"),
+      meets("typedOnce", "dateMadeMeanwhile"),
     ),
   ),
   ...inBothOrders(
@@ -505,7 +559,62 @@ const REPLACED: readonly Case[] = [
   ),
 ]
 
+const court = { place: "Court" }
+const poolThenCut = [
+  save(laptop, first, "all", pool),
+  save(laptop, third, "following", judo),
+  sync(laptop),
+  sync(phone),
+]
+
+/** An undo takes away the part that its cut made, with the copies that were in it. */
+const UNCUT: readonly Case[] = [
+  devices(
+    "a place, then a cut that is taken back, and meanwhile the phone types another place on the first part",
+    [
+      ...poolThenCut,
+      save(phone, first, "all", court),
+      undo(laptop),
+      sync(phone),
+      sync(laptop),
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club, Court",
+        "10-15 18:00 Club, Court",
+        "10-22 18:00 Club, Court",
+        "10-29 18:00 Club, Court",
+        "11-05 18:00 Club, Court",
+      ),
+      meets(),
+    ),
+  ),
+  devices(
+    "a place, then a cut that is taken back, and meanwhile the phone types another place on the new part",
+    [
+      ...poolThenCut,
+      save(phone, third, "all", court),
+      undo(laptop),
+      sync(phone),
+      sync(laptop),
+    ],
+    all(
+      shows(
+        "10-08 18:00 Club, Pool",
+        "10-15 18:00 Club, Pool",
+        "10-22 18:00 Club, Pool",
+        "10-29 18:00 Club, Pool",
+        "11-05 18:00 Club, Pool",
+      ),
+      offersPlace(phone, "Court"),
+      meets(),
+    ),
+  ),
+]
+
 export const SERIES_HIDDEN_CASES: readonly Case[] = [
+  ...UNCUT,
+  ...TYPED_ONCE,
   ...LAST_DATE,
   ...NOWHERE,
   ...NEXT_DATE,

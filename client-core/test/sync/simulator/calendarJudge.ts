@@ -118,7 +118,7 @@ export class CalendarJudge {
     this.#forgotten = this.#logs.length
   }
 
-  #keyOf = (date: ShownDate): string => {
+  #keyOf = (date: Pick<ShownDate, "event" | "date">): string => {
     let key = keyOfDate(date)
     for (;;) {
       const same = this.#sames.get(key)

@@ -1,5 +1,6 @@
 import {
   DAY,
+  namesOf,
   ownerIn,
   type Read,
   READ,
@@ -44,6 +45,8 @@ export const ACCEPTED = {
     "D02 of the sync: a device deleted the series, and another had changed it: it is offered back",
   hiddenMeanwhile:
     "design: a device changed a series, and another one, which had not seen it, removed each date that would show it, or changed it alone",
+  typedOnce:
+    "accepted: a device typed on an event that shows once, and another, which had not seen it, gave that event a rule: each of its dates was deleted, or changed alone",
   taskHidden:
     "design: one device chose Jamais on a date and typed a task there, another deleted that date, and a third one ended the series later",
   hiddenDateBack:
@@ -63,13 +66,13 @@ export const ACCEPTED = {
   partOfDeletedSeries:
     "new risk: a device deleted the series, and not the part that another had just made of it",
   ruleReplaced:
-    "new risk: two devices changed the rule or the day of one series: the last one stays, for all the dates",
+    "new risk: two devices changed the rule, the day or the hour of one series: the last one stays, for all the dates",
   dayOfRule:
     "new risk: a device moved an event while another made it repeat: only the hour moves",
   jamaisMoved:
     "new risk: a device chose Jamais on the first date while another gave the series other weekdays: the event goes to that day",
   endedMeanwhile:
-    "new risk: a device ended the series earlier while an undo of another gave it these dates again",
+    "new risk: a device ended the series earlier, or changed its rule, while an undo of another gave it these dates again",
   undoneMeanwhile:
     "new risk: two devices deleted one date, or its series, and one took it back, or brought it back from the offer: the date shows, twice when both did",
   detachedPart:
@@ -82,7 +85,7 @@ export type Met = Map<Accepted, number>
 
 type Dates = ReadonlyMap<string, readonly ShownDate[]>
 type Entry = Log & { readonly was: Dates; readonly is: Dates }
-type KeyOf = (date: ShownDate) => string
+type KeyOf = (date: Pick<ShownDate, "event" | "date">) => string
 
 /** What a line says of a deleted event. A colour and an exam mark are not in it. */
 const OFFERED = ["title", "time", "location", "description"] as const
@@ -100,6 +103,10 @@ const isUnseenBy = (others: readonly Entry[], one: Entry) =>
 const lastOf = <T extends Entry>(logs: readonly T[]) =>
   logs.filter(({ id }) => !logs.some((other) => other.seen.has(id)))
 
+/** It is one of these, or had seen it. */
+const knows = ({ id, seen }: Entry, one: Entry) =>
+  id === one.id || seen.has(one.id)
+
 const isDeletion = ({ did }: Entry) =>
   did.do === "edit" && did.edit.do === "delete"
 /** The series ends the day before, whatever comes after. */
@@ -109,6 +116,13 @@ const isAllDeleted = (edit: Entry) =>
   isDeletion(edit) && edit.did.do === "edit" && edit.did.answer === "all"
 const endsRule = ({ did }: Entry) =>
   did.do === "edit" && did.edit.do === "change" && did.edit.repeat === null
+
+/** An undo gives this date to an event that did not have it just before. */
+const givesBack = ({ did, was, is }: Entry, key: string) =>
+  did.do === "undo" &&
+  (is.get(key) ?? NONE).some(
+    ({ event }) => !was.get(key)?.some((one) => one.event === event),
+  )
 
 /** It repeated, and it is one date now. */
 function isEnded(before: Screen, after: Screen, event: string): boolean {
@@ -170,6 +184,10 @@ const nameOfCut = (edit: Entry, maker: Entry): Accepted =>
       ? "twoCuts"
       : "partMadeMeanwhile"
 
+/** It made a series: a part, or a new one. */
+const makesSeries = ({ before, after }: Entry): boolean =>
+  after.parts.some(({ record }) => !has(before, record))
+
 const fieldsIn = ({ records }: Screen, event: string) =>
   records.get(idOf(event))?.fields
 
@@ -219,9 +237,11 @@ function leavesFamily({ before, after }: Entry, event: string): boolean {
 }
 
 /** What a line would offer of this event. */
+const valuesOn = (screen: Screen, event: string) =>
+  toText(OFFERED.map((name) => fieldsIn(screen, event)?.[name] ?? null))
 const readTyped = (screen: Screen, event: string) =>
   toText([
-    OFFERED.map((name) => fieldsIn(screen, event)?.[name] ?? null),
+    valuesOn(screen, event),
     tasksOn(screen, event).map(toText).toSorted(),
   ])
 
@@ -298,6 +318,27 @@ class End {
     return true
   }
 
+  /**
+   * Two edits did this, and neither had seen the other. `last`: those that left what is
+   * looked at. One that had seen both of them does not leave it because of these two.
+   */
+  #isPair(
+    last: readonly Entry[],
+    isOne: (one: Entry) => boolean,
+    isOther: (other: Entry, one: Entry) => boolean,
+  ): boolean {
+    return this.#logs.some(
+      (one) =>
+        isOne(one) &&
+        this.#logs.some(
+          (other) =>
+            isConcurrent(one, other) &&
+            isOther(other, one) &&
+            !last.some((edit) => knows(edit, one) && knows(edit, other)),
+        ),
+    )
+  }
+
   #isForgotten(last: readonly Entry[]): boolean {
     const isAll = last.every(({ id }) => id < this.#forgotten)
     return last.length > 0 && isAll && this.#accept("serverRestored")
@@ -325,17 +366,47 @@ class End {
   /** Each task is on the date where it was typed. */
   #checkTasks(): string[] {
     return this.#logs.flatMap((edit) => {
-      const { id, did, open } = edit
+      const { did, open } = edit
       if (did.do !== "edit" || did.task === null || !open) return []
-      const isTask = (one: string) =>
-        this.#now.records.get(`task/${one}`)?.fields.text === did.task
-      const found = this.#now.calendar.dates.find(({ tasks }) =>
-        tasks.some(isTask),
+      const { task } = did
+      const extra = [...this.#now.records].flatMap(([key, { fields }]) =>
+        fields.text === task && !edit.after.records.has(key) ? [key] : [],
       )
-      const { from, after } = this.#startOf(edit, open, isTask)
-      const to = found && this.#keyOf(found)
-      if (!to || to === from || this.#isTaskGone(did.task)) return []
+      // An undo or an offer gives a task back under another id.
+      const isMadeAgain = (key: string) =>
+        this.#logs.some(
+          (one) =>
+            one.did.do !== "edit" &&
+            !one.before.records.has(key) &&
+            one.after.records.has(key),
+        )
+      return [
+        ...extra
+          .filter((key) => !isMadeAgain(key))
+          .map((key) => `"${task}" is there again as ${key}`),
+        ...this.#checkTask(edit, open, task),
+      ]
+    })
+  }
+
+  #checkTask(edit: Entry, open: ShownDate, task: string): string[] {
+    const isTask = (one: string) =>
+      this.#now.records.get(`task/${one}`)?.fields.text === task
+    const { from, after } = this.#startOf(edit, open, isTask)
+    if (this.#isTaskGone(task)) return []
+    const found = this.#now.calendar.dates.filter(({ tasks }) =>
+      tasks.some(isTask),
+    )
+    return found.flatMap((date) => {
+      const to = this.#keyOf(date)
+      if (to === from) return []
       const last = this.#lastOn(from)
+      const movers = this.#logs.filter(
+        (one) =>
+          one.id !== edit.id &&
+          hasTask(one.before, task) &&
+          ownerOf(one.before, task) !== ownerOf(one.after, task),
+      )
       const isAlong = after.calendar.dates
         .filter((one) => this.#keyOf(one) === from)
         .every(({ event }) => {
@@ -348,15 +419,36 @@ class End {
               (one) =>
                 this.#movesDates(one, event) && isOnStart(one, event, isTask),
             ) ||
-            this.#isRuleReplaced(from) ||
+            this.#isRuleReplaced(from, [...hides, ...movers]) ||
             (this.#isStartHidden(edit, event, hides) &&
               this.#accept("startHidden"))
           )
         })
-      return isAlong
+      return isAlong || this.#isFirstNow(date, from)
         ? []
-        : [`"${did.task}", typed by ${id} on ${from}, is on ${to}`]
+        : [`"${task}", typed by ${edit.id} on ${from}, is on ${to}`]
     })
+  }
+
+  /**
+   * The tasks of a series show on its first date (D03). A student moved this one to before
+   * the first date of then.
+   */
+  #isFirstNow(date: ShownDate, from: string): boolean {
+    const key = this.#keyOf(date)
+    const startIn = (dates: Dates) =>
+      dates.get(key)?.find(({ event }) => event === date.event)?.startsAt
+    return (
+      (this.#dates.get(from) ?? NONE).some(
+        ({ series, startsAt }) =>
+          series.some((one) => date.series.includes(one)) &&
+          date.startsAt < startsAt,
+      ) &&
+      this.#logs.some(
+        ({ was, is }) =>
+          startIn(is) === date.startsAt && startIn(was) !== date.startsAt,
+      )
+    )
   }
 
   /**
@@ -522,9 +614,26 @@ class End {
             has(after, event) &&
             Boolean(fieldsIn(after, event)?.repeat) !== date.isRepeated,
         )
-      if (name === "time" && last.some(isOther))
+      if (name !== "time" || !last.some(isOther)) return []
+      const isMerged = carriers.some((event) =>
+        date.isRepeated
+          ? this.#isPair(
+              last,
+              (one) =>
+                !fieldsIn(one.before, event)?.repeat &&
+                this.#movesDates(one, event),
+              ({ before, after }) => isEnded(after, before, event),
+            )
+          : this.#isPair(
+              last,
+              ({ before, after }) => isEnded(before, after, event),
+              (other) => this.#movesDates(other, event),
+            ),
+      )
+      if (isMerged) {
         this.#accept(date.isRepeated ? "dayOfRule" : "jamaisMoved")
-      return []
+        return []
+      }
     }
     if (onDate.length === 0 && isKnown) return []
     const isMerged =
@@ -583,14 +692,12 @@ class End {
       )
       if (name !== "time" && isTypedOnKept && isEndedThere)
         return this.#accept("jamaisKept")
-      const isMoved = (one: Entry) =>
-        carriers.some((event) => this.#movesDates(one, event))
-      return (
-        name === "time" &&
-        isMoved(edit) &&
-        others.some(isMoved) &&
-        this.#accept("ruleReplaced")
+      const isMovedTwice = carriers.some(
+        (event) =>
+          this.#movesDates(edit, event) &&
+          others.some((one) => this.#movesDates(one, event)),
       )
+      return name === "time" && isMovedTwice && this.#accept("ruleReplaced")
     })
     if (isAccepted || this.#isForgotten(last)) return []
     if (this.#isBack(date)) {
@@ -601,7 +708,12 @@ class End {
     const isUncovered = last.every(({ is }) =>
       (is.get(key) ?? NONE).every((one) => !has(this.#now, one.event)),
     )
-    if (isUncovered && date.isRepeated) {
+    const isMadeUnseen = this.#isPair(
+      [],
+      ({ before, after }) => !has(before, date.event) && has(after, date.event),
+      isDeletion,
+    )
+    if (isUncovered && date.isRepeated && isMadeUnseen) {
       this.#accept("partOfDeletedSeries")
       return []
     }
@@ -620,12 +732,7 @@ class End {
       return []
     }
     // It left its family with this date, and the other device had just cut it there.
-    const isDetached = this.#logs.some(
-      (one) =>
-        leavesFamily(one, date.event) &&
-        last.every((edit) => isConcurrent(one, edit)),
-    )
-    if (isDetached) {
+    if (this.#isDetached(key, last, [date.event])) {
       this.#accept("detachedPart")
       return []
     }
@@ -715,14 +822,23 @@ class End {
   ): boolean {
     const { event } = date
     const value = readDate(date)[name]
+    const isOldIn = (dates: Dates) =>
+      (dates.get(key) ?? NONE).some((one) => readDate(one)[name] === value)
     return (
       this.#forgotten > 0 &&
       this.#logs.some(
-        ({ seen, before, after, was }) =>
+        ({ id, device, seen, before, after }) =>
           seen.has(edit.id) &&
           !has(before, event) &&
           has(after, event) &&
-          was.get(key)?.some((one) => readDate(one)[name] === value) === true,
+          // Its device has shown nothing else since then.
+          this.#logs.every(
+            (one) =>
+              one.device !== device ||
+              one.id < this.#forgotten ||
+              one.id > id ||
+              isOldIn(one.was),
+          ),
       )
     )
   }
@@ -763,11 +879,27 @@ class End {
       // A deleted date is hidden in each part, whoever made it.
       if (own.length === 0 && hides.some(isDeletion)) return []
       if (own.length === 0 && hides.length > 0) {
+        const isEndedOver = (undo: Entry, end: Entry) =>
+          givesBack(undo, key) &&
+          (end.was.get(key) ?? NONE).some(
+            ({ event }) =>
+              this.#changesRule(end, event) ||
+              // Its first date was an event of its own already.
+              (endsRule(end) && !has(end.after, event)),
+          )
         const pair = shows.flatMap((one) => hides.map((two) => [one, two]))
         const areCuts = pair.every((both) => both.every(isCut))
-        const isReplaced = !areCuts && this.#isRuleReplaced(key)
         if (areCuts) this.#accept("twoCuts")
-        else this.#accept(isReplaced ? "ruleReplaced" : "partMadeMeanwhile")
+        else if (!this.#isInRule(key) && this.#isRuleReplaced(key, last))
+          this.#accept("ruleReplaced")
+        else if (
+          !this.#isInRule(key) &&
+          pair.every(([one, other]) => one && other && isEndedOver(one, other))
+        )
+          this.#accept("endedMeanwhile")
+        else if (this.#isPair(last, makesSeries, (one) => last.includes(one)))
+          this.#accept("partMadeMeanwhile")
+        else return say("shows no more")
         return []
       }
       const kept = own.filter((edit) =>
@@ -782,8 +914,8 @@ class End {
     }
     if (!shown.every((date) => this.#isKept(key, date, hides)))
       return say("shows again")
-    if (shown.length > 1 && shown.length > most && !this.#isTwice(key, shown))
-      return say("shows twice")
+    const isMore = shown.length > 1 && shown.length > most
+    if (isMore && !this.#isTwice(key, shown, last)) return say("shows twice")
     return []
   }
 
@@ -792,10 +924,9 @@ class End {
     const isUnseen = (one: Entry) => isUnseenBy(hides, one)
     const typed = this.#logs.filter(isUnseen).flatMap((edit) =>
       (edit.is.get(key) ?? NONE).flatMap(({ event, isRepeated }) => {
-        const { before, after } = edit
         const isTyped =
-          has(before, event) &&
-          readTyped(before, event) !== readTyped(after, event) &&
+          has(edit.before, event) &&
+          this.#isTypedOn(edit, event) &&
           // What an undo leaves was typed before, or never.
           edit.did.do !== "undo" &&
           !this.#isTakenBack(edit, event)
@@ -829,7 +960,7 @@ class End {
               has(this.#now, event) &&
               !this.#isAcceptedOn(edit, event) &&
               !isCopyOn(edit, event) &&
-              readTyped(edit.before, event) !== readTyped(edit.after, event) &&
+              this.#isTypedOn(edit, event) &&
               !this.#isTakenBack(edit, event),
           )
           .flatMap(({ event }) => {
@@ -839,7 +970,10 @@ class End {
             if (isCovered) this.#accept("coveredPart")
             else if (this.#isStartHidden(edit, event, hides))
               this.#accept("startHidden")
-            else if (hasNoText(edit) && this.#isRuleReplaced(key))
+            else if (
+              hasNoText(edit) &&
+              this.#isRuleReplaced(key, [edit, ...hides])
+            )
               this.#accept("ruleReplaced")
             else if (!this.#isForgotten([edit])) {
               const isShown = !this.#now.calendar.silent.includes(event)
@@ -881,6 +1015,17 @@ class End {
             seen.has(one.id) &&
             readTyped(one.after, event) === readTyped(after, event),
         ))
+    )
+  }
+
+  /** A task that a student deleted since is not there to lose. */
+  #isTypedOn({ before, after }: Entry, event: string): boolean {
+    const old = tasksOn(before, event)
+    return (
+      valuesOn(before, event) !== valuesOn(after, event) ||
+      tasksOn(after, event).some(
+        (text) => !old.includes(text) && !this.#isTaskGone(text),
+      )
     )
   }
 
@@ -1023,14 +1168,16 @@ class End {
       if (maker) return this.#accept(nameOfCut(edit, maker))
       if (others.some((one) => endsRule(one) && one.is.has(key)))
         return this.#accept("jamaisKept")
-      if (this.#isRuleReplaced(key)) return this.#accept("ruleReplaced")
+      if (this.#isRuleReplaced(key, [edit])) return this.#accept("ruleReplaced")
       if (part && others.some((one) => this.#isMovedPast(part, one, edit)))
         return this.#accept("partMadeMeanwhile")
       if (isTwin) return this.#accept("sameDayParts")
-      if (others.some((one) => leavesFamily(one, date.event)))
+      if (this.#isDetached(key, [edit], carriers))
         return this.#accept("detachedPart")
-      if (others.some(({ did, is }) => did.do === "undo" && is.has(key)))
-        return this.#accept("undoneMeanwhile")
+      const isTakenBack =
+        isDeletion(edit) &&
+        others.some((one) => givesBack(one, key) && !one.was.has(key))
+      if (isTakenBack) return this.#accept("undoneMeanwhile")
       const isCovered =
         date.isRepeated &&
         has(edit.after, date.event) &&
@@ -1118,17 +1265,68 @@ class End {
     )
   }
 
+  /** A student deleted this day alone, and did not take that back. */
+  #isDayDeleted(day: string): boolean {
+    return this.#logs.some((one) => {
+      const { did, open } = one
+      if (did.do !== "edit" || did.answer !== "this" || !isDeletion(one))
+        return false
+      if (!open || open.date?.day !== day) return false
+      const key = this.#keyOf(open)
+      return !this.#logs.some(
+        (later) => later.seen.has(one.id) && givesBack(later, key),
+      )
+    })
+  }
+
+  /** A series would show this date, and something else hides it: not its rule. */
+  #isInRule(key: string): boolean {
+    return this.#now.parts.some((part) =>
+      namesOf(part).some(
+        (day) =>
+          !this.#isDayDeleted(day) &&
+          this.#keyOf({
+            event: part.record,
+            date: { event: part.family, day },
+          }) === key,
+      ),
+    )
+  }
+
   /** Two devices changed the rule of an event that held this date. */
-  #isRuleReplaced(key: string): boolean {
+  #isRuleReplaced(key: string, last: readonly Entry[]): boolean {
     const events = [...(this.#holders.get(key)?.keys() ?? [])]
-    return events.some((event) =>
-      this.#logs.some((one) => {
-        const rule = this.#ruleOf(one, event)
-        return this.#logs.some((other) => {
-          const second = this.#ruleOf(other, event)
-          return isConcurrent(one, other) && rule && second && rule !== second
-        })
-      }),
+    const rulesOf = (one: Entry) =>
+      events.map((event) => this.#ruleOf(one, event))
+    return this.#isPair(
+      last,
+      (one) => rulesOf(one).some((rule) => rule !== null),
+      (other, one) => {
+        const rules = rulesOf(one)
+        return rulesOf(other).some(
+          (rule, index) =>
+            rule !== null && rules[index] !== null && rule !== rules[index],
+        )
+      },
+    )
+  }
+
+  /**
+   * A part left another one of the same day. A second device cut it, or made one of its
+   * dates an event of its own.
+   */
+  #isDetached(
+    key: string,
+    last: readonly Entry[],
+    events: Iterable<string>,
+  ): boolean {
+    const parts = [...events]
+    const isOwn = (dates: Dates) =>
+      (dates.get(key) ?? NONE).some(({ isRepeated }) => !isRepeated)
+    return this.#isPair(
+      last,
+      (one) => parts.some((event) => leavesFamily(one, event)),
+      (other) => makesSeries(other) || (isOwn(other.is) && !isOwn(other.was)),
     )
   }
 
@@ -1138,14 +1336,18 @@ class End {
     return toText(was.repeat ?? null) !== toText(is.repeat ?? null)
   }
 
-  /** Two devices can make one part, under the id that is computed from its date. */
-  #ruleOf({ before, after }: Entry, event: string): string | null {
+  /**
+   * Two devices can make one part, under the id that is computed from its date. "Jamais"
+   * deletes a series whose first date was an event of its own already.
+   */
+  #ruleOf(edit: Entry, event: string): string | null {
+    const { before, after } = edit
     const [was, is] = [fieldsIn(before, event), fieldsIn(after, event)]
     const [then, now] = [
       toText(was?.repeat ?? null),
       toText(is?.repeat ?? null),
     ]
-    return is && then !== now ? now : null
+    return (is || endsRule(edit)) && then !== now ? now : null
   }
 
   /** Its rule or its hour, which one of two edits writes last. */
@@ -1179,7 +1381,16 @@ class End {
               : this.#isOffered(edit, event, key) &&
                 this.#accept("dateDeleted"))
           )
-        if (this.#isRuleReplaced(key)) return this.#accept("ruleReplaced")
+        const isInRule = this.#isInRule(key)
+        const isStart = this.#now.parts.some(
+          ({ record, family, start }) =>
+            family === date?.event &&
+            start === date.day &&
+            this.#isUndoneStart(record),
+        )
+        if (isStart) return this.#accept("undoneStart")
+        if (!isInRule && this.#isRuleReplaced(key, [edit]))
+          return this.#accept("ruleReplaced")
         // Both made this one date an event, and the other gave it a rule, or another day.
         const isMoved =
           this.#now.calendar.dates.some((one) => one.event === event) &&
@@ -1192,7 +1403,8 @@ class End {
         )
         if (next && next.start <= date.day && this.#isUndoneStart(next.record))
           return this.#accept("undoneStart")
-        if (others.some((one) => this.#changesRule(one, event)))
+        const isRuled = others.some((one) => this.#changesRule(one, event))
+        if (!isInRule && givesBack(edit, key) && isRuled)
           return this.#accept("endedMeanwhile")
         // Now, or before a device gave this part the end that it saw.
         const isCoveredIn = ({ parts }: Screen) =>
@@ -1360,7 +1572,11 @@ class End {
     })
   }
 
-  #isTwice(key: string, shown: readonly ShownDate[]): boolean {
+  #isTwice(
+    key: string,
+    shown: readonly ShownDate[],
+    last: readonly Entry[],
+  ): boolean {
     const series = new Set(
       shown.flatMap(({ event, series }) =>
         [event, ...series].flatMap((one) => this.#carriersOf(key, one)),
@@ -1369,25 +1585,17 @@ class End {
     if (this.#areTwins(series)) return this.#accept("sameDayParts")
     if (shown.some((date) => this.#isBack(date)))
       return this.#accept("serverRestored")
-    if (this.#isRuleReplaced(key)) return this.#accept("ruleReplaced")
+    if (this.#isRuleReplaced(key, last)) return this.#accept("ruleReplaced")
     // A changed date names the series that its part has left since.
-    const isDetached = shown.some(
-      ({ event, isRepeated }) =>
-        isRepeated && this.#logs.some((one) => leavesFamily(one, event)),
-    )
-    if (isDetached) return this.#accept("detachedPart")
+    if (this.#isDetached(key, last, series)) return this.#accept("detachedPart")
     // The date took the name of a new rule, and is still an ordinary one of that part.
-    const isPartNew = this.#logs.some((edit) =>
-      [...series].some(
-        (event) =>
-          !has(edit.before, event) &&
-          edit.after.parts.some(({ record }) => record === event) &&
-          this.#logs.some(
-            (one) =>
-              isConcurrent(one, edit) &&
-              [...series].some((other) => this.#changesRule(one, other)),
-          ),
-      ),
+    const isPartNew = this.#isPair(
+      last,
+      ({ before, after }) =>
+        after.parts.some(
+          ({ record }) => series.has(record) && !has(before, record),
+        ),
+      (other) => [...series].some((event) => this.#changesRule(other, event)),
     )
     if (isPartNew) return this.#accept("partMadeMeanwhile")
     const lone = shown.filter(({ isRepeated }) => !isRepeated)
@@ -1402,8 +1610,8 @@ class End {
           ),
       )
     const kept = this.#logs.filter((edit) => endsRule(edit) && edit.is.has(key))
-    // The event that was kept can repeat again since.
-    const isJamais = lone
+    // Each of the two can repeat again since.
+    const isJamais = shown
       .flatMap(makersOf)
       .some((one) => kept.some((edit) => isConcurrent(one, edit)))
     if (isJamais) return this.#accept("jamaisTwice")
@@ -1419,16 +1627,18 @@ class End {
 
   /** Each was made again, by an undo or from an offer, and neither knew the other. */
   #areBackTwice(shown: readonly ShownDate[]): boolean {
-    const undos = shown.map(({ event }) =>
+    const makers = shown.map(({ event }) =>
       this.#logs.find(
-        ({ did, before, after }) =>
-          did.do !== "edit" && !has(before, event) && has(after, event),
+        ({ before, after }) => !has(before, event) && has(after, event),
       ),
     )
-    return undos.every((one, index) =>
-      undos
-        .slice(index + 1)
-        .every((other) => one && other && isConcurrent(one, other)),
+    return (
+      makers.some((one) => one && one.did.do !== "edit") &&
+      makers.every((one, index) =>
+        makers
+          .slice(index + 1)
+          .every((other) => one && other && isConcurrent(one, other)),
+      )
     )
   }
 

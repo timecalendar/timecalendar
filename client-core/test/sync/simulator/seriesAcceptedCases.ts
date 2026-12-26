@@ -237,7 +237,7 @@ const onThree = (
   )
 const THREE: readonly Case[] = [
   ...onThree("a task", task(laptop, first, "Racket"), meets("taskHidden")),
-  ...onThree("a title", save(laptop, first, 0, judo), meets("hiddenMeanwhile")),
+  ...onThree("a title", save(laptop, first, 0, judo), meets("typedOnce")),
 ]
 
 const threeDays: Action = {

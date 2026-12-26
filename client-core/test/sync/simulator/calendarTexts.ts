@@ -8,7 +8,7 @@ import {
   textOfTime,
 } from "./calendar"
 import type { Accepted, Met } from "./calendarEnd"
-import { areApart, isHidden } from "./calendarHidden"
+import { areApart, isHidden, isHiddenOnce } from "./calendarHidden"
 import type { Holder, Log, Story } from "./calendarJudge"
 import { type Screen, screenOf } from "./calendarStep"
 import { datesOnScreen, holdersOnScreen } from "./plannedEdits"
@@ -90,6 +90,26 @@ class Texts {
     )
   }
 
+  /** A cut made this part with a copy of the text, and its undo takes the part away. */
+  #isCopyUncut(typed: Typed, key: string): boolean {
+    return this.logs.some(
+      (cut) =>
+        cut.did.do === "edit" &&
+        cut.did.answer === "following" &&
+        !cut.before.records.has(key) &&
+        holdersOf(cut.before, typed).length > 0 &&
+        holdersOf(cut.after, typed).includes(key) &&
+        this.logs.some(
+          ({ did, device, seen, before, after }) =>
+            did.do === "undo" &&
+            device === cut.device &&
+            seen.has(cut.id) &&
+            before.records.has(key) &&
+            !after.records.has(key),
+        ),
+    )
+  }
+
   /** Students who read this text took it away, or typed another one, on each date. */
   #isReplaced(typed: Typed): boolean {
     // It is nowhere, and one of them saw the last of it go.
@@ -108,7 +128,9 @@ class Texts {
           !holdersOf(after, typed).includes(key),
       )
     const holders = this.logs.flatMap(({ after }) => holdersOf(after, typed))
-    const areTaken = holders.length > 0 && holders.every(isSeenGoing)
+    const areTaken =
+      holders.some(isSeenGoing) &&
+      holders.every((key) => isSeenGoing(key) || this.#isCopyUncut(typed, key))
     if ((isRemoved || areTaken) && this.#screens.every(isGone)) return true
     const datesIn = (screen: Screen) =>
       new Set(datesWith(screen, typed).map(this.keyOf))
@@ -278,8 +300,11 @@ class Texts {
         areApart(undo, typed.log) &&
         undo.after.records.has(key) &&
         valueIn(undo.before) !== back &&
-        this.#screens.every(
-          (one) => one.records.has(key) && valueIn(one) === back,
+        this.#screens.every((one) =>
+          one.records.has(key)
+            ? valueIn(one) === back
+            : // A third device deleted the event, with the later one of the two.
+              undo.id > typed.log.id,
         )
       )
     })
@@ -341,6 +366,7 @@ class Texts {
   /** Nobody reads it, and `design.md` says so. */
   #isAccepted(typed: Typed): boolean {
     if (this.#isCovered(typed)) return this.#accept("coveredPart")
+    if (this.#isHiddenOnce(typed)) return this.#accept("typedOnce")
     if (this.#isHidden(typed) || this.#isHiddenThenGone(typed))
       return this.#accept("hiddenMeanwhile")
     if (this.#isCopyLost(typed)) return this.#accept("copyLost")
@@ -373,6 +399,20 @@ class Texts {
       there.length > 0 &&
       there.every((screen) => isHidden(typed, this.logs, screen))
     )
+  }
+
+  /** On the devices that have it. Or it was so just before an edit removed the last of it. */
+  #isHiddenOnce(typed: Typed): boolean {
+    const isThere = (screen: Screen) => holdersOf(screen, typed).length > 0
+    const there = this.#screens.filter(isThere)
+    if (there.length > 0)
+      return there.every((one) => isHiddenOnce(typed, this.logs, one))
+    const removal = this.logs.findLast(
+      ({ before, after }) => isThere(before) && !isThere(after),
+    )
+    if (!removal) return false
+    const earlier = this.logs.filter(({ id }) => id < removal.id)
+    return isHiddenOnce(typed, earlier, removal.before)
   }
 
   check(): { faults: string[]; accepted: ReadonlySet<number> } {
@@ -482,6 +522,16 @@ const linesOf = ({ dates }: Calendar) =>
     ]),
   )
 
+/** One of these can be there twice, and the other list has it once. */
+function without(all: readonly string[], others: readonly string[]): string[] {
+  const left = [...others]
+  return all.filter((one) => {
+    const index = left.indexOf(one)
+    if (index >= 0) left.splice(index, 1)
+    return index < 0
+  })
+}
+
 /** The apps read the same dates, and the same tasks on them. */
 function checkReading({ id, records }: Holder, { calendar }: Screen): string[] {
   const all = [...records.values()]
@@ -505,10 +555,7 @@ function checkReading({ id, records }: Holder, { calendar }: Screen): string[] {
     const name = nameOf(event.id, startsAt, endsAt)
     return `${name} ${(tasksOn.get(name) ?? []).toSorted().join()}`
   })
-  const odd = [
-    ...shown.filter((one) => !read.includes(one)),
-    ...read.filter((one) => !shown.includes(one)),
-  ]
+  const odd = [...without(shown, read), ...without(read, shown)]
   return odd.map((one) => `the app of device ${id} reads ${one} otherwise`)
 }
 

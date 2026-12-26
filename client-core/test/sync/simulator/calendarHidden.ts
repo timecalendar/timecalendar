@@ -64,6 +64,64 @@ const partIn = ({ parts }: Screen, record: string) =>
 const ruleIn = (screen: Screen, record: string) =>
   toText(partIn(screen, record)?.rule ?? null)
 
+/** An event of one date, that no series gives. */
+const isOnce = ({ isRepeated, series }: ShownDate) =>
+  !isRepeated && series.length === 0
+
+const datesWith = ({ calendar }: Screen, { field, text }: Typed) =>
+  calendar.dates.filter(({ fields }) => fields[field] === text)
+
+/**
+ * A text was typed on an event that shows once, and another device had just given it a rule.
+ * Each date of the rule was deleted, or is an event of its own with another value.
+ */
+export function isHiddenOnce(
+  typed: Typed,
+  logs: readonly Log[],
+  now: Screen,
+): boolean {
+  const { field, text, log } = typed
+  const [date, ...others] = datesWith(log.after, typed)
+  if (field === "text" || !date || others.length > 0 || !isOnce(date))
+    return false
+  const isRuled = logs.some(
+    (one) =>
+      areApart(one, log) &&
+      ruleIn(one.after, date.event) === ruleIn(now, date.event) &&
+      ruleIn(one.before, date.event) !== ruleIn(now, date.event),
+  )
+  const holders = [...now.records.values()].filter(
+    ({ fields }) => fields[field] === text,
+  )
+  const part = partIn(now, date.event)
+  const isOnlyThere = holders.every(({ record }) => record === date.event)
+  if (!isRuled || !part || holders.length === 0 || !isOnlyThere) return false
+
+  // Whoever had the text copies it to the event that they make of a date.
+  const lostIt = (key: string) =>
+    logs.some(
+      ({ did, seen, before, after }) =>
+        seen.has(log.id) &&
+        !before.records.has(key) &&
+        after.records.has(key) &&
+        !(
+          did.do === "edit" &&
+          did.edit.do === "change" &&
+          did.edit.form.saved[field as "title"] !==
+            did.edit.form.opened[field as "title"]
+        ),
+    )
+  const names = namesOf(part)
+  return (
+    names.length > 0 &&
+    names.every((day) => {
+      const takers = takersOf(now, { event: part.family, day }, typed)
+      const own = takers.filter((key) => key.startsWith("personalEvent/"))
+      return takers.length > 0 && !own.some(lostIt)
+    })
+  )
+}
+
 /**
  * Nobody reads this text on a series, because each date that would show it was taken away,
  * or is no longer given by the series, and another device did one of these unseen.
@@ -84,9 +142,9 @@ export function isHidden(
   const givenBy = (part: Part) =>
     namesOf(part).map((day): DateOf => ({ event: part.family, day }))
   const given = new Set(parts.flatMap(givenBy).map(keyOfName))
-  const read = log.after.calendar.dates.filter(
-    ({ fields }) => fields[field] === text,
-  )
+  const read = datesWith(log.after, typed)
+  // `isHiddenOnce` says it. Else the series has it, and a changed date only a copy.
+  if (read.length > 0 && read.every(isOnce)) return false
   /** A part that left its family since gives the date another name. */
   const nameOf = ({ event, date }: ShownDate): DateOf | null =>
     date && { event: partIn(now, event)?.family ?? date.event, day: date.day }
@@ -170,10 +228,9 @@ export function isHidden(
   }
   const ways = [
     ...parts.flatMap(givenBy).map(howAway),
-    // An event of one date has no name there: a rule took its place.
     ...read.map((one) => {
       const name = nameOf(one)
-      return name ? howAway(name) : howBy(rulers)
+      return name && howAway(name)
     }),
   ]
   return !ways.includes(null) && ways.includes("apart")

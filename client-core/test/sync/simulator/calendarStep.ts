@@ -8,6 +8,7 @@ import {
   instantOf,
   keyOfDate,
   numberOf,
+  ownerIn,
   type Part,
   type Read,
   READ,
@@ -51,13 +52,44 @@ type ChangeForm = Extract<Form["edit"], { do: "change" }>
 
 const nameOf = ({ date }: ShownDate): Day => date?.day ?? ""
 const isOpen =
-  ({ open }: PlannedEdit) =>
+  ({ open }: Pick<PlannedEdit, "open">) =>
   ({ event, isRepeated, date }: ShownDate) =>
     event === open.event && (!isRepeated || date?.day === open.day)
 
 /** The date that the student had open. */
 export const findOpen = ({ calendar }: Screen, edit: PlannedEdit) =>
   calendar.dates.find(isOpen(edit))
+
+/**
+ * The date that the student chose when the form opened, where it is now. Another device can
+ * have given it to another event since, as one of its own or in a new part. An event of one
+ * date that repeats since is at its first date, like its tasks.
+ */
+export function findChosen(
+  then: Screen,
+  open: PlannedEdit["open"],
+  { calendar: { dates }, parts }: Screen,
+): PlannedEdit["open"] | null {
+  const chosen = then.calendar.dates.find(isOpen({ open }))
+  if (!chosen) return null
+  const { event, date, series } = chosen
+  const family = parts.find(({ record }) => record === event)?.family
+  const isNamed = (one: ShownDate) =>
+    date !== null &&
+    series.length > 0 &&
+    one.date?.day === date.day &&
+    one.date.event === (family ?? date.event)
+  const named = dates.filter(isNamed)
+  const found =
+    dates.find((one) => one.event === event && !one.isRepeated) ??
+    named.find((one) => !one.isRepeated) ??
+    named.find((one) => one.event === event) ??
+    named[0] ??
+    (series.length === 0
+      ? dates.find((one) => one.series.includes(event))
+      : undefined)
+  return found ? { event: found.event, day: found.date?.day ?? null } : null
+}
 
 const isHeldLike = (date: ShownDate) => (one: ShownDate) =>
   one.event === date.event &&
@@ -208,9 +240,15 @@ class Step {
     for (const task of tasks) {
       const owner = records.get(`task/${task}`)?.fields.owner
       const event = (owner as { personalEvent?: string } | null)?.personalEvent
-      const isOfSeries = Boolean(
-        records.get(`personalEvent/${event}`)?.fields.repeat,
+      // The same event, or another series that has them since: on its first date.
+      const wasOn = ownerIn(
+        this.before.records.get(`task/${task}`)?.fields ?? {},
       )
+      const isSeriesIn = (screen: Screen, one: string | null | undefined) =>
+        Boolean(screen.records.get(`personalEvent/${one}`)?.fields.repeat)
+      const isOfSeries =
+        isSeriesIn(this.after, event) &&
+        (event === wasOn || isSeriesIn(this.before, wasOn))
       const holders = calendar.dates.filter((one) => one.tasks.includes(task))
       if (holders.length === 0) this.faults.push(`task ${task} is gone`)
       else if (!isOfSeries && !(at && holders.includes(at)))
@@ -461,6 +499,12 @@ function checkIn(
     const gone = step.before.calendar.dates.filter(isGone)
     keepOthers(step, gone)
     for (const date of gone) step.removes(date)
+    for (const { record } of step.before.parts)
+      if (
+        !after.records.has(`personalEvent/${record}`) &&
+        record !== part?.record
+      )
+        step.faults.push(`${record}, a series that was not open, was deleted`)
     return step.endsWith()
   }
   keepOthers(step, scope)
@@ -469,9 +513,13 @@ function checkIn(
     const isTyped = edit.exam !== undefined
     step.expects(opened, isTyped ? { exam } : {})
     const now = step.find(opened)
-    const texts = now ? textsOf(after.records, now.tasks) : []
-    if (task !== null && !texts.includes(JSON.stringify(task)))
-      step.faults.push(`${say(opened)} has no task ${task}`)
+    const count = ({ records }: Screen, date: ShownDate | undefined) =>
+      textsOf(records, date?.tasks ?? []).filter(
+        (one) => one === JSON.stringify(task),
+      ).length
+    const added = count(after, now) - count(step.before, opened)
+    if (task !== null && added !== 1)
+      step.faults.push(`${say(opened)} has ${added} new tasks ${task}`)
     return step.endsWith()
   }
   const typed = readTyped(edit.form)
