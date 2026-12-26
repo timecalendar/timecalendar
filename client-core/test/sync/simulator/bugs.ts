@@ -1,5 +1,6 @@
 import { type Plugin, runnerImport } from "vite"
 import { type App, loadOldApp } from "./apps"
+import { ASKED_AGAIN_BUGS } from "./askedAgainBugs"
 import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
@@ -423,6 +424,7 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 export const NEW_BUGS: readonly Bug[] = [
   ...SERIES_BUGS,
   ...MOVED_TO_DELETED_BUGS,
+  ...ASKED_AGAIN_BUGS,
   ...BOTH_TEXTS_BUGS,
   {
     name: "saysNothingNew",
@@ -1560,8 +1562,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "closed: !isNew && olds.every(({ closed }) => closed)",
-        "closed: olds.every(({ closed }) => closed)",
+        "closed: !isNew && olds.every(isShut)",
+        "closed: olds.every(isShut)",
       ],
     ],
   },
@@ -1582,7 +1584,11 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "a new text of a task has the days that are left of its line",
     research: [],
     patches: [
-      [`${ENGINE}/earlierOffers.ts`, "offeredAt: isNew", "offeredAt: false"],
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "isNew || isAsked || isLost\n",
+        "isAsked || isLost\n",
+      ],
     ],
   },
   {
@@ -1604,12 +1610,12 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "const record = getEarlierId(present)",
-        "const record = crypto.randomUUID()",
+        "? getEarlierId(present)\n      : getFreeId(present, offers)",
+        "? crypto.randomUUID()\n      : crypto.randomUUID()",
       ],
       [
         `${ENGINE}/earlierOffers.ts`,
-        "const record = getEarlierId(item)",
+        "const record = getFreeId(item, others)",
         "const record = crypto.randomUUID()",
       ],
     ],
@@ -2098,8 +2104,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "      record: getEarlierId(item),\n      fields: {",
-        "      record: getEarlierId({ ...item, record: offer.record }),\n      fields: {",
+        "record: getFreeId(item, offers, isTaken)",
+        "record: getFreeId({ ...item, record: offer.record }, offers, isTaken)",
       ],
     ],
   },
