@@ -1,3 +1,4 @@
+import type { AnyChange } from "../../../src/sync/contract"
 import {
   add,
   all,
@@ -11,6 +12,7 @@ import {
   holds,
   demand,
   edit,
+  ends,
   EVENT,
   hasTitle,
   lines,
@@ -33,6 +35,7 @@ import { closeLine, erase, typeTask } from "./lineCases"
 import { bothBringBack, hasNoLine, opensAfter } from "./lineEndCases"
 import type { Action, Script } from "./script"
 import { SERIES } from "./series"
+import { toText } from "./toText"
 import type { End } from "./world"
 
 // A line remembers that its text was brought back, and is in no list until the
@@ -271,6 +274,55 @@ const CHANGED: readonly Case[] = [
   ),
 ]
 
+/**
+ * Both devices bring a task back. The account is full when device 0 sends it, and has
+ * room when device 1 does.
+ */
+const whileFull = (here: readonly Action[], there: readonly Action[]): Script =>
+  script([EVENT, TASK], 2, [
+    typeTask(0, "wanted"),
+    sync(0),
+    remove(1, 1),
+    sync(1),
+    sync(0),
+    { a: "fillAccounts", isFull: true },
+    bringBack(0),
+    ...here,
+    sync(0),
+    { a: "fillAccounts", isFull: false },
+    bringBack(1),
+    ...there,
+    sync(1),
+    sync(0),
+  ])
+const [rule, seriesTitle] = [0, 1]
+/**
+ * One event with this title and the rule that this device typed. After the request whose
+ * creation was refused, the device sent every value once, not only some.
+ */
+const isWholeSeries =
+  (text: string, device: number) =>
+  (end: End): void => {
+    const requests = end.requests
+      .filter((one) => one.device === device)
+      .map(({ request }): readonly AnyChange[] => request.changes)
+    const isBack = ({ at, set }: AnyChange) => at === null && set?.repeat
+    const place = requests.findIndex((changes) => changes.some(isBack))
+    const [first = [], ...later] = requests.slice(Math.max(place, 0))
+    const creation = Object.keys(first.find(isBack)?.set ?? {})
+    const sent = later.flat().flatMap(({ set = {} }) => Object.keys(set))
+    demand(
+      creation.includes("repeat") &&
+        toText(creation.toSorted()) === toText(sent.toSorted()),
+      "every value of the refused creation to be sent once more",
+      { creation, sent },
+    )
+    const typed = first.find(({ at, set }) => at !== null && set?.repeat)
+    holds("personalEvent", {
+      title: text,
+      repeat: typed?.set?.repeat ?? null,
+    })(end)
+  }
 const REFUSED: readonly Case[] = [
   define(
     "restored line: refused, sent again with a change, and it loses",
@@ -291,6 +343,38 @@ const REFUSED: readonly Case[] = [
       sync(0),
     ]),
     { check: all(lines(0, "typed"), hasTitle("personalEvent", "v1")) },
+  ),
+  define(
+    "restored line: a full account refuses the task with a later text, and has it from another device",
+    whileFull([typeTask(0, "typed")], []),
+    { check: all(ends("task", "typed", "text"), offersNothing(0, 1)) },
+  ),
+  define(
+    "restored line: a full account refuses the task, and has it from another device with a later text",
+    whileFull([], [typeTask(1, "later")]),
+    { check: all(ends("task", "later", "text"), lines(0, "wanted")) },
+  ),
+  define(
+    // Each value has its own time, and none is left behind: the rule of device 0, the
+    // later title of device 1.
+    "restored line: a full account refuses a series with another rule, and has it from another device with a later title",
+    script([SERIES], 1, [
+      type(0, "v1", seriesTitle),
+      sync(0),
+      remove(1),
+      sync(1),
+      sync(0),
+      { a: "fillAccounts", isFull: true },
+      bringBack(0),
+      edit(0, rule),
+      sync(0),
+      { a: "fillAccounts", isFull: false },
+      bringBack(1),
+      type(1, "later", seriesTitle),
+      sync(1),
+      sync(0),
+    ]),
+    { check: all(isWholeSeries("later", 0), lines(0, "v1")) },
   ),
 ]
 

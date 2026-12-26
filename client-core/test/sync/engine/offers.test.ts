@@ -72,7 +72,7 @@ const creationOf = (
  */
 function deleteTask(
   records: readonly LocalRecord[],
-  discarded: string,
+  discarded: string | null,
   {
     queue = [],
     offers = [],
@@ -83,7 +83,12 @@ function deleteTask(
   const find = (ref: RecordRef) => draft.record(ref)?.fields
   applyDeletions({
     draft,
-    deleted: [{ ...TASK, discarded: taskOf(EVENT, discarded) }],
+    deleted: [
+      {
+        ...TASK,
+        ...(discarded !== null && { discarded: taskOf(EVENT, discarded) }),
+      },
+    ],
     find,
     findComing: () => undefined,
     now: NOW,
@@ -133,6 +138,19 @@ describe("a task deleted after its event was brought back", () => {
 
   it("is not offered when the event shows its text already", () => {
     expect(deleteTask([backWith("last")], "last").lines).toEqual([])
+  })
+
+  // The student deleted the task that came back, and that deletion still waits.
+  it.each([
+    ["is only offered", "last", [["task", "last"]]],
+    ["is not even offered, with a text that nobody misses", null, []],
+  ])("%s while its own deletion waits", (_, discarded, lines) => {
+    const seen = { ...TASK, fields: taskOf(EVENT, "seen") }
+    const waiting = creationOf(backWith(""), { action: "delete", fields: [] })
+    expect(deleteTask([seen], discarded, { queue: [waiting] })).toEqual({
+      restored: undefined,
+      lines,
+    })
   })
 
   it("has a line of its own for another text, and the first one stays", () => {
