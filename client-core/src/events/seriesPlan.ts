@@ -30,12 +30,7 @@ import type {
   SeriesWrite,
 } from "./seriesEdit"
 import { considerEdit, type SeriesQuestion } from "./seriesQuestion"
-import {
-  deleteMovedTasks,
-  fieldsOf,
-  isSame,
-  SeriesWrites,
-} from "./seriesWrites"
+import { copyOf, deleteMovedTasks, isSame, SeriesWrites } from "./seriesWrites"
 import {
   isSameTime,
   isShownBy,
@@ -316,7 +311,7 @@ function changeSeveral(
   let { id } = series.event
   if (answer === "following") {
     id = writes.createSeries({
-      ...fieldsOf(next.event),
+      ...copyOf(next.event),
       time: timeOfSeries(next),
       partOf: nameIn(series, startOf(next)),
     })
@@ -367,7 +362,8 @@ function followSeries(
   },
 ): Partial<SeriesEventFields> {
   const kept = TEXTS.filter(
-    (name) => texts[name] !== undefined && event[name] === series.event[name],
+    (name) =>
+      texts[name] !== undefined && isSame(event[name], series.event[name]),
   )
   const time = timeAfter(event, day, { series, next })
   return {

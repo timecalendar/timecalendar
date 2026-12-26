@@ -1800,7 +1800,9 @@ class End {
       items.some(hasTyped) ||
       offers.some(
         (line) =>
-          OFFERED.every((name) => name in line.fields) && hasTyped(line),
+          // An event without a place or a note was never given one.
+          OFFERED.every((name) => name in line.fields || !(name in fields)) &&
+          hasTyped(line),
       )
     )
   }
@@ -1968,7 +1970,8 @@ class End {
     const ruleIn = (screen: Screen) =>
       fieldsIn(screen, given.event)?.repeat as Repeat | null | undefined
     const starters = this.#logs.filter(
-      ({ before, after }) => ruleIn(before) === null && ruleIn(after),
+      ({ before, after }) =>
+        has(before, given.event) && !ruleIn(before) && ruleIn(after),
     )
     const maker = this.#logs.find(
       ({ before, after }) => !has(before, own.event) && has(after, own.event),
