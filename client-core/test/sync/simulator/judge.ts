@@ -1444,7 +1444,10 @@ export class Judge {
     )
   }
 
-  /** Why nothing is owed for a text that left the screen without a line (D02). */
+  /**
+   * Why nothing is owed for a text that left the screen without a line (D02). It does not
+   * compare the item: that is safe while each text that the simulator types is unique.
+   */
   #whyNothingIsOwed(device: number, text: Text): Exception | null {
     const isIt = (one: Text) => isSameText(one, text)
     if (this.#ended.get(device)?.some(isIt)) return "lineEnded"
