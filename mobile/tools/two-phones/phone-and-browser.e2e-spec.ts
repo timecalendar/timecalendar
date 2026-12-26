@@ -25,6 +25,7 @@ import {
   join,
   newPhone,
   type Phone,
+  runSql,
   signInAs,
   until,
   untilSent,
@@ -153,6 +154,28 @@ async function typeLesson(hands: Hands, removed: number, task: string) {
   await hands.edit({ ...on(removed), edit: { do: "delete" } }, "this")
   await hands.addTask(on(3), task)
 }
+
+/** One date removed, then the whole series, before there is an account. */
+async function typeAndDeleteSeries(hands: Hands, title: string) {
+  const on = await repeat(hands, title, at(0, 4, 12), 4)
+  await hands.edit({ ...on(1), edit: { do: "delete" } }, "this")
+  await hands.edit({ ...on(0), edit: { do: "delete" } }, "all")
+}
+
+/** The removed dates of the account whose event is nowhere in it. */
+const lonelyDates = (subject: string) =>
+  runSql(`WITH mine AS (
+      SELECT r.* FROM sync_record r JOIN account a ON a.id = r."accountId"
+      WHERE a.subject = '${subject}'
+    )
+    SELECT fields->'date'->>'day' FROM mine mark
+    WHERE kind = 'dateMark' AND "deletedAt" IS NULL AND NOT EXISTS (
+      SELECT FROM mine WHERE kind = 'personalEvent'
+      AND "recordId"::text = mark.fields->'date'->>'event'
+    )`)
+    .trim()
+    .split("\n")
+    .filter(Boolean)
 
 const onPhone: Hands = {
   create: async (values) => {
@@ -471,17 +494,19 @@ const ALL = [
 it.each(["phone", "browser"] as const)(
   "a phone and a browser show the same dates, the %s first in the account",
   async (first) => {
-    const { email } = signInAs()
+    const { email, subject } = signInAs()
     const phone: Phone = newPhone()
     const page = await newPage(`${first}-first`)
     await openCalendar(page)
     await typeOwnSeries(inBrowser(page), "Piano", PIANO)
     await typeLesson(inBrowser(page), 2, "Lunettes")
+    await typeAndDeleteSeries(inBrowser(page), "Chorale")
 
     const joinPhone = () =>
       phone.use(async (app) => {
         await typeOwnSeries(onPhone, "Basket", BASKET)
         await typeLesson(onPhone, 1, "Bonnet")
+        await typeAndDeleteSeries(onPhone, "Chant")
         await app.signIn(signInAs(email))
         await join(app, "add")
         await untilStatus(app, "upToDate")
@@ -508,6 +533,7 @@ it.each(["phone", "browser"] as const)(
     }
     await until("the dates of the phone", isAllThere, 30_000).catch(() => {})
     expect(onTheScreen).toEqual(ALL)
+    expect(lonelyDates(subject)).toEqual([])
   },
   300_000,
 )
