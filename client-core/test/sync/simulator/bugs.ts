@@ -3867,6 +3867,44 @@ import { getEarlierId } from "../engine/earlierOffers"`,
       ],
     ],
   },
+  {
+    name: "signInDrops",
+    what: "a device that signs in again to the same account throws away the edits that waited",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "    ? { device: input.device, operations: [] }",
+        `    ? memory.status === "on"
+      ? { device: input.device, operations: [] }
+      : {
+          device: { ...input.device, queue: [] },
+          operations: [
+            {
+              do: "unqueue" as const,
+              ids: input.device.queue.map(({ id }) => id),
+            },
+          ],
+        }`,
+      ],
+    ],
+  },
+  {
+    name: "eventNotKept",
+    what: "the account says that it took an event whose task came first, and does not keep it",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "    const isSeveral = Object.keys(fields).length > 1 && older.length > 0",
+        `    const isOnIt = (one: Stored) =>
+      isLive(one) && ownerEventOf(valuesOf(one)) === record
+    if (!present && [...this.#account.records.values()].some(isOnIt))
+      this.#account.records.delete(keyOf(kind, record))
+    const isSeveral = Object.keys(fields).length > 1 && older.length > 0`,
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */
