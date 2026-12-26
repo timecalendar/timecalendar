@@ -1,12 +1,6 @@
 import { type AnswerDates, datesOfAnswer } from "./answerDates"
-import { datesBetween, findDate } from "./dates"
-import { DAY_MS } from "./days"
-import {
-  type DatedContent,
-  type DatedEvent,
-  familyOf,
-  type ShownDate,
-} from "./families"
+import { datesBetween, findSame } from "./dates"
+import type { DatedContent, DatedEvent, ShownDate } from "./families"
 import type {
   OpenDate,
   SeriesAnswer,
@@ -50,69 +44,26 @@ export type AskedQuestion = {
 
 const ANSWERS = ["this", "following", "all"] as const
 
-const addMs = (date: Date, ms: number) => new Date(date.getTime() + ms)
-
 const answersOf = (question: SeriesQuestion): readonly SeriesAnswer[] =>
   question.ask === "choose"
     ? question.answers.map(({ answer }) => answer)
     : [question.answer]
 
 /**
- * The date of the screen, where it is now. A series that repeats no more keeps its id, and
- * its only event can be on another day: that is not the date that was open. In the same way
- * an event that started to repeat is the date of the day that was open, and no other one.
+ * The date of the screen, where it is now: every screen and every write asks it here. A
+ * series that repeats no more keeps its id, and its only event can be on another day: that
+ * is not the date that was open.
  */
 export function findShown<E extends DatedEvent>(
   content: DatedContent<E>,
   { open, shownAt }: Pick<SeriesRequest, "open" | "shownAt">,
   { clock, isSameDay }: StudentClock,
 ): ShownDate<E> | null {
-  const isOnThatDay = ({ startsAt }: ShownDate<E>) =>
-    isSameDay(startsAt, shownAt)
-  const date = findDate(content, open, clock)
+  const date = findSame(content, { ...open, startedAt: shownAt }, clock)
   if (!date) return null
-  if (open.day !== null)
-    return date.day !== null || isOnThatDay(date) ? date : null
-  const opened = content.events.find(({ id }) => id === open.event)
-  if (date.day === null || !opened?.repeat) return date
-  return findOnDay({ content, opened, isOnThatDay }, shownAt, clock)
-}
-
-/**
- * The date of a series on a day of the student, when only the day is known. It can be an
- * event of its own already. Another date that was moved to this day is not the one that the
- * rule gives there.
- */
-function findOnDay<E extends DatedEvent>(
-  {
-    content,
-    opened,
-    isOnThatDay,
-  }: {
-    content: DatedContent<E>
-    opened: E
-    isOnThatDay: (date: ShownDate<E>) => boolean
-  },
-  shownAt: Date,
-  clock: ZoneClock,
-): ShownDate<E> | null {
-  // A day of the student can have 25 hours.
-  const range = {
-    from: addMs(shownAt, -2 * DAY_MS),
-    to: addMs(shownAt, 2 * DAY_MS),
-  }
-  const onThatDay = (among: DatedContent<E>) =>
-    datesBetween(among, range, clock).filter(isOnThatDay)
-  const given = onThatDay({ events: [opened], marks: [] })
-  const names = new Set(given.map(({ day }) => day))
-  const family = familyOf(opened)
-  const dates = onThatDay(content).filter(
-    ({ event, day }) =>
-      day !== null &&
-      familyOf(event) === family &&
-      (names.size === 0 || names.has(day)),
-  )
-  return dates.find(({ event }) => event.id === opened.id) ?? dates[0] ?? null
+  const isSameDate =
+    open.day === null || date.day !== null || isSameDay(date.startsAt, shownAt)
+  return isSameDate ? date : null
 }
 
 /** The date can be in another series since, when its own was cut elsewhere. */
@@ -207,13 +158,15 @@ export function planAnswer(
  */
 export function planOwnDate(
   content: SeriesContent,
-  open: OpenDate,
-  { clock, ids }: { clock: ZoneClock; ids: SeriesIds },
+  shown: Pick<SeriesRequest, "open" | "shownAt">,
+  student: StudentClock,
+  ids: SeriesIds,
 ): SeriesPlan | null {
-  const date = findDate(content, open, clock)
+  const date = findShown(content, shown, student)
   if (!date) return null
   const edit = { do: "own" } as const
-  const input = { open: followDate(open, date), edit, content, clock }
+  const open = { event: date.event.id, day: date.day }
+  const input = { open, edit, content, clock: student.clock }
   const question = questionOfSeriesEdit(input)
   return question?.ask === "nothing"
     ? planSeriesEdit({ ...input, question, answer: question.answer, ids })

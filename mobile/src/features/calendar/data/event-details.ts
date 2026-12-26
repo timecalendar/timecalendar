@@ -217,7 +217,8 @@ export function useEventDetails(
     uid !== undefined &&
     !failed &&
     (synced.updatedAt === undefined || !personal.ready)
-  const syncedRow = synced.data[0]
+  // A class that takes the id of the event on screen is not that event.
+  const syncedRow = last ? undefined : synced.data[0]
   const subjectOccurrenceCount = useSubjectOccurrenceCount(syncedRow?.title)
   if (syncedRow !== undefined) {
     return {

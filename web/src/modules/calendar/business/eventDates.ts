@@ -4,6 +4,7 @@ import {
   type DatedEvent,
   familyOf,
   findDate,
+  findShown,
   firstDate,
   intlClock,
   nextDate,
@@ -11,6 +12,7 @@ import {
   type ShownDate,
 } from "@timecalendar/client-core/events"
 import { taskCountOf } from "@timecalendar/client-core/tasks"
+import { isSameDay } from "date-fns"
 import type { DateMarkRow, PersonalEventRow } from "../store/workspaceRows"
 import type { WorkspaceEvent } from "../types"
 import {
@@ -174,6 +176,31 @@ export function eventAtDate(
   const date = findDate(events.series, { event: id, day }, intlClock)
   return date && withTasks(events)(date)
 }
+
+/** The date that was open, where it is now. Another date never takes its place. */
+export function dateStillShown(
+  events: TimetableEvents,
+  { id, day, start }: EventDate & Pick<WorkspaceEvent, "start">,
+): WorkspaceEvent | undefined {
+  const key = keyOfDate({ id })
+  const own = events.once.find((event) => event.key === key)
+  const content = own
+    ? { events: [datedOnce(id, own)], marks: [] }
+    : events.series
+  const shown = {
+    open: { event: id, day: day ?? null },
+    shownAt: new Date(start),
+  }
+  const date = findShown(content, shown, { clock: intlClock, isSameDay })
+  return date ? (own ?? withTasks(events)(date)) : undefined
+}
+
+/** An event that does not repeat, for the search of a date. */
+const datedOnce = (id: string, event: WorkspaceEvent): SeriesEvent => ({
+  id,
+  time: { startsAt: new Date(event.start), endsAt: new Date(event.end) },
+  event,
+})
 
 /**
  * Where the tasks of each event of a series are, by its id: on its first date that still

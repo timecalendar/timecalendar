@@ -6,6 +6,7 @@ import { router } from "expo-router"
 import { calendarEvents, db } from "@/db"
 import { saveTaskPositionsAtStart } from "@/features/event-checklists"
 import { removeTask } from "@/features/event-checklists/data"
+import type { PersonalEventRow } from "@/features/personal-events"
 import i18n from "@/i18n"
 import {
   clearAppDatabase,
@@ -32,6 +33,7 @@ import {
   dateKey,
   DENTIST,
   otherRule,
+  replaces,
 } from "@/test-support/weekly-series"
 
 import { QuickAddTaskScreen } from "./quick-add-task-screen"
@@ -92,6 +94,12 @@ async function open() {
         void fireEvent.press(view.getByTestId("toolbar-button-checkmark"))
         await screensToFollow()
       }),
+    /** Nothing can be saved until the student picks again. */
+    waits: (text: string) => {
+      const button = view.getByTestId("toolbar-button-checkmark")
+      expect(button).toBeDisabled()
+      expect(input()).toHaveProp("value", text)
+    },
     keeps: (text: string) => {
       expect(router.back).not.toHaveBeenCalled()
       expect(input()).toHaveProp("value", text)
@@ -99,6 +107,12 @@ async function open() {
     },
   }
 }
+/** The rows that are ticked: one at most. */
+const ticked = (view: Awaited<ReturnType<typeof open>>["view"]) =>
+  view
+    .getAllByTestId(/^task-add-event-/u)
+    .filter((row) => row.props.accessibilityState?.selected)
+    .map((row) => String(row.props.testID))
 const elsewhere = (change: () => void) =>
   act(async () => {
     change()
@@ -106,16 +120,16 @@ const elsewhere = (change: () => void) =>
   })
 
 it("keeps the text when the date that was picked is deleted", async () => {
-  const { view, pick, type, save, keeps } = await open()
+  const { view, pick, type, save, waits } = await open()
   await pick(THURSDAY)
   await type("Shoes and water")
   await elsewhere(() => editDates("10-29", deletion, "this"))
   expect(view.queryByTestId(THURSDAY)).toBeNull()
   // No other date is picked in its place.
-  expect(view.getByTestId(NEXT)).not.toBeSelected()
+  expect(ticked(view)).toEqual([])
+  waits("Shoes and water")
   const before = dump(database)
   await save()
-  keeps("Shoes and water")
   expect(dump(database)).toEqual(before)
 
   await pick(NEXT)
@@ -125,13 +139,6 @@ it("keeps the text when the date that was picked is deleted", async () => {
 })
 
 describe("the row of the date that was picked", () => {
-  /** The rows that are ticked: one at most. */
-  const ticked = (view: Awaited<ReturnType<typeof open>>["view"]) =>
-    view
-      .getAllByTestId(/^task-add-event-/u)
-      .filter((row) => row.props.accessibilityState?.selected)
-      .map((row) => String(row.props.testID))
-
   it("follows the date to another day, twice", async () => {
     const { view, pick, type, save } = await open()
     await pick(THURSDAY)
@@ -172,6 +179,72 @@ describe("the row of the date that was picked", () => {
     await save()
     expect(router.back).toHaveBeenCalledTimes(1)
     expect(linesShown()).toContain("10-27 Dentist Shoes")
+  })
+})
+
+/** The same edit of 29 October on two devices, each without the other one. */
+const cut = (uid: string, title: string, start: string): PersonalEventRow => ({
+  ...BASKET,
+  uid,
+  title,
+  startsAt: `2026-${start}T17:30:00.000Z`,
+  endsAt: `2026-${start}T19:00:00.000Z`,
+  repeat: otherRule({
+    from: `2026-${start}`,
+    shift: start === "10-28" ? -1 : 0,
+  }),
+  partOf: replaces("2026-10-29"),
+})
+
+describe.each([
+  ["a new task", {}],
+  ["a task that lost its class", { task: "lost-1" }],
+])("%s", (_name, params) => {
+  beforeEach(() => mockParams.mockReturnValue(params))
+
+  it("goes to no other event when two devices cut the series on its date", async () => {
+    const { view, pick, type, save, waits } = await open()
+    await pick(THURSDAY)
+    await type("Water")
+    const swimming = cut("one", "Swimming", "10-28")
+    const handball = cut("two", "Handball", "10-29")
+    await elsewhere(() =>
+      saveEvents({ rows: [BASKET, swimming, handball], marks: [] }),
+    )
+    expect(linesShown()).toEqual(
+      expect.arrayContaining(["10-28 Swimming", "10-29 Handball"]),
+    )
+    expect(ticked(view)).toEqual([])
+    waits("Water")
+    const before = dump(database)
+    await save()
+    expect(dump(database)).toEqual(before)
+
+    await pick(`task-add-event-${dateKey("two", "2026-10-29")}`)
+    await save()
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(linesShown()).toContain("10-29 Handball Water")
+  })
+
+  it("goes to no class that takes the id of the event that was picked", async () => {
+    await elsewhere(() => saveEvents({ rows: [BASKET, DENTIST], marks: [] }))
+    const { view, pick, type, save, waits } = await open()
+    const row = `task-add-event-${DENTIST.uid}`
+    await pick(row)
+    await type("Water")
+    await elsewhere(() => {
+      saveEvents({ rows: [BASKET], marks: [] })
+      const start = "2026-10-28T08:00:00.000Z"
+      const end = "2026-10-28T10:00:00.000Z"
+      db.insert(calendarEvents)
+        .values(classRow({ uid: DENTIST.uid, start, end }))
+        .run()
+    })
+    expect(view.getByTestId(row)).not.toBeSelected()
+    waits("Water")
+    const before = dump(database)
+    await save()
+    expect(dump(database)).toEqual(before)
   })
 })
 

@@ -2,7 +2,6 @@ import { type Day, DAY_MS, isDay, numberOfDay } from "./days"
 import {
   type DatedContent,
   type DatedEvent,
-  familyOf,
   gives,
   nameOf,
   openContent,
@@ -188,18 +187,71 @@ export function findDate<E extends DatedEvent>(
   const named = series.find((one) => one.event.id === event)
   if (day === undefined || day === null) return named && firstOf(named)
   if (!isDay(day)) return undefined
-  const name = named ? familyOf(named.event) : event
-  const family = series.filter((one) => familyOf(one.event) === name)
-  const changed = family.flatMap((one) =>
+  const dates = datesNamed(familyWith(series, event), day).sort(byStart)
+  // Two series can both show a day: the one that the link names comes first.
+  return dates.find((date) => date.event.id === event) ?? dates[0]
+}
+
+/**
+ * The date that was open, where it is now. It keeps its name, whatever moved it. An event
+ * that showed once had none: once it repeats, its date is the one that a rule puts on the
+ * day of that moment, on the clock of the rule and before any change of that date alone. So
+ * another date that was moved to that day is never taken. Nothing when the date shows no
+ * more, or when nobody can say which of two it is.
+ */
+export function findSame<E extends DatedEvent>(
+  content: DatedContent<E>,
+  {
+    event,
+    day,
+    startedAt,
+  }: { event: string; day: Day | null; startedAt: Date },
+  clock: ZoneClock,
+): ShownDate<E> | undefined {
+  const { series, alone } = openContent(content, clock)
+  const itself = alone.find((date) => date.event.id === event)
+  if (itself) return itself
+  const nameIn = ({ repeat, clock: ofRule }: Series<E>) =>
+    day ??
+    nameOf(repeat, Math.floor(ofRule.shownAt(startedAt.getTime()) / DAY_MS))
+  const family = familyWith(series, event)
+  const parts = family.filter((one) => gives(one, nameIn(one)))
+  const [name, ...others] = new Set(parts.map(nameIn))
+  if (name === undefined || others.length > 0) return undefined
+  const dates = datesNamed(family, name)
+  const named = parts.find((one) => one.event.id === event)
+  return (
+    dates.find((date) => date.event === named?.event) ??
+    (dates.length === 1 ? dates[0] : undefined)
+  )
+}
+
+/** Every part of the series that an event is in, also once that part is gone. */
+function familyWith<E extends DatedEvent>(
+  series: readonly Series<E>[],
+  event: string,
+): Series<E>[] {
+  const named = series.find((one) => one.event.id === event)
+  return series.filter(({ family }) => family === (named?.family ?? event))
+}
+
+/**
+ * The date of this name in the parts of a series: the event of its own that holds it, or
+ * what the rule gives. More than one when two devices edited it without knowing.
+ */
+function datesNamed<E extends DatedEvent>(
+  parts: readonly Series<E>[],
+  day: Day,
+): ShownDate<E>[] {
+  const changed = parts.flatMap((one) =>
     one.changed.filter((date) => date.day === day),
   )
-  if (changed.length > 0) return changed.sort(byStart)[0]
-  const dates = family.flatMap((one) => {
+  // One event can take the place of a date in two parts.
+  if (changed.length > 0) return [...new Set(changed)]
+  return parts.flatMap((one) => {
     const number = numberOfDay(day) + one.repeat.shift
     return [...datesOf(one, number, number)]
   })
-  // Two series can both show a day: the one that the link names comes first.
-  return dates.find((date) => date.event.id === event) ?? dates.sort(byStart)[0]
 }
 
 /**

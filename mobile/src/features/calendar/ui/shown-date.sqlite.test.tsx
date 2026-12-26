@@ -16,6 +16,7 @@ import { router } from "expo-router"
 import { Share } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
 
+import { calendarEvents, db } from "@/db"
 import { EventDetailsScreen } from "@/features/calendar/ui/event-details-screen"
 import { addTask, readTasks } from "@/features/event-checklists/data"
 import {
@@ -32,7 +33,11 @@ import {
   rename,
   requestOn,
 } from "@/test-support/series-requests"
-import { saveEvents } from "@/test-support/task-database"
+import {
+  classRow,
+  insertCalendars,
+  saveEvents,
+} from "@/test-support/task-database"
 import { BASKET, DENTIST, otherRule } from "@/test-support/weekly-series"
 
 import { GONE_AFTER_MS } from "./use-shown-event"
@@ -203,6 +208,24 @@ it("goes back to the date of the series when its own event goes", async () => {
   shows("October 29")
   await pass(GONE_AFTER_MS)
   expect(router.back).not.toHaveBeenCalled()
+})
+
+it("never shows a class that takes the id of its event", async () => {
+  mockParams.mockReturnValue({ uid: DENTIST.uid })
+  saveEvents({ rows: [DENTIST], marks: [] })
+  insertCalendars("cal-1")
+  await open()
+  await act(async () => {
+    saveEvents({ rows: [], marks: [] })
+    const start = "2026-10-28T08:00:00.000Z"
+    const end = "2026-10-28T10:00:00.000Z"
+    db.insert(calendarEvents)
+      .values(classRow({ uid: DENTIST.uid, start, end }))
+      .run()
+    jest.advanceTimersByTime(0)
+  })
+  expect(screen.queryByTestId("event-details-hero")).toBeNull()
+  screen.getByText("This event is no longer available.")
 })
 
 const PRACTICE = {

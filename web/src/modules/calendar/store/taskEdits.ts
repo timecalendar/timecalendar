@@ -6,7 +6,6 @@ import {
   placeTask,
   validateTaskText,
 } from "@timecalendar/client-core/tasks"
-import { addDays, isSameDay, startOfDay } from "date-fns"
 import {
   asSchoolGives,
   canCopy,
@@ -19,7 +18,7 @@ import {
   type Task,
   type TaskTarget,
 } from "../business/tasks"
-import { findDateOn, holdDate, idsShowing } from "./seriesEdits"
+import { holdDate, idsShowing } from "./seriesEdits"
 import { EventChangedError } from "./storeErrors"
 import { hasOwner, newId, repeatOf } from "./workspaceEdits"
 import { type EventCache, mergeTimetables } from "./workspaceView"
@@ -80,23 +79,11 @@ async function findEvent(
   tx: WorkspaceTransaction,
   { personalId: id, day, start }: TaskTarget & { personalId: string },
 ): Promise<string> {
-  const repeat = await repeatOf(tx, id)
-  if (repeat?.isOwn) return id
-  if (repeat) {
-    const from = startOfDay(start)
-    const open =
-      day === undefined
-        ? await findDateOn(tx, id, { from, to: addDays(from, 1) })
-        : { event: id, day }
-    const own = open && (await holdDate(tx, open))
-    if (own) return own
-    throw new EventChangedError()
-  }
-  // The series repeats no more, and what is left of it can be on another day.
-  const row = await tx.get("personalEvents", id)
-  const isHere = row && (day === undefined || isSameDay(row.time.start, start))
-  if (!isHere) throw new EventChangedError()
-  return id
+  if ((await repeatOf(tx, id))?.isOwn) return id
+  const open = { event: id, day: day ?? null }
+  const event = await holdDate(tx, { open, shownAt: new Date(start) })
+  if (!event) throw new EventChangedError()
+  return event
 }
 
 /**

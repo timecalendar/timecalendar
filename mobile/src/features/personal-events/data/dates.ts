@@ -334,18 +334,19 @@ export interface LastShown extends EventDate {
 
 /**
  * The date that a screen shows already, where it is now: by its own event, then by the
- * name of the link, which finds a changed date that its series has again. Never another
- * date in its place.
+ * event of the link, which gives a changed date again once its own event is gone. Never
+ * another date in its place.
  */
 export function dateStillShown(
   { rows, marks }: StoredEvents,
-  { uid, day }: EventDate,
+  { uid }: EventDate,
   { startsAt, zone, ...last }: LastShown,
 ): PersonalEventRow | undefined {
   const { inSeries, others } = split(rows)
   const content = { events: [...inSeries, ...others.map(toDatedEvent)], marks }
   const student = studentClock(zone)
-  for (const name of [last, { uid, day: day ?? last.day }]) {
+  const names = last.day === undefined ? [last] : [last, { ...last, uid }]
+  for (const name of names) {
     const own = rowOf(rows, name.uid)
     if (own && !isInSeries(own) && name.day === undefined) return own
     const open = { event: name.uid.trim(), day: name.day ?? null }

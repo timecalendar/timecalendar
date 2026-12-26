@@ -94,7 +94,11 @@ export function QuickAddTaskScreen() {
   const pinnedEventUid = eventUidFromParam(params.eventUid)
   // The preselected event stays pickable even past the picker's cap.
   const { pickerEvents, now, zone } = useTasksHub({ pinnedEventUid })
-  const [event, setPicked] = usePickedEvent(pickerEvents, pinnedEventUid, zone)
+  const { event, isGone, pick } = usePickedEvent(
+    pickerEvents,
+    pinnedEventUid,
+    zone,
+  )
   const { addTask, changeTask, failed } = useTaskActions()
   const [draft, setDraft] = useState<string>()
   const saved = edited?.content ?? ""
@@ -109,11 +113,13 @@ export function QuickAddTaskScreen() {
   const isTooLong = hasNewText && problem === "textTooLong"
   const hasEvent = event !== undefined
   // A task that never had a text can still be attached.
-  const ready = isEdit
+  const isComplete = isEdit
     ? edited !== undefined &&
       (!problem || !hasNewText) &&
       (hasNewText || hasEvent)
     : !problem && hasEvent
+  // The text alone is not saved without a word: the student picks again.
+  const ready = isComplete && !isGone
 
   const write = async (): Promise<boolean> => {
     const target = event && toTaskTarget(event, zone)
@@ -291,7 +297,7 @@ export function QuickAddTaskScreen() {
                   disabled={saving}
                   onPress={() => {
                     haptics.selection()
-                    setPicked(item)
+                    pick(item)
                   }}
                 />
               )

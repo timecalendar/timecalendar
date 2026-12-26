@@ -461,6 +461,33 @@ describe("an event and its day", () => {
     return () => vi.useRealTimers()
   })
 
+  // 25 October has 25 hours in Paris, and two dates of a series that is in UTC.
+  it.each([
+    ["2026-10-24T22:30:00.000Z", "2026-10-24"],
+    ["2026-10-25T22:30:00.000Z", "2026-10-25"],
+  ] as const)("stay on the date of %s once it repeats", (start, day) => {
+    const once = { ...DENTIST, time: { start, end: start } }
+    const { once: shown } = read({ rows: [once], marks: [] })
+    const hook = renderHook(
+      (now: TimetableEvents) => useEventSelection(now, () => {}),
+      { initialProps: read({ rows: [once], marks: [] }) },
+    )
+    act(() => hook.result.current.openEvent(shown[0]!))
+    const first = "2026-10-24T22:30:00.000Z"
+    const daily = {
+      ...once,
+      time: { start: first, end: first },
+      repeat: {
+        ...BASKET.repeat,
+        from: "2026-10-24",
+        unit: "day",
+        zone: "UTC",
+      },
+    }
+    hook.rerender(read({ rows: [daily], marks: [] }))
+    expect(hook.result.current.selectedEvent).toMatchObject({ start, day })
+  })
+
   // The timetable hears of the marks and of the events one after the other.
   it("stays open while a date gets its own event, and while an undo takes it back", () => {
     const { result, rerender } = openDetails()

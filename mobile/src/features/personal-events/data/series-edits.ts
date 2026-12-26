@@ -2,9 +2,7 @@ import {
   askAbout,
   type AskedQuestion,
   type EventFormValues,
-  eventsOfDate,
   type EventTime,
-  familyOf,
   findDate,
   findShown,
   followDate,
@@ -399,19 +397,6 @@ export function refuseOtherDate(
 }
 
 /**
- * Whether one event shows the date that was open. When two devices changed it or cut its
- * series there, nobody knows which one took its place, unless it is still the event of the
- * screen.
- */
-function isSure(content: SeriesContent, { event, day }: OpenDate): boolean {
-  if (day === null) return true
-  const named = content.events.find(({ id }) => id === event)
-  const name = { event: named ? familyOf(named) : event, day }
-  const shown = eventsOfDate(content, name, intlClock)
-  return shown.length < 2 || shown.some(({ id }) => id === event)
-}
-
-/**
  * The event that a task or an exam mark of this date belongs to. A date that a series gives
  * becomes an event of its own first, and an undo leaves it so: nothing of it shows. Throws
  * when the date shows no more, so that nothing is written to an event that is gone.
@@ -432,13 +417,9 @@ export function holdDate(
     throw new EventChangedError()
   if (isOfAnother(stored, date.uid, startsAt)) throw new EventChangedError()
   const content = seriesContentOf(tx, stored)
-  const student = studentClock(zone)
-  const open = toOpenDate(date)
-  const plan =
-    findShown(content, { open, shownAt: startsAt }, student) &&
-    isSure(content, open) &&
-    planOwnDate(content, open, { clock: student.clock, ids: createIds() })
-  if (!plan || !plan.event) throw new EventChangedError()
+  const shown = { open: toOpenDate(date), shownAt: startsAt }
+  const plan = planOwnDate(content, shown, studentClock(zone), createIds())
+  if (!plan?.event) throw new EventChangedError()
   applyWrites(tx, plan.writes, new Date())
   return plan.event
 }

@@ -1,7 +1,6 @@
 import {
   askAbout,
   type AskedQuestion,
-  datesBetween,
   type DateOf,
   eventsOfDate,
   familyOf,
@@ -298,11 +297,10 @@ export const editSeries =
  */
 export async function holdDate(
   tx: WorkspaceTransaction,
-  open: OpenDate,
+  shown: Pick<SeriesRequest, "open" | "shownAt">,
 ): Promise<string | null> {
-  const ids = createIds()
   const content = await readContent(tx)
-  const plan = planOwnDate(content, open, { clock: intlClock, ids })
+  const plan = planOwnDate(content, shown, browserClock, createIds())
   if (!plan) return null
   await applyWrites(tx.withoutUndo, plan.writes)
   return plan.event
@@ -311,16 +309,3 @@ export async function holdDate(
 /** The ids of the events that show the date of this name now. */
 export const idsShowing = async (tx: WorkspaceTransaction, date: DateOf) =>
   eventsOfDate(await readContent(tx), date, intlClock).map(({ id }) => id)
-
-/** The date of a series that shows on a day of the student. */
-export async function findDateOn(
-  tx: WorkspaceTransaction,
-  event: string,
-  day: { from: Date; to: Date },
-): Promise<OpenDate | null> {
-  const dates = datesBetween(await readContent(tx), day, intlClock)
-  const date = dates.find(
-    (one) => one.event.id === event && one.startsAt >= day.from,
-  )
-  return date ? { event, day: date.day } : null
-}
