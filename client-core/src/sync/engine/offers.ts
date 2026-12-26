@@ -194,12 +194,36 @@ function lose(draft: Draft, marker: Marker, isLeft = false): Lost {
   }
 }
 
+/** These changes are over, and the account still has their item: the rest of it stays. */
+function loseChanges(
+  draft: Draft,
+  { kind, record }: RecordRef,
+  over: ReadonlySet<string>,
+  find: Find,
+): Lost {
+  const ref = { kind, record }
+  const fields = draft.record(ref)?.fields ?? null
+  const rows = draft.rowsOf(ref).filter(({ id }) => over.has(id))
+  const own = getOwnTexts(kind, rows, fields ?? {})
+  draft.unqueue(rows)
+  return {
+    ref,
+    fields,
+    // The account may have the same text, and a later change may keep another one here.
+    isMissed: isOtherText({ ...ref, fields: own }, find(ref) ?? {}),
+    isDeletedHere: false,
+    held: null,
+  }
+}
+
 const toTasks = (lost: readonly Lost[]): readonly LocalRecord[] =>
   lost.flatMap(({ ref, fields }) => (fields ? [{ ...ref, fields }] : []))
 
 export type Deletions = {
   readonly draft: Draft
   readonly deleted: readonly Marker[]
+  /** Changes that are over, of items that the account still has. */
+  readonly over?: readonly (RecordRef & { readonly id: string })[]
   /** What this device shows of an item, with what comes with these deletions. */
   readonly find: (ref: RecordRef) => Fields | undefined
   /** The item as the account has it, when it comes with these deletions. */
@@ -334,7 +358,14 @@ function offerTask(deletions: Deletions, task: Lost): void {
 
 /** Removes the items deleted in the account, and offers back their texts. */
 export function applyDeletions(deletions: Deletions): void {
-  const { draft, deleted, findComing, isCut = false } = deletions
+  const {
+    draft,
+    deleted,
+    over = [],
+    find,
+    findComing,
+    isCut = false,
+  } = deletions
   const lost = deleted.map((marker) => lose(draft, marker))
   const events = lost.filter(({ ref }) => ref.kind === "personalEvent")
   const isEvent = new Set(events.map(({ ref }) => ref.record))
@@ -379,15 +410,20 @@ export function applyDeletions(deletions: Deletions): void {
       lose(draft, { kind, record }, isLeft({ kind, record })),
     )
 
-  const all = [...lost, ...orphans]
+  const isOver = new Set(over.map(({ id }) => id))
+  const living = [...new Map(over.map((ref) => [keyOf(ref), ref])).values()]
+    .map((ref) => loseChanges(draft, ref, isOver, find))
+    .filter(({ isMissed }) => isMissed)
+  const all = [...lost, ...orphans, ...living]
   for (const event of events)
     offerEvent(
       deletions,
       event,
       all.filter((task) => ownerOf(task) === event.ref.record),
     )
+  // An event that the account still has keeps its tasks, and is offered alone too.
   for (const item of all)
-    if (item.ref.kind !== "personalEvent" && !isKnown.has(ownerOf(item) ?? ""))
+    if (!events.includes(item) && !isKnown.has(ownerOf(item) ?? ""))
       offerTask(deletions, item)
 }
 

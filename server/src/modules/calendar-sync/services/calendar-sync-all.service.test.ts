@@ -164,6 +164,24 @@ describe("CalendarSyncAllService", () => {
       expect(icalFetcher.fetch).toHaveBeenCalledTimes(1)
     })
 
+    it("only reads what is saved in the background", async () => {
+      const calendar = await calendarFactory().create({
+        syncPlannedAt: new Date("2022-01-05T11:00:00Z"),
+        lastAccessedAt: new Date("2022-01-01T12:00:00Z"),
+      })
+
+      const data = await service.syncAllForUser({
+        tokens: [calendar.token],
+        background: true,
+      })
+
+      expect(data.map((found) => found.calendar.id)).toEqual([calendar.id])
+      expect(icalFetcher.fetch).not.toHaveBeenCalled()
+      expect((await findCalendar(calendar.id)).lastAccessedAt).toEqual(
+        new Date("2022-01-01T12:00:00Z"),
+      )
+    })
+
     it("fetches a Lyon 1 ADE calendar only once per hour with a fresh due window", async () => {
       const sourceUrl =
         "https://adelb.univ-lyon1.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=12345&projectId=6&calType=ical&firstDate=2020-01-01&lastDate=2020-01-02"

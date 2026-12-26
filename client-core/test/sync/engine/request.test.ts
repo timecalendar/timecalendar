@@ -168,3 +168,26 @@ describe("the moves of the tasks and the deletions of the events", () => {
     expect(count).toBeGreaterThan(100)
   })
 })
+
+// The deletion of a task lists its owner when the task goes only because its event does.
+it("says of a deletion that its task goes with its event, and of no other one", () => {
+  const isDeleted = { action: "delete" as const, record: "gone" }
+  const queue = [
+    ofTask("with its event", "gone", isDeleted),
+    ofTask("by itself", "gone", { ...isDeleted, fields: [] }),
+    ofTask("move", "task"),
+  ]
+  const { changes } = getOutgoing(
+    { queue, records: [task("task", "task", "A")] },
+    Number.POSITIVE_INFINITY,
+  )
+  const flags = changes.map((one) => [
+    one.id,
+    "withEvent" in one && one.withEvent,
+  ])
+  expect(flags).toEqual([
+    ["with its event", true],
+    ["by itself", false],
+    ["move", false],
+  ])
+})

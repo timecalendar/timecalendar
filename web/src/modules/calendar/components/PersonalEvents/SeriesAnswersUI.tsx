@@ -8,6 +8,7 @@ import { AppButton, SheetAnswers } from "@timecalendar/design/components"
 import { useTranslation } from "react-i18next"
 import { confirmLabel } from "../../business/scopeWords"
 import type { SeriesQuestionUIProps } from "./SeriesQuestionUI"
+import { refuseHeldEnter } from "./useSaveGuard"
 
 export type SeriesAnswersUIProps = Pick<
   SeriesQuestionUIProps,
@@ -44,10 +45,7 @@ export function SeriesAnswersUI({
         // It keeps the focus, which a disabled button loses.
         aria-disabled={isClosed}
         onClick={onConfirm}
-        onKeyDown={(event) => {
-          // A key held down since the page before is not an answer.
-          if (event.key === "Enter" && event.repeat) event.preventDefault()
-        }}
+        onKeyDown={refuseHeldEnter}
         {...(isRemoval(question, deed) && {
           color: "error",
           startIcon: <DeleteOutlineRounded />,

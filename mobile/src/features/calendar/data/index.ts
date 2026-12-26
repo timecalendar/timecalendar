@@ -68,6 +68,7 @@ export {
   type DateRange,
   isShownByUser,
   isVisibleCalendarEvent,
+  readCalendarEvents,
   useCalendarEvents,
   useCalendarEventsSnapshot,
 } from "./events"
@@ -78,7 +79,11 @@ export {
   type ExamOverrideActions,
   useExamOverrideActions,
 } from "./exam-overrides-hooks"
-export { type MarkUndo, useExamOverrides } from "@/features/class-marks/data"
+export {
+  type MarkUndo,
+  readMarkBook,
+  useExamOverrides,
+} from "@/features/class-marks/data"
 export {
   type AppLocale,
   capitalized,
@@ -160,6 +165,7 @@ export {
   type CalendarSyncOutcome,
   useStartupSync,
   type UseSyncCalendars,
+  syncCalendars,
   useSyncCalendars,
   useSyncedEventRowsInRange,
   useSyncedEvents,

@@ -51,6 +51,7 @@ function Page() {
         </button>
       ))}
       <PersonalEventDialogs
+        events={events}
         selection={selection}
         form={form}
         onPlaced={goTo}

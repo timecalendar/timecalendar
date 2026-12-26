@@ -2,6 +2,7 @@ import Box from "@mui/material/Box"
 import { useState, type MouseEvent, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
+import type { TimetableEvents } from "../../business/eventDates"
 import type { EventSelection } from "../../business/useEventSelection"
 import { useFocusFallback } from "../../business/useFocusFallback"
 import type { PersonalEventFormControls } from "../../business/usePersonalEventForm"
@@ -17,9 +18,11 @@ import { EventTasks } from "../Tasks/EventTasks"
 import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
 import { PersonalEventEditor } from "./PersonalEventEditor"
 import { useChangedMessage } from "./useChangedMessage"
-import { type SeriesFollower, useSeriesQuestion } from "./useSeriesQuestion"
+import { useRepeatOffer } from "./useRepeatOffer"
+import { useSeriesQuestion } from "./useSeriesQuestion"
 
 export type PersonalEventDialogsProps = {
+  events: TimetableEvents
   selection: EventSelection
   form: PersonalEventFormControls
   /** An event was added, or moved to another time. */
@@ -30,9 +33,6 @@ export type PersonalEventDialogsProps = {
   taskEditing: TaskEditing
 }
 
-/** The store says itself where an edit puts a date (`moves`), to all that is open on it. */
-const HEARD: SeriesFollower = { follow: () => {}, goBack: () => {} }
-
 /** What is pressed there does nothing. The focus stays, which `inert` would take away. */
 const ignorePress = (event: MouseEvent) => {
   event.preventDefault()
@@ -41,6 +41,7 @@ const ignorePress = (event: MouseEvent) => {
 
 /** The details and the form of the student's own events. */
 export function PersonalEventDialogs({
+  events,
   selection,
   form,
   onPlaced,
@@ -52,6 +53,7 @@ export function PersonalEventDialogs({
   const toast = useToast()
   const savedMessage = useSavedMessage()
   const isNarrow = useIsMobile()
+  const repeatOffer = useRepeatOffer(events)
   const event = selection.selectedEvent?.personalId
     ? selection.selectedEvent
     : null
@@ -76,7 +78,7 @@ export function PersonalEventDialogs({
     title: event?.title ?? "",
     session: selection.session,
     seen: event?.personalId ? seenDateOf(event.personalId, event) : null,
-    selection: HEARD,
+    isOver: isGone || !open,
     onSaved: finishRemoval,
   })
   const removeWithTasks = async (shown: WorkspaceEvent, id: string) => {
@@ -136,7 +138,7 @@ export function PersonalEventDialogs({
         <PersonalEventEditor
           key={form.form.session}
           form={form.form}
-          selection={HEARD}
+          repeatOffer={repeatOffer}
           onClose={form.close}
           onPlaced={onPlaced}
         />

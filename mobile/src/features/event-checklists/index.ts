@@ -5,6 +5,7 @@ export {
   type ChecklistItem,
   type ChecklistProgress,
   type ChecklistProgressMap,
+  loadChecklistProgress,
   readChecklistProgress,
   saveTaskOwnersAtStart,
   saveTaskPositionsAtStart,

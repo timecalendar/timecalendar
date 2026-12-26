@@ -785,9 +785,11 @@ of where it was typed, and is saved by itself only there. `name` is only for the
 to show that text again: never to choose where to write.
 
 A page that adds what was typed when its event is gone asks `stateOfSeen` first. After
-`changed`, something of it still shows, and adding it again would make two of them. An
-event that showed once can repeat since and have lost its id, by an undo or because its
-first part was deleted: any date of its family on the day on screen is something of it.
+`changed`, something of it still shows, and adding it again would make two of them. Its
+event can name a family since: it repeats, or an edit separated two parts of one day. Any
+date of that family on the day on screen is something of it, also under another id. On
+another day, only its name says it. "Changed" where nothing is certain costs a tap, and
+"gone" by mistake makes two events.
 
 `test/openDateCases.ts` has the cases, and each app plays them on its store too.
 `test/seenDateRounds.ts` plays random edits. Its judge copies what the student saw, and asks

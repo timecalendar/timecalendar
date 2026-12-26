@@ -1,14 +1,10 @@
-import { AccountsApi, ClientConfigurationApi } from "@timecalendar/api-client"
+import { AccountsApi } from "@timecalendar/api-client"
 import type {
-  ClientConfiguration,
   NetworkAnswer,
   SignInIdentity,
 } from "@timecalendar/client-core/sync"
-import {
-  getOffer,
-  keepConfiguration,
-} from "@timecalendar/client-core/sync/configuration"
 import { createApiInstance } from "@/lib/api"
+import { readWebOffer } from "@/lib/clientConfiguration.server"
 import {
   type AccountCall,
   callAccountApi,
@@ -33,19 +29,9 @@ const LATER = { status: "none", isOffline: false } as const
 const refused = (code: "UNAUTHENTICATED" | "OTHER_ACCOUNT") =>
   ({ status: "error", code, retryAfter: null }) as const
 
-let configuration: ClientConfiguration | null = null
-
-/** Whether the website offers to sign in. An answer that is lost changes nothing. */
-export async function readIsOffered(): Promise<boolean> {
-  const answer = await createApiInstance(ClientConfigurationApi)
-    .getClientConfiguration()
-    .then(
-      ({ data }) => data,
-      () => null,
-    )
-  configuration = keepConfiguration(configuration, answer)
-  return getOffer(configuration, { platform: "web" }).signIn
-}
+/** Whether the website offers to sign in. */
+export const readIsOffered = async (): Promise<boolean> =>
+  (await readWebOffer()).signIn
 
 export type SessionAnswer =
   | {

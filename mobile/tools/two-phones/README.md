@@ -9,6 +9,13 @@ It never runs in the normal test run: it needs `pnpm worker up`.
 | `phone-and-browser.e2e-spec.ts` | a phone and a browser, each with a repeating event, share an account |
 | `restore.e2e-spec.ts`           | what is left after the database of the server is restored            |
 
+The first two run each night on `main`, in two jobs of `ci-mobile-e2e.yml`. To see what the
+browser did in a night that failed, download `phone-and-browser` from the run, then:
+
+```sh
+pnpm --filter @timecalendar/web exec playwright show-trace <the .zip>
+```
+
 ## Rehearse a restore of the server
 
 It needs `psql`, `pg_dump` and `pg_restore`. From the root of the repository:

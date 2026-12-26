@@ -304,6 +304,15 @@ class Server {
   #delete(change: AnyChange, kind: KindName): Outcome {
     if (!KINDS[kind].deletable) return refuseAll("not_deletable")
     const present = this.#find(kind, change.record)
+    const owner =
+      change.withEvent && kind === "task" && isLive(present)
+        ? present.fields["owner"]
+        : undefined
+    // It goes with its event, and another device moved it later: it stays there.
+    if (owner && isLive(present)) {
+      const { older } = this.#decide(change, { owner: owner.value }, present)
+      if (older.length > 0) return { status: "older", version: owner.version }
+    }
     const isDeleted = present !== undefined && !isLive(present)
     const version = isDeleted ? present.version : this.#remove(change, kind)
     return { status: "ok", version }
