@@ -36,6 +36,19 @@ export const SERIES_CHOICES = [
 /** The dates that the students change and hide: few, so that they meet. */
 export const DAYS = ["2026-10-08", "2026-10-09", "2026-10-10"] as const
 
+/** An event of the family of this mark is there. */
+export function hasFamily(
+  dump: ReadonlyMap<string, LocalRecord>,
+  { date }: LocalRecord["fields"],
+): boolean {
+  const event = (date as DateOf | undefined)?.event
+  return [...dump.values()].some(
+    ({ kind, record, fields }) =>
+      kind === "personalEvent" &&
+      (record === event || (fields.partOf as DateOf | null)?.event === event),
+  )
+}
+
 /** The number of `add` that makes a changed date repeat. */
 export const REPEATS_CHANGED_DATE = 5
 /** The one that makes a plain event repeat. No random script draws it by itself. */

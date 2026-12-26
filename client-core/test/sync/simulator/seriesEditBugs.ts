@@ -3,7 +3,8 @@ import type { Bug } from "./bugs"
 // What could go wrong when a student changes the dates of a series: in the records that
 // `planSeriesEdit` writes, and in what an app does with them. Each one is found by a
 // script of `seriesEditCases.ts`, `seriesPlanCases.ts`, `seriesCutCases.ts`,
-// `seriesHiddenCases.ts` or `seriesAcceptedCases.ts`.
+// `seriesHiddenCases.ts`, `seriesAcceptedCases.ts`, `seriesRareCases.ts` or
+// `freedDayCases.ts`.
 
 const PLAN = "src/events/seriesPlan.ts"
 const TYPED = "src/events/typedChange.ts"
@@ -13,6 +14,8 @@ const FAMILIES = "src/events/families.ts"
 const LEAVING = "src/events/leavingPart.ts"
 const APP = "test/sync/simulator/plannedEdits.ts"
 const WORLD = "test/sync/simulator/world.ts"
+
+const KEPT_BESIDE = "else if (!partOf && isKeptBeside(event, context))"
 
 type Patch = Bug["patches"][number]
 const bug = (name: string, what: string, ...patches: Patch[]): Bug => ({
@@ -45,6 +48,70 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
       WRITES,
       '      record: id,\n      by: "repair",',
       '      record: id,\n      by: "student",',
+    ],
+  ),
+  bug(
+    "dayStaysHidden",
+    'a changed date is deleted beside the one that "Jamais" kept, and its day stays hidden',
+    [PLAN, KEPT_BESIDE, "else if (false as boolean)"],
+  ),
+  bug(
+    "movedStaysHidden",
+    'only a changed date of the same day counts as beside the one that "Jamais" kept',
+    [
+      PLAN,
+      "[date.day, dayOfStart(event)].includes(dayOfStart(one))",
+      "dayOfStart(event) === dayOfStart(one)",
+    ],
+  ),
+  bug(
+    "partStaysHidden",
+    'only the first series can have a date that "Jamais" kept beside a changed one',
+    [
+      PLAN,
+      "    return isSame(readDateOf(one.partOf), date)\n",
+      "    return false\n",
+    ],
+  ),
+  bug("dayAlwaysFreed", "a changed date is deleted, and its day shows again", [
+    PLAN,
+    KEPT_BESIDE,
+    "else if (!partOf)",
+  ]),
+  bug(
+    "deletedDatesFreed",
+    "the deletion of a series shows its deleted dates again too",
+    [
+      PLAN,
+      "  writes.showDates(series.family, (name) => days.has(name))\n  // Before",
+      "  writes.showDates(series.family, () => days !== null)\n  // Before",
+    ],
+  ),
+  bug(
+    "seriesForgottenAlone",
+    "a date that is changed again alone is no longer of its series",
+    [
+      PLAN,
+      'writes.changeEvent(own, typed, "student")',
+      'writes.changeEvent(own, { ...typed, partOf: null }, "student")',
+    ],
+  ),
+  bug(
+    "newNameNotTyped",
+    "the name that a changed date gets when all go to other days does not count as typed",
+    [
+      PLAN,
+      '{ ...texts, time: onForm, ...(partOf && { partOf }) },\n      "student",\n    )',
+      '{ ...texts, time: onForm },\n      "student",\n    )\n    if (partOf) writes.changeEvent(own, { partOf }, "repair")',
+    ],
+  ),
+  bug(
+    "seriesForgottenLeaving",
+    "a part leaves another one of the same day, without its changed date",
+    [
+      LEAVING,
+      "fields: { partOf: isOwn(date.event) ? nameIn(date.day) : null }",
+      "fields: { partOf: null }",
     ],
   ),
   bug("deletedIdTaken", "a changed date takes the id of one that was deleted", [

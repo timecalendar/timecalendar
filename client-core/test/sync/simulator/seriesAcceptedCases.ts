@@ -17,6 +17,7 @@ import {
   shows,
   task,
   third,
+  undo,
 } from "./seriesEditScripts"
 
 // What nothing prevents when two or three devices change one series before they sync: the
@@ -240,6 +241,32 @@ const THREE: readonly Case[] = [
   ...onThree("a title", save(laptop, first, 0, judo), meets("typedOnce")),
 ]
 
+/** Two devices: the one that typed the task cuts the series after that date. */
+const CUT_AFTER_TASK: readonly Case[] = inBothOrders(
+  "Jamais, a task, and new notes from the next date on here, and there Jamais is undone and that date is deleted",
+  {
+    laptop: [
+      save(phone, first, "following", { ...never, ...water }),
+      save(laptop, first, "following", { ...never, ...water }),
+      undo(phone),
+      task(laptop, first, "Racket"),
+      sync(phone),
+      sync(laptop),
+      save(laptop, second, "following", { notes: "Bring shoes" }),
+    ],
+    phone: [remove(phone, first, "this")],
+  },
+  all(
+    shows(
+      "10-15 18:00 Club, Bring shoes",
+      "10-22 18:00 Club, Bring shoes",
+      "10-29 18:00 Club, Bring shoes",
+      "11-05 18:00 Club, Bring shoes",
+    ),
+    meets("taskHidden", "coveredPart"),
+  ),
+)
+
 const threeDays: Action = {
   a: "addEvent",
   d: laptop,
@@ -398,6 +425,7 @@ export const SERIES_ACCEPTED_CASES: readonly Case[] = [
   ...MOVED_PAST,
   ...OTHER_DAYS,
   ...THREE,
+  ...CUT_AFTER_TASK,
   ...IN_ONE_SAVE,
   ...DATE_BACK,
   ...COPY,
