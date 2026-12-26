@@ -36,12 +36,19 @@ const save = async () =>
   userEvent.click(await screen.findByRole("button", { name: "Enregistrer" }))
 const events = () => useWorkspaceStore.getState().personalEvents
 
-const openForm = (initial: EventFormValues, eventId: string | null = null) => {
+const openForm = (initial: EventFormValues, event: string | null = null) => {
   const onClose = vi.fn()
+  const seen = event && {
+    event,
+    isOnce: true,
+    shownAt: initial.startsAt,
+    name: null,
+  }
   renderWithProviders(
     <PersonalEventEditor
-      form={{ open: true, eventId, date: null, initial, session: 1 }}
+      form={{ open: true, seen, initial, session: 1 }}
       selection={{ follow: vi.fn(), goBack: vi.fn() }}
+      repeatOffer={null}
       onClose={onClose}
       onPlaced={vi.fn()}
     />,

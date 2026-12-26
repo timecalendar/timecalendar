@@ -22,6 +22,10 @@
       "id": "qr-code",
       "title": "QR code scanning doesn’t work"
     },
+    "repeat": {
+      "id": "repeat",
+      "title": "Repeat a personal event"
+    },
     "lostNotes": {
       "id": "lost-notes",
       "title": "I can’t find my notes or tasks"
@@ -88,6 +92,15 @@
   },
   "qrCode": {
     "body": "The camera is only used to read a calendar’s QR code: the image is neither saved nor sent. If camera access was denied, the scan screen offers to open the device settings to allow it. You can always paste the iCal link instead."
+  },
+  "repeat": {
+    "intro": "On the website, an event that you add yourself can repeat: a practice, a meeting, an internship.",
+    "items": {
+      "start": "Open <app>New event</app>, or edit an event that you added, then choose <app>Repeat</app>. With <app>Custom…</app>, you pick several days, or every other week.",
+      "end": "<app>End repeat</app> stops the event on a date or after a number of times. You can pick the date of the last class of your timetable when it is offered.",
+      "change": "When you change or delete a date, TimeCalendar asks whether the change is for <app>This event</app>, <app>This and following events</app> or <app>All events</app>.",
+      "stop": "To stop a repeat, open the last event to keep, tap <app>Edit</app>, then choose <app>Never</app> under <app>Repeat</app>. The following dates are deleted, except the ones you changed or that have tasks."
+    }
   },
   "lostNotes": {
     "intro": "Without an account, your notes, tasks and personal events are saved only on the device where you wrote them. Uninstalling the app, or clearing the site’s data in your browser, erases them. We have no copy, but your phone’s backup (iCloud or Google) may hold one. With an account, check these points:",

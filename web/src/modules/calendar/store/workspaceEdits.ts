@@ -3,7 +3,11 @@ import {
   type ExamResolution,
   type SubjectExamOverride,
 } from "@timecalendar/client-core/exams"
-import type { EventFields, SeenDate } from "@timecalendar/client-core/events"
+import type {
+  EventFields,
+  Repeat,
+  SeenDate,
+} from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import { isSameDay } from "date-fns"
 import type { MarkableClass } from "../business/classMarks"
@@ -297,6 +301,9 @@ export const rowTime = ({
   end: endsAt.toISOString(),
 })
 
+/** An event of the form. With a rule, its time is the one of the first date. */
+export type NewEventFields = EventFields & { repeat?: Repeat | null }
+
 /** Adds an event of the student's own, from a valid form. Gives its id. */
 export const addPersonalEvent =
   ({
@@ -305,7 +312,8 @@ export const addPersonalEvent =
     time,
     location,
     description,
-  }: EventFields): WorkspaceWork<string> =>
+    repeat,
+  }: NewEventFields): WorkspaceWork<string> =>
   async (tx) => {
     const id = newId()
     await tx.add("personalEvents", {
@@ -315,6 +323,7 @@ export const addPersonalEvent =
       time: rowTime(time),
       ...(location === null ? {} : { location }),
       ...(description === null ? {} : { description }),
+      ...(repeat ? { repeat, partOf: null } : {}),
     })
     return id
   }

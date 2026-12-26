@@ -10,6 +10,7 @@ import {
   useWorkspaceStore,
   workspaceActions,
 } from "@/modules/calendar/store/calendarStore"
+import { answerNothingOffered } from "@/modules/calendar/testing/clientConfiguration"
 import {
   makeEventData,
   makeSynced,
@@ -177,6 +178,7 @@ describe("the calendar", () => {
   beforeEach(async () => {
     opened.mockReset().mockResolvedValue(null)
     screens.loads = 0
+    answerNothingOffered()
     await openTestWorkspace()
   })
 

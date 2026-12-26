@@ -25,6 +25,7 @@ import { SeriesQuestionUI } from "./SeriesQuestionUI"
 /** A page over the one of a sheet, which stays under it as it was. */
 export type SheetPage = {
   title: ReactNode
+  subtitle?: string
   children: ReactNode
   actions: ReactNode
   onBack: () => void
@@ -46,6 +47,8 @@ export type SeriesQuestionOptions = {
   session: number
   /** The date as the sheet under the question shows it now. */
   seen: SeenDate | null
+  /** The date was lost: a question from before writes nothing, also once the date is back. */
+  isOver?: boolean
   selection: SeriesFollower
   onSaved: (message: string, undo: () => Promise<unknown>) => void
 }
@@ -57,11 +60,11 @@ type Pending = {
   session: number
   /** How many times it was asked: other numbers are a new question. */
   times: number
-  /** Asked again a moment ago: a second press was for the question before. */
+  /** Asked a moment ago: a second press was for the page or the question before. */
   isNew: boolean
 }
 
-/** How long a question that changed takes no answer. */
+/** How long a question takes no answer, once it shows or changed. */
 const NEW_FOR_MS = 500
 
 /**
@@ -73,11 +76,15 @@ export function useSeriesQuestion({
   title,
   session,
   seen,
+  isOver = false,
   selection,
   onSaved,
 }: SeriesQuestionOptions): {
-  /** Resolves once the question shows, or once all is written. */
-  start: (request: SeriesRequest) => Promise<void>
+  /**
+   * Resolves once the question shows, or once all is written. True when it was written
+   * without a question.
+   */
+  start: (request: SeriesRequest) => Promise<boolean>
   page: SheetPage | null
   /** The button that asks, which gets the focus back. */
   openerRef: RefObject<HTMLButtonElement | null>
@@ -114,26 +121,33 @@ export function useSeriesQuestion({
       ? { ...request, ...seen }
       : request
 
+  /** Never without a word: it is not the date that the student saw. */
+  const refuse = () => {
+    workspaceActions.sayEventChanged()
+    goBack()
+  }
+
   const write = async (
     request: SeriesRequest,
     asked: AskedQuestion,
     answer: SeriesAnswer,
     times: number,
-  ) => {
+  ): Promise<boolean> => {
     const result = await workspaceActions.editSeries(request, asked, answer)
     // The student was told, and the question stays.
-    if (!result) return
+    if (!result) return false
     if (result.status === "saved") {
       const { shown, undo } = result
       selection.follow(shown, request)
       const scope = scopeOf(asked.question, answer) ?? { dates: 1 }
-      return onSaved(doneMessage(t, deed, scope), async () => {
+      onSaved(doneMessage(t, deed, scope), async () => {
         if ((await undo()) && shown) selection.goBack(shown, request)
       })
+      return true
     }
     const again = result.asked
-    if (again && again.question.ask !== "nothing")
-      return setPending({
+    if (again && again.question.ask !== "nothing") {
+      setPending({
         request,
         asked: again,
         answer: pickIn(again.question, answer),
@@ -141,24 +155,39 @@ export function useSeriesQuestion({
         times: times + 1,
         isNew: true,
       })
-    // Never written without a word: it is not the date that the student saw.
-    workspaceActions.sayEventChanged()
-    goBack()
+      return false
+    }
+    refuse()
+    return false
   }
 
   const start = async (request: SeriesRequest) => {
     const saved = await workspaceActions.askSeries(request)
-    if (!saved) return
+    if (!saved) return false
     const asked = saved.value
-    if (!asked) return workspaceActions.sayEventChanged()
+    if (!asked) {
+      workspaceActions.sayEventChanged()
+      return false
+    }
     const answer = pickIn(asked.question)
     if (asked.question.ask === "nothing")
       return write(request, asked, answer, 0)
-    setPending({ request, asked, answer, session, times: 0, isNew: false })
+    setPending({
+      request,
+      asked,
+      answer,
+      session,
+      times: 0,
+      isNew: true,
+    })
+    return false
   }
 
-  const confirm = async ({ request, asked, answer, times, isNew }: Pending) => {
+  const confirm = async (shown: Pending) => {
+    const { request, asked, answer, times, isNew } = shown
     if (isWriting.current || isNew) return
+    // It stays until it is answered: closed at once, "Enregistrer" would take the press.
+    if (isOver) return refuse()
     isWriting.current = true
     await write(latestOf(request), asked, answer, times)
     isWriting.current = false
@@ -190,7 +219,8 @@ export function useSeriesQuestion({
           answer={answer}
           onCancel={goBack}
           onConfirm={onConfirm}
-          isClosed={shown.isNew}
+          // Not for the first one: it would be read as a button that nobody can use.
+          isClosed={shown.isNew && times > 0}
         />
       ),
       onBack: goBack,

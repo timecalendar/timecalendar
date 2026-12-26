@@ -85,6 +85,59 @@ describe("the student's own events", () => {
     ])
   })
 
+  describe("once another tab changed them, and before the screen heard of it", () => {
+    const seen = {
+      event: ON_FRIDAY.id,
+      isOnce: true,
+      shownAt: new Date(ON_FRIDAY.time.start),
+      name: ON_FRIDAY.partOf!,
+    }
+    const store = (...events: PersonalEventRow[]) =>
+      writeWorkspace(otherTab, async (tx) => {
+        for (const row of events) await tx.add("personalEvents", row)
+      })
+    const failure = () => useWorkspaceStore.getState().failure
+
+    it("change where the student saw them", async () => {
+      await store(ON_FRIDAY)
+      const title = "Handball"
+      const saved = await workspaceActions.changeOnce(seen, { title })
+      expect(saved?.value).toBe(true)
+      expect(rows()).toMatchObject([{ id: ON_FRIDAY.id, title }])
+    })
+
+    it.each<[string, PersonalEventRow[]]>([
+      ["it repeats", [{ ...ON_FRIDAY, repeat: BASKET.repeat! }]],
+      ["it is gone", [BASKET]],
+    ])("do not change when %s", async (_, events) => {
+      await store(...events)
+      const before = rows()
+      const saved = await workspaceActions.changeOnce(seen, { title: "Judo" })
+      expect(saved?.value).toBe(false)
+      expect(rows()).toEqual(before)
+    })
+
+    it.each([
+      ["alone", {}],
+      ["with a rule", { repeat: BASKET.repeat! }],
+    ])(
+      "are added again only when nothing is left of them, %s",
+      async (_, rule) => {
+        const lost = { ...seen, event: "older-id" }
+        await store(ON_FRIDAY)
+        const again = { ...fields, ...rule }
+        expect(await workspaceActions.addPersonalEvent(again, lost)).toBeNull()
+        expect(rows()).toHaveLength(1)
+        expect(failure()).toEqual({ reason: "eventChanged" })
+        await writeWorkspace(otherTab, removePersonalEvent(ON_FRIDAY.id))
+        expect(
+          await workspaceActions.addPersonalEvent(again, lost),
+        ).not.toBeNull()
+        expect(rows()).toMatchObject([{ title: "Dentiste" }])
+      },
+    )
+  })
+
   it("come back as the other tab left them when a removal is undone", async () => {
     const { id } = await add()
     await writeWorkspace(

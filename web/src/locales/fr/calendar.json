@@ -332,6 +332,7 @@
       "endBeforeStart": "La fin doit être après le début.",
       "dateMissing": "Indiquez une date et une heure.",
       "onlyThisDate": "Vos changements ne concerneront que cet événement.",
+      "goneAloneHelp": "Cet événement n’existe plus, mais d’autres dates sont toujours là. Enregistrez-le pour l’ajouter de nouveau.",
       "goneHelp": "Cet événement n’existe plus. Enregistrez-le pour l’ajouter de nouveau."
     },
     "discard": {

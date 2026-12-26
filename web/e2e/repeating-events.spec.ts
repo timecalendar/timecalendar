@@ -1,8 +1,9 @@
 import { expect as baseExpect, test, type Page } from "@playwright/test"
+import { readTheQuestion } from "./seriesQuestion"
 
 // Basketball, every Thursday from 15 October to 17 December 2026. The practice of 22
-// October is moved to Friday 23, and the one of 5 November is removed: 9 are left. Nothing
-// on the website makes a series yet: another device of the student did.
+// October is moved to Friday 23, and the one of 5 November is removed: 9 are left. Another
+// device of the student made it.
 
 const expect = baseExpect.configure({ timeout: 10_000 })
 test.use({ timezoneId: "Europe/Paris" })
@@ -201,6 +202,7 @@ test("deletes the following dates, and brings them back", async ({ page }) => {
   await page.keyboard.press("ArrowDown")
   await expect(radio(page, "Cet événement et les suivants")).toBeChecked()
   await expect(button(page, "Supprimer 7 événements")).toBeVisible()
+  await readTheQuestion(page)
   await page.keyboard.press("Enter")
   await expect(page.getByRole("dialog")).toHaveCount(0)
   await expect(tiles(page)).toHaveCount(0)
@@ -232,6 +234,7 @@ test("changes one date, then all of them, and takes both back", async ({
   await expect(button(page, "Enregistrer")).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(first(page)).toBeFocused()
+  await readTheQuestion(page)
   await page.keyboard.press("Enter")
   await expect(shown).toContainText(/jeudi 29 octobre/i)
   await expect(shown).toContainText("Modifié pour cette date")
@@ -243,6 +246,7 @@ test("changes one date, then all of them, and takes both back", async ({
   await expect(first(page)).toBeFocused()
   await page.keyboard.press("ArrowUp")
   await expect(radio(page, "Tous les événements")).toBeChecked()
+  await readTheQuestion(page)
   await page.keyboard.press("Enter")
   await expect(shown).toContainText(/jeudi 29 octobre/i)
   await expect(shown).not.toContainText("Modifié pour cette date")

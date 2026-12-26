@@ -49,6 +49,7 @@ export const New: Story = {
           endsAt: new Date(2026, 11, 15, 10, 0),
         }),
         expect.anything(),
+        null,
       ),
     )
   },
