@@ -45,6 +45,7 @@ function FormFixture({
           <ListCell testID="gallery-list-cell-title">
             <TextField
               variant="grouped"
+              size={surface === "sheet" ? "title" : "body"}
               label={t(
                 long ? "gallery.stress.title" : "gallery.listCell.title",
               )}

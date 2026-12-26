@@ -30,6 +30,8 @@ import {
 
 export type TextFieldLayoutStyle = ButtonLayoutStyle
 
+export type TextFieldSize = "body" | "title"
+
 export type TextFieldRef = ComponentRef<typeof TextInput>
 
 export type TextFieldProps = Omit<
@@ -64,12 +66,43 @@ export type TextFieldProps = Omit<
   // `grouped` drops the outlined box for a field placed in a ListCell: the
   // label sits above a borderless input and the cell's card is the box.
   variant?: FieldVariant
+  // `title` writes the text as the title of what the form makes, as in the
+  // calendar of the system. One field of a form takes it, the first.
+  size?: TextFieldSize
   testID?: string
   style?: StyleProp<TextFieldLayoutStyle>
   ref?: Ref<TextFieldRef>
 }
 
 const MULTILINE_MIN_LINES = 4
+
+// The system grows a title less than a body text: at the largest size of iPhone
+// a title2 is 56pt for 22pt. A TextInput has no dynamicTypeRamp, so the same
+// limit is set here. Android never goes over 2.
+const TITLE_MAX_FONT_SCALE = 2.5
+
+function useInputType(size: TextFieldSize) {
+  const { fontScale } = useWindowDimensions()
+  const {
+    fontSize,
+    lineHeight = 0,
+    fontWeight,
+    letterSpacing,
+  } = TypeRamp[size === "title" ? "title2" : "body"].style
+  if (size === "body") {
+    return { style: { fontSize }, lineHeight, fontScale, limit: undefined }
+  }
+  return {
+    style: {
+      fontSize,
+      fontWeight,
+      ...(letterSpacing === undefined ? null : { letterSpacing }),
+    },
+    lineHeight,
+    fontScale: Math.min(fontScale, TITLE_MAX_FONT_SCALE),
+    limit: { maxFontSizeMultiplier: TITLE_MAX_FONT_SCALE },
+  }
+}
 
 const derived = (testID: string | undefined, suffix: string) =>
   testID === undefined ? undefined : `${testID}-${suffix}`
@@ -161,6 +194,7 @@ export function TextField({
   disabled = false,
   multiline = false,
   variant = "boxed",
+  size = "body",
   testID,
   style,
   ref,
@@ -172,13 +206,11 @@ export function TextField({
 }: TextFieldProps) {
   const theme = useTheme()
   const labelNativeID = useId()
-  const { fontScale } = useWindowDimensions()
+  const type = useInputType(size)
   const [focused, setFocused] = useState(false)
   const ios = Platform.OS === "ios"
   const box = useFieldBoxStyle({ focused, error: Boolean(error) }, variant)
   const grouped = variant === "grouped"
-  const body = TypeRamp.body.style
-  const lineHeight = body.lineHeight ?? 0
 
   return (
     <FieldChrome
@@ -194,6 +226,7 @@ export function TextField({
       <View testID={derived(testID, "field")} style={box.style}>
         <TextInput
           {...inputProps}
+          {...type.limit}
           ref={ref}
           testID={testID}
           accessibilityLabel={accessibilityLabel}
@@ -219,19 +252,19 @@ export function TextField({
           }}
           style={{
             color: theme.text,
-            fontSize: body.fontSize,
+            ...type.style,
             paddingHorizontal: box.inset.horizontal - box.borderWidth,
             paddingVertical: box.inset.vertical - box.borderWidth,
             // A grouped single-line input leaves the row height to its
             // ListCell (44pt iOS / 48dp Android); a second min height on top
             // of the cell's padding would double the row.
             minHeight: multiline
-              ? MULTILINE_MIN_LINES * lineHeight * fontScale +
+              ? MULTILINE_MIN_LINES * type.lineHeight * type.fontScale +
                 2 * box.inset.vertical
               : grouped
                 ? undefined
                 : MinTouchTarget,
-            ...(multiline ? { lineHeight } : null),
+            ...(multiline ? { lineHeight: type.lineHeight } : null),
           }}
         />
       </View>
