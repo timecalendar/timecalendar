@@ -3192,6 +3192,90 @@
       "route": "POST /v1/sync",
       "is": "exchange",
       "status": 200,
+      "name": "gone, for an edit already replaced too",
+      "about": "A phone was copied with an edit that waits. The copy typed another title and named that edit, and the event was deleted on another device. Both edits are `gone`, so each phone offers its own text back.",
+      "before": {
+        "now": "2026-10-04T09:12:31Z",
+        "account": {
+          "id": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+          "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+          "version": 41,
+          "restores": []
+        },
+        "calendars": [],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 41,
+            "deleted": true
+          }
+        ],
+        "accepted": []
+      },
+      "request": {
+        "account": "0d521f3a-6c1e-4b7a-9f20-3c5d7e9a1b02",
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "position": 40,
+        "sentAt": "2026-10-04T09:12:31Z",
+        "format": 1,
+        "changes": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T09:05:00Z",
+            "seen": 40,
+            "replaces": ["cccc0001-0000-4000-8000-000000000001"],
+            "set": {
+              "title": "Dentiste à 15 h"
+            }
+          },
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "at": "2026-10-04T08:55:02Z",
+            "seen": 40,
+            "set": {
+              "title": "Dentiste, contrôle"
+            }
+          }
+        ]
+      },
+      "answer": {
+        "epoch": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+        "restart": false,
+        "restores": null,
+        "more": false,
+        "results": [
+          {
+            "id": "cccc0002-0000-4000-8000-000000000002",
+            "status": "gone",
+            "version": 41
+          },
+          {
+            "id": "cccc0001-0000-4000-8000-000000000001",
+            "status": "gone",
+            "version": 41
+          }
+        ],
+        "records": [
+          {
+            "kind": "personalEvent",
+            "record": "eeee0001-0000-4000-8000-000000000001",
+            "version": 41,
+            "deleted": true
+          }
+        ],
+        "position": 41,
+        "count": 0
+      }
+    },
+    {
+      "route": "POST /v1/sync",
+      "is": "exchange",
+      "status": 200,
       "name": "a deletion that throws no text away",
       "about": "This device had seen the last text of the task. It also deletes an item that the server never knew, and one that is already deleted.",
       "before": {

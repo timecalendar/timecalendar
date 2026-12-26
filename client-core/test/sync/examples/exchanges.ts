@@ -1328,6 +1328,46 @@ const deletions: Exchange[] = [
   },
   {
     ...SYNC,
+    name: "gone, for an edit already replaced too",
+    about:
+      "A phone was copied with an edit that waits. The copy typed another title and named that edit, and the event was deleted on another device. Both edits are `gone`, so each phone offers its own text back.",
+    before: server(41, [
+      { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+    ]),
+    request: request(40, [
+      {
+        id: id("c", 2),
+        kind: "personalEvent",
+        record: EVENT,
+        at: LATER,
+        seen: 40,
+        replaces: [id("c", 1)],
+        set: { title: "Dentiste à 15 h" },
+      },
+      {
+        id: id("c", 1),
+        kind: "personalEvent",
+        record: EVENT,
+        at: AT,
+        seen: 40,
+        set: { title: "Dentiste, contrôle" },
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [
+        { id: id("c", 2), status: "gone", version: 41 },
+        { id: id("c", 1), status: "gone", version: 41 },
+      ],
+      records: [
+        { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+      ],
+      position: 41,
+      count: 0,
+    },
+  },
+  {
+    ...SYNC,
     name: "a deletion that throws no text away",
     about:
       "This device had seen the last text of the task. It also deletes an item that the server never knew, and one that is already deleted.",
