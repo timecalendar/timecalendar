@@ -70,6 +70,16 @@ export const EXCUSE_BUGS: readonly Bug[] = [
     ],
   ),
   bug(
+    "partForgetsRule",
+    "the account accepts a rule for a part that left its family, and keeps the old one",
+    [
+      SERVER,
+      WRITTEN,
+      keepIf(`name === "repeat" && !record.fields.partOf?.value &&
+        Number(record.fields.partOf?.version) > Number(record.fields.repeat?.version)`),
+    ],
+  ),
+  bug(
     "refusedStays",
     "what waits behind a refused creation is not sent when another device made the item",
     [

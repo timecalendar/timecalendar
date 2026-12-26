@@ -88,7 +88,7 @@ export const ACCEPTED = {
   undoneMeanwhile:
     "new risk: two devices deleted one date, or its series, and one took it back, or brought it back from the offer: the date shows, twice when both did",
   detachedPart:
-    "new risk: a part left another one of the same day, while a second device cut it or made one of its dates an event of its own: these dates show twice",
+    "new risk: a part left another one of the same day, while a second device cut it, changed its rule or made one of its dates an event of its own: these dates show twice, or under the name of that part alone",
   twoEvents:
     "new risk: two devices took one date out of the series under two ids: it shows twice",
 } as const
@@ -943,6 +943,7 @@ class End {
       if (lost.length > 0 || shows.length === 0) return lost
       // A deleted date is hidden in each part, whoever made it.
       if (own.length === 0 && hides.some(isDeletion)) return []
+      if (shows.every((edit) => this.#isRenamed(key, edit))) return []
       if (own.length === 0 && hides.length > 0) {
         const isEndedOver = (undo: Entry, end: Entry) =>
           givesBack(undo, key) &&
@@ -1540,6 +1541,27 @@ class End {
         this.#makesPartFor(other, key) ||
         (isOwn(other.is) && !isOwn(other.was)),
     )
+  }
+
+  /**
+   * A part left another one of the same day, while a second device gave it a rule on these
+   * days. They have the name of that part alone since, each once and at the same hour.
+   */
+  #isRenamed(key: string, edit: Entry): boolean {
+    const given = edit.is.get(key) ?? NONE
+    const isThere = ({ event, isRepeated, startsAt, endsAt }: ShownDate) =>
+      isRepeated &&
+      this.#changesRule(edit, event) &&
+      this.#logs.some(
+        (one) => isConcurrent(one, edit) && leavesFamily(one, event),
+      ) &&
+      this.#now.calendar.dates.filter(
+        (date) =>
+          date.event === event &&
+          date.startsAt === startsAt &&
+          date.endsAt === endsAt,
+      ).length === 1
+    return given.every(isThere) && this.#accept("detachedPart")
   }
 
   #changesRule({ before, after }: Entry, event: string): boolean {

@@ -980,6 +980,39 @@ const BACK: readonly Spot[] = [
       { devices: 3, start: plain, accepts: ["restoredItem"] },
     ),
   },
+  {
+    bug: "partForgetsRule",
+    one: devices(
+      "two parts start on one date, and one goes to another weekday while the other leaves",
+      [
+        save(phone, third, "following", { days: 1, title: "Yoga" }),
+        save(laptop, third, "following", { title: "Judo" }),
+        sync(laptop),
+        sync(phone),
+        save(laptop, third, 0, {
+          place: "Pool",
+          repeat: { unit: "week", weekdays: [1] },
+        }),
+        save(phone, 7, "all", { notes: "Bring water" }),
+        sync(phone),
+      ],
+      all(
+        shows(
+          "10-08 18:00 Club",
+          "10-15 18:00 Club",
+          "10-23 18:00 Yoga, Bring water",
+          "10-26 18:00 Judo, Pool",
+          "10-30 18:00 Yoga, Bring water",
+          "11-02 18:00 Judo, Pool",
+          "11-06 18:00 Yoga, Bring water",
+          "11-09 18:00 Judo, Pool",
+          "11-13 18:00 Yoga, Bring water",
+        ),
+        meets("partMadeMeanwhile", "detachedPart"),
+      ),
+      { start: { ...club, repeat: { until: "2026-11-12" } } },
+    ),
+  },
 ]
 
 export const EXCUSE_SPOTS: readonly Spot[] = [

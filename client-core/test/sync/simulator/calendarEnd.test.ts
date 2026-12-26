@@ -509,3 +509,62 @@ describe("two devices make one event repeat, and one changes its first date alon
   it("refuses it when the event repeated already on that device", () =>
     expect(tell({ starter: start() }).faults.join()).toContain(twice))
 })
+
+describe("a part leaves another one of the same day, and has a new weekday elsewhere", () => {
+  const MONDAY = "2026-10-26"
+  const ended = club(SECOND)
+  const part = (record: string, fields: Fields = {}): Item => ({
+    ...judo(LAST),
+    record,
+    fields: { ...judo(LAST).fields, title: record, ...fields },
+  })
+  const series = recordsOf(club(LAST))
+  const both = recordsOf(ended, part("Judo"), part("Yoga"))
+  const left = { partOf: null }
+  const alone = recordsOf(ended, part("Judo", left), part("Yoga", left))
+  const onMondays = weekly(MONDAY, LAST)
+  const mine = recordsOf(ended, part("Judo"))
+  const moved = recordsOf(ended, part("Judo", onMondays))
+  const tell = (now: Item, leaving = alone) =>
+    read(
+      [
+        { did: save("Judo"), before: series, after: mine },
+        {
+          did: save("Yoga"),
+          before: series,
+          after: recordsOf(ended, part("Yoga")),
+        },
+        { did: save("Judo"), before: mine, after: moved, seen: [0] },
+        { did: save("Yoga"), before: both, after: leaving, seen: [0, 1] },
+      ],
+      recordsOf(ended, now, part("Yoga", left)),
+      [],
+      // The judge knows that each part still has the Thursdays of the series.
+      (date) =>
+        [THIRD, FOURTH, LAST].includes(date.date?.day ?? "")
+          ? `club ${date.date?.day}`
+          : keyOf(date),
+    )
+  const noMore = `club ${MONDAY} shows no more (2)`
+
+  it("accepts its new days under its own name", () => {
+    const { faults, met } = tell(part("Judo", { ...onMondays, ...left }))
+    expect(faults).toEqual([])
+    expect(met).toContain("detachedPart")
+  })
+  it("refuses that it forgets its new weekday", () =>
+    expect(tell(part("Judo", left)).faults).toContain(noMore))
+  it("refuses that its new days have another hour", () => {
+    const time = {
+      startsAt: `${MONDAY}T17:00:00.000Z`,
+      endsAt: `${MONDAY}T18:00:00.000Z`,
+    }
+    const late = part("Judo", { ...onMondays, ...left, time })
+    expect(tell(late).faults).toContain(noMore)
+  })
+  it("refuses it when that part did not leave", () => {
+    const yoga = recordsOf(ended, part("Judo"), part("Yoga", left))
+    const now = part("Judo", { ...onMondays, ...left })
+    expect(tell(now, yoga).faults).toContain(noMore)
+  })
+})
