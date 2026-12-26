@@ -21,6 +21,7 @@ import {
 import { countTasksOnlyOn } from "@/features/event-checklists/data"
 
 import { RenameCalendarDialog } from "./rename-calendar-dialog"
+import { DetailNotices, useDetailNotices } from "./stopped/detail-notices"
 import {
   useVisibilityController,
   visibleFromOperation,
@@ -36,7 +37,8 @@ export function UserCalendarDetailScreen() {
   const { state: account } = useAccount()
   const [renaming, setRenaming] = useState(false)
   const calendar = calendars.find((candidate) => candidate.id === id)
-  const isMissing = calendar?.unavailableSince !== undefined
+  const notices = useDetailNotices(calendar, calendars)
+  const { isMissing, needsNewLink } = notices
   // A rename goes through the server: the open dialog closes, and stays closed.
   if (isMissing && renaming) setRenaming(false)
 
@@ -67,7 +69,12 @@ export function UserCalendarDetailScreen() {
     const sentences = [
       isSignedIn(account)
         ? t("userCalendars.delete.everywhere")
-        : t("userCalendars.delete.message", { name }),
+        : t(
+            needsNewLink
+              ? "userCalendars.delete.deadLink"
+              : "userCalendars.delete.message",
+            { name },
+          ),
       ...(tasks > 0 ? [t("userCalendars.delete.tasks", { count: tasks })] : []),
     ]
     const hide = {
@@ -98,14 +105,6 @@ export function UserCalendarDetailScreen() {
     )
   }
 
-  const addAgain = () =>
-    router.push({
-      pathname: "/onboarding/school",
-      params: {
-        source: "calendar-management",
-        missingSubscription: calendar.subscriptionId,
-      },
-    })
   const deleteRow = (
     <NativeListRow
       kind="action"
@@ -130,28 +129,12 @@ export function UserCalendarDetailScreen() {
             messageTestID="user-calendars-write-error-message"
           />
         ) : null}
-        {isMissing ? (
-          <>
-            <NativeListAlert
-              title={t("userCalendars.missing.message")}
-              message={t("userCalendars.missing.classes")}
-              testID="user-calendar-missing"
-              messageTestID="user-calendar-missing-message"
-            />
-            <NativeListSection footer={t("userCalendars.missing.footer")}>
-              <NativeListRow
-                kind="action"
-                label={t("userCalendars.missing.addAgain")}
-                accessibilityLabel={t("userCalendars.missing.addAgainLabel", {
-                  name,
-                })}
-                onPress={addAgain}
-                testID="user-calendar-add-again"
-              />
-              {deleteRow}
-            </NativeListSection>
-          </>
-        ) : null}
+        <DetailNotices
+          calendar={calendar}
+          name={name}
+          notices={notices}
+          deleteRow={deleteRow}
+        />
         <NativeListSection testID="user-calendar-details">
           {isMissing ? (
             // A rename goes through the server, which no longer has it.
@@ -192,7 +175,9 @@ export function UserCalendarDetailScreen() {
             switchTestID={`user-calendar-visibility-${calendar.id}`}
           />
         </NativeListSection>
-        {isMissing ? null : <NativeListSection>{deleteRow}</NativeListSection>}
+        {isMissing || needsNewLink ? null : (
+          <NativeListSection>{deleteRow}</NativeListSection>
+        )}
       </NativeList>
       {renaming ? (
         <RenameCalendarDialog

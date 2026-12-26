@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
@@ -45,6 +46,7 @@ export function KeptAccountPage({
             fullWidth
             variant="outlined"
             color={isLosing ? "error" : "primary"}
+            startIcon={isLosing && <DeleteOutlineRounded />}
             disabled={running === "cancel"}
             loading={running === "remove"}
             onClick={remove}
@@ -57,7 +59,7 @@ export function KeptAccountPage({
       }
     >
       <Stack spacing={2}>
-        <IdentityLineUI identity={identity} />
+        {identity && <IdentityLineUI identity={identity} />}
         <Stack ref={news} tabIndex={-1} spacing={2} sx={{ outline: "none" }}>
           <Typography>{t("keptAccount.body")}</Typography>
           {isLosing && (

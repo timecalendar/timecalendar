@@ -1,16 +1,23 @@
 import {
-  eventFormValuesOf,
-  newEventFormValues,
+  dateFormValuesOf,
   type EventFormValues,
+  findShown,
+  newEventFormValues,
+  type SeenDate,
+  seenOf,
 } from "@timecalendar/client-core/events"
 import { useState } from "react"
+import { askForNews } from "../store/accountNews"
 import { useWorkspaceStore } from "../store/calendarStore"
-import { eventFieldsOfRow, newEventStart } from "./personalEvents"
+import { seriesContentOf } from "../store/seriesEdits"
+import type { WorkspaceEvent } from "../types"
+import { browserClock } from "./dateHelpers"
+import { newEventStart, seenDateOf } from "./personalEvents"
 
 export type PersonalEventFormState = {
   open: boolean
-  /** The event being changed; null for a new one. */
-  eventId: string | null
+  /** The event being changed, as the student saw it. Null for a new one. */
+  seen: SeenDate | null
   /** What the form opened with: the event can change behind it. */
   initial: EventFormValues
   /** Remounts the form each time it opens. */
@@ -21,10 +28,10 @@ export type PersonalEventFormState = {
 export function usePersonalEventForm() {
   const [form, setForm] = useState<PersonalEventFormState | null>(null)
 
-  const show = (eventId: string | null, initial: EventFormValues) =>
+  const show = (seen: SeenDate | null, initial: EventFormValues) =>
     setForm((current) => ({
       open: true,
-      eventId,
+      seen,
       initial,
       session: (current?.session ?? 0) + 1,
     }))
@@ -34,11 +41,14 @@ export function usePersonalEventForm() {
     openNew: (day: Date) => {
       show(null, newEventFormValues(newEventStart(day, new Date())))
     },
-    openEdit: (eventId: string) => {
-      const row = useWorkspaceStore
-        .getState()
-        .personalEvents.find(({ id }) => id === eventId)
-      if (row) show(eventId, eventFormValuesOf(eventFieldsOfRow(row)))
+    openEdit: (event: WorkspaceEvent) => {
+      const { personalId: id } = event
+      if (id === undefined) return
+      const content = seriesContentOf(useWorkspaceStore.getState())
+      const shown = findShown(content, seenDateOf(id, event), browserClock)
+      if (!shown) return
+      show(seenOf(shown), dateFormValuesOf(shown))
+      askForNews()
     },
     close: () =>
       setForm((current) => (current ? { ...current, open: false } : null)),

@@ -72,7 +72,7 @@ function readRecords(): LocalRecord[] {
           ...(others && JSON.parse(others.fields)),
         },
         ...(kind === "calendar" && {
-          calendar: server.unavailableSince
+          calendar: !server.token
             ? null
             : {
                 id: server.id,

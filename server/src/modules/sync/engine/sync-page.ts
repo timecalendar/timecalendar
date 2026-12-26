@@ -1,4 +1,9 @@
-import { keyOf, sizeOf, type SyncItem } from "modules/sync/engine/sync-item"
+import {
+  discardedVersionsOf,
+  keyOf,
+  sizeOf,
+  type SyncItem,
+} from "modules/sync/engine/sync-item"
 import type { KindActions } from "modules/sync/kinds/kind-rules"
 import { SYNC_LIMITS } from "modules/sync/kinds/sync-limits"
 import type {
@@ -100,7 +105,10 @@ export class SyncPage {
           record,
           version,
           deleted: true as const,
-          ...(item.discarded && { discarded: item.discarded }),
+          ...(item.discarded && {
+            discarded: item.discarded,
+            discardedVersions: discardedVersionsOf(item),
+          }),
           ...(item.mergedInto !== null && { mergedInto: item.mergedInto }),
         }
       : { kind, record, version, fields: item.fields, ...this.describe(item) }

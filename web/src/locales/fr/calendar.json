@@ -10,12 +10,6 @@
     },
     "importError": "Une erreur est survenue. Réessayez.",
     "nameMax": "100 caractères au maximum.",
-    "assistant": {
-      "usesTool": "Votre établissement utilise {tool}.",
-      "getLink": "Récupérez votre lien iCal.",
-      "instructions": "Exportez votre emploi du temps au format iCal avec notre assistant pas à pas, puis collez le lien obtenu ci-dessous.",
-      "open": "Ouvrir l’assistant d’export"
-    },
     "color": {
       "label": "Couleur",
       "option": "Couleur {index}"
@@ -29,7 +23,7 @@
       "submit": "{count, plural, =0 {Importer ce groupe} =1 {Importer ce groupe} other {Importer {count} groupes}}"
     },
     "ical": {
-      "invalidUrl": "Entrez un lien commençant par https://, http:// ou webcal://",
+      "emptyUrl": "Collez d’abord votre lien.",
       "urlLabel": "Lien iCal (.ics)",
       "urlPlaceholder": "https://… ou webcal://…",
       "urlHelper": "Le lien d'export iCal fourni par votre ENT.",
@@ -59,6 +53,7 @@
     "menu": {
       "rename": "Renommer",
       "color": "Couleur",
+      "id": "Identifiant du calendrier",
       "remove": "Supprimer"
     },
     "removeSheet": {
@@ -79,6 +74,16 @@
     "colorSheet": {
       "title": "Couleur de « {name} »",
       "done": "Terminé"
+    },
+    "idSheet": {
+      "title": "Identifiant de « {name} »",
+      "body": "TimeCalendar garde une copie de cet emploi du temps sur ses serveurs. Pour demander sa suppression, écrivez-nous à {email} avec cet identifiant.",
+      "copy": "Copier l’identifiant",
+      "copied": "Identifiant copié",
+      "copyFailed": "La copie n’a pas fonctionné. Sélectionnez l’identifiant pour le copier.",
+      "email": "Nous écrire",
+      "mailSubject": "Supprimer la copie de mon emploi du temps",
+      "mailBody": "Identifiant du calendrier : {id}"
     }
   },
   "missingCalendar": {
@@ -144,7 +149,6 @@
     "tooltip": "Rechercher un cours ({shortcut})",
     "placeholder": "Cours, salle, enseignant…",
     "close": "Fermer la recherche",
-    "closeKeyPhone": "Fermer",
     "closeKey": "Échap",
     "results": "Résultats",
     "resultsLabel": "Résultats de recherche",
@@ -180,6 +184,8 @@
     "markSubjectAlways": "Toujours pour cette matière",
     "notThisSession": "Pas un examen (cette séance)",
     "notAnExam": "Pas un examen",
+    "confirmMark": "Marquer",
+    "confirmNotAnExam": "Retirer",
     "resetSubject": "Réinitialiser pour toute la matière",
     "neverSubject": "Jamais un examen pour cette matière",
     "toast": {
@@ -198,8 +204,7 @@
   "sessionScope": {
     "occurrence": "Cette séance",
     "subject": "Toutes les séances",
-    "cancel": "Annuler",
-    "confirm": "OK"
+    "cancel": "Annuler"
   },
   "hiddenClasses": {
     "hide": "Masquer",
@@ -263,17 +268,62 @@
     "undo": "Annuler",
     "added": "Événement ajouté",
     "changed": "Événement modifié",
+    "changedElsewhere": "Cet événement a changé. Rouvrez-le pour continuer.",
     "removed": "Événement supprimé",
+    "changedSeveral": "Événements modifiés",
+    "removedSeveral": "Événements supprimés",
+    "scope": {
+      "change": "Modifier « {title} » ?",
+      "remove": "Supprimer « {title} » ?",
+      "changeAll": "Modifier tous les événements ?",
+      "changeFollowing": "Modifier cet événement et les suivants ?",
+      "deleteFollowing": "Supprimer les dates suivantes ?",
+      "this": "Cet événement",
+      "following": "Cet événement et les suivants",
+      "all": "Tous les événements",
+      "day": "{weekday} {date, selectordinal, one {#er} other {#}} {month} {year}",
+      "dayOfYear": "{date, selectordinal, one {#er} other {#}} {month}",
+      "dayOfAnyYear": "{date, selectordinal, one {#er} other {#}} {month} {year}",
+      "fromTo": "Du {first} au {last}",
+      "from": "À partir du {first}",
+      "events": "{count, plural, one {# événement} other {# événements}}",
+      "past": "{count, plural, one {dont # passé} other {dont # passés}}",
+      "tasks": "{count, plural, one {# tâche sera aussi supprimée.} other {# tâches seront aussi supprimées.}}",
+      "kept": "Les dates que vous avez modifiées ou qui ont des tâches resteront.",
+      "changedMeanwhile": "Ces événements ont changé entre-temps. Vérifiez votre choix.",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "confirmChange": "Modifier",
+      "confirmRemove": "Supprimer",
+      "confirmRemoveSeveral": "Supprimer {count} événements"
+    },
+    "repeat": {
+      "repeats": "se répète",
+      "days": "{every, plural, =1 {Tous les jours} other {Tous les # jours}}",
+      "weekday": "{every, plural, =1 {Tous les {weekday}s} other {Toutes les # semaines, le {weekday}}}",
+      "weekdays": "{every, plural, =1 {Toutes les semaines} other {Toutes les # semaines}}, {weekdays}",
+      "onWeekday": "le {weekday}",
+      "mondayToFriday": "{every, plural, =1 {Du lundi au vendredi} other {Toutes les # semaines, du lundi au vendredi}}",
+      "months": "{every, plural, =1 {Tous les mois} other {Tous les # mois}}, le {date, selectordinal, one {#er} other {#}}",
+      "years": "{every, plural, =1 {Tous les ans} other {Tous les # ans}}, le {date, selectordinal, one {#er} other {#}} {month}",
+      "until": "{summary}, jusqu’au {date, selectordinal, one {#er} other {#}} {month} {year}",
+      "changed": "Modifié pour cette date",
+      "unknown": "Répétition non prise en charge par cette version"
+    },
     "form": {
       "newTitle": "Nouvel événement",
       "editTitle": "Modifier l’événement",
       "title": "Titre",
+      "date": "Date",
+      "start": "Début",
+      "end": "Fin",
+      "otherDay": "Finit un autre jour",
+      "sameDay": "Finit le même jour",
       "startDate": "Date de début",
       "startTime": "Heure de début",
       "endDate": "Date de fin",
       "endTime": "Heure de fin",
       "color": "Couleur",
-      "currentColor": "Couleur actuelle",
       "location": "Lieu",
       "description": "Notes",
       "cancel": "Annuler",
@@ -281,6 +331,8 @@
       "titleRequired": "Un titre est requis.",
       "endBeforeStart": "La fin doit être après le début.",
       "dateMissing": "Indiquez une date et une heure.",
+      "onlyThisDate": "Vos changements ne concerneront que cet événement.",
+      "goneAloneHelp": "Cet événement n’existe plus, mais d’autres dates sont toujours là. Enregistrez-le pour l’ajouter de nouveau.",
       "goneHelp": "Cet événement n’existe plus. Enregistrez-le pour l’ajouter de nouveau."
     },
     "discard": {
@@ -302,8 +354,10 @@
   },
   "tasks": {
     "title": "Tâches",
+    "ofEvent": "Tâches de cet événement",
     "button": "{count, plural, =0 {Tâches} other {Tâches (#)}}",
     "count": "Tâches terminées : {done} sur {total}",
+    "addFirst": "Ajouter une tâche",
     "new": "Nouvelle tâche",
     "add": "Ajouter la tâche",
     "added": "Tâche ajoutée",
@@ -356,6 +410,7 @@
   },
   "viewport": {
     "loading": "Chargement du calendrier",
+    "timed": "Horaires",
     "emptyDay": "Aucun cours ce jour-là",
     "emptyWeek": "Aucun cours cette semaine"
   },
@@ -444,7 +499,7 @@
     "tomorrow": "Dem.",
     "inDays": "J-{days}",
     "notAnExam": "Ce n’est pas un examen",
-    "removeLabel": "Retirer {title} des examens",
+    "removeLabel": "Retirer {title}, {date}, des examens",
     "removed": "Retiré des examens",
     "undo": "Annuler",
     "restoredOccurrence": "Examen rétabli pour cette séance",
@@ -452,6 +507,7 @@
     "restore": "Rétablir",
     "restoreLabel": "Rétablir {title} dans les examens",
     "gone": "Absents de votre emploi du temps",
+    "goneHint": "Le cours n’est plus dans votre calendrier. L’examen a peut-être été déplacé ou annulé : vérifiez auprès de votre établissement.",
     "scope": {
       "label": "Portée du retrait d’examen",
       "title": "Retirer des examens ?",
@@ -473,7 +529,9 @@
     "notSaved": {
       "full": "Le stockage de ce navigateur est plein. Votre modification n’a pas été enregistrée.",
       "failed": "Votre modification n’a pas été enregistrée. Réessayez.",
-      "outdated": "Votre modification n’a pas été enregistrée. Rechargez la page."
+      "outdated": "Votre modification n’a pas été enregistrée. Rechargez la page.",
+      "eventChanged": "Cet événement a changé entre-temps. Votre modification n’a pas été enregistrée.",
+      "undoRefused": "Cet événement a changé depuis. L’annulation n’est plus possible."
     },
     "loading": "Ouverture de votre emploi du temps",
     "slowLoading": "L’ouverture prend plus de temps que prévu. Rechargez la page."

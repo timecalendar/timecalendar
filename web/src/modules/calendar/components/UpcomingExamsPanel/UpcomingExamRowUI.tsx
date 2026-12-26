@@ -7,7 +7,7 @@ import Tooltip from "@mui/material/Tooltip"
 import Typography from "@mui/material/Typography"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
-import { eventInterval } from "../../business/dateHelpers"
+import { eventInterval, formatClassDate } from "../../business/dateHelpers"
 import { eventColorVars, eventVarsSx } from "../../business/eventStyle"
 import type { WorkspaceEvent } from "../../types"
 import { countdownLabel } from "./upcomingExams"
@@ -112,7 +112,10 @@ export function UpcomingExamRowUI({
         <Tooltip title={t("exams.notAnExam")}>
           <IconButton
             size="small"
-            aria-label={t("exams.removeLabel", { title: event.title })}
+            aria-label={t("exams.removeLabel", {
+              title: event.title,
+              date: formatClassDate(event),
+            })}
             onClick={onDismiss}
             sx={{ color: "text.secondary" }}
           >

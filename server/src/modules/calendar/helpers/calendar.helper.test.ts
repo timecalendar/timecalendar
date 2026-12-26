@@ -46,6 +46,34 @@ describe("CalendarHelper", () => {
       expect(events[0].groupColor).toBe("#ff80ff")
     })
 
+    it("says in the title that a class is cancelled, for the Flutter app", async () => {
+      const calendar = await calendarFactory()
+        .transient({
+          events: [
+            calendarEventFactory.build({
+              title: "Maths",
+              fields: { canceled: true },
+              source: { title: "ANNULE Maths", location: "Paris" },
+            }),
+          ],
+        })
+        .create()
+      const saved = await dataSource.getRepository(Calendar).findOneOrFail({
+        relations: { school: true, content: true },
+        where: { id: calendar.id },
+      })
+
+      const { events } = helper.withContentForPublic({
+        calendar: saved,
+        subjects: [{ name: "maths", color: "#53cf8a" }],
+      })
+
+      expect(events).toMatchObject([
+        { title: "Annulé : Maths", color: "#53cf8a" },
+      ])
+      expect(events[0]).not.toHaveProperty("source")
+    })
+
     it("returns the default color when the subject is not found", async () => {
       const created = await calendarFactory()
         .transient({

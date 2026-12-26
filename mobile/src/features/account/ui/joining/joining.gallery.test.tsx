@@ -81,6 +81,24 @@ describe.each(["fr", "en"] as const)("in %s", (language) => {
 })
 
 describe("for a screen reader", () => {
+  it("reads the sentence about other dates once, and names what became of a date", async () => {
+    const view = await open("series-differences")
+    const sentence =
+      "In your account, one date of this event may be extra or missing. Check your calendar."
+    expect(view.getAllByText(sentence)).toHaveLength(1)
+    // Cut at no size of text.
+    expect(view.getByText(sentence)).not.toHaveProp("numberOfLines")
+    const texts = read(view.container)
+    const mark = ["On this phone: Yes", "In your account: No"]
+    expect(texts.slice(1)).toEqual([
+      ...["Basket", "Repeat", sentence],
+      ...["Basket", "Changed date: Thu, Oct 22, 2026", ...mark],
+      ...["Basket", "Deleted date: Thu, Nov 5, 2026", ...mark],
+      ...["Basket", "Date: Thu, Nov 12, 2026"],
+      ...["On this phone: Changed", "In your account: Deleted"],
+    ])
+  })
+
   it("reads the consequence with each button, once", async () => {
     const view = await open("question")
     for (const name of [
@@ -97,6 +115,26 @@ describe("for a screen reader", () => {
     const side = within(view.getByTestId("joining-question-device"))
     expect(
       side.getByText("On this phone: L3 Info · 4 personal events, 7 tasks"),
+    ).toBeOnTheScreen()
+  })
+
+  it("reads what differs after the two sides, then what [Compare] compares", async () => {
+    const view = await open("not-kept")
+    const line =
+      "1 subject has a different name, colour or note here. Your account keeps its own."
+    expect(view.getByText(line)).toBeOnTheScreen()
+    const compare = view.getByRole("button", { name: `Compare. ${line}` })
+    expect(compare).toBeOnTheScreen()
+    // The order of the page is the one of a screen reader.
+    const texts = read(view.container)
+    const at = (text: string) => texts.findIndex((own) => own.includes(text))
+    expect(at("In your account:")).toBe(at(line) - 1)
+    expect(at("Compare")).toBe(at(line) + 1)
+    expect(texts.indexOf("Add")).toBe(at(line) + 2)
+    expect(
+      view.getByRole("button", {
+        name: "Add. The different values on this phone are erased.",
+      }),
     ).toBeOnTheScreen()
   })
 

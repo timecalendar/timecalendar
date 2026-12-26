@@ -1,4 +1,5 @@
-import type { WorkspaceEvent } from "../types"
+import { intlClock, readRepeat } from "@timecalendar/client-core/events"
+import type { EventRepeat, WorkspaceEvent } from "../types"
 
 // Courses for the calendar kit's stories, around a fixed week (14–18 Dec 2026)
 // so every story renders the same way whatever the day.
@@ -32,6 +33,24 @@ export const storyEvent = (
     calendarColor: "#E91E63",
     ...overrides,
   }
+}
+
+/** Every Tuesday, until the end of June. */
+export const storyRepeat: EventRepeat = {
+  rule: readRepeat(
+    {
+      from: "2026-12-15",
+      shift: 0,
+      every: 1,
+      unit: "week",
+      weekdays: null,
+      until: "2027-06-29",
+      zone: "Europe/Paris",
+    },
+    intlClock,
+  ),
+  isOwn: false,
+  isChanged: false,
 }
 
 export const richEvent = storyEvent({

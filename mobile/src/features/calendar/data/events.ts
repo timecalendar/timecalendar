@@ -1,14 +1,27 @@
 import { useEffect, useState } from "react"
 
-import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
-import { useHiddenEvents } from "@/features/hidden-events/data"
-import { usePersonalEventRowsInRange } from "@/features/personal-events"
 import {
+  readUserCalendars,
+  type UserCalendar,
+  useUserCalendarsSnapshot,
+} from "@/features/calendar-sources/data"
+import type { HiddenEventsSet } from "@/features/class-marks/data"
+import { useHiddenEvents } from "@/features/hidden-events/data"
+import {
+  readPersonalEventRowsInRange,
+  type StoredEvents,
+  usePersonalEventRowsInRange,
+} from "@/features/personal-events"
+import {
+  readSubjectOverrides,
+  type SubjectOverrideMap,
+  toSubjectOverrideMap,
   useSubjectOverrideSnapshot,
   withSubjectOverrides,
 } from "@/features/subject-customization/data"
 
 import { utcDayKey } from "./day-key"
+import { type EventDate, eventKey } from "./event-date"
 import {
   type CalendarEventRejectionCounts,
   decodePersonalEventRows,
@@ -16,7 +29,11 @@ import {
 } from "./event-decoder"
 import { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"
 import { createCalendarRejectionReporter } from "./rejection-diagnostics"
-import { useSyncedEventRowsInRange } from "./sync/hooks"
+import {
+  selectSyncedDateOnlyRowsInRange,
+  selectSyncedTimedRowsInRange,
+  useSyncedEventRowsInRange,
+} from "./sync/hooks"
 import { type CalendarEvent } from "./types"
 
 export interface DateRange {
@@ -28,6 +45,9 @@ export interface DateRange {
 
 export interface CalendarEventsSnapshot {
   events: readonly CalendarEvent[]
+  /** Where the dates of the student's own events come from: a list that shows a series
+   * once reads its next date there. */
+  stored: StoredEvents
   ready: boolean
   error: Error | undefined
   revision: string
@@ -66,9 +86,10 @@ export function isShownByUser(
 }
 
 /**
- * The calendar's visibility rule, shared by every surface that lists events
- * (the range read below, Search, the Tasks hub): not cancelled, and shown by
- * the user (see isShownByUser).
+ * The visibility rule of every surface that lists what takes place (Home,
+ * Search, the Tasks hub, reminders, widgets): not cancelled, and shown by the
+ * user (see isShownByUser). The Calendar tab alone shows a cancelled class,
+ * crossed out.
  */
 export function isVisibleCalendarEvent(
   event: Pick<
@@ -116,23 +137,24 @@ export function intersectsRange(
   })
 }
 
-// Keep one row per uid (each table's primary key). Keyed on the TRIMMED uid —
-// the decoder trims it into the event id, so a legacy whitespace-padded " a "
-// and "a" would otherwise render as two events with one id (duplicated Home
-// tiles, a crashed overlap layout). First row wins. A blank uid is left for the
-// decoder to reject as an invalid identity. Shared by the Home snapshot read and
-// the calendar window reader so both paths dedupe identically.
-export function uniqueByUid<Row extends { uid: string }>(
+// Keep one row per uid (each table's primary key), and per date of an event that
+// repeats. Keyed on the TRIMMED uid: the decoder trims it into the event id, so a
+// legacy whitespace-padded " a " and "a" would otherwise render as two events with one
+// id (duplicated Home tiles, a crashed overlap layout). First row wins. A blank uid is
+// left for the decoder to reject as an invalid identity. Shared by the Home snapshot
+// read and the calendar window reader so both paths dedupe identically.
+export function uniqueByUid<Row extends EventDate>(
   rows: readonly Row[],
 ): Row[] {
-  const byUid = new Map<string, Row>()
+  const byKey = new Map<string, Row>()
   const blank: Row[] = []
   for (const row of rows) {
     const uid = typeof row.uid === "string" ? row.uid.trim() : ""
+    const key = eventKey({ uid, day: row.day })
     if (uid.length === 0) blank.push(row)
-    else if (!byUid.has(uid)) byUid.set(uid, row)
+    else if (!byKey.has(key)) byKey.set(key, row)
   }
-  return [...byUid.values(), ...blank]
+  return [...byKey.values(), ...blank]
 }
 
 function useRejectedRowDiagnostics(
@@ -151,15 +173,99 @@ const between = (fromMs: number, toMs: number) => ({
   to: new Date(toMs),
 })
 
-/** Bounded, validated, shared local Calendar read. */
+interface ShownEventsInput extends HiddenEventsSet {
+  calendars: readonly Pick<UserCalendar, "id" | "visible">[]
+  subjects: SubjectOverrideMap
+  fromMs: number
+  toMs: number
+  fromDay: string
+  toDay: string
+  withCanceled: boolean
+}
+
+/** The events of a range as the student wants them: what is hidden, names and colors. */
+function selectShownEvents(
+  decoded: readonly CalendarEvent[],
+  {
+    uidHiddenEvents,
+    namedHiddenEvents,
+    calendars,
+    subjects,
+    fromMs,
+    toMs,
+    fromDay,
+    toDay,
+    withCanceled,
+  }: ShownEventsInput,
+): readonly CalendarEvent[] {
+  const hiddenUids = new Set(uidHiddenEvents)
+  const hiddenNames = new Set(namedHiddenEvents)
+  const visibleCalendarIds = new Set<string>()
+  for (const calendar of calendars) {
+    if (calendar.visible) visibleCalendarIds.add(calendar.id)
+  }
+  const visibility = { hiddenUids, hiddenNames, visibleCalendarIds }
+  const range = between(fromMs, toMs)
+  const civil = { fromDay, toDay }
+  const visibleEvents = decoded.filter(
+    (event) =>
+      (withCanceled
+        ? isShownByUser(event, visibility)
+        : isVisibleCalendarEvent(event, visibility)) &&
+      eventIntersectsRange(event, range, civil),
+  )
+  // Subject overrides apply AFTER the filter (hide-by-name matches the feed
+  // title) and before any presentation, so Home and Agenda tiles take the
+  // custom title and color through the regular event appearance.
+  return withSubjectOverrides(visibleEvents, subjects)
+}
+
+/**
+ * The events that `useCalendarEventsSnapshot` gives, read once and without React. It
+ * throws when the database cannot be read. Never call it while a screen draws.
+ */
+export function readCalendarEvents(
+  range: DateRange,
+  hidden: HiddenEventsSet,
+): readonly CalendarEvent[] {
+  const fromDay = range.civilFromDay ?? utcDayKey(range.from)
+  const toDay = range.civilToDay ?? utcDayKey(range.to)
+  const synced = decodeSyncedEventRows(
+    uniqueByUid([
+      ...selectSyncedTimedRowsInRange(range).all(),
+      ...selectSyncedDateOnlyRowsInRange({ fromDay, toDay }).all(),
+    ]),
+  )
+  const personal = decodePersonalEventRows(
+    uniqueByUid(readPersonalEventRowsInRange(range)),
+  )
+  return selectShownEvents([...synced.accepted, ...personal.accepted], {
+    ...hidden,
+    calendars: readUserCalendars(),
+    subjects: toSubjectOverrideMap(readSubjectOverrides()),
+    fromMs: range.from.getTime(),
+    toMs: range.to.getTime(),
+    fromDay,
+    toDay,
+    withCanceled: false,
+  })
+}
+
+/**
+ * Bounded, validated, shared local Calendar read. It leaves cancelled classes
+ * out unless `withCanceled` asks for them: only a surface that draws them
+ * crossed out does.
+ */
 export function useCalendarEventsSnapshot(
   range: DateRange,
+  { withCanceled = false }: { withCanceled?: boolean } = {},
 ): CalendarEventsSnapshot {
   return useEventsBetween(
     range.from.getTime(),
     range.to.getTime(),
     range.civilFromDay ?? utcDayKey(range.from),
     range.civilToDay ?? utcDayKey(range.to),
+    withCanceled,
   )
 }
 
@@ -173,6 +279,7 @@ function useEventsBetween(
   toMs: number,
   fromDay: string,
   toDay: string,
+  withCanceled: boolean,
 ): CalendarEventsSnapshot {
   const synced = useSyncedEventRowsInRange({
     instant: between(fromMs, toMs),
@@ -195,25 +302,18 @@ function useEventsBetween(
     ),
   }
 
-  const hiddenUids = new Set(uidHiddenEvents)
-  const hiddenNames = new Set(namedHiddenEvents)
-  const visibleCalendarIds = new Set<string>()
-  for (const calendar of calendarSources.calendars) {
-    if (calendar.visible) visibleCalendarIds.add(calendar.id)
-  }
-  const visibility = { hiddenUids, hiddenNames, visibleCalendarIds }
-  const range = between(fromMs, toMs)
-  const civil = { fromDay, toDay }
-  const visibleEvents = decoded.events.filter(
-    (event) =>
-      isVisibleCalendarEvent(event, visibility) &&
-      eventIntersectsRange(event, range, civil),
-  )
-  // Subject overrides apply AFTER the filter (hide-by-name matches the feed
-  // title) and before any presentation, so Home and Agenda tiles take the
-  // custom title and color through the regular event appearance. Not ready
-  // until the overrides are read, so the feed title never flashes first.
-  const events = withSubjectOverrides(visibleEvents, subjects.map)
+  const events = selectShownEvents(decoded.events, {
+    uidHiddenEvents,
+    namedHiddenEvents,
+    calendars: calendarSources.calendars,
+    subjects: subjects.map,
+    fromMs,
+    toMs,
+    fromDay,
+    toDay,
+    withCanceled,
+  })
+  // Not ready until the overrides are read, so the feed title never flashes first.
   const ready =
     synced.ready && personal.ready && calendarSources.ready && subjects.ready
   const revision = `${synced.revision}:${personal.revision}:${calendarSources.revision}:${subjects.signature}`
@@ -221,6 +321,7 @@ function useEventsBetween(
 
   return {
     events,
+    stored: personal.stored,
     ready,
     // A failed user_calendars read empties visibleCalendarIds (every event is
     // filtered out): surface it so consumers never act on that empty list.
@@ -234,7 +335,7 @@ function useEventsBetween(
       queriedSyncedDateOnly: synced.dateOnlyRows.length,
       queriedPersonal: personal.rows.length,
       accepted: decoded.events.length,
-      filtered: decoded.events.length - visibleEvents.length,
+      filtered: decoded.events.length - events.length,
     },
   }
 }

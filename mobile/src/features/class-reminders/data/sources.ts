@@ -19,20 +19,21 @@ import type { ChecklistItemSummary } from "./planner"
 // B-1: only this data/ sublayer touches @/db.
 
 export interface ChecklistSource {
+  /** By the `eventKey` of the date that shows them: the id, for an event without a series. */
   byEventUid: ReadonlyMap<string, readonly ChecklistItemSummary[]>
   ready: boolean
 }
 
-/** Every UNCHECKED checklist item, grouped by event uid in display order. */
+/** Every UNCHECKED checklist item, grouped by the date that shows it, in display order. */
 export function useUncheckedChecklistItems(): ChecklistSource {
-  const { byEvent, ready, error } = useTasks()
-  // React Compiler memoizes this derivation on `byEvent` (no manual useMemo).
+  const { byDate, ready, error } = useTasks()
+  // React Compiler memoizes this derivation on `byDate` (no manual useMemo).
   const byEventUid = new Map<string, readonly ChecklistItemSummary[]>()
-  for (const [eventUid, tasks] of byEvent) {
+  for (const [key, tasks] of byDate) {
     const open = tasks.flatMap(({ item: { content, isChecked } }) =>
       isChecked ? [] : [{ content, isChecked }],
     )
-    if (open.length > 0) byEventUid.set(eventUid, open)
+    if (open.length > 0) byEventUid.set(key, open)
   }
   return { byEventUid, ready: ready && error === undefined }
 }

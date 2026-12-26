@@ -236,6 +236,9 @@ importers:
       oxlint-tsgolint:
         specifier: 7.0.2009
         version: 7.0.2009
+      rrule:
+        specifier: ^2.8.1
+        version: 2.8.1
       typescript7:
         specifier: npm:typescript@7.0.2
         version: typescript@7.0.2
@@ -499,6 +502,9 @@ importers:
       expo-camera:
         specifier: ~58.0.0
         version: 58.0.14(@types/emscripten@1.41.6)(@types/react@19.3.3)(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
+      expo-clipboard:
+        specifier: ~58.0.4
+        version: 58.0.4(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-constants:
         specifier: ~58.0.16
         version: 58.0.16(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3)
@@ -9957,6 +9963,13 @@ packages:
       react-native-web:
         optional: true
 
+  expo-clipboard@58.0.4:
+    resolution: {integrity: sha512-b2eEJMwdWXLTrmrkg/otsmL2OV6s9D90tytSNBsY87UswrWf6JwxcB2OaWegyUWD9XnvtBVNeVK7lej0zZh+5A==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
+      react-native: '*'
+
   expo-constants@58.0.16:
     resolution: {integrity: sha512-sVETnE1ktBMclc2Ve3qNrHhOCCio75a9JdghnJYGbqblmKfrrfE+lO9K4g9kNtmslIBLTK9Dyty6PbubkXs3Yw==}
     peerDependencies:
@@ -13209,6 +13222,9 @@ packages:
 
   rrule-temporal@1.6.0:
     resolution: {integrity: sha512-tlhiNroletItRVdVP3knk92MCPNdFmPpehQMxf+jSo0CHZpmp1WUsvdVpg2iS++J9+O7/89J64BldN21kbcBqA==}
+
+  rrule@2.8.1:
+    resolution: {integrity: sha512-hM3dHSBMeaJ0Ktp7W38BJZ7O1zOgaFEsn41PDk+yHoEtfLV+PoJt9E9xAlZiWgf/iqEqionN0ebHFZIDAp+iGw==}
 
   rrweb-cssom@0.8.0:
     resolution: {integrity: sha512-guoltQEx+9aMf2gDZ0s62EcV8lsXR+0w8915TC3ITdn2YueuNjdAYh/levpU9nFaoChh9RUS5ZdQMrKfVEN9tw==}
@@ -25130,6 +25146,12 @@ snapshots:
     transitivePeerDependencies:
       - '@types/emscripten'
 
+  expo-clipboard@58.0.4(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
+    dependencies:
+      expo: 58.1.0(@babel/core@7.29.16(supports-color@8.1.1))(@expo/metro-runtime@58.0.17)(@types/react@19.3.3)(expo-router@58.0.33)(react-dom@19.3.1(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
+      react: 19.3.0
+      react-native: 0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1)
+
   expo-constants@58.0.16(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.16(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(supports-color@8.1.1)(typescript@6.0.3):
     dependencies:
       '@expo/env': 2.6.0(supports-color@8.1.1)
@@ -29750,6 +29772,10 @@ snapshots:
     dependencies:
       '@js-temporal/polyfill': 0.5.1
       temporal-spec: 1.0.1
+
+  rrule@2.8.1:
+    dependencies:
+      tslib: 2.9.1
 
   rrweb-cssom@0.8.0: {}
 

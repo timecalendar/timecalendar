@@ -108,13 +108,19 @@ describe("commitSync", () => {
         row("kept", "copy", "cal-2"),
         row("orphan", "orphan", "cal-removed"),
       ]),
-    ).resolves.toEqual({ written: 1 })
+    ).resolves.toEqual({
+      written: 1,
+      received: new Set(["cal-1", "cal-2"]),
+    })
     expect(stored()).toEqual([["kept", "kept"]])
   })
 
   it("empties the table when the last calendar went away during the request", async () => {
     await replaceAll([row("old")])
-    await expect(commitSync([row("ev-1")])).resolves.toEqual({ written: 0 })
+    await expect(commitSync([row("ev-1")])).resolves.toEqual({
+      written: 0,
+      received: new Set(),
+    })
     expect(stored()).toEqual([])
   })
 })

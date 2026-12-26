@@ -10,12 +10,6 @@
     },
     "importError": "Something went wrong. Please try again.",
     "nameMax": "100 characters maximum.",
-    "assistant": {
-      "usesTool": "Your school uses {tool}.",
-      "getLink": "Get your iCal link.",
-      "instructions": "Export your timetable in iCal format with our step-by-step assistant, then paste the link below.",
-      "open": "Open the export assistant"
-    },
     "color": {
       "label": "Color",
       "option": "Color {index}"
@@ -29,7 +23,7 @@
       "submit": "{count, plural, =0 {Import this group} =1 {Import this group} other {Import {count} groups}}"
     },
     "ical": {
-      "invalidUrl": "Enter a link starting with https://, http:// or webcal://",
+      "emptyUrl": "Paste your link first.",
       "urlLabel": "iCal link (.ics)",
       "urlPlaceholder": "https://… or webcal://…",
       "urlHelper": "The iCal export link provided by your student portal.",
@@ -59,6 +53,7 @@
     "menu": {
       "rename": "Rename",
       "color": "Color",
+      "id": "Calendar ID",
       "remove": "Remove"
     },
     "removeSheet": {
@@ -79,6 +74,16 @@
     "colorSheet": {
       "title": "Color of “{name}”",
       "done": "Done"
+    },
+    "idSheet": {
+      "title": "ID of “{name}”",
+      "body": "TimeCalendar keeps a copy of this timetable on its servers. To ask us to delete it, write to {email} with this ID.",
+      "copy": "Copy the ID",
+      "copied": "ID copied",
+      "copyFailed": "Copying did not work. Select the ID to copy it.",
+      "email": "Email us",
+      "mailSubject": "Delete the copy of my timetable",
+      "mailBody": "Calendar ID: {id}"
     }
   },
   "missingCalendar": {
@@ -144,7 +149,6 @@
     "tooltip": "Search for a class ({shortcut})",
     "placeholder": "Class, room, teacher…",
     "close": "Close the search",
-    "closeKeyPhone": "Close",
     "closeKey": "Esc",
     "results": "Results",
     "resultsLabel": "Search results",
@@ -180,6 +184,8 @@
     "markSubjectAlways": "Always for this subject",
     "notThisSession": "Not an exam (this session)",
     "notAnExam": "Not an exam",
+    "confirmMark": "Mark",
+    "confirmNotAnExam": "Remove",
     "resetSubject": "Reset for the whole subject",
     "neverSubject": "Never an exam for this subject",
     "toast": {
@@ -198,8 +204,7 @@
   "sessionScope": {
     "occurrence": "This session",
     "subject": "All sessions",
-    "cancel": "Cancel",
-    "confirm": "OK"
+    "cancel": "Cancel"
   },
   "hiddenClasses": {
     "hide": "Hide",
@@ -263,17 +268,62 @@
     "undo": "Undo",
     "added": "Event added",
     "changed": "Event changed",
+    "changedElsewhere": "This event has changed. Open it again to continue.",
     "removed": "Event deleted",
+    "changedSeveral": "Events changed",
+    "removedSeveral": "Events deleted",
+    "scope": {
+      "change": "Change “{title}”?",
+      "remove": "Delete “{title}”?",
+      "changeAll": "Change all events?",
+      "changeFollowing": "Change this and following events?",
+      "deleteFollowing": "Delete the following dates?",
+      "this": "This event",
+      "following": "This and following events",
+      "all": "All events",
+      "day": "{weekday}, {month} {date}, {year}",
+      "dayOfYear": "{month} {date}",
+      "dayOfAnyYear": "{month} {date}, {year}",
+      "fromTo": "{first} to {last}",
+      "from": "From {first}",
+      "events": "{count, plural, one {# event} other {# events}}",
+      "past": "{count, plural, other {# in the past}}",
+      "tasks": "{count, plural, one {# task will also be deleted.} other {# tasks will also be deleted.}}",
+      "kept": "Dates you changed or that have tasks will stay.",
+      "changedMeanwhile": "These events changed in the meantime. Check your choice.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "confirmChange": "Change",
+      "confirmRemove": "Delete",
+      "confirmRemoveSeveral": "Delete {count} events"
+    },
+    "repeat": {
+      "repeats": "repeats",
+      "days": "{every, plural, =1 {Every day} other {Every # days}}",
+      "weekday": "{every, plural, =1 {Every {weekday}} other {Every # weeks on {weekday}}}",
+      "weekdays": "{every, plural, =1 {Every week} other {Every # weeks}} on {weekdays}",
+      "onWeekday": "{weekday}",
+      "mondayToFriday": "{every, plural, =1 {Monday to Friday} other {Every # weeks, Monday to Friday}}",
+      "months": "{every, plural, =1 {Every month} other {Every # months}} on the {date, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+      "years": "{every, plural, =1 {Every year} other {Every # years}} on {month} {date, number}",
+      "until": "{summary} until {month} {date, number}, {year}",
+      "changed": "Changed for this date",
+      "unknown": "This version does not support this repeat"
+    },
     "form": {
       "newTitle": "New event",
       "editTitle": "Edit event",
       "title": "Title",
+      "date": "Date",
+      "start": "Start",
+      "end": "End",
+      "otherDay": "Ends on another day",
+      "sameDay": "Ends the same day",
       "startDate": "Start date",
       "startTime": "Start time",
       "endDate": "End date",
       "endTime": "End time",
       "color": "Color",
-      "currentColor": "Current color",
       "location": "Location",
       "description": "Notes",
       "cancel": "Cancel",
@@ -281,6 +331,8 @@
       "titleRequired": "A title is required.",
       "endBeforeStart": "The end must be after the start.",
       "dateMissing": "Enter a date and a time.",
+      "onlyThisDate": "Your changes will apply to this event only.",
+      "goneAloneHelp": "This event no longer exists, but other dates are still there. Save it to add it again.",
       "goneHelp": "This event no longer exists. Save it to add it again."
     },
     "discard": {
@@ -302,8 +354,10 @@
   },
   "tasks": {
     "title": "Tasks",
+    "ofEvent": "Tasks for this event",
     "button": "{count, plural, =0 {Tasks} other {Tasks (#)}}",
     "count": "Tasks done: {done} of {total}",
+    "addFirst": "Add a task",
     "new": "New task",
     "add": "Add the task",
     "added": "Task added",
@@ -356,6 +410,7 @@
   },
   "viewport": {
     "loading": "Loading the calendar",
+    "timed": "Times",
     "emptyDay": "No classes that day",
     "emptyWeek": "No classes this week"
   },
@@ -444,7 +499,7 @@
     "tomorrow": "Tmrw",
     "inDays": "D-{days}",
     "notAnExam": "This is not an exam",
-    "removeLabel": "Remove {title} from exams",
+    "removeLabel": "Remove {title}, {date}, from exams",
     "removed": "Removed from exams",
     "undo": "Undo",
     "restoredOccurrence": "Exam restored for this session",
@@ -452,6 +507,7 @@
     "restore": "Restore",
     "restoreLabel": "Restore {title} to exams",
     "gone": "No longer in your timetable",
+    "goneHint": "The class is no longer in your calendar. The exam may have been moved or cancelled: check with your school.",
     "scope": {
       "label": "Scope of the exam removal",
       "title": "Remove from exams?",
@@ -473,7 +529,9 @@
     "notSaved": {
       "full": "This browser’s storage is full. Your change was not saved.",
       "failed": "Your change was not saved. Try again.",
-      "outdated": "Your change was not saved. Reload the page."
+      "outdated": "Your change was not saved. Reload the page.",
+      "eventChanged": "This event changed in the meantime. Your change was not saved.",
+      "undoRefused": "This event changed since then. It can no longer be undone."
     },
     "loading": "Opening your timetable",
     "slowLoading": "This is taking longer than expected. Reload the page."

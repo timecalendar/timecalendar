@@ -42,6 +42,7 @@ export {
   weekdayOfEpochDay,
   weekStartEpochDay,
 } from "./epoch-day"
+export { type EventDate, eventKey } from "./event-date"
 export {
   CALENDAR_EVENT_REJECTION_REASONS,
   type CalendarEventDecodeResult,
@@ -59,6 +60,7 @@ export {
   useEventDetails,
   useSubjectOccurrenceCount,
 } from "./event-details"
+export { eventStateLabel } from "./event-state-label"
 export { displayEventTitle } from "./event-title"
 export {
   type CalendarEventsSnapshot,
@@ -66,18 +68,25 @@ export {
   type DateRange,
   isShownByUser,
   isVisibleCalendarEvent,
+  readCalendarEvents,
   useCalendarEvents,
   useCalendarEventsSnapshot,
 } from "./events"
 export { isExamCalendarEvent, resolveExamCalendarEvent } from "./exam-detection"
+export { dateInText, repeatText } from "./repeat-words"
 export { encodeExamOverrides, parseExamOverrides } from "./exam-overrides"
 export {
   type ExamOverrideActions,
   useExamOverrideActions,
 } from "./exam-overrides-hooks"
-export { type MarkUndo, useExamOverrides } from "@/features/class-marks/data"
+export {
+  type MarkUndo,
+  readMarkBook,
+  useExamOverrides,
+} from "@/features/class-marks/data"
 export {
   type AppLocale,
+  capitalized,
   formatClockTime,
   formatCompactMonthYear,
   formatDayHeaderParts,
@@ -88,7 +97,9 @@ export {
   formatHourStartLabel,
   formatMonthYear,
   formatNarrowWeekday,
+  formatPartOfDay,
   formatShortDateTime,
+  formatShortDay,
   formatTime,
   formatTimeRange,
   resolveLocale,
@@ -138,15 +149,23 @@ export {
   decodeRouteUid,
   encodeRouteUid,
   eventRoute,
+  eventDayFromParam,
   eventUidFromParam,
   personalEventFormRoute,
 } from "./routes"
-export { toClassShown } from "./shown-class"
+export {
+  toClassShown,
+  toDateShown,
+  toExamTarget,
+  toPickedClass,
+  toTaskTarget,
+} from "./shown-class"
 export {
   type CalendarSyncOptions,
   type CalendarSyncOutcome,
   useStartupSync,
   type UseSyncCalendars,
+  syncCalendars,
   useSyncCalendars,
   useSyncedEventRowsInRange,
   useSyncedEvents,

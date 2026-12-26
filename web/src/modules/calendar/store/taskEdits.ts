@@ -1,4 +1,5 @@
 import { copyClass } from "@timecalendar/client-core/classes"
+import type { SeenDate } from "@timecalendar/client-core/events"
 import {
   cleanTaskText,
   moveTask as findMove,
@@ -12,13 +13,16 @@ import {
   findClassNow,
   readTimetable,
 } from "../business/classMarks"
+import { seenDateOf } from "../business/personalEvents"
 import {
   matchWorkspaceTasks,
   rowOfTask,
   type Task,
   type TaskTarget,
 } from "../business/tasks"
-import { newId } from "./workspaceEdits"
+import { holdDate, isOnlyDate } from "./seriesEdits"
+import { EventChangedError } from "./storeErrors"
+import { hasOwner, newId } from "./workspaceEdits"
 import { type EventCache, mergeTimetables } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
@@ -49,15 +53,37 @@ const savePositions = async (
 }
 
 /**
- * The end of the list of a class or an event, and what makes a task belong to it.
- * Null when no copy can be made of the class.
+ * The event of the student that a task is for, at the date `on` or at the one of the
+ * screen. A date that a series gives becomes one. Throws when that date is gone, or is on
+ * another day: nothing is asked, so a task never goes where the student did not see it.
+ */
+async function findEvent(
+  tx: WorkspaceTransaction,
+  { personalId, ...shown }: TaskTarget & { personalId: string },
+  on: SeenDate | undefined,
+): Promise<string> {
+  const event = await holdDate(tx, on ?? seenDateOf(personalId, shown))
+  if (!event) throw new EventChangedError()
+  return event
+}
+
+/**
+ * The end of the list of a class or an event, and what makes a task belong to it. Null
+ * when no copy can be made of the class.
  */
 async function findPlace(
   tx: WorkspaceTransaction,
   id: string,
-  target: TaskTarget,
+  shown: TaskTarget,
   held?: EventCache,
+  on?: SeenDate,
 ) {
+  const { personalId } = shown
+  const event =
+    personalId === undefined
+      ? null
+      : await findEvent(tx, { ...shown, personalId }, on)
+  const target = event ? { ...shown, personalId: event } : shown
   const { tasksOf, timetable } = await readTasks(tx, held)
   const others = tasksOf(target).filter((task) => task.id !== id)
   const placed = placeTask(others, id, others.length)
@@ -66,8 +92,7 @@ async function findPlace(
     /** The other tasks to save, when there was no room. */
     moved: placed.filter((task) => task.id !== id),
   }
-  if (target.personalId !== undefined)
-    return { ...place, owner: target.personalId }
+  if (event) return { ...place, owner: event }
   // The screen can be older than a refresh that moved the class.
   const now = findClassNow(asSchoolGives(target), timetable)
   const owner = canCopy(now) ? copyClass(now, timetable) : null
@@ -83,11 +108,13 @@ export const addTask =
     target: TaskTarget,
     typed: string,
     held?: EventCache,
+    /** The date that it was typed on, when it was left there and not submitted. */
+    on?: SeenDate,
   ): WorkspaceWork<boolean> =>
   async (tx) => {
     if (validateTaskText(typed)) return false
     const id = newId()
-    const place = await findPlace(tx, id, target, held)
+    const place = await findPlace(tx, id, target, held, on)
     if (!place) return false
     const { owner, position, moved } = place
     await savePositions(tx, moved)
@@ -98,10 +125,17 @@ export const addTask =
 
 /**
  * Changes the text of a task, as the screen shows it. One that was removed while
- * the student typed is added again, as `again`: what is typed is never lost.
+ * the student typed is added again, as `again`: what is typed is never lost. Not when the
+ * event of the student that had it on the date `on` is gone too, or is not on that day any
+ * more: the text then stays in its field.
  */
 export const saveTaskText =
-  (shown: Task, typed: string, again = newId()): WorkspaceWork<boolean> =>
+  (
+    shown: Task,
+    typed: string,
+    again = newId(),
+    on: SeenDate | null = null,
+  ): WorkspaceWork<boolean> =>
   async (tx) => {
     if (validateTaskText(typed)) return false
     const text = cleanTaskText(typed)
@@ -110,7 +144,15 @@ export const saveTaskText =
         await tx.set("tasks", id, { text })
         return true
       }
-    await tx.add("tasks", { ...rowOfTask(shown), id: again, text })
+    const row = { ...rowOfTask(shown), id: again, text }
+    // The tasks of a series show on its first date, which can be another one since.
+    const { owner } = row
+    const isThere =
+      typeof owner === "string"
+        ? on !== null && (await isOnlyDate(tx, owner, on))
+        : await hasOwner(tx, row)
+    if (!isThere) throw new EventChangedError()
+    await tx.add("tasks", row)
     return true
   }
 

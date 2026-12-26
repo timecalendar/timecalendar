@@ -4,15 +4,15 @@ appId: fr.samuelprak.timecalendar.dev
 - runFlow: helpers/import-seeded-calendar.yaml
 - runFlow: helpers/choose-calendar-agenda.yaml
 - extendedWaitUntil:
-    visible: "E2E Hide Control(,.*)?"
+    visible: "(Up next, )?E2E Hide Control(,.*)?"
     timeout: 60000
 - scrollUntilVisible:
     element:
-      text: "E2E Hide Seminar(,.*)?"
+      text: "(Up next, )?E2E Hide Seminar(,.*)?"
     direction: DOWN
     centerElement: true
     timeout: 60000
-- assertVisible: "E2E Hide Seminar(,.*)?"
+- assertVisible: "(Up next, )?E2E Hide Seminar(,.*)?"
 
 - stopApp
 - openLink: timecalendar-dev://user-calendars
@@ -47,7 +47,7 @@ appId: fr.samuelprak.timecalendar.dev
     visible:
       id: "agenda-section-list"
     timeout: 60000
-- assertNotVisible: "E2E Hide Seminar(,.*)?"
+- assertNotVisible: "(Up next, )?E2E Hide Seminar(,.*)?"
 
 # Restore the persisted calendar visibility through the same calendar page switch.
 - stopApp
@@ -68,12 +68,12 @@ appId: fr.samuelprak.timecalendar.dev
     point: "90%,50%"
 - runFlow: helpers/open-calendar-agenda.yaml
 - extendedWaitUntil:
-    visible: "E2E Hide Control(,.*)?"
+    visible: "(Up next, )?E2E Hide Control(,.*)?"
     timeout: 60000
 - scrollUntilVisible:
     element:
-      text: "E2E Hide Seminar(,.*)?"
+      text: "(Up next, )?E2E Hide Seminar(,.*)?"
     direction: DOWN
     centerElement: true
     timeout: 60000
-- assertVisible: "E2E Hide Seminar(,.*)?"
+- assertVisible: "(Up next, )?E2E Hide Seminar(,.*)?"

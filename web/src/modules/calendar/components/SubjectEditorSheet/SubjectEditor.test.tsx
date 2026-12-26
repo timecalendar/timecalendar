@@ -11,7 +11,7 @@ import { createMemoryBackend } from "../../store/workspaceBackend"
 import { saveSubject } from "../../store/workspaceEdits"
 import { writeWorkspace } from "../../store/workspaceWriter"
 import { openTestWorkspace } from "../../testing/workspace"
-import { SubjectEditor } from "./SubjectEditor"
+import { SubjectEditorSheet } from "./SubjectEditorSheet"
 
 const TITLE = "Algorithmique"
 const KEY = normalizeSubjectKey(TITLE)
@@ -32,7 +32,9 @@ const renderEditor = () => {
     isCustomized: rule !== undefined,
   }
   const onClose = vi.fn()
-  renderWithProviders(<SubjectEditor subject={subject} onClose={onClose} />)
+  renderWithProviders(
+    <SubjectEditorSheet subject={subject} open onClose={onClose} />,
+  )
   return { onClose, user: userEvent.setup() }
 }
 

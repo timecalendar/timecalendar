@@ -13,6 +13,7 @@ const renderDialog = (open = true) => {
       <SessionScopeDialogUI
         open={isOpen}
         title="Marquer comme examen"
+        confirmLabel="Marquer"
         onCancel={onCancel}
         onConfirm={onConfirm}
       />
@@ -40,12 +41,12 @@ describe("SessionScopeDialogUI", () => {
     expect(thisSession).toHaveFocus()
   })
 
-  it("confirms the chosen scope with OK", async () => {
+  it("confirms the chosen scope with its verb", async () => {
     const { onConfirm } = renderDialog()
     await userEvent.click(
       screen.getByRole("radio", { name: "Toutes les séances" }),
     )
-    await userEvent.click(screen.getByRole("button", { name: "OK" }))
+    await userEvent.click(screen.getByRole("button", { name: "Marquer" }))
     expect(onConfirm).toHaveBeenCalledWith("subject")
   })
 

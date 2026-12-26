@@ -1,9 +1,11 @@
 import "fake-indexeddb/auto"
 import {
+  type Edit,
   type LocalRecord,
   type OfferedText,
   type QueueEdit,
 } from "@timecalendar/client-core/sync"
+import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import { STORAGE_CASES } from "@timecalendar/client-core/sync/testing"
 import { describe, expect, it, vi } from "vitest"
 import { subjectKeyOf } from "../../calendar/business/longTitles"
@@ -17,8 +19,7 @@ import {
   type Backend,
   type WorkspaceBackend,
 } from "../../calendar/store/workspaceBackend"
-import { join, JOINED } from "../testing/memory"
-import { queueEdit } from "../testing/queueEdit"
+import { join, JOINED, offerOf } from "../testing/memory"
 import { saveEdits } from "../testing/saveEdits"
 import { openAccountDatabase } from "./accountDatabase"
 import type { AccountRows } from "./accountRows"
@@ -80,8 +81,7 @@ async function openStorage(keeps: "device" | "nothing") {
   return {
     storage,
     workspace,
-    save: (edits: Parameters<typeof saveEdits>[1]) =>
-      saveEdits(workspace, edits),
+    save: (edits: readonly Edit[]) => saveEdits(workspace, edits),
     failQueueWrites,
     reopen: async () => {
       workspace.close()
@@ -212,6 +212,7 @@ describe("an event deleted with its tasks", () => {
       deletedHere: false,
       offeredAt: "2026-10-04T08:55:02.000Z",
       closed: false,
+      restored: false,
     }
     await apply(put(event), put(mine), put(others), { do: "offer", offer })
     spy.mockClear()
@@ -231,9 +232,175 @@ describe("an event deleted with its tasks", () => {
     expect(context.offers).toEqual([offer])
     const { records, offers, queue } = await one.storage.read("all")
     expect(records).toEqual([others])
-    expect(queue).toMatchObject([{ action: "delete", record: EVENT }])
+    expect(queue).toMatchObject([
+      { action: "delete", record: EVENT, fields: ["mine"] },
+    ])
     expect(offers).toMatchObject([{ record: EVENT, deletedHere: true }])
   })
+})
+
+describe("a line written by a page that did not know `restored`", () => {
+  it.each(["device", "nothing"] as const)(
+    "is not restored, in %s",
+    async (keeps) => {
+      const rows =
+        keeps === "device"
+          ? await openAccountDatabase(`test-${crypto.randomUUID()}`, fail, fail)
+          : createMemoryBackend<AccountRows>()
+      const spy = vi.fn<QueueEdit>(queueEdit)
+      const store = createAccountStore(rows, { keeps, queueEdit: spy })
+      await store.begin(new Map())
+      await join(store.storage)
+      await store.storage.apply(
+        [put(event)],
+        (await store.storage.read([])).revision,
+      )
+      const { restored: _, ...old } = offerOf(EVENT, {
+        kind: "personalEvent",
+      }).offer
+      const row = { key: JSON.stringify(["personalEvent", EVENT]), offer: old }
+      await rows.transaction(({ save }) =>
+        save(new Map([["offers", new Map([[row.key, row]])]])),
+      )
+
+      const { offers } = await store.storage.read([])
+      expect(offers).toEqual([{ ...old, restored: false }])
+      await writeWorkspace(screen(store), (tx) =>
+        tx.set("personalEvents", EVENT, { title: "Médecin" }),
+      )
+      expect(spy.mock.calls[0]?.[1].offers).toEqual(offers)
+    },
+  )
+})
+
+describe("how many items are not in the account", () => {
+  it("has the texts still offered, closed ones too, and each item once", async () => {
+    const { one, apply } = await openTabs()
+    const unsent = async () => (await one.readState()).unsent
+    await apply(put(event))
+    expect(await unsent()).toBe(0)
+    const { kind, record, fields } = event
+    const tasks = [taskOf("mine", { personalEvent: EVENT })]
+    await apply(offerOf(record, { kind, fields, tasks }))
+    expect(await unsent()).toBe(1)
+    await apply(offerOf("closed", { closed: true }))
+    expect(await unsent()).toBe(2)
+    await writeWorkspace(screen(one), (tx) =>
+      tx.set("personalEvents", EVENT, { title: "Médecin" }),
+    )
+    expect((await one.storage.read([])).queue).toHaveLength(1)
+    expect(await unsent()).toBe(2)
+    await apply({ do: "dropOffer", offer: { kind, record } })
+    expect(await unsent()).toBe(2)
+    await apply({ do: "dropOffer", offer: { kind: "task", record: "closed" } })
+    expect(await unsent()).toBe(1)
+  })
+
+  it("has a text that was brought back once, as the item that waits", async () => {
+    const { one, apply } = await openTabs()
+    await apply(put(event))
+    await writeWorkspace(screen(one), (tx) =>
+      tx.set("personalEvents", EVENT, { title: "Médecin" }),
+    )
+    expect((await one.storage.read([])).queue).toHaveLength(1)
+    await apply(offerOf("before", { closed: true, restored: true }))
+    expect((await one.readState()).unsent).toBe(1)
+  })
+
+  it("has the item of a copy, although its text was brought back", async () => {
+    const rows = createMemoryBackend<AccountRows>()
+    const store = createAccountStore(rows, { keeps: "device", queueEdit })
+    await store.begin(new Map())
+    const { offer } = offerOf("mine", { closed: true, restored: true })
+    const { kind, record, fields } = offer
+    const key = JSON.stringify([kind, record])
+    await rows.transaction(({ save }) =>
+      save(
+        new Map<string, Map<string, object>>([
+          [
+            "state",
+            new Map([
+              ["status", OPEN],
+              ["ownCopy", { key: "ownCopy", value: "notAdded" }],
+            ]),
+          ],
+          ["aside", new Map([[key, { key, kind, record, fields }]])],
+          ["offers", new Map([[key, { key, offer }]])],
+        ]) as never,
+      ),
+    )
+    expect(await store.readState()).toMatchObject({ unsent: 1, aside: 1 })
+  })
+
+  it("gives back a series that was set aside, with its rule and its marks", async () => {
+    const { one, apply } = await openTabs()
+    const day = "2026-10-27"
+    const mark = { date: { event: EVENT, day }, hidden: true }
+    const repeat = { unit: "a rule that no version knows" }
+    const { kind, record, fields } = event
+    await apply(
+      put({ kind, record, fields: { ...fields, repeat } }),
+      put({ kind: "dateMark", record: "mark-1", fields: mark }),
+      { do: "setAside", savedAt: "2026-10-20T13:00:00Z" },
+      { do: "erase", parts: ["records"] },
+    )
+    const read = async () => {
+      const rows = await one.readRows()
+      return [rows.get("personalEvents"), rows.get("dateMarks")].map(
+        (found) => [...found!.values()],
+      )
+    }
+    expect(await read()).toEqual([[], []])
+    await apply({ do: "putBack" })
+    expect(await read()).toMatchObject([
+      [{ id: EVENT, repeat }],
+      [{ id: "mark-1", ...mark }],
+    ])
+    await one.clear()
+    expect(await read()).toEqual([[], []])
+  })
+
+  // The next page can still say that another device won.
+  it.each([
+    ["alone", []],
+    [
+      "with its text brought back",
+      [offerOf(EVENT, { kind: "personalEvent", closed: true, restored: true })],
+    ],
+  ])(
+    "has an edit accepted before the last page came, %s",
+    async (_, offers) => {
+      const { one, apply } = await openTabs()
+      await apply(put(event))
+      const before = await one.readState()
+      await apply(
+        {
+          do: "queue",
+          row: {
+            id: "accepted-row",
+            kind: "personalEvent",
+            record: EVENT,
+            action: "create",
+            fields: ["description"],
+            at: null,
+            seen: 0,
+            replaces: [],
+            accepted: JOINED.position + 1,
+            refused: [],
+          },
+        },
+        ...offers,
+      )
+      const state = await one.readState()
+      expect(state.unsent).toBe(1)
+      // A question that was open must ask again.
+      expect(state.losing).not.toBe(before.losing)
+      expect(state.losing).toContain("accepted-row")
+
+      await apply({ do: "unqueue", ids: ["accepted-row"] })
+      expect((await one.readState()).losing).not.toContain("accepted-row")
+    },
+  )
 })
 
 describe.each(["device", "nothing"] as const)(

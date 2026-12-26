@@ -76,6 +76,22 @@ export const AllShown: Story = {
 
 export const Short: Story = { args: { events: weekEvents } }
 
+export const ShortDark: Story = { ...Short, globals: { scheme: "dark" } }
+
+/** Under the field, the same line as between two lists, focused or not. */
+export const ShortPhone: Story = {
+  ...Short,
+  globals: { viewport: { value: "phone", isRotated: false } },
+}
+
+export const ShortPhoneDark: Story = {
+  ...Short,
+  globals: {
+    scheme: "dark",
+    viewport: { value: "phone", isRotated: false },
+  },
+}
+
 export const NoResult: Story = {
   play: async () => {
     await userEvent.type(await screen.findByRole("combobox"), "zzqxw")

@@ -6,6 +6,7 @@ import type {
   QueueRow,
   RecordRef,
 } from "../contract"
+import { findDatesOfSeries } from "../comparison/families"
 import { isDeleting } from "./rows"
 
 // What the engine reads inside the fields of an item.
@@ -58,13 +59,17 @@ export function getContents(records: readonly LocalRecord[]): Contents {
   const of = (kind: string) => records.filter((record) => record.kind === kind)
   const isSet = (value: Fields[string] | undefined) =>
     value !== undefined && value !== null
+  // A series is one event, whatever the dates that were changed.
+  const dates = findDatesOfSeries(records)
   return {
     calendars: of("calendar")
       .sort((a, b) =>
         (a.calendar?.createdAt ?? "") < (b.calendar?.createdAt ?? "") ? -1 : 1,
       )
       .map((calendar) => getName(calendar, calendar.fields)),
-    personalEvents: of("personalEvent").length,
+    personalEvents: of("personalEvent").filter(
+      ({ record }) => !dates.has(record),
+    ).length,
     tasks: of("task").length,
     subjects: of("subject").filter(({ fields }) =>
       Object.entries(fields).some(

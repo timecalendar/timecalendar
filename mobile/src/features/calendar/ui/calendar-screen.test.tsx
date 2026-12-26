@@ -81,6 +81,14 @@ import { CalendarScreen } from "./calendar-screen"
 import * as titleFocusModule from "./calendar-screen/use-calendar-title-focus"
 import { useCalendarTitleFocus } from "./calendar-screen/use-calendar-title-focus"
 
+// The question has its own test.
+jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
+  usePersonalEventEdit: () => ({
+    start: jest.fn(),
+    question: null,
+    failure: null,
+  }),
+}))
 jest.mock("@/features/calendar/data", () => {
   const actual = jest.requireActual<typeof import("@/features/calendar/data")>(
     "@/features/calendar/data",
@@ -146,6 +154,7 @@ jest.mock("expo-router", () => {
     router: { push: jest.fn(), setParams: jest.fn() },
     useLocalSearchParams: jest.fn(() => ({})),
     useIsFocused: jest.fn(() => true),
+    useFocusEffect: jest.fn(),
     Stack: {
       Screen: ({
         options,
@@ -1467,6 +1476,106 @@ describe("CalendarScreen owned shell", () => {
     }
   })
 
+  it.each(["ios", "android"] as const)(
+    "names the month of each week while fast swipes never come to rest on %s",
+    async (os) => {
+      const platform = jest.replaceProperty(Platform, "OS", os)
+      const springs = holdPagerSprings()
+      try {
+        mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-24" })
+        await render(<CalendarScreen />)
+        const pager = await settleCalendarPager()
+        const title = () => screen.getByTestId("calendar-header-title")
+        expect(title()).toHaveTextContent("August 2026")
+
+        for (const month of [
+          "August 2026",
+          "September 2026",
+          "September 2026",
+          "September 2026",
+          "September 2026",
+          "October 2026",
+        ]) {
+          await pager.swipe(1)
+          expect(title()).toHaveTextContent(month)
+        }
+        await pager.swipe(-1)
+        expect(title()).toHaveTextContent("September 2026")
+        // Nothing landed: the page itself is still the one the swipes left,
+        // and a screen reader hears its month with its day.
+        expect(title()).toHaveProp(
+          "accessibilityLabel",
+          `August 2026, ${formatFullDay(new Date(2026, 7, 24), "en", ZONE)}`,
+        )
+        expect(
+          screen.getByRole("adjustable", {
+            name: formatFullDay(new Date(2026, 7, 24), "en", ZONE),
+          }),
+        ).toBeOnTheScreen()
+
+        await springs.land()
+        expect(title()).toHaveTextContent("September 2026")
+        expect(
+          screen.getByRole("adjustable", {
+            name: formatFullDay(new Date(2026, 8, 28), "en", ZONE),
+          }),
+        ).toBeOnTheScreen()
+      } finally {
+        springs.restore()
+        platform.restore()
+      }
+    },
+  )
+
+  it("names the month of a swipe that starts as the one before it lands", async () => {
+    const springs = holdPagerSprings()
+    try {
+      mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-24" })
+      await render(<CalendarScreen />)
+      const pager = await settleCalendarPager()
+      await pager.swipe(1)
+
+      // The landing and the next swipe reach React before it renders again.
+      await act(async () => {
+        const landed = springs.land()
+        pager.pan(0.6, 2)
+        await landed
+      })
+
+      expect(
+        screen.getByRole("adjustable", {
+          name: formatFullDay(new Date(2026, 7, 31), "en", ZONE),
+        }),
+      ).toBeOnTheScreen()
+      expect(screen.getByTestId("calendar-header-title")).toHaveTextContent(
+        "September 2026",
+      )
+    } finally {
+      springs.restore()
+    }
+  })
+
+  it("drops the month of an interrupted swipe with the view it was made in", async () => {
+    const springs = holdPagerSprings()
+    try {
+      mockUseLocalSearchParams.mockReturnValue({ focusDate: "2026-08-31" })
+      await render(<CalendarScreen />)
+      const pager = await settleCalendarPager()
+      await pager.swipe(1)
+      expect(screen.getByTestId("calendar-header-title")).toHaveTextContent(
+        "September 2026",
+      )
+
+      await chooseCalendarView("agenda")
+      await chooseCalendarView("week")
+      expect(screen.getByTestId("calendar-header-title")).toHaveTextContent(
+        "August 2026",
+      )
+    } finally {
+      springs.restore()
+    }
+  })
+
   it("lets Today supersede an in-flight fling spring", async () => {
     const springs = holdPagerSprings()
     try {
@@ -1477,6 +1586,9 @@ describe("CalendarScreen owned shell", () => {
       await pager.swipe(1)
       await fireEvent.press(screen.getByTestId("calendar-today"))
       await flushUiThread()
+      expect(screen.getByTestId("calendar-header-title")).toHaveTextContent(
+        "June 2026",
+      )
 
       await springs.land()
 
@@ -1806,7 +1918,7 @@ describe("CalendarScreen retained Agenda", () => {
 
       expect(scrollToLocation).toHaveBeenCalledWith({
         sectionIndex: 1,
-        itemIndex: 0,
+        itemIndex: 1,
         animated: false,
       })
     } finally {
@@ -1874,7 +1986,7 @@ describe("CalendarScreen retained Agenda", () => {
       await fireEvent.press(screen.getByTestId("calendar-today"))
       expect(scrollToLocation).toHaveBeenCalledWith({
         sectionIndex: 0,
-        itemIndex: 0,
+        itemIndex: 1,
         animated: false,
       })
       expect(screen.queryByTestId("calendar-today")).toBeNull()
@@ -2136,6 +2248,46 @@ describe("CalendarScreen floating import prompt", () => {
       await act(async () => {
         onlineManager.setOnline(true)
       })
+    }
+  })
+
+  it("follows the reduced motion setting for its animations", async () => {
+    const entering = () =>
+      screen.getByTestId("calendar-import-prompt").props.entering
+    let change: (enabled: boolean) => void = () => undefined
+    const listen = jest.mocked(AccessibilityInfo.addEventListener)
+    const original = listen.getMockImplementation()
+    listen.mockImplementation(((name: string, listener: typeof change) => {
+      if (name === "reduceMotionChanged") change = listener
+      return { remove: jest.fn() }
+    }) as never)
+    try {
+      mockUseUserCalendars.mockReturnValue([userCalendar("calendar-1", true)])
+      const view = await render(<CalendarScreen />)
+      const showCard = async (enabled: boolean) => {
+        await act(async () => change(enabled))
+        mockUseUserCalendars.mockReturnValue([])
+        await view.rerender(<CalendarScreen />)
+        const animation = entering()
+        mockUseUserCalendars.mockReturnValue([userCalendar("calendar-1", true)])
+        await view.rerender(<CalendarScreen />)
+        return animation
+      }
+      expect(await showCard(true)).toBeUndefined()
+      expect(await showCard(false)).toBeDefined()
+      expect(await showCard(true)).toBeUndefined()
+
+      // The exit also follows a change made while the card is on screen.
+      const exiting = () =>
+        screen.getByTestId("calendar-import-prompt").props.exiting
+      mockUseUserCalendars.mockReturnValue([])
+      await view.rerender(<CalendarScreen />)
+      await act(async () => change(false))
+      expect(exiting()).toBeDefined()
+      await act(async () => change(true))
+      expect(exiting()).toBeUndefined()
+    } finally {
+      if (original !== undefined) listen.mockImplementation(original)
     }
   })
 

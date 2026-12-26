@@ -40,6 +40,24 @@ const REQUEST = {
       seen: 4205,
       delete: true,
     },
+    {
+      id: "ca",
+      kind: "task",
+      record: "t5",
+      at: "2026-10-04T08:57:10Z",
+      seen: 4205,
+      delete: true,
+      withEvent: true,
+    },
+    {
+      id: "cb",
+      kind: "personalEvent",
+      record: "e2",
+      at: "2026-10-04T08:57:20Z",
+      seen: 4205,
+      delete: true,
+      tasks: ["t5"],
+    },
   ],
 }
 
@@ -86,6 +104,7 @@ const ANSWER = {
         done: false,
         position: "V",
       },
+      discardedVersions: { text: 4213, done: 4100, position: 4100 },
     },
     {
       kind: "calendar",
@@ -249,6 +268,16 @@ describe("the fields of each kind", () => {
       location: null,
       description: null,
       exam: "yes",
+      repeat: {
+        from: "2026-12-15",
+        shift: 0,
+        every: 2,
+        unit: "week",
+        weekdays: [2, 4],
+        until: "2027-06-30",
+        zone: "Europe/Paris",
+      },
+      partOf: { event: "e1", day: "2026-12-15" },
     },
     task: {
       owner: { class: CLASS },
@@ -256,6 +285,7 @@ describe("the fields of each kind", () => {
       done: false,
       position: "a0",
     },
+    dateMark: { date: { event: "e1", day: "2026-12-22" }, hidden: true },
   }
 
   it("are described for every kind", () => {
@@ -265,7 +295,9 @@ describe("the fields of each kind", () => {
       check("SyncFieldsByKind", { task: { owner: { personalEvent: "e1" } } }),
     ).toEqual([])
     expect(
-      check("SyncFieldsByKind", { personalEvent: { exam: null } }),
+      check("SyncFieldsByKind", {
+        personalEvent: { exam: null, repeat: null, partOf: null },
+      }),
     ).toEqual([])
   })
 
@@ -278,6 +310,10 @@ describe("the fields of each kind", () => {
     { personalEvent: { time: { startsAt: "2026-12-15T08:00:00Z" } } },
     { task: { owner: {} } },
     { task: { position: "a-0" } },
+    { personalEvent: { repeat: { from: "2026-12-15" } } },
+    { personalEvent: { partOf: { event: "e1" } } },
+    { dateMark: { date: null } },
+    { dateMark: { hidden: null } },
   ])("refuse %j", (fields) => {
     expect(check("SyncFieldsByKind", fields)).not.toEqual([])
   })

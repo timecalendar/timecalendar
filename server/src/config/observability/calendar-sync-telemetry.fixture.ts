@@ -116,6 +116,10 @@ async function run() {
         work(),
     } as never,
     { detectAndLogChanges: () => undefined } as never,
+    {
+      recordSuccess: async () => undefined,
+      recordFailure: async () => undefined,
+    } as never,
   )
 
   const syncServer = http.createServer((incoming, response) => {

@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest"
-import { DEFAULT_RETURN_PATH, toReturnPath, withNotice } from "./returnPath"
+import { afterEach, describe, expect, it } from "vitest"
+import { toReturnPath, withNotice } from "./returnPath"
+
+afterEach(() => {
+  window.__TIMECALENDAR_ENV__ = undefined
+})
 
 describe("toReturnPath", () => {
   it.each(["/account-deletion/en", "/app?view=week"])(
@@ -23,7 +27,11 @@ describe("toReturnPath", () => {
     // A sign-in that returns to a sign-in never ends.
     "/auth/sign-in?to=/app",
   ])("refuses %o", (value) => {
-    expect(toReturnPath(value)).toBe(DEFAULT_RETURN_PATH)
+    window.__TIMECALENDAR_ENV__ = { VITE_ACCOUNT_SIGN_IN: "on" }
+    expect(toReturnPath(value)).toBe("/app?signedIn=1")
+    // The calendar says nothing of a sign-in then.
+    window.__TIMECALENDAR_ENV__ = { VITE_ACCOUNT_SIGN_IN: "off" }
+    expect(toReturnPath(value)).toBe("/account-deletion")
   })
 })
 

@@ -131,6 +131,33 @@ describe("SubjectsScreen states", () => {
     expect(screen.queryByTestId("stack-search-bar")).toBeNull()
   })
 
+  it.each([
+    ["en", "Header"],
+    ["en", "Footer"],
+    ["fr", "Header"],
+    ["fr", "Footer"],
+  ])(
+    "in %s, hides a course named %s when the search is for another one",
+    async (language, title) => {
+      await i18n.changeLanguage(language)
+      const consoleError = jest.spyOn(console, "error").mockReturnValue()
+      const course = (name: string) =>
+        subjectEntry({ key: name.toLowerCase(), rawTitle: name, title: name })
+      mockUseDistinctSubjects.mockReturnValue({
+        loaded: true,
+        subjects: [course("Algèbre"), course(title), course("Physique")],
+      })
+      await render(<SubjectsScreen />)
+      expect(screen.getByText(title)).toBeOnTheScreen()
+
+      await act(() => typeInSearchBar("physique"))
+      expect(screen.getByText("Physique")).toBeOnTheScreen()
+      expect(screen.queryByText(title)).toBeNull()
+      expect(consoleError).not.toHaveBeenCalled()
+      consoleError.mockRestore()
+    },
+  )
+
   it("lists a subject no longer in the calendars", async () => {
     mockUseDistinctSubjects.mockReturnValue({
       loaded: true,

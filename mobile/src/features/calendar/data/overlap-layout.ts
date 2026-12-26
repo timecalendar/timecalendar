@@ -1,6 +1,7 @@
-export interface OverlapIdentity {
+import { type EventDate, eventKey } from "./event-date"
+
+export interface OverlapIdentity extends EventDate {
   source: string
-  uid: string
 }
 
 export interface Interval {
@@ -18,7 +19,7 @@ export interface Placed<T extends Interval> {
 }
 
 export function overlapIdentityKey(identity: OverlapIdentity): string {
-  return `${identity.source.length}:${identity.source}${identity.uid}`
+  return `${identity.source.length}:${identity.source}${eventKey(identity)}`
 }
 
 function compareOrdinal(left: string, right: string): number {

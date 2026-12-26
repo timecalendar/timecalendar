@@ -1,8 +1,11 @@
 import { Column, Entity, PrimaryColumn, UpdateDateColumn } from "typeorm"
 
-export type ClientVersionLimitName = "sync" | "signIn"
+export type ClientVersionLimitName = "sync" | "signIn" | "repeat"
 
-/** The lowest app version allowed to sync or to offer sign-in. No row: no limit. */
+/**
+ * The lowest version of the phone app allowed to sync, to offer sign-in, or to offer
+ * events that repeat. No row: no limit.
+ */
 @Entity("client_version_limit")
 export class ClientVersionLimit {
   @PrimaryColumn("text", {

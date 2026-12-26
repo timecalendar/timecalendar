@@ -76,4 +76,32 @@ test.describe("Public SSR & SEO routes", () => {
     await page.goto("/support")
     await expect(page.locator("#contact")).toBeVisible()
   })
+
+  test("no page is wider than a small screen", async ({ page }) => {
+    for (const path of [
+      "/",
+      "/ecoles",
+      "/ecoles/insa-lyon",
+      "/universites/lyon-1",
+      "/guides",
+      "/about",
+      "/support",
+      "/support/en",
+      "/privacy-policy",
+      "/privacy-policy/en",
+      "/assistants",
+      "/account-deletion",
+    ]) {
+      await page.goto(path)
+      for (const width of [320, 360, 390]) {
+        await page.setViewportSize({ width, height: 800 })
+        await expect
+          .poll(
+            () => page.evaluate(() => document.documentElement.scrollWidth),
+            `${path}, ${width} px`,
+          )
+          .toBe(width)
+      }
+    }
+  })
 })

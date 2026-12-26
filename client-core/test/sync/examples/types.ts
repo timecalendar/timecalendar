@@ -33,7 +33,12 @@ export type StoredRecord = {
       /** Kind `calendar`: the id of its calendar, null when it is gone. */
       calendar?: string | null
     }
-  | { deleted: true; discarded?: Fields; mergedInto?: string }
+  | {
+      deleted: true
+      discarded?: Fields
+      discardedVersions?: Record<string, number>
+      mergedInto?: string
+    }
 )
 
 /** The version a change gave to each field, on the record it really wrote. */

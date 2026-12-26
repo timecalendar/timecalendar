@@ -1,3 +1,4 @@
+import type { SignInIdentity } from "@timecalendar/client-core/sync"
 import type { TableAccess } from "./workspaceBackend"
 import type { MetaRow } from "./workspaceRows"
 
@@ -12,6 +13,8 @@ export type KeptAccount = {
   person: string
   /** Since when the calendar of before is closed. */
   since: string
+  /** To say who it is without network, and to sign in the same way again. */
+  identity?: SignInIdentity
 }
 
 export const GIVEN_KEY = "givenToAccount"

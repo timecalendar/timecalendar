@@ -1,5 +1,5 @@
 import type { CalendarMatch, LocalRecord, QueueRow } from "../contract"
-import { joinReplaced } from "../engine/rows"
+import { isRefusedWithCalendar, moveEdits } from "../engine/calendars"
 import type { InAccount, Plan } from "./plan"
 import { has, keyOf } from "./values"
 
@@ -40,44 +40,47 @@ function moveInto(
   const fields = { ...here?.fields }
   plan.moveCalendar(old, to)
   // The student deleted one of the two and still sees the other: it stays.
-  if (!here) removeDeletions(plan, key)
+  if (!here) removeRows(plan, key, ({ action }) => action === "delete")
 
-  const creations = plan.creationsOf(old)
+  const hasValue = (name: string) => has(inAccount, name) || has(fields, name)
+  const merged = moveEdits(
+    {
+      fields: old.fields,
+      // The value of the account is shown in place of one that it refused.
+      rows: rows.filter(
+        (row) =>
+          row.action === "set" &&
+          (row.refused.length === 0 ||
+            isRefusedWithCalendar(row) ||
+            !row.fields.some(hasValue)),
+      ),
+      finished: plan.creationsOf(old),
+    },
+    to,
+    { fields: { ...inAccount, ...fields }, rows: plan.rowsOf(key) },
+  )
   for (const [name, value] of Object.entries(old.fields)) {
-    const edits = rows.filter(
-      (row) => row.action === "set" && row.fields[0] === name,
-    )
-    const isHeldHere = plan.rowsOf(key).some((row) => row.fields.includes(name))
-    const isEdited = edits.some(({ refused }) => refused.length === 0)
-    const hasValue = has(inAccount, name) || has(fields, name)
-    if (!hasValue || (isEdited && !isHeldHere)) {
+    const isLeftToRow =
+      plan.rowsOf(key).some((row) => row.fields.includes(name)) ||
+      !has(inAccount, name)
+    if (!hasValue(name) || merged.moved.has(name)) {
       fields[name] = value
-      for (const row of edits) readdress(plan, row, to, creations)
       continue
     }
-    const isLeftToRow = isHeldHere || !has(inAccount, name)
     const kept = (isLeftToRow ? fields : inAccount)?.[name] ?? null
     const names = { ...fields, ...inAccount }
     plan.addDifference({ kind: CALENDAR, record: to }, name, value, kept, names)
   }
+  if (merged.rows.length > 0) plan.rows.set(key, merged.rows)
   plan.put({ ...(here ?? old), record: to, fields })
 }
 
-/** The finished creation may have filled the field: the edit has seen it. */
-const readdress = (
+function removeRows(
   plan: Plan,
-  row: QueueRow,
-  to: string,
-  creations: readonly QueueRow[],
-) =>
-  plan.readdress(
-    row,
-    to,
-    joinReplaced([...creations.map(({ id }) => [id]), row.replaces]),
-  )
-
-function removeDeletions(plan: Plan, key: string) {
-  const rows = plan.rowsOf(key).filter(({ action }) => action !== "delete")
+  key: string,
+  isGone: (row: QueueRow) => boolean,
+) {
+  const rows = plan.rowsOf(key).filter((row) => !isGone(row))
   if (rows.length > 0) plan.rows.set(key, rows)
   else plan.rows.delete(key)
 }

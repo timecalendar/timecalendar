@@ -35,10 +35,10 @@ import {
   type CalendarZoomMenuState,
   useCalendarMenu,
 } from "./calendar-view-menu"
+import type { HeaderMonth } from "./use-header-month"
 
 export function CalendarScreenHeader({
-  title,
-  compactTitle,
+  month,
   contextHeading,
   pageKey,
   titleTargetActive,
@@ -52,8 +52,7 @@ export function CalendarScreenHeader({
   paneLeading,
   trailingActions,
 }: {
-  title: string
-  compactTitle: string
+  month: HeaderMonth
   contextHeading: string
   pageKey: string
   titleTargetActive: boolean
@@ -127,7 +126,7 @@ export function CalendarScreenHeader({
       )
     return (
       <PaneHeader
-        title={title}
+        title={month.title}
         leading={leading}
         actions={[
           ...todayToolbarActions,
@@ -147,8 +146,7 @@ export function CalendarScreenHeader({
         // Only the timeline registers it as the page-title focus target.
         headerTitle: () => (
           <CalendarHeaderTitle
-            title={title}
-            compactTitle={compactTitle}
+            month={month}
             contextHeading={contextHeading}
             pageKey={pageKey}
             active={view !== "agenda" && titleTargetActive}
@@ -189,16 +187,14 @@ export function CalendarScreenHeader({
 }
 
 function CalendarHeaderTitle({
-  title,
-  compactTitle,
+  month,
   contextHeading,
   pageKey,
   active,
   color,
   onTitleTargetChange,
 }: {
-  title: string
-  compactTitle: string
+  month: HeaderMonth
   contextHeading: string
   pageKey: string
   active: boolean
@@ -211,8 +207,9 @@ function CalendarHeaderTitle({
   // narrow window (split screen, iPhone SE, compact Android) runs out of room
   // at a much smaller text size than a full-width phone.
   const compactFrom = width < 400 ? 1.5 : 2.5
-  const visibleTitle = fontScale >= compactFrom ? compactTitle : title
-  const label = `${title}, ${contextHeading}`
+  const visibleTitle =
+    fontScale >= compactFrom ? month.compactTitle : month.title
+  const label = `${month.settledTitle}, ${contextHeading}`
   useLayoutEffect(() => {
     const node = titleRef.current
     if (!active || node === null) return
@@ -240,7 +237,7 @@ function CalendarHeaderTitle({
       ref={titleRef}
       testID="calendar-header-title"
       accessibilityRole="header"
-      accessibilityLabel={active ? label : title}
+      accessibilityLabel={active ? label : month.settledTitle}
       numberOfLines={1}
       maxFontSizeMultiplier={1.75}
       style={[styles.title, { color }]}

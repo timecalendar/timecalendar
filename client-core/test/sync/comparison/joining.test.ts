@@ -98,6 +98,7 @@ describe("the question", () => {
       inAccount: NOTHING,
       added: contents,
       replaces: null,
+      notKept: [],
     })
     expect(after.records).toEqual(before.records)
     expect(after.setAside).toBeNull()
@@ -129,6 +130,7 @@ describe("the question", () => {
       inAccount: NOTHING,
       added: NOTHING,
       replaces: null,
+      notKept: [],
     })
     expect(result.add).toEqual([])
   })
@@ -151,7 +153,6 @@ describe("the question", () => {
       ]),
     )
     expect(result.sheet).toBeNull()
-    expect(result.doNotAdd).toEqual([])
     expect(does(result.add)).toEqual(["put"])
     expect(after.queue).toEqual([])
     expect(after.records).toHaveLength(2)
@@ -247,6 +248,7 @@ describe("the question", () => {
         classMarks: 1,
       },
       replaces: null,
+      notKept: [],
     })
   })
 
@@ -659,6 +661,21 @@ describe("[Do not add]", () => {
     expect(sent.count).toBe(1)
   })
 
+  it("is known without a sheet too, for a refusal given on an earlier one", async () => {
+    const emptied = item("subject", "emptied", { rawTitle: "Chimie" })
+    const { result, after } = await compareWith(
+      { records: [emptied] },
+      account(50, records),
+      {
+        choice: "doNotAdd",
+      },
+    )
+    expect(result.sheet).toBeNull()
+    expect(after.records).toEqual([item("personalEvent", EVENT, DENTIST)])
+    expect(after.setAside).toEqual({ savedAt: NOW })
+    expect(after.queue).toEqual([])
+  })
+
   it("leaves an empty phone before a new account", async () => {
     const { after } = await compareWith({ records: FULL_PHONE }, null, {
       choice: "doNotAdd",
@@ -705,6 +722,56 @@ describe("a copy that is already set aside", () => {
     expect(result.sheet).toBeNull()
     expect(after.setAside).toEqual({ savedAt: SINCE })
     expect(copy).toEqual(COPIED)
+  })
+
+  describe("and a value differs, which no copy can hold", () => {
+    const records = [
+      item("personalEvent", EVENT, { ...DENTIST, description: "mine" }),
+    ]
+    const other = account(50, [
+      stored("personalEvent", EVENT, 40, { ...DENTIST, description: "theirs" }),
+    ])
+    const difference = {
+      kind: "personalEvent",
+      record: EVENT,
+      name: DENTIST.title,
+      field: "description",
+      onDevice: "mine",
+      inAccount: "theirs",
+    }
+
+    it("shows it on a sheet that has nothing to add", async () => {
+      const { result, after, copy } = await compareWith(
+        { records, setAside },
+        other,
+      )
+      expect(result.sheet).toMatchObject({
+        account: "full",
+        added: NOTHING,
+        replaces: { savedAt: SINCE },
+        notKept: [difference],
+      })
+      expect(result.differences).toEqual([difference])
+      expect(after.setAside).toEqual({ savedAt: SINCE })
+      expect(copy).toEqual(COPIED)
+    })
+
+    it("joins without a question when a copy will hold it", async () => {
+      const { result, copy } = await compareWith({ records }, other)
+      expect(result.sheet).toBeNull()
+      expect(result.differences).toEqual([difference])
+      expect(copy).toEqual(records)
+    })
+
+    it("does not show it on a sheet that has something else to add", async () => {
+      const task = item("task", CLASS_TASK, { text: "Buy milk", position: "V" })
+      const { result } = await compareWith(
+        { records: [...records, task] },
+        other,
+      )
+      expect(result.sheet).toMatchObject({ replaces: null, notKept: [] })
+      expect(result.differences).toEqual([difference])
+    })
   })
 
   it("is replaced by [Do not add], and the sheet has its date", async () => {

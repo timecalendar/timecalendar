@@ -12,16 +12,23 @@ import type {
   SyncOperation,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
+import { sendRefused, splitCreation } from "../engine/rows"
+import { dateDifferences, type Sides } from "./dates"
 import {
   getEventOf,
   has,
   isIdentical,
+  isSaidField,
   isSame,
-  isTypedField,
   keyOf,
   knownFieldsOf,
   textOf,
 } from "./values"
+
+/** `kept`: the fields that name the item. */
+type Unnamed = Omit<FieldDifference, "name" | "date"> & {
+  readonly kept: Fields
+}
 
 /**
  * What the device will hold. The rules write here, and `getOperations` compares
@@ -32,7 +39,7 @@ export class Plan {
   readonly records: Map<string, LocalRecord>
   /** The rows of each item, the oldest first. */
   readonly rows = new Map<string, readonly QueueRow[]>()
-  readonly differences: FieldDifference[] = []
+  readonly #differences: Unnamed[] = []
   readonly #device: Snapshot
   readonly #newId: () => string
   /** The records once the calendars have moved. */
@@ -40,6 +47,7 @@ export class Plan {
   readonly #moves: { from: string; to: string }[] = []
   readonly #offers = new Map<string, OfferedText | null>()
   readonly #seenByRepairs: number
+  #sides: Sides = { onDevice: [], inAccount: [] }
 
   constructor(
     device: Snapshot,
@@ -58,6 +66,10 @@ export class Plan {
   /** The items of this moment: the rules move and remove them on the way. */
   listRecords(): readonly LocalRecord[] {
     return [...this.records.values()]
+  }
+
+  get queue(): readonly QueueRow[] {
+    return [...this.rows.values()].flat()
   }
 
   rowsOf(key: string): readonly QueueRow[] {
@@ -98,9 +110,15 @@ export class Plan {
     }
   }
 
-  /** The same edit, for the calendar that stays after a merge. */
-  readdress(row: QueueRow, record: string, replaces: readonly string[]) {
-    this.addRow({ ...row, id: this.#newId(), record, replaces })
+  /** The account has this calendar by now: nothing holds its rows back. */
+  sendRefused(key: string) {
+    const rows = sendRefused(this.rowsOf(key), this.#newId)
+    if (rows) this.rows.set(key, rows)
+  }
+
+  /** Another creation comes: each value of this one is an edit of its own. */
+  splitCreation(rows: readonly QueueRow[], creation: QueueRow) {
+    return splitCreation(rows, creation, this.#newId)
   }
 
   put(record: LocalRecord) {
@@ -123,6 +141,13 @@ export class Plan {
     this.#present.set(key, { ...from, record: to })
   }
 
+  get offers(): readonly OfferedText[] {
+    const present = this.#device.offers.filter(
+      (offer) => !this.#offers.has(keyOf(offer)),
+    )
+    return [...present, ...[...this.#offers.values()].filter((one) => !!one)]
+  }
+
   offer(offer: OfferedText) {
     this.#offers.set(keyOf(offer), offer)
   }
@@ -131,7 +156,7 @@ export class Plan {
     this.#offers.set(keyOf(offer), null)
   }
 
-  /** The value of the account was kept. Not said for what nobody typed. */
+  /** The value of the account was kept. Not said for what changes nothing here. */
   addDifference(
     item: RecordRef,
     field: string,
@@ -141,22 +166,41 @@ export class Plan {
   ) {
     const { kind, record } = item
     if (!isKnownKind(kind) || !knownFieldsOf(kind).includes(field)) return
-    if (!isTypedField(field)) return
+    if (!isSaidField(field)) return
     if (isSame(field, onDevice, inAccount)) return
-    const name = getName(kind, field, kept)
-    this.differences.push({ kind, record, name, field, onDevice, inAccount })
+    this.#differences.push({ kind, record, field, onDevice, inAccount, kept })
+  }
+
+  /** Before the deletions and the values of the account change what is here. */
+  keepSides(account: InAccount) {
+    this.#sides = {
+      onDevice: this.listRecords(),
+      inAccount: [...account.live.values()],
+    }
+  }
+
+  /** Read at the end: the events that name a date may come after it. */
+  getDifferences(): readonly FieldDifference[] {
+    let readDate: ReturnType<typeof dateDifferences> | undefined
+    return this.#differences.map(({ kept, ...one }) => {
+      if (one.kind !== "dateMark")
+        return { ...one, name: getName(one.kind, one.field, kept) }
+      readDate ??= dateDifferences(this.#sides, this.listRecords())
+      return { ...one, ...readDate({ ...one, fields: kept }) }
+    })
   }
 
   getOperations(): SyncOperation[] {
     return [
       ...this.#moves.map((move) => ({ do: "moveCalendar" as const, ...move })),
-      ...this.#getOffers(),
+      ...this.getOfferOperations(),
       ...this.#getRecords(),
       ...this.#getRows(),
     ]
   }
 
-  #getOffers(): SyncOperation[] {
+  /** What changes in the lines until now. */
+  getOfferOperations(): SyncOperation[] {
     const present = new Map(
       this.#device.offers.map((offer) => [keyOf(offer), offer]),
     )
@@ -213,12 +257,15 @@ export class Plan {
 }
 
 const KIND_ORDER = Object.keys(KINDS)
+/** An unknown kind goes last: it may name the others. */
+const getRank = (kind: string) => {
+  const rank = KIND_ORDER.indexOf(kind)
+  return rank === -1 ? KIND_ORDER.length : rank
+}
 
 /** Calendars first and events before their tasks, else in the order found. */
 const sortForSending = (rows: readonly QueueRow[]) =>
-  [...rows].sort(
-    (a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind),
-  )
+  [...rows].sort((a, b) => getRank(a.kind) - getRank(b.kind))
 
 /** What `put` must say: the new fields only, null for nothing. */
 function getChange(

@@ -5,8 +5,10 @@ const A_MINUTE = 60_000
  * often, and a person starts or leaves an account a few times in their life:
  * each of these requests may lock a row or ask the login server.
  *
- * On a route, the line of the limit is above the one of the token check. A
- * decorator below runs first, and the limiter needs the person.
+ * The limiter needs the person, so it runs after the token check.
+ * `@NamedAccountRoute()` takes the limit and puts the two in order. With
+ * `@SignedInRoute()`, write the line of `@RateLimit()` above it: a decorator
+ * below runs first.
  */
 export const ACCOUNT_RATE_LIMITS = {
   read: { name: "account", limit: 60, ttl: A_MINUTE },

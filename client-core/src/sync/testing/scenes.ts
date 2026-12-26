@@ -111,6 +111,7 @@ const FULL: JoiningSheet = {
   inAccount: ACCOUNT,
   added: { ...DEVICE, calendars: [] },
   replaces: null,
+  notKept: [],
 }
 
 /** The variants of the sheet that joins an account. */
@@ -202,6 +203,7 @@ export const OFFERS: readonly NamedOffer[] = [
     deletedHere: true,
     offeredAt: SINCE,
     closed: false,
+    restored: false,
   },
   {
     kind: "task",
@@ -217,6 +219,7 @@ export const OFFERS: readonly NamedOffer[] = [
     deletedHere: false,
     offeredAt: SINCE,
     closed: false,
+    restored: false,
   },
 ]
 

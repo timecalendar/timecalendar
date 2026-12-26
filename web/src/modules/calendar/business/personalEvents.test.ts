@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest"
 import type { PersonalEventRow } from "../store/workspaceRows"
 import { makeEventData } from "../testing/workspace"
 import type { WorkspaceEvent } from "../types"
+import { inOrder, splitEvents } from "./eventDates"
 import {
   eventFieldsOfRow,
   newEventStart,
   toPersonalWorkspaceEvent,
-  withPersonalEvents,
 } from "./personalEvents"
 import { searchEvents } from "./searchEvents"
 
@@ -37,7 +37,8 @@ const courses: WorkspaceEvent[] = [
 
 describe("the student's own events on the timetable", () => {
   it("take their place among the classes, by start", () => {
-    const events = withPersonalEvents(courses, [row()], "Perso")
+    const { once } = splitEvents({ rows: [row()], marks: [] }, "Perso")
+    const events = inOrder(courses, once)
     expect(events.map(({ key }) => key)).toEqual(["a", "personal:event-1", "b"])
   })
 
@@ -45,6 +46,21 @@ describe("the student's own events on the timetable", () => {
     expect(shown().type).toBe("personal")
     expect(shown({ title: "Partiel de maths" }).type).toBe("exam")
   })
+
+  it.each([
+    ["forced", "Révisions", "exam"],
+    ["dismissed", "Partiel de maths", "personal"],
+    [null, "Partiel de maths", "exam"],
+    [null, "Révisions", "personal"],
+  ] as const)(
+    "follow their mark before the title: %s, %s",
+    (exam, title, type) => {
+      const event = shown({ exam, title })
+      expect(event.type).toBe(type)
+      // It would open the menu of the marks, which the website does not offer here.
+      expect(event).not.toHaveProperty("examResolution")
+    },
+  )
 
   it("are found by title and place", () => {
     const events = [...courses, shown({ location: "Bibliothèque" })]

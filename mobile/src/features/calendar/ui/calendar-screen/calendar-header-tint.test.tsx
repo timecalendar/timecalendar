@@ -34,6 +34,12 @@ jest.mock("@/design/haptics", () => ({
 beforeEach(() => jest.mocked(haptics.selection).mockClear())
 afterEach(() => mockOptions.reset())
 
+const MONTH = {
+  title: "June 2026",
+  compactTitle: "Jun 2026",
+  settledTitle: "June 2026",
+}
+
 const header = (
   onToday: (() => void) | undefined,
   {
@@ -45,8 +51,7 @@ const header = (
   } = {},
 ) => (
   <CalendarScreenHeader
-    title="June 2026"
-    compactTitle="Jun 2026"
+    month={MONTH}
     contextHeading="Week of 15 June"
     pageKey="2026-06-15"
     titleTargetActive={false}
@@ -289,8 +294,7 @@ describe("Calendar header in pane presentation", () => {
     await render(
       <PaneProvider presentation="pane" role="main">
         <CalendarScreenHeader
-          title="June 2026"
-          compactTitle="Jun 2026"
+          month={MONTH}
           contextHeading="Week of 15 June"
           pageKey="2026-06-15"
           titleTargetActive={false}

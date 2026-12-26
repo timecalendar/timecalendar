@@ -11,8 +11,10 @@ const chipSx = (selected: boolean) => (theme: Theme) => {
     height: 34,
     borderRadius: `${theme.design.radius.sm}px`,
     border: "1px solid",
-    borderColor: selected ? palette.primary.main : palette.border.default,
-    bgcolor: selected ? palette.bg.sunken : "transparent",
+    // What is picked is in ink, as the answers of a question.
+    borderColor: selected ? palette.fg.default : palette.border.default,
+    boxShadow: selected ? `inset 0 0 0 1px ${palette.fg.default}` : "none",
+    bgcolor: selected ? palette.bg.quiet : "transparent",
   }
 }
 

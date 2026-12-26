@@ -35,6 +35,7 @@ export class CalendarEventHelper {
       tags,
       type,
       fields,
+      source,
     } = fetcherCalendarEvent
 
     return {
@@ -50,6 +51,7 @@ export class CalendarEventHelper {
       type,
       fields,
       exportedAt: new Date(),
+      source,
     }
   }
 }

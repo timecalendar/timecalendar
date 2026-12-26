@@ -1,3 +1,4 @@
+import type { SignInIdentity } from "@timecalendar/client-core/sync"
 import { fingerprint, randomId, seal, unseal } from "./sealing.server"
 import { UnavailableError } from "./unavailable"
 
@@ -14,9 +15,13 @@ export interface SessionTokens {
   refresh: string
 }
 
+export type SignInMethod = SignInIdentity["method"]
+
 export interface Session {
   /** `getPerson` of the sign-in. */
   person: string
+  /** Only to show it. Missing in the sessions from before it was kept. */
+  method?: SignInMethod
   signedInAt: number
   /** The last time the access token was renewed: use, to five minutes. */
   lastUsedAt: number

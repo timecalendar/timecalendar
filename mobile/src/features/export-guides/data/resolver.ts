@@ -1,8 +1,11 @@
+import { guideVariants } from "@timecalendar/client-core/import-recovery"
+
 import { EXPORT_GUIDE_PROVIDER_SLUG } from "./constants"
 import { deepFreeze } from "./immutable"
 import type {
   ExportGuideCatalogue,
   ExportGuidePage,
+  ExportGuidePinnedSnapshot,
   ExportGuideProvider,
   ExportGuideResolution,
   ExportGuideResolutionReason,
@@ -79,4 +82,21 @@ export function resolveExportGuideProvider(
       reason,
     },
   })
+}
+
+/**
+ * The guides that share the name of this one, for the student to say which
+ * screen is theirs. None when the catalogue misses one: a question without the
+ * right answer is worse than no question.
+ */
+export function exportGuideVariants(
+  catalogue: ExportGuideCatalogue,
+  providerSlug: string,
+): readonly ExportGuidePinnedSnapshot[] {
+  const variants = guideVariants(providerSlug).map(({ slug }) =>
+    resolveExportGuideProvider(catalogue, slug),
+  )
+  return variants.every(({ reason }) => reason === "exact")
+    ? variants.map(({ snapshot }) => snapshot)
+    : []
 }

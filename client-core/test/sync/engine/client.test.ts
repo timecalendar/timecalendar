@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from "vitest"
-import type { ErrorCode, OfferedText } from "../../../src/sync/contract"
+import type {
+  ChangeResult,
+  ErrorCode,
+  Fields,
+  OfferedText,
+  QueueRow,
+  SyncRequest,
+} from "../../../src/sync/contract"
+import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import {
   ACCOUNT,
   createDevice,
@@ -18,8 +27,11 @@ import {
   page,
   row,
   setTitle,
+  TASK,
   task,
 } from "./device"
+
+type Device = Awaited<ReturnType<typeof createDevice>>
 
 const DAY = 24 * 60 * 60 * 1000
 const failsWith =
@@ -87,6 +99,47 @@ describe("one sync", () => {
       "title",
       "color",
       "between",
+    ])
+  })
+
+  // An app that undoes a deletion gives the new item all that it had received. Each
+  // app relies on this for the fields of a version newer than itself.
+  it("sends a field it does not know in a creation, with the value of the item", async () => {
+    const reminder = { minutes: 10 }
+    const other = "30000000-0000-4000-8000-000000000003"
+    const device = await createDevice(joined({}, [event({ reminder })]))
+    await device.save([
+      {
+        do: "create",
+        kind: "personalEvent",
+        record: other,
+        fields: { ...FIELDS, reminder },
+      },
+      {
+        do: "change",
+        kind: "personalEvent",
+        record: EVENT,
+        fields: { reminder: { minutes: 60 } },
+      },
+    ])
+    const { queue } = await device.read()
+    expect(queue.map(({ action, fields }) => [action, fields])).toEqual([
+      ["create", [...Object.keys(FIELDS), "reminder"]],
+      ["set", ["reminder"]],
+    ])
+    // It changed since: the row of the creation holds names, not values.
+    await device.write({
+      do: "put",
+      ...event({ reminder: { minutes: 30 } }, other),
+    })
+    device.answer(page())
+    await device.client.syncNow()
+    // The change of an unknown field alone waits for a version that knows it.
+    expect(device.requests[0]?.changes).toEqual([
+      expect.objectContaining({
+        record: other,
+        set: { ...FIELDS, reminder: { minutes: 30 } },
+      }),
     ])
   })
 
@@ -242,6 +295,83 @@ describe("one sync", () => {
       expect(memory).toMatchObject({ position: 44 })
       expect(queue).toEqual([])
     })
+
+    // Another title stays in the account, and its page has not come: "Mine" is still
+    // on the screen. What this device fills must not replace a title it never showed.
+    it.each<[string, Partial<QueueRow>, (id: string) => ChangeResult, number]>([
+      ["an edit", {}, (id) => ({ id, status: "older", version: 50 }), 44],
+      [
+        // It hid the other title, which came with the first page.
+        "a field of a creation",
+        { action: "create", at: null, fields: Object.keys(FIELDS) },
+        (id) => ({ id, status: "ok", version: 51, older: ["title"] }),
+        41,
+      ],
+    ])(
+      "lets a repair lose between two pages, when %s was answered older",
+      async (_, sent, toResult, seen) => {
+        const waiting = row(sent)
+        const other = row({ id: "other", record: "other" })
+        const theirs = event({ title: "Theirs" })
+        const device = await createDevice(
+          joined(
+            {},
+            [event({ title: "Mine" }), event({}, "other")],
+            [other, waiting],
+          ),
+        )
+        const cut = { more: true, count: null } as const
+        const last = { records: [live(theirs, 51)], position: 51, count: 2 }
+        device.answer(
+          page({
+            results: [{ id: other.id, status: "ok", version: 43 }],
+            records: [live(theirs, 42)],
+            position: 42,
+            ...cut,
+          }),
+          page({
+            results: [toResult(waiting.id)],
+            records: [live(event({}, "other"), 43)],
+            position: 44,
+            ...cut,
+          }),
+          async () => {
+            const { records, memory } = await device.read()
+            expect(records[0]?.fields.title).toBe("Mine")
+            expect(memory).toMatchObject({ position: 44 })
+            await device.save([
+              {
+                do: "change",
+                kind: "personalEvent",
+                record: EVENT,
+                fields: { title: "Filled" },
+                isRepair: true,
+              },
+            ])
+            return ok(page(last))
+          },
+          ({ changes }) =>
+            ok(
+              page({
+                ...last,
+                results: changes.map(({ id }) => ({
+                  id,
+                  status: "older",
+                  version: 51,
+                })),
+              }),
+            ),
+        )
+        const { state } = await device.client.syncNow()
+        expect(device.requests[3]?.changes).toMatchObject([
+          { set: { title: "Filled" }, at: null, seen },
+        ])
+        const { records, queue } = await device.read()
+        expect(records[0]?.fields.title).toBe("Theirs")
+        expect(queue).toEqual([])
+        expect(state.status).toBe("upToDate")
+      },
+    )
   })
 
   it("reads no more items than it sends or receives", async () => {
@@ -323,6 +453,24 @@ describe("the number of items", () => {
     expect(device.requests).toHaveLength(4)
   })
 
+  it("is read with what the student typed meanwhile, and the state says so", async () => {
+    const device = await createDevice(joined())
+    const { read } = device.storage
+    let isTyped = false
+    vi.spyOn(device.storage, "read").mockImplementation(async (wanted) => {
+      if (wanted === "all" && !isTyped) {
+        isTyped = true
+        await device.save([setTitle("Typed during the count")])
+      }
+      return read(wanted)
+    })
+    const client = device.openTab()
+    device.answer(page())
+    const { state } = await client.syncNow()
+    expect(isTyped).toBe(true)
+    expect(state).toMatchObject({ status: "waiting", waiting: 1 })
+  })
+
   it("brings back an item that the device lost", async () => {
     const device = await createDevice(joined({}, []))
     device.answer(
@@ -382,6 +530,23 @@ describe("an answer that is not the one expected", () => {
     expect((await device.client.syncNow()).retryAfterMs).toBeNull()
     expect((await device.client.syncNow()).retryAfterMs).toBe(5000)
   })
+
+  it.each([
+    [0, 2500],
+    [1, 7500],
+  ])(
+    "spreads the devices that failed together: %s gives %s ms",
+    async (random, retryAfterMs) => {
+      const device = await createDevice(joined(), {
+        platform: {
+          now: () => NOW,
+          newId: () => "50000000-0000-4000-8000-000000000001",
+          random: () => random,
+        },
+      })
+      expect(await device.client.syncNow()).toMatchObject({ retryAfterMs })
+    },
+  )
 
   it("sends half as much after a message that is too large", async () => {
     const texts = Array.from({ length: 40 }, (_, n) =>
@@ -485,6 +650,7 @@ describe("the texts offered back", () => {
     deletedHere: false,
     offeredAt: iso(NOW),
     closed: false,
+    restored: false,
     ...more,
   })
   const withOffer = (one: OfferedText) =>
@@ -496,6 +662,19 @@ describe("the texts offered back", () => {
     expect(await client.listOffers()).toEqual([
       { ...offer({ closed: true }), name: "Thrown away" },
     ])
+  })
+
+  it("of one deletion come in the same order, whatever the storage says", async () => {
+    const lines = ["b", "a", "c"].map((record) => offer({ record, tasks: [] }))
+    const first = offer({ record: "z", tasks: [], offeredAt: iso(NOW - 1) })
+    for (const stored of [[...lines, first], [first, ...lines].toReversed()]) {
+      const { client } = await createDevice([
+        ...joined({}, []),
+        ...stored.map((one) => ({ do: "offer" as const, offer: one })),
+      ])
+      const records = (await client.listOffers()).map(({ record }) => record)
+      expect(records).toEqual(["z", "a", "b", "c"])
+    }
   })
 
   it("come back whole, under new ids, as repairs that only fill", async () => {
@@ -510,7 +689,108 @@ describe("the texts offered back", () => {
       { action: "create", at: null, seen: 0 },
       { action: "create", at: null, seen: 0 },
     ])
-    expect(offers).toEqual([])
+    // The account may have another text of them already.
+    expect(offers).toEqual([offer({ closed: true, restored: true })])
+  })
+
+  /** The account has each item, with these texts of another device. */
+  const answersWith =
+    (theirs: Readonly<Record<string, Fields>>) =>
+    ({ changes }: SyncRequest) =>
+      ok(
+        page({
+          results: changes.map(({ id, record }) => ({
+            id,
+            status: "ok" as const,
+            version: 42,
+            older: Object.keys(theirs[record] ?? {}),
+          })),
+          records: changes.map(({ kind, record, set }) =>
+            live({ kind, record, fields: { ...set, ...theirs[record] } }, 42),
+          ),
+          position: 42,
+          count: 2,
+        }),
+      )
+  const restoredEvent = getRestoredId({ kind: "personalEvent", record: EVENT })
+  const restoredTask = getRestoredId({ kind: "task", record: TASK })
+  const listTexts = async ({ client }: Device) =>
+    (await client.listOffers()).map(({ fields, tasks, closed }) => [
+      fields.title,
+      ...tasks.map((one) => one.fields.text),
+      closed,
+    ])
+
+  it("are in no list while the account has not answered, and gone once it has them", async () => {
+    const device = await withOffer(offer())
+    await device.client.restoreOffer(offer())
+    expect(await listTexts(device)).toEqual([])
+    device.answer(answersWith({}))
+    await device.client.syncNow()
+    expect((await device.read()).offers).toEqual([])
+  })
+
+  it.each([
+    ["the event", { [restoredEvent]: { title: "Theirs" } }, "Thrown away"],
+    ["a task of it", { [restoredTask]: { text: "Theirs" } }, "with it"],
+  ])(
+    "are offered again when another device brought %s back with another text",
+    async (_, theirs, lost) => {
+      const device = await withOffer(offer())
+      await device.client.restoreOffer(offer())
+      device.setNow(NOW + 29 * DAY)
+      device.answer(answersWith(theirs), page({ position: 42 }))
+      await device.client.syncNow()
+      const { records, offers } = await device.read()
+      expect(JSON.stringify(records)).toContain("Theirs")
+      expect(offers).toMatchObject([
+        { tasks: [], offeredAt: iso(NOW + 29 * DAY) },
+      ])
+      expect(await device.client.listOffers()).toMatchObject([
+        { name: lost, closed: false },
+      ])
+      // The next page says nothing of it.
+      await device.client.syncNow()
+      expect((await device.read()).offers).toEqual(offers)
+    },
+  )
+
+  it("stay in the list when a part of them cannot come back", async () => {
+    const device = await withOffer(offer())
+    await device.write({ do: "put", ...task("Theirs", restoredTask) })
+    await device.client.restoreOffer(offer())
+    expect((await device.read()).offers).toEqual([offer({ closed: true })])
+    expect(await listTexts(device)).toEqual([["Thrown away", "with it", true]])
+  })
+
+  it("come back once when the student presses twice", async () => {
+    const device = await withOffer(offer())
+    await device.client.restoreOffer(offer())
+    const { revision: _, ...first } = await device.read()
+    await device.client.restoreOffer(offer())
+    expect(await device.read()).toMatchObject(first)
+  })
+
+  it("can be deleted, and brought back again, before the account answers", async () => {
+    const device = await withOffer(offer())
+    await device.client.restoreOffer(offer())
+    const restored = { kind: "personalEvent", record: restoredEvent } as const
+    await device.save([{ do: "delete", ...restored }])
+    const { records, queue } = await device.read()
+    expect(records).toEqual([])
+    expect(queue).toMatchObject([{ action: "delete", ...restored, seen: 0 }])
+    // The student did it, so nothing is offered again.
+    expect(await listTexts(device)).toEqual([])
+
+    // An app that undoes a deletion gives the item a new id.
+    const again = "30000000-0000-4000-8000-000000000003"
+    await device.save([
+      { do: "create", ...event({ title: "Thrown away" }, again) },
+    ])
+    expect(await device.read()).toMatchObject({
+      records: [{ record: again, fields: { title: "Thrown away" } }],
+      queue: [{ action: "delete" }, { action: "create", record: again }],
+    })
   })
 
   it("come back as a task alone when nothing is left of the event", async () => {
@@ -525,7 +805,7 @@ describe("the texts offered back", () => {
       },
     ])
     expect(queue).toMatchObject([{ action: "create", at: null, seen: 0 }])
-    expect(offers).toEqual([])
+    expect(offers).toEqual([{ ...lonely, closed: true, restored: true }])
   })
 
   it("come back beside the item that holds another text since", async () => {
@@ -544,7 +824,50 @@ describe("the texts offered back", () => {
       "with it",
       "Thrown away",
     ])
-    expect(offers).toEqual([])
+    // The task is sent already, and may lose. The event has the id that it came from.
+    const { kind, fields } = offer()
+    const record = getEarlierId({ kind, record: EVENT, fields })
+    expect(records[2]?.record).toBe(getRestoredId({ kind, record }))
+    expect(offers).toEqual([offer({ record, closed: true, restored: true })])
+  })
+
+  it.each([
+    ["never had an account", null],
+    ["was in an account that is deleted", { status: "deleted" } as const],
+  ])(
+    "come back on a device that %s, and nothing is queued",
+    async (_, memory) => {
+      const device = await createDevice([
+        ...(memory ? joined(memory, []) : []),
+        { do: "offer", offer: offer() },
+      ])
+      await device.client.restoreOffer(offer())
+      const { records, queue, offers } = await device.read()
+      expect(records).toHaveLength(2)
+      expect([queue, offers]).toEqual([[], []])
+    },
+  )
+
+  it("are not looked for in the records of a device without an open line", async () => {
+    const line = { ...offer(), ...task("sent"), tasks: [] }
+    const sent = task("sent", getRestoredId(line))
+    const fields = ["owner", "text"]
+    const waits = row({ ...sent, action: "create", at: null, fields })
+    const stored = joined({}, [sent], [waits])
+    const isRead = async (...lines: readonly OfferedText[]) => {
+      const device = await createDevice([
+        ...stored,
+        ...lines.map((one) => ({ do: "offer", offer: one }) as const),
+      ])
+      device.setNow(NOW + 31 * DAY)
+      const read = vi.spyOn(device.storage, "read")
+      await device.openTab().start()
+      return read.mock.calls.some(([refs]) => refs.length > 0)
+    }
+    expect(await isRead()).toBe(false)
+    expect(await isRead({ ...line, closed: true })).toBe(false)
+    expect(await isRead({ ...line, closed: true, restored: true })).toBe(true)
+    expect(await isRead(line)).toBe(true)
   })
 
   it("are forgotten after 30 days, with the data set aside", async () => {
@@ -557,6 +880,38 @@ describe("the texts offered back", () => {
     await device.client.start()
     const { offers, setAside } = await device.read()
     expect([offers, setAside]).toEqual([[], null])
+  })
+
+  const FULL = { field: null, reason: "account_full" } as const
+  const back = { closed: true, restored: true }
+  it.each([
+    ["stay while their text waits for its answer", [], {}, 1],
+    ["are forgotten when their text was refused", [FULL], {}, 0],
+    ["stay once brought back, while their text waits", [], back, 1],
+    [
+      "stay once brought back, while the account refuses their text",
+      [FULL],
+      back,
+      1,
+    ],
+    ["are forgotten when the student closed them", [], { closed: true }, 0],
+  ])("%s, 31 days later", async (_, refused, more, left) => {
+    const line = { ...offer(more), ...task("sent"), tasks: [] }
+    const sent = task("sent", getRestoredId(line))
+    const creation = row({
+      ...sent,
+      action: "create",
+      fields: ["owner", "text"],
+      at: null,
+      refused,
+    })
+    const device = await createDevice([
+      ...joined({}, [sent], [creation]),
+      { do: "offer", offer: line },
+    ])
+    device.setNow(NOW + 31 * DAY)
+    await device.client.start()
+    expect((await device.read()).offers).toHaveLength(left)
   })
 })
 

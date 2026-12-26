@@ -1,11 +1,11 @@
 import SearchRounded from "@mui/icons-material/SearchRounded"
 import InputAdornment from "@mui/material/InputAdornment"
 import Stack from "@mui/material/Stack"
-import TextField from "@mui/material/TextField"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { SuspenseErrorBoundary } from "@/components/SuspenseErrorBoundary"
 import type { SchoolOption } from "../../types"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import { LoadingSpinnerUI } from "./LoadingSpinnerUI"
 import { SchoolResults } from "./SchoolResults"
 
@@ -22,7 +22,7 @@ export function SchoolPicker({
   const [query, setQuery] = useState("")
   return (
     <Stack spacing={3}>
-      <TextField
+      <CalendarTextFieldUI
         autoFocus
         fullWidth
         placeholder={t("addCalendar.school.searchPlaceholder")}

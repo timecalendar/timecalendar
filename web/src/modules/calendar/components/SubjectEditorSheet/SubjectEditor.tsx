@@ -38,9 +38,12 @@ const changesOf = (
 export function SubjectEditor({
   subject,
   onClose,
+  answersBar,
 }: {
   subject: DistinctSubject
   onClose: () => void
+  /** The bar of the sheet, where its buttons stay in view. */
+  answersBar: HTMLElement | null
 }) {
   const { t } = useTranslation("calendar")
   const toast = useToast()
@@ -88,6 +91,7 @@ export function SubjectEditor({
       onSubmit={(values) => void save(values)}
       onReset={subject.isCustomized ? () => void reset() : undefined}
       onCancel={onClose}
+      answersBar={answersBar}
     />
   )
 }

@@ -4,6 +4,7 @@ import { startOfMonth } from "date-fns"
 import { useState } from "react"
 import { fn } from "storybook/test"
 import { MiniMonthCalendar } from "./MiniMonthCalendar"
+import { showOnce } from "../../testing/weeklySeries"
 import { STORY_NOW, weekEvents } from "../storyFixtures"
 
 const meta = {
@@ -12,7 +13,7 @@ const meta = {
   args: {
     anchorDate: STORY_NOW,
     now: STORY_NOW,
-    events: weekEvents,
+    events: showOnce(weekEvents),
     onSelectDate: fn(),
   },
   decorators: [
@@ -46,4 +47,4 @@ export const Interactive: Story = {
   },
 }
 
-export const WithoutCourses: Story = { args: { events: [] } }
+export const WithoutCourses: Story = { args: { events: showOnce([]) } }

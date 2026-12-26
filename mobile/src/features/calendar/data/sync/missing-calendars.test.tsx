@@ -1,6 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { act, renderHook } from "@testing-library/react-native"
+import { act, renderHook, waitFor } from "@testing-library/react-native"
 
 import { customFetch } from "@/api/mutator"
 import {
@@ -19,21 +19,28 @@ import {
   addAgain,
   findAll,
   isAvailableAgain,
+  markRefreshProblemsRead,
   nameToShare,
   remove,
   setVisible,
   updateName,
   upsert,
+  useRefreshProblems,
   type UserCalendar,
 } from "@/features/calendar-sources/data/user-calendars"
+import { useCalendarImportResult } from "@/features/calendar-sources/ui/use-calendar-import-result"
+import { hideClass, startClassMarks } from "@/features/class-marks/data"
+import { addTask } from "@/features/event-checklists/data/repository"
+import { loadTasks } from "@/features/event-checklists/data/tasks"
 import {
   clearAppDatabase,
   migrateAppDatabase,
 } from "@/test-support/app-database"
+import { marksOfToday } from "@/test-support/class-marks-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { createTestQueryClient } from "@/test-support/query-client"
 import { refreshAnswer } from "@/test-support/refresh-answer"
-import { signIn } from "@/test-support/sync-memory"
+import { applyToPhone, signIn } from "@/test-support/sync-memory"
 import {
   insertOldTask,
   insertPersonalEvent,
@@ -82,20 +89,28 @@ beforeEach(() => {
 
 afterEach(() => queries.clear())
 
+/** The school gave the classes a minute ago. */
+const READ_AT = new Date(Date.now() - 60_000).toISOString()
+
 const calendar = (id: string, name = `Name ${id}`): UserCalendar => ({
   id,
   token: `token-${id}`,
   name,
   schoolName: "School",
   schoolId: undefined,
-  lastUpdatedAt: new Date("2026-12-01T08:00:00.000Z"),
+  lastUpdatedAt: new Date(READ_AT),
   createdAt: new Date("2026-12-01T08:00:00.000Z"),
   visible: true,
 })
 
 /** The calendar as the server sends it, with these classes. */
-const sent = (id: string, uids: string[], name = `Name ${id}`) => ({
-  calendar: { id, token: `token-${id}`, name },
+const sent = (
+  id: string,
+  uids: string[],
+  name = `Name ${id}`,
+  lastUpdatedAt = READ_AT,
+) => ({
+  calendar: { id, token: `token-${id}`, name, lastUpdatedAt },
   events: uids.map((uid) => ({
     uid,
     title: `Class ${uid}`,
@@ -570,6 +585,327 @@ describe("a missing calendar added again", () => {
     await remove("a")
     expect((await findAll()).map(({ id }) => id)).toEqual(["b"])
     expect(classes()).toEqual({ b: ["b-new"] })
+  })
+})
+
+// The account said that it has no calendar for this subscription: the phone forgets the
+// link. The student can still see the classes, and add the calendar again.
+describe("a calendar without a link any more", () => {
+  const forgetLink = (id: string) =>
+    applyToPhone({
+      do: "put",
+      kind: "calendar",
+      record: subscriptionOf(id),
+      fields: {},
+      calendar: null,
+    })
+  const askedTokens = () =>
+    mockFetch.mock.calls.map(([, { body }]) => JSON.parse(body).tokens)
+
+  beforeEach(async () => {
+    await hold("a", "b")
+    await signIn()
+    await forgetLink("a")
+    mockFetch.mockClear()
+  })
+
+  it("is not asked for, and stays missing with its classes", async () => {
+    await refresh(refreshAnswer([sent("b", ["b-new"])]))
+    expect(askedTokens()).toEqual([["token-b"]])
+    expect(await missingIds()).toEqual(["a"])
+    expect(classes()).toEqual({ a: ["a-old"], b: ["b-new"] })
+  })
+
+  it("asks nothing at all when it is the only one", async () => {
+    await remove("b")
+    expect(await refresh(refreshAnswer([]))).toEqual({ status: "no-calendars" })
+    expect(mockFetch).not.toHaveBeenCalled()
+    expect(classes()).toEqual({ a: ["a-old"] })
+  })
+
+  describe("when the answer to an earlier refresh comes late", () => {
+    const LATER = new Date(Date.now() + 60_000).toISOString()
+
+    /** The phone holds the link "token-a" again, and "a" changes during the refresh. */
+    const refreshDuring = async (
+      change: () => Promise<void>,
+      uids: string[],
+    ): Promise<CalendarSyncOutcome> => {
+      db.update(userCalendars)
+        .set({ token: "token-a", unavailableSince: null })
+        .where(eq(userCalendars.id, "a"))
+        .run()
+      mockFetch.mockImplementationOnce(async () => {
+        await change()
+        return refreshAnswer([
+          sent("a", uids, "Name a", LATER),
+          sent("b", ["b-new"], "Name b", LATER),
+        ])
+      })
+      const { result } = await renderHook(() => useSyncCalendars(), {
+        wrapper: queries.wrapper,
+      })
+      let outcome!: CalendarSyncOutcome
+      await act(async () => {
+        outcome = await result.current.sync()
+      })
+      expect(askedTokens()).toEqual([["token-a", "token-b"]])
+      return outcome
+    }
+
+    it.each([
+      ["no class", []],
+      ["other classes", ["a-new"]],
+      ["a class of the other calendar", ["b-new"]],
+    ])("with %s, it stays missing with its old ones", async (_, uids) => {
+      const outcome = await refreshDuring(() => forgetLink("a"), uids)
+      expect(rowOf("a").token).toBe("")
+      expect(await missingIds()).toEqual(["a"])
+      expect(classes()).toEqual({ a: ["a-old"], b: ["b-new"] })
+      expect(rowOf("a").lastUpdatedAt).toBe(READ_AT)
+      expect(rowOf("b").lastUpdatedAt).toBe(LATER)
+      expect(outcome).toEqual({ ...READY, received: new Set(["b"]) })
+    })
+
+    it("keeps its classes when its link was replaced", async () => {
+      const replaceLink = async () => {
+        db.update(userCalendars)
+          .set({ token: "token-a-2" })
+          .where(eq(userCalendars.id, "a"))
+          .run()
+      }
+      await refreshDuring(replaceLink, [])
+      expect(classes()).toEqual({ a: ["a-old"], b: ["b-new"] })
+      expect(rowOf("a").lastUpdatedAt).toBe(READ_AT)
+    })
+  })
+
+  it("takes a new link, and keeps its subscription and its classes", async () => {
+    const subscriptionId = subscriptionOf("a")
+    await expect(isAvailableAgain(subscriptionId)).resolves.toBe(false)
+    await expect(addAgain(subscriptionId, calendar("new"))).resolves.toBe(
+      "added",
+    )
+    expect(rowOf("new")).toMatchObject({
+      subscriptionId,
+      token: "token-new",
+      unavailableSince: null,
+    })
+    expect(classes()).toEqual({ new: ["a-old"], b: ["b-old"] })
+  })
+
+  it("is removed with its classes", async () => {
+    await remove("a")
+    expect((await findAll()).map(({ id }) => id)).toEqual(["b"])
+    expect(classes()).toEqual({ b: ["b-old"] })
+  })
+})
+
+it("an import succeeds when the account merges the calendar during the refresh", async () => {
+  await hold("a")
+  await signIn()
+  await upsert(calendar("imported"))
+  const [from, to] = [subscriptionOf("imported"), subscriptionOf("a")]
+  const later = new Date(Date.now() + 60_000).toISOString()
+  mockFetch.mockImplementationOnce(async () => {
+    await applyToPhone({ do: "moveCalendar", from, to })
+    return refreshAnswer([
+      sent("a", ["a-new"], "Name a", later),
+      sent("imported", ["imported-new"], "Name imported", later),
+    ])
+  })
+  const { result } = await renderHook(
+    () => useCalendarImportResult("imported"),
+    { wrapper: queries.wrapper },
+  )
+  await waitFor(() => expect(result.current.phase).not.toBe("loading"))
+  expect(result.current.phase).toBe("success")
+  expect((await findAll()).map(({ id }) => id)).toEqual(["a"])
+  expect(classes()).toEqual({ a: ["a-new"] })
+  expect(rowOf("a").lastUpdatedAt).toBe(later)
+})
+
+describe("a calendar that the server can no longer refresh", () => {
+  const dead = {
+    state: "link_dead",
+    since: "2026-12-10T07:00:00.000Z",
+    isEmpty: false,
+    needsNewLink: true,
+  }
+  const silent = { ...dead, state: "school_silent", needsNewLink: false }
+
+  /** The server still gives the last classes it read. */
+  const refreshWith = (problem: unknown) =>
+    refresh(
+      refreshAnswer([sent("a", ["a-old"])], {
+        problems: { "token-a": problem },
+      }),
+    )
+
+  const problems = async () => {
+    const { result, unmount } = await renderHook(() => useRefreshProblems())
+    const found = Object.fromEntries(result.current)
+    await unmount()
+    return found
+  }
+
+  beforeEach(async () => {
+    await hold("a")
+  })
+
+  it("is known by its reason until it works again", async () => {
+    await expect(refreshWith(dead)).resolves.toMatchObject(READY)
+    expect(await problems()).toEqual({ a: { ...dead, isRead: false } })
+    expect(classes()).toEqual({ a: ["a-old"] })
+
+    await refresh(refreshAnswer([sent("a", ["a-new"])]))
+    expect(await problems()).toEqual({})
+  })
+
+  it("keeps what is known when a refresh fails", async () => {
+    await refreshWith(dead)
+    await refresh(new Error("offline"))
+    expect(await problems()).toEqual({ a: { ...dead, isRead: false } })
+  })
+
+  it("has a date that a screen can show, whatever the offset", async () => {
+    await refreshWith({ ...dead, since: "2026-12-10T07:00:00.000+25:00" })
+    expect((await problems()).a?.since).toBe("2026-12-09T06:00:00.000Z")
+  })
+
+  it("stays read, until the student has something else to do", async () => {
+    await refreshWith(silent)
+    markRefreshProblemsRead(["a"])
+    await refreshWith({ ...silent, since: "2026-12-11T07:00:00.000Z" })
+    expect(await problems()).toMatchObject({ a: { isRead: true } })
+    await refreshWith({ ...silent, needsNewLink: true })
+    expect(await problems()).toMatchObject({ a: { isRead: false } })
+    markRefreshProblemsRead(["a"])
+    await refreshWith(dead)
+    expect(await problems()).toMatchObject({ a: { isRead: false } })
+  })
+
+  it.each([
+    ["a reason of a later version", { ...dead, state: "paused" }],
+    ["a date that is none", { ...dead, since: "soon" }],
+    [
+      "a day that does not exist",
+      { ...dead, since: "2026-02-30T00:00:00.000Z" },
+    ],
+    ["a text", "link_dead"],
+    ["null", null],
+  ])("says nothing of %s, and gets its classes", async (_, problem) => {
+    await expect(refreshWith(problem)).resolves.toMatchObject(READY)
+    expect(await problems()).toEqual({})
+  })
+
+  /** The new link of the school: the same class under another id. */
+  const newLink = () => {
+    const answer = sent("new", ["a-new"], "Name of the new link")
+    const events = answer.events.map((event) => ({
+      ...event,
+      title: "Class a-old",
+    }))
+    return refreshAnswer([{ ...answer, events }])
+  }
+
+  it("takes a new link, and keeps all that the student made", async () => {
+    db.update(userCalendars).set({ color: "#AA0000" }).run()
+    writeStudentEdits([
+      {
+        do: "change",
+        kind: "calendar",
+        record: subscriptionOf("a"),
+        fields: { name: "My calendar" },
+      },
+    ])
+    addTask("a-old", "Read chapter 3")
+    insertPersonalEvent("dentist")
+    startClassMarks()
+    hideClass("a-old")
+    expect(marksOfToday().uidHiddenEvents).toEqual(["a-old"])
+    await refreshWith(dead)
+    const subscriptionId = subscriptionOf("a")
+    await expect(isAvailableAgain(subscriptionId)).resolves.toBe(false)
+    await expect(
+      addAgain(subscriptionId, calendar("new", "Name of the new link")),
+    ).resolves.toBe("added")
+
+    expect((await findAll()).map(({ id }) => id)).toEqual(["new"])
+    expect(classes()).toEqual({ new: ["a-old"] })
+    expect(await problems()).toEqual({})
+    await refresh(newLink())
+    expect(rowOf("new")).toMatchObject({
+      subscriptionId,
+      color: "#AA0000",
+      name: "My calendar",
+    })
+    expect(classes()).toEqual({ new: ["a-new"] })
+    expect(marksOfToday().uidHiddenEvents).toEqual(["a-new"])
+    expect(
+      loadTasks()
+        .byEvent.get("a-new")
+        ?.map(({ item }) => item.content),
+    ).toEqual(["Read chapter 3"])
+    expect(db.select().from(personalEvents).all()).toHaveLength(1)
+  })
+
+  it("keeps what is on its classes when another calendar has the same ones", async () => {
+    const twin = (id: string, uid: string) => {
+      const answer = sent(id, [uid])
+      return {
+        ...answer,
+        events: answer.events.map((event) => ({ ...event, title: "Maths" })),
+      }
+    }
+    await upsert(calendar("other"))
+    await refresh(refreshAnswer([twin("a", "a-old"), twin("other", "other-1")]))
+    addTask("a-old", "Read chapter 3")
+    startClassMarks()
+    hideClass("a-old")
+    expect(marksOfToday().uidHiddenEvents).toEqual(["a-old"])
+
+    const contentOn = (uid: string) =>
+      loadTasks()
+        .byEvent.get(uid)
+        ?.map(({ item }) => item.content)
+    // A second new link too: the copies still name the first calendar.
+    for (const id of ["new", "newer"]) {
+      const before = id === "new" ? "a" : "new"
+      db.update(userCalendars)
+        .set({ unavailableSince: READ_AT })
+        .where(eq(userCalendars.id, before))
+        .run()
+      await addAgain(subscriptionOf(before), calendar(id))
+      await refresh(
+        refreshAnswer([twin(id, `${id}-1`), twin("other", "other-1")]),
+      )
+      expect(marksOfToday().uidHiddenEvents).toEqual([`${id}-1`])
+      expect(contentOn(`${id}-1`)).toEqual(["Read chapter 3"])
+      expect(contentOn("other-1")).toBeUndefined()
+    }
+  })
+
+  it("replaces nothing when its link works again meanwhile", async () => {
+    await refreshWith(dead)
+    await refresh(refreshAnswer([sent("a", ["a-new"])]))
+    await expect(addAgain(subscriptionOf("a"), calendar("new"))).resolves.toBe(
+      "availableAgain",
+    )
+    expect(classes()).toEqual({ a: ["a-new"] })
+  })
+
+  it("takes the new link when a refresh meanwhile says nothing of the dead one", async () => {
+    await refreshWith(dead)
+    const old = sent("a", ["a-old"], "Name a", dead.since)
+    await refresh(refreshAnswer([old]))
+    expect(await problems()).toEqual({})
+    const subscriptionId = subscriptionOf("a")
+    await expect(isAvailableAgain(subscriptionId)).resolves.toBe(false)
+    await expect(addAgain(subscriptionId, calendar("new"))).resolves.toBe(
+      "added",
+    )
+    expect((await findAll()).map(({ id }) => id)).toEqual(["new"])
   })
 })
 

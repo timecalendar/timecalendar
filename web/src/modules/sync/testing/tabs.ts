@@ -3,15 +3,17 @@ import {
   getNotInAccount,
   type NetworkAnswer,
   type SyncOperation,
+  SYNC_FORMAT,
 } from "@timecalendar/client-core/sync"
+import { compare } from "@timecalendar/client-core/sync/comparison"
+import { createSyncClient } from "@timecalendar/client-core/sync/engine"
 import { PERSON_COOKIE, writeSignedIn } from "@/lib/session/signedIn"
 import type * as LocalDatabase from "../../calendar/store/localDatabase"
 import type { Backend } from "../../calendar/store/workspaceBackend"
 import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
 import { ACCOUNT_STORAGE_KEY, readSignedIn } from "../session/accountMarker"
 import type * as AccountSession from "../session/accountSession"
-import { JOINED } from "./memory"
-import { queueEdit } from "./queueEdit"
+import { JOINED, offerOf } from "./memory"
 
 const ALL = [
   "records",
@@ -53,7 +55,7 @@ export function signInBrowser(name: string, keep = true) {
 export const removeCookie = () => setCookie("", "; Max-Age=0")
 
 /** Any request of this browser: a session without its cookie ends there. */
-async function askServer<Answer>(
+export async function askServer<Answer>(
   answer: () => Answer,
   hold?: Promise<void>,
 ): Promise<Answer> {
@@ -124,15 +126,14 @@ async function loadPage(onStep: OnStep) {
   vi.doMock("../session/loadAccountSession", () => ({
     loadAccountSession: () => own.promise,
   }))
-  const [store, session, sender, { engine }] = await Promise.all([
+  const [store, session, sender, publicPage] = await Promise.all([
     import("../../calendar/store/calendarStore"),
     import("../session/accountSession"),
     import("../session/sender"),
-    import("../engine"),
+    import("../session/publicPage"),
   ])
   own.resolve(session)
-  engine.queueEdit = queueEdit
-  return { store, session, sender }
+  return { store, session, sender, publicPage }
 }
 
 export type Tab = Awaited<ReturnType<typeof openTab>>
@@ -145,7 +146,7 @@ export async function openTab() {
     loading = page
     return page
   }
-  let { store, session, sender } = await load()
+  let { store, session, sender, publicPage } = await load()
 
   const state = () => session.useAccountSession.getState()
   const account = () => state().account
@@ -167,7 +168,7 @@ export async function openTab() {
   const replace = async (meanwhile = () => {}) => {
     await store.closeWorkspace()
     meanwhile()
-    ;({ store, session, sender } = await load())
+    ;({ store, session, sender, publicPage } = await load())
     await store.openWorkspace()
   }
   /** The engine erases the account of this page, once nothing changes it. */
@@ -195,6 +196,12 @@ export async function openTab() {
     account,
     storage,
     apply,
+    /** Nothing waits, and a text that another device deleted is still offered. */
+    keepOnlyAnOffer: async () => {
+      const { queue } = await storage().read([])
+      const sent = { do: "unqueue", ids: queue.map(({ id }) => id) } as const
+      return apply(sent, offerOf("deleted elsewhere"))
+    },
     /** The name of the student whose account is there. */
     student: () => (account() ? nameOf(account()!.person) : null),
     canOpenAccount: () => session.canOpenAccount(),
@@ -230,6 +237,8 @@ export async function openTab() {
       const ending = account()!
       let rest = await ending.readRest()
       for (;;) {
+        // The question goes with the page.
+        if (!ending.isOpen()) return { confirmed: 0, hasOtherTabs: false }
         const now = await ending.endRest(rest)
         if (!now) break
         rest = now
@@ -255,7 +264,14 @@ export async function openTab() {
         () => false,
       )
       await onErased(isErased)
-      await ending.leave(visit)
+      await ending.leave(visit, true)
+    },
+    /** The public page deleted the account, and signed this browser out. */
+    deleteOnPublicPage: async ({ person, signIn } = readSignedIn()!) => {
+      server.deleted.add(nameOf(person))
+      server.session = null
+      removeCookie()
+      await publicPage.removeDeleted(person, signIn)
     },
     /** The student comes to this page. The others can hear it here too. */
     focus: async () => {
@@ -263,10 +279,15 @@ export async function openTab() {
       else window.dispatchEvent(new Event("focus"))
     },
     cleanLeft: () => session.cleanLeft(),
-    /** The button of an emptied page: it loads once all of it is cleaned. */
+    /**
+     * The button of an emptied page: it loads once all of it is cleaned. Resolves
+     * to the number of lost edits that the page says then.
+     */
     press: async () => {
       if (state().left?.isCleaned === false) await session.cleanLeft()
-      if (state().left?.isCleaned !== false) await replace()
+      const { left } = state()
+      if (left?.isCleaned !== false) await replace()
+      return left?.lost ?? 0
     },
     /** The buttons of the question; the page loads once it is over. */
     remove: async (confirmed: number | null) => {
@@ -274,8 +295,9 @@ export async function openTab() {
       if (answer.status === "done") await replace()
       return answer
     },
-    cancel: async () => {
+    cancel: async (onCancelled = () => {}) => {
       await state().question!.cancel()
+      onCancelled()
       await replace()
     },
     /** The student did not say yet what to do with the calendar of before. */
@@ -288,9 +310,9 @@ export async function openTab() {
     },
     /**
      * One run of the engine. Resolves to what our server said, if it did. Its
-     * answer waits for `hold`.
+     * answer waits for `hold`, and `onDecided` tells that it is on the way.
      */
-    ask: async (hold?: Promise<void>) => {
+    ask: async (hold?: Promise<void>, onDecided?: () => void) => {
       type Code = "ACCOUNT_DELETED" | "OTHER_ACCOUNT" | "UNAUTHENTICATED"
       const its = tab.student()!
       let said: Code | "accepted" | null = null
@@ -305,6 +327,7 @@ export async function openTab() {
           said = await askServer(() => {
             const code = decide()
             if (code === "accepted") server.receive(its, notes as string[])
+            onDecided?.()
             return code
           }, hold)
         } catch {
@@ -326,7 +349,8 @@ export async function openTab() {
       const { network, run } = sender.createSender(
         {
           sync: async (request) => {
-            const said = await answer(request as unknown as unknown[])
+            const { notes } = request as unknown as { notes: unknown[] }
+            const said = await answer(notes)
             // The stand-in for the engine reads no more in it.
             const answered = {
               status: "ok",
@@ -341,10 +365,11 @@ export async function openTab() {
         sending,
       )
       await run(async () => {
-        const { queue } = await sending.storage.read([])
+        const { queue, memory: own } = await sending.storage.read([])
         const { records } = await sending.storage.read(queue)
         const notes = records.map(({ fields }) => fields.note)
-        const { status } = await network.sync(notes as never)
+        const request = { account: own?.account, notes }
+        const { status } = await network.sync(request as never)
         if (status !== "ok") return
         // An edit made meanwhile is sent next time.
         const { revision, queue: now, memory } = await sending.storage.read([])
@@ -383,6 +408,50 @@ export async function openTab() {
   return tab
 }
 
+/** Stops a page before a step of its own, until `wake`. */
+export const sleepAt = (
+  tab: Tab,
+  when: (step: Step, name: string) => boolean,
+) => {
+  const asleep = Promise.withResolvers<void>()
+  const { promise, resolve } = Promise.withResolvers<void>()
+  tab.onStep((step, name) => {
+    if (!when(step, name)) return
+    tab.onStep(null)
+    asleep.resolve()
+    return promise
+  })
+  return { asleep: asleep.promise, wake: resolve }
+}
+
+const later = () =>
+  Promise.resolve({ status: "none", isOffline: false } as const)
+
+/** The real engine, on the account of a page. It asks nobody anything. */
+export const engineOf = (
+  tab: Tab,
+  more: Partial<Parameters<typeof createSyncClient>[0]> = {},
+) =>
+  createSyncClient({
+    storage: tab.storage(),
+    whenDeleted: "removeData",
+    format: SYNC_FORMAT,
+    platform: {
+      now: Date.now,
+      newId: () => crypto.randomUUID(),
+      random: Math.random,
+    },
+    server: JOINED.server,
+    compare,
+    network: {
+      sync: later,
+      readAccount: later,
+      startAccount: later,
+      matchCalendars: later,
+    },
+    ...more,
+  })
+
 /** Every page hears that another one changed the account. */
 export const tellTabs = () =>
   window.dispatchEvent(
@@ -391,8 +460,19 @@ export const tellTabs = () =>
 /** Every page is shown again after a sleep: nobody told it anything. */
 export const wakeTabs = () => window.dispatchEvent(new Event("pageshow"))
 
+const channels = new Set<BroadcastChannel>()
+/** A page leaves its channel open until it is closed, and none is closed here. */
+globalThis.BroadcastChannel = class extends BroadcastChannel {
+  constructor(name: string) {
+    super(name)
+    channels.add(this)
+  }
+}
+
 /** An empty browser, where nobody is signed in. Every page must be closed. */
 export async function emptyBrowser() {
+  for (const channel of channels) channel.close()
+  channels.clear()
   server.session = null
   server.deleted.clear()
   server.isOnline = true

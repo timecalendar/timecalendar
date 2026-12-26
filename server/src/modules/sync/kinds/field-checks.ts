@@ -18,7 +18,7 @@ export type FieldCheck = (value: unknown) => Checked
 
 const INVALID: Checked = { reason: "invalid" }
 
-const only =
+export const only =
   (isValid: (value: unknown) => boolean): FieldCheck =>
   (value) =>
     isValid(value) ? { value } : INVALID

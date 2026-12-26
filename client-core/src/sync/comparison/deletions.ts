@@ -6,11 +6,16 @@ import type {
   OfferedText,
   QueueRow,
   RecordRef,
-  Snapshot,
 } from "../contract"
 import { isKnownKind, KINDS } from "../contract"
+import {
+  getReplacing,
+  getTexts,
+  hasTextBeside,
+  offerOver,
+} from "../engine/earlierOffers"
 import { groupTasks, type InAccount, type Plan } from "./plan"
-import { getEventOf, has, keyOf, textsOf } from "./values"
+import { getEventOf, has, isOfferedField, keyOf, textsOf } from "./values"
 
 const eventKey = (record: string) => keyOf({ kind: "personalEvent", record })
 
@@ -21,38 +26,92 @@ type Lost = RecordRef & {
   readonly deletedHere: boolean
   /** The deletion threw away a text that its author may not have seen. */
   readonly isUnseen: boolean
+  /** As this device shows it, when a restore may have taken that from the account. */
+  readonly held?: LocalRecord
 }
 
 type Context = {
   readonly plan: Plan
   readonly account: InAccount
-  readonly device: Snapshot
   readonly now: Instant
   /**
    * What this device held may never have reached the account that deleted it:
    * when joining, and after a restore when the deletion is newer than it.
    */
   readonly isUnseenAt: (version: number) => boolean
+  /**
+   * Then two texts may be of the same student, and nothing says which was last:
+   * both are offered. A device that joins says the difference instead.
+   */
+  readonly areBothOffered: boolean
+  /**
+   * This device has not heard of the deletions above it. It offers their texts
+   * without holding the item, as it does when they come in a page: its tables
+   * may have been emptied.
+   */
+  readonly heardUpTo: number
 }
 
-/** False for what is emptied and never deleted, and for a waiting newer kind. */
+/**
+ * False for what is emptied and never deleted, and for a newer kind with a change that
+ * a student typed. What is only given back wins over nothing.
+ */
 const canBeRemoved = (kind: string, rows: readonly QueueRow[]) =>
-  isKnownKind(kind) ? KINDS[kind].deletable : rows.length === 0
+  isKnownKind(kind)
+    ? KINDS[kind].deletable
+    : rows.every(({ at }) => at === null)
 
-/** The last text of the account, with what was typed here and never sent. */
-function getLastText(
-  item: LocalRecord | undefined,
-  rows: readonly QueueRow[],
-  marker: AnyRecord | undefined,
-): Fields {
-  const names = rows.flatMap(({ fields }) => fields)
-  const typedHere = Object.entries(item?.fields ?? {}).filter(([name]) =>
-    names.includes(name),
+/** A value that is only sent back hides nothing: nobody typed it now. */
+const getTypedFields = (rows: readonly QueueRow[]) =>
+  rows.filter(({ at }) => at !== null).flatMap(({ fields }) => fields)
+
+const getTyped = (item: LocalRecord, rows: readonly QueueRow[]): Fields => {
+  const names = getTypedFields(rows)
+  return Object.fromEntries(
+    Object.entries(item.fields).filter(([name]) => names.includes(name)),
   )
+}
+
+/**
+ * It only says that a text is empty now, or gives back that something was cleared: nobody
+ * misses that, as in a page.
+ */
+const isClearedOnly = ({ action, at, fields }: QueueRow, item: LocalRecord) => {
+  const values = Object.fromEntries(
+    fields.map((name) => [name, item.fields[name] ?? null]),
+  )
+  return (
+    action === "set" &&
+    !hasTextBeside(item.kind, values, {}) &&
+    fields.every(
+      (name) =>
+        isOfferedField(item.kind, name) ||
+        (at === null && values[name] === null),
+    )
+  )
+}
+
+/** This device gives back a text that a restore took. */
+const isSentBack = (rows: readonly QueueRow[]) =>
+  rows.some(
+    ({ kind, at, fields }) =>
+      at === null && fields.some((name) => isOfferedField(kind, name)),
+  )
+
+/**
+ * The last text of the account, with what was typed here in its place. The deletion
+ * carries the whole item. So when this device's own text has a line of its own, nothing
+ * that it only shows goes into this one.
+ */
+function getLastText(
+  { fields }: LocalRecord,
+  replacing: Fields,
+  { marker, isHeld }: { marker: AnyRecord | undefined; isHeld: boolean },
+): Fields {
   return {
-    ...item?.fields,
+    ...(!(isHeld && marker?.discarded) && fields),
     ...marker?.discarded,
-    ...Object.fromEntries(typedHere),
+    ...replacing,
   }
 }
 
@@ -63,10 +122,11 @@ function sayOtherText(
   rows: readonly QueueRow[],
   discarded: Fields,
 ) {
+  const names = getTypedFields(rows)
   for (const [name, value] of Object.entries(item.fields)) {
     const inAccount = discarded[name]
     if (inAccount === undefined) continue
-    if (rows.some(({ fields }) => fields.includes(name))) continue
+    if (names.includes(name)) continue
     plan.addDifference(item, name, value, inAccount, discarded)
   }
 }
@@ -92,16 +152,29 @@ export function applyDeletions(context: Context) {
   }
   for (const item of plan.listRecords()) {
     const key = keyOf(item)
-    const rows = plan.rowsOf(key)
+    const all = plan.rowsOf(key)
+    const rows = all.filter((row) => !isClearedOnly(row, item))
     const marker = account.deleted.get(key)
     if (!marker && !isGoneWithEvent(item)) continue
-    if (!canBeRemoved(item.kind, rows)) continue
-    if (marker?.discarded && context.isUnseenAt(marker.version))
-      sayOtherText(plan, item, rows, marker.discarded)
+    if (!canBeRemoved(item.kind, all)) continue
+    const hasOtherText =
+      marker?.discarded !== undefined && context.isUnseenAt(marker.version)
+    if (hasOtherText) sayOtherText(plan, item, all, marker.discarded)
+    // What was cleared counts here: it replaces a text that this device had received.
+    const typed = getTyped(item, all)
+    const replacing = getReplacing(
+      { typed, rows: all },
+      item.kind,
+      marker ?? {},
+    )
+    const isHeld =
+      hasTextBeside(item.kind, typed, replacing) ||
+      (context.areBothOffered && (hasOtherText || isSentBack(rows)))
     lost.push({
+      ...(isHeld && { held: item }),
       kind: item.kind,
       record: item.record,
-      fields: getLastText(item, rows, marker),
+      fields: getLastText(item, replacing, { marker, isHeld }),
       deletedHere: rows.some(isDeletion),
       isUnseen:
         rows.length > 0 ||
@@ -111,12 +184,25 @@ export function applyDeletions(context: Context) {
     })
     plan.remove(key)
   }
+  const isLost = new Set(lost.map(keyOf))
+  for (const [key, marker] of account.deleted) {
+    const { kind, record, version, discarded } = marker
+    if (!discarded || version <= context.heardUpTo || isLost.has(key)) continue
+    lost.push({
+      kind,
+      record,
+      fields: discarded,
+      deletedHere: plan.rowsOf(key).some(isDeletion),
+      isUnseen: true,
+    })
+    isLost.add(key)
+  }
   // Deleted here and in the account: the rows have nothing left to say.
   for (const [key, rows] of plan.rows) {
     const marker = account.deleted.get(key)
     if (!marker || plan.records.has(key)) continue
     const { kind, record, discarded } = marker
-    if (discarded && rows.some(isDeletion))
+    if (discarded && rows.some(isDeletion) && !isLost.has(key))
       lost.push({
         kind,
         record,
@@ -130,7 +216,7 @@ export function applyDeletions(context: Context) {
 }
 
 /** One line for an event with all its tasks, one for a task deleted alone. */
-function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
+function offerBack({ plan, account, now }: Context, lost: Lost[]) {
   const events = new Map(
     lost.flatMap((item) =>
       item.kind === "personalEvent" ? [[item.record, item]] : [],
@@ -141,46 +227,53 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
     account.deleted.values(),
     ({ discarded }) => discarded,
   )
-  const offers = new Map(device.offers.map((offer) => [keyOf(offer), offer]))
-  const openTaskOffers = groupTasks(
-    device.offers.filter(({ closed }) => !closed),
-    ({ fields }) => fields,
-  )
+  // Read again for each item: the one before it may have moved a line, or ended it.
+  const findOffer = (key: string): OfferedText | undefined =>
+    plan.offers.find((offer) => keyOf(offer) === key)
+  const getOpenEventOf = ({ kind, fields, closed }: OfferedText) =>
+    closed ? null : getEventOf(kind, fields)
 
   const offerItem = (
     item: Pick<Lost, "kind" | "record" | "fields" | "deletedHere">,
     tasks: readonly LocalRecord[],
+    lines: Pick<Parameters<typeof offerOver>[1], "joined" | "held">,
   ) => {
     const { kind, record, fields } = item
-    const old = offers.get(keyOf(item))
-    plan.offer({
+    const old = findOffer(keyOf(item))
+    const next = {
       kind,
       record,
-      fields: { ...old?.fields, ...fields },
+      fields,
       tasks,
       deletedHere: item.deletedHere || old?.deletedHere === true,
       offeredAt: old?.offeredAt ?? now,
       closed: old?.closed ?? false,
-    })
+      restored: false,
+    }
+    offerOver(plan, { ...lines, offers: plan.offers, next, now })
   }
 
   const offered = new Set<string>()
   const offerEvent = (event: string) => {
     if (offered.has(event)) return true
-    const old: OfferedText | undefined = offers.get(eventKey(event))
-    const own = events.get(event)
     const marker = account.deleted.get(eventKey(event))
-    const fields = own?.fields ?? old?.fields ?? marker?.discarded
-    if (!fields || !marker) return false
+    if (!marker) return false
+    const old = findOffer(eventKey(event))
+    const own = events.get(event)
+    // Nobody misses a text that was seen: what was offered before it stays.
+    const fields = own?.isUnseen
+      ? own.fields
+      : (old?.fields ?? own?.fields ?? marker.discarded)
+    if (!fields) return false
     offered.add(event)
     const tasks = new Map<string, LocalRecord>()
     const add = ({ kind, record }: RecordRef, content: Fields) =>
       tasks.set(keyOf({ kind, record }), { kind, record, fields: content })
     for (const task of old?.tasks ?? []) add(task, task.fields)
-    for (const offer of openTaskOffers.get(event) ?? []) {
-      add(offer, offer.fields)
-      plan.dropOffer(offer)
-    }
+    const joined = plan.offers.filter(
+      (offer) => getOpenEventOf(offer) === event,
+    )
+    for (const offer of joined) add(offer, offer.fields)
     // A task deleted for itself before its event was not part of it any more.
     const isPartOfIt = (task: RecordRef) => {
       const own = account.deleted.get(keyOf(task))
@@ -189,10 +282,14 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
     for (const task of tasksThrownAway.get(event) ?? [])
       if (isPartOfIt(task)) add(task, task.discarded ?? {})
     for (const task of tasksHere.get(event) ?? [])
-      if (task.isUnseen || isPartOfIt(task)) add(task, task.fields)
+      if (task.isUnseen || (isPartOfIt(task) && !tasks.has(keyOf(task))))
+        add(task, task.fields)
     const deletedHere = own?.deletedHere === true
     const item = { kind: "personalEvent", record: event, fields, deletedHere }
-    offerItem(item, [...tasks.values()])
+    const held = [own, ...(tasksHere.get(event) ?? [])].flatMap(
+      (one) => one?.held ?? [],
+    )
+    offerItem(item, [...tasks.values()], { joined, held })
     return true
   }
 
@@ -200,13 +297,17 @@ function offerBack({ plan, account, device, now }: Context, lost: Lost[]) {
     if (!item.isUnseen) continue
     // Only a kind with a text to lose has something to offer.
     if (!textsOf(item.kind).some((name) => has(item.fields, name))) continue
+    // Nobody misses a text that is empty, unless the deletion brought the item.
+    const { discarded } = account.deleted.get(keyOf(item)) ?? {}
+    if (!discarded && getTexts(item).length === 0) continue
     const event =
       item.kind === "personalEvent"
         ? item.record
         : getEventOf(item.kind, item.fields)
     if (event !== null && offerEvent(event)) continue
-    offerItem(item, [])
+    offerItem(item, [], { held: item.held ? [item.held] : [] })
   }
   // A task that is offered has nowhere to go back to without its event.
-  for (const event of openTaskOffers.keys()) offerEvent(event)
+  for (const event of plan.offers.map(getOpenEventOf))
+    if (event !== null) offerEvent(event)
 }

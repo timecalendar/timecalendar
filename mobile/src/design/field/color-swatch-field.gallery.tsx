@@ -6,6 +6,8 @@ import {
   ColorSwatchField,
   type ColorSwatchFieldProps,
   headerScrollProps,
+  ListCell,
+  ListSection,
   RootPage,
   ThemedText,
 } from "@/design"
@@ -80,6 +82,38 @@ function Fixture({
   )
 }
 
+function SmallFixture() {
+  const { t } = useTranslation()
+  const [value, setValue] = useState<string>(COLORS[4][0])
+  return (
+    <RootPage scrollsUnderHeader surface="sheet">
+      {({ laneStyle }) => (
+        <ScrollView
+          {...headerScrollProps(true)}
+          contentContainerStyle={[laneStyle, styles.scroll]}
+        >
+          <ListSection>
+            <ListCell testID="gallery-color-swatch-field-cell">
+              <ColorSwatchField
+                testID="gallery-color-swatch-field"
+                variant="grouped"
+                size="small"
+                label={t("gallery.colorSwatchField.label")}
+                options={COLORS.map(([color, key]) => ({
+                  color,
+                  label: t(key),
+                }))}
+                value={value}
+                onChange={setValue}
+              />
+            </ListCell>
+          </ListSection>
+        </ScrollView>
+      )}
+    </RootPage>
+  )
+}
+
 const styles = StyleSheet.create({
   scroll: { paddingTop: Spacing.four, gap: Spacing.four },
 })
@@ -88,7 +122,7 @@ const meta: GalleryMeta<ColorSwatchFieldProps> = {
   id: "color-swatch-field",
   title: "gallery.colorSwatchField.title",
   component: ColorSwatchField,
-  stories: ["Default", "Error", "Disabled", "LongStrings"],
+  stories: ["Default", "Small", "Error", "Disabled", "LongStrings"],
 }
 
 export default meta
@@ -96,6 +130,11 @@ export default meta
 export const Default: Story = {
   name: "gallery.colorSwatchField.story.default",
   render: () => <Fixture />,
+}
+
+export const Small: Story = {
+  name: "gallery.colorSwatchField.story.small",
+  render: () => <SmallFixture />,
 }
 
 export const Error: Story = {

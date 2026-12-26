@@ -80,6 +80,14 @@ async function hasFailed(write: () => Promise<unknown>) {
 
 const readQueue = async (storage: SyncStorage) => (await storage.read([])).queue
 
+/** Each row, and whether it says when a student typed it. */
+const toTimes = (queue: readonly QueueRow[]) =>
+  queue.map(({ action, fields, at }) => [
+    action,
+    [...fields].sort().join(),
+    at === null ? "none" : "typed",
+  ])
+
 const EVENT: LocalRecord = {
   kind: "personalEvent",
   record: "11111111-1111-4111-8111-111111111111",
@@ -152,6 +160,7 @@ const OFFER: OfferedText = {
   deletedHere: false,
   offeredAt: "2026-10-04T09:12:31.000Z",
   closed: false,
+  restored: false,
 }
 
 /** A second task of the event. */
@@ -496,6 +505,76 @@ export const STORAGE_CASES: readonly StorageCase[] = [
     },
   },
   {
+    name: "tells what the device makes from what the student types in it",
+    run: async ({ storage, save }) => {
+      await apply(storage, { do: "remember", memory: MEMORY })
+      const { kind, record } = EVENT
+      const fields = { title: "Médecin" }
+      await save([
+        { do: "create", ...EVENT, isRepair: true },
+        { do: "change", kind, record, fields },
+      ])
+      const { queue, records } = await storage.read("all")
+      expectSame("records", records, [
+        { ...EVENT, fields: { ...EVENT.fields, ...fields } },
+      ])
+      expectSame("rows", toTimes(queue), [
+        ["create", Object.keys(EVENT.fields).sort().join(), "none"],
+        ["set", "title", "typed"],
+      ])
+    },
+  },
+  {
+    name: "gives no time to a value that the device changes by itself",
+    run: async ({ storage, save }) => {
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "put", ...EVENT },
+      )
+      const { kind, record } = EVENT
+      const [repaired, typed] = [{ title: "Médecin" }, { location: "Gare" }]
+      await save([
+        { do: "change", kind, record, fields: repaired, isRepair: true },
+        { do: "change", kind, record, fields: typed },
+      ])
+      const { queue, records } = await storage.read("all")
+      expectSame("records", records, [
+        { ...EVENT, fields: { ...EVENT.fields, ...repaired, ...typed } },
+      ])
+      expectSame("rows", toTimes(queue), [
+        ["set", "title", "none"],
+        ["set", "location", "typed"],
+      ])
+    },
+  },
+  {
+    name: "makes nothing by itself under the id of an item whose deletion waits",
+    run: async ({ storage, save }) => {
+      await apply(
+        storage,
+        { do: "remember", memory: MEMORY },
+        { do: "put", ...EVENT },
+        { do: "put", ...TASK },
+      )
+      const { kind, record } = EVENT
+      await save([{ do: "delete", kind, record }])
+      const before = await storage.read("all")
+      const other = {
+        ...EVENT,
+        record: "33333333-3333-4333-8333-333333333333",
+      }
+      const made = { do: "create", ...EVENT, isRepair: true } as const
+      const isRefused = await hasFailed(() =>
+        save([{ do: "create", ...other }, made]),
+      )
+      expectSame("refused", isRefused, true)
+      const after = await storage.read("all")
+      expectSame("rows", after.queue, before.queue)
+      expectSame("records", after.records, before.records)
+    },
+  },
+  {
     name: "saves every edit of one action, in order, with its rows",
     run: async ({ storage, save }) => {
       await apply(
@@ -635,6 +714,7 @@ export const STORAGE_CASES: readonly StorageCase[] = [
           deletedHere: true,
           offeredAt: event?.offeredAt,
           closed: false,
+          restored: false,
         },
       )
     },
@@ -750,6 +830,16 @@ export const STORAGE_CASES: readonly StorageCase[] = [
       expectSame("offers", (await storage.read([])).offers, [closed])
       await apply(storage, { do: "dropOffer", offer: OFFER })
       expectSame("offers", (await storage.read([])).offers, [])
+    },
+  },
+  {
+    name: "remembers that a line was restored, then that it is not any more",
+    run: async ({ storage }) => {
+      const restored = { ...OFFER, closed: true, restored: true }
+      for (const offer of [OFFER, restored, { ...restored, restored: false }]) {
+        await apply(storage, { do: "offer", offer })
+        expectSame("offers", (await storage.read([])).offers, [offer])
+      }
     },
   },
   {

@@ -5,6 +5,7 @@ import {
   eq,
   isNull,
   newId,
+  placeLearned,
   type StudentEdit,
   syncState,
   type Transaction,
@@ -12,8 +13,14 @@ import {
   writeDeviceData,
   writeStudentEdits,
 } from "@/db"
+import { saveReplacedCalendar } from "@/features/event-checklists/data/replaced-calendars"
 import { recordUnknownError } from "@/firebase"
 
+import {
+  forgetRefreshProblem,
+  hasRecentClasses,
+  hasRefreshProblem,
+} from "./refresh-problems"
 import { calendarOnServer, rowToCalendar, type UserCalendar } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
@@ -24,9 +31,11 @@ import { calendarOnServer, rowToCalendar, type UserCalendar } from "./types"
 // The screens name a calendar by the id of the server's calendar. An edit names it
 // by its subscription, which stays the same when the server replaces the calendar.
 
+export const readUserCalendars = (): UserCalendar[] =>
+  db.select().from(userCalendars).all().map(rowToCalendar)
+
 export async function findAll(): Promise<UserCalendar[]> {
-  const rows = await db.select().from(userCalendars)
-  return rows.map(rowToCalendar)
+  return readUserCalendars()
 }
 
 export async function getById(id: string): Promise<UserCalendar | undefined> {
@@ -91,7 +100,7 @@ type CalendarRow = typeof userCalendars.$inferSelect
 function edit(
   id: string,
   toEdit: (subscription: string) => StudentEdit,
-  toFacts?: (row: CalendarRow) => Partial<CalendarOnServer> | undefined,
+  facts?: Partial<CalendarOnServer>,
 ): void {
   db.transaction((tx) => {
     const row = tx
@@ -100,7 +109,6 @@ function edit(
       .where(eq(userCalendars.id, id))
       .get()
     if (!row) return
-    const facts = toFacts?.(row)
     const subscriptionId = row.subscriptionId ?? newId()
     if (row.subscriptionId === null || facts)
       writeDeviceData(
@@ -143,7 +151,10 @@ export async function upsert(
   calendar: UserCalendar,
   ownName?: string,
 ): Promise<void> {
-  db.transaction((tx) => addCalendar(tx, calendar, ownName))
+  db.transaction((tx) => {
+    placeLearned(tx)
+    addCalendar(tx, calendar, ownName)
+  })
 }
 
 function addCalendar(
@@ -172,10 +183,18 @@ function addCalendar(
   )
 }
 
-/** Whether the server has it again, or it was added again already. */
+/**
+ * Whether the server has it and can refresh it, or it was added again already. A refresh
+ * can say nothing of a dead link, so its date must be recent too.
+ */
 const isAvailable = (
-  row: { unavailableSince: string | null } | undefined,
-): boolean => row?.unavailableSince === null
+  row:
+    | Pick<CalendarRow, "id" | "unavailableSince" | "lastUpdatedAt">
+    | undefined,
+): boolean =>
+  row?.unavailableSince === null &&
+  !hasRefreshProblem(row.id) &&
+  hasRecentClasses(new Date(row.lastUpdatedAt))
 
 /** Read before the import: then the server does not make a calendar for nothing. */
 export async function isAvailableAgain(
@@ -212,10 +231,11 @@ const readSubscription = (tx: Transaction, subscriptionId: string) =>
 
 /**
  * Puts a calendar that was imported again in the place of the one the server no longer
- * has. The subscription, its colour and the student's own name stay, and the old classes
- * too until the new ones come. It is added as a new one when the student removed the
- * missing one meanwhile. A calendar that is no longer missing (the server has it again,
- * or it was added again already) is never replaced: the answer is "availableAgain".
+ * has, or can no longer refresh. The subscription, its colour and the student's own name
+ * stay, and the old classes too until the new ones come. It is added as a new one when
+ * the student removed the first one meanwhile. A calendar that works again (the server
+ * has it and its link gives classes, or it was added again already) is never replaced:
+ * the answer is "availableAgain".
  */
 export async function addAgain(
   subscriptionId: string,
@@ -223,6 +243,7 @@ export async function addAgain(
   ownName?: string,
 ): Promise<"added" | "availableAgain"> {
   return db.transaction((tx) => {
+    placeLearned(tx)
     const missing = readSubscription(tx, subscriptionId)
     if (isAvailable(missing)) return "availableAgain"
     const holder = tx
@@ -250,6 +271,8 @@ export async function addAgain(
     // The server can answer another name than the one it was sent.
     if (!isOwnName(missing, hasOwnNames(tx)))
       writeDeviceData([describe(calendar.id, { name: calendar.name })], { tx })
+    forgetRefreshProblem(missing.id)
+    saveReplacedCalendar(missing.id, calendar.id)
     return "added"
   })
 }
@@ -270,15 +293,12 @@ export async function setVisible(id: string, visible: boolean): Promise<void> {
 
 /** The student's own name. The one everybody reads on the server stays. */
 export async function setOwnName(id: string, name: string): Promise<void> {
-  edit(
-    id,
-    (record) => ({ do: "change", kind: "calendar", record, fields: { name } }),
-    // The shared name of an older version, kept before the own one takes its place.
-    (row) =>
-      row.serverName === null && row.token !== ""
-        ? { name: row.name }
-        : undefined,
-  )
+  edit(id, (record) => ({
+    do: "change",
+    kind: "calendar",
+    record,
+    fields: { name },
+  }))
 }
 
 /** The name the student gave, as the server answered it. */
@@ -286,13 +306,13 @@ export async function updateName(id: string, name: string): Promise<void> {
   edit(
     id,
     (record) => ({ do: "change", kind: "calendar", record, fields: { name } }),
-    () => ({ name }),
+    { name },
   )
 }
 
 /**
- * The names a refresh brings, all or none. Nobody typed them here, and nothing else
- * is written: a hidden calendar stays hidden. A name that belongs to the student stays:
+ * The names a refresh brings, and the dates of the classes, all or none. Nobody typed
+ * them here, and nothing else is written: a hidden calendar stays hidden. A name that belongs to the student stays:
  * then only what the server says is kept beside it. With `subscriptionId`, a calendar
  * that was removed and added again during the refresh keeps its new name.
  */
@@ -300,11 +320,14 @@ export async function updateNames(
   names: readonly {
     id: string
     name: string
+    /** When the server last read the classes of this calendar at the school. */
+    lastUpdatedAt?: string | undefined
     subscriptionId?: string | undefined
   }[],
 ): Promise<void> {
   if (names.length === 0) return
   db.transaction((tx) => {
+    placeLearned(tx)
     const holdsAccount = hasOwnNames(tx)
     const known = new Map(
       tx
@@ -313,16 +336,33 @@ export async function updateNames(
         .all()
         .map((row) => [row.id, row]),
     )
-    const news = names.flatMap(({ id, name, subscriptionId }) => {
-      const row = known.get(id)
-      if (!row) return []
-      if (subscriptionId !== undefined && row.subscriptionId !== subscriptionId)
-        return []
-      const isOwn = isOwnName(row, holdsAccount)
-      // Their own name differs from the server's at every refresh: that is no news.
-      if (row.serverName === name && (isOwn || row.name === name)) return []
-      return [describe(id, { ...(!isOwn && { name }), calendar: { name } })]
-    })
+    const news = names.flatMap(
+      ({ id, name, lastUpdatedAt, subscriptionId }) => {
+        const row = known.get(id)
+        if (!row) return []
+        if (
+          subscriptionId !== undefined &&
+          row.subscriptionId !== subscriptionId
+        )
+          return []
+        const isOwn = isOwnName(row, holdsAccount)
+        // Their own name differs from the server's at every refresh: that is no news.
+        const isNameNew =
+          row.serverName !== name || (!isOwn && row.name !== name)
+        const isDateNew =
+          lastUpdatedAt !== undefined && lastUpdatedAt !== row.lastUpdatedAt
+        if (!isNameNew && !isDateNew) return []
+        return [
+          describe(id, {
+            ...(isNameNew && !isOwn && { name }),
+            calendar: {
+              ...(isNameNew && { name }),
+              ...(isDateNew && { lastUpdatedAt }),
+            },
+          }),
+        ]
+      },
+    )
     if (news.length > 0) writeDeviceData(news, { tx })
   })
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { AnyRecord } from "../../../src/sync/contract"
 import { EXCHANGES, type ServerState } from "../examples"
+import { deleteEventShowing, SHOWN_TASKS } from "../examples/shownTasks"
 import {
   createModel,
   exchange,
@@ -59,6 +60,21 @@ describe("the server of the simulator", () => {
     expect({ ...found, records: byRecord(found.records) }).toEqual(answer)
   })
 
+  it.each(SHOWN_TASKS)(
+    "deletes an event whose `tasks` holds %s",
+    (_, tasks, isBack) => {
+      const { before, request } = deleteEventShowing(tasks)
+      const { account, calendars } = load(before)
+      const { records } = exchange(account, calendars, request, {
+        now: Date.parse(before.now),
+        newEpoch: () => "no epoch",
+      })
+      const task = records.find(({ kind }) => kind === "task")
+      expect(task).toMatchObject({ deleted: true })
+      expect(task && "discarded" in task).toBe(isBack)
+    },
+  )
+
   it("lets an exam go back to automatic, on an event too", () => {
     let ids = 0
     const now = Date.parse("2026-10-01T08:00:00Z")
@@ -89,6 +105,34 @@ describe("the server of the simulator", () => {
     })
     expect(answer).toMatchObject({
       answer: { results: [{ status: "ok" }, { status: "ok" }] },
+    })
+  })
+  // The same steps on the real server: `account-deletion.test.ts`. A new login is
+  // another person for both.
+  it("says of an account of the erased login that it is another one", () => {
+    let ids = 0
+    const model = createModel({
+      now: () => 0,
+      newId: () => `id-${(ids += 1)}`,
+      pageSize: 100,
+    })
+    const start = (person: string) => {
+      const begun = model.startAccount(person, { person })
+      if (!("answer" in begun)) throw new Error("No account")
+      return begun.answer.account?.id ?? ""
+    }
+    const name = (person: string, account: string) =>
+      model.matchCalendars(person, { account, tokens: [] })
+    const first = start("old login")
+    model.deleteAccount("old login")
+    const second = start("new login")
+    model.deleteAccount("new login")
+
+    expect(name("old login", first)).toEqual({ error: "ACCOUNT_DELETED" })
+    expect(name("new login", second)).toEqual({ error: "ACCOUNT_DELETED" })
+    expect(name("new login", first)).toEqual({ error: "OTHER_ACCOUNT" })
+    expect(model.startAccount("new login", { person: "new login" })).toEqual({
+      error: "ACCOUNT_DELETED",
     })
   })
 })

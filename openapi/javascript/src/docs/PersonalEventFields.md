@@ -11,6 +11,8 @@ Name | Type | Description | Notes
 **location** | **string** |  | [optional] [default to undefined]
 **description** | **string** |  | [optional] [default to undefined]
 **exam** | **string** | Null: decided by the title, as without an account. | [optional] [default to undefined]
+**repeat** | [**Repeat**](Repeat.md) |  | [optional] [default to undefined]
+**partOf** | [**DateOfSeries**](DateOfSeries.md) |  | [optional] [default to undefined]
 
 ## Example
 
@@ -24,6 +26,8 @@ const instance: PersonalEventFields = {
     location,
     description,
     exam,
+    repeat,
+    partOf,
 };
 ```
 

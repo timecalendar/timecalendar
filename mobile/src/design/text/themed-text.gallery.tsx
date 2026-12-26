@@ -25,6 +25,7 @@ const rampSteps = {
   largeTitle: "heading",
   title: "heading",
   title2: "heading",
+  detailTitle: "heading",
   sectionTitle: "heading",
   headline: "text",
   body: "text",

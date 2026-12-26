@@ -48,7 +48,7 @@ jest.mock("@/db", () => {
 const { selectSyncedDateOnlyRowsInRange, selectSyncedTimedRowsInRange } =
   require("./hooks") as typeof import("./hooks")
 const { selectPersonalEventRowsInRange } =
-  require("@/features/personal-events") as typeof import("@/features/personal-events")
+  require("@/features/personal-events/data/repository") as typeof import("@/features/personal-events/data/repository")
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const MIGRATIONS_DIR = join(
@@ -258,7 +258,11 @@ describe("selectPersonalEventRowsInRange on real SQLite", () => {
     expect(plan).toMatch(
       /SEARCH personal_events USING INDEX personal_events_range_idx \(starts_at<\?\)/,
     )
-    expect(plan).not.toMatch(/MULTI-INDEX OR|SCAN personal_events/)
+    // The series come from two small indexes, that are empty without one.
+    expect(plan.match(/SCAN [^|]*[^ |]/g)).toEqual([
+      "SCAN personal_events USING INDEX personal_events_repeat_idx",
+      "SCAN personal_events USING INDEX personal_events_part_of_idx",
+    ])
   })
 
   it("returns exactly the rows intersecting [from, to), points at `from` included", async () => {

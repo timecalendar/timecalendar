@@ -13,7 +13,8 @@ const CLOCK_TOLERANCE_MS = 12 * 60 * 60 * 1_000
 
 type Claims = Readonly<Record<string, unknown>>
 
-function readClaims(token: string): Claims | null {
+/** Of a token that came from the login server. */
+export function readClaims(token: string): Claims | null {
   try {
     const part = token.split(".")[1] ?? ""
     const binary = atob(part.replaceAll("-", "+").replaceAll("_", "/"))
@@ -49,10 +50,11 @@ export function readIdToken(
   if (Math.abs(Date.now() - claims.iat * 1_000) > CLOCK_TOLERANCE_MS) {
     return "wrongClock"
   }
-  const { email } = claims
+  const { email, identity_provider: provider } = claims
   return {
     person: getPerson(attempt.issuer, claims.sub),
-    method: attempt.method,
+    // What the student really used: the page of the email also offers the others.
+    method: provider === "google" || provider === "apple" ? provider : "email",
     address:
       typeof email === "string" && !HIDDEN_BY_APPLE.test(email) ? email : null,
   }

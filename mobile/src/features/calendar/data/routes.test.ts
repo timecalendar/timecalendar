@@ -1,6 +1,7 @@
 import {
   decodeRouteUid,
   encodeRouteUid,
+  eventDayFromParam,
   eventRoute,
   eventUidFromParam,
   personalEventFormRoute,
@@ -29,11 +30,11 @@ const HOSTILE_UIDS = [
 // screen's Edit header action, not the tap.
 describe("eventRoute", () => {
   it("routes an event to the unified event-details screen by uid", () => {
-    expect(eventRoute("ev-1")).toBe("/event-details/ev-1")
+    expect(eventRoute({ uid: "ev-1" })).toBe("/event-details/ev-1")
   })
 
   it("keeps plain uids (and `@`) byte-identical — existing deep links still resolve", () => {
-    expect(eventRoute("abc-123_x.y@example.fr")).toBe(
+    expect(eventRoute({ uid: "abc-123_x.y@example.fr" })).toBe(
       "/event-details/abc-123_x.y@example.fr",
     )
   })
@@ -41,11 +42,29 @@ describe("eventRoute", () => {
   it.each(HOSTILE_UIDS)(
     "encodes %p into a single `%`-free, non-dot path segment",
     (uid) => {
-      const segment = String(eventRoute(uid)).replace("/event-details/", "")
+      const segment = String(eventRoute({ uid })).replace("/event-details/", "")
       expect(segment).not.toMatch(/[/?#%+ ]/)
       expect(segment).not.toMatch(/^\.+$/)
     },
   )
+})
+
+describe("the day of a date", () => {
+  const date = { uid: "a/b", day: "2026-10-29" }
+
+  it("travels beside the uid, and never inside it", () => {
+    expect(eventRoute(date)).toBe("/event-details/a~2Fb?day=2026-10-29")
+    expect(personalEventFormRoute(date, { origin: "event-details" })).toBe(
+      "/personal-event-form?uid=a~2Fb&day=2026-10-29&origin=event-details",
+    )
+  })
+
+  it("is read as it is, and is undefined in a link that has none", () => {
+    expect(eventDayFromParam("2026-10-29")).toBe("2026-10-29")
+    expect(eventDayFromParam(["2026-10-29", "2026-11-05"])).toBe("2026-10-29")
+    expect(eventDayFromParam(undefined)).toBeUndefined()
+    expect(eventDayFromParam("")).toBeUndefined()
+  })
 })
 
 describe("encodeRouteUid / decodeRouteUid", () => {
@@ -76,15 +95,17 @@ describe("personalEventFormRoute", () => {
   })
 
   it("opens the edit form with an encoded uid", () => {
-    expect(personalEventFormRoute("u1")).toBe("/personal-event-form?uid=u1")
-    expect(personalEventFormRoute("a/b?c#d&e")).toBe(
+    expect(personalEventFormRoute({ uid: "u1" })).toBe(
+      "/personal-event-form?uid=u1",
+    )
+    expect(personalEventFormRoute({ uid: "a/b?c#d&e" })).toBe(
       "/personal-event-form?uid=a~2Fb~3Fc~23d~26e",
     )
   })
 
   it("marks an edit opened from event details", () => {
-    expect(personalEventFormRoute("u1", { origin: "event-details" })).toBe(
-      "/personal-event-form?uid=u1&origin=event-details",
-    )
+    expect(
+      personalEventFormRoute({ uid: "u1" }, { origin: "event-details" }),
+    ).toBe("/personal-event-form?uid=u1&origin=event-details")
   })
 })

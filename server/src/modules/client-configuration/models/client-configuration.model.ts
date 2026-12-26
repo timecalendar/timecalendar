@@ -45,6 +45,22 @@ export class NewAccountsConfiguration {
   enabled: boolean
 }
 
+export class RepeatConfiguration {
+  @ApiProperty({
+    type: Boolean,
+    description:
+      "For the platform named by the request. False hides the choice to repeat an event. An event that repeats is shown anyway.",
+  })
+  offered: boolean
+
+  @ApiProperty({
+    ...MINIMUM_VERSION,
+    description:
+      "The first version of the phone app that may offer it. Null: no limit.",
+  })
+  minimumVersion: string | null
+}
+
 export class ClientConfiguration {
   @ApiProperty({ type: SyncConfiguration })
   sync: SyncConfiguration
@@ -54,4 +70,7 @@ export class ClientConfiguration {
 
   @ApiProperty({ type: NewAccountsConfiguration })
   newAccounts: NewAccountsConfiguration
+
+  @ApiProperty({ type: RepeatConfiguration })
+  repeat: RepeatConfiguration
 }

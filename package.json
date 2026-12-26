@@ -26,6 +26,7 @@
     "web:format": "pnpm --filter @timecalendar/web run format",
     "web:format:check": "pnpm --filter @timecalendar/web run format:check",
     "web:test": "pnpm --filter @timecalendar/web run test",
+    "web:e2e:account": "pnpm --filter @timecalendar/web run e2e:account",
     "storybook": "pnpm --filter @timecalendar/web run storybook",
     "build-storybook": "pnpm --filter @timecalendar/web run build-storybook",
     "test-storybook": "pnpm --filter @timecalendar/web run test-storybook",

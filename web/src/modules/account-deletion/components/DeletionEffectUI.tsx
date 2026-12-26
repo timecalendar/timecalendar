@@ -3,7 +3,7 @@ import { ListUI } from "@/modules/privacy-policy/components/ListUI"
 import { SectionUI } from "@/modules/privacy-policy/components/SectionUI"
 import type { DeletionLanguage } from "../constants"
 
-const ITEMS = ["content", "backups", "devices", "proof"] as const
+const ITEMS = ["content", "backups", "timetable", "devices", "proof"] as const
 
 /** What a deletion erases, what stays, and for how long. */
 export function DeletionEffectUI({ lang }: { lang: DeletionLanguage }) {

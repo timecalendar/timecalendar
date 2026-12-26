@@ -220,6 +220,7 @@ export function HiddenEventsScreen() {
       {isEmpty ? null : (
         <>
           <HeaderToolbar
+            besideSearch
             menu={{
               accessibilityLabel: t("hiddenEvents.moreLabel"),
               testID: "hidden-events-more",

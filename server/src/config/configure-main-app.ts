@@ -7,6 +7,7 @@ import { json, type NextFunction, type Request, type Response } from "express"
 import helmet from "helmet"
 import { measureAccountRequests } from "config/observability/account-requests"
 import { countClientRequests } from "config/observability/client-requests"
+import { timeImports } from "modules/import-failure/import-duration"
 import { CustomValidationPipe } from "modules/shared/pipes/custom-validation.pipe"
 import { noStore } from "modules/account/body/no-store"
 import { readBody } from "modules/account/body/read-body"
@@ -44,6 +45,7 @@ const configureMainApp = (
     exposedHeaders: ["Retry-After"],
   })
   app.use(countClientRequests())
+  app.use("/calendars", timeImports())
   // `/v1/sync` has metrics of its own.
   app.use(["/v1/account", "/v1/closed-accounts"], measureAccountRequests())
   app.use(["/v1/account", "/v1/closed-accounts", "/v1/sync"], noStore())

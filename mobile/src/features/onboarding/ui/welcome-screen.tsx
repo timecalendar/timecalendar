@@ -3,6 +3,7 @@ import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { StyleSheet, useWindowDimensions, View } from "react-native"
 import PagerView, {
+  type PageScrollStateChangedNativeEvent,
   type PagerViewOnPageSelectedEvent,
 } from "react-native-pager-view"
 
@@ -30,6 +31,10 @@ export default function WelcomeScreen() {
   const { height: windowHeight } = useWindowDimensions()
   const pagerRef = useRef<PagerView>(null)
   const [currentPage, setCurrentPage] = useState(0)
+  // The pager says that it moved only later: on Android once the page has
+  // settled, on a slow iPhone after more than a second. A second press on Next
+  // before that counts from the page already asked for.
+  const askedPage = useRef(0)
   const reduceMotion = useReducedMotion()
   const isLastPage = currentPage === WELCOME_PAGES.length - 1
   const isAccessibilityTextSize = useIsAccessibilityTextSize()
@@ -56,13 +61,21 @@ export default function WelcomeScreen() {
 
   const handlePageSelected = (event: PagerViewOnPageSelectedEvent) => {
     const position = event.nativeEvent.position
+    askedPage.current = position
     if (position === currentPage) return
     haptics.selection()
     setCurrentPage(position)
   }
 
+  // Held back on the page where it was, Android's pager selects nothing.
+  const handleScrollState = (event: PageScrollStateChangedNativeEvent) => {
+    if (event.nativeEvent.pageScrollState === "dragging")
+      askedPage.current = currentPage
+  }
+
   const goToNextPage = () => {
-    const nextPage = currentPage + 1
+    const nextPage = Math.min(askedPage.current + 1, WELCOME_PAGES.length - 1)
+    askedPage.current = nextPage
     if (reduceMotion) {
       pagerRef.current?.setPageWithoutAnimation(nextPage)
       return
@@ -80,6 +93,7 @@ export default function WelcomeScreen() {
               ref={pagerRef}
               illustrationHeight={illustrationHeight}
               onPageSelected={handlePageSelected}
+              onPageScrollStateChanged={handleScrollState}
             />
             <WelcomePageIndicator
               currentPage={currentPage}

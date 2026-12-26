@@ -23,6 +23,8 @@ docs/CalendarMatch.md
 docs/CalendarMatchesAnswer.md
 docs/CalendarMatchesRequest.md
 docs/CalendarOnServer.md
+docs/CalendarRefreshProblem.md
+docs/CalendarRefreshProblemStateEnum.md
 docs/CalendarStatus.md
 docs/CalendarStatusEnum.md
 docs/CalendarWithContent.md
@@ -38,6 +40,8 @@ docs/CreateCalendarDto.md
 docs/CreateCalendarRepDto.md
 docs/CreateMigrationReportDto.md
 docs/CreateMigrationReportRepDto.md
+docs/DateMarkFields.md
+docs/DateOfSeries.md
 docs/DeleteAccountAnswer.md
 docs/DeleteAccountRequest.md
 docs/DeleteCalendarDto.md
@@ -56,6 +60,10 @@ docs/FindSchoolsRepDto.md
 docs/GetCalendarLogsDto.md
 docs/GetSchoolGroupsIcalUrlDto.md
 docs/GetSchoolGroupsIcalUrlRepDto.md
+docs/ImportFailure.md
+docs/ImportFailureReason.md
+docs/ImportFailureRep.md
+docs/ImportFailureRepMessage.md
 docs/MigrationReportsApi.md
 docs/NewAccountsConfiguration.md
 docs/NotificationSubscriptionApi.md
@@ -63,6 +71,8 @@ docs/NotificationSubscriptionCreate.md
 docs/NotificationSubscriptionUnsubscribe.md
 docs/PersonalEventFields.md
 docs/PersonalEventTime.md
+docs/Repeat.md
+docs/RepeatConfiguration.md
 docs/SchoolAssistant.md
 docs/SchoolExportGuideRefV1.md
 docs/SchoolForList.md

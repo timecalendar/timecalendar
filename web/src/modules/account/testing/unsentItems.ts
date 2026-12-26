@@ -1,11 +1,13 @@
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import { NOT_IN_ACCOUNT } from "@timecalendar/client-core/sync/testing"
+import type { StoredEvents } from "@/modules/calendar/business/eventDates"
 import {
   closeWorkspace,
   openWorkspace,
 } from "@/modules/calendar/store/calendarStore"
 import { createMemoryBackend } from "@/modules/calendar/store/workspaceBackend"
 import type { WorkspaceRows } from "@/modules/calendar/store/workspaceRows"
+import { storeSeries } from "@/modules/calendar/testing/weeklySeries"
 
 const [subject, task] = NOT_IN_ACCOUNT.waiting
 const [event] = NOT_IN_ACCOUNT.refused
@@ -16,6 +18,15 @@ const TASK: WorkspaceRows["tasks"] = {
   text: "Apporter la carte Vitale",
   done: false,
   position: "V",
+}
+
+/** A browser that holds a series, with its changed and removed dates. */
+export async function openStoredSeries(stored: Partial<StoredEvents>) {
+  const backend = createMemoryBackend()
+  await storeSeries(backend, stored)
+  await closeWorkspace()
+  await openWorkspace(() => Promise.resolve(backend))
+  return closeWorkspace
 }
 
 /** The items of `NOT_IN_ACCOUNT`, in a browser that can show their texts. */

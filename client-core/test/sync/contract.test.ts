@@ -117,6 +117,8 @@ export const REFUSED_BY_THE_TYPES = (): readonly (Change | KnownRecord)[] => {
   return [
     // @ts-expect-error a subject is never deleted
     { ...change, kind: "subject", delete: true },
+    // @ts-expect-error a mark on a date is never deleted: it says that it is shown
+    { ...change, kind: "dateMark", delete: true },
     // @ts-expect-error a colour of an event cannot be cleared
     { ...change, kind: "personalEvent", set: { color: null } },
     // @ts-expect-error a task has no title

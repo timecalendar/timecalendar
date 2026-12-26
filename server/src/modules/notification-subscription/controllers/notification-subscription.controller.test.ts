@@ -62,6 +62,42 @@ describe("NotificationSubscriptionController", () => {
         .expect(204)
     })
 
+    it("saves whether the phone refreshes in the background, false when absent", async () => {
+      const calendar = await calendarFactory().create()
+      const fcmToken = `fcm_${nanoid()}`
+      const put = (fields: object) =>
+        request(app)
+          .put("/notification-subscription")
+          .send({
+            frequency: NotificationFrequency.DAILY,
+            nbDaysAhead: 14,
+            isActive: true,
+            calendarIds: [calendar.id],
+            fcmToken,
+            ...fields,
+          })
+      const saved = async () => {
+        const channel = await app
+          .get(DataSource)
+          .getRepository(FcmNotificationChannel)
+          .findOneOrFail({
+            where: { token: fcmToken },
+            relations: { notificationSubscription: true },
+          })
+        return channel.notificationSubscription.refreshesInBackground
+      }
+
+      await put({}).expect(204)
+      expect(await saved()).toBe(false)
+      await put({ refreshesInBackground: true }).expect(204)
+      expect(await saved()).toBe(true)
+      // The student went back to a version that does not know the field.
+      await put({}).expect(204)
+      expect(await saved()).toBe(false)
+      await put({ refreshesInBackground: "yes" }).expect(400)
+      await put({ refreshesInBackground: null }).expect(400)
+    })
+
     it("handles empty calendar IDs", async () => {
       const fcmToken = `fcm_${nanoid()}`
 

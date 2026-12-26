@@ -154,10 +154,13 @@ function readUnknown(
 
 const keyOf = ({ kind, record }: RecordRef) => JSON.stringify([kind, record])
 
-/** Null without a token: the server gave none, or no longer has the calendar. */
+/**
+ * Null without a token: the account has no calendar, or never gave one. One that this
+ * phone marked as missing is given too: the server can have it again.
+ */
 function readCalendar(row: Row): CalendarOnServer | null {
   const calendar = row as typeof userCalendars.$inferSelect
-  if (calendar.unavailableSince || !calendar.token) return null
+  if (!calendar.token) return null
   const { id, token, serverName, name, schoolName, schoolId } = calendar
   const { lastUpdatedAt, createdAt } = calendar
   return {

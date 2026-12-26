@@ -1,5 +1,8 @@
 import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
+import { SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
 import type { ConfigContext, ExpoConfig } from "expo/config"
+import fs from "node:fs"
+import path from "node:path"
 
 import { PERF_APPLICATION_ID, withPerfBuild } from "./perf/with-perf-build"
 
@@ -161,6 +164,24 @@ const getOtaChannel = (isDev: boolean): ReleaseOtaChannel | undefined => {
   throw new Error(
     `OTA_CHANNEL must be one of preview, production for release builds; received ${channel ?? "an unset value"}`,
   )
+}
+
+const MIGRATIONS = "src/db/migrations/meta/_journal.json"
+
+/**
+ * The shape of the data that this version writes. It is a part of the runtime version,
+ * so no update, rollback or restored phone runs older code on newer data (RELEASES.md).
+ * A throw here stops the build, the publish and the rollback. In `fingerprint.config.js`
+ * it would not: the library goes on without a word. The journal is read, because an
+ * import would be hashed for the development app too.
+ */
+const readStoredData = () => {
+  const journal = JSON.parse(
+    fs.readFileSync(path.join(__dirname, MIGRATIONS), "utf8"),
+  ) as { entries?: { tag?: string }[] }
+  const migration = journal.entries?.at(-1)?.tag
+  if (!migration) throw new Error(`No last migration in ${MIGRATIONS}`)
+  return { syncFormat: SYNC_FORMAT, migration }
 }
 
 export default ({ config }: ConfigContext): ExpoConfig => {
@@ -460,12 +481,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // file ships in the prod bundle (Expo Router bundles every src/app/*.tsx), so
       // an explicit named field — not __DEV__ (false in the release-config dev-
       // variant e2e build) nor scheme-sniffing — is the security boundary that keeps
-      // the import inert in production. Pure JS config; no fingerprint bump.
+      // the import inert in production. All of `extra` is in the fingerprint: another
+      // field or value is another runtime version.
       appVariant: isDev ? "development" : "production",
       // Perf-harness instrumentation (`CALENDAR_PAGING` logcat lines read by
       // mobile/perf/) is emitted only when this is true (src/config/variant.ts).
       perfVariant: isPerf,
       backendEnvironmentCapability,
+      ...(!isDev && { storedData: readStoredData() }),
     },
     updates:
       isDev || otaChannel === undefined

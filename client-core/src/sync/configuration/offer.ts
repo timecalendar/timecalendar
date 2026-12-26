@@ -13,13 +13,15 @@ export type Offer = {
   readonly newAccounts: boolean
   /** `updateRequired`: this version of the phone app is too old to sync. */
   readonly sync: "on" | "paused" | "updateRequired"
+  /** False hides "Répéter" in the form. An event that repeats shows anyway. */
+  readonly repeat: boolean
 }
 
 /**
  * What this app may offer, from the configuration it holds. The limits are about
  * the phone app: the website is always the last version.
  *
- * An app that never had a configuration (null) does not offer sign-in. The
+ * An app that never had a configuration (null) offers neither sign-in nor "Répéter". The
  * server obeys its switches whatever an app believes, so `sync` is then `on`:
  * an app that is signed in asks, and is told.
  */
@@ -27,8 +29,9 @@ export function getOffer(
   configuration: ClientConfiguration | null,
   app: AppIdentity,
 ): Offer {
-  if (!configuration) return { signIn: false, newAccounts: false, sync: "on" }
-  const { sync, signIn, newAccounts } = configuration
+  if (!configuration)
+    return { signIn: false, newAccounts: false, sync: "on", repeat: false }
+  const { sync, signIn, newAccounts, repeat } = configuration
   const isAllowed = (minimum: string | null) =>
     minimum === null ||
     app.platform === "web" ||
@@ -38,6 +41,7 @@ export function getOffer(
     signIn: signIn.offered && isAllowed(signIn.minimumVersion),
     newAccounts: newAccounts.enabled,
     sync: getSync(sync.enabled, isAllowed(sync.minimumVersion)),
+    repeat: repeat.offered && isAllowed(repeat.minimumVersion),
   }
 }
 

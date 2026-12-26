@@ -2,7 +2,7 @@
 kind: ticket
 id: T57
 epic: E04
-status: planned
+status: done
 traces-to: [P01, P02, P04, P05, P06, P09, D02, D04, D08]
 depends-on: [T12, T13, T14, T34, T44, T45, T48, T54, T17]
 size: L
@@ -22,6 +22,7 @@ After sign-in on the website, the calendars, events, tasks, colours and marks of
 - Signing out names the person of the page (the route of T34), so a stale tab cannot end the session of the next one.
 - The deletion page and the menu call the routes of T17.
 - The findings of the review of the group.
+- After a failure, the browser waits for the time the engine gives, with its random part.
 - Starts after the repair of the third review of #789 is merged.
 
 ## Definition of done
@@ -31,6 +32,7 @@ After sign-in on the website, the calendars, events, tasks, colours and marks of
 - After a deletion nothing of the account stays in the browser, box ticked or not.
 - [Annuler] changes nothing in the browser or in the account.
 - Every stand-in is gone from the shipped website.
+- The browser sends right after joining, without waiting for an edit or a return to the page.
 
 ## Acceptance and verification
 

@@ -5,7 +5,7 @@
 export interface SyncKind<Fields> {
   /** Its name in a message. */
   kind: string
-  /** Subjects and class marks are emptied, never deleted. */
+  /** Subjects and the marks of classes and dates are emptied, never deleted. */
   deletable: boolean
   /** Without them, a change on an unknown item is refused as `incomplete`. */
   requiredAtCreation: readonly (keyof Fields)[]

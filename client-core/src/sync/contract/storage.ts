@@ -12,7 +12,10 @@ export type RecordRef = { readonly kind: string; readonly record: string }
 /** An item of this device, with the fields and kinds it does not know. */
 export type LocalRecord = RecordRef & {
   readonly fields: Fields
-  /** Kind `calendar` only. Null when the server no longer has it. */
+  /**
+   * Kind `calendar` only. Null when the account said that the server has none, or this
+   * device never had a link.
+   */
   readonly calendar?: CalendarOnServer | null
 }
 
@@ -22,10 +25,13 @@ export type QueueRow = RecordRef & {
   readonly id: string
   readonly action: "create" | "set" | "delete"
   /**
-   * One name for `set`, every field of a new item for `create`, else none. A
-   * calendar added again is a `create` too: the row that sends the link. An
-   * accepted `create` keeps only the fields really written: those of `older`
-   * leave it, and each refused one becomes a refused `set` row with a new id.
+   * One name for `set`, every field of a new item for `create`. A `delete` has no field
+   * to name. For an event, these are the ids of the tasks that the screen showed on it,
+   * sent as `tasks`. For a task, `owner` when it goes only because its event does: it has
+   * the time of its move to that event, and is sent with `withEvent`. A calendar added again is a
+   * `create` too: the row that sends the link. An accepted `create` keeps only the
+   * fields really written: those of `older` leave it, and each refused one becomes a
+   * refused `set` row with a new id.
    */
   readonly fields: readonly string[]
   /** Null for a repair. */
@@ -107,6 +113,12 @@ export type OfferedText = RecordRef & {
   readonly offeredAt: Instant
   /** The line was closed. The entry stays on the account screen. */
   readonly closed: boolean
+  /**
+   * The student brought the whole text back, and the account has not answered yet.
+   * The line is `closed` too, and is in no list and no count: its item is what
+   * waits, and counts once.
+   */
+  readonly restored: boolean
 }
 
 /** The data of before joining, set aside on this device for 30 days. */
@@ -203,9 +215,19 @@ export type SyncStorage = {
  * event is one edit: the write function deletes its tasks with it.
  */
 export type Edit =
-  | ({ readonly do: "create" } & LocalRecord)
-  | ({ readonly do: "change" } & RecordRef & { readonly fields: Fields })
+  | ({ readonly do: "create" } & LocalRecord & Repairable)
+  | ({ readonly do: "change" } & RecordRef & {
+        readonly fields: Fields
+      } & Repairable)
   | ({ readonly do: "delete" } & RecordRef)
+
+/**
+ * `isRepair`: the device writes it by itself, and nobody typed it. It has no time, so
+ * it only fills, or replaces what this device had seen. What the student types in the
+ * same item is an edit of its own, after it. A deleted id never comes back: the device
+ * gives another one to what it makes in the place of a deleted item.
+ */
+type Repairable = { readonly isRepair?: true | undefined }
 
 /**
  * What an edit adds beside itself, written by the write function of each app in

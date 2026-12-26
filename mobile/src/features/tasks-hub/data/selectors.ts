@@ -9,6 +9,7 @@ import {
   type CalendarEvent,
   type CalendarVisibilityFilter,
   dayKey,
+  decodePersonalEventRows,
   epochDayOfKey,
   isShownByUser,
   startOfDayInZone,
@@ -16,6 +17,12 @@ import {
 } from "@/features/calendar/data"
 import type { LostExam } from "@/features/class-marks/data"
 import type { ChecklistItem, Task } from "@/features/event-checklists/data"
+import {
+  canHoldDate,
+  nextDates,
+  type PersonalEventRow,
+  type StoredEvents,
+} from "@/features/personal-events/data"
 
 import { resolveExamEvent } from "./exam-detection"
 
@@ -24,6 +31,9 @@ import { resolveExamEvent } from "./exam-detection"
 // a day countdown, and pick the classes a new task can attach to. Day logic runs
 // on the DISPLAY zone's calendar (as Home does); all-day events keep their
 // floating UTC day.
+
+/** The school gives a type to its classes only, not to an event of the student. */
+const NO_TYPED_EXAMS: ReadonlySet<string> = new Set()
 
 /** A checklist item joined to the event that owns it. */
 export interface HubTask {
@@ -207,6 +217,38 @@ export function countdownFor(
   return { kind: "days", days }
 }
 
+/**
+ * The events that the lists of exams read: an event that repeats is there once, at its
+ * next date, and a changed date apart when only one of the two is an exam. They are the
+ * same events, untouched, for a student without a series.
+ */
+export function onceForExams(
+  events: readonly CalendarEvent[],
+  stored: StoredEvents,
+  { now, to }: { now: Date; to: Date },
+  overrides?: ExamOverridesInput | undefined,
+): readonly CalendarEvent[] {
+  // What made it an exam does not count: a mark of the student, or a word of its title.
+  const isExam = (row: PersonalEventRow): boolean => {
+    const [event] = decodePersonalEventRows([row]).accepted
+    return event
+      ? resolveExamEvent(event, NO_TYPED_EXAMS, overrides).isExam
+      : false
+  }
+  const rows = nextDates(
+    stored,
+    now,
+    (changed, series) => isExam(changed) !== isExam(series),
+  )
+  if (rows === stored.rows) return events
+  return [
+    ...events.filter(({ identity }) => identity.source === "synced"),
+    ...decodePersonalEventRows(rows).accepted.filter(
+      ({ startsAt }) => startsAt < to,
+    ),
+  ]
+}
+
 export interface UpcomingExam {
   event: CalendarEvent
   countdown: Countdown
@@ -279,6 +321,7 @@ export function selectDismissedUpcomingExams(
   return events
     .flatMap((event) => {
       if (event.canceled || !isNotFinished(event, now, zone)) return []
+      if (!canHoldDate(event)) return []
       const resolution = resolveExamEvent(event, examTypeUids, overrides)
       return resolution.autoDetected && !resolution.isExam
         ? [{ event, source: resolution.source }]
@@ -333,7 +376,12 @@ export function selectPickerEvents(
   pinnedUid?: string,
 ): CalendarEvent[] {
   const sorted = events
-    .filter((event) => !event.canceled && isNotFinished(event, now, zone))
+    .filter(
+      (event) =>
+        !event.canceled &&
+        canHoldDate(event) &&
+        isNotFinished(event, now, zone),
+    )
     .sort((a, b) => {
       const byStart = a.startsAt.getTime() - b.startsAt.getTime()
       return byStart === 0 ? a.id.localeCompare(b.id) : byStart

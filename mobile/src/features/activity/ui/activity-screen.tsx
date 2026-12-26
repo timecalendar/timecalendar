@@ -214,7 +214,7 @@ export function ActivityView({
           <Stack.Screen options={{ title: t("activity.title") }} />
           {filterMenu !== undefined ? (
             <>
-              <HeaderToolbar menu={filterMenu} />
+              <HeaderToolbar besideSearch menu={filterMenu} />
               <Stack.SearchBar
                 autoCapitalize="none"
                 hideWhenScrolling={false}
@@ -389,7 +389,10 @@ export function ActivityView({
                   onOpenEvent={
                     openEventInWorkspace
                       ? (uid, eventDayKey) =>
-                          workspaceNav.openEvent(uid, { dayKey: eventDayKey })
+                          workspaceNav.openEvent(
+                            { uid },
+                            { dayKey: eventDayKey },
+                          )
                       : undefined
                   }
                 />

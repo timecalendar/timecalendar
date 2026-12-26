@@ -1,0 +1,21 @@
+# A new phone with the seeded calendar and one event of the student, EVENT.
+appId: fr.samuelprak.timecalendar.dev
+---
+- runFlow: ../helpers/import-seeded-calendar.yaml
+- runFlow: ../helpers/open-own-events.yaml
+- tapOn:
+    id: "personal-events-empty-add"
+- extendedWaitUntil:
+    visible:
+      id: "personal-event-title-input"
+    timeout: 60000
+- runFlow:
+    label: "Type the event title"
+    file: ../helpers/type-text.yaml
+    env:
+      FIELD: "personal-event-title-input"
+      TEXT: "${EVENT}"
+- runFlow: ../helpers/save-personal-event.yaml
+- extendedWaitUntil:
+    visible: "${EVENT}"
+    timeout: 30000

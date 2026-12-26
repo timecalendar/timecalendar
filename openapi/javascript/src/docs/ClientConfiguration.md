@@ -8,6 +8,7 @@ Name | Type | Description | Notes
 **sync** | [**SyncConfiguration**](SyncConfiguration.md) |  | [default to undefined]
 **signIn** | [**SignInConfiguration**](SignInConfiguration.md) |  | [default to undefined]
 **newAccounts** | [**NewAccountsConfiguration**](NewAccountsConfiguration.md) |  | [default to undefined]
+**repeat** | [**RepeatConfiguration**](RepeatConfiguration.md) |  | [default to undefined]
 
 ## Example
 
@@ -18,6 +19,7 @@ const instance: ClientConfiguration = {
     sync,
     signIn,
     newAccounts,
+    repeat,
 };
 ```
 

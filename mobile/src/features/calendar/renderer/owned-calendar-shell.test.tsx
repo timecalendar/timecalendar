@@ -27,6 +27,7 @@ import {
   buildPagePresentation,
   type CalendarTimelineMode,
   DEFAULT_PIXELS_PER_HOUR,
+  eventKey,
   HOURS_COLUMN_WIDTH,
   MAX_PIXELS_PER_HOUR,
   MIN_PIXELS_PER_HOUR,
@@ -47,6 +48,8 @@ import {
   pagerPanHandlers,
   placeCalendarPager,
 } from "@/test-support/owned-calendar/pager-driver"
+import { usePlatform } from "@/test-support/platform"
+import { inSeries } from "@/test-support/weekly-series"
 import { Colors, resolveEventAppearance } from "@/theme"
 
 import {
@@ -82,6 +85,21 @@ jest.mock("./owned-calendar-canvas", () => {
     OwnedCalendarCanvas: (props: Record<string, unknown>) => {
       mockCanvasProps.push(props)
       return createElement(actual.OwnedCalendarCanvas, props)
+    },
+  }
+})
+
+// The handlers that each drawn page got, passed through to the real page.
+const mockPageHandlers = new Set<unknown>()
+jest.mock("./owned-calendar-page", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createElement } = require("react") as typeof import("react")
+  const actual = jest.requireActual("./owned-calendar-page")
+  return {
+    ...actual,
+    CalendarPage: (props: Record<string, unknown>) => {
+      mockPageHandlers.add(props.handlers)
+      return createElement(actual.CalendarPage, props)
     },
   }
 })
@@ -529,7 +547,9 @@ describe("OwnedCalendarShell", () => {
       await fireEvent.press(
         screen.getByRole("button", { name: "Maths, 10:00 – 11:00 B12" }),
       )
-      expect(onEventPress).toHaveBeenLastCalledWith("original-42")
+      expect(onEventPress).toHaveBeenLastCalledWith(
+        expect.objectContaining({ uid: "original-42" }),
+      )
       expect(
         screen.getAllByRole("button", { name: "Maths, 10:00 – 11:00 B12" }),
       ).toHaveLength(1)
@@ -541,7 +561,122 @@ describe("OwnedCalendarShell", () => {
     expect(screen.getByText("Maths", HIDDEN)).toBeOnTheScreen()
     expect(screen.getByText("B12", HIDDEN)).toBeOnTheScreen()
     await fireEvent.press(tile)
-    expect(onEventPress).toHaveBeenCalledWith("original-42")
+    expect(onEventPress).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: "original-42" }),
+    )
+  })
+
+  it("crosses out and empties a cancelled class", async () => {
+    const onEventPress = jest.fn()
+    const event: TimedCalendarEventV1 = {
+      ...timedEvent(
+        "off",
+        "2026-06-15T10:00:00.000Z",
+        "2026-06-15T11:00:00.000Z",
+        "Maths",
+      ),
+      canceled: true,
+    }
+    await renderPlaced(
+      shell({ presentPage: presenter({ events: [event] }), onEventPress }),
+    )
+    expect(
+      StyleSheet.flatten(screen.getByText("Maths", HIDDEN).props.style),
+    ).toMatchObject({ textDecorationLine: "line-through" })
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("owned-calendar-visual-off", HIDDEN).props.style,
+      ).backgroundColor,
+    ).toBe(Colors.light.calendarCanvas)
+    await fireEvent.press(
+      screen.getByRole("button", {
+        name: "Cancelled, Maths, 10:00 – 11:00 B12",
+      }),
+    )
+    expect(onEventPress).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: "off" }),
+    )
+  })
+
+  it("draws two dates of one series, and opens the one that was pressed", async () => {
+    const practice = (day: string, hour: number): TimedCalendarEventV1 => ({
+      ...timedEvent(
+        "practice",
+        `2026-06-15T${hour}:00:00.000Z`,
+        `2026-06-15T${hour + 1}:00:00.000Z`,
+      ),
+      identity: { source: "personal", uid: "practice", day },
+    })
+    const events = [practice("2026-06-14", 10), practice("2026-06-15", 12)]
+    const onEventPress = jest.fn()
+    await renderPlaced(
+      shell({ presentPage: presenter({ events }), onEventPress }),
+    )
+    for (const { identity } of events)
+      expect(
+        screen.getByTestId(`owned-calendar-event-${eventKey(identity)}`),
+      ).toBeOnTheScreen()
+    const [, second] = screen.getAllByRole("button")
+    await fireEvent.press(second!)
+    expect(onEventPress.mock.calls).toEqual([[events[1]?.identity]])
+  })
+
+  describe("the symbol of an event that repeats", () => {
+    const practice = (
+      uid: string,
+      from: string,
+      to: string,
+      isInSeries = true,
+    ): TimedCalendarEventV1 => ({
+      ...timedEvent(
+        uid,
+        `2026-06-15T${from}:00.000Z`,
+        `2026-06-15T${to}:00.000Z`,
+        "Basket du jeudi soir",
+      ),
+      identity: { source: "personal", uid },
+      ...(isInSeries && { series: inSeries() }),
+    })
+    const show = (mode: "day" | "week", ...events: TimedCalendarEventV1[]) =>
+      renderPlaced(
+        shell({
+          mode,
+          presentPage: presenter({ mode, events }),
+          onEventPress: jest.fn(),
+        }),
+      )
+    const symbol = (uid: string) =>
+      screen.queryByTestId(`calendar-tile-repeat-personal:${uid}`, HIDDEN)
+
+    it("is on its tile alone, and a screen reader hears it", async () => {
+      await show(
+        "day",
+        practice("weekly", "10:00", "12:00"),
+        practice("once", "14:00", "16:00", false),
+      )
+      expect(symbol("weekly")).toBeOnTheScreen()
+      expect(symbol("once")).toBeNull()
+      const [weekly, once] = screen.getAllByRole("button")
+      expect(weekly?.props.accessibilityLabel).toMatch(/repeats/)
+      expect(once?.props.accessibilityLabel).not.toMatch(/repeats/)
+    })
+
+    it("leaves a tile too short or too narrow to its title, and is still heard", async () => {
+      await show("day", practice("short", "10:00", "10:10"))
+      expect(symbol("short")).toBeNull()
+      expect(
+        screen.getAllByRole("button")[0]?.props.accessibilityLabel,
+      ).toMatch(/repeats/)
+
+      // Two at the same hour, in a week of seven days.
+      await cleanup()
+      await show(
+        "week",
+        practice("weekly", "10:00", "12:00"),
+        practice("other", "10:00", "12:00", false),
+      )
+      expect(symbol("weekly")).toBeNull()
+    })
   })
 
   it("wraps compact title and location text inside a rounded full-column tile", async () => {
@@ -676,7 +811,114 @@ describe("OwnedCalendarShell", () => {
     expect(screen.queryByText("B12", HIDDEN)).toBeNull()
   })
 
-  it("tucks the circular checklist ring into the bottom-right corner when height >= 40 and hides it on shorter tiles", async () => {
+  describe("the place of a tile", () => {
+    const place = "Bâtiment Paul-Langevin, amphithéâtre A"
+
+    async function renderPlace(
+      end: string,
+      {
+        title = "Maths",
+        location = place,
+        showWeekends = false,
+      }: { title?: string; location?: string; showWeekends?: boolean } = {},
+    ) {
+      const event = timedEvent(
+        "maths",
+        "2026-06-15T10:00:00Z",
+        `2026-06-15T${end}:00Z`,
+        title,
+      )
+      await renderPlaced(
+        shell({
+          presentPage: presenter({
+            showWeekends,
+            events: [{ ...event, location }],
+          }),
+          onEventPress: jest.fn(),
+        }),
+      )
+      return {
+        title: screen.getByText(title, HIDDEN),
+        drawn: screen.getByText(location, {
+          ...HIDDEN,
+          normalizer: (text) => text.replaceAll("\u200B", ""),
+        }),
+      }
+    }
+
+    it.each([
+      ["12:00", 5, 3],
+      ["11:30", 4, 2],
+    ])(
+      "goes whole to the system until %s, which breaks its lines",
+      async (end, titleLines, placeLines) => {
+        const { title, drawn } = await renderPlace(end)
+        expect(title).toHaveProp("numberOfLines", titleLines)
+        expect(drawn).toHaveProp("numberOfLines", placeLines)
+        expect(drawn).toHaveProp("textBreakStrategy", "simple")
+        expect(drawn).toHaveProp("android_hyphenationFrequency", "none")
+        expect(drawn.props.children).toBe(
+          "Bâtiment Paul-\u200BLangevin, amphithéâtre A",
+        )
+        expect(
+          screen.getByRole("button", {
+            name: `Maths, 10:00 – ${end} ${place}`,
+          }),
+        ).toBeOnTheScreen()
+      },
+    )
+
+    const LONG = "Introduction à la programmation orientée objet"
+    // The letters are counted, not measured: `W` is twice as wide as the count says, and
+    // `i` half as wide. The two limits must fill the tile and no more, or the system cuts
+    // the title at the end of a line without "…".
+    it.each([
+      ["a short room keeps two lines", LONG, "Salle B105", 4, 2],
+      ["so does one that is just too wide on iPhone", LONG, "Labo C210", 4, 2],
+      ["a room of one line leaves the others", LONG, "B 12", 5, 1],
+      ["a short title leaves its lines", "TD", "B 12", 4, 2],
+      ["a place wider than counted", LONG, "WWW WWWW", 5, 1],
+      ["a place narrower than counted", LONG, "illi illi illi", 4, 2],
+      ["a title wider than counted", "WWWWWWWWW WWWWWWWWW", "B 12", 4, 2],
+      [
+        "a title narrower than counted",
+        "illi ".repeat(12).trim(),
+        "B 12",
+        5,
+        1,
+      ],
+    ])(
+      "shares the six lines of a tile with the title: %s",
+      async (_case, title, location, titleLines, placeLines) => {
+        const texts = await renderPlace("11:30", { title, location })
+        expect(titleLines + placeLines).toBe(6)
+        for (const [text, lines] of [
+          [texts.title, titleLines],
+          [texts.drawn, placeLines],
+        ] as const) {
+          expect(text).toHaveProp("numberOfLines", lines)
+          expect(text).toHaveProp("ellipsizeMode", "tail")
+        }
+      },
+    )
+
+    it.each([
+      ["in a tile of one hour", "11:00", false, 1, 3],
+      ["in the narrow columns of seven days", "12:00", true, 1, 7],
+      ["in five columns at the largest text", "12:00", false, 3.1, 6],
+    ])(
+      "keeps one line %s",
+      async (_case, end, showWeekends, fontScale, titleLines) => {
+        mockFontScale = fontScale
+        const { title, drawn } = await renderPlace(end, { showWeekends })
+        expect(title).toHaveProp("numberOfLines", titleLines)
+        expect(drawn).toHaveProp("numberOfLines", 1)
+        expect(drawn.props.children).toBe(place)
+      },
+    )
+  })
+
+  it("tucks the mark of the tasks into the bottom-right corner when height >= 40 and hides it on shorter tiles", async () => {
     const medium = timedEvent(
       "medium-checklist",
       "2026-06-15T10:00:00.000Z",
@@ -840,8 +1082,8 @@ describe("OwnedCalendarShell", () => {
       expect(screen.getAllByRole("button")).toHaveLength(count)
       for (const button of screen.getAllByRole("button"))
         await fireEvent.press(button)
-      expect(onEventPress.mock.calls.map(([uid]) => uid)).toEqual(
-        events.map(({ identity }) => identity.uid),
+      expect(onEventPress.mock.calls.map(([date]) => date)).toEqual(
+        events.map(({ identity }) => identity),
       )
 
       if (count === 3) {
@@ -892,7 +1134,9 @@ describe("OwnedCalendarShell", () => {
         expected.map((uid) => expect.stringContaining(`Fixture ${uid}`)),
       )
       for (const button of buttons) await fireEvent.press(button)
-      expect(onEventPress.mock.calls.map(([uid]) => uid)).toEqual(expected)
+      expect(onEventPress.mock.calls.map(([date]) => date.uid)).toEqual(
+        expected,
+      )
       expect(screen.getByTestId("owned-calendar-canvas")).toHaveProp(
         "removeClippedSubviews",
         false,
@@ -1130,7 +1374,9 @@ describe("OwnedCalendarShell", () => {
     expect(pointerOverlay.props.accessibilityLabel).toBeUndefined()
 
     await fireEvent.press(secondTile)
-    expect(onEventPress).toHaveBeenLastCalledWith("tiny-b")
+    expect(onEventPress).toHaveBeenLastCalledWith(
+      expect.objectContaining({ uid: "tiny-b" }),
+    )
     onEventPress.mockClear()
 
     await fireEvent(
@@ -1154,7 +1400,9 @@ describe("OwnedCalendarShell", () => {
     const second = within(chooser).getByRole("button", { name: /Tiny B/ })
     await fireEvent.press(second)
     expect(onEventPress).toHaveBeenCalledTimes(1)
-    expect(onEventPress).toHaveBeenCalledWith("tiny-b")
+    expect(onEventPress).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: "tiny-b" }),
+    )
 
     await fireEvent.press(pointerOverlay)
     await fireEvent.press(screen.getByRole("button", { name: "Close" }))
@@ -1217,7 +1465,9 @@ describe("OwnedCalendarShell", () => {
       name: "(No title), 12:00 – 12:00 B12",
     })
     await fireEvent.press(pointButton)
-    expect(onEventPress).toHaveBeenLastCalledWith("noon-point")
+    expect(onEventPress).toHaveBeenLastCalledWith(
+      expect.objectContaining({ uid: "noon-point" }),
+    )
 
     const tinyAnchor = screen.getByTestId("owned-calendar-event-two-minutes")
     expect(StyleSheet.flatten(tinyAnchor.props.style)).toMatchObject({
@@ -1285,7 +1535,9 @@ describe("OwnedCalendarShell", () => {
       pinch.handlers.onFinalize({}, false)
     })
     await fireEvent.press(tile)
-    expect(onEventPress).toHaveBeenCalledWith("movement-event")
+    expect(onEventPress).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: "movement-event" }),
+    )
   })
 
   it("shows the current time on today's column with one shaped accessible cue", async () => {
@@ -1307,6 +1559,16 @@ describe("OwnedCalendarShell", () => {
     expect(screen.getAllByTestId(/^owned-calendar-now-/, HIDDEN)).toHaveLength(
       2,
     )
+  })
+
+  it("gives every page the same handlers at each draw, or all its tiles draw again", async () => {
+    mockPageHandlers.clear()
+    const presentPage = presenter()
+    const { view } = await renderPlaced(shell({ presentPage }))
+    const onEventPress = jest.fn()
+    await view.rerender(shell({ presentPage, onEventPress }))
+    await view.rerender(shell({ presentPage, initialPixelsPerHour: 120 }))
+    expect(mockPageHandlers.size).toBe(1)
   })
 
   it("tracks the settled zoom scale without changing the shared time-grid defaults", async () => {
@@ -1489,7 +1751,7 @@ describe("OwnedCalendarShell", () => {
     expect(screen.queryByRole("button", { name: /Today/ })).toBeNull()
   })
 
-  it("bounds the header to its capped labels at the largest text scale, with the date badge and gutter icon", async () => {
+  it("bounds the header to its capped labels at the largest text scale, with the date badge and an empty gutter", async () => {
     mockFontScale = 5
     await renderPlaced(shell())
 
@@ -1502,15 +1764,77 @@ describe("OwnedCalendarShell", () => {
     ).toBe(56)
     const control = screen.getByTestId("owned-calendar-page-control")
     expect(StyleSheet.flatten(control.props.style).minHeight).toBe(56)
-    expect(within(control).getByText("‹ ›")).toHaveProp(
-      "maxFontSizeMultiplier",
-      1,
-    )
+    expect(control).toBeEmptyElement()
     const date = within(screen.getByTestId("owned-calendar-date-2026-06-15"))
     expect(date.getByText("15")).toHaveProp("maxFontSizeMultiplier", 1)
     expect(
       StyleSheet.flatten(date.getByText("15").parent?.props.style).width,
     ).toBeLessThanOrEqual(32)
+  })
+
+  it("lets a screen reader move the days from the gutter, where nothing is drawn", async () => {
+    await renderPlaced(shell())
+    const control = screen.getByRole("adjustable", { name: props.heading })
+    expect(control).toBeEmptyElement()
+    expect(
+      control.props.accessibilityActions.map(
+        (action: { name: string }) => action.name,
+      ),
+    ).toEqual(["decrement", "increment"])
+    await fireEvent(control, "accessibilityAction", {
+      nativeEvent: { actionName: "increment" },
+    })
+    await flushUiThread()
+    expect(committedDates()).toEqual(["2026-06-22"])
+  })
+
+  describe("on Android at the largest text", () => {
+    usePlatform("android")
+
+    type Drawn = ReturnType<typeof screen.getByText>
+
+    // What the phone draws: Android multiplies the line height by its text size.
+    const drawnLine = (node: Drawn) =>
+      (StyleSheet.flatten(node.props.style) as { lineHeight: number })
+        .lineHeight * mockFontScale
+
+    const topOf = (node: Drawn | null) => renderedTop(node?.props.style)
+    const hourLine = (hour: number) =>
+      topOf(screen.getByTestId(`owned-calendar-major-${hour * 60}`, HIDDEN))
+    const hourCentre = (hour: number, lineHeight: number) =>
+      topOf(
+        screen.getByTestId(`owned-calendar-hour-label-${hour}`, HIDDEN).parent,
+      ) +
+      lineHeight / 2
+
+    it("keeps the lines as tight as the letters, and the circle of today whole", async () => {
+      mockFontScale = 2
+      await renderPlaced(
+        shell({
+          presentPage: presenter({
+            events: [
+              timedEvent(
+                "maths",
+                "2026-06-15T08:00:00Z",
+                "2026-06-15T10:00:00Z",
+                "Maths",
+              ),
+            ],
+          }),
+        }),
+      )
+      expect(drawnLine(screen.getByText("Maths", HIDDEN))).toBeCloseTo(16.25)
+      expect(drawnLine(screen.getByText("B12", HIDDEN))).toBeCloseTo(16.25)
+      const hour = screen.getByText("08:00", HIDDEN)
+      expect(drawnLine(hour)).toBeCloseTo(15.6)
+      expect(hourCentre(8, drawnLine(hour))).toBeCloseTo(hourLine(8), 0)
+      const today = within(screen.getByTestId("owned-calendar-date-2026-06-17"))
+      const weekday = drawnLine(today.getByText("W"))
+      expect(weekday).toBeLessThanOrEqual(13 * 1.2)
+      expect(drawnLine(today.getByText("17"))).toBeLessThanOrEqual(24)
+      // The label, the circle and the padding of the cell, in a strip of 56.
+      expect(weekday + 32 + 2 * 4).toBeLessThanOrEqual(56)
+    })
   })
 
   it("uses editorial dark date tokens and the filled Today treatment in dark mode", async () => {
@@ -2431,7 +2755,9 @@ describe("OwnedCalendarShell", () => {
       await fireEvent(canvas, "layout", timedViewportLayout(300, 600))
       await press()
 
-      expect(onEventPress).toHaveBeenCalledWith("movement-event")
+      expect(onEventPress).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: "movement-event" }),
+      )
     })
 
     it("releases a drag's movement claim when Today seeks the current minute", async () => {
@@ -2440,7 +2766,9 @@ describe("OwnedCalendarShell", () => {
       await act(async () => shellRef.current?.scrollToNow())
       await press()
 
-      expect(onEventPress).toHaveBeenCalledWith("movement-event")
+      expect(onEventPress).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: "movement-event" }),
+      )
     })
 
     it("unlocks scrolling when the app leaves the foreground mid-touch", async () => {
@@ -2657,7 +2985,9 @@ describe("OwnedCalendarShell", () => {
 
         await fireEvent(canvas, "momentumScrollEnd", scrollEvent(20))
         await fireEvent.press(pill)
-        expect(onEventPress).toHaveBeenCalledWith("exams")
+        expect(onEventPress).toHaveBeenCalledWith(
+          expect.objectContaining({ uid: "exams" }),
+        )
       })
 
       it("opens no overflow chooser while the timeline is moving", async () => {
@@ -3025,7 +3355,9 @@ describe("OwnedCalendarShell", () => {
         await fireEvent.press(
           screen.getByRole("button", { name: "Maths, 10:00 – 11:00 B12" }),
         )
-        expect(onEventPress).toHaveBeenCalledWith("momentum-event")
+        expect(onEventPress).toHaveBeenCalledWith(
+          expect.objectContaining({ uid: "momentum-event" }),
+        )
       } finally {
         raf.mockRestore()
         Object.defineProperty(Platform, "OS", {

@@ -140,7 +140,8 @@ export class SyncWork {
 
   /**
    * Leaves the marker of a deleted item, even of one the server never had. The
-   * last values stay for 30 days, for support.
+   * last values stay for 30 days, for support. `written` names the fields of
+   * `discarded` that this change wrote: they have the version of the marker.
    */
   mark(
     kind: string,
@@ -148,14 +149,24 @@ export class SyncWork {
     {
       discarded = null,
       mergedInto = null,
-    }: Partial<Pick<SyncItem, "discarded" | "mergedInto">> = {},
+      written = [],
+    }: Partial<Pick<SyncItem, "discarded" | "mergedInto">> & {
+      written?: readonly string[]
+    } = {},
   ): SyncItem {
     const present = this.items.get(keyOf({ kind, recordId }))
+    const fieldVersions = { ...present?.fieldVersions }
+    // `fields` keeps the value before this change, and the time of that one.
+    for (const name of written)
+      fieldVersions[name] = {
+        version: this.version + 1,
+        typed: fieldVersions[name]?.typed ?? 0,
+      }
     return this.put({
       kind,
       recordId,
       fields: present?.fields ?? {},
-      fieldVersions: present?.fieldVersions ?? {},
+      fieldVersions,
       deletedAt: this.now,
       mergedInto,
       discarded,

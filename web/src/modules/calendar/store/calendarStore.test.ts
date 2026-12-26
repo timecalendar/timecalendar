@@ -7,6 +7,14 @@ import {
   vi,
   type MockInstance,
 } from "vitest"
+import { storeContent } from "../../sync/testing/seriesContent"
+import {
+  ask,
+  BASKETS,
+  moveBy,
+  requestOn,
+  type Write,
+} from "../../sync/testing/seriesElsewhere"
 import {
   makeEventData,
   makeSynced,
@@ -462,5 +470,41 @@ describe("requestPersistentStorage", () => {
     expect(requestPersistentStorage).not.toThrow()
     expect(persist).toHaveBeenCalledOnce()
     await Promise.resolve()
+  })
+})
+
+describe("an edit that moves the dates of a series", () => {
+  it("is on the screens at once: its dates, and where it put the open one", async () => {
+    const backend = createMemoryBackend()
+    const write: Write = (work) => writeWorkspace(backend, work)
+    await write(storeContent(BASKETS))
+    await openWorkspace(() => Promise.resolve(backend))
+    const request = await requestOn(write, "10-29", moveBy(7))
+    const asked = await ask(write, request)
+
+    const [before] = state().personalEvents
+    const seen: [isMoved: boolean, isSaid: boolean][] = []
+    const stop = useWorkspaceStore.subscribe(({ personalEvents, moves }) =>
+      seen.push([
+        personalEvents[0]!.time.start !== before!.time.start,
+        moves.length > 0,
+      ]),
+    )
+    await workspaceActions.editSeries(request, asked, "all")
+    stop()
+    // The date of the week before is now on 29 October: with these rows alone, what is
+    // open there would take it for its own.
+    expect(seen).toContainEqual([true, true])
+    expect(seen).not.toContainEqual([true, false])
+    expect(seen).not.toContainEqual([false, true])
+  })
+
+  it("lets the edits of other tabs come in again, also when it fails", async () => {
+    const backend = createMemoryBackend()
+    await openWorkspace(() => Promise.resolve(backend))
+    await saveEdit(() => Promise.reject(new Error("broken")))
+    await writeWorkspace(backend, storeContent(BASKETS))
+    expect(state().personalEvents).toHaveLength(BASKETS.events.length)
+    expect(state().moves).toEqual([])
   })
 })

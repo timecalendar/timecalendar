@@ -40,7 +40,9 @@ export async function fetchHistory(folder: string, { url, commit }: History) {
   await promisify(execFile)(
     "git",
     ["-C", folder, "fetch", "--quiet", "--no-tags", url, commit],
-    { env },
+    {
+      env,
+    },
   )
 }
 

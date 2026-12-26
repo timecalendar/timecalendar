@@ -227,6 +227,32 @@ describe("useHeaderActions on android", () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
+  const offsetIn = (button: ReturnType<typeof within>) =>
+    button.getByTestId("compose-icon").props.offset
+
+  it("puts the last icon of the right side on the margin, in a target of 48 dp", async () => {
+    const options = await optionsFor({
+      right: [{ ...today(), testID: "first" }, today()],
+    })
+    const view = await renderHeaderSide(options, "right")
+    for (const id of ["first", "today"]) {
+      const button = view.getByTestId(id)
+      expect(button.props.size).toEqual({ width: 48, height: 48 })
+      expect(offsetIn(within(button))).toEqual({ x: 12, y: 0 })
+    }
+  })
+
+  it("leaves an icon centered on the left, and before a text", async () => {
+    const options = await optionsFor({
+      left: [today()],
+      right: [{ ...today(), testID: "before-text" }, done()],
+    })
+    const left = await renderHeaderSide(options, "left")
+    expect(offsetIn(within(left.getByTestId("today")))).toBeUndefined()
+    const right = await renderHeaderSide(options, "right")
+    expect(offsetIn(within(right.getByTestId("before-text")))).toBeUndefined()
+  })
+
   it("does not press a disabled action", async () => {
     const onPress = jest.fn()
     const options = await optionsFor({

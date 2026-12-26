@@ -2,6 +2,7 @@ import {
   ACCOUNT,
   ALGEBRA,
   ALGEBRA_CLASS,
+  AT,
   CALENDAR,
   CALENDARS,
   CLASS_ID,
@@ -19,43 +20,48 @@ import {
   INFO_AGAIN,
   INFO_OTHER_SCHOOL,
   INFO_OTHER_SETTINGS,
+  LATER,
   LONG_TITLE,
+  MEANWHILE,
   NEXT_EPOCH,
   NOW,
   OLD_MARK,
   OLDEST_EPOCH,
   OTHER_CALENDAR,
+  page,
   REPORT,
   request,
   server,
   stored,
   storedCalendar,
   subjectId,
+  SYNC,
   TIME,
   VITALE,
+  writtenAt,
 } from "./data"
+import { SERIES } from "./series"
 import type { AcceptedChange, Exchange } from "./types"
-
-const SYNC = { route: "POST /v1/sync", is: "exchange", status: 200 } as const
-
-/** What an answer says when nothing special happened. */
-const page = {
-  epoch: EPOCH,
-  restart: false,
-  restores: null,
-  more: false,
-} as const
-
-const AT = "2026-10-04T08:55:02Z"
-const LATER = "2026-10-04T09:05:00Z"
-
-/** Between the two. */
-const MEANWHILE = "2026-10-04T08:58:00Z"
 
 /** The event restored from EVENT, and two of its tasks. */
 const RESTORED = id("e", 2)
 const RESTORED_TASK = id("a", 11)
 const OTHER_RESTORED_TASK = id("a", 12)
+/** For a task that moves. */
+const OTHER_TASK = id("a", 13)
+const OTHER_EVENT = id("e", 3)
+const UNKNOWN_EVENT = id("e", 4)
+/** Its student deleted the event to which it had just gone. */
+const goneWithEvent = (n: number, record: string, at: string | null) =>
+  ({
+    id: id("c", n),
+    kind: "task",
+    record,
+    at,
+    seen: 38,
+    delete: true,
+    withEvent: true,
+  }) as const
 const RESTORE_TIME = "1970-01-01T00:00:00Z"
 const restoredTask = (text: string, position: string) => ({
   owner: { personalEvent: RESTORED },
@@ -217,6 +223,7 @@ const design: Exchange = {
         version: 4214,
         deleted: true,
         discarded: VITALE,
+        discardedVersions: writtenAt(4100, VITALE, { text: 4207 }),
       },
     ],
     position: 4214,
@@ -1332,6 +1339,46 @@ const deletions: Exchange[] = [
   },
   {
     ...SYNC,
+    name: "gone, for an edit already replaced too",
+    about:
+      "A phone was copied with an edit that waits. The copy typed another title and named that edit, and the event was deleted on another device. Both edits are `gone`, so each phone offers its own text back.",
+    before: server(41, [
+      { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+    ]),
+    request: request(40, [
+      {
+        id: id("c", 2),
+        kind: "personalEvent",
+        record: EVENT,
+        at: LATER,
+        seen: 40,
+        replaces: [id("c", 1)],
+        set: { title: "Dentiste à 15 h" },
+      },
+      {
+        id: id("c", 1),
+        kind: "personalEvent",
+        record: EVENT,
+        at: AT,
+        seen: 40,
+        set: { title: "Dentiste, contrôle" },
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [
+        { id: id("c", 2), status: "gone", version: 41 },
+        { id: id("c", 1), status: "gone", version: 41 },
+      ],
+      records: [
+        { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+      ],
+      position: 41,
+      count: 0,
+    },
+  },
+  {
+    ...SYNC,
     name: "a deletion that throws no text away",
     about:
       "This device had seen the last text of the task. It also deletes an item that the server never knew, and one that is already deleted.",
@@ -1397,6 +1444,7 @@ const deletions: Exchange[] = [
         at: AT,
         seen: 40,
         delete: true,
+        tasks: [],
       },
     ]),
     answer: {
@@ -1409,6 +1457,7 @@ const deletions: Exchange[] = [
           version: 42,
           deleted: true,
           discarded: DENTIST,
+          discardedVersions: writtenAt(30, DENTIST),
         },
         {
           kind: "task",
@@ -1416,6 +1465,7 @@ const deletions: Exchange[] = [
           version: 43,
           deleted: true,
           discarded: VITALE,
+          discardedVersions: writtenAt(41, VITALE),
         },
       ],
       position: 43,
@@ -1446,6 +1496,7 @@ const deletions: Exchange[] = [
         seen: 40,
         replaces: [id("c", 1)],
         delete: true,
+        tasks: [EVENT_TASK],
       },
     ]),
     answer: {
@@ -1492,6 +1543,7 @@ const deletions: Exchange[] = [
         seen: 40,
         replaces: [id("c", 1)],
         delete: true,
+        tasks: [EVENT],
       },
     ]),
     answer: {
@@ -1504,6 +1556,7 @@ const deletions: Exchange[] = [
           version: 43,
           deleted: true,
           discarded: { ...DENTIST, title: "Orthodontiste" },
+          discardedVersions: writtenAt(30, DENTIST, { title: 41 }),
         },
         {
           kind: "task",
@@ -1511,6 +1564,7 @@ const deletions: Exchange[] = [
           version: 44,
           deleted: true,
           discarded: { ...VITALE, text: "Apporter la carte et l'ordonnance" },
+          discardedVersions: writtenAt(30, VITALE, { text: 42 }),
         },
       ],
       position: 44,
@@ -1559,6 +1613,7 @@ const deletions: Exchange[] = [
         seen: 40,
         replaces: [id("c", 1)],
         delete: true,
+        tasks: [EVENT_TASK, id("a", 3)],
       },
     ]),
     answer: {
@@ -1571,6 +1626,7 @@ const deletions: Exchange[] = [
           version: 43,
           deleted: true,
           discarded: DENTIST,
+          discardedVersions: writtenAt(30, DENTIST),
         },
         {
           kind: "task",
@@ -1578,6 +1634,7 @@ const deletions: Exchange[] = [
           version: 44,
           deleted: true,
           discarded: { ...VITALE, text: "Apporter la carte et l'ordonnance" },
+          discardedVersions: writtenAt(30, VITALE, { text: 42 }),
         },
         {
           kind: "task",
@@ -1585,9 +1642,64 @@ const deletions: Exchange[] = [
           version: 45,
           deleted: true,
           discarded: { ...VITALE, text: "Prendre rendez-vous", position: "k" },
+          discardedVersions: writtenAt(30, VITALE, { text: 41 }),
         },
       ],
       position: 45,
+      count: 0,
+    },
+  },
+  {
+    ...SYNC,
+    name: "an event deleted while one of its tasks was not on the screen",
+    about:
+      "This device had read everything, but it did not show the second task on the event: it had moved it elsewhere, and that move was lost. The deletion names the first task only, so the second one counts as not seen, whatever `seen` says. The event and both tasks carry their content.",
+    before: server(41, [
+      stored("personalEvent", EVENT, 30, DENTIST),
+      stored("task", EVENT_TASK, 31, VITALE),
+      stored("task", id("a", 3), 41, { ...VITALE, position: "k" }),
+    ]),
+    request: request(41, [
+      {
+        id: id("c", 1),
+        kind: "personalEvent",
+        record: EVENT,
+        at: LATER,
+        seen: 41,
+        delete: true,
+        tasks: [EVENT_TASK],
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 1), status: "ok", version: 42 }],
+      records: [
+        {
+          kind: "personalEvent",
+          record: EVENT,
+          version: 42,
+          deleted: true,
+          discarded: DENTIST,
+          discardedVersions: writtenAt(30, DENTIST),
+        },
+        {
+          kind: "task",
+          record: EVENT_TASK,
+          version: 43,
+          deleted: true,
+          discarded: VITALE,
+          discardedVersions: writtenAt(31, VITALE),
+        },
+        {
+          kind: "task",
+          record: id("a", 3),
+          version: 44,
+          deleted: true,
+          discarded: { ...VITALE, position: "k" },
+          discardedVersions: writtenAt(41, VITALE),
+        },
+      ],
+      position: 44,
       count: 0,
     },
   },
@@ -1701,6 +1813,238 @@ const deletions: Exchange[] = [
   },
   {
     ...SYNC,
+    name: "a task moved to a deleted event",
+    about:
+      "The deletion had not seen the task, so the task is deleted too. Its marker carries all of it, with this move, and every device that held it offers it back.",
+    before: server(41, [
+      { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+      stored("task", CLASS_TASK, 30, REPORT),
+    ]),
+    request: request(40, [
+      {
+        id: id("c", 1),
+        kind: "task",
+        record: CLASS_TASK,
+        at: AT,
+        seen: 40,
+        set: { owner: VITALE.owner },
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [{ id: id("c", 1), status: "gone", version: 42 }],
+      records: [
+        { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+        {
+          kind: "task",
+          record: CLASS_TASK,
+          version: 42,
+          deleted: true,
+          discarded: { ...REPORT, owner: VITALE.owner },
+          discardedVersions: writtenAt(30, REPORT, { owner: 42 }),
+        },
+      ],
+      position: 42,
+      count: 0,
+    },
+  },
+  {
+    ...SYNC,
+    name: "a move to a deleted event that says more",
+    about:
+      "The marker carries what wins and nothing else: neither a text that another device typed later, nor one that is too long. That one is not in the answer: the device still holds it.",
+    before: server(41, [
+      { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+      stored("task", CLASS_TASK, 30, REPORT, {
+        text: field("Rendre le TP avant 11 h", 40, LATER),
+      }),
+      stored("task", OTHER_TASK, 31, REPORT),
+    ]),
+    request: request(39, [
+      {
+        id: id("c", 1),
+        kind: "task",
+        record: CLASS_TASK,
+        at: AT,
+        seen: 39,
+        set: { owner: VITALE.owner, text: "Rendre le TP", done: true },
+      },
+      {
+        id: id("c", 2),
+        kind: "task",
+        record: OTHER_TASK,
+        at: AT,
+        seen: 39,
+        set: { owner: VITALE.owner, text: "a".repeat(2001) },
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [
+        { id: id("c", 1), status: "gone", version: 42 },
+        { id: id("c", 2), status: "gone", version: 43 },
+      ],
+      records: [
+        { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+        {
+          kind: "task",
+          record: CLASS_TASK,
+          version: 42,
+          deleted: true,
+          discarded: {
+            ...REPORT,
+            owner: VITALE.owner,
+            text: "Rendre le TP avant 11 h",
+            done: true,
+          },
+          discardedVersions: writtenAt(30, REPORT, {
+            text: 40,
+            owner: 42,
+            done: 42,
+          }),
+        },
+        {
+          kind: "task",
+          record: OTHER_TASK,
+          version: 43,
+          deleted: true,
+          discarded: { ...REPORT, owner: VITALE.owner },
+          discardedVersions: writtenAt(31, REPORT, { owner: 43 }),
+        },
+      ],
+      position: 43,
+      count: 0,
+    },
+  },
+  {
+    ...SYNC,
+    name: "tasks deleted with the event that they had just gone to",
+    about:
+      "This device moved four tasks to an event and deleted it, before the account heard of the moves. Another device moved the first one to a class later, and the second one at the same time. The account has the third one where it was before. The move of the last one was given back, without a time. The first and the last one stay.",
+    before: server(41, [
+      stored("personalEvent", EVENT, 29, DENTIST),
+      stored("task", CLASS_TASK, 30, REPORT, {
+        owner: field(REPORT.owner, 40, LATER),
+      }),
+      stored("task", OTHER_TASK, 31, REPORT, {
+        owner: field({ personalEvent: OTHER_EVENT }, 41, AT),
+      }),
+      stored("task", id("a", 14), 32, REPORT),
+      stored("task", id("a", 15), 33, REPORT, {
+        owner: field({ personalEvent: OTHER_EVENT }, 39),
+      }),
+    ]),
+    request: request(38, [
+      {
+        id: id("c", 1),
+        kind: "personalEvent",
+        record: EVENT,
+        at: LATER,
+        seen: 38,
+        delete: true,
+        tasks: [CLASS_TASK, OTHER_TASK, id("a", 14), id("a", 15)],
+      },
+      goneWithEvent(2, CLASS_TASK, AT),
+      goneWithEvent(3, OTHER_TASK, AT),
+      goneWithEvent(4, id("a", 14), AT),
+      goneWithEvent(5, id("a", 15), null),
+    ]),
+    answer: {
+      ...page,
+      results: [
+        { id: id("c", 1), status: "ok", version: 42 },
+        { id: id("c", 2), status: "older", version: 40 },
+        { id: id("c", 3), status: "ok", version: 43 },
+        { id: id("c", 4), status: "ok", version: 44 },
+        { id: id("c", 5), status: "older", version: 39 },
+      ],
+      records: [
+        {
+          kind: "task",
+          record: id("a", 15),
+          version: 39,
+          fields: { ...REPORT, owner: { personalEvent: OTHER_EVENT } },
+        },
+        { kind: "task", record: CLASS_TASK, version: 40, fields: REPORT },
+        { kind: "personalEvent", record: EVENT, version: 42, deleted: true },
+        { kind: "task", record: OTHER_TASK, version: 43, deleted: true },
+        { kind: "task", record: id("a", 14), version: 44, deleted: true },
+      ],
+      position: 44,
+      count: 2,
+    },
+  },
+  {
+    ...SYNC,
+    name: "moves that delete no task",
+    about:
+      "Another device moved the task later, to an event that is there: the older move and a repair both lose, and the task stays. Only a marker says that an event is deleted, so a move to an event that the account never had is an edit like any other.",
+    before: server(41, [
+      { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+      stored("personalEvent", OTHER_EVENT, 29, DENTIST),
+      stored("task", CLASS_TASK, 30, REPORT, {
+        owner: field({ personalEvent: OTHER_EVENT }, 40, LATER),
+      }),
+      stored("task", OTHER_TASK, 31, REPORT),
+    ]),
+    request: request(39, [
+      {
+        id: id("c", 1),
+        kind: "task",
+        record: CLASS_TASK,
+        at: AT,
+        seen: 39,
+        set: { owner: VITALE.owner, done: true },
+      },
+      {
+        id: id("c", 2),
+        kind: "task",
+        record: CLASS_TASK,
+        at: null,
+        seen: 39,
+        set: { owner: VITALE.owner },
+      },
+      {
+        id: id("c", 3),
+        kind: "task",
+        record: OTHER_TASK,
+        at: AT,
+        seen: 39,
+        set: { owner: { personalEvent: UNKNOWN_EVENT } },
+      },
+    ]),
+    answer: {
+      ...page,
+      results: [
+        { id: id("c", 1), status: "ok", version: 42, older: ["owner"] },
+        { id: id("c", 2), status: "older", version: 40 },
+        { id: id("c", 3), status: "ok", version: 43 },
+      ],
+      records: [
+        { kind: "personalEvent", record: EVENT, version: 41, deleted: true },
+        {
+          kind: "task",
+          record: CLASS_TASK,
+          version: 42,
+          fields: {
+            ...REPORT,
+            owner: { personalEvent: OTHER_EVENT },
+            done: true,
+          },
+        },
+        {
+          kind: "task",
+          record: OTHER_TASK,
+          version: 43,
+          fields: { ...REPORT, owner: { personalEvent: UNKNOWN_EVENT } },
+        },
+      ],
+      position: 43,
+      count: 3,
+    },
+  },
+  {
+    ...SYNC,
     name: "merged",
     about:
       "The student added on this device a calendar that the account already had. The first one stays, takes the colour it never had, and the second id becomes a marker.",
@@ -1714,7 +2058,9 @@ const deletions: Exchange[] = [
           INFO.id,
         ),
       ],
-      { calendars: CALENDARS },
+      {
+        calendars: CALENDARS,
+      },
     ),
     request: request(41, [
       {
@@ -1772,7 +2118,9 @@ const deletions: Exchange[] = [
           INFO.id,
         ),
       ],
-      { calendars: CALENDARS },
+      {
+        calendars: CALENDARS,
+      },
     ),
     request: request(41, [
       {
@@ -1825,7 +2173,9 @@ const deletions: Exchange[] = [
           INFO.id,
         ),
       ],
-      { calendars: CALENDARS },
+      {
+        calendars: CALENDARS,
+      },
     ),
     request: request(41, [
       {
@@ -1869,7 +2219,9 @@ const deletions: Exchange[] = [
           INFO.id,
         ),
       ],
-      { calendars: CALENDARS },
+      {
+        calendars: CALENDARS,
+      },
     ),
     request: request(41, [
       {
@@ -2501,4 +2853,5 @@ export const EXCHANGES: Exchange[] = [
   ...conflicts,
   ...deletions,
   ...refusals,
+  ...SERIES,
 ]

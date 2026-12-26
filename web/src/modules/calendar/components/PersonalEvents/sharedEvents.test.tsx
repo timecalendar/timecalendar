@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderWithProviders } from "@/test/render"
 import { eventFieldsOfRow, newEventStart } from "../../business/personalEvents"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
+import { questionTakesAnswers } from "../../testing/seriesScreen"
 import { openTestWorkspace } from "../../testing/workspace"
 import { PersonalEventEditor } from "./PersonalEventEditor"
 
@@ -36,11 +37,16 @@ const save = async () =>
   userEvent.click(await screen.findByRole("button", { name: "Enregistrer" }))
 const events = () => useWorkspaceStore.getState().personalEvents
 
-const openForm = (initial: EventFormValues, eventId: string | null = null) => {
+const openForm = (initial: EventFormValues, event: string | null = null) => {
   const onClose = vi.fn()
+  const seen =
+    event === null
+      ? null
+      : { event, isOnce: true, shownAt: initial.startsAt, name: null }
   renderWithProviders(
     <PersonalEventEditor
-      form={{ open: true, eventId, initial, session: 1 }}
+      form={{ open: true, seen, initial, session: 1 }}
+      repeatOffer={null}
       onClose={onClose}
       onPlaced={vi.fn()}
     />,
@@ -124,7 +130,7 @@ describe("the website's form, on the examples shared with the phone", () => {
   it("offers the same colours, in the same order", () => {
     openForm(newEventFormValues(new Date(DEFAULTS.startsAt)))
     const names = screen
-      .getByRole("group", { name: "Couleur" })
+      .getByRole("radiogroup", { name: "Couleur" })
       .querySelectorAll("button")
     expect([...names].map((swatch) => swatch.ariaLabel)).toEqual([
       "Rose",
@@ -168,7 +174,7 @@ describe("the website's form, on the examples shared with the phone", () => {
       )
       type(texts)
       if (color)
-        await userEvent.click(screen.getByRole("button", { name: "Vert" }))
+        await userEvent.click(screen.getByRole("radio", { name: "Vert" }))
       for (const [label, value] of [
         ["Heure de début", startsAt],
         ["Heure de fin", endsAt],
@@ -201,6 +207,7 @@ describe("the website's form, on the examples shared with the phone", () => {
         description: "Tarif réduit",
       }
       await workspaceActions.changePersonalEvent(added!.value, elsewhere)
+      await questionTakesAnswers()
       await save()
       await waitFor(() => expect(onClose).toHaveBeenCalled())
       const after = eventFieldsOfRow(events()[0]!)

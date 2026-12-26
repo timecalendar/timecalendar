@@ -23,6 +23,7 @@ import {
   type CalendarEvent,
   dayKey,
   displayEventTitle,
+  eventKey,
   utcDayKey,
 } from "@/features/calendar/data"
 import {
@@ -250,7 +251,7 @@ export function LedgerTaskRow({
               if (event.nativeEvent.actionName === "delete") onDelete()
             }}
             onPress={() =>
-              workspaceNav.openEvent(owner.id, {
+              workspaceNav.openEvent(owner.identity, {
                 dayKey: eventDayKey(owner, zone),
               })
             }
@@ -439,7 +440,7 @@ export function LedgerExamRow({
   const { short, spoken } = countdownText(countdown)
   const urgent =
     countdown.kind !== "days" || countdown.days <= URGENT_EXAM_MAX_DAYS
-  const id = event.id
+  const id = eventKey(event.identity)
   const dismissLabel = t("tasksHub.exam.dismiss")
   const blockStudyLabel = t("workspace.tasks.blockStudy")
 
@@ -465,7 +466,7 @@ export function LedgerExamRow({
                 if (a11yEvent.nativeEvent.actionName === "dismiss") onDismiss()
               }
         }
-        onPress={() => workspaceNav.openEvent(id, { dayKey: day })}
+        onPress={() => workspaceNav.openEvent(event.identity, { dayKey: day })}
         android_ripple={ripple}
         style={({ pressed }) => [
           styles.examRow,

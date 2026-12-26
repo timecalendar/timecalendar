@@ -1,0 +1,580 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  type EventTimeFields,
+  fieldsOf,
+  hasEndDate,
+  withDayMoved,
+  withDayTyped,
+  withEndDateToggled,
+  withEndText,
+  withFieldLeft,
+  withStartText,
+} from "./eventTimeFields"
+
+// What the end becomes when the start changes. Every line opens the event of a
+// Friday, 16 October 2026 from 18:00 to 19:00, or to 16:00 two days after.
+
+type Step = (fields: EventTimeFields) => EventTimeFields
+
+const start =
+  (...texts: string[]): Step =>
+  (fields) =>
+    texts.reduce(
+      (now, text) =>
+        withStartText(
+          now,
+          text.includes(":") ? { time: text } : { date: text },
+        ),
+      fields,
+    )
+const noStart =
+  (field: "date" | "time"): Step =>
+  (fields) =>
+    withStartText(fields, { [field]: "" })
+const end =
+  (text: string): Step =>
+  (fields) =>
+    withEndText(fields, text.includes(":") ? { time: text } : { date: text })
+const noEnd: Step = (fields) => withEndText(fields, { time: "" })
+const toggle: Step = withEndDateToggled
+/** The focus goes to another field. */
+const leave: Step = withFieldLeft
+
+/** Typed while the event is on the 16th, or on another day. */
+const day =
+  (date: number, eventDay = 16): Step =>
+  (fields) =>
+    withDayTyped(fields, `2026-10-${date}`, `2026-10-${eventDay}`)
+/** Another device, or an undo, moves the event. */
+const moved =
+  (eventDay: number): Step =>
+  (fields) =>
+    withDayMoved(fields, `2026-10-${String(eventDay).padStart(2, "0")}`)
+
+const at = (day: number, hours: number) => new Date(2026, 9, day, hours)
+const oneDay = () => fieldsOf({ startsAt: at(16, 18), endsAt: at(16, 19) })
+const twoDays = () => fieldsOf({ startsAt: at(16, 18), endsAt: at(18, 16) })
+
+/** "16 18:00 > 19:00", and "16 18:00 > 18 16:00" with a second date. */
+function shown(fields: EventTimeFields) {
+  const { start: first, end: last } = fields
+  const text = ({ date, time }: { date: string; time: string }) =>
+    `${date.slice(8) || "--"} ${time || "--"}`
+  return `${text(first.text)} > ${hasEndDate(fields) ? text(last.text) : last.text.time || "--"}`
+}
+const after = (fields: EventTimeFields, steps: readonly Step[]) =>
+  shown(steps.reduce((now, step) => step(now), fields))
+
+beforeEach(() => vi.stubEnv("TZ", "Europe/Paris"))
+afterEach(() => vi.unstubAllEnvs())
+
+describe("one date for the start and the end", () => {
+  it.each<[string, Step[], string]>([
+    [
+      "right: it follows by its duration",
+      [start("2026-10-19", "20:00")],
+      "19 20:00 > 21:00",
+    ],
+    [
+      "right, over midnight: the second date comes",
+      [start("23:30")],
+      "16 23:30 > 17 00:30",
+    ],
+    [
+      "right, back before midnight: the second date goes",
+      [start("23:30", "20:00")],
+      "16 20:00 > 21:00",
+    ],
+    [
+      "wrong: it stays, on the day of the start",
+      [end("17:00"), start("2026-10-19", "20:00")],
+      "19 20:00 > 17:00",
+    ],
+    [
+      "wrong, and the hour of the start typed digit by digit",
+      [end("17:00"), start("01:00", "16:00")],
+      "16 16:00 > 17:00",
+    ],
+    [
+      "incomplete: it stays, on the day of the start",
+      [noEnd, start("2026-10-19"), end("19:00")],
+      "19 18:00 > 19:00",
+    ],
+    [
+      "right, while the start is incomplete: it has the day of the start",
+      [noStart("time"), start("2026-10-19")],
+      "19 -- > 19:00",
+    ],
+    [
+      "right, once the start is whole again: it follows from the last whole one",
+      [noStart("time"), start("2026-10-19", "02:00", "20:00")],
+      "19 20:00 > 21:00",
+    ],
+    [
+      "wrong, once the start is whole again: it stays",
+      [end("17:00"), noStart("time"), start("2026-10-19", "20:00")],
+      "19 20:00 > 17:00",
+    ],
+    [
+      "set while the start is incomplete: it stays as typed",
+      [noStart("time"), end("22:00"), start("2026-10-19", "02:00", "20:00")],
+      "19 20:00 > 22:00",
+    ],
+    [
+      "set wrong while the start is incomplete: it stays as typed",
+      [noStart("time"), end("17:00"), start("02:00", "20:00")],
+      "16 20:00 > 17:00",
+    ],
+    [
+      "set while the start is incomplete, then a new day: it follows again",
+      [
+        noStart("time"),
+        end("22:00"),
+        start("20:00"),
+        leave,
+        start("2026-10-19"),
+        leave,
+        start("21:00"),
+      ],
+      "19 21:00 > 23:00",
+    ],
+    [
+      "the second date opens the day after the one in the field",
+      [noStart("time"), start("2026-10-19"), toggle],
+      "19 -- > 20 19:00",
+    ],
+    [
+      "the second date opens the day after the last one, while the date is empty",
+      [noStart("date"), toggle],
+      "-- 18:00 > 17 19:00",
+    ],
+    [
+      "the date of the end picked while the hour of the start is missing",
+      [
+        noStart("time"),
+        start("2026-10-19"),
+        toggle,
+        end("2026-10-20"),
+        start("01:00", "18:00"),
+      ],
+      "19 18:00 > 20 19:00",
+    ],
+  ])("%s", (_, steps, expected) => {
+    expect(after(oneDay(), steps)).toBe(expected)
+  })
+})
+
+describe("the date of the end on screen", () => {
+  it.each<[string, Step[], string]>([
+    [
+      "right: it follows by its duration",
+      [start("2026-10-19")],
+      "19 18:00 > 21 16:00",
+    ],
+    [
+      "wrong: it stays",
+      [end("2026-10-16"), start("2026-10-15")],
+      "15 18:00 > 16 16:00",
+    ],
+    [
+      "wrong, and the day of the start typed digit by digit",
+      [end("2026-10-16"), start("2026-10-01", "2026-10-15")],
+      "15 18:00 > 16 16:00",
+    ],
+    [
+      "wrong, on the day where the start goes: it stays on screen",
+      [end("2026-10-14"), start("2026-10-14")],
+      "14 18:00 > 14 16:00",
+    ],
+    [
+      "incomplete: it stays",
+      [noEnd, start("2026-10-17"), end("16:00")],
+      "17 18:00 > 18 16:00",
+    ],
+    [
+      "right, while the start is incomplete: it stays, also on the same day",
+      [noStart("time"), start("2026-10-18")],
+      "18 -- > 18 16:00",
+    ],
+    [
+      "right, once the start is whole again: it follows from the last whole one",
+      [noStart("time"), start("2026-10-18", "18:00")],
+      "18 18:00 > 20 16:00",
+    ],
+    [
+      "wrong, once the start is whole again: it stays",
+      [end("2026-10-16"), noStart("time"), start("20:00")],
+      "16 20:00 > 16 16:00",
+    ],
+    [
+      "set while the start is incomplete: it stays as typed",
+      [noStart("time"), end("2026-10-20"), start("2026-10-19", "20:00")],
+      "19 20:00 > 20 16:00",
+    ],
+    [
+      "set wrong while the start is incomplete: it stays as typed",
+      [noStart("date"), end("2026-10-15"), start("2026-10-17")],
+      "17 18:00 > 15 16:00",
+    ],
+    [
+      "closed while the date of the start is half typed: the day that is typed",
+      [start("0202-10-16"), toggle, start("2026-10-20")],
+      "20 18:00 > 16:00",
+    ],
+    [
+      "closed and opened again: what was there",
+      [toggle, toggle, start("2026-10-19")],
+      "19 18:00 > 21 16:00",
+    ],
+  ])("%s", (_, steps, expected) => {
+    expect(after(twoDays(), steps)).toBe(expected)
+  })
+})
+
+// The end keeps the duration that the event has when a field is left.
+describe("a start typed several times", () => {
+  it.each<[string, Step[], string]>([
+    [
+      "an end typed wrong, then an hour typed digit by digit",
+      [end("17:00"), start("01:00", "16:00")],
+      "16 16:00 > 17:00",
+    ],
+    [
+      "the same, then another hour",
+      [end("17:00"), start("01:00", "16:00"), leave, start("17:00")],
+      "16 17:00 > 18:00",
+    ],
+    [
+      "an end on another day, set while the hour is missing",
+      [
+        noStart("time"),
+        leave,
+        start("2026-10-19"),
+        leave,
+        toggle,
+        end("2026-10-20"),
+        leave,
+        start("18:00"),
+      ],
+      "19 18:00 > 20 19:00",
+    ],
+    [
+      "an end set while the hour is missing, then the hour twice",
+      [
+        noStart("time"),
+        leave,
+        end("22:00"),
+        leave,
+        start("20:00"),
+        leave,
+        start("21:00"),
+      ],
+      "16 21:00 > 23:00",
+    ],
+    [
+      "the same, without leaving the hour between",
+      [noStart("time"), leave, end("22:00"), leave, start("20:00", "21:00")],
+      "16 21:00 > 22:00",
+    ],
+    ["twice in one go", [start("02:00", "20:00", "21:00")], "16 21:00 > 22:00"],
+    [
+      "twice, the field left between",
+      [start("02:00", "20:00"), leave, start("21:00")],
+      "16 21:00 > 22:00",
+    ],
+    [
+      "the end changed between",
+      [start("20:00"), leave, end("22:00"), leave, start("01:00", "15:00")],
+      "16 15:00 > 17:00",
+    ],
+    [
+      "the second date opened between",
+      [start("20:00"), leave, toggle, start("21:00")],
+      "16 21:00 > 17 22:00",
+    ],
+    [
+      "the second date opened and closed between",
+      [start("20:00"), leave, toggle, toggle, start("21:00")],
+      "16 21:00 > 22:00",
+    ],
+    [
+      "the arrow held up to midnight",
+      [start("19:00", "20:00", "21:00", "22:00", "23:00")],
+      "16 23:00 > 17 00:00",
+    ],
+    [
+      "and past midnight",
+      [start("19:00", "20:00", "21:00", "22:00", "23:00", "00:00")],
+      "16 00:00 > 01:00",
+    ],
+    [
+      "the arrow held down to before a wrong end",
+      [end("17:00"), leave, start("17:00", "16:00", "15:00")],
+      "16 15:00 > 17:00",
+    ],
+    [
+      "and once more later",
+      [
+        end("17:00"),
+        leave,
+        start("17:00", "16:00", "15:00"),
+        leave,
+        start("16:00"),
+      ],
+      "16 16:00 > 18:00",
+    ],
+    ["an hour picked in its list", [start("20:00")], "16 20:00 > 21:00"],
+    [
+      "an hour left empty, then another day",
+      [noStart("time"), leave, start("2026-10-19"), leave, start("20:00")],
+      "19 20:00 > 21:00",
+    ],
+    ["an hour left empty", [noStart("time"), leave], "16 -- > 19:00"],
+  ])("%s", (_, steps, expected) => {
+    expect(after(oneDay(), steps)).toBe(expected)
+  })
+
+  it("keeps a wrong end on another day", () => {
+    expect(
+      after(twoDays(), [
+        end("2026-10-16"),
+        leave,
+        start("2026-10-01", "2026-10-15"),
+      ]),
+    ).toBe("15 18:00 > 16 16:00")
+  })
+})
+
+describe("an event that goes to another day while its form is open", () => {
+  it.each<[string, Step[], string]>([
+    ["nothing typed: it follows", [moved(9)], "09 18:00 > 11 16:00"],
+    [
+      "nothing typed, there and back",
+      [moved(9), moved(16)],
+      "16 18:00 > 18 16:00",
+    ],
+    [
+      "the hour of the end half typed: its date follows",
+      [noEnd, moved(9)],
+      "09 18:00 > 11 --",
+    ],
+    [
+      "then typed whole",
+      [noEnd, moved(9), end("20:00")],
+      "09 18:00 > 11 20:00",
+    ],
+    [
+      "the hour of the start half typed",
+      [noStart("time"), moved(9)],
+      "09 -- > 11 16:00",
+    ],
+    [
+      "then typed whole: the event keeps its duration",
+      [noStart("time"), moved(9), start("20:00")],
+      "09 20:00 > 11 18:00",
+    ],
+    [
+      "both hours half typed",
+      [noStart("time"), noEnd, moved(9)],
+      "09 -- > 11 --",
+    ],
+    ["a wrong end: it follows", [toggle, moved(9)], "09 18:00 > 16:00"],
+    [
+      "the date of the end typed: it stays",
+      [end("2026-10-20"), moved(15)],
+      "15 18:00 > 20 16:00",
+    ],
+    [
+      "then another start: the event keeps the duration on screen",
+      [end("2026-10-20"), moved(15), start("20:00")],
+      "15 20:00 > 20 18:00",
+    ],
+    [
+      "the date of the end typed, and its hour half typed",
+      [end("2026-10-20"), noEnd, moved(15)],
+      "15 18:00 > 20 --",
+    ],
+    [
+      "the date of the end emptied: it stays empty",
+      [end(""), moved(9)],
+      "09 18:00 > -- 16:00",
+    ],
+    [
+      "the date of the end typed back: it follows",
+      [end("2026-10-20"), end("2026-10-18"), moved(9)],
+      "09 18:00 > 11 16:00",
+    ],
+    [
+      "the date of the end typed, then closed: it follows",
+      [end("2026-10-20"), toggle, moved(9)],
+      "09 18:00 > 16:00",
+    ],
+    [
+      "the date of the end typed, closed and opened again: it stays",
+      [end("2026-10-20"), toggle, toggle, moved(15)],
+      "15 18:00 > 20 16:00",
+    ],
+    [
+      "closed, then open again on its new day",
+      [toggle, moved(9), toggle],
+      "09 18:00 > 10 16:00",
+    ],
+    ["its day typed: it stays", [day(17), moved(9)], "17 18:00 > 19 16:00"],
+    [
+      "its day typed, the event there and back",
+      [day(17), moved(17), moved(16)],
+      "17 18:00 > 19 16:00",
+    ],
+    [
+      "another day typed, then the one where the event came: it stays",
+      [day(17), moved(17), day(18, 17), day(17, 17), moved(9)],
+      "17 18:00 > 19 16:00",
+    ],
+    [
+      "its day half typed: it stays half typed",
+      [(fields) => withDayTyped(fields, "", "2026-10-16"), moved(9)],
+      "-- 18:00 > 18 16:00",
+    ],
+    [
+      "its day typed back: it follows",
+      [day(17), day(16), moved(9)],
+      "09 18:00 > 11 16:00",
+    ],
+    [
+      "its first day typed back, and the event on another one: it stays",
+      [day(17), day(16, 17), moved(9)],
+      "16 18:00 > 18 16:00",
+    ],
+    [
+      "that other day typed at last: it follows",
+      [day(17), day(16, 17), day(17, 17), moved(9)],
+      "09 18:00 > 11 16:00",
+    ],
+  ])("%s", (_, steps, expected) => {
+    expect(after(twoDays(), steps)).toBe(expected)
+  })
+
+  it("keeps on another day the duration that is typed on", () => {
+    // The "2" of "20".
+    const steps = [start("02:00"), moved(19), start("20:00")]
+    expect(after(oneDay(), steps)).toBe("19 20:00 > 21:00")
+  })
+
+  it("has the duration on screen when its start is typed on that day", () => {
+    const night = fieldsOf({ startsAt: at(17, 23), endsAt: at(18, 7) })
+    // Nine hours, with the one that comes twice.
+    expect(after(night, [moved(24), start("22:00")])).toBe(
+      "24 22:00 > 25 06:00",
+    )
+  })
+
+  it("keeps its duration when its hours would end before the start", () => {
+    // Half an hour, to the second 02:15.
+    const short = fieldsOf({
+      startsAt: new Date("2026-10-25T00:45:00Z"),
+      endsAt: new Date("2026-10-25T01:15:00Z"),
+    })
+    expect(after(short, [moved(26)])).toBe("26 02:45 > 03:15")
+  })
+
+  it("keeps both hours of a night that goes to the change of hour", () => {
+    const night = fieldsOf({ startsAt: at(17, 23), endsAt: at(18, 7) })
+    expect(after(night, [moved(24)])).toBe("24 23:00 > 25 07:00")
+    expect(after(night, [noEnd, moved(24), end("07:00")])).toBe(
+      "24 23:00 > 25 07:00",
+    )
+  })
+})
+
+// No 02:15 on Sunday 28 March 2027: the clocks go from 02:00 to 03:00.
+describe("an hour that a day does not have", () => {
+  const friday = () =>
+    fieldsOf({
+      startsAt: new Date(2027, 2, 26, 2, 15),
+      endsAt: new Date(2027, 2, 26, 3, 45),
+    })
+  const typedDay =
+    (day: number): Step =>
+    (fields) =>
+      withDayTyped(fields, `2027-03-${day}`, "2027-03-26")
+  const movedTo =
+    (day: number): Step =>
+    (fields) =>
+      withDayMoved(fields, `2027-03-${day}`)
+
+  it.each<[string, Step[], string]>([
+    ["typed: the next one shows", [typedDay(28)], "28 03:15 > 04:45"],
+    [
+      "typed on the way to another: it is there again",
+      [typedDay(27), typedDay(28), typedDay(29)],
+      "29 02:15 > 03:45",
+    ],
+    [
+      "the same, the field left between",
+      [typedDay(28), leave, typedDay(29)],
+      "29 02:15 > 03:45",
+    ],
+    [
+      "typed, then another hour",
+      [typedDay(28), start("04:00"), typedDay(29)],
+      "29 04:00 > 05:30",
+    ],
+    [
+      "typed on the way back to its own",
+      [typedDay(28), typedDay(26)],
+      "26 02:15 > 03:45",
+    ],
+    [
+      "where the event goes, then to another",
+      [movedTo(28), movedTo(29)],
+      "29 02:15 > 03:45",
+    ],
+    [
+      "where the event goes, and an end typed there",
+      [movedTo(28), end("05:00"), movedTo(29)],
+      "29 02:15 > 05:00",
+    ],
+    [
+      "the same, then another start: the event keeps the duration on screen",
+      [movedTo(28), end("05:00"), movedTo(29), start("04:15")],
+      "29 04:15 > 07:00",
+    ],
+    [
+      "where the event goes, after a start that this day shows for it too",
+      [start("03:15"), leave, movedTo(28), end("05:00"), leave, movedTo(29)],
+      "29 03:15 > 05:00",
+    ],
+    [
+      "typed as another start, where the event goes, and an end typed there",
+      [start("02:45"), leave, movedTo(28), end("05:00"), leave, movedTo(29)],
+      "29 02:45 > 05:00",
+    ],
+    [
+      "typed as another start, then a day typed over the one that skips it: what was on screen",
+      [
+        start("02:45"),
+        leave,
+        movedTo(28),
+        (fields) => withDayTyped(fields, "2027-03-30", "2027-03-28"),
+      ],
+      "30 03:45 > 04:15",
+    ],
+    [
+      "where the event goes, its fields left there, and another start later",
+      [movedTo(28), leave, movedTo(29), leave, start("10:00")],
+      "29 10:00 > 11:30",
+    ],
+    [
+      "the same, with the hour of the end half typed",
+      [movedTo(28), noEnd, movedTo(29)],
+      "29 02:15 > --",
+    ],
+    [
+      "the same, with the hour of the start half typed",
+      [movedTo(28), noStart("time"), movedTo(29), start("10:00")],
+      "29 10:00 > 11:30",
+    ],
+  ])("%s", (_, steps, expected) => {
+    expect(after(friday(), steps)).toBe(expected)
+  })
+})

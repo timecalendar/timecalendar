@@ -1,6 +1,5 @@
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
-import TextField from "@mui/material/TextField"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { TFunction } from "i18next"
 import { useMemo } from "react"
@@ -9,6 +8,7 @@ import { useTranslation } from "react-i18next"
 import { z } from "zod"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import type { FormHelpers } from "../../types"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 
 const createSchema = (t: TFunction<"calendar">) =>
   z.object({
@@ -69,7 +69,7 @@ export function RenameCalendarForm({
         control={control}
         name="name"
         render={({ field, fieldState }) => (
-          <TextField
+          <CalendarTextFieldUI
             {...field}
             autoFocus
             fullWidth

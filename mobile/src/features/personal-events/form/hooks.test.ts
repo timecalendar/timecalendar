@@ -1,14 +1,9 @@
 import { recordError as crashlyticsRecordError } from "@react-native-firebase/crashlytics"
 import { act, renderHook } from "@testing-library/react-native"
 
-import {
-  change,
-  create,
-  getById,
-  remove as removeEvent,
-} from "@/features/personal-events/data"
+import { create, getById } from "@/features/personal-events/data"
 
-import { useDeleteEvent, useEventToEdit, useSaveEvent } from "./hooks"
+import { useCreateEvent, useEventToEdit } from "./hooks"
 
 // Mock B1's repository (the data barrel) so the hooks' wiring is asserted
 // without a real DB (the B1 testing posture). @/firebase is real in the path —
@@ -16,15 +11,12 @@ import { useDeleteEvent, useEventToEdit, useSaveEvent } from "./hooks"
 // suite-wide by setup-firebase.ts — so asserting that mock proves the error
 // reaches the observability seam.
 jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
   create: jest.fn(),
-  change: jest.fn(),
-  remove: jest.fn(),
   getById: jest.fn(),
 }))
 
 const mockCreate = create as jest.MockedFunction<typeof create>
-const mockChange = change as jest.MockedFunction<typeof change>
-const mockRemove = removeEvent as jest.MockedFunction<typeof removeEvent>
 const mockGetById = getById as jest.MockedFunction<typeof getById>
 const mockRecordError = crashlyticsRecordError as jest.Mock
 
@@ -41,15 +33,13 @@ const sampleEvent = {
 
 beforeEach(() => {
   mockCreate.mockReset().mockResolvedValue(undefined)
-  mockChange.mockReset().mockResolvedValue(undefined)
-  mockRemove.mockReset().mockResolvedValue(undefined)
   mockGetById.mockReset().mockResolvedValue(undefined)
   mockRecordError.mockClear()
 })
 
-describe("useSaveEvent", () => {
+describe("useCreateEvent", () => {
   it("creates an event and reports no failure", async () => {
-    const { result } = await renderHook(() => useSaveEvent())
+    const { result } = await renderHook(() => useCreateEvent())
 
     let ok = false
     await act(async () => {
@@ -62,46 +52,24 @@ describe("useSaveEvent", () => {
     expect(mockRecordError).not.toHaveBeenCalled()
   })
 
-  it("changes only the fields it is given", async () => {
-    const { result } = await renderHook(() => useSaveEvent())
+  it("records a failure through @/firebase and sets the failure flag", async () => {
+    const failure = new Error("write boom")
+    mockCreate.mockRejectedValueOnce(failure)
+    const { result } = await renderHook(() => useCreateEvent())
 
-    let ok = false
+    let ok = true
     await act(async () => {
-      ok = await result.current.change("u1", { title: "Dinner" })
+      ok = await result.current.create(sampleEvent)
     })
 
-    expect(ok).toBe(true)
-    expect(mockChange).toHaveBeenCalledWith("u1", { title: "Dinner" })
-    expect(mockCreate).not.toHaveBeenCalled()
+    expect(ok).toBe(false)
+    expect(mockRecordError).toHaveBeenCalledWith(expect.anything(), failure)
+    expect(result.current.failed).toBe(true)
   })
-
-  it.each([
-    ["create", mockCreate],
-    ["change", mockChange],
-  ] as const)(
-    "records a failed %s through @/firebase and sets the failure flag",
-    async (action, mock) => {
-      const failure = new Error("write boom")
-      mock.mockRejectedValueOnce(failure)
-      const { result } = await renderHook(() => useSaveEvent())
-
-      let ok = true
-      await act(async () => {
-        ok =
-          action === "create"
-            ? await result.current.create(sampleEvent)
-            : await result.current.change("u1", { title: "Dinner" })
-      })
-
-      expect(ok).toBe(false)
-      expect(mockRecordError).toHaveBeenCalledWith(expect.anything(), failure)
-      expect(result.current.failed).toBe(true)
-    },
-  )
 
   it("wraps a non-Error rejection before recording it", async () => {
     mockCreate.mockRejectedValueOnce("string failure")
-    const { result } = await renderHook(() => useSaveEvent())
+    const { result } = await renderHook(() => useCreateEvent())
 
     await act(async () => {
       await result.current.create(sampleEvent)
@@ -114,56 +82,12 @@ describe("useSaveEvent", () => {
   })
 })
 
-describe("useDeleteEvent", () => {
-  it("calls repository.remove on success", async () => {
-    const { result } = await renderHook(() => useDeleteEvent())
-
-    let ok = false
-    await act(async () => {
-      ok = await result.current.remove("u1")
-    })
-
-    expect(ok).toBe(true)
-    expect(mockRemove).toHaveBeenCalledWith("u1")
-    expect(result.current.failed).toBe(false)
-  })
-
-  it("records a rejected remove through @/firebase and sets the failure flag", async () => {
-    const failure = new Error("delete boom")
-    mockRemove.mockRejectedValueOnce(failure)
-    const { result } = await renderHook(() => useDeleteEvent())
-
-    let ok = true
-    await act(async () => {
-      ok = await result.current.remove("u1")
-    })
-
-    expect(ok).toBe(false)
-    expect(mockRecordError).toHaveBeenCalledWith(expect.anything(), failure)
-    expect(result.current.failed).toBe(true)
-  })
-
-  it("wraps a non-Error remove rejection before recording it", async () => {
-    mockRemove.mockRejectedValueOnce("delete string failure")
-    const { result } = await renderHook(() => useDeleteEvent())
-
-    await act(async () => {
-      await result.current.remove("u1")
-    })
-
-    expect(mockRecordError).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ message: "delete string failure" }),
-    )
-  })
-})
-
 describe("useEventToEdit", () => {
   it("is loading until getById resolves, then found", async () => {
     mockGetById.mockResolvedValueOnce(sampleEvent)
     const { result } = await renderHook(() => useEventToEdit("u1"))
 
-    expect(mockGetById).toHaveBeenCalledWith("u1")
+    expect(mockGetById).toHaveBeenCalledWith("u1", undefined)
     await act(async () => {
       await Promise.resolve()
     })
@@ -254,5 +178,19 @@ describe("useEventToEdit", () => {
       rerender({ uid: "u2" })
     })
     expect(result.current).toEqual({ status: "loading" })
+  })
+  it("is read again when the day of a series changes", async () => {
+    const day = "2026-10-29"
+    mockGetById.mockResolvedValueOnce({ ...sampleEvent, day })
+    const { result, rerender } = await renderHook(
+      (props: { day: string }) => useEventToEdit("u1", props.day),
+      { initialProps: { day } },
+    )
+    expect(mockGetById).toHaveBeenCalledWith("u1", day)
+    expect(result.current.status).toBe("found")
+
+    mockGetById.mockReturnValueOnce(new Promise(() => {}))
+    await rerender({ day: "2026-11-12" })
+    expect(result.current.status).toBe("loading")
   })
 })

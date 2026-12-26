@@ -76,6 +76,67 @@ describe("findEventChanges", () => {
     })
   })
 
+  describe("a class whose title is cleaned", () => {
+    const none = { oldItems: [], newItems: [], changedItems: [] }
+    const written = createEvent("1", "MATH101 TD Gr2", "A1 (30pl.)")
+    const cleaned: EventForChangeDetection = {
+      ...createEvent("1", "Algèbre", "A1"),
+      source: { title: "MATH101 TD Gr2", location: "A1 (30pl.)" },
+    }
+
+    it("reports nothing when only our reading changed", () => {
+      expect(findEventChanges(referenceDate, [written], [cleaned])).toEqual(
+        none,
+      )
+      // With a new id, the content is compared with its key.
+      expect(
+        findEventChanges(
+          referenceDate,
+          [written],
+          [{ ...cleaned, uid: "new id" }],
+        ),
+      ).toEqual(none)
+    })
+
+    it("reports nothing for a stored class whose title alone was cleaned", () => {
+      const stored = createEvent("1", "Algèbre", "A1 (30pl.)")
+
+      expect(findEventChanges(referenceDate, [stored], [cleaned])).toEqual(none)
+
+      const moved = createEvent("1", "Algèbre", "C3 (30pl.)")
+
+      expect(
+        findEventChanges(referenceDate, [moved], [cleaned]).changedItems,
+      ).toHaveLength(1)
+    })
+
+    it("reports nothing when the school changes a part that is not shown", () => {
+      const moreSeats = {
+        ...cleaned,
+        source: { title: "MATH101 TD Gr2", location: "A1 (40pl.)" },
+      }
+
+      expect(findEventChanges(referenceDate, [cleaned], [moreSeats])).toEqual(
+        none,
+      )
+    })
+
+    it("reports a new room, and a class that is cancelled", () => {
+      const moved = {
+        ...cleaned,
+        location: "B2",
+        source: { title: "MATH101 TD Gr2", location: "B2 (30pl.)" },
+      }
+      const canceled = { ...cleaned, fields: { canceled: true } }
+
+      for (const after of [moved, canceled])
+        expect(findEventChanges(referenceDate, [cleaned], [after])).toEqual({
+          ...none,
+          changedItems: [[cleaned, after]],
+        })
+    })
+  })
+
   describe("a school that gives every class a new id", () => {
     it("reports nothing for ten identical classes", () => {
       const totalEvents = 10

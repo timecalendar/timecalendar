@@ -40,6 +40,9 @@ async function run() {
     exporter: metricExporter,
   })
   const sdk = new NodeSDK({
+    // Else a span is given only once the computer is known: too late for the
+    // first links.
+    autoDetectResources: false,
     spanProcessors: [new tracing.SimpleSpanProcessor(spanExporter)],
     metricReaders: [metricReader],
     instrumentations: createNodeInstrumentations(),
@@ -78,6 +81,10 @@ async function run() {
     { create: async () => undefined } as never,
     new CalendarSyncMetricsService(),
     {} as never,
+    {
+      recordSuccess: async () => undefined,
+      recordFailure: async () => undefined,
+    } as never,
   )
 
   const results: {
@@ -93,6 +100,8 @@ async function run() {
     "http://refused.example/a.ics",
     "http://10.20.30.40/a.ics",
     "http://missing.example/a.ics",
+    // The code of a student, which must not reach a span.
+    '{"jeton":"SECRETCODE","url":"http://accepted.example"}',
   ]) {
     spanExporter.reset()
     const outcome = await trace
@@ -102,7 +111,8 @@ async function run() {
           await service.sync({ url, customData: null, name: "Link" })
           return "success"
         } catch (error) {
-          return (error as { classification?: string }).classification
+          const { cause } = error as { cause?: { classification?: string } }
+          return cause?.classification
         } finally {
           span.end()
         }

@@ -6,6 +6,7 @@ import {
   calendarEvents,
   checklistItems,
   classMarks,
+  dateMarks,
   importedTexts,
   offeredTexts,
   personalEvents,
@@ -47,6 +48,7 @@ const BACKEND_BOUND_TABLES = [
   subjectOverrides,
   classMarks,
   importedTexts,
+  dateMarks,
   personalEvents,
 ] as const
 

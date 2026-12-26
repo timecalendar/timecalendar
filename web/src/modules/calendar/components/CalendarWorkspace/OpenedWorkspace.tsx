@@ -4,6 +4,7 @@ import { useAccountScreens } from "@/modules/account/data/accountContext"
 import { collectGoneExams } from "../../business/hiddenClasses"
 import { useEventSelection } from "../../business/useEventSelection"
 import { useFocusAfterHiding } from "../../business/useFocusAfterHiding"
+import { useFocusFallback } from "../../business/useFocusFallback"
 import { useIsMobile } from "../../business/useIsMobile"
 import { useNow } from "../../business/useNow"
 import { usePersonalEventForm } from "../../business/usePersonalEventForm"
@@ -51,7 +52,8 @@ export function OpenedWorkspace() {
   const dialogs = useWorkspaceDialogs()
   const personalEventForm = usePersonalEventForm()
   const { onAdded } = useWorkspaceOnboarding(navigation)
-  const { timetableRef, onHidden } = useFocusAfterHiding(events, selection)
+  const { timetableRef, onHidden } = useFocusAfterHiding(events.once, selection)
+  useFocusFallback(timetableRef, dialogs.addDialog.open)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
   const sidebarOpen = mobile ? mobileSidebarOpen : preferences.sidebarOpen
@@ -134,6 +136,7 @@ export function OpenedWorkspace() {
           >
             {hasTimetable ? (
               <CalendarViewportUI
+                weekEvents={navigation.weekEvents}
                 events={events}
                 view={navigation.timelineView}
                 anchorDate={navigation.anchor}
@@ -166,9 +169,11 @@ export function OpenedWorkspace() {
           now={now}
           showCalendarNames={showCalendarNames}
           onAdded={onAdded}
+          onNewEvent={newEvent}
           onHidden={onHidden}
         />
         <PersonalEventDialogs
+          events={events}
           selection={selection}
           form={personalEventForm}
           onPlaced={navigation.goTo}
@@ -180,7 +185,7 @@ export function OpenedWorkspace() {
       {hasTimetable && (
         <PrintScheduleViewUI
           title={workspace.workspaceName}
-          events={events}
+          events={navigation.weekEvents}
           view={navigation.timelineView}
           anchorDate={navigation.anchor}
           showCalendar={showCalendarNames}

@@ -335,16 +335,18 @@ const ROUTES: SyncExample[] = [
       sync: { enabled: false, minimumVersion: null },
       signIn: { offered: false, minimumVersion: null },
       newAccounts: { enabled: false },
+      repeat: { offered: false, minimumVersion: null },
     },
   ),
   answer<ClientConfiguration>(
     CONFIGURATION,
     "configuration, everything open",
-    "Sync needs 4.0.0, and sign-in is offered from 4.1.0.",
+    'Sync needs 4.0.0. Sign-in and the line "Répéter" are offered from 4.1.0.',
     {
       sync: { enabled: true, minimumVersion: "4.0.0" },
       signIn: { offered: true, minimumVersion: "4.1.0" },
       newAccounts: { enabled: true },
+      repeat: { offered: true, minimumVersion: "4.1.0" },
     },
   ),
   answer<AccountAnswer>(

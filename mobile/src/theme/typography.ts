@@ -4,6 +4,7 @@ export type TypeVariant =
   | "largeTitle"
   | "title"
   | "title2"
+  | "detailTitle"
   | "sectionTitle"
   | "headline"
   | "body"
@@ -42,6 +43,11 @@ const iosRamp = {
     style: { fontSize: 22, lineHeight: 28, fontWeight: 700 },
     dynamicTypeRamp: "title2",
   },
+  // The name of the one thing a page shows.
+  detailTitle: {
+    style: { fontSize: 28, lineHeight: 34, fontWeight: 700 },
+    dynamicTypeRamp: "title1",
+  },
   sectionTitle: {
     style: { fontSize: 20, lineHeight: 25, fontWeight: 600 },
     dynamicTypeRamp: "title3",
@@ -69,6 +75,9 @@ const iosRamp = {
   ...denseSteps,
 } satisfies Record<TypeVariant, TypeStep>
 
+// The sizes of Material 3. Its tracking (0.15 to 0.5) is made for Roboto Flex at small
+// sizes and reads as loose here, so these texts are drawn at 0 to 0.1. A label is medium,
+// the strongest weight Material gives to a text of its size.
 const androidRamp = {
   largeTitle: {
     style: { fontSize: 32, lineHeight: 40, fontWeight: 400, letterSpacing: 0 },
@@ -84,6 +93,10 @@ const androidRamp = {
   title2: {
     style: { fontSize: 24, lineHeight: 32, fontWeight: 400, letterSpacing: 0 },
   },
+  // headlineMedium, in medium weight.
+  detailTitle: {
+    style: { fontSize: 28, lineHeight: 36, fontWeight: 500, letterSpacing: 0 },
+  },
   sectionTitle: {
     style: { fontSize: 22, lineHeight: 28, fontWeight: 400, letterSpacing: 0 },
   },
@@ -92,7 +105,7 @@ const androidRamp = {
       fontSize: 16,
       lineHeight: 24,
       fontWeight: 500,
-      letterSpacing: 0.15,
+      letterSpacing: 0.1,
     },
   },
   body: {
@@ -100,7 +113,7 @@ const androidRamp = {
       fontSize: 16,
       lineHeight: 24,
       fontWeight: 400,
-      letterSpacing: 0.5,
+      letterSpacing: 0,
     },
   },
   callout: {
@@ -108,14 +121,14 @@ const androidRamp = {
       fontSize: 14,
       lineHeight: 20,
       fontWeight: 400,
-      letterSpacing: 0.25,
+      letterSpacing: 0,
     },
   },
   label: {
     style: {
       fontSize: 14,
       lineHeight: 19,
-      fontWeight: 600,
+      fontWeight: 500,
       letterSpacing: 0,
     },
   },
@@ -124,7 +137,7 @@ const androidRamp = {
       fontSize: 12,
       lineHeight: 16,
       fontWeight: 400,
-      letterSpacing: 0.4,
+      letterSpacing: 0.1,
     },
   },
   ...denseSteps,

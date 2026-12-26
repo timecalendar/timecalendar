@@ -4,7 +4,12 @@ import { useTranslation } from "react-i18next"
 import { AccessibilityInfo, Alert } from "react-native"
 
 import { ErrorNotice, ListRow, ListSection, pageBlockStyle } from "@/design"
-import { type AccountServer, toProblem } from "@/features/account/data/leaving"
+import {
+  type AccountServer,
+  openQuestion,
+  type Question,
+  toProblem,
+} from "@/features/account/data/leaving"
 import { closeDeleted } from "@/features/account/ui/shared/close-deleted"
 import { useDeviceName } from "@/features/account/ui/shared/device"
 import { recordUnknownError } from "@/firebase"
@@ -53,12 +58,14 @@ export function OtherDevicesRow({
   const { t } = useTranslation()
   const [result, setResult] = useState(initialResult)
 
-  const signOutOthers = async () => {
+  const signOutOthers = async (question: Question) => {
     setResult("running")
     let next: OthersResult
     try {
-      const answer = await server.signOutOthers()
-      if (answer.status === "ok") next = "done"
+      const answer = await question.ifStill(server.signOutOthers)
+      // Also when the student has signed out here meanwhile.
+      if (answer === null || !question.isStill()) next = "idle"
+      else if (answer.status === "ok") next = "done"
       else next = toProblem(answer) === "signInFirst" ? "signInFirst" : "failed"
     } catch (error) {
       recordUnknownError(error, "account/sign-out-others")
@@ -71,7 +78,8 @@ export function OtherDevicesRow({
       )
   }
 
-  const confirm = () =>
+  const confirm = () => {
+    const question = openQuestion()
     Alert.alert(
       t("account.leaving.others.title"),
       t("account.leaving.others.body"),
@@ -80,10 +88,11 @@ export function OtherDevicesRow({
         {
           text: t("account.leaving.signOut"),
           style: "destructive",
-          onPress: () => void signOutOthers(),
+          onPress: () => void signOutOthers(question),
         },
       ],
     )
+  }
 
   const hasFailed = result === "failed" || result === "signInFirst"
   return (
@@ -116,7 +125,7 @@ export function OtherDevicesRow({
 export function AccountDeletedNotice({ client }: { client: SyncClient }) {
   const { t } = useTranslation()
   const device = useDeviceName()
-  const removeData = useConfirmRemoval()
+  const removeData = useConfirmRemoval(client)
   return (
     <ListSection>
       <ListRow

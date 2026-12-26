@@ -1,6 +1,10 @@
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
-import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import {
+  AppButton,
+  ResponsiveSheet,
+  SheetAnswers,
+} from "@timecalendar/design/components"
 
 export type DiscardChangesSheetUIProps = {
   open: boolean
@@ -22,14 +26,17 @@ export function DiscardChangesSheetUI({
       title={t("personalEvents.discard.title")}
       width={420}
       actions={
-        <>
-          <AppButton variant="text" onClick={onKeep}>
-            {t("personalEvents.discard.keep")}
-          </AppButton>
+        <SheetAnswers
+          cancel={
+            <AppButton variant="text" onClick={onKeep}>
+              {t("personalEvents.discard.keep")}
+            </AppButton>
+          }
+        >
           <AppButton color="error" onClick={onDiscard}>
             {t("personalEvents.discard.confirm")}
           </AppButton>
-        </>
+        </SheetAnswers>
       }
     >
       <Typography sx={{ color: "text.secondary" }}>

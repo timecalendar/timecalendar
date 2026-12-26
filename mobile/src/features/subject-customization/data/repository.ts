@@ -1,6 +1,7 @@
 import {
   calendarEvents,
   db,
+  placeLearned,
   readRecord,
   sql,
   type StudentEdit,
@@ -27,6 +28,10 @@ export async function listSubjectOverrides(): Promise<SubjectOverride[]> {
   return rows.map(rowToSubjectOverride)
 }
 
+/** The same, at once and not with a promise. */
+export const readSubjectOverrides = (): SubjectOverride[] =>
+  db.select().from(subjectOverrides).all().map(rowToSubjectOverride)
+
 /** The edit of a reset. The exam and hidden marks of the subject stay. */
 const reset = (record: string): StudentEdit => ({
   do: "change",
@@ -44,6 +49,7 @@ export async function deleteSubjectOverride(
 /** Every subject this phone knows, and no other one of the account. */
 export async function resetAllSubjectOverrides(): Promise<void> {
   db.transaction((tx) => {
+    placeLearned(tx)
     const rows = tx
       .select({ key: subjectOverrides.normalizedKey })
       .from(subjectOverrides)
@@ -63,6 +69,7 @@ export async function saveSubjectOverride(
   const fields = cleanSubjectFields(input)
   const isFilled = Object.values(fields).some((value) => value !== null)
   db.transaction((tx) => {
+    placeLearned(tx)
     // The feed's title is kept once, for a course that leaves the feed.
     const isTitleKnown =
       readRecord("subject", key, { tx })?.rawTitle !== undefined

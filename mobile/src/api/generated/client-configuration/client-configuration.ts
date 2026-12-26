@@ -29,7 +29,7 @@ export const getClientConfigurationControllerGetClientConfigurationUrl = () => {
 }
 
 /**
- * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+ * Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.
  * @summary Give the switches and the minimum versions
  */
 export const clientConfigurationControllerGetClientConfiguration = async (

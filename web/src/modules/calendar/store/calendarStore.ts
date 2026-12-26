@@ -1,8 +1,19 @@
 import { useEffect, useRef } from "react"
 import { create } from "zustand"
-import type { EventFields } from "@timecalendar/client-core/events"
+import {
+  type AskedQuestion,
+  type DateMove,
+  type EventFields,
+  isOfSeries,
+  type SeenDate,
+  type SeriesAnswer,
+  type SeriesRequest,
+  withDayOf,
+} from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
+import { browserClock } from "../business/dateHelpers"
+import { movedBy, seenDateOf } from "../business/personalEvents"
 import type { Task, TaskTarget } from "../business/tasks"
 import {
   ACCOUNT_STORAGE_KEY,
@@ -36,10 +47,13 @@ import {
 } from "./missingAt"
 import { applyRefresh, replaceCalendar } from "./missingCalendars"
 import { requestPersistentStorage } from "./persistentStorage"
+import * as seriesEdits from "./seriesEdits"
 import * as taskEdits from "./taskEdits"
 import {
   ClosedCalendarError,
+  EventChangedError,
   failureOf,
+  NotJoinedError,
   OutdatedPageError,
   reportStoreError,
   type SaveFailure,
@@ -56,9 +70,9 @@ import {
   keyOf,
   staysInBrowser,
   WORKSPACE_TABLES,
+  type DateMarkRow,
   type PersonalEventRow,
   type TaskRow,
-  type WorkspaceRows,
   type WorkspaceTable,
 } from "./workspaceRows"
 import {
@@ -73,6 +87,7 @@ import {
   undoWork,
   writeWorkspace,
   type WorkspaceWork,
+  type WrittenTables,
 } from "./workspaceWriter"
 
 // The student's workspace, of this browser or of an account (`modules/sync`).
@@ -87,7 +102,14 @@ export type WorkspaceStore = WorkspaceState & {
   /** In no order. */
   personalEvents: PersonalEventRow[]
   /** In no order. */
+  dateMarks: DateMarkRow[]
+  /** In no order. */
   tasks: TaskRow[]
+  /**
+   * Where each edit of this page put the date that it was about, the last one at the end:
+   * what is open on that date goes there. They come with the rows of the edit, never after.
+   */
+  moves: readonly DateMove[]
   /** Until "ready", an empty workspace only means that it is not known yet. */
   status: "loading" | "ready"
   storage: StorageMode
@@ -106,7 +128,9 @@ export type WorkspaceStore = WorkspaceState & {
 const INITIAL: WorkspaceStore = {
   ...EMPTY_WORKSPACE,
   personalEvents: [],
+  dateMarks: [],
   tasks: [],
+  moves: [],
   status: "loading",
   storage: "saved",
   outdated: false,
@@ -121,11 +145,25 @@ export const useWorkspaceStore = create<WorkspaceStore>()(() => INITIAL)
 
 const { setState, getState } = useWorkspaceStore
 
+/** An edit that is being written: the screens hear of nothing until it is released. */
+type Hold = {
+  /** What it leaves in the tables that it changed. */
+  leave: (written: WrittenTables) => void
+  /**
+   * The screens then have its rows and what it moved, at the same time. Null when it was
+   * not saved.
+   */
+  release: (moves: readonly DateMove[] | null) => void
+}
+const none = () => {}
+const NO_HOLD: Hold = { leave: none, release: none }
+
 /** A calendar that this page opened. The screens show nothing of it at first. */
 type OpenedCalendar = {
   backend: WorkspaceBackend
   /** Puts it on the screens, all at once. */
   show: () => void
+  hold: () => Hold
   /** Stops following it. The database stays open until `backend.close`. */
   stop: () => void
 }
@@ -143,8 +181,8 @@ let opened: Promise<OpenedCalendar> | null = null
 let shown: OpenedCalendar | null = null
 const isShown = (backend: WorkspaceBackend) => shown?.backend === backend
 
-type AllRows = { [T in ShownTable]: WorkspaceRows[T][] }
-type ShownTable = Exclude<WorkspaceTable, "meta">
+type AllRows = Required<WrittenTables>
+type ShownTable = keyof AllRows
 const SHOWN_TABLES = WORKSPACE_TABLES.filter((table) => table !== "meta")
 
 const hasAll = (rows: Partial<AllRows>): rows is AllRows =>
@@ -156,10 +194,23 @@ function mirror(backend: WorkspaceBackend) {
   const stops: (() => void)[] = []
   const unread = new Set<WorkspaceTable>()
   let isRead = false
+  /** What the screens did not hear of yet, while `writing` edits are being written. */
+  let writing = 0
+  let changedTables = new Set<ShownTable>()
+  let newMoves: DateMove[] = []
+  /**
+   * What the edit being written leaves. `watch` tells of it too, table by table and later:
+   * the moves would then be on the screens before the rows. It wins once it was heard,
+   * but not with a read that started before the edit left its rows.
+   */
+  let written: WrittenTables = {}
+  /** What `written` was when the last read of each table started. */
+  const knownBy = new Map<ShownTable, WrittenTables>()
   /** Without `changed`, all of it takes the place of what is on the screens. */
   const publish = (
-    changed: ShownTable | null,
+    changed: ReadonlySet<ShownTable> | null,
     others: Partial<WorkspaceStore> = {},
+    moves: readonly DateMove[] = [],
   ) => {
     if (!hasAll(rows)) return
     const { calendars, subjects, classMarks, timetables } = rows
@@ -167,25 +218,27 @@ function mirror(backend: WorkspaceBackend) {
     setState((state) => {
       const next: Partial<WorkspaceStore> = {
         ...others,
+        ...(moves.length > 0 && { moves: [...state.moves, ...moves] }),
         status: "ready",
         readFailed: unread.size > 0,
       }
-      if (all || changed === "calendars")
+      if (all || changed.has("calendars"))
         next.calendars = withVerdicts(
           toSavedCalendars(calendars),
           heardOf(backend),
         )
-      if (all || changed === "subjects")
+      if (all || changed.has("subjects"))
         next.subjects = toSubjectRules(subjects)
-      if (all || changed === "subjects")
+      if (all || changed.has("subjects"))
         next.hiddenSubjects = toHiddenSubjects(subjects)
-      if (all || changed === "classMarks") next.classMarks = classMarks
-      if (all || changed === "subjects" || changed === "classMarks")
+      if (all || changed.has("classMarks")) next.classMarks = classMarks
+      if (all || changed.has("subjects") || changed.has("classMarks"))
         next.examOverrides = toExamOverrides(subjects, classMarks)
-      if (all || changed === "personalEvents")
+      if (all || changed.has("personalEvents"))
         next.personalEvents = rows.personalEvents
-      if (all || changed === "tasks") next.tasks = rows.tasks
-      if (all || changed === "timetables")
+      if (all || changed.has("dateMarks")) next.dateMarks = rows.dateMarks
+      if (all || changed.has("tasks")) next.tasks = rows.tasks
+      if (all || changed.has("timetables"))
         next.eventCache = mergeTimetables(
           timetables,
           all ? {} : state.eventCache,
@@ -193,6 +246,14 @@ function mirror(backend: WorkspaceBackend) {
         )
       return next
     })
+  }
+  const publishNew = () => {
+    if (!isRead || writing > 0) return
+    if (changedTables.size === 0 && newMoves.length === 0) return
+    const [changed, moves] = [changedTables, newMoves]
+    changedTables = new Set()
+    newMoves = []
+    publish(changed, {}, moves)
   }
   /** Once everything is read: whether there is a calendar. */
   const loaded = new Promise<boolean>((resolve, reject) => {
@@ -202,8 +263,10 @@ function mirror(backend: WorkspaceBackend) {
           table,
           (next) => {
             Object.assign(rows, { [table]: next })
+            if (knownBy.get(table) === written) delete written[table]
             unread.delete(table)
-            if (isRead) publish(table)
+            if (isRead) changedTables.add(table)
+            publishNew()
             if (hasAll(rows)) resolve(rows.calendars.length > 0)
           },
           (error) => {
@@ -215,6 +278,7 @@ function mirror(backend: WorkspaceBackend) {
             setState({ readFailed: true })
             reportStoreError(`read ${table}`, error)
           },
+          () => knownBy.set(table, written),
         ),
       )
   })
@@ -226,7 +290,30 @@ function mirror(backend: WorkspaceBackend) {
       isRead = true
       publish(null, others)
     },
-    stop: () => stops.forEach((stop) => stop()),
+    hold: (): Hold => {
+      writing += 1
+      return {
+        leave: (left) => {
+          written = left
+        },
+        release: (moves) => {
+          writing -= 1
+          if (moves) {
+            Object.assign(rows, written)
+            for (const table of SHOWN_TABLES)
+              if (written[table]) changedTables.add(table)
+            newMoves.push(...moves)
+          }
+          written = {}
+          publishNew()
+        },
+      }
+    },
+    stop: () => {
+      // An edit can still be under way.
+      isRead = false
+      stops.forEach((stop) => stop())
+    },
   }
 }
 
@@ -235,7 +322,11 @@ function mirror(backend: WorkspaceBackend) {
  * When the storage is full, all of it is tried again without the timetables that
  * the server can send again. Those of missing calendars are never given up.
  */
-async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
+async function write<R>(
+  backend: WorkspaceBackend,
+  work: WorkspaceWork<R>,
+  onWritten?: Hold["leave"],
+) {
   if (getState().outdated) throw new OutdatedPageError()
   const attempt = (withTimetables: boolean) =>
     writeWorkspace(backend, work, {
@@ -243,6 +334,7 @@ async function write<R>(backend: WorkspaceBackend, work: WorkspaceWork<R>) {
       verdicts: () => heardOf(backend),
       // What the screens show is of one workspace, and says nothing of another.
       held: () => (isShown(backend) ? getState().eventCache : {}),
+      onWritten,
     })
   try {
     const written = await attempt(true).catch((error: unknown) => {
@@ -449,6 +541,7 @@ async function prepare(opening: WorkspaceBackend): Promise<OpenedCalendar> {
       backend.onShown?.()
       unfollowOthers = follow(backend)
     },
+    hold: () => view?.hold() ?? NO_HOLD,
     stop: () => {
       unfollowOthers()
       unfollow?.()
@@ -497,7 +590,12 @@ export function openWorkspace(
 /** Takes everything off the screens at once, for as long as this page is open. */
 export function emptyWorkspace() {
   if (shown) close(shown)
-  shown = { backend: createEmptyBackend(), show: () => {}, stop: () => {} }
+  shown = {
+    backend: createEmptyBackend(),
+    show: none,
+    hold: () => NO_HOLD,
+    stop: none,
+  }
   opened = Promise.resolve(shown)
   const { outdated } = getState()
   setState({ ...INITIAL, outdated, preferences: readPreferences() })
@@ -509,6 +607,7 @@ export async function closeWorkspace() {
   if (shown) close(shown)
   shown = null
   opened = null
+  lastEdit = Promise.resolve()
   setState(INITIAL, true)
 }
 
@@ -519,27 +618,86 @@ const staysHere = (change: ItemChange) =>
   staysInBrowser(change.key) &&
   Object.values(change.after).some((value) => (value ?? null) !== null)
 
-/** An edit that is saved, and how to take that edit alone back. */
+/** An edit that is saved, and how to take that edit alone back, once. */
 export type SavedEdit<R> = { value: R; undo: () => Promise<void> }
+
+/**
+ * Saves `takeBack` once: played again, it would take back what the student did
+ * since. When nothing was saved, it can be played again. Resolves to whether
+ * this call took the edit back.
+ */
+const takeBackOnce = (takeBack: WorkspaceWork<unknown>) => {
+  let isPlayed = false
+  return async (): Promise<boolean> => {
+    if (isPlayed) return false
+    isPlayed = true
+    let saved = null
+    try {
+      saved = await saveEdit(takeBack)
+    } finally {
+      isPlayed = saved !== null
+    }
+    return isPlayed
+  }
+}
+
+const undoOnce = (takeBack: WorkspaceWork<unknown>) => {
+  const play = takeBackOnce(takeBack)
+  return async () => {
+    await play()
+  }
+}
+
+/** The edits of the student are written one after the other, in their order. */
+let lastEdit: Promise<unknown> = Promise.resolve()
 
 /**
  * Saves a student's edit. Every write of the screens goes through here.
  * Resolves to null when it could not be saved: the student is then told, and
  * the screens keep showing what is really saved. Refused on an emptied page.
  */
-export async function saveEdit<R>(
+export function saveEdit<R>(
   work: WorkspaceWork<R>,
 ): Promise<SavedEdit<R> | null> {
-  const { backend } = await openWorkspace()
+  const saving = lastEdit.then(() => saveNow(work))
+  lastEdit = saving.catch(() => undefined)
+  return saving
+}
+
+/**
+ * Where a date is now, that the student saw when `heard` moves were known. An edit that was
+ * still being written then can have put it elsewhere. Null when it deleted the date.
+ */
+const whereNow = (seen: SeenDate, heard: number) =>
+  movedBy(seen, getState().moves.slice(heard))
+
+/** Saves an edit of a date from where it is once the edits before are written. */
+function saveOnDate<R>(
+  seen: SeenDate,
+  workOn: (now: SeenDate) => WorkspaceWork<R>,
+  heard = getState().moves.length,
+) {
+  return saveEdit(async (tx) => {
+    const now = whereNow(seen, heard)
+    if (!now) throw new EventChangedError()
+    return workOn(now)(tx)
+  })
+}
+
+async function saveNow<R>(
+  work: WorkspaceWork<R>,
+): Promise<SavedEdit<R> | null> {
+  const calendar = await openWorkspace()
+  const { backend } = calendar
+  const { leave, release } = calendar.hold()
+  let moves: readonly DateMove[] | null = null
   try {
     if (!isShown(backend)) throw new ClosedCalendarError()
-    const { value, changes } = await write(backend, work)
+    const written = await write(backend, work, leave)
+    const { value, changes } = written
+    moves = written.moves
     if (backend.account && changes.some(staysHere)) setState({ keptHere: {} })
-    const takeBack = undoWork(changes)
-    const undo = async () => {
-      await saveEdit(takeBack)
-    }
-    return { value, undo }
+    return { value, undo: undoOnce(undoWork(changes)) }
   } catch (error) {
     if (
       error instanceof edits.CalendarLimitError ||
@@ -552,6 +710,8 @@ export async function saveEdit<R>(
     if (reason !== "outdated") reportStoreError("edit", error)
     setState({ failure: { reason } })
     return null
+  } finally {
+    release(moves)
   }
 }
 
@@ -591,7 +751,9 @@ async function applySyncResults(
     if (!withTimetables && isShown(backend)) hold(value, syncedAt)
   } catch (error) {
     if (isShown(backend)) hold(newsOf(refresh, getState().calendars), syncedAt)
-    if (failureOf(error) !== "outdated") reportStoreError("refresh", error)
+    const isExpected =
+      error instanceof NotJoinedError || failureOf(error) === "outdated"
+    if (!isExpected) reportStoreError("refresh", error)
   }
 }
 
@@ -622,10 +784,80 @@ async function replaceMissingCalendar(
   const saved = await saveEdit(replaceCalendar(seen, input, synced, eventCache))
   if (!saved) return null
   const { calendar: value, undo } = saved.value
-  return {
-    value,
-    undo: undo && (() => saveEdit(undo).then(() => {})),
+  return { value, undo: undo && undoOnce(undo) }
+}
+
+/** The request about its date where it is now, with the day that the form then shows. */
+function requestNow(request: SeriesRequest, now: SeenDate): SeriesRequest {
+  const { edit } = request
+  if (edit.do !== "change" || !isOfSeries(now)) return { ...request, ...now }
+  const form = withDayOf(edit.form, now.shownAt, browserClock)
+  return { ...now, edit: { ...edit, form } }
+}
+
+/** How many moves were known when the first question about an edit was asked for. */
+const askedWhen = new WeakMap<AskedQuestion, number>()
+
+/** What to ask about an edit. Its value is null when the edit cannot be written. */
+async function askSeries(request: SeriesRequest) {
+  const { length } = getState().moves
+  const saved = await saveOnDate(request, (now) =>
+    seriesEdits.askSeries(requestNow(request, now)),
+  )
+  if (saved?.value) askedWhen.set(saved.value, length)
+  return saved
+}
+
+/**
+ * Writes an edit of one date of a series, the following ones or all of them. Says what to
+ * ask again when the series changed since the question.
+ */
+async function editSeries(
+  request: SeriesRequest,
+  asked: AskedQuestion,
+  answer: SeriesAnswer,
+) {
+  const heard = askedWhen.get(asked) ?? getState().moves.length
+  const saved = await saveOnDate(
+    request,
+    (now) => seriesEdits.editSeries(requestNow(request, now), asked, answer),
+    heard,
+  )
+  if (!saved) return null
+  const result = saved.value
+  if (result.status === "changed") {
+    // The request still says where the student saw the date first.
+    if (result.asked) askedWhen.set(result.asked, heard)
+    return result
   }
+  return { ...result, undo: takeBackOnce(result.undo) }
+}
+
+const sayEventChanged = () => setState({ failure: { reason: "eventChanged" } })
+
+/**
+ * Adds an event of the student's own. Its undo is refused when it changed since. `lost` is
+ * the event that is added again: refused, with a message, while something of it shows.
+ */
+async function addPersonalEvent(
+  fields: edits.NewEventFields,
+  lost: seriesEdits.LostEvent | null = null,
+): Promise<SavedEdit<string> | null> {
+  const add = async <R>(work: WorkspaceWork<R>) => {
+    const saved = await saveEdit<R | null>(
+      lost ? seriesEdits.whenGone(lost, work) : work,
+    )
+    if (saved?.value === null) sayEventChanged()
+    return saved
+  }
+  if (!fields.repeat) {
+    const saved = await add(edits.addPersonalEvent(fields))
+    return saved?.value ? { value: saved.value, undo: saved.undo } : null
+  }
+  const saved = await add(seriesEdits.addSeries(fields))
+  return saved?.value
+    ? { value: saved.value.id, undo: undoOnce(saved.value.undo) }
+    : null
 }
 
 /** The workspace actions; a stable object, safe in effect dependencies. */
@@ -670,16 +902,51 @@ export const workspaceActions = {
   showClass: (event: MarkableClass) =>
     saveEdit(edits.showClass(event, getState().eventCache)),
   showSubject: (key: SubjectKey) => saveEdit(edits.showSubject(key)),
-  addPersonalEvent: (fields: EventFields) =>
-    saveEdit(edits.addPersonalEvent(fields)),
+  addPersonalEvent,
   changePersonalEvent: (id: string, changes: Partial<EventFields>) =>
     saveEdit(edits.changePersonalEvent(id, changes)),
-  removePersonalEvent: (id: string) => saveEdit(edits.removePersonalEvent(id)),
+  /** Its value is false when the event is no longer the one that the student saw. */
+  changeOnce: (seen: SeenDate, changes: Partial<EventFields>) =>
+    saveEdit(seriesEdits.changeOnce(seen, changes)),
+  /** `shownAt` is where the student saw it: it stays when it is no longer on that day. */
+  removePersonalEvent: (id: string, shownAt?: Date) =>
+    shownAt
+      ? saveOnDate({ event: id, isOnce: true, shownAt, name: null }, (now) =>
+          edits.removePersonalEvent(now.event, now.shownAt),
+        )
+      : saveEdit(edits.removePersonalEvent(id)),
+  askSeries,
+  editSeries,
+  /** An edit was not written: its event is no longer what the student saw. */
+  sayEventChanged,
   /** Its value is false when no copy can be made of this class. */
-  addTask: (target: TaskTarget, text: string) =>
-    saveEdit(taskEdits.addTask(target, text, getState().eventCache)),
-  saveTaskText: (task: Task, text: string, again?: string) =>
-    saveEdit(taskEdits.saveTaskText(task, text, again)),
+  addTask: (
+    target: TaskTarget,
+    text: string,
+    /** Where it was typed, when it was left there and not submitted. */
+    on?: SeenDate,
+  ) => {
+    const { eventCache } = getState()
+    const { personalId } = target
+    const add = (now?: SeenDate) =>
+      taskEdits.addTask(target, text, eventCache, now)
+    return personalId === undefined
+      ? saveEdit(add())
+      : saveOnDate(on ?? seenDateOf(personalId, target), add)
+  },
+  /** `on` is where the task shows, for one of an event of the student. */
+  saveTaskText: (
+    task: Task,
+    text: string,
+    again?: string,
+    on?: SeenDate | null,
+  ) => {
+    const { length } = getState().moves
+    return saveEdit((tx) => {
+      const now = on ? whereNow(on, length) : null
+      return taskEdits.saveTaskText(task, text, again, now)(tx)
+    })
+  },
   setTaskDone: (id: string, done: boolean) =>
     saveEdit(taskEdits.setTaskDone(id, done)),
   moveTask: (target: TaskTarget, id: string, direction: "down" | "up") =>

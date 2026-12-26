@@ -9,6 +9,7 @@ const meta = {
     lang: "fr",
     address: "lea.martin@example.test",
     account: "open",
+    isReady: true,
     isSigningOut: false,
     onDelete: fn(),
     onSignOut: fn(),
@@ -31,4 +32,5 @@ export const NoAccount: Story = { args: { account: "none" } }
 export const Closed: Story = { args: { account: "closed" } }
 export const NotOffered: Story = { args: { account: "notOffered" } }
 export const Unreadable: Story = { args: { account: "unreadable" } }
+export const NotReady: Story = { args: { isReady: false } }
 export const SigningOut: Story = { args: { isSigningOut: true } }

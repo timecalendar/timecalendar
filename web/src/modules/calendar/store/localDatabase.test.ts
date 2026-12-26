@@ -4,11 +4,17 @@ import { Dexie } from "dexie"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { DATABASE_NAME, openLocalDatabase } from "./localDatabase"
 import { makeEventData } from "../testing/workspace"
+import { LOCAL_TABLES, openOlder, putOlder } from "../testing/olderDatabase"
 import { LEGACY_STORAGE_KEY } from "./legacyWorkspace"
 import { failureOf } from "./storeErrors"
 import type { WorkspaceBackend } from "./workspaceBackend"
 import { resetAllSubjects } from "./workspaceEdits"
-import type { CalendarRow, PersonalEventRow, TaskRow } from "./workspaceRows"
+import type {
+  CalendarRow,
+  DateMarkRow,
+  PersonalEventRow,
+  TaskRow,
+} from "./workspaceRows"
 import { undoWork, writeWorkspace } from "./workspaceWriter"
 
 const calendar: CalendarRow = {
@@ -51,7 +57,7 @@ const loseConnection = () =>
 /** What the next version of the website does to the database. */
 const upgrade = () =>
   new Promise<void>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE_NAME, 30)
+    const request = indexedDB.open(DATABASE_NAME, 40)
     request.onupgradeneeded = () => request.result.createObjectStore("later")
     request.onsuccess = () => {
       request.result.close()
@@ -72,38 +78,8 @@ const fail = (error: Error) => {
   throw error
 }
 
-/** The database that the version before opened, and its connection. */
-const openVersionBefore = () =>
-  new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE_NAME, 10)
-    request.onupgradeneeded = () => {
-      const { result: database } = request
-      const keys = {
-        calendars: "id",
-        subjects: "key",
-        classMarks: "key",
-        timetables: "token",
-        meta: "key",
-        personalEvents: "id",
-        tasks: "id",
-      }
-      for (const [table, keyPath] of Object.entries(keys)) {
-        const store = database.createObjectStore(table, { keyPath })
-        if (table === "calendars")
-          store.createIndex("token", "token", { unique: true })
-      }
-    }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = reject
-  })
-const putBefore = (database: IDBDatabase, rows: Record<string, object[]>) =>
-  new Promise<void>((resolve, reject) => {
-    const transaction = database.transaction(Object.keys(rows), "readwrite")
-    for (const [table, all] of Object.entries(rows))
-      for (const row of all) transaction.objectStore(table).put(row)
-    transaction.oncomplete = () => resolve()
-    transaction.onabort = reject
-  })
+const openVersion = (version: 10 | 20) =>
+  openOlder(DATABASE_NAME, version, LOCAL_TABLES)
 
 it("says that the first read of a closed database failed", async () => {
   const tab = await openTab()
@@ -145,8 +121,8 @@ describe("the update from subjects saved under a cut title", () => {
   const byKey = (all: readonly object[]) => new Set(all)
 
   it("copies them to every whole title, and keeps the others", async () => {
-    const before = await openVersionBefore()
-    await putBefore(before, rows)
+    const before = await openVersion(10)
+    await putOlder(before, rows)
     before.close()
     const tab = await openTab()
     const all = [cut, orphan, short, ...copies]
@@ -156,8 +132,8 @@ describe("the update from subjects saved under a cut title", () => {
   })
 
   it("does it all at the next visit when it was interrupted", async () => {
-    const before = await openVersionBefore()
-    await putBefore(before, rows)
+    const before = await openVersion(10)
+    await putOlder(before, rows)
     before.close()
     const put = Reflect.get(IDBObjectStore.prototype, "put")
     vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
@@ -170,22 +146,111 @@ describe("the update from subjects saved under a cut title", () => {
     })
     await expect(openTab()).rejects.toBeTruthy()
     vi.restoreAllMocks()
-    const untouched = await openVersionBefore()
+    const untouched = await openVersion(10)
     expect(untouched.version).toBe(10)
     untouched.close()
     expect(await subjectsOf(await openTab())).toHaveLength(5)
   })
 
-  it("waits for a tab of the version before, which can no longer write", async () => {
-    const before = await openVersionBefore()
+  it("waits for a tab of that version, which can no longer write", async () => {
+    const before = await openVersion(10)
     before.onversionchange = () => before.close()
-    await putBefore(before, rows)
+    await putOlder(before, rows)
     const tab = await openTab()
     expect(() => before.transaction("subjects", "readwrite")).toThrow()
-    await expect(openVersionBefore()).rejects.toBeTruthy()
+    await expect(openVersion(10)).rejects.toBeTruthy()
     expect(await subjectsOf(tab)).toHaveLength(5)
   })
 })
+
+describe("the update that brings the removed dates of a series", () => {
+  const event: PersonalEventRow = {
+    id: "dentist",
+    title: "Dentiste",
+    color: "#445566",
+    time: {
+      start: "2027-01-12T08:00:00.000Z",
+      end: "2027-01-12T09:00:00.000Z",
+    },
+  }
+  const task: TaskRow = {
+    id: "card",
+    owner: "dentist",
+    text: "Carte",
+    done: false,
+    position: "a0",
+  }
+  const rows = {
+    calendars: [calendar],
+    subjects: [{ key: "algo", rawTitle: "Algo", note: "Salle 2" }],
+    classMarks: [{ key: "algo-1", hidden: true }],
+    timetables: [
+      {
+        token: "token-one",
+        events: [makeEventData()],
+        syncedAt: "2026-12-24T10:00:00.000Z",
+      },
+    ],
+    meta: [
+      {
+        key: "legacyImport",
+        value: {
+          calendars: {},
+          subjects: {},
+          subjectExams: {},
+          marks: {},
+          timetables: {},
+          unread: [],
+          edited: [],
+          newerMarks: {},
+          id: "import",
+        },
+      },
+    ],
+    personalEvents: [event],
+    tasks: [task],
+  }
+  const readAll = (tab: WorkspaceBackend) =>
+    tab.transaction(async ({ all }) => ({
+      calendars: await all("calendars"),
+      subjects: await all("subjects"),
+      classMarks: await all("classMarks"),
+      timetables: await all("timetables"),
+      meta: await all("meta"),
+      personalEvents: await all("personalEvents"),
+      tasks: await all("tasks"),
+      dateMarks: await all("dateMarks"),
+    }))
+
+  it("keeps every row as it was", async () => {
+    const before = await openVersion(20)
+    await putOlder(before, rows)
+    before.close()
+    expect(await readAll(await openTab())).toEqual({ ...rows, dateMarks: [] })
+  })
+
+  it("keeps the edits of a tab that has the older code open", async () => {
+    const before = await openVersion(20)
+    before.onversionchange = () => before.close()
+    // The last edit of that tab is not saved yet when this one asks.
+    const last = putOlder(before, rows)
+    const tab = await openTab()
+    await last
+    expect(() => before.transaction("tasks", "readwrite")).toThrow()
+    await addMark(tab)
+    expect(await readAll(tab)).toEqual({ ...rows, dateMarks: [mark] })
+    // The way back: an older website cannot open it, so it changes nothing.
+    await expect(openVersion(20)).rejects.toBeTruthy()
+  })
+})
+
+const mark: DateMarkRow = {
+  id: "mark-1",
+  date: { event: "basket", day: "2027-01-25" },
+  hidden: true,
+}
+const addMark = (tab: WorkspaceBackend) =>
+  writeWorkspace(tab, (tx) => tx.add("dateMarks", mark))
 
 describe("openLocalDatabase", () => {
   it("keeps every edit of two tabs, and what is saved after they close", async () => {

@@ -40,6 +40,11 @@ export const isSyncing = (status: SyncStatus): boolean =>
 export type SyncRunner = {
   /** The app starts or returns, the network is back, the student pulls. */
   readonly check: () => void
+  /**
+   * The student opens an event. They do it all the time, and ask for nothing: after a
+   * failure, the next try keeps its time.
+   */
+  readonly askForNews: () => void
   readonly edited: () => void
   /** The student left the app: no timer runs until `returned`. */
   readonly left: () => void
@@ -160,6 +165,9 @@ export function createSyncRunner({
 
   return {
     check,
+    askForNews: () => {
+      if (retryAt === null) check()
+    },
     edited: () => {
       // The next try takes the edit with it.
       if (retryAt !== null || getAsking() !== "everything") return

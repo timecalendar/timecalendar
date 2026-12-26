@@ -12,6 +12,8 @@ import {
 
 import { useSearchIndex } from "./hooks"
 
+const NOW = new Date("2026-12-14T08:00:00.000Z")
+
 // Each table reads through the seam's live query; the mock answers per table.
 const mockReads = new Map<unknown, { data: unknown[]; error?: Error }>()
 
@@ -21,6 +23,7 @@ jest.mock("@/features/class-marks/data", () =>
 jest.mock("@/db", () => ({
   calendarEvents: { name: "calendar_events" },
   personalEvents: { name: "personal_events" },
+  dateMarks: { name: "date_marks" },
   db: {
     select: () => ({ from: (table: unknown) => ({ table }) }),
   },
@@ -35,7 +38,7 @@ jest.mock("@/db", () => ({
 }))
 type SearchTask = ReturnType<typeof checklistRow>
 let mockTasks: Pick<TasksSnapshot, "ready" | "error"> & {
-  byEvent: Map<string, { item: SearchTask }[]>
+  byDate: Map<string, { item: SearchTask }[]>
 }
 jest.mock("@/features/event-checklists/data", () => ({
   useTasks: () => mockTasks,
@@ -60,13 +63,16 @@ jest.mock("@/features/subject-customization/data", () => ({
 }))
 
 const mockTables =
-  jest.requireMock<Record<"calendarEvents" | "personalEvents", unknown>>("@/db")
+  jest.requireMock<
+    Record<"calendarEvents" | "personalEvents" | "dateMarks", unknown>
+  >("@/db")
 const mockHidden = jest.mocked(useHiddenEvents)
 const mockCalendars = jest.mocked(useUserCalendarsSnapshot)
 
 beforeEach(() => {
   mockReads.clear()
-  mockTasks = { byEvent: new Map(), ready: true, error: undefined }
+  mockReads.set(mockTables.dateMarks, { data: [] })
+  mockTasks = { byDate: new Map(), ready: true, error: undefined }
   mockSubjects = { map: new Map(), ready: true, signature: "" }
   mockHidden.mockReturnValue({ uidHiddenEvents: [], namedHiddenEvents: [] })
   mockCalendars.mockReturnValue({
@@ -82,7 +88,7 @@ beforeEach(() => {
 describe("useSearchIndex", () => {
   it("is not ready until every table has been read", async () => {
     mockReads.set(mockTables.calendarEvents, { data: [] })
-    const { result, rerender } = await renderHook(() => useSearchIndex())
+    const { result, rerender } = await renderHook(() => useSearchIndex(NOW))
     expect(result.current.ready).toBe(false)
     expect(result.current.documents).toEqual([])
     mockReads.set(mockTables.personalEvents, { data: [] })
@@ -100,7 +106,7 @@ describe("useSearchIndex", () => {
       ],
     })
     mockReads.set(mockTables.personalEvents, { data: [personalRow()] })
-    mockTasks.byEvent.set("shown", [
+    mockTasks.byDate.set("shown", [
       { item: checklistRow({ eventUid: "shown" }) },
     ])
     mockHidden.mockReturnValue({
@@ -108,7 +114,7 @@ describe("useSearchIndex", () => {
       namedHiddenEvents: [],
     })
 
-    const { result } = await renderHook(() => useSearchIndex())
+    const { result } = await renderHook(() => useSearchIndex(NOW))
 
     expect(result.current.ready).toBe(true)
     expect(result.current.error).toBeUndefined()
@@ -132,7 +138,7 @@ describe("useSearchIndex", () => {
     })
     mockReads.set(mockTables.personalEvents, { data: [] })
 
-    const { result } = await renderHook(() => useSearchIndex())
+    const { result } = await renderHook(() => useSearchIndex(NOW))
 
     expect(result.current.documents).toEqual([])
     expect(result.current.error).toBe(error)
@@ -149,7 +155,7 @@ describe("useSearchIndex", () => {
     mockReads.set(mockTables.calendarEvents, { data: [syncedRow()] })
     mockReads.set(mockTables.personalEvents, { data: [] })
 
-    const { result } = await renderHook(() => useSearchIndex())
+    const { result } = await renderHook(() => useSearchIndex(NOW))
 
     // Every synced event is filtered out (no visible calendar): the empty
     // index must not read as a clean "no results".
@@ -163,7 +169,7 @@ describe("useSearchIndex", () => {
     mockReads.set(mockTables.personalEvents, { data: [] })
     mockSubjects = { map: new Map(), ready: true, signature: "", error }
 
-    const { result } = await renderHook(() => useSearchIndex())
+    const { result } = await renderHook(() => useSearchIndex(NOW))
 
     expect(result.current.ready).toBe(true)
     expect(result.current.error).toBe(error)
@@ -174,7 +180,7 @@ describe("useSearchIndex", () => {
     mockReads.set(mockTables.personalEvents, { data: [] })
     mockSubjects = { map: new Map(), ready: false, signature: "" }
 
-    const { result } = await renderHook(() => useSearchIndex())
+    const { result } = await renderHook(() => useSearchIndex(NOW))
 
     expect(result.current.ready).toBe(false)
   })
@@ -194,7 +200,7 @@ describe("useSearchIndex", () => {
       signature: "inf3042_gr2_td_s1@0",
     }
 
-    const { result, rerender } = await renderHook(() => useSearchIndex())
+    const { result, rerender } = await renderHook(() => useSearchIndex(NOW))
     expect(result.current.documents[0]).toMatchObject({
       title: "Algorithmique",
       color: "#AA00FF",

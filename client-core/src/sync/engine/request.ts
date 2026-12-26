@@ -10,7 +10,8 @@ import {
   type RefusalReason,
   type Snapshot,
 } from "../contract"
-import { isWaiting, keyOf } from "./rows"
+import { getOwnerEvent } from "./items"
+import { isMove, isWaiting, keyOf } from "./rows"
 
 /** A little under the limit of the server, for the rest of the message. */
 export const MOST_BYTES = Math.floor(ACCOUNT_LIMITS.messageBytes * 0.95)
@@ -87,7 +88,9 @@ export function getSendable(queue: readonly QueueRow[]): readonly QueueRow[] {
   const sendable = new Set<QueueRow>()
   for (const row of ordered) {
     if (sendable.has(row)) continue
-    const creation = creations.get(keyOf(row))
+    // Not before a deletion that was first: it would take the new text away.
+    const creation =
+      row.action === "delete" ? undefined : creations.get(keyOf(row))
     if (creation) {
       sendable.add(creation)
       for (const edit of edits.get(creation) ?? [])
@@ -96,6 +99,37 @@ export function getSendable(queue: readonly QueueRow[]): readonly QueueRow[] {
     sendable.add(row)
   }
   return [...sendable]
+}
+
+const isEventDeletion = ({ kind, action }: QueueRow) =>
+  kind === "personalEvent" && action === "delete"
+
+/**
+ * The account deletes the tasks that it has on a deleted event. The queue holds the
+ * latest move of a task only, often behind the deletion of the event that it left: a
+ * move to what stays goes before the deletions. Nothing else changes place. A deletion
+ * further up could take a text that another deletion had not seen.
+ */
+function placeMoves(
+  rows: readonly QueueRow[],
+  getEvent: (row: QueueRow) => string | null,
+): readonly QueueRow[] {
+  const first = rows.findIndex(isEventDeletion)
+  if (first < 0) return rows
+  const isDeleted = new Set(
+    rows.filter(isEventDeletion).map(({ record }) => record),
+  )
+  const isNew = new Set(
+    rows.filter(({ action }) => action === "create").map(keyOf),
+  )
+  const isFirst = (row: QueueRow) =>
+    isMove(row) && !isNew.has(keyOf(row)) && !isDeleted.has(getEvent(row) ?? "")
+  const rest = rows.slice(first)
+  return [
+    ...rows.slice(0, first),
+    ...rest.filter(isFirst),
+    ...rest.filter((row) => !isFirst(row)),
+  ]
 }
 
 export type Outgoing = {
@@ -117,8 +151,16 @@ const getValues = (row: QueueRow, record: LocalRecord): Fields =>
     }),
   )
 
+/** What the row of a deletion names: see `QueueRow`. */
+const toDeletion = (kind: string, fields: readonly string[]) => ({
+  delete: true as const,
+  ...(kind === "personalEvent" && { tasks: fields }),
+  ...(kind === "task" &&
+    fields.includes("owner") && { withEvent: true as const }),
+})
+
 function toChange(
-  { kind, record, id, action, at, seen, replaces }: QueueRow,
+  { kind, record, id, action, fields, at, seen, replaces }: QueueRow,
   set: Fields,
   link: string | undefined,
 ): AnyChange {
@@ -129,15 +171,15 @@ function toChange(
     at,
     seen,
     ...(replaces.length > 0 && { replaces }),
-    ...(action === "delete" ? { delete: true } : { set }),
+    ...(action === "delete" ? toDeletion(kind, fields) : { set }),
     ...(link !== undefined && { link }),
   }
 }
 
 /**
- * The changes of one request, in the order of `getSendable`, up to `mostBytes`. The
- * snapshot holds the records of every row to send. A value that cannot be read
- * is never sent as an empty one.
+ * The changes of one request, in the order of `getSendable` and `placeMoves`, up to
+ * `mostBytes`. The snapshot holds the records of every row to send. A value that
+ * cannot be read is never sent as an empty one.
  */
 export function getOutgoing(
   { queue, records }: Pick<Snapshot, "queue" | "records">,
@@ -150,12 +192,15 @@ export function getOutgoing(
     refused: [] as { row: QueueRow; reason: RefusalReason }[],
   }
   let bytes = 0
-  for (const row of getSendable(queue)) {
+  const getEvent = (row: QueueRow) =>
+    getOwnerEvent(byKey.get(keyOf(row))?.fields ?? {})
+  for (const row of placeMoves(getSendable(queue), getEvent)) {
     const record = byKey.get(keyOf(row))
     const values = record ? getValues(row, record) : {}
     if (row.action !== "delete" && Object.keys(values).length === 0) {
       // A class mark known by its id only has no field to begin with.
-      if (!record || row.fields.length > 0) {
+      // An edit without a value is no change, and the server refuses it.
+      if (!record || row.action === "set" || row.fields.length > 0) {
         outgoing.emptied.push(row)
         continue
       }

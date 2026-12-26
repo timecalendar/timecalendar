@@ -1,5 +1,4 @@
-import type { QueueRow, Restore } from "../../../src/sync/contract"
-import { isOnlyHere } from "../../../src/sync/engine/rows"
+import type { Restore } from "../../../src/sync/contract"
 
 /** One side: the epochs that ended, and where it is in the present one. */
 export type Course = {
@@ -25,22 +24,4 @@ export function getCommonPoint(device: Course, server: Course): number {
     if (there !== undefined) return Math.min(position, there)
   }
   return 0
-}
-
-/**
- * The rows of a device that meets the account at `commonPoint`. Above it, a
- * version no longer means the same thing: an edit accepted there is sent again
- * with its own id and time, and nothing counts as seen beyond it.
- */
-export function lowerRows(
-  queue: readonly QueueRow[],
-  commonPoint: number,
-): readonly QueueRow[] {
-  return queue
-    .filter((row) => isOnlyHere(row) || (row.accepted ?? 0) > commonPoint)
-    .map((row) => ({
-      ...row,
-      accepted: null,
-      seen: Math.min(row.seen, commonPoint),
-    }))
 }

@@ -1,5 +1,6 @@
 import { type ReactNode, useMemo, useSyncExternalStore } from "react"
 import { PageVisitContext } from "@/lib/pageVisit"
+import { useChoosing } from "../business/useChoosing"
 import { useDeletion } from "../business/useDeletion"
 import { useVisit } from "../business/useVisit"
 import {
@@ -32,11 +33,12 @@ export function AccountProvider({ opened, children }: AccountProviderProps) {
   const account = opened?.account ?? null
   const visit = useVisit(account)
   const deleting = useDeletion(account)
+  const choosing = useChoosing(account)
   const left = useLive(account?.session.left ?? nothing)
   const question = useLive(account?.session.question ?? nothing)
   const value = useMemo(
-    () => opened && { ...opened, deleting },
-    [opened, deleting],
+    () => opened && { ...opened, deleting, choosing },
+    [opened, deleting, choosing],
   )
 
   const renderPage = () => {

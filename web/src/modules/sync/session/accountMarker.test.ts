@@ -12,7 +12,7 @@ import {
   removeCookie,
   signInBrowser,
 } from "../testing/tabs"
-import { readSignedIn, removeSignedIn } from "./accountMarker"
+import { raiseSignal, readSignedIn, removeSignedIn } from "./accountMarker"
 
 beforeEach(() => {
   installBrowserLocks()
@@ -33,20 +33,42 @@ describe("the cookie that says who is signed in", () => {
     })
   })
 
-  it("names nobody while no account is offered", () => {
+  it("is not even read while no account is offered, but where one is kept", () => {
     signInBrowser("A")
     window.__TIMECALENDAR_ENV__ = { VITE_ACCOUNT_SIGN_IN: "off" }
+    const read = vi.spyOn(Document.prototype, "cookie", "get")
     expect(readSignedIn()).toBeNull()
+    expect(read).not.toHaveBeenCalled()
+    read.mockRestore()
+    raiseSignal()
+    expect(readSignedIn()?.person).toBe(personOf("A"))
   })
 
   it("is removed for the sign-in that it was read for, and no other one", () => {
     signInBrowser("A")
     const { signIn } = readSignedIn()!
     signInBrowser("A")
-    removeSignedIn(signIn)
+    expect(removeSignedIn(signIn)).toBe(true)
     expect(readSignedIn()).not.toBeNull()
-    removeSignedIn(readSignedIn()!.signIn)
+    expect(removeSignedIn(readSignedIn()!.signIn)).toBe(true)
     expect(document.cookie).toBe("")
+  })
+
+  it.each([
+    ["says nothing", () => {}],
+    [
+      "throws",
+      () => {
+        throw new DOMException("Blocked", "SecurityError")
+      },
+    ],
+  ])("is still there when the browser refuses and %s", (_, refuse) => {
+    signInBrowser("A")
+    const write = vi.spyOn(Document.prototype, "cookie", "set")
+    write.mockImplementation(refuse)
+    expect(removeSignedIn(readSignedIn()!.signIn)).toBe(false)
+    write.mockRestore()
+    expect(readSignedIn()).not.toBeNull()
   })
 
   it("names nobody in a browser without Web Locks", () => {

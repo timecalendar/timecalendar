@@ -10,6 +10,15 @@
     "system": "System"
   },
   "sheet": {
+    "back": "Back",
     "close": "Close"
+  },
+  "colorSwatches": {
+    "current": "Current color"
+  },
+  "stepper": {
+    "decrease": "Decrease",
+    "increase": "Increase",
+    "field": "number field"
   }
 }

@@ -29,6 +29,8 @@ export const ACCOUNT_LIMITS = {
   calendarMatches: 100,
   /** The ids of `replaces` that the server reads: the last ones. No refusal. */
   replaces: 500,
+  /** The ids of `tasks` that the server reads: the first ones. No refusal. */
+  shownTasks: 500,
   /** The id of a record, in UTF-8 bytes. The shortest has one. */
   recordIdBytes: 512,
   /**

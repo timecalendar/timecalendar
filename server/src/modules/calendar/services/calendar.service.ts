@@ -1,16 +1,20 @@
 import { Injectable } from "@nestjs/common"
 import { DEFAULT_COLOR } from "modules/calendar/helpers/calendar-event.helper"
 import { CalendarHelper } from "modules/calendar/helpers/calendar.helper"
+import { titleWithStatus } from "modules/calendar/helpers/title-with-status"
 import { CalendarForPublic } from "modules/calendar/models/dto/calendar-for-public.dto"
 import {
   CalendarStatus,
   CalendarStatusEnum,
 } from "modules/calendar/models/dto/calendar-status.dto"
+import { CalendarRefreshProblem } from "modules/calendar/models/dto/calendar-refresh-problem.dto"
 import { CalendarWithContent } from "modules/calendar/models/dto/calendar-with-content.dto"
 import {
   CalendarRepository,
   CalendarSyncMetadataRow,
 } from "modules/calendar/repositories/calendar.repository"
+import { CalendarRefreshService } from "modules/calendar/services/calendar-refresh.service"
+import { CalendarEventCustomFields } from "modules/fetch/models/event.model"
 import { ByteLruCache } from "modules/shared/cache/byte-lru-cache"
 import { gzipFastAsync } from "modules/shared/http/accept-encoding"
 import { slugify } from "modules/shared/utils/slugify"
@@ -48,6 +52,7 @@ const serializeCalendarWithRawEvents = (
   row: CalendarSyncMetadataRow,
   rawEvents: Record<string, unknown>[],
   subjects: EventSubject[],
+  hasStatusInTitle: boolean,
 ): string => {
   const colorBySubjects = new Map<string, string>()
   for (let i = 0; i < subjects.length; i++) {
@@ -69,6 +74,14 @@ const serializeCalendarWithRawEvents = (
     }
     event.color = color
     event.groupColor = DEFAULT_COLOR
+    if (hasStatusInTitle) {
+      event.title = titleWithStatus({
+        title,
+        fields: event.fields as CalendarEventCustomFields | null,
+      })
+    }
+    // `JSON.stringify` leaves it out, without the cost of `delete`.
+    event.source = undefined
   }
 
   const calendar: CalendarForPublic = {
@@ -88,14 +101,18 @@ const serializeCalendarWithRawEvents = (
 const buildStatuses = (
   tokens: string[],
   found: CalendarSyncMetadataRow[],
+  problems: ReadonlyMap<string, CalendarRefreshProblem>,
 ): CalendarStatus[] => {
-  const foundTokens = new Set(found.map((row) => row.token))
-  return [...new Set(tokens)].map((token) => ({
-    token,
-    status: foundTokens.has(token)
-      ? CalendarStatusEnum.FOUND
-      : CalendarStatusEnum.NOT_FOUND,
-  }))
+  const idByToken = new Map(found.map((row) => [row.token, row.id]))
+  return [...new Set(tokens)].map((token) => {
+    const id = idByToken.get(token)
+    if (id === undefined) return { token, status: CalendarStatusEnum.NOT_FOUND }
+    return {
+      token,
+      status: CalendarStatusEnum.FOUND,
+      problem: problems.get(id),
+    }
+  })
 }
 
 @Injectable()
@@ -119,6 +136,7 @@ export class CalendarService {
     private readonly repository: CalendarRepository,
     private readonly calendarSubjectRepository: CalendarSubjectRepository,
     private readonly calendarHelper: CalendarHelper,
+    private readonly calendarRefreshService: CalendarRefreshService,
   ) {}
 
   async findCalendarByToken(token: string): Promise<CalendarForPublic> {
@@ -157,7 +175,8 @@ export class CalendarService {
   /**
    * High-throughput serialized read path of the two calendar sync routes. The
    * body is the bare array of `POST /calendars/sync`, or with `withStatuses`
-   * the object of `POST /v1/calendars/sync`.
+   * the object of `POST /v1/calendars/sync`. Only the first one says in the
+   * title that a class is cancelled: its app does not read `fields.canceled`.
    *
    * Uses live PostgreSQL `(ctid, xmin)` tuple versions from `metadataRows` to
    * serve strongly-consistent cached JSON + lazily async-gzipped payloads
@@ -178,7 +197,15 @@ export class CalendarService {
       (await this.repository.findMetadataForSync(tokens))
 
     const statuses = options.withStatuses
-      ? JSON.stringify(buildStatuses(tokens, found))
+      ? JSON.stringify(
+          buildStatuses(
+            tokens,
+            found,
+            await this.calendarRefreshService.findProblems(
+              found.map(({ id }) => id),
+            ),
+          ),
+        )
       : undefined
 
     // A calendar whose classes were never saved: an answer without events would
@@ -192,6 +219,9 @@ export class CalendarService {
       return this.getOrBuildBatch("EMPTY", [], statuses, wantsGzip)
     }
 
+    const hasStatusInTitle = !options.withStatuses
+    const cacheKeyOf = (id: string) => (hasStatusInTitle ? `${id}:v3` : id)
+
     const fingerprints = new Array<string>(metadata.length)
     // Capture cache-hit strings eagerly BEFORE any await so concurrent LRU
     // evictions during DB I/O can never cause a missing entry.
@@ -203,7 +233,7 @@ export class CalendarService {
       const row = metadata[i]
       const fp = buildCalendarFingerprint(row)
       fingerprints[i] = `${row.id}:${fp}`
-      const cached = this.calendarJsonCache.get(row.id)
+      const cached = this.calendarJsonCache.get(cacheKeyOf(row.id))
       if (cached && cached.fingerprint === fp) {
         chunks[i] = cached.json
       } else {
@@ -246,10 +276,11 @@ export class CalendarService {
           row,
           raw?.events ?? [],
           raw?.subjects ?? [],
+          hasStatusInTitle,
         )
         chunks[idx] = json
         this.calendarJsonCache.set(
-          row.id,
+          cacheKeyOf(row.id),
           { fingerprint: buildCalendarFingerprint(row), json },
           Buffer.byteLength(json, "utf8"),
         )

@@ -1,6 +1,8 @@
 import { Section as SwiftSection } from "@expo/ui/swift-ui"
 import { fireEvent, render, within } from "@testing-library/react-native"
 import { router } from "expo-router"
+import type { ReactNode } from "react"
+import { AccessibilityInfo } from "react-native"
 import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
 import { usePlatform } from "@/test-support/platform"
@@ -10,11 +12,12 @@ import {
   NativeList,
   NativeListAlert,
   NativeListChoiceRow,
-  NativeListRadioDialog,
   NativeListRow,
+  type NativeListRowProps,
   NativeListSection,
   NativeListSwitchRow,
 } from "./native-list"
+import { NativeListRadioDialog } from "./native-list-radio-dialog"
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }))
 
@@ -410,7 +413,88 @@ describe("native list rows with subtitles and destructive actions on ios", () =>
     expect(
       within(view.getByTestId("destructive")).getByText("Delete").props
         .foreground,
-    ).toBe(Colors.dark.error)
+    ).toBe(Colors.dark.destructiveAction)
+  })
+
+  describe("an action alone in its section", () => {
+    const centered = {
+      textAlign: "center",
+      frame: { maxWidth: Infinity, alignment: "center" },
+    }
+    const showSection = (rows: ReactNode) =>
+      render(
+        <NativeList>
+          <NativeListSection>
+            {false}
+            {rows}
+          </NativeListSection>
+        </NativeList>,
+      )
+    const action = (props: Partial<NativeListRowProps> = {}) => (
+      <NativeListRow
+        kind="action"
+        label="Reset everything"
+        onPress={jest.fn()}
+        testID="action"
+        {...props}
+      />
+    )
+
+    it.each([true, false])(
+      "has its words centered over the whole row, destructive: %s",
+      async (destructive) => {
+        const onPress = jest.fn()
+        const view = await showSection(
+          action({ destructive, onPress, hint: "Asks first" }),
+        )
+        const row = view.getByTestId("action")
+        expect(within(row).getByText("Reset everything").props).toMatchObject({
+          ...centered,
+          foreground: destructive
+            ? Colors.dark.destructiveAction
+            : Colors.dark.text,
+        })
+        expect(row.props.accessibilityLabel).toBe("Reset everything")
+        expect(row.props.accessibilityHint).toBe("Asks first")
+        await fireEvent.press(row)
+        expect(onPress).toHaveBeenCalledTimes(1)
+      },
+    )
+
+    it("still shrinks a single long word at accessibility sizes", async () => {
+      mockFontScale = 3.571
+      const view = await showSection(action({ label: "Reset" }))
+      expect(view.getByText("Reset").props).toMatchObject({
+        ...centered,
+        numberOfLines: 1,
+        minimumFontScale: 0.5,
+      })
+    })
+
+    it("keeps its place at the left next to another row", async () => {
+      const view = await render(
+        <NativeList>
+          <NativeListSection>
+            {action({ destructive: true })}
+            {action({ label: "Send again", testID: "second" })}
+          </NativeListSection>
+        </NativeList>,
+      )
+      expect(view.getByText("Send again").props.textAlign).toBeUndefined()
+      expect(view.getByText("Reset everything").props.textAlign).toBeUndefined()
+    })
+
+    it.each<[string, Partial<NativeListRowProps>]>([
+      ["a page to open", { kind: "navigation", href: "/about" }],
+      ["a symbol", { icon: { ios: "envelope", android: "mail" } }],
+      ["a second line", { subtitle: "Asks first" }],
+      ["a value", { value: "Paris" }],
+      ["a badge", { badge: "3" }],
+      ["a trailing cue", { accessory: "external" }],
+    ])("keeps its place at the left with %s", async (_part, props) => {
+      const view = await showSection(action(props))
+      expect(view.getByText("Reset everything").props.textAlign).toBeUndefined()
+    })
   })
 })
 
@@ -580,83 +664,26 @@ describe("native list chrome on android", () => {
     expect(view.queryByTestId("alert-action")).toBeNull()
   })
 
-  it("renders a full-width Material radio dialog with 56dp selectable rows", async () => {
-    const select = jest.fn()
-    const dismiss = jest.fn()
+  it("shows a notice in the colours of the page, and announces nothing", async () => {
+    const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility")
+    announce.mockClear()
     const view = await render(
-      <NativeListRadioDialog
-        visible
-        title="Dialog"
-        cancelLabel="Cancel"
-        value="b"
-        options={[
-          { label: "A", value: "a" },
-          { label: "B", value: "b" },
-        ]}
-        testID="dialog"
-        onSelect={select}
-        onDismiss={dismiss}
+      <NativeListAlert
+        tone="notice"
+        title="Title"
+        message="Message"
+        testID="alert"
+        messageTestID="alert-message"
       />,
     )
-    const optionA = view.getByTestId("dialog-a")
-    const optionB = view.getByTestId("dialog-b")
-    expect(optionA.props.accessibilityRole).toBe("radio")
-    expect(optionA.props.minSize).toEqual({ minHeight: 56 })
-    expect(optionA.props.accessibilityState.selected).toBe(false)
-    expect(optionB.props.accessibilityState.selected).toBe(true)
-    expect(view.getByText("A").props.typography).toBe("bodyLarge")
-    await fireEvent.press(optionA)
-    expect(select).toHaveBeenCalledWith("a")
-    await fireEvent.press(view.getByTestId("dialog-cancel"))
-    expect(dismiss).toHaveBeenCalledTimes(1)
-    expect(view.queryByTestId("dialog-confirm")).toBeNull()
-  })
-
-  it("moves the selection and commits it on confirm with a confirm label", async () => {
-    const select = jest.fn()
-    const view = await render(
-      <NativeListRadioDialog
-        visible
-        title="Dialog"
-        cancelLabel="Cancel"
-        confirmLabel="OK"
-        value="a"
-        options={[
-          { label: "A", value: "a" },
-          { label: "B", value: "b" },
-        ]}
-        testID="dialog"
-        onSelect={select}
-        onDismiss={jest.fn()}
-      />,
+    expect(view.getByTestId("alert").props.colors.containerColor).toBe(
+      "#surfaceContainer",
     )
-    await fireEvent.press(view.getByTestId("dialog-b"))
-    expect(select).not.toHaveBeenCalled()
-    expect(view.getByTestId("dialog-b").props.accessibilityState.selected).toBe(
-      true,
+    expect(view.getByText("Title").props.color).toBe("#onSurface")
+    expect(view.getByTestId("alert-message").props.color).toBe(
+      "#onSurfaceVariant",
     )
-    expect(view.getByTestId("dialog-a").props.accessibilityState.selected).toBe(
-      false,
-    )
-    expect(view.getByTestId("dialog-confirm")).toHaveTextContent("OK")
-    await fireEvent.press(view.getByTestId("dialog-confirm"))
-    expect(select).toHaveBeenCalledWith("b")
-  })
-
-  it("renders nothing while the dialog is hidden", async () => {
-    const view = await render(
-      <NativeListRadioDialog
-        visible={false}
-        title="Dialog"
-        cancelLabel="Cancel"
-        value="a"
-        options={[{ label: "A", value: "a" }]}
-        testID="dialog"
-        onSelect={jest.fn()}
-        onDismiss={jest.fn()}
-      />,
-    )
-    expect(view.queryByTestId("compose-host")).toBeNull()
+    expect(announce).not.toHaveBeenCalled()
   })
 
   it("puts a subtitle in supporting text, the value in trailing text, and colors destructive headlines", async () => {

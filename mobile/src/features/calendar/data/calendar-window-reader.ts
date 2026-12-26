@@ -1,9 +1,9 @@
-import { findAll as findAllUserCalendars } from "@/features/calendar-sources/data"
+import { readUserCalendars } from "@/features/calendar-sources/data"
 import {
   type ChecklistProgress,
   readChecklistProgress,
 } from "@/features/event-checklists"
-import { selectPersonalEventRowsInRange } from "@/features/personal-events"
+import { readPersonalEventRowsInRange } from "@/features/personal-events"
 
 import type {
   CalendarWindowRead,
@@ -11,6 +11,7 @@ import type {
   ChunkRead,
 } from "./calendar-window-store"
 import { epochDayKey } from "./epoch-day"
+import { eventKey } from "./event-date"
 import {
   CALENDAR_EVENT_REJECTION_REASONS,
   type CalendarEventRejectionCounts,
@@ -53,47 +54,36 @@ function contiguousRuns(chunks: readonly ChunkRange[]): ChunkRange[][] {
   return runs
 }
 
-interface RunRows {
-  syncedTimedRows: Awaited<ReturnType<typeof selectSyncedTimedRowsInRange>>
-  syncedDateOnlyRows: Awaited<
-    ReturnType<typeof selectSyncedDateOnlyRowsInRange>
-  >
-  personalRows: Awaited<ReturnType<typeof selectPersonalEventRowsInRange>>
-}
-
 // One range scan per table over a contiguous run. Timed rows are read by
 // instant (an overnight event starting before a chunk still reaches it);
 // date-only rows by floating civil day, for the all-day lane.
-async function readRun(run: readonly ChunkRange[]): Promise<RunRows> {
+function readRun(run: readonly ChunkRange[]) {
   const first = run[0]!
   const last = run.at(-1)!
   const range = { from: first.from, to: last.to }
-  const [syncedTimedRows, syncedDateOnlyRows, personalRows] = await Promise.all(
-    [
-      selectSyncedTimedRowsInRange(range),
-      selectSyncedDateOnlyRowsInRange({
-        fromDay: epochDayKey(first.start),
-        toDay: epochDayKey(last.start + CHUNK_DAYS),
-      }),
-      selectPersonalEventRowsInRange(range),
-    ],
-  )
-  return { syncedTimedRows, syncedDateOnlyRows, personalRows }
+  return {
+    syncedTimedRows: selectSyncedTimedRowsInRange(range).all(),
+    syncedDateOnlyRows: selectSyncedDateOnlyRowsInRange({
+      fromDay: epochDayKey(first.start),
+      toDay: epochDayKey(last.start + CHUNK_DAYS),
+    }).all(),
+    personalRows: readPersonalEventRowsInRange(range),
+  }
 }
 
 // An event spanning the gap between two runs is returned by both scans: keep
-// one row per uid via the shared trimmed-uid `uniqueByUid` (see ./events).
+// one row per date, under its trimmed uid, via the shared `uniqueByUid` (see ./events).
 
 /**
  * One batched read for every requested chunk: a single range scan per table
  * over each contiguous run of chunks, then one checklist read for the events
- * found.
+ * found. It answers at once and not with a promise: after a change, the new rows are
+ * then drawn together with the subjects, which `useLiveQuery` reads in the same task.
  */
-export const readCalendarWindow: CalendarWindowReader = async ({ chunks }) => {
-  const [runRows, calendars] = await Promise.all([
-    Promise.all(contiguousRuns(chunks).map(readRun)),
-    findAllUserCalendars(),
-  ])
+export const readCalendarWindow = ({
+  chunks,
+}: Parameters<CalendarWindowReader>[0]): CalendarWindowRead => {
+  const runRows = contiguousRuns(chunks).map(readRun)
   const syncedTimedRows = runRows.flatMap((rows) => rows.syncedTimedRows)
   const syncedDateOnlyRows = runRows.flatMap((rows) => rows.syncedDateOnlyRows)
   const personalRows = uniqueByUid(runRows.flatMap((rows) => rows.personalRows))
@@ -102,8 +92,8 @@ export const readCalendarWindow: CalendarWindowReader = async ({ chunks }) => {
   )
   const personal = decodePersonalEventRows(personalRows)
   const events = [...synced.accepted, ...personal.accepted]
-  const progress = await readChecklistProgress(
-    events.map((event) => event.identity.uid),
+  const progress = readChecklistProgress(
+    events.map(({ identity }) => eventKey(identity)),
   )
 
   const reads = new Map<ChunkStart, ChunkRead>()
@@ -117,8 +107,9 @@ export const readCalendarWindow: CalendarWindowReader = async ({ chunks }) => {
     )
     const checklist = new Map<string, ChecklistProgress>()
     for (const event of chunkEvents) {
-      const entry = progress.get(event.identity.uid)
-      if (entry !== undefined) checklist.set(event.identity.uid, entry)
+      const key = eventKey(event.identity)
+      const entry = progress.get(key)
+      if (entry !== undefined) checklist.set(key, entry)
     }
     reads.set(chunk.start, {
       events: Object.freeze(chunkEvents),
@@ -126,7 +117,7 @@ export const readCalendarWindow: CalendarWindowReader = async ({ chunks }) => {
     })
   }
   const visibleCalendarIds = new Set<string>()
-  for (const calendar of calendars) {
+  for (const calendar of readUserCalendars()) {
     if (calendar.visible) visibleCalendarIds.add(calendar.id)
   }
   const read: CalendarWindowRead = {

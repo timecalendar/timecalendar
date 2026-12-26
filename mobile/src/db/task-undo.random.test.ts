@@ -1,5 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
+import { compareTasks } from "@timecalendar/client-core/tasks"
+
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -8,7 +10,6 @@ import {
 import {
   checklistItems,
   db,
-  eq,
   personalEvents,
   type StudentEdit,
   writeStudentEdits,
@@ -20,8 +21,8 @@ jest.mock("expo-sqlite", () =>
 jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
 
-// An older version moves the tasks of a list, the student then deletes or moves
-// some, and takes it back. For a longer run: SEQUENCES=10000 SEED=2.
+// The student deletes or moves some tasks of a list, which can have equal positions, and
+// takes it back. For a longer run: SEQUENCES=10000 SEED=2.
 const SEQUENCES = Number(process.env.SEQUENCES ?? 300)
 const SEED = Number(process.env.SEED ?? 1)
 
@@ -49,33 +50,35 @@ const listed = () =>
     .all()
     .map(({ uuid }) => uuid)
 
+const byPosition = () =>
+  db
+    .select()
+    .from(checklistItems)
+    .all()
+    .map(({ uuid, position }) => ({ id: uuid, position: position! }))
+    .sort(compareTasks)
+    .map(({ id }) => id)
+
 it("loses no task and gives back the order", async () => {
   const database = await migrateAppDatabase()
   const { next, shuffle } = randomFrom(SEED)
   const count = { undone: 0, changedSince: 0 }
-  const failures = { lost: 0, orderNotRestored: 0, othersReordered: 0 }
+  const failures = { lost: 0, orderNotRestored: 0, wrongOrder: 0 }
 
-  /** The order an older version leaves: it only writes `order`. */
-  const moveAsOlder = (uuids: readonly string[]) => {
-    for (const [index, uuid] of shuffle(uuids).entries())
-      db.update(checklistItems)
-        .set({ order: index * 2 + 1 })
-        .where(eq(checklistItems.uuid, uuid))
-        .run()
-  }
   const position = () => String.fromCharCode(97 + next(12))
-  const add = (uuid: string, order: number) =>
-    db
-      .insert(checklistItems)
-      .values({
-        uuid,
-        eventUid: EVENT,
-        content: uuid,
-        isChecked: false,
-        order,
-        position: next(4) === 0 ? null : position(),
-      })
-      .run()
+  const add = (uuid: string) =>
+    void writeStudentEdits([
+      {
+        do: "create",
+        kind: "task",
+        record: uuid,
+        fields: {
+          owner: { personalEvent: EVENT },
+          text: uuid,
+          position: position(),
+        },
+      },
+    ])
 
   for (let sequence = 0; sequence < SEQUENCES; sequence++) {
     clearAppDatabase(database)
@@ -90,8 +93,7 @@ it("loses no task and gives back the order", async () => {
       })
       .run()
     const tasks = Array.from({ length: 2 + next(6) }, (_, index) => `t${index}`)
-    for (const [index, uuid] of tasks.entries()) add(uuid, index)
-    moveAsOlder(tasks)
+    for (const uuid of tasks) add(uuid)
     const before = listed()
 
     const chosen = shuffle(tasks).slice(0, 1 + next(tasks.length))
@@ -114,14 +116,9 @@ it("loses no task and gives back the order", async () => {
     const expected = new Set(tasks)
     if (isChangedSince) {
       count.changedSince++
-      moveAsOlder(listed())
-      if (next(2) === 0) {
-        add("new", next(6) * 2)
-        expected.add("new")
-      }
+      add("new")
+      expected.add("new")
     } else count.undone++
-    const touched = new Set(chosen)
-    const others = listed().filter((uuid) => !touched.has(uuid))
     writeStudentEdits(undo)
 
     const after = listed()
@@ -129,11 +126,9 @@ it("loses no task and gives back the order", async () => {
       failures.lost++
     if (!isChangedSince && after.join() !== before.join())
       failures.orderNotRestored++
-    const stillThere = new Set(others)
-    if (after.filter((uuid) => stillThere.has(uuid)).join() !== others.join())
-      failures.othersReordered++
+    if (after.join() !== byPosition().join()) failures.wrongOrder++
   }
 
   if (process.env.SEQUENCES) console.log(JSON.stringify({ count, failures }))
-  expect(failures).toEqual({ lost: 0, orderNotRestored: 0, othersReordered: 0 })
+  expect(failures).toEqual({ lost: 0, orderNotRestored: 0, wrongOrder: 0 })
 }, 600_000)

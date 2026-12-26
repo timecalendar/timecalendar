@@ -1,4 +1,7 @@
+import { isLoginCode } from "modules/shared/http/login-code"
+
 export type CalendarSourceRejection =
+  | "login-code"
   | "malformed"
   | "unsupported-scheme"
   | "timetable-ui"
@@ -6,6 +9,9 @@ export type CalendarSourceRejection =
 export type CalendarSourceClassification =
   | { accepted: true; url: URL }
   | { accepted: false; reason: CalendarSourceRejection }
+
+/** The words of the answer to a link we do not open. Installed apps read them. */
+export const UNSUPPORTED_CALENDAR_URL = "Unsupported calendar URL"
 
 const SUPPORTED_PROTOCOLS = ["http:", "https:", "webcal:"]
 
@@ -26,6 +32,8 @@ export const TIMETABLE_UI_PATHS: Readonly<Record<string, readonly string[]>> = {
 export function classifyCalendarSource(
   source: string,
 ): CalendarSourceClassification {
+  if (isLoginCode(source)) return { accepted: false, reason: "login-code" }
+
   let url: URL
   try {
     url = new URL(source)

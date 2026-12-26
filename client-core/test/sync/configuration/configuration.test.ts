@@ -12,12 +12,15 @@ const OPEN: ClientConfiguration = {
   sync: { enabled: true, minimumVersion: null },
   signIn: { offered: true, minimumVersion: null },
   newAccounts: { enabled: true },
+  repeat: { offered: true, minimumVersion: null },
 }
 const PAUSED: ClientConfiguration = {
   sync: { enabled: false, minimumVersion: "4.0.0" },
   signIn: { offered: false, minimumVersion: "4.1.0" },
   newAccounts: { enabled: false },
+  repeat: { offered: false, minimumVersion: "4.2.0" },
 }
+const NO_REPEAT = { offered: false, minimumVersion: null }
 const WEB: AppIdentity = { platform: "web" }
 const phone = (version: string): AppIdentity => ({ platform: "phone", version })
 
@@ -62,6 +65,34 @@ describe("reading the configuration", () => {
   ])("does not read %s", (_name, answer) => {
     expect(readConfiguration(answer)).toBeNull()
   })
+
+  // An older server says nothing about it, and an app may have kept such an answer.
+  const { repeat: _repeat, ...BEFORE } = OPEN
+  it.each<[string, unknown]>([
+    ["nothing about it", BEFORE],
+    ["null", { ...BEFORE, repeat: null }],
+    ["a text", { ...BEFORE, repeat: "on" }],
+    ["an empty part", { ...BEFORE, repeat: {} }],
+    ["no minimum version", { ...BEFORE, repeat: { offered: true } }],
+    [
+      "a strange minimum version",
+      { ...BEFORE, repeat: { offered: true, minimumVersion: "latest" } },
+    ],
+    [
+      "a text for the switch",
+      { ...BEFORE, repeat: { offered: "true", minimumVersion: null } },
+    ],
+  ])('does not offer "Répéter", and reads the rest: %s', (_name, answer) => {
+    expect(readConfiguration(answer)).toEqual({ ...OPEN, repeat: NO_REPEAT })
+    expect(keepConfiguration(answer, null)).toEqual({
+      ...OPEN,
+      repeat: NO_REPEAT,
+    })
+  })
+
+  it('reads nothing when only "Répéter" can be read', () => {
+    expect(readConfiguration({ repeat: OPEN.repeat })).toBeNull()
+  })
 })
 
 describe("keeping the configuration", () => {
@@ -70,8 +101,24 @@ describe("keeping the configuration", () => {
     expect(keepConfiguration(null, OPEN)).toEqual(OPEN)
   })
 
-  it.each([null, undefined, "<html>", {}])("stays after %j", (answer) => {
+  it.each([null, undefined, "<html>", []])("stays after %j", (answer) => {
     expect(keepConfiguration(PAUSED, answer)).toEqual(PAUSED)
+    expect(keepConfiguration(OPEN, answer)).toEqual(OPEN)
+  })
+
+  // An account keeps what it had, and "Répéter" is on or off as the server says.
+  it.each([
+    { repeat: PAUSED.repeat, offered: PAUSED.repeat },
+    { repeat: OPEN.repeat, offered: OPEN.repeat },
+    { repeat: "on", offered: NO_REPEAT },
+    { offered: NO_REPEAT },
+  ])("reads $repeat in an answer without an account", ({ repeat, offered }) => {
+    for (const kept of [OPEN, PAUSED])
+      expect(keepConfiguration(kept, { ...OPEN, sync: [], repeat })).toEqual({
+        ...kept,
+        repeat: offered,
+      })
+    expect(keepConfiguration(null, { sync: [], repeat })).toBeNull()
   })
 
   it("has none when it never had one, or lost it", () => {
@@ -86,6 +133,7 @@ describe("what an app offers", () => {
       signIn: false,
       newAccounts: false,
       sync: "on",
+      repeat: false,
     })
   })
 
@@ -96,6 +144,7 @@ describe("what an app offers", () => {
         signIn: true,
         newAccounts: true,
         sync: "on",
+        repeat: true,
       })
     },
   )
@@ -105,6 +154,7 @@ describe("what an app offers", () => {
       signIn: false,
       newAccounts: false,
       sync: "paused",
+      repeat: false,
     })
   })
 
@@ -131,13 +181,30 @@ describe("what an app offers", () => {
       ...OPEN,
       sync: { enabled: true, minimumVersion },
       signIn: { offered: true, minimumVersion },
+      repeat: { offered: true, minimumVersion },
     }
     expect(getOffer(limited, phone(version))).toEqual({
       signIn: isAllowed,
       newAccounts: true,
       sync: isAllowed ? "on" : "updateRequired",
+      repeat: isAllowed,
     })
     expect(getOffer(limited, WEB)).toEqual(getOffer(OPEN, WEB))
+  })
+
+  it('offers "Répéter" apart from the account', () => {
+    const offerOf = (
+      account: ClientConfiguration,
+      { repeat }: ClientConfiguration,
+    ) => getOffer({ ...account, repeat }, phone("4.0.0"))
+    expect(offerOf(PAUSED, OPEN)).toEqual({
+      ...getOffer(PAUSED, phone("4.0.0")),
+      repeat: true,
+    })
+    expect(offerOf(OPEN, PAUSED)).toEqual({
+      ...getOffer(OPEN, phone("4.0.0")),
+      repeat: false,
+    })
   })
 })
 

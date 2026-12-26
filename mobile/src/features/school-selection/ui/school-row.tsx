@@ -1,20 +1,19 @@
-import { router } from "expo-router"
 import { useTranslation } from "react-i18next"
 
 import { ListRow, type ListRowPosition, Thumbnail } from "@/design"
-import { decideIntranetUrl, useImportDraft } from "@/features/onboarding"
 import { type SchoolListItem } from "@/features/school-selection/data"
 import { ThumbnailSize } from "@/theme"
 
 export function SchoolRow({
   school,
   position,
+  onChoose,
 }: {
   school: SchoolListItem
   position: ListRowPosition
+  onChoose: (school: SchoolListItem) => void
 }) {
   const { t } = useTranslation()
-  const { setListedInstitution, setCalendarName } = useImportDraft()
 
   return (
     <ListRow
@@ -37,26 +36,7 @@ export function SchoolRow({
       }}
       position={position}
       trailing="chevron"
-      // The import journey (TIM-391), not the group step: `groups` persists a
-      // selection and dismisses WITHOUT creating a calendar — a dead end. It
-      // keeps its route and stays deep-linkable; deleting it is a separate
-      // cleanup (design D10).
-      onPress={() => {
-        setListedInstitution(school)
-        if (school.exportGuide.requireProgramme) {
-          router.push("/onboarding/programme")
-          return
-        }
-        setCalendarName("")
-        if (school.exportGuide.requireConnect) {
-          const intranet = decideIntranetUrl(school.intranetUrl)
-          if (intranet.kind === "safe") {
-            router.push("/onboarding/connect")
-            return
-          }
-        }
-        router.push("/onboarding/export-guide/0")
-      }}
+      onPress={() => onChoose(school)}
     />
   )
 }

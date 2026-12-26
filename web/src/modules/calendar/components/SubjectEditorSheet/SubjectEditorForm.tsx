@@ -1,6 +1,7 @@
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
-import TextField from "@mui/material/TextField"
+import { useId } from "react"
+import { createPortal } from "react-dom"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Controller, useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -13,6 +14,7 @@ import {
 import { cutTitle } from "../../business/longTitles"
 import type { DistinctSubject } from "../../business/subjectOverrides"
 import type { FormHelpers } from "../../types"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import { buildSubjectPreviewEvent } from "./subjectPreviewEvent"
 import { SubjectColorPickerUI } from "./SubjectColorPickerUI"
 import { SubjectEditorActionsUI } from "./SubjectEditorActionsUI"
@@ -42,6 +44,8 @@ export type SubjectEditorFormProps = {
   /** Shown only for a customized subject. */
   onReset?: () => void
   onCancel: () => void
+  /** The bar of the sheet, where its buttons stay in view. */
+  answersBar: HTMLElement | null
 }
 
 /** The subject's name, colour, emoji, exam rule and note. */
@@ -52,6 +56,7 @@ export function SubjectEditorForm({
   onSubmit,
   onReset,
   onCancel,
+  answersBar,
 }: SubjectEditorFormProps) {
   const { t } = useTranslation("calendar")
   const { control, handleSubmit, setError, reset, setValue, formState } =
@@ -59,11 +64,13 @@ export function SubjectEditorForm({
       resolver: zodResolver(schema),
       defaultValues,
     })
+  const formId = useId()
   const values = useWatch({ control }) as SubjectEditorValues
 
   return (
     <Stack
       component="form"
+      id={formId}
       spacing={4}
       noValidate
       onSubmit={(event) =>
@@ -79,7 +86,7 @@ export function SubjectEditorForm({
           control={control}
           name="customTitle"
           render={({ field, fieldState }) => (
-            <TextField
+            <CalendarTextFieldUI
               {...field}
               fullWidth
               size="small"
@@ -135,7 +142,7 @@ export function SubjectEditorForm({
         control={control}
         name="note"
         render={({ field }) => (
-          <TextField
+          <CalendarTextFieldUI
             {...field}
             fullWidth
             multiline
@@ -149,11 +156,16 @@ export function SubjectEditorForm({
           />
         )}
       />
-      <SubjectEditorActionsUI
-        canSave={formState.isDirty}
-        onReset={onReset}
-        onCancel={onCancel}
-      />
+      {answersBar &&
+        createPortal(
+          <SubjectEditorActionsUI
+            formId={formId}
+            canSave={formState.isDirty}
+            onReset={onReset}
+            onCancel={onCancel}
+          />,
+          answersBar,
+        )}
     </Stack>
   )
 }

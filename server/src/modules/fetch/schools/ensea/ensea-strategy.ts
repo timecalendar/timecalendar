@@ -2,7 +2,7 @@ import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
 
 export const enseaRenamer = (url: string) => {
   if (url.indexOf("ensea.fr") === -1) return url
-  if (!url.startsWith("http://")) {
+  if (!/^https?:\/\//i.test(url)) {
     url = `http://${url}`
   }
   url = url.replace("direct/ade.ensea.fr/", "")

@@ -55,8 +55,14 @@ export const legacyMigrationRepository = createMigrationRepository(
 // and writes. With an account, `queueEdit` records each edit in the same
 // transaction: check-release.js lets no build and no update leave without it.
 const writers = createWriters(db, queueEdit)
-export const { writeStudentEdits, writeDeviceData, readRecord, syncStorage } =
-  writers
+export const {
+  writeStudentEdits,
+  writeDeviceData,
+  readRecord,
+  syncStorage,
+  placeLearned,
+  placeLearnedFields,
+} = writers
 
 /**
  * What the sync engine decided, in order and in one transaction: all of it, or
@@ -156,6 +162,7 @@ export {
   calendarEvents,
   checklistItems,
   classMarks,
+  dateMarks,
   importedTexts,
   offeredTexts,
   personalEvents,
@@ -179,13 +186,17 @@ export type {
   TaskOwner,
 } from "./record-kinds"
 export {
+  eventOfPartOf,
   ID_PADDING,
   readFields,
+  readJsonObject,
   readTaskOwner,
   trimmedId,
 } from "./record-kinds"
+export { getTaskOrder, setTaskOrder, type TaskOrder } from "./task-order-source"
 export type {
   DeviceWrite,
+  EditOptions,
   StudentEdit,
   Transaction,
   WriteOptions,

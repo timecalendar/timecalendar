@@ -1,0 +1,7 @@
+# Cold start, which asks the server, then the phone shows EVENT.
+appId: fr.samuelprak.timecalendar.dev
+---
+- runFlow: ../helpers/open-own-events.yaml
+- extendedWaitUntil:
+    visible: "${EVENT}"
+    timeout: 60000

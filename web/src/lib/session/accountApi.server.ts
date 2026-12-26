@@ -1,4 +1,4 @@
-import { AccountsApi } from "@timecalendar/api-client"
+import { AccountsApi, SyncApi } from "@timecalendar/api-client"
 import { isAxiosError, type AxiosResponse } from "axios"
 import {
   ERROR_STATUS,
@@ -23,6 +23,7 @@ const toAnswer = (error: unknown): NetworkAnswer<never> => {
 
 export type AccountCall<T> = (
   accounts: AccountsApi,
+  sync: SyncApi,
 ) => Promise<AxiosResponse<T>>
 
 /**
@@ -35,13 +36,16 @@ export async function callAccountApi<T>(
   id: string,
   call: AccountCall<T>,
 ): Promise<NetworkAnswer<T> | null> {
-  const tryWith = (token: string) =>
-    call(
-      createApiInstance(AccountsApi, { Authorization: `Bearer ${token}` }),
+  const tryWith = (token: string) => {
+    const headers = { Authorization: `Bearer ${token}` }
+    return call(
+      createApiInstance(AccountsApi, headers),
+      createApiInstance(SyncApi, headers),
     ).then(
       ({ data }): NetworkAnswer<T> => ({ status: "ok", answer: data }),
       toAnswer,
     )
+  }
 
   const token = await sessions.accessToken(id)
   if (!token) return null

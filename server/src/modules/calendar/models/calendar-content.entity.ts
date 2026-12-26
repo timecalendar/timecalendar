@@ -52,6 +52,7 @@ export const reviveCalendarEvents = (raw: unknown): CalendarEvent[] => {
     ev.type = item.type
     ev.fields = item.fields
     ev.exportedAt = toDate(item.exportedAt)
+    if (item.source) ev.source = item.source
     out[i] = ev
   }
   return out

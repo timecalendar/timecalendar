@@ -19,6 +19,7 @@ import {
   type TaskRow,
   type WorkspaceTable,
 } from "./workspaceRows"
+import { dateOfTasks } from "./seriesEdits"
 import { writeWorkspace } from "./workspaceWriter"
 
 // Two tabs of this version and one of the version before, at random, with a
@@ -479,9 +480,11 @@ function editTask({ pick }: Random, tab: Tab, text: string): NewEdit {
   if (kind === "text") {
     const shown = typeof owner === "string" ? { personalEvent: owner } : null
     const task = { ...row, owner: shown ?? { class: owner as ClassCopy } }
+    const state = tab.useWorkspaceStore.getState()
+    const on = shown && dateOfTasks(state, shown.personalEvent)
     return reading(
       { [`task:${id}.text`]: text },
-      () => workspaceActions.saveTaskText(task, text),
+      () => workspaceActions.saveTaskText(task, text, undefined, on),
       // Under a new id when the other tab removed it at the same time.
       (rows) => added(rows.filter((other) => other.id !== id)),
     )

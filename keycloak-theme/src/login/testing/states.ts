@@ -245,6 +245,20 @@ export const states = {
     context: { traceId: "4bf92f3577b34da6a3ce929d0e0e4736" },
     message: { type: "error", text: ["internalServerError"] },
   },
+  failedAtProvider: {
+    pageId: "error.ftl",
+    context: { client: { baseUrl: "https://timecalendar.app" } },
+    message: {
+      type: "error",
+      text: ["identityProviderUnexpectedErrorMessage"],
+    },
+  },
+  confirmedInOtherTab: {
+    pageId: "error.ftl",
+    context: { client: { baseUrl: "https://timecalendar.app" } },
+    message: { type: "error", text: ["cookieNotFoundMessage"] },
+    waitedForEmail: true,
+  },
   signOut: { pageId: "logout-confirm.ftl" },
   signedOut: {
     pageId: "info.ftl",

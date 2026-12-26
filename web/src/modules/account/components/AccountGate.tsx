@@ -1,14 +1,12 @@
 import { type ReactNode, useEffect, useState } from "react"
-import { isAccountOffered } from "@/lib/env"
 import { openAccount } from "../data/accountSource"
 import { AccountProvider, type OpenedAccount } from "./AccountProvider"
 
-/** Opens the account when it is offered. Its screens are downloaded only then. */
+/** Opens the account of this page. Its screens are downloaded only for one. */
 export function AccountGate({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState<OpenedAccount | null>(null)
 
   useEffect(() => {
-    if (!isAccountOffered()) return
     let isCurrent = true
     const open = async () => {
       const account = await openAccount()

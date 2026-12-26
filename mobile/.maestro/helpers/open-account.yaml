@@ -1,0 +1,10 @@
+# Cold start on the account page of a phone that is not signed in.
+appId: fr.samuelprak.timecalendar.dev
+---
+- stopApp
+- openLink: timecalendar-dev://account
+- runFlow: confirm-ios-deep-link.yaml
+- extendedWaitUntil:
+    visible:
+      id: "account-sign-in-email"
+    timeout: 60000

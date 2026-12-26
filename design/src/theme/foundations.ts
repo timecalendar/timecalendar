@@ -38,6 +38,8 @@ export const toPalette = (colors: SchemeColors): PaletteOptions => ({
     disabled: colors.fg.subtle,
   },
   divider: colors.border.subtle,
+  // MUI fades what is disabled, text and all. Here each part has a colour for it.
+  action: { disabledOpacity: 1 },
   ...colors,
 })
 
@@ -109,6 +111,25 @@ export const toTransitions = ({
   },
 })
 
+/** Material icons, for the places that only a style reaches. */
+const ICON_PATHS = {
+  date: "M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2m0 16H5V10h14zm0-12H5V6h14z",
+  open: "M15.88 9.29 12 13.17 8.12 9.29a.996.996 0 0 0-1.41 0c-.39.39-.39 1.02 0 1.41l4.59 4.59c.39.39 1.02.39 1.41 0l4.59-4.59c.39-.39.39-1.02 0-1.41-.39-.38-1.03-.39-1.42 0",
+}
+
+/**
+ * An icon as a background. A picture cannot read a CSS variable, so its colour is
+ * given for each scheme. A mask could, but it would cut the focus ring.
+ */
+export const iconBackground = (
+  icon: keyof typeof ICON_PATHS,
+  color: string,
+  size: string,
+) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill='${color}' d='${ICON_PATHS[icon]}'/></svg>`,
+  )}") center / ${size} no-repeat`
+
 /** The keyboard focus ring for elements MUI does not ring itself. */
 export const focusRing = (theme: Theme) => ({
   outline: `${theme.design.focusRing.width}px solid ${(theme.vars ?? theme).palette.border.focus}`,
@@ -129,5 +150,20 @@ export const overlaySurface = (
     backgroundImage: "none",
     borderRadius: radius,
     boxShadow: palette.elevation[level],
+  }
+}
+
+/** A menu opens over a surface of about its colour, so a line draws its edge. */
+export const menuSurface = (theme: Theme) => {
+  const { palette } = theme.vars ?? theme
+  const edge = (line: string) => ({
+    boxShadow: `0 0 0 1px ${line}, ${palette.elevation.lg}`,
+    "& .MuiDivider-root": { borderColor: line },
+  })
+  return {
+    ...overlaySurface(theme),
+    backgroundColor: palette.bg.menu,
+    ...edge(palette.border.default),
+    ...theme.applyStyles("dark", edge(palette.border.strong)),
   }
 }

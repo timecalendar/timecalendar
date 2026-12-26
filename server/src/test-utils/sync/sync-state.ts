@@ -6,7 +6,10 @@ import { schoolFactory } from "modules/school/factories/school.factory"
 import { School } from "modules/school/models/school.entity"
 import { addressKeyOf } from "modules/sync/calendars/address-key"
 import { AccountCalendar } from "modules/sync/calendars/models/account-calendar.entity"
-import { storedSizeOf } from "modules/sync/engine/sync-item"
+import {
+  discardedVersionsOf,
+  storedSizeOf,
+} from "modules/sync/engine/sync-item"
 import { SyncAccepted } from "modules/sync/models/sync-accepted.entity"
 import { SyncRecord } from "modules/sync/models/sync-record.entity"
 import type {
@@ -122,10 +125,16 @@ export const writeState = async (
       recordId: record,
       version,
       fields: mapValues(fields, ({ value }) => value),
-      fieldVersions: mapValues(fields, ({ version: written, typed }) => ({
-        version: written,
-        typed: Date.parse(typed),
-      })),
+      fieldVersions: {
+        ...mapValues(fields, ({ version: written, typed }) => ({
+          version: written,
+          typed: Date.parse(typed),
+        })),
+        ...mapValues(marker.discardedVersions ?? {}, (written) => ({
+          version: written,
+          typed: 0,
+        })),
+      },
       deletedAt: deleted ? new Date(now) : null,
       mergedInto: marker.mergedInto ?? null,
       discarded: marker.discarded ?? null,
@@ -204,7 +213,10 @@ export const readState = async (
         ...(item.deletedAt
           ? {
               deleted: true as const,
-              ...(item.discarded && { discarded: item.discarded }),
+              ...(item.discarded && {
+                discarded: item.discarded,
+                discardedVersions: discardedVersionsOf(item),
+              }),
               ...(item.mergedInto !== null && { mergedInto: item.mergedInto }),
             }
           : {

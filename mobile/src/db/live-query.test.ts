@@ -31,7 +31,12 @@ const { useLiveQuery } =
 // so a read can be left in-flight across unmount/deps changes on purpose.
 interface FakeQuery {
   config: { table: unknown }
-  then: (onFulfilled: (rows: unknown[]) => unknown) => Promise<void>
+  then: (
+    onFulfilled: (rows: unknown[]) => unknown,
+    onRejected: (error: unknown) => unknown,
+  ) => Promise<void>
+  /** The read after a change: at once. */
+  all: () => unknown[]
 }
 
 let reads = 0
@@ -42,18 +47,20 @@ let nextReject = false
 function makeQuery(table: unknown = calendarEvents): FakeQuery {
   return {
     config: { table },
-    then(onFulfilled) {
+    all() {
+      reads += 1
+      if (nextReject) throw new Error("read failed")
+      return nextRows
+    },
+    then(onFulfilled, onRejected) {
       reads += 1
       const rows = nextRows
       const reject = nextReject
-      return new Promise<void>((resolvePromise, rejectPromise) => {
+      return new Promise<void>((resolvePromise) => {
         pending.push(() => {
-          if (reject) {
-            rejectPromise(new Error("read failed"))
-          } else {
-            onFulfilled(rows)
-            resolvePromise()
-          }
+          if (reject) onRejected(new Error("read failed"))
+          else onFulfilled(rows)
+          resolvePromise()
         })
       })
     },
@@ -143,7 +150,6 @@ describe("useLiveQuery (coalescing seam reactive read)", () => {
     expect(reads).toBe(1)
 
     await tick() // the single coalesced re-read runs
-    await settleReads()
 
     // One re-read for the whole 5-event burst, reflecting the latest rows.
     expect(reads).toBe(2)
@@ -235,6 +241,17 @@ describe("useLiveQuery (coalescing seam reactive read)", () => {
 
     expect(result.current.error).toBeInstanceOf(Error)
     expect(result.current.error?.message).toBe("read failed")
+  })
+
+  it("surfaces a failure of the read after a change", async () => {
+    const { result } = await render(makeQuery())
+    await settleReads()
+    nextReject = true
+    fireChange("calendar_events")
+    await tick()
+
+    expect(result.current.error?.message).toBe("read failed")
+    expect(result.current.updatedAt).toBeUndefined()
   })
 
   it("errors when the query does not select from a table", async () => {

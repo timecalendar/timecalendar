@@ -53,7 +53,7 @@ const hideAll =
   async (context) => {
     await askWhich(texts)!(context)
     await userEvent.click(screen.getByRole("radio", { name: texts.all }))
-    await userEvent.click(screen.getByRole("button", { name: "OK" }))
+    await userEvent.click(screen.getByRole("button", { name: texts.hide }))
     await screen.findByRole("button", { name: texts.count })
     await expect(web()).toHaveLength(0)
     await userEvent.click(

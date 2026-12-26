@@ -52,6 +52,11 @@ export function resolveLocale(language: string): AppLocale {
   return language.startsWith("fr") ? "fr" : "en"
 }
 
+/** A label that opens a line: "lundi" reads "Lundi" there. */
+export function capitalized(text: string, locale: AppLocale): string {
+  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1)
+}
+
 /** Formats a normalized 0–23 hour start from an explicit device preference. */
 export function formatHourStartLabel(
   hour: number,
@@ -205,12 +210,39 @@ export function formatFullDay(
   return formatInTimeZone(day, zone, "PPPP", { locale: LOCALES[locale] })
 }
 
+const SHORT_DAYS = {
+  fr: "EEE d MMM yyyy",
+  en: "EEE, MMM d, yyyy",
+} as const satisfies Record<AppLocale, string>
+
+/** A day of any year inside a line: "jeu. 5 nov. 2026" / "Thu, Nov 5, 2026". */
+export function formatShortDay(
+  day: Date,
+  locale: AppLocale,
+  zone: string,
+): string {
+  return formatInTimeZone(day, zone, SHORT_DAYS[locale], {
+    locale: LOCALES[locale],
+  })
+}
+
 export function formatDayMonth(
   day: Date,
   locale: AppLocale,
   zone: string,
 ): string {
   return formatInTimeZone(day, zone, "EEEE d MMMM", { locale: LOCALES[locale] })
+}
+
+/** The name of a month or a weekday, from a civil day ("2026-10-15") that has it. */
+export function formatPartOfDay(
+  day: string,
+  part: "EEEE" | "EEE" | "MMMM" | "MMM",
+  locale: AppLocale,
+): string {
+  return formatInTimeZone(`${day}T12:00:00Z`, "UTC", part, {
+    locale: LOCALES[locale],
+  })
 }
 
 // The calendar nav-bar title's month + year — the orientation the day/week/agenda

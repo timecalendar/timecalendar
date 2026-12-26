@@ -4,24 +4,42 @@ import {
   indexTimetable,
   type SavedClass,
 } from "@timecalendar/client-core/classes"
+import { compareTasks, matchTasks } from "@timecalendar/client-core/tasks"
 import { useSyncExternalStore } from "react"
 
 import {
   calendarEvents,
   checklistItems,
+  dateMarks,
   db,
+  getTaskOrder,
   ID_PADDING,
   inArray,
   personalEvents,
   readTaskOwner,
   sql,
   subscribeToTableChanges,
+  type TaskOrder,
+  type TaskOwner,
   trackTableChanges,
   userCalendars,
 } from "@/db"
+import { type EventDate, eventKey } from "@/features/calendar/data/event-date"
+import {
+  firstDates,
+  type PersonalEventRow,
+  withMarks,
+} from "@/features/personal-events/data"
 import { recordUnknownError } from "@/firebase"
 
-import { type Reader, readTimetable, type StudentTimetable } from "./timetable"
+import {
+  copyPresentClass,
+  type Reader,
+  indexStudentClasses,
+  loadTimetable,
+  readTimetable,
+  type StudentTimetable,
+} from "./timetable"
 import { type ChecklistItem, rowToChecklistItem } from "./types"
 
 // Which class or event each task is on today. The answer is made once for the whole
@@ -36,7 +54,7 @@ export type TaskPlace = ClassRule | "personalEvent" | "id" | "notFound"
 export interface Task {
   /**
    * Its `eventUid` is the class or event of today when there is one, and its `order`
-   * the place it has there, from 1.
+   * the place it has there, from 1. Those that were not found have one list.
    */
   item: ChecklistItem
   place: TaskPlace
@@ -44,8 +62,6 @@ export interface Task {
   savedClass: SavedClass | null
   position: string | null
 }
-
-type EventRow = typeof personalEvents.$inferSelect
 
 export interface TaskBook {
   /**
@@ -55,118 +71,183 @@ export interface TaskBook {
   tasks: readonly Task[]
   /** Those of each class and event, in the order the student gave them. */
   byEvent: ReadonlyMap<string, readonly Task[]>
-  /** The classes and the events that have tasks, read in the same moment. */
+  /**
+   * Those that each date shows, by its `eventKey`. The tasks of a series are on its first
+   * date that still shows, a changed one included, and on no other. Without a series, it
+   * is `byEvent`.
+   */
+  byDate: ReadonlyMap<string, readonly Task[]>
+  /**
+   * The classes and the events that have tasks, read in the same moment. The tasks of an
+   * event that repeats are on its first date that still shows.
+   */
   classRows: readonly (typeof calendarEvents.$inferSelect)[]
-  eventRows: readonly EventRow[]
+  eventRows: readonly PersonalEventRow[]
 }
 
 type Row = typeof checklistItems.$inferSelect
 
-type Place = Pick<Task, "place" | "savedClass"> & { eventUid: string }
+type Index = StudentTimetable["index"]
 
-function locate(
-  row: Row,
-  events: ReadonlySet<string>,
-  timetable: () => StudentTimetable,
-): Place {
-  const id = row.eventUid.trim()
-  const owner = readTaskOwner(row.owner)
-  const lost: Place = { eventUid: id, place: "notFound", savedClass: null }
-  if (owner === "damaged") return lost
-  if (owner && "class" in owner) {
-    const savedClass = owner.class
-    const match = findClass(savedClass, timetable().index)
-    return match
-      ? { eventUid: match.events[0]!.uid.trim(), place: match.rule, savedClass }
-      : { ...lost, savedClass }
-  }
-  if (owner && "classId" in owner) return lost
-  // No owner yet: as the page of this id, until `saveTaskOwners` ran.
-  if (!owner && timetable().classes.has(id)) return { ...lost, place: "id" }
-  const eventUid = owner?.personalEvent ?? id
-  return events.has(eventUid)
-    ? { ...lost, eventUid, place: "personalEvent" }
-    : lost
+interface Owner {
+  owner: TaskOwner
+  place: TaskPlace
+  savedClass: SavedClass | null
 }
 
-const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+/** The task as the shared rules read it. */
+interface Found extends Owner {
+  id: string
+  position: string
+  row: Row
+}
 
-/**
- * `order` is what an older version shows and changes, and the write function keeps it
- * in line with the positions, one list for each stored id. When the school recreated
- * a class, its tasks come from several of these lists: the positions order them.
- */
-function sortTasks(tasks: readonly Task[], rows: ReadonlyMap<string, Row>) {
-  const lists = new Set(
-    tasks.map(({ item }) => rows.get(item.uuid)!.eventUid.trim()),
-  )
-  const byOrder = (a: Task, b: Task) =>
-    a.item.order - b.item.order || compare(a.item.uuid, b.item.uuid)
-  const byPosition = (a: Task, b: Task) =>
-    a.position === null || b.position === null
-      ? Number(a.position === null) - Number(b.position === null)
-      : compare(a.position, b.position)
-  return [...tasks]
-    .sort((a, b) =>
-      lists.size > 1 ? byPosition(a, b) || byOrder(a, b) : byOrder(a, b),
-    )
-    .map((task, index) => ({
-      ...task,
-      item: { ...task.item, order: index + 1 },
-    }))
+const NO_CLASSES: Index = indexTimetable([], [])
+
+function readOwner(row: Row, today: () => StudentTimetable): Owner {
+  const id = row.eventUid.trim()
+  const known = readTaskOwner(row.owner)
+  // The id beside a damaged copy may be the one of another class today.
+  if (known === "damaged")
+    return { owner: { classId: id }, place: "notFound", savedClass: null }
+  if (known && "class" in known) {
+    const rule = findClass(known.class, today().index)?.rule
+    return { owner: known, place: rule ?? "notFound", savedClass: known.class }
+  }
+  // No owner yet: as the page of this id, until `saveTaskOwners` ran.
+  const copy = known ? null : copyPresentClass(today(), id)
+  return copy
+    ? { owner: { class: copy }, place: "id", savedClass: null }
+    : {
+        owner: known ?? { personalEvent: id },
+        place: "personalEvent",
+        savedClass: null,
+      }
 }
 
 // The tasks of one class have the same copy, and a tick changes none of them.
-let found:
-  | { timetable: StudentTimetable; places: Map<string, Place> }
-  | undefined
+const copies = new WeakMap<Index, Map<string, Owner>>()
 
-function locateOnce(row: Row, events: ReadonlySet<string>): Place {
+function readOwnerOnce(row: Row, today: () => StudentTimetable): Owner {
   // The timetable is only read when a task needs it.
-  if (!row.owner?.startsWith('{"class":'))
-    return locate(row, events, readTimetable)
-  const timetable = readTimetable()
-  if (found?.timetable !== timetable) found = { timetable, places: new Map() }
-  let place = found.places.get(row.owner)
-  if (!place) {
-    place = locate(row, events, () => timetable)
-    found.places.set(row.owner, place)
+  if (!row.owner?.startsWith('{"class":')) return readOwner(row, today)
+  const { index } = today()
+  let owners = copies.get(index)
+  if (!owners) copies.set(index, (owners = new Map()))
+  let owner = owners.get(row.owner)
+  if (!owner) {
+    owner = readOwner(row, today)
+    owners.set(row.owner, owner)
   }
-  return place
+  return owner
 }
 
-/** Reads and finds every task. `readTasks` keeps the answer. */
-export function loadTasks(reader: Reader = db): TaskBook {
-  const rows = reader.select().from(checklistItems).all()
-  const eventRows: EventRow[] =
-    rows.length === 0 ? [] : reader.select().from(personalEvents).all()
-  const events = new Set(eventRows.map(({ uid }) => uid.trim()))
-  const located = rows.map((row): Task => {
-    const { eventUid, place, savedClass } = locateOnce(row, events)
-    return {
-      item: { ...rowToChecklistItem(row), eventUid },
-      place,
-      savedClass,
-      position: row.position,
-    }
+/** Without a position it comes after the others, in the order of an older version. */
+const placeOf = ({ position, order }: Row): string =>
+  position ?? `~${String(Math.max(order, 0)).padStart(16, "0")}`
+
+const compareText = (a: string, b: string): number =>
+  a < b ? -1 : a > b ? 1 : 0
+
+const byInteger = (a: Found, b: Found): number =>
+  a.row.order - b.row.order || compareText(a.id, b.id)
+
+/**
+ * The list of a class or an event as the version before sorted it: by `order`, except
+ * a class that the school made again. Its tasks come from several lists, and each one
+ * has an `order` of its own.
+ */
+function compareAsBefore(tasks: readonly Found[]): typeof byInteger {
+  const lists = new Set(tasks.map(({ row }) => row.eventUid.trim()))
+  return lists.size === 1
+    ? byInteger
+    : (a, b) => compareText(a.position, b.position) || byInteger(a, b)
+}
+
+const toTask =
+  (eventUid: string | null) =>
+  ({ row, place, savedClass }: Found, rank: number): Task => ({
+    item: {
+      ...rowToChecklistItem(row),
+      ...(eventUid !== null && { eventUid }),
+      order: rank + 1,
+    },
+    place: eventUid === null ? "notFound" : place,
+    savedClass,
+    position: row.position,
   })
-  const groups = new Map<string, Task[]>()
-  for (const task of located) {
-    if (task.place === "notFound") continue
-    const group = groups.get(task.item.eventUid)
-    if (group) group.push(task)
-    else groups.set(task.item.eventUid, [task])
+
+/** The tasks of the event that is opened come first, then those of its series. */
+function tasksByDate(
+  byEvent: TaskBook["byEvent"],
+  shown: ReadonlyMap<string, EventDate | null>,
+): TaskBook["byDate"] {
+  if (shown.size === 0) return byEvent
+  const byDate = new Map<string, readonly Task[]>()
+  for (const uid of [...byEvent.keys()].sort()) {
+    const date = shown.has(uid) ? shown.get(uid) : { uid }
+    if (!date) continue
+    const own = byEvent.get(uid) ?? []
+    const others = byDate.get(eventKey(date)) ?? []
+    byDate.set(
+      eventKey(date),
+      date.uid === uid ? [...own, ...others] : [...others, ...own],
+    )
   }
-  const byUuid = new Map(rows.map((row) => [row.uuid, row]))
-  const byEvent = new Map(
-    [...groups].map(([uid, group]) => [uid, sortTasks(group, byUuid)]),
+  return byDate
+}
+
+/**
+ * Reads and finds every task. `readTasks` keeps the answer. With "integer", each list
+ * has the order that the version before showed.
+ */
+export function loadTasks(
+  reader: Reader = db,
+  order: TaskOrder = getTaskOrder(),
+  today: () => StudentTimetable = readTimetable,
+): TaskBook {
+  const rows = reader.select().from(checklistItems).all()
+  const stored = withMarks(
+    rows.length === 0 ? [] : reader.select().from(personalEvents).all(),
+    reader,
   )
+  const tasks = rows.map((row): Found => ({
+    ...readOwnerOnce(row, today),
+    id: row.uuid,
+    position: placeOf(row),
+    row,
+  }))
+  const needsClasses = tasks.some(({ owner }) => "class" in owner)
+  const matched = matchTasks(
+    tasks,
+    needsClasses ? today().index : NO_CLASSES,
+    stored.rows.map(({ uid }) => ({ id: uid.trim() })),
+  )
+
+  const groups = new Map<string, Found[]>()
+  for (const { events, tasks: own } of matched.classes) {
+    const uid = events[0].uid.trim()
+    groups.set(uid, [...(groups.get(uid) ?? []), ...own])
+  }
+  for (const [uid, own] of matched.personalEvents)
+    groups.set(uid, [...(groups.get(uid) ?? []), ...own])
+  const byEvent = new Map(
+    [...groups].map(([uid, own]) => [
+      uid,
+      own
+        .sort(order === "integer" ? compareAsBefore(own) : compareTasks)
+        .map(toTask(uid)),
+    ]),
+  )
+  const first = firstDates(stored)
+  const withoutOwner =
+    order === "integer"
+      ? [...matched.withoutOwner].sort(byInteger)
+      : matched.withoutOwner
   return {
-    tasks: [
-      ...[...byEvent.values()].flat(),
-      ...located.filter(({ place }) => place === "notFound"),
-    ],
+    tasks: [...[...byEvent.values()].flat(), ...withoutOwner.map(toTask(null))],
     byEvent,
+    byDate: tasksByDate(byEvent, first.shown),
     classRows:
       byEvent.size === 0
         ? []
@@ -179,11 +260,17 @@ export function loadTasks(reader: Reader = db): TaskBook {
               ]),
             )
             .all(),
-    eventRows: eventRows.filter(({ uid }) => byEvent.has(uid.trim())),
+    eventRows: first.rows.filter(({ uid }) => byEvent.has(uid.trim())),
   }
 }
 
-const TABLES = [checklistItems, calendarEvents, personalEvents, userCalendars]
+const TABLES = [
+  checklistItems,
+  calendarEvents,
+  personalEvents,
+  dateMarks,
+  userCalendars,
+]
 
 let revision: (() => number) | undefined
 let known: { revision: number; book: TaskBook } | undefined
@@ -200,6 +287,15 @@ export function readTasks(): TaskBook {
 }
 
 /**
+ * The same from the database itself, for a read without a screen: `readTasks` only
+ * knows of a change once the database told it.
+ */
+export function loadTasksOfNow(): TaskBook {
+  let timetable: StudentTimetable | undefined
+  return loadTasks(undefined, undefined, () => (timetable ??= loadTimetable()))
+}
+
+/**
  * How many tasks will be on no class once this calendar is removed. The question that
  * removes it opens even when they cannot be read.
  */
@@ -212,7 +308,7 @@ export function countTasksOnlyOn(calendarId: string): number {
         classes.get(item.eventUid)?.calendarId === calendarId,
     )
     if (onIt.length === 0) return 0
-    const others = indexTimetable(
+    const others = indexStudentClasses(
       [...classes.values()].filter((one) => one.calendarId !== calendarId),
       calendars.filter(({ id }) => id !== calendarId),
     )
@@ -232,6 +328,7 @@ export interface TasksSnapshot extends TaskBook {
 const NOTHING_YET: TasksSnapshot = {
   tasks: [],
   byEvent: new Map(),
+  byDate: new Map(),
   classRows: [],
   eventRows: [],
   ready: false,

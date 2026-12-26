@@ -11,6 +11,34 @@ const ADE_EXPORT_PATH =
  */
 const ADE_CALENDAR_EXPORT_TYPES = new Set(["ical", "vcal"])
 
+/**
+ * Sets the dates in the query as text. `URLSearchParams` would write every
+ * other value again: the ADE of Lorraine reads `resources=1,2` but answers
+ * `resources=1%2C2` with an error.
+ */
+const withWindow = (
+  query: string,
+  { firstDate, lastDate }: { firstDate: string; lastDate: string },
+) => {
+  const missing = new Map([
+    ["firstDate", firstDate],
+    ["lastDate", lastDate],
+  ])
+  const parameters: string[] = []
+  for (const parameter of query.split("&")) {
+    // The "&" keeps a name that starts with "?", which the class would drop.
+    const [name = ""] = new URLSearchParams(`&${parameter}`).keys()
+    if (missing.has(name)) {
+      parameters.push(`${name}=${missing.get(name)}`)
+      missing.delete(name)
+    } else if (!["firstDate", "lastDate", "nbWeeks"].includes(name)) {
+      parameters.push(parameter)
+    }
+  }
+  for (const [name, date] of missing) parameters.push(`${name}=${date}`)
+  return parameters.join("&")
+}
+
 export class AdeExportWindowRenamer implements UrlRenamer {
   constructor(private readonly currentDate: () => Date = () => new Date()) {}
 
@@ -39,10 +67,8 @@ export class AdeExportWindowRenamer implements UrlRenamer {
       return url
     }
 
-    const { firstDate, lastDate } = getAdeExportWindow(this.currentDate())
-    parsedUrl.searchParams.delete("nbWeeks")
-    parsedUrl.searchParams.set("firstDate", firstDate)
-    parsedUrl.searchParams.set("lastDate", lastDate)
+    const query = parsedUrl.search.slice(1)
+    parsedUrl.search = `?${withWindow(query, getAdeExportWindow(this.currentDate()))}`
     return parsedUrl.toString()
   }
 }

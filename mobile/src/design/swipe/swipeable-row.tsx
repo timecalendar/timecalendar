@@ -9,7 +9,7 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated"
 
-import { useListPalette } from "@/components/chrome"
+import { useListPalette, usePageSurface } from "@/components/chrome"
 import { haptics } from "@/design/haptics"
 import { Icon, type MaterialGlyph } from "@/design/icon/icon"
 import { groupedShape } from "@/design/list/grouped-shape"
@@ -134,6 +134,7 @@ function ActionGroup({
   testID: string
   methods: SwipeableMethods
 }) {
+  const surface = usePageSurface()
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: Math.min(1, Math.max(0, progress.value * 2)),
   }))
@@ -144,7 +145,7 @@ function ActionGroup({
       style={[
         styles.actions,
         side === "trailing" ? styles.trailingGap : styles.leadingGap,
-        groupedShape(position ?? "single"),
+        groupedShape(position ?? "single", surface),
         animatedStyle,
       ]}
     >

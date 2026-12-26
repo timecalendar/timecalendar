@@ -37,6 +37,12 @@ export class CalendarEventCustomFields {
   [key: string]: any
 }
 
+/** What the school wrote, when the app shows something clearer. */
+export interface EventSource {
+  title: string
+  location: string | null
+}
+
 export interface FetcherCalendarEvent {
   uid: string
   title: string
@@ -49,6 +55,7 @@ export interface FetcherCalendarEvent {
   tags: EventTag[]
   type: EventType
   fields: CalendarEventCustomFields
+  source?: EventSource
 }
 
 // TODO: move it in CalendarSync

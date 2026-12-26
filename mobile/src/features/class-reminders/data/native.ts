@@ -56,7 +56,12 @@ export function parseClassReminderPayload(
     typeof target.uid === "string" &&
     target.uid.trim() !== ""
   )
-    return { kind: "event", uid: target.uid }
+    return {
+      kind: "event",
+      uid: target.uid,
+      // Absent from a reminder that an earlier version planned: its event still opens.
+      ...(typeof target.day === "string" && { day: target.day }),
+    }
   return null
 }
 

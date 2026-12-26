@@ -1,3 +1,4 @@
+import { isLoginCode } from "@timecalendar/client-core/import-recovery"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 
 import type {
@@ -18,6 +19,13 @@ export interface CalendarImportDraft {
   readonly institution: ImportInstitution
   readonly calendarName: string
 }
+
+/** The guides that share the name of the pinned one. */
+export type GuideVariantState = Readonly<{
+  snapshots: readonly ExportGuidePinnedSnapshot[]
+  /** The student has not said yet which screen is theirs. */
+  asking: boolean
+}>
 
 interface JourneyIdentity {
   readonly draft: CalendarImportDraft
@@ -54,6 +62,7 @@ export type ImportJourneyState =
       Readonly<{
         phase: "guide"
         snapshot: ExportGuidePinnedSnapshot
+        variants?: GuideVariantState
         visitedThrough: number
         selectionCatalogue?: ExportGuideCatalogue
         selectionProviders?: readonly ExportGuideProvider[]
@@ -62,6 +71,7 @@ export type ImportJourneyState =
       Readonly<{
         phase: "completed"
         snapshot: ExportGuidePinnedSnapshot
+        variants?: GuideVariantState
         visitedThrough: number
         manualHandoff: "none" | "qr" | "ical"
         selectionCatalogue?: ExportGuideCatalogue
@@ -74,8 +84,10 @@ export const initialImportJourneyState = (): ImportJourneyState => ({
   draftRevision: 0,
 })
 
+// A login code pasted in the wrong field is no name: the draft never holds it,
+// so it goes neither to the server nor to the message for the team.
 export function normalizeImportName(raw: string): string {
-  return raw.trim()
+  return isLoginCode(raw) ? "" : raw.trim()
 }
 
 export function isImportNameWithinLimit(raw: string): boolean {

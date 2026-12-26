@@ -31,7 +31,10 @@ export const importErrorMessage = (
     return error.isAvailable
       ? t("missingCalendar.availableAgain")
       : t("missingCalendar.notReplaced")
-  return error instanceof Error && error.message
+  // A TypeError is the browser saying in English that the network is gone.
+  return error instanceof Error &&
+    !(error instanceof TypeError) &&
+    error.message
     ? error.message
     : t("addCalendar.importError")
 }

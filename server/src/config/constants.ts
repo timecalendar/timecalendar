@@ -48,6 +48,14 @@ export const SYNC_QUEUE_CONCURRENCY = +(env.SYNC_QUEUE_CONCURRENCY ?? 10)
  */
 export const SYNC_CALENDARS_CRON = env.SYNC_CALENDARS_CRON ?? ""
 
+/**
+ * Starts the phones that can refresh in the background: `content-available` on
+ * the alerts about the timetable, and one message a day that shows nothing.
+ */
+export const BACKGROUND_REFRESH_ENABLED = isEnvTrue(
+  env.BACKGROUND_REFRESH_ENABLED,
+)
+
 const parsePositiveInt = (value: string | undefined, fallback: number) => {
   if (value === undefined || value.trim() === "") return fallback
   const parsed = Number(value)
@@ -153,7 +161,7 @@ export const KEYCLOAK_ADMIN_URL = env.KEYCLOAK_ADMIN_URL ?? ""
 // Accounts and sync. Every other setting they need, named once: empty means absent,
 // and what depends on it stays safely off. See modules/account/README.md.
 
-/** Decides a switch that has no row in `feature_flag`. Absent: off. */
+/** Decides a switch, "Répéter" too, that has no row in `feature_flag`. Absent: off. */
 export const ACCOUNT_SWITCHES_DEFAULT = isEnvTrue(env.ACCOUNT_SWITCHES_DEFAULT)
 
 /** The apps a person signs in with, separated by commas (`azp`). */

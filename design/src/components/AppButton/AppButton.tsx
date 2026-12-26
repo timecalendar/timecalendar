@@ -9,6 +9,9 @@ const toSxArray = (sx?: SxProps<Theme>): ReadonlyArray<SxItem> =>
 export type AppButtonProps = ButtonProps & {
   /** Adds a forward arrow that nudges on hover: the primary call to action of a section. */
   forward?: boolean
+  /** With `href`: where the link opens. */
+  target?: "_blank"
+  rel?: string
 }
 
 /**

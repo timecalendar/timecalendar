@@ -118,6 +118,8 @@ run_step() {
     return "$status"
   fi
   log "step $step $name $flow: passed in $((SECONDS - began)) s"
+  # The repairs of type-text.yaml and log-in.yaml: a green step hides them.
+  grep -E 'RETYPE|REOPEN' "$directory/output.log" || true
 }
 
 on() {

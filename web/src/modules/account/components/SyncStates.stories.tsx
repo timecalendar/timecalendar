@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, waitFor } from "storybook/test"
+import type { RefusedItem } from "@timecalendar/client-core/sync"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import {
   IDENTITIES,
   NOT_IN_ACCOUNT,
@@ -7,6 +9,11 @@ import {
   REFUSED,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
+import {
+  BASKET,
+  hideDate,
+  ON_FRIDAY,
+} from "@/modules/calendar/testing/weeklySeries"
 import {
   AccountStory,
   checkLayout,
@@ -17,7 +24,8 @@ import {
   shownAccount,
   storyDefaults,
 } from "../testing/accountStories"
-import { openUnsentItems } from "../testing/unsentItems"
+import { NO_REST } from "../testing/fakeAccount"
+import { openStoredSeries, openUnsentItems } from "../testing/unsentItems"
 
 /** 14:05 of today. */
 const today = new Date(new Date().setHours(14, 5, 0, 0)).toISOString()
@@ -68,6 +76,23 @@ export const OfflineUnsaved: Story = {
   args: { scene: { state: { ...STATES.offline, ...UNSAVED } } },
 }
 export const OfflineUnsavedEnglishDark = inEnglishDark(OfflineUnsaved)
+export const OfflineUnsavedPhone = onPhone(OfflineUnsaved)
+export const OfflineUnsavedEnglishPhone = onPhone(OfflineUnsavedEnglishDark)
+
+/** With the calendar that this browser held before. */
+export const UnsavedWithCalendar: Story = {
+  args: {
+    scene: { state: { ...STATES.upToDate, ...UNSAVED } },
+    session: {
+      readRest: () => Promise.resolve({ ...NO_REST, comesBack: true }),
+    },
+  },
+}
+export const UnsavedWithCalendarEnglishDark = inEnglishDark(UnsavedWithCalendar)
+export const UnsavedWithCalendarPhone = onPhone(UnsavedWithCalendar)
+export const UnsavedWithCalendarEnglishPhone = onPhone(
+  UnsavedWithCalendarEnglishDark,
+)
 
 export const Paused: Story = { args: { scene: { state: STATES.paused } } }
 export const PausedEnglishDark = inEnglishDark(Paused)
@@ -155,6 +180,17 @@ export const NotStarted: Story = {
   args: { scene: { state: STATES.notStarted } },
 }
 export const NotStartedEnglishDark = inEnglishDark(NotStarted)
+export const NotStartedPhone = onPhone(NotStarted)
+export const NotStartedEnglishPhone = onPhone(NotStartedEnglishDark)
+
+export const NotStartedUnsaved: Story = {
+  args: { scene: { state: { ...STATES.notStarted, ...UNSAVED } } },
+}
+export const NotStartedUnsavedEnglishDark = inEnglishDark(NotStartedUnsaved)
+export const NotStartedUnsavedPhone = onPhone(NotStartedUnsaved)
+export const NotStartedUnsavedEnglishPhone = onPhone(
+  NotStartedUnsavedEnglishDark,
+)
 
 export const ItemsRefused: Story = {
   args: { scene: { state: STATES.itemsRefused, refused: REFUSED } },
@@ -169,6 +205,31 @@ export const RefusedList: Story = {
 }
 export const RefusedListEnglishDark = inEnglishDark(RefusedList)
 export const RefusedListPhone = onPhone(RefusedList)
+
+const markOf = (day: string): RefusedItem => ({
+  kind: "dateMark",
+  record: getDerivedId("dateMark", BASKET.id, day),
+  name: "",
+  refused: [{ field: null, reason: "account_full" }],
+})
+
+/** The account is full: it refused a date that was deleted, and one that was changed. */
+export const RefusedDate: Story = {
+  beforeEach: () =>
+    openStoredSeries({
+      rows: [BASKET, ON_FRIDAY],
+      marks: [hideDate("2026-10-22"), hideDate("2026-11-05")],
+    }),
+  args: {
+    scene: {
+      state: STATES.itemsRefused,
+      refused: [...REFUSED, markOf("2026-11-05"), markOf("2026-10-22")],
+    },
+    path: ["title", "state.view"],
+  },
+}
+export const RefusedDateEnglishDark = inEnglishDark(RefusedDate)
+export const RefusedDatePhone = onPhone(RefusedDate)
 
 export const OfferedTexts: Story = {
   args: { scene: { state: STATES.upToDate, offers: OFFERS } },

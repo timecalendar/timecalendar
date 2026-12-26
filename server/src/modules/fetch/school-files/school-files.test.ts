@@ -8,17 +8,17 @@ import { FetchService } from "modules/fetch/services/fetch.service"
 import { isAsked } from "test-utils/is-asked"
 import { changedClasses, SavedClass } from "./changed-classes"
 
-/** One file per system, and the school whose rules read it. */
+/** One file per system, and an address of the school whose rules read it. */
 const FILES = [
-  { file: "ade-esiee", system: "ADE", school: "esiee" },
-  { file: "ade-angers", system: "ADE", school: "univangers" },
+  { file: "ade-esiee", system: "ADE", host: "planif.esiee.fr" },
+  { file: "ade-angers", system: "ADE", host: "edt.univ-angers.fr" },
   {
     file: "hyperplanning-le-havre",
     system: "Hyperplanning",
-    school: "univlehavre",
+    host: "hplanning.univ-lehavre.fr",
   },
-  { file: "celcat", system: "CELCAT", school: "generic" },
-  { file: "generic", system: "Generic", school: "generic" },
+  { file: "celcat", system: "CELCAT", host: "example.org" },
+  { file: "generic", system: "Generic", host: "example.org" },
 ]
 
 const savedClass = (event: FetcherCalendarEvent): SavedClass => ({
@@ -29,15 +29,15 @@ const savedClass = (event: FetcherCalendarEvent): SavedClass => ({
   place: event.location,
 })
 
-const readSchoolFile = async (file: string, school: string) => {
+const readSchoolFile = async (file: string, host: string) => {
   jest
     .spyOn(IcalFetcher.prototype, "fetch")
     .mockResolvedValue(
       parseIcal(readFileSync(join(__dirname, `${file}.ics`), "utf-8")),
     )
   const events = await new FetchService(strategies).fetchEvents(
-    { url: "https://example.org/classes.ics" },
-    school,
+    { url: `https://${host}/classes.ics` },
+    null,
   )
   return events.map(savedClass)
 }
@@ -47,8 +47,8 @@ describe("classes read from the files of schools", () => {
 
   it.each(FILES)(
     "$system: the classes of $file.ics did not change",
-    async ({ file, school }) => {
-      const classes = await readSchoolFile(file, school)
+    async ({ file, host }) => {
+      const classes = await readSchoolFile(file, host)
       const expectedFile = join(__dirname, `${file}.expected.json`)
 
       if (isAsked(process.env.UPDATE_SCHOOL_FILES))

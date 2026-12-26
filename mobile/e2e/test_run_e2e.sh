@@ -712,4 +712,11 @@ if ! node "$closure_mutant" "$closed_wrapper_record" >/dev/null 2>&1; then
   fail 'removing the live-ancestor closure predicate did not make the closed-wrapper negative retryable'
 fi
 
+# --- Which journeys run -------------------------------------------------------
+# A new journey costs minutes every night, on two platforms: it is added here too.
+journeys="$(cd "$SOURCE_MAESTRO_DIR" && ls ./*.yaml)"
+[ "$journeys" = './01-fresh-user-import.yaml
+./02-personal-event.yaml
+./03-calendar-visibility.yaml' ] || fail "unexpected journeys in .maestro: $journeys"
+
 echo '[test_run_e2e] PASS'

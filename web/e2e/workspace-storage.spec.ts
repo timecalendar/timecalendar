@@ -449,7 +449,7 @@ test.describe("the update of subjects saved under a cut title", () => {
     await page.goto("/app")
     await expect(toggles(page)).toHaveCount(1)
     expect(await notes(page)).toEqual({ [CUT]: "PC", [WHOLE]: "PC" })
-    expect(await versionOf(page)).toBe(20)
+    expect(await versionOf(page)).toBe(30)
   })
 })
 

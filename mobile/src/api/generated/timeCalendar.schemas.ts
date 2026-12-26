@@ -40,6 +40,11 @@ export interface NotificationSubscriptionCreate {
   /** IANA timezone used to render event times. Defaults to `Europe/Paris`. */
   timezone?: string
   /**
+   * The app can refresh the timetable when a message starts it in the
+   * background. Defaults to `false`.
+   */
+  refreshesInBackground?: boolean
+  /**
    * Monotonic client intent generation used as an ordering fence so a delayed
    * or timed-out PUT cannot recreate a subscription after a newer unsubscribe.
    * @minimum 0
@@ -396,6 +401,13 @@ export interface CreateCalendarDto {
   schoolName?: string
   /** @maxLength 100 */
   name?: string
+  /**
+   * The reason of the first failure of this import, when an earlier try failed.
+   * Only counted, to know which explanations help. Never refused: a later app
+   * can know more reasons than this server.
+   * @maxLength 64
+   */
+  firstFailure?: string
   /** @nullable */
   customData: CalendarCustomData | null
 }
@@ -404,8 +416,86 @@ export interface CreateCalendarRepDto {
   token: string
 }
 
+/**
+ * Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`.
+ */
+export type ImportFailureReason =
+  (typeof ImportFailureReason)[keyof typeof ImportFailureReason]
+
+export const ImportFailureReason = {
+  ade_page_new: "ade_page_new",
+  ade_page_old: "ade_page_old",
+  celcat_page: "celcat_page",
+  hyperplanning_page: "hyperplanning_page",
+  ypareo_page: "ypareo_page",
+  login_page: "login_page",
+  login_code: "login_code",
+  empty: "empty",
+  not_a_link: "not_a_link",
+  two_links: "two_links",
+  ade_link_too_early: "ade_link_too_early",
+  cut_link: "cut_link",
+  nothing_selected: "nothing_selected",
+  document: "document",
+  guide_example: "guide_example",
+  not_a_calendar: "not_a_calendar",
+  unknown_site: "unknown_site",
+  link_refused: "link_refused",
+  no_classes: "no_classes",
+  school_not_answering: "school_not_answering",
+  school_closed: "school_closed",
+  school_only: "school_only",
+  unknown: "unknown",
+} as const
+
+/**
+ * The software of the school, when the link tells it.
+ * @nullable
+ */
+export type ImportFailureSoftware =
+  | (typeof ImportFailureSoftware)[keyof typeof ImportFailureSoftware]
+  | null
+
+export const ImportFailureSoftware = {
+  ade: "ade",
+  ade_new: "ade_new",
+  ade_old: "ade_old",
+  celcat: "celcat",
+  hyperplanning: "hyperplanning",
+  ypareo: "ypareo",
+} as const
+
+export interface ImportFailure {
+  /** Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`. */
+  reason: ImportFailureReason
+  /**
+   * The software of the school, when the link tells it.
+   * @nullable
+   */
+  software: ImportFailureSoftware
+  /**
+   * The page of the school where the student finds the right link, when the pasted link tells it.
+   * @nullable
+   */
+  linkPage: string | null
+}
+
+export interface ImportFailureRep {
+  statusCode: number
+  /** For developers. A list when the request itself is not valid. */
+  message: string | string[]
+  error?: string
+  /** Missing when the request itself is not valid. */
+  importFailure?: ImportFailure
+}
+
 export interface SyncCalendarsDto {
   tokens: string[]
+  /**
+   * The app refreshes without the student. The answer is what the server has
+   * saved: it asks no school and does not count the calendars as opened.
+   */
+  background?: boolean
 }
 
 export type EventTypeEnum = (typeof EventTypeEnum)[keyof typeof EventTypeEnum]
@@ -435,8 +525,6 @@ export interface CalendarEventCustomFields {
 
 export interface CalendarEventForPublic {
   type: EventTypeEnum
-  color: string
-  groupColor: string
   uid: string
   title: string
   startsAt: string
@@ -451,6 +539,8 @@ export interface CalendarEventForPublic {
   /** @nullable */
   fields: CalendarEventCustomFields | null
   exportedAt: string
+  color: string
+  groupColor: string
 }
 
 export interface CalendarWithContent {
@@ -466,9 +556,35 @@ export const CalendarStatusEnum = {
   not_found: "not_found",
 } as const
 
+export type CalendarRefreshProblemStateEnum =
+  (typeof CalendarRefreshProblemStateEnum)[keyof typeof CalendarRefreshProblemStateEnum]
+
+export const CalendarRefreshProblemStateEnum = {
+  link_dead: "link_dead",
+  school_silent: "school_silent",
+} as const
+
+export interface CalendarRefreshProblem {
+  state: CalendarRefreshProblemStateEnum
+  /** The last time that this link, or this site when it is silent, gave classes. */
+  since: string
+  /**
+   * The link still opens and holds no class. That can also be the end of the
+   * classes: say it with words that stay true then.
+   */
+  isEmpty: boolean
+  /** A new link can help. False while the school is closed and only waiting helps. */
+  needsNewLink: boolean
+}
+
 export interface CalendarStatus {
   status: CalendarStatusEnum
   token: string
+  /**
+   * Only when the refresh of this calendar has failed for days and the reason is
+   * clear. Its classes are the last ones the server saved.
+   */
+  problem?: CalendarRefreshProblem
 }
 
 export interface SyncCalendarsV1Response {
@@ -685,10 +801,21 @@ export interface NewAccountsConfiguration {
   enabled: boolean
 }
 
+export interface RepeatConfiguration {
+  /** For the platform named by the request. False hides the choice to repeat an event. An event that repeats is shown anyway. */
+  offered: boolean
+  /**
+   * The first version of the phone app that may offer it. Null: no limit.
+   * @nullable
+   */
+  minimumVersion: string | null
+}
+
 export interface ClientConfiguration {
   sync: SyncConfiguration
   signIn: SignInConfiguration
   newAccounts: NewAccountsConfiguration
+  repeat: RepeatConfiguration
 }
 
 export interface CalendarFields {
@@ -788,6 +915,52 @@ export interface ClassMarkFields {
   exam?: ClassMarkFieldsExam
 }
 
+export type RepeatUnit = (typeof RepeatUnit)[keyof typeof RepeatUnit]
+
+export const RepeatUnit = {
+  day: "day",
+  week: "week",
+  month: "month",
+  year: "year",
+} as const
+
+export interface Repeat {
+  /** The day of the first date. */
+  from: string
+  /** How many days the student moved the series. 0 at first. */
+  shift: number
+  /**
+   * 1 for every week, 2 for every other week.
+   * @minimum 1
+   * @maximum 99
+   */
+  every: number
+  unit: RepeatUnit
+  /**
+   * For weeks only, and with two days or more: sorted, 1 is Monday and 7 is Sunday.
+   * @minItems 2
+   * @nullable
+   */
+  weekdays: number[] | null
+  /**
+   * The last day it may happen on. Null: it never ends.
+   * @nullable
+   */
+  until: string | null
+  /**
+   * The place whose clock it follows. The server takes one that it does not know.
+   * @maxLength 64
+   */
+  zone: string
+}
+
+export interface DateOfSeries {
+  /** The first series, also once it was cut in two or deleted. */
+  event: string
+  /** The day that the rule gives, less `shift`. */
+  day: string
+}
+
 export interface PersonalEventTime {
   /** UTC. */
   startsAt: string
@@ -822,6 +995,10 @@ export interface PersonalEventFields {
    * @nullable
    */
   exam?: PersonalEventFieldsExam
+  /** How the event repeats. `time` is then its first date. Null: it happens once. */
+  repeat?: Repeat | null
+  /** With `repeat`, the date of a series from which this one goes on. Without it, the date that this event replaces. */
+  partOf?: DateOfSeries | null
 }
 
 export interface TaskOfClass {
@@ -849,12 +1026,19 @@ export interface TaskFields {
   position?: string
 }
 
+export interface DateMarkFields {
+  /** Set once. */
+  date?: DateOfSeries
+  hidden?: boolean
+}
+
 export interface SyncFieldsByKind {
   calendar?: CalendarFields
   subject?: SubjectFields
   classMark?: ClassMarkFields
   personalEvent?: PersonalEventFields
   task?: TaskFields
+  dateMark?: DateMarkFields
 }
 
 /**
@@ -865,7 +1049,7 @@ export type SyncSetChangeSet = { [key: string]: unknown }
 export interface SyncSetChange {
   /** Random, made when the student edits. Applied once. */
   id: string
-  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  /** Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know. */
   kind: string
   /** The id of the item, 1 to 512 bytes. */
   record: string
@@ -890,7 +1074,7 @@ export interface SyncSetChange {
 export interface SyncDeleteChange {
   /** Random, made when the student edits. Applied once. */
   id: string
-  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  /** Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know. */
   kind: string
   /** The id of the item, 1 to 512 bytes. */
   record: string
@@ -907,6 +1091,10 @@ export interface SyncDeleteChange {
   /** Ids of earlier changes this one replaces, the oldest first. The server reads the last 500. */
   replaces?: string[]
   delete: true
+  /** Only for a task whose event the student deleted, and not the task itself. `at` is the time of its move to that event. When the task was moved later elsewhere, it stays, and the result is `older`. Ignored on any other change. */
+  withEvent?: true
+  /** Only for an event: the ids of the tasks that the device showed on it, also when there are none. The server reads the first 500. A task of the event that is not in the list counts as not seen, and is offered back with the event. Without the list, only `seen` decides. Never a reason to refuse the change. Ignored on any other change. */
+  tasks?: string[]
 }
 
 export type SyncChange = SyncSetChange | SyncDeleteChange
@@ -950,7 +1138,7 @@ export interface CalendarOnServer {
 export type SyncLiveRecordFields = { [key: string]: unknown }
 
 export interface SyncLiveRecord {
-  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  /** Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know. */
   kind: string
   /** The id of the item, 1 to 512 bytes. */
   record: string
@@ -967,8 +1155,13 @@ export interface SyncLiveRecord {
  */
 export type SyncDeletedRecordDiscarded = { [key: string]: unknown }
 
+/**
+ * With `discarded`: by field name, the version that its value was written with. A field without one is not known.
+ */
+export type SyncDeletedRecordDiscardedVersions = { [key: string]: number }
+
 export interface SyncDeletedRecord {
-  /** Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know. */
+  /** Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know. */
   kind: string
   /** The id of the item, 1 to 512 bytes. */
   record: string
@@ -977,6 +1170,8 @@ export interface SyncDeletedRecord {
   deleted: true
   /** The whole item as it was, when the deletion threw away a text the deleting device had not seen. An event and the tasks deleted with it all have it, or none. For 30 days. */
   discarded?: SyncDeletedRecordDiscarded
+  /** With `discarded`: by field name, the version that its value was written with. A field without one is not known. */
+  discardedVersions?: SyncDeletedRecordDiscardedVersions
   /** For a calendar that was merged: the id that stays. */
   mergedInto?: string
 }
@@ -1002,7 +1197,7 @@ export interface SyncRefusal {
 }
 
 /**
- * `older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
+ * `older`: every field was changed later elsewhere, and those values stay, or the task of a deletion with `withEvent` was moved later, and it stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
  */
 export type SyncResultStatus =
   (typeof SyncResultStatus)[keyof typeof SyncResultStatus]
@@ -1018,7 +1213,7 @@ export const SyncResultStatus = {
 export interface SyncResult {
   /** The id of the change. */
   id: string
-  /** `older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`. */
+  /** `older`: every field was changed later elsewhere, and those values stay, or the task of a deletion with `withEvent` was moved later, and it stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`. */
   status: SyncResultStatus
   /**
    * With `ok`, `older` (the value that stays) and `gone` (the deletion).

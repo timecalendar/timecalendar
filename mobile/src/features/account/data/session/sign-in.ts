@@ -12,6 +12,7 @@ import { OIDC_CLIENT_ID } from "@/config/oidc"
 import type { AppleConfirmation } from "@/features/account/data/leaving/account-server"
 import {
   endSessions,
+  holdSessionToEnd,
   rememberSessionToEnd,
 } from "@/features/account/data/leaving/session-endings"
 import { recordUnknownError } from "@/firebase"
@@ -28,7 +29,8 @@ import {
 } from "./attempt"
 import { readIdToken } from "./id-token"
 import { getIssuer, getRedirectUri, isRedirectUri } from "./login-settings"
-import type { PhoneSession } from "./phone-session"
+import { readPerson } from "./person"
+import type { PhoneSession, SessionState } from "./phone-session"
 
 /** Each result except the first two has its sentence in screens.md. */
 export type SignInResult =
@@ -54,15 +56,23 @@ type Return = {
   readonly issuer: string | null
 }
 
-/** Somebody confirmed who they are, and nobody signed in. */
-type Confirmed = { readonly token: string }
+/** The student confirmed who they are, and nobody signed in. */
+type Confirmed = Extract<AppleConfirmation, { status: "confirmed" }>
 
-type VisitResult = SignInResult | Confirmed
+type VisitResult = SignInResult | "otherPerson" | Confirmed
+
+/** The page that somebody waits for: its `state`, and who has to confirm there. */
+type Awaited = {
+  readonly state: string
+  readonly person: string | null
+  /** Only here is a confirmation given, so to one sheet, and once. */
+  result: Promise<VisitResult> | null
+}
 
 type Visit = {
   /** The screen that opened the page waits for it. */
   readonly isAwaited: boolean
-  readonly result: Promise<VisitResult>
+  readonly result: Promise<SignInResult>
 }
 
 const IDLE: SignInStatus = { method: null, result: null }
@@ -100,13 +110,16 @@ async function endUnused(login: LoginSession): Promise<void> {
   await endSessions()
 }
 
+/** A confirmation is never the end of a sign-in. */
+const toSignInResult = (result: VisitResult): SignInResult =>
+  typeof result !== "string" || result === "otherPerson" ? "failed" : result
+
 /** Signs in through the browser of the phone, with a code and PKCE. */
 export function createSignIn(session: PhoneSession) {
   let status = IDLE
   let running: Promise<SignInResult> | null = null
-  let confirming: Promise<AppleConfirmation> | null = null
-  /** The `state` of the page that somebody waits for. */
-  let awaited: string | null = null
+  let confirming: Promise<unknown> = Promise.resolve()
+  let awaited: Awaited | null = null
   /** By `state`: the system may give the same return twice. */
   const visits = new Map<string, Promise<Visit | null>>()
   const listeners = new Set<() => void>()
@@ -124,6 +137,7 @@ export function createSignIn(session: PhoneSession) {
   async function finish(
     attempt: Attempt,
     answer: Return,
+    person: string | null,
   ): Promise<VisitResult> {
     const { issuer, verifier } = attempt
     // The answer of another login server, or the app has changed server meanwhile.
@@ -148,7 +162,12 @@ export function createSignIn(session: PhoneSession) {
       clientId: OIDC_CLIENT_ID,
       refreshToken: tokens.tokens.refreshToken,
     }
-    const result = await accept(attempt, login, tokens.tokens)
+    const result = await accept(attempt, login, tokens.tokens, person).catch(
+      (error: unknown) => {
+        recordUnknownError(error, "account/sign-in")
+        return "failed" as const
+      },
+    )
     if (result !== "signedIn" && typeof result === "string") {
       void endUnused(login)
     }
@@ -159,20 +178,22 @@ export function createSignIn(session: PhoneSession) {
     attempt: Attempt,
     login: LoginSession,
     tokens: Tokens,
+    person: string | null,
   ): Promise<VisitResult> {
     const identity = readIdToken(tokens.idToken, attempt, OIDC_CLIENT_ID)
     if (identity === null) return "failed"
-    if (attempt.purpose === "confirm") {
-      // Its end waits for the next connection: our server still needs its token.
-      await rememberSessionToEnd(login)
-      return { token: tokens.accessToken }
-    }
     if (identity === "wrongClock") return "wrongClock"
+    if (attempt.purpose === "confirm") {
+      if (identity.person !== person) return "otherPerson"
+      const end = await holdSessionToEnd(login)
+      return { status: "confirmed", token: tokens.accessToken, end }
+    }
     return (await session.save(login, identity, tokens)) ? "signedIn" : "failed"
   }
 
   async function conclude(answer: Return): Promise<Visit | null> {
-    const isAwaited = awaited === answer.state
+    const asker = awaited?.state === answer.state ? awaited : null
+    const isAwaited = asker !== null
     const attempt = await takeAttempt(answer.state).catch((error: unknown) => {
       recordUnknownError(error, "account/sign-in-attempt")
       return null
@@ -182,17 +203,19 @@ export function createSignIn(session: PhoneSession) {
     if (attempt.purpose === "confirm" && !isAwaited) {
       return { isAwaited, result: Promise.resolve("closed") }
     }
-    const result = finish(attempt, answer).catch((error: unknown) => {
-      recordUnknownError(error, "account/sign-in")
-      return "failed" as const
-    })
-    if (!isAwaited) {
+    const result = finish(attempt, answer, asker?.person ?? null).catch(
+      (error: unknown) => {
+        recordUnknownError(error, "account/sign-in")
+        return "failed" as const
+      },
+    )
+    const shown = result.then(toSignInResult)
+    if (asker) asker.result = result
+    else {
       show({ method: attempt.method, result: null })
-      void result.then((value) => {
-        if (typeof value === "string") show({ method: null, result: value })
-      })
+      void shown.then((value) => show({ method: null, result: value }))
     }
-    return { isAwaited, result }
+    return { isAwaited, result: shown }
   }
 
   /**
@@ -212,6 +235,7 @@ export function createSignIn(session: PhoneSession) {
   async function visitPage(
     method: SignInMethod,
     purpose: Purpose,
+    person: string | null,
   ): Promise<VisitResult> {
     if (!onlineManager.isOnline()) return "offline"
     const issuer = getIssuer()
@@ -220,24 +244,30 @@ export function createSignIn(session: PhoneSession) {
 
     const attempt = createAttempt(issuer, method, purpose)
     await keepAttempt(attempt)
-    awaited = attempt.state
+    const own: Awaited = { state: attempt.state, person, result: null }
+    awaited = own
     const page = await openAuthSessionAsync(
       await getSignInPage(attempt, i18n.language),
       getRedirectUri(),
     )
     if (page.type === "success") {
-      return (await receive(page.url))?.result ?? "failed"
+      const visit = receive(page.url)
+      if (readReturn(page.url)?.state === attempt.state) {
+        await visit
+        return own.result ?? "failed"
+      }
+      // The return of an older page. It says nothing about this one.
     }
     await wait(RETURN_AFTER_CLOSE_MS)
     // The attempt stays: the page may still be open, and its return is then late.
     awaited = null
-    return (await visits.get(attempt.state))?.result ?? "closed"
+    await visits.get(attempt.state)
+    return own.result ?? "closed"
   }
 
   async function run(method: SignInMethod): Promise<SignInResult> {
     show({ method, result: null })
-    const visit = await visitSafely(method, "signIn")
-    const result = typeof visit === "string" ? visit : "failed"
+    const result = toSignInResult(await visitSafely(method, "signIn"))
     show({ method: null, result })
     return result
   }
@@ -245,9 +275,10 @@ export function createSignIn(session: PhoneSession) {
   async function visitSafely(
     method: SignInMethod,
     purpose: Purpose,
+    person: string | null = null,
   ): Promise<VisitResult> {
     try {
-      return await visitPage(method, purpose)
+      return await visitPage(method, purpose, person)
     } catch (error) {
       recordUnknownError(error, "account/sign-in")
       return "failed"
@@ -256,11 +287,15 @@ export function createSignIn(session: PhoneSession) {
     }
   }
 
-  async function confirm(): Promise<AppleConfirmation> {
-    const result = await visitSafely("apple", "confirm")
-    if (typeof result !== "string") {
-      return { status: "confirmed", token: result.token }
-    }
+  async function confirm(asker: SessionState): Promise<AppleConfirmation> {
+    const student = await readPerson(session)
+    // Somebody else signed in while this sheet waited.
+    if (session.getState() !== asker) return { status: "failed" }
+    if (student.status !== "person")
+      return { status: student.status === "none" ? "signInFirst" : "failed" }
+    const result = await visitSafely("apple", "confirm", student.person)
+    if (typeof result !== "string") return result
+    if (result === "otherPerson") return { status: "otherPerson" }
     return { status: result === "closed" ? "refused" : "failed" }
   }
 
@@ -278,12 +313,16 @@ export function createSignIn(session: PhoneSession) {
       })
       return running
     },
-    /** Apple's page again, before a deletion. The session of the phone stays as it is. */
+    /**
+     * Apple's page again, before a deletion. The session of the phone stays as it is.
+     * The answer is about the student signed in now, and for this sheet alone: another
+     * one waits, then opens a page of its own.
+     */
     confirmWithApple: (): Promise<AppleConfirmation> => {
-      confirming ??= confirm().finally(() => {
-        confirming = null
-      })
-      return confirming
+      const asker = session.getState()
+      const own = confirming.then(() => confirm(asker))
+      confirming = own.catch(() => undefined)
+      return own
     },
     /** The result was read, or acted on. */
     clearResult: (): void => {

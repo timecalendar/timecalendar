@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react-native"
 import { StyleSheet } from "react-native"
 
+import { usePlatform } from "@/test-support/platform"
+
 import { CircularProgressRing } from "./circular-progress-ring"
 
 const styleOf = (testID: string) =>
@@ -9,6 +11,8 @@ const styleOf = (testID: string) =>
   )
 
 describe("CircularProgressRing", () => {
+  usePlatform("android")
+
   it("renders an empty track only for 0/3 progress", async () => {
     await render(
       <CircularProgressRing
@@ -137,13 +141,7 @@ describe("CircularProgressRing", () => {
       borderColor: "#146C43",
     })
     expect(styleOf("ring-complete").opacity).toBeUndefined()
-    const check = screen.getByTestId("ring-check", {
-      includeHiddenElements: true,
-    })
-    expect(check.props.name).toBe("checkmark")
-    expect(check.props.tintColor).toBe("#146C43")
-    expect(check.props.size).toBe(8)
-    expect(check.props.weight).toBe("bold")
+    expect(styleOf("ring-check")).toMatchObject({ width: 8, height: 8 })
     expect(
       screen.queryByTestId("ring-track", { includeHiddenElements: true }),
     ).toBeNull()
@@ -168,10 +166,7 @@ describe("CircularProgressRing", () => {
       borderRadius: 6,
       borderWidth: 1.5,
     })
-    expect(
-      screen.getByTestId("ring-check", { includeHiddenElements: true }).props
-        .size,
-    ).toBe(7)
+    expect(styleOf("ring-check")).toMatchObject({ width: 7, height: 7 })
   })
 
   it("clamps out-of-range counts safely", async () => {

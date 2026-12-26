@@ -1,3 +1,3 @@
-export { createSyncClient, type EngineOptions } from "./client"
+export { createSyncClient, type EngineOptions, getUnsent } from "./client"
 export { getDerivedId } from "./derivedIds"
 export { queueEdit } from "./queueEdit"

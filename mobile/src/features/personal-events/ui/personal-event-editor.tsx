@@ -1,7 +1,16 @@
-import { changedEventFields } from "@timecalendar/client-core/events"
+import {
+  changedEventFields,
+  DEFAULT_EVENT_START_HOUR,
+  type EventFormErrors,
+  type EventFormValues,
+  isEventFormDirty,
+  validateEventForm,
+  withStart,
+} from "@timecalendar/client-core/events"
 import { router } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Platform, StyleSheet } from "react-native"
 
 import { SheetHeader } from "@/components/chrome"
 import { haptics, KeyboardSafeActionLayout, pageBlockStyle } from "@/design"
@@ -12,29 +21,33 @@ import {
   dayKey,
   dayKeyToDate,
 } from "@/features/calendar/data"
-import type { PersonalEvent } from "@/features/personal-events/data"
+import {
+  type DateOfForm,
+  isDateLeft,
+  type PersonalEvent,
+  useDateOfForm,
+} from "@/features/personal-events/data"
+import {
+  type PersonalEventEditFailure,
+  usePersonalEventEdit,
+} from "@/features/personal-events/edits"
 import {
   buildEventFromForm,
-  type EventFormErrors,
-  type EventFormValues,
   initialEventFormValues,
-  isEventFormDirty,
-  roundUpToHalfHour,
-  useSaveEvent,
-  validateEventForm,
-  withStart,
+  nextHalfHour,
+  useCreateEvent,
 } from "@/features/personal-events/form"
+import { recordUnknownError } from "@/firebase"
+import { ResponsiveContentWidths, Spacing } from "@/theme"
 
-import { DEFAULT_SWATCH } from "./color-swatch-presets"
+import { leaveAfterDelete } from "./leave-after-delete"
 import {
   PersonalEventFields,
   type UpdateEventFormValue,
 } from "./personal-event-fields"
 import { useDiscardChangesGuard } from "./use-discard-changes-guard"
-import { usePersonalEventDeleteConfirmation } from "./use-personal-event-delete-confirmation"
 
 const DAY_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-const PREFILL_START_HOUR = 9
 
 export type PersonalEventFormPrefill = {
   readonly title?: string | undefined
@@ -57,14 +70,57 @@ function resolvePrefillStart(
     return undefined
   }
   if (dayKey(now, zone) === prefillDay) {
-    const nextHalfHour = roundUpToHalfHour(now, zone)
-    if (dayKey(nextHalfHour, zone) === prefillDay) return nextHalfHour
+    const start = nextHalfHour(now, zone)
+    if (dayKey(start, zone) === prefillDay) return start
   }
-  return atHourInZone(dayStart, PREFILL_START_HOUR, zone)
+  return atHourInZone(dayStart, DEFAULT_EVENT_START_HOUR, zone)
+}
+
+/** Not in the screen: the React Compiler does not take a try/finally in a component. */
+async function whileSaving(
+  setSaving: (saving: boolean) => void,
+  work: () => Promise<boolean>,
+): Promise<boolean> {
+  setSaving(true)
+  try {
+    return await work()
+  } finally {
+    setSaving(false)
+  }
+}
+
+/**
+ * Whether this form is the only one that has its event. The student has to be told first:
+ * what the database says since is no reason to add an event without a word.
+ */
+function isNothingLeft(shown: DateOfForm, zone: string): boolean {
+  if (!shown.isDeleted) return false
+  try {
+    // Asked again now: an undo elsewhere can have put it back a moment ago.
+    return !isDateLeft(shown.date, zone)
+  } catch (error) {
+    recordUnknownError(error, "Failed to read personal event")
+    return false
+  }
+}
+
+/** Why the form is still there once the student saved or deleted, or what changed. */
+function failureKey(
+  isCreateFailed: boolean,
+  failure: PersonalEventEditFailure | null,
+  shown: DateOfForm | null,
+) {
+  if (isCreateFailed) return "personalEvents.form.error.saveFailed"
+  if (shown?.isDeleted) return "personalEvents.form.goneHelp"
+  if (failure?.reason === "changed") return "personalEvents.scope.eventChanged"
+  if (shown?.isGone) return "personalEvents.changedElsewhere"
+  if (!failure) return undefined
+  return failure.deed === "remove"
+    ? "personalEvents.form.error.deleteFailed"
+    : "personalEvents.form.error.saveFailed"
 }
 
 type PersonalEventEditorProps = {
-  uid: string | undefined
   /** The form was pushed from the event's details screen (its Edit action). */
   openedFromEventDetails?: boolean
   existing: PersonalEvent | undefined
@@ -77,11 +133,10 @@ type PersonalEventEditorProps = {
 }
 
 // The modal editor (Apple Calendar's New Event sheet, the M3 full-screen
-// dialog): Cancel / title / Save live in the native header, the fields scroll
-// alone in an inset-grouped form so the focused one is kept above the keyboard,
-// and Delete is the calm last row of an existing event.
+// dialog): Cancel and Save live in the native header, the fields scroll alone so
+// the focused one is kept above the keyboard, and Delete is the calm last row of
+// an existing event.
 export function PersonalEventEditor({
-  uid,
   openedFromEventDetails = false,
   existing,
   prefill,
@@ -95,7 +150,6 @@ export function PersonalEventEditor({
     const base = initialEventFormValues(existing, {
       now: currentNow,
       zone: displayZone,
-      color: DEFAULT_SWATCH,
     })
     if (existing !== undefined || prefill === undefined) return base
     const prefillStart = resolvePrefillStart(
@@ -111,17 +165,16 @@ export function PersonalEventEditor({
   const [values, setValues] = useState<EventFormValues>(initial)
   const [errors, setErrors] = useState<EventFormErrors>({})
   const [saving, setSaving] = useState(false)
-  // A double tap lands both presses before `saving` re-renders.
-  const saveInFlight = useRef(false)
-  const save = useSaveEvent()
-  const deletion = usePersonalEventDeleteConfirmation(uid, {
-    openedFromEventDetails,
-    // Called after the delete resolves, long after `guard` below exists.
-    beforeLeave: () => guard.allowLeave(),
-  })
-  const busy = saving || deletion.isDeleting
+  // A double tap lands both presses before `saving` re-renders, and nothing more is
+  // taken once the form closes. An edit has its own lock, while it asks and writes.
+  const isDone = useRef(false)
+  const creation = useCreateEvent()
+  const { startsAt, endsAt } = values
+  const time = { startsAt, endsAt }
+  const shown = useDateOfForm(existing, initial, time, displayZone)
+  const { start, question, failure } = usePersonalEventEdit({ shown })
   const dirty = isEventFormDirty(values, initial)
-  const guard = useDiscardChangesGuard({ dirty, busy })
+  const guard = useDiscardChangesGuard({ dirty, busy: saving })
 
   const update: UpdateEventFormValue = (key, value) => {
     setValues((previous) =>
@@ -131,38 +184,63 @@ export function PersonalEventEditor({
     )
   }
 
+  /** Unless this says "saved", the form stays with all that is typed. */
+  async function save() {
+    if (!shown || isNothingLeft(shown, displayZone)) {
+      isDone.current = true
+      const isCreated = await whileSaving(setSaving, () =>
+        creation.create(buildEventFromForm(values)),
+      )
+      isDone.current = isCreated
+      return isCreated ? "saved" : "failed"
+    }
+    const changes = changedEventFields(values, initial)
+    if (Object.keys(changes).length === 0) {
+      isDone.current = true
+      return "saved"
+    }
+    return start({
+      date: shown.date,
+      title: initial.title,
+      edit: { do: "change", form: { opened: initial, saved: values } },
+    })
+  }
+
   async function onSave() {
-    if (busy || saveInFlight.current) return
-    const validation = validateEventForm(values)
-    setErrors(validation.errors)
-    if (!validation.valid) {
+    if (isDone.current) return
+    const found = validateEventForm(values)
+    setErrors(found)
+    if (found.title || found.range) {
       haptics.error()
       return
     }
-    saveInFlight.current = true
-    setSaving(true)
-    const write =
-      existing === undefined
-        ? save.create(buildEventFromForm(values))
-        : save.change(existing.uid, changedEventFields(values, initial))
-    const saved = await write.finally(() => {
-      saveInFlight.current = false
-      setSaving(false)
-    })
-    if (saved) {
+    const outcome = await save()
+    if (outcome === "saved") {
+      isDone.current = true
       haptics.success()
       guard.allowLeave()
       router.back()
-      return
-    }
-    haptics.error()
+    } else if (outcome !== "cancelled") haptics.error()
   }
 
-  const failure = save.failed
-    ? t("personalEvents.form.error.saveFailed")
-    : deletion.deleteFailed
-      ? t("personalEvents.form.error.deleteFailed")
-      : undefined
+  async function onDelete({ date }: DateOfForm) {
+    if (isDone.current) return
+    const outcome = await start({
+      // The day of this form: a deletion without a question must be on it.
+      date: { ...date, startsAt: initial.startsAt },
+      title: initial.title,
+      edit: { do: "delete" },
+      onWrite: haptics.warning,
+    })
+    if (outcome === "saved") {
+      isDone.current = true
+      haptics.success()
+      guard.allowLeave()
+      leaveAfterDelete(openedFromEventDetails)
+    } else if (outcome !== "cancelled") haptics.error()
+  }
+
+  const failed = failureKey(creation.failed, failure, shown)
 
   return (
     <>
@@ -171,38 +249,62 @@ export function PersonalEventEditor({
         cancel={{
           label: t("personalEvents.form.cancel"),
           onPress: guard.requestClose,
-          disabled: busy,
+          disabled: saving,
         }}
         save={{
           label: t("personalEvents.form.save"),
           onPress: () => void onSave(),
-          disabled: values.title.trim().length === 0 || busy,
+          disabled: values.title.trim().length === 0 || saving,
         }}
         loading={saving}
-        dismissDisabled={dirty || busy}
+        dismissDisabled={dirty || saving}
       />
-      <KeyboardSafeActionLayout testID="personal-event-form-responsive-owner">
+      <KeyboardSafeActionLayout
+        testID="personal-event-form-responsive-owner"
+        contentContainerStyle={
+          Platform.OS === "ios" ? styles.sheet : styles.edgeToEdge
+        }
+      >
         <PersonalEventFields
           values={values}
           errors={errors}
-          failure={failure}
+          failure={failed && t(failed)}
           notice={
-            uid === undefined ? null : (
+            existing === undefined ? null : (
               <AccountItemNotice
-                item={{ kind: "personalEvent", id: uid }}
-                style={pageBlockStyle}
+                item={{ kind: "personalEvent", id: existing.uid }}
+                style={[
+                  pageBlockStyle,
+                  Platform.OS === "android" && styles.noticeInPage,
+                ]}
               />
             )
           }
-          autoFocusTitle={uid === undefined && initial.title.length === 0}
+          isOnlyThisDate={shown?.isOnlyThisDate === true}
+          autoFocusTitle={existing === undefined && initial.title.length === 0}
           locale={locale}
           displayZone={displayZone}
           update={update}
-          onDelete={uid === undefined ? undefined : deletion.requestDelete}
-          busy={busy}
+          onDelete={
+            shown && !shown.isDeleted ? () => void onDelete(shown) : undefined
+          }
+          busy={saving}
           t={t}
         />
       </KeyboardSafeActionLayout>
+      {question}
     </>
   )
 }
+
+const styles = StyleSheet.create({
+  // The margin of the cards in a sheet of the system, under the buttons of its bar.
+  sheet: {
+    maxWidth: ResponsiveContentWidths.readable + 2 * Spacing.three,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.three,
+  },
+  // The lines between the groups of Material run across the page.
+  edgeToEdge: { paddingTop: 0, paddingHorizontal: 0 },
+  noticeInPage: { marginTop: Spacing.two, marginHorizontal: Spacing.three },
+})

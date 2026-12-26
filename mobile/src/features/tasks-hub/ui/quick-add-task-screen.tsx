@@ -1,3 +1,8 @@
+import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
+import {
+  cleanTaskText,
+  validateTaskText,
+} from "@timecalendar/client-core/tasks"
 import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
@@ -29,13 +34,16 @@ import {
 import {
   type CalendarEvent,
   displayEventTitle,
+  eventKey,
   eventUidFromParam,
   resolveLocale,
+  toTaskTarget,
 } from "@/features/calendar/data"
 import {
   eventWhen,
   joinParts,
   useTask,
+  type TaskActions,
   useTaskActions,
   useTasksHub,
 } from "@/features/tasks-hub/data"
@@ -44,6 +52,7 @@ import { ColorDotSize, Spacing } from "@/theme"
 
 import { announceAttachedTask } from "./attached-task"
 import { groupPickerDays, type PickerDay } from "./picker-days"
+import { usePickedEvent } from "./use-picked-event"
 
 // The quick-add sheet (a compose sheet, like Feedback): Cancel / title / Add in
 // the native header, the task text in a grouped field, then the upcoming
@@ -73,6 +82,17 @@ async function whileSaving(
   }
 }
 
+/** Why the sheet is still there, once the student saved, or why nothing is picked. */
+function failureKey(
+  { failed, hasChanged }: Pick<TaskActions, "failed" | "hasChanged">,
+  { isEdit, hasPickChanged }: { isEdit: boolean; hasPickChanged: boolean },
+) {
+  if (failed && hasChanged) return "personalEvents.scope.eventChanged"
+  if (failed)
+    return isEdit ? "tasksHub.error.write" : "tasksHub.quickAdd.failure"
+  return hasPickChanged ? "personalEvents.changedElsewhere" : undefined
+}
+
 export function QuickAddTaskScreen() {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
@@ -83,45 +103,60 @@ export function QuickAddTaskScreen() {
   }>()
   const isEdit = params.task !== undefined
   const edited = useTask(params.task)
-  const [selected, setSelected] = useState<string | undefined>(() =>
-    eventUidFromParam(params.eventUid),
-  )
+  const pinnedEventUid = eventUidFromParam(params.eventUid)
   // The preselected event stays pickable even past the picker's cap.
-  const { pickerEvents, now, zone } = useTasksHub({
-    pinnedEventUid: eventUidFromParam(params.eventUid),
-  })
-  const { addTask, changeTask, failed } = useTaskActions()
+  const { pickerEvents, now, zone } = useTasksHub({ pinnedEventUid })
+  const { event, isGone, hasChanged, pick } = usePickedEvent(
+    pickerEvents,
+    pinnedEventUid,
+    zone,
+  )
+  const actions = useTaskActions()
+  const { addTask, changeTask } = actions
+  const failure = failureKey(actions, { isEdit, hasPickChanged: hasChanged })
   const [draft, setDraft] = useState<string>()
   const saved = edited?.content ?? ""
   const content = draft ?? saved
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
+  /** The sheet closes: nothing more is taken until it is gone. */
+  const isDone = useRef(false)
 
-  const hasText = content.trim().length > 0
-  const hasNewText = content.trim() !== saved.trim()
-  const hasEvent =
-    selected !== undefined && pickerEvents.some(({ id }) => id === selected)
+  const hasNewText = cleanTaskText(content) !== cleanTaskText(saved)
+  const problem = validateTaskText(content)
+  // Without a word on a long text that was already there: it is never cut, and the
+  // task can still go to a class.
+  const isTooLong = hasNewText && problem === "textTooLong"
+  const hasEvent = event !== undefined
   // A task that never had a text can still be attached.
-  const ready = isEdit
+  const isComplete = isEdit
     ? edited !== undefined &&
-      (hasText || !hasNewText) &&
+      (!problem || !hasNewText) &&
       (hasNewText || hasEvent)
-    : hasText && hasEvent
+    : !problem && hasEvent
+  // The text alone is not saved without a word: the student picks again.
+  const ready = isComplete && !isGone
 
   const write = async (): Promise<boolean> => {
-    const event = hasEvent ? selected : undefined
-    if (!edited) return event !== undefined && addTask(event, content)
+    const target = event && toTaskTarget(event, zone)
+    if (!edited) return target !== undefined && addTask(target, content)
     const undo = await changeTask(edited.uuid, {
       content: hasNewText ? content : undefined,
-      eventUid: event,
+      target,
     })
     if (undo && event !== undefined)
       announceAttachedTask({ uuid: edited.uuid, undo })
     return undo !== undefined
   }
 
+  const close = () => {
+    if (isDone.current) return
+    isDone.current = true
+    router.back()
+  }
+
   const save = async () => {
-    if (!ready || savingRef.current) return
+    if (!ready || savingRef.current || isDone.current) return
     const ok = await whileSaving(savingRef, setSaving, write)
     if (!ok) {
       haptics.error()
@@ -131,7 +166,7 @@ export function QuickAddTaskScreen() {
     AccessibilityInfo.announceForAccessibility(
       t(isEdit ? "tasksHub.edit.success" : "tasksHub.quickAdd.success"),
     )
-    router.back()
+    close()
   }
 
   const days = groupPickerDays(pickerEvents, now, zone, locale)
@@ -151,7 +186,7 @@ export function QuickAddTaskScreen() {
         testID="task-add"
         cancel={{
           label: t("tasksHub.quickAdd.cancel"),
-          onPress: () => router.back(),
+          onPress: close,
           disabled: saving,
         }}
         save={{
@@ -160,7 +195,7 @@ export function QuickAddTaskScreen() {
           disabled: !ready || saving,
         }}
         loading={saving}
-        dismissDisabled={(isEdit ? hasNewText : hasText) || saving}
+        dismissDisabled={hasNewText || saving}
       />
       <RootPage
         scrollsUnderHeader
@@ -178,8 +213,10 @@ export function QuickAddTaskScreen() {
             renderScrollComponent={renderKeyboardAwareScroll}
             {...headerScrollProps(true)}
             sections={days}
-            keyExtractor={(event) => event.id}
-            extraData={{ selected, saving }}
+            // An id from outside can be any text. The prefix keeps it apart from
+            // "header" and "footer", which the list uses for itself.
+            keyExtractor={({ identity }) => `class:${eventKey(identity)}`}
+            extraData={{ event, saving }}
             stickySectionHeadersEnabled={false}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={
@@ -188,14 +225,10 @@ export function QuickAddTaskScreen() {
             contentContainerStyle={[laneStyle, styles.content]}
             ListHeaderComponent={
               <>
-                {failed ? (
+                {failure ? (
                   <ErrorNotice
                     testID="task-add-error"
-                    message={t(
-                      isEdit
-                        ? "tasksHub.error.write"
-                        : "tasksHub.quickAdd.failure",
-                    )}
+                    message={t(failure)}
                     compact
                     style={styles.notice}
                   />
@@ -210,6 +243,13 @@ export function QuickAddTaskScreen() {
                       placeholder={t("tasksHub.quickAdd.placeholder")}
                       value={content}
                       onChangeText={setDraft}
+                      error={
+                        isTooLong
+                          ? t("tasksHub.quickAdd.tooLong", {
+                              limit: ACCOUNT_LIMITS.texts.task.text,
+                            })
+                          : undefined
+                      }
                       autoCapitalize="sentences"
                       // To attach a task, the classes come first: no keyboard over them.
                       autoFocus={!isEdit}
@@ -251,31 +291,31 @@ export function QuickAddTaskScreen() {
                 />
               </View>
             )}
-            renderItem={({ item: event, index, section }) => {
-              const when = eventWhen(event, now, locale, zone, uses24HourClock)
+            renderItem={({ item, index, section }) => {
+              const when = eventWhen(item, now, locale, zone, uses24HourClock)
               return (
                 <ListRow
-                  testID={`task-add-event-${event.id}`}
+                  testID={`task-add-event-${eventKey(item.identity)}`}
                   position={listRowPosition(index, section.data.length)}
                   label={displayEventTitle(
-                    event.title,
+                    item.title,
                     t("calendar.event.noTitle"),
                   )}
                   // The day is the section header; the row adds time and room.
                   subtitle={joinParts([
                     when.time ?? t("calendar.allDay"),
-                    event.location,
+                    item.location,
                   ])}
                   leading={{
-                    element: <ColorDot color={event.color} size="large" />,
+                    element: <ColorDot color={item.color} size="large" />,
                     width: ColorDotSize.large,
                   }}
-                  selected={event.id === selected}
+                  selected={item === event}
                   hint={t("tasksHub.quickAdd.picker.hint")}
                   disabled={saving}
                   onPress={() => {
                     haptics.selection()
-                    setSelected(event.id)
+                    pick(item)
                   }}
                 />
               )

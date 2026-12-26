@@ -12,6 +12,7 @@ import {
 } from "../examples/data"
 import type { ServerState, StoredRecord } from "../examples"
 import type { LocalRecord, QueueRow } from "../../../src/sync/contract"
+import { getDerivedId } from "../../../src/sync/engine"
 import {
   account,
   BEFORE,
@@ -29,6 +30,9 @@ const [first, second, third] = [CALENDAR, OTHER_CALENDAR, THIRD_CALENDAR].map(
   calendar,
 ) as [LocalRecord, LocalRecord, LocalRecord]
 
+/** After the time of the edits of `row`. */
+const LATER = "2026-09-29T10:00:00.000Z"
+const SOONER = "2026-09-29T09:00:00.000Z"
 const FIELDS = { name: "L3 Info", visible: true }
 const here = (
   record: string,
@@ -192,7 +196,8 @@ describe("a calendar that the account merged", () => {
       ]),
     )
     expect(after.queue).toEqual([
-      row(second, "new-1", ["name"], {
+      // The id that every copy of this phone computes.
+      row(second, getDerivedId("moved", "rename", OTHER_CALENDAR), ["name"], {
         replaces: ["creation", "former"],
         seen: 39,
       }),
@@ -242,7 +247,11 @@ describe("a calendar that the account merged", () => {
         inAccount(OTHER_CALENDAR),
       ]),
     )
-    expect(after.queue).toEqual([row(second, "new-1", ["color"], { refused })])
+    expect(after.queue).toEqual([
+      row(second, getDerivedId("moved", "paint", OTHER_CALENDAR), ["color"], {
+        refused,
+      }),
+    ])
     expect(find(after.records, second)?.fields?.["color"]).toBe("red")
   })
 
@@ -265,6 +274,81 @@ describe("a calendar that the account merged", () => {
     expect(result.differences).toMatchObject([
       { onDevice: "Ancien", inAccount: "Nouveau" },
     ])
+  })
+
+  /** Both were renamed here: the one that stays first, unless said otherwise. */
+  const renameBoth = (
+    inPlace: Partial<QueueRow> = {},
+    moved: Partial<QueueRow> = {},
+  ) =>
+    compareWith(
+      {
+        ...signedIn,
+        records: [
+          here(CALENDAR, { ...FIELDS, name: "Dernier" }),
+          here(OTHER_CALENDAR, { ...FIELDS, name: "Premier" }),
+        ],
+        queue: [
+          row(first, "creation", ["name", "visible"], {
+            action: "create",
+            accepted: 41,
+          }),
+          row(second, "before", ["name"], { replaces: ["sent"], ...inPlace }),
+          row(first, "after", ["name"], {
+            at: LATER,
+            replaces: ["former"],
+            ...moved,
+          }),
+        ],
+      },
+      account(50, [
+        merged(CALENDAR, OTHER_CALENDAR),
+        inAccount(OTHER_CALENDAR),
+      ]),
+    )
+  const nameOf = (records: Parameters<typeof find>[0]) =>
+    find(records, second)?.fields?.["name"]
+
+  it("keeps the later of two edits, which has seen the earlier one", async () => {
+    const { result, after, sent } = await renameBoth()
+    expect(after.queue).toEqual([
+      row(second, after.queue[0]?.id ?? "", ["name"], {
+        at: LATER,
+        replaces: ["creation", "sent", "before", "former"],
+      }),
+    ])
+    expect(nameOf(after.records)).toBe("Dernier")
+    expect(nameOf(sent.records)).toBe("Dernier")
+    expect(result.differences).toEqual([])
+  })
+
+  it("keeps an edit over a repair, which stays for its other fields", async () => {
+    const repair = { at: null, fields: ["name", "visible"], replaces: [] }
+    const { after, sent } = await renameBoth(repair)
+    expect(after.queue).toEqual([
+      row(second, "before", ["visible"], { at: null }),
+      row(second, after.queue[1]?.id ?? "", ["name"], {
+        at: LATER,
+        replaces: ["creation", "former"],
+      }),
+    ])
+    expect(nameOf(sent.records)).toBe("Dernier")
+  })
+
+  it("keeps the earlier edit when the later one was refused", async () => {
+    const refused = [{ field: "name", reason: "too_long" }] as const
+    const { after } = await renameBoth({}, { refused })
+    expect(after.queue).toEqual([
+      row(second, "before", ["name"], { replaces: ["sent"] }),
+    ])
+    expect(nameOf(after.records)).toBe("Premier")
+  })
+
+  it("keeps the valid edit when the one that stays has a refused one", async () => {
+    const refused = [{ field: "name", reason: "too_long" }] as const
+    const { after } = await renameBoth({ at: LATER, refused }, { at: SOONER })
+    expect(nameOf(after.records)).toBe("Dernier")
+    expect(after.queue).toMatchObject([{ record: OTHER_CALENDAR, refused: [] }])
   })
 
   it("stays when only one of the two was deleted here", async () => {
@@ -371,7 +455,9 @@ describe("joining with calendars on both sides", () => {
     const { result, after, sent } = await compareWith(
       { records: [scene.device] },
       state,
-      { calendarMatches: scene.matches ?? [] },
+      {
+        calendarMatches: scene.matches ?? [],
+      },
     )
     expect(result.sheet !== null).toBe(scene.isAsked)
     expect(names(after.records)).toEqual(scene.after)

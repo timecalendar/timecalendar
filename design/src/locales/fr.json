@@ -10,6 +10,15 @@
     "system": "Système"
   },
   "sheet": {
+    "back": "Retour",
     "close": "Fermer"
+  },
+  "colorSwatches": {
+    "current": "Couleur actuelle"
+  },
+  "stepper": {
+    "decrease": "Diminuer",
+    "increase": "Augmenter",
+    "field": "champ numérique"
   }
 }

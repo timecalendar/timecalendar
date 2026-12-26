@@ -32,9 +32,11 @@ const colorsOf = (alias: string, scheme: "light" | "dark") => {
   if (!isBrand(alias)) return {}
   const { background, border, text } = COLORS[alias][scheme]
   return {
-    color: text,
-    borderColor: border,
-    "&, &:hover": { backgroundColor: background, borderColor: border },
+    "&, &:hover": {
+      backgroundColor: background,
+      borderColor: border,
+      color: text,
+    },
   }
 }
 

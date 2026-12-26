@@ -7,7 +7,8 @@ import {
   within,
 } from "@testing-library/react-native"
 import { STATES } from "@timecalendar/client-core/sync/testing"
-import { Keyboard, StyleSheet, TextInput } from "react-native"
+import type { ComponentProps } from "react"
+import { Keyboard, Platform, StyleSheet, Text, TextInput } from "react-native"
 import { GestureHandlerRootView, State } from "react-native-gesture-handler"
 import {
   fireGestureHandler,
@@ -21,15 +22,34 @@ import {
   useChecklistActions,
 } from "@/features/event-checklists/data"
 import { inAccount } from "@/test-support/in-account"
+import { usePlatform } from "@/test-support/platform"
+import { inSeries } from "@/test-support/weekly-series"
 import { Colors } from "@/theme"
+import { contrastRatio } from "@/theme/contrast"
 
 import { EventChecklist } from "./event-checklist"
+
+let mockScheme: "light" | "dark" = "light"
+jest.mock("@/hooks/use-color-scheme", () => ({
+  useColorScheme: () => mockScheme,
+}))
+
+let mockFontScale = 1
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => ({
+    width: 402,
+    height: 874,
+    scale: 3,
+    fontScale: mockFontScale,
+  }),
+}))
 
 // Presentational checklist section (70% floor): renders through the real theme +
 // i18n trees. The reactive read + the write controller are mocked so the
 // render/interaction wiring (add → action + focus, toggle → setChecked, edit →
 // setContent, the a11y move-up/down → reorder, remove → delete, the long-press
-// drag → reorder, the empty state, and the failure surface) is provable without
+// drag → reorder, and the failure surface) is provable without
 // a SQLite/firebase dependency (the data layer is proven in its own tests, the
 // drag's slot math in reorder-math.test.ts).
 
@@ -49,12 +69,13 @@ const actions = {
   moveDown: jest.fn(),
   reorder: jest.fn((_order: readonly string[]) => Promise.resolve(true)),
   remove: jest.fn(),
+  unsaved: [] as ChecklistItem[],
   failed: false,
 }
 
 // GestureDetector requires the root view the app layout mounts.
 function renderChecklist(
-  props: { onReorderActiveChange?: (active: boolean) => void } = {},
+  props: Partial<ComponentProps<typeof EventChecklist>> = {},
 ) {
   return render(<EventChecklist eventUid="ev-1" {...props} />, {
     wrapper: GestureHandlerRootView,
@@ -126,6 +147,8 @@ function item(overrides: Partial<ChecklistItem> = {}): ChecklistItem {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockScheme = "light"
+  mockFontScale = 1
   mockUseChecklist.mockReturnValue([])
   mockUseChecklistActions.mockReturnValue({ ...actions, failed: false })
 })
@@ -140,16 +163,65 @@ describe("EventChecklist", () => {
     await renderChecklist()
     expect(screen.getByRole("header", { name: "Checklist" })).toBeTruthy()
     expect(
-      within(screen.getByLabelText("Add a checklist item")).getByText(
-        "Add item",
+      within(screen.getByLabelText("Add a task to the checklist")).getByText(
+        "Add task",
       ),
     ).toHaveStyle({ color: Colors.light.actionText })
     expect(screen.queryByTestId("checklist-progress")).toBeNull()
   })
 
-  it("shows the empty state when there are no items", async () => {
-    await renderChecklist()
-    expect(screen.getByText("No items yet.")).toBeTruthy()
+  describe("of an event that repeats", () => {
+    const ADD = "Add a task to the checklist"
+
+    it("takes a task on each of its dates", async () => {
+      const date = {
+        uid: "ev-1",
+        day: "2026-10-22",
+        isOnce: false,
+        family: "basket",
+        startsAt: new Date("2026-10-22T16:30:00Z"),
+        zone: "Europe/Paris",
+      }
+      await renderChecklist({ series: inSeries(), date })
+      await fireEvent.press(screen.getByLabelText(ADD))
+      expect(actions.add).toHaveBeenCalledTimes(1)
+      expect(mockUseChecklistActions).toHaveBeenLastCalledWith(
+        date,
+        [],
+        false,
+        undefined,
+      )
+    })
+
+    it("is not there without tasks when this version does not know the rule", async () => {
+      await renderChecklist({
+        series: inSeries({ rule: null }),
+        before: <Text>Before</Text>,
+      })
+      expect(screen.queryByRole("header")).toBeNull()
+      expect(screen.queryByLabelText(ADD)).toBeNull()
+      expect(screen.queryByText("Before")).toBeNull()
+    })
+
+    it("shows the tasks that the event had before it repeated, and adds none", async () => {
+      mockUseChecklist.mockReturnValue([item()])
+      await renderChecklist({
+        series: inSeries({ rule: null }),
+        before: <Text>Before</Text>,
+      })
+      expect(
+        screen.getByRole("header", { name: "Tasks for this event" }),
+      ).toBeOnTheScreen()
+      expect(screen.getByRole("checkbox")).toBeOnTheScreen()
+      expect(screen.getByText("Before")).toBeOnTheScreen()
+      expect(screen.queryByLabelText(ADD)).toBeNull()
+    })
+
+    it("takes a task on a date that is an event of its own", async () => {
+      await renderChecklist({ series: inSeries({ rule: null, isOwn: true }) })
+      await fireEvent.press(screen.getByLabelText(ADD))
+      expect(actions.add).toHaveBeenCalledTimes(1)
+    })
   })
 
   it("renders an item's content + a checkbox exposing its checked state", async () => {
@@ -162,10 +234,85 @@ describe("EventChecklist", () => {
     expect(checkbox.props.accessibilityState.checked).toBe(true)
   })
 
+  it("names each checkbox after its task, and says done in its state alone", async () => {
+    mockUseChecklist.mockReturnValue([
+      item({ uuid: "done", content: " Lab coat ", isChecked: true }),
+      item({ uuid: "open", content: "Goggles", order: 2 }),
+      item({ uuid: "empty", content: " ", order: 3 }),
+    ])
+    await renderChecklist()
+    expect(
+      screen.getByRole("checkbox", { name: "Lab coat", checked: true }),
+    ).toBeOnTheScreen()
+    expect(
+      screen.getByRole("checkbox", { name: "Goggles", checked: false }),
+    ).toBeOnTheScreen()
+    expect(
+      screen.getByRole("checkbox", { name: "Task without text" }),
+    ).toBeOnTheScreen()
+
+    await fireEvent.changeText(
+      screen.getByTestId("checklist-input-empty"),
+      "Gloves",
+    )
+    expect(screen.getByRole("checkbox", { name: "Gloves" })).toBeOnTheScreen()
+  })
+
+  it("takes the touch on the whole row that adds a task", async () => {
+    await renderChecklist()
+    expect(screen.getByTestId("checklist-add")).toHaveStyle({
+      minHeight: 44,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+    })
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("checklist-add-row-content").props.style,
+      ),
+    ).not.toHaveProperty("paddingVertical")
+  })
+
+  it("puts the circle over the note at the accessibility text sizes", async () => {
+    mockUseChecklist.mockReturnValue([item()])
+    const { rerender } = await renderChecklist()
+    const line = () => screen.getByTestId("checklist-line-u-1")
+    expect(line()).toHaveStyle({ flexDirection: "row" })
+    mockFontScale = 3.1
+    await rerender(<EventChecklist eventUid="ev-1" />)
+    expect(line()).not.toHaveStyle({ flexDirection: "row" })
+    expect(screen.getByTestId("checklist-add")).not.toHaveStyle({
+      flexDirection: "row",
+    })
+  })
+
+  // The circle of iPhone grows and shrinks with the text. A width of its own would move the
+  // note out of the column of "Add task" at the sizes below the default.
+  it.each([0.823, 1, 3.1])(
+    "lets the circle set its own width at the text size %s",
+    async (fontScale) => {
+      mockFontScale = fontScale
+      mockUseChecklist.mockReturnValue([
+        item({ uuid: "done", isChecked: true }),
+        item({ uuid: "open", order: 2 }),
+      ])
+      await renderChecklist()
+      for (const uuid of ["done", "open"])
+        expect(
+          StyleSheet.flatten(
+            screen.getByTestId(`checklist-check-${uuid}`).props.style,
+          ),
+        ).toEqual({
+          minHeight: 24,
+          justifyContent: "center",
+          ...(fontScale > 3 && { alignSelf: "flex-start" }),
+        })
+    },
+  )
+
   it("calls add when the add control is pressed", async () => {
     await renderChecklist()
     const user = userEvent.setup()
-    await user.press(screen.getByLabelText("Add a checklist item"))
+    await user.press(screen.getByLabelText("Add a task to the checklist"))
     expect(actions.add).toHaveBeenCalled()
   })
 
@@ -176,7 +323,7 @@ describe("EventChecklist", () => {
     mockUseChecklist.mockReturnValue([item({ uuid: "new-uuid", content: "" })])
     await renderChecklist()
     const user = userEvent.setup()
-    await user.press(screen.getByLabelText("Add a checklist item"))
+    await user.press(screen.getByLabelText("Add a task to the checklist"))
     expect(actions.add).toHaveBeenCalled()
     expect(screen.getByTestId("checklist-input-new-uuid")).toBeTruthy()
   })
@@ -401,9 +548,7 @@ describe("EventChecklist", () => {
     await renderChecklist()
     const progress = screen.getByTestId("checklist-progress")
     expect(progress).toHaveTextContent("1/3")
-    expect(progress.props.accessibilityLabel).toBe(
-      "1 of 3 checklist items completed",
-    )
+    expect(progress.props.accessibilityLabel).toBe("Tasks completed: 1 of 3")
   })
 
   it("plays a selection haptic when an item is toggled", async () => {
@@ -425,6 +570,19 @@ describe("EventChecklist", () => {
       ),
     ).toBeTruthy()
   })
+
+  it("keeps the text of a task that is gone, until it is saved or removed", async () => {
+    mockUseChecklist.mockReturnValue([item({ uuid: "u-1", order: 1 })])
+    mockUseChecklistActions.mockReturnValue({
+      ...actions,
+      unsaved: [item({ uuid: "u-2", content: "Goggles and gloves", order: 2 })],
+      failed: true,
+    })
+    await renderChecklist()
+    expect(renderedOrder()).toEqual(["u-1", "u-2"])
+    expect(noteText("u-2")).toBe("Goggles and gloves")
+  })
+
   it("focuses the added item exactly once — later re-renders never steal focus back (G3-C5)", async () => {
     // The jest TextInput mock exposes `focus` as a shared prototype jest.fn.
     const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus
@@ -437,7 +595,7 @@ describe("EventChecklist", () => {
     expect(focus).not.toHaveBeenCalled()
 
     const user = userEvent.setup()
-    await user.press(screen.getByLabelText("Add a checklist item"))
+    await user.press(screen.getByLabelText("Add a task to the checklist"))
     expect(focus).toHaveBeenCalledTimes(1)
 
     // Typing in another row, toggling a checkbox and the live read re-emitting
@@ -458,6 +616,28 @@ describe("EventChecklist", () => {
     expect(focus).toHaveBeenCalledTimes(1)
   })
 })
+
+describe.each(["ios", "android"] as const)(
+  "the prompt of an empty task on %s",
+  (platform) => {
+    usePlatform(platform)
+
+    it.each(["light", "dark"] as const)("can be read in %s", async (scheme) => {
+      mockScheme = scheme
+      mockUseChecklist.mockReturnValue([item({ content: "" })])
+      await renderChecklist()
+      const prompt = screen.getByPlaceholderText("New task").props
+        .placeholderTextColor as string
+      const ground =
+        platform === "android"
+          ? Colors[scheme].background
+          : (StyleSheet.flatten(
+              screen.getByTestId("checklist-row-u-1").props.style,
+            ).backgroundColor as string)
+      expect(contrastRatio(prompt, ground)).toBeGreaterThanOrEqual(4.5)
+    })
+  },
+)
 
 describe("EventChecklist long-press drag", () => {
   // The Reanimated Jest mock lands every spring at once, so a drag plays
@@ -685,6 +865,193 @@ describe("EventChecklist long-press drag", () => {
     await fireEvent(screen.getByTestId("checklist-input-u-2"), "blur")
     expect(enabled()).toBe(true)
   })
+})
+
+// Jest has no text field of Android, so these tests check what covers it: the
+// field must not get the touch of a row that can lift.
+describe("the text of a row on Android", () => {
+  const os = Platform.OS
+  beforeEach(() => {
+    Platform.OS = "android"
+  })
+  afterEach(() => {
+    Platform.OS = os
+  })
+
+  const cover = (uuid: string) =>
+    screen.queryByTestId(`checklist-open-${uuid}`, {
+      includeHiddenElements: true,
+    })
+
+  it("is covered while the row can lift, and free in the note being edited", async () => {
+    mockUseChecklist.mockReturnValue(threeItems())
+    await renderChecklist()
+    const covered = () =>
+      ["u-1", "u-2", "u-3"].filter((uuid) => cover(uuid) !== null)
+
+    expect(covered()).toEqual(["u-1", "u-2", "u-3"])
+    expect(StyleSheet.flatten(cover("u-2")?.props.style)).toMatchObject({
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      left: 0,
+      right: 0,
+    })
+    await fireEvent(screen.getByTestId("checklist-input-u-2"), "focus")
+    expect(covered()).toEqual(["u-1", "u-3"])
+    await fireEvent(screen.getByTestId("checklist-input-u-2"), "blur")
+    expect(covered()).toEqual(["u-1", "u-2", "u-3"])
+  })
+
+  it("opens the note at one tap, with the cursor at its end, also after a drag", async () => {
+    const input = TextInput.prototype as unknown as {
+      focus: jest.Mock
+      setSelection?: jest.Mock
+    }
+    // The jest TextInput mock has `focus` but no `setSelection`.
+    const setSelection = jest.fn()
+    input.setSelection = setSelection
+    mockUseChecklist.mockReturnValue(threeItems())
+    await renderChecklist()
+    await layoutRows({
+      "u-1": ROW_HEIGHT,
+      "u-2": ROW_HEIGHT,
+      "u-3": ROW_HEIGHT,
+    })
+    await dragRow("u-1", [30])
+    expect(renderedOrder()).toEqual(["u-2", "u-1", "u-3"])
+
+    input.focus.mockClear()
+    const area = cover("u-1")
+    if (area === null) throw new Error("nothing covers the text")
+    await fireEvent.press(area)
+
+    expect(setSelection).toHaveBeenCalledWith(8, 8)
+    expect(input.focus).toHaveBeenCalledTimes(1)
+    expect(input.focus.mock.contexts[0]).toMatchObject({
+      props: { testID: "checklist-input-u-1" },
+    })
+    delete input.setSelection
+  })
+
+  it("is not covered in a lone row, which never lifts", async () => {
+    mockUseChecklist.mockReturnValue([item()])
+    await renderChecklist()
+    expect(cover("u-1")).toBeNull()
+  })
+
+  // The note and the circle answer their own touches; the row gets the others.
+  it("has a lone row that opens the note around its text too", async () => {
+    const input = TextInput.prototype as unknown as {
+      focus: jest.Mock
+      setSelection?: jest.Mock
+    }
+    const setSelection = jest.fn()
+    input.setSelection = setSelection
+    mockUseChecklist.mockReturnValue([item({ content: "Goggles" })])
+    await renderChecklist()
+    input.focus.mockClear()
+    const row = () =>
+      screen.getByTestId("checklist-row-u-1", { includeHiddenElements: true })
+    expect(row().props).toMatchObject({
+      accessible: false,
+      importantForAccessibility: "no",
+      focusable: false,
+    })
+
+    await fireEvent.press(row())
+    expect(setSelection).toHaveBeenCalledWith(7, 7)
+    expect(input.focus).toHaveBeenCalledTimes(1)
+
+    // Beside the text of the note being edited, the cursor stays where it is.
+    await fireEvent(screen.getByTestId("checklist-input-u-1"), "focus")
+    await fireEvent.press(row())
+    expect(setSelection).toHaveBeenCalledTimes(1)
+
+    await fireEvent.press(screen.getByTestId("checklist-check-u-1"))
+    expect(actions.setChecked).toHaveBeenCalledWith("u-1", true)
+    expect(input.focus).toHaveBeenCalledTimes(1)
+    delete input.setSelection
+  })
+
+  it("stays the only thing a screen reader finds on the text", async () => {
+    mockUseChecklist.mockReturnValue(threeItems())
+    await renderChecklist()
+    expect(cover("u-1")?.props).toMatchObject({
+      accessible: false,
+      importantForAccessibility: "no",
+      focusable: false,
+    })
+    await fireEvent(
+      screen.getByTestId("checklist-input-u-1"),
+      "accessibilityAction",
+      { nativeEvent: { actionName: "move-down" } },
+    )
+    expect(actions.moveDown).toHaveBeenCalledWith("u-1")
+  })
+})
+
+// Only a phone shows a keyboard. These tests check who asks for it: the field
+// itself when it arrives, or a focus call. Both together lose the keyboard.
+describe("the keyboard of an added item", () => {
+  const os = Platform.OS
+  const focus = (TextInput.prototype as unknown as { focus: jest.Mock }).focus
+  beforeEach(() => focus.mockClear())
+  afterEach(() => {
+    Platform.OS = os
+  })
+
+  const other = item({ uuid: "other", order: 1 })
+  const added = item({ uuid: "new-uuid", content: "", order: 2 })
+  const addItem = async (before: ChecklistItem[]) => {
+    mockUseChecklist.mockReturnValue(before)
+    const { rerender } = await renderChecklist()
+    // No ripple in Jest: a full press of Android needs its native commands.
+    await fireEvent.press(screen.getByLabelText("Add a task to the checklist"))
+    mockUseChecklist.mockReturnValue([other, added])
+    await rerender(<EventChecklist eventUid="ev-1" />)
+  }
+  const asks = (uuid: string) =>
+    screen.getByTestId(`checklist-input-${uuid}`).props.autoFocus
+
+  it("is asked by the new field alone on Android", async () => {
+    Platform.OS = "android"
+    await addItem([other])
+    expect(asks("new-uuid")).toBe(true)
+    expect(asks("other")).toBe(false)
+    expect(focus).not.toHaveBeenCalled()
+  })
+
+  it("is asked by one focus call when Android already drew the row", async () => {
+    Platform.OS = "android"
+    await addItem([other, added])
+    expect(asks("new-uuid")).toBe(false)
+    expect(focus).toHaveBeenCalledTimes(1)
+  })
+
+  it("is not asked again by a row that a drag drew again", async () => {
+    Platform.OS = "android"
+    await addItem([other])
+    await layoutRows({ other: ROW_HEIGHT, "new-uuid": ROW_HEIGHT })
+    await dragRow("new-uuid", [-50])
+    expect(renderedOrder()).toEqual(["new-uuid", "other"])
+    expect(asks("new-uuid")).toBe(false)
+    expect(focus).not.toHaveBeenCalled()
+  })
+
+  it("is asked by one focus call on iOS", async () => {
+    await addItem([other])
+    expect(asks("new-uuid")).toBe(false)
+    expect(focus).toHaveBeenCalledTimes(1)
+  })
+})
+
+it("leaves the text of a row to the field on iOS", async () => {
+  mockUseChecklist.mockReturnValue(threeItems())
+  await renderChecklist()
+  expect(
+    screen.queryByTestId("checklist-open-u-1", { includeHiddenElements: true }),
+  ).toBeNull()
 })
 
 it("says under a task that the account refused it", async () => {

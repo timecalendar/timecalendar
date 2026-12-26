@@ -9,7 +9,11 @@ const isExam = (event: WorkspaceEvent) =>
   event.examResolution ? event.examResolution.isExam : event.type === "exam"
 
 /** The palette's query, exam filter, ranked results and active option. */
-export function useCourseSearch(events: readonly WorkspaceEvent[], now: Date) {
+export function useCourseSearch(
+  events: readonly WorkspaceEvent[],
+  now: Date,
+  readExams?: () => readonly WorkspaceEvent[],
+) {
   const [query, setQueryState] = useState("")
   const [examsOnly, setExamsOnly] = useState(false)
   const [active, setActive] = useState(0)
@@ -18,8 +22,8 @@ export function useCourseSearch(events: readonly WorkspaceEvent[], now: Date) {
   const deferredQuery = useDeferredValue(query)
 
   const filteredEvents = useMemo(
-    () => (examsOnly ? events.filter(isExam) : events),
-    [events, examsOnly],
+    () => (examsOnly ? (readExams?.() ?? events).filter(isExam) : events),
+    [events, readExams, examsOnly],
   )
   const search = useMemo(
     () => createEventSearch(filteredEvents),

@@ -10,6 +10,7 @@ import {
   useWorkspaceStore,
   workspaceActions,
 } from "@/modules/calendar/store/calendarStore"
+import { answerNothingOffered } from "@/modules/calendar/testing/clientConfiguration"
 import {
   makeEventData,
   makeSynced,
@@ -27,6 +28,8 @@ vi.mock(
   () => import("@/modules/calendar/testing/serverFnStub"),
 )
 const screens = vi.hoisted(() => ({ loads: 0 }))
+const asked = vi.hoisted(() => vi.fn())
+vi.mock("./data/accountOffer", () => ({ readOffer: asked }))
 vi.mock("./screens", async (original) => {
   screens.loads += 1
   return original()
@@ -69,6 +72,8 @@ const PLACES: Readonly<Record<string, string>> = {
     "on the item that is too long",
   "/src/modules/calendar/components/PersonalEvents/PersonalEventDetailSheetUI.tsx":
     "on the item that is too long",
+  "/src/modules/calendar/components/Tasks/TaskRow.tsx":
+    "on the item that is too long",
 }
 
 /** The account's screens, and the page that deletes one, which nothing links. */
@@ -78,11 +83,14 @@ const OWN_CATALOGS = new Set<string>(["account", "accountDeletion"])
 const TEXTS: Readonly<Record<string, string>> = {
   "about:openSource.body": "says that there is none",
   "about:process.connection.title": "the word in another sense",
+  "assistant:steps.adeShare.selectGroups.description":
+    "the sign-in of the school, not ours",
   "home:features.tasks.body": "the word in another sense",
   "home:features.tasks.screenshotAlt": "the word in another sense",
   "home:features.today.alt": "the word in another sense",
   "home:privacy.body": "says that there is none",
   "home:privacy.title": "says that there is none",
+  "privacyPolicy:retention.items.identifiers": "the word in another sense",
   "privacyPolicy:rights.body": "says that there is none",
   "privacyPolicy:summary.points.noAccount": "says that there is none",
   "school:about.why.highlights.noAccount": "says that there is none",
@@ -170,20 +178,18 @@ describe("the calendar", () => {
   beforeEach(async () => {
     opened.mockReset().mockResolvedValue(null)
     screens.loads = 0
+    answerNothingOffered()
     await openTestWorkspace()
   })
 
-  it("says nothing about an account while the switch is off, and loads nothing", async () => {
-    opened.mockResolvedValue(
-      makeAccount(
-        { state: STATES.accountDeleted },
-        {},
-        { question: makeQuestion() },
-      ),
-    )
+  it("says nothing about an account while the switch is off, asks nothing and loads nothing", async () => {
+    // The real one.
+    opened.mockReset()
     await openCalendar()
+    await waitFor(() => expect(opened).toHaveBeenCalledOnce())
+    await expect(opened.mock.results[0]!.value).resolves.toBeNull()
     expect(document.body).not.toHaveTextContent(/compte|synchron|connect/i)
-    expect(opened).not.toHaveBeenCalled()
+    expect(asked).not.toHaveBeenCalled()
     expect(screens.loads).toBe(0)
   })
 

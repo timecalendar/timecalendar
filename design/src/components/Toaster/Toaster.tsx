@@ -1,6 +1,7 @@
 import { useColorScheme, useTheme } from "@mui/material/styles"
 import type { CSSProperties } from "react"
-import { Toaster as SonnerToaster, type ToasterProps } from "sonner"
+import type { ToasterProps } from "sonner"
+import { ToasterBesideDialogs } from "./ToasterBesideDialogs"
 
 export type { ToasterProps }
 
@@ -33,7 +34,7 @@ export const Toaster = (props: ToasterProps) => {
   } as CSSProperties
 
   return (
-    <SonnerToaster
+    <ToasterBesideDialogs
       theme={colorScheme ?? "light"}
       position="bottom-center"
       richColors
@@ -44,6 +45,9 @@ export const Toaster = (props: ToasterProps) => {
           fontSize: theme.typography.body2.fontSize,
           fontWeight: 600,
         },
+        // A button has the font of the browser unless it is given one.
+        actionButtonStyle: { fontFamily: "inherit" },
+        cancelButtonStyle: { fontFamily: "inherit" },
       }}
       {...props}
     />

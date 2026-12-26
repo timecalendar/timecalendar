@@ -5,6 +5,7 @@ import {
 } from "modules/calendar-log/models/change-detection/find-event-changes"
 import { CalendarChange } from "modules/calendar-log/models/calendar-change"
 import { CalendarLogMetricsService } from "modules/calendar-log/services/calendar-log-metrics.service"
+import { titleWithStatus } from "modules/calendar/helpers/title-with-status"
 import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { EntityManager } from "typeorm"
 
@@ -12,7 +13,7 @@ const toSlimEvent = (
   event: EventForChangeDetection,
 ): EventForChangeDetection => ({
   uid: event.uid,
-  title: event.title,
+  title: titleWithStatus(event),
   location: event.location,
   startsAt: event.startsAt,
   endsAt: event.endsAt,

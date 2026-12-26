@@ -1,3 +1,4 @@
+import type { SignInIdentity } from "@timecalendar/client-core/sync"
 import { z } from "zod"
 import type { LoginServer, SignedIn } from "./loginServer.server"
 import type {
@@ -49,7 +50,7 @@ export function createWebSessions({
 
     /** Returns the new id. The session this browser had before ends. */
     async start(
-      { person, tokens }: SignedIn,
+      { person, tokens, method }: SignedIn,
       isLong: boolean,
       previousId: string | null,
     ): Promise<string> {
@@ -57,6 +58,7 @@ export function createWebSessions({
       const id = await store
         .create({
           person,
+          method: method ?? "email",
           signedInAt: at,
           lastUsedAt: at,
           isLong,
@@ -140,6 +142,19 @@ export const addressOf = ({ tokens }: Session): string | null => {
     return addressClaim.parse(JSON.parse(claims.toString())).email
   } catch {
     return null
+  }
+}
+
+/** The address Apple gives for a student who hides theirs. It tells them nothing. */
+const HIDDEN_BY_APPLE = /@privaterelay\.appleid\.com$/i
+
+/** Who is signed in, for their own page only. */
+export const identityOf = (session: Session): SignInIdentity => {
+  const address = addressOf(session)
+  return {
+    person: session.person,
+    method: session.method ?? "email",
+    address: address && !HIDDEN_BY_APPLE.test(address) ? address : null,
   }
 }
 

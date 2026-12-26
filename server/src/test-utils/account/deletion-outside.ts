@@ -20,7 +20,7 @@ export type OutsidePart = "login" | "apple" | "storage" | "mail"
 
 interface Login {
   id: string
-  email?: string
+  email?: string | null
   createdAt: Date
   /** The offline sessions, by client. */
   sessions: { id: string; client: string }[]
@@ -29,6 +29,7 @@ interface Login {
 }
 
 const BUCKET = "records"
+const LOGIN_NOT_FOUND = { error: "User not found" }
 
 /**
  * Everything a deletion talks to, for tests: the login server, Apple, the
@@ -44,10 +45,21 @@ export class DeletionOutside {
   readonly withdrawn: string[] = []
   readonly mails: { to: string; text: string }[] = []
   readonly refusedAddresses = new Set<string>()
+  /**
+   * What the mail server says instead of "ok" to a command that starts so.
+   * "." is the end of the message.
+   */
+  readonly mailReplies = new Map<string, string>()
+  /** As real mail servers: the whole envelope is sent without waiting. */
+  hasPipelining = false
+  /** The commands the mail server received. */
+  readonly mailCommands: string[] = []
   readonly down = new Set<OutsidePart>()
   readonly silent = new Set<OutsidePart>()
   /** "METHOD path", as they came. */
   readonly requests: string[] = []
+  /** The answer 404 about a login that is not there. Default: as Keycloak. */
+  loginNotFound: unknown = LOGIN_NOT_FOUND
   /** Runs before a login is erased or read, to change something just then. */
   onLoginRequest: (() => Promise<void>) | null = null
 
@@ -72,7 +84,10 @@ export class DeletionOutside {
       socket.on("error", () => undefined)
       if (this.down.has("mail")) return socket.destroy()
       const mail = { to: "", text: "" }
+      let hasRecipient = false
       let received = ""
+      const replyTo = (command: string) =>
+        [...this.mailReplies].find(([start]) => command.startsWith(start))?.[1]
       let isText = false
       socket.write("220 test\r\n")
       socket.on("data", (chunk) => {
@@ -82,16 +97,27 @@ export class DeletionOutside {
           if (end < 0) return
           const line = received.slice(0, end)
           received = received.slice(end + (isText ? 5 : 2))
-          if (isText) {
+          if (!isText) this.mailCommands.push(line)
+          const reply = replyTo(isText ? "." : line)
+          if (reply) {
+            isText = false
+            socket.write(`${reply}\r\n`)
+          } else if (isText) {
             isText = false
             this.mails.push({ ...mail, text: decodeMail(line) })
             socket.write("250 accepted\r\n")
           } else if (line.startsWith("RCPT TO:")) {
             mail.to = line.match(/<(.*)>/)?.[1] ?? ""
-            const isRefused = this.refusedAddresses.has(mail.to)
+            hasRecipient = !this.refusedAddresses.has(mail.to)
             socket.write(
-              isRefused ? `550 no such person ${mail.to}\r\n` : "250 ok\r\n",
+              hasRecipient
+                ? "250 ok\r\n"
+                : `550 5.1.1 no such person ${mail.to}\r\n`,
             )
+          } else if (line === "DATA" && !hasRecipient) {
+            socket.write("554 no recipient\r\n")
+          } else if (line.startsWith("EHLO") && this.hasPipelining) {
+            socket.write("250-test\r\n250 PIPELINING\r\n")
           } else if (line === "DATA") {
             isText = true
             socket.write("354 go on\r\n")
@@ -153,14 +179,18 @@ export class DeletionOutside {
       this.records,
       this.appleTokens,
       this.refusedAddresses,
+      this.mailReplies,
       this.down,
       this.silent,
     ])
       kept.clear()
     this.withdrawn.length = 0
     this.mails.length = 0
+    this.mailCommands.length = 0
+    this.hasPipelining = false
     this.requests.length = 0
     this.onLoginRequest = null
+    this.loginNotFound = LOGIN_NOT_FOUND
   }
 
   addLogin(login: Partial<Login> = {}): Login {
@@ -239,7 +269,7 @@ export class DeletionOutside {
     }
     await this.onLoginRequest?.()
     const login = this.logins.get(id)
-    if (!login) return send(404, { error: "User not found" })
+    if (!login) return send(404, this.loginNotFound)
     if (method === "DELETE") {
       this.logins.delete(id)
       return send(204)

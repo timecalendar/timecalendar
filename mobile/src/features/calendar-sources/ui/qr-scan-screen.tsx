@@ -1,11 +1,13 @@
 import { useCameraPermissions } from "expo-camera"
 import { router, Stack, useIsFocused } from "expo-router"
-import * as WebBrowser from "expo-web-browser"
-import { useEffect, useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AppState } from "react-native"
 
-import { useAddCalendar } from "@/features/calendar-sources/data"
+import {
+  nextFailedImport,
+  useAddCalendar,
+} from "@/features/calendar-sources/data"
 import {
   useImportCreateFields,
   useImportDraft,
@@ -13,6 +15,7 @@ import {
 } from "@/features/onboarding"
 import { recordUnknownError } from "@/firebase"
 
+import { openStatusPage, reportImport } from "./import-support"
 import {
   QrImportFailureView,
   QrImportingView,
@@ -25,8 +28,6 @@ import {
 } from "./qr-permission-views"
 import { showImportResult } from "./show-import-result"
 import { useQrImportController } from "./use-qr-import-controller"
-
-const STATUS_PAGE_URL = "https://status.timecalendar.app/"
 
 // Paused while iOS shows the app switcher / Control Center ("inactive") and in
 // the background; "unknown" (pre-first-event on some platforms) counts as live.
@@ -64,17 +65,32 @@ export default function QrScanScreen() {
   const { t } = useTranslation()
   const camera = useLiveCameraPermission()
   const { permission, requestPermission } = camera
-  const { missingSubscriptionId } = useImportDraft()
+  const { missingSubscriptionId, failedImport, setFailedImport } =
+    useImportDraft()
   const { addCalendarFromUrl } = useAddCalendar(missingSubscriptionId)
   const fields = useImportCreateFields()
   const legal = useProtectedImportRoute("qr", "/onboarding/qr-scan")
   const controller = useQrImportController({
-    fields,
+    fields: failedImport
+      ? { ...fields, firstFailure: failedImport.firstFailure }
+      : fields,
     addCalendarFromUrl,
     complete: showImportResult,
+    repair: (url, failure) => {
+      setFailedImport((last) => nextFailedImport(last, url, failure))
+      router.push("/onboarding/repair-link")
+    },
     openMethodChooser: () => router.dismissTo("/onboarding/import"),
     recordError: recordUnknownError,
   })
+
+  // Only when the screen gets the focus: the camera still sees the code while
+  // the next step slides in.
+  const isFocused = useIsFocused()
+  const resume = useEffectEvent(controller.resume)
+  useEffect(() => {
+    if (isFocused) resume()
+  }, [isFocused])
 
   if (!legal) return null
 
@@ -91,6 +107,7 @@ export default function QrScanScreen() {
           <QrScannerView
             active={camera.active}
             onBarcodeScanned={controller.handleBarcode}
+            refusal={controller.refusal}
             invalidScans={controller.invalidScans}
           />
         )
@@ -100,38 +117,12 @@ export default function QrScanScreen() {
         break
       case "failed": {
         const { url, fields: attemptFields } = controller.attempt
-        const report = () => {
-          router.push({
-            pathname: "/feedback",
-            params: {
-              calendarUrl: url,
-              ...(attemptFields.schoolId
-                ? { schoolId: attemptFields.schoolId }
-                : {}),
-              ...(attemptFields.schoolName
-                ? { schoolName: attemptFields.schoolName }
-                : {}),
-              ...(attemptFields.name
-                ? { calendarName: attemptFields.name }
-                : {}),
-            },
-          })
-        }
-        const checkStatus = () => {
-          void (async () => {
-            try {
-              await WebBrowser.openBrowserAsync(STATUS_PAGE_URL)
-            } catch (error) {
-              recordUnknownError(error, "calendar-sources/open-status")
-            }
-          })()
-        }
         content = (
           <QrImportFailureView
             retry={controller.retry}
             changeMethod={controller.changeMethod}
-            report={report}
-            checkStatus={checkStatus}
+            report={() => reportImport(url, attemptFields)}
+            checkStatus={() => void openStatusPage()}
           />
         )
         break

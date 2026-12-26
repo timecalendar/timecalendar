@@ -1,5 +1,3 @@
-import { useCallback } from "react"
-
 import { useCalendarSyncControllerCreateCalendar } from "@/api/generated/calendars/calendars"
 
 // The create-calendar seam (ship 4 / design D2) — the ONLY place in
@@ -25,6 +23,8 @@ export interface CalendarImportFields {
   name: string
   schoolId?: string
   schoolName?: string
+  /** Why the first link of this import gave no calendar, for the counts. */
+  firstFailure?: string
 }
 
 export interface CreateCalendarResult {
@@ -42,35 +42,37 @@ export interface UseCreateCalendar {
 }
 
 export function useCreateCalendar(): UseCreateCalendar {
-  const mutation = useCalendarSyncControllerCreateCalendar()
+  // Without a network it fails at once. The default would wait, then import a
+  // link that the student may have given up long ago.
+  const mutation = useCalendarSyncControllerCreateCalendar({
+    mutation: { networkMode: "always" },
+  })
 
-  const createCalendar = useCallback(
-    async (
-      url: string,
-      fields: CalendarImportFields,
-    ): Promise<CreateCalendarResult> => {
-      const { token } = await mutation.mutateAsync({
-        data: {
-          url: url.trim(),
-          name: fields.name,
-          customData: null,
-          // The server validates each with @ValidateIf(other === undefined), so
-          // the unused key must not carry a value. The spread-conditional keeps
-          // it out of this object; `JSON.stringify` would also drop a
-          // present-and-undefined key, so the two forms serialize identically —
-          // the spread is the self-documenting one, not the load-bearing one.
-          ...(fields.schoolId !== undefined
-            ? { schoolId: fields.schoolId }
-            : {}),
-          ...(fields.schoolName !== undefined
-            ? { schoolName: fields.schoolName }
-            : {}),
-        },
-      })
-      return { token }
-    },
-    [mutation],
-  )
+  const createCalendar = async (
+    url: string,
+    fields: CalendarImportFields,
+  ): Promise<CreateCalendarResult> => {
+    const { token } = await mutation.mutateAsync({
+      data: {
+        url: url.trim(),
+        name: fields.name,
+        customData: null,
+        // The server validates each with @ValidateIf(other === undefined), so
+        // the unused key must not carry a value. The spread-conditional keeps
+        // it out of this object; `JSON.stringify` would also drop a
+        // present-and-undefined key, so the two forms serialize identically —
+        // the spread is the self-documenting one, not the load-bearing one.
+        ...(fields.schoolId !== undefined ? { schoolId: fields.schoolId } : {}),
+        ...(fields.schoolName !== undefined
+          ? { schoolName: fields.schoolName }
+          : {}),
+        ...(fields.firstFailure !== undefined
+          ? { firstFailure: fields.firstFailure }
+          : {}),
+      },
+    })
+    return { token }
+  }
 
   return {
     createCalendar,

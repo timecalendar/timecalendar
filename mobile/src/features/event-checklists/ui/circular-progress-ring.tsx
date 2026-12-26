@@ -58,9 +58,7 @@ function CompleteRing({
       />
       <Icon
         {...(checkId === undefined ? {} : { testID: checkId })}
-        ios="checkmark"
         android="check"
-        iosWeight="bold"
         size={Math.round(geometry.size * CHECKMARK_RATIO)}
         color={color}
         scaling="fixed"

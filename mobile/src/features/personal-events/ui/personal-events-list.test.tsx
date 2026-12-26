@@ -4,22 +4,23 @@ import {
   fireEvent,
   render,
   screen,
-  within,
 } from "@testing-library/react-native"
 import { fromZonedTime } from "date-fns-tz"
 import * as Localization from "expo-localization"
-import { Alert, type AlertButton, StyleSheet } from "react-native"
+import { StyleSheet, Text } from "react-native"
 
 import { haptics } from "@/design"
 import {
   type PersonalEvent,
   usePersonalEvents,
 } from "@/features/personal-events/data"
+import { usePersonalEventEdit } from "@/features/personal-events/edits/use-personal-event-edit"
 import { setTimezonePreference, SETTINGS_KEYS } from "@/features/settings/prefs"
 import { remove } from "@/storage"
 import { usePlatform } from "@/test-support/platform"
 import { stackToolbarMock, typeInSearchBar } from "@/test-support/stack-toolbar"
-import { Layout, resolveResponsiveLayout } from "@/theme"
+import { inSeries } from "@/test-support/weekly-series"
+import { Layout, PageRhythm, resolveResponsiveLayout } from "@/theme"
 
 import { PersonalEventsList } from "./personal-events-list"
 
@@ -27,14 +28,16 @@ import { PersonalEventsList } from "./personal-events-list"
 // The iOS header item is asserted through Stack.Screen options because the
 // navigator chrome is outside the rendered tree.
 jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
   usePersonalEvents: jest.fn(),
 }))
 
 const mockPush = jest.fn()
 const mockScreenOptions = jest.fn()
-const mockRemove = jest.fn()
-jest.mock("@/features/personal-events/form", () => ({
-  useDeleteEvent: () => ({ remove: mockRemove, failed: false }),
+/** The question has its own test. */
+const mockStart = jest.fn()
+jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
+  usePersonalEventEdit: jest.fn(),
 }))
 
 jest.mock("expo-router", () => ({
@@ -47,6 +50,34 @@ jest.mock("expo-router", () => ({
     },
   },
 }))
+
+/** About the height of a row with a title and a date. */
+const ROW_HEIGHT = 72
+
+const PHONE = { width: 390, height: 844 }
+
+/** Does the work of the phone: it tells the list where each cell is. Without a
+ * height, the list believes that all its cells fit on the screen. */
+async function layOutCells() {
+  const [content] = screen.getByTestId("personal-events-list").children
+  if (content === undefined || typeof content === "string")
+    throw new Error("The list has no content")
+  let y = 0
+  for (const cell of content.children) {
+    if (typeof cell === "string") continue
+    if (cell.props.onLayout === undefined) {
+      // The empty space that stands for the rows that are not mounted.
+      y += Number(StyleSheet.flatten(cell.props.style).height)
+      continue
+    }
+    await fireEvent(cell, "layout", {
+      nativeEvent: {
+        layout: { x: 0, y, width: PHONE.width, height: ROW_HEIGHT },
+      },
+    })
+    y += ROW_HEIGHT
+  }
+}
 
 type HeaderOptions = {
   unstable_headerRightItems?: () => {
@@ -67,7 +98,12 @@ describe("PersonalEventsList", () => {
   beforeEach(() => {
     mockPush.mockClear()
     mockScreenOptions.mockClear()
-    mockRemove.mockReset()
+    mockStart.mockReset().mockResolvedValue("saved")
+    jest.mocked(usePersonalEventEdit).mockReturnValue({
+      start: mockStart,
+      question: <Text>which dates?</Text>,
+      failure: null,
+    })
   })
 
   afterEach(async () => {
@@ -108,6 +144,28 @@ describe("PersonalEventsList", () => {
       )
       expect(style.paddingHorizontal).toBe(metrics.gutter)
     }
+  })
+
+  it("keeps an old id apart from the name of a date of a series", async () => {
+    const consoleError = jest.spyOn(console, "error").mockReturnValue()
+    const event = {
+      color: "#E91E63",
+      startsAt: new Date("2027-01-03T10:00:00.000Z"),
+      endsAt: new Date("2027-01-03T11:00:00.000Z"),
+      exportedAt: new Date("2027-01-01T09:00:00.000Z"),
+      location: undefined,
+      description: undefined,
+    }
+    mockUsePersonalEvents.mockReturnValue([
+      { ...event, uid: " 2027-01-03 s", title: "Old id" },
+      { ...event, uid: "s", day: "2027-01-03", title: "Series" },
+    ])
+    const { getByText } = await render(<PersonalEventsList />)
+
+    expect(getByText("Old id")).toBeTruthy()
+    expect(getByText("Series")).toBeTruthy()
+    expect(consoleError).not.toHaveBeenCalled()
+    consoleError.mockRestore()
   })
 
   describe("on iOS", () => {
@@ -289,17 +347,157 @@ describe("PersonalEventsList", () => {
       ])
     })
 
-    const titlesIn = (testID: string) =>
-      within(screen.getByTestId(testID))
-        .getAllByTestId(/^personal-event-row-[a-z-]+$/)
-        .map((row) => row.props.accessibilityLabel as string)
-
     it("groups upcoming soonest first and past most recent first", async () => {
       await render(<PersonalEventsList />)
       expect(screen.getByRole("header", { name: "Upcoming" })).toBeTruthy()
       expect(screen.getByRole("header", { name: "Past" })).toBeTruthy()
-      expect(titlesIn("personal-events-upcoming")).toEqual(["Gym", "Dentist"])
-      expect(titlesIn("personal-events-past")).toEqual(["Concert", "Old party"])
+      const texts = screen
+        .getAllByText(/^(Upcoming|Past|Gym|Dentist|Concert|Old party)$/)
+        .map(({ children }) => children.join(""))
+      expect(texts).toEqual([
+        "Upcoming",
+        "Gym",
+        "Dentist",
+        "Past",
+        "Concert",
+        "Old party",
+      ])
+    })
+
+    it("draws each section as one card, and the same gap after each", async () => {
+      await render(<PersonalEventsList />)
+      const corners = (uid: string) => {
+        const row = screen.getByTestId(`personal-event-row-${uid}`)
+        const { borderTopLeftRadius, borderBottomLeftRadius } =
+          StyleSheet.flatten(row.parent?.props.style)
+        return [Boolean(borderTopLeftRadius), Boolean(borderBottomLeftRadius)]
+      }
+      expect(corners("future-soon")).toEqual([true, false])
+      expect(corners("future-late")).toEqual([false, true])
+      expect(corners("past-recent")).toEqual([true, false])
+      expect(corners("past-old")).toEqual([false, true])
+      for (const section of ["upcoming", "past"])
+        expect(
+          screen.getByTestId(`personal-events-${section}-end`),
+        ).toHaveStyle({ height: PageRhythm.sectionGap })
+    })
+
+    it.each(["header", "footer"])(
+      "removes a deleted event whose old id is %s, a name of the list itself",
+      async (oldId) => {
+        const before = event("before", "Before", "2010-01-03T10:00:00.000Z")
+        const old = event(oldId, "Old id", "2010-01-02T10:00:00.000Z")
+        const after = event("after", "After", "2010-01-01T10:00:00.000Z")
+        const consoleError = jest.spyOn(console, "error").mockReturnValue()
+        mockUsePersonalEvents.mockReturnValue([before, old, after])
+        const { rerender } = await render(<PersonalEventsList />)
+        expect(screen.getByText("Old id")).toBeTruthy()
+
+        mockUsePersonalEvents.mockReturnValue([before, after])
+        await rerender(<PersonalEventsList />)
+        expect(screen.queryByText("Old id")).toBeNull()
+        expect(consoleError).not.toHaveBeenCalled()
+
+        mockUsePersonalEvents.mockReturnValue([before, old, after])
+        await rerender(<PersonalEventsList />)
+        await act(() => typeInSearchBar("after"))
+        expect(screen.getByText("After")).toBeTruthy()
+        expect(screen.queryByText("Old id")).toBeNull()
+        consoleError.mockRestore()
+      },
+    )
+
+    it("mounts a limited number of rows out of 2,000, and reads nothing again on a scroll", async () => {
+      const many = Array.from({ length: 2000 }, (_, index) =>
+        event(
+          `event-${index}`,
+          `Event ${index}`,
+          new Date(Date.UTC(2010, 0, 1 + index)).toISOString(),
+        ),
+      )
+      mockUsePersonalEvents.mockReturnValue(many)
+      await render(<PersonalEventsList />)
+      const rows = () => screen.getAllByTestId(/^personal-event-row-event-\d+$/)
+      expect(rows().length).toBeLessThan(100)
+      expect(screen.getByText("Event 1999")).toBeTruthy()
+
+      const list = screen.getByTestId("personal-events-list")
+      const reads = mockUsePersonalEvents.mock.calls.length
+      await fireEvent(list, "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, ...PHONE } },
+      })
+      const height = 2000 * ROW_HEIGHT
+      await fireEvent(list, "contentSizeChange", PHONE.width, height)
+      await layOutCells()
+      const scrollTo = async (y: number) => {
+        await fireEvent.scroll(list, {
+          nativeEvent: {
+            contentOffset: { x: 0, y },
+            contentSize: { width: PHONE.width, height },
+            layoutMeasurement: PHONE,
+          },
+        })
+      }
+
+      await scrollTo(1000 * ROW_HEIGHT)
+      expect(await screen.findByText("Event 1000")).toBeTruthy()
+      expect(screen.queryByText("Event 1500")).toBeNull()
+      expect(screen.queryByText("Event 0")).toBeNull()
+      expect(rows().length).toBeLessThan(400)
+      await layOutCells()
+
+      await scrollTo(height - PHONE.height)
+      expect(await screen.findByText("Event 0")).toBeTruthy()
+      expect(screen.queryByText("Event 1000")).toBeNull()
+      expect(rows().length).toBeLessThan(400)
+      expect(mockUsePersonalEvents).toHaveBeenCalledTimes(reads)
+    })
+
+    describe("a series", () => {
+      const showSeries = (values = {}) => {
+        mockUsePersonalEvents.mockReturnValue([
+          event("weekly", "Basketball", "2099-01-01T10:00:00.000Z", {
+            day: "2099-01-01",
+            location: "Gym",
+            series: inSeries(values),
+          }),
+        ])
+        return render(<PersonalEventsList />)
+      }
+
+      it("is there once with its rule, and is edited at its next date", async () => {
+        await showSeries()
+        expect(
+          screen.getByText("Every Thursday until Dec 17, 2026"),
+        ).toBeOnTheScreen()
+        expect(screen.getByText("Gym")).toBeOnTheScreen()
+        const row = screen.getByRole("button", { name: "Basketball, repeats" })
+        expect(row.props.accessibilityHint).toBe("Opens the event to edit")
+        await fireEvent.press(row)
+        expect(mockPush).toHaveBeenCalledWith(
+          "/personal-event-form?uid=weekly&day=2099-01-01",
+        )
+        await fireEvent(row, "accessibilityAction", {
+          nativeEvent: { actionName: "delete" },
+        })
+        expect(mockStart).toHaveBeenCalledWith(
+          expect.objectContaining({
+            date: expect.objectContaining({ uid: "weekly", day: "2099-01-01" }),
+          }),
+        )
+      })
+
+      it("opens its details when this version cannot read its rule", async () => {
+        await showSeries({ rule: null })
+        const row = screen.getByRole("button", { name: "Basketball, repeats" })
+        expect(row.props.accessibilityHint).toBe("View details")
+        expect(row.props.accessibilityActions ?? []).toEqual([])
+        expect(screen.queryByText("Delete event")).toBeNull()
+        await fireEvent.press(row)
+        expect(mockPush).toHaveBeenCalledWith(
+          "/event-details/weekly?day=2099-01-01",
+        )
+      })
     })
 
     it("searches title, location and description", async () => {
@@ -310,11 +508,11 @@ describe("PersonalEventsList", () => {
       await act(() => typeInSearchBar("downtown"))
       expect(screen.getByText("Gym")).toBeTruthy()
       expect(screen.queryByText("Dentist")).toBeNull()
-      expect(screen.queryByTestId("personal-events-past")).toBeNull()
+      expect(screen.queryByText("Past")).toBeNull()
 
       await act(() => typeInSearchBar("FRONT ROW"))
       expect(screen.getByText("Concert")).toBeTruthy()
-      expect(screen.queryByTestId("personal-events-upcoming")).toBeNull()
+      expect(screen.queryByText("Upcoming")).toBeNull()
 
       await act(() => typeInSearchBar("nothing matches"))
       expect(screen.getByText("No matching events")).toBeTruthy()
@@ -332,36 +530,53 @@ describe("PersonalEventsList", () => {
       )
     })
 
-    it("deletes after confirming the swipe action, with warning then success haptics", async () => {
-      const alert = jest.spyOn(Alert, "alert")
-      const warning = jest.spyOn(haptics, "warning")
-      const success = jest.spyOn(haptics, "success")
-      mockRemove.mockResolvedValue(true)
-      await render(<PersonalEventsList />)
-      await fireEvent.press(
+    const pressSwipeDelete = () =>
+      fireEvent.press(
         screen.getByTestId("personal-event-swipe-future-soon-delete", {
           includeHiddenElements: true,
         }),
       )
-      expect(warning).toHaveBeenCalledTimes(1)
-      const [title, , buttons] = alert.mock.lastCall ?? []
-      expect(title).toBe("Delete event?")
-      expect(mockRemove).not.toHaveBeenCalled()
-      const confirm = (buttons as AlertButton[]).find(
-        (button) => button.style === "destructive",
-      )
-      await act(async () => {
-        await confirm?.onPress?.()
+
+    it.each([
+      ["saved", 1, 0],
+      ["cancelled", 0, 0],
+      ["failed", 0, 1],
+      ["changed", 0, 1],
+    ])(
+      "asks from the swipe action, and is felt: %s",
+      async (outcome, successes, errors) => {
+        const warning = jest.spyOn(haptics, "warning")
+        const success = jest.spyOn(haptics, "success")
+        const error = jest.spyOn(haptics, "error")
+        mockStart.mockResolvedValue(outcome)
+        await render(<PersonalEventsList />)
+        expect(screen.getByText("which dates?")).toBeOnTheScreen()
+        await pressSwipeDelete()
+        expect(mockStart).toHaveBeenCalledWith({
+          date: expect.objectContaining({ uid: "future-soon" }),
+          title: "Gym",
+          edit: { do: "delete" },
+        })
+        expect(warning).toHaveBeenCalledTimes(1)
+        expect(success).toHaveBeenCalledTimes(successes)
+        expect(error).toHaveBeenCalledTimes(errors)
+        for (const spy of [warning, success, error]) spy.mockRestore()
+      },
+    )
+
+    it("says that the event could not be deleted", async () => {
+      jest.mocked(usePersonalEventEdit).mockReturnValue({
+        start: mockStart,
+        question: null,
+        failure: { deed: "remove", reason: "failed" },
       })
-      expect(mockRemove).toHaveBeenCalledWith("future-soon")
-      expect(success).toHaveBeenCalledTimes(1)
-      alert.mockRestore()
-      warning.mockRestore()
-      success.mockRestore()
+      await render(<PersonalEventsList />)
+      expect(
+        screen.getByTestId("personal-events-delete-error"),
+      ).toBeOnTheScreen()
     })
 
     it("exposes Edit and Delete as row accessibility actions", async () => {
-      const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {})
       await render(<PersonalEventsList />)
       const row = screen.getByTestId("personal-event-row-future-soon")
       expect(row.props.accessibilityActions).toEqual([
@@ -371,8 +586,7 @@ describe("PersonalEventsList", () => {
       await fireEvent(row, "accessibilityAction", {
         nativeEvent: { actionName: "delete" },
       })
-      expect(alert).toHaveBeenCalledTimes(1)
-      alert.mockRestore()
+      expect(mockStart).toHaveBeenCalledTimes(1)
     })
 
     describe("on iOS", () => {

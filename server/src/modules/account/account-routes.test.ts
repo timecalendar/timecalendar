@@ -128,11 +128,19 @@ describe("the routes of accounts and sync", () => {
       )
     })
 
-    it("refuses the token of another person", async () => {
+    it.each([
+      ["another person", "bob"],
+      ["a person who deleted their own account", "carol"],
+    ])("refuses the token of %s", async (_who, subject) => {
+      await dataSource.query(
+        `INSERT INTO "closed_account" ("id", "issuer", "subject")
+         VALUES (uuid_generate_v4(), $1, 'carol')`,
+        [TestAccountTokens.ISSUER],
+      )
       const before = await rows()
       const name = nameIn(route)
       const answer = await call(route)
-        .set("Authorization", tokens.header({ subject: "bob" }))
+        .set("Authorization", tokens.header({ subject }))
         .send(
           name && {
             [name]:

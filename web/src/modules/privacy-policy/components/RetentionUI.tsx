@@ -1,4 +1,5 @@
-import { useTranslation } from "react-i18next"
+import { Trans, useTranslation } from "react-i18next"
+import { ContactEmailUI } from "@/modules/privacy-policy/components/ContactEmailUI"
 import { ListUI } from "@/modules/privacy-policy/components/ListUI"
 import { SectionUI } from "@/modules/privacy-policy/components/SectionUI"
 import { SubHeadingUI } from "@/modules/privacy-policy/components/SubHeadingUI"
@@ -44,7 +45,13 @@ export function RetentionUI({ lang, withAccount }: RetentionUIProps) {
   ) => (
     <ListUI>
       {items.map((item) => (
-        <li key={item}>{t(`retention.items.${item}`)}</li>
+        <li key={item}>
+          <Trans
+            t={t}
+            i18nKey={`retention.items.${item}`}
+            components={{ contact: <ContactEmailUI /> }}
+          />
+        </li>
       ))}
     </ListUI>
   )

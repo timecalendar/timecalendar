@@ -1,14 +1,15 @@
 import type { TFunction } from "i18next"
 
-import { type CalendarEvent, displayEventTitle } from "@/features/calendar/data"
 import {
-  type ChecklistProgress,
-  checklistProgressLabel,
-} from "@/features/event-checklists"
+  type CalendarEvent,
+  displayEventTitle,
+  eventStateLabel,
+} from "@/features/calendar/data"
+import type { ChecklistProgress } from "@/features/event-checklists"
 
 export function homeEventOpenLabel(
   t: TFunction,
-  event: Pick<CalendarEvent, "location" | "title">,
+  event: Pick<CalendarEvent, "location" | "title" | "series">,
   time: string,
   progress: ChecklistProgress | undefined,
 ): string {
@@ -17,7 +18,7 @@ export function homeEventOpenLabel(
     time,
     location: event.location ?? "",
   }
-  const progressLabel = checklistProgressLabel(t, progress)
+  const progressLabel = eventStateLabel(t, progress, event.series !== undefined)
 
   return progressLabel === undefined
     ? t("home.event.openLabel", values)

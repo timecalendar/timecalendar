@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { STATES } from "@timecalendar/client-core/sync/testing"
+import { OFFERS, STATES } from "@timecalendar/client-core/sync/testing"
+import type { NamedOffer } from "@timecalendar/client-core/sync"
 import { beforeEach, describe, expect, it } from "vitest"
 import {
   useWorkspaceStore,
@@ -29,6 +30,11 @@ const mustUpdate = (keeps: "nothing" | "device") =>
     notInAccount: waiting(),
   })
 
+const reloadButton = (question: HTMLElement) =>
+  within(question).getByRole("button", { name: "Recharger" })
+const bin = (question: HTMLElement) =>
+  within(question).queryByTestId("DeleteOutlineRoundedIcon")
+
 beforeEach(async () => {
   await openTestWorkspace()
   await workspaceActions.addTask(algo, TEXT)
@@ -44,6 +50,7 @@ describe("reloading for a new version", () => {
       "1 modification n’est pas dans votre compte. Si vous continuez, elle sera perdue.",
     )
     expect(question).toHaveTextContent(TEXT)
+    expect(reloadButton(question)).toContainElement(bin(question))
     // It gives a clipboard to the page.
     userEvent.setup()
     await press("Copier les textes")
@@ -54,6 +61,23 @@ describe("reloading for a new version", () => {
 
     await press("Recharger")
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  })
+
+  it("shows no bin when nothing is left to lose", async () => {
+    const account = mustUpdate("nothing")
+    account.client.prepareSignOut = () =>
+      Promise.resolve({
+        ...waiting(),
+        waiting: [],
+        count: 0,
+        offered: [],
+        revision: 1,
+      })
+    await openSheet()
+    await press("Recharger")
+    const question = await dialog("Recharger")
+    await waitFor(() => expect(reloadButton(question)).toBeEnabled())
+    expect(bin(question)).not.toBeInTheDocument()
   })
 
   it("asks again when an edit was made meanwhile", async () => {
@@ -93,6 +117,56 @@ describe("reloading for a new version", () => {
     await within(await dialog("Recharger")).findByText(/^1 modification/)
     await press("Recharger")
     await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  })
+
+  const offering = (offers: readonly NamedOffer[] = OFFERS) =>
+    open({
+      state: {
+        ...STATES.updateRequired,
+        keeps: "nothing",
+        waiting: 0,
+        refused: 0,
+      },
+      offers,
+    })
+
+  it("asks once for the texts still offered, when nothing else is left", async () => {
+    const account = offering()
+    const { prepareSignOut } = account.client
+    account.client.prepareSignOut = () => {
+      account.client.show({ offers: OFFERS })
+      return prepareSignOut()
+    }
+    await openSheet()
+    await press("Recharger")
+    const question = await dialog("Recharger")
+    await within(question).findByText(/^2 modifications/)
+    expect(question).toHaveTextContent("Rendre le TP avant midi")
+    expect(reload).not.toHaveBeenCalled()
+    await press("Recharger")
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  })
+
+  it("asks again for a text offered since", async () => {
+    const account = offering(OFFERS.slice(0, 1))
+    await openSheet()
+    await press("Recharger")
+    const question = within(await dialog("Recharger"))
+    await question.findByText(/^1 modification/)
+    account.client.show({ offers: OFFERS })
+    await press("Recharger")
+    await question.findByText(/^2 modifications/)
+    expect(reload).not.toHaveBeenCalled()
+    await press("Recharger")
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce())
+  })
+
+  it("asks nothing when nothing is left", async () => {
+    offering([])
+    await openSheet()
+    await press("Recharger")
+    expect(reload).toHaveBeenCalledOnce()
+    expect(screen.getAllByRole("dialog")).toHaveLength(1)
   })
 
   it("asks nothing when this browser keeps the edits", async () => {

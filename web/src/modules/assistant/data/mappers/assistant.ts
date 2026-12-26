@@ -3,6 +3,7 @@ import type {
   CreateCalendarRepDto,
   SchoolForList,
 } from "@timecalendar/api-client"
+import { findStepAssistant } from "@/modules/assistant/business/assistantCatalog"
 import type { AssistantSchool } from "@/modules/assistant/types/AssistantSchool"
 import type {
   CreatedCalendar,
@@ -12,7 +13,10 @@ import type {
 export const toAssistantSchool = (dto: SchoolForList): AssistantSchool => ({
   id: dto.id,
   name: dto.name,
-  assistantSlug: dto.assistant.slug,
+  // Schools with groups to pick, or an assistant of their own, have no such guide.
+  assistantSlug: findStepAssistant(dto.exportGuide.providerSlug)
+    ? dto.exportGuide.providerSlug
+    : dto.assistant.slug,
   fallbackAssistantSlug: dto.fallbackAssistant?.slug,
 })
 

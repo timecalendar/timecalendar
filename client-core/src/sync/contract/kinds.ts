@@ -1,5 +1,6 @@
 import type { ClassCopy } from "../../classes"
 import { sha256Hex, utf8Bytes } from "../../classes/sha256"
+import type { DateOf, Repeat } from "../../events"
 import { ACCOUNT_LIMITS } from "../../limits"
 import type { SubjectKey } from "../../subjects"
 
@@ -70,6 +71,13 @@ export type FieldsByKind = {
     location: string | null
     description: string | null
     exam: ExamChoice | null
+    /** The rule of a series. `time` holds its first date. */
+    repeat: Repeat | null
+    /**
+     * With a rule, this series goes on from that date. Without one, this event
+     * replaces that date.
+     */
+    partOf: DateOf | null
   }
   task: {
     owner: TaskOwner
@@ -78,11 +86,17 @@ export type FieldsByKind = {
     /** 1 to 128 characters among 0-9A-Za-z, compared byte by byte, then by id. */
     position: string
   }
+  /** A date of a series, hidden or shown again. */
+  dateMark: {
+    /** Written once. */
+    date: DateOf
+    hidden: boolean
+  }
 }
 
 export type KindName = keyof FieldsByKind
 
-/** Subjects and class marks are emptied, never deleted. */
+/** Subjects and marks are emptied, never deleted. */
 export type DeletableKind = "calendar" | "personalEvent" | "task"
 
 type KindRules<K extends KindName> = {
@@ -120,9 +134,18 @@ export const KINDS: { readonly [K in KindName]: KindRules<K> } = {
     deletable: false,
   },
   personalEvent: {
-    fields: ["title", "color", "time", "location", "description", "exam"],
+    fields: [
+      "title",
+      "color",
+      "time",
+      "location",
+      "description",
+      "exam",
+      "repeat",
+      "partOf",
+    ],
     required: ["title", "color", "time"],
-    offeredBack: ["title", "time", "location", "description"],
+    offeredBack: ["title", "time", "location", "description", "repeat"],
     deletable: true,
   },
   task: {
@@ -130,6 +153,12 @@ export const KINDS: { readonly [K in KindName]: KindRules<K> } = {
     required: ["owner", "text"],
     offeredBack: ["text"],
     deletable: true,
+  },
+  dateMark: {
+    fields: ["date", "hidden"],
+    required: ["date", "hidden"],
+    offeredBack: [],
+    deletable: false,
   },
 }
 

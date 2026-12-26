@@ -1,6 +1,7 @@
 import {
   SESSION_COOKIE,
   expiredSessionCookies,
+  isPageLoad,
   readLeftSession,
 } from "./cookies.server"
 import type { SessionServices } from "./services.server"
@@ -29,7 +30,7 @@ export async function answerWithoutLeftSession(
   const isSignIn = response.headers
     .getSetCookie()
     .some((line) => line.startsWith(`${SESSION_COOKIE}=`))
-  if (isEnded && !isSignIn)
+  if (isEnded && isPageLoad(request) && !isSignIn)
     for (const line of expiredSessionCookies())
       response.headers.append("Set-Cookie", line)
   return response

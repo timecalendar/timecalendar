@@ -1,7 +1,35 @@
 import { EventForChangeDetection } from "./find-event-changes"
 
 /**
- * Compare events by their contents (title, location, start, end)
+ * The words of the school, not the cleaned ones: a class must not look changed
+ * on the day we learn to read its school better.
+ */
+const titleOf = (event: EventForChangeDetection) =>
+  event.source ? event.source.title : event.title
+const locationOf = (event: EventForChangeDetection) =>
+  event.source ? event.source.location : event.location
+const isCanceled = (event: EventForChangeDetection) =>
+  event.fields?.canceled === true
+
+/**
+ * The school changed something that the app does not show. An event kept from
+ * before the readers can have a title that was cleaned already beside a place
+ * that was not: each of them is compared with both forms.
+ */
+export const isShownTheSame = (
+  before: EventForChangeDetection,
+  after: EventForChangeDetection,
+) =>
+  before.startsAt.getTime() === after.startsAt.getTime() &&
+  before.endsAt.getTime() === after.endsAt.getTime() &&
+  (before.title === after.title ||
+    (!before.source && before.title === titleOf(after))) &&
+  (before.location === after.location ||
+    (!before.source && before.location === locationOf(after))) &&
+  isCanceled(before) === isCanceled(after)
+
+/**
+ * Compare events by their contents (title, location, start, end, cancelled)
  *
  * @param a The first event
  * @param b The second event
@@ -12,8 +40,9 @@ export const eventContentEquals = (
 ) =>
   a.startsAt.getTime() === b.startsAt.getTime() &&
   a.endsAt.getTime() === b.endsAt.getTime() &&
-  a.title === b.title &&
-  a.location === b.location
+  titleOf(a) === titleOf(b) &&
+  locationOf(a) === locationOf(b) &&
+  isCanceled(a) === isCanceled(b)
 
 /**
  * Compare events by their uids, or by their contents
@@ -44,14 +73,11 @@ export const eventComparisonKey = (
   compareWithContent = false,
 ): string => {
   if (!compareWithContent) return event.uid
-  const title = event.title ?? ""
+  const title = titleOf(event) ?? ""
+  const location = locationOf(event)
   const locationPart =
-    event.location === null
-      ? "N"
-      : event.location === undefined
-        ? "U"
-        : `S:${event.location}`
-  return `${event.startsAt.getTime()}|${event.endsAt.getTime()}|${
+    location === null ? "N" : location === undefined ? "U" : `S:${location}`
+  return `${isCanceled(event) ? "C" : ""}${event.startsAt.getTime()}|${event.endsAt.getTime()}|${
     title.length
   }:${title}|${locationPart}`
 }

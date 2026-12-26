@@ -9,10 +9,14 @@ import { clearNestTestApps } from "test-utils/create-nest-app"
 // `beforeAll(setupTestDatabase)` below can build the worker schema before any
 // test compiles a module.
 import "test-utils/typeorm/typeorm-test-module"
-import wtf from "wtfnode"
 
-// Enable wtfDebug to debug the "Jest did not exit one second after the test run has completed." error
-const wtfDebug = WTF_DEBUG
+// Set WTF_DEBUG to debug the "Jest did not exit one second after the test run has completed." error.
+// Load wtfnode only then: it wraps the timers and events of Node, which all the
+// files of a worker share. Loaded for each file, it made every request slower
+// than in the file before, up to seconds.
+const wtf = WTF_DEBUG
+  ? (require("wtfnode") as typeof import("wtfnode"))
+  : undefined
 
 /** Modules mock */
 jest.mock("config/firebase.ts", () => ({}))
@@ -35,7 +39,7 @@ afterAll(async () => {
   await clearNestTestApps()
   await SharedDatabaseModule.closeTestConnection()
 
-  if (wtfDebug) {
+  if (wtf) {
     wtf.dump()
     await sleep(5000).then(() => wtf.dump())
   }

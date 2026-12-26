@@ -88,6 +88,7 @@ export function TaskRowUI({
           {actions}
           <IconButton
             size="small"
+            color="error"
             aria-label={t("tasks.remove", { text: name })}
             onClick={onRemove}
           >

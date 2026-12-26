@@ -354,6 +354,48 @@ describe("[Do not add]", () => {
     // The classes of the other person go too.
     expect(db.select().from(calendarEvents).all()).toEqual([])
   })
+
+  it("keeps the classes of a school calendar that the account has too", () => {
+    const [, ...others] = ACCOUNT_RECORDS
+    const own = live(
+      "calendar",
+      "sub-phone",
+      { name: "Ma licence", visible: true },
+      serverCalendar("server-phone"),
+    )
+    db.insert(userCalendars)
+      .values({
+        ...serverCalendar("server-gone"),
+        schoolId: null,
+        name: "Anglais B2",
+        visible: true,
+        subscriptionId: "sub-gone",
+      })
+      .run()
+    db.insert(calendarEvents).values(lesson("class-3", "server-gone")).run()
+    const before = dump(database)
+
+    write(finish(compareHere([own, ...others]).doNotAdd))
+    expect(row(db.select().from(userCalendars).all())).toMatchObject({
+      id: "server-phone",
+      name: "Ma licence",
+    })
+    expect(
+      db
+        .select()
+        .from(calendarEvents)
+        .all()
+        .map(({ uid }) => uid),
+    ).toEqual(["class-1", "class-2"])
+
+    write([{ do: "putBack" }])
+    expect(withoutState(dump(database))).toEqual(withoutState(before))
+  })
+
+  it("leaves no class when all the calendars go", () => {
+    write([{ do: "erase", parts: ["records"] }])
+    expect(db.select().from(calendarEvents).all()).toEqual([])
+  })
   const KINDS = ["calendar", "subject", "classMark", "personalEvent", "task"]
   const order = (name: string) => KINDS.indexOf(name.split(" ")[0]!)
 })

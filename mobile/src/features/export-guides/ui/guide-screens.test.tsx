@@ -8,7 +8,12 @@ import type {
   ExportGuidePinnedSnapshot,
   ExportGuideProvider,
 } from "@/features/export-guides/data"
-import { useImportDraft } from "@/features/onboarding/draft"
+import {
+  type ImportJourneyAction,
+  importJourneyReducer,
+  type ImportJourneyState,
+  useImportDraft,
+} from "@/features/onboarding/draft"
 import i18n from "@/i18n"
 import { Colors } from "@/theme"
 
@@ -402,6 +407,116 @@ describe("GuidePageScreen", () => {
 
     expect(view.getByTestId("export-guide-page-scroll")).toBeTruthy()
     expect(view.getByTestId("export-guide-next")).toBeEnabled()
+  })
+
+  /** The screen over the real journey, on a catalogue with both ADE guides. */
+  const openAdeGuide = async (providerSlug: string) => {
+    const guide = (slug: string) => ({ ...snapshot, providerSlug: slug })
+    let state: ImportJourneyState = {
+      phase: "draft",
+      draft: {
+        institution: { kind: "unlisted", schoolName: "School" },
+        calendarName: "",
+      },
+      draftRevision: 1,
+      gateProgress: "programme",
+    }
+    const send = (action: ImportJourneyAction) => {
+      state = importJourneyReducer(state, action)
+    }
+    const startGuide = () =>
+      send({
+        type: "start-guide",
+        snapshot: guide(providerSlug),
+        variants: [guide("ade-share"), guide("ade-export")],
+        draftRevision: state.draftRevision,
+      })
+    startGuide()
+    mockUseImportDraft.mockImplementation(() => ({ state, dispatch: send }))
+    const view = await render(<GuidePageScreen />)
+    const refresh = () => view.rerender(<GuidePageScreen />)
+    return { view, send, startGuide, refresh, journey: () => state }
+  }
+
+  it("asks which screen is theirs when two guides share a name", async () => {
+    const { view, refresh, journey } = await openAdeGuide("ade")
+    expect(view.queryByTestId("export-guide-pager")).toBeNull()
+
+    await fireEvent.press(
+      view.getByRole("button", {
+        name: "Checkboxes on the left, share icon at the top",
+      }),
+    )
+    await refresh()
+    expect(view.getByTestId("export-guide-pager")).toBeOnTheScreen()
+    expect(journey()).toMatchObject({ snapshot: { providerSlug: "ade-share" } })
+
+    await fireEvent.press(view.getByTestId("export-guide-next"))
+    await refresh()
+    await fireEvent.press(view.getByTestId("export-guide-other-screen"))
+    await refresh()
+    expect(view.queryByTestId("export-guide-pager")).toBeNull()
+
+    // The same one again: it was left on its last page.
+    jest.mocked(AccessibilityInfo.setAccessibilityFocus).mockClear()
+    await fireEvent.press(
+      view.getByRole("button", {
+        name: "Checkboxes on the left, share icon at the top",
+      }),
+    )
+    await refresh()
+    expect(view.getByTestId("export-guide-progress")).toHaveTextContent(
+      "Page 1 of 2",
+    )
+    expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(1)
+
+    // Left on its first page this time: the screen reader goes to it again.
+    await fireEvent.press(view.getByTestId("export-guide-other-screen"))
+    await refresh()
+    await fireEvent.press(
+      view.getByRole("button", {
+        name: "Checkboxes on the left, share icon at the top",
+      }),
+    )
+    await refresh()
+    expect(AccessibilityInfo.setAccessibilityFocus).toHaveBeenCalledTimes(2)
+
+    await fireEvent.press(view.getByTestId("export-guide-other-screen"))
+    await refresh()
+    await fireEvent.press(
+      view.getByRole("button", {
+        name: "Folders on the left, icons at the bottom",
+      }),
+    )
+    await refresh()
+    expect(view.getByTestId("export-guide-pager")).toBeOnTheScreen()
+    expect(journey()).toMatchObject({
+      snapshot: { providerSlug: "ade-export" },
+    })
+  })
+
+  it("starts again from the first page after the language changes", async () => {
+    const { view, send, startGuide, refresh, journey } =
+      await openAdeGuide("ade-share")
+    await fireEvent.press(view.getByTestId("export-guide-next"))
+    await refresh()
+    expect(view.getByTestId("export-guide-progress")).toHaveTextContent(
+      "Page 2 of 2",
+    )
+
+    // What a new language does: the guide is dropped, then loaded again.
+    send({ type: "invalidate-guide" })
+    startGuide()
+    await refresh()
+    expect(view.getByTestId("export-guide-progress")).toHaveTextContent(
+      "Page 1 of 2",
+    )
+
+    await fireEvent.press(view.getByTestId("export-guide-next"))
+    await refresh()
+    expect(journey().phase).toBe("guide")
+    await fireEvent.press(view.getByTestId("export-guide-next"))
+    expect(journey().phase).toBe("completed")
   })
 
   it("leaves Back to the native Stack header", async () => {

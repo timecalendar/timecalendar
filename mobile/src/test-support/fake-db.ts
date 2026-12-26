@@ -87,6 +87,7 @@ type Row = Record<string, unknown>
 type Condition =
   | { op: "eq" | "lt" | "gt" | "gte"; field: string; val: unknown }
   | { op: "inArray"; field: string; val: readonly unknown[] }
+  | { op: "isNotNull"; field: string }
   | { op: "notInArray"; field: string; val: readonly unknown[] }
   | { op: "and"; conditions: readonly Condition[] }
   | { op: "or"; conditions: readonly Condition[] }
@@ -180,6 +181,8 @@ export function createFakeDb(config: {
         )
       case "inArray":
         return cond.val.includes(fieldValue(row, cond.field))
+      case "isNotNull":
+        return (row[cond.field] ?? null) !== null
       case "notInArray":
         return !cond.val.includes(fieldValue(row, cond.field))
       case "alwaysFalse":
@@ -247,10 +250,22 @@ export function createFakeDb(config: {
     spies.or(...conditions)
     return { op: "or", conditions }
   }
-  const inArray = (col: string, val: readonly unknown[]): Condition => {
+  // The values, or a select of one column.
+  const inArray = (
+    col: string,
+    val: readonly unknown[] | { all: () => Row[] },
+  ): Condition => {
     spies.inArray(col, val)
-    return { op: "inArray", field: fieldOf(col), val }
+    return {
+      op: "inArray",
+      field: fieldOf(col),
+      val: "all" in val ? val.all().flatMap((row) => Object.values(row)) : val,
+    }
   }
+  const isNotNull = (col: string): Condition => ({
+    op: "isNotNull",
+    field: fieldOf(col),
+  })
   const notInArray = (col: string, val: readonly unknown[]): Condition => {
     spies.notInArray(col, val)
     return { op: "notInArray", field: fieldOf(col), val }
@@ -509,6 +524,7 @@ export function createFakeDb(config: {
     and,
     or,
     inArray,
+    isNotNull,
     notInArray,
     sql,
     useLiveQuery,

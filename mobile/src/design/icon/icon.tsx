@@ -1,5 +1,10 @@
 import { useFonts } from "expo-font"
-import { type SFSymbol, SymbolView, type SymbolWeight } from "expo-symbols"
+import {
+  type SFSymbol,
+  SymbolView,
+  type SymbolViewProps,
+  type SymbolWeight,
+} from "expo-symbols"
 import materialSymbols from "expo-symbols/androidWeights/regular"
 import { Platform, Text, useWindowDimensions, View } from "react-native"
 
@@ -21,6 +26,11 @@ export type IconProps = {
   android?: MaterialGlyph
   size: number
   color: string
+  /**
+   * What a filled symbol cuts out, such as the plus of `plus.circle.fill`. Without it the
+   * plus is see-through and takes the color of the page, which a dark page makes unreadable.
+   */
+  iosCutoutColor?: string
   iosWeight?: SymbolWeight
   testID?: string
 } & IconScaling
@@ -38,6 +48,15 @@ function resolveSize(props: IconProps, fontScale: number): number {
   )
 }
 
+function symbolColors({
+  color,
+  iosCutoutColor,
+}: IconProps): Pick<SymbolViewProps, "type" | "tintColor" | "colors"> {
+  return iosCutoutColor === undefined
+    ? { tintColor: color }
+    : { type: "palette", colors: [iosCutoutColor, color] }
+}
+
 export function Icon(props: IconProps) {
   const { fontScale } = useWindowDimensions()
   const resolved = resolveSize(props, fontScale)
@@ -49,7 +68,7 @@ export function Icon(props: IconProps) {
         {...decorative}
         name={props.ios}
         size={resolved}
-        tintColor={props.color}
+        {...symbolColors(props)}
         {...(props.iosWeight !== undefined ? { weight: props.iosWeight } : {})}
         {...(props.testID !== undefined ? { testID: props.testID } : {})}
       />

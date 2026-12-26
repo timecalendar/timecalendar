@@ -3,6 +3,7 @@ import { getRequest, setResponseHeader } from "@tanstack/react-start/server"
 import { z } from "zod"
 import {
   expiredSessionCookies,
+  isPageLoad,
   readSessionId,
 } from "@/lib/session/cookies.server"
 import { NO_STORE } from "@/lib/session/noStore"
@@ -34,23 +35,22 @@ const whoSchema = z.object({ person: personSchema })
 const openRequest = createServerOnlyFn(() => {
   for (const [name, value] of Object.entries(NO_STORE))
     setResponseHeader(name, value)
+  const request = getRequest()
   return {
     sessions: getSessionServices()?.sessions,
-    id: readSessionId(getRequest()),
+    id: readSessionId(request),
+    isPage: isPageLoad(request),
   }
 })
 
-const forgetSession = createServerOnlyFn(() =>
-  setResponseHeader("Set-Cookie", expiredSessionCookies()),
-)
-
 export const getDeletionState = createServerFn({ method: "GET" }).handler(
   async (): Promise<DeletionState> => {
-    const { sessions, id } = openRequest()
+    const { sessions, id, isPage } = openRequest()
     if (!sessions) return { status: "notOffered" }
     const state = await readDeletionState(sessions, id)
     // The session ended by itself: the browser keeps nothing of it.
-    if (id && state.status === "signedOut") forgetSession()
+    if (id && isPage && state.status === "signedOut")
+      setResponseHeader("Set-Cookie", expiredSessionCookies())
     return state
   },
 )
@@ -60,9 +60,7 @@ export const deleteAccountFn = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<DeletionResult> => {
     const { sessions, id } = openRequest()
     if (!sessions) return { status: "notOffered" }
-    const result = await deleteAccount(sessions, id, data)
-    if (result.status === "deleted") forgetSession()
-    return result
+    return deleteAccount(sessions, id, data)
   })
 
 export const cancelDeletionFn = createServerFn({ method: "POST" })
@@ -77,7 +75,5 @@ export const signOutFn = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<SignOutResult> => {
     const { sessions, id } = openRequest()
     if (!sessions) return "signedOut"
-    const result = await signOut(sessions, id, data.person)
-    if (result === "signedOut") forgetSession()
-    return result
+    return signOut(sessions, id, data.person)
   })

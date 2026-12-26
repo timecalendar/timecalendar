@@ -2,13 +2,9 @@ import EventAvailableRounded from "@mui/icons-material/EventAvailableRounded"
 import Box from "@mui/material/Box"
 import CircularProgress from "@mui/material/CircularProgress"
 import Typography from "@mui/material/Typography"
-import { lazy, Suspense } from "react"
-import {
-  eventsInRange,
-  findWeekWithEvents,
-  startOfCalendarWeek,
-  viewRange,
-} from "../business/dateHelpers"
+import { lazy, Suspense, useMemo } from "react"
+import { eventsInRange, viewRange } from "../business/dateHelpers"
+import { findOtherWeek, type TimetableEvents } from "../business/eventDates"
 import type { CalendarViewMode, WorkspaceEvent } from "../types"
 import { AgendaViewUI } from "./AgendaViewUI"
 import { MobileDayView } from "./MobileDayView/MobileDayView"
@@ -24,7 +20,10 @@ const TimedCalendarGrid = lazy(() =>
 )
 
 export type CalendarViewportUIProps = {
-  events: readonly WorkspaceEvent[]
+  /** What the week of `anchorDate` shows. */
+  weekEvents: readonly WorkspaceEvent[]
+  /** To leave a day or a week without events. */
+  events: TimetableEvents
   /** The view actually drawn (phones draw the day view for every timed view). */
   view: CalendarViewMode
   anchorDate: Date
@@ -40,6 +39,7 @@ export type CalendarViewportUIProps = {
  * the desktop timed grid, with a way out of an empty week.
  */
 export function CalendarViewportUI({
+  weekEvents,
   events,
   view,
   anchorDate,
@@ -50,10 +50,20 @@ export function CalendarViewportUI({
   onJumpTo,
 }: CalendarViewportUIProps) {
   const { t } = useTranslation("calendar")
+  const rangeEmpty = useMemo(
+    () => eventsInRange(weekEvents, viewRange(view, anchorDate)).length === 0,
+    [weekEvents, view, anchorDate],
+  )
+  const jumpTarget = useMemo(
+    () => (rangeEmpty ? findOtherWeek(events, anchorDate) : null),
+    [rangeEmpty, events, anchorDate],
+  )
+
   if (view === "agenda")
     return (
       <AgendaViewUI
-        events={events}
+        events={weekEvents}
+        jumpTarget={jumpTarget}
         anchorDate={anchorDate}
         now={now}
         onSelectEvent={onSelectEvent}
@@ -65,7 +75,8 @@ export function CalendarViewportUI({
   if (mobile)
     return (
       <MobileDayView
-        events={events}
+        events={weekEvents}
+        jumpTarget={jumpTarget}
         anchorDate={anchorDate}
         now={now}
         onSelectDate={onJumpTo}
@@ -73,10 +84,6 @@ export function CalendarViewportUI({
         showCalendar={showCalendar}
       />
     )
-
-  const rangeEmpty =
-    eventsInRange(events, viewRange(view, anchorDate)).length === 0
-  const jumpTarget = rangeEmpty ? findWeekWithEvents(events, anchorDate) : null
 
   return (
     <Box sx={{ position: "relative", height: "100%" }}>
@@ -88,7 +95,7 @@ export function CalendarViewportUI({
         }
       >
         <TimedCalendarGrid
-          events={events}
+          events={weekEvents}
           view={view}
           anchorDate={anchorDate}
           displayTimeZone="local"
@@ -123,15 +130,13 @@ export function CalendarViewportUI({
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
             {view === "day" ? t("viewport.emptyDay") : t("viewport.emptyWeek")}
           </Typography>
-          {jumpTarget &&
-            jumpTarget.getTime() !==
-              startOfCalendarWeek(anchorDate).getTime() && (
-              <WeekJumpButtonUI
-                target={jumpTarget}
-                anchorDate={anchorDate}
-                onJump={onJumpTo}
-              />
-            )}
+          {jumpTarget && (
+            <WeekJumpButtonUI
+              target={jumpTarget}
+              anchorDate={anchorDate}
+              onJump={onJumpTo}
+            />
+          )}
         </Box>
       )}
     </Box>

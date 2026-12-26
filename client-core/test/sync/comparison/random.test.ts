@@ -81,21 +81,37 @@ function findMistakes(pair: Pair, compared: Compared): string[] {
         if (!row && !isIn(value, inAccount)) say(`not sent back: ${where}`)
       }
       if (isIn(value, after.records)) {
-        // Known, here, and not in the account: a row must say why.
-        const isKnown = knownFields[kind]?.includes(name)
+        // Here, and not in the account: a row must say why, known or not.
         const isWaited = after.queue.some(
           (row) =>
             row.fields.includes(name) &&
             isIn(value, [find(after.records, row) ?? {}]),
         )
-        if (isKnown && !isIn(value, inAccount) && !isWaited)
+        // The account took an edit of an item that this download does not hold yet: a
+        // later page brings it.
+        const isAccepted =
+          !find(downloaded, { kind, record }) &&
+          after.queue.some(
+            (row) =>
+              row.kind === kind &&
+              row.record === record &&
+              row.accepted !== null,
+          )
+        if (!isIn(value, inAccount) && !isWaited && !isAccepted)
           say(`only here: ${where}`)
         continue
       }
-      if (isSaid(value) || isOffered(value)) continue
       // What a newer app wrote cannot be said: that app sends its own value.
       const there = find(downloaded, { kind, record })?.fields
       if (!Object.hasOwn(KINDS, kind) && there?.[name] !== undefined) continue
+      const isCopied = isIn(value, copy ?? [])
+      const { sheet } = result
+      const isOnSheet = sheet?.notKept.some(
+        ({ onDevice }) => onDevice === value,
+      )
+      if (isJoining && !isOffered(value) && !isCopied && !isOnSheet)
+        say(`in no copy, and not on the sheet: ${where}`)
+      if (isSaid(value) || isOffered(value)) continue
       const row = rowsBefore.find(
         (one) =>
           one.kind === kind &&
@@ -171,16 +187,18 @@ function findMistakes(pair: Pair, compared: Compared): string[] {
     const old = rowsBefore.find(({ id }) => id === row.id)
     if (!old && row.at !== null && row.kind !== "calendar")
       say(`a repair has a time: ${row.id}`)
-    if (!old && !Object.hasOwn(KINDS, row.kind)) say(`newer kind: ${row.kind}`)
     if (old && old.at !== row.at) say(`another time: ${row.id}`)
     if (common !== null && row.seen > common) say(`seen too much: ${row.id}`)
     if (common !== null && row.accepted !== null && row.accepted <= common)
       say(`in the account already: ${row.id}`)
     if (row.accepted !== null && isJoining)
       say(`accepted by another account: ${row.id}`)
+    // In a creation it would leave at once, from a version that cannot say it.
     if (
-      row.fields.some((name) => !knownFields[row.kind]?.includes(name)) &&
-      !old
+      !old &&
+      row.action === "create" &&
+      Object.hasOwn(KINDS, row.kind) &&
+      row.fields.some((name) => !knownFields[row.kind]?.includes(name))
     )
       say(`newer field: ${row.id}`)
   }
@@ -232,6 +250,8 @@ function findMistakes(pair: Pair, compared: Compared): string[] {
         ),
     )
     if (isFilled && !sheet) say("sent without asking")
+    if (sheet && sheet.notKept.length > 0 && !device.setAside)
+      say("the sheet speaks of values that a copy holds")
     if (
       state.records.some((one) => "fields" in one) &&
       before.records.length > 0
@@ -339,6 +359,13 @@ const replacesCopy = (isFaulty: (result: Comparison) => boolean) =>
       device.setAside && isFaulty(result)
         ? [{ do: "setAside", savedAt: now }, ...result.add]
         : result.add,
+  }))
+
+const showsNotKept = (
+  list: (result: Comparison) => Comparison["differences"],
+) =>
+  answers((result) => ({
+    sheet: result.sheet && { ...result.sheet, notKept: list(result) },
   }))
 
 const PLANTED: {
@@ -551,6 +578,18 @@ const PLANTED: {
     mistake: "a joining without a question replaces it",
     scene: "joining",
     faulty: replacesCopy(({ sheet }) => sheet === null),
+  },
+  {
+    rule: "the sheet shows the values that no copy will hold",
+    mistake: "it does not",
+    scene: "joining",
+    faulty: showsNotKept(() => []),
+  },
+  {
+    rule: "the sheet shows only the values that no copy will hold",
+    mistake: "it shows every value that differs",
+    scene: "joining",
+    faulty: showsNotKept(({ differences }) => differences),
   },
 ]
 

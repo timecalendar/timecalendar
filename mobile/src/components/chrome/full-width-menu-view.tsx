@@ -7,19 +7,22 @@ export type FullWidthMenuViewProps = ComponentProps<typeof MenuView>
 
 /**
  * A `MenuView` whose trigger fills the width of its slot, for list rows and
- * cards with an iOS long-press context menu.
+ * cards.
  *
- * On iOS, `@expo/ui` hosts the trigger in `RNHostView matchContents
- * boundedByHost`. Its shadow node (expo-modules-core `ExpoViewShadowNode`)
- * lays the trigger out as its own Yoga root, with the `Host`'s width only as a
- * maximum. Stretch and `flexGrow` do not apply to a root, so a trigger without
- * a width of its own shrinks to its longest line of text. This wrapper
- * measures the slot and gives the trigger that width in points. Until the
- * first measure the trigger takes `width: "100%"`, which Yoga resolves against
- * the same maximum. The trigger is never flattened: SwiftUI sizes the menu's
- * label from the bounds of the first hosted view.
+ * On both platforms `@expo/ui` hosts the trigger in an `RNHostView` that matches
+ * its contents. Its shadow node (expo-modules-core `ExpoViewShadowNode`) lays the
+ * trigger out as its own Yoga root. Stretch and `flexGrow` do not apply to a
+ * root, so a trigger without a width of its own shrinks to its longest line of
+ * text. This wrapper measures the slot and gives the trigger that width in
+ * points. The trigger is never flattened: SwiftUI sizes the menu's label from the
+ * bounds of the first hosted view.
  *
- * That root has an at-most height (whatever the `Host` may grow to), and the
+ * Until the first measure the trigger takes `width: "100%"`. On iOS Yoga resolves
+ * it against the `Host`'s width, the maximum of that root. On Android the root has
+ * no maximum, so the trigger keeps the width of its text until the slot is
+ * measured.
+ *
+ * On iOS that root has an at-most height (whatever the `Host` may grow to), and the
  * trigger is a column: a child with `flex` or `flexGrow` grows along it and
  * stretches to the whole height on offer. Children size their own height.
  * Re-measures that round to the width already set keep it, so a list cell's

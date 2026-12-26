@@ -4,8 +4,10 @@ import { inspect } from "util"
 import { setupMsw } from "test-utils/setup-msw"
 import { delay, http, HttpResponse } from "msw"
 import { IcalFetcher } from "modules/fetch/fetchers/ical-fetcher"
+import { answerOf } from "modules/fetch/models/calendar-fetch-failure"
 import { BadRequestException } from "@nestjs/common"
 import { CalendarSyncAbortError } from "modules/calendar-sync/models/calendar-sync-context"
+import { CalendarFetchFailure } from "modules/fetch/models/calendar-fetch-failure"
 import axios, { AxiosError } from "axios"
 
 const server = setupMsw()
@@ -35,6 +37,12 @@ describe("IcalFetcher", () => {
       Object.assign(new Error("reset"), { code: "ECONNRESET" }),
       2,
     ],
+    [
+      "connection_refused",
+      Object.assign(new Error("refused"), { code: "ECONNREFUSED" }),
+      2,
+    ],
+    ["timeout", responseError(408), 2],
     ["rate_limited", responseError(429), 2],
     ["bad_gateway", responseError(502), 2],
     ["service_unavailable", responseError(503), 2],
@@ -73,6 +81,30 @@ describe("IcalFetcher", () => {
   )
 
   it.each([
+    ["timeout", () => delay("infinite")],
+    ["unknown", () => HttpResponse.error()],
+    ["service_unavailable", () => new HttpResponse(null, { status: 503 })],
+    ["http_client", () => new HttpResponse(null, { status: 404 })],
+    ["ui_link", () => HttpResponse.html("<p>ADE</p>")],
+  ] as const)(
+    "tells what came back from the page of a school: %s",
+    async (expected, answer) => {
+      const url = "https://example.com/standard/direct_planning.jsp"
+      server.use(http.get(url, answer))
+      if (expected === "timeout") {
+        const request = axios.request.bind(axios)
+        jest
+          .spyOn(axios, "request")
+          .mockImplementation((config) => request({ ...config, timeout: 50 }))
+      }
+      const error = await new IcalFetcher().fetch(url).catch((caught) => caught)
+      jest.restoreAllMocks()
+      expect(error).toMatchObject({ classification: "ui_link" })
+      expect(answerOf({ classification: "ui_link", error })).toBe(expected)
+    },
+  )
+
+  it.each([
     [
       "ui_link",
       "https://example.com/jsp/custom/modules/plannings/index.jsp",
@@ -81,6 +113,8 @@ describe("IcalFetcher", () => {
     ],
     ["invalid_url", "not a URL", "bad content", 0],
     ["no_events", "https://example.com", "", 1],
+    ["no_events", "https://example.com", "BEGIN:VCALENDAR\nEND:VCALENDAR", 1],
+    ["invalid_ical", "https://example.com", "<!doctype html><p>ADE</p>", 1],
     ["invalid_ical", "https://example.com", {} as string, 1],
   ] as const)(
     "%s is terminal with a bounded attempt count",
@@ -128,6 +162,86 @@ describe("IcalFetcher", () => {
       jest.useRealTimers()
     },
   )
+
+  describe("when a student waits for an import", () => {
+    beforeEach(() =>
+      jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] }),
+    )
+    afterEach(() => jest.useRealTimers())
+
+    it("tries every school again, and lets one that refused breathe", async () => {
+      const request = jest
+        .spyOn(axios, "request")
+        .mockRejectedValueOnce(responseError(503))
+        .mockRejectedValueOnce(responseError(408))
+        .mockResolvedValue({ data: validIcal })
+      const fetch = new IcalFetcher().fetch("https://example.com", {
+        importEffort: { endsAt: Date.now() + 13_000, attemptsLeft: 3 },
+      })
+      await jest.advanceTimersByTimeAsync(999)
+      expect(request).toHaveBeenCalledTimes(1)
+      await jest.advanceTimersByTimeAsync(1)
+      await expect(fetch).resolves.toHaveLength(1)
+      expect(request).toHaveBeenCalledTimes(3)
+      request.mockRestore()
+    })
+
+    it("gives up in time to answer the student", async () => {
+      const request = jest
+        .spyOn(axios, "request")
+        .mockImplementation(async ({ timeout }) => {
+          await new Promise((resolve) => setTimeout(resolve, timeout))
+          throw Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })
+        })
+      const fetch = expect(
+        new IcalFetcher().fetch("https://example.com", {
+          importEffort: { endsAt: Date.now() + 13_000, attemptsLeft: 3 },
+        }),
+      ).rejects.toMatchObject({ classification: "timeout" })
+      await jest.advanceTimersByTimeAsync(13_000)
+      await fetch
+      expect(request.mock.calls.map(([{ timeout }]) => timeout)).toEqual([
+        7_000, 6_000,
+      ])
+      request.mockRestore()
+    })
+
+    it("counts the requests of the pasted link and of its correction together", async () => {
+      const importEffort = { endsAt: Date.now() + 13_000, attemptsLeft: 3 }
+      const request = jest
+        .spyOn(axios, "request")
+        .mockRejectedValueOnce(responseError(503))
+        .mockRejectedValueOnce(responseError(404))
+        .mockRejectedValue(responseError(503))
+      for (let link = 0; link < 2; link++) {
+        const fetch = expect(
+          new IcalFetcher().fetch("https://example.com", { importEffort }),
+        ).rejects.toBeInstanceOf(CalendarFetchFailure)
+        await jest.advanceTimersByTimeAsync(1_000)
+        await fetch
+      }
+      expect(request).toHaveBeenCalledTimes(3)
+      request.mockRestore()
+    })
+
+    it("tells a timeout when the time ends between two requests", async () => {
+      const request = jest
+        .spyOn(axios, "request")
+        .mockRejectedValue(responseError(503))
+      const start = Date.now()
+      const fetch = expect(
+        new IcalFetcher().fetch("https://example.com", {
+          importEffort: { endsAt: start + 800, attemptsLeft: 3 },
+        }),
+      ).rejects.toMatchObject({ classification: "timeout" })
+      // A late clock: it lets the wait of one second start.
+      const now = jest.spyOn(Date, "now").mockReturnValue(start - 500)
+      await jest.advanceTimersByTimeAsync(800)
+      now.mockRestore()
+      await fetch
+      request.mockRestore()
+    })
+  })
 
   it("cancels during Retry-After without a second attempt", async () => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] })
@@ -359,6 +473,10 @@ describe("IcalFetcher", () => {
         .catch((error) => error)
 
       expect(failure).toMatchObject({ classification: "authentication" })
+      // The school was not asked.
+      expect(
+        answerOf({ classification: "authentication", error: failure }),
+      ).toBe("refused")
       expect(attempts).toBe(1)
       expect(loginPageHits).toBe(0)
     })

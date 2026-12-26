@@ -83,6 +83,7 @@ const ABOUT = {
   fr: [
     "Ce fichier contient tout ce que TimeCalendar garde sur ce compte.",
     "« items » contient ce que vous avez écrit ou choisi : agendas, matières, cours marqués, événements et tâches. Un élément supprimé garde ses textes 30 jours.",
+    "Un événement qui se répète est écrit une fois, avec sa règle dans « repeat ». « partOf » dit qu'un événement remplace une seule date, ou que la répétition change à partir de ce jour. « dateMark » contient les dates retirées ou remplacées.",
     "« calendars » relie vos agendas à ceux du serveur. L'adresse de l'agenda n'y est pas : une autre personne a pu l'ajouter avant vous, et elle peut contenir un mot de passe.",
     "« receivedChanges » dit quand vos appareils ont envoyé une modification, pendant 180 jours. Il ne contient aucun texte.",
     "« login » est ce que garde le serveur de connexion. Un mot de passe n'y est gardé que sous une forme illisible, et il n'est pas dans ce fichier.",
@@ -91,6 +92,7 @@ const ABOUT = {
   en: [
     "This file holds everything that TimeCalendar keeps about this account.",
     "“items” holds what you wrote or chose: calendars, subjects, marked classes, events and tasks. A deleted item keeps its texts for 30 days.",
+    "An event that repeats is written once, with its rule in “repeat”. “partOf” says that an event replaces one date, or that the repetition changes from that day. “dateMark” holds the dates that were removed or replaced.",
     "“calendars” links your calendars to those of the server. The address of the calendar is not there: another person may have added it before you, and it can hold a password.",
     "“receivedChanges” says when your devices sent a change, for 180 days. It holds no text.",
     "“login” is what the sign-in server keeps. It keeps a password only in a form nobody can read, and it is not in this file.",

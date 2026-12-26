@@ -1,7 +1,6 @@
 import CheckRounded from "@mui/icons-material/CheckRounded"
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
-import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
 import { zodResolver } from "@hookform/resolvers/zod"
 import type { TFunction } from "i18next"
@@ -12,6 +11,7 @@ import { z } from "zod"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 import { AppButton } from "@timecalendar/design/components"
 import type { FlatSchoolGroup, FormHelpers } from "../../types"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import { GroupChecklistUI } from "./GroupChecklistUI"
 
 const MAX_VISIBLE_GROUPS = 200
@@ -82,7 +82,7 @@ export function GroupPickerForm({
       <Typography variant="body2" sx={{ color: "text.secondary" }}>
         {t("addCalendar.groups.intro")}
       </Typography>
-      <TextField
+      <CalendarTextFieldUI
         size="small"
         placeholder={t("addCalendar.groups.filter")}
         value={filter}
@@ -107,7 +107,7 @@ export function GroupPickerForm({
           control={control}
           name="name"
           render={({ field, fieldState }) => (
-            <TextField
+            <CalendarTextFieldUI
               {...field}
               size="small"
               label={t("addCalendar.groups.nameLabel")}

@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next"
 import { EmptyState } from "@timecalendar/design/components"
 import {
   eventsByDay,
-  findWeekWithEvents,
   formatDayHeading,
   formatDayKey,
   weekRange,
@@ -18,7 +17,10 @@ import { AgendaEventCardUI } from "./AgendaEventCardUI"
 import { WeekJumpButtonUI } from "./WeekJumpButtonUI"
 
 export type AgendaViewUIProps = {
+  /** What the week of `anchorDate` shows. */
   events: readonly WorkspaceEvent[]
+  /** Another week that has events, when this one has none. */
+  jumpTarget: Date | null
   anchorDate: Date
   now: Date
   onSelectEvent: (event: WorkspaceEvent) => void
@@ -29,6 +31,7 @@ export type AgendaViewUIProps = {
 /** The week as a chronological list grouped by day. */
 export function AgendaViewUI({
   events,
+  jumpTarget,
   anchorDate,
   now,
   onSelectEvent,
@@ -45,22 +48,21 @@ export function AgendaViewUI({
   )
 
   if (days.length === 0) {
-    const target = findWeekWithEvents(events, anchorDate)
     return (
       <EmptyState
         icon={<EventAvailableRounded />}
         title={t("agenda.emptyTitle")}
         description={
-          target
-            ? target < anchorDate
+          jumpTarget
+            ? jumpTarget < anchorDate
               ? t("agenda.noSessionAfter")
               : t("agenda.nothingUntilNext")
             : t("agenda.noCourses")
         }
         action={
-          target && (
+          jumpTarget && (
             <WeekJumpButtonUI
-              target={target}
+              target={jumpTarget}
               anchorDate={anchorDate}
               onJump={onJumpTo}
             />

@@ -40,4 +40,25 @@ describe("the way back to the app", () => {
     rememberReturnAddress(`https://login.example.test/?client_data=${data}`)
     expect(returnToAppUrl(ERROR_PAGE)).toContain("state=s2")
   })
+  const answerOfGoogle = (redirectUri: string) => {
+    const data = btoa(JSON.stringify({ ru: redirectUri, rt: "code", st: "s4" }))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replaceAll("=", "")
+    return `https://login.example.test/realms/timecalendar/broker/google/endpoint?code=c&state=random.tab.app.${data}`
+  }
+
+  it("reads the address in the answer of Google, without a page before", () => {
+    expect(
+      returnToAppUrl(answerOfGoogle("https://timecalendar.app/auth/callback")),
+    ).toContain(
+      "https://timecalendar.app/auth/callback?error=access_denied&state=s4",
+    )
+  })
+
+  it("never goes to another website from the answer of Google", () => {
+    expect(
+      returnToAppUrl(answerOfGoogle("https://eviltimecalendar.app/")),
+    ).toBeUndefined()
+  })
 })

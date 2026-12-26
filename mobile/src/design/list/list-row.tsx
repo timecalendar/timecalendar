@@ -14,7 +14,11 @@ import {
 import { useListPalette } from "@/components/chrome"
 import type { ButtonLayoutStyle } from "@/design/button/button"
 import { Icon, type MaterialGlyph } from "@/design/icon/icon"
-import { groupedShape, hasDividerBelow } from "@/design/list/grouped-shape"
+import {
+  groupedShape,
+  hasDividerBelow,
+  useRowGeometry,
+} from "@/design/list/grouped-shape"
 import {
   highlightSegments,
   type ListRowTextRange,
@@ -34,6 +38,7 @@ import {
   ListGeometry,
   Spacing,
   StateOpacity,
+  useDestructiveTextColor,
   useIsAccessibilityTextSize,
   useTheme,
 } from "@/theme"
@@ -68,6 +73,7 @@ type ListRowBase = {
   overline?: ListRowOverline | undefined
   value?: string | undefined
   leading?: ListRowLeading | undefined
+  /** Deletes or loses something: the label takes the red of such an action. */
   destructive?: boolean | undefined
   // A withdrawn item (a cancelled event): the label is struck through and
   // muted to the secondary color so it reads as void at a glance.
@@ -242,6 +248,7 @@ type RowModel = {
     disabled: boolean
   }
   stacked: boolean
+  centered: boolean
   accessory: ReactElement | null
   name: string
   textColor: string
@@ -249,7 +256,37 @@ type RowModel = {
   leadingBox: number | undefined
 }
 
-function useRowModel(props: ListRowProps, grouped: boolean): RowModel {
+/** Its place in the card, and whether the list draws no card at all. */
+type RowPlace = { position: ListRowPosition | undefined; plain: boolean }
+
+/**
+ * On iPhone the words of an action that is alone in its card are centered, whether
+ * it deletes or not, as in the lists of the system. They keep their place at the
+ * left as soon as the card has another row, or the row shows anything else than its
+ * label: a symbol, a second line, a value, a state or a page that it opens.
+ * NativeListRow follows the same rule.
+ */
+function isLoneAction(props: ListRowProps, { position, plain }: RowPlace) {
+  return (
+    Platform.OS === "ios" &&
+    position === "single" &&
+    !plain &&
+    props.onPress !== undefined &&
+    [
+      props.leading,
+      props.overline,
+      props.subtitle,
+      props.details,
+      props.value,
+      props.selected,
+      props.expanded,
+      props.trailing,
+    ].every((part) => part === undefined)
+  )
+}
+
+function useRowModel(props: ListRowProps, place: RowPlace): RowModel {
+  const grouped = place.position !== undefined
   const theme = useTheme()
   const palette = useListPalette()
   const accessibilitySize = useIsAccessibilityTextSize()
@@ -269,6 +306,7 @@ function useRowModel(props: ListRowProps, grouped: boolean): RowModel {
     stacked:
       accessibilitySize &&
       (Boolean(props.value) || selected || accessory !== null),
+    centered: isLoneAction(props, place),
     accessory,
     name:
       props.accessibilityLabel ??
@@ -285,7 +323,7 @@ function useRowModel(props: ListRowProps, grouped: boolean): RowModel {
 }
 
 function RowLabel({ row, model }: { row: ListRowProps; model: RowModel }) {
-  const theme = useTheme()
+  const destructiveColor = useDestructiveTextColor()
   const accessibilitySize = useIsAccessibilityTextSize()
   const unbreakable = accessibilitySize && !/\s/.test(row.label.trim())
   return (
@@ -300,7 +338,10 @@ function RowLabel({ row, model }: { row: ListRowProps; model: RowModel }) {
       style={
         row.struck
           ? { color: model.secondaryColor, textDecorationLine: "line-through" }
-          : { color: row.destructive ? theme.destructive : model.textColor }
+          : [
+              { color: row.destructive ? destructiveColor : model.textColor },
+              model.centered && styles.centered,
+            ]
       }
     >
       <HighlightedText
@@ -577,10 +618,10 @@ export function ListRow(props: ListRowProps) {
   const contextPosition = useContext(ListRowPositionContext)
   const position = contextPosition ?? props.position
   const plain = useContext(ListPlainContext)
-  const model = useRowModel(props, position !== undefined)
+  const model = useRowModel(props, { position, plain })
   const swipeActions = useSwipeAccessibilityActions()
   const ios = Platform.OS === "ios"
-  const geometry = ios ? ListGeometry.ios : ListGeometry.android
+  const geometry = useRowGeometry()
   const contentStyle: ViewStyle = {
     minHeight: geometry.rowMinHeight,
     paddingVertical: geometry.rowPaddingVertical,
@@ -595,7 +636,7 @@ export function ListRow(props: ListRowProps) {
         position
           ? { backgroundColor: plain ? palette.canvas : palette.surface }
           : null,
-        position && !plain ? groupedShape(position) : null,
+        position && !plain ? groupedShape(position, geometry.surface) : null,
         props.style,
       ])}
     >
@@ -623,7 +664,7 @@ export function ListRow(props: ListRowProps) {
               contentStyle,
               disabled ? { opacity: StateOpacity.disabled } : null,
               ios && pressed && !disabled
-                ? { backgroundColor: theme.backgroundSelected }
+                ? { backgroundColor: palette.pressed }
                 : null,
             ])
           }
@@ -652,10 +693,12 @@ export function ListRowSeparator({
   testID?: string | undefined
 }) {
   const palette = useListPalette()
+  const { dividerInsetEnd } = useRowGeometry()
   return (
     <Separator
       inset={leadingWidth === undefined ? "leading" : { leadingWidth }}
       color={palette.divider}
+      insetEnd={dividerInsetEnd}
       testID={testID}
     />
   )
@@ -672,6 +715,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   text: { flex: 1, gap: Spacing.half },
+  centered: { textAlign: "center" },
   value: { flexShrink: 1 },
   valueText: { textAlign: "right" },
   trailingValue: { flexShrink: 1, marginStart: Spacing.two, maxWidth: "45%" },

@@ -2,7 +2,7 @@ import Box from "@mui/material/Box"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { fn } from "storybook/test"
 import { AgendaEventCardUI } from "./AgendaEventCardUI"
-import { storyEvent } from "./storyFixtures"
+import { storyEvent, storyRepeat } from "./storyFixtures"
 
 const event = storyEvent()
 
@@ -47,6 +47,24 @@ export const WithTasks: Story = {
 
 export const WithTasksEnglishDark: Story = {
   ...WithTasks,
+  globals: { scheme: "dark", language: "en" },
+}
+
+export const Repeats: Story = {
+  args: {
+    event: storyEvent({
+      title: "Entraînement de basket",
+      type: "personal",
+      color: "#E91E63",
+      location: "Gymnase",
+      teachers: [],
+      repeat: storyRepeat,
+    }),
+  },
+}
+
+export const RepeatsEnglishDark: Story = {
+  ...Repeats,
   globals: { scheme: "dark", language: "en" },
 }
 

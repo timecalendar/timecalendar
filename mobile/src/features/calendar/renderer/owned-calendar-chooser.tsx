@@ -18,7 +18,11 @@ import {
   useListPalette,
 } from "@/components/chrome"
 import { haptics, Icon, ThemedText } from "@/design"
-import type { PageAllDayTileV1, PageTileV1 } from "@/features/calendar/data"
+import type {
+  EventDate,
+  PageAllDayTileV1,
+  PageTileV1,
+} from "@/features/calendar/data"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { MinTouchTarget, Spacing, StateOpacity, useTheme } from "@/theme"
 
@@ -59,6 +63,7 @@ export type ChooserTile = Pick<
   | "accessibilityLabel"
   | "title"
   | "location"
+  | "canceled"
   | "appearance"
 > & { timeLabel?: string | undefined }
 
@@ -87,7 +92,7 @@ export function EventChooser({
   onClose,
 }: {
   tiles: readonly ChooserTile[] | null
-  onChoose: (uid: string) => void
+  onChoose: (date: EventDate) => void
   onClose: () => void
 }) {
   const reduceMotion = useReducedMotion()
@@ -127,7 +132,7 @@ function ChooserSheet({
 }: {
   tiles: readonly ChooserTile[]
   reduceMotion: boolean
-  onChoose: (uid: string) => void
+  onChoose: (date: EventDate) => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -136,9 +141,9 @@ function ChooserSheet({
   const ios = Platform.OS === "ios"
   // iOS grouped canvas (#F2F2F7 / #000); M3 sheets sit on surfaceContainerLow.
   const canvas = ios ? theme.backgroundGrouped : palette.canvas
-  const choose = (uid: string) => {
+  const choose = (date: EventDate) => {
     haptics.selection()
-    onChoose(uid)
+    onChoose(date)
   }
 
   return (
@@ -249,9 +254,10 @@ function ChooserSheet({
                     ios={ios}
                     ripple={theme.ripple}
                     allDayLabel={t("calendar.allDay")}
+                    canceledLabel={t("home.agenda.canceled")}
                     chevronColor={theme.textTertiary}
                     secondaryColor={palette.textSecondary}
-                    onPress={() => choose(tile.identity.uid)}
+                    onPress={() => choose(tile.identity)}
                   />
                 </Fragment>
               ))}
@@ -271,6 +277,7 @@ function ChooserRow({
   ios,
   ripple,
   allDayLabel,
+  canceledLabel,
   chevronColor,
   secondaryColor,
   onPress,
@@ -279,15 +286,19 @@ function ChooserRow({
   ios: boolean
   ripple: string
   allDayLabel: string
+  canceledLabel: string
   chevronColor: string
   secondaryColor: string
   onPress: () => void
 }) {
   const time = tile.timeLabel ?? allDayLabel
-  const subtitle =
-    tile.location === undefined || tile.location.length === 0
-      ? time
-      : `${time}, ${tile.location}`
+  const subtitle = [
+    tile.canceled ? canceledLabel : undefined,
+    time,
+    tile.location,
+  ]
+    .filter((part) => part !== undefined && part.length > 0)
+    .join(", ")
   return (
     <Pressable
       testID={`owned-calendar-event-chooser-option-${tile.key}`}
@@ -305,7 +316,11 @@ function ChooserRow({
         ]}
       />
       <View style={styles.optionText}>
-        <ThemedText type="label" numberOfLines={2}>
+        <ThemedText
+          type="label"
+          numberOfLines={2}
+          style={tile.canceled && [styles.canceled, { color: secondaryColor }]}
+        >
           {tile.title}
         </ThemedText>
         <ThemedText
@@ -395,4 +410,5 @@ const styles = StyleSheet.create({
     borderRadius: ACCENT_WIDTH / 2,
   },
   optionText: { flex: 1, gap: Spacing.half },
+  canceled: { textDecorationLine: "line-through" },
 })

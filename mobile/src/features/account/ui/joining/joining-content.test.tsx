@@ -1,5 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native"
-import type { JoinStep, SignInIdentity } from "@timecalendar/client-core/sync"
+import type {
+  FieldDifference,
+  JoinStep,
+  SignInIdentity,
+} from "@timecalendar/client-core/sync"
 import {
   createStandInClient,
   DIFFERENCES,
@@ -14,6 +18,7 @@ import { AccountProvider } from "@/features/account/data"
 import { getJoining } from "@/features/account/data/joining"
 import { SyncStoppedNotice } from "@/features/account/ui/trouble/sync-stopped"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
+import { BASKET_RULE } from "@/test-support/weekly-series"
 
 import { DifferencesContent } from "./differences-content"
 import { JoiningContent } from "./joining-content"
@@ -39,12 +44,15 @@ jest.mock("@/features/calendar/data", () => ({
 
 const mockRouter = jest.mocked(router)
 const RESULT = { contents: SHEETS.full.inAccount, differences: DIFFERENCES }
-const ASK = { step: "ask", sheet: SHEETS.full } as const satisfies JoinStep
+const ASK = { step: "ask", sheet: SHEETS.empty } as const satisfies JoinStep
 const COUNTS = "L3 Info, Anglais B2 · 14 personal events, 22 tasks"
 
 const namesOf = (client: StandInClient) => client.calls.map(([name]) => name)
 const settle = () =>
   act(() => new Promise<void>((resolve) => setImmediate(resolve)))
+
+/** Longer than a late touch may take. */
+const later = () => new Promise<void>((resolve) => setTimeout(resolve, 900))
 
 async function open({
   joinStep = ASK,
@@ -109,6 +117,52 @@ describe("before the answer", () => {
     expect(namesOf(client)).toEqual(["beginJoin", "cancelJoin"])
   })
 
+  it("says that [Cancel] signs out a student who was signed in", async () => {
+    await open({ identity: { ...IDENTITIES.apple, person: "" } })
+    await settle()
+    expect(
+      screen.getByRole("button", {
+        name: "Cancel. Nothing changes here and you will be signed out.",
+      }),
+    ).toBeOnTheScreen()
+  })
+
+  it.each([SHEETS.full, SHEETS.otherAccount])(
+    "names what each side holds when there is data on both",
+    async (sheet) => {
+      const { client } = await open({ joinStep: { step: "ask", sheet } })
+      await settle()
+      expect(screen.getByTestId("joining-question-device")).toHaveTextContent(
+        /L3 Info · 4 personal events, 7 tasks/,
+      )
+      expect(screen.getByTestId("joining-question-account")).toHaveTextContent(
+        /L3 Info, Anglais B2 · 14 personal events, 22 tasks/,
+      )
+      expect(namesOf(client)).toEqual(["beginJoin"])
+    },
+  )
+
+  it.each([false, true])(
+    "shows a calendar without a name, and can leave it out (another account: %s)",
+    async (isFromOtherAccount) => {
+      const sheet = {
+        ...SHEETS.bothEmpty,
+        isFromOtherAccount,
+        onDevice: { ...SHEETS.bothEmpty.onDevice, calendars: [""] },
+      }
+      const { client } = await open({ joinStep: { step: "ask", sheet } })
+      await settle()
+      expect(screen.getByTestId("joining-question-title")).toHaveTextContent(
+        isFromOtherAccount ? /another account/ : /^Add/,
+      )
+      expect(screen.getByTestId("joining-question-device")).toHaveTextContent(
+        /My timetable/,
+      )
+      await fireEvent.press(screen.getByTestId("joining-question-do-not-add"))
+      expect(client.calls.at(-1)).toEqual(["answerJoin", "doNotAdd"])
+    },
+  )
+
   it("closes when nobody is signed in", async () => {
     const { client } = await open({ identity: null })
     expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
@@ -118,13 +172,15 @@ describe("before the answer", () => {
 
 describe("[Resume syncing], when another device started the account again", () => {
   it.each([
-    ["add", ["answerJoin", "add"]],
-    ["do-not-add", ["answerJoin", "doNotAdd"]],
-    ["cancel", ["cancelJoin"]],
-  ])("does nothing before the answer: %s", async (button, call) => {
+    ["question-add", SHEETS.empty, ["answerJoin", "add"]],
+    ["question-do-not-add", SHEETS.empty, ["answerJoin", "doNotAdd"]],
+    ["question-cancel", SHEETS.empty, ["cancelJoin"]],
+    ["question-add", SHEETS.full, ["answerJoin", "add"]],
+    ["question-cancel", SHEETS.full, ["cancelJoin"]],
+  ])("does nothing before the answer: %s", async (button, sheet, call) => {
     const client = createStandInClient({
       state: STATES.notStarted,
-      joinStep: ASK,
+      joinStep: { step: "ask", sheet },
       joinResult: RESULT,
     })
     const identity = IDENTITIES.apple
@@ -142,15 +198,91 @@ describe("[Resume syncing], when another device started the account again", () =
 
     await render(<JoiningContent client={client} identity={identity} />)
     await settle()
-    expect(screen.getByText(`In your account: ${COUNTS}`)).toBeOnTheScreen()
-    expect(screen.queryByText(/account is empty/)).toBeNull()
     expect(client.calls).toEqual([["beginJoin", identity]])
     expect(client.getState()).toEqual(STATES.notStarted)
     expect(mockSync).not.toHaveBeenCalled()
 
-    await fireEvent.press(screen.getByTestId(`joining-question-${button}`))
+    await fireEvent.press(screen.getByTestId(`joining-${button}`))
     await settle()
     expect(client.calls.slice(1)).toEqual([call])
+  })
+})
+
+describe("a touch or a swipe during the last write, which arrives just after", () => {
+  const nothing = SHEETS.bothEmpty.onDevice
+  const SILENT: JoinStep = {
+    step: "done",
+    result: { contents: nothing, differences: [] },
+  }
+  const TOLD: JoinStep = { step: "done", result: RESULT }
+
+  async function openThenEnd(end: JoinStep) {
+    const client = createStandInClient()
+    let finish = (_: JoinStep) => {}
+    jest
+      .spyOn(client, "beginJoin")
+      .mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const view = await render(
+      <JoiningContent client={client} identity={IDENTITIES.apple} />,
+    )
+    await act(() => finish(end))
+    return { client, view }
+  }
+
+  it.each([
+    ["silent", SILENT, "Cancel"],
+    ["told", TOLD, "Close"],
+  ])("keeps the end on the screen: %s", async (_, end, name) => {
+    const { client } = await openThenEnd(end)
+    await fireEvent.press(screen.getByRole("button", { name }))
+    expect(screen.getByTestId("joining-end-title")).toBeOnTheScreen()
+    await act(later)
+    expect(client.calls).toEqual([])
+    expect(mockRouter.dismiss).not.toHaveBeenCalled()
+
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }))
+    expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(["touch", "swipe"])(
+    "keeps the end when the app draws for a long time just after it: %s",
+    async (gesture) => {
+      const { view } = await openThenEnd(TOLD)
+      const blockedUntil = performance.now() + 700
+      while (performance.now() < blockedUntil);
+      // Timers that ran out meanwhile go first, then the gesture.
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+
+      if (gesture === "touch") {
+        await fireEvent.press(screen.getByRole("button", { name: "Close" }))
+        expect(mockRouter.dismiss).not.toHaveBeenCalled()
+      } else {
+        await view.unmount()
+        expect(mockRouter.push.mock.calls).toEqual([["/account/joining"]])
+      }
+    },
+  )
+
+  it.each([
+    ["silent", SILENT],
+    ["told", TOLD],
+  ])("opens the sheet again on the end: %s", async (_, end) => {
+    const { client, view } = await openThenEnd(end)
+    await view.unmount()
+    expect(mockRouter.push.mock.calls).toEqual([["/account/joining"]])
+    expect(getJoining(client).getState()).toMatchObject({
+      step: "done",
+      isSilent: false,
+    })
+    expect(client.calls).toEqual([])
+  })
+
+  it("does not open again an end that was seen", async () => {
+    const { client, view } = await openThenEnd(TOLD)
+    await act(later)
+    await view.unmount()
+    expect(mockRouter.push).not.toHaveBeenCalled()
+    expect(getJoining(client).getState().step).toBe("idle")
   })
 })
 
@@ -222,10 +354,37 @@ describe("after the answer", () => {
     await open({
       joinStep: { step: "done", result: { contents, differences: [] } },
     })
-    await settle()
+    await act(later)
     expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
     expect(mockSync).not.toHaveBeenCalled()
   })
+})
+
+it("closes when the student of its end leaves, also with the name kept", async () => {
+  const { client } = await open()
+  await act(() => getJoining(client).answer("add"))
+  await settle()
+  expect(screen.getByTestId("joining-end")).toBeOnTheScreen()
+  await act(() => client.show({ state: STATES.sessionEnded }))
+  expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+})
+
+it("stays for the student whose sign-in takes the place of the end", async () => {
+  const { client, view } = await open()
+  await act(() => getJoining(client).answer("add"))
+  await settle()
+  await act(async () => {
+    client.show({ state: STATES.joining })
+    await view.rerender(
+      <JoiningContent client={client} identity={IDENTITIES.google} />,
+    )
+  })
+  await settle()
+  expect(getJoining(client).getState()).toMatchObject({
+    step: "ask",
+    identity: IDENTITIES.google,
+  })
+  expect(mockRouter.dismiss).not.toHaveBeenCalled()
 })
 
 it("tries again after a failure, also when the session was dropped", async () => {
@@ -272,9 +431,204 @@ describe("the list of differences", () => {
       expect(screen.getByText(text)).toBeOnTheScreen()
   })
 
+  const HIDDEN = {
+    kind: "dateMark",
+    record: "mark",
+    name: null,
+    field: "hidden",
+    onDevice: true,
+    inAccount: false,
+    date: {
+      startsAt: null,
+      question: "removed",
+      onDevice: "removed",
+      inAccount: "shown",
+    },
+  } as const
+  const RULE = {
+    kind: "personalEvent",
+    record: "badminton",
+    name: "Badminton",
+    field: "repeat",
+    onDevice: { pattern: "laterPattern" },
+    inAccount: null,
+  } as const
+  const PART = {
+    ...RULE,
+    field: "partOf",
+    onDevice: null,
+    inAccount: { event: "3f0a", day: "2026-10-27" },
+  } as const
+  const openWith = async (...differences: readonly FieldDifference[]) => {
+    const { client } = await open({
+      joinStep: { step: "done", result: { ...RESULT, differences } },
+    })
+    await settle()
+    await render(<DifferencesContent client={client} />)
+  }
+
+  it("names a date whose event is not there", async () => {
+    await openWith(HIDDEN)
+    expect(screen.getByText("Date of an event")).toBeOnTheScreen()
+    expect(screen.getByText("Deleted date")).toBeOnTheScreen()
+    expect(screen.getByText("On this phone: Yes")).toBeOnTheScreen()
+  })
+
+  it("says what each side did of a date, when they did two things", async () => {
+    const date = {
+      startsAt: new Date(2026, 9, 29, 18, 30).toISOString(),
+      question: null,
+      onDevice: "changed",
+      inAccount: "removed",
+    } as const
+    await openWith({ ...HIDDEN, name: "Basket", date })
+    expect(screen.getByText("Basket")).toBeOnTheScreen()
+    expect(screen.getByText("Date: Thu, Oct 29, 2026")).toBeOnTheScreen()
+    expect(screen.getByText("On this phone: Changed")).toBeOnTheScreen()
+    expect(screen.getByText("In your account: Deleted")).toBeOnTheScreen()
+  })
+
+  it("says that dates can differ when each side has an event for one", async () => {
+    const date = {
+      startsAt: new Date(2026, 9, 29, 18, 30).toISOString(),
+      question: "changed",
+      onDevice: "changed",
+      inAccount: "changed",
+    } as const
+    await openWith({ ...HIDDEN, name: "Basket", date })
+    expect(
+      screen.getByText("Changed date: Thu, Oct 29, 2026"),
+    ).toBeOnTheScreen()
+    expect(screen.getByText(/may be extra or missing/)).toBeOnTheScreen()
+    expect(screen.queryByText(/On this phone: /)).toBeNull()
+  })
+
+  it.each([
+    ["with the series it comes from", [PART]],
+    ["alone", []],
+  ])(
+    "says that dates can differ when two rules read the same, %s",
+    async (_, more) => {
+      const inAccount = { ...BASKET_RULE, shift: 1 }
+      await openWith({ ...RULE, onDevice: BASKET_RULE, inAccount }, ...more)
+      expect(screen.getAllByText("Repeat")).toHaveLength(1)
+      expect(screen.getAllByText(/may be extra or missing/)).toHaveLength(1)
+      expect(screen.queryByText(/Every Thursday/)).toBeNull()
+    },
+  )
+
+  it("says once what it has no words for", async () => {
+    const later = { ...RULE, field: "ofALaterVersion" }
+    await openWith(RULE, PART, later, { ...later, field: "ofALaterVersionToo" })
+    expect(screen.getAllByText("Badminton")).toHaveLength(1)
+    // The line of the rule tells the date that an event replaced too.
+    expect(screen.getAllByText("Repeat")).toHaveLength(1)
+    expect(
+      screen.getByText(/This version does not support this repeat$/),
+    ).toBeOnTheScreen()
+    expect(screen.queryByText(/may be extra or missing/)).toBeNull()
+    expect(screen.getAllByText("Other information")).toHaveLength(1)
+    expect(screen.getAllByText(/Different$/)).toHaveLength(1)
+  })
+
   it("leaves when it opens alone", async () => {
     mockRouter.canDismiss.mockReturnValue(false)
     await render(<DifferencesContent client={createStandInClient()} />)
     expect(mockRouter.replace).toHaveBeenCalledWith("/")
+  })
+})
+
+describe("values that no copy will hold, before the answer", () => {
+  const sheet = { ...SHEETS.replacesCopy, notKept: DIFFERENCES }
+  const askNotKept = async () => {
+    const opened = await open({ joinStep: { step: "ask", sheet } })
+    await settle()
+    return opened
+  }
+
+  it("opens the list, which leaves the question as it was", async () => {
+    const { client } = await askNotKept()
+    await fireEvent.press(screen.getByTestId("joining-question-compare"))
+    expect(mockRouter.push.mock.calls).toEqual([["/account/differences"]])
+
+    const page = await render(<DifferencesContent client={client} />)
+    for (const text of [
+      "2 subjects have a different name, colour or note here. Your account keeps its own.",
+      "On this phone: Algèbre",
+      "In your account: Maths",
+    ])
+      expect(screen.getByText(text)).toBeOnTheScreen()
+    // Nothing was decided yet.
+    expect(
+      screen.queryByText("The values in your account were kept."),
+    ).toBeNull()
+
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }))
+    expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
+    await page.unmount()
+    expect(namesOf(client)).toEqual(["beginJoin"])
+    expect(getJoining(client).getState()).toMatchObject({ step: "ask", sheet })
+  })
+
+  it.each([
+    ["add", ["answerJoin", "add"]],
+    ["do-not-add", ["answerJoin", "doNotAdd"]],
+    ["cancel", ["cancelJoin"]],
+  ])("answers %s after the list was read", async (button, call) => {
+    const { client } = await askNotKept()
+    const page = await render(<DifferencesContent client={client} />)
+    await page.unmount()
+    await render(<JoiningContent client={client} identity={IDENTITIES.apple} />)
+    await settle()
+    await fireEvent.press(
+      screen.getAllByTestId(`joining-question-${button}`).at(-1)!,
+    )
+    await settle()
+    expect(client.calls.slice(1)).toEqual([call])
+  })
+
+  it("says what would be lost even when both sides hold nothing", async () => {
+    await open({
+      joinStep: {
+        step: "ask",
+        sheet: { ...SHEETS.bothEmpty, notKept: DIFFERENCES },
+      },
+    })
+    await settle()
+    expect(screen.getByTestId("joining-question-compare")).toBeOnTheScreen()
+    expect(
+      screen.getByRole("button", {
+        name: "Continue. The different values on this phone are erased.",
+      }),
+    ).toBeOnTheScreen()
+  })
+
+  it.each([
+    ["add", "add"],
+    ["do-not-add", "doNotAdd"],
+  ])("sends the same answers under other names: %s", async (button, choice) => {
+    const { client } = await open({
+      joinStep: {
+        step: "ask",
+        sheet: { ...sheet, added: SHEETS.bothEmpty.added },
+      },
+    })
+    await settle()
+    expect(screen.getByTestId("joining-question-title")).toHaveTextContent(
+      "Your account has other values",
+    )
+    await fireEvent.press(screen.getByTestId(`joining-question-${button}`))
+    await settle()
+    expect(client.calls.at(-1)).toEqual(["answerJoin", choice])
+  })
+
+  it("closes the list when there is nothing to compare", async () => {
+    const { client } = await open({
+      joinStep: { step: "ask", sheet: SHEETS.full },
+    })
+    await settle()
+    expect(screen.queryByTestId("joining-question-compare")).toBeNull()
+    await render(<DifferencesContent client={client} />)
+    expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
   })
 })

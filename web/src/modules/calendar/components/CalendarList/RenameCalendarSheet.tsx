@@ -1,7 +1,11 @@
 import type { TFunction } from "i18next"
 import { useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import {
+  AppButton,
+  ResponsiveSheet,
+  SheetAnswers,
+} from "@timecalendar/design/components"
 import { useRenameCalendarMutation } from "../../data/queries/calendars"
 import { openWorkspace, workspaceActions } from "../../store/calendarStore"
 import type { SavedCalendar } from "../../types"
@@ -16,8 +20,11 @@ export type RenameCalendarSheetProps = {
   /** The calendar to rename; null while the sheet is closed. */
   calendar: SavedCalendar | null
   onClose: () => void
-  /** `isShared`: the server has the new name too, for everyone. */
-  onRenamed: (id: string, name: string, isShared: boolean) => void
+  /**
+   * Saves the name in this browser. `isShared`: the server has it too, for
+   * everyone. Without that, the sheet stays open when it is refused.
+   */
+  onRenamed: (id: string, name: string, isShared: boolean) => Promise<void>
 }
 
 /**
@@ -54,18 +61,21 @@ export function RenameCalendarSheet({
       title={t("calendarList.renameSheet.title")}
       width={420}
       actions={
-        <>
-          <AppButton
-            variant="text"
-            onClick={close}
-            disabled={mutation.isPending}
-          >
-            {t("calendarList.renameSheet.cancel")}
-          </AppButton>
+        <SheetAnswers
+          cancel={
+            <AppButton
+              variant="text"
+              onClick={close}
+              disabled={mutation.isPending}
+            >
+              {t("calendarList.renameSheet.cancel")}
+            </AppButton>
+          }
+        >
           <AppButton type="submit" form={formId} loading={mutation.isPending}>
             {t("calendarList.renameSheet.save")}
           </AppButton>
-        </>
+        </SheetAnswers>
       }
     >
       {calendar && (
@@ -78,22 +88,22 @@ export function RenameCalendarSheet({
           onSubmit={({ name }) => {
             if (submitting.current || mutation.isPending) return
             submitting.current = true
-            void openWorkspace().then(({ backend }) => {
+            void openWorkspace().then(async ({ backend }) => {
               // Before the server has a name that this page cannot save.
               if (workspaceActions.refuseWhenOutdated()) {
                 submitting.current = false
                 return
               }
               if (backend.account) {
+                await onRenamed(calendar.id, name, false)
                 submitting.current = false
-                onRenamed(calendar.id, name, false)
                 return
               }
               mutation.mutate(
                 { token: calendar.token, name },
                 {
                   onSuccess: ({ name: serverName }) => {
-                    onRenamed(calendar.id, serverName, true)
+                    void onRenamed(calendar.id, serverName, true)
                     mutation.reset()
                   },
                   onSettled: () => {

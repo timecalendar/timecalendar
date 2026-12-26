@@ -36,7 +36,7 @@ export interface CalendarWindowRead {
 export type CalendarWindowReader = (request: {
   chunks: readonly ChunkRange[]
   displayZone: string
-}) => Promise<CalendarWindowRead>
+}) => CalendarWindowRead | Promise<CalendarWindowRead>
 
 export interface ChunkEntry {
   start: ChunkStart
@@ -86,7 +86,7 @@ const EMPTY_CHECKLIST: ChecklistProgressMap = new Map()
 // after an unrelated table write (a checklist tick, another chunk's rows) decodes
 // FRESH objects for the same content; comparing structurally keeps the chunk's
 // revision, so every cached page presentation over it stays valid.
-function sameValue(left: unknown, right: unknown): boolean {
+export function sameValue(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true
   if (left instanceof Date || right instanceof Date) {
     return (
@@ -219,15 +219,21 @@ export function createCalendarWindowStore(options: {
       }
     }
     const zone = displayZone
-    options
-      .reader({
+    const settle = (result: CalendarWindowRead) =>
+      complete(batch, starts, result)
+    const refuse = (error: unknown) => fail(batch, starts, error)
+    let result: ReturnType<CalendarWindowReader>
+    try {
+      result = options.reader({
         chunks: starts.map((start) => chunkRange(start, zone)),
         displayZone: zone,
       })
-      .then(
-        (result) => complete(batch, starts, result),
-        (error: unknown) => fail(batch, starts, error),
-      )
+    } catch (error) {
+      refuse(error)
+      return
+    }
+    if (result instanceof Promise) result.then(settle, refuse)
+    else settle(result)
   }
 
   function complete(
@@ -387,6 +393,7 @@ export type PageEventFilter = HiddenEventFilter & {
 /**
  * The page's chunk rows with the user's filters applied. A page whose chunk
  * has not been read yet is `loading` with no events, never a ready empty page.
+ * A cancelled class stays: its tile is drawn crossed out.
  */
 export function selectPageEvents(
   snapshot: CalendarWindowSnapshot,
@@ -410,7 +417,6 @@ export function selectPageEvents(
       ? EMPTY_EVENTS
       : entry.events.filter(
           (event) =>
-            !event.canceled &&
             !isHiddenByUser(event, filter) &&
             (event.identity.source === "personal" ||
               (event.userCalendarId !== undefined &&

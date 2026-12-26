@@ -1,3 +1,4 @@
+import type { DateMove, SeenDate } from "@timecalendar/client-core/events"
 import { subjectKeyOf } from "../business/longTitles"
 import { fillClassCopies } from "./classMarkEdits"
 import {
@@ -17,6 +18,7 @@ import type {
   TableAccess,
   TableWrites,
   WorkspaceBackend,
+  WrittenEdit,
 } from "./workspaceBackend"
 import {
   canComeAgain,
@@ -24,12 +26,13 @@ import {
   saveMissing,
   type Verdicts,
 } from "./missingAt"
-import { ClosedCalendarError } from "./storeErrors"
-import { newId } from "./workspaceEdits"
+import { ClosedCalendarError, UndoRefusedError } from "./storeErrors"
+import { hasOwner, newId, onceAt, repeatOf } from "./workspaceEdits"
 import {
   type CalendarRow,
   keyOf,
   type ItemTable,
+  type PersonalEventRow,
   type SupportTable,
   type TimetableRow,
   type WorkspaceRows,
@@ -58,6 +61,13 @@ export type ItemChange = { table: ItemTable; key: string } & (
   | { type: "set"; before: Fields; after: Fields }
 )
 
+/** A calendar comes from its link: the device never makes one by itself. */
+type RepairedTable = Exclude<ItemTable, "calendars">
+
+/** An account never takes a deleted id of these again. */
+const hasNewIds = (table: ItemTable) =>
+  table === "personalEvents" || table === "tasks"
+
 /** What a write can do. Everything it does is saved, or nothing is. */
 export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
   /** The workspace of an account: a calendar's name is the student's own. */
@@ -83,6 +93,31 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
     fields: Partial<WorkspaceRows[T]>,
     created?: WorkspaceRows[T],
   ) => Promise<void>
+  /**
+   * Adds an item that the device makes by itself, such as the copy of a series
+   * for one of its dates. One that is there gets the fields that it never had:
+   * an emptied one stays empty. Nobody typed it, so an account receives it
+   * without a time, and an undo leaves it. What the student types in it is a
+   * `set` in the same write, and the account receives the two apart. The field is
+   * then the student's, whichever comes first.
+   *
+   * Rejects for the id of an event or a task of an account whose deletion was not
+   * sent yet. It would bring the item back everywhere: give another id.
+   */
+  fill: <T extends RepairedTable>(
+    table: T,
+    row: WorkspaceRows[T],
+  ) => Promise<void>
+  /**
+   * Changes values that only follow others, such as those of a series. As for
+   * `fill`, nobody typed them, and what the student types in the same write stays.
+   * A missing item is left missing.
+   */
+  repair: <T extends RepairedTable>(
+    table: T,
+    key: string,
+    fields: Partial<WorkspaceRows[T]>,
+  ) => Promise<void>
   /** Removes an item. */
   remove: (table: ItemTable, key: string) => Promise<void>
   /** Saves what can be fetched or computed again: never part of an undo. */
@@ -91,9 +126,23 @@ export type WorkspaceTransaction = Pick<TableAccess, "all"> & {
     row: WorkspaceRows[T],
   ) => Promise<void>
   forget: (table: SupportTable, key: string) => Promise<void>
+  /**
+   * What comes next is another edit. An item changed before and after it is then sent
+   * twice, each time in its place, for a work whose order counts for the other devices.
+   */
+  separate: () => void
+  /** Says where the edit puts a date: what is open on it goes there too, once it is saved. */
+  moved: (move: DateMove) => void
+  /** The same transaction, for changes that the undo of the edit must leave. */
+  readonly withoutUndo: WorkspaceTransaction
 }
 
 export type WorkspaceWork<R> = (tx: WorkspaceTransaction) => Promise<R>
+
+/** Whole tables, as a write leaves them. */
+export type WrittenTables = {
+  [T in Exclude<WorkspaceTable, "meta">]?: WorkspaceRows[T][]
+}
 
 const same = (a: unknown, b: unknown) =>
   a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -117,7 +166,10 @@ export function openDraft<Rows>(
 ) {
   type Name = keyof Rows & string
   const writes: TableWrites<Rows> = new Map()
-  const order: [Name, string][] = []
+  type Edit = { writes: TableWrites<Rows>; order: [Name, string][] }
+  const startEdit = (): Edit => ({ writes: new Map(), order: [] })
+  let edit = startEdit()
+  const edits = [edit]
   /** Read once per transaction: nobody else can write meanwhile. */
   const rows = new Map<Name, Map<string, object | null>>()
   const loads = new Map<Name, Promise<void>>()
@@ -135,7 +187,11 @@ export function openDraft<Rows>(
   }
   return {
     writes,
-    order,
+    edits,
+    separate: () => {
+      edit = startEdit()
+      edits.push(edit)
+    },
     load: (table: Name) => {
       const load = loads.get(table) ?? read(table)
       loads.set(table, load)
@@ -149,9 +205,11 @@ export function openDraft<Rows>(
     rowOf: <T extends Name>(table: T, key: string) =>
       (rows.get(table)?.get(key) ?? undefined) as Rows[T] | undefined,
     write: (table: Name, key: string, row: object | null) => {
-      const written = writes.get(table) ?? new Map<string, object | null>()
-      if (!written.has(key)) order.push([table, key])
-      writes.set(table, written.set(key, row))
+      if (!edit.writes.get(table)?.has(key)) edit.order.push([table, key])
+      for (const all of [writes, edit.writes]) {
+        const written = all.get(table) ?? new Map<string, object | null>()
+        all.set(table, written.set(key, row))
+      }
       rows.get(table)?.set(key, row)
     },
   }
@@ -161,14 +219,63 @@ export function openDraft<Rows>(
 const heldTimetables = (held: EventCache, calendars: readonly CalendarRow[]) =>
   Object.values(mergeTimetables([], held, calendars))
 
-type Draft = ReturnType<typeof openDraft<WorkspaceRows>>
+/**
+ * Who wrote each field in an edit. One that the student types is theirs, before
+ * or after what the device writes by itself there.
+ */
+function openRepairs({ assumed = () => [] }: Pick<TableAccess, "assumed">) {
+  type Writers = Map<string, Map<string, "student" | "device">>
+  let writers: Writers = new Map()
+  /** Those of each edit, like the `edits` of the draft. */
+  const all = [writers]
+  const idOf = (table: WorkspaceTable, key: string) =>
+    JSON.stringify([table, key])
+  const writerOf = (table: WorkspaceTable, key: string, field: string) =>
+    writers.get(idOf(table, key))?.get(field)
+  const noteAs =
+    (writer: "student" | "device") =>
+    (table: ItemTable, key: string, fields: Fields): void => {
+      const noted = Object.keys(fields).map((name) => [name, writer] as const)
+      const id = idOf(table, key)
+      writers.set(id, new Map([...(writers.get(id) ?? []), ...noted]))
+    }
+  return {
+    separateWriters: () => {
+      writers = new Map()
+      all.push(writers)
+    },
+    noteTyped: noteAs("student"),
+    noteRepair: noteAs("device"),
+    noteRemoved: (table: ItemTable, key: string) => {
+      writers.delete(idOf(table, key))
+    },
+    isTyped: (table: ItemTable, key: string, field: string) =>
+      writerOf(table, key, field) === "student",
+    isRepairIn:
+      (edit: number) => (table: WorkspaceTable, key: string, field: string) =>
+        all[edit]?.get(idOf(table, key))?.get(field) === "device",
+    /** What `row` really has, and not what a screen shows without it. */
+    withoutAssumed: (table: ItemTable, key: string, row: Fields): Fields => {
+      const names = assumed(table, key).filter(
+        (name) => writerOf(table, key, name) === undefined,
+      )
+      return Object.fromEntries(
+        Object.entries(row).filter(([name]) => !names.includes(name)),
+      )
+    },
+  }
+}
+
+type Draft = ReturnType<typeof openDraft<WorkspaceRows>> &
+  ReturnType<typeof openRepairs>
 
 const recordInto = (
-  { load, loading, rowOf, rowsOf, write }: Draft,
-  changes: ItemChange[],
+  draft: Draft,
+  { changes, moves }: { changes: ItemChange[]; moves: DateMove[] },
   isAccount: boolean,
   held: () => EventCache,
 ): WorkspaceTransaction => {
+  const { load, loading, rowOf, rowsOf, write, noteTyped, noteRepair } = draft
   const set = (
     table: ItemTable,
     key: string,
@@ -188,9 +295,14 @@ const recordInto = (
       before[name] = row?.[name] === undefined ? nothing : row[name]
       after[name] = fields[name]
     }
-    const next: Fields = { ...(row ?? created), ...after }
-    for (const name of changed) if (next[name] === undefined) delete next[name]
+    // An account sends the fields in the order of the row: the last written come last.
+    const next: Fields = { ...(row ?? created) }
+    for (const name of changed) {
+      delete next[name]
+      if (after[name] !== undefined) next[name] = after[name]
+    }
     write(table, key, next)
+    noteTyped(table, key, after)
     changes.push({ type: "set", table, key, before, after })
     if (table !== "subjects") return
     // An old tab, or an editor opened before the refresh, knows the cut title.
@@ -201,6 +313,27 @@ const recordInto = (
       )
       if (alike.length > 0) set(table, copy.key, Object.fromEntries(alike))
     }
+  }
+  /** Not among `changes`: an undo takes back only what the student did. */
+  const repair = (
+    table: ItemTable,
+    key: string,
+    fields: Fields,
+    isWanted: (value: unknown, here: unknown) => boolean,
+  ) => {
+    const row: Fields = rowOf(table, key) ?? {}
+    const here = draft.withoutAssumed(table, key, row)
+    const written = Object.fromEntries(
+      Object.entries(fields).filter(
+        ([name, value]) =>
+          value !== undefined &&
+          !draft.isTyped(table, key, name) &&
+          isWanted(value, here[name]),
+      ),
+    )
+    if (Object.keys(written).length === 0) return
+    write(table, key, { ...row, ...written })
+    noteRepair(table, key, written)
   }
   return {
     isAccount,
@@ -217,7 +350,24 @@ const recordInto = (
       const key = keyOf(table, row)
       if (rowOf(table, key)) return
       write(table, key, row)
+      noteTyped(table, key, row)
       changes.push({ type: "add", table, key, row })
+    },
+    fill: async (table, row) => {
+      await load(table)
+      const key = keyOf(table, row)
+      // Both in one transaction, the account would hear of no deletion.
+      const isRemoved = draft.writes.get(table)?.get(key) === null
+      if (isAccount && hasNewIds(table) && isRemoved)
+        throw new Error(
+          `The item ${key} was deleted: what the device makes by itself needs another id`,
+        )
+      repair(table, key, row, (_, here) => here === undefined)
+    },
+    repair: async (table, key, fields) => {
+      await load(table)
+      if (!rowOf(table, key)) return
+      repair(table, key, fields, (value, here) => !same(value, here))
     },
     set: async (table, key, fields, created) => {
       await load(table)
@@ -242,6 +392,7 @@ const recordInto = (
       const row = rowOf(table, key)
       if (!row) return
       write(table, key, null)
+      draft.noteRemoved(table, key)
       changes.push({ type: "remove", table, key, row })
     },
     keep: async (table, row) => {
@@ -253,6 +404,14 @@ const recordInto = (
       const load = loading(table)
       if (load) await load
       write(table, key, null)
+    },
+    separate: () => {
+      draft.separate()
+      draft.separateWriters()
+    },
+    moved: (move) => void moves.push(move),
+    get withoutUndo() {
+      return recordInto(draft, { changes: [], moves }, isAccount, held)
     },
   }
 }
@@ -269,6 +428,8 @@ const searches = new WeakMap<WorkspaceBackend, string>()
  * other page know it too. `withTimetables: false` makes room: the server can send
  * the timetables again, except those of the calendars that it no longer has.
  * `held` are the timetables of this page, which a full storage did not save.
+ * `onWritten` gets the tables that changed, at the end of the transaction: it can still
+ * fail then.
  */
 export async function writeWorkspace<R>(
   backend: WorkspaceBackend,
@@ -277,17 +438,25 @@ export async function writeWorkspace<R>(
     withTimetables = true,
     verdicts = () => ({}),
     held = () => ({}),
+    onWritten,
   }: {
     withTimetables?: boolean
     verdicts?: () => Verdicts
     held?: () => EventCache
+    onWritten?: ((written: WrittenTables) => void) | undefined
   } = {},
 ) {
   const isAccount = backend.account !== undefined
   const { comparison, search, ...result } = await backend.transaction(
     async (tables) => {
-      const draft = openDraft(tables, keyOf)
-      const unrecorded = recordInto(draft, [], isAccount, held)
+      const draft = { ...openDraft(tables, keyOf), ...openRepairs(tables) }
+      const moves: DateMove[] = []
+      const unrecorded = recordInto(
+        draft,
+        { changes: [], moves },
+        isAccount,
+        held,
+      )
       if (!isAccount && (await readGiven(unrecorded)))
         throw new ClosedCalendarError()
       let comparison = isAccount
@@ -298,7 +467,9 @@ export async function writeWorkspace<R>(
         fillClassCopies(unrecorded, known, held(), newerMarksOf)
       let search = await fillCopies(searches.get(backend))
       const changes: ItemChange[] = []
-      const value = await work(recordInto(draft, changes, isAccount, held))
+      const value = await work(
+        recordInto(draft, { changes, moves }, isAccount, held),
+      )
       // The edit can make room for a calendar of the same block.
       if (comparison?.isWaiting)
         comparison = await importLegacyBlock(
@@ -317,12 +488,7 @@ export async function writeWorkspace<R>(
         ],
         () => unrecorded.all("subjects"),
       )
-      const isEdited = (subject: string) =>
-        changes.some(
-          ({ table, key }) => table === "subjects" && key === subject,
-        )
-      for (const { key, ...subject } of copies)
-        await unrecorded.set("subjects", key, subject, { key })
+      for (const subject of copies) await unrecorded.fill("subjects", subject)
       if (!isAccount)
         await rememberEdits(unrecorded, changes, comparison !== null)
       const timetables = withTimetables
@@ -339,17 +505,24 @@ export async function writeWorkspace<R>(
       )
       for (const row of timetables.filter(canGo))
         draft.write("timetables", row.token, null)
-      await tables.save(draft.writes, {
-        order: draft.order,
-        copies: new Set(
-          copies.map(({ key }) => key).filter((key) => !isEdited(key)),
-        ),
-      })
+      const edits = draft.edits.map((edit, rank): WrittenEdit => ({
+        ...edit,
+        isRepair: draft.isRepairIn(rank),
+      }))
+      await tables.save(draft.writes, edits)
+      if (onWritten) {
+        const written: WrittenTables = {}
+        for (const table of draft.writes.keys())
+          if (table !== "meta")
+            Object.assign(written, { [table]: await tables.all(table) })
+        onWritten(written)
+      }
       return {
         comparison,
         search,
         value,
         changes,
+        moves,
         withTimetables,
         /** The old block cannot be read, and may hold calendars. */
         isBlockMissing: !isAccount && !comparison && calendars.length === 0,
@@ -366,17 +539,17 @@ export async function writeWorkspace<R>(
  * wrote are restored: what was changed since, here or in another tab, stays.
  * An account never takes a deleted id again, so there an event or a task comes
  * back as a new item. Running the work twice adds it once.
+ *
+ * Refused when an event that it would change is in a series now, made elsewhere since:
+ * the undo is of one date, and would write them all. A deleted event still comes back.
+ * Refused too when it would give a task to an event that is gone.
  */
 export const undoWork = (
   changes: readonly ItemChange[],
 ): WorkspaceWork<void> => {
   const newIds = new Map(
     changes
-      .filter(
-        ({ type, table }) =>
-          type === "remove" &&
-          (table === "personalEvents" || table === "tasks"),
-      )
+      .filter(({ type, table }) => type === "remove" && hasNewIds(table))
       .map(({ key }) => [key, newId()]),
   )
   return async (tx) => {
@@ -389,22 +562,42 @@ export const undoWork = (
             id: idOf(key),
             ...(typeof row.owner === "string" && { owner: idOf(row.owner) }),
           }
+    const writtenTasks: Fields[] = []
     for (const change of [...changes].reverse()) {
       const { table } = change
       const key = idOf(change.key)
+      if (
+        table === "personalEvents" &&
+        change.type !== "remove" &&
+        (await repeatOf(tx, key))
+      )
+        throw new UndoRefusedError()
       const row: Fields | undefined = await tx.get(table, key)
       if (change.type === "remove") {
-        const removed: object = renamed(change.key, change.row)
-        await tx.add(table, removed as WorkspaceRows[typeof table])
+        const removed = renamed(change.key, change.row)
+        if (table === "tasks") writtenTasks.push(removed)
+        await tx.add(table, removed as object as WorkspaceRows[typeof table])
       } else if (change.type === "add") {
         if (isSameRow(row, renamed(change.key, change.row)))
           await tx.remove(table, key)
       } else if (row) {
-        const restored = Object.entries(change.before).filter(([name]) =>
-          same(row[name], change.after[name]),
+        const restored: Fields = Object.fromEntries(
+          Object.entries(change.before).filter(([name]) =>
+            same(row[name], change.after[name]),
+          ),
         )
-        await tx.set(table, key, Object.fromEntries(restored))
+        if (table === "tasks") writtenTasks.push(restored)
+        if (table === "personalEvents" && restored.time) {
+          const [from, to] = [change.after, change.before].map(({ time }) =>
+            onceAt(key, time as PersonalEventRow["time"]),
+          ) as [SeenDate, SeenDate]
+          tx.moved({ from, to })
+        }
+        await tx.set(table, key, restored)
       }
     }
+    // Only now: the undo itself may have brought the event back after its task.
+    for (const task of writtenTasks)
+      if (!(await hasOwner(tx, task))) throw new UndoRefusedError()
   }
 }

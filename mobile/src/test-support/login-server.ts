@@ -29,7 +29,7 @@ export const secureStoreMock = {
     (key: string, value: string, _options?: object): Promise<void> =>
       use("write").then(() => void secureItems.set(key, value)),
   ),
-  deleteItemAsync: jest.fn((key: string) =>
+  deleteItemAsync: jest.fn((key: string): Promise<void> =>
     use("write").then(() => void secureItems.delete(key)),
   ),
 }

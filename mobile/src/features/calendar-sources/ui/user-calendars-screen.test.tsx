@@ -4,6 +4,7 @@ import {
   useUserCalendars,
   useUserCalendarsLoaded,
 } from "@/features/calendar-sources/data"
+import { saveRefreshProblems } from "@/features/calendar-sources/data/user-calendars/refresh-problems"
 import i18n from "@/i18n"
 import { usePlatform } from "@/test-support/platform"
 
@@ -20,6 +21,9 @@ import { UserCalendarsScreen } from "./user-calendars-screen"
 jest.mock("@/features/calendar-sources/data", () => ({
   ...jest.requireActual<object>(
     "@/features/calendar-sources/data/effective-name",
+  ),
+  ...jest.requireActual<object>(
+    "@/features/calendar-sources/data/user-calendars/refresh-problems",
   ),
   useUserCalendars: jest.fn(),
   useUserCalendarsLoaded: jest.fn(),
@@ -87,6 +91,7 @@ function headerOptions() {
 
 beforeEach(() => {
   jest.clearAllMocks()
+  saveRefreshProblems(new Map())
   mockUseUserCalendars.mockReturnValue([])
   mockUseUserCalendarsLoaded.mockReturnValue(true)
 })
@@ -141,6 +146,44 @@ describe("UserCalendarsScreen", () => {
       params: { id: "cal-1" },
     })
   })
+
+  it.each([
+    ["en", "No longer updated"],
+    ["fr", "N’est plus mis à jour"],
+  ])(
+    "in %s, says on its row that a calendar is no longer updated",
+    async (locale, message) => {
+      await act(() => i18n.changeLanguage(locale))
+      saveRefreshProblems(
+        new Map([
+          [
+            "cal-1",
+            {
+              state: "school_silent",
+              since: "2026-12-01T12:00:00.000Z",
+              isEmpty: false,
+              needsNewLink: false,
+            },
+          ],
+        ]),
+      )
+      mockUseUserCalendars.mockReturnValue([
+        calendar(),
+        calendar({ id: "cal-2", name: "L3" }),
+      ])
+      await render(<UserCalendarsScreen />)
+      expect(
+        screen.getByRole("button", {
+          name: `ENSEEIHT, Toulouse INP. ${message}`,
+        }),
+      ).toBeTruthy()
+      expect(screen.getAllByText(message)).toHaveLength(1)
+      expect(
+        screen.getByRole("button", { name: "L3, Toulouse INP" }),
+      ).toBeTruthy()
+      await act(() => i18n.changeLanguage("en"))
+    },
+  )
 
   it.each([
     ["en", "This calendar is no longer available"],

@@ -1,4 +1,4 @@
-import { readTasks, type Task, useTasks } from "./tasks"
+import { loadTasksOfNow, readTasks, type Task, useTasks } from "./tasks"
 
 export interface ChecklistProgress {
   completed: number
@@ -17,32 +17,40 @@ function countProgress(tasks: readonly Task[]): ChecklistProgress {
   }
 }
 
+// Every read here asks for dates by their `eventKey`, and answers by the same key.
 function progressOf(
-  byEvent: ReadonlyMap<string, readonly Task[]>,
-  eventUids: readonly string[],
+  byDate: ReadonlyMap<string, readonly Task[]>,
+  dateKeys: readonly string[],
 ): ChecklistProgressMap {
   const progress = new Map<string, ChecklistProgress>()
-  for (const uid of eventUids) {
-    const tasks = byEvent.get(uid.trim())
-    if (tasks) progress.set(uid.trim(), countProgress(tasks))
+  for (const key of dateKeys) {
+    const tasks = byDate.get(key)
+    if (tasks) progress.set(key, countProgress(tasks))
   }
   return progress
 }
 
 /** One set-oriented checklist read, for a store that owns its own refresh. */
-export async function readChecklistProgress(
-  eventUids: readonly string[],
-): Promise<ChecklistProgressMap> {
-  return progressOf(readTasks().byEvent, eventUids)
+export function readChecklistProgress(
+  dateKeys: readonly string[],
+): ChecklistProgressMap {
+  return progressOf(readTasks().byDate, dateKeys)
+}
+
+/** The same from the database itself, for a read without a screen. */
+export function loadChecklistProgress(
+  dateKeys: readonly string[],
+): ChecklistProgressMap {
+  return progressOf(loadTasksOfNow().byDate, dateKeys)
 }
 
 /** One reactive, set-oriented checklist read for a whole summary screen. */
 export function useChecklistProgress(
-  eventUids: readonly string[],
+  dateKeys: readonly string[],
 ): ChecklistProgressMap {
-  const { byEvent } = useTasks()
-  // The same map for the same events, which starts an effect of the widgets: the
+  const { byDate } = useTasks()
+  // The same map for the same dates, which starts an effect of the widgets: the
   // compiler keeps it for a text, not for an array made again at each render.
-  const key = eventUids.join("\u0000")
-  return progressOf(byEvent, key.split("\u0000"))
+  const key = dateKeys.join("\u0000")
+  return progressOf(byDate, key.split("\u0000"))
 }

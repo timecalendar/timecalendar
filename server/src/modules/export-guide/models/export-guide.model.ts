@@ -13,6 +13,17 @@ export const INITIAL_EXPORT_GUIDE_PROVIDER_SLUGS = [
   "celcat",
   "generic",
 ] as const
+
+/**
+ * The guides that share a name, by the name. Students do not know which one
+ * they have: the apps show the screens and ask. Not in the list of providers.
+ */
+export const EXPORT_GUIDE_VARIANT_SLUGS = {
+  ade: ["ade-share", "ade-export"],
+  celcat: ["celcat-mail", "celcat-list"],
+} as const
+export type ExportGuideVariantSlug =
+  (typeof EXPORT_GUIDE_VARIANT_SLUGS)[keyof typeof EXPORT_GUIDE_VARIANT_SLUGS][number]
 export const EXPORT_GUIDE_MIME_TYPES = [
   "image/png",
   "image/jpeg",

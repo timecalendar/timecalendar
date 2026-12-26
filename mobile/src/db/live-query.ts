@@ -28,7 +28,9 @@ function dependenciesMatch(left: unknown[], right: unknown[]): boolean {
   )
 }
 
-export function useLiveQuery<T extends Pick<AnySQLiteSelect, "_" | "then">>(
+export function useLiveQuery<
+  T extends Pick<AnySQLiteSelect, "_" | "then" | "all">,
+>(
   query: T,
   deps: unknown[] = [],
 ): { data: Awaited<T>; error: Error | undefined; updatedAt: Date | undefined } {
@@ -60,35 +62,44 @@ export function useLiveQuery<T extends Pick<AnySQLiteSelect, "_" | "then">>(
     // `then` could setData against a stale subscription. `active` closes that gap.
     let active = true
 
-    const runRead = () => {
-      query
-        .then((rows) => {
-          if (!active) return
-          setResult({
-            request: deps,
-            data: rows as Awaited<T>,
-            error: undefined,
-            updatedAt: new Date(),
-          })
-        })
-        .catch((e: unknown) => {
-          if (active) {
-            setResult({
-              request: deps,
-              data: [] as Awaited<T>,
-              error: e as Error,
-              updatedAt: undefined,
-            })
-          }
-        })
+    const show = (rows: unknown) =>
+      setResult({
+        request: deps,
+        data: rows as Awaited<T>,
+        error: undefined,
+        updatedAt: new Date(),
+      })
+    const fail = (error: unknown) =>
+      setResult({
+        request: deps,
+        data: [] as Awaited<T>,
+        error: error as Error,
+        updatedAt: undefined,
+      })
+
+    // In the task of the change, without a promise: React then draws this read together
+    // with those of the stores, and not in a second draw of the same screens.
+    const readAgain = () => {
+      try {
+        show(query.all())
+      } catch (error) {
+        fail(error)
+      }
     }
 
     // The INITIAL read runs immediately so first paint is never delayed; only
     // change-triggered re-reads are coalesced.
-    runRead()
+    query.then(
+      (rows) => {
+        if (active) show(rows)
+      },
+      (error: unknown) => {
+        if (active) fail(error)
+      },
+    )
 
     // A burst of changes gives one read, always after its last event.
-    const unsubscribe = subscribeToTableChanges([table], runRead)
+    const unsubscribe = subscribeToTableChanges([table], readAgain)
 
     return () => {
       active = false

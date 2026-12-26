@@ -18,6 +18,7 @@ import {
 import { Colors, MinTouchTarget, Radii, Spacing } from "@/theme"
 
 import { ImportProgressView } from "./import-progress-view"
+import type { ScanRefusal } from "./use-qr-import-controller"
 
 // The camera chrome is always dark, whatever the app scheme: it sits on a live
 // camera feed, like the system Camera and Code Scanner.
@@ -37,8 +38,13 @@ interface ScannerProps {
 export function QrScannerView({
   active,
   onBarcodeScanned,
+  refusal,
   invalidScans,
-}: ScannerProps & { active: boolean; invalidScans: number }) {
+}: ScannerProps & {
+  active: boolean
+  refusal: ScanRefusal | null
+  invalidScans: number
+}) {
   const { t } = useTranslation()
   const [torch, setTorch] = useState(false)
   const pill = useInvalidPayloadPill(invalidScans)
@@ -102,7 +108,11 @@ export function QrScannerView({
                     type="label"
                     style={[styles.pillText, { color: media.text }]}
                   >
-                    {t("calendarSources.qrScan.notACalendar")}
+                    {t(
+                      refusal === "sameCode"
+                        ? "calendarSources.qrScan.sameCode"
+                        : "calendarSources.qrScan.notACalendar",
+                    )}
                   </ThemedText>
                 </View>
               </GlassSurface>

@@ -1,4 +1,5 @@
 import { toExamOverridesLookup } from "@timecalendar/client-core/exams"
+import { cleanTaskText } from "@timecalendar/client-core/tasks"
 
 import { and, calendarEvents, db, eq, gt, useLiveQuery } from "@/db"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
@@ -21,11 +22,13 @@ import {
   removeTask as deleteTask,
   setTaskDone,
   setTaskText,
+  type TaskTarget,
   type TaskUndo,
   undoTaskEdit,
   useTasks,
 } from "@/features/event-checklists/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
+import { EventChangedError } from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import {
   useSubjectOverrideSnapshot,
@@ -39,6 +42,7 @@ import {
   isVisibleOwner,
   joinTasks,
   MAX_EXAMS,
+  onceForExams,
   selectAllUpcomingExams,
   selectDismissedUpcomingExams,
   selectExamsWithoutClass,
@@ -78,13 +82,14 @@ function useOwnedTasks(): {
     hiddenNames: new Set(namedHiddenEvents),
     visibleCalendarIds,
   }
+  // The classes come last: like everywhere else, one wins over an event with its id.
   // A class of a calendar that is not in the list any more cannot be shown again.
   const present = [
+    ...decodePersonalEventRows(book.eventRows).accepted,
     ...decodeSyncedEventRows(book.classRows).accepted.filter(
       ({ userCalendarId }) =>
         userCalendarId !== undefined && calendarIds.has(userCalendarId),
     ),
-    ...decodePersonalEventRows(book.eventRows).accepted,
   ]
   // Hide-by-name matches the feed title, so the filter runs first; the owner
   // rows then take the student's custom title and color like every other
@@ -165,8 +170,14 @@ export function useTasksHub({
   const examTypeUids = new Set(examRows.data.map((row) => row.uid))
   const examOverrides = toExamOverridesLookup(overrides)
   const groups = groupTasks(owned.tasks, now, zone, owned.withoutClass)
-  const allUpcomingExams = selectAllUpcomingExams(
+  const examEvents = onceForExams(
     upcoming.events,
+    upcoming.stored,
+    { now, to },
+    examOverrides,
+  )
+  const allUpcomingExams = selectAllUpcomingExams(
+    examEvents,
     examTypeUids,
     now,
     zone,
@@ -174,7 +185,7 @@ export function useTasksHub({
   )
   const exams = allUpcomingExams.slice(0, MAX_EXAMS)
   const dismissedExams = selectDismissedUpcomingExams(
-    upcoming.events,
+    examEvents,
     examTypeUids,
     now,
     zone,
@@ -218,15 +229,15 @@ export function useTask(uuid: string | undefined): ChecklistItem | undefined {
 /** What the student changed on a task that has no class. */
 export interface TaskChange {
   content?: string | undefined
-  /** The class or event to put it on. */
-  eventUid?: string | undefined
+  /** The class or the date to put it on. */
+  target?: TaskTarget | undefined
 }
 
 export interface TaskActions {
   /** Tick or untick a task; `true` when the write persisted. */
   setChecked: (uuid: string, isChecked: boolean) => Promise<boolean>
   /** Append a task to an event's checklist; `true` when it persisted. */
-  addTask: (eventUid: string, content: string) => Promise<boolean>
+  addTask: (target: TaskTarget, content: string) => Promise<boolean>
   /** Change the text of a task, its class or both; what `undoEdit` needs. */
   changeTask: (
     uuid: string,
@@ -238,12 +249,15 @@ export interface TaskActions {
   undoEdit: (undo: TaskUndo) => Promise<boolean>
   /** True after a write threw — the screen shows an accessible notice. */
   failed: boolean
+  /** It threw because the date is not the one of the screen any more. */
+  hasChanged: boolean
 }
 
 // The hub's writes go through the event-checklists repository (the one owner of the
 // tasks); a throw is recorded under "tasks-hub/<action>".
 export function useTaskActions(): TaskActions {
-  const { run, failed } = useRecordedAction("tasks-hub")
+  const { run, failed, error } = useRecordedAction("tasks-hub")
+  const zone = useDisplayZone()
 
   const runWithUndo = async (action: string, write: () => TaskUndo) => {
     let undo: TaskUndo | undefined
@@ -256,16 +270,20 @@ export function useTaskActions(): TaskActions {
   return {
     setChecked: (uuid, isChecked) =>
       run("setChecked", async () => void setTaskDone(uuid, isChecked)),
-    addTask: (eventUid, content) =>
-      run("add", async () => void addTaskToEvent(eventUid, content.trim())),
-    changeTask: (uuid, { content, eventUid }) =>
-      runWithUndo("change", () =>
-        eventUid === undefined
-          ? setTaskText(uuid, content?.trim() ?? "")
-          : attachTask(uuid, eventUid, content?.trim()),
-      ),
+    addTask: (target, content) =>
+      run("add", async () => {
+        addTaskToEvent(target, cleanTaskText(content))
+      }),
+    changeTask: (uuid, { content, target }) =>
+      runWithUndo("change", () => {
+        if (target === undefined)
+          return setTaskText(uuid, cleanTaskText(content ?? ""))
+        const text = content === undefined ? undefined : cleanTaskText(content)
+        return attachTask(uuid, target, text)
+      }),
     removeTask: (uuid) => runWithUndo("remove", () => deleteTask(uuid)),
-    undoEdit: (undo) => run("undo", async () => undoTaskEdit(undo)),
+    undoEdit: (undo) => run("undo", async () => undoTaskEdit(undo, zone)),
     failed,
+    hasChanged: error instanceof EventChangedError,
   }
 }

@@ -50,6 +50,12 @@ export type ClientConfiguration = {
     readonly minimumVersion: string | null
   }
   readonly newAccounts: { readonly enabled: boolean }
+  /** The line "Répéter" of the form of a personal event. Synced or not. */
+  readonly repeat: {
+    readonly offered: boolean
+    /** The first version of the phone app that may offer it. */
+    readonly minimumVersion: string | null
+  }
 }
 
 export type Account = { readonly id: string; readonly createdAt: Instant }

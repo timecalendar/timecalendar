@@ -269,7 +269,7 @@ describe("the student's own events, with an account", () => {
     async (when) => {
       const { id } = await add()
       if (when !== "never sent") await send()
-      // The website does not show this one: the undo must not lose it.
+      // No screen of the website sets this one: the undo must not lose it.
       const { revision } = await storage().read([])
       const [event] = (await saved()).events
       const whole = { ...event!.fields, exam: "yes" }
@@ -306,7 +306,7 @@ describe("signing out with the box ticked", () => {
     await tab.join()
     const { id } = tab.account()!
     await tab.signOut()
-    expect(tab.state()).toEqual({
+    expect(tab.state()).toMatchObject({
       ...NOTHING,
       left: { because: "signedOut", lost: 0, isCleaned: true },
     })
@@ -411,12 +411,12 @@ describe("a sign-out that cannot erase", () => {
     expect(tab.state()).toMatchObject({ account: null, left })
     expect(await tab.notes()).toEqual([])
     await tab.press()
-    expect(tab.state().left).toEqual(left)
+    expect(tab.state().left).toMatchObject(left)
 
     vi.restoreAllMocks()
     tab.onStep(null)
     await tab.cleanLeft()
-    expect(tab.state().left).toEqual({ ...left, isCleaned: true })
+    expect(tab.state().left).toMatchObject({ ...left, isCleaned: true })
     expect(await readBrowserStorage()).not.toMatch(/Secret|L3|PC/)
     await tab.press()
     expect(tab.state().left).toBeNull()

@@ -11,7 +11,7 @@ import {
 import { canComeAgain } from "../../calendar/store/missingAt"
 import type {
   TableWrites,
-  WriteHistory,
+  WrittenEdit,
 } from "../../calendar/store/workspaceBackend"
 import type {
   ItemTable,
@@ -34,9 +34,11 @@ import {
   RECORD_TABLES,
   recordKey,
   type RecordRow,
+  toOffer,
   toRecord,
 } from "./accountRows"
 import {
+  assumedIn,
   calendarFromHere,
   calendarWithLink,
   setFields,
@@ -72,6 +74,19 @@ export async function readWorkspace<T extends WorkspaceTable>(
   return rowsForScreens(table, draft.rowsOf(source))
 }
 
+/** See `TableAccess`. The table was read before. */
+export const readAssumed =
+  (draft: AccountDraft) =>
+  (table: WorkspaceTable, key: string): readonly string[] => {
+    if (isSupport(table)) return []
+    const { kind, recordOf } = translationOf(table)
+    const present = draft.rowOf(
+      kind,
+      recordKey({ kind, record: recordOf(key) }),
+    )
+    return present ? assumedIn(table, present) : []
+  }
+
 /** Makes room in a full storage, without what the server cannot send again. */
 export async function dropTimetables(draft: AccountDraft) {
   const calendars = await readWorkspace(draft, "calendars")
@@ -103,10 +118,7 @@ async function queue(
   { queueEdit, now, newId }: EditContext,
   edit: Edit,
   records: readonly RecordRow[],
-  {
-    isRepair = false,
-    without = [],
-  }: { isRepair?: boolean; without?: readonly QueueRow[] } = {},
+  without: readonly QueueRow[] = [],
 ) {
   if (isOfThisBrowser(edit)) return
   await draft.load("queue")
@@ -120,7 +132,7 @@ async function queue(
   const isItsTask = isTaskOf(edit.record)
   const offers = draft
     .rowsOf("offers")
-    .map(({ offer }) => offer)
+    .map(toOffer)
     .filter(
       (offer) =>
         !offer.closed && (isIts(offer) || (hasTasks && isItsTask(offer))),
@@ -134,17 +146,7 @@ async function queue(
     now: now(),
     newId,
   })
-  for (const operation of operations) {
-    const isNew =
-      operation.do === "queue" &&
-      !rows.some(({ id }) => id === operation.row.id)
-    // Nobody edited this now: it must not replace what the account holds.
-    await run(
-      isRepair && isNew
-        ? { do: "queue", row: { ...operation.row, at: null } }
-        : operation,
-    )
-  }
+  for (const operation of operations) await run(operation)
 }
 
 const MARK_CHOICES = ["exam", "hidden"]
@@ -264,7 +266,41 @@ async function queueNewLink(
     ...toRecord(item),
     fields: Object.fromEntries(fields),
   }
-  await queue(draft, context, edit, [present], { without })
+  await queue(draft, context, edit, [present], without)
+}
+
+/**
+ * What the device wrote by itself, then what the student typed: two edits, so that
+ * the first one never wins over what is in the account. The first one makes a new
+ * item, whole.
+ */
+async function queueApart(
+  draft: AccountDraft,
+  context: EditContext,
+  item: RecordRow,
+  fields: JsonFields,
+  isRepair: (field: string) => boolean,
+  present?: RecordRow,
+) {
+  const pick = (isWanted: (field: string) => boolean): JsonFields =>
+    Object.fromEntries(
+      Object.entries(fields).filter(([name]) => isWanted(name)),
+    )
+  const repaired = pick(isRepair)
+  const typed = pick((name) => !isRepair(name))
+  const isRepaired = Object.keys(repaired).length > 0
+  const { kind, record } = item
+  const change = { do: "change", kind, record } as const
+  if (!present) {
+    const created = { do: "create", ...toRecord(item) } as const
+    if (!isRepaired) return queue(draft, context, created, [])
+    await queue(draft, context, { ...created, isRepair: true }, [])
+  } else if (isRepaired) {
+    const edit = { ...change, fields: repaired, isRepair: true } as const
+    await queue(draft, context, edit, [present])
+  }
+  if (Object.keys(typed).length > 0)
+    await queue(draft, context, { ...change, fields: typed }, [present ?? item])
 }
 
 /** Saves the fields of `row` that the account does not hold yet. */
@@ -274,18 +310,24 @@ async function saveItem(
   table: ItemTable,
   key: string,
   row: object,
-  isRepair: boolean,
+  isRepair: (field: string) => boolean,
 ) {
   const { putRow } = openOperations(draft)
   const { kind, recordOf, toRow, toAccount, required } = translationOf(table)
   const ref = { kind, record: recordOf(key) }
   const present = await findRecord(draft, ref)
   const shown: Record<string, unknown> = present ? { ...toRow(present) } : {}
+  // Filled with the very value that a screen shows, the account learns it.
+  if (present)
+    for (const name of assumedIn(table, present))
+      if (isRepair(name)) delete shown[name]
   const { fields: part, local } = toAccount(changesOf(shown, row))
   const fields = setFields(part)
   if (!present) {
-    const created: LocalRecord = {
+    const created: RecordRow = {
       ...ref,
+      key: recordKey(ref),
+      local,
       fields: { ...required?.(key), ...fields } as Fields,
       ...(kind === "calendar" && {
         calendar: calendarFromHere(
@@ -296,18 +338,11 @@ async function saveItem(
         ),
       }),
     }
-    await queue(draft, context, { do: "create", ...created }, [], { isRepair })
-    return putRow({ ...created, key: recordKey(ref), local })
+    await queueApart(draft, context, created, fields, isRepair)
+    return putRow(created)
   }
   // Written once: the copy of the class that the account has stays.
   if (present.fields.class) delete fields.class
-  const { class: copy, ...others } = fields
-  const change = (changed: JsonFields) =>
-    ({ do: "change", ...ref, fields: changed }) as const
-  if (copy)
-    await queue(draft, context, change({ class: copy }), [present], {
-      isRepair: true,
-    })
   const isNewLink = local?.token !== undefined
   const saved: RecordRow = {
     ...present,
@@ -322,9 +357,16 @@ async function saveItem(
     local: { ...present.local, ...local },
   }
   if (isNewLink)
-    await queueNewLink(draft, context, saved, present, Object.keys(others))
-  else if (Object.keys(others).length > 0)
-    await queue(draft, context, change(others), [present], { isRepair })
+    await queueNewLink(draft, context, saved, present, Object.keys(fields))
+  else
+    await queueApart(
+      draft,
+      context,
+      saved,
+      fields,
+      (name) => name === "class" || isRepair(name),
+      present,
+    )
   putRow(saved)
 }
 
@@ -337,35 +379,46 @@ const taskRows = async (
     ? (await readWorkspace(draft, table)).filter(({ id }) => id === key)
     : []
 
-/** Every row of `writes`, for those that come from no edit. */
-const orderOf = (writes: TableWrites) =>
-  [...writes].flatMap(([table, rows]) =>
+/** For rows that come from no edit. */
+const oneEdit = (writes: TableWrites): WrittenEdit => ({
+  writes,
+  order: [...writes].flatMap(([table, rows]) =>
     [...rows.keys()].map((key) => [table, key] as const),
-  )
+  ),
+  isRepair: () => false,
+})
 
-/** Puts `writes` in the draft, as the edits that they are. */
-export async function saveWorkspace(
+async function saveEdit(
   draft: AccountDraft,
   context: EditContext,
-  writes: TableWrites,
-  history: Partial<WriteHistory> = {},
+  { writes, order, isRepair }: WrittenEdit,
 ) {
-  const { order = orderOf(writes), copies } = history
   const isRemoved = (event: unknown) =>
     typeof event === "string" &&
     writes.get("personalEvents")?.get(event) === null
   for (const [table, key] of order) {
     const row = writes.get(table)?.get(key)
     if (isSupport(table)) draft.write(table, key, row ?? null)
-    else if (row) {
-      const isCopy = table === "subjects" && copies?.has(key) === true
-      await saveItem(draft, context, table, key, row, isCopy)
-    } else {
+    else if (row)
+      await saveItem(draft, context, table, key, row, (field) =>
+        isRepair(table, key, field),
+      )
+    else {
       // A task removed with its event is not an edit of its own.
       const [task] = await taskRows(draft, table, key)
       if (!isRemoved(task?.owner)) await removeItem(draft, context, table, key)
     }
   }
+}
+
+/** Puts `writes` in the draft, as the edits that they are. */
+export async function saveWorkspace(
+  draft: AccountDraft,
+  context: EditContext,
+  writes: TableWrites,
+  edits: readonly WrittenEdit[] = [oneEdit(writes)],
+) {
+  for (const edit of edits) await saveEdit(draft, context, edit)
   if (!RECORD_TABLES.some((table) => draft.writes.has(table))) return
   await noteUnsendable(draft, context)
   bumpRevision(draft)

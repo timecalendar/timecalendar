@@ -15,14 +15,16 @@ import {
   weekRange,
   weekdayShortLabels,
 } from "../../business/dateHelpers"
-import type { WorkspaceEvent } from "../../types"
+import { datesInRange, type TimetableEvents } from "../../business/eventDates"
 import { MiniMonthDayUI } from "./MiniMonthDayUI"
 import { MiniMonthHeaderUI } from "./MiniMonthHeaderUI"
+
+const DAYS_ON_SCREEN = 6 * 7
 
 export type MiniMonthCalendarProps = {
   anchorDate: Date
   now: Date
-  events: readonly WorkspaceEvent[]
+  events: TimetableEvents
   onSelectDate: (date: Date) => void
 }
 
@@ -40,10 +42,14 @@ export function MiniMonthCalendar({
   const monthTime = month.getTime()
   const gridStart = startOfCalendarWeek(month)
   const activeWeek = weekRange(anchorDate)
-  const busyDays = useMemo(
-    () => busyDayKeys(events, startOfCalendarWeek(new Date(monthTime)), 42),
-    [events, monthTime],
-  )
+  const busyDays = useMemo(() => {
+    const start = startOfCalendarWeek(new Date(monthTime))
+    const shown = datesInRange(events, {
+      start,
+      end: addDays(start, DAYS_ON_SCREEN),
+    })
+    return busyDayKeys(shown, start, DAYS_ON_SCREEN)
+  }, [events, monthTime])
   const title = formatMonthTitle(month)
 
   return (

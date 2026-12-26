@@ -11,6 +11,7 @@ import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core"
 import {
   checklistItems,
   classMarks,
+  dateMarks,
   personalEvents,
   subjectOverrides,
   userCalendars,
@@ -36,13 +37,15 @@ interface FieldsHere {
   owner: TaskOwner
 }
 
+export type RecordKind = KindName
+
 /**
  * The fields of each kind. One that accepts `null` can be cleared, and a missing
  * one was never set. The id of a calendar is its `subscriptionId`, never the one of
  * the server's calendar.
  */
 export type RecordFields = {
-  [Kind in KindName]: {
+  [Kind in RecordKind]: {
     [Field in keyof FieldsByKind[Kind]]: Field extends keyof FieldsHere
       ? FieldsHere[Field]
       : FieldsByKind[Kind][Field]
@@ -63,10 +66,8 @@ export interface RecordDetails {
   classMark: { classUid?: string | null }
   personalEvent: { exportedAt?: string }
   task: {
-    /** Its place in its list, from 1, for a task that comes back. */
+    /** Its place among the tasks that have no position, for one that comes back. */
     order?: number
-    /** The ids of that list when the edit was done: unchanged, the place is exact. */
-    listAfter?: readonly string[]
     createdAt?: string | null
     updatedAt?: string | null
     deletedAt?: string | null
@@ -76,9 +77,9 @@ export interface RecordDetails {
      */
     owner?: null
   }
+  dateMark: Record<never, never>
 }
 
-export type RecordKind = KindName
 /** Created with an id of their own, and deleted. The others are only emptied. */
 export type ItemKind = DeletableKind
 
@@ -89,6 +90,8 @@ export type Fields = Record<string, unknown>
 type HasEvent = (uid: string) => boolean
 
 interface FieldColumns {
+  /** Whether a value of an account, other than null, can be kept in the columns. */
+  accepts: (value: unknown) => boolean
   read: (row: Row, hasEvent: HasEvent) => unknown
   write: (value: unknown) => Row
 }
@@ -113,7 +116,20 @@ export const ID_PADDING =
 export const trimmedId = (column: AnySQLiteColumn): SQL<string> =>
   sql<string>`trim(${column}, ${ID_PADDING})`
 
-const column = (name: string): FieldColumns => ({
+/** The series that a changed date names, written as in `personal_events_part_of_idx`. */
+export const eventOfPartOf = (column: AnySQLiteColumn): SQL<string> =>
+  sql<string>`(${column} ->> 'event')`
+
+const isText = (value: unknown) => typeof value === "string"
+const isYesOrNo = (value: unknown) => typeof value === "boolean"
+const isExamMark = (value: unknown) =>
+  value === "forced" || value === "dismissed"
+
+const column = (
+  name: string,
+  accepts: FieldColumns["accepts"] = isText,
+): FieldColumns => ({
+  accepts,
   read: (row) => row[name] ?? null,
   write: (value) => ({ [name]: value }),
 })
@@ -165,10 +181,17 @@ const isClassCopy = (saved: unknown): saved is SavedClass => {
   return true
 }
 
-const isTaskOwner = (saved: Row): boolean =>
-  "class" in saved
-    ? isClassCopy(saved.class)
-    : typeof (saved.personalEvent ?? saved.classId) === "string"
+/** With two of them, nothing says which one is right. */
+function isTaskOwner(saved: Row): boolean {
+  const [name, another] = ["class", "personalEvent", "classId"].filter(
+    (variant) => variant in saved,
+  )
+  if (name === undefined || another !== undefined) return false
+  if (name === "class") return isClassCopy(saved.class)
+  const id = saved[name]
+  // An event always has an id. A class can be without one, and its task shows none.
+  return typeof id === "string" && (name === "classId" || id.trim() !== "")
+}
 
 /**
  * The copy of a class behind a mark. A damaged one is not an absent one: the id beside
@@ -206,7 +229,36 @@ function toStoredInstant(value: unknown): unknown {
   return Number.isNaN(date.getTime()) ? value : date.toISOString()
 }
 
+const isInstant = (value: unknown) =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value))
+
+const isObject = (value: unknown): value is Row =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+
+/**
+ * Any object, also one of a later version: the reading says whether it is understood. A
+ * rule that this version refused would be lost at the next edit of the event.
+ */
+const anyObject = (name: string): FieldColumns => ({
+  accepts: isObject,
+  read: (row) => readJsonObject(row[name]),
+  write: (value) => ({ [name]: value === null ? null : JSON.stringify(value) }),
+})
+
+/** The date that a mark is about, in two columns. */
+const date: FieldColumns = {
+  accepts: (value) =>
+    isObject(value) && isText(value.event) && isText(value.day),
+  read: ({ event, day }) => (event == null ? null : { event, day }),
+  write: (value) => {
+    const { event, day } = value as RecordFields["dateMark"]["date"]
+    return { event, day }
+  },
+}
+
 const time: FieldColumns = {
+  accepts: (value) =>
+    isObject(value) && isInstant(value.startsAt) && isInstant(value.endsAt),
   read: ({ startsAt, endsAt }) => ({
     startsAt: toStoredInstant(startsAt),
     endsAt: toStoredInstant(endsAt),
@@ -221,6 +273,7 @@ const time: FieldColumns = {
 }
 
 const classCopy: FieldColumns = {
+  accepts: isClassCopy,
   read: (row) => {
     const saved = readClassCopy(row.class)
     return saved === "damaged" ? null : saved
@@ -229,6 +282,7 @@ const classCopy: FieldColumns = {
 }
 
 const owner: FieldColumns = {
+  accepts: (value) => isObject(value) && isTaskOwner(value),
   read: (row, hasEvent) => {
     const saved = readTaskOwner(row.owner)
     if (saved && saved !== "damaged") return saved
@@ -260,7 +314,7 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
     idColumn: "subscriptionId",
     fields: {
       name: column("name"),
-      visible: column("visible"),
+      visible: column("visible", isYesOrNo),
       color: column("color"),
     },
     neverCleared: new Set(["name", "visible"]),
@@ -276,8 +330,8 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       color: column("customColor"),
       emoji: column("emoji"),
       note: column("note"),
-      exam: column("exam"),
-      hidden: column("hidden"),
+      exam: column("exam", isExamMark),
+      hidden: column("hidden", isYesOrNo),
     },
     standIns: { rawTitle: (row) => row.normalizedKey },
     neverCleared: new Set(["rawTitle"]),
@@ -289,8 +343,8 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
     idColumn: "key",
     fields: {
       class: classCopy,
-      hidden: column("hidden"),
-      exam: column("exam"),
+      hidden: column("hidden", isYesOrNo),
+      exam: column("exam", isExamMark),
     },
     neverCleared: new Set(["class"]),
     details: ["classUid"],
@@ -305,7 +359,9 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       time,
       location: column("location"),
       description: column("description"),
-      exam: column("exam"),
+      exam: column("exam", isExamMark),
+      repeat: anyObject("repeat"),
+      partOf: anyObject("partOf"),
     },
     neverCleared: new Set(["title", "color", "time"]),
     details: ["exportedAt"],
@@ -317,14 +373,29 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
     fields: {
       owner,
       text: column("content"),
-      done: column("isChecked"),
+      done: column("isChecked", isYesOrNo),
       position: column("position"),
     },
     standIns: { done: () => false },
     neverCleared: new Set(["owner", "text", "done", "position"]),
     details: ["order", "createdAt", "updatedAt", "deletedAt"],
   },
+  dateMark: {
+    table: dateMarks,
+    id: dateMarks.id,
+    idColumn: "id",
+    fields: { date, hidden: column("hidden", isYesOrNo) },
+    neverCleared: new Set(["date", "hidden"]),
+    details: [],
+  },
 }
+
+/** Emptied, never deleted: an edit of one that has no row yet writes it. */
+export const NATURAL_KINDS: ReadonlySet<RecordKind> = new Set([
+  "subject",
+  "classMark",
+  "dateMark",
+])
 
 export type FieldState = "cleared" | "unset"
 

@@ -33,6 +33,7 @@ export function sessionFixtures() {
   const signedIn = (person = ALICE, name?: string): SignedIn => ({
     person,
     tokens: newTokens(name),
+    method: null,
   })
 
   const loginServer = {

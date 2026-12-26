@@ -20,7 +20,7 @@ The routes a signed-in student uses. An account can be read, started and deleted
 | `sync/report`                     | The metrics and the log line of a request                                                                          |
 | `sync/cleanup`                    | The daily job, off while `SYNC_CLEANUP_CRON` is absent                                                             |
 | `sync/calendars`                  | The link between an account and the calendars of the server                                                        |
-| `client-configuration`            | What an app may offer: `AccountSwitches`                                                                           |
+| `client-configuration`            | What an app may offer: `AccountSwitches`, and `RepeatSwitches` for the events that repeat                          |
 | `support`                         | The commands of support: see [Support](#support)                                                                   |
 
 ## Writing a route
@@ -28,11 +28,16 @@ The routes a signed-in student uses. An account can be read, started and deleted
 1. Put `@RequiresSync()` on its controller. The route then answers `SYNC_PAUSED` when sync is off, and
    `UPDATE_REQUIRED` to a phone that is too old. A route that signs out or deletes has neither: leaving always works.
    `GET /v1/account` has neither as well, because the website reads there which account it deletes.
-2. When the body names an `account`, put `@NamedAccountRoute()` in place of `@SignedInRoute()`, and take the account with
-   `@NamedAccount() account: Account`. The guard finds it by the token, never by the id of the request, and answers
-   `ACCOUNT_DELETED`, `OTHER_ACCOUNT` (the named one exists, open or deleted) or `ACCOUNT_NOT_STARTED` (it exists nowhere)
-   before the route runs. It read the account outside your transaction: lock the row and read it again before you write.
-3. Otherwise keep `@SignedInRoute()`, and take the person with `@SignedInPerson() person: AccountIdentity`.
+2. When the body names an `account`, put `@NamedAccountRoute(LIMIT)` in place of `@SignedInRoute()`, and take the account with
+   `@NamedAccount() account: Account`. It checks the token, then counts the request for this person, then looks for the account,
+   so a refused request counts too and one above the limit reads no account. The guard finds it by the token, never by the id of
+   the request. When it is not the open account named, the answer is about the one named, before the route runs:
+   `ACCOUNT_DELETED` only if it was the account of this login and was deleted, `OTHER_ACCOUNT` if it exists otherwise, open or
+   deleted, and `ACCOUNT_NOT_STARTED` if it exists nowhere, also when this login is closed. A browser erases its data on
+   `ACCOUNT_DELETED`, so never answer it for another account. The guard read the account outside your transaction: lock the row
+   and read it again before you write.
+3. Otherwise keep `@SignedInRoute()`, with `@RateLimit(LIMIT)` on the line above it, and take the person with
+   `@SignedInPerson() person: AccountIdentity`.
 4. Add the route to `WRITTEN` in `account/account-routes.test.ts`. The file then calls it with the token of another person.
 5. Throw errors with `AccountException` only. `@ApiAccountErrors()` lists them in the OpenAPI document.
 6. An object that can be null in a message uses `nullableRef()`. `nullable` beside a reference refuses null in OpenAPI 3.0.
@@ -64,14 +69,15 @@ row of `calendar` that other people may have too. `account_calendar` links the t
   a link in a second query: under `READ COMMITTED`, one query does not see a link committed while it ran.
 - When support deletes a calendar, its links go with it. The item stays, and is shown with `calendar: null`. A row of
   `calendar` with a `deletedAt` counts as gone too, by the rule of `not_found` in `POST /v1/calendars/sync`.
-- **Added again.** An edit of such an item may carry `link`. It is used only when the calendar is gone and the token finds one. The item then
-  gets a new version, or is merged into the one that has the same calendar. In every other case the token is ignored, and never a reason to
-  refuse the edit.
+- **Added again.** An edit of an item may carry `link`. It is used only when the token finds a calendar, and the one of the item is gone, or
+  stopped (`isLongSeries`: its link failed for days) while the new one did not. The item then gets a new version, or is merged into the one
+  that has the same calendar. In every other case the token is ignored, and never a reason to refuse the edit.
 
 ## Starting and deleting
 
 Both take `lockLogin()` of `account/login-lock.ts` first in their transaction, before any row. They wait for each other by login, also
 when no account exists yet. After the lock, read `account` and `closed_account` again: `closed_account` wins.
+`POST /v1/account` names a person, not an account: a closed login hears `ACCOUNT_DELETED` there.
 
 `DELETE /v1/account` works in this order. Everything that can refuse comes first, so one of our codes always means that nothing was
 deleted. Only `ACCOUNT_DELETED` says that it already was.
@@ -97,9 +103,18 @@ Two jobs, off without their cron. Both work at any rhythm, and what is due waits
 monthly one can be two months late. Each counts first, writes the count in the log, and treats a limited number.
 
 - `unused_accounts` writes one email after 23 months without use. It deletes after 24 months **and** 30 days after the email left. An
-  email that fails starts nothing. It reads `account.lastUsedAt`: a route that uses an account must move it. An account without a login or
-  without an address is never deleted. While `account-sync` is off nobody can show that they still come: the job deletes nobody, and forgets
-  the emails already sent, so the 30 days start again with a new one.
+  email that fails starts nothing. It reads `account.lastUsedAt`: a route that uses an account must move it. While `account-sync` is off
+  nobody can show that they still come: the job deletes nobody, and forgets the 30 days that started, so they start again with a new email.
+- **When nobody can be written to**, the same 30 days start without an email. This is clear in three cases only: Keycloak itself says that it
+  does not know the login, the login has no address, or the mail server refuses the recipient for good. Any other failure is one of ours.
+  These accounts get their date at the end of the run, all or none, with a warning in the log. None, and the run fails, when there are more
+  than 10 (the run stops there), when the run stopped after 10 failures in a row, or when the login of the account used last or of the one
+  created last cannot be read. These accounts and the kept logins are left out of the two. When a login has no address, one of the two must
+  have one. A wrong or restored login server looks like this.
+  [What to do then](../../../README.md#when-the-job-of-the-unused-accounts-fails). None either when sync was paused during the run.
+- **A mailbox that the mail server reports as full or disabled** is about that person alone, and can end. It starts nothing: the run reports
+  it and tries again at the next one. It does not count in the 10 failures in a row. When the account is unused for 24 months and the
+  mailbox is still full or disabled, it counts as closed, and the 30 days start.
 - `unused_logins` erases the logins older than 30 days that never started an account. It looks again under `lockLogin()` before each
   one. It stops at any error, when the login server lists nobody, and when the database has no account at all. It leaves a row of
   `closed_account` with a random id for a day, so that a recent token cannot start an account whose login is gone.
@@ -123,10 +138,11 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
 | `finish-deletion`  | Tries again what is left of a deletion                                                                     |
 | `finish-deletions` | During a restore: counts the deletions without their record or whose login is left, and finishes them      |
 | `safeguards`       | For a restore: the blocked accounts, the switches and the lowest versions. Changes nothing                 |
-| `deleted-items`    | What was deleted in the last 30 days: a reference, the kind and the date of each item                      |
+| `deleted-items`    | What was deleted in the last 30 days: a reference, the kind, the date, and the place in a series           |
 | `bring-back`       | Brings items back, named by their references. Every device receives them as a normal change                |
 | `copy-data`        | Writes everything we hold about an account in a new JSON file, for the person                              |
 | `new-epoch`        | After a restore: a new epoch for every account. See [the restore](../../../README.md)                      |
+| `forget-warnings`  | Forgets when the last 30 days of unused accounts started, so that they start again. Stop both jobs first   |
 | `unused-logins`    | Counts the logins without an account, and those the job `unused_logins` would erase now. Erases none       |
 
 - **A command that changes something** first says what it would do and changes nothing. It does it with `--confirm` and the id of the
@@ -141,6 +157,14 @@ Never set `UNUSED_LOGINS_CRON` on a server whose database is not the only one of
 - **`copy-data`** is the one command whose file holds what the student wrote. It never replaces a file, only the owner of the file may read
   it, and it prints the path and counts. It writes nothing when the login server does not answer: the copy would not be complete.
   `COPIED_TABLES` names each table and column of an account, with the reason for each one left out. A new column fails its test.
+
+**An event that repeats** is one event for support, in several items: the series, its later parts, its changed dates and the marks of its
+removed dates. `look-up` counts the series, and the changed and removed dates that the account keeps, also those after the end of a
+series. `deleted-items` says the place of each item: "repeats from 2026-11-24", or "the date 2026-11-03", with a short name that is the
+same for the whole series. The day is the one that the student saw: the first day of a series or of its later part, and the day where a
+changed date was last. `bring-back` of a series lists the other deleted items of that series with their days, and the operator names those
+that the person wants, each with its `--item`. The marks are never deleted, so a removed date stays removed. Everything keeps its id. A
+changed date whose series is gone comes back as an event of its own.
 
 **What cannot come back:** an item deleted more than 30 days ago, a text that was replaced or emptied, a calendar that was merged into
 another, a task whose event the server never had, a deleted account. An event comes with the tasks that were deleted in the same request,
@@ -167,6 +191,8 @@ them, and `setAccountSwitches()` of the same folder, because every switch is off
 | `account-creation`      | Existing accounts work, and nobody can start one                                              |
 | `account-sign-in-phone` | A phone that is signed out does not show the account                                          |
 | `account-sign-in-web`   | The same on the website                                                                       |
+
+The two switches of events that repeat (`repeat-phone`, `repeat-web`) are not about an account: see [the flags](../feature-flag/README.md).
 
 Without a row, `ACCOUNT_SWITCHES_DEFAULT` decides. `client_version_limit` holds the lowest version of the phone app that may sync (`sync`)
 and offer sign-in (`signIn`), like `4.1.0`. When a row is not a version, sync pauses and sign-in is hidden on the phones, and the log
@@ -229,7 +255,7 @@ The names of the metrics are in `config/observability/account-metrics.ts`.
 | `sync_record`          | The items of an account, and the markers of deleted ids                                                 |
 | `account_calendar`     | The link between a `calendar` item and the calendar of the server                                       |
 | `sync_accepted`        | The changes already applied, with their result                                                          |
-| `client_version_limit` | The lowest app versions, one row for `sync` and one for `signIn`                                        |
+| `client_version_limit` | The lowest app versions, one row for `sync`, one for `signIn` and one for `repeat`                      |
 
 **A new table that belongs to an account needs a foreign key to `account` with `ON DELETE CASCADE`.** `account/account-tables.test.ts`
 reads the schema after every migration, and fails without it. A column that names an account and must outlive it goes in the list of

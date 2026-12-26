@@ -1,20 +1,13 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Injectable } from "@nestjs/common"
 import type { Client } from "config/observability/client-requests"
-import {
-  isAtLeast,
-  isVersion,
-} from "modules/client-configuration/business/versions"
+import { isAtLeast } from "modules/client-configuration/business/versions"
 import type { ClientConfiguration } from "modules/client-configuration/models/client-configuration.model"
-import type { ClientVersionLimitName } from "modules/client-configuration/models/client-version-limit.entity"
-import { ClientVersionLimitRepository } from "modules/client-configuration/repositories/client-version-limit.repository"
+import {
+  MinimumVersions,
+  versionOf,
+} from "modules/client-configuration/services/minimum-versions.service"
 import { FEATURE_FLAGS } from "modules/feature-flag/feature-flags"
 import { FeatureFlagService } from "modules/feature-flag/services/feature-flag.service"
-
-/** `unreadable`: somebody wrote something else than a version in the table. */
-type Limit =
-  | { kind: "none" }
-  | { kind: "version"; version: string }
-  | { kind: "unreadable" }
 
 /**
  * The switches and the minimum versions of accounts and sync. The public
@@ -23,21 +16,21 @@ type Limit =
  */
 @Injectable()
 export class AccountSwitches {
-  private readonly logger = new Logger(AccountSwitches.name)
-
   constructor(
     private readonly flags: FeatureFlagService,
-    private readonly limits: ClientVersionLimitRepository,
+    private readonly minimums: MinimumVersions,
   ) {}
 
-  async getConfiguration({ platform }: Client): Promise<ClientConfiguration> {
+  async getConfiguration({
+    platform,
+  }: Client): Promise<Omit<ClientConfiguration, "repeat">> {
     const [sync, signIn, newAccounts, syncLimit, signInLimit] =
       await Promise.all([
         this.isSyncOn(),
         this.isSignInOn(platform),
         this.areNewAccountsOn(),
-        this.findLimit("sync"),
-        this.findLimit("signIn"),
+        this.minimums.find("sync"),
+        this.minimums.find("signIn"),
       ])
     const isWeb = platform === "web"
 
@@ -73,7 +66,7 @@ export class AccountSwitches {
   }: Client): Promise<"allowed" | "paused" | "too_old"> {
     if (!(await this.isSyncOn())) return "paused"
     if (platform === "web") return "allowed"
-    const limit = await this.findLimit("sync")
+    const limit = await this.minimums.find("sync")
     // A mistake in the table must not tell every student to update.
     if (limit.kind === "unreadable") return "paused"
     if (limit.kind === "none") return "allowed"
@@ -91,17 +84,4 @@ export class AccountSwitches {
         return false
     }
   }
-
-  private async findLimit(name: ClientVersionLimitName): Promise<Limit> {
-    const version = (await this.limits.findAll()).get(name)
-    if (version === undefined) return { kind: "none" }
-    if (isVersion(version)) return { kind: "version", version }
-    this.logger.error(
-      `client_version_limit: "${name}" is not a version like 4.0.0`,
-    )
-    return { kind: "unreadable" }
-  }
 }
-
-const versionOf = (limit: Limit) =>
-  limit.kind === "version" ? limit.version : null

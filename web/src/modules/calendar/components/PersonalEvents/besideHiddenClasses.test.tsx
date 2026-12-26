@@ -6,6 +6,7 @@ import { server } from "@/test/msw"
 import { renderWithProvidersAsync } from "@/test/render"
 import { CalendarWorkspacePage } from "../../pages/CalendarWorkspacePage"
 import { workspaceActions } from "../../store/calendarStore"
+import { answerNothingOffered } from "../../testing/clientConfiguration"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
 import {
   makeEventData,
@@ -63,6 +64,7 @@ const cards = (title: string) =>
 beforeEach(async () => {
   await openTestWorkspace()
   pointApiAtTestServer()
+  answerNothingOffered()
   server.use(
     // The calendar is there, and its classes stay the saved ones.
     http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>

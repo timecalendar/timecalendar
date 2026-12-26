@@ -1,23 +1,10 @@
-import { parseFromDescriptionPipe } from "modules/fetch/pipes/parse-from-description-pipe"
+import { univangersReader } from "modules/fetch/schools/univangers/univangers-reader"
 import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
 
 const univangersStrategy = new SchoolStrategy({
   school: "univangers",
   match: ["univ-angers.fr"],
-  eventPipes: [
-    parseFromDescriptionPipe([
-      {
-        field: "title",
-        regex: /^Matière : (.*)$/,
-        removeFromDescription: true,
-      },
-      {
-        field: "teachers",
-        regex: /^Personnel : (.*)$/,
-        removeFromDescription: true,
-      },
-    ]),
-  ],
+  reader: univangersReader,
 })
 
 export default univangersStrategy

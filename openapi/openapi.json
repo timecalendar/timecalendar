@@ -473,6 +473,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "The link gave no calendar. Nothing is saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportFailureRep"
+                }
+              }
+            }
           }
         },
         "summary": "Create a calendar",
@@ -1478,13 +1488,13 @@
     },
     "/v1/client-configuration": {
       "get": {
-        "description": "Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.",
+        "description": "Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.",
         "operationId": "ClientConfigurationController_getClientConfiguration",
         "parameters": [
           {
             "name": "TimeCalendar-Client",
             "in": "header",
-            "description": "The app and its platform. An unknown one is never offered sign-in.",
+            "description": "The app and its platform. An unknown one is offered nothing.",
             "required": false,
             "schema": {
               "type": "string",
@@ -2027,6 +2037,10 @@
           "timezone": {
             "type": "string",
             "description": "IANA timezone used to render event times. Defaults to `Europe/Paris`."
+          },
+          "refreshesInBackground": {
+            "type": "boolean",
+            "description": "The app can refresh the timetable when a message starts it in the\nbackground. Defaults to `false`."
           },
           "clientGeneration": {
             "type": "number",
@@ -2869,6 +2883,11 @@
             "type": "string",
             "maxLength": 100
           },
+          "firstFailure": {
+            "type": "string",
+            "description": "The reason of the first failure of this import, when an earlier try failed.\nOnly counted, to know which explanations help. Never refused: a later app\ncan know more reasons than this server.",
+            "maxLength": 64
+          },
           "customData": {
             "nullable": true,
             "default": null,
@@ -2896,6 +2915,109 @@
           "token"
         ]
       },
+      "ImportFailureReason": {
+        "type": "string",
+        "enum": [
+          "ade_page_new",
+          "ade_page_old",
+          "celcat_page",
+          "hyperplanning_page",
+          "ypareo_page",
+          "login_page",
+          "login_code",
+          "empty",
+          "not_a_link",
+          "two_links",
+          "ade_link_too_early",
+          "cut_link",
+          "nothing_selected",
+          "document",
+          "guide_example",
+          "not_a_calendar",
+          "unknown_site",
+          "link_refused",
+          "no_classes",
+          "school_not_answering",
+          "school_closed",
+          "school_only",
+          "unknown"
+        ],
+        "description": "Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`."
+      },
+      "ImportFailure": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "description": "Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImportFailureReason"
+              }
+            ]
+          },
+          "software": {
+            "nullable": true,
+            "enum": [
+              "ade",
+              "ade_new",
+              "ade_old",
+              "celcat",
+              "hyperplanning",
+              "ypareo",
+              null
+            ],
+            "type": "string",
+            "description": "The software of the school, when the link tells it."
+          },
+          "linkPage": {
+            "type": "string",
+            "nullable": true,
+            "description": "The page of the school where the student finds the right link, when the pasted link tells it."
+          }
+        },
+        "required": [
+          "reason",
+          "software",
+          "linkPage"
+        ]
+      },
+      "ImportFailureRep": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number"
+          },
+          "message": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "For developers. A list when the request itself is not valid."
+          },
+          "error": {
+            "type": "string"
+          },
+          "importFailure": {
+            "description": "Missing when the request itself is not valid.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImportFailure"
+              }
+            ]
+          }
+        },
+        "required": [
+          "statusCode",
+          "message"
+        ]
+      },
       "SyncCalendarsDto": {
         "type": "object",
         "properties": {
@@ -2904,6 +3026,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "background": {
+            "type": "boolean",
+            "description": "The app refreshes without the student. The answer is what the server has\nsaved: it asks no school and does not count the calendars as opened."
           }
         },
         "required": [
@@ -2968,12 +3094,6 @@
               }
             ]
           },
-          "color": {
-            "type": "string"
-          },
-          "groupColor": {
-            "type": "string"
-          },
           "uid": {
             "type": "string"
           },
@@ -3023,12 +3143,16 @@
           "exportedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "groupColor": {
+            "type": "string"
           }
         },
         "required": [
           "type",
-          "color",
-          "groupColor",
           "uid",
           "title",
           "startsAt",
@@ -3039,7 +3163,9 @@
           "teachers",
           "tags",
           "fields",
-          "exportedAt"
+          "exportedAt",
+          "color",
+          "groupColor"
         ]
       },
       "CalendarWithContent": {
@@ -3067,6 +3193,44 @@
           "not_found"
         ]
       },
+      "CalendarRefreshProblemStateEnum": {
+        "type": "string",
+        "enum": [
+          "link_dead",
+          "school_silent"
+        ]
+      },
+      "CalendarRefreshProblem": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalendarRefreshProblemStateEnum"
+              }
+            ]
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string",
+            "description": "The last time that this link, or this site when it is silent, gave classes."
+          },
+          "isEmpty": {
+            "type": "boolean",
+            "description": "The link still opens and holds no class. That can also be the end of the\nclasses: say it with words that stay true then."
+          },
+          "needsNewLink": {
+            "type": "boolean",
+            "description": "A new link can help. False while the school is closed and only waiting helps."
+          }
+        },
+        "required": [
+          "state",
+          "since",
+          "isEmpty",
+          "needsNewLink"
+        ]
+      },
       "CalendarStatus": {
         "type": "object",
         "properties": {
@@ -3079,6 +3243,14 @@
           },
           "token": {
             "type": "string"
+          },
+          "problem": {
+            "description": "Only when the refresh of this calendar has failed for days and the reason is\nclear. Its classes are the last ones the server saved.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalendarRefreshProblem"
+              }
+            ]
           }
         },
         "required": [
@@ -3564,6 +3736,25 @@
           "enabled"
         ]
       },
+      "RepeatConfiguration": {
+        "type": "object",
+        "properties": {
+          "offered": {
+            "type": "boolean",
+            "description": "For the platform named by the request. False hides the choice to repeat an event. An event that repeats is shown anyway."
+          },
+          "minimumVersion": {
+            "type": "string",
+            "nullable": true,
+            "example": "4.0.0",
+            "description": "The first version of the phone app that may offer it. Null: no limit."
+          }
+        },
+        "required": [
+          "offered",
+          "minimumVersion"
+        ]
+      },
       "ClientConfiguration": {
         "type": "object",
         "properties": {
@@ -3575,12 +3766,16 @@
           },
           "newAccounts": {
             "$ref": "#/components/schemas/NewAccountsConfiguration"
+          },
+          "repeat": {
+            "$ref": "#/components/schemas/RepeatConfiguration"
           }
         },
         "required": [
           "sync",
           "signIn",
-          "newAccounts"
+          "newAccounts",
+          "repeat"
         ]
       },
       "CalendarFields": {
@@ -3716,6 +3911,83 @@
           }
         }
       },
+      "Repeat": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "The day of the first date."
+          },
+          "shift": {
+            "type": "integer",
+            "description": "How many days the student moved the series. 0 at first."
+          },
+          "every": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99,
+            "description": "1 for every week, 2 for every other week."
+          },
+          "unit": {
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "weekdays": {
+            "nullable": true,
+            "minItems": 2,
+            "description": "For weeks only, and with two days or more: sorted, 1 is Monday and 7 is Sunday.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "until": {
+            "type": "string",
+            "nullable": true,
+            "format": "date",
+            "description": "The last day it may happen on. Null: it never ends."
+          },
+          "zone": {
+            "type": "string",
+            "maxLength": 64,
+            "example": "Europe/Paris",
+            "description": "The place whose clock it follows. The server takes one that it does not know."
+          }
+        },
+        "required": [
+          "from",
+          "shift",
+          "every",
+          "unit",
+          "weekdays",
+          "until",
+          "zone"
+        ]
+      },
+      "DateOfSeries": {
+        "type": "object",
+        "properties": {
+          "event": {
+            "type": "string",
+            "description": "The first series, also once it was cut in two or deleted."
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "description": "The day that the rule gives, less `shift`."
+          }
+        },
+        "required": [
+          "event",
+          "day"
+        ]
+      },
       "PersonalEventTime": {
         "type": "object",
         "properties": {
@@ -3765,6 +4037,36 @@
             ],
             "type": "string",
             "description": "Null: decided by the title, as without an account."
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Repeat"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ],
+            "description": "How the event repeats. `time` is then its first date. Null: it happens once."
+          },
+          "partOf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateOfSeries"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ],
+            "description": "With `repeat`, the date of a series from which this one goes on. Without it, the date that this event replaces."
           }
         }
       },
@@ -3832,6 +4134,22 @@
           }
         }
       },
+      "DateMarkFields": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "description": "Set once.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DateOfSeries"
+              }
+            ]
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        }
+      },
       "SyncFieldsByKind": {
         "type": "object",
         "properties": {
@@ -3849,6 +4167,9 @@
           },
           "task": {
             "$ref": "#/components/schemas/TaskFields"
+          },
+          "dateMark": {
+            "$ref": "#/components/schemas/DateMarkFields"
           }
         }
       },
@@ -3861,7 +4182,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.",
             "example": "personalEvent"
           },
           "record": {
@@ -3917,7 +4238,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.",
             "example": "personalEvent"
           },
           "record": {
@@ -3947,6 +4268,20 @@
             "enum": [
               true
             ]
+          },
+          "withEvent": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Only for a task whose event the student deleted, and not the task itself. `at` is the time of its move to that event. When the task was moved later elsewhere, it stays, and the result is `older`. Ignored on any other change."
+          },
+          "tasks": {
+            "description": "Only for an event: the ids of the tasks that the device showed on it, also when there are none. The server reads the first 500. A task of the event that is not in the list counts as not seen, and is offered back with the event. Without the list, only `seen` decides. Never a reason to refuse the change. Ignored on any other change.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -4047,7 +4382,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.",
             "example": "personalEvent"
           },
           "record": {
@@ -4091,7 +4426,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.",
+            "description": "Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.",
             "example": "personalEvent"
           },
           "record": {
@@ -4112,6 +4447,14 @@
             "type": "object",
             "additionalProperties": true,
             "description": "The whole item as it was, when the deletion threw away a text the deleting device had not seen. An event and the tasks deleted with it all have it, or none. For 30 days."
+          },
+          "discardedVersions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "With `discarded`: by field name, the version that its value was written with. A field without one is not known."
           },
           "mergedInto": {
             "type": "string",
@@ -4180,7 +4523,7 @@
               "refused"
             ],
             "type": "string",
-            "description": "`older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`."
+            "description": "`older`: every field was changed later elsewhere, and those values stay, or the task of a deletion with `withEvent` was moved later, and it stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`."
           },
           "version": {
             "type": "integer",

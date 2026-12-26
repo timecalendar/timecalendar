@@ -6,10 +6,12 @@ const SWITCHES = {
   signInPhone: FEATURE_FLAGS.accountSignInPhone,
   signInWeb: FEATURE_FLAGS.accountSignInWeb,
   newAccounts: FEATURE_FLAGS.accountCreation,
+  repeatPhone: FEATURE_FLAGS.repeatPhone,
+  repeatWeb: FEATURE_FLAGS.repeatWeb,
 }
 
 /**
- * Writes the four rows of `feature_flag`, on unless said otherwise. Every table
+ * Writes the rows of `feature_flag`, on unless said otherwise. Every table
  * is emptied before a test, and without a row a switch is off.
  */
 export const setAccountSwitches = (

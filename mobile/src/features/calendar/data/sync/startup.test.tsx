@@ -21,6 +21,9 @@ import { resetCalendarSyncCoordinatorForTests, useSyncCalendars } from "./sync"
 jest.mock("@/api/mutator")
 jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
+  ...jest.requireActual<object>(
+    "@/features/calendar-sources/data/user-calendars/refresh-problems",
+  ),
   findAll: jest.fn(),
   updateNames: jest.fn(),
 }))
@@ -114,7 +117,7 @@ beforeEach(() => {
       Promise.resolve(held.map((id) => ({ id, token: id, name: id }))),
     )
   mockUpdateNames.mockReset().mockResolvedValue(undefined)
-  mockCommit.mockReset().mockResolvedValue({ written: 0 })
+  mockCommit.mockReset().mockResolvedValue({ written: 0, received: new Set() })
   appStateListener = undefined
   AppState.currentState = "active"
   removeSubscription.mockClear()

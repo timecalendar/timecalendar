@@ -1,5 +1,8 @@
 import { BadRequestException, Injectable } from "@nestjs/common"
-import { classifyCalendarSource } from "modules/fetch/calendar-source-classifier"
+import {
+  classifyCalendarSource,
+  UNSUPPORTED_CALENDAR_URL,
+} from "modules/fetch/calendar-source-classifier"
 import { InjectStrategies } from "modules/fetch/decorators/inject-strategies"
 import { CalendarSource } from "modules/fetch/models/calendar-source"
 import { FetchContext } from "modules/fetch/models/fetch-context"
@@ -15,9 +18,16 @@ export class FetchService {
     this.strategies = [genericStrategy, ...strategies]
   }
 
+  /**
+   * The address says who wrote the calendar. The school chosen by the student
+   * is only used when no school has this address, because it is often another
+   * one.
+   */
   private getStrategy(school: string | null, calendarSource: CalendarSource) {
-    return this.strategies.find((strategy) =>
-      strategy.isMatchingCalendarSource(school, calendarSource),
+    return (
+      this.strategies.find((strategy) =>
+        strategy.isMatchingUrl(calendarSource),
+      ) ?? this.strategies.find((strategy) => strategy.isMatchingSchool(school))
     )
   }
 
@@ -67,7 +77,9 @@ export class FetchService {
     if (!classification.accepted) {
       if (classification.reason === "unsupported-scheme")
         recordLinkRefusal("unsupported_scheme")
-      throw new BadRequestException("Unsupported calendar URL")
+      if (classification.reason === "login-code")
+        recordLinkRefusal("login_code")
+      throw new BadRequestException(UNSUPPORTED_CALENDAR_URL)
     }
 
     const schoolStrategy = this.getStrategy(school, calendarSource)
@@ -79,8 +91,13 @@ export class FetchService {
       debugObject.strategy = schoolStrategy?.options.school || null
     }
 
-    const rawEvents = await strategy.fetchEvents(transformedUrl, context)
-    const events = strategy.transformEvents(rawEvents)
-    return events.filter((event) => !event.fields.canceled)
+    // A student can choose a school and give the link of another server. The
+    // rules of the school, its time zone included, would misread it.
+    const isElsewhere =
+      strategy.options.match !== undefined &&
+      !strategy.isMatchingUrl(calendarSource)
+    const readingStrategy = isElsewhere ? genericStrategy : strategy
+    const rawEvents = await readingStrategy.fetchEvents(transformedUrl, context)
+    return readingStrategy.transformEvents(rawEvents)
   }
 }

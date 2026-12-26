@@ -238,8 +238,11 @@ export function snippetAround(
 
 interface DocumentMatch {
   hit: Omit<SearchHit, "group">
-  /** Some token was only found in a checklist item. */
-  neededChecklist: boolean
+  /**
+   * It was found through a task: some token was only in a checklist item, or the date
+   * stands for its tasks and one of them matched.
+   */
+  isByTask: boolean
 }
 
 function addRange(
@@ -259,7 +262,7 @@ function matchDocument(
   const highlights: Partial<Record<SearchField, TextRange[]>> = {}
   const checklistRanges = document.checklist.map((): TextRange[] => [])
   let score = 0
-  let neededChecklist = false
+  let isByTask = false
 
   for (const token of tokens) {
     let best = 0
@@ -279,7 +282,7 @@ function matchDocument(
       checklistRanges[index]?.push(rangeOf(item.folded, occurrence, token))
     })
     if (best === 0 && checklistBest === 0) return undefined
-    if (best === 0) neededChecklist = true
+    if (best === 0) isByTask = true
     score += best > 0 ? best : checklistBest
   }
 
@@ -313,7 +316,7 @@ function matchDocument(
           : undefined,
       checklistMatches,
     },
-    neededChecklist,
+    isByTask: isByTask || (document.isForTasks && checklistMatches.length > 0),
   }
 }
 
@@ -328,6 +331,16 @@ function passesFilters(
   if (filters.personal && document.source !== "personal") return false
   return true
 }
+
+/**
+ * A series has one line, at its next date. A date that is only there for its tasks shows
+ * when the student asked for them, by their words or by the filter.
+ */
+const standsFor = (
+  document: SearchDocument,
+  match: DocumentMatch,
+  filters: SearchFilters,
+): boolean => !document.isForTasks || match.isByTask || filters.withTasks
 
 /**
  * Whether the event is still running or ahead. An all-day event lasts through
@@ -384,7 +397,7 @@ function matchFor(
       descriptionSnippet: undefined,
       checklistMatches: [],
     },
-    neededChecklist: false,
+    isByTask: false,
   }
 }
 
@@ -405,7 +418,8 @@ export function countHiddenPastMatches(
   for (const document of documents) {
     if (isUpcoming(document, clock)) continue
     if (!passesFilters(document, others, clock)) continue
-    if (matchFor(document, tokens) !== undefined) count += 1
+    const match = matchFor(document, tokens)
+    if (match && standsFor(document, match, filters)) count += 1
   }
   return count
 }
@@ -431,8 +445,8 @@ export function searchDocuments(
   for (const document of documents) {
     if (!passesFilters(document, filters, clock)) continue
     const match = matchFor(document, tokens)
-    if (match === undefined) continue
-    const group: SearchGroup = match.neededChecklist
+    if (!match || !standsFor(document, match, filters)) continue
+    const group: SearchGroup = match.isByTask
       ? "tasks"
       : isUpcoming(document, clock)
         ? "upcoming"

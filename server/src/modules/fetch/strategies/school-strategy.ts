@@ -1,9 +1,17 @@
+import { Logger } from "@nestjs/common"
 import { DEFAULT_MIN_SYNC_INTERVAL_MINUTES } from "modules/fetch/constants"
 import { IcalFetcher } from "modules/fetch/fetchers/ical-fetcher"
 import { CalendarSource } from "modules/fetch/models/calendar-source"
 import { FetcherCalendarEvent } from "modules/fetch/models/event.model"
 import { FetchContext } from "modules/fetch/models/fetch-context"
+import { EventTransformPipe } from "modules/fetch/pipes/event-transform-pipe"
 import { defaultPipes } from "modules/fetch/pipes/pipes"
+import { runWithin } from "modules/fetch/readers/run-within"
+import {
+  readWith,
+  withoutPrivateLines,
+} from "modules/fetch/readers/school-reader"
+import { hostOf, matchesHost } from "modules/fetch/strategies/match-host"
 import { SchoolStrategyOptions } from "modules/fetch/strategies/school-strategy-options.type"
 
 const defaultOptions: SchoolStrategyOptions = {
@@ -15,9 +23,18 @@ const defaultOptions: SchoolStrategyOptions = {
   minSyncIntervalMinutes: DEFAULT_MIN_SYNC_INTERVAL_MINUTES,
 }
 
+/**
+ * Anybody can give a link, and some texts would keep the rules of a school busy
+ * for hours. The largest calendars of our students take less than half a second.
+ */
+const MAX_READING_TIME_MS = 3000
+
+const logger = new Logger("SchoolStrategy")
+
 export class SchoolStrategy {
   private _options: SchoolStrategyOptions
   private readonly compiledPipes: SchoolStrategyOptions["eventPipes"]
+  private readonly read: EventTransformPipe | undefined
 
   public get options() {
     return this._options
@@ -29,33 +46,22 @@ export class SchoolStrategy {
       ...options,
     }
     this.compiledPipes = [...defaultPipes, ...this._options.eventPipes]
+    this.read = this._options.reader && readWith(this._options.reader)
   }
 
-  isMatchingCalendarSource(
-    school: string | null,
-    calendarSource: CalendarSource,
-  ) {
-    if (this.options.school === school) {
-      return true
-    }
+  isMatchingSchool(school: string | null) {
+    return this.options.school === school
+  }
 
-    if (this.options.match !== undefined) {
-      return this.options.match.some((matcher) => {
-        if (typeof matcher === "string") {
-          return calendarSource.url.includes(matcher)
-        }
-        if (typeof matcher === "function") {
-          return matcher({ source: calendarSource })
-        }
-        if (matcher instanceof RegExp) {
-          return matcher.test(calendarSource.url)
-        }
+  isMatchingUrl(calendarSource: CalendarSource) {
+    const host = hostOf(calendarSource.url)
+    if (host === undefined) return false
 
-        throw new Error("Invalid matcher")
-      })
-    }
-
-    return false
+    return (this.options.match ?? []).some((matcher) =>
+      typeof matcher === "string"
+        ? matchesHost(host, matcher)
+        : matcher.test(host),
+    )
   }
 
   transformUrl(url: string, school: string | null) {
@@ -82,6 +88,23 @@ export class SchoolStrategy {
         ev = pipes[p](ev)
       }
       out[i] = ev
+    }
+    const { read } = this
+    if (!read) return out
+
+    let count = 0
+    const isDone = runWithin(MAX_READING_TIME_MS, () => {
+      for (; count < len; count++) out[count] = read(out[count])
+    })
+    if (!isDone) {
+      logger.warn(
+        `Read ${count} of ${len} classes of ${this.options.school} in time, the others stay as written`,
+      )
+      for (; count < len; count++)
+        out[count] = {
+          ...out[count],
+          description: withoutPrivateLines(out[count].description),
+        }
     }
     return out
   }

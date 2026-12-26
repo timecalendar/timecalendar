@@ -10,8 +10,8 @@ export type UndoNoticeUIProps = {
 }
 
 /**
- * What was just done to a task, with its undo, at the foot of the list. A toast
- * is outside the dialog, where the keyboard cannot go while it is open.
+ * What was just done to a task, with its undo, at the foot of the list, where
+ * the focus already is.
  */
 export function UndoNoticeUI({ message, onUndo }: UndoNoticeUIProps) {
   const { t } = useTranslation("calendar")
@@ -22,7 +22,8 @@ export function UndoNoticeUI({ message, onUndo }: UndoNoticeUIProps) {
         const { palette } = theme.vars ?? theme
         return {
           position: "sticky",
-          bottom: 0,
+          // Over the answers of the sheet, which stay in view under it.
+          bottom: "var(--sheet-foot, 0px)",
           zIndex: 1,
           display: "flex",
           alignItems: "center",

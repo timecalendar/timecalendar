@@ -2,11 +2,12 @@ import {
   checklistRow,
   personalRow,
   sources,
+  type SourcesInput,
   subjectOverrides,
   syncedRow,
 } from "@/test-support/search-fixtures"
 
-import { buildSearchDocuments, type SearchSources } from "./documents"
+import { buildSearchDocuments } from "./documents"
 import {
   countHiddenPastMatches,
   DEFAULT_SEARCH_FILTERS,
@@ -23,7 +24,7 @@ import {
 const NOW = new Date("2026-12-11T12:00:00.000Z")
 
 function search(
-  input: Partial<SearchSources>,
+  input: SourcesInput,
   query: string,
   filters: SearchFilters = NO_SEARCH_FILTERS,
 ) {
@@ -296,18 +297,15 @@ describe("searchDocuments — checklist", () => {
       checklistRow({
         eventUid: "course",
         content: "Apporter la blouse",
-        order: 1,
       }),
       checklistRow({
         eventUid: "course",
         content: "Blouse de rechange",
-        order: 2,
         isChecked: true,
       }),
       checklistRow({
         eventUid: "course",
         content: "Lunettes blouse",
-        order: 3,
       }),
     ],
   }
@@ -375,7 +373,7 @@ describe("searchDocuments — checklist", () => {
 })
 
 describe("searchDocuments — smart filters", () => {
-  const mixed: Partial<SearchSources> = {
+  const mixed: SourcesInput = {
     syncedRows: [
       syncedRow({
         uid: "exam-past",
@@ -518,7 +516,7 @@ describe("snippetAround", () => {
 })
 
 describe("countHiddenPastMatches", () => {
-  const rows: Partial<SearchSources> = {
+  const rows: SourcesInput = {
     syncedRows: [
       syncedRow({ uid: "past-1", startsAt: future(2), endsAt: future(2, 10) }),
       syncedRow({ uid: "past-2", startsAt: future(3), endsAt: future(3, 10) }),

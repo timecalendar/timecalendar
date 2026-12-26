@@ -9,7 +9,7 @@ All URIs are relative to *http://localhost*
 # **clientConfigurationControllerGetClientConfiguration**
 > ClientConfiguration clientConfigurationControllerGetClientConfiguration()
 
-Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.
 
 ### Example
 
@@ -22,7 +22,7 @@ import {
 const configuration = new Configuration();
 const apiInstance = new ClientConfigurationApi(configuration);
 
-let timeCalendarClient: string; //The app and its platform. An unknown one is never offered sign-in. (optional) (default to undefined)
+let timeCalendarClient: string; //The app and its platform. An unknown one is offered nothing. (optional) (default to undefined)
 
 const { status, data } = await apiInstance.clientConfigurationControllerGetClientConfiguration(
     timeCalendarClient
@@ -33,7 +33,7 @@ const { status, data } = await apiInstance.clientConfigurationControllerGetClien
 
 |Name | Type | Description  | Notes|
 |------------- | ------------- | ------------- | -------------|
-| **timeCalendarClient** | [**string**] | The app and its platform. An unknown one is never offered sign-in. | (optional) defaults to undefined|
+| **timeCalendarClient** | [**string**] | The app and its platform. An unknown one is offered nothing. | (optional) defaults to undefined|
 
 
 ### Return type

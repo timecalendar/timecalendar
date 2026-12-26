@@ -1,13 +1,23 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import examples from "@timecalendar/client-core/examples/repeats.json"
 import {
   IDENTITIES,
   NOT_IN_ACCOUNT,
+  OFFERS,
   REFUSED,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import { toast } from "sonner"
 import { describe, expect, it, vi } from "vitest"
+import { i18n } from "@/lib/i18n"
+import type { StoredEvents } from "@/modules/calendar/business/eventDates"
+import {
+  BASKET,
+  hideDate,
+  ON_FRIDAY,
+} from "@/modules/calendar/testing/weeklySeries"
 import type { Rest } from "@/modules/sync/session/accountSession"
 import {
   dialog,
@@ -22,6 +32,7 @@ import {
 } from "../testing/accountTests"
 import type { AccountSession } from "../data/accountSource"
 import { NO_REST } from "../testing/fakeAccount"
+import { openStoredSeries, openUnsentItems } from "../testing/unsentItems"
 
 const tooMany = (waiting: number) => ({
   ...NOT_IN_ACCOUNT,
@@ -65,7 +76,12 @@ const askToSignOut = async () => {
 describe("signing out", () => {
   it("counts everything that is not in the account, refused items included", async () => {
     open({ state: STATES.waiting, notInAccount: NOT_IN_ACCOUNT })
-    const warning = within(await askToSignOut()).findByRole("alert")
+    const sheet = await askToSignOut()
+    // True with a loss too.
+    expect(sheet).toHaveTextContent(
+      "Vos données seront retirées de cet ordinateur. Votre compte ne change pas.",
+    )
+    const warning = within(sheet).findByRole("alert")
     expect(await warning).toHaveTextContent(
       "3 modifications ne sont pas dans votre compte. Si vous continuez, elles seront perdues.",
     )
@@ -83,6 +99,9 @@ describe("signing out", () => {
     await question.findByText(/^3 modifications/)
     account.client.show({ notInAccount: tooMany(3) })
 
+    // What removes edits for good carries a bin.
+    const anyway = question.getByRole("button", { name: "Retirer quand même" })
+    expect(within(anyway).getByTestId("DeleteOutlineRoundedIcon")).toBeVisible()
     await press("Retirer quand même")
     await question.findByText(/^4 modifications/)
     // The same key pressed twice does not confirm the new number.
@@ -102,8 +121,8 @@ describe("signing out", () => {
   })
 
   it("counts what this browser keeps for the same account, and ends that first", async () => {
-    const kept = { unsent: 2, hasOtherTabs: false, revision: 7 }
-    const more = { unsent: 3, hasOtherTabs: false, revision: 8 }
+    const kept = { ...NO_REST, unsent: 2 }
+    const more = { ...NO_REST, unsent: 3 }
     const endRest = vi
       .fn<AccountSession["endRest"]>()
       .mockResolvedValueOnce(more)
@@ -121,6 +140,36 @@ describe("signing out", () => {
     await gonePage("Vous êtes déconnecté.")
     expect(endRest.mock.calls).toEqual([[kept], [more]])
     expect(names(account)).toEqual(["prepareSignOut", "signOut"])
+  })
+
+  it("says that a copy set aside is lost, or put back", async () => {
+    open(
+      {
+        state: {
+          ...STATES.upToDate,
+          setAside: { savedAt: "2026-03-12T07:30:00Z" },
+        },
+        notInAccount: { waiting: [], refused: [], count: 0 },
+      },
+      { readRest: () => Promise.resolve({ ...NO_REST, aside: 2 }) },
+    )
+    const question = within(await askToSignOut())
+    await question.findByText(/^2 modifications ne sont pas/)
+    expect(
+      question.getByRole("button", {
+        name: "Remettre les données d’avant le 12 mars",
+      }),
+    ).toBeEnabled()
+    // There is nothing to send again.
+    expect(question.queryByRole("button", { name: "Réessayer" })).toBeNull()
+  })
+
+  it("asks at once when the student comes for that", async () => {
+    const account = open({ state: STATES.upToDate }, { arrival: "signOut" })
+    await dialog("Se déconnecter de ce navigateur ?")
+    expect(names(account)).toEqual(["prepareSignOut"])
+    await press("Se déconnecter")
+    await gonePage("Vous êtes déconnecté.")
   })
 
   it("shows the items instead of trying again when only refused ones are left", async () => {
@@ -153,6 +202,53 @@ describe("signing out", () => {
     expect(
       question.getByRole("button", { name: "Se déconnecter" }),
     ).toBeEnabled()
+    expect(question.getByRole("status")).toHaveTextContent(
+      "Vos modifications ont été envoyées.",
+    )
+  })
+
+  it.each([
+    [IDENTITIES.google, ["#google-again"]],
+    // Nobody knows the last way in.
+    [null, ["#google-again", "#apple-again", "#email-again"]],
+  ] as const)(
+    "signs in again instead when the session has ended",
+    async (identity, hrefs) => {
+      open(
+        { state: STATES.sessionEnded, notInAccount: tooMany(2) },
+        { identity },
+      )
+      const question = within(await askToSignOut())
+      await question.findByText(/^3 modifications/)
+      const links = question.getAllByRole("link")
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(hrefs)
+      expect(question.queryByRole("button", { name: "Réessayer" })).toBeNull()
+      question.getByRole("button", { name: "Retirer quand même" })
+      question.getByRole("button", { name: "Annuler" })
+    },
+  )
+
+  it("says once each time that it could not send what waits", async () => {
+    open({ state: STATES.offline, notInAccount: NOT_IN_ACCOUNT })
+    const question = within(await askToSignOut())
+    await question.findByRole("alert")
+    // A screen reader only reads what changes in a region that was there.
+    const region = question.getByRole("status")
+    expect(region).toBeEmptyDOMElement()
+    const heard: string[] = []
+    const observer = new MutationObserver(() => {
+      if (region.textContent) heard.push(region.textContent)
+    })
+    observer.observe(region, { childList: true, characterData: true })
+    for (const times of [1, 2]) {
+      await press("Réessayer")
+      await waitFor(() =>
+        expect(heard).toEqual(
+          Array<string>(times).fill("Tout n’a pas pu être envoyé."),
+        ),
+      )
+    }
+    observer.disconnect()
   })
 
   it("puts back the data set aside, with the same warning", async () => {
@@ -176,6 +272,337 @@ describe("signing out", () => {
   })
 })
 
+describe("the calendar of before", () => {
+  const setAside = { savedAt: "2026-03-12T07:30:00Z" }
+
+  /** What the question says and offers, once it is read. */
+  const readQuestion = async (rest: Partial<Rest>, isLosing: boolean) => {
+    open(
+      {
+        state: { ...STATES.upToDate, setAside },
+        notInAccount: isLosing
+          ? NOT_IN_ACCOUNT
+          : { waiting: [], refused: [], count: 0 },
+      },
+      { readRest: () => Promise.resolve({ ...NO_REST, ...rest }) },
+    )
+    const sheet = await askToSignOut()
+    const question = within(sheet)
+    const leave = isLosing ? "Retirer quand même" : "Se déconnecter"
+    await waitFor(() =>
+      expect(question.getByRole("button", { name: leave })).toBeEnabled(),
+    )
+    return {
+      buttons: question
+        .getAllByRole("button")
+        .map(({ textContent }) => textContent)
+        .filter((name) => name),
+      saysItReturns: sheet.textContent.includes(
+        "Le calendrier affichera ce que ce navigateur contenait avant votre connexion.",
+      ),
+      hint: question
+        .queryByRole("button", { name: /^Remettre/ })
+        ?.getAttribute("aria-describedby"),
+    }
+  }
+  const PUT_BACK = "Remettre les données d’avant le 12 mars"
+
+  it.each([false, true])(
+    "has no button when it returns by itself, with a loss: %s",
+    async (isLosing) => {
+      const { buttons, saysItReturns } = await readQuestion(
+        { comesBack: true },
+        isLosing,
+      )
+      expect(buttons).toEqual(
+        isLosing
+          ? ["Réessayer", "Retirer quand même", "Annuler"]
+          : ["Annuler", "Se déconnecter"],
+      )
+      expect(saysItReturns).toBe(true)
+    },
+  )
+
+  it.each([false, true])(
+    "has a button when it does not, or when nobody knows, with a loss: %s",
+    async (isLosing) => {
+      const { buttons, saysItReturns, hint } = await readQuestion({}, isLosing)
+      expect(buttons).toEqual(
+        isLosing
+          ? ["Réessayer", "Retirer quand même", PUT_BACK, "Annuler"]
+          : ["Se déconnecter", PUT_BACK, "Annuler"],
+      )
+      expect(saysItReturns).toBe(false)
+      expect(document.getElementById(hint!)).toHaveTextContent(
+        "Vous serez déconnecté, et ces données reviendront dans ce navigateur.",
+      )
+    },
+  )
+
+  it("offers no copy to put back when nothing of it is left", async () => {
+    const { buttons, saysItReturns } = await readQuestion(
+      { hasBefore: false },
+      false,
+    )
+    expect(buttons).toEqual(["Annuler", "Se déconnecter"])
+    expect(saysItReturns).toBe(false)
+  })
+
+  it("is announced once the student is signed out", async () => {
+    const account = open({ state: STATES.upToDate })
+    await openSheet()
+    account.leave({ because: "signedOut", hasBefore: true })
+    expect(await gonePage("Vous êtes déconnecté.")).toHaveTextContent(
+      "Le calendrier affichera ce que ce navigateur contenait avant votre connexion.",
+    )
+  })
+})
+
+const buttons = (question: HTMLElement) =>
+  ["Voir", "Réessayer"].filter((name) =>
+    within(question).queryByRole("button", { name }),
+  )
+
+describe("signing out with texts still offered", () => {
+  it("names the texts still offered, to copy there, when nothing else is left", async () => {
+    const account = open({ state: STATES.upToDate, offers: OFFERS })
+    const sheet = await askToSignOut()
+    const question = within(sheet)
+    await question.findByText(/^2 modifications/)
+    const [event, task] = question
+      .getAllByRole("listitem")
+      .map(({ textContent }) => textContent)
+    expect(event).toMatch(
+      /^Événement personnel : Dentiste\nVen\. 20 mars 2026, .*\nApporter la carte Vitale$/,
+    )
+    expect(task).toBe("Tâche : Rendre le TP avant midi")
+    expect(buttons(sheet)).toEqual([])
+    // It gives a clipboard to the page.
+    userEvent.setup()
+    await press("Copier les textes")
+    await waitFor(async () =>
+      expect(await navigator.clipboard.readText()).toBe(
+        `${event}\n\n${task}`.replaceAll(
+          /Événement personnel : |Tâche : /g,
+          "",
+        ),
+      ),
+    )
+    await press("Retirer quand même")
+    await gonePage("Vous êtes déconnecté.")
+    expect(names(account)).toEqual(["prepareSignOut", "signOut"])
+  })
+
+  it.each([
+    ["with items that wait", NOT_IN_ACCOUNT, "4", ["Réessayer"]],
+    [
+      "with refused items only",
+      { ...NOT_IN_ACCOUNT, waiting: [], count: 1 },
+      "2",
+      ["Voir"],
+    ],
+  ] as const)(
+    "names the texts still offered %s, and an item of two lists once",
+    async (_, notInAccount, count, shown) => {
+      const close = await openUnsentItems()
+      const { record } = NOT_IN_ACCOUNT.refused[0]!
+      const offers = [{ ...OFFERS[0]!, record }, OFFERS[1]!]
+      open({ state: STATES.waiting, notInAccount, offers })
+      const sheet = await askToSignOut()
+      const question = within(sheet)
+      await question.findByText(new RegExp(`^${count} modifications`))
+      expect(question.getAllByRole("listitem")).toHaveLength(Number(count))
+      expect(question.getAllByText(/Dentiste$/)).toHaveLength(1)
+      question.getByText("Tâche : Rendre le TP avant midi")
+      expect(buttons(sheet)).toEqual(shown)
+      await close()
+    },
+  )
+})
+
+describe("the list of what would be lost", () => {
+  it("says that an event repeats", async () => {
+    const [event] = OFFERS
+    const fields = { ...event!.fields, repeat: examples.rule }
+    open({ state: STATES.upToDate, offers: [{ ...event!, fields }] })
+    const line = await within(await askToSignOut()).findByRole("listitem")
+    expect(line).toHaveTextContent(/Dentiste Ven. 20 mars .* Tous les jeudis/)
+  })
+
+  describe("the dates of a series", () => {
+    const markOf = (day: string) => ({
+      kind: "dateMark",
+      record: getDerivedId("dateMark", BASKET.id, day),
+    })
+    const CHANGED = { kind: "personalEvent", record: ON_FRIDAY.id }
+    const REMOVED_DAY = "2026-11-05"
+    const removed = [hideDate(REMOVED_DAY)]
+    const askWith = async (
+      stored: Partial<StoredEvents>,
+      waiting: readonly { kind: string; record: string }[],
+    ) => {
+      const close = await openStoredSeries(stored)
+      const notInAccount = {
+        ...NOT_IN_ACCOUNT,
+        waiting,
+        refused: [],
+        count: waiting.length,
+      }
+      open({ state: STATES.waiting, notInAccount })
+      const question = within(await askToSignOut())
+      await question.findByText(/ dans votre compte\. Si vous continuez/)
+      const lines = question
+        .queryAllByRole("listitem")
+        .map(({ textContent }) => textContent)
+      return { question, lines, close }
+    }
+
+    it("names a removed date and a changed one, on the day that the student saw", async () => {
+      const { question, lines, close } = await askWith(
+        {
+          rows: [BASKET, ON_FRIDAY],
+          marks: [hideDate("2026-10-22"), ...removed],
+        },
+        [CHANGED, markOf("2026-10-22"), markOf(REMOVED_DAY)],
+      )
+      expect(lines).toEqual([
+        expect.stringMatching(/^Événement personnel : Basket\nVen\. 23 oct/),
+        expect.stringMatching(/^Date modifiée : Basket\nJeu\. 22 oct/),
+        expect.stringMatching(/^Date supprimée : Basket\nJeu\. 5 nov/),
+      ])
+      expect(question.queryByText(/^Et \d/)).toBeNull()
+      // It gives a clipboard to the page.
+      userEvent.setup()
+      await press("Copier les textes")
+      // The student typed the event. Alone, the name of a removed date says nothing.
+      const copied = await navigator.clipboard.readText()
+      expect(copied).toMatch(/^Basket\nVen\. 23 oct/)
+      expect(copied).not.toMatch(/22 oct|nov/)
+      await close()
+    })
+
+    it("has its day in the language of the page", async () => {
+      const stored = { rows: [BASKET, ON_FRIDAY], marks: removed }
+      const waiting = [CHANGED, markOf(REMOVED_DAY)]
+      const { question, close } = await askWith(stored, waiting)
+      await act(() => i18n.changeLanguage("en"))
+      const lines = question.getAllByRole("listitem")
+      expect(lines.map(({ textContent }) => textContent)).toEqual([
+        expect.stringMatching(/^Personal event: Basket\nFri, Oct 23, 2026, /),
+        expect.stringMatching(/^Deleted date: Basket\nThu, Nov 5, 2026, /),
+      ])
+      await act(() => i18n.changeLanguage("fr"))
+      await close()
+    })
+
+    /** The series from this day on, under another title. */
+    const laterFrom = (day: string): StoredEvents["rows"][number] => ({
+      ...BASKET,
+      id: "later",
+      title: "Handball",
+      time: {
+        start: `${day}T17:30:00.000Z`,
+        end: `${day}T19:00:00.000Z`,
+      },
+      repeat: { ...BASKET.repeat!, from: day },
+      partOf: { event: BASKET.id, day },
+    })
+    const repeat = { ...BASKET.repeat!, shift: 1 }
+    const time = {
+      start: "2026-10-16T16:30:00.000Z",
+      end: "2026-10-16T18:00:00.000Z",
+    }
+    it.each<[string, StoredEvents["rows"], RegExp]>([
+      [
+        "a series that was moved to Fridays",
+        [{ ...BASKET, time, repeat: { ...repeat, from: "2026-10-16" } }],
+        /^Date supprimée : Basket\nVen\. 6 nov/,
+      ],
+      [
+        "a rule of a later version",
+        [{ ...BASKET, repeat: { pattern: "laterPattern" } }],
+        /^Date supprimée$/,
+      ],
+      ["a series that is gone", [], /^Date supprimée$/],
+      [
+        "a part that is gone, beside a later one with another title",
+        [laterFrom("2026-11-12")],
+        /^Date supprimée$/,
+      ],
+      [
+        "a later part with another title",
+        [BASKET, laterFrom(REMOVED_DAY)],
+        /^Date supprimée : Handball\nJeu\. 5 nov/,
+      ],
+    ])("has the words for %s", async (_, rows, line) => {
+      const stored = { rows, marks: removed }
+      const waiting = [markOf(REMOVED_DAY)]
+      const { question, lines, close } = await askWith(stored, waiting)
+      expect(lines).toEqual([expect.stringMatching(line)])
+      expect(
+        question.queryByRole("button", { name: "Copier les textes" }),
+      ).toBeNull()
+      await close()
+    })
+
+    it("only counts a date that is back", async () => {
+      const { question, lines, close } = await askWith(
+        {
+          rows: [BASKET, ON_FRIDAY],
+          marks: [{ ...hideDate(REMOVED_DAY), hidden: false }],
+        },
+        [CHANGED, markOf(REMOVED_DAY)],
+      )
+      expect(lines).toHaveLength(1)
+      question.getByText("Et 1 autre modification.")
+      await close()
+    })
+  })
+
+  const others = (count: number) =>
+    count === 1
+      ? "Et 1 autre modification."
+      : `Et ${count} autres modifications.`
+  const deleted = { kind: "subject", record: "maths" } as const
+
+  it.each([
+    ["nothing else", {}, [], 0],
+    ["another tab", { unsent: 2 }, [], 2],
+    ["a deletion", {}, [deleted], 1],
+    ["a copy set aside", { aside: 3 }, [], 3],
+    ["all of it", { unsent: 2, aside: 3 }, [deleted], 6],
+  ] as const)(
+    "makes the number with the line under it, and %s",
+    async (_, rest, more, missing) => {
+      const close = await openUnsentItems()
+      const notInAccount = {
+        ...NOT_IN_ACCOUNT,
+        waiting: [...NOT_IN_ACCOUNT.waiting, ...more],
+        count: NOT_IN_ACCOUNT.count + more.length,
+      }
+      open(
+        { state: STATES.waiting, notInAccount },
+        { readRest: () => Promise.resolve({ ...NO_REST, ...rest }) },
+      )
+      const question = within(await askToSignOut())
+      const lines = await question.findAllByRole("listitem")
+      expect(lines.map(({ textContent }) => textContent)).toEqual([
+        expect.stringMatching(/^Matière : Anglais\nOral le 12 mai/),
+        "Tâche : Apporter la carte Vitale",
+        expect.stringMatching(/^Événement personnel : Dentiste\n/),
+      ])
+      // Outside of the part that scrolls, which hides the end of a long list.
+      const list = question.getByRole("region")
+      expect(within(list).queryByText(/^Et \d/)).toBeNull()
+      expect(question.queryByText(/^Et \d/)?.textContent).toBe(
+        missing ? others(missing) : undefined,
+      )
+      question.getByText(new RegExp(`^${3 + missing} modifications ne`))
+      await close()
+    },
+  )
+})
+
 describe("the page of an account that has left", () => {
   it.each([
     [
@@ -196,7 +623,7 @@ describe("the page of an account that has left", () => {
       "the session is over, with the box unticked",
       { because: "sessionOver" },
       "Vous êtes déconnecté.",
-      "Sans « Rester connecté », une session dure 12 heures au plus. Vos données restent dans votre compte.",
+      "Sans « Rester connecté », une session dure 12 heures au plus. Votre compte ne change pas.",
       "Terminé",
     ],
     [
@@ -277,13 +704,15 @@ describe("what a sign-out leaves", () => {
   })
 
   it.each([
-    [1, "1 modification faite dans cet onglet n’avait pas été envoyée."],
-    [2, "2 modifications faites dans cet onglet n’avaient pas été envoyées."],
-  ])("says that %i edits of this tab are lost", async (lost, text) => {
+    [1, "1 modification n’avait pas été envoyée. Elle est perdue."],
+    [2, "2 modifications n’avaient pas été envoyées. Elles sont perdues."],
+  ])("says that %i edits are lost", async (lost, text) => {
     const { leave } = open({ state: STATES.upToDate })
     await menuItem()
     leave({ lost })
     expect(await gonePage("Vous êtes déconnecté.")).toHaveTextContent(text)
+    leave({ because: "deleted", lost })
+    expect(await gonePage("Compte et synchronisation")).toHaveTextContent(text)
     leave({ because: "otherAccount", lost })
     expect(await gonePage("Un autre compte est connecté")).toHaveTextContent(
       text,
@@ -313,6 +742,38 @@ describe("what a sign-out leaves", () => {
     await press("Réessayer")
     await gonePage("Vous êtes déconnecté.")
     expect(reload).not.toHaveBeenCalled()
+    await press("Terminé")
+    expect(reload).toHaveBeenCalledOnce()
+  })
+})
+
+it("says when this browser has no room for the data that comes back", async () => {
+  open(
+    { state: STATES.upToDate },
+    {},
+    { left: { isCleaned: false, isFull: true } },
+  )
+  const page = await gonePage("La déconnexion n’est pas terminée")
+  expect(within(page).getByRole("alert")).toHaveTextContent(
+    "Le stockage de ce navigateur est plein : les données d’avant n’ont pas encore été remises, mais elles sont gardées. Libérez de la place, puis réessayez.",
+  )
+  await press("Réessayer")
+  await gonePage("Vous êtes déconnecté.")
+})
+
+describe("a sign-out that our server did not hear", () => {
+  it("says that the data is gone, and lets the student go on", async () => {
+    open(
+      { state: STATES.upToDate },
+      {},
+      { end: { isCleaned: false, isRemovedHere: true } },
+    )
+    await askToSignOut()
+    await press("Se déconnecter")
+    const page = await gonePage("La déconnexion n’est pas terminée")
+    expect(within(page).getByRole("alert")).toHaveTextContent(
+      "Vos données ont été retirées de ce navigateur. Sur un ordinateur partagé, réessayez avant de partir.",
+    )
     await press("Terminé")
     expect(reload).toHaveBeenCalledOnce()
   })
@@ -379,6 +840,74 @@ const askToDelete = async () => {
 }
 
 describe("deleting the account", () => {
+  const stillThere =
+    "La suppression n’a pas abouti. Votre compte existe toujours. Réessayez."
+
+  it("says that nothing was deleted when our server says so", async () => {
+    const account = open(
+      { state: STATES.upToDate },
+      { deleteAccount: () => Promise.resolve("notDeleted") },
+    )
+    const question = within(await askToDelete())
+    await press("Supprimer mon compte")
+    expect(await question.findByRole("alert")).toHaveTextContent(stillThere)
+    expect(names(account)).toEqual([])
+  })
+
+  const OTHER =
+    "Apple a répondu pour un autre compte. Rien n’a été supprimé. Réessayez avec l’identifiant Apple de ce compte, ou supprimez sans cette étape."
+  const CONFIRMED = "Apple a confirmé. Votre compte n’est pas encore supprimé."
+
+  it("asks again when Apple answered for somebody else", async () => {
+    const answer = Promise.withResolvers<"notDeleted">()
+    open(
+      { state: STATES.upToDate },
+      {
+        identity: IDENTITIES.apple,
+        arrival: "appleOther",
+        deleteAccount: () => answer.promise,
+      },
+    )
+    const question = within(await dialog("Supprimer votre compte ?"))
+    expect(question.getByRole("alert")).toHaveTextContent(OTHER)
+    expect(
+      question.getByRole("link", { name: "Continuer avec Apple" }),
+    ).toHaveAttribute("href", "#confirm-with-apple")
+    await press("Supprimer sans cette étape")
+    // Nobody knows by then.
+    await waitFor(() => expect(question.queryByRole("alert")).toBeNull())
+    answer.resolve("notDeleted")
+    expect(await question.findByRole("alert")).toHaveTextContent(stillThere)
+  })
+
+  it("says that Apple confirmed, until the student answers", async () => {
+    const answer = Promise.withResolvers<"notDeleted">()
+    open(
+      { state: STATES.upToDate },
+      {
+        identity: IDENTITIES.apple,
+        arrival: "appleConfirmed",
+        deleteAccount: () => answer.promise,
+      },
+    )
+    const question = within(await dialog("Supprimer votre compte ?"))
+    expect(question.getByRole("status")).toHaveTextContent(CONFIRMED)
+    await press("Supprimer mon compte")
+    await waitFor(() => expect(question.queryByText(CONFIRMED)).toBeNull())
+    answer.resolve("notDeleted")
+    expect(await question.findByRole("alert")).toHaveTextContent(stillThere)
+    expect(question.queryByText(CONFIRMED)).toBeNull()
+  })
+
+  it("says so too when Apple did not confirm", async () => {
+    open(
+      { state: STATES.upToDate },
+      { identity: IDENTITIES.apple, arrival: "appleFailed" },
+    )
+    const question = within(await dialog("Supprimer votre compte ?"))
+    expect(question.getByRole("alert")).toHaveTextContent(stillThere)
+  })
+
   it("removes the data of this browser once the server has deleted", async () => {
     const account = open({ state: STATES.upToDate })
     const end = vi.spyOn(account.session, "end")
@@ -439,14 +968,14 @@ describe("deleting the account", () => {
     const answer = Promise.withResolvers<{ apple: "skipped" }>()
     open({ state: STATES.upToDate }, { deleteAccount: () => answer.promise })
     const question = await askToDelete()
-    const layer = question.closest<HTMLElement>(".MuiDialog-root")!
+    const layer = question.closest<HTMLElement>(".MuiModal-root")!
     await press("Supprimer mon compte")
     for (const key of ["{Escape}", "{Tab}{Escape}", "{Tab}{Enter}"]) {
       await userEvent.keyboard(key)
       expect(layer).toContainElement(document.activeElement as HTMLElement)
     }
     // Around the dialog.
-    await userEvent.click(question.parentElement!)
+    await userEvent.click(layer.querySelector(".MuiBackdrop-root")!)
     expect(question).toBeVisible()
     expect(
       within(question).queryByRole("button", { name: "Fermer" }),
@@ -518,6 +1047,46 @@ describe("a deletion whose answer is lost", () => {
     await press("Supprimer mon compte")
     expect(await question.findByRole("alert")).toHaveTextContent(text)
     expect(names(account)).toEqual(["syncNow"])
+  })
+
+  it("does not take a later refusal for a proof, until the server answers", async () => {
+    const account = open(
+      { state: STATES.offline },
+      {
+        deleteAccount: vi
+          .fn<() => Promise<"notDeleted">>()
+          .mockRejectedValueOnce(new Error("answer lost"))
+          .mockResolvedValue("notDeleted"),
+      },
+    )
+    const unknown =
+      "Nous ne savons pas si votre compte a été supprimé. Réessayez."
+    const title = "Supprimer votre compte ?"
+    const tryAgain = async (text: string) => {
+      await press("Supprimer mon compte")
+      await waitFor(async () =>
+        expect(
+          within(await dialog(title)).getByRole("alert"),
+        ).toHaveTextContent(text),
+      )
+    }
+    const question = await askToDelete()
+    await tryAgain(unknown)
+    expect(names(account)).toEqual(["syncNow"])
+    await tryAgain(unknown)
+    expect(names(account)).toEqual(["syncNow", "syncNow"])
+    // Closed and opened again, it is not known either.
+    await press("Annuler")
+    await waitFor(() => expect(question).not.toBeInTheDocument())
+    await press("Supprimer mon compte")
+    await dialog(title)
+    await tryAgain(unknown)
+
+    account.client.show({ state: STATES.upToDate })
+    await tryAgain("Votre compte existe toujours.")
+    const asked = names(account).length
+    await tryAgain("Votre compte existe toujours.")
+    expect(names(account)).toHaveLength(asked)
   })
 
   it("does not take what it knew before for an answer", async () => {

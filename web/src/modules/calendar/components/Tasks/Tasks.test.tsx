@@ -1,8 +1,15 @@
-import { act, configure, screen, waitFor, within } from "@testing-library/react"
+import {
+  act,
+  configure,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Toaster } from "@timecalendar/design/components"
 import { toast } from "sonner"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { PageVisitContext } from "@/lib/pageVisit"
 import { renderWithProviders } from "@/test/render"
 import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
@@ -59,7 +66,15 @@ const button = (name: string | RegExp) => screen.findByRole("button", { name })
 const click = async (name: string | RegExp) =>
   userEvent.click(await button(name))
 const field = (name = "Tâche") => screen.findByRole("textbox", { name })
-const newField = () => field("Nouvelle tâche")
+/** Seen without a press: a text that was typed must not hide behind a button. */
+const keptField = () => field("Nouvelle tâche")
+/** Behind a button while there is no task. */
+const newField = async () => {
+  await screen.findByRole("region", { name: "Tâches" })
+  const first = screen.queryByRole("button", { name: "Ajouter une tâche" })
+  if (first) await userEvent.click(first)
+  return field("Nouvelle tâche")
+}
 const textsOf = (list: string) =>
   within(screen.getByRole("list", { name: list }))
     .getAllByRole("button", { name: /^Modifier/ })
@@ -71,6 +86,20 @@ const open = (pageOpen = false) =>
       <Toaster />
     </>,
   )
+/** What the live texts of the page say from now on. */
+const listen = () => {
+  const heard: string[] = []
+  const observer = new MutationObserver((changes) => {
+    for (const { target, addedNodes } of changes) {
+      const live =
+        target instanceof Element && target.closest("[role=status],[aria-live]")
+      if (live && addedNodes.length > 0) heard.push(live.textContent)
+    }
+  })
+  observer.observe(document.body, { subtree: true, childList: true })
+  onTestFinished(() => observer.disconnect())
+  return heard
+}
 const openAlgo = async () => {
   open()
   await click("Algo TD 14")
@@ -95,8 +124,8 @@ describe("the tasks of a class", () => {
       expect(saved().map(({ text }) => text)).toEqual(["Lire", "Un\ndeux"]),
     )
     expect(textsOf("Tâches")).toEqual(["Lire", "Un\ndeux"])
-    expect(await newField()).toHaveValue("")
-    expect(await newField()).toHaveFocus()
+    expect(await keptField()).toHaveValue("")
+    expect(await keptField()).toHaveFocus()
   })
 
   it("are ticked, and counted in words", async () => {
@@ -108,6 +137,48 @@ describe("the tasks of a class", () => {
     )
     expect(screen.getByText("Tâches terminées : 1 sur 2")).toBeInTheDocument()
   })
+
+  it("say once that a task is added", async () => {
+    await openAlgo()
+    const heard = listen()
+    await userEvent.type(await newField(), "Lire{Enter}")
+    await waitFor(() => expect(heard).toEqual(["Tâche ajoutée"]))
+    await userEvent.type(await newField(), "Lire{Enter}")
+    await waitFor(() =>
+      expect(heard).toEqual(["Tâche ajoutée", "Tâche ajoutée"]),
+    )
+  })
+
+  it.each([false, true])(
+    "say once that a task is ticked or not, in the page of all tasks: %s",
+    async (pageOpen) => {
+      await add(algo, "Lire")
+      if (pageOpen) open(true)
+      else await openAlgo()
+      const heard = listen()
+      const box = await screen.findByRole("checkbox", { name: "Lire" })
+      // The box itself says its state. It must not go back until the page has
+      // the saved task, which comes after the save.
+      const { setTaskDone } = workspaceActions
+      const save = vi
+        .spyOn(workspaceActions, "setTaskDone")
+        .mockResolvedValue({ value: undefined, undo: () => Promise.resolve() })
+      for (const done of [true, false]) {
+        fireEvent.click(box)
+        expect(box).toHaveProperty("checked", done)
+        await act(() => Promise.resolve())
+        expect(box).toHaveProperty("checked", done)
+        await act(() => setTaskDone(idOf("Lire"), done))
+        expect(saved()[0]?.done).toBe(done)
+        expect(box).toHaveProperty("checked", done)
+      }
+      save.mockResolvedValue(null)
+      fireEvent.click(box)
+      await waitFor(() => expect(box).not.toBeChecked())
+      expect(heard).toEqual([])
+      save.mockRestore()
+    },
+  )
 
   it("move with their button, which keeps the focus and says the place", async () => {
     await add(algo, "Un", "Deux", "Trois")
@@ -151,14 +222,14 @@ describe("the tasks of a class", () => {
     await userEvent.paste(text)
     await userEvent.keyboard("{Enter}")
     expect(await screen.findByText(/2.000 caractères au maximum/)).toBeVisible()
-    expect(await newField()).toHaveValue(text)
+    expect(await keptField()).toHaveValue(text)
     expect(saved()).toEqual([])
 
     // Closed and opened again, the text is still there.
     await click("sheet.close")
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await click("Algo TD 14")
-    expect(await newField()).toHaveValue(text)
+    expect(await keptField()).toHaveValue(text)
   })
 })
 
@@ -222,8 +293,8 @@ describe("a text being typed", () => {
     await inOtherTab(
       taskEdits.addTask({ ...maths, calendarId: "none" }, "Exercice 4"),
     )
-    expect(await newField()).toHaveValue("Lire")
-    await userEvent.type(await newField(), " le TP{Enter}")
+    expect(await keptField()).toHaveValue("Lire")
+    await userEvent.type(await keptField(), " le TP{Enter}")
     await waitFor(() => expect(textsOf("Tâches")).toEqual(["Lire le TP"]))
   })
 
@@ -237,11 +308,11 @@ describe("a text being typed", () => {
     // With Enter, when the field is left, then for the new task.
     await waitFor(() => expect(write).toHaveBeenCalledTimes(3))
     expect(await field()).toHaveValue("Lire le chapitre 3")
-    await waitFor(async () => expect(await newField()).toHaveValue("Réviser"))
+    await waitFor(async () => expect(await keptField()).toHaveValue("Réviser"))
     write.mockRestore()
     reported.mockRestore()
 
-    await userEvent.type(await newField(), "{Enter}")
+    await userEvent.type(await keptField(), "{Enter}")
     await userEvent.type(await field(), "{Enter}")
     await waitFor(() =>
       expect(saved().map(({ text }) => text)).toEqual([

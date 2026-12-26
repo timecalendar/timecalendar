@@ -1,4 +1,5 @@
 import { fetcherCalendarEventFactory } from "modules/fetch/factories/fetcher-calendar-event.factory"
+import { EventType } from "modules/fetch/models/event.model"
 import univangersStrategy from "modules/fetch/schools/univangers/univangers-strategy"
 
 describe("univangersStrategy", () => {
@@ -17,8 +18,9 @@ describe("univangersStrategy", () => {
         ...event,
         title: "Gestion des ressources humaines",
         teachers: ["MOREL Claudia"],
-        description:
-          "Catégorie : CM\nSalle : Salle 503 (40) - - équipé Projection\nGroupe : M2 Droit des Affaires / Droit de l'entreprise\nRemarques :",
+        description: "Groupe : M2 Droit des Affaires / Droit de l'entreprise",
+        type: EventType.CM,
+        tags: [expect.objectContaining({ name: "CM" })],
       })
     })
   })

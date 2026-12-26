@@ -268,6 +268,20 @@ describe("a sync beside something else on the same account", () => {
     const NOW = new Date("2026-10-04T12:00:00Z")
     const HOUR = 60 * 60 * 1000
 
+    // Else a clock that was ahead at the warning ends the account two years later.
+    it("takes back the warning of an unused account", async () => {
+      await setLastUse(new Date(NOW.getTime() - 25 * HOUR))
+      await manager.update(
+        Account,
+        { id: account.id },
+        { unusedWarningSentAt: new Date(NOW.getTime() + 2 * HOUR) },
+      )
+      await service.sync(ALICE, requestOf(account, []), NOW)
+      expect(
+        await manager.findOneByOrFail(Account, { id: account.id }),
+      ).toMatchObject({ lastUsedAt: NOW, unusedWarningSentAt: null })
+    })
+
     it.each([
       ["a sync with nothing to send and nothing new", []],
       ["a sync that writes", [eventChange("one", "event")]],

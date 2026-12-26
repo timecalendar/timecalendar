@@ -1,4 +1,6 @@
+import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
+import { useTranslation } from "react-i18next"
 import { isSignedIn } from "../business/accountState"
 import type { Join } from "../business/useJoin"
 import { useAccount, useAccountSheet } from "../data/accountContext"
@@ -24,6 +26,7 @@ export function AccountSheetContent({
   onOpen,
   onClose,
 }: AccountSheetContentProps) {
+  const { t } = useTranslation("account")
   const { state, session } = useAccount()
   const { joined } = useAccountSheet()
 
@@ -41,11 +44,14 @@ export function AccountSheetContent({
     )
   if (isSignedIn(state))
     return (
-      <SignedInPanel
-        state={state}
-        onOpen={onOpen}
-        onStartAgain={() => void join.begin()}
-      />
+      <Stack spacing={4}>
+        {problem && <Alert severity="warning">{t(`signIn.${problem}`)}</Alert>}
+        <SignedInPanel
+          state={state}
+          onOpen={onOpen}
+          onStartAgain={() => void join.begin()}
+        />
+      </Stack>
     )
   return <SignInPanel problem={problem} />
 }

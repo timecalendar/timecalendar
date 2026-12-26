@@ -24,13 +24,15 @@ const connect = (url: string) => {
   // Without this listener, Node would stop at the first lost connection. The
   // text of the error can hold the address, so it goes nowhere.
   redis.on("error", () => undefined)
-  let isLost = false
+  // It closes a connection that nobody uses, and the next one opens at once: it
+  // is away only when that one fails too.
+  let losses = 0
   redis.on("close", () => {
-    if (!isLost) console.error("The Redis of the web sessions is away")
-    isLost = true
+    losses += 1
+    if (losses === 2) console.error("The Redis of the web sessions is away")
   })
   redis.on("ready", () => {
-    isLost = false
+    losses = 0
   })
   return redis
 }

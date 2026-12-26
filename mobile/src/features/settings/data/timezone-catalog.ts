@@ -84,10 +84,12 @@ export function formatTimezoneOffset(
 }
 
 export function normalizeTimezoneSearch(value: string): string {
+  // Not toLocaleLowerCase("en"): same result, but much slower with Hermes on
+  // Android, where the search index calls this thousands of times.
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("en")
+    .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim()
     .replace(/\s+/g, " ")
@@ -110,7 +112,7 @@ function localeSortKey(
   )
 }
 
-const searchIndex: readonly IndexedRecord[] = catalog.map((record) => {
+function indexRecord(record: TimezoneCatalogRecord): IndexedRecord {
   const fields = [
     record.id,
     ...record.id.split("/"),
@@ -134,7 +136,16 @@ const searchIndex: readonly IndexedRecord[] = catalog.map((record) => {
       fr: localeSortKey(record, "fr"),
     },
   }
-})
+}
+
+let searchIndex: readonly IndexedRecord[] | undefined
+
+// Built by the first search: the settings store loads this module at every
+// start of the app, and most starts never open the time zone chooser.
+function getSearchIndex(): readonly IndexedRecord[] {
+  searchIndex ??= catalog.map(indexRecord)
+  return searchIndex
+}
 
 export function searchTimezones(
   query: string,
@@ -143,7 +154,7 @@ export function searchTimezones(
 ): readonly TimezoneCatalogRecord[] {
   const normalizedQuery = normalizeTimezoneSearch(query)
   const queryTokens = normalizedQuery.split(" ").filter(Boolean)
-  const sorted = searchIndex
+  const sorted = getSearchIndex()
     .filter(({ haystack }) =>
       queryTokens.every((token) => haystack.includes(token)),
     )

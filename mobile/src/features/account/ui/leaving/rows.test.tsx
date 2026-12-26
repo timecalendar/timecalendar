@@ -7,9 +7,10 @@ import {
   createStandInClient,
   STATES,
 } from "@timecalendar/client-core/sync/testing"
-import { Alert } from "react-native"
+import { AccessibilityInfo, Alert } from "react-native"
 
 import { eraseEverything } from "@/features/account/data/leaving/leaving"
+import { setSignInHere } from "@/test-support/sign-in-here"
 
 import { AccountDeletedNotice, OtherDevicesRow } from "./rows"
 
@@ -29,6 +30,7 @@ const confirm = async () => {
 }
 
 beforeEach(() => {
+  setSignInHere(null)
   jest.mocked(eraseEverything).mockClear()
   alert.mockClear()
 })
@@ -65,6 +67,40 @@ describe("signing out the other devices", () => {
     ).toBeOnTheScreen()
   })
 
+  it("asks nothing once somebody else has signed in", async () => {
+    const signOutOthers = await show({
+      status: "ok",
+      answer: { currentSessionKept: true },
+    })
+    setSignInHere("tom")
+    await confirm()
+    expect(signOutOthers).not.toHaveBeenCalled()
+    expect(screen.queryByText(/signed out/)).toBeNull()
+  })
+
+  it.each(["tom", null])(
+    "says nothing to who is here when the answer comes late: %s",
+    async (signIn) => {
+      setSignInHere("lea")
+      const announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility")
+      announce.mockClear()
+      let arrive = (_: NetworkAnswer<SignOutOthersAnswer>) => {}
+      const signOutOthers = await show({ status: "none", isOffline: false })
+      signOutOthers.mockReturnValueOnce(
+        new Promise((resolve) => (arrive = resolve)),
+      )
+      await confirm()
+      expect(signOutOthers).toHaveBeenCalledTimes(1)
+      setSignInHere(signIn)
+      await act(() =>
+        arrive({ status: "ok", answer: { currentSessionKept: true } }),
+      )
+      await settle()
+      expect(announce).not.toHaveBeenCalled()
+      expect(screen.queryByText(/signed out\.|signed in/)).toBeNull()
+    },
+  )
+
   it.each([
     [
       "no network",
@@ -96,6 +132,21 @@ describe("an account deleted on another device", () => {
     await settle()
     expect(client.getState().status).toBe("signedOut")
     expect(eraseEverything).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [null, /this data back\.$/],
+    [
+      { savedAt: new Date(2026, 2, 12, 12).toISOString() },
+      /this data back\. The data from before 12 March will be erased\.$/,
+    ],
+  ])("says that the copy set aside goes too: %j", async (setAside, text) => {
+    const client = createStandInClient({
+      state: { ...STATES.accountDeleted, setAside },
+    })
+    await render(<AccountDeletedNotice client={client} />)
+    await fireEvent.press(screen.getByTestId("account-deleted-remove-data"))
+    expect(alert.mock.lastCall![1]).toMatch(text)
   })
 
   it("removes the data after a confirmation", async () => {

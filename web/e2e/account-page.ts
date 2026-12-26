@@ -12,19 +12,26 @@ import {
   makeEventData,
   makeSynced,
 } from "../src/modules/calendar/testing/workspace"
-import { engine } from "../src/modules/sync/engine"
-import { useAccountSession } from "../src/modules/sync/session/accountSession"
+import {
+  type Rest,
+  useAccountSession,
+} from "../src/modules/sync/session/accountSession"
 import { createSender } from "../src/modules/sync/session/sender"
 import { withLock } from "../src/modules/sync/session/withLock"
 import { readBrowserStorage } from "../src/modules/sync/testing/browserStorage"
 import { join } from "../src/modules/sync/testing/memory"
-import { queueEdit } from "../src/modules/sync/testing/queueEdit"
 
-// The store of the site in a page without a screen: no screen signs in yet. The
+// The store of the site in a page without a screen. The
 // tests drive it from `account-storage.spec.ts`, which also is our server.
 
-engine.queueEdit = queueEdit
-
+const ALL_PARTS = [
+  "records",
+  "queue",
+  "memory",
+  "download",
+  "offers",
+  "setAside",
+] as const
 const nothing = () =>
   Promise.resolve({ status: "none", isOffline: false } as const)
 /** A server where the session belongs to another student. */
@@ -47,11 +54,26 @@ const account = () => {
 }
 const storage = () => account().storage
 
+/** As the screens and the engine do, once the student agreed to every loss. */
+async function signOut() {
+  const ending = account()
+  const { read, apply } = ending.storage
+  let rest: Rest | null = await ending.readRest()
+  while (rest) rest = await ending.endRest(rest)
+  let isErased = false
+  while (!isErased) {
+    const { revision } = await read([])
+    isErased =
+      (await apply([{ do: "erase", parts: ALL_PARTS }], revision)) === "applied"
+  }
+  await ending.leave(() => Promise.resolve())
+}
+
 const accountPage = {
   open: async () => {
     await openWorkspace()
   },
-  signOut: () => account().leave(() => Promise.resolve()),
+  signOut,
   join: () => join(storage()),
   /** Answers the question about the account of somebody else. */
   cancel: () => useAccountSession.getState().question!.cancel(),

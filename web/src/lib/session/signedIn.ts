@@ -11,6 +11,8 @@ export interface SignedIn {
   isLong: boolean
 }
 
+export const isPerson = (text: string) => /^[0-9a-f]{32}$/.test(text)
+
 const FORM = /^([0-9a-f]{32})\.([\w-]{43})\.([01])$/
 
 export const writeSignedIn = ({ person, signIn, isLong }: SignedIn) =>

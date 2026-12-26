@@ -5,6 +5,7 @@ export {
   useCreateCalendar,
 } from "./create"
 export { effectiveCalendarName } from "./effective-name"
+export { type FailedImport, failureOf, nextFailedImport } from "./failed-import"
 export { parseScannedSource } from "./parse-source"
 export type { ScannedCalendarSource } from "./types"
 // The durable token store (ship 5 / ADR 018) — replaces the removed ephemeral
@@ -13,9 +14,14 @@ export {
   addCalendarFromToken,
   type AddOutcome,
   findAll,
+  findWorkingCalendar,
   fromCalendarForPublic,
   getById,
   getByToken,
+  markRefreshProblemsRead,
+  readUserCalendars,
+  type RefreshProblem,
+  type RefreshProblems,
   remove,
   resetPendingServerCalendarDeletesState,
   rowToCalendar,
@@ -26,6 +32,7 @@ export {
   type UseAddCalendar,
   useAddCalendar,
   usePendingCalendarDeletesRuntime,
+  useRefreshProblems,
   type UserCalendar,
   type UserCalendarActions,
   type UseRenameCalendar,
@@ -37,7 +44,5 @@ export {
 } from "./user-calendars"
 export {
   type CalendarUrlNormalization,
-  icalUrlErrorKey,
   normalizeCalendarUrl,
-  validateIcalUrl,
 } from "./validate-url"

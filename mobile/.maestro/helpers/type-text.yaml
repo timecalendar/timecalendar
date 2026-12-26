@@ -1,0 +1,49 @@
+# Types TEXT in the empty field FIELD (its testID), and fails unless the field
+# then holds exactly TEXT. On a very slow iPhone simulator the typed text has
+# arrived damaged twice; the cause is unknown, so this repairs the symptom only.
+# See "Typed text" in e2e/README.md. Maestro prints a label as it is written, without
+# its variables, so the label of each call in a journey says which field it is.
+appId: fr.samuelprak.timecalendar.dev
+---
+- tapOn:
+    id: "${FIELD}"
+- inputText: "${TEXT}"
+# A slow phone can show the text late. Waiting here keeps the loop below from
+# typing again too early.
+# Maestro reads `text` as a pattern and ignores case: \Q…\E takes TEXT as it is
+# written and (?-i) makes the case count.
+- extendedWaitUntil:
+    visible:
+      id: "${FIELD}"
+      text: "(?-i)\\Q${TEXT}\\E"
+    timeout: 15000
+    optional: true
+- repeat:
+    times: 2
+    while:
+      notVisible:
+        id: "${FIELD}"
+        text: "(?-i)\\Q${TEXT}\\E"
+    commands:
+      # eraseText only deletes what is before the cursor, so the cursor goes to
+      # the end first. On iPhone this point of a one-line field is its clear
+      # button, which empties the field. No lower than the middle: the keyboard
+      # can cover the bottom of the description.
+      - tapOn:
+          id: "${FIELD}"
+          point: "95%,50%"
+          label: "RETYPE: the field does not hold the typed text"
+      - eraseText: 60
+      - inputText: "${TEXT}"
+      - extendedWaitUntil:
+          visible:
+            id: "${FIELD}"
+            text: "(?-i)\\Q${TEXT}\\E"
+          timeout: 15000
+          optional: true
+# `repeat` does not fail when its attempts run out: this check does.
+- extendedWaitUntil:
+    visible:
+      id: "${FIELD}"
+      text: "(?-i)\\Q${TEXT}\\E"
+    timeout: 15000

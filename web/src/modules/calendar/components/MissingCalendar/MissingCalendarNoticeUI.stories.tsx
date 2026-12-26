@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, fn } from "storybook/test"
+import { designTokens } from "@timecalendar/design/tokens"
 import type { SavedCalendar } from "../../types"
 import { CalendarListItemUI } from "../CalendarList/CalendarListItemUI"
 import { MissingCalendarNoticeUI } from "./MissingCalendarNoticeUI"
@@ -53,7 +54,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {
-  play: async ({ args, canvas, userEvent }) => {
+  play: async ({ args, canvas, globals, userEvent }) => {
     await expect(canvas.getByRole("status")).toBeVisible()
     const [addAgain, remove] = canvas
       .getAllByRole("button")
@@ -65,6 +66,12 @@ export const Default: Story = {
     await expect(args.onAddAgain).toHaveBeenCalledOnce()
     await userEvent.tab()
     await expect(remove).toHaveFocus()
+    await expect(remove).toHaveAccessibleName("Supprimer L2 Informatique")
+    await expect(remove!.querySelector("svg")).toBeVisible()
+    const scheme = globals.scheme === "dark" ? "dark" : "light"
+    await expect(remove).toHaveStyle({
+      color: designTokens.color[scheme].feedback.danger.fg,
+    })
     await userEvent.keyboard("{Enter}")
     await expect(args.onRemove).toHaveBeenCalledOnce()
   },

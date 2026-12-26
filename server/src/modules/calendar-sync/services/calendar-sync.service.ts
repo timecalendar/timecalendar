@@ -1,5 +1,8 @@
-import { Injectable } from "@nestjs/common"
-import { classifyUpstreamDomain } from "config/observability/upstream-domain"
+import { HttpException, Injectable } from "@nestjs/common"
+import {
+  classifyUpstreamDomain,
+  watchedUpstreamHost,
+} from "config/observability/upstream-domain"
 import { SpanStatusCode, trace } from "@opentelemetry/api"
 import { addMinutes } from "date-fns"
 import { DetectCalendarChangeService } from "modules/calendar-log/services/detect-calendar-change.service"
@@ -13,11 +16,13 @@ import {
   throwIfCalendarSyncAborted,
 } from "modules/calendar-sync/models/calendar-sync-context"
 import { CalendarEventHelper } from "modules/calendar/helpers/calendar-event.helper"
+import { withoutLoginCodes } from "modules/shared/http/login-code"
 import { normalizeCalendarName } from "modules/calendar/helpers/calendar-name"
 import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { Calendar } from "modules/calendar/models/calendar.entity"
 import { CalendarContentRepository } from "modules/calendar/repositories/calendar-content.repository"
 import { CalendarRepository } from "modules/calendar/repositories/calendar.repository"
+import { CalendarRefreshService } from "modules/calendar/services/calendar-refresh.service"
 import { DEFAULT_MIN_SYNC_INTERVAL_MINUTES } from "modules/fetch/constants"
 import { CalendarSource } from "modules/fetch/models/calendar-source"
 import { FetchService } from "modules/fetch/services/fetch.service"
@@ -30,13 +35,28 @@ import { CalendarSyncFailure } from "modules/calendar-sync/models/calendar-sync-
 import {
   CalendarFetchFailure,
   CalendarFetchClassification,
+  answerOf,
   classifyCalendarFailure,
   finalDispositionOf,
   NoCalendarEventsError,
 } from "modules/fetch/models/calendar-fetch-failure"
+import { ImportFailedException } from "modules/import-failure/import-failure"
+import { openPastedLink } from "modules/import-failure/open-pasted-link"
+import {
+  IMPORT_ATTEMPTS,
+  IMPORT_FETCH_BUDGET_MS,
+} from "modules/calendar-sync/calendar-sync.constants"
 import { CalendarSyncMetricsService } from "./calendar-sync-metrics.service"
 
 type CalendarForSync = Pick<Calendar, "url"> & Partial<Omit<Calendar, "url">>
+
+type FetchedEvents =
+  | { ok: true; events: CalendarEvent[] }
+  | {
+      ok: false
+      error: unknown
+      classification: CalendarFetchClassification
+    }
 
 export type CalendarSyncOptions = CalendarSyncContext & {
   /**
@@ -61,6 +81,7 @@ export class CalendarSyncService {
     private readonly calendarFailureRepository: CalendarFailureRepository,
     private readonly calendarSyncMetricsService: CalendarSyncMetricsService,
     private readonly detectCalendarChangeService: DetectCalendarChangeService,
+    private readonly calendarRefreshService: CalendarRefreshService,
   ) {}
 
   async createCalendar(body: CreateCalendarDto): Promise<CreateCalendarRepDto> {
@@ -76,7 +97,9 @@ export class CalendarSyncService {
       {
         token,
         school: schoolId ? idToEntity(schoolId) : undefined,
-        schoolName: schoolId ? null : schoolName,
+        schoolName: schoolId
+          ? null
+          : schoolName && withoutLoginCodes(schoolName),
         url,
         customData: null,
         // The DTO already trimmed a supplied name; this is the last line before a
@@ -136,17 +159,22 @@ export class CalendarSyncService {
             return await this.calendarRepository.findOne(id)
           }
 
-          let fetchedEvents: Awaited<
-            ReturnType<CalendarSyncService["fetchEvents"]>
-          >
+          const fetchContext = {
+            ...context,
+            onAttempt: () => this.calendarSyncMetricsService.recordAttempt(),
+          }
+          let fetchedEvents: FetchedEvents
+          let pastedLink:
+            | Awaited<ReturnType<CalendarSyncService["fetchPastedLink"]>>
+            | undefined
           try {
             this.calendarSyncMetricsService.upstreamStarted()
             try {
-              fetchedEvents = await this.fetchEvents(source, code, {
-                ...context,
-                onAttempt: () =>
-                  this.calendarSyncMetricsService.recordAttempt(),
-              })
+              if (isNewCalendar)
+                pastedLink = await this.fetchPastedLink(url, code, fetchContext)
+              fetchedEvents =
+                pastedLink?.opened ??
+                (await this.fetchEvents(source, code, fetchContext))
               if (fetchedEvents.ok) {
                 this.calendarSyncMetricsService.recordFetchOutcome(
                   "success",
@@ -189,6 +217,7 @@ export class CalendarSyncService {
           this.calendarSyncMetricsService.add({
             school: boundedSchool,
             domain: upstreamDomain,
+            host: watchedUpstreamHost(url),
             status: isError ? "error" : "success",
             error_type: !fetchedEvents.ok
               ? toErrorType(fetchedEvents.error)
@@ -196,7 +225,7 @@ export class CalendarSyncService {
             action,
           })
 
-          if (!fetchedEvents.ok && isNewCalendar) {
+          if (!fetchedEvents.ok && pastedLink?.importFailure) {
             // Any thrown value: read the Error-like fields when they exist.
             const error = fetchedEvents.error as
               | {
@@ -221,9 +250,15 @@ export class CalendarSyncService {
                 ),
               ),
             )
-            throw fetchedEvents.error
+            throw fetchedEvents.error instanceof HttpException
+              ? new ImportFailedException(
+                  fetchedEvents.error,
+                  pastedLink.importFailure,
+                )
+              : fetchedEvents.error
           }
 
+          const link = pastedLink?.link ?? url
           let savedCalendar: Calendar
           try {
             savedCalendar = await withCalendarSyncSpan(
@@ -233,9 +268,12 @@ export class CalendarSyncService {
                   "diff_persist",
                   () =>
                     this.saveCalendar(
-                      calendar,
-                      fetchedEvents.ok ? fetchedEvents.events : undefined,
-                      minSyncIntervalMinutes,
+                      { ...calendar, url: link },
+                      fetchedEvents,
+                      this.fetchService.getMinSyncIntervalMinutes(
+                        { url: link },
+                        code,
+                      ),
                       context.signal,
                       returnFullEntity,
                     ),
@@ -276,7 +314,7 @@ export class CalendarSyncService {
 
   private async saveCalendar(
     calendar: CalendarForSync,
-    events: CalendarEvent[] | undefined,
+    fetched: FetchedEvents,
     minSyncIntervalMinutes: number,
     signal?: AbortSignal,
     returnFullEntity = true,
@@ -292,7 +330,8 @@ export class CalendarSyncService {
       calendarId = savedCalendar.id
     }
 
-    if (events) {
+    if (fetched.ok) {
+      const { events } = fetched
       // There is no asynchronous boundary between this gate and transaction
       // entry. Once invoked, the content and CalendarLog transaction settles.
       throwIfCalendarSyncAborted(signal)
@@ -328,15 +367,24 @@ export class CalendarSyncService {
         this.calendarRepository.recordSyncAttempt(
           calendarId!,
           minSyncIntervalMinutes,
+          { succeeded: true },
         ),
+        this.calendarRefreshService.recordSuccess(calendarId!, calendar.url),
       ])
     } else {
       // Also written when the fetch failed: a university that is down must not be
       // retried on every client request.
-      await this.calendarRepository.recordSyncAttempt(
-        calendarId!,
-        minSyncIntervalMinutes,
-      )
+      await Promise.all([
+        this.calendarRepository.recordSyncAttempt(
+          calendarId!,
+          minSyncIntervalMinutes,
+          { succeeded: false },
+        ),
+        this.calendarRefreshService.recordFailure(
+          { ...calendar, id: calendarId! },
+          answerOf(fetched),
+        ),
+      ])
     }
 
     if (!returnFullEntity) {
@@ -345,18 +393,25 @@ export class CalendarSyncService {
     return this.calendarRepository.findOne(calendarId!)
   }
 
+  private fetchPastedLink(
+    pasted: string,
+    code: string | null,
+    context: CalendarSyncContext,
+  ) {
+    const importEffort = {
+      endsAt: Date.now() + IMPORT_FETCH_BUDGET_MS,
+      attemptsLeft: IMPORT_ATTEMPTS,
+    }
+    return openPastedLink(pasted, (url) =>
+      this.fetchEvents({ url }, code, { ...context, importEffort }),
+    )
+  }
+
   private async fetchEvents(
     source: CalendarSource,
     code: string | null,
     context: CalendarSyncContext,
-  ): Promise<
-    | {
-        ok: false
-        error: unknown
-        classification: CalendarFetchClassification
-      }
-    | { ok: true; events: CalendarEvent[] }
-  > {
+  ): Promise<FetchedEvents> {
     try {
       const fetchedEvents = await this.fetchService.fetchEvents(
         source,
@@ -384,6 +439,7 @@ export class CalendarSyncService {
           type: ev.type,
           fields: ev.fields,
           exportedAt,
+          source: ev.source,
         }
       }
 

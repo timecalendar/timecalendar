@@ -1,6 +1,7 @@
 import { EXPORT_GUIDE_ASSET_ORIGINS } from "./constants"
 import { parseExportGuideCatalogue } from "./parser"
 import {
+  exportGuideVariants,
   getSelectableExportGuideProviders,
   resolveExportGuideProvider,
 } from "./resolver"
@@ -52,6 +53,19 @@ describe("export-guide resolver", () => {
     expect(
       getSelectableExportGuideProviders(catalogue).map(({ slug }) => slug),
     ).toEqual(["later-provider", "generic"])
+  })
+
+  it("gives the guides that share a name, unless one of them is missing", () => {
+    const names = (slug: string, ...slugs: string[]) =>
+      exportGuideVariants(
+        parsed([...slugs, "generic"].map((one) => provider(one))),
+        slug,
+      ).map(({ providerSlug }) => providerSlug)
+    const both = ["ade-share", "ade-export"]
+    expect(names("ade", "ade", ...both)).toEqual(both)
+    expect(names("ade-export", "ade", ...both)).toEqual(both)
+    expect(names("ade", "ade", "ade-share")).toEqual([])
+    expect(names("generic", ...both)).toEqual([])
   })
 
   it.each([

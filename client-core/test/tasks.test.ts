@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest"
 import classExamples from "../examples/classes.json"
 import examples from "../examples/tasks.json"
 import { copyClass, indexTimetable, type TimetableClass } from "../src/classes"
+import { isPosition } from "../src/sync/comparison/positions"
 import type { TaskOwner } from "../src/sync/contract"
 import {
   cleanTaskText,
@@ -10,6 +11,7 @@ import {
   moveTask,
   type OwnedTask,
   type PlacedTask,
+  placeAfter,
   placeTask,
   taskCountOf,
   validateTaskText,
@@ -42,6 +44,13 @@ describe("the order of tasks", () => {
     const expected = orderOf(before)
     expected.splice(index, 0, "new")
     expect(orderOf(save(before, changed))).toEqual(expected)
+  })
+
+  it.each([0, 1, 62, 63, 2000])("gives %i tasks their first place", (count) => {
+    const positions = placeAfter("", count) ?? []
+    expect(positions).toHaveLength(count)
+    expect([...new Set(positions)].sort()).toEqual(positions)
+    expect(positions.every(isPosition)).toBe(true)
   })
 
   it("writes one task alone for each of 500 insertions at one place", () => {

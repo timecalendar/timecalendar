@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import { useAccountScreens } from "@/modules/account/data/accountContext"
 import type { Task } from "../../business/tasks"
 import type { TaskEditing, TaskPlace } from "../../business/useTaskEditing"
 import { type SavedEdit, workspaceActions } from "../../store/calendarStore"
@@ -26,8 +27,13 @@ export function TaskRow({
   actions,
 }: TaskRowProps) {
   const { t } = useTranslation("calendar")
+  const account = useAccountScreens()
   const editRef = useRef<HTMLButtonElement>(null)
   const takesFocus = useRef(false)
+  // What was pressed, until the saved task comes back. Without it the box goes
+  // back and forth, and a screen reader says each of its states.
+  const [ticked, setTicked] = useState<{ of: Task; done: boolean } | null>(null)
+  const done = ticked?.of === task ? ticked.done : task.done
   const isEdited = editing.edited.some(({ id }) => id === task.id)
 
   useEffect(() => {
@@ -35,6 +41,11 @@ export function TaskRow({
     takesFocus.current = false
     editRef.current?.focus()
   }, [isEdited])
+
+  const toggle = async (next: boolean) => {
+    setTicked({ of: task, done: next })
+    if (!(await workspaceActions.setTaskDone(task.id, next))) setTicked(null)
+  }
 
   const remove = async () => {
     const saved = await workspaceActions.removeTask(task.id)
@@ -44,12 +55,21 @@ export function TaskRow({
   return (
     <TaskRowUI
       text={task.text}
-      done={task.done}
-      onToggle={(done) => void workspaceActions.setTaskDone(task.id, done)}
+      done={done}
+      onToggle={(next) => void toggle(next)}
       onEdit={() => editing.start(task, place)}
       onRemove={() => void remove()}
       editRef={editRef}
-      detail={detail}
+      detail={
+        account ? (
+          <>
+            {detail}
+            <account.AccountItemNotice kind="task" id={task.id} />
+          </>
+        ) : (
+          detail
+        )
+      }
       actions={actions}
       form={
         isEdited ? (

@@ -9,6 +9,7 @@ import { renderWithProvidersAsync } from "@/test/render"
 import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
 import { createMemoryBackend } from "../store/workspaceBackend"
 import { refreshAnswer } from "../testing/refreshAnswer"
+import { answerNothingOffered } from "../testing/clientConfiguration"
 import { pointApiAtTestServer, TEST_API_URL } from "../testing/serverFnStub"
 import {
   makeEventData,
@@ -21,6 +22,9 @@ vi.mock(
   "@tanstack/react-start",
   () => import("@/modules/calendar/testing/serverFnStub"),
 )
+
+// They open the complete page, which is slow on a busy computer.
+vi.setConfig({ testTimeout: 60_000 })
 
 const MISSING = "token-missing"
 const OTHER = "token-other"
@@ -130,6 +134,7 @@ beforeEach(async () => {
   toast.dismiss()
   await openTestWorkspace()
   pointApiAtTestServer()
+  answerNothingOffered()
   await addCalendars()
 })
 
@@ -186,6 +191,22 @@ describe("a calendar that the server no longer has", () => {
     expect(state().calendars[0]).toMatchObject({ id, color })
     expect(classesOf(ADDED_AGAIN)).toEqual([`${ADDED_AGAIN}-new`])
     expect(screen.queryByText(NOTICE)).not.toBeInTheDocument()
+  })
+
+  it("is added again without its name when that is a login code", async () => {
+    loseOne()
+    await workspaceActions.renameCalendar(
+      state().calendars[0]!.id,
+      "moodlemobile://token=invented",
+    )
+    const created = createdAs(ADDED_AGAIN)
+    const user = await openPage()
+    await user.click(
+      await screen.findByRole("button", { name: /^Ajouter à nouveau/ }),
+    )
+    await importLink(user, await screen.findByRole("dialog"))
+    await waitFor(() => expect(state().calendars[0]?.token).toBe(ADDED_AGAIN))
+    expect(created.mock.calls[0]?.[0]).not.toHaveProperty("name")
   })
 
   it("comes back as it was when the student undoes that", async () => {

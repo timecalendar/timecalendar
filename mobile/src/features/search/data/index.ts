@@ -4,14 +4,13 @@
 export { type DayLabel, dayLabel } from "./day-label"
 export {
   buildSearchDocuments,
-  type ChecklistRow,
   type HiddenEventsInput,
   isSearchable,
-  type PersonalEventRow,
   type SearchChecklistItem,
   type SearchDocument,
   type SearchField,
   type SearchSources,
+  type SearchTask,
   type SyncedEventRow,
 } from "./documents"
 export {

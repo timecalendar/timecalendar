@@ -12,6 +12,7 @@ import {
 import { RootPage, StatusView } from "@/design"
 import {
   effectiveCalendarName,
+  useRefreshProblems,
   useUserCalendars,
   useUserCalendarsLoaded,
 } from "@/features/calendar-sources/data"
@@ -23,6 +24,7 @@ export function UserCalendarsScreen() {
   const router = useRouter()
   const calendars = useUserCalendars()
   const loaded = useUserCalendarsLoaded()
+  const problems = useRefreshProblems()
   const addCalendar = () =>
     router.push({
       pathname: "/onboarding/school",
@@ -89,6 +91,19 @@ export function UserCalendarsScreen() {
                   schoolName === undefined || schoolName === ""
                     ? t("userCalendars.personalSubtitle")
                     : schoolName
+                const values = { name, school }
+                // What is wrong with it takes the place of its school.
+                const [subtitle, accessibilityLabel] = calendar.unavailableSince
+                  ? [
+                      t("userCalendars.missing.message"),
+                      t("userCalendars.missing.rowLabel", values),
+                    ]
+                  : problems.has(calendar.id)
+                    ? [
+                        t("userCalendars.stopped.row"),
+                        t("userCalendars.stopped.rowLabel", values),
+                      ]
+                    : [school, t("userCalendars.rowLabel", values)]
                 return (
                   <NativeListRow
                     key={calendar.id}
@@ -98,22 +113,13 @@ export function UserCalendarsScreen() {
                       params: { id: calendar.id },
                     }}
                     label={name}
-                    subtitle={
-                      calendar.unavailableSince
-                        ? t("userCalendars.missing.message")
-                        : school
-                    }
+                    subtitle={subtitle}
                     value={t(
                       calendar.visible
                         ? "userCalendars.shown"
                         : "userCalendars.hidden",
                     )}
-                    accessibilityLabel={t(
-                      calendar.unavailableSince
-                        ? "userCalendars.missing.rowLabel"
-                        : "userCalendars.rowLabel",
-                      { name, school },
-                    )}
+                    accessibilityLabel={accessibilityLabel}
                     hint={t("userCalendars.rowHint")}
                     testID={`user-calendar-row-${calendar.id}`}
                   />

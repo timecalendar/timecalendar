@@ -145,7 +145,7 @@ export function SubjectsView({
           {showsList ? (
             <>
               {moreMenu !== undefined ? (
-                <HeaderToolbar menu={moreMenu} />
+                <HeaderToolbar besideSearch menu={moreMenu} />
               ) : null}
               <Stack.SearchBar
                 autoCapitalize="none"
@@ -179,7 +179,9 @@ export function SubjectsView({
               testID="subjects-content"
               {...headerScrollProps(!isPane)}
               sections={sections}
-              keyExtractor={(entry) => entry.key}
+              // The prefix keeps a course named "Footer" apart from the key that
+              // the list gives to the end of a section.
+              keyExtractor={(entry) => `subject:${entry.key}`}
               stickySectionHeadersEnabled={false}
               keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"

@@ -9,9 +9,6 @@ import type {
 // The messages of `POST /v1/sync`, as design.md describes them and as
 // examples/sync.json shows them.
 
-/** Sent as `format`. It grows when a version knows a new field or kind. */
-export const SYNC_FORMAT = 1
-
 type ChangeHead<Kind extends string> = {
   /** A random UUID, made when the student edits. Applied once. */
   readonly id: string
@@ -37,17 +34,33 @@ export type SetChange<K extends KindName = KindName> = {
     readonly set: Partial<Readonly<FieldsByKind[Kind]>>
     readonly delete?: never
     /**
-     * Creating a calendar, or adding again one that the server no longer has:
-     * its token. A proof, never stored in the record. Ignored when the account
-     * has a living calendar here, or when the token finds none.
+     * Creating a calendar, adding again one that the server no longer has, or
+     * giving a new link to one that stopped: its token. A proof, never stored in
+     * the record. Ignored when the account has a calendar here that still works,
+     * or when the token finds none.
      */
     readonly link?: Kind extends "calendar" ? string : never
+    readonly withEvent?: never
+    readonly tasks?: never
   }
 }[K]
 
 export type DeleteChange<K extends DeletableKind = DeletableKind> = {
   [Kind in K]: ChangeHead<Kind> & {
     readonly delete: true
+    /**
+     * The student deleted its event, and not the task itself. `at` is then the time of
+     * the move of the task to that event: a later move elsewhere keeps the task, and
+     * the answer is `older`. The server ignores it on any other change.
+     */
+    readonly withEvent?: Kind extends "task" ? true : never
+    /**
+     * The ids of the tasks that the device showed on this event, also when there are
+     * none. Any other task that the account has there counts as not seen: it is offered
+     * back with the event. Without this list only `seen` decides. The server reads the
+     * first 500, and ignores it on any other change. Never a reason to refuse.
+     */
+    readonly tasks?: Kind extends "personalEvent" ? readonly string[] : never
     readonly set?: never
     readonly link?: never
   }
@@ -59,6 +72,8 @@ export type Change = SetChange | DeleteChange
 export type AnyChange = ChangeHead<string> & {
   readonly set?: Fields
   readonly delete?: true
+  readonly withEvent?: true
+  readonly tasks?: readonly string[]
   readonly link?: string
 }
 
@@ -110,6 +125,13 @@ export type DeletedRecord<K extends DeletableKind = DeletableKind> = {
      * carry it, or none does. Disappears after 30 days.
      */
     readonly discarded?: Partial<Readonly<FieldsByKind[Kind]>>
+    /**
+     * With `discarded`: by field, the version that its value was written with. A
+     * field without one is not known, and an older server sends none.
+     */
+    readonly discardedVersions?: Readonly<
+      Partial<Record<keyof FieldsByKind[Kind], number>>
+    >
     /** This calendar was merged into the one with this id. */
     readonly mergedInto?: Kind extends "calendar" ? string : never
     readonly fields?: never
@@ -127,6 +149,7 @@ export type AnyRecord = {
   readonly fields?: Fields
   readonly deleted?: true
   readonly discarded?: Fields
+  readonly discardedVersions?: Readonly<Record<string, number>>
   readonly mergedInto?: string
   readonly calendar?: CalendarOnServer | null
 }
@@ -162,7 +185,10 @@ export type ChangeResult = { readonly id: string } & (
       /** The fields left out of an accepted creation. */
       readonly refused?: readonly Refusal[]
     }
-  /** Changed later elsewhere: `version` is the one of the value that stays. */
+  /**
+   * Changed later elsewhere: `version` is the one of the value that stays. Also the
+   * deletion of a task with `withEvent`, for its `owner`: nothing is deleted.
+   */
   | {
       readonly status: "older"
       readonly version: number

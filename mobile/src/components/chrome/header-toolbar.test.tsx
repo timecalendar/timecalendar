@@ -229,6 +229,28 @@ describe("HeaderToolbar on android", () => {
     expect(remove).toHaveBeenCalledTimes(1)
     expect(bar.queryByTestId("more-delete")).toBeNull()
   })
+
+  it("puts the symbols on the margin of the page, in targets of 48 dp", async () => {
+    await render(<HeaderToolbar actions={actions} menu={menu} />)
+    const bar = await renderHeaderSide(stackToolbarMock.screenOptions, "right")
+    for (const id of ["edit", "more"]) {
+      const button = bar.getByTestId(id)
+      expect(button.props.size).toEqual({ width: 48, height: 48 })
+      expect(within(button).getByTestId("compose-icon").props.offset).toEqual({
+        x: 12,
+        y: 0,
+      })
+    }
+  })
+
+  it("keeps the symbols in place beside the native search icon", async () => {
+    await render(<HeaderToolbar besideSearch actions={actions} menu={menu} />)
+    const bar = await renderHeaderSide(stackToolbarMock.screenOptions, "right")
+    for (const id of ["edit", "more"]) {
+      const symbol = within(bar.getByTestId(id)).getByTestId("compose-icon")
+      expect(symbol.props.offset).toBeUndefined()
+    }
+  })
 })
 
 describe("HeaderToolbar on android: unmount cleanup", () => {

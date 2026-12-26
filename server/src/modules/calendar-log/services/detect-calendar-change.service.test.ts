@@ -4,6 +4,7 @@ import { CalendarLog } from "modules/calendar-log/models/calendar-log.entity"
 import { CalendarLogRepository } from "modules/calendar-log/repositories/calendar-log.repository"
 import { CalendarLogMetricsService } from "modules/calendar-log/services/calendar-log-metrics.service"
 import { DetectCalendarChangeService } from "modules/calendar-log/services/detect-calendar-change.service"
+import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { CalendarEvent } from "modules/calendar/models/calendar-event.model"
 import { EventType } from "modules/fetch/models/event.model"
@@ -42,6 +43,27 @@ describe("DetectCalendarChangeService", () => {
   })
 
   describe("detectAndLogChanges", () => {
+    it("says in the title that a class is now cancelled", async () => {
+      const calendar = await calendarFactory().create()
+      const before = calendarEventFactory.build({
+        title: "Algèbre",
+        startsAt: new Date("2024-01-16T10:00:00Z"),
+        endsAt: new Date("2024-01-16T11:00:00Z"),
+      })
+
+      await service.detectAndLogChanges(
+        dataSource.manager,
+        calendar.id,
+        [before],
+        [{ ...before, fields: { canceled: true } }],
+      )
+
+      const [log] = await repository.findByCalendarId(calendar.id)
+      expect(log.calendarChange.changedItems).toMatchObject([
+        [{ title: "Algèbre" }, { title: "Annulé : Algèbre" }],
+      ])
+    })
+
     it("should create calendar log when events are added", async () => {
       const calendar = await calendarFactory().create()
 

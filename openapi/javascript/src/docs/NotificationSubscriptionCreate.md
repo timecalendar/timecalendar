@@ -12,6 +12,7 @@ Name | Type | Description | Notes
 **fcmToken** | **string** |  | [default to undefined]
 **locale** | **string** | Language used for notification texts. Defaults to &#x60;fr&#x60;. | [optional] [default to undefined]
 **timezone** | **string** | IANA timezone used to render event times. Defaults to &#x60;Europe/Paris&#x60;. | [optional] [default to undefined]
+**refreshesInBackground** | **boolean** | The app can refresh the timetable when a message starts it in the background. Defaults to &#x60;false&#x60;. | [optional] [default to undefined]
 **clientGeneration** | **number** | Monotonic client intent generation used as an ordering fence so a delayed or timed-out PUT cannot recreate a subscription after a newer unsubscribe. | [optional] [default to undefined]
 
 ## Example
@@ -27,6 +28,7 @@ const instance: NotificationSubscriptionCreate = {
     fcmToken,
     locale,
     timezone,
+    refreshesInBackground,
     clientGeneration,
 };
 ```

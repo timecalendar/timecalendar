@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { FlatList, RefreshControl, useWindowDimensions } from "react-native"
 
@@ -14,31 +14,14 @@ import {
   pageContentInsets,
   PageIntro,
   RootPage,
-  type StatusAction,
   StatusView,
 } from "@/design"
 import { useOffersFirstLaunchSignIn } from "@/features/account"
-import { useImportDraft } from "@/features/onboarding"
 import { schoolMatches, useSchools } from "@/features/school-selection/data"
 import { useTheme } from "@/theme"
 
 import { SchoolRow } from "./school-row"
-
-const openUnlistedInstitution = () =>
-  // The unlisted-institution step (TIM-391): jumping straight to the URL route
-  // used to drop the institution entirely, so an unlisted import reached
-  // support with no way to place it.
-  router.push("/onboarding/institution-name")
-
-function useMissingSchoolAction(): StatusAction {
-  const { t } = useTranslation()
-  return {
-    testID: "onboarding-school-missing",
-    label: t("onboarding.school.missing"),
-    accessibilityHint: t("onboarding.school.missingHint"),
-    onPress: openUnlistedInstitution,
-  }
-}
+import { useSchoolChoice } from "./use-school-choice"
 
 // Onboarding school step (TIM-134): a grouped list over useSchools() with the
 // native header search field, pull-to-refresh, and centered a11y states. The
@@ -47,14 +30,11 @@ function useMissingSchoolAction(): StatusAction {
 export default function SchoolPickerScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
-  const { source, missingSubscription } = useLocalSearchParams<{
+  const { source, missingSubscription, school } = useLocalSearchParams<{
     source?: string
     missingSubscription?: string
+    school?: string
   }>()
-  const { setMissingSubscriptionId } = useImportDraft()
-  useEffect(() => {
-    if (missingSubscription) setMissingSubscriptionId(missingSubscription)
-  }, [missingSubscription, setMissingSubscriptionId])
   // Opened as the first screen of the onboarding Stack from outside the
   // welcome journey: calendar management's Add, Home's import callout or the
   // Calendar's import prompt. It is then a presented flow, closed (not popped)
@@ -65,8 +45,18 @@ export default function SchoolPickerScreen() {
     source === "calendar"
   const { height: windowHeight } = useWindowDimensions()
   const { schools, isLoading, isError, isRefetching, refetch } = useSchools()
+  const { chooseSchool, chooseUnlisted } = useSchoolChoice({
+    missingSubscription,
+    schoolId: school,
+    schools,
+  })
   const [filter, setFilter] = useState("")
-  const missingSchool = useMissingSchoolAction()
+  const missingSchool = {
+    testID: "onboarding-school-missing",
+    label: t("onboarding.school.missing"),
+    accessibilityHint: t("onboarding.school.missingHint"),
+    onPress: chooseUnlisted,
+  }
   const offersSignIn = useOffersFirstLaunchSignIn() && !opensJourneyDirectly
 
   const visible = useMemo(
@@ -122,6 +112,7 @@ export default function SchoolPickerScreen() {
               <SchoolRow
                 school={item}
                 position={listRowPosition(index, visible.length)}
+                onChoose={chooseSchool}
               />
             )}
             contentInsetAdjustmentBehavior="automatic"
@@ -183,7 +174,7 @@ export default function SchoolPickerScreen() {
                       leading={{ icon: { ios: "plus", android: "add" } }}
                       position={offersSignIn ? "first" : "single"}
                       trailing="chevron"
-                      onPress={openUnlistedInstitution}
+                      onPress={chooseUnlisted}
                     />
                     {offersSignIn ? (
                       <ListRow

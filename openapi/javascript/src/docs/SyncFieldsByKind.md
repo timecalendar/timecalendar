@@ -10,6 +10,7 @@ Name | Type | Description | Notes
 **classMark** | [**ClassMarkFields**](ClassMarkFields.md) |  | [optional] [default to undefined]
 **personalEvent** | [**PersonalEventFields**](PersonalEventFields.md) |  | [optional] [default to undefined]
 **task** | [**TaskFields**](TaskFields.md) |  | [optional] [default to undefined]
+**dateMark** | [**DateMarkFields**](DateMarkFields.md) |  | [optional] [default to undefined]
 
 ## Example
 
@@ -22,6 +23,7 @@ const instance: SyncFieldsByKind = {
     classMark,
     personalEvent,
     task,
+    dateMark,
 };
 ```
 

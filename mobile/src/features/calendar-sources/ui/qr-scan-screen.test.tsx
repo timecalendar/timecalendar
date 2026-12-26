@@ -17,9 +17,11 @@ import {
   type ViewStyle,
 } from "react-native"
 
+import { ApiError } from "@/api/mutator"
 import { haptics } from "@/design"
 import {
   type AddOutcome,
+  type FailedImport,
   useAddCalendar,
 } from "@/features/calendar-sources/data"
 import type { ImportJourneyState } from "@/features/onboarding"
@@ -128,6 +130,12 @@ jest.mock("@/features/calendar-sources/data", () => ({
 let mockImportFields: { name: string; schoolId?: string; schoolName?: string }
 let mockGuardState: ImportJourneyState | null = null
 let mockMissingSubscriptionId: string | undefined
+let mockFailedImport: FailedImport | null
+const mockSetFailedImport = jest.fn(
+  (next: (last: FailedImport | null) => FailedImport | null) => {
+    mockFailedImport = next(mockFailedImport)
+  },
+)
 const mockClearDraft = jest.fn()
 const mockDispatch = jest.fn()
 const mockImportDraftValue = () => {
@@ -181,6 +189,8 @@ const mockImportDraftValue = () => {
     draft: state.phase === "empty" ? null : state.draft,
     clearDraft: mockClearDraft,
     missingSubscriptionId: mockMissingSubscriptionId,
+    failedImport: mockFailedImport,
+    setFailedImport: mockSetFailedImport,
     dispatch: mockDispatch,
   }
 }
@@ -213,6 +223,7 @@ function deferred<T>() {
 beforeEach(() => {
   jest.clearAllMocks()
   mockMissingSubscriptionId = undefined
+  mockFailedImport = null
   mockGuardState = null
   mockImportFields = { name: "L3 Informatique", schoolId: "univeiffel" }
   mockCanDismiss.mockReturnValue(true)
@@ -582,6 +593,29 @@ describe("QrScanScreen", () => {
     await fireEvent.press(getByTestId("qr-scan-camera-simulate-scan"))
     expect(queryByTestId("qr-scan-camera")).toBeNull()
     expect(mockAddCalendarFromUrl).toHaveBeenCalledTimes(1)
+    expect(mockRecordUnknownError).not.toHaveBeenCalled()
+  })
+
+  it("opens the repair step for a code that gives no calendar, once", async () => {
+    mockAddCalendarFromUrl.mockRejectedValue(
+      new ApiError(422, { importFailure: { reason: "celcat_page" } }),
+    )
+    const { getByTestId } = await render(<QrScanScreen />)
+    const scan = () =>
+      act(async () => {
+        fireEvent.press(getByTestId("qr-scan-camera-simulate-scan"))
+      })
+    await scan()
+    // The camera still sees the code while the next screen slides in.
+    await scan()
+
+    expect(mockPush).toHaveBeenCalledTimes(1)
+    expect(mockPush).toHaveBeenCalledWith("/onboarding/repair-link")
+    expect(mockAddCalendarFromUrl).toHaveBeenCalledTimes(1)
+    expect(mockFailedImport).toMatchObject({
+      url: "https://example.com/cal.ics",
+      firstFailure: "celcat_page",
+    })
     expect(mockRecordUnknownError).not.toHaveBeenCalled()
   })
 

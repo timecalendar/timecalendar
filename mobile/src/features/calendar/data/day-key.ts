@@ -6,6 +6,10 @@ import { createLruCache } from "./lru-cache"
 const KEPT_DAYS = 4096
 const DAY_KEYS = createLruCache<string, string>(KEPT_DAYS)
 const DAY_STARTS = createLruCache<string, number>(KEPT_DAYS)
+// The same for the two readings a calendar page needs for each of its classes: a
+// change of one class builds the page again.
+const MINUTES_OF_DAY = createLruCache<string, number>(KEPT_DAYS)
+const ZONE_OFFSETS = createLruCache<string, number>(KEPT_DAYS)
 
 // The display-zone calendar day of an instant as a `YYYY-MM-DD` string — the
 // machine day-key for TIMED events (NOT locale-aware display; formatting is
@@ -123,6 +127,12 @@ const MINUTE_FORMATTERS = createLruCache<string, Intl.DateTimeFormat>(16)
 // the DEVICE's DST rules and shift by an hour when the device sits in another
 // zone across a transition (a New York phone showing Paris on March 8).
 export function minuteOfDayInZone(date: Date, zone: string): number {
+  return MINUTES_OF_DAY.getOrCreate(`${zone}|${date.getTime()}`, () =>
+    readMinuteOfDay(date, zone),
+  )
+}
+
+function readMinuteOfDay(date: Date, zone: string): number {
   const formatter = MINUTE_FORMATTERS.getOrCreate(
     zone,
     () =>
@@ -146,6 +156,12 @@ export function minuteOfDayInZone(date: Date, zone: string): number {
 // `getTimezoneOffset` reads the Date's device-local fields as the zone's wall
 // clock, so it answers for a different instant outside UTC (lint L11).
 export function zoneOffsetMinutes(instant: Date, zone: string): number {
+  return ZONE_OFFSETS.getOrCreate(`${zone}|${instant.getTime()}`, () =>
+    readZoneOffset(instant, zone),
+  )
+}
+
+function readZoneOffset(instant: Date, zone: string): number {
   const offset = formatInTimeZone(instant, zone, "xxx")
   const magnitude = Number(offset.slice(1, 3)) * 60 + Number(offset.slice(4, 6))
   return offset.startsWith("-") ? -magnitude : magnitude

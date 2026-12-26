@@ -1,3 +1,4 @@
+import { fetcherCalendarEventFactory } from "modules/fetch/factories/fetcher-calendar-event.factory"
 import { ReplaceUrlRenamer } from "modules/fetch/renamers/replace-url-renamer"
 import { SchoolStrategy } from "modules/fetch/strategies/school-strategy"
 
@@ -49,112 +50,75 @@ describe("SchoolStrategy", () => {
     })
   })
 
-  describe("isMatchingCalendarSource", () => {
-    it("should match the school by code", () => {
+  describe("isMatchingSchool", () => {
+    it("matches the school by its code only", () => {
       const strategy = new SchoolStrategy({ school: "academiaschool" })
 
-      const isMatching = strategy.isMatchingCalendarSource("academiaschool", {
-        url: "http://example.com",
-      })
+      expect(strategy.isMatchingSchool("academiaschool")).toBe(true)
+      expect(strategy.isMatchingSchool("notacademiaschool")).toBe(false)
+      expect(strategy.isMatchingSchool(null)).toBe(false)
+      expect(strategy.isMatchingUrl({ url: "http://example.com" })).toBe(false)
+    })
+  })
 
-      expect(isMatching).toBe(true)
+  describe("isMatchingUrl", () => {
+    it.each([
+      ["a regular expression", [/example/]],
+      ["a host", ["example.com"]],
+      ["one of several matchers", ["elsewhere.com", /example/]],
+    ])("matches the url with %s", (_, match) => {
+      const strategy = new SchoolStrategy({ match })
+
+      expect(strategy.isMatchingUrl({ url: "http://example.com" })).toBe(true)
+      expect(
+        strategy.isMatchingUrl({ url: "http://other.com/?from=example.com" }),
+      ).toBe(false)
+    })
+  })
+
+  describe("transformEvents", () => {
+    const strategy = new SchoolStrategy({
+      reader: ({ title }) => ({ title: title.replace("MATH101 ", "") }),
+    })
+    const event = fetcherCalendarEventFactory.build({
+      title: "MATH101 Algèbre",
+      location: "Salle 1",
     })
 
-    it("should not match the school by code", () => {
-      const strategy = new SchoolStrategy({ school: "academiaschool" })
-
-      const isMatching = strategy.isMatchingCalendarSource(
-        "notacademiaschool",
-        {
-          url: "http://example.com",
-        },
+    it("leaves the events as written when the rules take too long", () => {
+      const strategy = new SchoolStrategy({
+        school: "generic",
+        reader: ({ title }) => ({
+          title: /^(?:a+)+$/.test(title) ? "" : "Algèbre",
+        }),
+      })
+      const events = ["one", `${"a".repeat(60)}!`, "three"].map((title) =>
+        fetcherCalendarEventFactory.build({
+          title,
+          description: "TEST est malade\nL1",
+        }),
       )
 
-      expect(isMatching).toBe(false)
+      const shown = strategy.transformEvents(events)
+      expect(shown.map(({ title }) => title)).toEqual([
+        "Algèbre",
+        events[1].title,
+        "three",
+      ])
+      expect(shown.map(({ description }) => description)).toEqual([
+        "L1",
+        "L1",
+        "L1",
+      ])
     })
 
-    it("should match the school by url", () => {
-      const strategy = new SchoolStrategy({
-        match: [/example/],
-      })
-
-      const isMatching = strategy.isMatchingCalendarSource("academiaschool", {
-        url: "http://example.com",
-      })
-
-      expect(isMatching).toBe(true)
-    })
-
-    it("should not match the school by url", () => {
-      const strategy = new SchoolStrategy({
-        match: [/example/],
-      })
-
-      const isMatching = strategy.isMatchingCalendarSource("academiaschool", {
-        url: "http://anotherurl.com",
-      })
-
-      expect(isMatching).toBe(false)
-    })
-
-    it("should match the school by url with string", () => {
-      const strategy = new SchoolStrategy({
-        match: ["example"],
-      })
-
-      const isMatching = strategy.isMatchingCalendarSource("academiaschool", {
-        url: "http://example.com",
-      })
-
-      expect(isMatching).toBe(true)
-    })
-
-    it("should not match the school by url with string", () => {
-      const strategy = new SchoolStrategy({
-        match: ["example"],
-      })
-
-      const isMatching = strategy.isMatchingCalendarSource("academiaschool", {
-        url: "http://anotherurl.com",
-      })
-
-      expect(isMatching).toBe(false)
-    })
-
-    it("should match the school by url with function", () => {
-      const strategy = new SchoolStrategy({
-        match: [({ source }) => source.url.includes("example")],
-      })
-
-      const isMatching = strategy.isMatchingCalendarSource("academiaschool", {
-        url: "http://example.com",
-      })
-
-      expect(isMatching).toBe(true)
-    })
-
-    it("should not match the school by url with function", () => {
-      const strategy = new SchoolStrategy({
-        match: [({ source }) => source.url.includes("example")],
-      })
-
-      const isMatching = strategy.isMatchingCalendarSource("academiaschool", {
-        url: "http://anotherurl.com",
-      })
-
-      expect(isMatching).toBe(false)
-    })
-
-    it("should match the school by multiple matchers", () => {
-      const strategy = new SchoolStrategy({
-        match: ["example", /anotherurl/],
-      })
-
-      const isMatching = strategy.isMatchingCalendarSource("academiaschool", {
-        url: "http://anotherurl.com",
-      })
-
-      expect(isMatching).toBe(true)
+    it("reads the events of the school and keeps what it wrote", () => {
+      expect(strategy.transformEvents([event])).toMatchObject([
+        {
+          title: "Algèbre",
+          source: { title: "MATH101 Algèbre", location: "Salle 1" },
+        },
+      ])
     })
   })
 })

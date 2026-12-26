@@ -1,4 +1,6 @@
+import type { NamedOffer } from "@timecalendar/client-core/sync"
 import { router } from "expo-router"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
@@ -15,6 +17,7 @@ import { useOffers } from "@/features/account/data/use-client-list"
 import { closeDeleted } from "@/features/account/ui/shared/close-deleted"
 import { MinTouchTarget, Spacing, StateOpacity, useTheme } from "@/theme"
 
+import { useOfferedTexts } from "./use-offered-texts"
 import { isSameItem, useOfferSentence, useRestore } from "./use-restore"
 
 const openAccount = () => router.push("/account")
@@ -24,6 +27,7 @@ export function useHomeAccountLines() {
   const { state, client } = useAccount()
   const offers = useOffers()
   const { problem, restore, close } = useRestore()
+  const [answered, setAnswered] = useState<NamedOffer | null>(null)
   // Meanwhile another device may have brought the text back.
   const told =
     problem && offers?.some((one) => isSameItem(one, problem.offer))
@@ -34,6 +38,19 @@ export function useHomeAccountLines() {
     state.status === "sessionEnded" || state.status === "updateRequired"
   const isDeleted = state.status === "accountDeleted"
   const offer = told?.offer ?? offers?.find(({ closed }) => !closed) ?? null
+  // A restore of the server can leave two texts of one event. Their sentence is the same,
+  // and after an answer about the first, the second would look like the first again.
+  const isTwin = (one: NamedOffer | null) =>
+    one !== null &&
+    offer !== null &&
+    !isSameItem(one, offer) &&
+    one.name === offer.name
+  const isOneOfSeveral =
+    isTwin(answered) || !!offers?.some((one) => !one.closed && isTwin(one))
+  const answer = (action: typeof restore) => (one: NamedOffer) => {
+    setAnswered(one)
+    return action(one)
+  }
   return {
     isEmpty: !isPaused && !isDeleted && offer === null,
     isPaused,
@@ -41,9 +58,10 @@ export function useHomeAccountLines() {
     isDeleted,
     closeDeleted: () => closeDeleted(client),
     offer,
+    isOneOfSeveral,
     problem: told?.reason ?? null,
-    restore,
-    close,
+    restore: answer(restore),
+    close: answer(close),
   }
 }
 
@@ -119,12 +137,14 @@ function DeletedLine({ close }: { close: () => void }) {
 
 function OfferLine({
   offer,
+  isOneOfSeveral,
   problem,
   restore,
   close,
 }: Lines & { offer: NonNullable<Lines["offer"]> }) {
   const { t } = useTranslation()
   const getSentence = useOfferSentence()
+  const getTexts = useOfferedTexts()
   const { name } = offer
   const isLeft = problem === "left"
   return (
@@ -137,6 +157,13 @@ function OfferLine({
           ? t(`account.trouble.offer.${problem}`, { name })
           : getSentence(offer)}
       </ThemedText>
+      {isOneOfSeveral
+        ? getTexts(offer).map(({ key, text }) => (
+            <ThemedText key={key} type="footnote" tone="secondary">
+              {text}
+            </ThemedText>
+          ))
+        : null}
       <View style={styles.actions}>
         {isLeft ? (
           <Button

@@ -1,8 +1,13 @@
 # Taps the personal-event editor's header Save. iOS draws it as a native
 # toolbar checkmark, reachable only by its accessibility label; Android's M3
 # dialog bar carries the Compose test tag.
+# The form closes only once the save is written. Until then its own fields still
+# show the typed text, so a caller that looks for that text, or stops the app,
+# would act on the form instead of on the saved event.
 appId: fr.samuelprak.timecalendar.dev
 ---
+- assertVisible:
+    id: "personal-event-form-layout-owner"
 - runFlow:
     when:
       platform: iOS
@@ -14,3 +19,7 @@ appId: fr.samuelprak.timecalendar.dev
     commands:
       - tapOn:
           id: "personal-event-save"
+- extendedWaitUntil:
+    notVisible:
+      id: "personal-event-form-layout-owner"
+    timeout: 30000

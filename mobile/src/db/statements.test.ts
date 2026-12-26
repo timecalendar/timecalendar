@@ -129,6 +129,26 @@ it("prepares nothing more for each item that an account sends", async () => {
   expect(dump(database).checklist_items).toHaveLength(51)
 })
 
+it("reads no whole table for each item that an account sends", async () => {
+  await signIn()
+  let scans = 0
+  database.onExecute = (source) => {
+    if (source.includes("trim(")) scans += 1
+  }
+  const countFor = async (from: number, count: number) => {
+    scans = 0
+    await applyToPhone(...itemsFrom(from, count))
+    return scans
+  }
+  try {
+    const forOne = await countFor(0, 1)
+    expect(forOne).toBeGreaterThan(0)
+    expect(await countFor(1, 50)).toBe(forOne)
+  } finally {
+    database.onExecute = undefined
+  }
+})
+
 it("still writes after the tables changed", () => {
   writeStudentEdits(hide(0, 1, true))
   database.execSync("ALTER TABLE class_marks ADD COLUMN later text")

@@ -72,7 +72,8 @@
     "timecalendar.fr",
     "email.com",
     "b.fr",
-    "ensea.fr"
+    "ensea.fr",
+    "timeedit.com"
   ],
 
   "_emailLocalParts": "Role addresses. Matching on the local part rather than the domain lets the automated commit trailers pass without this file naming the services that send them.",

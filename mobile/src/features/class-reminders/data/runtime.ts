@@ -272,7 +272,7 @@ export function useClassReminderTapRouting(): void {
       if (target === null) return
       handled.current.add(key)
       markNotificationNavigation()
-      if (target.kind === "event") router.push(eventRoute(target.uid))
+      if (target.kind === "event") router.push(eventRoute(target))
       else router.navigate("/")
     }
 

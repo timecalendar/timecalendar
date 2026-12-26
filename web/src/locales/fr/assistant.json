@@ -13,7 +13,8 @@
   "step": {
     "progress": "Étape {current} / {total}",
     "back": "Retour",
-    "next": "Suivant"
+    "next": "Suivant",
+    "otherScreen": "Mon écran est différent"
   },
   "steps": {
     "ade": {
@@ -38,6 +39,23 @@
         "legend": "Copiez l'URL affichée."
       }
     },
+    "adeShare": {
+      "selectGroups": {
+        "title": "Affichez votre emploi du temps",
+        "description": "<p>Connectez-vous au site de votre établissement, puis cochez vos groupes à gauche.</p><p>Vos cours doivent s'afficher.</p>",
+        "legend": "Cochez vos groupes à gauche."
+      },
+      "share": {
+        "title": "Ouvrez le partage",
+        "description": "<p>Cliquez sur l'icône de partage en haut, puis choisissez <strong>Agenda</strong>.</p><p>« Générer une URL » donne un autre lien, qui ne marche pas ici.</p>",
+        "legend": "Ouvrez le partage (1), puis <strong>Agenda</strong> (2)."
+      },
+      "copyLink": {
+        "title": "Copiez le lien",
+        "description": "Cliquez sur <strong>Copier le lien</strong>, puis revenez dans TimeCalendar pour le coller.",
+        "legend": "Cliquez sur <strong>Copier le lien</strong> (3)."
+      }
+    },
     "celcat": {
       "selectGroup": {
         "title": "Sélectionnez votre groupe",
@@ -53,6 +71,18 @@
         "title": "Copiez le lien du calendrier ICS",
         "description": "En haut à gauche, faites clic droit sur <strong>ICS</strong>, puis cliquez sur <strong>Copier l'adresse du lien</strong> pour copier l'adresse de votre calendrier.",
         "legend": "Faites clic droit sur ICS, puis <strong>Copier l'adresse du lien</strong>."
+      }
+    },
+    "celcatMail": {
+      "request": {
+        "title": "Ouvrez la page « iCalendar »",
+        "description": "<p>Votre établissement a une page « iCalendar » à part, souvent nommée <strong>CELCAT iCalendar Feed</strong>.</p><p>Indiquez-y votre adresse e-mail étudiante.</p>",
+        "legend": "Indiquez votre adresse e-mail étudiante (1)."
+      },
+      "copyLink": {
+        "title": "Copiez le lien reçu par e-mail",
+        "description": "<p>Ouvrez le message dans votre boîte étudiante et copiez le lien qui se termine par <strong>.ics</strong>.</p><p>Le message peut se trouver dans les indésirables.</p>",
+        "legend": "Copiez le lien du message (2)."
       }
     },
     "generic": {
@@ -116,6 +146,7 @@
       "title": "Importer le lien dans TimeCalendar",
       "body": "Une fois l'adresse iCal copiée, collez-la dans l'application mobile (ou scannez le QR code affiché sur votre intranet) ou directement dans la version web.",
       "openWeb": "Ouvrir le calendrier web"
-    }
+    },
+    "otherScreen": "Mon écran est différent"
   }
 }

@@ -32,7 +32,11 @@ async function type(page: Page, { title, start, end, place }: Typed) {
     await page.getByLabel("Heure de début").fill(start[1])
   }
   if (end) {
-    await page.getByLabel("Date de fin").fill(end[0])
+    const endDate = page.getByLabel("Date de fin")
+    const startDay = await page.getByLabel("Date de début").inputValue()
+    if (end[0] !== startDay && (await endDate.count()) === 0)
+      await page.getByRole("button", { name: "Finit un autre jour" }).click()
+    if ((await endDate.count()) > 0) await endDate.fill(end[0])
     await page.getByLabel("Heure de fin").fill(end[1])
   }
   if (place !== undefined) await placeField(page).fill(place)
@@ -200,7 +204,7 @@ for (const { month, day, end, duration } of [
       end: ["2027-02-10", "03:30"],
     })
     await type(page, { start: [day, "01:30"] })
-    await expect(page.getByLabel("Date de fin")).toHaveValue(day)
+    await expect(page.getByLabel("Date de fin")).toHaveCount(0)
     await expect(page.getByLabel("Heure de fin")).toHaveValue(end)
     await page.getByRole("button", { name: "Enregistrer" }).click()
     await expect(form(page)).toBeHidden()
@@ -246,4 +250,14 @@ test.describe("on a phone", () => {
     await expect(tile(page, "Dentiste")).toBeVisible()
     expect(await isTooWide()).toBe(false)
   })
+})
+
+test("shows the title of an event of half an hour", async ({ page }) => {
+  await createFirstEvent(page, { ...DENTIST, end: ["2027-02-10", "10:00"] })
+  const lines = timetable(page).locator(".tc-tile-lines")
+  await expect(lines).toContainText("Dentiste")
+  // Its line is whole, in a column of the week: the text alone is always in the page.
+  const { width, height } = (await lines.boundingBox())!
+  expect(width).toBeGreaterThan(100)
+  expect(height).toBeGreaterThan(15)
 })

@@ -6,3 +6,4 @@ export const SUBJECT_TITLE_MAX_LENGTH = 80
 export const SUBJECT_NOTE_MAX_LENGTH = 500
 
 export { ACCOUNT_LIMITS } from "./account"
+export { getStoredLength } from "./text"

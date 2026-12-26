@@ -14,7 +14,7 @@ import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 
 import { erasePhone } from "./erase-phone"
 import { leaveData, mustEraseAtStart, removeData } from "./leaving"
-import { endPhoneSession } from "./phone-session"
+import { endPhoneSession, getSignIn, isOtherSignIn } from "./phone-session"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -32,6 +32,8 @@ jest.mock("./erase-phone", () => ({
 }))
 jest.mock("./phone-session", () => ({
   endPhoneSession: jest.fn(() => Promise.resolve()),
+  getSignIn: jest.fn(() => "léa"),
+  isOtherSignIn: jest.fn(() => false),
 }))
 
 const journal = () => getString(STORAGE_KEYS.accountLeaving)
@@ -148,11 +150,19 @@ describe("keeping the data", () => {
     expect(journal()).toBeUndefined()
   })
 
+  it("leaves the session of somebody who signed in meanwhile", async () => {
+    jest.mocked(isOtherSignIn).mockReturnValueOnce(true)
+    await leaveData(engineThatWrites())
+    expect(isOtherSignIn).toHaveBeenCalledWith("léa")
+    expect(endPhoneSession).not.toHaveBeenCalled()
+    expect(journal()).toBeUndefined()
+  })
+
   it("is signed out even when the token cannot be erased, and tries at the next start", async () => {
     jest.mocked(endPhoneSession).mockRejectedValueOnce(new Error("locked"))
     const done = { step: "done" } as const
     await expect(leaveData(() => Promise.resolve(done))).resolves.toBe(done)
-    expect(journal()).toBe("signingOut")
+    expect(journal()).toBe('signingOut "léa"')
     remember("kept")
     expect(mustEraseAtStart()).toBe(false)
     expect(endPhoneSession).toHaveBeenCalledTimes(2)
@@ -162,13 +172,26 @@ describe("keeping the data", () => {
     ["the engine had signed out: the session ends", "kept", 1],
     ["the engine had not: the student is still signed in", "on", 0],
   ] as const)("cut, at the next start: %s", async (_, status, ends) => {
-    setString(STORAGE_KEYS.accountLeaving, "signingOut")
+    setString(STORAGE_KEYS.accountLeaving, 'signingOut "léa"')
     remember(status)
     expect(mustEraseAtStart()).toBe(false)
     expect(endPhoneSession).toHaveBeenCalledTimes(ends)
     await Promise.resolve()
     await Promise.resolve()
     expect(journal()).toBeUndefined()
+  })
+
+  it.each([
+    ["for Léa, with Tom here", 'signingOut "léa"', "tom", 0],
+    ["with nobody, with Tom here", "signingOut null", "tom", 0],
+    ["with nobody, and nobody is here", "signingOut null", null, 1],
+    ["by a version that did not say for whom", "signingOut", "tom", 1],
+  ])("cut, ends only its own sign-in: %s", (_, word, here, ends) => {
+    setString(STORAGE_KEYS.accountLeaving, word)
+    remember("kept")
+    jest.mocked(getSignIn).mockReturnValueOnce(here)
+    expect(mustEraseAtStart()).toBe(false)
+    expect(endPhoneSession).toHaveBeenCalledTimes(ends)
   })
 })
 

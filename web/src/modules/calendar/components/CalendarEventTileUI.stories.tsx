@@ -3,7 +3,7 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { CalendarEventTileUI } from "./CalendarEventTileUI"
-import { storyEvent } from "./storyFixtures"
+import { storyEvent, storyRepeat } from "./storyFixtures"
 
 const meta = {
   title: "Calendar/CalendarEventTile",
@@ -95,6 +95,33 @@ export const AllDayWithTasks: Story = {
       taskCount: { done: 10, total: 12 },
     }),
   },
+}
+
+const TRAINING = {
+  title: "Entraînement de basket",
+  type: "personal",
+  color: "#E91E63",
+  location: "Gymnase",
+  repeat: storyRepeat,
+} as const
+
+/** The room of the symbol stays free, whatever the length of the title. */
+export const Repeats: Story = { args: { event: storyEvent(TRAINING) } }
+
+export const RepeatsEnglishDark: Story = {
+  ...Repeats,
+  globals: { scheme: "dark", language: "en" },
+}
+
+export const RepeatsInOneLine: Story = {
+  ...DenseNarrowColumn,
+  args: { ...DenseNarrowColumn.args, event: storyEvent(TRAINING) },
+}
+
+/** The title keeps the room of the symbol. A screen reader still says that it repeats. */
+export const RepeatsWithoutRoom: Story = {
+  args: Repeats.args,
+  parameters: { tileWidth: 64, tileHeight: 84 },
 }
 
 export const Past: Story = { args: { isPast: true } }

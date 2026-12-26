@@ -1,6 +1,7 @@
 // What the other features use of the tasks. The ui/ of this feature reads this file,
 // never the feature barrel (no import cycle).
 export { replaceTimetable, saveTaskOwnersAtStart } from "./class-copies"
+export { saveTaskPositionsAtStart } from "./first-positions"
 export {
   type ChecklistActions,
   useChecklist,
@@ -10,9 +11,11 @@ export { type ImportedTask, importTasks } from "./import"
 export {
   type ChecklistProgress,
   type ChecklistProgressMap,
+  loadChecklistProgress,
   readChecklistProgress,
   useChecklistProgress,
 } from "./progress"
+export { findPickedClass, type PickedClass } from "./picked-class"
 export {
   addTask,
   attachTask,
@@ -20,6 +23,7 @@ export {
   reorderTasks,
   setTaskDone,
   setTaskText,
+  type TaskTarget,
   type TaskUndo,
   undoTaskEdit,
 } from "./repository"

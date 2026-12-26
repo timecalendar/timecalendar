@@ -4,10 +4,11 @@ import { AppState } from "react-native"
 
 import {
   encodeExamOverrides,
+  type EventDate,
+  eventKey,
   eventRoute,
   parseExamOverrides,
   resolveLocale,
-  startOfDayInZone,
   useCalendarEventsSnapshot,
   useExamOverrides,
 } from "@/features/calendar/data"
@@ -23,16 +24,14 @@ import {
 import {
   buildWidgetSnapshot,
   selectWidgetEvents,
-  WIDGET_SNAPSHOT_HORIZON_DAYS,
+  widgetRange,
 } from "./snapshot"
-
-const DAY_MS = 24 * 60 * 60 * 1000
 
 const nativeSink: WidgetSnapshotSink = { setSnapshot }
 
 /** The event-details route without its leading slash: `<scheme>://<path>`. */
-export const widgetEventPath = (uid: string) =>
-  (eventRoute(uid) as string).slice(1)
+export const widgetEventPath = (date: EventDate) =>
+  (eventRoute(date) as string).slice(1)
 
 /**
  * The native widgets drop ended events on their own, so this only has to move when
@@ -65,17 +64,12 @@ export function useWidgetSnapshotSync({
   const timeZone = useDisplayZone()
   const now = useForegroundNow()
 
-  // From the start of the day, so a return on the same day reads nothing again. Two days
-  // more than the horizon: `now` can be a day of 25 hours later than that start.
-  const from = startOfDayInZone(now, timeZone)
-  const source = useCalendarEventsSnapshot({
-    from,
-    to: new Date(from.getTime() + (WIDGET_SNAPSHOT_HORIZON_DAYS + 2) * DAY_MS),
-  })
-  const selectedUids = selectWidgetEvents(source.events, now).map(
-    (event) => event.id,
+  const source = useCalendarEventsSnapshot(widgetRange(now, timeZone))
+  const selected = selectWidgetEvents(source.events, now)
+  const selectedUids = selected.map((event) => event.id)
+  const checklistProgress = useChecklistProgress(
+    selected.map(({ identity }) => eventKey(identity)),
   )
-  const checklistProgress = useChecklistProgress(selectedUids)
   const examUids = useExamEventUids(selectedUids)
   const examOverridesKey = encodeExamOverrides(useExamOverrides())
 

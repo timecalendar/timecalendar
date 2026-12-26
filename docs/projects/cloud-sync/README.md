@@ -24,7 +24,8 @@ launch itself are in [Before version 4](../v4-launch/README.md).
 - Technical design: `approved`, with D01 to D12
 - Roadmap: `approved`, 4 epics and 44 tickets
 - Readiness: `implementable`. The setup is not finished, and only T39 waits for it, by choice
-- Merged: T03, T04 and T08. In delivery: T05, with [Before version 4](../v4-launch/README.md), and T11
+- Delivery: in progress. T05 is merged, the website with #729 and the phone with #730. The website is built and tested (E02 and
+  E04). The receipts below have the state of the other tickets
 - Setup in the consoles and the platform repository: in progress in a thread of its own, which also delivers T39. Only T39 waits
   for all of it
 
@@ -41,7 +42,7 @@ real world. [roadmap.md](roadmap.md#parallel-work) has the order, the owner of e
 | Login, operations, texts | T53, then T22, T02, T49, T35, T37 | 2 | `delivery/operations.md` |
 | Sign-in setup, with the owner | The [setup](roadmap.md#setup-before-delivery), what the other threads hand over, then T39 | 1 | `delivery/setup.md` |
 
-T05 stays with the thread of [Before version 4](../v4-launch/README.md).
+T05 was delivered with [Before version 4](../v4-launch/README.md).
 
 **The mandate** is `auto until the end` for these tickets. It covers merges to `main` and what they start by themselves: preprod and
 the preview app. It does not cover production deploys, store builds, spending, secrets, external publication, mailboxes or
@@ -205,6 +206,15 @@ any single merge. Accounts stay hidden everywhere, preprod included, until T39 t
   task cloud-sync-phone-1-advisor-T10-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `0cb45fe88`
 - D05, `design.md` and `product.md`, amendment (the name typed at an import): `approve_with_edits` by advisor (Claude Opus 5.6
   xhigh, task cloud-sync-phone-1-advisor-R4-r1, round 1), 2026-12-24; mandate: "auto until the end"; evidence `20e5b6155`
+- D04 and D08, amendment (a page shows one calendar in its whole life, and a second cookie names the student): approved by
+  advisor (Claude Opus 5.6 xhigh, task web-parity-1-advisor-after-round-3-attempt-2, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence: review R6, round 3, in the
+  [receipt](delivery-receipt.md)
+- T57, amendment (the browser waits for the time the engine gives after a failure, and sends right after joining): two lines
+  added by advisor (Claude Opus 5.6 xhigh), 2026-12-25; mandate: "auto until the end"; evidence #824 and #858
+- `screens.md`, D04 and D08, amendment (what the account screens of the website say and offer, after the integrated test): approved by
+  advisor (Claude Opus 5.6 xhigh, one round), 2026-12-25, verdict `approve_with_edits`, the edits for "before opening" applied;
+  mandate: "auto until the end"; evidence #908 and #932, and the integrated test in the [receipt](delivery-receipt.md)
 
 ## Owner constraints
 
@@ -277,7 +287,8 @@ that decides.
   on the phones of testers included. What cannot be undone is read before its merge, and production receives nothing unread.
 - Tickets are larger than one screen or one route. Fewer, larger tickets make the longest chain five instead of eleven.
 - A hidden class can still send an alert.
-- After a restore of the server, when two devices hold different values of one field, the first one to sync decides.
+- After a restore of the server, when two devices hold different values of one field, an older one can stay
+  ([D02](decisions/D02-conflict-rules.md), loss 3).
 - Releases stay from `main`. 4.0.0 changes much at once for a student of the Flutter app. The stages of the opening and the staged
   release limit it.
 - If Flipt is enabled for TimeCalendar, the switches of T16 must exist there first.

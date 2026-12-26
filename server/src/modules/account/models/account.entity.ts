@@ -60,7 +60,10 @@ export class Account {
   @Index("IDX_account_lastUsedAt")
   lastUsedAt: Date
 
-  /** When the email about an unused account was sent. */
+  /**
+   * When the last 30 days of an unused account started: the email left, or it
+   * was clear that nobody can be written to.
+   */
   @Column("timestamptz", { nullable: true })
   unusedWarningSentAt: Date | null
 

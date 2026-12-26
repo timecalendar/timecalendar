@@ -69,6 +69,16 @@ describe("toCreateFields", () => {
     expect(Object.keys(fields)).not.toContain("schoolId")
   })
 
+  it("lets no login code out as a name", () => {
+    const code = "moodlemobile://https://moodle.example.fr?qrlogin=invented"
+    expect(
+      toCreateFields({
+        institution: { kind: "unlisted", schoolName: code },
+        calendarName: ` ${code} `,
+      }),
+    ).toEqual({ name: "", schoolName: "" })
+  })
+
   it("emits an empty name for a skipped programme, keeping the institution", () => {
     expect(
       toCreateFields({

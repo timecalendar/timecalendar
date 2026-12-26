@@ -1,4 +1,5 @@
 export { readableClassAccent, readableClassTint } from "@/theme/class-tint"
+export { useDestructiveTextColor } from "@/theme/destructive-text"
 export type {
   EventAppearance,
   EventAppearanceScheme,
@@ -6,6 +7,7 @@ export type {
 export {
   EventFallbackColor,
   resolveEventAppearance,
+  resolveEventInk,
 } from "@/theme/event-appearance"
 export type { IconTileTone } from "@/theme/icon-tiles"
 export {

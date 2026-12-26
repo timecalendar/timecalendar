@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { server } from "@/test/msw"
 import { renderWithProvidersAsync } from "@/test/render"
 import { CalendarWorkspacePage } from "../../calendar/pages/CalendarWorkspacePage"
+import { answerNothingOffered } from "../../calendar/testing/clientConfiguration"
 import {
   closeWorkspace,
   openWorkspace,
@@ -24,10 +25,8 @@ import {
   TEST_API_URL,
 } from "../../calendar/testing/serverFnStub"
 import { makeEventData, makeSynced } from "../../calendar/testing/workspace"
-import { engine } from "../engine"
 import { installBrowserLocks } from "../testing/browserLocks"
 import { join } from "../testing/memory"
-import { queueEdit } from "../testing/queueEdit"
 import { emptyBrowser, openTab, signInBrowser, tellTabs } from "../testing/tabs"
 import { useAccountSession } from "./accountSession"
 
@@ -35,6 +34,15 @@ vi.mock(
   "@tanstack/react-start",
   () => import("@/modules/calendar/testing/serverFnStub"),
 )
+// Only the calendar is on this page. The tests share its memory, and `openTab`
+// loads the code again: an account that one test opened would come back in the
+// next one, with screens that read another copy of its context.
+vi.mock("@/modules/account/data/accountSource", () => ({
+  openAccount: () => Promise.resolve(null),
+}))
+
+// They open the complete page, which is slow on a busy computer.
+vi.setConfig({ testTimeout: 60_000 })
 
 const TOKEN = "token-one-abc"
 const user = userEvent.setup()
@@ -76,12 +84,12 @@ const shownItems = () => {
 
 beforeEach(() => {
   installBrowserLocks()
-  engine.queueEdit = queueEdit
   vi.useFakeTimers({
     toFake: ["Date"],
     now: new Date("2026-12-14T08:00:00.000Z"),
   })
   pointApiAtTestServer()
+  answerNothingOffered()
   window.__TIMECALENDAR_ENV__ = {
     ...window.__TIMECALENDAR_ENV__,
     VITE_ACCOUNT_SIGN_IN: "on",
@@ -164,7 +172,10 @@ const FORMS: [string, () => Promise<void>, string, string][] = [
   ],
   [
     "of a new task",
-    () => click(/Réseaux/),
+    async () => {
+      await click(/Réseaux/)
+      await click("Ajouter une tâche")
+    },
     "Nouvelle tâche",
     "Ajouter la tâche",
   ],

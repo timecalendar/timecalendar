@@ -7,6 +7,7 @@ import {
 
 import { dayKey, minuteOfDayInZone, zoneOffsetMinutes } from "./day-key"
 import { epochDayKey, epochDayOfInstant, epochDayStart } from "./epoch-day"
+import { eventKey } from "./event-date"
 import { displayEventTitle } from "./event-title"
 import { layoutOverlaps, overlapIdentityKey } from "./overlap-layout"
 import { classifyTimedEventSupport } from "./timed-support"
@@ -25,6 +26,8 @@ export interface TimedTileV1 {
   shape: "point" | "interval"
   title: string
   location: string | undefined
+  /** The class does not take place: its tile is empty, its title crossed out. */
+  canceled: boolean
   appearance: EventAppearance
   startsAt: Date
   endsAt: Date
@@ -35,6 +38,7 @@ export interface TimedTileV1 {
   /** The event goes on past this display-zone day (an overnight segment). */
   continuesAfter: boolean
   checklist: TimelineChecklistProgressV1 | undefined
+  repeats: boolean
   column: number
   columns: number
   startX: number
@@ -257,7 +261,7 @@ export function bucketTimedTiles(
     if (!support.supported || support.placement !== "timeline") continue
     const supported = support.event
     const segments = timedSegments(supported, support.shape, displayZone)
-    const baseKey = `${supported.identity.source}:${supported.identity.uid}`
+    const baseKey = `${supported.identity.source}:${eventKey(supported.identity)}`
     const title = displayEventTitle(
       supported.title,
       options.localizedNoTitle ?? "(No title)",
@@ -275,6 +279,7 @@ export function bucketTimedTiles(
         shape: support.shape,
         title,
         location: supported.location,
+        canceled: supported.canceled,
         appearance,
         startsAt: new Date(supported.startsAt),
         endsAt: new Date(supported.endsAt),
@@ -282,7 +287,8 @@ export function bucketTimedTiles(
         endMinute: segment.endMinute,
         continuesBefore: segment.continuesBefore,
         continuesAfter: segment.continuesAfter,
-        checklist: options.checklistProgress?.get(supported.identity.uid),
+        checklist: options.checklistProgress?.get(eventKey(supported.identity)),
+        repeats: supported.series !== undefined,
         column: 0,
         columns: 1,
         startX: 0,

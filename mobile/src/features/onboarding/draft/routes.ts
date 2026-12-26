@@ -11,6 +11,7 @@ export type ImportJourneyRoute =
   | "/onboarding/import"
   | "/onboarding/qr-scan"
   | "/onboarding/ical-url"
+  | "/onboarding/repair-link"
 
 export interface GateDecision {
   readonly route: ImportJourneyRoute

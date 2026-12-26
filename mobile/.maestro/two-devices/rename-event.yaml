@@ -1,0 +1,30 @@
+# Change the title of the event FROM to TO.
+appId: fr.samuelprak.timecalendar.dev
+---
+- runFlow: ../helpers/open-own-events.yaml
+- extendedWaitUntil:
+    visible: "${FROM}"
+    timeout: 60000
+- tapOn: "${FROM}"
+- extendedWaitUntil:
+    visible:
+      id: "personal-event-title-input"
+      text: "${FROM}"
+    timeout: 60000
+# type-text.yaml needs an empty field, and eraseText only deletes what is before
+# the cursor.
+- tapOn:
+    id: "personal-event-title-input"
+    point: "95%,50%"
+- eraseText: 60
+- runFlow:
+    label: "Type the new event title"
+    file: ../helpers/type-text.yaml
+    env:
+      FIELD: "personal-event-title-input"
+      TEXT: "${TO}"
+- runFlow: ../helpers/save-personal-event.yaml
+- extendedWaitUntil:
+    visible: "${TO}"
+    timeout: 30000
+- assertNotVisible: "${FROM}"

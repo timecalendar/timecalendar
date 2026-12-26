@@ -9,6 +9,8 @@ export type CourseSearchDialogProps = {
   open: boolean
   onClose: () => void
   events: readonly WorkspaceEvent[]
+  /** What the filter of the exams looks in, when it is not `events`. */
+  readExams?: () => readonly WorkspaceEvent[]
   now: Date
   /** Enter or click on a result. */
   onPick: (event: WorkspaceEvent) => void

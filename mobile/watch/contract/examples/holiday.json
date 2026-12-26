@@ -1,0 +1,142 @@
+{
+  "about": "Ten days without a class, across the new year. The day is named, then dated from seven days on.",
+  "document": {
+    "version": 1,
+    "revision": 1797000000000,
+    "locale": "fr",
+    "timeZone": "Europe/Paris",
+    "state": "ready",
+    "through": "2027-01-02T00:00:00+01:00",
+    "refreshedAt": null,
+    "events": [
+      {
+        "uid": "chimie",
+        "title": "Chimie",
+        "location": "Labo 3",
+        "startsAt": "2026-12-18T14:00:00+01:00",
+        "endsAt": "2026-12-18T16:00:00+01:00",
+        "color": "#3F51B5",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "droit",
+        "title": "Droit",
+        "location": "Amphi B",
+        "startsAt": "2026-12-29T10:00:00+01:00",
+        "endsAt": "2026-12-29T12:00:00+01:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "rentree",
+        "title": "Rentrée",
+        "location": "Amphi A",
+        "startsAt": "2027-01-01T08:00:00+01:00",
+        "endsAt": "2027-01-01T09:00:00+01:00",
+        "color": "#009688",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      }
+    ],
+    "allDay": [
+      {
+        "uid": "vacances",
+        "title": "Vacances",
+        "location": null,
+        "firstDay": "2026-12-19",
+        "dayAfterLast": "2026-12-29",
+        "color": "#607D8B",
+        "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      }
+    ]
+  },
+  "face": [
+    {
+      "at": "2026-12-18T16:00:00+01:00",
+      "why": "eleven days before the next class",
+      "rule": "nextDay",
+      "rectangle": "Mardi 29 déc. 10:00 | Droit | Amphi B",
+      "small": "Mar. 29 déc. 10:00 | Amphi B"
+    },
+    {
+      "at": "2026-12-22T23:59:00+01:00",
+      "why": "seven days before: the name alone could be the one of today",
+      "rule": "nextDay",
+      "rectangle": "Mardi 29 déc. 10:00 | Droit | Amphi B",
+      "small": "Mar. 29 déc. 10:00 | Amphi B"
+    },
+    {
+      "at": "2026-12-23T00:00:00+01:00",
+      "why": "six days before: the name is enough",
+      "rule": "nextDay",
+      "rectangle": "Mardi 10:00 | Droit | Amphi B",
+      "small": "Mar. 10:00 | Amphi B"
+    },
+    {
+      "at": "2026-12-28T00:00:00+01:00",
+      "why": "the day before",
+      "rule": "nextDay",
+      "rectangle": "Demain 10:00 | Droit | Amphi B",
+      "small": "Mar. 10:00 | Amphi B"
+    },
+    {
+      "at": "2026-12-29T00:00:00+01:00",
+      "why": "the day itself",
+      "rule": "nextToday",
+      "rectangle": "10:00 | Droit | Amphi B",
+      "small": "10:00 | Amphi B"
+    },
+    {
+      "at": "2026-12-31T00:00:00+01:00",
+      "why": "the year changes",
+      "rule": "nextDay",
+      "rectangle": "Demain 08:00 | Rentrée | Amphi A",
+      "small": "Ven. 08:00 | Amphi A"
+    }
+  ],
+  "changesFrom": "2026-12-18T16:00:00+01:00",
+  "changes": [
+    "2026-12-23T00:00:00+01:00",
+    "2026-12-28T00:00:00+01:00",
+    "2026-12-29T00:00:00+01:00",
+    "2026-12-29T10:00:00+01:00",
+    "2026-12-29T10:10:00+01:00",
+    "2026-12-29T12:00:00+01:00",
+    "2026-12-31T00:00:00+01:00",
+    "2027-01-01T00:00:00+01:00",
+    "2027-01-01T08:00:00+01:00",
+    "2027-01-01T08:10:00+01:00",
+    "2027-01-01T09:00:00+01:00",
+    "2027-01-02T00:00:00+01:00"
+  ],
+  "list": [
+    {
+      "at": "2026-12-18T15:00:00+01:00",
+      "why": "ten days of holiday are one line",
+      "days": {
+        "Aujourd’hui": ["En cours | 14:00 – 16:00 | Chimie | Labo 3"],
+        "Demain": ["Toute la journée | Vacances"],
+        "Mardi 29 déc.": ["10:00 – 12:00 | Droit | Amphi B"],
+        "Vendredi 1 janv.": ["08:00 – 09:00 | Rentrée | Amphi A"]
+      },
+      "ending": "Aucun cours jusqu’au 1 janv."
+    },
+    {
+      "at": "2026-12-24T12:00:00+01:00",
+      "why": "in the middle of it",
+      "days": {
+        "Aujourd’hui": ["Toute la journée | Vacances"],
+        "Mardi": ["10:00 – 12:00 | Droit | Amphi B"],
+        "Vendredi 1 janv.": ["08:00 – 09:00 | Rentrée | Amphi A"]
+      },
+      "ending": "Aucun cours jusqu’au 1 janv."
+    }
+  ]
+}

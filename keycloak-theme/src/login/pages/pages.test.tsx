@@ -186,8 +186,8 @@ describe("adding Google to an account that exists", () => {
 describe("the page that waits for the email", () => {
   it("remembers the address for the next pages", async () => {
     await renderPage("waitForEmail")
+    await waitFor(() => expect(recall("waitingForEmail")).toBeDefined())
     expect(recall("email")).toBe("lea.martin@example.test")
-    expect(recall("waitingForEmail")).toBeDefined()
   })
 })
 
@@ -260,6 +260,27 @@ describe("an error", () => {
     )
     await renderPage("linkExpired")
     expect(screen.queryByRole("link", { name: /TimeCalendar/ })).toBeNull()
+  })
+
+  // Apple answers with a form, so the address of the page says nothing.
+  it("leads to the website when only Keycloak knows the app", async () => {
+    const title = await renderPage("failedAtProvider")
+    expect(title).toHaveTextContent("La connexion n’a pas abouti.")
+    // A student who confirms a deletion has an account: no word about that.
+    expect(screen.getByText("Réessayez.")).toBeVisible()
+    expect(
+      screen.getByRole("link", { name: "Revenir dans TimeCalendar" }),
+    ).toHaveAttribute("href", "https://timecalendar.app")
+  })
+
+  it("speaks of no failure when the address was confirmed in another tab", async () => {
+    const title = await renderPage("confirmedInOtherTab")
+    expect(title).toHaveTextContent("Cette page ne sert plus.")
+    expect(screen.getByText(/la connexion est faite\.$/)).toBeVisible()
+    expect(screen.queryByText(/Rien n’a changé/)).toBeNull()
+    expect(
+      screen.getByRole("link", { name: "Revenir dans TimeCalendar" }),
+    ).toBeVisible()
   })
 
   it("says what to do when it does not know the app", async () => {

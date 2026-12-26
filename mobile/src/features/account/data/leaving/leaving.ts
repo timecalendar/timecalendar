@@ -1,3 +1,5 @@
+import type { SyncMemory } from "@timecalendar/client-core/sync"
+
 import { quiesceQueryRuntime } from "@/api/query-client"
 import { getDataRemoval, setDataRemoval } from "@/config/data-removal"
 import { db, syncState } from "@/db"
@@ -7,16 +9,20 @@ import { getString, remove, setString, STORAGE_KEYS } from "@/storage"
 import { restartApp } from "@/updates/restart-app"
 
 import { erasePhone } from "./erase-phone"
-import { endPhoneSession } from "./phone-session"
+import { endPhoneSession, getSignIn, isOtherSignIn } from "./phone-session"
 
 // Leaving an account happens in several places that no transaction covers: the
 // database, the session, the widget. A word written before says how far it went, and
 // the next start of the app ends it.
 //
-// - "signingOut": the data stays, or the copy set aside takes its place.
+// - "signingOut": the data stays, or the copy set aside takes its place. It is written
+//   with the sign-in that ends, and the next start ends no other one.
 // - "removing": the engine was asked to erase, and may have answered with a question.
 // - "erasing": the answer was yes. Everything goes.
-type Journal = "signingOut" | "removing" | "erasing"
+type Journal = `signingOut ${string}` | "removing" | "erasing"
+
+const toSigningOut = (signIn: string | null): Journal =>
+  `signingOut ${JSON.stringify(signIn)}`
 
 const readJournal = (): string | undefined =>
   getString(STORAGE_KEYS.accountLeaving)
@@ -24,14 +30,14 @@ const writeJournal = (value: Journal): void =>
   setString(STORAGE_KEYS.accountLeaving, value)
 const clearJournal = (): void => remove(STORAGE_KEYS.accountLeaving)
 
-/** What this phone remembers of its account, null when it has none. */
-function accountStatus(): string | null {
+/** What this phone remembers of the account whose data is here, null without one. */
+export function getAccountHere(): Partial<SyncMemory> | null {
   const memory = db.select().from(syncState).get()?.memory
   if (!memory) return null
   try {
-    return (JSON.parse(memory) as { status?: string }).status ?? "on"
+    return { status: "on", ...(JSON.parse(memory) as Partial<SyncMemory>) }
   } catch {
-    return "on"
+    return { status: "on" }
   }
 }
 
@@ -44,9 +50,9 @@ export async function eraseEverything(): Promise<void> {
   writeJournal("erasing")
   setDataRemoval("running")
   try {
-    await quiesceQueryRuntime()
+    // At once: a sign-in that is being kept now is undone, and none begins any more.
+    await Promise.all([quiesceQueryRuntime(), endPhoneSession()])
     rememberRegistrationToEnd()
-    await endPhoneSession()
     await erasePhone()
     // Before the restart, or it would begin again without end.
     clearJournal()
@@ -65,7 +71,7 @@ export async function removeData<Answer extends Step>(
   askEngine: () => Promise<Answer>,
 ): Promise<Answer> {
   // Without a memory, the next start could not tell whether the engine erased.
-  if (accountStatus() !== null) writeJournal("removing")
+  if (getAccountHere()) writeJournal("removing")
   let answer: Answer
   try {
     answer = await askEngine()
@@ -82,7 +88,8 @@ export async function removeData<Answer extends Step>(
 export async function leaveData<Answer extends Step>(
   askEngine: () => Promise<Answer>,
 ): Promise<Answer> {
-  writeJournal("signingOut")
+  const signIn = getSignIn()
+  writeJournal(toSigningOut(signIn))
   let answer: Answer
   try {
     answer = await askEngine()
@@ -90,7 +97,8 @@ export async function leaveData<Answer extends Step>(
     clearJournal()
     throw error
   }
-  if (answer.step === "done") {
+  // Whoever signed in meanwhile stays: this end is not theirs.
+  if (answer.step === "done" && !isOtherSignIn(signIn)) {
     try {
       await endPhoneSession()
     } catch (error) {
@@ -111,8 +119,13 @@ export function mustEraseAtStart(): boolean {
   const journal = readJournal()
   if (journal === undefined) return false
   if (journal === "erasing") return true
-  if (journal === "removing" && accountStatus() === null) return true
-  if (journal === "signingOut" && accountStatus() !== "on")
+  const account = getAccountHere()
+  if (journal === "removing" && !account) return true
+  const isSigningOut =
+    journal === toSigningOut(getSignIn()) ||
+    // Written by a version that did not say for whom.
+    journal === "signingOut"
+  if (isSigningOut && account?.status !== "on")
     void endPhoneSession()
       .then(clearJournal)
       .catch((error: unknown) =>

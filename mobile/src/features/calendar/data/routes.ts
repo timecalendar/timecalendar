@@ -29,6 +29,8 @@
 
 import { type Href } from "expo-router"
 
+import type { EventDate } from "./event-date"
+
 const ESCAPE = "~"
 
 export function encodeRouteUid(uid: string): string {
@@ -67,21 +69,35 @@ export function eventUidFromParam(
   return decodeRouteUid(raw)
 }
 
-export function eventRoute(uid: string): Href {
-  return `/event-details/${encodeRouteUid(uid)}`
+/**
+ * The day of a date of an event that repeats. Absent from the link of any other event,
+ * and from one that an earlier version made: the event opens without it.
+ */
+export function eventDayFromParam(
+  param: string | string[] | undefined,
+): string | undefined {
+  const raw = Array.isArray(param) ? param[0] : param
+  return raw === "" ? undefined : raw
+}
+
+export function eventRoute({ uid, day }: EventDate): Href {
+  const search = day === undefined ? "" : `?day=${day}`
+  return `/event-details/${encodeRouteUid(uid)}${search}`
 }
 
 /**
- * The personal-event form: create (no uid) or edit `uid`.
+ * The personal-event form: create (no date) or edit an event, at the hours of
+ * its date.
  * `origin: "event-details"` marks an edit opened from the event-details screen
  * (its Edit action), so a delete can unwind
  * past that (now dead) details screen too (G3-M10).
  */
 export function personalEventFormRoute(
-  uid?: string,
+  date?: EventDate,
   options: { origin?: "event-details" } = {},
 ): Href {
-  if (uid === undefined) return "/personal-event-form"
+  if (date === undefined) return "/personal-event-form"
+  const day = date.day === undefined ? "" : `&day=${date.day}`
   const origin = options.origin === undefined ? "" : `&origin=${options.origin}`
-  return `/personal-event-form?uid=${encodeRouteUid(uid)}${origin}`
+  return `/personal-event-form?uid=${encodeRouteUid(date.uid)}${day}${origin}`
 }

@@ -12,24 +12,32 @@ export type TableWrites<Rows = WorkspaceRows> = Map<
   Map<string, object | null>
 >
 
-/** How the writes of one transaction came to be. Only an account asks for it. */
-export type WriteHistory<Rows = WorkspaceRows> = {
-  /** Every row written, in the order of the edits. */
+/** One edit of a transaction. Only an account asks for them. */
+export type WrittenEdit<Rows = WorkspaceRows> = {
+  /** The rows as this edit leaves them: a later one can write them again. */
+  writes: TableWrites<Rows>
+  /** Every row written, in order. */
   order: readonly (readonly [table: TableOf<Rows>, key: string])[]
-  /** The subjects that `copyCutSubjects` made: nobody edited them now. */
-  copies: ReadonlySet<string>
+  /** Whether the device wrote this field by itself: nobody typed it now. */
+  isRepair: (table: TableOf<Rows>, key: string, field: string) => boolean
 }
 
 /** The tables inside one transaction. */
 export type TableAccess<Rows = WorkspaceRows> = {
   all: <T extends TableOf<Rows>>(table: T) => Promise<Rows[T][]>
   /**
-   * The last thing a transaction does. Asks for every write at once: a page that
-   * closes leaves all or nothing.
+   * The fields that this row of `all` shows and that nobody saved, such as the tick of
+   * a task that came without one. Ask after `all`. Only an account has some.
+   */
+  assumed?: (table: TableOf<Rows>, key: string) => readonly string[]
+  /**
+   * The last write of a transaction, which can only read after it. Asks for every write
+   * at once: a page that closes leaves all or nothing. `writes` is the outcome, and
+   * `edits` say how it came: without them, it is one edit.
    */
   save: (
     writes: TableWrites<Rows>,
-    history?: WriteHistory<Rows>,
+    edits?: readonly WrittenEdit<Rows>[],
   ) => Promise<void>
 }
 
@@ -41,11 +49,15 @@ export type Backend<Rows> = {
   transaction: <R>(
     work: (tables: TableAccess<Rows>) => Promise<R>,
   ) => Promise<R>
-  /** Calls back with a table's rows now, then after every change of any tab. */
+  /**
+   * Calls back with a table's rows now, then after every change of any tab. `onRead` is
+   * called when the read of these rows starts.
+   */
   watch: <T extends TableOf<Rows>>(
     table: T,
     onRows: (rows: Rows[T][]) => void,
     onError: (error: Error) => void,
+    onRead?: () => void,
   ) => () => void
   close: () => void
 }
@@ -73,12 +85,21 @@ export type WorkspaceBackend = Backend<WorkspaceRows> & {
   onShown?: () => void
 }
 
-/** For a page that shows no calendar. What it still tries to save is refused. */
-export const createEmptyBackend = (onShown?: () => void): WorkspaceBackend => ({
+/**
+ * For a page that shows no calendar. What it still tries to save is refused.
+ * `check` is that of `account`.
+ */
+export const createEmptyBackend = ({
+  onShown,
+  check = () => {},
+}: {
+  onShown?: () => void
+  check?: () => unknown
+} = {}): WorkspaceBackend => ({
   transaction: () => Promise.reject(new ClosedCalendarError()),
   watch: () => () => {},
   close: () => {},
-  account: { leavesNoTrace: true, check: () => {} },
+  account: { leavesNoTrace: true, check },
   isEmpty: true,
   onShown,
 })
@@ -115,8 +136,12 @@ export function createMemoryBackend<Rows = WorkspaceRows>(): Backend<Rows> {
       previous = next.catch(() => undefined)
       return next
     },
-    watch: (table, onRows) => {
-      const watcher = { table, notify: () => onRows(rowsOf(table)) }
+    watch: (table, onRows, _onError, onRead) => {
+      const notify = () => {
+        onRead?.()
+        onRows(rowsOf(table))
+      }
+      const watcher = { table, notify }
       watchers.add(watcher)
       watcher.notify()
       return () => watchers.delete(watcher)

@@ -110,6 +110,7 @@ const schools = [
     imageUrl: "",
     visible: true,
     assistant: "ade",
+    exportGuide: { providerSlug: "ade" },
     profile: {
       campusLocationContext: "Lyon",
       formations: ["Licence Informatique", "Master Informatique"],
@@ -123,6 +124,7 @@ const schools = [
     imageUrl: "",
     visible: true,
     assistant: "ade",
+    exportGuide: { providerSlug: "ade" },
     profile: {
       campusLocationContext: "Villeurbanne",
       formations: ["Génie Informatique"],
@@ -185,9 +187,20 @@ const sharedEvents = [
   },
 ]
 
+/** A calendar whose list of subjects is higher than a phone. */
+const MANY_SUBJECTS_URL = "https://ent.example.com/many-subjects.ics"
+const manySubjects = Array.from({ length: 16 }, (_, index) => ({
+  ...sharedEvents[0]!,
+  uid: `e2e-many-${index + 1}`,
+  title: `Cours ${index + 1}`,
+  startsAt: at(index % 4, 8 + Math.floor(index / 4)),
+  endsAt: at(index % 4, 9 + Math.floor(index / 4)),
+}))
+
 /** The classes of a calendar as the school gives them now. */
 function eventsOf(token: string) {
   const [url = ""] = [...tokensByUrl].find(([, saved]) => saved === token) ?? []
+  if (url === MANY_SUBJECTS_URL) return manySubjects
   const changes = changesByUrl.get(url) ?? {}
   const later = (date: string) =>
     new Date(Date.parse(date) + 2 * 60 * 60_000).toISOString()
@@ -211,6 +224,14 @@ function parseJsonRecord(raw: string): Record<string, unknown> {
     : {}
 }
 
+/** Repeating an event is open, and accounts are not there yet. */
+const CLIENT_CONFIGURATION = {
+  sync: { enabled: false, minimumVersion: null },
+  signIn: { offered: false, minimumVersion: null },
+  newAccounts: { enabled: false },
+  repeat: { offered: true, minimumVersion: null },
+}
+
 const server = createServer((req, res) => {
   const chunks: Buffer[] = []
   req.on("data", (chunk: Buffer) => chunks.push(chunk))
@@ -230,6 +251,10 @@ const server = createServer((req, res) => {
       const { url, changes } = parseJsonRecord(raw)
       changesByUrl.set(url as string, changes as Record<string, Change>)
       res.end(JSON.stringify({ ok: true }))
+      return
+    }
+    if (req.method === "GET" && req.url === "/v1/client-configuration") {
+      res.end(JSON.stringify(CLIENT_CONFIGURATION))
       return
     }
     if (req.method === "GET" && req.url === "/schools") {

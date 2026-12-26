@@ -8,8 +8,11 @@ export type SendPushJobData = {
   token: string
   calendarIds?: string[]
   push: NotifyOptions
+  /** Not sent after this time, in milliseconds since 1970. */
+  sendBefore?: number
 }
 
+/** Messages about changes. For the daily one: `daily-refresh.job.ts`. */
 export const sendPushJobOptions: JobsOptions = {
   attempts: 3,
   backoff: { type: "exponential", delay: 60_000 },

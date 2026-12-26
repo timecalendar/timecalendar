@@ -10,6 +10,7 @@ import Animated, {
 import { GlassSurface, TabBarOverlay } from "@/components/chrome"
 import { Button, haptics, Icon, ThemedText } from "@/design"
 import { useErrorAnnouncement } from "@/hooks/use-error-announcement"
+import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import {
   IconSize,
   MinTouchTarget,
@@ -54,8 +55,12 @@ export function CalendarImportPrompt({
   onImport: () => void
   floatingAction: ReactNode
 }) {
+  // Read here and not in the card, whose animation is decided as it mounts:
+  // by then the setting is usually known, and followed if it changed.
+  const animate = useReducedMotion() === false
   return active ? (
     <DismissibleImportPrompt
+      animate={animate}
       onImport={onImport}
       floatingAction={floatingAction}
     />
@@ -65,9 +70,11 @@ export function CalendarImportPrompt({
 }
 
 function DismissibleImportPrompt({
+  animate,
   onImport,
   floatingAction,
 }: {
+  animate: boolean
   onImport: () => void
   floatingAction: ReactNode
 }) {
@@ -80,7 +87,11 @@ function DismissibleImportPrompt({
     <>
       <TabBarOverlay testID="calendar-import-prompt-lane">
         {dismissed ? null : (
-          <ImportCard onImport={onImport} onDismiss={dismiss} />
+          <ImportCard
+            animate={animate}
+            onImport={onImport}
+            onDismiss={dismiss}
+          />
         )}
       </TabBarOverlay>
       {dismissed ? floatingAction : null}
@@ -89,9 +100,11 @@ function DismissibleImportPrompt({
 }
 
 function ImportCard({
+  animate,
   onImport,
   onDismiss,
 }: {
+  animate: boolean
   onImport: () => void
   onDismiss: () => void
 }) {
@@ -122,12 +135,23 @@ function ImportCard({
   return (
     <Animated.View
       testID="calendar-import-prompt"
-      entering={FadeInDown.duration(Motion.base).reduceMotion(
-        ReduceMotion.System,
-      )}
-      exiting={FadeOutDown.duration(Motion.fast).reduceMotion(
-        ReduceMotion.System,
-      )}
+      // No animation at all under reduced motion, or before the
+      // setting is known: on Android the card could then stay at opacity 0,
+      // which looks like software-mansion/react-native-reanimated#12021. The
+      // Add button is hidden meanwhile, so nothing would be left to tap.
+      // `Never`: the setting is followed here, while Reanimated keeps the
+      // value it read when the app started. The exit follows a change made
+      // while the card is on screen.
+      {...(animate
+        ? {
+            entering: FadeInDown.duration(Motion.base).reduceMotion(
+              ReduceMotion.Never,
+            ),
+            exiting: FadeOutDown.duration(Motion.fast).reduceMotion(
+              ReduceMotion.Never,
+            ),
+          }
+        : null)}
       style={styles.slot}
     >
       <GlassSurface

@@ -1,5 +1,7 @@
 /** @jest-environment ./jest/node-environment.js */
 
+import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
+
 import {
   calendarEvents,
   checklistItems,
@@ -7,12 +9,15 @@ import {
   eq,
   writeSyncOperations,
 } from "@/db"
-import { remove } from "@/features/personal-events/data"
 import {
   clearAppDatabase,
   migrateAppDatabase,
 } from "@/test-support/app-database"
-import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import {
+  holdChanges,
+  type NodeExpoDatabase,
+} from "@/test-support/node-expo-sqlite"
+import { deleteEvent } from "@/test-support/personal-event-edits"
 import {
   classRow,
   insertCalendars,
@@ -23,6 +28,7 @@ import {
 } from "@/test-support/task-database"
 
 import { saveTaskOwnersAtStart } from "./class-copies"
+import { saveTaskPositionsAtStart } from "./first-positions"
 import {
   addTask,
   attachTask,
@@ -33,6 +39,7 @@ import {
   undoTaskEdit,
 } from "./repository"
 import { readTasks } from "./tasks"
+import { readTimetable } from "./timetable"
 
 jest.mock("expo-sqlite", () =>
   jest.requireActual<object>("@/test-support/node-expo-sqlite"),
@@ -68,6 +75,9 @@ beforeEach(() => {
   insertPersonalEvent("  pers-1  ")
 })
 
+/** The last position there is. */
+const FULL = "z".repeat(ACCOUNT_LIMITS.texts.task.position)
+
 const listOf = (event: string) =>
   readTasks()
     .byEvent.get(event)
@@ -99,7 +109,7 @@ describe("addTask", () => {
     insertPersonalEvent("C-1")
     const uuid = addTask("C-1", "From the page of the class")
     expect(ownerOf(uuid)).toMatchObject({ class: { uid: "C-1" } })
-    await remove("C-1")
+    await deleteEvent({ uid: "C-1" })
     expect(texts("C-1")).toEqual(["From the page of the class"])
   })
 
@@ -109,6 +119,19 @@ describe("addTask", () => {
       place: "notFound",
       item: { content: "Still here" },
     })
+  })
+
+  it("reads the classes of today, also when the phone is slow to tell that they changed", () => {
+    readTimetable()
+    const tell = holdChanges()
+    db.update(calendarEvents)
+      .set({ title: "Physique" })
+      .where(eq(calendarEvents.uid, "C-1"))
+      .run()
+    const uuid = addTask("C-1", "Notebook")
+    tell()
+    expect(ownerOf(uuid)).toMatchObject({ class: { title: "Physique" } })
+    expect(texts("C-1")).toEqual(["Notebook"])
   })
 
   it("comes after the tasks of an older version, that have no position", () => {
@@ -125,6 +148,7 @@ describe("changes of a task", () => {
     insertOldTask("b", "C-1", 2)
     insertOldTask("c", "C-1", 3)
     saveTaskOwnersAtStart()
+    saveTaskPositionsAtStart()
   })
 
   it("change the text and the tick of that task only", () => {
@@ -152,12 +176,43 @@ describe("changes of a task", () => {
 
   it("case 37: spreads equal positions before a task goes between them", () => {
     db.update(checklistItems).set({ position: "V" }).run()
-    reorderTasks("C-1", ["a", "c", "b"])
-    expect(texts("C-1")).toEqual(["Task a", "Task c", "Task b"])
+    reorderTasks("C-1", ["b", "a", "c"])
+    expect(texts("C-1")).toEqual(["Task b", "Task a", "Task c"])
     const positions = [...readTaskRows().values()].map(
       ({ position }) => position,
     )
     expect(new Set(positions).size).toBe(3)
+  })
+
+  it("the neighbours that make room are not edits of the student", () => {
+    db.update(checklistItems).set({ position: "V" }).run()
+    const before = readTaskRows()
+    reorderTasks("C-1", ["b", "a", "c"])
+    const after = readTaskRows()
+    expect(after.get("a")!.updatedAt).not.toBe(before.get("a")!.updatedAt)
+    expect(after.get("c")!.position).not.toBe("V")
+    for (const uuid of ["b", "c"])
+      expect(after.get(uuid)!.updatedAt).toBe(before.get(uuid)!.updatedAt)
+  })
+
+  it("undo of an attach leaves the neighbours where another device put them", () => {
+    const there = addTask("C-2", "Already there")
+    const put = (position: string) =>
+      writeSyncOperations([
+        { do: "put", kind: "task", record: there, fields: { position } },
+      ])
+    // Nothing fits after it: the task that comes takes the room of this one.
+    put(FULL)
+    const { updatedAt } = readTaskRows().get(there)!
+    const undo = attachTask("b", "C-2")
+    expect(texts("C-2")).toEqual(["Already there", "Task b"])
+    expect(readTaskRows().get(there)).toMatchObject({ updatedAt })
+    expect(readTaskRows().get(there)!.position).not.toBe(FULL)
+
+    put("k")
+    undoTaskEdit(undo, "Europe/Paris")
+    expect(readTaskRows().get(there)!.position).toBe("k")
+    expect(texts("C-1")).toEqual(["Task a", "Task b", "Task c"])
   })
 
   it("reorder keeps the tasks it was not told about, and changes nothing when it fails", () => {
@@ -177,7 +232,7 @@ describe("changes of a task", () => {
     const before = readTaskRows()
     const undo = removeTask("a")
     expect([...readTaskRows().keys()].sort()).toEqual(["b", "c"])
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, "Europe/Paris")
     expect(texts("C-1")).toEqual(["Task c", "Task a", "Task b"])
     expect(readTaskRows().get("a")).toMatchObject({
       owner: before.get("a")!.owner,
@@ -190,7 +245,7 @@ describe("changes of a task", () => {
     writeSyncOperations([
       { do: "put", kind: "task", record: "b", fields: { done: true } },
     ])
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, "Europe/Paris")
     expect(texts("C-1")).toEqual(["Task a", "Task b", "Task c"])
     expect(readTaskRows().get("b")).toMatchObject({
       content: "Task b",
@@ -207,7 +262,7 @@ describe("changes of a task", () => {
     // What an older version reads.
     expect(readTaskRows().get("b")).toMatchObject({ eventUid: "C-2", order: 2 })
 
-    undoTaskEdit(undo)
+    undoTaskEdit(undo, "Europe/Paris")
     expect(texts("C-1")).toEqual(["Task a", "Task b", "Task c"])
     expect(texts("C-2")).toEqual(["Already there"])
   })
@@ -215,7 +270,7 @@ describe("changes of a task", () => {
   it("attach keeps nothing of a task that had no class yet, and undo lets it wait again", () => {
     insertCalendars("cal-2")
     insertOldTask("waits", "LATER")
-    undoTaskEdit(attachTask("waits", "C-2"))
+    undoTaskEdit(attachTask("waits", "C-2"), "Europe/Paris")
     expect(readTaskRows().get("waits")).toMatchObject({
       owner: null,
       eventUid: "LATER",

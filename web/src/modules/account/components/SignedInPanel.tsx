@@ -1,11 +1,13 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import Divider from "@mui/material/Divider"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import type { SignedInState } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
-import { keepsNothing } from "../business/accountState"
+import { hasUnsent, keepsNothing } from "../business/accountState"
 import { useAccount } from "../data/accountContext"
+import { CalendarOfBefore } from "./CalendarOfBefore"
 import { IdentityLineUI } from "./IdentityLineUI"
 import { OfferedTexts } from "./OfferedTexts"
 import { SessionEndedPanel } from "./SessionEndedPanel"
@@ -49,12 +51,14 @@ export function SignedInPanel({
           <Typography component="h3" variant="h3">
             {t("state.notStartedTitle")}
           </Typography>
-          {!keepsNothing(state) && (
-            <Typography>{t("state.notStarted")}</Typography>
-          )}
-          <AppButton onClick={onStartAgain}>
-            {t("joining.useAccount")}
-          </AppButton>
+          <Typography>
+            {t(
+              keepsNothing(state)
+                ? "state.notStartedUnsaved"
+                : "state.notStarted",
+            )}
+          </Typography>
+          <AppButton onClick={onStartAgain}>{t("state.resume")}</AppButton>
         </Stack>
       ) : (
         <SyncStateLine
@@ -63,6 +67,10 @@ export function SignedInPanel({
           onAskReload={() => onOpen("reload")}
         />
       )}
+      {state.keeps === "nothing" && hasUnsent(state) && (
+        <Typography>{t("state.unsentLimit")}</Typography>
+      )}
+      <CalendarOfBefore />
       <OfferedTexts />
       {/* Without a session, only a new sign-in can reach the account. */}
       {state.status !== "sessionEnded" && (
@@ -78,6 +86,7 @@ export function SignedInPanel({
             <AppButton
               variant="text"
               color="error"
+              startIcon={<DeleteOutlineRounded />}
               onClick={() => onOpen("delete")}
             >
               {t("delete.open")}

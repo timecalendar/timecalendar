@@ -1,6 +1,10 @@
 import { Injectable } from "@nestjs/common"
 import meter from "config/observability/meter"
-import { UpstreamDomain } from "config/observability/upstream-domain"
+import { inSeconds } from "config/observability/in-seconds"
+import {
+  UpstreamDomain,
+  WatchedUpstreamHost,
+} from "config/observability/upstream-domain"
 import {
   CalendarFetchOutcome,
   CalendarFetchFinalDisposition,
@@ -9,6 +13,7 @@ import {
 export type CalendarSyncMetricAttributes = {
   school: string
   domain: UpstreamDomain
+  host: WatchedUpstreamHost
   status: "success" | "error"
   error_type?: string
   action: "create" | "update"
@@ -32,6 +37,7 @@ export class CalendarSyncMetricsService {
     // All labels are bounded to keep VictoriaMetrics cardinality finite:
     //   school     - school code slug (enum-like)
     //   domain     - reviewed provider domain | "custom" | "invalid"
+    //   host       - exact host of a short reviewed list | "other"
     //   status     - "success" | "error"
     //   error_type - the exception's name/class (bounded; never the raw message)
     //   action     - "create" | "update"
@@ -46,11 +52,11 @@ export class CalendarSyncMetricsService {
 
   private readonly batchDuration = meter.createHistogram(
     "calendar_sync_batch_duration_seconds",
-    { unit: "s", description: "Duration of a user calendar-sync batch" },
+    inSeconds("Duration of a user calendar-sync batch"),
   )
   private readonly phaseDuration = meter.createHistogram(
     "calendar_sync_phase_duration_seconds",
-    { unit: "s", description: "Duration of a bounded calendar-sync phase" },
+    inSeconds("Duration of a bounded calendar-sync phase"),
   )
   private readonly batchCalendarCount = meter.createHistogram(
     "calendar_sync_batch_calendars",
@@ -80,12 +86,12 @@ export class CalendarSyncMetricsService {
     durationMs: number,
     outcome: CalendarSyncOutcome,
     counts: { selected: number; started: number; completed: number },
+    background: boolean,
   ) {
-    this.batchDuration.record(durationMs / 1_000, { outcome })
-    this.outcomeCounter.add(1, { outcome })
-    this.batchCalendarCount.record(counts.selected, { state: "selected" })
-    this.batchCalendarCount.record(counts.started, { state: "started" })
-    this.batchCalendarCount.record(counts.completed, { state: "completed" })
+    this.batchDuration.record(durationMs / 1_000, { outcome, background })
+    this.outcomeCounter.add(1, { outcome, background })
+    for (const state of ["selected", "started", "completed"] as const)
+      this.batchCalendarCount.record(counts[state], { state, background })
   }
 
   async measurePhase<T>(phase: CalendarSyncPhase, work: () => Promise<T>) {

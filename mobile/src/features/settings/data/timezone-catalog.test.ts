@@ -178,6 +178,37 @@ describe("generated timezone catalog", () => {
     expect(searchTimezones("Paris impossible", "en")).toEqual([])
   })
 
+  // The settings store loads this module at every start of the app.
+  it("prepares the search data once, at the first search", () => {
+    const normalize = jest.spyOn(String.prototype, "normalize")
+    try {
+      jest.isolateModules(() => {
+        const catalog =
+          jest.requireActual<typeof import("./timezone-catalog")>(
+            "./timezone-catalog",
+          )
+        expect(catalog.hasTimezoneRecord("Europe/Paris")).toBe(true)
+        expect(normalize).not.toHaveBeenCalled()
+
+        expect(catalog.searchTimezones("Lyon", "fr")[0]?.id).toBe(
+          "Europe/Paris",
+        )
+        expect(normalize.mock.calls.length).toBeGreaterThan(
+          TIMEZONE_CATALOG.length,
+        )
+
+        // From here on, only the query itself is normalized.
+        normalize.mockClear()
+        expect(catalog.searchTimezones("Londres", "en")[0]?.id).toBe(
+          "Europe/London",
+        )
+        expect(normalize).toHaveBeenCalledTimes(1)
+      })
+    } finally {
+      normalize.mockRestore()
+    }
+  })
+
   it("pins the exact current value for empty queries", () => {
     expect(searchTimezones("   ", "fr", "Asia/Kathmandu")[0]?.id).toBe(
       "Asia/Kathmandu",

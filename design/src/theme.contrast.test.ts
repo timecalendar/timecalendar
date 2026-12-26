@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { AA_NON_TEXT, AA_TEXT, contrastRatio } from "./color/contrast"
+import { AA_NON_TEXT, AA_TEXT, contrastRatio, parseHex } from "./color/contrast"
+import { markOn } from "./components/ColorSwatches/markOn"
 import { EventCanvas, resolveEventAppearance } from "./color/eventAppearance"
 import { designTokens } from "./tokens"
 import type { Scheme, SchemeColors } from "./tokens/types"
@@ -24,6 +25,21 @@ const neutralPairs = (colors: SchemeColors): Pair[] => [
       min: AA_TEXT,
     })),
   ),
+  // Where a disabled button lies, and the grounds that it has itself.
+  ...Object.entries({
+    canvas: colors.bg.canvas,
+    surface: colors.bg.surface,
+    raised: colors.bg.raised,
+    sunken: colors.bg.sunken,
+    warning: colors.feedback.warning.bg,
+    danger: colors.feedback.danger.bg,
+    accent: colors.accent.subtle,
+  }).map(([ground, bg]) => ({
+    name: `fg.disabled on ${ground}`,
+    fg: colors.fg.disabled,
+    bg,
+    min: AA_TEXT,
+  })),
   {
     name: "fg.inverse on fg.default",
     fg: colors.fg.inverse,
@@ -64,6 +80,13 @@ const accentPairs = (colors: SchemeColors): Pair[] => [
     bg: colors.accent.subtle,
     min: AA_TEXT,
   })),
+  // A shape: the ground of a button, a checked box, the ring of today.
+  ...(["canvas", "surface", "raised"] as const).map((ground) => ({
+    name: `accent.default on bg.${ground}`,
+    fg: colors.accent.default,
+    bg: colors.bg[ground],
+    min: AA_NON_TEXT,
+  })),
   {
     name: "calendar.nowLine on calendar.canvas",
     fg: colors.calendar.nowLine,
@@ -72,8 +95,14 @@ const accentPairs = (colors: SchemeColors): Pair[] => [
   },
 ]
 
-const feedbackPairs = (colors: SchemeColors): Pair[] =>
-  Object.entries(colors.feedback).flatMap(([tone, ramp]) => [
+const feedbackPairs = (colors: SchemeColors): Pair[] => [
+  {
+    name: "fg.onAccent on feedback.danger.solid",
+    fg: colors.fg.onAccent,
+    bg: colors.feedback.danger.solid,
+    min: AA_TEXT,
+  },
+  ...Object.entries(colors.feedback).flatMap(([tone, ramp]) => [
     {
       name: `feedback.${tone}.fg on feedback.${tone}.bg`,
       fg: ramp.fg,
@@ -92,7 +121,15 @@ const feedbackPairs = (colors: SchemeColors): Pair[] =>
       bg,
       min: AA_TEXT,
     })),
-  ])
+  ]),
+]
+
+it("shows a row to pick on a dark sheet", () => {
+  const { border, bg } = designTokens.color.dark
+  expect(contrastRatio(border.control, bg.raised)).toBeGreaterThanOrEqual(
+    AA_NON_TEXT,
+  )
+})
 
 describe.each(schemes)("%s scheme tokens", (scheme) => {
   const colors = designTokens.color[scheme]
@@ -167,3 +204,12 @@ describe.each(schemes)("%s event appearance", (scheme) => {
     ).toBe("#64748B")
   })
 })
+
+it.each(eventColors.filter(parseHex))(
+  "the check mark shows on the disc %s",
+  (color) => {
+    expect(contrastRatio(markOn(color), color)).toBeGreaterThanOrEqual(
+      AA_NON_TEXT,
+    )
+  },
+)

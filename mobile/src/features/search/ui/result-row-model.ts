@@ -5,6 +5,7 @@ import {
   type AppLocale,
   displayEventTitle,
   formatTimeRange,
+  repeatText,
 } from "@/features/calendar/data"
 import {
   dayLabel,
@@ -110,6 +111,12 @@ export function resultRowModel(
       )
 
   const lines: HighlightedText[] = []
+  if (document.series) {
+    const text = repeatText(t, context.locale, document.series.rule, {
+      hasShortDays: true,
+    })
+    lines.push({ text, ranges: [] })
+  }
   // A renamed subject found by its feed title ("INF3042") shows that title, so
   // the match is visible under the custom name.
   const original = field(hit, "originalTitle")

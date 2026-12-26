@@ -23,6 +23,7 @@ const expectations: Record<
   largeTitle: { step: "largeTitle", heading: true },
   title: { step: "title", heading: true },
   title2: { step: "title2", heading: true },
+  detailTitle: { step: "detailTitle", heading: true },
   sectionTitle: { step: "sectionTitle", heading: true },
   headline: { step: "headline", heading: false },
   body: { step: "body", heading: false },

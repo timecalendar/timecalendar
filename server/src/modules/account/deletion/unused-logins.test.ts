@@ -48,6 +48,19 @@ describe("the cleaning of logins without an account", () => {
     expect((await start(login)).body.code).toBe("ACCOUNT_DELETED")
   })
 
+  it("tells an erased login nothing false about the account of another person", async () => {
+    const login = addLogin(31)
+    await run()
+    const [{ id: account }] = await test.accounts()
+    const sent = { account, appleConfirmation: null }
+
+    const answer = await test.send("delete", "/v1/account", login, sent)
+
+    expect(answer.status).toBe(409)
+    expect(answer.body.code).toBe("OTHER_ACCOUNT")
+    expect(await test.accounts()).toHaveLength(1)
+  })
+
   it("keeps a login whose account started between the count and the erasure", async () => {
     const login = addLogin(31)
     const repository = test.app.get(UnusedLoginsService)["repository"]

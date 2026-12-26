@@ -1,10 +1,14 @@
 import { useState } from "react"
 
-import { useCalendarSyncV1ControllerSyncCalendarsWithStatuses } from "@/api/generated/calendars/calendars"
+import {
+  calendarSyncV1ControllerSyncCalendarsWithStatuses,
+  useCalendarSyncV1ControllerSyncCalendarsWithStatuses,
+} from "@/api/generated/calendars/calendars"
 import { isScreenshotDemoActive } from "@/config/screenshot-mode"
 import { refreshNewestPage } from "@/features/activity"
 import {
   findAll as findAllUserCalendars,
+  saveRefreshProblems,
   updateNames as updateUserCalendarNames,
 } from "@/features/calendar-sources/data/user-calendars"
 import { recordUnknownError } from "@/firebase"
@@ -110,13 +114,14 @@ function failed(
   return { status: "failed", reason }
 }
 
-export function useSyncCalendars(): UseSyncCalendars {
-  const { mutateAsync, reset: resetMutation } =
-    useCalendarSyncV1ControllerSyncCalendarsWithStatuses()
-  const [isSyncing, setIsSyncing] = useState(false)
-  const [isError, setIsError] = useState(false)
+type AskServer = ReturnType<
+  typeof useCalendarSyncV1ControllerSyncCalendarsWithStatuses
+>["mutateAsync"]
 
-  const runPass = async (): Promise<CalendarSyncOutcome> => {
+/** One refresh: the same steps for a screen and without one. */
+const passThatAsks =
+  (askServer: AskServer): SyncPass =>
+  async () => {
     if (isScreenshotDemoActive()) {
       return {
         status: "events-ready",
@@ -130,14 +135,15 @@ export function useSyncCalendars(): UseSyncCalendars {
       if (tokens.length === 0) return { status: "no-calendars" }
 
       const answer = readRefreshAnswer(
-        await mutateAsync({ data: { tokens } }),
+        await askServer({ data: { tokens } }),
         new Map(calendars.map(({ id, token }) => [token, id])),
       )
 
-      // Those whose classes can replace the ones of the phone.
-      const received = new Set<string>()
+      let received: ReadonlySet<string>
       try {
         const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
+        // Those whose classes can replace the ones of the phone.
+        const readable = new Set<string>()
         let skipped = 0
         for (const { calendar, events } of answer.calendars) {
           const before = rows.length
@@ -148,7 +154,7 @@ export function useSyncCalendars(): UseSyncCalendars {
           }
           // Classes that are all unreadable are not an empty timetable.
           if (rows.length > before || events.length === 0)
-            received.add(calendar.id)
+            readable.add(calendar.id)
         }
         if (skipped > 0) {
           recordUnknownError(
@@ -156,11 +162,14 @@ export function useSyncCalendars(): UseSyncCalendars {
             "calendar/sync-rows",
           )
         }
-        await commitSync(rows, { ...answer, received })
+        const commit = await commitSync(rows, { ...answer, received: readable })
+        received = commit.received
       } catch (error) {
         recordUnknownError(error, "calendar/sync")
         return failed("event-write")
       }
+
+      saveRefreshProblems(answer.problems)
 
       // Event readiness is established by the committed replace. Activity is an
       // isolated fire-and-forget consequence and cannot change this outcome.
@@ -170,13 +179,15 @@ export function useSyncCalendars(): UseSyncCalendars {
         const held = new Map(
           calendars.map((calendar) => [calendar.id, calendar]),
         )
-        // Every name in ONE transaction, after (and separate from) the event
+        // Every name and date in ONE transaction, after (and separate from) the event
         // commit: a failed rename never rolls the user's events back. Only the
         // changed ones are written.
         await updateUserCalendarNames(
-          answer.calendars.map(({ calendar: { id, name } }) => ({
+          answer.calendars.map(({ calendar: { id, name, lastUpdatedAt } }) => ({
             id,
             name,
+            // The date of the classes on this phone: it stays when they stay.
+            lastUpdatedAt: received.has(id) ? lastUpdatedAt : undefined,
             subscriptionId: held.get(id)?.subscriptionId,
           })),
         )
@@ -196,12 +207,32 @@ export function useSyncCalendars(): UseSyncCalendars {
     }
   }
 
+/**
+ * The refresh of `useSyncCalendars` without React. It never waits for the network: the
+ * one of a screen does, when the phone is offline.
+ */
+export const syncCalendars = (
+  options: CalendarSyncOptions = {},
+): Promise<CalendarSyncOutcome> =>
+  coordinateSync(
+    passThatAsks(({ data }) =>
+      calendarSyncV1ControllerSyncCalendarsWithStatuses(data),
+    ),
+    options,
+  )
+
+export function useSyncCalendars(): UseSyncCalendars {
+  const { mutateAsync, reset: resetMutation } =
+    useCalendarSyncV1ControllerSyncCalendarsWithStatuses()
+  const [isSyncing, setIsSyncing] = useState(false)
+  const [isError, setIsError] = useState(false)
+
   const sync = async (
     options: CalendarSyncOptions = {},
   ): Promise<CalendarSyncOutcome> => {
     setIsSyncing(true)
     setIsError(false)
-    return coordinateSync(runPass, options).then(
+    return coordinateSync(passThatAsks(mutateAsync), options).then(
       (outcome) => {
         setIsError(
           outcome.status === "failed" ||

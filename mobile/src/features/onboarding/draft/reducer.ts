@@ -50,8 +50,12 @@ export type ImportJourneyAction =
   | Readonly<{
       type: "start-guide"
       snapshot: ExportGuidePinnedSnapshot
+      /** The guides with the same name, in the same catalogue. */
+      variants?: readonly ExportGuidePinnedSnapshot[]
       draftRevision: number
     }>
+  | Readonly<{ type: "ask-guide-screen" }>
+  | Readonly<{ type: "choose-guide-screen"; providerSlug: string }>
   | Readonly<{ type: "visit-page"; pageIndex: number }>
   | Readonly<{ type: "complete-guide"; pageIndex: number }>
   | Readonly<{ type: "set-manual-handoff"; target: "qr" | "ical" }>
@@ -62,6 +66,23 @@ export type ImportJourneyAction =
       snapshot: ExportGuidePinnedSnapshot
     }>
   | Readonly<{ type: "clear" }>
+
+/** The list the student picked their guide from, to come back to it. */
+function providerListOf(state: ImportJourneyState) {
+  if (state.phase === "selecting-provider")
+    return {
+      selectionCatalogue: state.catalogue,
+      selectionProviders: state.providers,
+    }
+  return (state.phase === "guide" || state.phase === "completed") &&
+    state.selectionCatalogue !== undefined &&
+    state.selectionProviders !== undefined
+    ? {
+        selectionCatalogue: state.selectionCatalogue,
+        selectionProviders: state.selectionProviders,
+      }
+    : {}
+}
 
 export function importJourneyReducer(
   state: ImportJourneyState,
@@ -187,21 +208,44 @@ export function importJourneyReducer(
         draftRevision: state.draftRevision,
         gateProgress: state.gateProgress,
         snapshot: action.snapshot,
-        visitedThrough: 0,
-        ...(state.phase === "selecting-provider"
+        ...(action.variants && action.variants.length > 1
           ? {
-              selectionCatalogue: state.catalogue,
-              selectionProviders: state.providers,
+              variants: {
+                snapshots: action.variants,
+                asking: !action.variants.some(
+                  ({ providerSlug }) =>
+                    providerSlug === action.snapshot.providerSlug,
+                ),
+              },
             }
-          : (state.phase === "guide" || state.phase === "completed") &&
-              state.selectionCatalogue !== undefined &&
-              state.selectionProviders !== undefined
-            ? {
-                selectionCatalogue: state.selectionCatalogue,
-                selectionProviders: state.selectionProviders,
-              }
-            : {}),
+          : {}),
+        visitedThrough: 0,
+        ...providerListOf(state),
       }
+    case "ask-guide-screen":
+      if (
+        (state.phase !== "guide" && state.phase !== "completed") ||
+        !state.variants
+      )
+        return state
+      return { ...state, variants: { ...state.variants, asking: true } }
+    case "choose-guide-screen": {
+      if (state.phase !== "guide" && state.phase !== "completed") return state
+      const snapshot = state.variants?.snapshots.find(
+        ({ providerSlug }) => providerSlug === action.providerSlug,
+      )
+      if (!state.variants || !snapshot) return state
+      return {
+        phase: "guide",
+        draft: state.draft,
+        draftRevision: state.draftRevision,
+        gateProgress: state.gateProgress,
+        snapshot,
+        variants: { ...state.variants, asking: false },
+        visitedThrough: 0,
+        ...providerListOf(state),
+      }
+    }
     case "visit-page":
       if (
         state.phase !== "guide" ||

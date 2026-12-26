@@ -35,15 +35,27 @@ export const raiseSignal = () =>
 
 export const dropSignal = () => removeBrowserText(ACCOUNT_STORAGE_KEY)
 
-/** Who is signed in to this browser now. Nobody where no account can open. */
+/**
+ * Who is signed in to this browser now. Nobody where no account can open: while
+ * none is offered, only a browser that keeps one looks at the cookie.
+ */
 export const readSignedIn = (): SignedIn | null =>
-  isAccountOffered() && hasLocks() ? findSignedIn(document.cookie) : null
+  (isAccountOffered() || hasAccountSignal()) && hasLocks()
+    ? findSignedIn(document.cookie)
+    : null
 
 /**
  * Signs out of this browser, unless another sign-in took the place of `signIn`.
- * Our server ends the session that comes to it without this cookie.
+ * Our server ends the session that comes to it without this cookie. Resolves to
+ * whether `signIn` is gone: a browser can refuse, with or without an error.
  */
-export function removeSignedIn(signIn: SignedIn["signIn"]) {
-  if (readSignedIn()?.signIn === signIn)
-    document.cookie = `${PERSON_COOKIE}=; Path=/; Max-Age=0; Secure; SameSite=Lax`
+export function removeSignedIn(signIn: SignedIn["signIn"]): boolean {
+  const isThere = () => findSignedIn(document.cookie)?.signIn === signIn
+  try {
+    if (isThere())
+      document.cookie = `${PERSON_COOKIE}=; Path=/; Max-Age=0; Secure; SameSite=Lax`
+    return !isThere()
+  } catch {
+    return false
+  }
 }

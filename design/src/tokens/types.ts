@@ -18,12 +18,18 @@ export type SchemeColors = {
     surface: string
     raised: string
     sunken: string
+    /** The row under the pointer on a raised surface: never darker than it. */
+    quiet: string
+    /** A menu: one step above the sheet that it opens on. */
+    menu: string
     overlay: string
   }
   fg: {
     default: string
     muted: string
     subtle: string
+    /** The label of a button that nothing can press now: quiet, still 4.5:1. */
+    disabled: string
     onAccent: string
     inverse: string
   }
@@ -31,6 +37,11 @@ export type SchemeColors = {
     subtle: string
     default: string
     strong: string
+    /**
+     * The line around a row to pick. The circle in the row says what it is; on
+     * dark, where a faint line disappears, the line has 3:1 too.
+     */
+    control: string
     focus: string
   }
   accent: {

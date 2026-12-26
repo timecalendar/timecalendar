@@ -6,6 +6,10 @@ export const Colors = {
     background: "#ffffff",
     backgroundGrouped: "#F2F2F7",
     surfaceGrouped: "#ffffff",
+    backgroundSheet: "#F2F2F7",
+    surfaceSheet: "#ffffff",
+    selectedSheet: "#E0E1E6",
+    separatorSheet: "#C6C6C8",
     backgroundElement: "#F0F0F3",
     backgroundSelected: "#E0E1E6",
     textSecondary: "#60646C",
@@ -23,6 +27,7 @@ export const Colors = {
     informational: "#0B57D0",
     informationalSoft: "#0B57D01C",
     destructive: "#B3261E",
+    destructiveAction: "#D70015",
     destructiveSoft: "#B3261E1C",
     destructiveStrong: "#D32F2F",
     onDestructive: "#ffffff",
@@ -48,6 +53,10 @@ export const Colors = {
     background: "#000000",
     backgroundGrouped: "#000000",
     surfaceGrouped: "#1C1C1E",
+    backgroundSheet: "#1C1C1E",
+    surfaceSheet: "#2C2C2E",
+    selectedSheet: "#3A3A3C",
+    separatorSheet: "#444446",
     backgroundElement: "#212225",
     backgroundSelected: "#2E3135",
     textSecondary: "#B0B4BA",
@@ -65,6 +74,7 @@ export const Colors = {
     informational: "#A8C7FA",
     informationalSoft: "#A8C7FA26",
     destructive: "#FFB4AB",
+    destructiveAction: "#FF6961",
     destructiveSoft: "#FFB4AB26",
     destructiveStrong: "#D32F2F",
     onDestructive: "#ffffff",
@@ -169,6 +179,10 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - onPrimarySoft dark  #FF80AB on primarySoft over background        → 8.11:1 (body AAA)
  *   - onPrimarySoft dark  #FF80AB on primarySoft over backgroundElement → 5.90:1 (body ✅)
  *   - onPrimarySoft dark  #FF80AB on primarySoft over homeHero          → 5.89:1 (body ✅)
+ *   The same wash marks the picked row of the Android choice dialog:
+ *   - text on primarySoft over background → 17.45:1 (light), over backgroundElement
+ *     → 13.89:1 (dark), body AAA
+ *   - actionText (the picked circle) on the same → 4.88:1 light / 4.17:1 dark (UI ✅)
  *
  *   GROUPED SURFACES — the iOS inset-grouped hierarchy (UIKit
  *   systemGroupedBackground / secondarySystemGroupedBackground): a grey canvas
@@ -182,6 +196,20 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - actionText on surfaceGrouped → 5.87:1 light / 5.11:1 dark (body ✅)
  *   - outline on surfaceGrouped → 4.01:1 light / 4.50:1 dark (UI ✅)
  *   - destructive, error, positive, informational, onPrimarySoft: rows in contrast.ts
+ *
+ *   SHEET SURFACES: the same hierarchy inside a sheet of iPhone. In dark the system
+ *   lifts a sheet above the page behind it, so each grey is one step lighter than
+ *   on a grouped page; in light the two are the same. `RootPage surface="sheet"`
+ *   paints `backgroundSheet`, its cards `surfaceSheet`, a pressed row
+ *   `selectedSheet` and the line between two rows `separatorSheet`.
+ *   - text on backgroundSheet → 18.82:1 light / 17.01:1 dark (body AAA)
+ *   - textSecondary on backgroundSheet → 5.32:1 light / 8.17:1 dark (body ✅)
+ *   - text on surfaceSheet → 21:1 light / 13.94:1 dark (body AAA)
+ *   - textSecondary on surfaceSheet → 5.94:1 light / 6.69:1 dark (body ✅)
+ *   - outline on surfaceSheet → 4.01:1 light / 3.68:1 dark (UI ✅)
+ *   - actionText on surfaceSheet → 5.87:1 light / 4.18:1 dark: UI only. Words in
+ *     the brand pink do not go on the card of a sheet; `onPrimarySoft` is the pink
+ *     that carries words there (5.23:1 dark on its wash).
  *
  *   ERROR SURFACE — the ErrorNotice wash: iOS systemRed at 12% (light, #FF3B30)
  *   and 20% (dark, #FF453A), composited over the page before the ratio is taken.
@@ -207,6 +235,16 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - destructive dark #FFB4AB on background #000 → 12.37:1 (body AAA)
  *   - destructive light #B3261E on backgroundElement #F0F0F3 → 5.75:1 (body ✅)
  *   - destructive dark #FFB4AB on backgroundElement #212225 → 9.37:1 (body AAA)
+ *   - `destructiveAction` is the label of an action that deletes, on iPhone. Read it
+ *     through `useDestructiveTextColor()`. It is the red that the system itself
+ *     draws under Increase Contrast, so it has no second value for that setting:
+ *       destructiveAction light #D70015 on background / surfaceGrouped / surfaceSheet #fff → 5.38:1 (body ✅)
+ *       destructiveAction light #D70015 on backgroundGrouped / backgroundSheet #F2F2F7 → 4.82:1 (body ✅)
+ *       destructiveAction light #D70015 on backgroundElement #F0F0F3 → 4.73:1 (body ✅)
+ *       destructiveAction dark #FF6961 on background / backgroundGrouped #000 → 7.44:1 (body AAA)
+ *       destructiveAction dark #FF6961 on surfaceGrouped / backgroundSheet #1C1C1E → 6.03:1 (body ✅)
+ *       destructiveAction dark #FF6961 on surfaceSheet #2C2C2E → 4.94:1 (body ✅)
+ *       destructiveAction dark #FF6961 on backgroundElement #212225 → 5.64:1 (body ✅)
  *   - Solid destructive fill (swipe actions) mirrors `primaryStrong`/`onPrimary`:
  *     `onDestructive` (#fff) on `destructiveStrong` (#D32F2F) → 4.98:1 (body ✅, both schemes);
  *     `destructiveStrong` on `background` → 4.98:1 light / 4.22:1 dark (UI ✅);
@@ -260,6 +298,7 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  * - `separator` — hairline list separators + the logo-chip stroke; matches the
  *   platform separator (UIKit .separator flattened: light #C6C6C8, dark #38383A).
  *   Decorative redundancy (rows are separated by layout), exempt from 3:1.
+ *   `separatorSheet` is the same line on the card of a sheet, exempt too.
  * - `textTertiary` — the iOS disclosure-indicator tint (UIKit .tertiaryLabel:
  *   rgba(60,60,67,.3) / rgba(235,235,245,.3)). The chevron is a redundant
  *   affordance (the whole row is the accessible button), exempt from 3:1.
@@ -324,6 +363,14 @@ export const ListGeometry = {
     headerIconRadius: 20,
     trailingGap: Spacing.two,
     groupedRadius: { glass: 16, legacy: 10 },
+    // A form inside a sheet follows the lists of the system: from iOS 26 on,
+    // taller rows and rounder cards. A row that holds a control of the system
+    // (a date, a menu) keeps the same height as a row of text.
+    sheet: {
+      rowMinHeight: 52,
+      rowPaddingVertical: Spacing.two,
+      groupedRadius: { glass: 26, legacy: 10 },
+    },
   },
   android: {
     rowMinHeight: 48,

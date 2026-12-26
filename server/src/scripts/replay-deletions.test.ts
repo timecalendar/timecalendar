@@ -3,6 +3,7 @@ import { subDays } from "date-fns"
 import { DeletionRecords } from "modules/account/deletion/outside/deletion-records"
 import { AccountDeletionRepository } from "modules/account/deletion/repositories/account-deletion.repository"
 import { AccountDeletionService } from "modules/account/deletion/services/account-deletion.service"
+import request from "supertest"
 import { setAccountSwitches } from "test-utils/account/account-switches"
 import { DeletionApp } from "test-utils/account/deletion-app"
 import { replayDeletions } from "./replay-deletions"
@@ -79,6 +80,53 @@ describe("replayDeletions", () => {
     await test.app.get(AccountDeletionService).finishAll()
     expect(outside.logins.has(alice)).toBe(false)
     expect(await replay(false)).toMatchObject({ accounts: 0, missed: 0 })
+  })
+
+  it("finds an older account by the last deletion of the person, in any order of the ids", async () => {
+    await remove()
+    const [[, text]] = outside.records
+    const record = JSON.parse(text)
+    outside.records.clear()
+    // The storage lists them by id, so the older deletion comes last.
+    for (const [digit, daysAgo] of [
+      ["1", 1],
+      ["f", 20],
+    ] as const) {
+      const id = `${digit.repeat(8)}-0000-4000-8000-000000000000`
+      outside.records.set(
+        `test/deletions/${id}.json`,
+        JSON.stringify({
+          ...record,
+          account: id,
+          closedAt: subDays(new Date(), daysAgo).toISOString(),
+        }),
+      )
+    }
+    // Started 9 days ago, between the two deletions.
+    await restore()
+
+    expect(await replay(true)).toMatchObject({ accounts: 1, foundByPerson: 1 })
+    expect(await test.accounts()).toEqual([])
+  })
+
+  it("answers a device that names the account of the record, after it deleted an older one", async () => {
+    await remove()
+    await restore()
+    await replay(true)
+
+    // The record holds no login, so the server cannot say that it was theirs.
+    const sent = { account, appleConfirmation: null }
+    const answer = await test.send("delete", "/v1/account", alice, sent)
+    expect(answer.status).toBe(409)
+    expect(answer.body.code).toBe("OTHER_ACCOUNT")
+
+    // Its session ends with the login. It then asks without one.
+    await test.app.get(AccountDeletionService).finishAll()
+    expect(outside.logins.has(alice)).toBe(false)
+    const { body } = await request(test.app.getHttpServer())
+      .get(`/v1/closed-accounts/${account}`)
+      .expect(200)
+    expect(body).toEqual({ closed: true })
   })
 
   it("counts an account found by its id apart from those found by the person", async () => {

@@ -1,3 +1,4 @@
+import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
@@ -50,6 +51,8 @@ export function MissingCalendarNoticeUI({
         <AppButton
           size="small"
           variant="text"
+          color="error"
+          startIcon={<DeleteOutlineRounded />}
           onClick={onRemove}
           aria-label={t("missingCalendar.removeLabel", { name })}
           aria-describedby={messageId}

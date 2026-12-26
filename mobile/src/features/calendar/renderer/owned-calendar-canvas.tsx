@@ -5,6 +5,7 @@ import {
   type NativeSyntheticEvent,
   Platform,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native"
 import { GestureDetector, type GestureType } from "react-native-gesture-handler"
@@ -23,7 +24,7 @@ import {
   fullDayMinorMinutes,
   HOURS_COLUMN_WIDTH,
 } from "@/features/calendar/data"
-import { Layout, useTheme } from "@/theme"
+import { Layout, TypeRamp, useTheme } from "@/theme"
 
 import {
   dayRowHeight,
@@ -32,12 +33,15 @@ import {
   useMinutePositionStyle,
 } from "./owned-calendar-geometry"
 import { PagerSlotsContext } from "./owned-calendar-pager-slot"
+import { cappedLineHeight } from "./tile-text"
 
 // `00:00` is drawn once, by the date header's bottom border across both the
 // gutter and the grid; `24:00` stays inside the day row's closing hairline.
 const MAJOR_MINUTES = fullDayMajorMinutes().filter((minute) => minute !== 0)
 const MINOR_MINUTES = fullDayMinorMinutes()
 const HOURS = Array.from({ length: 23 }, (_, index) => index + 1)
+const HOUR_LABEL_MAX_FONT_SCALE = 1.2
+const HOUR_LABEL_LINE_HEIGHT = Number(TypeRamp.captionSmall.style.lineHeight)
 const IS_IOS = Platform.OS === "ios"
 
 export type HorizontalPager = {
@@ -211,6 +215,7 @@ function HourGutter({
   pixelsPerHour: SharedValue<number>
 }) {
   const theme = useTheme()
+  const { fontScale } = useWindowDimensions()
   return (
     <View
       testID="owned-calendar-hour-gutter"
@@ -235,6 +240,7 @@ function HourGutter({
             key={hour}
             hour={hour}
             label={formatHourStartLabel(hour, locale, uses24HourClock)}
+            fontScale={fontScale}
             pixelsPerHour={pixelsPerHour}
           />
         ))}
@@ -246,13 +252,22 @@ function HourGutter({
 function HourLabel({
   hour,
   label,
+  fontScale,
   pixelsPerHour,
 }: {
   hour: number
   label: string
+  fontScale: number
   pixelsPerHour: SharedValue<number>
 }) {
-  const positionStyle = useMinutePositionStyle(hour * 60, pixelsPerHour, -6.5)
+  // The middle of the line stands on the hour, at each text size.
+  const drawnLineHeight =
+    HOUR_LABEL_LINE_HEIGHT * Math.min(fontScale, HOUR_LABEL_MAX_FONT_SCALE)
+  const positionStyle = useMinutePositionStyle(
+    hour * 60,
+    pixelsPerHour,
+    -drawnLineHeight / 2,
+  )
   return (
     <Animated.View style={[styles.hourLabel, positionStyle]}>
       <ThemedText
@@ -261,8 +276,17 @@ function HourLabel({
         testID={`owned-calendar-hour-label-${hour}`}
         accessible={false}
         numberOfLines={1}
-        maxFontSizeMultiplier={1.2}
-        style={styles.hourLabelText}
+        maxFontSizeMultiplier={HOUR_LABEL_MAX_FONT_SCALE}
+        style={[
+          styles.hourLabelText,
+          {
+            lineHeight: cappedLineHeight(
+              HOUR_LABEL_LINE_HEIGHT,
+              fontScale,
+              HOUR_LABEL_MAX_FONT_SCALE,
+            ),
+          },
+        ]}
       >
         {label}
       </ThemedText>

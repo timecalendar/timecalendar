@@ -5,8 +5,8 @@ const SETTLED_AFTER_MS = 400
 
 /**
  * A closed dialog gives the focus back to what opened it. When that is gone (a
- * removed event, the welcome screen after a first event), the focus goes to
- * the target, so that the keyboard does not start again from the top.
+ * removed event, the welcome screen after a first event or calendar), the focus
+ * goes to the target, so that the keyboard does not start again from the top.
  */
 export function useFocusFallback(
   target: RefObject<HTMLElement | null>,

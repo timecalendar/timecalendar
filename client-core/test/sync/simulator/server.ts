@@ -10,6 +10,7 @@ import type {
   ChangeResult,
   ErrorCode,
   Fields,
+  Json,
   KindName,
   Refusal,
   RefusalReason,
@@ -19,6 +20,7 @@ import type {
   SyncRequest,
 } from "../../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../../src/sync/contract"
+import { isDateOf, isRepeat } from "../dateParts"
 import type { Course } from "./commonPoint"
 
 // The rules of the server, in memory: design.md, D02 and D11. It keeps its state
@@ -42,19 +44,36 @@ export type SimulatedServer = {
   addCalendar: (address: string, calendar: CalendarOnServer) => void
   /** Deletes the calendars of a school link. Returns their tokens. */
   loseCalendars: (address: string) => ReadonlySet<string>
+  /** The school refuses this link for days: a new one can take its place. */
+  stopCalendars: (address: string) => void
   hasCalendar: (id: string) => boolean
+  /** The accounts take no new item, until they have room again. */
+  fill: (isFull: boolean) => void
   backUp: () => void
   /**
-   * Puts the last backup back, then gives every account a new epoch. False when
-   * there is none, or when an account is younger than it: see T54.
+   * Puts a backup back, 0 for the last one, then gives every account a new epoch.
+   * An account that is younger than the backup is erased. False without a backup.
    */
-  restore: () => boolean
+  restore: (back: number) => boolean
   /** The epochs of an account, and where it is in the present one. */
   getCourse: (person: string) => Course | null
   /** The change ids are kept 180 days. */
   forgetChanges: () => void
   /** The live records of a person, for the judge. */
   read: (person: string) => readonly AnyRecord[]
+  /** `kind/record` of the items whose deletion the account remembers. */
+  readDeleted: (person: string) => readonly string[]
+  /** The real server does not tell it. */
+  readEdits?: (person: string) => EditsOfAccount | null
+}
+
+/** For `EditRules`. */
+export type EditsOfAccount = {
+  readonly epoch: string
+  /** By `kind/record.field`. `typed` is a time on the clock of the server. */
+  readonly fields: ReadonlyMap<string, Omit<Field, "value">>
+  /** What the account remembers of the changes that it received, by id. */
+  readonly known: ReadonlyMap<string, Known>
 }
 
 type Answer<T> = { answer: T } | { error: ErrorCode }
@@ -73,6 +92,7 @@ type Deleted = {
   version: number
   deletedAt: number
   discarded?: Fields
+  discardedVersions?: Record<string, number>
   mergedInto?: string
 }
 export type Stored = Live | Deleted
@@ -106,11 +126,20 @@ export const isLive = (stored: Stored | undefined): stored is Live =>
   stored !== undefined && "fields" in stored
 
 const CAN_BE_NULL: Record<string, readonly string[]> = {
-  calendar: ["color"],
+  // `later` is a name of `invented.ts`: `KINDS` nearly never has it.
+  calendar: ["color", "later"],
   subject: ["title", "color", "emoji", "note", "exam", "hidden"],
   classMark: ["hidden", "exam"],
-  personalEvent: ["location", "description", "exam"],
+  personalEvent: [
+    "location",
+    "description",
+    "exam",
+    "repeat",
+    "partOf",
+    "later",
+  ],
   task: [],
+  dateMark: [],
 }
 
 /** Once cleaned: the id of a class that is gone may not be empty. */
@@ -133,7 +162,9 @@ function whyRefused(
   const isWrong =
     (field === "color" && !/^#[\dA-F]{6}$/iu.test(value as string)) ||
     (field === "exam" && value !== "yes" && value !== "no") ||
-    (field === "owner" && !isOwner(value))
+    (field === "owner" && !isOwner(value)) ||
+    (field === "repeat" && !isRepeat(value)) ||
+    ((field === "partOf" || field === "date") && !isDateOf(value))
   if (isWrong) return "invalid"
   const texts: Record<string, Record<string, number>> = ACCOUNT_LIMITS.texts
   const limit = texts[kind]?.[field]
@@ -151,12 +182,28 @@ function clean(value: Fields[string]): Fields[string] {
       .normalize("NFC")
   const hasClassId =
     typeof value === "object" && value !== null && "classId" in value
-  return hasClassId ? { classId: readClassId(value.classId) } : value
+  return hasClassId ? { classId: readClassId(value.classId) } : toJsonb(value)
+}
+
+/** PostgreSQL gives the names of an object back in this order. A list keeps its own. */
+function toJsonb(value: Json): Json {
+  if (typeof value !== "object" || value === null) return value
+  if (Array.isArray(value)) return value.map(toJsonb)
+  return Object.fromEntries(
+    Object.entries(value)
+      .toSorted(([a], [b]) => a.length - b.length || (a < b ? -1 : 1))
+      .map(([name, one]) => [name, toJsonb(one)]),
+  )
 }
 
 const valuesOf = ({ fields }: Live): Fields =>
   Object.fromEntries(
     Object.entries(fields).map(([name, { value }]) => [name, value]),
+  )
+
+const versionsOf = ({ fields }: Live): Record<string, number> =>
+  Object.fromEntries(
+    Object.entries(fields).map(([name, { version }]) => [name, version]),
   )
 
 const ownerEventOf = (fields: Fields) =>
@@ -167,25 +214,34 @@ const refuse = (refused: readonly Refusal[]): Applied => ({
 })
 const refuseAll = (reason: RefusalReason) => refuse([{ field: null, reason }])
 
+/** What a change can write, to undo it. */
+type Kept = {
+  readonly account: Pick<StoredAccount, "version" | "records" | "known">
+  readonly written: Map<string, number>
+}
+
 /** One request, applied to one account. */
 class Exchange {
   readonly #account: StoredAccount
   readonly #calendars: ServerCalendars
   readonly #request: SyncRequest<AnyChange>
   readonly #now: number
+  readonly #isFull: boolean
   /** What the changes of this request wrote, new or repeated. */
-  readonly #written = new Map<string, number>()
+  #written = new Map<string, number>()
 
   constructor(
     account: StoredAccount,
     calendars: ServerCalendars,
     request: SyncRequest<AnyChange>,
     now: number,
+    isFull: boolean,
   ) {
     this.#account = account
     this.#calendars = calendars
     this.#request = request
     this.#now = now
+    this.#isFull = isFull
   }
 
   #find(kind: string, record: string) {
@@ -200,7 +256,7 @@ class Exchange {
   #seenOf(change: AnyChange, kind: string, record: string, field: string) {
     const name = `${keyOf(kind, record)}.${field}`
     let seen = Math.max(change.seen, this.#written.get(name) ?? 0)
-    for (const id of (change.replaces ?? []).slice(-500)) {
+    for (const id of getReplaced(change)) {
       const wrote = this.#account.known.get(id)?.wrote
       if (wrote?.kind === kind && wrote.record === record)
         seen = Math.max(seen, wrote.versions[field] ?? 0)
@@ -211,7 +267,7 @@ class Exchange {
   #isOlder(change: AnyChange, record: Live, field: string, typed: number) {
     const present = record.fields[field]
     if (!present) return false
-    if (field === "class") return true
+    if (field === "class" || field === "date") return true
     const seen = this.#seenOf(change, record.kind, record.record, field)
     return (
       present.version > seen && (change.at === null || present.typed > typed)
@@ -225,14 +281,22 @@ class Exchange {
     return Math.min(this.#now, this.#now - age)
   }
 
+  /** The fields that a write takes. */
+  #win(change: AnyChange, record: Live, fields: Fields): Fields {
+    const typed = this.#typedAt(change)
+    return Object.fromEntries(
+      Object.entries(fields).filter(
+        ([name]) => !this.#isOlder(change, record, name, typed),
+      ),
+    )
+  }
+
   /** Writes the fields that win, and says which ones do not. */
   #write(change: AnyChange, record: Live, fields: Fields) {
     const typed = this.#typedAt(change)
     const names = Object.keys(fields)
-    const older = names.filter((name) =>
-      this.#isOlder(change, record, name, typed),
-    )
-    const winning = names.filter((name) => !older.includes(name))
+    const winning = Object.keys(this.#win(change, record, fields))
+    const older = names.filter((name) => !winning.includes(name))
     if (winning.length === 0 && names.length > 0) return { older, wrote: null }
     const version = ++this.#account.version
     const written = winning.map((name) => {
@@ -256,6 +320,18 @@ class Exchange {
     }
   }
 
+  /** The fields that win are written by the change that deletes the item. */
+  #markGone(item: Live, winning: Fields): number {
+    const { kind, record } = item
+    const version = ++this.#account.version
+    const discarded = { ...valuesOf(item), ...winning }
+    const discardedVersions = versionsOf(item)
+    for (const name of Object.keys(winning)) discardedVersions[name] = version
+    const gone = { kind, record, version, discardedVersions }
+    this.#store({ ...gone, deletedAt: this.#now, discarded })
+    return version
+  }
+
   #remove(change: AnyChange, kind: KindName, record: string): number {
     const items = [this.#find(kind, record)]
     if (kind === "personalEvent")
@@ -270,31 +346,53 @@ class Exchange {
           .toSorted((a, b) => (a.record < b.record ? -1 : 1)),
       )
     const live = items.filter(isLive)
-    const hasUnseenText = live.some((item) =>
-      (KINDS[item.kind as KindName].offeredBack as readonly string[]).some(
-        (name) =>
-          (item.fields[name]?.version ?? 0) >
-          this.#seenOf(change, item.kind, item.record, name),
-      ),
+    // The server reads the first 500 ids. Without a list, or with something else in its
+    // place, only `seen` decides.
+    const shown = Array.isArray(change.tasks)
+      ? change.tasks.slice(0, 500)
+      : undefined
+    const isNotShown = (item: Live) =>
+      item !== items[0] && shown?.includes(item.record) === false
+    const hasUnseen = live.some(
+      (item) =>
+        isNotShown(item) ||
+        [
+          ...KINDS[item.kind as KindName].offeredBack,
+          // A task moved to the event is unseen, like a text.
+          ...(item === items[0] ? [] : ["owner"]),
+        ].some(
+          (name) =>
+            (item.fields[name]?.version ?? 0) >
+            this.#seenOf(change, item.kind, item.record, name),
+        ),
     )
-    const mark = (kindOf: string, id: string, discarded?: Fields) =>
+    const mark = (kindOf: string, id: string, item?: Live) => {
+      const discarded = item && valuesOf(item)
       this.#store({
         kind: kindOf,
         record: id,
         version: ++this.#account.version,
         deletedAt: this.#now,
-        ...(discarded && hasUnseenText && { discarded }),
+        ...(discarded && hasUnseen && { discarded }),
+        ...(item && { discardedVersions: versionsOf(item) }),
       })
+    }
     // A marker, also for an item that the server never knew.
     if (live.length === 0 || !isLive(items[0])) mark(kind, record)
     const version = this.#account.version + (isLive(items[0]) ? 1 : 0)
-    for (const item of live) mark(item.kind, item.record, valuesOf(item))
+    for (const item of live) mark(item.kind, item.record, item)
     return version
   }
 
   #delete(change: AnyChange, kind: KindName): Applied {
     if (!KINDS[kind].deletable) return refuseAll("not_deletable")
     const present = this.#find(kind, change.record)
+    const owner = isLive(present) ? present.fields["owner"] : undefined
+    if (change.withEvent && kind === "task" && isLive(present) && owner) {
+      const typed = this.#typedAt(change)
+      if (this.#isOlder(change, present, "owner", typed))
+        return { outcome: { status: "older", version: owner.version } }
+    }
     const version =
       present && !isLive(present)
         ? present.version
@@ -313,7 +411,10 @@ class Exchange {
     )
   }
 
-  /** The one that stays receives what it never had, `own` with the change. */
+  /**
+   * The one that stays receives what it never had, `own` with the change. When it
+   * stopped, it takes the calendar of `own`.
+   */
   #merge(
     change: AnyChange,
     kept: Live,
@@ -330,8 +431,12 @@ class Exchange {
     const left = Object.entries(own.fields).filter(
       ([name]) => !(name in kept.fields) && !taken.includes(name),
     )
+    const isRelinked =
+      own.calendar != null &&
+      this.#calendars.isReplacedBy(kept.calendar, own.calendar)
     const filled = {
       ...kept,
+      ...(isRelinked && { calendar: own.calendar }),
       fields: {
         ...kept.fields,
         ...Object.fromEntries(
@@ -349,7 +454,7 @@ class Exchange {
             ),
           )
         : { wrote: null }
-    if (taken.length === 0 && left.length > 0) {
+    if (taken.length === 0 && (left.length > 0 || isRelinked)) {
       this.#account.version = version
       this.#store({ ...filled, version })
     }
@@ -372,8 +477,9 @@ class Exchange {
   }
 
   /**
-   * A calendar that the server no longer has takes the one of the link. Null
-   * when the link is ignored: a living calendar, or a link that finds none.
+   * A calendar that the server no longer has, or that stopped, takes the one of the
+   * link. Null when the link is ignored: a calendar that works, or a link that finds
+   * none.
    */
   #addAgain(
     change: AnyChange,
@@ -382,11 +488,12 @@ class Exchange {
     refused: readonly Refusal[],
   ): Applied | null {
     const known = this.#calendars.byToken.get(change.link ?? "")
-    const isAlive = this.#calendars.byId.has(present.calendar ?? "")
-    if (present.kind !== "calendar" || isAlive || !known) return null
-    const same = this.#findSame(present, known.source)
-    if (same) return this.#merge(change, same, present, fields, refused)
-    const linked = { ...present, calendar: known.calendar.id }
+    if (present.kind !== "calendar" || !known) return null
+    const { id } = known.calendar
+    if (!this.#calendars.isReplacedBy(present.calendar, id)) return null
+    const linked = { ...present, calendar: id }
+    const same = this.#findSame(linked, known.source)
+    if (same) return this.#merge(change, same, linked, fields, refused)
     const { older, wrote } = this.#write(change, linked, fields)
     if (!wrote) this.#store({ ...linked, version: ++this.#account.version })
     return {
@@ -402,6 +509,8 @@ class Exchange {
 
   #set(change: AnyChange, kind: KindName): Applied {
     const { record, link } = change
+    // The form of a change: the real server reads no further.
+    if (Object.keys(change.set ?? {}).length === 0) return refuseAll("invalid")
     const present = this.#find(kind, record)
     if (present && !isLive(present))
       return {
@@ -434,6 +543,8 @@ class Exchange {
     const known = this.#calendars.byToken.get(link ?? "")
     if (isCreatedCalendar && !known)
       return refuse([{ field: null, reason: "calendar_not_found" }, ...refused])
+    if (!present && this.#isFull)
+      return refuse([{ field: null, reason: "account_full" }, ...refused])
     const isNothingLeft = refused.length > 0 && Object.keys(valid).length === 0
     if (isNothingLeft || (!present && required.some(isRefused)))
       return refuse(refused)
@@ -453,6 +564,16 @@ class Exchange {
         outcome: {
           status: "gone",
           version: this.#remove(change, kind, record),
+        },
+      }
+
+    // The deletion of the event had not seen this task: all of it is offered back.
+    const winning = this.#win(change, target, valid)
+    if (present && event && !isLive(event) && "owner" in winning)
+      return {
+        outcome: {
+          status: "gone",
+          version: this.#markGone(present, winning),
         },
       }
 
@@ -499,8 +620,9 @@ class Exchange {
         "version" in result
           ? result.version
           : (this.#find(change.kind, change.record)?.version ?? 0)
-      const status = change.delete ? "gone" : "older"
-      for (const id of change.replaces ?? [])
+      const isGone = change.delete || result.status === "gone"
+      const status = isGone ? "gone" : "older"
+      for (const id of getReplaced(change))
         if (!known.has(id))
           known.set(id, { result: { id, status, version }, wrote: null })
     }
@@ -523,18 +645,40 @@ class Exchange {
           calendar: this.#calendars.byId.get(stored.calendar ?? "") ?? null,
         }),
       }
-    const { deletedAt, discarded, mergedInto } = stored
+    const { deletedAt, discarded, discardedVersions, mergedInto } = stored
     return {
       kind,
       record,
       version,
       deleted: true,
-      ...(discarded && this.#now - deletedAt <= 30 * DAY && { discarded }),
+      ...(discarded &&
+        this.#now - deletedAt <= 30 * DAY && {
+          discarded,
+          ...(discardedVersions && { discardedVersions }),
+        }),
       ...(mergedInto !== undefined && { mergedInto }),
     }
   }
 
-  answer(newEpoch: () => string, pageSize: number): SyncAnswer {
+  /** The values inside are never changed, only replaced. */
+  #keep(): Kept {
+    const { version, records, known } = this.#account
+    return {
+      account: { version, records: new Map(records), known: new Map(known) },
+      written: new Map(this.#written),
+    }
+  }
+
+  #undo({ account, written }: Kept) {
+    Object.assign(this.#account, account)
+    this.#written = written
+  }
+
+  answer(
+    newEpoch: () => string,
+    pageSize: number,
+    isSpread: boolean,
+  ): SyncAnswer {
     const account = this.#account
     const { epoch, position, changes } = this.#request
     const isSameEpoch = epoch === null || epoch === account.epoch
@@ -553,9 +697,11 @@ class Exchange {
       }
     }
     const getAbove = () =>
-      [...account.records.values()]
-        .filter(({ version }) => version > position)
-        .toSorted((a, b) => a.version - b.version)
+      byVersion(
+        [...account.records.values()].filter(
+          ({ version }) => version > position,
+        ),
+      )
     const head = {
       epoch: account.epoch,
       restart: false,
@@ -574,30 +720,37 @@ class Exchange {
       }
 
     const results: ChangeResult[] = []
-    let shown = new Map(page.map((stored) => [stored, stored]))
+    let shown: ReadonlySet<Stored> = new Set(page)
     const accompanying = new Set<string>()
     for (const change of changes) {
-      // As the real server counts: a record of the page takes no more room.
-      const isOnPage = [...shown.keys()].some(
-        ({ kind, record }) => kind === change.kind && record === change.record,
-      )
-      const isFull = isOnPage ? shown.size > pageSize : shown.size >= pageSize
-      if (results.length > 0 && isFull) break
+      // As the real server (`sync.service.ts`): a change is answered with all the
+      // records that come with it, or left for the next request.
+      const isEmpty = shown.size === 0 && results.length === 0
+      const canFill = !isEmpty && account.records.size + 2 > pageSize
+      const before = canFill ? this.#keep() : null
       const { result, isShown } = this.#apply(change)
-      results.push(result)
-      if (isShown) {
-        accompanying.add(keyOf(change.kind, change.record))
-        if (result.status === "merged")
-          accompanying.add(keyOf(change.kind, result.into))
-      }
-      const others = [...accompanying].flatMap(
+      const needed = isShown ? [keyOf(change.kind, change.record)] : []
+      if (isShown && result.status === "merged")
+        needed.push(keyOf(change.kind, result.into))
+      const others = [...accompanying, ...needed].flatMap(
         (key) => account.records.get(key) ?? [],
       )
-      shown = new Map([...getAbove(), ...others].map((one) => [one, one]))
+      const next = byVersion([...getAbove(), ...others])
+      const isTooMuch =
+        next.length > pageSize &&
+        (!isSpread || (results.length > 0 && shown.size >= pageSize))
+      if (before && isTooMuch) {
+        this.#undo(before)
+        break
+      }
+      for (const key of needed) accompanying.add(key)
+      results.push(result)
+      shown = new Set(next)
     }
-    const records = [...shown.keys()].toSorted((a, b) => a.version - b.version)
+    const records = [...shown]
     // One deletion can fill more than a page: the rest follows.
-    const fitting = records.slice(0, pageSize)
+    const least = isSpread ? 0 : getEnd(records, [...accompanying])
+    const fitting = records.slice(0, Math.max(pageSize, least))
     const isCut = fitting.length < records.length
     const answer = {
       ...head,
@@ -617,6 +770,18 @@ class Exchange {
   }
 }
 
+const byVersion = (records: readonly Stored[]) =>
+  [...new Set(records)].toSorted((a, b) => a.version - b.version)
+
+/** How many records a page holds when the last one is the last of `needed`. */
+const getEnd = (records: readonly Stored[], needed: readonly string[]) =>
+  records.findLastIndex(({ kind, record }) =>
+    needed.includes(keyOf(kind, record)),
+  ) + 1
+
+/** The server reads the last 500 ids. */
+const getReplaced = ({ replaces = [] }: AnyChange) => replaces.slice(-500)
+
 function startEpoch(account: StoredAccount, epoch: string) {
   const { epoch: ended, version: position } = account
   account.restores = [...account.restores, { epoch: ended, position }]
@@ -630,6 +795,7 @@ export class ServerCalendars {
   >()
   readonly byId = new Map<string, CalendarOnServer>()
   readonly #sources = new Map<string, string>()
+  readonly #stopped = new Set<string>()
 
   /** The address, the school and the import settings: all three count. */
   add(address: string, calendar: CalendarOnServer, settings?: Fields | null) {
@@ -649,6 +815,25 @@ export class ServerCalendars {
     return new Set(lost.map(([token]) => token))
   }
 
+  stop(address: string) {
+    for (const one of this.byToken.values())
+      if (one.address === address) this.#stopped.add(one.calendar.id)
+  }
+
+  /** A calendar that is lost, or that stopped when the new one still works. */
+  isReplacedBy = (id: string | null | undefined, newId: string) =>
+    !this.byId.has(id ?? "") ||
+    (this.#stopped.has(id ?? "") && !this.#stopped.has(newId))
+
+  copy(): ServerCalendars {
+    const copy = new ServerCalendars()
+    for (const [token, one] of this.byToken) copy.byToken.set(token, one)
+    for (const [id, one] of this.byId) copy.byId.set(id, one)
+    for (const [id, one] of this.#sources) copy.#sources.set(id, one)
+    for (const id of this.#stopped) copy.#stopped.add(id)
+    return copy
+  }
+
   sourceOf = (id: string | null | undefined) => this.#sources.get(id ?? "")
 }
 
@@ -661,9 +846,21 @@ export const exchange = (
     now,
     newEpoch,
     pageSize = Number.POSITIVE_INFINITY,
-  }: { now: number; newEpoch: () => string; pageSize?: number },
+    isSpread = false,
+    isFull = false,
+  }: {
+    now: number
+    newEpoch: () => string
+    pageSize?: number
+    isSpread?: boolean
+    isFull?: boolean
+  },
 ): SyncAnswer =>
-  new Exchange(account, calendars, request, now).answer(newEpoch, pageSize)
+  new Exchange(account, calendars, request, now, isFull).answer(
+    newEpoch,
+    pageSize,
+    isSpread,
+  )
 
 const copy = (account: StoredAccount): StoredAccount => ({
   ...account,
@@ -676,15 +873,24 @@ export function createModel({
   now,
   newId,
   pageSize,
+  isSpread,
 }: {
   now: () => number
   newId: () => string
   pageSize: number
+  /** See `Script`. */
+  isSpread?: boolean | undefined
 }): SimulatedServer {
-  const calendars = new ServerCalendars()
+  let calendars = new ServerCalendars()
   let accounts = new Map<string, StoredAccount>()
   const closed = new Set<string>()
-  let backup: Map<string, StoredAccount> | null = null
+  /** The accounts that were deleted, by id, each with its person. */
+  const closedIds = new Map<string, string>()
+  const backups: {
+    accounts: ReadonlyMap<string, StoredAccount>
+    calendars: ServerCalendars
+  }[] = []
+  let isFull = false
   const copyAll = (all: ReadonlyMap<string, StoredAccount>) =>
     new Map([...all].map(([person, account]) => [person, copy(account)]))
 
@@ -693,11 +899,15 @@ export function createModel({
     asked: string,
   ): { account: StoredAccount } | { error: ErrorCode } => {
     const account = accounts.get(person)
-    if (!account)
-      return {
-        error: closed.has(person) ? "ACCOUNT_DELETED" : "ACCOUNT_NOT_STARTED",
-      }
-    return account.id === asked ? { account } : { error: "OTHER_ACCOUNT" }
+    // A deletion wins over an account that a restore brings back.
+    if (account?.id === asked && !closed.has(person)) return { account }
+    // The answer is about the account named, as in the real server.
+    if (closed.has(person) && closedIds.get(asked) === person)
+      return { error: "ACCOUNT_DELETED" }
+    // An id that nobody has is the one of an account that a restore erased.
+    const isKnown =
+      closedIds.has(asked) || [...accounts.values()].some((a) => a.id === asked)
+    return { error: isKnown ? "OTHER_ACCOUNT" : "ACCOUNT_NOT_STARTED" }
   }
   const describe = (
     person: string,
@@ -719,17 +929,23 @@ export function createModel({
           now: now(),
           newEpoch: newId,
           pageSize,
+          ...(isSpread && { isSpread }),
+          isFull,
         }),
       }
     },
     readAccount(person) {
       const account = accounts.get(person)
+      // A deletion wins over an account that a restore brings back.
+      if (closed.has(person))
+        return { answer: { person, status: "closed", account: null } }
       if (account) return describe(person, account)
-      const status = closed.has(person) ? "closed" : "none"
-      return { answer: { person, status, account: null } }
+      return { answer: { person, status: "none", account: null } }
     },
     startAccount(person, request) {
       if (request.person !== person) return { error: "OTHER_ACCOUNT" }
+      // Until the login itself is erased: the person then has another one.
+      if (closed.has(person)) return { error: "ACCOUNT_DELETED" }
       const account = accounts.get(person) ?? {
         id: newId(),
         epoch: newId(),
@@ -739,7 +955,6 @@ export function createModel({
         known: new Map(),
       }
       accounts.set(person, account)
-      closed.delete(person)
       return describe(person, account)
     },
     matchCalendars(person, { account: asked, tokens }) {
@@ -750,6 +965,8 @@ export function createModel({
         .filter(({ kind }) => kind === "calendar")
       const matches = tokens.flatMap((token) => {
         const source = calendars.byToken.get(token)?.source
+        // Nobody knows any more what a lost calendar showed.
+        if (source === undefined) return []
         const same = live.find(
           ({ calendar }) => calendars.sourceOf(calendar) === source,
         )
@@ -758,18 +975,30 @@ export function createModel({
       return { answer: { matches } }
     },
     deleteAccount(person) {
-      if (accounts.delete(person)) closed.add(person)
+      const account = accounts.get(person)
+      if (!account) return
+      accounts.delete(person)
+      closed.add(person)
+      closedIds.set(account.id, person)
     },
     addCalendar: (address, calendar) => calendars.add(address, calendar),
     loseCalendars: (address) => calendars.lose(address),
+    fill(full) {
+      isFull = full
+    },
+    stopCalendars: (address) => calendars.stop(address),
     hasCalendar: (id) => calendars.byId.has(id),
     backUp() {
-      backup = copyAll(accounts)
+      backups.push({
+        accounts: copyAll(accounts),
+        calendars: calendars.copy(),
+      })
     },
-    restore() {
-      const { size } = accounts
-      if (!backup || backup.size < size) return false
-      accounts = copyAll(backup)
+    restore(back) {
+      const backup = backups.at(-1 - (back % (backups.length || 1)))
+      if (!backup) return false
+      accounts = copyAll(backup.accounts)
+      calendars = backup.calendars.copy()
       for (const account of accounts.values()) startEpoch(account, newId())
       return true
     },
@@ -781,6 +1010,23 @@ export function createModel({
     },
     forgetChanges() {
       for (const account of accounts.values()) account.known.clear()
+    },
+    readDeleted: (person) =>
+      [...(accounts.get(person)?.records ?? [])].flatMap(([key, stored]) =>
+        isLive(stored) ? [] : [key],
+      ),
+    readEdits(person) {
+      const account = accounts.get(person)
+      if (!account) return null
+      const { epoch, records, known } = account
+      const fields = [...records].flatMap(([key, stored]) =>
+        isLive(stored)
+          ? Object.entries(stored.fields).map(
+              ([name, field]) => [`${key}.${name}`, field] as const,
+            )
+          : [],
+      )
+      return { epoch, fields: new Map(fields), known: new Map(known) }
     },
     read: (person) =>
       [...(accounts.get(person)?.records.values() ?? [])]

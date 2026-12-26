@@ -87,7 +87,16 @@ export {
   useIsPane,
   usePaneContext,
 } from "./layout/pane-context"
+export { type Reveal, useReveal } from "./layout/reveal"
 export { PageIntro, RootPage } from "./layout/root-page"
+export {
+  FormActionRow,
+  type FormActionRowProps,
+  FormGroup,
+  type FormGroupProps,
+  FormRow,
+  type FormRowProps,
+} from "./list/form-row"
 export { groupedRadius } from "./list/grouped-shape"
 export { ListCell, type ListCellProps } from "./list/list-cell"
 export {
@@ -104,6 +113,7 @@ export {
   ListPlainContext,
   type ListRowPosition,
   listRowPosition,
+  ListRowPositionContext,
 } from "./list/list-row-position"
 export {
   ListSection,
@@ -113,6 +123,11 @@ export {
   type ListSectionHeaderProps,
   type ListSectionProps,
 } from "./list/list-section"
+export {
+  PlainRow,
+  type PlainRowProps,
+  PlainRowTextStart,
+} from "./list/plain-row"
 export { joinRowName } from "./list/row-name"
 export { Separator, type SeparatorProps } from "./list/separator"
 export { ErrorNotice, FieldError } from "./status/error-surfaces"

@@ -35,10 +35,13 @@ export const replayDeletions = async (
 ): Promise<ReplayCounts> => {
   const records = await storage.readAll()
   const byAccount = new Map(records.map((record) => [record.account, record]))
+  // The storage gives them by id. Of one person, the last deletion counts.
   const byPerson = new Map(
-    records.flatMap((record) =>
-      record.person ? [[record.person, record] as const] : [],
-    ),
+    [...records]
+      .sort((a, b) => +a.closedAt - +b.closedAt)
+      .flatMap((record) =>
+        record.person ? [[record.person, record] as const] : [],
+      ),
   )
 
   const toDelete = (await repository.findAllAccounts()).flatMap((account) => {

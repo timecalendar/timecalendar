@@ -63,3 +63,36 @@ export const Shown: Story = {
     )
   },
 }
+
+/** The button of a toast speaks in the typeface of the app. */
+export const WithAction: Story = {
+  render: () => (
+    <Stack>
+      <Button
+        variant="outlined"
+        onClick={() =>
+          toast("Calendrier retiré", {
+            // One message, even when the story before left its own.
+            id: "removed",
+            duration: Infinity,
+            action: { label: "Annuler", onClick: () => {} },
+          })
+        }
+      >
+        Retirer
+      </Button>
+      <Toaster position="bottom-right" />
+    </Stack>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Retirer" }))
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Annuler" })).toBeVisible(),
+    )
+  },
+}
+
+export const WithActionDark: Story = {
+  ...WithAction,
+  globals: { scheme: "dark" },
+}

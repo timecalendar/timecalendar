@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native"
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react-native"
 import type { SignOutList } from "@timecalendar/client-core/sync"
 import {
   createStandInClient,
@@ -10,16 +16,19 @@ import {
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
-import { BackHandler } from "react-native"
+import { BackHandler, StyleSheet, type TextStyle } from "react-native"
 
 import { leaveData, removeData } from "@/features/account/data/leaving/leaving"
+import { usePlatform } from "@/test-support/platform"
 import {
   letSwipeGo,
   pressBack,
   setSheetFocused,
   startSwipe,
 } from "@/test-support/sheet-navigation"
+import { setSignInHere } from "@/test-support/sign-in-here"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
+import { Colors } from "@/theme"
 
 import { SignOutContent } from "./sign-out-content"
 
@@ -39,6 +48,11 @@ jest.mock("@/features/account/data/leaving/leaving", () => ({
   mustEraseAtStart: jest.fn(() => false),
   leaveData: jest.fn((ask: () => unknown) => ask()),
   removeData: jest.fn((ask: () => unknown) => ask()),
+}))
+
+let mockScheme: "light" | "dark" = "light"
+jest.mock("@/hooks/use-color-scheme", () => ({
+  useColorScheme: () => mockScheme,
 }))
 
 const KEEP = "sign-out-keep"
@@ -66,6 +80,7 @@ const left = (client: StandInClient) =>
   client.calls.filter(([name]) => name === "signOut" || name === "putBack")
 
 beforeEach(() => {
+  setSignInHere("léa")
   jest.clearAllMocks()
   jest.mocked(router.canDismiss).mockReturnValue(true)
   jest.spyOn(BackHandler, "addEventListener")
@@ -453,6 +468,55 @@ describe("closed while the changes are sent", () => {
   })
 })
 
+describe("somebody else signs in while the sheet is open", () => {
+  const openWarning = async () => {
+    const { client } = await open({ notInAccount: NOT_IN_ACCOUNT })
+    await press(REMOVE)
+    expect(screen.getByTestId("sign-out-go-on")).toBeOnTheScreen()
+    return client
+  }
+  const signInTom = async (client: StandInClient) => {
+    setSignInHere("tom")
+    await act(() => client.show({ state: STATES.joining }))
+    await settle()
+  }
+
+  it("closes the warning, without a word", async () => {
+    const client = await openWarning()
+    await signInTom(client)
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
+    expect(left(client)).toEqual([])
+  })
+
+  it("does nothing with a tap that comes before the sheet has closed", async () => {
+    const client = await openWarning()
+    setSignInHere("tom")
+    await press("sign-out-go-on")
+    expect(left(client)).toEqual([])
+    expect(removeData).not.toHaveBeenCalled()
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it("closes only once the sheet of the sign-in above it has closed", async () => {
+    const client = await openWarning()
+    setSheetFocused(false)
+    await signInTom(client)
+    expect(router.dismiss).not.toHaveBeenCalled()
+    await act(() => setSheetFocused(true))
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it("closes the choice when another copy took the place of the one it names", async () => {
+    const setAside = { savedAt: "2026-03-12T07:30:00Z" }
+    const { client } = await open({ state: { ...STATES.upToDate, setAside } })
+    const later = { savedAt: "2026-04-12T07:30:00Z" }
+    await act(() =>
+      client.show({ state: { ...STATES.upToDate, setAside: later } }),
+    )
+    expect(router.dismiss).toHaveBeenCalledTimes(1)
+  })
+})
+
 it("offers no way out once the removal has started", async () => {
   jest.mocked(removeData).mockReturnValueOnce(new Promise(() => undefined))
   await open()
@@ -491,5 +555,46 @@ it.each([STATES.signedOut, STATES.accountDeleted])(
     jest.mocked(router.canDismiss).mockReturnValue(false)
     await open({ state })
     expect(router.replace).toHaveBeenCalledWith("/")
+  },
+)
+
+describe.each(["ios", "android"] as const)(
+  "the red of what is lost, %s",
+  (os) => {
+    usePlatform(os)
+    afterEach(() => {
+      mockScheme = "light"
+    })
+    const colorOf = (testID: string) =>
+      StyleSheet.flatten(
+        within(screen.getByTestId(testID)).getByText(/./).props
+          .style as TextStyle,
+      )?.color
+
+    describe.each(["light", "dark"] as const)("%s", (scheme) => {
+      beforeEach(() => {
+        mockScheme = scheme
+      })
+      const colors = Colors[scheme]
+      /** Android keeps the color that the button had. */
+      const red = (android: "actionText" | "destructive") =>
+        os === "ios" ? colors.destructiveAction : colors[android]
+
+      it("paints what removes or replaces the data of the phone", async () => {
+        await open({
+          state: {
+            ...STATES.upToDate,
+            setAside: { savedAt: "2026-03-12T07:30:00Z" },
+          },
+          notInAccount: NOT_IN_ACCOUNT,
+        })
+        expect(colorOf(REMOVE)).toBe(red("actionText"))
+        expect(colorOf("sign-out-put-back")).toBe(red("actionText"))
+        expect(colorOf(KEEP)).toBe(colors.onPrimary)
+        expect(colorOf("sign-out-cancel")).toBe(colors.actionText)
+        await press(REMOVE)
+        expect(colorOf("sign-out-go-on")).toBe(red("destructive"))
+      })
+    })
   },
 )

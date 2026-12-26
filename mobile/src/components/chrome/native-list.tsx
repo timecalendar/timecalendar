@@ -1,7 +1,5 @@
 import {
-  AlertDialog,
   Badge as MaterialBadge,
-  Column,
   Icon as MaterialIcon,
   LazyColumn,
   ListItem,
@@ -16,13 +14,10 @@ import {
 import {
   clickable,
   clip,
-  defaultMinSize,
   fillMaxSize,
-  fillMaxWidth,
   type ModifierConfig,
   padding,
   selectable,
-  selectableGroup,
   Shapes,
   testID,
   toggleable,
@@ -54,6 +49,7 @@ import {
   lineLimit,
   minimumScaleFactor,
   type ModifierConfig as SwiftModifierConfig,
+  multilineTextAlignment,
   padding as swiftPadding,
   shapes,
   tint,
@@ -66,7 +62,6 @@ import {
   isValidElement,
   type PropsWithChildren,
   useContext,
-  useState,
 } from "react"
 import { Platform, StyleSheet } from "react-native"
 
@@ -80,10 +75,7 @@ import {
   materialSymbolSource,
   type NativeIcon,
 } from "@/components/chrome/native-icons"
-import {
-  NativeListContext,
-  useAssertOutsideNativeList,
-} from "@/components/chrome/native-list-context"
+import { NativeListContext } from "@/components/chrome/native-list-context"
 import {
   type ListRowPosition,
   listRowPosition,
@@ -96,6 +88,7 @@ import {
   IconTileTones,
   Layout,
   ListGeometry,
+  useDestructiveTextColor,
   useIsAccessibilityTextSize,
   useTheme,
 } from "@/theme"
@@ -109,6 +102,7 @@ export type NativeListRowProps = {
   hint?: string | undefined
   subtitle?: string | undefined
   value?: string | undefined
+  /** Deletes or loses something: the label takes the red of such an action. */
   destructive?: boolean | undefined
   badge?: string | undefined
   href?: Href | undefined
@@ -127,6 +121,10 @@ const accessoryIcons: Record<NativeListRowAccessory, NativeIcon> = {
   edit: { ios: "pencil", android: "edit" },
 }
 
+/**
+ * Each row is a direct child. A fragment counts as one row, so two actions inside it
+ * would each be centered as if alone in the section.
+ */
 type NativeListSectionProps = PropsWithChildren<{
   title?: string | undefined
   footer?: string | undefined
@@ -168,6 +166,8 @@ type NativeListTimeRowProps = {
 }
 
 type NativeListAlertProps = {
+  /** `notice`: something to know, in the colours of the page. Nothing failed here. */
+  tone?: "error" | "notice" | undefined
   title: string
   message: string
   testID: string
@@ -182,34 +182,15 @@ type NativeListAlertProps = {
     | undefined
 }
 
-type NativeListRadioDialogOption<Value extends string> = {
-  label: string
-  value: Value
-}
-
-type NativeListRadioDialogProps<Value extends string> = {
-  visible: boolean
-  title: string
-  cancelLabel: string
-  value: Value
-  options: readonly NativeListRadioDialogOption<Value>[]
-  testID: string
-  /**
-   * With a confirm label the dialog is a confirmation dialog (M3): a tap only
-   * moves the selection, and the confirm button commits it. Without one, a
-   * tap selects and closes (the simple-dialog pattern for settings).
-   */
-  confirmLabel?: string | undefined
-  onSelect: (value: Value) => void
-  onDismiss: () => void
-}
-
 type Segment = { position: ListRowPosition; titled: boolean }
 
 const SegmentContext = createContext<Segment>({
   position: "single",
   titled: true,
 })
+
+/** iOS: whether the row is the only one of its section. */
+const AloneInSectionContext = createContext(false)
 
 const LIST_BOTTOM_PADDING = 24
 const UNBREAKABLE_WORD_MIN_SCALE = 0.5
@@ -321,7 +302,11 @@ function SwiftListSection({ title, footer, children }: NativeListSectionProps) {
       {...(title ? { title } : {})}
       {...(footer ? { footer: <SwiftText>{footer}</SwiftText> } : {})}
     >
-      {children}
+      <AloneInSectionContext.Provider
+        value={Children.toArray(children).length === 1}
+      >
+        {children}
+      </AloneInSectionContext.Provider>
     </SwiftSection>
   )
 }
@@ -383,12 +368,17 @@ function ComposeListSection({
 }
 
 export function NativeListAlert(props: NativeListAlertProps) {
-  useErrorAnnouncement(`${props.title}. ${props.message}`, { native: true })
+  // A notice is read with the page, and does not interrupt.
+  useErrorAnnouncement(
+    props.tone === "notice" ? undefined : `${props.title}. ${props.message}`,
+    { native: true },
+  )
   if (Platform.OS === "ios") return <SwiftListAlert {...props} />
   return <ComposeListAlert {...props} />
 }
 
 function SwiftListAlert({
+  tone,
   title,
   message,
   messageTestID,
@@ -399,10 +389,14 @@ function SwiftListAlert({
     <SwiftSection>
       <HStack alignment="firstTextBaseline" spacing={12}>
         <SwiftImage
-          systemName="exclamationmark.triangle.fill"
+          systemName={
+            tone === "notice" ? "info.circle" : "exclamationmark.triangle.fill"
+          }
           modifiers={[
             font({ textStyle: "body" }),
-            foregroundStyle(theme.error),
+            foregroundStyle(
+              tone === "notice" ? theme.textSecondary : theme.error,
+            ),
             accessibilityHidden(),
           ]}
         />
@@ -442,6 +436,7 @@ function SwiftListAlert({
 }
 
 function ComposeListAlert({
+  tone,
   title,
   message,
   testID: alertTestID,
@@ -449,13 +444,21 @@ function ComposeListAlert({
   action,
 }: NativeListAlertProps) {
   const palette = useMaterialColors()
+  const [container, content, supporting] =
+    tone === "notice"
+      ? [palette.surfaceContainer, palette.onSurface, palette.onSurfaceVariant]
+      : [
+          palette.errorContainer,
+          palette.onErrorContainer,
+          palette.onErrorContainer,
+        ]
   return (
     <ListItem
       colors={{
-        containerColor: palette.errorContainer,
-        contentColor: palette.onErrorContainer,
-        supportingContentColor: palette.onErrorContainer,
-        trailingContentColor: palette.onErrorContainer,
+        containerColor: container,
+        contentColor: content,
+        supportingContentColor: supporting,
+        trailingContentColor: content,
       }}
       modifiers={[
         padding(
@@ -469,16 +472,13 @@ function ComposeListAlert({
       ]}
     >
       <ListItem.HeadlineContent>
-        <MaterialText
-          color={palette.onErrorContainer}
-          style={{ typography: "titleMedium" }}
-        >
+        <MaterialText color={content} style={{ typography: "titleMedium" }}>
           {title}
         </MaterialText>
       </ListItem.HeadlineContent>
       <ListItem.SupportingContent>
         <MaterialText
-          color={palette.onErrorContainer}
+          color={supporting}
           style={{ typography: "bodyMedium" }}
           modifiers={[testID(messageTestID)]}
         >
@@ -553,11 +553,12 @@ function SwiftRowLabel({
   detail?: React.ReactNode
 }) {
   const theme = useTheme()
+  const destructiveColor = useDestructiveTextColor()
   const wordModifiers = useUnbreakableWordModifiers(label)
   const title = (
     <SwiftText
       modifiers={[
-        foregroundStyle(destructive ? theme.error : theme.text),
+        foregroundStyle(destructive ? destructiveColor : theme.text),
         ...wordModifiers,
         ...titleModifiers,
       ]}
@@ -768,6 +769,38 @@ function SwiftActionRowContent({
   )
 }
 
+// The words fill the row, so the whole width still answers to a touch.
+function SwiftLoneActionContent({ label, destructive }: SwiftRowContentProps) {
+  return (
+    <SwiftRowLabel
+      label={label}
+      destructive={destructive}
+      titleModifiers={[
+        multilineTextAlignment("center"),
+        frame({ maxWidth: Infinity, alignment: "center" }),
+      ]}
+    />
+  )
+}
+
+/**
+ * On iPhone the words of an action that is alone in its card are centered, whether
+ * it deletes or not, as in the lists of the system. They keep their place at the
+ * left as soon as the section has another row, or the row shows anything else than
+ * its label. ListRow follows the same rule.
+ */
+function isLoneAction(props: NativeListRowProps, aloneInSection: boolean) {
+  return (
+    aloneInSection &&
+    props.kind === "action" &&
+    !props.icon &&
+    !props.subtitle &&
+    !props.value &&
+    !props.badge &&
+    !props.accessory
+  )
+}
+
 export function NativeListRow(props: NativeListRowProps) {
   if (Platform.OS === "ios") return <SwiftListRow {...props} />
   return <ComposeListRow {...props} />
@@ -781,6 +814,7 @@ function rowName(
 
 function SwiftListRow(props: NativeListRowProps) {
   const stacked = useIsAccessibilityTextSize() && Boolean(props.value)
+  const lone = isLoneAction(props, useContext(AloneInSectionContext))
   const modifiers = [
     accessibilityIdentifier(props.testID),
     accessibilityLabel(joinRowName([rowName(props), props.badge])),
@@ -827,7 +861,9 @@ function SwiftListRow(props: NativeListRowProps) {
   const Content =
     props.kind === "navigation"
       ? SwiftDisclosureRowContent
-      : SwiftActionRowContent
+      : lone
+        ? SwiftLoneActionContent
+        : SwiftActionRowContent
   return (
     <SwiftButton onPress={() => activateRow(props)} modifiers={modifiers}>
       {stacked ? (
@@ -1108,93 +1144,6 @@ function ComposeListChoiceRow({
         <RadioButton selected={selected} />
       </ListItem.TrailingContent>
     </ListItem>
-  )
-}
-
-export function NativeListRadioDialog<Value extends string>(
-  props: NativeListRadioDialogProps<Value>,
-) {
-  useAssertOutsideNativeList("NativeListRadioDialog")
-  if (!props.visible || Platform.OS === "ios") return null
-  return (
-    <SeededComposeHost matchContents>
-      <ComposeRadioDialog {...props} />
-    </SeededComposeHost>
-  )
-}
-
-function ComposeRadioDialog<Value extends string>({
-  title,
-  cancelLabel,
-  confirmLabel,
-  value,
-  options,
-  testID: dialogTestID,
-  onSelect,
-  onDismiss,
-}: NativeListRadioDialogProps<Value>) {
-  const palette = useMaterialColors()
-  // Mounted only while visible, so each opening starts from `value`.
-  const [pending, setPending] = useState(value)
-  const confirms = confirmLabel !== undefined
-  const selected = confirms ? pending : value
-  const pick = confirms ? setPending : onSelect
-  return (
-    <AlertDialog
-      modifiers={[testID(dialogTestID)]}
-      onDismissRequest={onDismiss}
-    >
-      <AlertDialog.Title>
-        <MaterialText>{title}</MaterialText>
-      </AlertDialog.Title>
-      <AlertDialog.Text>
-        <Column modifiers={[selectableGroup()]}>
-          {options.map((option) => (
-            <Row
-              key={option.value}
-              verticalAlignment="center"
-              modifiers={[
-                fillMaxWidth(),
-                defaultMinSize({ minHeight: 56 }),
-                selectable(
-                  option.value === selected,
-                  () => pick(option.value),
-                  "radioButton",
-                ),
-                testID(`${dialogTestID}-${option.value}`),
-              ]}
-            >
-              <RadioButton selected={option.value === selected} />
-              <MaterialText
-                color={palette.onSurface}
-                style={{ typography: "bodyLarge" }}
-                modifiers={[padding(16, 0, 0, 0)]}
-              >
-                {option.label}
-              </MaterialText>
-            </Row>
-          ))}
-        </Column>
-      </AlertDialog.Text>
-      <AlertDialog.DismissButton>
-        <TextButton
-          onClick={onDismiss}
-          modifiers={[testID(`${dialogTestID}-cancel`)]}
-        >
-          <MaterialText>{cancelLabel}</MaterialText>
-        </TextButton>
-      </AlertDialog.DismissButton>
-      {confirms ? (
-        <AlertDialog.ConfirmButton>
-          <TextButton
-            onClick={() => onSelect(pending)}
-            modifiers={[testID(`${dialogTestID}-confirm`)]}
-          >
-            <MaterialText>{confirmLabel}</MaterialText>
-          </TextButton>
-        </AlertDialog.ConfirmButton>
-      ) : null}
-    </AlertDialog>
   )
 }
 

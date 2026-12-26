@@ -5,10 +5,13 @@ import { AppButton } from "@timecalendar/design/components"
 
 /** Reset (customized subjects only), cancel and save. */
 export function SubjectEditorActionsUI({
+  formId,
   canSave,
   onReset,
   onCancel,
 }: {
+  /** The form that the save button submits, from the bar of the sheet. */
+  formId: string
   canSave: boolean
   onReset?: () => void
   onCancel: () => void
@@ -17,10 +20,10 @@ export function SubjectEditorActionsUI({
   return (
     <Stack
       direction="row"
-      spacing={2}
-      sx={{ pt: 1, justifyContent: "space-between", alignItems: "center" }}
+      // A large text puts them on several lines, uncut.
+      sx={{ width: "100%", gap: 2, flexWrap: "wrap" }}
     >
-      {onReset ? (
+      {onReset && (
         <AppButton
           variant="text"
           color="error"
@@ -29,14 +32,20 @@ export function SubjectEditorActionsUI({
         >
           {t("subjects.editor.resetButton")}
         </AppButton>
-      ) : (
-        <span />
       )}
-      <Stack direction="row" spacing={2}>
+      <Stack
+        direction="row"
+        sx={{
+          ml: "auto",
+          gap: 2,
+          flexWrap: "wrap-reverse",
+          justifyContent: "flex-end",
+        }}
+      >
         <AppButton variant="text" onClick={onCancel}>
           {t("subjects.editor.cancel")}
         </AppButton>
-        <AppButton type="submit" variant="contained" disabled={!canSave}>
+        <AppButton type="submit" form={formId} disabled={!canSave}>
           {t("subjects.editor.save")}
         </AppButton>
       </Stack>

@@ -48,6 +48,31 @@ describe("SubjectService", () => {
       ])
     })
 
+    it("gives a cleaned title the color its old title had", async () => {
+      const calendarSubject = await calendarSubjectFactory().create({
+        subjects: [{ name: "math101-td-gr2", color: "#ff00ff" }],
+      })
+
+      await service.syncEventSubjects(calendarSubject.calendar.id, [
+        calendarEventFactory.build({
+          title: "Algèbre",
+          source: { title: "MATH101 CM", location: null },
+        }),
+        calendarEventFactory.build({
+          title: "Algèbre",
+          source: { title: "MATH101 TD Gr2", location: null },
+        }),
+      ])
+
+      const result = await dataSource
+        .getRepository(CalendarSubject)
+        .findOneByOrFail({ id: calendarSubject.id })
+      expect(result.subjects).toEqual([
+        { name: "math101-td-gr2", color: "#ff00ff" },
+        { name: "algebre", color: "#ff00ff" },
+      ])
+    })
+
     it("does not add any subjects", async () => {
       const calendarSubject = await calendarSubjectFactory().create({
         subjects: [{ name: "maths", color: "#ff00ff" }],

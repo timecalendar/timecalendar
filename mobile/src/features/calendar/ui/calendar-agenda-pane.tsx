@@ -9,6 +9,7 @@ import {
   epochDayKey,
   epochDayOfInstant,
   epochDayStart,
+  eventKey,
   useCalendarEventsSnapshot,
 } from "@/features/calendar/data"
 import { useChecklistProgress } from "@/features/event-checklists"
@@ -76,12 +77,15 @@ export function CalendarAgendaPane({
   const first = focus - extent.past
   const end = focus + extent.future
   const window = { fromDay: epochDayKey(first), toDay: epochDayKey(end) }
-  const { events, ready } = useCalendarEventsSnapshot({
-    from: epochDayStart(first, displayZone),
-    to: epochDayStart(end, displayZone),
-    civilFromDay: window.fromDay,
-    civilToDay: window.toDay,
-  })
+  const { events, ready } = useCalendarEventsSnapshot(
+    {
+      from: epochDayStart(first, displayZone),
+      to: epochDayStart(end, displayZone),
+      civilFromDay: window.fromDay,
+      civilToDay: window.toDay,
+    },
+    { withCanceled: true },
+  )
   const live: AgendaRead = { events, window }
   const shown = shownAgendaRead(live, ready, extent.held)
   // Grows the window, holding the days on screen until its read settles (a
@@ -93,7 +97,7 @@ export function CalendarAgendaPane({
       held: ready ? live : (current.held ?? live),
     }))
   const checklistProgress = useChecklistProgress(
-    shown.events.map((event) => event.id),
+    shown.events.map(({ identity }) => eventKey(identity)),
   )
   const layout = useAdaptiveLayout("standard")
   return (

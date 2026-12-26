@@ -16,6 +16,7 @@ import { Platform, Share, StyleSheet } from "react-native"
 import { useIsOnline } from "@/api/query-managers"
 import { PaneProvider } from "@/design"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
+import { saveRefreshProblems } from "@/features/calendar-sources/data/user-calendars/refresh-problems"
 import {
   type CalendarEvent,
   useCalendarEventsSnapshot,
@@ -35,6 +36,7 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import i18n from "@/i18n"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
+import { dateKey, inSeries } from "@/test-support/weekly-series"
 import { Spacing } from "@/theme"
 import { WorkspaceProvider } from "@/workspace"
 
@@ -290,6 +292,34 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     })
   })
 
+  it("says that a calendar is no longer updated", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      ...heldCalendars,
+      calendars: [{ ...heldCalendars.calendars[0], name: "L3", visible: true }],
+    })
+    saveRefreshProblems(
+      new Map([
+        [
+          "cal-1",
+          {
+            state: "school_silent",
+            since: new Date(2026, 11, 4, 9).toISOString(),
+            isEmpty: false,
+            needsNewLink: false,
+          },
+        ],
+      ]),
+    )
+    await render(<HomeScreen />)
+    expect(
+      screen.getByText(
+        "“L3” is no longer updated: your school has not answered since 4 December.",
+      ),
+    ).toBeTruthy()
+    await act(() => saveRefreshProblems(new Map()))
+    expect(screen.queryByTestId("home-stopped-calendars")).toBeNull()
+  })
+
   it("renders Rest of today timeline, stripeless event tiles, split exams/tasks, and Next school day", async () => {
     const now = new Date(2026, 11, 11, 15, 6)
     const morning = makeEvent(
@@ -527,6 +557,11 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     await render(<HomeScreen />)
     expect(screen.queryByTestId("home-timeline-grid")).toBeNull()
     expect(screen.getByTestId("home-event-phys")).toBeTruthy()
+    // The hour stands above its class, on a line that no column cuts.
+    expect(screen.getByText("14:00")).not.toHaveStyle({ width: 44 })
+    expect(screen.getByText("14:00").parent).not.toHaveStyle({
+      flexDirection: "row",
+    })
   })
 
   it("surfaces offline status, sync retry, and unread timetable updates", async () => {
@@ -910,5 +945,57 @@ describe("the menu of a class on Home, on Android", () => {
     expect(screen.queryByTestId("menu-action-hide")).toBeNull()
     await fireEvent.press(screen.getByTestId("menu-action-edit"))
     expect(mockPush).toHaveBeenLastCalledWith("/personal-event-form?uid=gym")
+  })
+
+  it.each([
+    ["offers to edit", inSeries(), true],
+    [
+      "does not edit, when it cannot read its rule,",
+      inSeries({ rule: null }),
+      false,
+    ],
+  ])(
+    "%s a date of a series, and says that it repeats",
+    async (_, series, isEdited) => {
+      setEvents([
+        makeEvent(
+          "practice",
+          new Date(2026, 11, 11, 15),
+          new Date(2026, 11, 11, 16),
+          { identity: { uid: "practice", source: "personal" }, series },
+        ),
+      ])
+      await render(<HomeScreen />)
+      expect(
+        screen.getByTestId("home-event-practice").props.accessibilityLabel,
+      ).toMatch(/repeats/)
+      await longPress("practice")
+      expect(screen.getByTestId("menu-action-open")).toBeOnTheScreen()
+      expect(screen.getByTestId("menu-action-share")).toBeOnTheScreen()
+      expect(screen.queryByTestId("menu-action-edit") !== null).toBe(isEdited)
+    },
+  )
+
+  it("opens and edits the date that was pressed, not the whole series", async () => {
+    const practice = (day: string, hour: number) =>
+      makeEvent(
+        "practice",
+        new Date(2026, 11, 11, hour),
+        new Date(2026, 11, 11, hour + 1),
+        { identity: { uid: "practice", source: "personal", day } },
+      )
+    setEvents([practice("2026-12-10", 15), practice("2026-12-11", 17)])
+    await render(<HomeScreen />)
+
+    await longPress(dateKey("practice", "2026-12-11"))
+    await fireEvent.press(screen.getByTestId("menu-action-open"))
+    expect(mockPush).toHaveBeenLastCalledWith(
+      "/event-details/practice?day=2026-12-11",
+    )
+    await longPress(dateKey("practice", "2026-12-10"))
+    await fireEvent.press(screen.getByTestId("menu-action-edit"))
+    expect(mockPush).toHaveBeenLastCalledWith(
+      "/personal-event-form?uid=practice&day=2026-12-10",
+    )
   })
 })

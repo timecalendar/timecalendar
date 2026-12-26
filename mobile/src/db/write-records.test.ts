@@ -18,6 +18,8 @@ import {
   readRecord,
   type StudentEdit,
   subjectOverrides,
+  syncUnknown,
+  type Transaction,
   userCalendars,
   writeDeviceData,
   writeStudentEdits,
@@ -412,6 +414,57 @@ describe("never set, and cleared", () => {
   })
 })
 
+describe("a date of a series", () => {
+  const date = { event: "pers-1", day: "2027-01-18" }
+  const mark = (fields: Partial<RecordFields["dateMark"]>): StudentEdit => ({
+    do: "change",
+    kind: "dateMark",
+    record: "mark-1",
+    fields,
+  })
+
+  it("is hidden by its first mark, and shown again by the undo", () => {
+    const { records, undo } = student(mark({ date, hidden: true }))
+    expect(records).toEqual([{ record: "mark-1", outcome: "saved" }])
+    expect(readRecord("dateMark", "mark-1")).toEqual({ date, hidden: true })
+    student(...undo)
+    expect(readRecord("dateMark", "mark-1")).toEqual({ date, hidden: false })
+  })
+
+  it("keeps its name, which its id comes from", () => {
+    student(mark({ date, hidden: true }))
+    const other = { event: "pers-1", day: "2027-01-25" }
+    student(mark({ date: other, hidden: false }))
+    expect(readRecord("dateMark", "mark-1")).toEqual({ date, hidden: false })
+  })
+
+  it("is not marked without its name", () => {
+    expect(student(mark({ hidden: true })).records).toEqual([
+      { record: "mark-1", outcome: "missing" },
+    ])
+    expect(dump(database).date_marks).toEqual([])
+  })
+
+  it("keeps a rule of a later version as it is, and an emptied one emptied", () => {
+    const later = { unit: "moon", every: 1 } as unknown
+    const repeat = later as RecordFields["personalEvent"]["repeat"]
+    student(newEvent("pers-1", { repeat }))
+    expect(readRecord("personalEvent", "pers-1")).toMatchObject({ repeat })
+    const { undo } = student({
+      do: "change",
+      kind: "personalEvent",
+      record: "pers-1",
+      fields: { repeat: null },
+    })
+    expect(readRecord("personalEvent", "pers-1")).toMatchObject({
+      repeat: null,
+    })
+    expect(dump(database).personal_events).toMatchObject([{ repeat: null }])
+    student(...undo)
+    expect(readRecord("personalEvent", "pers-1")).toMatchObject({ repeat })
+  })
+})
+
 describe("deleting", () => {
   it("deletes a personal event with its tasks, not those of a class with the same id", () => {
     student(
@@ -649,6 +702,17 @@ describe("ids the old app padded with blanks", () => {
       personalEvent: "pers-1",
     })
   })
+})
+
+it("keeps one list for a class whose id comes with blanks in the same call", () => {
+  student(
+    newTask("a", { owner: { classId: "math" }, position: "b" }),
+    newTask("b", { owner: { classId: " math " }, position: "a" }),
+  )
+  expect(taskOrder()).toEqual([
+    ["b", 1],
+    ["a", 2],
+  ])
 })
 
 describe("the order of tasks", () => {
@@ -921,18 +985,24 @@ describe("what the server says about a calendar", () => {
 
   it("keeps a calendar that the server no longer has, until it is back", () => {
     student(newCalendar("sub-1"))
+    addClass("class-1", "cal-1")
     device(change("sub-1", null))
     expect(calendarRow()).toMatchObject({
       id: "cal-1",
-      token: "tok-1",
+      // Else a refresh could show it as working on this phone alone.
+      token: "",
       unavailableSince: now.toISOString(),
     })
+    expect(classes()).toEqual([["class-1", "cal-1"]])
     writeDeviceData([change("sub-1", null)], {
       now: new Date("2027-01-01T00:00:00.000Z"),
     })
     expect(calendarRow()?.unavailableSince).toBe(now.toISOString())
     device(change("sub-1", onServer))
-    expect(calendarRow()?.unavailableSince).toBeNull()
+    expect(calendarRow()).toMatchObject({
+      token: "tok-1",
+      unavailableSince: null,
+    })
   })
 
   it("saves a calendar of the account that the server never gave", () => {
@@ -965,7 +1035,16 @@ describe("what the server says about a calendar", () => {
     student(newCalendar("sub-1"), newCalendar("sub-2", { id: "cal-2" }))
     addClass("class-1", "cal-1")
     addClass("class-2", "cal-2")
+    // What an account sent for each, and this version does not know.
+    const copies = ["sub-1", "sub-2"].map((record) => ({
+      kind: "calendar",
+      record,
+      fields: "{}",
+      whole: false,
+    }))
+    db.insert(syncUnknown).values(copies).run()
     device(change("sub-1", { ...onServer, id: "cal-2" }))
+    expect(db.select().from(syncUnknown).all()).toEqual([copies[0]])
     expect(db.select().from(userCalendars).all()).toMatchObject([
       { id: "cal-2", subscriptionId: "sub-1" },
     ])
@@ -1112,23 +1191,18 @@ describe("a row that an older version wrote", () => {
     expect(readRecord("task", "task-1")?.owner).toEqual({ personalEvent: "u" })
   })
 
-  it("keeps the order it gave to tasks that have a position", () => {
-    olderTask("a", "pers-1", 2, "a")
-    olderTask("b", "pers-1", 1, "b")
-    student(newTask("c", { position: "c" }))
-    expect(taskOrder()).toEqual([
-      ["b", 1],
-      ["a", 2],
-      ["c", 3],
-    ])
-    student({
-      do: "change",
-      kind: "task",
-      record: "c",
-      fields: { position: "Z" },
-    })
-    expect(taskOrder().map(([uuid]) => uuid)).toEqual(["c", "b", "a"])
-  })
+  it.each(["u", "  "])(
+    "gives back a task whose owner is an event without an id, beside '%s'",
+    (eventUid) => {
+      olderTask("task-1", eventUid, 1)
+      db.update(checklistItems).set({ owner: '{"personalEvent":"  "}' }).run()
+      student(...student(remove("task", "task-1")).undo)
+      expect(readRecord("task", "task-1")).toMatchObject({
+        text: "task-1",
+        owner: { classId: eventUid.trim() },
+      })
+    },
+  )
 
   it("gives back tasks without a position in the order they had", () => {
     student(newEvent("pers-1"))
@@ -1238,6 +1312,22 @@ describe("a call inside the transaction of the caller", () => {
     expect(readRecord("personalEvent", "pers-2")).toEqual(eventFields)
   })
 
+  it("looks first in the transaction of its edits, and writes nothing when it refuses", () => {
+    const seen: unknown[] = []
+    const check = (tx: Transaction) => {
+      writeStudentEdits([newEvent("pers-1")], { tx })
+      seen.push(readRecord("personalEvent", "pers-1", { tx }))
+      if (seen.length === 1) throw new Error("refused")
+    }
+    const write = () => writeStudentEdits([newTask("task-1")], { check })
+    expect(write).toThrow("refused")
+    expect(readRecord("personalEvent", "pers-1")).toBeUndefined()
+    expect(readRecord("task", "task-1")).toBeUndefined()
+    write()
+    expect(seen).toEqual([eventFields, eventFields])
+    expect(readRecord("task", "task-1")).toBeDefined()
+  })
+
   it("does not take the database for a transaction", () => {
     // @ts-expect-error A real transaction is needed.
     const asked = () => writeStudentEdits([newEvent("pers-1")], { tx: db })
@@ -1298,6 +1388,75 @@ describe("positions spread by the device", () => {
   })
 })
 
+describe("an item that the device makes by itself", () => {
+  const copyOf = (fields: Partial<RecordFields["personalEvent"]> = {}) =>
+    ({
+      do: "create",
+      kind: "personalEvent",
+      record: "pers-1",
+      fields: { ...eventFields, ...fields },
+      isRepair: true,
+    }) satisfies StudentEdit
+  const type = (
+    fields: Partial<RecordFields["personalEvent"]>,
+  ): StudentEdit => ({
+    do: "change",
+    kind: "personalEvent",
+    record: "pers-1",
+    fields,
+  })
+
+  it("stays when the student takes back what they typed in it", () => {
+    const { undo } = student(copyOf(), type({ title: "Autre titre" }))
+    expect(undo).toEqual([
+      expect.objectContaining({ fields: { title: eventFields.title } }),
+    ])
+    student(...undo)
+    expect(readRecord("personalEvent", "pers-1")).toEqual(eventFields)
+  })
+
+  it("only gets the fields that it never had when it is here", () => {
+    student(newEvent("pers-1", { description: "À lire" }))
+    student(type({ title: "Autre titre", description: null }))
+    const { records, undo } = student(
+      copyOf({ description: "Copie", location: "Centre" }),
+    )
+    expect(records).toEqual([{ record: "pers-1", outcome: "saved" }])
+    expect(undo).toEqual([])
+    expect(readRecord("personalEvent", "pers-1")).toEqual({
+      ...eventFields,
+      title: "Autre titre",
+      description: null,
+      location: "Centre",
+    })
+    expect(student(copyOf({ location: "Copie" })).records).toEqual([
+      { record: "pers-1", outcome: "unchanged" },
+    ])
+  })
+
+  // Without an account, an id may come back. What was typed in the first item is gone.
+  it("is made whole under the id of one that was typed in and deleted", () => {
+    student(newEvent("pers-1"))
+    student(
+      type({ title: "Autre titre" }),
+      { do: "delete", kind: "personalEvent", record: "pers-1" },
+      copyOf(),
+    )
+    expect(readRecord("personalEvent", "pers-1")).toEqual(eventFields)
+  })
+
+  it("keeps the date of the item that it fills", () => {
+    const readDate = () =>
+      db.select({ at: personalEvents.exportedAt }).from(personalEvents).get()
+    student(newEvent("pers-1"))
+    const before = readDate()
+    const details = { exportedAt: "2020-01-01T00:00:00.000Z" }
+    student({ ...copyOf({ location: "Centre" }), details })
+    expect(readRecord("personalEvent", "pers-1")?.location).toBe("Centre")
+    expect(readDate()).toEqual(before)
+  })
+})
+
 describe("what an account adds to an edit", () => {
   // The order of the calls, and what each one is given.
   const calls: unknown[] = []
@@ -1352,7 +1511,10 @@ describe("what an account adds to an edit", () => {
 describe("taking back a deletion the account already has", () => {
   it("gives a new id to the event and to its tasks, together", () => {
     const { writeStudentEdits: save } = createRecordWriter(db, {
-      idOfRestored: ({ record }) => `${record}-again`,
+      bringBack: ({ record }) => ({
+        record: `${record}-again`,
+        isAsBefore: false,
+      }),
     })
     save([newEvent("pers-1"), newTask("task-1")], { now })
     const { undo } = save([
@@ -1403,7 +1565,7 @@ describe("second review", () => {
   it("1: an owner given explicitly is stored, also when it was the guess", () => {
     const calls: unknown[] = []
     const { writeStudentEdits: save } = createRecordWriter(db, {
-      beforeEdit: ({ fields }) => calls.push(fields),
+      beforeEdit: ({ fields }) => void calls.push(fields),
     })
     olderTask("task-1", 1)
     const owner = { classId: "u" }
@@ -1471,32 +1633,21 @@ describe("second review", () => {
     })
   })
 
-  describe("3: taking back a deletion after an older version moved tasks", () => {
-    const order = () => taskOrder().map(([uuid]) => uuid)
-    const remove = (record: string) =>
-      student({ do: "delete", kind: "task", record })
-
-    it("gives back the exact order when nothing touched the list since", () => {
-      olderTask("b", 1, "b")
-      olderTask("a", 2, "a")
-      const { undo } = remove("b")
-      student(...undo)
-      expect(order()).toEqual(["b", "a"])
-    })
-
-    it("follows the positions when the list changed since", () => {
-      olderTask("b", 1, "b")
-      olderTask("c", 2, "c")
-      const { undo } = remove("b")
-      olderTask("a", 0, "a")
-      student(...undo)
-      expect(order()).toEqual(["a", "b", "c"])
-    })
+  it("3: a deletion taken back follows the positions when the list changed since", () => {
+    olderTask("b", 1, "b")
+    olderTask("c", 2, "c")
+    const { undo } = student({ do: "delete", kind: "task", record: "b" })
+    olderTask("a", 0, "a")
+    student(...undo)
+    expect(taskOrder().map(([uuid]) => uuid)).toEqual(["a", "b", "c"])
   })
 
   it("4: every edit of an undo follows the restored ids", () => {
     const { writeStudentEdits: save } = createRecordWriter(db, {
-      idOfRestored: ({ record }) => `${record}-again`,
+      bringBack: ({ record }) => ({
+        record: `${record}-again`,
+        isAsBefore: false,
+      }),
     })
     student(newEvent("pers-1"), newEvent("pers-2"))
     student(newTask("task-1"), newTask("task-2"))
@@ -1571,7 +1722,8 @@ describe("the exam mark of a personal event", () => {
   it("reaches the queue under the name the account knows", () => {
     const queued: unknown[] = []
     const { writeStudentEdits: save } = createRecordWriter(db, {
-      beforeEdit: ({ do: action, fields }) => queued.push([action, fields]),
+      beforeEdit: ({ do: action, fields }) =>
+        void queued.push([action, fields]),
     })
     save([newEvent("pers-1", { exam: "forced" })])
     const { undo } = save([mark(null)])

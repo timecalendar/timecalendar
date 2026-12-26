@@ -6,9 +6,11 @@ import {
   classMarks,
   db,
   personalEvents,
+  placeLearned,
   type StudentEdit,
   subjectOverrides,
   subscribeToTableChanges,
+  type Transaction,
   userCalendars,
   writeStudentEdits,
 } from "@/db"
@@ -17,6 +19,12 @@ import {
   readTimetable,
   type StudentTimetable,
 } from "@/features/event-checklists/data/timetable"
+import {
+  type DateToHold,
+  holdDate,
+  refuseManyDates,
+  tellAfter,
+} from "@/features/personal-events/data"
 import { recordUnknownError } from "@/firebase"
 
 import { buildMarkBook, emptyMarkBook, type MarkBook } from "./book"
@@ -157,22 +165,57 @@ export function startClassMarks(): void {
 /** Right after the timetable was replaced: the database tells it a moment later. */
 export const showMarksOfNewTimetable = (): void => refresh(loadTimetable)
 
-/** Writes the edits that `plan` makes from the marks of now, and shows the result. */
+/**
+ * An exam mark is on one date. The event that takes one is read again here, whoever asks:
+ * since the screen was drawn it can have a rule, and the mark would be on all its dates.
+ */
+const refuseSeries = (tx: Transaction, edits: readonly StudentEdit[]): void => {
+  for (const { kind, record } of edits)
+    if (kind === "personalEvent") refuseManyDates(tx, record)
+}
+
+/**
+ * Writes the edits that `plan` makes from the marks of now, and shows the result. A `date`
+ * of a series gets an event of its own first, and `plan` its id.
+ */
 export function editMarks(
-  plan: (rows: MarkRows, placed: PlacedMarks) => readonly StudentEdit[],
+  plan: (
+    rows: MarkRows,
+    placed: PlacedMarks,
+    held: string | undefined,
+  ) => readonly StudentEdit[],
+  date?: DateToHold,
 ): MarkUndo {
-  const { rows, placed } = read()
-  const edits = plan(rows, placed ?? placeMarks(rows, readTimetable()))
-  if (edits.length === 0) return []
-  const { undo } = writeStudentEdits(edits)
-  refresh()
-  return undo
+  return tellAfter((say) => {
+    const undo = db.transaction((tx) => {
+      placeLearned(tx)
+      const held = date && holdDate(tx, date, say)
+      const rows = readMarkRows(tx)
+      const timetable = readTimetable()
+      // Most times it is what the screens show already.
+      const shown = source?.text === textOf(rows) ? source.placed : null
+      const placed =
+        shown?.timetable === timetable ? shown : placeMarks(rows, timetable)
+      const edits = plan(rows, placed, held)
+      if (edits.length === 0) return []
+      refuseSeries(tx, edits)
+      return writeStudentEdits(edits, { tx }).undo
+    })
+    refresh()
+    return undo
+  })
 }
 
 /** Takes back one action, and nothing else. */
 export function undoMarks(edits: MarkUndo): void {
   if (edits.length === 0) return
-  writeStudentEdits(edits)
+  // The writer opens the transaction: it is the one that knows what was played.
+  writeStudentEdits(edits, {
+    check: (tx) => {
+      placeLearned(tx)
+      refuseSeries(tx, edits)
+    },
+  })
   refresh()
 }
 
@@ -183,6 +226,18 @@ function subscribe(listener: () => void): () => void {
 }
 
 export const getMarkBook = (): MarkBook => book
+
+/**
+ * The marks as the database has them now, for a read without a screen: the book of the
+ * screens stays the last good one when a read fails. This one throws then.
+ */
+export function readMarkBook(): MarkBook {
+  const rows = readMarkRows(db)
+  return buildMarkBook(
+    rows,
+    needsTimetable(rows) ? placeMarks(rows, loadTimetable()) : null,
+  )
+}
 
 export const useMarkBook = (): MarkBook =>
   useSyncExternalStore(subscribe, getMarkBook)

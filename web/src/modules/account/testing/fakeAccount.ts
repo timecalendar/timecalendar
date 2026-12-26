@@ -49,7 +49,13 @@ const signedOut = (left: Partial<Left> = {}): Left => ({
 })
 
 /** There is nothing next to what the client knows of. */
-export const NO_REST: Rest = { unsent: 0, hasOtherTabs: false }
+export const NO_REST: Rest = {
+  unsent: 0,
+  hasOtherTabs: false,
+  hasBefore: true,
+  comesBack: false,
+  aside: 0,
+}
 
 /** An account that sends nothing, for the stories and the tests only. */
 export const makeAccount = (
@@ -59,12 +65,13 @@ export const makeAccount = (
 ): FakeAccount => {
   const client = createStandInClient(scene)
   const left = makeLive<Left | null>(page.left ? signedOut(page.left) : null)
+  const identity = session.identity ?? IDENTITIES.google
   return {
     client,
     leave: (now) => left.set(signedOut(now)),
     // What the session of a student who used Google answers.
     session: {
-      identity: IDENTITIES.google,
+      identity,
       arrival: null,
       left: {
         ...left,
@@ -77,7 +84,11 @@ export const makeAccount = (
       readRest: () => Promise.resolve(NO_REST),
       endRest: () => Promise.resolve(null),
       signInHref: (method, stay) => `#${method}-${stay ? "stay" : "leave"}`,
+      signInAgainHref: (method) => `#${method}-again`,
       appleHref: "#confirm-with-apple",
+      choiceHref: "#choice",
+      join: () => client.beginJoin(identity),
+      isFull: () => true,
       end: () => {
         left.set(signedOut(page.end))
         return Promise.resolve()

@@ -1,4 +1,7 @@
-import { isoToDate, nullToUndef, type personalEvents } from "@/db"
+import { isoToDate, nullToUndef } from "@/db"
+import type { EventDate } from "@/features/calendar/data"
+
+import type { EventSeries, PersonalEventRow as Row } from "./dates"
 
 // The domain type the feature exposes, and the pure row→domain mapper that
 // isolates the TEXT-ISO storage format (D4) from ergonomic domain types (D7).
@@ -9,13 +12,10 @@ import { isoToDate, nullToUndef, type personalEvents } from "@/db"
 // without any SQLite mock.
 
 // Only what this mapper reads: the cloud sync columns belong to `@/db`.
-type PersonalEventRow = Omit<
-  typeof personalEvents.$inferSelect,
-  "exam" | "fieldStates"
->
+type PersonalEventRow = Omit<Row, "exam" | "fieldStates" | "repeat" | "partOf">
 
-export interface PersonalEvent {
-  uid: string
+/** With a day, its hours are those of this date and not of the whole series. */
+export interface PersonalEvent extends EventDate {
   title: string
   color: string
   startsAt: Date
@@ -23,6 +23,8 @@ export interface PersonalEvent {
   exportedAt: Date
   location: string | undefined
   description: string | undefined
+  /** Not there for an event that shows once. */
+  series?: EventSeries | undefined
 }
 
 // Parse a stored row into the domain type: TEXT ISO strings → Date, null
@@ -30,6 +32,8 @@ export interface PersonalEvent {
 export function rowToEvent(row: PersonalEventRow): PersonalEvent {
   return {
     uid: row.uid,
+    ...(row.day !== undefined && { day: row.day }),
+    ...(row.series && { series: row.series }),
     title: row.title,
     color: row.color,
     startsAt: isoToDate(row.startsAt),

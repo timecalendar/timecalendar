@@ -1,21 +1,39 @@
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
+import { ACCOUNT_LIMITS } from "@timecalendar/client-core/limits"
 import { ResponsiveSheet } from "@timecalendar/design/components"
-import { isTooLong } from "../business/refusedItems"
+import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
+import { dateText, markLabel, useMarkedDates } from "../business/markedDates"
+import { refusalOf, refusedTitle } from "../business/refusedItems"
 import { readRefused, useClientList } from "../business/useClientList"
 
 export type RefusedSheetProps = { open: boolean; onClose: () => void }
 
 /** The items the account refused, by name. */
 export function RefusedSheet({ open, onClose }: RefusedSheetProps) {
-  const { t } = useTranslation("account")
+  const { t, i18n } = useTranslation(["account", "calendar"])
+  const { t: say } = useTranslation("account")
   const items = useClientList(readRefused)
+  const dates = useMarkedDates()
+  const calendars = useWorkspaceStore((state) => state.calendars)
+  const isMissing = ({ kind, record }: (typeof items)[number]) =>
+    kind === "calendar" &&
+    calendars.some(({ id, missingAt }) => id === record && missingAt)
+  const nameOf = ({ kind, record, name }: (typeof items)[number]) => {
+    if (kind !== "dateMark") return name
+    const marked = dates.get(record)
+    // A date that is back shows like the others: neither removed nor changed.
+    if (!marked?.event || !marked.isHidden) return t("compare.dateOfEvent")
+    const day = marked.date?.startsAt ?? null
+    const said = dateText({ label: markLabel(marked), day }, say, i18n.language)
+    return `${marked.event.row.title} · ${said}`
+  }
   return (
     <ResponsiveSheet
       open={open}
       onClose={onClose}
-      title={t("state.itemsRefused", { count: items.length })}
+      title={t(refusedTitle(items), { count: items.length })}
       width={420}
     >
       <Stack component="ul" spacing={3} sx={{ listStyle: "none", m: 0, p: 0 }}>
@@ -26,9 +44,13 @@ export function RefusedSheet({ open, onClose }: RefusedSheetProps) {
               variant="label"
               sx={{ overflowWrap: "anywhere" }}
             >
-              {item.name}
+              {nameOf(item)}
             </Typography>
-            {isTooLong(item) && <Typography>{t("tooLong.hint")}</Typography>}
+            <Typography>
+              {t(refusalOf(item, { isMissing: isMissing(item), dates }), {
+                limit: ACCOUNT_LIMITS.calendars,
+              })}
+            </Typography>
           </li>
         ))}
       </Stack>

@@ -1,0 +1,56 @@
+{
+  "label": "Repeat",
+  "never": "Never",
+  "custom": "Custom…",
+  "choices": {
+    "day": "Every day",
+    "workdays": "Monday to Friday",
+    "week": "Every week",
+    "twoWeeks": "Every 2 weeks",
+    "month": "Every month",
+    "year": "Every year"
+  },
+  "ofMonth": "on the {date, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+  "ofYear": "{month} {date, number}",
+  "weekdays": "{every, plural, =1 {Every week} other {Every # weeks}}, {weekdays}",
+  "first": "The first event will be on {date}.",
+  "stops": "The following dates will be deleted.",
+  "stopsExcept": "The following dates will be deleted, except the ones you changed or that have tasks.",
+  "skipsMonths": "Months without a {date, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} are skipped.",
+  "skipsYears": "Years without a February 29 are skipped.",
+  "noDates": "No dates with this repeat. Change the days or the end.",
+  "end": {
+    "label": "End repeat",
+    "never": "Never",
+    "date": "On a date",
+    "times": "Number of times",
+    "until": "Until",
+    "unit": "{times, plural, one {time} other {times}}",
+    "events": "<strong>{count, plural, one {# event} other {# events}}</strong>",
+    "last": "Last date: <strong>{date}</strong>",
+    "lastClass": "Until your last class, {date}",
+    "endMissing": "Enter a date.",
+    "endBeforeStart": "The end must be after the start.",
+    "tooManyTimes": "Choose a smaller number."
+  },
+  "page": {
+    "title": "Custom repeat",
+    "every": {
+      "day": "Repeat every",
+      "week": "Repeat every",
+      "month": "Repeat every",
+      "year": "Repeat every"
+    },
+    "unit": "Unit",
+    "units": {
+      "day": "{every, plural, one {day} other {days}}",
+      "week": "{every, plural, one {week} other {weeks}}",
+      "month": "{every, plural, one {month} other {months}}",
+      "year": "{every, plural, one {year} other {years}}"
+    },
+    "days": "Days",
+    "next": "{count, plural, one {Next date} other {Next dates}}: <strong>{dates}</strong>",
+    "apply": "Apply",
+    "cancel": "Cancel"
+  }
+}

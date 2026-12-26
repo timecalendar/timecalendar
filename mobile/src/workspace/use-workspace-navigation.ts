@@ -1,10 +1,13 @@
 import { type Href, router } from "expo-router"
 
+import type { EventDate } from "@/features/calendar/data"
+
 import { useWorkspaceActions, useWorkspaceLayout } from "./store"
 import type { PersonalEventPrefill } from "./types"
 
-function eventDetailsHref(uid: string): Href {
-  return `/event-details/${encodeURIComponent(uid)}` as Href
+export function eventDetailsHref({ uid, day }: EventDate): Href {
+  const search = day === undefined ? "" : `?day=${day}`
+  return `/event-details/${encodeURIComponent(uid)}${search}` as Href
 }
 
 /**
@@ -22,11 +25,11 @@ export function useWorkspaceNavigation() {
 
   return {
     openEvent: (
-      uid: string,
+      date: EventDate,
       options?: { readonly dayKey?: string | undefined },
     ) => {
       if (layout.usesSplitView) {
-        actions.selectEvent(uid, {
+        actions.selectEvent(date, {
           dayKey: options?.dayKey,
           openInspector: true,
         })
@@ -34,11 +37,11 @@ export function useWorkspaceNavigation() {
       }
       // Record the active event even in compact mode so unfolding mid-session
       // seamlessly opens Calendar + Inspector on this exact event.
-      actions.selectEvent(uid, {
+      actions.selectEvent(date, {
         dayKey: options?.dayKey,
         openInspector: false,
       })
-      router.push(eventDetailsHref(uid))
+      router.push(eventDetailsHref(date))
     },
 
     openTasks: (options?: { readonly asCompanion?: boolean }) => {

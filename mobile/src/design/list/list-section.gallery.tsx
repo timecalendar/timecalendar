@@ -80,6 +80,36 @@ function TitledFixture() {
   return <Page>{(onPress) => <TitledRows onPress={onPress} />}</Page>
 }
 
+function ElementFooterFixture() {
+  const { t } = useTranslation()
+  return (
+    <Page>
+      {(onPress) => (
+        <ListSection
+          testID="gallery-list-section-element-footer"
+          footer={
+            <View style={styles.footerLines}>
+              <ThemedText type="label">
+                {t("gallery.listSection.footerStrong")}
+              </ThemedText>
+              <ThemedText type="footnote" tone="secondary">
+                {t("gallery.listSection.footerDetail")}
+              </ThemedText>
+            </View>
+          }
+        >
+          <ListRow
+            label={t("gallery.listRow.label")}
+            trailing="chevron"
+            onPress={onPress}
+            testID="gallery-list-section-element-footer-row"
+          />
+        </ListSection>
+      )}
+    </Page>
+  )
+}
+
 function SingleFixture() {
   const { t } = useTranslation()
   return (
@@ -93,6 +123,48 @@ function SingleFixture() {
             testID="gallery-list-section-single-row"
           />
         </ListSection>
+      )}
+    </Page>
+  )
+}
+
+function LoneActionFixture() {
+  const { t } = useTranslation()
+  return (
+    <Page>
+      {(onPress) => (
+        <>
+          <ListSection>
+            <ListRow
+              label={t("gallery.listRow.label")}
+              onPress={onPress}
+              testID="gallery-list-section-alone"
+            />
+          </ListSection>
+          <ListSection>
+            <ListRow
+              label={t("gallery.listRow.destructive")}
+              destructive
+              onPress={onPress}
+              testID="gallery-list-section-alone-destructive"
+            />
+          </ListSection>
+          <ListSection>
+            <ListRow
+              label={t("gallery.listRow.disabled")}
+              disabled
+              onPress={onPress}
+              testID="gallery-list-section-alone-disabled"
+            />
+          </ListSection>
+          <ListSection>
+            <ListRow
+              label={t("gallery.stress.title")}
+              onPress={onPress}
+              testID="gallery-list-section-alone-long"
+            />
+          </ListSection>
+        </>
       )}
     </Page>
   )
@@ -230,6 +302,7 @@ function HeaderDetailFixture() {
 }
 
 const styles = StyleSheet.create({
+  footerLines: { gap: Spacing.half },
   headerGap: { marginTop: Spacing.four },
   scroll: { paddingTop: Spacing.four },
   fill: { flex: 1 },
@@ -242,7 +315,9 @@ const meta: GalleryMeta<ListSectionProps> = {
   component: ListSection,
   stories: [
     "Titled",
+    "ElementFooter",
     "Single",
+    "LoneAction",
     "SeamComparison",
     "LongStrings",
     "HeaderDetail",
@@ -256,9 +331,19 @@ export const Titled: Story = {
   render: () => <TitledFixture />,
 }
 
+export const ElementFooter: Story = {
+  name: "gallery.listSection.story.elementFooter",
+  render: () => <ElementFooterFixture />,
+}
+
 export const Single: Story = {
   name: "gallery.listSection.story.single",
   render: () => <SingleFixture />,
+}
+
+export const LoneAction: Story = {
+  name: "gallery.listSection.story.loneAction",
+  render: () => <LoneActionFixture />,
 }
 
 export const SeamComparison: Story = {

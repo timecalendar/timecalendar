@@ -13,6 +13,7 @@ import type {
   SyncRequest,
 } from "../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../src/sync/contract"
+import { isDateOf, isRepeat } from "./dateParts"
 import type {
   ServerState,
   StoredField,
@@ -46,8 +47,9 @@ const CAN_BE_NULL: Record<string, readonly string[]> = {
   calendar: ["color"],
   subject: ["title", "color", "emoji", "note", "exam", "hidden"],
   classMark: ["hidden", "exam"],
-  personalEvent: ["location", "description", "exam"],
+  personalEvent: ["location", "description", "exam", "repeat", "partOf"],
   task: [],
+  dateMark: [],
 }
 
 /** Once cleaned: an id that is blank or too long has become empty. */
@@ -71,6 +73,11 @@ function isValid(field: string, value: Json): boolean {
     case "class":
     case "time":
       return isObject(value)
+    case "repeat":
+      return isRepeat(value)
+    case "partOf":
+    case "date":
+      return isDateOf(value)
     default:
       return typeof value === "string"
   }
@@ -183,7 +190,7 @@ class Server {
     const isWinning = (name: string) => {
       const present = record.fields[name]
       if (!present) return true
-      if (name === "class") return false
+      if (name === "class" || name === "date") return false
       const isNewerHere = present.version > this.#seenBy(change, record, name)
       return !(
         isNewerHere &&
@@ -237,26 +244,38 @@ class Server {
     return { version, older }
   }
 
-  #mark(kind: string, record: string, discarded?: Fields): number {
+  /** A field of `content` without a version is written by this very change. */
+  #mark(
+    kind: string,
+    record: string,
+    content?: Record<string, { value: Fields[string]; version?: number }>,
+  ): number {
     const version = ++this.#state.account.version
+    const discarded: Record<string, Fields[string]> = {}
+    const discardedVersions: Record<string, number> = {}
+    for (const [name, field] of Object.entries(content ?? {})) {
+      discarded[name] = field.value
+      discardedVersions[name] = field.version ?? version
+    }
     this.#store({
       kind,
       record,
       version,
       deleted: true,
-      ...(discarded && { discarded }),
+      ...(content && { discarded, discardedVersions }),
     })
     return version
   }
 
   /**
    * Leaves a marker, also for an item the server never knew. An event goes with
-   * its tasks: one unseen text among them all, and each carries its content.
+   * its tasks, which may be here without it: one unseen text among them all, or
+   * one task moved there unseen, and each carries its content.
    */
   #remove(change: AnyChange, kind: KindName): number {
     const { record: id } = change
     const present = this.#find(kind, id)
-    if (!isLive(present)) return this.#mark(kind, id)
+    const marker = isLive(present) ? null : this.#mark(kind, id)
     const tasks = this.#state.records.filter(
       (task): task is LiveRecord =>
         kind === "personalEvent" &&
@@ -264,28 +283,45 @@ class Server {
         ownerEventOf(valuesOf(task)) === id,
     )
     const items = [
-      present,
+      ...(isLive(present) ? [present] : []),
       ...tasks.toSorted((a, b) => (a.record < b.record ? -1 : 1)),
     ]
-    const hasUnseenText = items.some((item) =>
-      KINDS[item.kind as KindName].offeredBack.some(
-        (name: string) =>
-          (item.fields[name]?.version ?? 0) > this.#seenBy(change, item, name),
-      ),
+    // Without a list, or with something else in its place, only `seen` decides.
+    const shown = Array.isArray(change.tasks)
+      ? change.tasks.slice(0, ACCOUNT_LIMITS.shownTasks)
+      : undefined
+    const isNotShown = (item: LiveRecord) =>
+      item !== present && shown?.includes(item.record) === false
+    const hasUnseen = items.some(
+      (item) =>
+        isNotShown(item) ||
+        [
+          ...KINDS[item.kind as KindName].offeredBack,
+          ...(item === present ? [] : ["owner"]),
+        ].some(
+          (name) =>
+            (item.fields[name]?.version ?? 0) >
+            this.#seenBy(change, item, name),
+        ),
     )
     const [version = 0] = items.map((item) =>
-      this.#mark(
-        item.kind,
-        item.record,
-        hasUnseenText ? valuesOf(item) : undefined,
-      ),
+      this.#mark(item.kind, item.record, hasUnseen ? item.fields : undefined),
     )
-    return version
+    return marker ?? version
   }
 
   #delete(change: AnyChange, kind: KindName): Outcome {
     if (!KINDS[kind].deletable) return refuseAll("not_deletable")
     const present = this.#find(kind, change.record)
+    const owner =
+      change.withEvent && kind === "task" && isLive(present)
+        ? present.fields["owner"]
+        : undefined
+    // It goes with its event, and another device moved it later: it stays there.
+    if (owner && isLive(present)) {
+      const { older } = this.#decide(change, { owner: owner.value }, present)
+      if (older.length > 0) return { status: "older", version: owner.version }
+    }
     const isDeleted = present !== undefined && !isLive(present)
     const version = isDeleted ? present.version : this.#remove(change, kind)
     return { status: "ok", version }
@@ -429,6 +465,19 @@ class Server {
   #change(change: AnyChange, fields: Fields, present: LiveRecord): Outcome {
     const added = this.#addAgain(change, fields, present)
     if (added) return added
+    // The deletion of the event had not seen this task: all of it is offered back.
+    const winning = this.#decide(change, fields, present).winning
+    const moved =
+      "owner" in winning &&
+      this.#find("personalEvent", ownerEventOf(fields) ?? "")
+    if (moved && !isLive(moved))
+      return {
+        status: "gone",
+        version: this.#mark(present.kind, present.record, {
+          ...present.fields,
+          ...winning,
+        }),
+      }
     const { version, older } = this.#write(change, fields, present)
     if (version !== null)
       return { status: "ok", version, ...(older.length > 0 && { older }) }
@@ -470,7 +519,8 @@ class Server {
       "version" in outcome
         ? outcome.version
         : (this.#find(change.kind, change.record)?.version ?? 0)
-    const status = change.delete ? "gone" : "older"
+    const isGone = change.delete || outcome.status === "gone"
+    const status = isGone ? "gone" : "older"
     for (const id of (change.replaces ?? []).slice(-ACCOUNT_LIMITS.replaces))
       if (!accepted.some(({ result }) => result.id === id))
         accepted.push({ result: { id, status, version }, written: null })

@@ -1,7 +1,7 @@
 // The widgets feature's data sub-barrel: the pure snapshot builder, the
 // debounced publisher and the app-lifetime sync hook that feeds the native
 // home/lock screen widgets (modules/schedule-widget).
-export { useExamEventUids } from "./exam-uids"
+export { readExamEventUids, useExamEventUids } from "./exam-uids"
 // The reset path (environment switch): drops the stored snapshot so no home or
 // lock screen widget keeps drawing the previous backend's classes.
 export { clearSnapshot as clearWidgetSnapshot } from "./native-bridge"
@@ -11,6 +11,7 @@ export {
   type WidgetSnapshotPublisher,
   type WidgetSnapshotSink,
 } from "./publisher"
+export { readWidgetSnapshot } from "./read-snapshot"
 export {
   buildWidgetSnapshot,
   type BuildWidgetSnapshotInput,

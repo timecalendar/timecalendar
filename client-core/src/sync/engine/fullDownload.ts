@@ -19,11 +19,14 @@ const isDataOf = (
   memory.server === server
 
 /**
- * The queue and the offers of another account mean nothing in this one. The
- * comparison knows accounts and not servers: the same account of another server
- * is another account.
+ * The queue of another account means nothing in this one. The offers stay for the
+ * same person only (D02, 11). The comparison knows accounts and not servers: the
+ * same account of another server is another account.
  */
-function leaveOther(device: Snapshot): {
+function leaveOther(
+  device: Snapshot,
+  areOffersKept: boolean,
+): {
   device: Snapshot
   operations: readonly SyncOperation[]
 } {
@@ -33,13 +36,13 @@ function leaveOther(device: Snapshot): {
       ...device,
       memory: memory && { ...memory, account: "" },
       queue: [],
-      offers: [],
+      offers: areOffersKept ? offers : [],
     },
     operations: [
       ...(queue.length > 0
         ? [{ do: "unqueue" as const, ids: queue.map(({ id }) => id) }]
         : []),
-      ...offers.map(({ kind, record }) => ({
+      ...(areOffersKept ? [] : offers).map(({ kind, record }) => ({
         do: "dropOffer" as const,
         offer: { kind, record },
       })),
@@ -75,10 +78,11 @@ export function meetAccount(
 ): Met {
   const { account, epoch, position, restores } = download
   const { memory } = input.device
+  const isSamePerson = memory?.person === input.person
   const isOurs = isDataOf(memory, { account, server })
   const { device, operations } = isOurs
     ? { device: input.device, operations: [] }
-    : leaveOther(input.device)
+    : leaveOther(input.device, isSamePerson)
   const comparison = compare({ ...input, device, download, account: "open" })
   const next: SyncMemory = {
     status: "on",

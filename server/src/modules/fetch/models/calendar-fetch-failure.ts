@@ -6,6 +6,7 @@ import { LinkRefusedError } from "modules/shared/http/link-refusal"
 export type CalendarFetchClassification =
   | "timeout"
   | "connection_reset"
+  | "connection_refused"
   | "rate_limited"
   | "bad_gateway"
   | "service_unavailable"
@@ -35,6 +36,7 @@ export type CalendarFetchFinalDisposition =
 const transient = new Set<CalendarFetchClassification>([
   "timeout",
   "connection_reset",
+  "connection_refused",
   "rate_limited",
   "bad_gateway",
   "service_unavailable",
@@ -129,6 +131,8 @@ export const classifyCalendarFailure = ({
     case 401:
     case 403:
       return "authentication"
+    case 408:
+      return "timeout"
     case 429:
       return "rate_limited"
     case 502:
@@ -148,10 +152,42 @@ export const classifyCalendarFailure = ({
       : (error as NodeJS.ErrnoException)?.code
   if (code === "ECONNABORTED" || code === "ETIMEDOUT") return "timeout"
   if (code === "ECONNRESET") return "connection_reset"
+  if (code === "ECONNREFUSED") return "connection_refused"
   if (code && tlsCodes.has(code)) return "tls"
   if (code && dnsCodes.has(code)) return "dns_permanent"
   if (code === "ERR_INVALID_URL") return "invalid_url"
   return "unknown"
+}
+
+/**
+ * What came back from the school. `ui_link` is read in the link, so it also covers a
+ * school that did not answer: the cause tells. A refusal that is a redirection comes
+ * from our own relay, which then did not ask the school. We refuse some links before
+ * asking anybody.
+ */
+export const answerOf = ({
+  classification,
+  error,
+}: {
+  classification: CalendarFetchClassification
+  error: unknown
+}): CalendarFetchClassification => {
+  const isFailure = error instanceof CalendarFetchFailure
+  // Only an error we could not name: an empty calendar is also a bad request.
+  if (
+    classification === "unknown" &&
+    !isFailure &&
+    error instanceof BadRequestException
+  )
+    return "refused"
+  const cause = isFailure ? error.originalCause : error
+  if (!(cause instanceof AxiosError)) return classification
+  if (classification === "ui_link")
+    return classifyCalendarFailure({ error: cause })
+  const status = cause.response?.status ?? 0
+  const isFromRelay =
+    classification === "authentication" && status >= 300 && status < 400
+  return isFromRelay ? "refused" : classification
 }
 
 export const retryAfterDelayMs = (header: unknown, now: number): number => {

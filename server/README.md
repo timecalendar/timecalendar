@@ -132,9 +132,10 @@ them works as before.
 Locally, `worker.config.mjs` sets them. The deployment sets the values of preprod
 and production, which are not there yet.
 
-The ID token of the phone says in `identity_provider` how the student signed in:
-`google`, `apple`, or no such claim for a password. The student can choose Google
-or Apple on the page for an email address, so only this claim is sure.
+The ID token of the phone and of the website says in `identity_provider` how the
+student signed in: `google`, `apple`, or no such claim for a password. The student
+can choose Google or Apple on the page for an email address, so only this claim is
+sure.
 
 Two clients have a secret. The local values, for the settings that will hold them:
 
@@ -185,6 +186,79 @@ SELECT "url", "createdAt" FROM "calendar_failure" WHERE "id" = '<link reference>
 
 A message without a reference had no link, or the link could not be saved: ask the person for it.
 
+Some students scan the code that opens their account (Hyperplanning, Moodle, a one-time password) in place of the link.
+The server refuses these codes and never keeps them. The message then says "login code, not kept" in place of the site:
+tell the person to look for the link of the calendar, and never ask for the code.
+
+## Calendars that stopped
+
+A calendar is refreshed only when a student opens the app, so an old date alone means nothing. Each refresh writes one
+row in `calendar_refresh`: the last success, or when the series of failures began and on how many days a refresh failed.
+`POST /v1/calendars/sync` then adds an optional `problem` to a calendar:
+
+| `state` | When | What helps |
+| --- | --- | --- |
+| `link_dead` | It failed for 5 days, on 3 different days, with an answer of the school, and 3 other links of the same host worked in the last 5 days | A new link |
+| `school_silent` | It failed for 5 days, on 3 different days, and no other link of the same host worked in the last 5 days | Waiting. A new link too after 30 days (`needsNewLink`) |
+
+Between the two there is no `problem`: only the date of the last refresh is known. The numbers and the reasons are in
+`src/modules/calendar/helpers/refresh-problem.ts`. `isEmpty` says that the link still opens without any class, which can
+also be the end of the classes.
+
+`calendar_sync_total` has a `host` label for the busiest sites (`WATCHED_UPSTREAM_HOSTS`), `other` for the rest. This
+finds a site that worked and stopped for 12 hours, often because the school cancelled its links:
+
+```promql
+sum by (host) (increase(calendar_sync_total{action="update", host!="other", status="error"}[12h]))
+  / sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) > 0.8
+and sum by (host) (increase(calendar_sync_total{action="update", host!="other", status="success"}[7d] offset 12h))
+  / sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[7d] offset 12h)) >= 0.6
+and sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) >= 30
+```
+
+## Phones that refresh in the background
+
+An app that can refresh without the student says so with `refreshesInBackground: true` on its subscription. With
+`BACKGROUND_REFRESH_ENABLED=true` the server then starts that phone in two ways:
+
+- the alerts about the timetable also have `content-available`;
+- one message a day, spread between 4:00 and 5:00 UTC, shows nothing and has the action `calendar_refresh`. A
+  subscription with notifications off gets none. A message that could not leave before 5:00 is dropped: to miss a day
+  is accepted, to send it twice is not.
+
+The value of the subscription and the setting are read right before each message leaves.
+
+The phone answers with `background: true` on its refresh request. It gets what is stored: no school is asked,
+`lastAccessedAt` does not move, and the student is not counted as active.
+
+The setting is off by default. In a deployment it is `timecalendar.backgroundRefreshEnabled` of the chart, read when the
+server starts: change the value, then restart the server pods, without a new image. Once it is off, the messages that
+still wait are not sent, and the alerts leave without `content-available`.
+
+`push_notifications_sent_total` and the `calendar_sync_batch_*` measures have a `background` label.
+
+## Why an import failed
+
+`POST /calendars` answers a link that gives no calendar with the same status and fields as always, and with
+`importFailure`: a stable `reason`, the `software` of the school and the page that gives the right link. The website and
+the phone app choose their explanation from it. The rules are in `src/modules/import-failure/`: `link-mistake.ts` reads
+the pasted text before the school is asked, and `school-sites.ts` holds what we know of each school. A text refused there
+is never opened, so a rule must refuse no link that works.
+
+The pasted link is opened as it is. When it fails for good, `correct-link.ts` reads the link the student meant (a missing
+"https", spaces of a photo, the lost end of a token) and the server opens that one. It is saved only when it returns
+classes. No rule guesses a letter of a token: another token can be the timetable of somebody else.
+`calendar_link_corrected_total{rule, outcome}` counts them. A slow school is asked up to 3 times in 13 seconds, less than
+what installed apps wait for.
+
+Two metrics tell if students recover, without any link or identifier:
+
+```promql
+sum by (reason) (increase(calendar_import_recovered_total[7d]))
+/ on (reason) sum by (reason) (label_replace(
+  increase(calendar_import_total{outcome!="success", after_failure="false"}[7d]), "reason", "$1", "outcome", "(.*)"))
+```
+
 ## Delete a calendar on request
 
 Nothing the server exposes over HTTP deletes a calendar. Several devices can hold the same one, so removing it in an
@@ -205,8 +279,9 @@ one with a command, when the person asks for it in writing.
 
 3. Paste the whole id or token when the command asks for it, one calendar at a time. Do not put it on the command line,
    where the shell would keep it.
-4. Read the day the calendar was last opened. A recent day means that a device still uses it, perhaps not this
-   person's: ask them before you go on.
+4. The command refuses a calendar that an account still holds. For the others, read the day the calendar was last
+   opened: it is the only sign of another device. When it is later than the person's own last use, ask them before you
+   go on.
 5. Type `delete` to confirm. Any other answer deletes nothing.
 
 The classes, the subject colours, the change log and the notification links of the calendar go with it, and nothing can
@@ -214,6 +289,111 @@ bring them back. A device that still holds the calendar no longer receives its c
 
 What you paste does not show on the screen, and the command never prints the token, the id, the name or the school
 address of the calendar. Do not copy the token into a ticket or a message.
+
+### A calendar of an account
+
+The list of an account's calendars goes with the account, so the request must come first.
+
+1. Get the confirmation from the account's address, as for a deletion ("Who is asking" in the runbook of support). A
+   support code finds an account and proves nothing.
+2. Tell the person that every phone or tablet that keeps these calendars will receive no more changes, and that they can
+   add the link again.
+3. Run `copy-data` for the account and open the file as the runbook says. Note the ids with
+   `jq -r '.calendars[].calendarId' copy.json`. Read the names only when the person wants some of the calendars deleted.
+   Then delete the file.
+4. Tell the person to delete the account now, or do it with `delete`. To keep the account, they remove the calendar in
+   the app instead.
+5. Run `calendar:delete` once for each id, then delete your note. When it refuses, the copy stays: tell the person that
+   somebody still uses it, and nothing more.
+
+When the account is already gone, ask the person to write from the contact form of an app that still has the calendar.
+Without one, our copy goes a year after its last use.
+
+Never search by link, name, school, address or date. A whole class adds the same link, and each student has a calendar
+of their own.
+
+## When the job of the unused accounts fails
+
+**First, stop two jobs.** Note the values of `UNUSED_ACCOUNTS_CRON` and `UNUSED_LOGINS_CRON`, empty both, and start the server again. With a
+wrong login server, the second job erases the logins of real students, and nothing can bring them back. Only an error about full or disabled
+mailboxes, and nothing else, needs neither this nor anything below.
+
+Some accounts are unused for 23 months and nobody can be written to: their login is gone, it has no address, or the address is refused for
+good. Their last 30 days start without an email. The job starts none and fails when something looks wrong with the login server, because a
+wrong one, or an old copy of the right one, does not know these people either. No account is lost while it fails or while it is stopped.
+
+The error says "the 30 days of … accounts that nobody can be written to did not start", then why:
+
+- **"more than 10 in one run"**: the job stopped there, and wrote to nobody after that. The login server does not know these logins or their
+  addresses, or the mail server refuses the addresses. [Check the login server](#check-the-login-server) first. If it is right, check the
+  mail server: one that is set up wrongly can refuse every address as unknown.
+- **"the login of the account used last cannot be read"**, the same for **"created last"**, **"the login server gives no address"**, or **"no
+  other account can show that the login server is right"**: [check the login server](#check-the-login-server). An old copy often knows the
+  account used last, and not the one created last.
+- **"the run stopped early"**: 10 accounts failed in a row, at the login server or at the mail server. The error starts with the reason of
+  the last one. Repair that first.
+
+The error can also say "… emails were not sent: The mail server failed", then the error code (such as EENVELOPE), the command
+and the numbers of the last reply:
+
+- **"RCPT TO" with a number such as 550 or 553, at each run, while other emails leave**: the mail server refuses one address, and we cannot
+  read why. The account gets no date and stays longer than 24 months, until a person acts. The oldest accounts come first, so 10 of them
+  stop the job for everybody after them. Do not wait for the tenth. Look up the reply in the documentation of the mail service. When it is
+  about the address, add it to `REFUSED_FOR_GOOD`, with a test and a review. When it is about us, repair that.
+
+"… mailboxes are full or disabled" needs nothing from you, but the run counts as failed each time. The job tries them at each run until the
+account is unused for 24 months, and then counts them as closed.
+
+When both servers are right and more than 10 accounts are really in this case, for example after a long pause, raise `MAX_UNREACHABLE` in
+`src/modules/account/deletion/deletion.constants.ts`, with a review. It is no setting on purpose. When only the login of the account used
+or created last is gone, the job works again as soon as somebody else opens the app, or starts an account.
+
+At the end, [start the two jobs again](#start-the-two-jobs-again).
+
+### Dates that started by mistake
+
+When dates start without an email, the job writes a warning in the log: "The last 30 days of … accounts started without an email". Did they
+start with a wrong login server, or a wrong mail server? The accounts are deleted 30 days after that warning at the earliest. In this order:
+
+1. Stop two jobs. Note the values of `UNUSED_ACCOUNTS_CRON` and `UNUSED_LOGINS_CRON`, empty both, and start the server again. With a wrong
+   login server, the second job erases the logins of real students, and nothing can bring them back.
+2. Repair the login server or the mail server, and [check the login server](#check-the-login-server).
+3. Forget the dates, in a running server container, in the server's folder. The first command changes nothing and gives a sentence to type
+   back. Run it again at the end: it must count 0.
+
+   ```sh
+   npm run support -- forget-warnings
+   npm run support -- forget-warnings --confirm "THE SENTENCE"
+   ```
+
+4. [Start the two jobs again](#start-the-two-jobs-again). The 30 days start again at the next run.
+
+It forgets the date of every unused account: who already had the email receives it a second time. Students notice nothing else: sync goes on.
+
+### Check the login server
+
+Until this is done, `UNUSED_ACCOUNTS_CRON` and `UNUSED_LOGINS_CRON` stay empty.
+
+`KEYCLOAK_ADMIN_URL` and `OIDC_ISSUER` must name the login server that the students use, and its database must not be an older copy. Its
+client must be allowed to read the email address of a login. `DATABASE_URL` must name the database of the same students. Then count, in a
+running server container, in the server's folder. This erases nothing:
+
+```sh
+npm run support -- unused-logins
+```
+
+"Logins" minus "Logins without an account" is about how many logins belong to an account. When this is lower than "Accounts", accounts miss
+their login: a few can be true, many mean a wrong server or an old copy. "Logins" alone says nothing. For one account,
+`npm run support -- look-up` says whether its login is there.
+
+### Start the two jobs again
+
+1. Was the login server or the mail server wrong? An earlier run may have started dates with it, and the first job deletes those accounts when
+   their 30 days are over. Forget the dates first: step 3 of [Dates that started by mistake](#dates-that-started-by-mistake).
+2. Run `npm run support -- unused-logins` once more, in a running server container, in the server's folder. "Which the job would erase now"
+   is the number of logins that the second job erases, 100 at each run. When you cannot explain it, `UNUSED_LOGINS_CRON` stays empty.
+3. Give the two settings the values you noted, and start the server again. One that was empty before stays empty: after a restore of the
+   database, `UNUSED_LOGINS_CRON` waits for step 7 [below](#after-restoring-the-database).
 
 ## After restoring the database
 
@@ -295,12 +475,51 @@ When the old database is lost, so are the deletions that had no record yet: writ
 
 8. Start the server.
 
+A student who says that a calendar disappeared can add it again. Support can also bring back the one that was removed, for 30 days, with
+`deleted-items` and `bring-back`. The name of a copy that had gone into it is not kept.
+
 The replay can be run again at any time. An account that the same person started after a deletion is kept. A record that cannot be read stops
 it before any change. When the server starts, its job erases the logins that a restored login server would have brought back.
 
 A login whose account is not in the copy can stay after the replay. The job of unused logins erases it once it is back.
 
 The commands print counts. `finish-deletions` and `safeguards` also print ids of accounts, and no command prints a login.
+
+## The sync on the real server
+
+The simulator of `client-core/` plays its scripts on this server too, with Postgres and signed tokens. Redis has no
+part in it: the queue and the rate limits are replaced. The scripts use the local stack like the other tests, in a
+test database that they make beside the one of `DATABASE_URL`.
+
+```sh
+SIMULATE="--minutes 2" pnpm simulate                  # random scripts, about one in a second
+SIMULATE="--cases" pnpm simulate                      # those written by hand
+SIMULATE="--case 'contract 5'" pnpm simulate          # one of them, step by step
+pnpm simulate:bugs                                    # bugs planted in the server: each one must be found
+```
+
+`nightly-sync-simulation.yml` runs an hour of it every night, and opens an issue with the script when it fails.
+
+The load of the sync, on three built servers and a database that the command makes and removes:
+
+```sh
+pnpm perf:sync-load --seconds 300 --accounts 2200     # about eight minutes: a shorter one has too few imports
+pnpm perf:sync-load --output report.json              # 18,000 accounts and ten minutes, on a calm computer
+```
+
+It fails when a limit of `design.md` is not met, and the report lists them all. Never run it against a shared server.
+
+- **Before it measures,** it makes Postgres write everything to the disk and waits until the disk is calm. It stops
+  after three minutes when something else keeps writing.
+- **The return over 5 seconds** is played five times. The limits count for all its requests together and for each
+  return alone, and `each` shows the five.
+- **`--memory 768`** holds each server to 768 MiB without swap, as in production. It needs Linux with systemd, and says
+  so when it cannot. A server that stops is a limit that is not met.
+- **The machine:** the report gives the kind of processor, how long the processors waited for the disk, their idle
+  time, how long they worked for the servers, the limit of its heap, its memory before the first return
+  and the most that it held. Where the system does not say it, the report says "not known". Linux does.
+- **`--return-without-imports`** tells what the imports cost the devices that come back. That run always fails: nobody
+  measured these imports, so their limits are not met.
 
 ## Installed versions
 

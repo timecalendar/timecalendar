@@ -78,7 +78,7 @@ it("is mentioned in no other file", () => {
     .readdirSync(SRC, { recursive: true, encoding: "utf8" })
     .map((file) => file.split(path.sep).join("/"))
     .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
-    .filter((file) => !OWN.test(file))
+    .filter((file) => !OWN.test(file) && !file.startsWith("test-support/"))
   const mentions = files.filter((file) =>
     MENTION.test(fs.readFileSync(path.join(SRC, file), "utf8")),
   )
@@ -97,6 +97,21 @@ it("is mentioned in no text of another screen", () => {
   expect(others(fr, /(un|votre|ce) compte\b|compte timecalendar/i)).toEqual(
     SAID_IN_AN_ACCOUNT,
   )
+})
+
+// The galleries are for developers only, tested below.
+it("has no stand-in for the real client in the app that students get", () => {
+  const files = fs
+    .readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .map((file) => file.split(path.sep).join("/"))
+    .filter((file) => /\.tsx?$/.test(file) && !file.startsWith("test-support/"))
+    .filter((file) => !/\.(test|gallery|gallery\.test)\.tsx?$/.test(file))
+  const usesStandIn = (file: string) =>
+    /client-core\/(sync\/testing|test)/.test(
+      fs.readFileSync(path.join(SRC, file), "utf8"),
+    )
+  expect(files).toContain("features/account/data/account-context.ts")
+  expect(files.filter(usesStandIn)).toEqual([])
 })
 
 describe("the routes of the account", () => {

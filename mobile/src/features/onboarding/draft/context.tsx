@@ -1,12 +1,15 @@
 import {
   createContext,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
   useContext,
   useReducer,
   useState,
 } from "react"
 
 import { isDevVariant } from "@/config/variant"
+import type { FailedImport } from "@/features/calendar-sources/data"
 import type { ExportGuidePinnedSnapshot } from "@/features/export-guides/data"
 import type { SchoolListItem } from "@/features/school-selection/data"
 import { useHoldOtaReload } from "@/updates"
@@ -26,9 +29,14 @@ export interface ImportDraftValue {
   readonly setUnlistedInstitution: (schoolName: string) => void
   readonly setCalendarName: (name: string) => void
   readonly clearDraft: () => void
-  /** The subscription of a calendar that the server no longer has, when this journey adds it again. */
+  /** The subscription that takes the new link, when this journey adds a calendar again. */
   readonly missingSubscriptionId?: string | undefined
-  readonly setMissingSubscriptionId: (subscriptionId: string) => void
+  readonly setMissingSubscriptionId: (
+    subscriptionId: string | undefined,
+  ) => void
+  /** The last link that gave no calendar, kept until one does. */
+  readonly failedImport: FailedImport | null
+  readonly setFailedImport: Dispatch<SetStateAction<FailedImport | null>>
   readonly seedDevelopmentCompletion: (
     draft: CalendarImportDraft,
     snapshot: ExportGuidePinnedSnapshot,
@@ -45,6 +53,8 @@ const NO_DRAFT: ImportDraftValue = {
   setCalendarName: noop,
   clearDraft: noop,
   setMissingSubscriptionId: noop,
+  failedImport: null,
+  setFailedImport: noop,
   seedDevelopmentCompletion: () => false,
 }
 
@@ -57,8 +67,9 @@ export function ImportDraftProvider({ children }: { children: ReactNode }) {
     undefined,
     initialImportJourneyState,
   )
-  // Set by the first screen, for as long as this journey lasts.
+  // Set by the school list: another school than that of the calendar takes it away.
   const [missingSubscriptionId, setMissingSubscriptionId] = useState<string>()
+  const [failedImport, setFailedImport] = useState<FailedImport | null>(null)
   const setListedInstitution = (school: SchoolListItem) =>
     dispatch({ type: "set-listed", school })
   const setUnlistedInstitution = (schoolName: string) =>
@@ -68,6 +79,7 @@ export function ImportDraftProvider({ children }: { children: ReactNode }) {
   const clearDraft = () => {
     dispatch({ type: "clear" })
     setMissingSubscriptionId(undefined)
+    setFailedImport(null)
   }
   const seedDevelopmentCompletion = (
     draft: CalendarImportDraft,
@@ -87,6 +99,8 @@ export function ImportDraftProvider({ children }: { children: ReactNode }) {
     clearDraft,
     missingSubscriptionId,
     setMissingSubscriptionId,
+    failedImport,
+    setFailedImport,
     seedDevelopmentCompletion,
   }
   return (

@@ -1,13 +1,20 @@
-import type { EventFields } from "@timecalendar/client-core/events"
+import type { Day, EventFields } from "@timecalendar/client-core/events"
+import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import { renderHook } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { AccountRows } from "../../sync/store/accountRows"
 import { createAccountStore } from "../../sync/store/accountStore"
 import { join } from "../../sync/testing/memory"
-import { queueEdit } from "../../sync/testing/queueEdit"
+import { datesInRange } from "../business/eventDates"
 import { buildTaskList, type TaskList } from "../business/taskList"
 import { countTasksLeftBy } from "../business/tasks"
 import { useWorkspaceEvents } from "../business/useWorkspaceEvents"
+import {
+  BASKET,
+  hideDate,
+  ON_FRIDAY,
+  storeSeries,
+} from "../testing/weeklySeries"
 import {
   makeEventData,
   makeSynced,
@@ -18,7 +25,7 @@ import type { CalendarEventData } from "../types"
 import { useWorkspaceStore, workspaceActions } from "./calendarStore"
 import * as taskEdits from "./taskEdits"
 import { createMemoryBackend, type WorkspaceBackend } from "./workspaceBackend"
-import type { TaskRow } from "./workspaceRows"
+import type { PersonalEventRow, TaskRow } from "./workspaceRows"
 import { type WorkspaceWork, writeWorkspace } from "./workspaceWriter"
 
 const NOW = new Date("2026-12-14T00:00:00.000Z")
@@ -118,7 +125,9 @@ const addEvent = async () => {
 }
 /** An event as the timetable shows it. */
 const personalEvent = (id: string) => {
-  const event = workspace().events.find(({ personalId }) => personalId === id)
+  const event = workspace().events.once.find(
+    ({ personalId }) => personalId === id,
+  )
   if (!event) throw new Error(`No event ${id}`)
   return event
 }
@@ -319,9 +328,9 @@ describe("the tasks of a class", () => {
     await inOtherTab(taskEdits.addTask(target, "Quatre"))
     await workspaceActions.moveTask(target, first, "down")
     expect(textsOf(target)).toEqual(["Trois", "Un", "Deux", "Quatre"])
-    expect(workspace().events.map(({ taskCount }) => taskCount)).toContainEqual(
-      { done: 1, total: 4 },
-    )
+    expect(
+      workspace().events.once.map(({ taskCount }) => taskCount),
+    ).toContainEqual({ done: 1, total: 4 })
   })
 
   it("take a text of any allowed length, and refuse the others", async () => {
@@ -409,5 +418,152 @@ describe.each([
     expect(readPage().withoutClass).toEqual(["Un", "Deux"])
     await refresh({ a: [algo, maths] })
     expect(textsOf(classOf("algo-1"))).toEqual(["Un", "Deux"])
+  })
+})
+
+describe("a task typed for a date of an event that repeats", () => {
+  /** A practice, by its day on the clock of the rule. */
+  const practice = (day: Day, date = day) => ({
+    ...algo,
+    calendarId: "personal",
+    personalId: BASKET.id,
+    day,
+    repeat: { rule: null, isOwn: false, isChanged: false },
+    start: `${date}T17:30:00.000Z`,
+    end: `${date}T19:00:00.000Z`,
+  })
+  const changedDates = () =>
+    useWorkspaceStore
+      .getState()
+      .personalEvents.filter(({ id }) => id !== BASKET.id)
+  const shownDates = () => {
+    const { events } = workspace()
+    const range = {
+      start: new Date("2026-10-01"),
+      end: new Date("2027-01-01"),
+    }
+    return datesInRange(events, range).filter(
+      ({ personalId }) => personalId !== undefined,
+    )
+  }
+  const dates = () => shownDates().map(({ start }) => start.slice(0, 10))
+
+  it("gives this date an event of its own, and nothing else moves", async () => {
+    await open()
+    await storeSeries(backend, { rows: [BASKET] })
+    const before = dates()
+    const added = await workspaceActions.addTask(
+      practice("2026-10-29"),
+      "Balle",
+    )
+    expect(added?.value).toBe(true)
+    const [own, ...others] = changedDates()
+    expect(others).toEqual([])
+    expect(own).toMatchObject({
+      title: BASKET.title,
+      repeat: null,
+      partOf: { event: BASKET.id, day: "2026-10-29" },
+      time: {
+        start: "2026-10-29T17:30:00.000Z",
+        end: "2026-10-29T19:00:00.000Z",
+      },
+    })
+    expect(await savedRows()).toMatchObject([{ owner: own!.id, text: "Balle" }])
+    expect(dates()).toEqual(before)
+
+    // The next one goes to the event that the first one moved the screen to.
+    const { to } = useWorkspaceStore.getState().moves.at(-1)!
+    expect(to?.event).toBe(own!.id)
+    const next = shownDates().find(({ personalId }) => personalId === own!.id)!
+    await workspaceActions.addTask(next, "Gourde")
+    expect(changedDates()).toHaveLength(1)
+    expect((await savedRows()).map(({ owner }) => owner)).toEqual([
+      own!.id,
+      own!.id,
+    ])
+  })
+
+  it("goes with its undo, and the date stays", async () => {
+    await open()
+    await storeSeries(backend, { rows: [BASKET] })
+    const before = dates()
+    const added = await workspaceActions.addTask(
+      practice("2026-10-29"),
+      "Balle",
+    )
+    await added?.undo()
+    expect(await savedRows()).toEqual([])
+    expect(dates()).toEqual(before)
+    expect(useWorkspaceStore.getState().failure).toBeNull()
+  })
+
+  it("is not saved for a date that another tab removed", async () => {
+    await open()
+    await storeSeries(backend, {
+      rows: [BASKET],
+      marks: [hideDate("2026-10-29")],
+    })
+    const reported = vi.spyOn(console, "error").mockReturnValue()
+    const added = await workspaceActions.addTask(
+      practice("2026-10-29"),
+      "Balle",
+    )
+    reported.mockRestore()
+    expect(added).toBeNull()
+    expect(useWorkspaceStore.getState().failure).toEqual({
+      reason: "eventChanged",
+    })
+    expect(await savedRows()).toEqual([])
+    expect(changedDates()).toEqual([])
+  })
+
+  it("is not saved when another tab cut the series before it", async () => {
+    await open()
+    const until = "2026-10-22"
+    const repeat = BASKET.repeat!
+    const second: PersonalEventRow = {
+      ...BASKET,
+      id: "second",
+      time: {
+        start: "2026-10-29T17:30:00.000Z",
+        end: "2026-10-29T19:00:00.000Z",
+      },
+      repeat: { ...repeat, from: "2026-10-29" },
+      partOf: { event: BASKET.id, day: "2026-10-29" },
+    }
+    await storeSeries(backend, {
+      rows: [{ ...BASKET, repeat: { ...repeat, until } }, second],
+    })
+    // The other part can be another event altogether, and nothing says so.
+    const reported = vi.spyOn(console, "error").mockReturnValue()
+    const added = await workspaceActions.addTask(
+      practice("2026-11-12"),
+      "Balle",
+    )
+    reported.mockRestore()
+    expect(added).toBeNull()
+    expect(await savedRows()).toEqual([])
+  })
+
+  it("goes to the date of the screen, once the event of the page repeats", async () => {
+    await open()
+    const { day: _, repeat: __, ...alone } = practice("2026-10-15")
+    // The page still shows an event alone, on its first day.
+    await storeSeries(backend, { rows: [BASKET] })
+    const start = BASKET.time.start
+    const added = await workspaceActions.addTask({ ...alone, start }, "Balle")
+    expect(added?.value).toBe(true)
+    expect(dates()).toHaveLength(10)
+    expect(await savedRows()).toHaveLength(1)
+  })
+
+  it("is saved for a changed date, which has its own", async () => {
+    await open()
+    await storeSeries(backend, { rows: [BASKET, ON_FRIDAY] })
+    const { id: personalId } = ON_FRIDAY
+    const { day: _, repeat: __, ...target } = practice("2026-10-23")
+    await workspaceActions.addTask({ ...target, personalId }, "Balle")
+    expect(await savedRows()).toMatchObject([{ owner: ON_FRIDAY.id }])
+    expect(changedDates()).toEqual([ON_FRIDAY])
   })
 })

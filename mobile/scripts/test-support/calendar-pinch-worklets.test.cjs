@@ -35,7 +35,7 @@ function tileProps(tile, settledPixelsPerHour) {
     dateKey: "2026-06-15",
     committed: true,
     columnWidth: 320,
-    textLineHeight: 13,
+    fontScale: 1,
   }
 }
 function assertLiveTile(runtime, tree, tile, scale) {
@@ -110,7 +110,12 @@ for (const [before, after] of [
       ],
       [
         runtime.canvas.HourLabel,
-        { hour: 10, label: "10:00", settledPixelsPerHour: before },
+        {
+          hour: 10,
+          label: "10:00",
+          fontScale: 2,
+          settledPixelsPerHour: before,
+        },
       ],
       [
         runtime.page.NowIndicator,
@@ -131,6 +136,12 @@ for (const [before, after] of [
       const settled = runtime.snapshot(
         runtime.render(Component, { ...props, settledPixelsPerHour: after }),
       )
+      if (Component === runtime.canvas.HourLabel) {
+        // Half of its line of 13 points, which grows to 1.2 times at most.
+        const top = Math.round((10 * after - (13 * 1.2) / 2) * 3) / 3
+        for (const label of [held, settled])
+          close(label.animated.transform[0].translateY, top)
+      }
       // Paint has two independently delivered inputs. Enumerate both one-frame
       // mixed states instead of trusting final rendered styles or an onLayout.
       const geometry = (value) =>

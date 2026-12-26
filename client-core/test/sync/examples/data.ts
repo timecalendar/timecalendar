@@ -153,7 +153,11 @@ export const field = (
   value: Fields[string],
   version: number,
   typed = MONDAY,
-): StoredField => ({ value, version, typed })
+): StoredField => ({
+  value,
+  version,
+  typed,
+})
 
 /** A record whose fields were all accepted at once, then `later` ones. */
 export function stored(
@@ -176,6 +180,16 @@ export function stored(
   const versions = Object.values(all).map((one) => one.version)
   return { kind, record, version: Math.max(...versions), fields: all }
 }
+
+/** Fields that were all written with `version`, except those of `later`. */
+export const writtenAt = (
+  version: number,
+  fields: Fields,
+  later: Record<string, number> = {},
+): Record<string, number> => ({
+  ...Object.fromEntries(Object.keys(fields).map((name) => [name, version])),
+  ...later,
+})
 
 /** `calendar` is the id of the calendar of the server, null when it is gone. */
 export const storedCalendar = (
@@ -214,3 +228,22 @@ export const request = (
   changes,
   ...rest,
 })
+
+export const SYNC = {
+  route: "POST /v1/sync",
+  is: "exchange",
+  status: 200,
+} as const
+
+/** What an answer says when nothing special happened. */
+export const page = {
+  epoch: EPOCH,
+  restart: false,
+  restores: null,
+  more: false,
+} as const
+
+/** When the changes were typed. */
+export const AT = "2026-10-04T08:55:02Z"
+export const MEANWHILE = "2026-10-04T08:58:00Z"
+export const LATER = "2026-10-04T09:05:00Z"

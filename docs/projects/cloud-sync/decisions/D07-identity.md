@@ -51,7 +51,9 @@ The login address is `sso.timecalendar.app`. It can never change once students h
 **Phones** open the system browser with the standard authorization code flow and PKCE, as a public
 client. The refresh token sits in the system's secure storage, readable after the first unlock, never
 copied to another device or to a backup. The access token stays in memory. One module refreshes, one
-request at a time. Widgets and notification handlers never refresh.
+request at a time. Widgets and notification handlers never refresh. Each sign-in gets an id of its own,
+written beside the token and beside the name of the student: these two are in different storages, a full
+phone can refuse either write, and a token whose id is not the one of the name is never used.
 
 **On iPhone, secure storage survives an uninstall.** At the first launch of an installation the app
 erases any token it finds. The student starts signed out.

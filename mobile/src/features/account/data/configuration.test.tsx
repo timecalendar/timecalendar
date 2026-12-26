@@ -33,6 +33,7 @@ const says = (
   sync: { enabled: true, minimumVersion: null },
   signIn: { offered, minimumVersion },
   newAccounts: { enabled: true },
+  repeat: { offered: false, minimumVersion: null },
 })
 const keep = (value: unknown) =>
   setString(STORAGE_KEYS.clientConfiguration, JSON.stringify(value))

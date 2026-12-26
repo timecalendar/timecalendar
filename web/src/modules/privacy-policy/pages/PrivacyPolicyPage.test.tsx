@@ -29,7 +29,7 @@ describe("PrivacyPolicyPage", () => {
       screen.getByRole("link", { name: "Read in English" }),
     ).toHaveAttribute("href", "/privacy-policy/en")
     expect(
-      screen.getByText("Dernière mise à jour : 24 décembre 2026"),
+      screen.getByText("Dernière mise à jour : 25 décembre 2026"),
     ).toBeInTheDocument()
     expect(
       screen.getByText(/^Aucun compte : l’application ne vous demande/),
@@ -57,6 +57,14 @@ describe("PrivacyPolicyPage", () => {
     expect(contact).toHaveAttribute("id", "contact")
     expect(
       within(contact as HTMLElement).getByRole("link", {
+        name: "hello@timecalendar.app",
+      }),
+    ).toHaveAttribute("href", "mailto:hello@timecalendar.app")
+    const retention = screen
+      .getByRole("heading", { level: 2, name: "Retention" })
+      .closest("section")
+    expect(
+      within(retention as HTMLElement).getByRole("link", {
         name: "hello@timecalendar.app",
       }),
     ).toHaveAttribute("href", "mailto:hello@timecalendar.app")

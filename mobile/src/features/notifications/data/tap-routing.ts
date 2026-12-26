@@ -163,7 +163,7 @@ export function useNotificationTapRouting(): void {
       // out from under the screen the tap opens (@/updates reload guard).
       markNotificationNavigation()
       if (route.kind === "event") {
-        router.push(eventRoute(route.uid))
+        router.push(eventRoute({ uid: route.uid }))
       } else {
         router.push("/calendar")
       }

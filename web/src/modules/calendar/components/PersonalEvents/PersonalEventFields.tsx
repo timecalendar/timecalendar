@@ -1,115 +1,121 @@
-import TextField from "@mui/material/TextField"
-import { Controller, type Control } from "react-hook-form"
+import AccessTimeRounded from "@mui/icons-material/AccessTimeRounded"
+import NotesRounded from "@mui/icons-material/NotesRounded"
+import PaletteOutlined from "@mui/icons-material/PaletteOutlined"
+import PlaceOutlined from "@mui/icons-material/PlaceOutlined"
+import Box from "@mui/material/Box"
+import Typography from "@mui/material/Typography"
+import type { ReactNode } from "react"
+import { useController, type Control } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import type { EventFormValues } from "@timecalendar/client-core/events"
-import { DateTimeFieldUI } from "./DateTimeFieldUI"
+import { DetailRow, TitleField } from "@timecalendar/design/components"
+import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import { EventColorPickerUI } from "./EventColorPickerUI"
+import { EventTimeFieldsUI } from "./EventTimeFieldsUI"
+import type { ChangeTime } from "./useEventTimeFields"
 
 export type PersonalEventFieldsProps = {
   control: Control<EventFormValues>
-  initialColor: string
-  focusTitle: boolean
+  /** The day of the event, until the student types another one. */
+  day: Date
   /** The start moves the end with it, so the form sets both. */
-  onChangeTime: (field: "startsAt" | "endsAt", value: Date) => void
+  onChangeTime: ChangeTime
+  onEndsSameDay: () => void
+  /** What the hours mean for the other dates of a series. */
+  timeNote?: string | null
+  /** How the event repeats, under its time. */
+  repeat?: ReactNode
 }
 
-/** The fields of a personal event. */
+/** The fields of a personal event: its title, when, then the rest. */
 export function PersonalEventFields({
   control,
-  initialColor,
-  focusTitle,
+  day,
   onChangeTime,
+  onEndsSameDay,
+  timeNote = null,
+  repeat,
 }: PersonalEventFieldsProps) {
   const { t } = useTranslation("calendar")
+  const title = useController({ control, name: "title" })
+  const startsAt = useController({ control, name: "startsAt" })
+  const endsAt = useController({ control, name: "endsAt" })
+  const location = useController({ control, name: "location" })
+  const color = useController({ control, name: "color" })
+  const description = useController({ control, name: "description" })
+  const { ref: titleRef, ...titleField } = title.field
+  const { ref: locationRef, ...locationField } = location.field
+  const { ref: descriptionRef, ...descriptionField } = description.field
+
   return (
     <>
-      <Controller
-        control={control}
-        name="title"
-        render={({ field: { ref, ...field }, fieldState }) => (
-          <TextField
-            {...field}
-            inputRef={ref}
-            autoFocus={focusTitle}
-            fullWidth
-            size="small"
-            label={t("personalEvents.form.title")}
-            error={fieldState.invalid}
-            helperText={fieldState.error?.message}
-            slotProps={{
-              htmlInput: { required: true, autoComplete: "off" },
-            }}
-          />
-        )}
+      <TitleField
+        {...titleField}
+        inputRef={titleRef}
+        label={t("personalEvents.form.title")}
+        color={color.field.value}
+        required
+        autoFocus
+        error={title.fieldState.error?.message}
       />
-      <Controller
-        control={control}
-        name="startsAt"
-        render={({ field, fieldState }) => (
-          <DateTimeFieldUI
-            dateLabel={t("personalEvents.form.startDate")}
-            timeLabel={t("personalEvents.form.startTime")}
-            value={field.value}
-            onChange={(value) => onChangeTime("startsAt", value)}
-            inputRef={field.ref}
-            error={fieldState.error?.message}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="endsAt"
-        render={({ field, fieldState }) => (
-          <DateTimeFieldUI
-            dateLabel={t("personalEvents.form.endDate")}
-            timeLabel={t("personalEvents.form.endTime")}
-            value={field.value}
-            onChange={(value) => onChangeTime("endsAt", value)}
-            inputRef={field.ref}
-            error={fieldState.error?.message}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="location"
-        render={({ field: { ref, ...field } }) => (
-          <TextField
-            {...field}
-            inputRef={ref}
-            fullWidth
-            size="small"
-            label={t("personalEvents.form.location")}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="color"
-        render={({ field }) => (
-          <EventColorPickerUI
-            value={field.value}
-            initialColor={initialColor}
-            onChange={field.onChange}
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="description"
-        render={({ field: { ref, ...field } }) => (
-          <TextField
-            {...field}
-            inputRef={ref}
-            fullWidth
-            multiline
-            minRows={2}
-            maxRows={6}
-            size="small"
-            label={t("personalEvents.form.description")}
-          />
-        )}
-      />
+      <DetailRow icon={<AccessTimeRounded />} alignTo="field">
+        <EventTimeFieldsUI
+          initialTime={{
+            startsAt: startsAt.field.value,
+            endsAt: endsAt.field.value,
+          }}
+          day={day}
+          onChange={onChangeTime}
+          start={{
+            error: startsAt.fieldState.error?.message,
+            inputRef: startsAt.field.ref,
+          }}
+          end={{
+            error: endsAt.fieldState.error?.message,
+            inputRef: endsAt.field.ref,
+          }}
+          onEndsSameDay={onEndsSameDay}
+        />
+        {/* Always there: a screen reader says what comes in it. */}
+        <Box role="status">
+          {timeNote && (
+            <Typography
+              variant="body2"
+              sx={{ mt: 2.5, color: "text.secondary" }}
+            >
+              {timeNote}
+            </Typography>
+          )}
+        </Box>
+      </DetailRow>
+      {repeat}
+      <DetailRow icon={<PlaceOutlined />} alignTo="field">
+        <CalendarTextFieldUI
+          {...locationField}
+          inputRef={locationRef}
+          fullWidth
+          size="small"
+          label={t("personalEvents.form.location")}
+        />
+      </DetailRow>
+      <DetailRow icon={<PaletteOutlined />} alignTo="field">
+        <EventColorPickerUI
+          value={color.field.value}
+          onChange={color.field.onChange}
+        />
+      </DetailRow>
+      <DetailRow icon={<NotesRounded />} alignTo="field">
+        <CalendarTextFieldUI
+          {...descriptionField}
+          inputRef={descriptionRef}
+          fullWidth
+          multiline
+          minRows={2}
+          maxRows={6}
+          size="small"
+          label={t("personalEvents.form.description")}
+        />
+      </DetailRow>
     </>
   )
 }

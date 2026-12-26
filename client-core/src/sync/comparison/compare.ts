@@ -9,10 +9,12 @@ import type {
   SyncMemory,
   SyncOperation,
 } from "../contract"
+import { closeRestored } from "../engine/offers"
 import { followMergedCalendars, joinSameCalendars } from "./calendars"
-import { countContents } from "./contents"
+import { countAdded, countContents } from "./contents"
 import { applyDeletions } from "./deletions"
 import { joinEqualEvents } from "./events"
+import { dropLostMarks } from "./families"
 import { readHistory, settleRow } from "./history"
 import { isWorthAsking, mergeAccount, sendMissing } from "./items"
 import { type InAccount, Plan, readAccount } from "./plan"
@@ -47,22 +49,30 @@ function resume(
   )
   const plan = new Plan(device, queue, commonPoint, newId)
   followMergedCalendars(plan, account)
+  plan.keepSides(account)
   applyDeletions({
     plan,
     account,
-    device,
     now,
     isUnseenAt: (version) =>
       isRestored && version > commonPoint && (isAhead || isUnknown),
+    areBothOffered: true,
+    heardUpTo: isRestored ? commonPoint : memory.position,
   })
   mergeAccount(plan, account, {
     isValueSentBack: isAhead,
     isDifferenceSaid: isUnknown,
   })
   sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
   return {
     sheet: null,
-    differences: plan.differences,
+    differences: plan.getDifferences(),
     add: plan.getOperations(),
     doNotAdd: [],
   }
@@ -101,20 +111,46 @@ function join({
   const { live } = account
   // Rows of another account, or of a deleted one, are never sent to this one.
   const plan = new Plan(device, [], download?.position ?? 0, newId)
+  // First: a series that a deletion takes away now can come back from its line.
+  dropLostMarks(plan, account)
   joinSameCalendars(plan, account, calendarMatches)
   followMergedCalendars(plan, account)
   joinEqualEvents(plan, account)
-  applyDeletions({ plan, account, device, now, isUnseenAt: () => true })
+  plan.keepSides(account)
+  // The lines stay with both answers, and their events are those of the account.
+  const renamedOffers = plan.getOfferOperations()
+  applyDeletions({
+    plan,
+    account,
+    now,
+    isUnseenAt: () => true,
+    areBothOffered: false,
+    // What it does not hold was never its own.
+    heardUpTo: Number.POSITIVE_INFINITY,
+  })
   const completed = mergeAccount(plan, account, {
     isValueSentBack: false,
     isDifferenceSaid: true,
   })
   placeTasksLast(plan, account)
   const missing = sendMissing(plan, account)
+  closeRestored(plan, (ref) => plan.records.get(keyOf(ref))?.fields, {
+    offers: device.offers,
+    records: device.records,
+    queue: device.queue,
+    now,
+  })
 
   const lacked = missing.filter(({ item }) => isWorthAsking(item))
   const isStarted = download !== null && status === "open"
-  const isAsked = !isStarted || lacked.length > 0 || completed.length > 0
+  const differences = plan.getDifferences()
+  // A second copy is never made: after [Add] these values would be nowhere.
+  const notKept = device.setAside ? differences : []
+  const isAsked =
+    !isStarted ||
+    lacked.length > 0 ||
+    completed.length > 0 ||
+    notKept.length > 0
   const added = [
     ...lacked.filter(({ isSent }) => isSent).map(({ item }) => item),
     ...completed,
@@ -123,8 +159,9 @@ function join({
   const hasOwn = records.length > 0
   const copy: SyncOperation[] = hasOwn ? [{ do: "setAside", savedAt: now }] : []
   // What the device holds is then in the account, or waits to be sent. Only
-  // [Do not add] replaces an older copy, and the sheet says so (D04).
-  const isCopied = isFull && !device.setAside
+  // [Do not add] replaces an older copy, and the sheet says so (D04). An account
+  // whose items are all deleted may also have another text than this device.
+  const isCopied = (isFull || differences.length > 0) && !device.setAside
   return {
     sheet: isAsked
       ? {
@@ -132,13 +169,16 @@ function join({
           isFromOtherAccount: isFromOther(memory, person),
           onDevice: countContents(records),
           inAccount: countContents(live.values()),
-          added: countContents(added),
+          added: countAdded(added, plan.records.values()),
           replaces: hasOwn ? device.setAside : null,
+          notKept,
         }
       : null,
-    differences: plan.differences,
+    differences,
     add: [...(isCopied ? copy : []), ...plan.getOperations()],
-    doNotAdd: isAsked ? [...copy, ...replaceBy(account)] : [],
+    // Also without a sheet: the student may have refused on an earlier one, and
+    // this download then holds nothing more to ask about.
+    doNotAdd: [...copy, ...replaceBy(account), ...renamedOffers],
   }
 }
 
@@ -149,8 +189,9 @@ function join({
 const isFromOther = (memory: SyncMemory | null, person: string) =>
   memory !== null && memory.status !== "deleted" && memory.person !== person
 
+/** The engine decides which offers stay: the input holds only those. */
 const replaceBy = ({ live }: InAccount): SyncOperation[] => [
-  { do: "erase", parts: ["records", "queue", "offers"] },
+  { do: "erase", parts: ["records", "queue"] },
   ...[...live.values()].map(({ kind, record, fields, calendar }) => ({
     do: "put" as const,
     kind,

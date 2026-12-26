@@ -11,11 +11,15 @@ import {
 } from "config/observability/client-requests"
 import { ClientConfiguration } from "modules/client-configuration/models/client-configuration.model"
 import { AccountSwitches } from "modules/client-configuration/services/account-switches.service"
+import { RepeatSwitches } from "modules/client-configuration/services/repeat-switches.service"
 
 @Controller("v1/client-configuration")
 @ApiTags("Client configuration")
 export class ClientConfigurationController {
-  constructor(private readonly switches: AccountSwitches) {}
+  constructor(
+    private readonly accounts: AccountSwitches,
+    private readonly repeat: RepeatSwitches,
+  ) {}
 
   // An answer kept for a phone must not reach the website.
   @Get()
@@ -24,19 +28,23 @@ export class ClientConfigurationController {
   @ApiOperation({
     summary: "Give the switches and the minimum versions",
     description:
-      "Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.",
+      "Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.",
   })
   @ApiHeader({
     name: CLIENT_HEADER,
     required: false,
-    description:
-      "The app and its platform. An unknown one is never offered sign-in.",
+    description: "The app and its platform. An unknown one is offered nothing.",
     example: "TimeCalendar/4.0.0 (ios; build=57; channel=production; sync=1)",
   })
   @ApiOkResponse({ type: ClientConfiguration })
-  getClientConfiguration(
+  async getClientConfiguration(
     @Headers(CLIENT_HEADER) header: string | undefined,
   ): Promise<ClientConfiguration> {
-    return this.switches.getConfiguration(parseClient(header))
+    const client = parseClient(header)
+    const [accounts, repeat] = await Promise.all([
+      this.accounts.getConfiguration(client),
+      this.repeat.getConfiguration(client),
+    ])
+    return { ...accounts, repeat }
   }
 }

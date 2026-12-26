@@ -65,7 +65,7 @@ export const useMarkBook: Real["useMarkBook"] = () =>
   useSyncExternalStore(subscribe, () => book)
 
 /** Nothing refreshes in these tests: a class has the id it was shown with. */
-const uidOf = (target: ClassMarks.ClassToMark): string =>
+const uidOf = (target: ClassMarks.ExamTarget): string =>
   typeof target === "string" ? target : (target.uid ?? "")
 
 export const setClassExam: Real["setClassExam"] = (target, exam) => {

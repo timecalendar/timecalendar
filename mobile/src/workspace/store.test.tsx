@@ -52,7 +52,7 @@ describe("WorkspaceProvider & useWorkspaceNavigation", () => {
     expect(result.current.layout.usesSplitView).toBe(false)
 
     await act(async () => {
-      result.current.nav.openEvent("evt/123", { dayKey: "2027-01-14" })
+      result.current.nav.openEvent({ uid: "evt/123" }, { dayKey: "2027-01-14" })
     })
 
     expect(mockPush).toHaveBeenCalledWith("/event-details/evt%2F123")
@@ -77,7 +77,7 @@ describe("WorkspaceProvider & useWorkspaceNavigation", () => {
     expect(result.current.layout.usesSplitView).toBe(true)
 
     await act(async () => {
-      result.current.nav.openEvent("evt-42", { dayKey: "2027-01-15" })
+      result.current.nav.openEvent({ uid: "evt-42" }, { dayKey: "2027-01-15" })
     })
 
     expect(mockPush).not.toHaveBeenCalled()

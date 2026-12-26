@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react-native"
 
 import { customFetch } from "@/api/mutator"
@@ -15,6 +16,7 @@ import * as repository from "./repository"
 import {
   isPassiveRefreshDue,
   resetCalendarSyncCoordinatorForTests,
+  syncCalendars,
   useSyncCalendars,
 } from "./sync"
 
@@ -32,6 +34,9 @@ jest.mock("@/firebase", () => ({ recordUnknownError: jest.fn() }))
 // path: a full-row write would carry fromCalendarForPublic's hard-coded
 // `visible: true` and unhide a hidden calendar on every sync (design D1).
 jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
+  ...jest.requireActual<object>(
+    "@/features/calendar-sources/data/user-calendars/refresh-problems",
+  ),
   findAll: jest.fn(),
   updateNames: jest.fn(),
   upsert: jest.fn(),
@@ -42,7 +47,12 @@ jest.mock("@/features/calendar-sources/data/user-calendars", () => ({
 // coordinator's own policy, which coordinator.test.ts owns. The wiring is proven
 // unmocked, end to end, in activity/data/triggers.test.tsx.
 jest.mock("@/features/activity", () => ({ refreshNewestPage: jest.fn() }))
-jest.spyOn(repository, "commitSync").mockResolvedValue({ written: 0 })
+/** The phone still holds every link that was asked for: it takes all that came. */
+const takeAll: typeof repository.commitSync = async (rows, answer) => ({
+  written: rows.length,
+  received: answer!.received,
+})
+jest.spyOn(repository, "commitSync").mockImplementation(takeAll)
 
 const mockFetch = customFetch as jest.Mock
 const mockFindAll = findAllUserCalendars as jest.Mock
@@ -102,7 +112,7 @@ const syncResponse = refreshAnswer([
 beforeEach(() => {
   resetCalendarSyncCoordinatorForTests()
   jest.clearAllMocks()
-  mockReplaceAll.mockResolvedValue({ written: 1 })
+  mockReplaceAll.mockImplementation(takeAll)
   mockFindAll.mockResolvedValue([calendarToken])
   mockUpdateNames.mockResolvedValue(undefined)
   mockRefreshActivity.mockResolvedValue({ status: "updated" })
@@ -344,6 +354,57 @@ describe("useSyncCalendars", () => {
       expect(result.current.isError).toBe(false)
     })
 
+    it("gives the date of the classes the server answered with", async () => {
+      const lastUpdatedAt = "2026-12-24T08:12:00.000Z"
+      mockFetch.mockResolvedValueOnce(
+        refreshAnswer([
+          {
+            calendar: {
+              id: "cal-1",
+              token: "tok_123",
+              name: "ENSEEIHT",
+              lastUpdatedAt,
+            },
+            events: [dtoEvent],
+          },
+        ]),
+      )
+
+      const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+      await act(async () => {
+        await result.current.sync()
+      })
+
+      expect(mockUpdateNames).toHaveBeenCalledWith([
+        { id: "cal-1", name: "ENSEEIHT", lastUpdatedAt },
+      ])
+    })
+
+    it("keeps the former date when the phone keeps the former classes", async () => {
+      mockFetch.mockResolvedValueOnce(
+        refreshAnswer([
+          {
+            calendar: {
+              id: "cal-1",
+              token: "tok_123",
+              name: "L3 Informatique",
+              lastUpdatedAt: "2026-12-24T08:12:00.000Z",
+            },
+            events: [{ ...dtoEvent, startsAt: "not-a-real-date" }],
+          },
+        ]),
+      )
+
+      const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+      await act(async () => {
+        await result.current.sync()
+      })
+
+      expect(mockUpdateNames).toHaveBeenCalledWith([
+        { id: "cal-1", name: "L3 Informatique", lastUpdatedAt: undefined },
+      ])
+    })
+
     // Only the repository can tell: the name of the server may be stale beside it.
     it("gives the names that already match too, for the repository to compare", async () => {
       // syncResponse carries the same "ENSEEIHT" the local snapshot holds.
@@ -380,6 +441,7 @@ describe("useSyncCalendars", () => {
       expect(Object.keys(mockUpdateNames.mock.calls[0]?.[0][0])).toEqual([
         "id",
         "name",
+        "lastUpdatedAt",
         "subscriptionId",
       ])
     })
@@ -686,5 +748,73 @@ describe("useSyncCalendars", () => {
     expect(mockRecordUnknownError).toHaveBeenCalledTimes(1)
     expect(mockRecordUnknownError.mock.calls[0]?.[0]).toBe("plain string boom")
     expect(mockRecordUnknownError.mock.calls[0]?.[1]).toBe("calendar/sync")
+  })
+})
+
+describe("syncCalendars, without React", () => {
+  afterEach(() => onlineManager.setOnline(true))
+
+  it("asks and writes what the refresh of a screen does", async () => {
+    mockFetch.mockResolvedValue(syncResponse)
+    const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+    let ofScreen!: Awaited<ReturnType<typeof syncCalendars>>
+    await act(async () => {
+      ofScreen = await result.current.sync()
+    })
+
+    expect(await syncCalendars()).toEqual(ofScreen)
+
+    for (const step of [
+      mockFetch,
+      mockReplaceAll,
+      mockRefreshActivity,
+      mockUpdateNames,
+    ]) {
+      expect(step).toHaveBeenCalledTimes(2)
+      expect(step.mock.calls[1]).toEqual(step.mock.calls[0])
+    }
+    expect(await isPassiveRefreshDue()).toBe(false)
+  })
+
+  it("joins the refresh of a screen, or runs after it, and never beside it", async () => {
+    const response = deferred<typeof syncResponse>()
+    mockFetch
+      .mockReturnValueOnce(response.promise)
+      .mockResolvedValue(syncResponse)
+    const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+
+    await act(async () => {
+      const ofScreen = result.current.sync()
+      const joined = syncCalendars()
+      const after = syncCalendars({ freshAfterCurrent: true })
+      const afterToo = result.current.sync({ freshAfterCurrent: true })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+
+      response.resolve(syncResponse)
+      await Promise.all([ofScreen, joined, after, afterToo])
+    })
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+    expect(mockReplaceAll).toHaveBeenCalledTimes(2)
+  })
+
+  it("fails at once without a network, where a screen waits for it", async () => {
+    onlineManager.setOnline(false)
+    mockFetch.mockRejectedValueOnce(new Error("offline"))
+    expect(await syncCalendars()).toEqual({
+      status: "failed",
+      reason: "remote-read",
+    })
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+
+    mockFetch.mockResolvedValue(syncResponse)
+    const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+    await act(async () => {
+      const waiting = result.current.sync()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(mockFetch).toHaveBeenCalledTimes(1)
+      onlineManager.setOnline(true)
+      expect(await waiting).toMatchObject({ status: "events-ready" })
+    })
   })
 })

@@ -1,4 +1,5 @@
 import { useNavigate, useRouter } from "@tanstack/react-router"
+import { sharedGuideName } from "@timecalendar/client-core/import-recovery"
 import { findStepAssistant } from "@/modules/assistant/business/assistantCatalog"
 import { useEndAssistant } from "@/modules/assistant/business/useEndAssistant"
 import AssistantStepUI from "@/modules/assistant/components/step/AssistantStepUI"
@@ -20,6 +21,8 @@ const AssistantSteps = ({ assistantName, step }: AssistantStepsProps) => {
   const { steps } = assistant
   const stepIndex = +step
 
+  const sharedName = sharedGuideName(assistant.name)
+
   const onNext = () => {
     if (stepIndex === steps.length - 1) {
       endAssistant()
@@ -37,6 +40,15 @@ const AssistantSteps = ({ assistantName, step }: AssistantStepsProps) => {
       stepIndex={stepIndex}
       onNext={onNext}
       onPrevious={() => router.history.back()}
+      onOtherScreen={
+        sharedName === null
+          ? undefined
+          : () =>
+              void navigate({
+                to: "/assistants/$assistantName",
+                params: { assistantName: sharedName },
+              })
+      }
     />
   )
 }

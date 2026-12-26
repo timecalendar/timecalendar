@@ -229,14 +229,24 @@ export class CalendarRepository {
     return result.affected === 1
   }
 
-  /** Records a sync attempt without ever shortening its existing reservation. */
-  recordSyncAttempt(calendarId: string, minSyncIntervalMinutes: number) {
+  /**
+   * Records a sync attempt without ever shortening its existing reservation.
+   * `lastUpdatedAt` is what the apps show as the date of the classes, so only an
+   * attempt that brought them moves it.
+   */
+  recordSyncAttempt(
+    calendarId: string,
+    minSyncIntervalMinutes: number,
+    { succeeded }: { succeeded: boolean },
+  ) {
     const attemptTime = new Date()
     return this.repository
       .createQueryBuilder()
       .update(Calendar)
       .set({
-        lastUpdatedAt: () => "CAST(:attemptTime AS timestamp)",
+        ...(succeeded && {
+          lastUpdatedAt: () => "CAST(:attemptTime AS timestamp)",
+        }),
         syncPlannedAt: () =>
           'GREATEST("syncPlannedAt", CAST(:attemptTime AS timestamp) + make_interval(mins => :minSyncIntervalMinutes))',
       })

@@ -15,6 +15,7 @@ import {
 } from "../../src/sync/contract"
 import { normalizeSubjectKey } from "../../src/subjects"
 import { EXAMPLES, EXCHANGES, SYNC_JSON } from "./examples"
+import { deleteEventShowing, SHOWN_TASKS } from "./examples/shownTasks"
 import { answerOf } from "./model"
 
 const syncMessages = EXAMPLES.flatMap((example) =>
@@ -51,6 +52,18 @@ describe("examples/sync.json", () => {
     "follows the rules: $name",
     ({ before, request, answer }) => {
       expect(answerOf(before, request)).toEqual(answer)
+    },
+  )
+
+  it.each(SHOWN_TASKS)(
+    "deletes an event whose `tasks` holds %s",
+    (_, tasks, isBack) => {
+      const { before, request } = deleteEventShowing(tasks)
+      const task = answerOf(before, request).records.find(
+        ({ kind }) => kind === "task",
+      )
+      expect(task).toMatchObject({ deleted: true })
+      expect(task && "discarded" in task).toBe(isBack)
     },
   )
 

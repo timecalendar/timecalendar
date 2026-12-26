@@ -1,5 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz"
-import { useState } from "react"
+import type { TFunction } from "i18next"
+import { type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Platform,
@@ -23,6 +24,7 @@ import {
   type AppLocale,
   type CalendarEvent,
   displayEventTitle,
+  eventKey,
   formatClockTime,
   formatHourStartLabel,
   formatTimeRange,
@@ -99,6 +101,14 @@ function formatSlotStartTime(
 function formatFocusDuration(minutes: number): string {
   if (minutes < MAX_FOCUS_DURATION_MINUTES) return `${minutes} min`
   return formatGapDuration(minutes)
+}
+
+function focusNoteText(t: TFunction, focus: AgendaFocus): string {
+  return focus.kind === "live"
+    ? t("home.focus.now", { duration: formatFocusDuration(focus.minutesLeft) })
+    : t("home.focus.next", {
+        duration: formatFocusDuration(focus.minutesUntil),
+      })
 }
 
 function hourLabel(
@@ -265,7 +275,7 @@ export function HomeEventTile({
       style={inGrid ? styles.tileFill : undefined}
     >
       <EventSurface
-        testID={`home-event-${event.id}`}
+        testID={`home-event-${eventKey(event.identity)}`}
         eventColor={event.color}
         accessibilityLabel={a11yLabel}
         accessibilityHint={t("home.event.hint.details")}
@@ -278,7 +288,7 @@ export function HomeEventTile({
         style={tileHeight === undefined ? undefined : { height: tileHeight }}
       >
         <HomeEventTileBody
-          eventId={event.id}
+          eventId={eventKey(event.identity)}
           title={title}
           duration={duration}
           location={location}
@@ -311,33 +321,29 @@ export function HomeAllDayStrip({
   uses24HourClock,
 }: HomeAllDayStripProps) {
   const { t } = useTranslation()
+  const theme = useTheme()
   if (events.length === 0) return null
   const gutterWidth = gutterWidthFor(uses24HourClock)
   return (
     <View testID="home-all-day" style={styles.allDayStrip}>
       {events.map((event) => (
-        <View key={event.id} style={styles.slotRow}>
-          <ThemedText
-            type="captionSmall"
-            tone="secondary"
-            numberOfLines={1}
-            style={[styles.slotTime, { width: gutterWidth }]}
-          >
-            {t("home.agenda.allDay")}
-          </ThemedText>
-          <View style={styles.slotTile}>
-            <HomeEventTile
-              event={event}
-              exam={examIds.has(event.id)}
-              progress={checklistProgress.get(event.id)}
-              commands={commands}
-              locale={locale}
-              displayZone={displayZone}
-              uses24HourClock={uses24HourClock}
-              showDuration={false}
-            />
-          </View>
-        </View>
+        <SlotRow
+          key={eventKey(event.identity)}
+          time={t("home.agenda.allDay")}
+          timeColor={theme.textSecondary}
+          gutterWidth={gutterWidth}
+        >
+          <HomeEventTile
+            event={event}
+            exam={examIds.has(event.id)}
+            progress={checklistProgress.get(eventKey(event.identity))}
+            commands={commands}
+            locale={locale}
+            displayZone={displayZone}
+            uses24HourClock={uses24HourClock}
+            showDuration={false}
+          />
+        </SlotRow>
       ))}
     </View>
   )
@@ -390,16 +396,7 @@ export function HomeRestOfToday({
     finished.length > 0
       ? t("home.calendarPreview.restOfToday")
       : t("home.today.title")
-  const focusNote =
-    focus === undefined
-      ? undefined
-      : focus.kind === "live"
-        ? t("home.focus.now", {
-            duration: formatFocusDuration(focus.minutesLeft),
-          })
-        : t("home.focus.next", {
-            duration: formatFocusDuration(focus.minutesUntil),
-          })
+  const focusNote = focus && focusNoteText(t, focus)
 
   const gutterWidth = gutterWidthFor(uses24HourClock)
   const gridLeftOffset = gutterWidth + HOUR_GUTTER_GAP
@@ -434,10 +431,10 @@ export function HomeRestOfToday({
           <View style={styles.slotList}>
             {remaining.map((event) => (
               <EventSlotRow
-                key={event.id}
+                key={eventKey(event.identity)}
                 event={event}
                 exam={examIds.has(event.id)}
-                progress={checklistProgress.get(event.id)}
+                progress={checklistProgress.get(eventKey(event.identity))}
                 commands={commands}
                 locale={locale}
                 displayZone={displayZone}
@@ -491,12 +488,14 @@ export function HomeRestOfToday({
 
               {layout.tiles.map((tile) => (
                 <PositionedTimelineTile
-                  key={tile.event.id}
+                  key={eventKey(tile.event.identity)}
                   tile={tile}
                   gridLeftOffset={gridLeftOffset}
                   trackWidth={tilesTrackWidth}
                   exam={examIds.has(tile.event.id)}
-                  progress={checklistProgress.get(tile.event.id)}
+                  progress={checklistProgress.get(
+                    eventKey(tile.event.identity),
+                  )}
                   commands={commands}
                   locale={locale}
                   displayZone={displayZone}
@@ -534,23 +533,9 @@ export function HomeRestOfToday({
         <View style={[laneStyle, styles.previewFooter]}>
           <View style={styles.footerLeft}>
             {finished.length > 0 ? (
-              <FooterInlineAction
-                testID="home-earlier"
-                label={
-                  showEarlier
-                    ? t("home.later.hideMore")
-                    : t("home.agenda.earlier", { count: finished.length })
-                }
-                accessibilityLabel={t("home.agenda.earlierLabel", {
-                  count: finished.length,
-                })}
+              <EarlierToggle
+                count={finished.length}
                 expanded={showEarlier}
-                trailingIcon={
-                  showEarlier
-                    ? { ios: "chevron.up", android: "expand_less" }
-                    : { ios: "chevron.down", android: "expand_more" }
-                }
-                tone="secondary"
                 onPress={() => setShowEarlier((shown) => !shown)}
               />
             ) : layout.hiddenLaterCount > 0 ? (
@@ -586,10 +571,10 @@ export function HomeRestOfToday({
         >
           {finished.map((event) => (
             <EventSlotRow
-              key={event.id}
+              key={eventKey(event.identity)}
               event={event}
               exam={examIds.has(event.id)}
-              progress={checklistProgress.get(event.id)}
+              progress={checklistProgress.get(eventKey(event.identity))}
               commands={commands}
               locale={locale}
               displayZone={displayZone}
@@ -659,6 +644,37 @@ function PositionedTimelineTile({
   )
 }
 
+/** A time and the tile beside it. The time goes above when large text would cut it. */
+function SlotRow({
+  time,
+  timeColor,
+  gutterWidth,
+  children,
+}: {
+  time: string
+  timeColor: string
+  gutterWidth: number
+  children: ReactNode
+}) {
+  const stacked = useIsAccessibilityTextSize()
+  return (
+    <View style={stacked ? styles.slotStack : styles.slotRow}>
+      <ThemedText
+        type="captionSmall"
+        numberOfLines={1}
+        style={[
+          styles.tabular,
+          !stacked && [styles.slotTime, { width: gutterWidth }],
+          { color: timeColor },
+        ]}
+      >
+        {time}
+      </ThemedText>
+      <View style={!stacked && styles.slotTile}>{children}</View>
+    </View>
+  )
+}
+
 function EventSlotRow({
   event,
   exam,
@@ -685,31 +701,22 @@ function EventSlotRow({
     ? t("home.agenda.allDay")
     : formatSlotStartTime(event.startsAt, locale, displayZone, uses24HourClock)
   return (
-    <View style={styles.slotRow}>
-      <ThemedText
-        type="captionSmall"
-        numberOfLines={1}
-        style={[
-          styles.slotTime,
-          styles.tabular,
-          { width: gutterWidth, color: theme.calendarWeekday },
-        ]}
-      >
-        {startLabel}
-      </ThemedText>
-      <View style={styles.slotTile}>
-        <HomeEventTile
-          event={event}
-          exam={exam}
-          progress={progress}
-          commands={commands}
-          locale={locale}
-          displayZone={displayZone}
-          uses24HourClock={uses24HourClock}
-          past={past}
-        />
-      </View>
-    </View>
+    <SlotRow
+      time={startLabel}
+      timeColor={theme.calendarWeekday}
+      gutterWidth={gutterWidth}
+    >
+      <HomeEventTile
+        event={event}
+        exam={exam}
+        progress={progress}
+        commands={commands}
+        locale={locale}
+        displayZone={displayZone}
+        uses24HourClock={uses24HourClock}
+        past={past}
+      />
+    </SlotRow>
   )
 }
 
@@ -775,6 +782,37 @@ function FooterInlineAction({
   )
 }
 
+function EarlierToggle({
+  count,
+  expanded,
+  onPress,
+}: {
+  count: number
+  expanded: boolean
+  onPress: () => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <FooterInlineAction
+      testID="home-earlier"
+      label={
+        expanded
+          ? t("home.later.hideMore")
+          : t("home.agenda.earlier", { count })
+      }
+      accessibilityLabel={t("home.agenda.earlierLabel", { count })}
+      expanded={expanded}
+      trailingIcon={
+        expanded
+          ? { ios: "chevron.up", android: "expand_less" }
+          : { ios: "chevron.down", android: "expand_more" }
+      }
+      tone="secondary"
+      onPress={onPress}
+    />
+  )
+}
+
 export type HomeEveningScheduleProps = {
   remainingPersonal: readonly CalendarEvent[]
   nextDay: NextActiveDay | undefined
@@ -818,14 +856,19 @@ export function HomeEveningSchedule({
   const theme = useTheme()
   const [showEarlier, setShowEarlier] = useState(false)
 
-  const preview =
-    nextDay === undefined
-      ? undefined
-      : nextDayPreview(nextDay, displayZone, NEXT_DAY_PREVIEW_MAX)
-  const labels =
-    nextDay === undefined
-      ? undefined
-      : nextDayLabels(t, nextDay, now, locale, displayZone, uses24HourClock)
+  const next = nextDay && {
+    day: nextDay.day,
+    preview: nextDayPreview(nextDay, displayZone, NEXT_DAY_PREVIEW_MAX),
+    labels: nextDayLabels(
+      t,
+      nextDay,
+      now,
+      locale,
+      displayZone,
+      uses24HourClock,
+    ),
+  }
+  const hiddenCount = next?.preview.hidden ?? 0
 
   return (
     <View testID="home-evening-schedule" style={styles.previewWrap}>
@@ -845,10 +888,10 @@ export function HomeEveningSchedule({
             <View style={styles.slotList}>
               {remainingPersonal.map((event) => (
                 <EventSlotRow
-                  key={event.id}
+                  key={eventKey(event.identity)}
                   event={event}
                   exam={examIds.has(event.id)}
-                  progress={checklistProgress.get(event.id)}
+                  progress={checklistProgress.get(eventKey(event.identity))}
                   commands={commands}
                   locale={locale}
                   displayZone={displayZone}
@@ -859,9 +902,7 @@ export function HomeEveningSchedule({
           </View>
         ) : null}
 
-        {nextDay !== undefined &&
-        preview !== undefined &&
-        labels !== undefined ? (
+        {next !== undefined ? (
           <View testID="home-next-day-preview" style={styles.eveningBlock}>
             <View style={styles.previewHeader}>
               <ThemedText
@@ -871,27 +912,27 @@ export function HomeEveningSchedule({
                 tone="secondary"
                 style={styles.previewTitle}
               >
-                {labels.title}
+                {next.labels.title}
               </ThemedText>
               <FooterInlineAction
                 accessibilityRole="link"
                 testID="home-next-day-open"
                 label={`${t("home.calendarPreview.openCalendar")} ›`}
                 accessibilityLabel={t("home.nextDay.openLabel", {
-                  day: labels.dayName,
+                  day: next.labels.dayName,
                 })}
                 accessibilityHint={t("home.comingUp.dayHint")}
                 tone="action"
-                onPress={() => onOpenDay(nextDay.day)}
+                onPress={() => onOpenDay(next.day)}
               />
             </View>
             <View style={styles.slotList}>
-              {[...preview.allDay, ...preview.timed].map((event) => (
+              {[...next.preview.allDay, ...next.preview.timed].map((event) => (
                 <EventSlotRow
-                  key={event.id}
+                  key={eventKey(event.identity)}
                   event={event}
                   exam={examIds.has(event.id)}
-                  progress={checklistProgress.get(event.id)}
+                  progress={checklistProgress.get(eventKey(event.identity))}
                   commands={commands}
                   locale={locale}
                   displayZone={displayZone}
@@ -916,36 +957,22 @@ export function HomeEveningSchedule({
         )}
       </View>
 
-      {(preview !== undefined && preview.hidden > 0) || finished.length > 0 ? (
+      {hiddenCount > 0 || finished.length > 0 ? (
         <View style={styles.footerBar}>
           <Separator color={theme.calendarGridLine} />
           <View style={[laneStyle, styles.previewFooter]}>
             <View style={styles.footerLeft}>
               {finished.length > 0 ? (
-                <FooterInlineAction
-                  testID="home-earlier"
-                  label={
-                    showEarlier
-                      ? t("home.later.hideMore")
-                      : t("home.agenda.earlier", { count: finished.length })
-                  }
-                  accessibilityLabel={t("home.agenda.earlierLabel", {
-                    count: finished.length,
-                  })}
+                <EarlierToggle
+                  count={finished.length}
                   expanded={showEarlier}
-                  trailingIcon={
-                    showEarlier
-                      ? { ios: "chevron.up", android: "expand_less" }
-                      : { ios: "chevron.down", android: "expand_more" }
-                  }
-                  tone="secondary"
                   onPress={() => setShowEarlier((shown) => !shown)}
                 />
               ) : null}
             </View>
-            {preview !== undefined && preview.hidden > 0 ? (
+            {hiddenCount > 0 ? (
               <ThemedText type="footnote" tone="secondary">
-                {t("home.comingUp.more", { count: preview.hidden })}
+                {t("home.comingUp.more", { count: hiddenCount })}
               </ThemedText>
             ) : null}
           </View>
@@ -959,10 +986,10 @@ export function HomeEveningSchedule({
         >
           {finished.map((event) => (
             <EventSlotRow
-              key={event.id}
+              key={eventKey(event.identity)}
               event={event}
               exam={examIds.has(event.id)}
-              progress={checklistProgress.get(event.id)}
+              progress={checklistProgress.get(eventKey(event.identity))}
               commands={commands}
               locale={locale}
               displayZone={displayZone}
@@ -1103,6 +1130,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   slotTile: { flex: 1 },
+  slotStack: { gap: Spacing.one },
   earlierList: {
     paddingBottom: Spacing.twoHalf,
     gap: Spacing.two,

@@ -27,8 +27,8 @@ test holds the list for the app and the website.
   TimeCalendar". It speaks to people who have one, and does not explain or promote anything.
 - **Signed in, and the student must act** (session ended, app too old): "Synchronisation en pause"
   beside the last update time on Home, where that time already is.
-- **Signed in, about the student's own data:** the sentence when a calendar is deleted, the line about a text thrown away
-  by a deletion, the words on an item that cannot be saved, and the line that says the account was deleted.
+- **Signed in, or on a phone or tablet that kept its data, about the student's own data:** the sentence when a calendar
+  is deleted, the line about a text thrown away by a deletion, the words on an item that cannot be saved, and the line that says the account was deleted.
 
 A pause or an outage on our side shows on the account screen only. Success is never announced.
 
@@ -60,3 +60,6 @@ saved, where, and how to delete it. Three buttons of equal size.
 - D12: approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-gate-design-r1, round 1),
   2026-12-23, verdict `approve_with_edits`, all edits applied; mandate: "auto until the roadmap is approved";
   evidence `D12-where-the-account-appears.md` body sha256 `aba0c90be5b2`
+- D12, amendment (what a device that kept its data still shows): approved by advisor
+  (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
+  `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`

@@ -322,6 +322,38 @@ describe("SubjectEditorScreen", () => {
   })
 })
 
+describe("SubjectEditorScreen on Android", () => {
+  usePlatform("android")
+
+  it("gives the emoji and exam rows the width of their section", async () => {
+    const view = await render(<SubjectEditorScreen />)
+    for (const menu of [
+      "subject-editor-emoji-menu",
+      "subject-editor-exam-menu",
+    ]) {
+      await fireEvent(view.getByTestId(`${menu}-slot`), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 370.5, height: 56 } },
+      })
+      expect(
+        StyleSheet.flatten(view.getByTestId(`${menu}-trigger`).props.style)
+          .width,
+      ).toBe(370.5)
+    }
+  })
+
+  it("changes the emoji and the exam rule from their rows", async () => {
+    const view = await render(<SubjectEditorScreen />)
+    await fireEvent.press(view.getByTestId("subject-editor-emoji"))
+    await fireEvent.press(view.getByTestId("menu-action-📐"))
+    expect(view.getByTestId("subject-editor-emoji")).toHaveTextContent(/📐/)
+    await fireEvent.press(view.getByTestId("subject-editor-exam-rule"))
+    await fireEvent.press(view.getByTestId("menu-action-dismissed"))
+    expect(view.getByTestId("subject-editor-exam-rule")).toHaveTextContent(
+      /Never/,
+    )
+  })
+})
+
 it("says that the account refused this subject", async () => {
   const record = getSubjectRecordId(subjectEntry().key as SubjectKey)!
   const view = await render(

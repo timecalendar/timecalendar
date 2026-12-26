@@ -78,8 +78,6 @@ export interface CalendarEventCustomFields {
 }
 export interface CalendarEventForPublic {
     'type': EventTypeEnum;
-    'color': string;
-    'groupColor': string;
     'uid': string;
     'title': string;
     'startsAt': string;
@@ -91,6 +89,8 @@ export interface CalendarEventForPublic {
     'tags': Array<EventTag>;
     'fields': CalendarEventCustomFields | null;
     'exportedAt': string;
+    'color': string;
+    'groupColor': string;
 }
 
 
@@ -179,9 +179,39 @@ export interface CalendarOnServer {
     'createdAt': string;
     'schoolId'?: string | null;
 }
+export interface CalendarRefreshProblem {
+    'state': CalendarRefreshProblemStateEnum;
+    /**
+     * The last time that this link, or this site when it is silent, gave classes.
+     */
+    'since': string;
+    /**
+     * The link still opens and holds no class. That can also be the end of the classes: say it with words that stay true then.
+     */
+    'isEmpty': boolean;
+    /**
+     * A new link can help. False while the school is closed and only waiting helps.
+     */
+    'needsNewLink': boolean;
+}
+
+
+
+export const CalendarRefreshProblemStateEnum = {
+    LinkDead: 'link_dead',
+    SchoolSilent: 'school_silent'
+} as const;
+
+export type CalendarRefreshProblemStateEnum = typeof CalendarRefreshProblemStateEnum[keyof typeof CalendarRefreshProblemStateEnum];
+
+
 export interface CalendarStatus {
     'status': CalendarStatusEnum;
     'token': string;
+    /**
+     * Only when the refresh of this calendar has failed for days and the reason is clear. Its classes are the last ones the server saved.
+     */
+    'problem'?: CalendarRefreshProblem;
 }
 
 
@@ -250,6 +280,7 @@ export interface ClientConfiguration {
     'sync': SyncConfiguration;
     'signIn': SignInConfiguration;
     'newAccounts': NewAccountsConfiguration;
+    'repeat': RepeatConfiguration;
 }
 export interface ClosedAccountAnswer {
     /**
@@ -262,6 +293,10 @@ export interface CreateCalendarDto {
     'schoolId'?: string;
     'schoolName'?: string;
     'name'?: string;
+    /**
+     * The reason of the first failure of this import, when an earlier try failed. Only counted, to know which explanations help. Never refused: a later app can know more reasons than this server.
+     */
+    'firstFailure'?: string;
     'customData': object | null;
 }
 export interface CreateCalendarRepDto {
@@ -305,6 +340,23 @@ export type CreateMigrationReportDtoOutcomeEnum = typeof CreateMigrationReportDt
 
 export interface CreateMigrationReportRepDto {
     'accepted': boolean;
+}
+export interface DateMarkFields {
+    /**
+     * Set once.
+     */
+    'date'?: DateOfSeries;
+    'hidden'?: boolean;
+}
+export interface DateOfSeries {
+    /**
+     * The first series, also once it was cut in two or deleted.
+     */
+    'event': string;
+    /**
+     * The day that the rule gives, less `shift`.
+     */
+    'day': string;
 }
 export interface DeleteAccountAnswer {
     /**
@@ -438,6 +490,80 @@ export interface GetSchoolGroupsIcalUrlDto {
 export interface GetSchoolGroupsIcalUrlRepDto {
     'url': string;
 }
+export interface ImportFailure {
+    /**
+     * Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`.
+     */
+    'reason': ImportFailureReason;
+    /**
+     * The software of the school, when the link tells it.
+     */
+    'software': ImportFailureSoftwareEnum | null;
+    /**
+     * The page of the school where the student finds the right link, when the pasted link tells it.
+     */
+    'linkPage': string | null;
+}
+
+export const ImportFailureSoftwareEnum = {
+    Ade: 'ade',
+    AdeNew: 'ade_new',
+    AdeOld: 'ade_old',
+    Celcat: 'celcat',
+    Hyperplanning: 'hyperplanning',
+    Ypareo: 'ypareo'
+} as const;
+
+export type ImportFailureSoftwareEnum = typeof ImportFailureSoftwareEnum[keyof typeof ImportFailureSoftwareEnum];
+
+/**
+ * Why the link gave no calendar. New reasons can appear: treat one you do not know as `unknown`.
+ */
+
+export const ImportFailureReason = {
+    AdePageNew: 'ade_page_new',
+    AdePageOld: 'ade_page_old',
+    CelcatPage: 'celcat_page',
+    HyperplanningPage: 'hyperplanning_page',
+    YpareoPage: 'ypareo_page',
+    LoginPage: 'login_page',
+    LoginCode: 'login_code',
+    Empty: 'empty',
+    NotALink: 'not_a_link',
+    TwoLinks: 'two_links',
+    AdeLinkTooEarly: 'ade_link_too_early',
+    CutLink: 'cut_link',
+    NothingSelected: 'nothing_selected',
+    Document: 'document',
+    GuideExample: 'guide_example',
+    NotACalendar: 'not_a_calendar',
+    UnknownSite: 'unknown_site',
+    LinkRefused: 'link_refused',
+    NoClasses: 'no_classes',
+    SchoolNotAnswering: 'school_not_answering',
+    SchoolClosed: 'school_closed',
+    SchoolOnly: 'school_only',
+    Unknown: 'unknown'
+} as const;
+
+export type ImportFailureReason = typeof ImportFailureReason[keyof typeof ImportFailureReason];
+
+
+export interface ImportFailureRep {
+    'statusCode': number;
+    'message': ImportFailureRepMessage;
+    'error'?: string;
+    /**
+     * Missing when the request itself is not valid.
+     */
+    'importFailure'?: ImportFailure;
+}
+/**
+ * @type ImportFailureRepMessage
+ * For developers. A list when the request itself is not valid.
+ */
+export type ImportFailureRepMessage = Array<string> | string;
+
 export interface NewAccountsConfiguration {
     /**
      * False: existing accounts work, and nobody can start one.
@@ -458,6 +584,10 @@ export interface NotificationSubscriptionCreate {
      * IANA timezone used to render event times. Defaults to `Europe/Paris`.
      */
     'timezone'?: string;
+    /**
+     * The app can refresh the timetable when a message starts it in the background. Defaults to `false`.
+     */
+    'refreshesInBackground'?: boolean;
     /**
      * Monotonic client intent generation used as an ordering fence so a delayed or timed-out PUT cannot recreate a subscription after a newer unsubscribe.
      */
@@ -495,6 +625,8 @@ export interface PersonalEventFields {
      * Null: decided by the title, as without an account.
      */
     'exam'?: PersonalEventFieldsExamEnum | null;
+    'repeat'?: Repeat | null;
+    'partOf'?: DateOfSeries | null;
 }
 
 export const PersonalEventFieldsExamEnum = {
@@ -513,6 +645,53 @@ export interface PersonalEventTime {
      * UTC.
      */
     'endsAt': string;
+}
+export interface Repeat {
+    /**
+     * The day of the first date.
+     */
+    'from': string;
+    /**
+     * How many days the student moved the series. 0 at first.
+     */
+    'shift': number;
+    /**
+     * 1 for every week, 2 for every other week.
+     */
+    'every': number;
+    'unit': RepeatUnitEnum;
+    /**
+     * For weeks only, and with two days or more: sorted, 1 is Monday and 7 is Sunday.
+     */
+    'weekdays': Array<number> | null;
+    /**
+     * The last day it may happen on. Null: it never ends.
+     */
+    'until': string | null;
+    /**
+     * The place whose clock it follows. The server takes one that it does not know.
+     */
+    'zone': string;
+}
+
+export const RepeatUnitEnum = {
+    Day: 'day',
+    Week: 'week',
+    Month: 'month',
+    Year: 'year'
+} as const;
+
+export type RepeatUnitEnum = typeof RepeatUnitEnum[keyof typeof RepeatUnitEnum];
+
+export interface RepeatConfiguration {
+    /**
+     * For the platform named by the request. False hides the choice to repeat an event. An event that repeats is shown anyway.
+     */
+    'offered': boolean;
+    /**
+     * The first version of the phone app that may offer it. Null: no limit.
+     */
+    'minimumVersion': string | null;
 }
 export interface SchoolAssistant {
     'slug': string;
@@ -736,6 +915,10 @@ export interface SyncAnswer {
 }
 export interface SyncCalendarsDto {
     'tokens': Array<string>;
+    /**
+     * The app refreshes without the student. The answer is what the server has saved: it asks no school and does not count the calendars as opened.
+     */
+    'background'?: boolean;
 }
 export interface SyncCalendarsV1Response {
     /**
@@ -768,7 +951,7 @@ export interface SyncDeleteChange {
      */
     'id': string;
     /**
-     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     * Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.
      */
     'kind': string;
     /**
@@ -788,10 +971,18 @@ export interface SyncDeleteChange {
      */
     'replaces'?: Array<string>;
     'delete': boolean;
+    /**
+     * Only for a task whose event the student deleted, and not the task itself. `at` is the time of its move to that event. When the task was moved later elsewhere, it stays, and the result is `older`. Ignored on any other change.
+     */
+    'withEvent'?: boolean;
+    /**
+     * Only for an event: the ids of the tasks that the device showed on it, also when there are none. The server reads the first 500. A task of the event that is not in the list counts as not seen, and is offered back with the event. Without the list, only `seen` decides. Never a reason to refuse the change. Ignored on any other change.
+     */
+    'tasks'?: Array<string>;
 }
 export interface SyncDeletedRecord {
     /**
-     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     * Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.
      */
     'kind': string;
     /**
@@ -805,6 +996,10 @@ export interface SyncDeletedRecord {
      */
     'discarded'?: { [key: string]: any; };
     /**
+     * With `discarded`: by field name, the version that its value was written with. A field without one is not known.
+     */
+    'discardedVersions'?: { [key: string]: number; };
+    /**
      * For a calendar that was merged: the id that stays.
      */
     'mergedInto'?: string;
@@ -815,10 +1010,11 @@ export interface SyncFieldsByKind {
     'classMark'?: ClassMarkFields;
     'personalEvent'?: PersonalEventFields;
     'task'?: TaskFields;
+    'dateMark'?: DateMarkFields;
 }
 export interface SyncLiveRecord {
     /**
-     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     * Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.
      */
     'kind': string;
     /**
@@ -886,7 +1082,7 @@ export interface SyncResult {
      */
     'id': string;
     /**
-     * `older`: every field was changed later elsewhere, and those values stay. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
+     * `older`: every field was changed later elsewhere, and those values stay, or the task of a deletion with `withEvent` was moved later, and it stays. `gone`: the item is deleted. `merged`: this calendar is already in the account, under the id `into`.
      */
     'status': SyncResultStatusEnum;
     /**
@@ -923,7 +1119,7 @@ export interface SyncSetChange {
      */
     'id': string;
     /**
-     * Known today: calendar, subject, classMark, personalEvent, task. A device keeps what it does not know.
+     * Known today: calendar, subject, classMark, personalEvent, task, dateMark. A device keeps what it does not know.
      */
     'kind': string;
     /**
@@ -2086,9 +2282,9 @@ export class CalendarsApi extends BaseAPI {
 export const ClientConfigurationApiAxiosParamCreator = function (configuration?: Configuration) {
     return {
         /**
-         * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+         * Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.
          * @summary Give the switches and the minimum versions
-         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is offered nothing.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -2129,9 +2325,9 @@ export const ClientConfigurationApiFp = function(configuration?: Configuration) 
     const localVarAxiosParamCreator = ClientConfigurationApiAxiosParamCreator(configuration)
     return {
         /**
-         * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+         * Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.
          * @summary Give the switches and the minimum versions
-         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is offered nothing.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -2151,9 +2347,9 @@ export const ClientConfigurationApiFactory = function (configuration?: Configura
     const localVarFp = ClientConfigurationApiFp(configuration)
     return {
         /**
-         * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+         * Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.
          * @summary Give the switches and the minimum versions
-         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+         * @param {string} [timeCalendarClient] The app and its platform. An unknown one is offered nothing.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
@@ -2168,9 +2364,9 @@ export const ClientConfigurationApiFactory = function (configuration?: Configura
  */
 export class ClientConfigurationApi extends BaseAPI {
     /**
-     * Public, with nothing personal. An app keeps the last answer, and without one it does not offer sign-in.
+     * Public, with nothing personal. An app keeps the last answer, and without one it offers neither sign-in nor events that repeat.
      * @summary Give the switches and the minimum versions
-     * @param {string} [timeCalendarClient] The app and its platform. An unknown one is never offered sign-in.
+     * @param {string} [timeCalendarClient] The app and its platform. An unknown one is offered nothing.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */

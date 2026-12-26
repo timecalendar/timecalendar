@@ -1,7 +1,7 @@
 ---
 kind: epic
 id: E02
-status: planned
+status: done
 traces-to: [P07, P08, D06, D08, D09]
 depends-on: []
 ---

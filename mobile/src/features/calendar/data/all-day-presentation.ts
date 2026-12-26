@@ -6,6 +6,7 @@ import {
   epochDayOfInstant,
   epochDayOfKey,
 } from "./epoch-day"
+import { eventKey } from "./event-date"
 import { displayEventTitle } from "./event-title"
 import { classifyTimedEventSupport } from "./timed-support"
 import type {
@@ -27,6 +28,8 @@ export interface AllDayTileV1 {
   kind: "date-only" | "timed"
   title: string
   location: string | undefined
+  /** The class does not take place: its tile is empty, its title crossed out. */
+  canceled: boolean
   appearance: EventAppearance
   startsAt: Date
   endsAt: Date
@@ -41,6 +44,7 @@ export interface AllDayTileV1 {
   continuesBefore: boolean
   continuesAfter: boolean
   checklist: TimelineChecklistProgressV1 | undefined
+  repeats: boolean
 }
 
 // The [first, last] inclusive days an all-day-lane event covers, or undefined
@@ -103,7 +107,7 @@ export function bucketAllDayTiles(
     if (span === undefined) continue
     const [first, last] = span
     const spanDays = last - first + 1
-    const baseKey = `${event.identity.source}:${event.identity.uid}`
+    const baseKey = `${event.identity.source}:${eventKey(event.identity)}`
     const covered = columns.filter(
       (column) => column.day >= first && column.day <= last,
     )
@@ -126,6 +130,7 @@ export function bucketAllDayTiles(
         key: spanDays > 1 ? `${baseKey}:${column.key}` : baseKey,
         kind: event.kind,
         location: event.location,
+        canceled: event.canceled,
         startsAt: new Date(event.startsAt),
         endsAt: new Date(event.endsAt),
         title,
@@ -136,7 +141,8 @@ export function bucketAllDayTiles(
         dayIndex: column.day - first,
         continuesBefore: column.day > first,
         continuesAfter: column.day < last,
-        checklist: options.checklistProgress?.get(event.identity.uid),
+        checklist: options.checklistProgress?.get(eventKey(event.identity)),
+        repeats: event.series !== undefined,
       }
       const current = tilesByDay.get(column.key)
       if (current === undefined) tilesByDay.set(column.key, [tile])

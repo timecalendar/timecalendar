@@ -1,0 +1,11 @@
+# Sign out and keep the data: the phone still shows EVENT.
+appId: fr.samuelprak.timecalendar.dev
+---
+- runFlow: ../helpers/open-sign-out.yaml
+- tapOn:
+    id: "sign-out-keep"
+- extendedWaitUntil:
+    visible:
+      id: "account-sign-in-email"
+    timeout: 60000
+- runFlow: see-event.yaml

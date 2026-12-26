@@ -5,6 +5,7 @@ import { RootPage, StatusView } from "@/design"
 import { PageRhythm } from "@/theme"
 
 import { EventDetailsHeader } from "./event-details-actions"
+import { eventDetailsSurface } from "./event-details-surface"
 
 export function EventDetailsLoading() {
   const { t } = useTranslation()
@@ -45,7 +46,7 @@ function EventDetailsStatus({ children }: { children: React.ReactNode }) {
       <RootPage
         testID="event-details-status-responsive-owner"
         lane="readable"
-        surface="grouped"
+        surface={eventDetailsSurface()}
       >
         {(layout) => (
           <View

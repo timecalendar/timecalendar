@@ -5,7 +5,7 @@ import { FeatureFlag } from "modules/feature-flag/models/entities/feature-flag.e
 import type { SupportCommand } from "modules/support/support-command"
 import { IsNull, Not } from "typeorm"
 
-const LIMITS = ["signIn", "sync"]
+const LIMITS = ["repeat", "signIn", "sync"]
 
 /**
  * What a restored copy forgets: it comes from before the last block, or before

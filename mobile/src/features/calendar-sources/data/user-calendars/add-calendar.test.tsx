@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native"
 import { CALENDAR_NAME_MAX_LENGTH } from "@timecalendar/client-core/limits"
 
-import { customFetch } from "@/api/mutator"
+import { ApiError, customFetch } from "@/api/mutator"
 import { createTestQueryClient } from "@/test-support/query-client"
 
 import { type AddOutcome, useAddCalendar } from "./add-calendar"
@@ -156,6 +156,29 @@ describe("useAddCalendar", () => {
       expect(mockUpsert).not.toHaveBeenCalled()
     },
   )
+
+  it("does not send again a login code that was the name of the calendar", async () => {
+    jest.spyOn(repository, "isAvailableAgain").mockResolvedValue(false)
+    jest
+      .spyOn(repository, "nameToShare")
+      .mockResolvedValue("moodlemobile://token=invented")
+    jest.spyOn(repository, "addAgain").mockResolvedValue("added")
+    mockFetch
+      .mockResolvedValueOnce({ token: "tok_123" })
+      .mockResolvedValueOnce(dto)
+    const { result } = await renderHook(() => useAddCalendar("sub-1"), {
+      wrapper,
+    })
+    await act(async () => {
+      await result.current.addCalendarFromUrl("https://example.com/cal.ics", {
+        name: "",
+        schoolId: "school-1",
+      })
+    })
+    expect(
+      JSON.parse(mockFetch.mock.calls[0]?.[1].body as string),
+    ).toMatchObject({ name: "" })
+  })
 
   it("asks nothing of the server when the calendar is no longer missing", async () => {
     const isAvailableAgain = jest
@@ -340,6 +363,32 @@ describe("useAddCalendar", () => {
     expect(mockUpsert).toHaveBeenCalledTimes(1)
   })
 
+  it("sends why the first link failed, and starts afresh after a link without a calendar", async () => {
+    const refusal = Object.assign(new ApiError(422, null), {
+      body: { importFailure: { reason: "empty" } },
+    })
+    mockFetch
+      .mockRejectedValueOnce(refusal)
+      .mockResolvedValueOnce({ token: "tok_123" })
+      .mockResolvedValueOnce(dto)
+    const { result } = await renderHook(() => useAddCalendar(), { wrapper })
+    const url = "https://example.com/cal.ics"
+    await expectActRejection(
+      () => result.current.addCalendarFromUrl(url, { name: "" }),
+      refusal,
+    )
+    await act(async () => {
+      await result.current.addCalendarFromUrl(url, {
+        name: "",
+        firstFailure: "empty",
+      })
+    })
+    expect(mockFetch.mock.calls[0]?.[1].body).not.toContain("firstFailure")
+    expect(JSON.parse(mockFetch.mock.calls[1]?.[1].body as string)).toEqual(
+      expect.objectContaining({ firstFailure: "empty" }),
+    )
+  })
+
   it("ignores a failed settlement after the consumer unmounts", async () => {
     const create = deferred<{ token: string }>()
     mockFetch.mockReturnValueOnce(create.promise)
@@ -361,6 +410,33 @@ describe("useAddCalendar", () => {
     await expect(operation).rejects.toThrow("late create failure")
     expect(mockUpsert).not.toHaveBeenCalled()
   })
+
+  it.each(["creation", "calendar"] as const)(
+    "saves nothing when the %s comes after the student left",
+    async (late) => {
+      const answer = deferred<unknown>()
+      if (late === "calendar")
+        mockFetch.mockResolvedValueOnce({ token: "tok_123" })
+      mockFetch.mockReturnValueOnce(answer.promise)
+      mockFetch.mockResolvedValue(dto)
+      const { result, unmount } = await renderHook(() => useAddCalendar(), {
+        wrapper,
+      })
+      let operation!: Promise<AddOutcome>
+      await act(async () => {
+        operation = result.current.addCalendarFromUrl(
+          "https://example.com/cal.ics",
+          { name: "", schoolName: "" },
+        )
+        await Promise.resolve()
+      })
+      await unmount()
+      answer.resolve(late === "calendar" ? dto : { token: "tok_123" })
+
+      await expect(operation).rejects.toThrow("the import was left")
+      expect(mockUpsert).not.toHaveBeenCalled()
+    },
+  )
 
   it("starts a clean checkpoint for a materially new source", async () => {
     mockFetch
