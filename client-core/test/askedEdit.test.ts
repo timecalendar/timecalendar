@@ -237,7 +237,7 @@ describe("an event that showed once, of which its series alone is left", () => {
   ) => {
     const opened = dateFormValuesOf(alone)
     const repeat = { every, unit: "week" as const, zone }
-    const form = { opened, saved: { ...opened, ...saved } }
+    const form = { opened, saved: { ...opened, ...saved }, zone }
     const edit: SeriesEdit = { do: "change", form, repeat }
     return editElsewhere(ALONE, { ...once, edit }, "this")
   }
@@ -538,7 +538,7 @@ describe("planAnswer", () => {
 describe("the dates that Jamais deletes", () => {
   const stopOn = (content: SeriesContent, day: string) => {
     const opened = dateFormValuesOf(dateOn(content, day))
-    const form = { opened, saved: opened }
+    const form = { opened, saved: opened, zone: "Europe/Paris" }
     return requestOn(content, day, { do: "change", form, repeat: null })
   }
   const request = stopOn(BASKETS, "2026-10-22")

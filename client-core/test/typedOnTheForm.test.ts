@@ -133,6 +133,10 @@ function savedBy(
   return { plan, after, time: date! }
 }
 
+/** The zone of the series. */
+const zoneOf = ({ events }: SeriesContent) =>
+  (events[0]!.repeat as { zone: string }).zone
+
 /** Another device moves the date, or all of them. */
 function moveBy(
   content: SeriesContent,
@@ -147,7 +151,8 @@ function moveBy(
     startsAt: moved(opened.startsAt),
     endsAt: moved(opened.endsAt),
   }
-  return save(content, open, { do: "change", form: { opened, saved } }, answer)
+  const form = { opened, saved, zone: zoneOf(content) }
+  return save(content, open, { do: "change", form }, answer)
 }
 
 describe("a form in Tokyo, on a series of Paris", () => {
@@ -357,15 +362,14 @@ describe("random picks and moves, in two zones", () => {
     expect(strict).toBeGreaterThan(PER_TEST / 3)
   })
 
-  it.each(seeds)("needs no zone without a move, from seed %i", (seed) => {
+  it.each(seeds)("reads no zone without a move, from seed %i", (seed) => {
     for (let n = seed; n < seed + PER_TEST; n += 1) {
       const played = play(createRandom(n), false)
       if (!played) continue
       const { content, open, form, log } = played
-      const { opened, saved } = form
-      if (saved.endsAt <= saved.startsAt) continue
+      if (form.saved.endsAt <= form.saved.startsAt) continue
       const edit: SeriesEdit = { do: "change", form }
-      const plain: SeriesEdit = { do: "change", form: { opened, saved } }
+      const plain = { ...edit, form: { ...form, zone: zoneOf(content) } }
       for (const answer of answersTo(content, open, edit))
         expect(save(content, open, edit, answer).plan, log.join("\n")).toEqual(
           save(content, open, plain, answer).plan,

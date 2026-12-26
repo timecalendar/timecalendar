@@ -86,7 +86,7 @@ const loseIt = async (day = "10-29") => {
 }
 const everyTwoWeeks: Edit = (form) => ({
   do: "change",
-  form: { opened: form, saved: form },
+  form: { opened: form, saved: form, zone: "Europe/Paris" },
   repeat: { every: 2, unit: "week" },
 })
 

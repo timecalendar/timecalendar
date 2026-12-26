@@ -41,11 +41,13 @@ import {
 } from "./typedChange"
 import { openWallClock, type ZoneClock } from "./zones"
 
+type ChangeForm = Extract<SeriesEdit, { do: "change" }>["form"]
+
 export type RepeatFormInput = {
   content: SeriesContent
   /** Null for a new event. */
   open: OpenDate | null
-  form: Extract<SeriesEdit, { do: "change" }>["form"]
+  form: Omit<ChangeForm, "zone">
   repeat: RepeatValues
   /** The one of the form, also for a rule that starts here. A series keeps its own. */
   zone: string
@@ -117,7 +119,7 @@ type ReadRule = (change: RuleChange) => {
 const readerOfSeries =
   (
     opened: DateOfSeries,
-    form: RepeatFormInput["form"],
+    form: ChangeForm,
     context: Parameters<typeof changeSeries>[2],
   ): ReadRule =>
   (repeat) => {
@@ -142,7 +144,7 @@ const readerOfSeries =
 const readerOfLone =
   (
     opened: LoneEvent | null,
-    form: RepeatFormInput["form"],
+    form: ChangeForm,
     day: Day,
     clock: ZoneClock,
   ): ReadRule =>
@@ -176,7 +178,7 @@ const dayIn = (date: Date, clock: { shownAt: (instant: number) => number }) =>
 function withWholeTime({
   opened,
   saved,
-}: RepeatFormInput["form"]): Omit<RepeatFormInput["form"], "zone"> {
+}: RepeatFormInput["form"]): RepeatFormInput["form"] {
   const start = saved.startsAt.getTime()
   if (saved.endsAt.getTime() > start) return { opened, saved }
   if (Number.isNaN(start))

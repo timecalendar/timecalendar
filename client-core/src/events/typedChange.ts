@@ -215,7 +215,7 @@ const clocksOf = (
   clock: ZoneClock,
 ): Clocks => ({
   rule,
-  form: zone === undefined ? rule : openFormClock({ zone, clock }),
+  form: openFormClock({ zone, clock }),
 })
 
 /**

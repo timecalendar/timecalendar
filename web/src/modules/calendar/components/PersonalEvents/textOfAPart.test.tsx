@@ -59,12 +59,13 @@ const moveByMs = (ms: number) => (opened: EventFormValues) => ({
       startsAt: new Date(opened.startsAt.getTime() + ms),
       endsAt: new Date(opened.endsAt.getTime() + ms),
     },
+    zone: "Europe/Paris",
   },
 })
 const toSwimming = (opened: EventFormValues) => {
   const { form } = moveByMs(-DAY_MS)(opened)
   const saved = { ...form.saved, title: "Swimming" }
-  return { do: "change" as const, form: { opened, saved } }
+  return { do: "change" as const, form: { ...form, saved } }
 }
 
 /** The last days of October, when each part has one date. */
@@ -137,7 +138,11 @@ const makeFirstHandball = async (write: Write) => {
     "10-29",
     (opened) => ({
       do: "change",
-      form: { opened, saved: { ...opened, title: "Handball" } },
+      form: {
+        opened,
+        saved: { ...opened, title: "Handball" },
+        zone: "Europe/Paris",
+      },
       repeat: { every: 2, unit: "week" },
     }),
     "all",
@@ -294,7 +299,11 @@ describe("a text of Swimming, when Handball starts at the same time", () => {
       "10-29",
       (opened) => ({
         do: "change",
-        form: { opened, saved: { ...opened, title: "Swimming" } },
+        form: {
+          opened,
+          saved: { ...opened, title: "Swimming" },
+          zone: "Europe/Paris",
+        },
       }),
       "following",
     )

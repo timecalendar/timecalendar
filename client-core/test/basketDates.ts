@@ -18,13 +18,16 @@ const daysIn = (timeZone: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone })
 export const days = daysIn("Europe/Paris")
 
-export type Student = StudentClock & { dayOf: (date: Date) => string }
+export type Student = StudentClock & {
+  zone: string
+  dayOf: (date: Date) => string
+}
 
 /** A student whose screens show this zone, which can be another one than the series has. */
 export function studentIn(zone: string): Student {
   const format = daysIn(zone)
   const dayOf = (date: Date) => format.format(date)
-  return { clock, dayOf, isSameDay: (a, b) => dayOf(a) === dayOf(b) }
+  return { zone, clock, dayOf, isSameDay: (a, b) => dayOf(a) === dayOf(b) }
 }
 export const STUDENT = studentIn("Europe/Paris")
 export const NOW = new Date("2026-10-23T12:00:00Z")
@@ -94,7 +97,8 @@ export function changeOn(
     startsAt: moved(opened.startsAt),
     endsAt: moved(opened.endsAt),
   }
-  return requestOn(content, day, { do: "change", form: { opened, saved } })
+  const form = { opened, saved, zone: "Europe/Paris" }
+  return requestOn(content, day, { do: "change", form })
 }
 
 export const ask = (

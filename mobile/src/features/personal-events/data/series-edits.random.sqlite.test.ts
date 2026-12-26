@@ -115,7 +115,10 @@ function drawRequest(random: Random, { date }: Row): SeriesRequest {
     saved.startsAt = new Date(opened.startsAt.getTime() + moved)
     saved.endsAt = new Date(opened.endsAt.getTime() + moved)
   }
-  return { ...seen, edit: { do: "change", form: { opened, saved } } }
+  return {
+    ...seen,
+    edit: { do: "change", form: { opened, saved, zone: ZONE } },
+  }
 }
 
 const rowsOf = (content: SeriesContent) => calendarOf(content, RANGE)

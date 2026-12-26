@@ -121,11 +121,11 @@ function savedWith(
   { edit: repeat }: RepeatForm,
   answer: SeriesAnswer,
 ) {
-  const { content, open } = input
+  const { content, open, zone } = input
   if (!open) throw new Error("A new event has no answer")
   const edit = {
     do: "change",
-    form: input.form,
+    form: { ...input.form, zone },
     ...(repeat && { repeat }),
   } as const
   const asked = { content, open, edit, clock }
@@ -197,10 +197,11 @@ function savedNew(input: RepeatFormInput, form: RepeatForm): Shown | null {
 
 /** The answers that say more than "this event". */
 export function answersOf(
-  { content, open, form }: RepeatFormInput,
+  { content, open, zone, ...input }: RepeatFormInput,
   { edit }: RepeatForm,
 ): SeriesAnswer[] {
   if (!open || edit === null) return []
+  const form = { ...input.form, zone }
   const change = { do: "change", form, ...(edit && { repeat: edit }) } as const
   const question = questionOfSeriesEdit({ content, open, edit: change, clock })
   if (!question) return []

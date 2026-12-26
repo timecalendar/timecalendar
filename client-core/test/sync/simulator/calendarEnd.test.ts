@@ -70,7 +70,10 @@ const save = (title: string): Did => ({
   do: "edit",
   open: { event: "club", day: FIRST },
   answer: "all",
-  edit: { do: "change", form: { opened: form("Club"), saved: form(title) } },
+  edit: {
+    do: "change",
+    form: { opened: form("Club"), saved: form(title), zone: "Europe/Paris" },
+  },
   task: null,
 })
 const undo: Did = { do: "undo" }
@@ -87,7 +90,7 @@ const jamais: Did = {
   answer: "following",
   edit: {
     do: "change",
-    form: { opened: form("Club"), saved: form("Club") },
+    form: { opened: form("Club"), saved: form("Club"), zone: "Europe/Paris" },
     repeat: null,
   },
   task: null,

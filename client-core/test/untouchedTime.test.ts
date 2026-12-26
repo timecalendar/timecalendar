@@ -41,6 +41,7 @@ type Typed = {
 function typeIn(
   opened: EventFormValues,
   { title, day = 0, start = 0, end = 0, repeat }: Typed,
+  zone = "Europe/Paris",
 ): Change {
   const move = (time: Date, hours: number) =>
     new Date(time.getTime() + (24 * day + hours) * HOUR)
@@ -52,7 +53,7 @@ function typeIn(
   }
   return {
     do: "change",
-    form: { opened, saved },
+    form: { opened, saved, zone },
     ...(repeat !== undefined && { repeat }),
   }
 }
@@ -391,7 +392,11 @@ describe("a new repetition on the day after the clocks change", () => {
       const content = sundays("2027-03-07", ["01:15", "02:45"], ZONE)
       const startsAt = new Date("2027-03-29T12:00Z")
       const endsAt = new Date("2027-03-29T13:30Z")
-      const form = { opened, saved: { ...opened, startsAt, endsAt } }
+      const form = {
+        opened,
+        saved: { ...opened, startsAt, endsAt },
+        zone: ZONE,
+      }
       const repeat = { weekdays: [1, 3] } as const
       const edit: SeriesEdit = { do: "change", form, repeat }
       const { plan, after } = save(content, open, edit, answer)
@@ -457,7 +462,7 @@ describe("an event that starts to repeat in the hour when the clocks change", ()
     const open: OpenDate = { event: "basket", day: null }
     const opened = openIn(content, open)
     const { unit, ...parts } = rule
-    const edit = typeIn(opened, { repeat: { unit, zone, ...parts } })
+    const edit = typeIn(opened, { repeat: { unit, zone, ...parts } }, zone)
     const { plan, after } = save(content, open, edit, "this")
     expect(plan.startsAt).toEqual(new Date(first))
     expect(shownAfter(after, plan, clock)?.shownAt).toEqual(new Date(first))

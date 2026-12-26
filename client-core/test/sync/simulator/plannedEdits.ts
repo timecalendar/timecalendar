@@ -205,7 +205,7 @@ export function fill(shown: Shown, edit: DateEdit): Form {
     seen,
     edit: {
       do: "change",
-      form: { opened, saved: fillForm(opened, edit) },
+      form: { opened, saved: fillForm(opened, edit), zone: "Europe/Paris" },
       ...(repeat !== undefined && {
         repeat: repeat && isNew ? { zone: "Europe/Paris", ...repeat } : repeat,
       }),

@@ -59,8 +59,8 @@ export type SeriesEdit =
       form: {
         opened: EventFormValues
         saved: EventFormValues
-        /** The one where the form shows its days and hours. Without it, the one of the rule. */
-        zone?: string
+        /** The one where the form shows its days and hours. */
+        zone: string
       }
       /** Null is "Jamais". */
       repeat?: RuleChange | null

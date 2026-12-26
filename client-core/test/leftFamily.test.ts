@@ -53,7 +53,7 @@ const repeat = (
   answer: SeriesAnswer,
 ) => {
   const opened = dateFormValuesOf(dateOn(content, day))
-  const form = { opened, saved: opened }
+  const form = { opened, saved: opened, zone: "Europe/Paris" }
   const edit = { do: "change" as const, form, repeat: rule }
   return editElsewhere(content, requestOn(content, day, edit), answer)
 }

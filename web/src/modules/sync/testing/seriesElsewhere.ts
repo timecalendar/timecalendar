@@ -73,7 +73,11 @@ const change =
   (changes: (opened: EventFormValues) => Partial<EventFormValues>) =>
   (opened: EventFormValues): SeriesEdit => ({
     do: "change",
-    form: { opened, saved: { ...opened, ...changes(opened) } },
+    form: {
+      opened,
+      saved: { ...opened, ...changes(opened) },
+      zone: "Europe/Paris",
+    },
   })
 export const renameTo = (title: string) => change(() => ({ title }))
 export const rename = renameTo("Handball")

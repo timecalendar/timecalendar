@@ -245,7 +245,7 @@ describe("a title on a series that nobody shows", () => {
       do: "edit",
       open,
       answer: "all",
-      edit: { do: "change", form: { opened, saved } },
+      edit: { do: "change", form: { opened, saved, zone: "Europe/Paris" } },
       task: null,
     } satisfies Did,
   }
@@ -300,7 +300,11 @@ describe("a title on an event that shows once, and repeats elsewhere", () => {
       answer: "this",
       edit: {
         do: "change",
-        form: { opened: formOf("Club"), saved: formOf("Judo") },
+        form: {
+          opened: formOf("Club"),
+          saved: formOf("Judo"),
+          zone: "Europe/Paris",
+        },
       },
       task: null,
     } satisfies Did,
@@ -353,7 +357,11 @@ describe("a title on an event that shows once, and repeats later on that device"
       answer: "this",
       edit: {
         do: "change",
-        form: { opened: formOf("Club"), saved: formOf("Judo") },
+        form: {
+          opened: formOf("Club"),
+          saved: formOf("Judo"),
+          zone: "Europe/Paris",
+        },
       },
       task: null,
     },
@@ -400,7 +408,11 @@ const typing = (
     answer: "following",
     edit: {
       do: "change",
-      form: { opened: formOf(opened), saved: formOf(saved) },
+      form: {
+        opened: formOf(opened),
+        saved: formOf(saved),
+        zone: "Europe/Paris",
+      },
     },
     task: null,
   },
@@ -517,7 +529,11 @@ it("refuses a title that left a date by itself, beside an earlier part", () => {
         answer: "all",
         edit: {
           do: "change",
-          form: { opened: formOf("Club"), saved: formOf("Judo") },
+          form: {
+            opened: formOf("Club"),
+            saved: formOf("Judo"),
+            zone: "Europe/Paris",
+          },
         },
         task: null,
       },
@@ -553,7 +569,11 @@ describe("a title that an undo elsewhere wrote over", () => {
         answer: "this",
         edit: {
           do: "change",
-          form: { opened: formOf("Judo"), saved: formOf("Yoga") },
+          form: {
+            opened: formOf("Judo"),
+            saved: formOf("Yoga"),
+            zone: "Europe/Paris",
+          },
         },
         task: null,
       } satisfies Did,

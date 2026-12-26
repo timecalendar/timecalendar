@@ -63,7 +63,7 @@ type Form = {
   opened: EventFormValues
   saved: EventFormValues
   /** Goes with them: see `SeriesEdit`. */
-  zone?: string
+  zone: string
 }
 
 /** The form once its date is on the day of this moment. Typed over, the day stays so. */
