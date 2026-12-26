@@ -177,6 +177,7 @@ describe("EventChecklist", () => {
       const date = {
         uid: "ev-1",
         day: "2026-10-22",
+        isOnce: false,
         family: "basket",
         startsAt: new Date("2026-10-22T16:30:00Z"),
         zone: "Europe/Paris",
