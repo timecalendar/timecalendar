@@ -444,8 +444,7 @@ work as follows.
   did not touch still is. A refusal changes nothing: the text is on the screen, marked as refused.
 - When a part cannot come back, because another device already wrote it, the line is closed and stays listed. Without an
   account nobody answers, and [Restaurer] ends the line at once.
-- A deletion that adds to a `restored` line, or moves it, makes it an ordinary line again, and an open one: nothing says
-  whether the student had closed it, or only [Restaurer]. A line too many is better than a text that nobody sees.
+- A deletion that adds to a `restored` line, or moves it, makes it an ordinary line again.
 - A line never loses its text to a newer one, with one exception (D02, loss 10). An item that is offered may live again, then be
   deleted once more with another text. The newer text takes the line, and the earlier one moves to a line of its own, open or
   closed as it was, with the date of its first offer. Its id is made from its texts, so it is the same on every device that holds
@@ -473,8 +472,7 @@ work as follows.
   30 days, or until the student closes it, and the text is shown twice meanwhile: on the screen, marked as refused, and in the
   line. After these 30 days nothing more is owed. When the student presses [Restaurer] while this same text is being sent
   already, the line becomes `restored`. A line that the student closed stays closed, whatever the account answers, also when
-  the line moves to another event, unless they press [Restaurer] on it, or on another line with the same text,
-  and a deletion throws this text away again.
+  the line moves to another event, unless they press [Restaurer] on it.
 - Offers follow the data of the device, not the account. When the account ends on a phone or tablet, the engine erases the
   queue and the download, and leaves the offers, open and closed. `start` ends them 30 days after `offeredAt`, with or
   without an account. Only an open or a `restored` line whose own text is waiting to be sent stays longer: when this text loses, the line

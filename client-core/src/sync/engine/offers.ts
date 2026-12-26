@@ -196,8 +196,6 @@ export type Deletions = {
   readonly find: (ref: RecordRef) => Fields | undefined
   /** The item as the account has it, when it comes with these deletions. */
   readonly findComing: (ref: RecordRef) => Fields | undefined
-  /** What this device was creating in the account, as when a text comes back. */
-  readonly creating?: ReadonlyMap<string, LocalRecord>
   /** Other pages follow, with the rest of these deletions. */
   readonly isCut?: boolean
   readonly now: Instant
@@ -206,7 +204,7 @@ export type Deletions = {
 
 /** The offer of an event, with every task it is known to have had. */
 function offerEvent(
-  { draft, now, creating }: Deletions,
+  { draft, now }: Deletions,
   event: Lost,
   tasks: readonly Lost[],
 ): void {
@@ -248,9 +246,6 @@ function offerEvent(
     next,
     joined: alone,
     held: [event, ...tasks].flatMap(({ held }) => held ?? []),
-    asked: [event, ...tasks].flatMap(
-      ({ ref: one }) => creating?.get(keyOf(one)) ?? [],
-    ),
     now,
   })
 }
@@ -283,22 +278,14 @@ function restoreItem(
 
 /** A task whose event was deleted by an earlier page, or that goes alone. */
 function offerTask(deletions: Deletions, task: Lost): void {
-  const { draft, find, now, creating } = deletions
+  const { draft, find, now } = deletions
   const { ref, fields, isMissed, isDeletedHere } = task
   if (!fields) return
-  const own = creating?.get(keyOf(ref))
-  const asked = own ? [own] : []
   const held = task.held ? [task.held] : []
   const offerAlone = (item: LocalRecord, earlier: readonly LocalRecord[]) => {
     const line = { ...item, tasks: [], deletedHere: isDeletedHere }
     const next = { ...line, offeredAt: now, closed: false, restored: false }
-    offerOver(draft, {
-      offers: draft.offers,
-      next,
-      held: earlier,
-      asked,
-      now,
-    })
+    offerOver(draft, { offers: draft.offers, next, held: earlier, now })
   }
   const event = getOwnerEvent(fields)
   if (event !== null && !find(eventRef(event))) {
@@ -310,7 +297,7 @@ function offerTask(deletions: Deletions, task: Lost): void {
       if (isOffered && !isMissed) return
       const tasks = joinTasks([...present.tasks, { ...ref, fields }])
       const next = { ...present, tasks }
-      offerOver(draft, { offers: draft.offers, next, held, asked, now })
+      offerOver(draft, { offers: draft.offers, next, held, now })
       return
     }
     // The student already brought the event back: the task joins it.
@@ -337,21 +324,9 @@ function offerTask(deletions: Deletions, task: Lost): void {
   if (isMissed) offerAlone({ ...ref, fields }, held)
 }
 
-const getCreating = (draft: Draft): ReadonlyMap<string, LocalRecord> =>
-  new Map(
-    draft.queue
-      .filter((row) => row.action === "create" && isOnlyHere(row))
-      .flatMap((row) => {
-        const item = draft.record(row)
-        return item ? [[keyOf(row), item] as const] : []
-      }),
-  )
-
 /** Removes the items deleted in the account, and offers back their texts. */
 export function applyDeletions(deletions: Deletions): void {
   const { draft, deleted, findComing, isCut = false } = deletions
-  // Read first: the deletions below take these rows and items away.
-  const creating = getCreating(draft)
   const lost = deleted.map((marker) => lose(draft, marker))
   const events = lost.filter(({ ref }) => ref.kind === "personalEvent")
   const isEvent = new Set(events.map(({ ref }) => ref.record))
@@ -399,13 +374,13 @@ export function applyDeletions(deletions: Deletions): void {
   const all = [...lost, ...orphans]
   for (const event of events)
     offerEvent(
-      { ...deletions, creating },
+      deletions,
       event,
       all.filter((task) => ownerOf(task) === event.ref.record),
     )
   for (const item of all)
     if (item.ref.kind !== "personalEvent" && !isKnown.has(ownerOf(item) ?? ""))
-      offerTask({ ...deletions, creating }, item)
+      offerTask(deletions, item)
 }
 
 type Find = (ref: RecordRef) => Fields | undefined
@@ -559,13 +534,7 @@ function getIsRead({
         if (same) same.push(line)
         else lines.set(key, [line])
       }
-  // Thrown away here while it was sent under its own id: it was on the screen too.
-  const isOnScreen = (item: LocalRecord) => {
-    const fields = sending.get(keyOf(item))
-    return fields !== undefined && !isOtherText(item, fields)
-  }
   return (item) =>
-    !isOnScreen(item) &&
     (lines.get(keyOf(item)) ?? []).some(
       (one) =>
         !isOtherText(item, one.item.fields) &&
