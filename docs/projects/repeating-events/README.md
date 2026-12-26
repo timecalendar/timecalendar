@@ -174,4 +174,4 @@ every date, on the phone and on the website. Today they type it again every week
 - Design, amendment (the day of a changed date that is deleted beside the one kept by "Jamais"; a deleted date that shows again after a deletion taken back): approved by advisor (Claude Opus 5.6 xhigh,
   task repeat-gate-freed-day, round 9), 2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `bdff1b29208c`
 - Design, amendment (more cases of two devices that change one series, the words of the account screens for a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 10),
-  2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `2c57b948882d`
+  2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `3f5d9b1fdf12`

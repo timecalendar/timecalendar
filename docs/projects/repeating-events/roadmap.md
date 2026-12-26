@@ -81,8 +81,6 @@ Three agents at most: one on what is shared, then one on the phone and one on th
   (a small pull request right after T05).
 - [ ] Before the value of either app opens, the day of a changed date that is deleted beside the one kept by "Jamais" stays in the series, in the build of the phone too
   (with the second part of the simulator's work, T03).
-- [ ] Before the value of either app opens, an event that starts to repeat on one device while another one moves it to another day keeps its earlier dates, in the build of the phone too
-  (with the second part of the simulator's work, T03).
 - [ ] Before the value of either app opens, what the student did not touch in the form is read again when it is saved ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
   (last pull request of T03).
 - [ ] Before the value of the website opens, opening a personal event asks the account for news, on both apps (last pull request of T09).

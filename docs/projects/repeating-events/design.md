@@ -259,6 +259,8 @@ code on newer data. An older website would leave the browsers already updated re
   - One deletes a date alone, and the other, which has not seen it, gives the series other days from that date on: the day that takes its place shows, and the student deletes it once more.
   - Both make the same event repeat, and one of them then changes its first date alone or adds a task to it: that date can show twice, as the changed one and as the first date of the other rule, on
     the same day or on another one. The student deletes one.
+  - One chooses "Jamais" on a date that was an event of its own, then makes it repeat again, and the other, which has not seen it, gives the series other days from that same date: the event repeats
+    only from the new day on. Its earlier dates are missing, and a short one can show no date at all. The student makes it again.
   - One takes back "starts to repeat" on a changed date, and the other, which has not seen it, changes the rule of that event afterwards: the event repeats and still names its date, so the
     first series stops the day before. The student deletes the second series and gives the first one its end back.
   - One changes a series, whole or from a date on, and the other, which has not seen it, takes away all the dates that would show the change: it deletes them one by one, makes each of them an event of
@@ -334,4 +336,4 @@ code on newer data. An older website would leave the browsers already updated re
 - Design, amendment (the day of a changed date that is deleted beside the one kept by "Jamais"; a deleted date that shows again after a deletion taken back): approved by advisor (Claude Opus 5.6 xhigh,
   task repeat-gate-freed-day, round 9), 2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `bdff1b29208c` (without this section)
 - Design, amendment (more cases of two devices that change one series, the words of the account screens for a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 10),
-  2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `2c57b948882d` (without this section)
+  2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `3f5d9b1fdf12` (without this section)
