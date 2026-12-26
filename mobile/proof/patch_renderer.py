@@ -23,9 +23,11 @@ timed = lambda name, method: f'__timed("{name}", "{method}")'
 methods = {"createNode": "node:create", "cloneNodeWithNewChildren": "node:clone", "cloneNodeWithNewChildrenAndProps": "node:clone",
            "cloneNodeWithNewProps": "node:clone", "completeRoot": "commit:layout"}
 if sys.argv[2] == "profiling":
+    # Not a plain `false`: Metro then drops the branches, and with them the only `var` of
+    # `yieldDuration`, which the code after them still uses.
     edit(root / "shims/ReactFabric.js", ("ReactFabric-prod", "ReactFabric-profiling"))
     edit(root / "implementations/ReactFabric-profiling.js",
-         ('  supportsUserTiming =\n    "undefined" !== typeof console &&', '  supportsUserTiming =\n    false &&'))
+         ('  supportsUserTiming =\n    "undefined" !== typeof console &&', '  supportsUserTiming =\n    globalThis.__neverSet === true &&'))
     raise SystemExit
 edit(root / "implementations/ReactFabric-prod.js",
      ("var createNode = " + ui + "createNode,",
