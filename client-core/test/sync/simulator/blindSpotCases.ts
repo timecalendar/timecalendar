@@ -2464,6 +2464,13 @@ const REFUSED_THEN_LOST = spot(
   ]),
 )
 
+/** Its link is refused for a good reason, and the name behind it for none. */
+const NAME_OF_A_LOST_CALENDAR = spot(
+  "shortNameRefused",
+  "blind spot: the name of a calendar that the server lost before it was sent",
+  script([CALENDAR], 0, [add(0), loseCalendar, type(0, "short"), sync(0)]),
+)
+
 /**
  * The first restore takes away the link of a calendar that was added again, and the
  * second one brings it back: a whole comparison starts while it waits.
@@ -2841,6 +2848,7 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...NOT_FOUND,
   ...BACK_AFTER_TWO_RESTORES,
   REFUSED_THEN_LOST,
+  NAME_OF_A_LOST_CALENDAR,
   LINK_OF_TWO_RESTORES,
   ...ANSWERED_OLDER,
   ...GIVEN_BACK_WITHOUT_A_CLOCK,

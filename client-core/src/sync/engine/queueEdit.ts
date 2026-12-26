@@ -117,22 +117,19 @@ const isLeftOut = (
 
 /**
  * What a repair says of itself. It has no time: nobody typed it, so it never wins
- * over an edit. When it replaces an edit that still waits, that one was typed, and
- * gives its time. It saw no more than what may hide another value of the same field.
+ * over an edit. When the value that it replaces was typed and still waits, in an edit
+ * or in the creation of the item, it takes that time. It saw no more than what may hide
+ * another value of the same field.
  */
 const asRepair = (
   field: string,
   {
     position,
     own,
-    before,
     leftOut,
-  }: { position: number } & Record<
-    "own" | "before" | "leftOut",
-    readonly QueueRow[]
-  >,
+  }: { position: number } & Record<"own" | "leftOut", readonly QueueRow[]>,
 ): Pick<QueueRow, "at" | "seen"> => ({
-  at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,
+  at: own.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,
   seen: Math.max(
     Math.min(getSeen(position, own), ...leftOut.map(({ seen }) => seen)),
     getOwnVersion(own, field),
@@ -167,7 +164,7 @@ function setFields(
         fields: [field],
         at: now,
         seen: Math.max(position, getOwnVersion(rows, field)),
-        ...(isRepair && asRepair(field, { position, own, before, leftOut })),
+        ...(isRepair && asRepair(field, { position, own, leftOut })),
       },
       { replaced: before, removed: before.filter(isOnlyHere) },
     )

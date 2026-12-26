@@ -2085,6 +2085,23 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "shortNameRefused",
+    what: "a name that is not too long is refused as if it were",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "    if (isNewCalendar && link === undefined) {\n",
+        `    if (row.kind === "calendar" && row.fields.includes("name") && !isNewCalendar) {
+      outgoing.refused.push({ row, reason: "too_long" })
+      continue
+    }
+    if (isNewCalendar && link === undefined) {
+`,
+      ],
+    ],
+  },
+  {
     name: "textNotSent",
     what: "a task that was brought back is not sent when its text was typed since",
     research: [],

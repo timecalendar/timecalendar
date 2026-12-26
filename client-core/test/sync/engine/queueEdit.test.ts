@@ -215,6 +215,17 @@ describe("queueEdit, for what the device writes by itself", () => {
     expect(typed).toEqual([{ do: "queue", row: row({ id: "new-1" }) }])
   })
 
+  // The creation carries the value that this repair replaces: a student typed it.
+  it("keeps the time of a creation that still waits", () => {
+    const at = iso(NOW - 60_000)
+    const fields = ["title", "time"]
+    const creation = row({ id: "creation", action: "create", fields, at })
+    const own = withContext({ rows: [creation] })
+    expect(rowsOf(queueEdit(follow, own))).toEqual([row({ id: "new-1", at })])
+    const taken = withContext({ rows: [{ ...creation, accepted: 41 }] })
+    expect(rowsOf(queueEdit(follow, taken))).toMatchObject([{ at: null }])
+  })
+
   it("changes an item that is here, and never creates it again", () => {
     expect(rowsOf(queueEdit(fill, withContext({})))).toEqual([
       row({ id: "new-1", fields: ["title"], at: null }),

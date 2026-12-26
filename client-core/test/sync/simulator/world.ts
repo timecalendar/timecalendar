@@ -2769,11 +2769,15 @@ export class World {
     const isTooLong = names.some((name) =>
       isRefused(JSON.stringify(item.fields[name] ?? null)),
     )
-    // The account has the item: nothing is refused for its calendar any more.
+    // The account has the item: nothing is refused for its calendar any more. And a lost
+    // calendar refuses its creation for its link, and the edits that wait behind it.
+    const refusalOfLost =
+      row.action === "create" ? "calendar_not_found" : "incomplete"
     const isLost =
       !theirs.has(keyOf(row)) &&
       item.kind === "calendar" &&
-      this.#isMissing(item)
+      this.#isMissing(item) &&
+      row.refused.every(({ reason }) => reason === refusalOfLost)
     const isFull = this.#wasFull && row.action === "create"
     // It was right when the server gave it (`#checkAnswer`). A restore may have
     // brought the calendar back since: it stays refused until the student changes it

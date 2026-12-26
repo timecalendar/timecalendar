@@ -105,11 +105,10 @@ export const toEdits = (row: QueueRow): readonly QueueRow[] =>
  * value was refused. One that the account took already goes with its page, and one that
  * only waited for the creation keeps its older time: neither says it.
  */
-const speaksFor = ({ accepted, refused, at }: QueueRow, creation: QueueRow) =>
-  accepted === null &&
-  (refused.some(({ reason }) => reason !== "incomplete") ||
-    creation.at === null ||
-    (at !== null && at >= creation.at))
+const speaksFor = (row: QueueRow, creation: QueueRow) =>
+  isOnlyHere(row) &&
+  (row.refused.some(({ reason }) => reason !== "incomplete") ||
+    timeOf(row) >= timeOf(creation))
 
 /**
  * The rows of an item without this creation, which is over. A field typed again
