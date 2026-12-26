@@ -6,6 +6,7 @@ import {
   type SeriesContent,
   type SeriesPlan,
   type SeriesWrite,
+  shownAfter,
 } from "../src/events"
 import {
   askedIn,
@@ -122,6 +123,7 @@ describe("what an edit of a series writes", () => {
     expect(orderOf(plan.writes)).toEqual(orderOf(step.writes))
     expect(plan.event).toBe(step.event)
     const after = receiveAll(content, plan.writes)
+    expect(shownAfter(after, plan, clock)?.event ?? null).toBe(step.event)
     expect(calendarOf(after, rangeOf(example)).map(lineOf)).toEqual(
       step.calendar,
     )

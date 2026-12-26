@@ -665,10 +665,9 @@ for (const write of plan.writes) save(write)
   `dateFormValuesOf(shown)`, keep these values, and give them with those of the save, also
   when nothing was typed. The record of a series holds the time of its first date: a form
   that starts from it would move the open date there, so `eventFormValuesOf` refuses an
-  event that can repeat. The series gets only what differs between the two. The open date
-  gets the day and the hour of the save. `repeat` has only the parts of the rule that the
-  student changed, or null for "Jamais". The other edits are `delete`, and `own` for a
-  date that gets a task or an exam mark.
+  event that can repeat. The series gets only what differs between the two.
+  `repeat` has only the parts of the rule that the student changed, or null for "Jamais".
+  The other edits are `delete`, and `own` for a date that gets a task or an exam mark.
 - **`question` is a kind and not a text.** `nothing` has the answer to apply, and
   `onlyThisDate` when the form must say why. `confirm` has a sentence: `changeAll`,
   `changeFollowing` or `deleteFollowing`. `choose` has the `answers` in the order of the
@@ -686,12 +685,22 @@ for (const write of plan.writes) save(write)
   and "the following ones" can then delete dates or tasks that nobody spoke of.
   `planSeriesEdit` answers null when the question would say something else now: ask again.
   A new title or a new room from another device changes nothing in it.
-- **The day and the hour of the form always show after a change**, also when another device
-  moved the series while the form was open. When the series does not show them, the open
-  date stays there as an event of its own. An event that starts to repeat goes to the first
-  of the picked days when they leave out its own.
+- **What the student did not type is read again when it is saved.** The open date has a
+  day, a start and a length. Each is what was typed, or else what the date has at that
+  moment: another device can change it while the form is open. The form is not to be
+  corrected before it is given: `planSeriesEdit`, the question and `readRepeatForm` do it
+  the same way. What was typed is a day and not a number of days. With only the end typed,
+  the length is the one of the form, so the end can be another one than on screen.
+- **A new repetition starts on the day of the form**, at the hour of now. A date that is
+  an event of its own keeps the day that it has now.
+- **The open date always shows after a change.** When the series does not give that day and
+  that hour, it stays there as an event of its own. An event that starts to repeat goes to
+  the first of the picked days when they leave out its own.
+- **An undo of this device can move the date under an open form.** Show its new day in the
+  form, in `opened` and in `saved`, unless the student typed another one: the form shows the
+  day that will be saved.
 - **An event of its own can become another date of its series.** When a new repetition has
-  a date on the day and at the hour of the form, the event takes the name of that date,
+  a date on the day and at the hour of the open one, the event takes the name of that date,
   and the day that it leaves is free again.
 - **Save `writes` in their order, in one transaction.** The other devices can receive them
   in several messages, and no date is then missing or shown twice. A task can show on
@@ -750,7 +759,7 @@ days that the student sees. `src/events/seenDate.ts` finds the date again.
 | `saysSameDates`  | Whether two of these questions name the same days, and count as many that are over   |
 | `planAnswer`     | The plan of an answer. Null when the question would say other days now: ask it again |
 | `planOwnDate`    | The plan that gives a date an event of its own, before it gets a task                |
-| `shownAfter`     | The `SeenDate` that the edit leaves on screen. Null when it shows no more            |
+| `shownAfter`     | The `SeenDate` that a plan leaves on screen. Null when it shows no more              |
 | `shownAfterUndo` | Where the undo of that edit puts the date again. Null when it shows no more          |
 | `isMovedBy`      | Whether what is on a date goes with it, for an edit or an undo of this device        |
 

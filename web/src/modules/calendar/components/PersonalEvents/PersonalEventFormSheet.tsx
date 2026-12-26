@@ -39,7 +39,10 @@ export type FormNotice = keyof typeof NOTICES
 export type PersonalEventFormSheetProps = {
   open: boolean
   mode: "new" | "edit"
-  /** Read once: what is typed stays when the event changes behind the form. */
+  /**
+   * What is typed stays when the event changes behind the form. Another day of the start
+   * takes the place of the one before, unless the student typed one.
+   */
   initialValues: EventFormValues
   /** What became of the event elsewhere since the form opened. */
   notice?: FormNotice | null
@@ -65,7 +68,7 @@ export type PersonalEventFormSheetProps = {
 export function PersonalEventFormSheet({
   open,
   mode,
-  initialValues,
+  initialValues: initial,
   notice = null,
   isNewEvent = false,
   isOnlyThisDate,
@@ -78,7 +81,6 @@ export function PersonalEventFormSheet({
   const { t } = useTranslation("calendar")
   const formId = useId()
   const schema = useMemo(() => createEventFormSchema(t), [t])
-  const [initial] = useState(initialValues)
   const [asksToDiscard, setAsksToDiscard] = useState(false)
   const {
     control,
@@ -183,6 +185,7 @@ export function PersonalEventFormSheet({
             {notice && <Alert severity="warning">{t(NOTICES[notice])}</Alert>}
             <PersonalEventFields
               control={control}
+              day={initial.startsAt}
               onChangeTime={changeTime}
               onEndsSameDay={checkTime}
               timeNote={isAlone ? t("personalEvents.form.onlyThisDate") : null}

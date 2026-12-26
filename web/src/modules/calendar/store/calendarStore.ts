@@ -10,6 +10,7 @@ import type {
 } from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
+import { isOfSeries, withDayOf } from "../business/formDay"
 import { movedBy, seenDateOf } from "../business/personalEvents"
 import type { Task, TaskTarget } from "../business/tasks"
 import {
@@ -784,6 +785,14 @@ async function replaceMissingCalendar(
   return { value, undo: undo && undoOnce(undo) }
 }
 
+/** The request about its date where it is now, with the day that the form then shows. */
+function requestNow(request: SeriesRequest, now: SeenDate): SeriesRequest {
+  const { edit } = request
+  if (edit.do !== "change" || !isOfSeries(now)) return { ...request, ...now }
+  const form = withDayOf(edit.form, now.shownAt)
+  return { ...now, edit: { ...edit, form } }
+}
+
 /** How many moves were known when the first question about an edit was asked for. */
 const askedWhen = new WeakMap<AskedQuestion, number>()
 
@@ -791,7 +800,7 @@ const askedWhen = new WeakMap<AskedQuestion, number>()
 async function askSeries(request: SeriesRequest) {
   const { length } = getState().moves
   const saved = await saveOnDate(request, (now) =>
-    seriesEdits.askSeries({ ...request, ...now }),
+    seriesEdits.askSeries(requestNow(request, now)),
   )
   if (saved?.value) askedWhen.set(saved.value, length)
   return saved
@@ -809,7 +818,7 @@ async function editSeries(
   const heard = askedWhen.get(asked) ?? getState().moves.length
   const saved = await saveOnDate(
     request,
-    (now) => seriesEdits.editSeries({ ...request, ...now }, asked, answer),
+    (now) => seriesEdits.editSeries(requestNow(request, now), asked, answer),
     heard,
   )
   if (!saved) return null

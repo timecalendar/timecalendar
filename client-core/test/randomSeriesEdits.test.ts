@@ -566,6 +566,73 @@ function checkTyped({ content, after, edit, plan, row }: Edited) {
   return faults
 }
 
+const wallTimeOf = (time: EventTime, zone: string) => {
+  const [day, hour] = wallOf(time.startsAt, zone)
+  const [start, end] = [time.startsAt, time.endsAt].map((date) =>
+    Date.parse(`${wallOf(date, zone).join("T")}:00.000Z`),
+  ) as [number, number]
+  const real = time.endsAt.getTime() - time.startsAt.getTime()
+  return { day, hour, length: end - start, real }
+}
+
+/** Another unit, interval or days of the week than the rule has. */
+function isNewRepetition({ repeat }: SeriesEvent, change: RuleChange) {
+  const rule = repeat as Required<RuleChange> & Rule
+  const { unit = rule.unit, every = rule.every } = change
+  if (unit !== rule.unit || every !== rule.every) return true
+  const daysOf = (weekdays: readonly Weekday[] | null) =>
+    [...(weekdays ?? [weekdayOf(rule.from)])].sort((a, b) => a - b).join()
+  return unit === "week" && change.weekdays !== undefined
+    ? daysOf(change.weekdays) !== daysOf(rule.weekdays)
+    : false
+}
+
+/**
+ * Where the open date must show: the day, the start and the length that were typed, and
+ * where nothing was, those that it has now. A new repetition keeps the day of the form,
+ * but for a date that left the others.
+ */
+function timeWanted(
+  { time, repeat }: Change,
+  {
+    shown,
+    now,
+    series,
+  }: Record<"shown" | "now", Row["date"]> & {
+    series: SeriesEvent | null
+  },
+  zone: string,
+): { time: EventTime; isDayKept: boolean } {
+  const typed = time?.after ?? shown
+  const [was, is, at] = [shown, typed, now].map((one) =>
+    wallTimeOf(one, zone),
+  ) as [WallTime, WallTime, WallTime]
+  const isStartTyped = is.hour !== was.hour
+  const isLengthTyped =
+    is.length !== was.length && (isStartTyped || is.real !== was.real)
+  const isDayKept =
+    is.day === was.day &&
+    was.day !== at.day &&
+    !!repeat &&
+    (!series || (now.event === series && isNewRepetition(series, repeat)))
+  const day = is.day !== was.day || isDayKept ? is.day : at.day
+  const hour = isStartTyped ? is.hour : at.hour
+  const isThere = day === at.day && hour === at.hour
+  if (isThere && !isLengthTyped) return { time: now, isDayKept }
+  const startsAt = isThere ? now.startsAt : instantOf(day, hour, zone)
+  const { length, real } = isLengthTyped ? is : at
+  const [endDay, endHour] = new Date(
+    Date.parse(`${day}T${hour}:00.000Z`) + length,
+  )
+    .toISOString()
+    .slice(0, 16)
+    .split("T") as [string, string]
+  const end = instantOf(endDay, endHour, zone)
+  const endsAt = end > startsAt ? end : new Date(startsAt.getTime() + real)
+  return { time: { startsAt, endsAt }, isDayKept }
+}
+type WallTime = ReturnType<typeof wallTimeOf>
+
 /** What the open date shows after a change is what was typed. */
 function checkOpen({
   edit,
@@ -604,9 +671,11 @@ function checkOpen({
     date.event.id === plan.event &&
     (answer !== "this" || !row.date.day || date.day === row.date.day)
   // With a rule, the day of the form can be another date of the series.
-  return shown.some((one) => isTyped(one) && isNamed(one))
+  if (!shown.some((one) => isTyped(one) && isNamed(one)))
+    return ["the open date is not what was typed"]
+  return plan.startsAt?.getTime() === startsAt.getTime()
     ? []
-    : ["the open date is not what was typed"]
+    : ["the plan says another start"]
 }
 
 /** Texts, days and hours go to each date that still had those of the series. */
@@ -1105,39 +1174,45 @@ function checkElsewhere(edited: Edited) {
   })
   if (!row || !question) return []
   const { answer } = world.random.pick(scopesOf(question))
-  const save = (date: Row["date"]) => {
-    const plan = planOf(world, present, { open, edit, shown: date, answer })
+  const save = (typed: Change, date: Row["date"]) => {
+    const input = { open, edit: typed, shown: date, answer }
+    const plan = planOf(world, present, input)
     if (!plan) return null
     const rows = calendarOf(receiveAll(present, plan.writes), RANGE)
     return { plan, rows }
   }
-  const saved = save(shown)
+  const saved = save(edit, shown)
   if (!saved) return ["elsewhere: an answer was offered and writes nothing"]
-  const isTyped = edit.time && !isSameTime(edit.time.before, edit.time.after)
-  const isAlone = row.date.day === null && !edit.repeat
+  const now = row.date
+  const series = seriesOf(present, row)
+  const { time: wanted, isDayKept } = timeWanted(
+    edit,
+    { shown, now, series },
+    world.zone,
+  )
+  // An event that shows once only gets what was typed.
+  const isAlone = now.day === null && !edit.repeat
+  const isTimeTyped = edit.time && !isSameTime(shown, edit.time.after)
+  const alone = isTimeTyped ? edit.time?.after : undefined
+  const after = isAlone ? (alone ?? now) : wanted
+  const time = { before: now, after }
   const faults = checkOpen({
     ...saved,
-    edit: isTyped ? edit : { ...edit, time: undefined },
-    // An event that shows once only gets what was typed.
-    shown: isAlone ? row.date : shown,
+    edit: { ...edit, time },
+    shown: now,
     row,
     answer,
-    before: { rows: old, series: seriesOf(present, row) },
+    before: { rows: old, series },
   })
-  // Only what was typed goes to the other dates.
-  if (!edit.time && edit.repeat === undefined) {
-    const others = (rows: Row[]) =>
-      linesIn(
-        rows.filter(
-          (one) =>
-            one.date.day !== open.day &&
-            (one.date.event.repeat || one.date.event.id !== saved.plan.event),
-        ),
-        dateOf,
-      )
-    const fresh = save(row.date)
-    if (fresh && others(fresh.rows).join() !== others(saved.rows).join())
-      faults.push("another date took what nobody typed")
+  // A form that opened after the other change writes the same, on every date.
+  if (!isDayKept) {
+    const fresh = save({ ...edit, time }, now)
+    if (!fresh) faults.push("a form that opened since writes nothing")
+    else {
+      const [lines, others] = [saved, fresh].map(({ rows }) => linesIn(rows))
+      if (lines!.join() !== others!.join())
+        faults.push("a form that opened since writes something else")
+    }
   }
   return faults.map(
     (fault) =>

@@ -6,6 +6,7 @@ import type {
   SeriesEvent,
   SeriesEventFields,
   SeriesIds,
+  SeriesPlan,
   SeriesTask,
   SeriesWrite,
   WrittenBy,
@@ -103,9 +104,9 @@ export class SeriesWrites {
     this.#undos.push(undo)
   }
 
-  finish(event: string | null) {
+  finish(event: string | null, startsAt: Date | null): SeriesPlan {
     const undo = [...this.#undos].reverse().flatMap((make) => make())
-    return { writes: this.#writes, undo, event }
+    return { writes: this.#writes, undo, event, startsAt }
   }
 
   createSeries(fields: SeriesEventFields): string {

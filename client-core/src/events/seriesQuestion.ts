@@ -253,5 +253,5 @@ export function questionOfSeriesEdit(
   input: SeriesEditInput,
 ): SeriesQuestion | null {
   const opened = openForEdit(input)
-  return opened && considerEdit(opened.found, input.edit, input.clock).question
+  return opened && considerEdit(opened.found, opened.edit, input.clock).question
 }

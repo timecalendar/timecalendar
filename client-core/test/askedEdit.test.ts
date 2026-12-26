@@ -555,9 +555,7 @@ describe("shownAfter", () => {
     const given = { asked: ask(BASKETS, request), answer, ids: createIds() }
     const { plan } = planAnswer(BASKETS, request, given, STUDENT)!
     const after = receiveAll(BASKETS, plan.writes)
-    const { day } = dateOn(BASKETS, "2026-10-29")
-    const { edit } = request
-    const seen = shownAfter(after, plan.event!, { day, edit }, clock)!
+    const seen = shownAfter(after, plan, clock)!
     const shownAt = new Date(request.shownAt.getTime() + hours * 3_600_000)
     expect(seen.shownAt).toEqual(shownAt)
     const shown = findShown(after, seen, STUDENT)
@@ -584,8 +582,7 @@ describe("shownAfter", () => {
     const given = { asked: ask(before, request), answer, ids: createIds() }
     const { plan } = planAnswer(before, request, given, STUDENT)!
     const after = receiveAll(before, plan.writes)
-    const { day } = open
-    expect(shownAfter(after, plan.event!, { day, edit }, clock)).toMatchObject({
+    expect(shownAfter(after, plan, clock)).toMatchObject({
       event: "notes15",
       name: { day: "2026-10-19" },
     })
@@ -601,8 +598,7 @@ describe("shownAfter", () => {
     const given = { asked, answer: "following", ids: createIds() } as const
     const { plan } = planAnswer(before, request, given, STUDENT)!
     const after = receiveAll(before, plan.writes)
-    const of = { day: "2026-10-15", edit }
-    expect(shownAfter(after, plan.event!, of, clock)).toMatchObject({
+    expect(shownAfter(after, plan, clock)).toMatchObject({
       event: "basket",
       isOnce: true,
       name: null,
@@ -611,20 +607,14 @@ describe("shownAfter", () => {
 
   it("keeps the day of a date that gets a task", () => {
     const request = requestOn(BASKETS, "2026-10-22", { do: "own" })
-    const { event, writes } = planOwnDate(
-      BASKETS,
-      request,
-      STUDENT,
-      createIds(),
-    )!
-    const after = receiveAll(BASKETS, writes)
-    const of = { day: "2026-10-22", edit: request.edit }
-    expect(shownAfter(after, event!, of, clock)).toEqual({
-      event,
+    const plan = planOwnDate(BASKETS, request, STUDENT, createIds())!
+    const after = receiveAll(BASKETS, plan.writes)
+    expect(shownAfter(after, plan, clock)).toEqual({
+      event: plan.event,
       isOnce: true,
       shownAt: request.shownAt,
       name: { event: "basket", day: "2026-10-22" },
     })
-    expect(shownAfter(BASKETS, event!, of, clock)).toBeNull()
+    expect(shownAfter(BASKETS, plan, clock)).toBeNull()
   })
 })

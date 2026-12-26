@@ -18,6 +18,8 @@ type Moment = {
 export type EventTimeFieldsUIProps = {
   /** Read once: what is half typed has no time of its own. */
   initialTime: EventTime
+  /** The day of the event, until the student types another one. */
+  day: Date
   /** A start or an end is an invalid date while its fields are incomplete. */
   onChange: (time: EventTime) => void
   start: Moment
@@ -59,6 +61,7 @@ const widthsOf = (hasEndDate: boolean) =>
  */
 export function EventTimeFieldsUI({
   initialTime,
+  day,
   onChange,
   start,
   end,
@@ -67,7 +70,7 @@ export function EventTimeFieldsUI({
   const { t } = useTranslation("calendar")
   const errorId = useId()
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const times = useEventTimeFields(initialTime, onChange)
+  const times = useEventTimeFields(initialTime, day, onChange)
   const { hasEndDate } = times
 
   const toggleEndDate = () => {

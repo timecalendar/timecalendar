@@ -10,6 +10,7 @@ import {
 } from "./families"
 import { type DateOf, REPEAT_LIMITS } from "./repeat"
 import type {
+  EventTime,
   OpenDate,
   SeriesAnswer,
   SeriesContent,
@@ -111,6 +112,12 @@ export const hasAfter = ({ series, day }: DateOfSeries): boolean =>
 /** What the series gives for this date, whatever the student changed in it. */
 export const givenBySeries = ({ series, day }: DateOfSeries) =>
   dateOn(series, numberOf(series, day))
+
+/** The day and the hours where the open date shows. */
+export const timeNow = (opened: Opened): EventTime =>
+  opened.series
+    ? (opened.own?.time ?? givenBySeries(opened))
+    : opened.event.time
 
 /** Its dates that are events of their own. */
 export const changedOf = (series: Series<SeriesEvent>) =>

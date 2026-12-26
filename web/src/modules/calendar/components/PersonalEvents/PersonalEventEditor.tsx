@@ -35,13 +35,14 @@ export function PersonalEventEditor({
   onClose,
   onPlaced,
 }: PersonalEventEditorProps) {
-  const { open, initial, session } = form
+  const { open, session } = form
   const { t } = useTranslation("calendar")
   const toast = useToast()
   const savedMessage = useSavedMessage()
   const {
     state,
     seen,
+    initial,
     readSeen,
     isOfSeries,
     hasOtherDates,

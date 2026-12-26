@@ -18,6 +18,8 @@ import { EventTimeFieldsUI } from "./EventTimeFieldsUI"
 
 export type PersonalEventFieldsProps = {
   control: Control<EventFormValues>
+  /** The day of the event, until the student types another one. */
+  day: Date
   /** The start moves the end with it, so the form sets both. */
   onChangeTime: (time: EventTime) => void
   onEndsSameDay: () => void
@@ -30,6 +32,7 @@ export type PersonalEventFieldsProps = {
 /** The fields of a personal event: its title, when, then the rest. */
 export function PersonalEventFields({
   control,
+  day,
   onChangeTime,
   onEndsSameDay,
   timeNote = null,
@@ -63,6 +66,7 @@ export function PersonalEventFields({
             startsAt: startsAt.field.value,
             endsAt: endsAt.field.value,
           }}
+          day={day}
           onChange={onChangeTime}
           start={{
             error: startsAt.fieldState.error?.message,

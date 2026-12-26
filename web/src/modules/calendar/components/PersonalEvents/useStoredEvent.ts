@@ -17,6 +17,7 @@ import {
 } from "@timecalendar/client-core/events"
 import { useEffect, useMemo, useState } from "react"
 import { browserClock } from "../../business/dateHelpers"
+import { isOfSeries, onDayOf } from "../../business/formDay"
 import { movedBy } from "../../business/personalEvents"
 import { GONE_AFTER_MS } from "../../business/useEventSelection"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
@@ -153,7 +154,12 @@ export function useStoredEvent({
     [state, isNewEvent, last],
   )
   /** Its other dates, or those that it has since the form opened. */
-  const isOfSeries = seen !== null && (!seen.isOnce || seen.name !== null)
+  const isDated = seen !== null && isOfSeries(seen)
+  const day = isDated ? seen.shownAt.getTime() : null
+  const now = useMemo(
+    () => (day === null ? initial : onDayOf(initial, new Date(day))),
+    [initial, day],
+  )
   return useMemo(() => {
     const read = (
       { content, open }: { content: SeriesContent; open: OpenDate | null },
@@ -174,13 +180,15 @@ export function useStoredEvent({
       /** Also with an edit of this page that was written since the press of a button. */
       readSeen: () =>
         seen && movedBy(seen, useWorkspaceStore.getState().moves.slice(heard)),
-      isOfSeries,
+      /** What the form opened with, on the day where its date is now. */
+      initial: now,
+      isOfSeries: isDated,
       hasOtherDates,
       isNewEvent,
       /** Whether the other dates of its series stay as they are. */
       isOnlyThisDate: (time: EventTime, repeat: RepeatForm["edit"]) => {
-        if (state === "changed" || !shown || !isOfSeries) return false
-        const form = { opened: initial, saved: { ...initial, ...time } }
+        if (state === "changed" || !shown || !isDated) return false
+        const form = { opened: now, saved: { ...now, ...time } }
         const question = questionOfSeriesEdit({
           ...shown,
           edit: changeOf(form, repeat),
@@ -204,10 +212,10 @@ export function useStoredEvent({
     last,
     state,
     seen,
-    isOfSeries,
+    isDated,
     hasOtherDates,
     isNewEvent,
     heard,
-    initial,
+    now,
   ])
 }

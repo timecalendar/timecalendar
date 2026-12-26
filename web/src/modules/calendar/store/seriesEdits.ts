@@ -376,15 +376,7 @@ export const editSeries =
     const { plan, date } = answered
     await applyWrites(tx, plan.writes)
     const left = await readLeft(tx, date.event, plan)
-    const shown =
-      plan.event === null
-        ? null
-        : shownAfter(
-            await readContent(tx),
-            plan.event,
-            { day: date.day, edit: request.edit },
-            intlClock,
-          )
+    const shown = shownAfter(await readContent(tx), plan, intlClock)
     // The screen can be older than what is stored: it goes there from where it is.
     for (const from of [seenOf(date), request]) tx.moved({ from, to: shown })
     const edited = { from: seenOf(date), to: shown, event: plan.event }
@@ -406,9 +398,7 @@ export async function holdDate(
   await applyWrites(tx.withoutUndo, plan.writes)
   const from = findShown(content, seen, browserClock)
   if (from && from.event.id !== plan.event) {
-    const edited = { day: from.day, edit: { do: "own" } } as const
-    const now = await readContent(tx)
-    const to = shownAfter(now, plan.event, edited, intlClock)
+    const to = shownAfter(await readContent(tx), plan, intlClock)
     tx.moved({ from: seenOf(from), to })
   }
   return plan.event
