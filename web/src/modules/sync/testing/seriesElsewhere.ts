@@ -84,7 +84,7 @@ export const rename = renameTo("Handball")
 /** "Jamais": the dates that follow are deleted. */
 export const stopHere = (opened: EventFormValues): SeriesEdit => ({
   do: "change",
-  form: { opened, saved: opened },
+  form: { opened, saved: opened, zone: "Europe/Paris" },
   repeat: null,
 })
 export const moveBy = (days: number) =>

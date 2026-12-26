@@ -27,6 +27,7 @@ import {
   cutOnThe22nd,
   editDates,
   shownDates,
+  ZONE,
 } from "@/test-support/series-requests"
 import { saveEvents } from "@/test-support/task-database"
 import { BASKET } from "@/test-support/weekly-series"
@@ -53,7 +54,7 @@ const type =
   (typed: { location: string; description: string }) =>
   (opened: EventFormValues): SeriesEdit => ({
     do: "change",
-    form: { opened, saved: { ...opened, ...typed } },
+    form: { opened, saved: { ...opened, ...typed }, zone: ZONE },
   })
 const fill = type({ location: "Gym", description: "Bring water" })
 const empty = type({ location: "", description: "" })

@@ -12,7 +12,12 @@ import {
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
-import { editDates, moveHours, rename } from "@/test-support/series-requests"
+import {
+  editDates,
+  moveHours,
+  rename,
+  ZONE,
+} from "@/test-support/series-requests"
 import { readQueue, signIn } from "@/test-support/sync-memory"
 import { saveEvents } from "@/test-support/task-database"
 import { BASKET } from "@/test-support/weekly-series"
@@ -32,7 +37,7 @@ const describeAs =
   (description: string) =>
   (opened: EventFormValues): SeriesEdit => ({
     do: "change",
-    form: { opened, saved: { ...opened, description } },
+    form: { opened, saved: { ...opened, description }, zone: ZONE },
   })
 
 let database: NodeExpoDatabase
