@@ -25,13 +25,11 @@ every date, on the phone and on the website. Today they type it again every week
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
 - Phase: delivery. The plan is on `main` since #886
-- On `main`: T01 (#906, #951, #964), T02 (#888), T03 first part (#947), T04 first part (#945), T07 (#963, #969), T08 (#974), T09 first part and the rules of its form (#982, #985), T10 first part (#970),
-  T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959), what the server and the sync engine do with a task moved to a deleted event (#979, #980), and the questions about a date, shared by both apps (#987)
-- On `main` too, used by no screen yet: the parts of the phone form for T06 (#995)
-- In review: T04 second part (#977) with T05 (#990), T09 second part (#992)
-- In review too: the simulator of T03 with series on several devices (#1007)
-- In progress: the new look of the phone form (T06, first part)
-- Next: the second part of T10, then "Répéter" on the phone (T06, second part), as the [roadmap](roadmap.md#what-may-be-merged-when) allows
+- On `main`: T01 (#906, #951, #964), T02 (#888), T03 (#947, #1007, #1021, #1037), T04 (#945, #977, #1013), T05 (#990), T07 (#963, #969), T08 (#974), T09 (#982, #985, #992, #1035),
+  T10 (#970, #1018, #1027), T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the first part of T06 (#995, #1004), the long lists of the phone (#958, #959), its date dialog on Android (#1038),
+  what the server and the sync engine do with a task moved to a deleted event (#979, #980), and the questions about a date, shared by both apps (#987)
+- In review: "Répéter" on the phone (#1041), the second part of T06
+- Next: small repairs of the forms on both apps, "Jusqu'au dernier cours" on the phone, then the QA of the epic
 
 ## Approval log
 
