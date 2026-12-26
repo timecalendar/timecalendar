@@ -1,6 +1,12 @@
 import { addDays } from "./calendar"
 import type { DateEdit } from "./plannedEdits"
-import { type Action, createRandom, type Random, type Script } from "./script"
+import {
+  type Action,
+  createRandom,
+  pressDuringRequests,
+  type Random,
+  type Script,
+} from "./script"
 import { TASK } from "./cases"
 
 // Random scripts where the students change the dates of a series as the apps do.
@@ -137,6 +143,6 @@ export function drawPlanned(seed: number): Script {
     kinds: [TASK],
     shared: 0,
     page: random.pick([1, 2, 4, 1000]),
-    actions: [start, ...both, ...drawn],
+    actions: [start, ...both, ...pressDuringRequests(seed, drawn, away)],
   }
 }
