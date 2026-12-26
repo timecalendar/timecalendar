@@ -393,6 +393,13 @@ export function applyPage(
     newId,
   })
   for (const record of live) receive(context, record)
+  // It goes with its event, which is deleted here. Until then the item shows a text that
+  // the account may have replaced, and nothing says it later.
+  const keptBack = new Map(
+    live
+      .filter((record) => isEventDeletedHere(draft.queue, record))
+      .map((record) => [keyOf(record), find(record)]),
+  )
   draft.unqueue(
     draft.queue.filter(
       ({ accepted }) => accepted !== null && accepted <= position,
@@ -403,6 +410,7 @@ export function applyPage(
     offers: snapshot.offers,
     records: snapshot.records,
     queue: snapshot.queue,
+    keptBack,
     now,
   })
   return draft.getOperations()
