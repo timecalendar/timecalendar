@@ -1549,8 +1549,9 @@ export class World {
       const { edit: typed, task } = form
       if (this.calendar) {
         const opening = screenOf(new Map(then.map((one) => [keyOf(one), one])))
-        const open =
-          findChosen(opening, form.open, screenOf(saved.before)) ?? form.open
+        const on = { event: shown.event.id, startsAt: shown.startsAt.getTime() }
+        const open = findChosen(opening, on, screenOf(saved.before))
+        if (!open) throw new Violation("CALENDAR", "the open date is gone")
         const did = { open, edit: typed, task, answer: chosen }
         this.#tell(device, { do: "edit", ...did }, saved)
       }
@@ -2363,7 +2364,10 @@ export class World {
       this.server.hasCalendar(id),
     )
     if (!this.server.restore(back)) return
-    this.calendar?.serverRestored()
+    const present = this.devices.filter((one) => !one.isGone)
+    this.calendar?.serverRestored(
+      await Promise.all(present.map((one) => this.#dump(one))),
+    )
     // Its backup holds every table: a calendar imported since is gone (T37).
     const gone = there.filter(([, id]) => !this.server.hasCalendar(id))
     this.judge.calendarsLost(new Set(gone.map(([token]) => token)))

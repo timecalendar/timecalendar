@@ -11,7 +11,7 @@ import type { Accepted, Met } from "./calendarEnd"
 import { areApart, isHidden, isHiddenOnce } from "./calendarHidden"
 import type { Holder, Log, Story } from "./calendarJudge"
 import { type Screen, screenOf } from "./calendarStep"
-import { datesOnScreen, holdersOnScreen } from "./plannedEdits"
+import { datesOnScreen, holdersOnScreen, type Shown } from "./plannedEdits"
 import { toText } from "./toText"
 
 // What was typed, for `calendarJudge.ts`: at the end each text is on a date, or in an offer,
@@ -377,7 +377,9 @@ class Texts {
       const isHiddenIn = (one: Screen) => this.#isTaskHidden(one, taskIn(one))
       if (this.#screens.every(isHiddenIn)) return this.#accept("taskHidden")
     }
-    return typed.log.id < this.story.forgotten && this.#accept("serverRestored")
+    return (
+      this.story.contested.has(typed.log.id) && this.#accept("serverRestored")
+    )
   }
 
   /** All the dates of these parts belong to another part, and show once that one is gone. */
@@ -536,23 +538,24 @@ function without(all: readonly string[], others: readonly string[]): string[] {
 function checkReading({ id, records }: Holder, { calendar }: Screen): string[] {
   const all = [...records.values()]
   const first = holdersOnScreen(all)
-  const read = calendar.dates.map(
-    (date) => `${date.event} ${textOfTime(date)} ${date.tasks.join()}`,
-  )
-  const nameOf = (event: string, startsAt: Date, endsAt: Date) => {
+  const read = calendar.dates.map(({ event, date, series, tasks, ...time }) => {
+    // An event of its own keeps its name, and it counts while a series gives it.
+    const day = series.length > 0 ? date?.day : null
+    return `${event} ${day} ${textOfTime(time)} ${tasks.join()}`
+  })
+  const nameOf = ({ event, day, startsAt, endsAt }: Shown) => {
     const time = { startsAt: startsAt.getTime(), endsAt: endsAt.getTime() }
-    return `${event} ${textOfTime(time)}`
+    return `${event.id} ${day} ${textOfTime(time)}`
   }
   const tasksOn = new Map<string, string[]>()
   for (const { kind, record, fields } of all) {
     const holder = kind === "task" ? first.get(ownerIn(fields) ?? "") : null
     if (!holder) continue
-    const { event, startsAt, endsAt } = holder
-    const name = nameOf(event.id, startsAt, endsAt)
+    const name = nameOf(holder)
     tasksOn.set(name, [...(tasksOn.get(name) ?? []), record])
   }
-  const shown = datesOnScreen(all).map(({ event, startsAt, endsAt }) => {
-    const name = nameOf(event.id, startsAt, endsAt)
+  const shown = datesOnScreen(all).map((date) => {
+    const name = nameOf(date)
     return `${name} ${(tasksOn.get(name) ?? []).toSorted().join()}`
   })
   const odd = [...without(shown, read), ...without(read, shown)]

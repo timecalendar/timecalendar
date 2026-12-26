@@ -302,5 +302,99 @@ const DATES: readonly Spot[] = [
   ),
 ]
 
-export const EXCUSE_SPOTS: readonly Spot[] = [...SYNC, ...DATES]
+// --- An undo, a restore and a rule that come later -----------------------------------
+
+const pool = { place: "Pool" }
+const onSecond = addTask(laptop, second, "Racket")
+const twoEnds = [
+  save(laptop, first, "all", { repeat: { until: third } }),
+  save(phone, first, "all", { repeat: { until: fourth } }),
+]
+
+const LATER: readonly Spot[] = [
+  planned(
+    "undoDeletesTask",
+    "a task is there before a new place for all, which is taken back",
+    [
+      onSecond,
+      ...syncBoth,
+      save(laptop, first, "all", pool),
+      undo(laptop),
+      ...syncBoth,
+    ],
+  ),
+  planned(
+    "undoDeletesTask",
+    "a task of the other device arrives before the undo of a new place for all",
+    [
+      save(laptop, second, "this", { place: "Court" }),
+      ...syncBoth,
+      save(laptop, first, "all", pool),
+      addTask(phone, second, "Racket"),
+      sync(phone),
+      sync(laptop),
+      undo(laptop),
+      ...syncBoth,
+    ],
+  ),
+  planned(
+    "undoClearsNote",
+    "a note of the other device arrives before the undo of a new place for all",
+    [
+      save(laptop, first, "all", pool),
+      save(phone, first, "all", { notes: "Keep" }),
+      sync(phone),
+      sync(laptop),
+      undo(laptop),
+      ...syncBoth,
+    ],
+  ),
+  ...[[], [save(laptop, first, "all", { place: "Stadium" })]].map((actions) =>
+    planned(
+      "restoredTitleLost",
+      `both devices have a title that the restored account forgot${actions.length > 0 ? ", and a new place for all" : ""}`,
+      [
+        save(laptop, third, "this", { title: "Match" }),
+        ...syncBoth,
+        restoreServer,
+        sync(phone),
+        ...actions,
+        ...syncBoth,
+      ],
+    ),
+  ),
+  ...[[], twoEnds].map((actions) =>
+    planned(
+      "undoMovesTask",
+      `a task is there before an undo${actions.length > 0 ? ", and two later ends keep its date" : ""}`,
+      [
+        onSecond,
+        save(laptop, third, "this", { place: "Training" }),
+        ...syncBoth,
+        save(laptop, first, "all", pool),
+        save(phone, first, "all", { title: "Swimming" }),
+        sync(phone),
+        sync(laptop),
+        undo(laptop),
+        ...syncBoth,
+        ...actions,
+        ...syncBoth,
+      ],
+    ),
+  ),
+  planned("taskOnFirstToo", "a task on the third date, and one tap", [
+    racket,
+    ...syncBoth,
+  ]),
+  planned("dateNamedAsAnother", "a task on the date that the student opens", [
+    racket,
+    ...syncBoth,
+  ]),
+  planned("dateNamedAsAnother", "a note on the date that the student opens", [
+    save(laptop, third, "this", { notes: "Keep" }),
+    ...syncBoth,
+  ]),
+]
+
+export const EXCUSE_SPOTS: readonly Spot[] = [...SYNC, ...DATES, ...LATER]
 export const EXCUSE_CASES: readonly Case[] = EXCUSE_SPOTS.map(({ one }) => one)
