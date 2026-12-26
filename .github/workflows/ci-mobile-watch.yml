@@ -11,6 +11,9 @@ on:
       - "mobile/watch/**"
       - "!mobile/watch/**/*.md"
       - "!mobile/watch/**/*.test.ts"
+      # Not in the build. ci-watch-core.yml runs them.
+      - "!mobile/watch/core/Tests/**"
+      - "!mobile/watch/contract/**"
       # The plugin of the watch app uses functions of this one.
       - "mobile/modules/schedule-widget/app.plugin.js"
       - "mobile/scripts/read-ios-package.js"
@@ -94,6 +97,17 @@ jobs:
         run: |
           node mobile/scripts/read-ios-package.js \
             "$RUNNER_TEMP/TimeCalendar.xcarchive" --watch --build "$BUILD_NUMBER"
+
+      # The watches of before Series 9 need the program of 32 bits.
+      - name: Check that the watch app is for old and new watches
+        run: |
+          set -euo pipefail
+          app="$(echo "$RUNNER_TEMP"/TimeCalendar.xcarchive/Products/Applications/*.app/Watch/TimeCalendarWatch.app)"
+          for program in TimeCalendarWatch \
+            PlugIns/TimeCalendarWatchWidget.appex/TimeCalendarWatchWidget; do
+            lipo "$app/$program" -verify_arch arm64 arm64_32
+            lipo "$app/$program" -archs
+          done
 
       - name: Keep the log
         if: failure()

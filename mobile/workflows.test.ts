@@ -153,10 +153,13 @@ describe("the build with the watch app", () => {
   it.each([
     ["mobile/watch/app/TimeCalendarWatchApp.swift", true],
     ["mobile/watch/channels.json", true],
+    ["mobile/watch/core/Sources/WatchCore/Face.swift", true],
     ["mobile/modules/schedule-widget/app.plugin.js", true],
     ["mobile/scripts/read-ios-package.js", true],
     // It takes hosted Macs, so nothing else starts it.
     ["mobile/watch/README.md", false],
+    ["mobile/watch/core/Tests/WatchCoreTests/DayTests.swift", false],
+    ["mobile/watch/contract/examples/holiday.json", false],
     ["mobile/src/app/_layout.tsx", false],
     ["mobile/package.json", false],
   ])("after a change of %s: %s", (file, isBuilt) => {

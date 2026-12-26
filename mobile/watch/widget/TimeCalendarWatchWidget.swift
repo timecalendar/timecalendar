@@ -1,4 +1,5 @@
 import SwiftUI
+import WatchCore
 import WidgetKit
 
 struct EmptyEntry: TimelineEntry {
@@ -21,9 +22,12 @@ struct EmptyProvider: TimelineProvider {
 
 @main
 struct TimeCalendarWatchWidget: Widget {
+  private let words = WatchWords(
+    Language(locale: Locale.preferredLanguages.first ?? "en"), .current)
+
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "TimeCalendarWatchWidget", provider: EmptyProvider()) { _ in
-      Text(verbatim: "TimeCalendar")
+    StaticConfiguration(kind: "TimeCalendarWatchWidget", provider: EmptyProvider()) { entry in
+      Text(verbatim: FaceText(Face(at: entry.date, nil), words).message ?? "")
         .containerBackground(.clear, for: .widget)
     }
     .configurationDisplayName(Text(verbatim: "TimeCalendar"))

@@ -41,8 +41,8 @@ const WATCH_WIDGET = {
     '"$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"',
 }
 const DEPLOYMENT_TARGET = "10.0"
-// The library of core/Package.swift that both targets use, or null for none.
-const CORE_PRODUCT = null
+// The library of core/Package.swift, for both targets.
+const CORE = { relativePath: "../watch/core", product: "WatchCore" }
 const ICON_SET = "Assets.xcassets/AppIcon.appiconset"
 
 // What a file of a target is, and the phase that builds it.
@@ -352,10 +352,7 @@ function linkPackage(project, { relativePath, product }) {
 }
 
 /** Adds the watch app and its widget (idempotent: an existing target wins). */
-function addWatchTargets(
-  project,
-  { bundleIdentifier, files, coreProduct = CORE_PRODUCT },
-) {
+function addWatchTargets(project, { bundleIdentifier, files }) {
   if (findTarget(project, WATCH_APP.name)) return project
 
   const host = project.getFirstTarget().firstTarget
@@ -380,11 +377,7 @@ function addWatchTargets(
     dstPath: '"$(CONTENTS_FOLDER_PATH)/Watch"',
     folder: PRODUCTS_DIRECTORY,
   })
-  if (coreProduct)
-    linkPackage(project, {
-      relativePath: "../watch/core",
-      product: coreProduct,
-    })
+  linkPackage(project, CORE)
   return project
 }
 

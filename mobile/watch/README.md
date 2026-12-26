@@ -6,11 +6,11 @@ is no React Native in them, and no pod.
 
 What we build and why: `docs/projects/apple-watch/`.
 
-| Folder    | Target                                                                       |
-| --------- | ---------------------------------------------------------------------------- |
-| `app/`    | `TimeCalendarWatch`, `<iPhone app>.watchkitapp`                              |
-| `widget/` | `TimeCalendarWatchWidget`, `<iPhone app>.watchkitapp.widget`                 |
-| `core/`   | A Swift package with the code of both, once `CORE_PRODUCT` names its library |
+| Folder    | Target                                                                             |
+| --------- | ---------------------------------------------------------------------------------- |
+| `app/`    | `TimeCalendarWatch`, `<iPhone app>.watchkitapp`                                    |
+| `widget/` | `TimeCalendarWatchWidget`, `<iPhone app>.watchkitapp.widget`                       |
+| `core/`   | The Swift package `WatchCore`, linked to both: [the rules of time](core/README.md) |
 
 ## The switch
 
@@ -30,8 +30,8 @@ gives a new native version, for Android too: Expo hashes the whole config for bo
 
 - **A file:** put it in `app/` or `widget/`, or in a folder inside. The plugin finds it. For a new
   kind of file, such as a text catalogue, add its extension to `FILE_TYPES` in `app.plugin.js`.
-- **The package:** set `CORE_PRODUCT` in `app.plugin.js` to the name of the library in
-  `core/Package.swift`. Both targets are then linked to it, and `import` works in their files.
+- **What both targets need:** put it in `core/Sources/WatchCore/`, `public`, and
+  `import WatchCore` in their files.
 - **The icon** is the one of the iPhone app, copied at prebuild. **The texts of `Info.plist`, the
   App Group and the versions** are written by `app.plugin.js`.
 
