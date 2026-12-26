@@ -63,6 +63,7 @@ export function askWhich(
     dates: Object.fromEntries(
       asked.map(({ answer, about }) => [answer, about]),
     ),
+    deleted: null,
   }
 }
 
@@ -70,15 +71,25 @@ export function askWhich(
 export const askToConfirm = (
   sentence: Extract<SeriesQuestion, { ask: "confirm" }>["sentence"],
   hasDatesThatStay = false,
-): AskedQuestion => ({
-  ...ASKED_ON,
-  question: {
+): AskedQuestion => {
+  const asked = {
     ask: "confirm",
-    sentence,
     hasDatesThatStay,
     answer: sentence === "changeAll" ? "all" : "following",
     dates: null,
     tasks: 0,
-  },
-  dates: {},
-})
+  } as const
+  if (sentence !== "deleteFollowing")
+    return {
+      ...ASKED_ON,
+      question: { ...asked, sentence },
+      dates: {},
+      deleted: null,
+    }
+  return {
+    ...ASKED_ON,
+    question: { ...asked, sentence, deleted: null },
+    dates: {},
+    deleted: datesFrom("2026-11-05", null),
+  }
+}

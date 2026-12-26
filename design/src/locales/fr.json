@@ -15,5 +15,10 @@
   },
   "colorSwatches": {
     "current": "Couleur actuelle"
+  },
+  "stepper": {
+    "decrease": "Diminuer",
+    "increase": "Augmenter",
+    "field": "champ numérique"
   }
 }

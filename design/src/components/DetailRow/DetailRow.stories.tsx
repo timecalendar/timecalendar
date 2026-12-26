@@ -1,6 +1,7 @@
 import AccessTimeRounded from "@mui/icons-material/AccessTimeRounded"
 import NotesRounded from "@mui/icons-material/NotesRounded"
 import PlaceOutlined from "@mui/icons-material/PlaceOutlined"
+import RepeatRounded from "@mui/icons-material/RepeatRounded"
 import Stack from "@mui/material/Stack"
 import TextField from "@mui/material/TextField"
 import Typography from "@mui/material/Typography"
@@ -80,4 +81,38 @@ export const BesideFieldsWithLargeText: Story = {
       272,
     )
   },
+}
+
+/** The fields under the first one are about the same thing. */
+export const WithGuide: Story = {
+  args: { alignTo: "field", hasGuide: true, icon: <RepeatRounded /> },
+  render: (args) => (
+    <Stack spacing={4} sx={{ width: 340 }}>
+      <DetailRow {...args}>
+        <Stack spacing={4}>
+          <TextField
+            label="Répéter"
+            size="small"
+            fullWidth
+            defaultValue="Tous les jeudis"
+          />
+          <TextField
+            label="Jusqu’au"
+            size="small"
+            fullWidth
+            defaultValue="17 décembre 2026"
+          />
+          <Typography variant="body2">10 événements</Typography>
+        </Stack>
+      </DetailRow>
+      <DetailRow {...args} hasGuide={false} icon={<PlaceOutlined />}>
+        <TextField label="Lieu" size="small" fullWidth />
+      </DetailRow>
+    </Stack>
+  ),
+}
+
+export const WithGuideInDark: Story = {
+  ...WithGuide,
+  globals: { scheme: "dark" },
 }

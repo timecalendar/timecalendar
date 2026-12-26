@@ -15,5 +15,10 @@
   },
   "colorSwatches": {
     "current": "Current color"
+  },
+  "stepper": {
+    "decrease": "Decrease",
+    "increase": "Increase",
+    "field": "number field"
   }
 }

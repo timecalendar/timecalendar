@@ -244,6 +244,93 @@ describe("planAnswer", () => {
   })
 })
 
+describe("the dates that Jamais deletes", () => {
+  const stopOn = (content: SeriesContent, day: string) => {
+    const opened = dateFormValuesOf(dateOn(content, day))
+    const form = { opened, saved: opened }
+    return requestOn(content, day, { do: "change", form, repeat: null })
+  }
+  const request = stopOn(BASKETS, "2026-10-22")
+  const daysOf = ({ deleted }: ReturnType<typeof ask>) =>
+    deleted && [
+      days.format(deleted.first.startsAt),
+      deleted.last && days.format(deleted.last.startsAt),
+      deleted.past,
+    ]
+  const [basket] = BASKETS.events
+  const endless: SeriesContent = {
+    ...BASKETS,
+    events: [{ ...basket!, repeat: { ...basket!.repeat, until: null } }],
+  }
+
+  it("are those after the open one", () => {
+    const asked = ask(BASKETS, request)
+    expect(asked.question).toMatchObject({
+      sentence: "deleteFollowing",
+      dates: 4,
+      deleted: 3,
+    })
+    expect(daysOf(asked)).toEqual(["2026-10-29", "2026-11-12", 0])
+    const later = ask(BASKETS, request, new Date("2026-11-06T12:00:00Z"))
+    expect(daysOf(later)).toEqual(["2026-10-29", "2026-11-12", 2])
+  })
+
+  it("have no last one without an end", () => {
+    const asked = ask(endless, request)
+    expect(asked.question).toMatchObject({ dates: null, deleted: null })
+    expect(daysOf(asked)).toEqual(["2026-10-29", null, 0])
+  })
+
+  it("are none when the student changed each of them", () => {
+    const moved = editElsewhere(
+      BASKETS,
+      changeOn(BASKETS, "2026-11-12", 1),
+      "this",
+    )
+    const asked = ask(moved, stopOn(moved, "2026-11-05"))
+    expect(asked.question).toMatchObject({ deleted: 0, hasDatesThatStay: true })
+    expect(asked.deleted).toBeNull()
+  })
+
+  it("are not told under another question", () =>
+    expect(ask(BASKETS, requestOn(BASKETS, "2026-10-29")).deleted).toBeNull())
+
+  it.each([
+    ["one was changed", changeOn(BASKETS, "2026-10-29", 0), "this"],
+    ["one was deleted", requestOn(BASKETS, "2026-11-05"), "this"],
+    ["the series was cut", requestOn(BASKETS, "2026-11-05"), "following"],
+  ] as const)(
+    "are not deleted once %s elsewhere",
+    (_name, elsewhere, answer) => {
+      const asked = ask(BASKETS, request)
+      const given = { asked, answer: "following" as const, ids: createIds() }
+      expect(planAnswer(BASKETS, request, given, STUDENT)).not.toBeNull()
+      const now = editElsewhere(BASKETS, elsewhere, answer)
+      expect(planAnswer(now, request, given, STUDENT)).toBeNull()
+    },
+  )
+
+  it("are not deleted when they are as many, on other days", () => {
+    const [first, second] = ["2026-10-29", "2026-11-05"].map((day) =>
+      editElsewhere(BASKETS, changeOn(BASKETS, day, 0), "this"),
+    ) as [SeriesContent, SeriesContent]
+    const asked = ask(first, request)
+    expect(ask(second, request).question).toEqual(asked.question)
+    const given = { asked, answer: "following" as const, ids: createIds() }
+    expect(planAnswer(first, request, given, STUDENT)).not.toBeNull()
+    expect(planAnswer(second, request, given, STUDENT)).toBeNull()
+  })
+
+  it("are not deleted once the series has no end", () => {
+    const given = {
+      asked: ask(BASKETS, request),
+      answer: "following" as const,
+      ids: createIds(),
+    }
+    expect(planAnswer(endless, request, given, STUDENT)).toBeNull()
+  })
+})
+
 describe("planOwnDate", () => {
   const plan = (content: SeriesContent, day: string) =>
     planOwnDate(content, requestOn(BASKETS, day).open, {
