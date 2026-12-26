@@ -51,7 +51,7 @@ xcrun simctl spawn "$UDID" log stream --level debug --style compact --predicate 
 sleep 3
 v=fetch
 play() {
-  rm -f "$(file $v)"; echo "##### $1"; a="$(wc -l < "$W/stream.log")"
+  rm -f "$(file $v)"; echo "##### $1"; a="$(wc -l < "$W/stream.log" | tr -d " ")"
   xcrun simctl push "$UDID" "app.example.probe.$v" "$W/p.apns"; sleep 6
   cat "$(file $v)" 2>/dev/null; echo "--- log"
   tail -n "+$a" "$W/stream.log" | grep -iE "CoreSimulatorBridge|notif|push|remote|content-avail|on-device|probeword|BSAction" | cut -c12-24,30-330 | head -60
