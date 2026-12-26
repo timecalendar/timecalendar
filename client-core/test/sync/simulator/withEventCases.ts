@@ -668,7 +668,52 @@ const FOR_THE_JUDGE: readonly Case[] = [
     GIVEN_BACK_LATER,
     null,
   ),
+  // The copy never heard of what the first phone did after the copy was made.
+  devices(
+    "the first phone moved it after the copy, whose clock goes forward, for the judge",
+    [
+      clone(0),
+      move(0, THIRD),
+      sync(0),
+      move(2, THERE),
+      setClock(2, 2 * DAY),
+      removeEvent(2, THERE),
+      ...LAST,
+    ],
+    null,
+  ),
+  devices(
+    "the first phone moved it after the copy, whose move a restore takes, for the judge",
+    [
+      clone(0),
+      move(0, THIRD),
+      backUpServer,
+      move(2, THERE),
+      sync(2),
+      restoreServer,
+      step(2),
+      step(2),
+      removeEvent(2, THERE),
+      sync(0),
+      ...LAST,
+    ],
+    null,
+  ),
 ]
+/** The copy knows what the first phone did before the copy was made. */
+const knownToCopy = devices(
+  "a copy of a phone whose answer was lost, and its clock goes forward",
+  [
+    move(0, THIRD),
+    step(0, "loseAnswer"),
+    clone(0),
+    move(2, THERE),
+    setClock(2, 2 * DAY),
+    removeEvent(2, THERE),
+    ...LAST,
+  ],
+  isGone,
+)
 
 const [, between] = STAYS
 const [earlier, itself, , earlierWithText] = GOES
@@ -702,5 +747,6 @@ export const WITH_EVENT: readonly Case[] = [
   ...SHOWN,
   eventTyped,
   meetsDeletion,
+  knownToCopy,
   ...FOR_THE_JUDGE,
 ]
