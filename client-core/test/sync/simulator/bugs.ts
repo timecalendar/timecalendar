@@ -2619,8 +2619,20 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/rows.ts`,
-        'reason === "calendar_not_found" || field !== null',
-        'reason === "calendar_not_found" && field !== undefined',
+        '({ action, refused }) => action === "create" && refused.length > 0',
+        '({ action, refused }) => action === "create" && refused.length > 0 && refused.every(({ reason }) => reason === "calendar_not_found")',
+      ],
+    ],
+  },
+  {
+    name: "fullForEver",
+    what: "an item that a full account refused stays refused, although the account has it by now",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/rows.ts`,
+        '({ action, refused }) => action === "create" && refused.length > 0',
+        '({ action, refused }) => action === "create" && refused.length > 0 && !refused.some(({ reason }) => reason === "account_full")',
       ],
     ],
   },

@@ -371,12 +371,14 @@ device keeps its items in memory and asks for the next page. It applies them all
 transaction. A page that carries results is applied at once. If anything fails, nothing is saved, and the device asks
 again from the position it had.
 
-A refused text stays on screen with its reason, and is not sent again until it is edited. One case differs: a calendar
-refused as `calendar_not_found` that another device then adds again. The device drops its refusal as soon as the account
-sends that calendar, and sends once, each with its own time, the values that were refused only because of it. A
-restore of the server can also bring that calendar back. The device does not send it again by itself. It stays there,
-listed as not in the account, until the student changes its name, its colour or its visibility: this sends it with
-everything that was refused because of it. When the account has the item and the device has no link for it, a whole
+A refused text stays on screen with its reason, and is not sent again until it is edited. One case differs: a refused
+creation of an item that the account has by now, because another device gave it. The creation is over, whatever refused
+it: a lost calendar, a full account, an item too large. The device drops its refusal as soon as the account sends that
+item, and sends once, each with its own time, the values that were refused only because of it. One that is refused again,
+alone, stays refused like any other. A restore of the server can also bring back a calendar refused as
+`calendar_not_found`. The device does not send it again by itself. It stays there, listed as not in the account, until
+the student changes its name, its colour or its visibility: this sends it with everything that was refused because of
+it. When the account has the item and the device has no link for it, a whole
 comparison ends every waiting creation of that calendar. Its values become edits with their own times. The answers
 other than 200 are in [Routes](#routes).
 

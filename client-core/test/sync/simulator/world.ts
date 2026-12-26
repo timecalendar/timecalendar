@@ -2782,7 +2782,10 @@ export class World {
       item.kind === "calendar" &&
       this.#isMissing(item) &&
       row.refused.every(({ reason }) => reason === refusalOfLost)
-    const isFull = this.#wasFull && row.action === "create"
+    // "New items are refused, edits and deletions still work" (edge case 75): nothing of
+    // an item that the account has stays refused because the account was full.
+    const isFull =
+      this.#wasFull && row.action === "create" && !theirs.has(keyOf(row))
     // It was right when the server gave it (`#checkAnswer`). A restore may have
     // brought the calendar back since: it stays refused until the student changes it
     // (D05), and so do the edits that wait behind it. But not once the account has it.
@@ -2854,10 +2857,7 @@ export class World {
         const key = `${kind}/${record}`
         if (action !== "create") return fields.map((field) => `${key}.${field}`)
         if (isRefused.has(key)) return [key]
-        // A full account takes nothing of a creation, and another device gave the item.
-        const isFull = reasons.some(({ reason }) => reason === "account_full")
-        const names = isFull ? fields : reasons.map(({ field }) => field ?? "")
-        return names.map((field) => `${key}.${field}`)
+        return reasons.map(({ field }) => `${key}.${field ?? ""}`)
       }),
     )
     const mine = toDump(records)
