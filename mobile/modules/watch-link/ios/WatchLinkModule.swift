@@ -5,7 +5,7 @@ public class WatchLinkModule: Module {
     Name("WatchLink")
     Events("onStateChange", "onSendFailure", "onSteps")
 
-    OnCreate {
+    OnCreate { [weak self] in
       PhoneWatchLink.queue.async { [weak self] in PhoneWatchLink.link.listener = self }
     }
 
