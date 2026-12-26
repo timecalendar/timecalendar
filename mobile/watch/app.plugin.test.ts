@@ -41,7 +41,11 @@ const plugin = require("./app.plugin") as ((
   PARTS: { target: string; bundleSuffix: string }[]
   addWatchTargets(
     project: XcodeProject,
-    options: { bundleIdentifier: string; files: Files; coreProduct?: string },
+    options: {
+      bundleIdentifier: string
+      files: Files
+      coreProduct?: string | undefined
+    },
   ): XcodeProject
   findTarget(project: XcodeProject, name: string): XcodeObject | undefined
   listWatchFiles(): Promise<Files>
