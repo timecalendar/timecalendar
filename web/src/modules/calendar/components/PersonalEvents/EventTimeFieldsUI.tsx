@@ -72,7 +72,7 @@ export function EventTimeFieldsUI({
 
   const toggleEndDate = () => {
     times.toggleEndDate()
-    if (hasEndDate && times.isWhole) onEndsSameDay()
+    if (hasEndDate && times.isWholeInOneDay) onEndsSameDay()
   }
 
   // Once, when the start and the end miss the same thing.

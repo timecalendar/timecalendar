@@ -82,7 +82,7 @@ test("draws a thicker line around a wrong date when it has the focus", async ({
 
 /** What the browser cuts of the text of a field and of its icon, in pixels. */
 const cutOf = (page: Page, label: string) =>
-  page.getByLabel(label, { exact: true }).evaluate((input) => {
+  page.getByLabel(label, { exact: true }).evaluate((input: HTMLElement) => {
     // The same field, as wide as the browser itself makes it.
     const whole = input.cloneNode() as HTMLInputElement
     whole.value = (input as HTMLInputElement).value

@@ -148,6 +148,26 @@ describe("an event that ends the same day", () => {
     expect(await saved()).toEqual([at(10, 20, 18), at(10, 20, 19)])
   })
 
+  it("stays wrong while a right hour is typed digit by digit, then is right", async () => {
+    open(at(10, 16, 18), at(10, 16, 19))
+    set("Heure de fin", "17:00")
+    set("Heure de début", "01:00")
+    set("Heure de début", "16:00")
+    expect(shown()).toBe("2026-10-16 16:00 17:00")
+    expect(await saved()).toEqual([at(10, 16, 16), at(10, 16, 17)])
+  })
+
+  it("keeps the date of the end picked while the hour of the start is missing", async () => {
+    open(at(10, 16, 18), at(10, 16, 19))
+    set("Heure de début", "")
+    set("Date de début", "2026-10-19")
+    expect(shown()).toBe("2026-10-19  19:00")
+    await click("Finit un autre jour")
+    expect(shown()).toBe("2026-10-19  2026-10-20 19:00")
+    set("Heure de début", "18:00")
+    expect(await saved()).toEqual([at(10, 19, 18), at(10, 20, 19)])
+  })
+
   it("asks for a date that exists, once, and points at it", async () => {
     open(at(10, 15, 18), at(10, 15, 20))
     // What a browser gives for 31 February.
@@ -207,6 +227,22 @@ describe("an event that ends another day", () => {
     await waitFor(() => expect(field("Date de fin")).toHaveFocus())
     expect(field("Date de fin")).toBeInvalid()
     expect(save).not.toHaveBeenCalled()
+  })
+
+  it("keeps a second date that is wrong when its start moves before it", async () => {
+    open(at(10, 16, 18), at(10, 18, 16))
+    set("Date de fin", "2026-10-16")
+    set("Date de début", "2026-10-15")
+    expect(shown()).toBe("2026-10-15 18:00 2026-10-16 16:00")
+    expect(await saved()).toEqual([at(10, 15, 18), at(10, 16, 16)])
+  })
+
+  it("says at once that its end is wrong when an empty second date closes", async () => {
+    open(at(10, 16, 18), at(10, 18, 16))
+    set("Date de fin", "")
+    await click("Finit le même jour")
+    expect(shown()).toBe("2026-10-16 18:00 16:00")
+    expect(await screen.findByText(WRONG)).toBeVisible()
   })
 
   it("closes its second date while the day of its start is missing", async () => {

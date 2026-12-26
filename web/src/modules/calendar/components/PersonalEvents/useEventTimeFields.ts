@@ -25,7 +25,8 @@ export function useEventTimeFields(
     start: fields.start.text,
     end: fields.end.text,
     hasEndDate: hasEndDate(fields),
-    isWhole: isWhole(fields.start) && isWhole(fields.end),
+    /** The day of the start is all that the end can miss. */
+    isWholeInOneDay: isWhole(fields.start) && fields.end.text.time !== "",
     changeStart: (part: Partial<DateTimeText>) =>
       change(withStartText(fields, part)),
     changeEnd: (part: Partial<DateTimeText>) =>

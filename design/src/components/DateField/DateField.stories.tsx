@@ -116,6 +116,22 @@ export const LargeText: Story = {
   },
 }
 
+/** On the smallest phone the digits take the place of the icon, to be uncut. */
+export const LargeTextOnSmallPhone: Story = {
+  render: (args) => <Controlled {...args} width={240} />,
+  beforeEach: withLargeText,
+  play: async ({ canvas }) => {
+    const field = canvas.getByLabelText<HTMLInputElement>("Date")
+    const copy = field.cloneNode() as HTMLInputElement
+    copy.style.cssText = "position: absolute; width: auto"
+    field.parentElement!.append(copy)
+    const needed = copy.offsetWidth
+    copy.remove()
+    // The browser counts some room after the year too, which can go in the padding.
+    await expect(needed).toBeLessThanOrEqual(field.offsetWidth + 14)
+  },
+}
+
 export const LargeTextWithRoom: Story = {
   render: (args) => <Controlled {...args} width={420} />,
   beforeEach: withLargeText,

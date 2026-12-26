@@ -1,6 +1,7 @@
 import { withStart, type EventTime } from "@timecalendar/client-core/events"
 import {
   dayAfter,
+  dayOf,
   fromDateTimeText,
   toDateTimeText,
   type DateTimeText,
@@ -22,16 +23,26 @@ type Moment = {
 export type EventTimeFields = {
   start: Moment
   end: Moment
-  /** The last whole start. The end follows it, not a start that is half typed. */
-  lastStart: Date
+  /** The day of the start, or the last one it had while its date is half typed. */
+  day: string
   /** The student asked for the date of the end, or typed in it. */
   isEndDateAsked: boolean
+  /** The field of the start that is being typed. */
+  typing: keyof DateTimeText | null
+  /**
+   * The event before that field was typed: the end follows from there. A browser
+   * reads the "1" of "18" as an hour too, and the end must not follow that one.
+   * Null when the end was set without a whole start: it stays as it was set.
+   */
+  from: (EventTime & { isEndDateAsked: boolean }) | null
   /** Before the second date was opened or closed. Lost once a time changes. */
-  beforeToggle: Pick<EventTimeFields, "end" | "isEndDateAsked"> | null
+  beforeToggle: Pick<
+    EventTimeFields,
+    "end" | "isEndDateAsked" | "typing" | "from"
+  > | null
 }
 
 export const isWhole = ({ value }: Moment) => !Number.isNaN(value.getTime())
-const dateOf = (value: Date) => toDateTimeText(value).date
 
 const momentAt = (value: Date): Moment => ({
   text: toDateTimeText(value),
@@ -56,56 +67,70 @@ function typed({ text, known }: Moment, part: Partial<DateTimeText>): Moment {
 export const fieldsOf = ({ startsAt, endsAt }: EventTime): EventTimeFields => ({
   start: momentAt(startsAt),
   end: momentAt(endsAt),
-  lastStart: startsAt,
+  day: toDateTimeText(startsAt).date,
   isEndDateAsked: false,
+  typing: null,
+  from: null,
   beforeToggle: null,
 })
 
 /** The form shows the date of the end when that is not the one of the start. */
-export const hasEndDate = ({
-  end,
-  lastStart,
-  isEndDateAsked,
-}: EventTimeFields) => isEndDateAsked || end.text.date !== dateOf(lastStart)
+export const hasEndDate = ({ end, day, isEndDateAsked }: EventTimeFields) =>
+  isEndDateAsked || end.text.date !== day
 
 /**
- * The end that goes with a new start: the event keeps its duration. An end that
- * is wrong or incomplete has none to keep. On the day of the start it follows to
- * the new day, as the form shows one date for both.
+ * The event keeps its duration when its start moves. An end that is wrong or
+ * incomplete has none to keep, and neither has one that was set while the start
+ * was incomplete: it stays as it is on screen, on the day of the start when the
+ * form shows one date for both.
  */
-function endAfterStart({ end, lastStart }: EventTimeFields, startsAt: Date) {
-  if (end.value > lastStart)
-    return momentAt(
-      withStart({ startsAt: lastStart, endsAt: end.value }, startsAt).endsAt,
-    )
-  return end.text.date === dateOf(lastStart)
-    ? typed(end, { date: dateOf(startsAt) })
-    : end
-}
-
 export function withStartText(
   fields: EventTimeFields,
   part: Partial<DateTimeText>,
 ): EventTimeFields {
+  const typing = part.date === undefined ? "time" : "date"
+  const from =
+    isWhole(fields.start) && fields.typing !== typing
+      ? {
+          startsAt: fields.start.value,
+          endsAt: fields.end.value,
+          isEndDateAsked: fields.isEndDateAsked,
+        }
+      : fields.from
   const start = typed(fields.start, part)
-  const isMoved =
-    isWhole(start) && start.value.getTime() !== fields.lastStart.getTime()
-  if (!isMoved) return { ...fields, start }
+  const day = dayOf(start.text) ?? fields.day
+  const next = { ...fields, start, day, typing, from, beforeToggle: null }
+  if (from && isWhole(start) && from.endsAt > from.startsAt)
+    return {
+      ...next,
+      end: momentAt(withStart(from, start.value).endsAt),
+      isEndDateAsked: from.isEndDateAsked,
+    }
+  const isShown = hasEndDate(fields)
   return {
-    ...fields,
-    start,
-    end: endAfterStart(fields, start.value),
-    lastStart: start.value,
-    beforeToggle: null,
+    ...next,
+    end: isShown ? fields.end : typed(fields.end, { date: day }),
+    // It stays on screen when the start comes to its day.
+    isEndDateAsked: isShown,
   }
 }
 
-export const withEndText = (
+/** The end as the student sets it: the start moves it from there. */
+const withEndSet = (
   fields: EventTimeFields,
   part: Partial<DateTimeText>,
 ): EventTimeFields => ({
   ...fields,
   end: typed(fields.end, part),
+  typing: null,
+  from: null,
+})
+
+export const withEndText = (
+  fields: EventTimeFields,
+  part: Partial<DateTimeText>,
+): EventTimeFields => ({
+  ...withEndSet(fields, part),
   // It stays under the hand that types the day of the start in it.
   isEndDateAsked: fields.isEndDateAsked || part.date !== undefined,
   beforeToggle: null,
@@ -116,14 +141,12 @@ export const withEndText = (
  * same day. A second press gives back exactly what was there.
  */
 export function withEndDateToggled(fields: EventTimeFields): EventTimeFields {
-  const { end, lastStart, isEndDateAsked, beforeToggle } = fields
+  const { end, day, isEndDateAsked, typing, from, beforeToggle } = fields
   if (beforeToggle) return { ...fields, ...beforeToggle, beforeToggle: null }
   const opens = !hasEndDate(fields)
-  const day = dateOf(lastStart)
   return {
-    ...fields,
-    end: typed(end, { date: opens ? dayAfter(day) : day }),
+    ...withEndSet(fields, { date: opens ? dayAfter(day) : day }),
     isEndDateAsked: opens,
-    beforeToggle: { end, isEndDateAsked },
+    beforeToggle: { end, isEndDateAsked, typing, from },
   }
 }
