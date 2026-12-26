@@ -21,7 +21,7 @@ import { toText } from "./toText"
 /** Each exception, with the case of D02 or D04 that allows it. */
 export const EXCEPTIONS = {
   clock:
-    "D02, 2: the earlier change stays when a clock was changed between typing and sending, from its creation for a new item or a calendar added again, or when a copy of the phone with another clock sends it, also after a creation that had its value (b)",
+    "D02, 2: the earlier change stays when a clock was changed between typing and sending, from its creation for a new item or a calendar added again, or when a copy of the phone with another clock sends it, also after a creation that had its value (b), or one sent again by an adding again (c)",
   delay:
     "D02, 2: the earlier change stays when the two are closer than the delay of the network, also after a creation that had its value (b)",
   restore:
@@ -2665,11 +2665,17 @@ export class Judge {
 
   /** The account never took it, and the last backup has this later value. */
   #savedAfter({ what, at, account, isSent }: Write): Write | null {
-    const last = account === null ? null : this.#side(account).restores.at(-1)
+    const restores = account === null ? [] : this.#side(account).restores
+    const last = restores.at(-1)
     if (!last || isSent) return null
-    // The same value may have been typed again after the backup.
+    const spans = getSpans(restores.slice(0, -1), last.backUp.at)
+    // The same value may have been typed again after the backup. One that only came
+    // back from another device has no time there, and wins over nothing (D02, 3).
     const saved = (this.#writes.get(what) ?? []).findLast(
-      (one) => one.at <= last.backUp.at && this.#holds(last.backUp.live, one),
+      (one) =>
+        one.at <= last.backUp.at &&
+        this.#holds(last.backUp.live, one) &&
+        one.arrivedAt.some((time) => isIn(spans, time)),
     )
     return saved && saved.at > at ? saved : null
   }
@@ -3177,12 +3183,9 @@ export class Judge {
         }
         if (write.account === account && write.isSent && !isInBackup)
           write.isTakenAway = true
-        // The account had it until now, and the backup does not.
-        if (
-          write.account === account &&
-          this.#holds(side.live, write) &&
-          !this.#holds(dump, write)
-        )
+        // The account had it until now. When the backup has it too, with its time, none
+        // of these takes its place (`#savedAfter`).
+        if (write.account === account && this.#holds(side.live, write))
           olderWaiting = writes.filter(
             (one) =>
               one.value !== write.value &&
@@ -3816,6 +3819,7 @@ export class Judge {
             !this.#isDeletedUnsent(write) &&
             !write.isToGoneEvent &&
             !this.#isSentInTwo(source, write) &&
+            !this.#isAddedAgain(source, write) &&
             !this.#whyOnlyInCreation(source, write),
         )
     if (
@@ -4085,11 +4089,15 @@ export class Judge {
    */
   #typedForServer({ at }: Write, carrier: Carrier): number {
     if (carrier.isRepair) return -Infinity
-    const moved = (this.#clocks.get(carrier.device) ?? [])
-      .filter((one) => one.at >= at && one.at <= carrier.at)
-      .reduce((sum, { by }) => sum + by, 0)
+    const moved = this.#movedBy(carrier.device, at, carrier.at)
     return Math.min(carrier.at, at + carrier.delay - moved)
   }
+
+  /** How far the clock of this device was changed between the two. */
+  #movedBy = (device: number, from: number, to: number) =>
+    (this.#clocks.get(device) ?? [])
+      .filter(({ at }) => at >= from && at <= to)
+      .reduce((sum, { by }) => sum + by, 0)
 
   /**
    * D02, 2 (b). A new item, or a calendar added again, was edited before the
@@ -4117,6 +4125,36 @@ export class Judge {
       sent !== undefined &&
       this.#latestTime(first, itself.at).time >=
         this.#typedForServer(later, sent)
+    )
+  }
+
+  /**
+   * D02, 2 (c). A device never got the answer to its creation of a calendar. The server
+   * lost the calendar, and the student added it again there, which sends the creation
+   * once more. "The clock of that device was set back meanwhile, by more than the time
+   * between this creation and a later change on another device".
+   */
+  #isAddedAgain(first: Write, later: Write): boolean {
+    const { device, key } = first
+    // Its own value, or the one that it got before it was sent.
+    const created = this.#creationOf(first)
+    if (!created || later.device === device) return false
+    // Only an adding again has a link here.
+    const links = [...this.#writes.values()]
+      .flat()
+      .filter((one) => isLink(one) && one.key === key && one.device === device)
+    const [creation, ...others] = first.carriers.filter(
+      (one) => one.isCreation && one.device === device,
+    )
+    const heard = getRead(later)
+    return others.some(
+      (again) =>
+        again.id !== creation?.id &&
+        links.some(({ at }) => at > first.at && at <= again.at) &&
+        this.#movedBy(device, created.at, again.at) < created.at - later.at &&
+        // One that the device had read by then is only the value that it replaced.
+        (heard?.epoch !== again.course?.epoch ||
+          (heard?.position ?? 0) < (again.course?.position ?? 0)),
     )
   }
 

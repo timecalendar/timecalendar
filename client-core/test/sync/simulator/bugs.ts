@@ -884,6 +884,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "addedAgainNow",
+    what: "a calendar added again sends its waiting creation with the time of now",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "  if (creation)\n    return [\n      ...createAgain(creation, rows,",
+        "  if (creation)\n    return [\n      ...createAgain({ ...creation, at: now }, rows,",
+      ],
+    ],
+  },
+  {
     name: "leftBehind",
     what: "an edit refused with its creation stays refused when that one goes again",
     research: [],

@@ -1,7 +1,9 @@
 import {
   add,
+  addAgain,
   backUpServer,
   bringBack,
+  CALENDAR,
   type Case,
   clock,
   clone,
@@ -9,6 +11,7 @@ import {
   ends,
   EVENT,
   holds,
+  loseCalendar,
   MARK,
   offers,
   offersNothing,
@@ -55,6 +58,20 @@ const moveTo = (d: number, to: number): Action => ({
   to,
 })
 const three = { devices: 3 }
+
+/** The second device adds a calendar, and never hears that the account has it. */
+const unheard = (
+  name: string,
+  actions: readonly Action[],
+  more: Partial<Omit<Case, "name" | "script">>,
+) =>
+  define(
+    name,
+    script([CALENDAR], 0, [add(1), step(1, "loseAnswer"), ...actions]),
+    more,
+  )
+const rename = (value: string) => [sync(0), type(0, value), sync(0)]
+const DAY_BACK = -24 * 60
 
 const titles = (
   name: string,
@@ -313,6 +330,53 @@ const ACCEPTED: readonly Case[] = [
     ),
     { accepts: ["wrongOrder"], check: ends("classMark", "no", "exam") },
   ),
+  define(
+    // Given back by the third device, "third" has no time in the second backup (D02, 3).
+    "sent without an answer: two restores, and the backup of the second has the title without a time",
+    script(
+      [EVENT],
+      1,
+      [
+        backUpServer,
+        type(1, "second"),
+        type(0, "third"),
+        step(0, "loseAnswer"),
+        sync(2),
+        restoreServer,
+        sync(2),
+        backUpServer,
+        sync(0),
+        restoreServer,
+      ],
+      three,
+    ),
+    { accepts: ["restore"], check: ends("personalEvent", "second") },
+  ),
+  // D02, 2 (c), then the same without the clock.
+  unheard(
+    "added again: a creation goes once more after its clock was set back, and hides a new name",
+    [clock(1, DAY_BACK), loseCalendar, addAgain(1), ...rename("mine")],
+    {
+      accepts: ["clock"],
+      check: ends("calendar", "calendar name 1", "name"),
+    },
+  ),
+  unheard(
+    "added again: a creation goes once more after its clock was set back, and shows a hidden calendar",
+    [
+      clock(1, DAY_BACK),
+      loseCalendar,
+      addAgain(1),
+      sync(0),
+      { a: "edit", d: 0, kind: CALENDAR, n: 0, field: 1 },
+    ],
+    { accepts: ["clock"], check: holds("calendar", { visible: true }) },
+  ),
+  unheard(
+    "added again: a creation goes once more, and the new name stays",
+    [loseCalendar, addAgain(1), ...rename("mine")],
+    { check: ends("calendar", "mine", "name") },
+  ),
   titles(
     "clock: a line ends after 30 days of a phone that is two days ahead",
     [
@@ -439,6 +503,61 @@ const textBesideTheOneBack = [
 
 type Spot = { readonly bug: string; readonly one: Case }
 export const SEED_SPOTS: readonly Spot[] = [
+  {
+    bug: "addedAgainNow",
+    one: unheard(
+      "added again: its clock was set back by less than the time until the new name",
+      [clock(1, -1), loseCalendar, ...rename("mine"), addAgain(1)],
+      {},
+    ),
+  },
+  {
+    bug: "addedAgainNow",
+    one: unheard(
+      "added again: only the clock of the other device was set back",
+      [loseCalendar, clock(0, -60), ...rename("mine"), addAgain(1)],
+      {},
+    ),
+  },
+  {
+    bug: "nothingSeen",
+    one: unheard(
+      "added again: the other device has read the second creation, and types a new name",
+      [
+        clock(1, -60),
+        loseCalendar,
+        addAgain(1),
+        sync(1),
+        sync(0),
+        type(0, "mine"),
+        clock(0, 60),
+      ],
+      {},
+    ),
+  },
+  {
+    bug: "newId",
+    one: unheard(
+      "not added again: a creation without an answer goes once more after its clock was set back",
+      [clock(1, DAY_BACK), ...rename("mine"), sync(1)],
+      {},
+    ),
+  },
+  {
+    bug: "lastArrivalWins",
+    one: titles(
+      "a title waits, and the backup has a later one with its time",
+      [
+        type(1, "second"),
+        type(0, "third"),
+        sync(0),
+        backUpServer,
+        sync(0),
+        restoreServer,
+      ],
+      {},
+    ),
+  },
   {
     bug: "noRepair",
     one: tasks(
