@@ -38,8 +38,11 @@ function makeDevice(size: number) {
   const queue: QueueRow[] = []
   for (let rank = 0; rank < size; rank += 1) {
     const old = task(`text ${rank}`, `old ${rank}`)
-    const isSent = rank % 2 === 0
-    // Half of the lines wait for an answer. The others closed: another text is there.
+    // Three lines of four wait for an answer: an open one, one that was brought back, and
+    // one that waits only for another item with its text. The last one was closed by the
+    // student. In these two, another text is there.
+    const isSent = rank % 4 < 2
+    const isTwice = rank % 4 === 2
     const restored = task(
       isSent ? `text ${rank}` : `newer ${rank}`,
       getRestoredId(old),
@@ -50,10 +53,12 @@ function makeDevice(size: number) {
       tasks: [],
       deletedHere: false,
       offeredAt: now,
-      closed: !isSent,
-      restored: false,
+      closed: rank % 4 > 0,
+      restored: rank % 4 === 1 || isTwice,
     })
-    const creation = isSent ? restored : task("other", `created ${rank}`)
+    const creation = isSent
+      ? restored
+      : task(isTwice ? `text ${rank}` : "other", `created ${rank}`)
     if (!isSent) records.push(creation)
     queue.push(
       row({
