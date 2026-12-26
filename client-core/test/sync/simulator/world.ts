@@ -2298,21 +2298,28 @@ export class World {
   async #open(
     device: Device,
     offerNumber: number,
-    isClosed = false,
+    {
+      closed: isClosed = false,
+      text,
+    }: { closed?: boolean; text?: string } = {},
   ): Promise<OfferedText | null> {
     const offers = await this.#run(device, 0, (client) => client.listOffers())
     if (offers === "killed") return null
-    const open = offers.filter(({ closed }) => closed === isClosed)
+    const open = offers.filter(
+      ({ closed, name }) =>
+        closed === isClosed && (text === undefined || name === text),
+    )
     return open[offerNumber % open.length] ?? null
   }
 
   async #restoreOffer(
     device: Device,
     n: number,
-    isClosed = false,
+    which: { closed?: boolean; text?: string },
   ): Promise<void> {
+    const { closed: isClosed = false } = which
     if (device.isWithoutQueue) return
-    const offer = await this.#open(device, n, isClosed)
+    const offer = await this.#open(device, n, which)
     if (!offer) return
     this.#now += PACE
     const before = await this.#dump(device)
@@ -2451,7 +2458,7 @@ export class World {
       case "saveForm":
         return this.#saveForm(device, action.field, action.mode)
       case "restoreOffer":
-        return this.#restoreOffer(device, action.n, action.closed)
+        return this.#restoreOffer(device, action.n, action)
       case "closeOffer": {
         const offer = await this.#open(device, action.n)
         if (offer)

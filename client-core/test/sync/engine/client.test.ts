@@ -664,6 +664,19 @@ describe("the texts offered back", () => {
     ])
   })
 
+  it("of one deletion come in the same order, whatever the storage says", async () => {
+    const lines = ["b", "a", "c"].map((record) => offer({ record, tasks: [] }))
+    const first = offer({ record: "z", tasks: [], offeredAt: iso(NOW - 1) })
+    for (const stored of [[...lines, first], [first, ...lines].toReversed()]) {
+      const { client } = await createDevice([
+        ...joined({}, []),
+        ...stored.map((one) => ({ do: "offer" as const, offer: one })),
+      ])
+      const records = (await client.listOffers()).map(({ record }) => record)
+      expect(records).toEqual(["z", "a", "b", "c"])
+    }
+  })
+
   it("come back whole, under new ids, as repairs that only fill", async () => {
     const device = await withOffer(offer())
     await device.client.restoreOffer(offer())

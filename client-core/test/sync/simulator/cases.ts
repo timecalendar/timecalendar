@@ -117,6 +117,13 @@ export const bringBack = (d: number, n = 0): Action => ({
   d,
   n,
 })
+/** Brings the line back that says this text. */
+export const bringBackText = (d: number, text: string): Action => ({
+  a: "restoreOffer",
+  d,
+  n: 0,
+  text,
+})
 export const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
 export const step = (
   d: number,
@@ -2665,7 +2672,7 @@ const FROM_RANDOM: readonly Case[] = [
         sync(2),
         sync(0),
         sync(1),
-        bringBack(1),
+        bringBackText(1, "typed first"),
         sync(1),
         sync(0),
       ],

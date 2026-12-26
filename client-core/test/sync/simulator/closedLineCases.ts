@@ -2,6 +2,7 @@ import {
   add,
   all,
   bringBack,
+  bringBackText,
   canRead,
   type Case,
   define,
@@ -184,7 +185,7 @@ const bothBack = (...received: readonly Action[]) =>
       sync(1),
       type(0, "v2"),
       sync(0),
-      bringBack(0),
+      bringBackText(0, "v2"),
       sync(0),
       sync(1),
       sync(2),
@@ -202,7 +203,6 @@ const BESIDE: readonly Case[] = [
     bothBack(sync(0)),
     { check: all(canRead(2, "v1"), hasTitle("personalEvent", "v2")) },
   ),
-  // The one that comes back first is the text of device 0, that nobody has beside it.
   define(
     "closed line: only the text typed here comes back, and another device edits it",
     bothBack(),

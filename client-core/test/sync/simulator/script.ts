@@ -67,7 +67,14 @@ export type Action =
   | { a: "openForm"; d: number; kind: number; n: number }
   | { a: "saveForm"; d: number; field: number; mode: "all" | "changed" }
   /** From the line, or from the account screen once the line is closed. */
-  | { a: "restoreOffer"; d: number; n: number; closed?: boolean }
+  | {
+      a: "restoreOffer"
+      d: number
+      n: number
+      closed?: boolean
+      /** Only the lines with this text: two of one deletion come by their ids. */
+      text?: string
+    }
   | { a: "closeOffer"; d: number; n: number }
   /** Syncs until nothing is left. */
   | { a: "sync"; d: number; tab?: number; fates: readonly Fate[]; busy?: Busy }
