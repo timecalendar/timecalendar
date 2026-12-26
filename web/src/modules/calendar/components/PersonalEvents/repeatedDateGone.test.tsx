@@ -399,10 +399,18 @@ describe("an event that showed once, and that another place made repeat", () => 
     partOf: { event: BASKET.id, day: "2026-11-05" },
   }
 
-  it.each([
-    ["nothing", () => Promise.resolve()],
-    ["every week", () => pickRepeat(/^Toutes les semaines/)],
-  ])("comes back alone, with %s picked before", async (_, pick) => {
+  // "Jamais" leaves the first date alone, with the name that it had.
+  const OLDER = { event: "older", day: "2026-10-29" } as const
+
+  it.each<[string, () => Promise<unknown>, Row["partOf"]]>([
+    ["nothing", () => Promise.resolve(), null],
+    ["every week", () => pickRepeat(/^Toutes les semaines/), null],
+    [
+      "every week, after an older series,",
+      () => pickRepeat(/^Toutes les semaines/),
+      OLDER,
+    ],
+  ])("comes back alone, with %s picked before", async (_, pick, partOf) => {
     await editDate("2026-10-26", "Jeudi 29 octobre", {
       ...BASKET,
       time: {
@@ -410,6 +418,7 @@ describe("an event that showed once, and that another place made repeat", () => 
         end: "2026-10-29T19:00:00.000Z",
       },
       repeat: null,
+      partOf,
     })
     await pick()
     await act(() =>

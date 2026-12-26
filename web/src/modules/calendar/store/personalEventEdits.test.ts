@@ -152,6 +152,23 @@ describe("the student's own events", () => {
         "an event that showed once, and repeats since under another id",
         { ...seen, event: BASKET.id, name: null },
       ],
+      [
+        "what “Jamais” left alone of an older series, and repeats since",
+        {
+          ...seen,
+          event: BASKET.id,
+          name: { event: "older", day: "2026-10-22" },
+        },
+      ],
+      [
+        "a part of an older series that is a series of its own since",
+        {
+          ...seen,
+          event: BASKET.id,
+          isOnce: false,
+          name: { event: "older", day: "2026-10-22" },
+        },
+      ],
     ])("are not added again with a rule, as %s", async (_, on) => {
       await store({
         ...BASKET,

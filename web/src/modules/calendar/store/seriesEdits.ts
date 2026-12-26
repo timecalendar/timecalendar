@@ -283,16 +283,18 @@ export const changeOnce =
   }
 
 /**
- * Whether the series of a date is there, with or without that date. An event that showed
- * once has it too, when another place made it repeat: the parts of that series name it.
+ * Whether the series of a date is there, with or without that date: the one that it names,
+ * or the one that its own event started since, when another place made it repeat. After
+ * "Jamais", an event still names the series before.
  */
 export const hasSeriesOf = (
   { events }: SeriesContent,
   { event: id, name }: SeenDate,
 ): boolean =>
-  events.some(
-    (event) => event.repeat && familyOf(event) === (name?.event ?? id),
-  )
+  events.some((event) => {
+    const family = familyOf(event)
+    return event.repeat && (family === id || family === name?.event)
+  })
 
 /** An event that is gone, and is added again. */
 export type LostEvent = {
