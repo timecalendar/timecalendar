@@ -41,6 +41,15 @@ The day it is set, in this order:
 
 Once every build in the stores can sign in, move these files over the older ones and delete the folder.
 
+## With repeating events
+
+The form of an event shows the line "Repeat" only while the server offers it (`repeat.offered` in the client configuration). It is closed today, so no listing speaks of it, and neither does "What's new" in the app. The review notes say that the line exists and that the server opens it, because Apple refuses hidden features (App Review Guidelines, 2.3.1). That stays true once it is open.
+
+With the first release after it opens, add this line to What's New (App Store) and to the release notes (Google Play):
+
+- English: • Repeat your own events: every week, every month, or on the days you choose
+- French: • Répétez vos événements : chaque semaine, chaque mois ou les jours de votre choix
+
 ## Public pages
 
 The listings link these `web/` routes, served at https://timecalendar.app. `store.test.ts` fails if a route is missing.

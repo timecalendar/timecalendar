@@ -8,7 +8,7 @@ For App Store Connect → App Review Information (Notes; Sign-in required: off) 
 2. Test in 30 seconds: on first launch, swipe through the three welcome pages (or tap Skip), pick any school in the list (search works), pick one or more groups, then confirm. The timetable appears on the calendar tab.
 3. Alternative import: in the school list, tap "I can't find my school", type any institution name, skip the programme step, tap Next on the intranet and export guide steps and, on Import timetable, paste any public .ics link (for example a public holiday calendar feed). The same screen offers Scan QR code.
 4. Camera: used only by Scan QR code, to read the link of a calendar QR code. The image is neither saved nor sent. Denying the permission keeps the paste-a-link option.
-5. Personal events: tap the add button on the calendar to create an event; Settings → Personal events lists them. They are stored on the device only.
+5. Personal events: tap the add button on the calendar to create an event; Settings → Personal events lists them. When our server allows it, the form also has a Repeat line, to make an event come back every day, week, month or year. Until then the line is absent. They are stored on the device only.
 6. Checklists: open any class, add checklist items and tick them.
 7. Hidden events: open a class and tap Hide; Settings → Hidden events lists them and lets you show them again.
 8. Notifications: the app asks for permission and works without it. With permission, the device's push token is sent to TimeCalendar's server so it can notify about timetable changes. Activity lists recent changes either way.
