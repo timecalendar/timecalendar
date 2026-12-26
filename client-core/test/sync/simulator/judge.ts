@@ -818,14 +818,10 @@ export class Judge {
           ),
       )
     if (!isLink({ what }) || !had) return null
-    const wasHere = (device: number) =>
-      this.#syncs.some(
-        (one) => one.device === device && one.account === account,
-      )
     const used: Exception[] = []
     for (const later of writes) {
-      // Two phones hold one calendar under one id, each in an account of its own.
-      if (later.account !== account && !wasHere(later.device)) continue
+      // Two phones can hold one calendar under one id, each in an account of its own.
+      if (later.account !== account) continue
       if (later.isIgnored) used.push("secondLink")
       else if (later.excuse) used.push(later.excuse)
       else if (!this.#lostLinks.has(JSON.parse(later.value) as string))
