@@ -17,12 +17,25 @@ import {
   signIn,
   signOut,
   slow,
+  step,
   sync,
   TASK,
   type,
 } from "./cases"
 import type { Action } from "./script"
 import { CHANGED_DATE, DATE_MARK, REPEATS_CHANGED_DATE, SERIES } from "./series"
+import {
+  devices,
+  first,
+  laptop,
+  meets,
+  phone,
+  plain,
+  remove as removeDate,
+  save,
+  second,
+  task as taskOn,
+} from "./seriesEditScripts"
 
 // More stories of random scripts that end well, although the judge once refused them.
 // Then stories close to them, where the judge must find a planted bug: each one is
@@ -271,11 +284,50 @@ const isDateAgain = define(
  * A sign-out, when a restore of the server took the task of an event from the account.
  * The deletion of the task still waits on this device.
  */
-const leaves = (name: string, actions: readonly Action[]) =>
+const leaves = (
+  name: string,
+  actions: readonly Action[],
+  accepts: Case["accepts"] = [],
+) =>
   define(
     `a sign-out after a restore: ${name}`,
     script([EVENT, TASK], 0, [add(A, event), add(A, task), ...actions]),
+    { accepts },
   )
+
+/** The laptop reads the messages of the account one by one, and stops before the last. */
+const [studio, room] = [{ place: "Studio" }, { place: "Room 2" }]
+const isUnderCopy = devices(
+  "a place arrives under a copy that waits, and the student there types another one",
+  [
+    save(phone, first, "this", studio),
+    sync(phone),
+    // The first one goes before the copy that the task makes of its date.
+    removeDate(laptop, second, "this"),
+    taskOn(laptop, first, "Racket"),
+    step(laptop),
+    step(laptop),
+    step(laptop),
+    save(laptop, first, "this", room),
+  ],
+  meets(),
+  { page: 1 },
+)
+/** Only the title waits there: the screen has to show the new place. */
+const isNotUnderTitle = devices(
+  "a place arrives while the title waits, and the student there types another one",
+  [
+    save(phone, first, "this", studio),
+    sync(phone),
+    { ...plain, title: "Judo", day: second },
+    save(laptop, first, "this", { title: "Club 2" }),
+    step(laptop),
+    step(laptop),
+    save(laptop, first, "this", room),
+  ],
+  meets(),
+  { page: 1, start: plain },
+)
 
 const ACCEPTED: readonly Case[] = [
   // Seed t1. B typed "other", and it stands in the item that A brought back beside.
@@ -381,6 +433,8 @@ const ACCEPTED: readonly Case[] = [
     remove(2, event),
     { ...signOut(2), online: true },
   ]),
+  // Seed 720100440 of `--edits`: loss 1 of D02, nobody read "Studio" on the laptop.
+  isUnderCopy,
 ]
 
 const ITEM_BESIDE = [rename(B, "asked"), bringBack(A)]
@@ -487,14 +541,14 @@ export const LATER_SEED_SPOTS: readonly { bug: string; one: Case }[] = [
   // Not a task that the account lacks while it still has the event.
   {
     bug: "deletionNotWaiting",
-    one: leaves("the deletion of the task alone waits", [
-      sync(A),
-      sync(B),
-      restoreServer,
-      remove(B, task),
-      signOut(B),
-    ]),
+    one: leaves(
+      "the deletion of the task alone waits",
+      [sync(A), sync(B), restoreServer, remove(B, task), signOut(B)],
+      ["notSentYet"],
+    ),
   },
+  // Not a text that arrived, and that no waiting value of its field covers.
+  { bug: "arrivedNotShown", one: isNotUnderTitle },
   // Not a link of the same account.
   {
     bug: "ignoresEveryLink",

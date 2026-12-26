@@ -146,6 +146,7 @@ function read(
       device: id,
       did,
       seen: new Set(seen),
+      waits: new Set(),
       before: was,
       after: is,
       open,

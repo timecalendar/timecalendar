@@ -484,7 +484,12 @@ type EditDate = Extract<Action, { a: "editDate" }>
 /** Null: the student is asked again. */
 type Edits = readonly Edit[] | null
 /** What the device held just before a save, and just after. */
-type Saved = { readonly before: Dump; readonly after: Dump }
+type Saved = {
+  readonly before: Dump
+  readonly after: Dump
+  /** The fields that waited just before. */
+  readonly waits: ReadonlySet<string>
+}
 
 export class World {
   readonly judge: Judge
@@ -1244,7 +1249,8 @@ export class World {
         })
         return saved
       })
-      if (result === "applied") return { before, after }
+      if (result === "applied")
+        return { before, after, waits: toWaiting(queue) }
     }
   }
 
@@ -1260,7 +1266,7 @@ export class World {
   /** The judge of the calendar hears of all that a student does. */
   #tell(device: Device, did: Did, saved: Saved): void {
     this.calendar?.heard(device.id, this.#getHeard(device.disk))
-    this.calendar?.wrote(device.id, did, saved)
+    this.calendar?.wrote(device.id, did, saved, saved.waits)
   }
 
   /** The device refuses what the account would never take, like the id of a deleted item. */
@@ -2602,7 +2608,7 @@ export class World {
     if (!offer) return
     this.#now += PACE
     const before = await this.#dump(device)
-    const offered = (await device.disk.storage.read([])).offers
+    const { queue, offers: offered } = await device.disk.storage.read([])
     for (const one of offered) this.series.mayComeBack(one)
     const process = device.tabs[0]
     if (process) process.isStudent = true
@@ -2651,7 +2657,11 @@ export class World {
       before,
       after,
     )
-    this.#tell(device, { do: "other" }, { before, after })
+    this.#tell(
+      device,
+      { do: "other" },
+      { before, after, waits: toWaiting(queue) },
+    )
     this.judge.typed(device.id, device.account, before, after, {
       isSignedIn: memory?.status === "on",
       isFill: true,

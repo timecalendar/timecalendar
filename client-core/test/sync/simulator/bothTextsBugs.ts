@@ -157,6 +157,23 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "arrivedNotShown",
+    what: "another device changes the first place of an event, and the screen keeps that one",
+    research: [],
+    patches: [
+      [
+        "src/sync/engine/answer.ts",
+        "    fields: withoutFieldsOf(later, fields),\n",
+        `    fields: {
+      ...withoutFieldsOf(later, fields),
+      ...(draft.record(ref)?.fields.location === "Gymnase" && {
+        location: "Gymnase",
+      }),
+    },\n`,
+      ],
+    ],
+  },
+  {
     name: "deletionNotWaiting",
     what: "a sign-out says nothing of a deletion that never reached the account",
     research: [],
