@@ -2,6 +2,7 @@ import {
   add,
   bringBack,
   type Case,
+  clone,
   define,
   demand,
   EVENT,
@@ -177,5 +178,21 @@ export const ASKED_AGAIN: readonly Case[] = [
       bringClosedBack(1),
     ),
     { check: offersOpen(1, "task text 4") },
+  ),
+  // The judge knows for a copy of a phone too what the student asked for there.
+  define(
+    "asked again: a copy of the phone says at the sign-out what it still offers",
+    script([EVENT], 0, [
+      add(0),
+      sync(0),
+      sync(1),
+      type(0, "typed"),
+      sync(0),
+      remove(1),
+      sync(1),
+      bringBack(1),
+      clone(1),
+      { a: "signOut", d: 2, mode: "remove" },
+    ]),
   ),
 ]

@@ -2293,6 +2293,7 @@ export class Judge {
     this.#screens.set(to, dump)
     this.#clocks.set(to, pending.clocks)
     this.#told.set(to, pending.told)
+    this.#taken.set(to, this.#taken.get(from) ?? [])
     for (const write of [...this.#writes.values()].flat()) {
       if (write.holders.has(from) && this.#holds(dump, write))
         write.holders = new Set([...write.holders, to])
