@@ -888,6 +888,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "addedAgainNow",
+    what: "a calendar added again sends its waiting creation with the time of now",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "  if (creation)\n    return [\n      ...createAgain(creation, rows,",
+        "  if (creation)\n    return [\n      ...createAgain({ ...creation, at: now }, rows,",
+      ],
+    ],
+  },
+  {
     name: "leftBehind",
     what: "an edit refused with its creation stays refused when that one goes again",
     research: [],
@@ -3908,6 +3920,44 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/offers.ts`,
         "if (live) return { owner: { personalEvent: live } }",
         "if (live && !offer.closed) return { owner: { personalEvent: live } }",
+      ],
+    ],
+  },
+  {
+    name: "signInDrops",
+    what: "a device that signs in again to the same account throws away the edits that waited",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "    ? { device: input.device, operations: [] }",
+        `    ? memory.status === "on"
+      ? { device: input.device, operations: [] }
+      : {
+          device: { ...input.device, queue: [] },
+          operations: [
+            {
+              do: "unqueue" as const,
+              ids: input.device.queue.map(({ id }) => id),
+            },
+          ],
+        }`,
+      ],
+    ],
+  },
+  {
+    name: "eventNotKept",
+    what: "the account says that it took an event whose task came first, and does not keep it",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "    const isSeveral = Object.keys(fields).length > 1 && older.length > 0",
+        `    const isOnIt = (one: Stored) =>
+      isLive(one) && ownerEventOf(valuesOf(one)) === record
+    if (!present && [...this.#account.records.values()].some(isOnIt))
+      this.#account.records.delete(keyOf(kind, record))
+    const isSeveral = Object.keys(fields).length > 1 && older.length > 0`,
       ],
     ],
   },
