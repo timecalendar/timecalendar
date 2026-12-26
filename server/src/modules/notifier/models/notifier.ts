@@ -24,8 +24,6 @@ export interface OnCalendarChangedPayload {
   changes: CalendarChangeItem[]
   locale: NotificationLocale
   timezone: string
-  /** The app of this phone can refresh itself when the message starts it. */
-  refreshesInBackground?: boolean
 }
 
 export interface OnCalendarChangedData {

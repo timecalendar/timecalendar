@@ -95,6 +95,7 @@ describe("NotificationSubscriptionController", () => {
       await put({}).expect(204)
       expect(await saved()).toBe(false)
       await put({ refreshesInBackground: "yes" }).expect(400)
+      await put({ refreshesInBackground: null }).expect(400)
     })
 
     it("handles empty calendar IDs", async () => {

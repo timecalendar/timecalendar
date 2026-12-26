@@ -3,13 +3,13 @@ import { Injectable } from "@nestjs/common"
 import { Job } from "bullmq"
 import { BACKGROUND_REFRESH_ENABLED } from "config/constants"
 import { NOTIFICATIONS_QUEUE } from "config/queues"
-import { NotifyOptions } from "modules/firebase/models/notify-options.model"
 import { FirebaseService } from "modules/firebase/services/firebase.service"
 import {
   SEND_PUSH_JOB,
   SendPushJobData,
 } from "modules/notifier/jobs/send-push.constants"
 import { NotificationSubscriptionService } from "modules/notification-subscription/services/notification-subscription.service"
+import { now } from "modules/shared/dates/now"
 
 @Injectable()
 @JobProcessor({ name: SEND_PUSH_JOB, queue: NOTIFICATIONS_QUEUE })
@@ -20,18 +20,13 @@ export class SendPushJob implements JobProcessorInterface {
   ) {}
 
   async process(job: Job<SendPushJobData>) {
-    const { subscriptionId, token, calendarIds } = job.data
-    const { wakesApp, ...plainPush } = job.data.push
-    // Read right before sending: jobs wait here, up to an hour, while the
-    // setting may be turned off.
-    const push: NotifyOptions =
-      wakesApp && BACKGROUND_REFRESH_ENABLED ? job.data.push : plainPush
+    const { subscriptionId, token, calendarIds, push, sendBefore } = job.data
+    const isSilent = !push.notification
 
-    if (!push.notification) {
-      // The message of every day only starts the app. A server that stopped
-      // during a send leaves the job stalled, and may have sent it.
-      if (!push.wakesApp || job.stalledCounter > 0) return
-    }
+    if (sendBefore !== undefined && now().getTime() > sendBefore) return
+    // A server that stopped during a send leaves the job stalled, and may have
+    // sent the message: to miss a day is accepted, to send it twice is worse.
+    if (isSilent && job.stalledCounter > 0) return
 
     // Fail closed if source calendar IDs are missing so even a pre-deploy
     // queued job cannot disclose timetable details for a deleted calendar.
@@ -40,18 +35,25 @@ export class SendPushJob implements JobProcessorInterface {
     // Revalidate right before sending so a queued or retried job never delivers
     // timetable details after the user unsubscribed, rotated their token, or
     // deleted one of the source calendars.
-    const stillEligible =
-      await this.subscriptionService.isSubscriptionActiveWithToken(
-        subscriptionId,
-        token,
-        calendarIds,
-      )
-    if (!stillEligible) return
+    const subscription = await this.subscriptionService.findActiveWithToken(
+      subscriptionId,
+      token,
+      calendarIds,
+    )
+    if (!subscription) return
+
+    const wakesApp =
+      BACKGROUND_REFRESH_ENABLED && subscription.refreshesInBackground
+    // A silent message only starts the app.
+    if (isSilent && !wakesApp) return
 
     // notify() returns null on confirmed dead-token errors (unregistered or
     // invalid token): hard-delete the dead subscription and its FCM channel
     // instead of retaining or retrying it.
-    const result = await this.firebaseService.notify(token, push)
+    const result = await this.firebaseService.notify(
+      token,
+      wakesApp ? { ...push, wakesApp } : push,
+    )
 
     if (result === null) {
       await this.subscriptionService.deleteSubscription(subscriptionId)

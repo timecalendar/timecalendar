@@ -17,12 +17,12 @@ export class NotificationSubscriptionService {
     private readonly calendarRepository: CalendarRepository,
   ) {}
 
-  async isSubscriptionActiveWithToken(
+  async findActiveWithToken(
     subscriptionId: string,
     fcmToken: string,
-    calendarIds?: readonly string[],
-  ): Promise<boolean> {
-    return this.notificationSubscriptionRepository.isActiveWithToken(
+    calendarIds: readonly string[],
+  ) {
+    return this.notificationSubscriptionRepository.findActiveWithToken(
       subscriptionId,
       fcmToken,
       calendarIds,

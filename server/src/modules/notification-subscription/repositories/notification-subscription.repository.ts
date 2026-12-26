@@ -6,7 +6,7 @@ import { NotificationFrequency } from "modules/notification-subscription/models/
 import { NotificationLocale } from "modules/notification-subscription/models/notification-locale"
 import { DataSource } from "typeorm"
 
-const hashFcmToken = (fcmToken: string): string =>
+export const hashFcmToken = (fcmToken: string): string =>
   createHash("sha256").update(fcmToken).digest("hex")
 
 export interface BackgroundSubscription {
@@ -19,54 +19,36 @@ export interface BackgroundSubscription {
 export class NotificationSubscriptionRepository {
   constructor(private readonly dataSource: DataSource) {}
 
-  async isActiveWithToken(
+  /**
+   * The subscription as it is now, or null when it is off, has another token,
+   * or lost one of the calendars.
+   */
+  async findActiveWithToken(
     subscriptionId: string,
     fcmToken: string,
-    calendarIds?: readonly string[],
-  ): Promise<boolean> {
-    const uniqueCalendarIds =
-      calendarIds && calendarIds.length > 0
-        ? Array.from(new Set(calendarIds))
-        : []
-
-    if (uniqueCalendarIds.length > 0) {
-      const rows: { exists: boolean }[] = await this.dataSource.query(
-        `SELECT EXISTS (
-           SELECT 1
-           FROM "notification_subscription" ns
-           JOIN "fcm_notification_channel" fcm
-             ON fcm."notificationSubscriptionId" = ns."id"
-           WHERE ns."id" = $1
-             AND ns."isActive" = true
-             AND fcm."token" = $2
-             AND (
-               SELECT COUNT(DISTINCT cns."calendarId")
-               FROM "calendar_notification_subscription" cns
-               JOIN "calendar" c
-                 ON c."id" = cns."calendarId"
-               WHERE cns."notificationSubscriptionId" = ns."id"
-                 AND cns."calendarId" = ANY($3::uuid[])
-                 AND c."deletedAt" IS NULL
-             ) = cardinality($3::uuid[])
-         ) AS "exists"`,
-        [subscriptionId, fcmToken, uniqueCalendarIds],
+    calendarIds: readonly string[],
+  ): Promise<{ refreshesInBackground: boolean } | null> {
+    const rows: { refreshesInBackground: boolean }[] =
+      await this.dataSource.query(
+        `SELECT ns."refreshesInBackground"
+       FROM "notification_subscription" ns
+       JOIN "fcm_notification_channel" fcm
+         ON fcm."notificationSubscriptionId" = ns."id"
+       WHERE ns."id" = $1
+         AND ns."isActive" = true
+         AND fcm."token" = $2
+         AND (
+           SELECT COUNT(DISTINCT cns."calendarId")
+           FROM "calendar_notification_subscription" cns
+           JOIN "calendar" c
+             ON c."id" = cns."calendarId"
+           WHERE cns."notificationSubscriptionId" = ns."id"
+             AND cns."calendarId" = ANY($3::uuid[])
+             AND c."deletedAt" IS NULL
+         ) = cardinality($3::uuid[])`,
+        [subscriptionId, fcmToken, Array.from(new Set(calendarIds))],
       )
-      return rows[0]?.exists === true
-    }
-
-    const rows: { exists: boolean }[] = await this.dataSource.query(
-      `SELECT EXISTS (
-         SELECT 1
-         FROM "notification_subscription" ns
-         JOIN "fcm_notification_channel" fcm
-           ON fcm."notificationSubscriptionId" = ns."id"
-         WHERE ns."id" = $1
-           AND ns."isActive" = true
-           AND fcm."token" = $2
-       ) AS "exists"`,
-      [subscriptionId, fcmToken],
-    )
-    return rows[0]?.exists === true
+    return rows[0] ?? null
   }
 
   /**

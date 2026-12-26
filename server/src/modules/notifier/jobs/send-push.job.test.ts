@@ -2,12 +2,17 @@ import { NestExpressApplication } from "@nestjs/platform-express"
 import { Job } from "bullmq"
 import * as constants from "config/constants"
 import { NotifyOptions } from "modules/firebase/models/notify-options.model"
-import { buildDailyRefreshPush } from "modules/notifier/notifiers/fcm-push-builder"
+import {
+  buildCalendarChangedPush,
+  buildDailyRefreshPush,
+} from "modules/notifier/notifiers/fcm-push-builder"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { FirebaseService } from "modules/firebase/services/firebase.service"
 import { notificationSubscriptionFactory } from "modules/notification-subscription/factories/notification-subscription.factory"
 import { FcmNotificationChannel } from "modules/notification-subscription/models/entities/fcm-notification-channel.entity"
 import { NotificationSubscription } from "modules/notification-subscription/models/entities/notification-subscription.entity"
+import { NotificationFrequency } from "modules/notification-subscription/models/notification-frequency.enum"
+import { NotificationSubscriptionService } from "modules/notification-subscription/services/notification-subscription.service"
 import {
   SendPushJobData,
   sendPushJobOptions,
@@ -16,6 +21,19 @@ import { SendPushJob } from "modules/notifier/jobs/send-push.job"
 import { NotifierModule } from "modules/notifier/notifier.module"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
+
+const sendToFirebase = jest.fn()
+jest.mock("config/firebase", () => ({
+  messaging: () => ({ send: sendToFirebase }),
+}))
+
+const event = {
+  uid: "event-1",
+  title: "Cours",
+  location: "B203",
+  startsAt: new Date("2025-01-01T10:00:00.000Z"),
+  endsAt: new Date("2025-01-01T11:00:00.000Z"),
+}
 
 describe("SendPushJob", () => {
   let app: NestExpressApplication
@@ -34,13 +52,16 @@ describe("SendPushJob", () => {
 
   beforeEach(() => {
     notify.mockReset()
+    sendToFirebase.mockReset()
   })
 
-  const createSubscription = async () => {
+  const createSubscription = async (
+    params: Partial<NotificationSubscription> = {},
+  ) => {
     const calendar = await calendarFactory().create()
     const subscription = await notificationSubscriptionFactory()
       .withCalendars([calendar])
-      .create()
+      .create(params)
     return { calendar, subscription }
   }
 
@@ -158,53 +179,121 @@ describe("SendPushJob", () => {
       notification: { title: "t", body: "b" },
       data: { action: "calendar_changed" },
     }
+    const silent = buildDailyRefreshPush()
 
+    beforeEach(() => {
+      notify.mockResolvedValue("message-id")
+      jest.replaceProperty(constants, "BACKGROUND_REFRESH_ENABLED", true)
+    })
     afterEach(() => {
       jest.restoreAllMocks()
     })
 
-    const send = async (push: NotifyOptions, params: Partial<Job> = {}) => {
-      notify.mockResolvedValue("message-id")
-      const { calendar, subscription } = await createSubscription()
+    const createJob = async (
+      push: NotifyOptions,
+      params: Partial<Job> = {},
+    ) => {
+      const { calendar, subscription } = await createSubscription({
+        refreshesInBackground: true,
+      })
       const token = subscription.fcmNotificationChannel.token
       const { data } = buildJob(subscription.id, token, [calendar.id])
-      await job.process({ data: { ...data, push }, ...params } as Job)
+      return { data: { ...data, push }, ...params } as Job<SendPushJobData>
+    }
+    const send = async (...jobs: Job<SendPushJobData>[]) => {
+      for (const one of jobs) await job.process(one)
       return notify.mock.calls.map(([, sent]) => sent)
     }
 
-    it("starts the app while the setting is on", async () => {
-      jest.replaceProperty(constants, "BACKGROUND_REFRESH_ENABLED", true)
-
-      expect(await send({ ...alert, wakesApp: true })).toEqual([
+    it("starts the app with an alert and with the message of every day", async () => {
+      expect(
+        await send(await createJob(alert), await createJob(silent)),
+      ).toEqual([
         { ...alert, wakesApp: true },
+        { ...silent, wakesApp: true },
       ])
     })
 
-    it("sends the alert of before while the setting is off", async () => {
-      expect(await send({ ...alert, wakesApp: true })).toEqual([alert])
+    it("sends only the alert when the setting was turned off after the jobs were made", async () => {
+      const jobs = [await createJob(alert), await createJob(silent)]
+      jest.replaceProperty(constants, "BACKGROUND_REFRESH_ENABLED", false)
+
+      expect(await send(...jobs)).toEqual([alert])
     })
 
-    it("sends the message of every day while the setting is on", async () => {
-      jest.replaceProperty(constants, "BACKGROUND_REFRESH_ENABLED", true)
+    it("sends only the alert when the phone stopped refreshing after the jobs were made", async () => {
+      const jobs = [await createJob(alert), await createJob(silent)]
+      for (const { data } of jobs)
+        await app
+          .get(NotificationSubscriptionService)
+          .createOrUpdateSubscription({
+            frequency: NotificationFrequency.IMMEDIATELY,
+            nbDaysAhead: 7,
+            isActive: true,
+            calendarIds: data.calendarIds!,
+            fcmToken: data.token,
+          })
 
-      expect(await send(buildDailyRefreshPush())).toEqual([
-        { data: { action: "calendar_refresh" }, wakesApp: true },
-      ])
-    })
-
-    it("drops the message of every day that waited while the setting was turned off", async () => {
-      expect(await send(buildDailyRefreshPush())).toEqual([])
+      expect(await send(...jobs)).toEqual([alert])
     })
 
     it("does not send the message of every day again when a server stopped during the send", async () => {
-      jest.replaceProperty(constants, "BACKGROUND_REFRESH_ENABLED", true)
+      const stalled = { stalledCounter: 1 }
 
       expect(
-        await send(buildDailyRefreshPush(), { stalledCounter: 1 }),
-      ).toEqual([])
-      expect(await send(alert, { stalledCounter: 1 })).toEqual([alert])
+        await send(
+          await createJob(silent, stalled),
+          await createJob(alert, stalled),
+        ),
+      ).toEqual([{ ...alert, wakesApp: true }])
     })
   })
+
+  // The messages of the server from before `refreshesInBackground`. Installed
+  // apps read them: never update them to make a test pass.
+  it.each([
+    [
+      "one change",
+      ["cancel" as const],
+      '{"notification":{"title":"Cours annulé","body":"Cours, mercredi 1 janvier de 11:00 à 12:00 (B203)"},"data":{"action":"calendar_changed","payload":"{\\"type\\":\\"cancel\\",\\"event\\":{\\"uid\\":\\"event-1\\",\\"title\\":\\"Cours\\",\\"location\\":\\"B203\\",\\"startsAt\\":\\"2025-01-01T10:00:00.000Z\\",\\"endsAt\\":\\"2025-01-01T11:00:00.000Z\\"}}"},"android":{"priority":"high","notification":{"tag":"event-1"}},"apns":{"headers":{"apns-priority":"10","apns-collapse-id":"event-1"},"payload":{"aps":{"threadId":"schedule"}}},"token":"frozen"}',
+    ],
+    [
+      "a digest",
+      ["edit" as const, "new" as const],
+      '{"notification":{"title":"Emploi du temps mis à jour","body":"2 changements dans votre emploi du temps"},"data":{"action":"calendar_digest","count":"2"},"android":{"priority":"high","collapseKey":"schedule-digest","notification":{"tag":"schedule-digest"}},"apns":{"headers":{"apns-priority":"10","apns-collapse-id":"schedule-digest"},"payload":{"aps":{"threadId":"schedule"}}},"token":"frozen"}',
+    ],
+  ])(
+    "sends the bytes from before the field for %s",
+    async (_case, types, frozen) => {
+      const setting = jest.replaceProperty(
+        constants,
+        "BACKGROUND_REFRESH_ENABLED",
+        true,
+      )
+      const firebase = new FirebaseService({
+        pushNotificationsCounter: { add: jest.fn() },
+      })
+      notify.mockImplementation((token: string, push: NotifyOptions) =>
+        firebase.notify(token, push),
+      )
+      const { calendar, subscription } = await createSubscription()
+      await dataSource
+        .getRepository(FcmNotificationChannel)
+        .update(subscription.fcmNotificationChannel.id, { token: "frozen" })
+      const { data } = buildJob(subscription.id, "frozen", [calendar.id])
+      const push = buildCalendarChangedPush({
+        subscriptionId: subscription.id,
+        changes: types.map((type) => ({ type, event })),
+        locale: "fr",
+        timezone: "Europe/Paris",
+      })!
+
+      await job.process({ data: { ...data, push } } as Job<SendPushJobData>)
+      setting.restore()
+
+      expect(JSON.stringify(sendToFirebase.mock.calls[0][0])).toBe(frozen)
+    },
+  )
 
   it("is enqueued with retry options (3 attempts, exponential backoff)", () => {
     expect(sendPushJobOptions).toMatchObject({

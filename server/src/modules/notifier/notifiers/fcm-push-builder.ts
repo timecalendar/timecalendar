@@ -75,18 +75,14 @@ export const buildDigestPush = (
 /** Shows nothing: it only starts the app, which refreshes itself. */
 export const buildDailyRefreshPush = (): NotifyOptions => ({
   data: { action: FCM_CALENDAR_REFRESH_ACTION },
-  wakesApp: true,
 })
 
 // Tiering: 0 changes ⇒ no push, 1 ⇒ detail, 2+ ⇒ one replaceable digest.
 export const buildCalendarChangedPush = (
   payload: OnCalendarChangedPayload,
 ): NotifyOptions | null => {
-  const { changes, locale, timezone, refreshesInBackground } = payload
+  const { changes, locale, timezone } = payload
   if (changes.length === 0) return null
-  const push =
-    changes.length === 1
-      ? buildDetailPush(changes[0], locale, timezone)
-      : buildDigestPush(changes.length, locale)
-  return refreshesInBackground ? { ...push, wakesApp: true } : push
+  if (changes.length === 1) return buildDetailPush(changes[0], locale, timezone)
+  return buildDigestPush(changes.length, locale)
 }

@@ -113,29 +113,6 @@ describe("buildCalendarChangedPush tiering", () => {
     expect(push!.notification!.title).toBe("Cours modifié")
   })
 
-  it.each([
-    ["one change", [{ type: "edit" as const }]],
-    ["a digest", [{ type: "edit" as const }, { type: "new" as const }]],
-  ])(
-    "starts the app for %s only when the phone can refresh itself",
-    (_, changes) => {
-      const plain = buildCalendarChangedPush(payload(changes))
-      expect(plain).not.toHaveProperty("wakesApp")
-      expect(
-        buildCalendarChangedPush({
-          ...payload(changes),
-          refreshesInBackground: false,
-        }),
-      ).toEqual(plain)
-      expect(
-        buildCalendarChangedPush({
-          ...payload(changes),
-          refreshesInBackground: true,
-        }),
-      ).toEqual({ ...plain, wakesApp: true })
-    },
-  )
-
   it("returns one digest for two or more changes", () => {
     const push = buildCalendarChangedPush(
       payload([{ type: "edit" }, { type: "new" }, { type: "cancel" }]),

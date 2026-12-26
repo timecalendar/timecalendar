@@ -222,8 +222,11 @@ An app that can refresh without the student says so with `refreshesInBackground:
 `BACKGROUND_REFRESH_ENABLED=true` the server then starts that phone in two ways:
 
 - the alerts about the timetable also have `content-available`;
-- one message a day, spread over an hour from 4:00 UTC, shows nothing and has the action `calendar_refresh`. A
-  subscription with notifications off gets none.
+- one message a day, spread between 4:00 and 5:00 UTC, shows nothing and has the action `calendar_refresh`. A
+  subscription with notifications off gets none. A message that could not leave before 5:00 is dropped: to miss a day
+  is accepted, to send it twice is not.
+
+The value of the subscription and the setting are read right before each message leaves.
 
 The phone answers with `background: true` on its refresh request. It gets what is stored: no school is asked,
 `lastAccessedAt` does not move, and the student is not counted as active.

@@ -3,7 +3,7 @@ import { QueueService, SharedQueueModule } from "@lyrolab/nest-shared/queue"
 import { BullModule } from "@nestjs/bullmq"
 import { NestExpressApplication } from "@nestjs/platform-express"
 import { Test, type TestingModule } from "@nestjs/testing"
-import { JobsOptions, Queue, QueueEvents } from "bullmq"
+import { Job, JobsOptions, Queue, QueueEvents } from "bullmq"
 import * as constants from "config/constants"
 import { NOTIFICATIONS_QUEUE, QUEUE_DEFINITIONS } from "config/queues"
 import { subMinutes } from "date-fns"
@@ -16,7 +16,6 @@ import { NotificationSubscriptionService } from "modules/notification-subscripti
 import {
   DAILY_REFRESH_JOB,
   DAILY_REFRESH_PAGE_SIZE,
-  DAILY_REFRESH_SPREAD_MS,
   DailyRefreshJob,
 } from "modules/notifier/jobs/daily-refresh.job"
 import {
@@ -25,12 +24,19 @@ import {
 } from "modules/notifier/jobs/send-push.constants"
 import { SendPushJob } from "modules/notifier/jobs/send-push.job"
 import { NotifierModule } from "modules/notifier/notifier.module"
+import { now } from "modules/shared/dates/now"
 import createTestApp from "test-utils/create-test-app"
+
+// Only the clock of the jobs: Redis and BullMQ keep the real one.
+jest.mock("modules/shared/dates/now")
+const itIs = (time: string) =>
+  jest.mocked(now).mockImplementation(() => new Date(time))
 
 type Added = { name: string; data: SendPushJobData; opts: JobsOptions }
 
 beforeEach(() => {
   jest.replaceProperty(constants, "BACKGROUND_REFRESH_ENABLED", true)
+  itIs("2026-12-26T04:00:00Z")
 })
 afterEach(() => {
   jest.restoreAllMocks()
@@ -53,7 +59,7 @@ describe("the phones of the daily message", () => {
   })
 
   const run = async (): Promise<Added[]> => {
-    await app.get(DailyRefreshJob).process()
+    await app.get(DailyRefreshJob).process({ data: {} } as Job)
     return addBulk.mock.calls.flatMap(([jobs]) => jobs)
   }
   const subscribe = async (
@@ -84,7 +90,8 @@ describe("the phones of the daily message", () => {
           calendarIds: expect.arrayContaining(
             expected.calendars.map(({ id }) => id),
           ),
-          push: { data: { action: "calendar_refresh" }, wakesApp: true },
+          push: { data: { action: "calendar_refresh" } },
+          sendBefore: Date.parse("2026-12-26T05:00:00Z"),
         },
       }),
     ])
@@ -103,6 +110,34 @@ describe("the phones of the daily message", () => {
     expect(data.calendarIds).toEqual([kept.id])
   })
 
+  it.each([
+    ["the first run", "04:00:00", 0, 60],
+    ["a clock that is a little early", "03:59:00", 1, 61],
+    ["the second run", "04:30:00", 0, 30],
+    ["a late run", "04:59:00", 0, 1],
+  ])(
+    "all get theirs between 4:00 and 5:00 with %s",
+    async (_case, time, first, last) => {
+      await subscribe({ refreshesInBackground: true })
+      itIs(`2026-12-26T${time}Z`)
+      const random = jest.spyOn(Math, "random")
+
+      random.mockReturnValue(0)
+      await run()
+      random.mockReturnValue(1)
+      const delays = (await run()).map(({ opts }) => opts.delay! / 60_000)
+
+      expect(delays).toEqual([first, last])
+    },
+  )
+
+  it("are none after 5:00", async () => {
+    await subscribe({ refreshesInBackground: true })
+    itIs("2026-12-26T05:00:00Z")
+
+    expect(await run()).toEqual([])
+  })
+
   it("are none while the setting is off", async () => {
     await subscribe({ refreshesInBackground: true })
     jest.replaceProperty(constants, "BACKGROUND_REFRESH_ENABLED", false)
@@ -111,7 +146,7 @@ describe("the phones of the daily message", () => {
   })
 })
 
-/** Two servers, with the real queue and workers, in Redis. */
+/** With the real queue and workers, in Redis. */
 describe("the daily message, sent once", () => {
   const connection = { url: constants.REDIS_URL }
   const prefix = `test-${randomUUID()}`
@@ -136,7 +171,7 @@ describe("the daily message, sent once", () => {
           provide: NotificationSubscriptionService,
           useValue: {
             findRefreshingInBackground,
-            isSubscriptionActiveWithToken: async () => true,
+            findActiveWithToken: async () => ({ refreshesInBackground: true }),
           },
         },
         {
@@ -161,7 +196,7 @@ describe("the daily message, sent once", () => {
       { length: DAILY_REFRESH_PAGE_SIZE + 100 },
       (_, index) => ({
         subscriptionId: `${id}-${String(index).padStart(4, "0")}`,
-        token: `token-${index}`,
+        token: `${id}-token-${index}`,
         calendarIds: ["calendar"],
       }),
     )
@@ -173,7 +208,7 @@ describe("the daily message, sent once", () => {
           .slice(0, limit),
     )
     await queue.obliterate({ force: true })
-    servers = [await startServer(), await startServer()]
+    servers = [await startServer()]
   })
   afterEach(async () => {
     await Promise.all(servers.map((server) => server.close()))
@@ -194,10 +229,17 @@ describe("the daily message, sent once", () => {
     while ((await waiting()) > 0)
       await new Promise((resolve) => setTimeout(resolve, 20))
   }
+  const waitUntilOnlyDelayed = async () => {
+    while (
+      (await queue.getJobCountByTypes("waiting", "prioritized", "active")) > 0
+    )
+      await new Promise((resolve) => setTimeout(resolve, 20))
+  }
   const isSentWithoutWaiting = () =>
     jest.spyOn(Math, "random").mockReturnValue(0)
 
   it("is not sent again by a run after the first messages left", async () => {
+    servers.push(await startServer())
     isSentWithoutWaiting()
 
     await runOnce()
@@ -217,7 +259,7 @@ describe("the daily message, sent once", () => {
       )
       .mockRejectedValueOnce(new Error("the server stopped"))
 
-    await expect(runOnce()).rejects.toThrow("the server stopped")
+    await runOnce()
     await waitUntilIdle()
     expect(sent).toHaveLength(DAILY_REFRESH_PAGE_SIZE)
     await runOnce()
@@ -226,13 +268,72 @@ describe("the daily message, sent once", () => {
     expect(sent.sort()).toEqual(everyToken)
   })
 
+  it("is not sent again to a phone that subscribed again", async () => {
+    isSentWithoutWaiting()
+
+    await runOnce()
+    await waitUntilIdle()
+    phones = phones.map((phone) => ({
+      ...phone,
+      subscriptionId: `again-${phone.subscriptionId}`,
+    }))
+    await runOnce()
+    await waitUntilIdle()
+
+    expect(sent.sort()).toEqual(everyToken)
+  })
+
+  it("of a night without a server is not sent beside the one of the next day", async () => {
+    const random = jest.spyOn(Math, "random").mockReturnValue(0.5)
+    await runOnce()
+    await waitUntilOnlyDelayed()
+    expect(await queue.getDelayedCount()).toBe(phones.length)
+    await Promise.all(servers.map((server) => server.close()))
+
+    itIs("2026-12-27T04:00:00Z")
+    servers = [await startServer()]
+    await queue.promoteJobs()
+    await waitUntilIdle()
+    expect(sent).toEqual([])
+    random.mockReturnValue(0)
+    await runOnce()
+    await waitUntilIdle()
+
+    expect(sent.sort()).toEqual(everyToken)
+  })
+
+  it("lets an alert leave between two pages", async () => {
+    const alert: SendPushJobData = {
+      subscriptionId: "alert",
+      token: "alert",
+      calendarIds: ["calendar"],
+      push: { notification: { title: "t", body: "b" } },
+    }
+    let sentBeforeTheSecondPage: string[] = []
+    findRefreshingInBackground
+      .mockImplementationOnce(async (_afterId, limit) => {
+        await queue.add(SEND_PUSH_JOB, alert)
+        return phones.slice(0, limit)
+      })
+      .mockImplementationOnce(async () => {
+        sentBeforeTheSecondPage = [...sent]
+        return []
+      })
+
+    await runOnce()
+    await waitUntilOnlyDelayed()
+
+    expect(sentBeforeTheSecondPage).toContain("alert")
+  })
+
   it("is spread over an hour", async () => {
     await runOnce()
+    await waitUntilOnlyDelayed()
 
     const delays = (await queue.getDelayed()).map(({ delay }) => delay)
     const minutes = new Set(delays.map((delay) => Math.floor(delay / 60_000)))
     expect(delays.length).toBeGreaterThan(phones.length - 20)
-    expect(Math.max(...delays)).toBeLessThan(DAILY_REFRESH_SPREAD_MS)
+    expect(Math.max(...delays)).toBeLessThan(60 * 60_000)
     expect(minutes.size).toBeGreaterThan(50)
   })
 })

@@ -10,6 +10,7 @@ import {
   IsUUID,
   Max,
   Min,
+  ValidateIf,
 } from "class-validator"
 import { NotificationFrequency } from "modules/notification-subscription/models/notification-frequency.enum"
 import { NotificationLocale } from "modules/notification-subscription/models/notification-locale"
@@ -48,7 +49,8 @@ export class NotificationSubscriptionCreate {
    * The app can refresh the timetable when a message starts it in the
    * background. Defaults to `false`.
    */
-  @IsOptional()
+  // Not IsOptional, which also lets null through.
+  @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   refreshesInBackground?: boolean
 

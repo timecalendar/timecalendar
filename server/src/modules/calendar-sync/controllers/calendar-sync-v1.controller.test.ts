@@ -17,6 +17,13 @@ import { CalendarSubject } from "modules/subject/models/calendar-subject.entity"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
 
+// The answers of the server from before `background`. Installed apps read them:
+// never update them to make a test pass.
+const FROZEN_FIRST_ROUTE =
+  '[{"calendar":{"id":"5a0f6f0e-3a51-4c43-9d59-0a7f7f0f5a01","token":"frozen","name":"My Calendar","schoolName":"My School","lastUpdatedAt":"2026-02-03T04:05:06.789Z","createdAt":"2026-01-02T03:04:05.678Z"},"events":[{"uid":"class-1","title":"Cours","allDay":false,"startsAt":"2021-08-30T07:00:00.000Z","endsAt":"2021-08-30T08:00:00.000Z","description":"","location":"Paris","type":"class","teachers":[],"tags":[],"fields":{},"exportedAt":"2020-08-01T07:00:00.000Z","color":"#ff80ff","groupColor":"#ff80ff"}]}]'
+const FROZEN_V1 =
+  '{"calendars":[{"calendar":{"id":"5a0f6f0e-3a51-4c43-9d59-0a7f7f0f5a01","token":"frozen","name":"My Calendar","schoolName":"My School","lastUpdatedAt":"2026-02-03T04:05:06.789Z","createdAt":"2026-01-02T03:04:05.678Z"},"events":[{"uid":"class-1","title":"Cours","allDay":false,"startsAt":"2021-08-30T07:00:00.000Z","endsAt":"2021-08-30T08:00:00.000Z","description":"","location":"Paris","type":"class","teachers":[],"tags":[],"fields":{},"exportedAt":"2020-08-01T07:00:00.000Z","color":"#ff80ff","groupColor":"#ff80ff"}]}],"statuses":[{"token":"frozen","status":"found"}]}'
+
 describe("CalendarSyncV1Controller", () => {
   let app: NestExpressApplication
   let dataSource: DataSource
@@ -144,9 +151,9 @@ describe("CalendarSyncV1Controller", () => {
   })
 
   describe.each([
-    ["/v1/calendars/sync", 200],
-    ["/calendars/sync", 201],
-  ])("in the background, on %s", (path, status) => {
+    ["/v1/calendars/sync", 200, FROZEN_V1],
+    ["/calendars/sync", 201, FROZEN_FIRST_ROUTE],
+  ])("in the background, on %s", (path, status, frozen) => {
     const lastAccessedAt = subDays(new Date(), 13)
     const isDue = { syncPlannedAt: subMinutes(new Date(), 1), lastAccessedAt }
 
@@ -196,20 +203,25 @@ describe("CalendarSyncV1Controller", () => {
       },
     )
 
-    it("gives the same bytes as a refresh by the student", async () => {
+    it.each([{}, { background: true }])(
+      "gives the bytes from before the field with %j",
+      async (fields) => {
+        const calendar = await createCalendar({
+          id: "5a0f6f0e-3a51-4c43-9d59-0a7f7f0f5a01",
+          token: "frozen",
+          createdAt: new Date("2026-01-02T03:04:05.678Z"),
+          lastUpdatedAt: new Date("2026-02-03T04:05:06.789Z"),
+        })
+
+        const { text } = await refresh(calendar, fields).expect(status)
+
+        expect(text).toBe(frozen)
+      },
+    )
+
+    it.each(["yes", null])("refuses %j", async (background) => {
       const calendar = await createCalendar()
-
-      const opened = await refresh(calendar, {}).expect(status)
-      const background = await refresh(calendar, { background: true }).expect(
-        status,
-      )
-
-      expect(background.text).toBe(opened.text)
-    })
-
-    it("refuses a value that is not a boolean", async () => {
-      const calendar = await createCalendar()
-      await refresh(calendar, { background: "yes" }).expect(400)
+      await refresh(calendar, { background }).expect(400)
     })
   })
 
