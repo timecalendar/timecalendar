@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, View } from "react-native"
 
 import { SheetHeader } from "@/components/chrome"
 import { RootPage, StatusView } from "@/design"
@@ -75,6 +75,8 @@ export default function PersonalEventFormScreen() {
             uid === undefined
               ? t("personalEvents.form.createTitle")
               : t("personalEvents.form.editTitle"),
+          // On Android the title of the event is the headline of the page.
+          ...(Platform.OS === "android" && editable && { headerTitle: "" }),
         }}
       />
       {editable ? null : (
@@ -90,7 +92,7 @@ export default function PersonalEventFormScreen() {
       )}
       <RootPage
         scrollsUnderHeader={editable}
-        surface="sheet"
+        surface={Platform.OS === "ios" ? "sheet" : "plain"}
         lane="readable"
         testID="personal-event-form-layout-owner"
       >

@@ -183,7 +183,9 @@ export function PersonalEventEditor({
       />
       <KeyboardSafeActionLayout
         testID="personal-event-form-responsive-owner"
-        contentContainerStyle={Platform.OS === "ios" && styles.sheet}
+        contentContainerStyle={
+          Platform.OS === "ios" ? styles.sheet : styles.edgeToEdge
+        }
       >
         <PersonalEventFields
           values={values}
@@ -193,7 +195,10 @@ export function PersonalEventEditor({
             existing === undefined ? null : (
               <AccountItemNotice
                 item={{ kind: "personalEvent", id: existing.uid }}
-                style={pageBlockStyle}
+                style={[
+                  pageBlockStyle,
+                  Platform.OS === "android" && styles.noticeInPage,
+                ]}
               />
             )
           }
@@ -217,4 +222,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
   },
+  // The lines between the groups of Material run across the page.
+  edgeToEdge: { paddingTop: 0, paddingHorizontal: 0 },
+  noticeInPage: { marginTop: Spacing.two, marginHorizontal: Spacing.three },
 })

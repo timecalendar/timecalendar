@@ -11,6 +11,7 @@ import { Platform } from "react-native"
 import {
   ColorSwatchField,
   DateTimeField,
+  joinRowName,
   TextField,
   type TextFieldRef,
 } from "@/design"
@@ -22,6 +23,7 @@ import {
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
 import { SWATCH_NAME_KEYS, SWATCH_PRESETS } from "./color-swatch-presets"
+import { PersonalEventLayoutAndroid } from "./personal-event-layout-android"
 import { PersonalEventLayoutIos } from "./personal-event-layout-ios"
 
 export type UpdateEventFormValue = <K extends keyof EventFormValues>(
@@ -68,6 +70,7 @@ export function PersonalEventFields({
   const locationRef = useRef<TextFieldRef>(null)
   const notesRef = useRef<TextFieldRef>(null)
   const ios = Platform.OS === "ios"
+  const colorLabel = t("personalEvents.form.colorLabel")
   const formats = {
     formatValue: (date: Date) =>
       formatShortDateTime(date, locale, displayZone, uses24HourClock),
@@ -79,8 +82,9 @@ export function PersonalEventFields({
       formatClockTime(date, locale, displayZone, uses24HourClock),
   }
 
+  const Layout = ios ? PersonalEventLayoutIos : PersonalEventLayoutAndroid
   return (
-    <PersonalEventLayoutIos
+    <Layout
       eventColor={values.color}
       failure={failure}
       notice={notice}
@@ -145,11 +149,15 @@ export function PersonalEventFields({
           testID="color-swatch"
           variant="grouped"
           size={ios ? "small" : "regular"}
-          label={t("personalEvents.form.colorLabel")}
-          options={SWATCH_PRESETS.map((hex) => ({
-            color: hex,
-            label: t(SWATCH_NAME_KEYS[hex]),
-          }))}
+          // Android has an icon in place of the label, so each color says it.
+          label={ios ? colorLabel : ""}
+          options={SWATCH_PRESETS.map((hex) => {
+            const name = t(SWATCH_NAME_KEYS[hex])
+            return {
+              color: hex,
+              label: ios ? name : joinRowName([colorLabel, name]),
+            }
+          })}
           value={values.color}
           onChange={(color) => update("color", color)}
         />

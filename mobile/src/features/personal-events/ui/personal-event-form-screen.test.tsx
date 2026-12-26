@@ -286,6 +286,105 @@ describe("PersonalEventFormScreen", () => {
       }
     })
 
+    it("makes the title of the event the headline of a plain page", async () => {
+      useEditEvent()
+      const view = await render(<PersonalEventFormScreen />)
+      expect(stackToolbarMock.screenOptions).toMatchObject({
+        title: "Edit Event",
+        headerTitle: "",
+      })
+      expect(view.getByTestId("personal-event-form-layout-owner")).toHaveStyle({
+        backgroundColor: Colors.light.background,
+      })
+      const body = view.getByTestId(
+        "personal-event-form-responsive-owner-content",
+      )
+      expect(
+        StyleSheet.flatten(body.props.contentContainerStyle),
+      ).toMatchObject({ paddingTop: 0, paddingHorizontal: 0 })
+      expect(
+        within(body)
+          .getAllByTestId(/^personal-event-.*-cell$/)
+          .map((row) => row.props.testID),
+      ).toEqual(
+        ["title", "start", "end", "location", "color", "notes"].map(
+          (field) => `personal-event-${field}-cell`,
+        ),
+      )
+      expect(view.queryByTestId("personal-event-bar")).toBeNull()
+    })
+
+    it("keeps the title of the bar while there is no form to show", async () => {
+      mockUseLocalSearchParams.mockReturnValue({ uid: editEvent.uid })
+      mockUseEventToEdit.mockReturnValue({ status: "loading" })
+      await render(<PersonalEventFormScreen />)
+      expect(stackToolbarMock.screenOptions).not.toHaveProperty("headerTitle")
+    })
+
+    it("names each field that shows an icon in place of its label", async () => {
+      const view = await render(<PersonalEventFormScreen />)
+      expect(titleInput(view)).toHaveProp("accessibilityLabel", "Title")
+      expect(view.getByTestId("personal-event-location-input")).toHaveProp(
+        "accessibilityLabel",
+        "Location",
+      )
+      expect(view.getByTestId("personal-event-description-input")).toHaveProp(
+        "accessibilityLabel",
+        "Notes",
+      )
+      expect(view.queryByText("Color")).toBeNull()
+      const swatch = view.getByRole("radio", { name: "Color, Indigo" })
+      await fireEvent.press(swatch)
+      expect(view.getByRole("radio", { name: "Color, Indigo" })).toBeChecked()
+    })
+
+    it("says under the end that it comes before the start", async () => {
+      useEditEvent()
+      const view = await render(<PersonalEventFormScreen />)
+      // The clock of the suite picks 2 January, 03:04; the start goes after it.
+      await fireEvent.press(
+        view.getByTestId("personal-event-start-picker-date"),
+      )
+      await fireEvent.press(
+        view.getByRole("adjustable", { includeHiddenElements: true }),
+      )
+      await fireEvent.press(view.getByTestId("personal-event-end-picker-time"))
+      await fireEvent.press(
+        view.getByRole("adjustable", { includeHiddenElements: true }),
+      )
+      const right = await renderHeaderSide(
+        stackToolbarMock.screenOptions,
+        "right",
+      )
+      await fireEvent.press(right.getByTestId("personal-event-save"))
+      expect(
+        view.getByTestId("personal-event-end-picker-error"),
+      ).toHaveTextContent("The end must be after the start.")
+      expect(mockChange).not.toHaveBeenCalled()
+      expect(mockBack).not.toHaveBeenCalled()
+    })
+
+    it("asks before it deletes, from the last row", async () => {
+      useEditEvent()
+      const view = await render(<PersonalEventFormScreen />)
+      await fireEvent.press(view.getByRole("button", { name: "Delete Event" }))
+      expect(mockRemove).not.toHaveBeenCalled()
+      await act(async () => latestAlert().buttons[1]?.onPress?.())
+      expect(mockRemove).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps the messages off the edge of the page", async () => {
+      mockUseSaveEvent.mockReturnValue({
+        create: mockCreate,
+        change: mockChange,
+        failed: true,
+      })
+      const view = await render(<PersonalEventFormScreen />)
+      expect(view.getByTestId("personal-event-form-error")).toHaveStyle({
+        margin: 16,
+      })
+    })
+
     it("asks before Android Back drops a dirty form", async () => {
       const handlers: Parameters<typeof BackHandler.addEventListener>[1][] = []
       const backPress = { type: "hardwareBackPress", timeStamp: 0 }
