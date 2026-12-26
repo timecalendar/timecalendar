@@ -25,11 +25,11 @@ every date, on the phone and on the website. Today they type it again every week
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
 - Phase: delivery. The plan is on `main` since #886
-- On `main`: T01 (#906, #951, #964), T02 (#888), T03 first part (#947), T04 first part (#945), T07 (#963, #969), T10 first part (#970), T11 (#900, #928), T12
-  (#903, #935, #936, #949, #966), and the long lists of the phone (#958, #959)
-- In review: T08 (#974)
-- In progress: T04 second part, and the simulator of T03
-- Next: T05, the second part of T10, T06 and T09 as the [roadmap](roadmap.md#what-may-be-merged-when) allows
+- On `main`: T01 (#906, #951, #964), T02 (#888), T03 first part (#947), T04 first part (#945), T07 (#963, #969), T08 (#974), T09 first part (#982), T10 first part (#970),
+  T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959), what the server does with a task moved to a deleted event (#979), and the questions about a date, shared by both apps (#987)
+- In review: T04 second part (#977) with T05 (#990), T09 second part (#985, #992), and a repair of the sync engine for a task that moves (#980)
+- In progress: the simulator of T03 with series on several devices, and the parts of the phone form for T06
+- Next: the second part of T10, then T06, as the [roadmap](roadmap.md#what-may-be-merged-when) allows
 
 ## Approval log
 
@@ -130,3 +130,9 @@ every date, on the phone and on the website. Today they type it again every week
   the server deletes such a task and offers it back; mandate: "hey can we go further and auto until the end this project"
 - T08, amendment (a text typed in a task while the event changes elsewhere): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-typed-texts, round 1), 2026-12-26, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"
+- T09, amendment (how the end follows the start): approved by advisor (Claude Opus 5.6 xhigh, task repeat-e01-T09-1-advice-end, round 1), 2026-12-26, verdict
+  option A, the rule applied; mandate: "hey can we go further and auto until the end this project"
+- D03, amendment (an earlier day with a new repetition): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-earlier-day, round 1), 2026-12-26, verdict
+  option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `54933076cf73`
+- `screens.md`, amendment (what "Jamais" deletes): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-earlier-day, round 1), 2026-12-26, verdict
+  yes for that title only, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `b16acdd661c0`
