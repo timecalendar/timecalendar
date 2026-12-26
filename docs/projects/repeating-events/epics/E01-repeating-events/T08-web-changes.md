@@ -31,6 +31,14 @@ On the website, a student corrects or removes one date, the following ones or al
 - The examples of T03 through the store of the website.
 - Delete a series with a changed date and its task, undo, then change all: the changed date follows as before the deletion.
 - The event changes in another tab while the question is open: the answer applies to the event as it is now.
+- A task is being typed on 22 October while another device makes the event weekly from the 15th, then stops it with "Jamais" on its first date: the text keeps its date, and nothing saves it on the 15th.
+- The details of 22 October are open while another device makes the event weekly from the 15th at another hour, or hides the 22nd: they stay on the 22nd, or close when this date is gone.
+- A text typed in a task while the event changes elsewhere never guesses:
+  1. A new text is kept under the name of its date, or the id of an event that shows once, and shows only there.
+  2. Closing saves it only on the event it was typed on, while that event shows the date. If the details stay open and the date passes to another event under them, the text goes with it.
+  3. Only the write transaction decides. When it refuses, the text stays and the usual message says so.
+  4. An edited text belongs to its task by id: it never goes to another task, and a removed task is made again only on an event that still exists and shows once.
+  5. What the student submits, or deletes with the event, goes to the event on screen, and an edit whose task is gone never blocks a deletion.
 - Playwright: change one date, all, delete the following ones, undo.
 
 ## Product QA

@@ -387,6 +387,7 @@ export function applyPage(
     draft,
     deleted: [...deleted, ...gone.filter((ref) => !isTold.has(keyOf(ref)))],
     find,
+    findComing: (ref) => coming.get(keyOf(ref))?.fields,
     isCut: more,
     now,
     newId,

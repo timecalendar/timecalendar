@@ -36,6 +36,9 @@ A student adds a series on the website, once the phone version that shows it is 
 - The switch closed, open, and unreachable: closed when nothing is known.
 - Playwright: create every two weeks on Monday and Thursday for ten times, read the last date, reload, find it in the agenda.
 - Storybook tests for the number field and the days with the keyboard.
+- The end follows the start and keeps the length of the event. The length is measured when the form opens, after each change of the end, and when a field of the start is left; typing in a start never changes it. A half typed
+  start moves nothing for good, and a wrong or incomplete end stays as it is.
+- The words of the form (number of dates, last date, next dates) are true for each answer that is offered, checked with random forms.
 
 ## Product QA
 

@@ -24,11 +24,11 @@ const create = (event: string): Edit => ({
   record: event,
   fields: FIELDS,
 })
-const createTask = (record: string, event: string): Edit => ({
+const createTask = (record: string, event: string, text = record): Edit => ({
   do: "create",
   kind: "task",
   record,
-  fields: { owner: on(event), text: record, done: false, position: "a0" },
+  fields: { owner: on(event), text, done: false, position: "a0" },
 })
 const remove = (event: string): Edit => ({
   do: "delete",
@@ -67,16 +67,22 @@ async function createDevices(pageSize: number) {
     return given.answer
   }
 
-  const createDevice = async () => {
+  /** `tabOf`: the storage of a device, for a second tab of it. */
+  const createDevice = async (
+    tabOf?: ReturnType<typeof createMemoryStorage>,
+  ) => {
     let isAnswerLost = false
     let requestsLeft = Number.POSITIVE_INFINITY
     let onTheWay: readonly Edit[] = []
-    const storage = createMemoryStorage({
-      keeps: "device",
-      queueEdit,
-      newId,
-      now: () => iso(now),
-    })
+    let beforeServer = async () => {}
+    const storage =
+      tabOf ??
+      createMemoryStorage({
+        keeps: "device",
+        queueEdit,
+        newId,
+        now: () => iso(now),
+      })
     const save = async (...edits: readonly Edit[]) => {
       for (const edit of edits) {
         now += 60_000
@@ -89,6 +95,9 @@ async function createDevices(pageSize: number) {
         sync: async (request): Promise<NetworkAnswer<SyncAnswer>> => {
           if (requestsLeft === 0) return OFFLINE
           requestsLeft -= 1
+          const meanwhile = beforeServer
+          beforeServer = async () => {}
+          await meanwhile()
           const answer = structuredClone(read(model.sync(person, request)))
           const edits = onTheWay
           onTheWay = []
@@ -108,10 +117,13 @@ async function createDevices(pageSize: number) {
       compare,
     })
     await client.start()
-    const { step } = await client.beginJoin(IDENTITIES.google)
-    // The first one starts the account.
-    if (step === "ask") await client.answerJoin("add")
+    if (!tabOf) {
+      const { step } = await client.beginJoin(IDENTITIES.google)
+      // The first one starts the account.
+      if (step === "ask") await client.answerJoin("add")
+    }
     return {
+      storage,
       save,
       sync: client.syncNow,
       /** What the student does before the answer comes. */
@@ -126,6 +138,11 @@ async function createDevices(pageSize: number) {
         await client.syncNow()
         requestsLeft = Number.POSITIVE_INFINITY
       },
+      /** What happens once a request has left, before the server reads it. */
+      syncSlowly: async (meanwhile: () => Promise<void>) => {
+        beforeServer = meanwhile
+        await client.syncNow()
+      },
       loseAnswer: async () => {
         isAnswerLost = true
         await client.syncNow()
@@ -136,6 +153,16 @@ async function createDevices(pageSize: number) {
         (await storage.read("all")).records.find(
           ({ record }) => record === task,
         )?.fields.owner,
+      readText: async (task: string) =>
+        (await storage.read("all")).records.find(
+          ({ record }) => record === task,
+        )?.fields.text,
+      /** The kind of each line, then the texts of its tasks. */
+      readLines: async () =>
+        (await storage.read("all")).offers.map(({ kind, tasks }) => [
+          kind,
+          ...tasks.map(({ fields }) => fields.text),
+        ]),
       /** The texts of the tasks that this device offers, alone or with their event. */
       readOfferedTexts: async () =>
         (await storage.read("all")).offers
@@ -158,8 +185,12 @@ async function createDevices(pageSize: number) {
       model.read(person).find(({ record }) => record === task)?.fields?.owner,
     ]
   }
-  return { first, second, readOwners }
+  const openTab = () => createDevice(first.storage)
+  return { first, second, openTab, readOwners, model }
 }
+
+const GONE = [undefined, undefined, undefined]
+const LONG = "x".repeat(2001)
 
 describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
   it("stays where another device put it, after a refusal that came late", async () => {
@@ -263,12 +294,262 @@ describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
     expect(await second.readOfferedTexts()).toEqual(["important", "other"])
   })
 
+  it("is offered back when it moves while the deletion of that event arrives", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
+    await second.save(remove("B"))
+    await second.sync()
+    await first.syncDuring(move("task", on("B")))
+    expect(await readOwners("task")).toEqual([undefined, undefined, undefined])
+    for (const device of [first, second])
+      expect(await device.readOfferedTexts()).toEqual(["task"])
+  })
+
+  it("is offered back once when its creation has no answer yet, and it moves to that event", async () => {
+    for (const isMovedFirst of [true, false]) {
+      const { first, second, readOwners } = await createDevices(pageSize)
+      await second.save(remove("B"))
+      await second.sync()
+      await first.save(createTask("new", "A"))
+      await first.loseAnswer()
+      if (isMovedFirst) {
+        await first.save(move("new", on("B")))
+        await first.sync()
+      } else await first.syncDuring(move("new", on("B")))
+      expect(await readOwners("new")).toEqual([undefined, undefined, undefined])
+      expect(await first.readOfferedTexts()).toEqual(["new"])
+    }
+  })
+
+  it("keeps a text typed while its move to an event that is gone loses", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
+    await first.save(move("task", on("B")))
+    await second.save(move("task", on("C")), remove("B"))
+    await second.sync()
+    await first.syncDuring(type("task", "important"))
+    expect(await readOwners("task")).toEqual([on("C"), on("C"), on("C")])
+    expect(await second.readText("task")).toBe("important")
+    for (const device of [first, second])
+      expect(await device.readOfferedTexts()).toEqual([])
+  })
+
+  it("is deleted with the event where both devices put it, one of them too late", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
+    await second.save(move("task", on("B")))
+    await second.sync()
+    await second.save(remove("B"))
+    await second.sync()
+    await first.syncDuring(move("task", on("B")))
+    expect(await readOwners("task")).toEqual([undefined, undefined, undefined])
+  })
+
+  it("keeps a text typed while the page brings the task on another event", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
+    await first.save(move("task", on("B")))
+    await first.sync()
+    await second.sync()
+    await second.save(move("task", on("C")), remove("B"))
+    await second.sync()
+    await first.syncDuring(type("task", "important"))
+    expect(await readOwners("task")).toEqual([on("C"), on("C"), on("C")])
+    expect(await second.readText("task")).toBe("important")
+    expect(await first.readOfferedTexts()).toEqual([])
+  })
+
+  it("stays with its move until the account answers", async () => {
+    const { first, second } = await createDevices(pageSize)
+    await second.save(remove("B"))
+    await second.sync()
+    await first.syncOnce(move("task", on("B")))
+    expect(await first.readOwner("task")).toEqual(on("B"))
+    expect(await first.readQueue()).toHaveLength(1)
+    expect(await first.readOfferedTexts()).toEqual([])
+  })
+
+  it("stays where another device put it later, when its move loses", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
+    await second.save(remove("B"))
+    await second.sync()
+    await first.syncOnce(move("task", on("B")))
+    await second.save(move("task", on("C")))
+    await second.sync()
+    expect(await readOwners("task")).toEqual([on("C"), on("C"), on("C")])
+    expect(await first.readOfferedTexts()).toEqual([])
+  })
+
+  it("goes with the event at once when its creation was refused", async () => {
+    const { first, second } = await createDevices(pageSize)
+    const tooLong = "a".repeat(5000)
+    await first.save(createTask("new", "A", tooLong))
+    await first.sync()
+    expect(await first.readQueue()).toHaveLength(1)
+    await second.save(remove("B"))
+    await second.sync()
+    await first.syncOnce(move("new", on("B")))
+    expect(await first.readOwner("new")).toBeUndefined()
+    expect(await first.readQueue()).toEqual([])
+    expect(await first.readOfferedTexts()).toEqual([tooLong])
+  })
+
+  it("stays until the account answers when only its text was refused", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
+    await first.save(type("task", LONG))
+    await first.sync()
+    expect(await first.readQueue()).toHaveLength(1)
+    await second.save(remove("B"))
+    await second.sync()
+    await first.syncOnce(move("task", on("B")))
+    expect(await first.readOwner("task")).toEqual(on("B"))
+    expect(await first.readOfferedTexts()).toEqual([])
+    expect(await readOwners("task")).toEqual(GONE)
+    expect(await first.readOfferedTexts()).toEqual([LONG])
+    expect(await second.readOfferedTexts()).toEqual(["task"])
+  })
+
   it("is deleted with the event it is on, wherever the account has it", async () => {
     const { first, readOwners } = await createDevices(pageSize)
     await first.save(move("task", on("B")), remove("B"))
     expect(await readOwners("task")).toEqual([undefined, undefined, undefined])
   })
 })
+
+describe.each([1, 2, 50])(
+  "a new task that moved, in pages of %i",
+  (pageSize) => {
+    /** The deletion of B is on its way to the first device, which has not heard of it. */
+    const start = async () => {
+      const devices = await createDevices(pageSize)
+      await devices.second.save(remove("B"))
+      await devices.second.sync()
+      return devices
+    }
+    const createAndMove = [createTask("new", "A"), move("new", on("B"))]
+
+    /** The account has it on A, and the first device never heard so. Its move waits. */
+    const startWithLostAnswer = async (later: readonly Edit[]) => {
+      const devices = await createDevices(pageSize)
+      const { first, second, openTab } = devices
+      const tab = await openTab()
+      await first.syncSlowly(async () => {
+        await tab.save(createTask("new", "A"))
+        await tab.loseAnswer()
+        await tab.save(move("new", on("B")))
+        await second.sync()
+        await second.save(...later, remove("B"))
+        await second.sync()
+      })
+      return devices
+    }
+
+    it("stays until the account answers, and is offered once", async () => {
+      const { first, second, readOwners } = await start()
+      await first.syncOnce(...createAndMove)
+      expect(await first.readOwner("new")).toEqual(on("B"))
+      expect(await first.readQueue()).toHaveLength(2)
+      expect(await first.readLines()).toEqual([])
+      expect(await readOwners("new")).toEqual(GONE)
+      expect(await first.readLines()).toEqual([["task"]])
+      expect(await first.readOfferedTexts()).toEqual(["new"])
+      expect(await second.readOfferedTexts()).toEqual([])
+    })
+
+    it("stays where the student puts it while it waits", async () => {
+      const { first, readOwners } = await start()
+      await first.syncOnce(...createAndMove)
+      await first.save(move("new", on("C")))
+      expect(await readOwners("new")).toEqual([on("C"), on("C"), on("C")])
+      expect(await first.readLines()).toEqual([])
+    })
+
+    it("is offered with the text typed while it waits", async () => {
+      const { first, readOwners } = await start()
+      await first.syncOnce(...createAndMove)
+      await first.save(type("new", "last"))
+      expect(await readOwners("new")).toEqual(GONE)
+      expect(await first.readOfferedTexts()).toEqual(["last"])
+    })
+
+    it("is deleted everywhere when only the answer to its creation was lost", async () => {
+      const { first, second, readOwners } = await startWithLostAnswer([])
+      expect(await readOwners("new")).toEqual(GONE)
+      for (const device of [first, second])
+        expect(await device.readOfferedTexts()).toEqual(["new"])
+    })
+
+    it("stays where another device puts it later, after a lost answer", async () => {
+      const { first, second, readOwners } = await startWithLostAnswer([
+        move("new", on("C")),
+      ])
+      expect(await readOwners("new")).toEqual([on("C"), on("C"), on("C")])
+      for (const device of [first, second])
+        expect(await device.readOfferedTexts()).toEqual([])
+    })
+
+    it("goes at once when the same answer refuses its creation", async () => {
+      const { first, readOwners } = await start()
+      await first.save(
+        createTask("new", "A"),
+        type("new", LONG),
+        move("new", on("B")),
+      )
+      await first.syncOnce()
+      expect(await readOwners("new")).toEqual(GONE)
+      expect(await first.readLines()).toEqual([["personalEvent", LONG]])
+    })
+
+    it("goes at once with the event on which it was created", async () => {
+      const { first, readOwners } = await start()
+      await first.syncOnce(createTask("new", "B"))
+      expect(await first.readOwner("new")).toBeUndefined()
+      expect(await first.readLines()).toEqual([["personalEvent", "new"]])
+      expect(await readOwners("new")).toEqual(GONE)
+      expect(await first.readLines()).toEqual([["personalEvent", "new"]])
+    })
+
+    it("without a move, stays where the same page brings it, with a text typed since", async () => {
+      const { first, second, openTab, readOwners } =
+        await createDevices(pageSize)
+      const tab = await openTab()
+      await first.syncSlowly(async () => {
+        await tab.save(createTask("new", "B"))
+        await tab.loseAnswer()
+        await second.sync()
+        await second.save(move("new", on("C")), remove("B"))
+        await second.sync()
+        await tab.save(type("new", "since"))
+      })
+      expect(await readOwners("new")).toEqual([on("C"), on("C"), on("C")])
+      expect(await second.readText("new")).toBe("since")
+      for (const device of [first, second])
+        expect(await device.readOfferedTexts()).toEqual([])
+    })
+
+    it("is on the event when a restore brings that one back meanwhile", async () => {
+      const { first, second, readOwners, model } = await createDevices(pageSize)
+      model.backUp()
+      await second.save(remove("B"))
+      await second.sync()
+      await first.syncOnce(...createAndMove)
+      model.restore(0)
+      expect(await readOwners("new")).toEqual([on("B"), on("B"), on("B")])
+      expect(await first.readLines()).toEqual([])
+    })
+
+    it("refused later, stays on the screen until it is corrected", async () => {
+      const { first, readOwners } = await start()
+      await first.syncOnce(
+        createTask("new", "A"),
+        type("new", LONG),
+        move("new", on("B")),
+      )
+      await first.sync()
+      expect(await first.readOwner("new")).toEqual(on("B"))
+      expect(await first.readLines()).toEqual([])
+      await first.save(type("new", "short"))
+      expect(await readOwners("new")).toEqual(GONE)
+      expect(await first.readOfferedTexts()).toEqual(["short"])
+    })
+  },
+)
 
 it("waits with one change, however often the task moved", async () => {
   const { first, readOwners } = await createDevices(50)

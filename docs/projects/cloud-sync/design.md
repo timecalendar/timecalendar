@@ -336,7 +336,7 @@ refused change is not remembered: sent again, it is decided again.
 **Deletions**
 
 - `discarded` is the whole item as it was. It accompanies a deletion that threw away a text the deleting device had
-  not seen: the `text` of a task, or the `title`, `time`, `location` or `description` of an event
+  not seen: the `text` of a task, or the `title`, `time`, `location`, `description` or `repeat` of an event
   ([D02](decisions/D02-conflict-rules.md)). An event and its tasks count together: one such text among them, or a task
   moved to the event since the device last looked, and the event and every task deleted with it all carry `discarded`. A
   move does not count when the task is deleted by its own id. Every device receives it with the deletion. It disappears
@@ -413,6 +413,16 @@ work as follows.
 - When a deletion arrives while something waits on the event or on one of its tasks, the device builds the offer in the same
   transaction from its own copy, with the tasks it never sent. An open offer of one task becomes the offer of its
   event. A task that comes on a later page joins the offer. A task deleted for itself is offered alone.
+- A task whose move to a deleted event is not accepted yet does not go with this event, because the account still has it
+  elsewhere. It stays with its rows until the account answers: `gone`, and it is offered, or `older`, and it is where the
+  account has it. After a restore, or in another account, the event may be unknown. The account then takes the task, which
+  stays under "Tâches sans cours" (edge case 124). Until then it is under "Tâches sans cours". A task that the same page
+  brings on another event stays too. A new task that was moved waits in the same way while its creation has no answer,
+  because the account may have it on its first event. If that creation is refused later, the task stays on the screen with
+  the reason. A task whose creation is already refused when the deletion arrives, also in the same answer, goes with the
+  event at once. So does a task created on the deleted event and never moved. But a task that the same page brings on another
+  event always stays, whatever waits here. Downloading everything does not wait, because it says whether the account has the
+  task.
 - When the student deletes the event on this device, an open offer of one of its tasks becomes the offer of the event with all
   its tasks, in the transaction of that edit, before the event is removed.
 - `deletedHere` says that this device deleted the item, which chooses the sentence. It is read before the row of the deletion is
@@ -787,3 +797,12 @@ Every known situation and our position on it: [edge-cases.md](edge-cases.md). Ev
 - Design, amendment (a task moved to an event already deleted is deleted too, and offered back): approved by advisor (Claude
   Opus 5.6 xhigh, task repeat-gate-move-to-deleted, round 1), 2026-12-25, verdict `approve option 1`, all texts applied;
   mandate: "hey can we go further and auto until the end this project"; evidence `main` at `3a2d69963`
+- Design, amendment (a task whose move to a deleted event is not accepted yet waits for the answer of the account): approved
+  by advisor (Claude Opus 5.6 xhigh, task advisor-two-texts, round 1), 2026-12-26, verdict `approve_with_edits`, edits
+  applied; mandate: "auto until the end"; evidence `main` at `3a2d69963`, #979 at `2216f071f`
+- Design, amendment (a new task that was moved waits for the answer too, and the page says where a task is): approved by advisor
+  (Claude Opus 5.6 xhigh, task advisor-two-texts, round 2), 2026-12-26, verdict `approve_with_edits`; mandate: "auto until the
+  end"; evidence `main` at `a794fb52b`, #980 at `96d1f2dc8`
+- Design, amendment (a task whose event the account no longer knows, edge case 124): approved by advisor (Claude Opus 5.6
+  xhigh, task advisor-eventless-task, round 1), 2026-12-26, verdict `approve_with_edits`; mandate: "auto until the end";
+  evidence `main` at `3e38d7cb7`, #980 at `1b70d60f1`
