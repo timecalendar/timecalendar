@@ -24,6 +24,15 @@ import Testing
       notCertain: notCertain)
   }
 
+  /// Its seconds do not count: it is over at the minute it begins, before the class.
+  @Test func aDeadlineComesBeforeAClassThatEndsInTheSameMinute() throws {
+    let nine = monday + 9 * 60 * 60
+    let events = [
+      event("class", nine + 1, minutes: 0.25), event("deadline", nine + 50, minutes: 0),
+    ]
+    #expect(Choice(firstToBeginOf: events)?.event.uid == "deadline")
+  }
+
   /// Everything here falls on a half minute, so reading the face at each of them misses nothing.
   @Test(arguments: 0..<200)
   func theFaceChangesOnlyAtTheInstantsOfTheList(_ seed: Int) {

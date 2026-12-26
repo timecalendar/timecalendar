@@ -1,5 +1,5 @@
 {
-  "about": "What a school can write by mistake. The deadline of 11:00 ends when it begins, as in the app of the iPhone. The exam of Tuesday ends before it begins: nobody knows its hours, so Tuesday is never said to be free.",
+  "about": "What a school can write by mistake. The deadline of 11:00 ends when it begins, as in the app of the iPhone. The exam of Tuesday begins a year late, so it ends before it begins: nobody knows its hours, and Tuesday is never said to be free. Its beginning is after the end of the data, and the iPhone sends it all the same.",
   "document": {
     "version": 1,
     "revision": 1797000000000,
@@ -54,17 +54,6 @@
         "tasksLeft": 0
       },
       {
-        "uid": "partiel",
-        "title": "Partiel de physique",
-        "location": "C112",
-        "startsAt": "2026-12-15T11:00:00+01:00",
-        "endsAt": "2026-12-15T10:00:00+01:00",
-        "color": "#E91E63",
-        "isExam": true,
-        "teachers": [],
-        "tasksLeft": 0
-      },
-      {
         "uid": "anglais",
         "title": "Anglais",
         "location": "B101",
@@ -72,6 +61,17 @@
         "endsAt": "2026-12-15T15:00:00+01:00",
         "color": "#795548",
         "isExam": false,
+        "teachers": [],
+        "tasksLeft": 0
+      },
+      {
+        "uid": "partiel",
+        "title": "Partiel de physique",
+        "location": "C112",
+        "startsAt": "2027-12-15T09:00:00+01:00",
+        "endsAt": "2026-12-15T10:00:00+01:00",
+        "color": "#E91E63",
+        "isExam": true,
         "teachers": [],
         "tasksLeft": 0
       }

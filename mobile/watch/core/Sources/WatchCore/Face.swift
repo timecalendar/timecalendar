@@ -125,7 +125,7 @@ extension WatchEvent {
   /// decides last, so that the face never hesitates.
   static func isChosenBefore(_ one: WatchEvent, _ other: WatchEvent) -> Bool {
     if one.isExam != other.isExam { return one.isExam }
-    if one.endsAt != other.endsAt { return one.endsAt < other.endsAt }
+    if one.ends != other.ends { return one.ends < other.ends }
     return one.uid < other.uid
   }
 }

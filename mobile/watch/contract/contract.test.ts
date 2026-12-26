@@ -136,7 +136,9 @@ describe.each(EXAMPLES)("$file", ({ document }) => {
     for (const { startsAt, endsAt } of events) {
       // It can end before it begins: the iPhone sends the mistakes of a school too.
       expect(Date.parse(endsAt) - Date.parse(startsAt)).toBeLessThan(DAY_MS)
-      expect(Date.parse(startsAt)).toBeLessThan(Date.parse(document.through))
+      // One of its two days is enough: the other one can be the mistake.
+      const first = Math.min(Date.parse(startsAt), Date.parse(endsAt))
+      expect(first).toBeLessThan(Date.parse(document.through))
     }
     const uids = [...events, ...allDay].map(({ uid }) => uid)
     expect(new Set(uids).size).toBe(uids.length)
