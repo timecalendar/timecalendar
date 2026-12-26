@@ -324,6 +324,33 @@ const MOVED = define(
   },
 )
 
+/** The last hours of an open line, one of whose values also waits elsewhere. */
+export const lastHours = (hours: number) =>
+  script([EVENT, TASK], 1, [
+    add(0),
+    add(0, 1),
+    sync(0),
+    sync(1),
+    type(0, "a"),
+    sync(0),
+    remove(1),
+    sync(1),
+    type(0, "b"),
+    bringBack(1),
+    sync(1),
+    typeTask(0, "c"),
+    sync(0),
+    { a: "delete", d: 0, kind: 0, n: 2 },
+    { a: "closeOffer", d: 0, n: 0 },
+    { a: "restoreOffer", d: 0, n: 1, closed: true },
+    wait(hours),
+  ])
+/** Of `--lines`, seed 642000143. */
+const OTHER_VALUE_WAITS = define(
+  "line end: a line had its 30 days, and another value of it waits elsewhere",
+  lastHours(720),
+)
+
 export const LINE_END_CASES: readonly Case[] = [
   ...THIRTY_DAYS,
   ...REFUSED,
@@ -332,4 +359,5 @@ export const LINE_END_CASES: readonly Case[] = [
   ...WITHOUT_ACCOUNT,
   OWNER,
   MOVED,
+  OTHER_VALUE_WAITS,
 ]

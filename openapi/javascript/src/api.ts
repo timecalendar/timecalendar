@@ -980,6 +980,10 @@ export interface SyncDeletedRecord {
      */
     'discarded'?: { [key: string]: any; };
     /**
+     * With `discarded`: by field name, the version that its value was written with. A field without one is not known.
+     */
+    'discardedVersions'?: { [key: string]: number; };
+    /**
      * For a calendar that was merged: the id that stays.
      */
     'mergedInto'?: string;

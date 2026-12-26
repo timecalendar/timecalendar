@@ -238,7 +238,8 @@ TimeCalendar-Client: TimeCalendar/4.0.0 (ios; build=57; channel=production; sync
         "time": { "startsAt": "2026-10-20T13:00:00Z", "endsAt": "2026-10-20T13:30:00Z" } } },
     { "kind": "task", "record": "aaaa0001-0000-4000-8000-000000000001", "version": 4214, "deleted": true,
       "discarded": { "owner": { "personalEvent": "eeee0001-0000-4000-8000-000000000001" },
-        "text": "Apporter la carte Vitale", "done": false, "position": "V" } }
+        "text": "Apporter la carte Vitale", "done": false, "position": "V" },
+      "discardedVersions": { "owner": 4100, "text": 4207, "done": 4100, "position": 4100 } }
   ],
   "position": 4214, "more": false, "count": 2
 }
@@ -340,6 +341,8 @@ refused change is not remembered: sent again, it is decided again.
   moved to the event since the device last looked, and the event and every task deleted with it all carry `discarded`. A
   move does not count when the task is deleted by its own id. Every device receives it with the deletion. It disappears
   with the text of the item, after 30 days.
+- `discardedVersions` comes with `discarded`: for each field, the version it was written with. A field written by the change
+  that deletes the item, as in a move to a deleted event, has the version of the marker.
 - Deleting an event deletes the tasks the account has for it: the event first, then each task by id, each with its own version.
   The device sends one deletion, the one of the event. Its `replaces` holds the ids waiting on the event and on its tasks.
   A task that moved to this event is still on another one for the account until the account takes that move. Before that, the
@@ -370,8 +373,12 @@ again from the position it had.
 
 A refused text stays on screen with its reason, and is not sent again until it is edited. One case differs: a calendar
 refused as `calendar_not_found` that another device then adds again. The device drops its refusal as soon as the account
-sends that calendar, and sends once, each with its own time, the values that were refused only because of it. The
-answers other than 200 are in [Routes](#routes).
+sends that calendar, and sends once, each with its own time, the values that were refused only because of it. A
+restore of the server can also bring that calendar back. The device does not send it again by itself. It stays there,
+listed as not in the account, until the student changes its name, its colour or its visibility: this sends it with
+everything that was refused because of it. When the account has the item and the device has no link for it, a whole
+comparison ends every waiting creation of that calendar. Its values become edits with their own times. The answers
+other than 200 are in [Routes](#routes).
 
 ### How devices agree
 

@@ -5,6 +5,7 @@ import {
   canRead,
   type Case,
   color,
+  clock,
   define,
   holds,
   demand,
@@ -28,7 +29,7 @@ import {
 } from "./cases"
 import { erase, typeTask } from "./lineCases"
 import { bothBringBack, hasNoLine, opensAfter } from "./lineEndCases"
-import type { Action } from "./script"
+import type { Action, Script } from "./script"
 import { SERIES } from "./series"
 import type { End } from "./world"
 
@@ -432,6 +433,34 @@ const LEAVING: readonly Case[] = [
 ]
 const PAGES: readonly Case[] = [
   define(
+    // The phone has the text in a line, and the older one on its screen for a page.
+    "restored line: its event is gone, and the deletion of the task comes a page later",
+    script(
+      [EVENT, TASK],
+      2,
+      [
+        type(0, "earlier"),
+        typeTask(0, "v1"),
+        sync(0),
+        remove(1),
+        sync(1),
+        sync(0),
+        bringBack(0),
+        sync(0),
+        type(0, "later"),
+        sync(0),
+        bringBack(1),
+        step(1),
+        remove(0),
+        step(0),
+        typeTask(1, "v2"),
+        sync(1),
+      ],
+      { page: 1, isSpread: true },
+    ),
+    { check: offers(1, "personalEvent", 1, "v2") },
+  ),
+  define(
     "restored line: the account takes the note, and its own title comes a page later",
     losesLater(editOther, bringBack(0), sync(0)),
     { check: all(lines(0, "typed"), hasTitle("personalEvent", "v1")) },
@@ -609,6 +638,51 @@ const noRule: readonly Action[] = [
   { a: "clear", d: 1, kind: 0, n: 0, field: 0 },
 ]
 const otherSeriesColor = [edit(1, 2)]
+
+/**
+ * Device 1 deletes an event and brings it back, while two devices type in its task.
+ * Device 2 hears of the deletion and of the event that is back in one answer.
+ */
+export const typedWhileBroughtBack = (
+  kept: string,
+  last: string,
+  ...before: readonly Action[]
+): Script =>
+  script(
+    [EVENT, TASK],
+    1,
+    [
+      ...before,
+      add(0, 1),
+      add(0, 1),
+      sync(0),
+      sync(1),
+      typeTask(0, "a line on device 1"),
+      sync(0),
+      remove(1, 1),
+      sync(1),
+      sync(0),
+      sync(2),
+      remove(1),
+      typeTask(2, kept),
+      typeTask(0, last),
+      bringBack(1),
+    ],
+    { devices: 3 },
+  )
+/** A text beside the item that is back has a line of its own (design.md). */
+const BESIDE: readonly Case[] = [
+  define(
+    "restored line: each device offers what it typed, beside the event that is back",
+    typedWhileBroughtBack("typed first", "typed last"),
+    { check: all(lines(2, "typed first"), lines(0, "typed last")) },
+  ),
+  define(
+    "restored line: the same, and the clock of device 2 is 60 minutes behind",
+    typedWhileBroughtBack("typed first", "typed last", clock(2, -60)),
+    { check: all(lines(2, "typed first"), lines(0, "typed last")) },
+  ),
+]
 
 /**
  * Device 0 offers a task that was deleted, and its event meets the one of the account.
@@ -898,6 +972,7 @@ export const RESTORED_LINE_CASES: readonly Case[] = [
   ...LEAVING,
   ...PAGES,
   ...DELETED_FIRST,
+  ...BESIDE,
   ...OFFERED_TASKS,
   ...JUDGED,
 ]

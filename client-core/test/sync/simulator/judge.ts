@@ -5,6 +5,7 @@ import type {
   LocalRecord,
   JoinResult,
   OfferedText,
+  QueueRow,
 } from "../../../src/sync/contract"
 import { isKnownKind, KINDS } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
@@ -85,6 +86,8 @@ type Write = {
   device: number
   /** That device, and each copy made of it while it showed this value. */
   holders: ReadonlySet<number>
+  /** The devices that received it from the account, and showed it to the student. */
+  shownOn: ReadonlySet<number>
   /** What the device had received of the account when this was typed. */
   heard: Heard | null
   account: number | null
@@ -148,6 +151,12 @@ type Write = {
   isIgnored?: boolean
   /** The link came with a creation that the account refused for another value. */
   isTurnedAway?: boolean
+  /**
+   * The server had lost the calendar of this link. `refused`: the account refused it
+   * then. `over`: the device heard that the account has no calendar there, or another
+   * one, or the student added the calendar again.
+   */
+  notFound?: "refused" | "over" | null
 }
 /** A change that arrived with a value, each time that it did. */
 type Carrier = {
@@ -164,6 +173,8 @@ type Carrier = {
   readonly isRepair: boolean
   /** The account had the value after it, or the one that replaced it at once. */
   readonly isWritten: boolean
+  /** The account took nothing of it, when it is full for example. */
+  readonly isRefused: boolean
 }
 type Arrival = { readonly write: Write; readonly carrier: Carrier }
 /** A text that a line offers. */
@@ -208,6 +219,8 @@ type Merge = {
   readonly side: Side
   /** The device that brought it. */
   readonly device: number
+  /** The server refused it, so it went into none yet. */
+  readonly isRefused?: boolean
 }
 /** One request, and where the account was after it. */
 type Served = {
@@ -221,6 +234,8 @@ type Served = {
   readonly delay: number
   /** The calendars that the request added, new ones or again. */
   readonly added: readonly string[]
+  /** The items that the server refused. */
+  readonly refused: ReadonlySet<string>
   readonly course: Heard | null
 }
 /** One item that a student deleted. */
@@ -281,7 +296,7 @@ type Pending = {
 }
 
 /** The values of the fields that were sent, and the items that were deleted. */
-type Sent = ReadonlyMap<string, string>
+type Sent = ReadonlyMap<string, ReadonlySet<string>>
 
 /** A device after a restore, and the fields that it sends again. */
 export type Giver = {
@@ -551,6 +566,15 @@ export class Judge {
   readonly #writes = new Map<string, Write[]>()
   readonly #deletions: Deletion[] = []
   readonly #pending = new Map<number, Pending>()
+  /** When each device finished a sync, and with which account. */
+  readonly #syncs: {
+    readonly device: number
+    readonly account: number | null
+    readonly from: number
+    readonly to: number
+    /** The items that the account refused. What was typed in them stays there. */
+    readonly refused: ReadonlySet<string>
+  }[] = []
   /** The last value typed on each device, in each field. */
   readonly #lastTyped = new Map<number, ReadonlyMap<string, string>>()
   /** The events of a task: that of a restored one is restored too. */
@@ -567,7 +591,7 @@ export class Judge {
   readonly #damaged = new Set<number>()
   /** The device that a copy was made from. */
   readonly #copies = new Map<number, number>()
-  /** Of the calendars that the server lost: a restore brings none of them back. */
+  /** Of the calendars that the server does not have now. */
   readonly #lostLinks = new Set<string>()
   /** When the clock of each device was changed. A copy has the one it came with. */
   readonly #clocks = new Map<number, readonly ClockChange[]>()
@@ -578,6 +602,14 @@ export class Judge {
   readonly #onScreen = new Map<number, readonly Text[]>()
   /** The devices that stopped holding their data, with what they had by then. */
   readonly #left = new Map<number, { holding: Holding; reason: Exception }>()
+  /** What waited with such a link: a restore may bring the calendar back. */
+  #noLongerWaiting: readonly {
+    readonly writes: Map<string, Write>
+    readonly what: string
+    readonly write: Write
+  }[] = []
+  /** The links that `calendarsLost` made worth nothing. */
+  readonly #madeFill = new Set<Write>()
   /** The devices at the end, signed in to the account that is judged. */
   #witnesses: readonly Witness[] = []
   readonly #sides = [0, 1].map((): Side => ({
@@ -639,6 +671,39 @@ export class Judge {
     const dot = what.lastIndexOf(".")
     const fields = this.#fieldsOf(dump, what.slice(0, dot))
     return encode(fields?.[what.slice(dot + 1)])
+  }
+
+  /**
+   * The link of a calendar that a restore of the server brought back, in the
+   * account or on a device that starts the account again, and why no later one took
+   * its place: it came when the calendar was there (D02, 7), its own calendar went
+   * with the restore, or it never left its device. The restores of the other account
+   * count too: a device takes its calendars from one to the other. An address with no
+   * living calendar has no link either, and one that is absent reads the same: the
+   * rule then covers it after any restore, so each later link needs its reason.
+   */
+  #whyFirstLink(
+    account: number,
+    what: string,
+    link: string,
+    writes: readonly Write[],
+  ): readonly Exception[] | null {
+    const had = this.#sides
+      .flatMap(({ restores }) => restores)
+      .some(({ before, backUp, holders }) =>
+        [before, backUp.live, ...holders.map(({ dump }) => dump)].some(
+          (one) => this.#valueIn(one, what) === link,
+        ),
+      )
+    if (!isLink({ what }) || !had) return null
+    const used: Exception[] = []
+    for (const later of writes) {
+      if (later.isIgnored) used.push("secondLink")
+      else if (later.excuse) used.push(later.excuse)
+      else if (!this.#lostLinks.has(JSON.parse(later.value) as string))
+        return null
+    }
+    return used
   }
 
   /** Cleared is a value too, and "never set" is not (D02). */
@@ -800,6 +865,7 @@ export class Judge {
           previous,
           device,
           holders: new Set([device]),
+          shownOn: new Set(),
           heard,
           account,
           isCreation: !old || isLinked,
@@ -836,8 +902,14 @@ export class Judge {
         )
         pending.fills.delete(what)
         if (account !== null) pending.writes.set(what, write)
+        for (const link of this.#writes.get(`${name}.${LINK}`) ?? [])
+          if (link !== write && link.key === key && link.device === device) {
+            if (link.notFound === "refused") link.notFound = null
+            if (isLink(write) && this.#isLost(link)) link.notFound = "over"
+          }
       }
     }
+    this.#waitAgain()
     if (account === null) return
     for (const [key, record] of before)
       if (!after.has(key)) {
@@ -1129,13 +1201,16 @@ export class Judge {
         `device ${device} showed ${left.value}, which waited for its answer, and has no line of 30 days for it now`,
       )
     // Closed or not, a line has its 30 days.
+    // A text that waits keeps its line, and what else is there has had them too.
     const over = before
       .filter(isOver)
-      .filter((line) => !textsOf(line).some(isWaiting))
+      .flatMap(textsOf)
+      .filter((text) => !isWaiting(text))
     const open = before.filter((one) => !one.closed && !isOver(one))
     // Like `stillOffers`, they may be about another account.
     if (over.length > 0)
-      for (const side of this.#sides) side.givenBack += toText(over)
+      for (const side of this.#sides)
+        side.givenBack += over.map(({ value }) => value).join()
     for (const { kind, record, fields } of itemsOf(open))
       for (const { name, value } of getTextsOf({ kind, fields }, knows)) {
         const isKept = here.some(
@@ -1412,6 +1487,13 @@ export class Judge {
   #isCleared = (what: string) =>
     (this.#writes.get(what) ?? []).some(({ value }) => value === NOTHING)
 
+  /** The student of this device can read these values from now on. */
+  #show(device: number, dump: Dump): void {
+    for (const write of [...this.#writes.values()].flat())
+      if (!write.shownOn.has(device) && this.#holds(dump, write))
+        write.shownOn = new Set([...write.shownOn, device])
+  }
+
   /** Until the account has it, no download takes an own change off the screen. */
   received(
     device: number,
@@ -1423,6 +1505,18 @@ export class Judge {
   ): void {
     this.#see(after)
     if (account === null) return
+    this.#show(device, after)
+    for (const [key, record] of after)
+      for (const link of this.#writes.get(
+        `${this.#nameOf(key, record)}.${LINK}`,
+      ) ?? [])
+        if (
+          link.key === key &&
+          link.device === device &&
+          encode(linkOf(record)) !== link.value &&
+          this.#isLost(link)
+        )
+          link.notFound = "over"
     const told = this.#told.get(device) ?? []
     if (ids.length > 0)
       this.#told.set(device, [...told, { at: this.#now(), ids }])
@@ -1497,6 +1591,12 @@ export class Judge {
             "TEXT",
             `${write.value} went with the event of ${write.key}, and device ${device} says nothing`,
           )
+        // Those that it replaced here before it was sent never travel alone.
+        let { replaced } = write
+        while (replaced && !replaced.isSent) {
+          replaced.isOfGoneEvent = true
+          ;({ replaced } = replaced)
+        }
         write.isOfGoneEvent = true
         writes.delete(what)
         continue
@@ -1505,6 +1605,20 @@ export class Judge {
         continue
       // The account has a calendar already, and the server ignored this link.
       if (isLink(write) && write.isCompared) {
+        writes.delete(what)
+        continue
+      }
+      // The account deleted the item, and says so on a later page. The device has
+      // the typed value in a line already.
+      const isOffered = offers
+        .filter(({ closed }) => !closed)
+        .flatMap((offer) => [offer, ...offer.tasks])
+        .some(
+          (one) =>
+            `${one.kind}/${one.record}` === write.key &&
+            encode(one.fields[fieldOf(write)]) === write.value,
+        )
+      if (side.dead.has(write.key) && isOffered) {
         writes.delete(what)
         continue
       }
@@ -1561,7 +1675,12 @@ export class Judge {
   #mergedInto(
     side: Side,
     dump: Dump,
-    { device, added, course }: Pick<Served, "device" | "added" | "course">,
+    {
+      device,
+      added,
+      refused,
+      course,
+    }: Pick<Served, "device" | "added" | "refused" | "course">,
   ): void {
     const { live, dead, restores } = side
     if (device === null) return
@@ -1572,6 +1691,8 @@ export class Judge {
       if (
         merge &&
         merge.side === side &&
+        // One that was refused went into no other: it may still do so.
+        !merge.isRefused &&
         !restores.some(({ at }) => at >= merge.at)
       )
         continue
@@ -1581,7 +1702,15 @@ export class Judge {
       )
       if (into) {
         const at = this.#now()
-        this.#merged.set(key, { into: into[0], at, course, side, device })
+        const isRefused = refused.has(key)
+        this.#merged.set(key, {
+          into: into[0],
+          at,
+          course,
+          side,
+          device,
+          isRefused,
+        })
         if (name) side.calendars.set(key, name)
       }
     }
@@ -1607,9 +1736,11 @@ export class Judge {
           one.value === value &&
           origins.has(one.device),
       )
-    for (const one of sent) {
-      const write = findOne(one)
-      if (!write) continue
+    const findAll = (some: Sent) =>
+      [...some].flatMap(([what, values]) =>
+        [...values].flatMap((value) => findOne([what, value]) ?? []),
+      )
+    for (const write of findAll(sent)) {
       write.arrivedAt = [...write.arrivedAt, this.#now()]
     }
     const { live } = this.#side(account)
@@ -1624,9 +1755,7 @@ export class Judge {
         .some((one) => one.change.kind === kind && one.change.record === record)
       const isCreation =
         link !== undefined || (!live.has(`${kind}/${record}`) && isFirstOfItem)
-      for (const one of this.toSent([change])) {
-        const write = findOne(one)
-        if (!write) continue
+      for (const write of findAll(this.toSent([change]))) {
         const isApplied = isFieldTaken(answered, fieldOf(write))
         // The server estimates no time for what a device gives back, and none for
         // a change that it knows already.
@@ -1642,9 +1771,8 @@ export class Judge {
           write.acceptedAt = [...write.acceptedAt, this.#now()]
         const next = settled
           .slice(index + 1)
-          .flatMap((later) => [...this.toSent([later.change])])
-          .filter(([what]) => what === write.what)
-          .flatMap((later) => findOne(later) ?? [])
+          .flatMap((later) => findAll(this.toSent([later.change])))
+          .filter(({ what }) => what === write.what)
         write.carriers = [
           ...write.carriers,
           {
@@ -1662,6 +1790,7 @@ export class Judge {
             isCreation,
             isRepair,
             isWritten: isApplied && (isIn(write) || next.some(isIn)),
+            isRefused: result?.status === "refused",
           },
         ]
       }
@@ -1680,13 +1809,22 @@ export class Judge {
   served(
     account: number,
     dump: Dump,
-    { device, sent, asked, settled: answered, added, course, delay }: Served,
+    {
+      device,
+      sent,
+      asked,
+      settled: answered,
+      added,
+      refused,
+      course,
+      delay,
+    }: Served,
   ): void {
     this.#see(dump)
     const side = this.#side(account)
     for (const key of dump.keys())
       if (this.#merged.get(key)?.side === side) this.#merged.delete(key)
-    this.#mergedInto(side, dump, { device, added, course })
+    this.#mergedInto(side, dump, { device, added, refused, course })
     for (const [key, record] of dump) {
       const name = this.#nameOf(key, record)
       side.known.add(name)
@@ -1708,13 +1846,11 @@ export class Judge {
         side.last.set(key, fields)
       }
     // One that no device sent came from nowhere.
-    const carried = new Set(
-      asked.flatMap((change) => [...this.toSent([change])].map(String)),
-    )
+    const carried = this.toSent(asked)
     for (const write of [...this.#writes.values()].flat())
       if (
         write.account === account &&
-        carried.has(String([write.what, write.value])) &&
+        carried.get(write.what)?.has(write.value) === true &&
         this.#holds(dump, write) &&
         !this.#holds(side.live, write)
       )
@@ -1729,7 +1865,8 @@ export class Judge {
     const own = device === null ? emptyPending() : this.#pendingOf(device)
     const settled = [...own.writes.values()].filter(
       (write) =>
-        write.account === account && sent.get(write.what) === write.value,
+        write.account === account &&
+        sent.get(write.what)?.has(write.value) === true,
     )
     // Read from the server after the request: a dead calendar has no link.
     const linkIn = (one: Dump, { key }: Write) => {
@@ -1756,6 +1893,15 @@ export class Judge {
       if (isLink(write) && !dump.has(write.key) && isWithRefused(write))
         write.isTurnedAway = true
     }
+    for (const write of [...this.#writes.values()].flat())
+      if (
+        isLink(write) &&
+        write.device === device &&
+        refused.has(write.key) &&
+        sent.get(write.what)?.has(write.value) &&
+        this.#isLost(write)
+      )
+        write.notFound = "refused"
     // Another device gave the calendar since then, and the first to arrive stays.
     for (const write of [...this.#writes.values()].flat()) {
       if (!write.isTurnedAway || write.account !== account) continue
@@ -1908,6 +2054,7 @@ export class Judge {
           previous: null,
           device,
           holders: new Set([device]),
+          shownOn: new Set(),
           heard: null,
           account,
           // It goes without a time, so a clock changes nothing (D02, 5).
@@ -2093,9 +2240,12 @@ export class Judge {
     this.#copies.set(to, from)
     this.#clocks.set(to, pending.clocks)
     this.#told.set(to, pending.told)
-    for (const write of [...this.#writes.values()].flat())
+    for (const write of [...this.#writes.values()].flat()) {
       if (write.holders.has(from) && this.#holds(dump, write))
         write.holders = new Set([...write.holders, to])
+      if (write.shownOn.has(from))
+        write.shownOn = new Set([...write.shownOn, to])
+    }
     this.#pending.set(to, copyOf(pending))
     this.#lastTyped.set(to, pending.lastTyped)
     if (pending.isDamaged) this.#damaged.add(to)
@@ -2390,20 +2540,25 @@ export class Judge {
     )
   }
 
-  toSent = (changes: readonly AnyChange[]): Sent =>
-    new Map(
-      changes.flatMap((change): [string, string][] => {
-        const { kind, record, set = {} } = change
-        const key = `${kind}/${record}`
-        const name = this.#names.get(key) ?? key
-        if (change.delete) return [[key, ""]]
-        const sent = change.link ? { ...set, [LINK]: change.link } : set
-        return Object.entries(sent).map(([field, value]) => [
-          `${name}.${field}`,
-          encode(value),
-        ])
-      }),
-    )
+  /** One request may send two calendars of the same address, each with its link. */
+  toSent = (changes: readonly AnyChange[]): Sent => {
+    const sent = new Map<string, Set<string>>()
+    const send = (what: string, value: string) =>
+      sent.set(what, (sent.get(what) ?? new Set()).add(value))
+    for (const change of changes) {
+      const { kind, record, set = {}, link } = change
+      const key = `${kind}/${record}`
+      const name = this.#names.get(key) ?? key
+      if (change.delete) {
+        send(key, "")
+        continue
+      }
+      const fields = link ? { ...set, [LINK]: link } : set
+      for (const [field, value] of Object.entries(fields))
+        send(`${name}.${field}`, encode(value))
+    }
+    return sent
+  }
 
   // --- The server ------------------------------------------------------------
 
@@ -2413,9 +2568,72 @@ export class Judge {
     for (const token of tokens) this.#lostLinks.add(token)
     const isLost = (write: Write) => isLink(write) && values.has(write.value)
     for (const write of [...this.#writes.values()].flat())
-      if (isLost(write)) write.isFill = true
+      if (isLost(write) && !write.isFill) {
+        write.isFill = true
+        this.#madeFill.add(write)
+      }
     for (const { writes } of this.#pending.values())
-      for (const [what, write] of writes) if (isLost(write)) writes.delete(what)
+      for (const [what, write] of writes)
+        if (isLost(write)) {
+          writes.delete(what)
+          this.#noLongerWaiting = [
+            ...this.#noLongerWaiting,
+            { writes, what, write },
+          ]
+        }
+  }
+
+  #isLost = ({ value }: Write) =>
+    this.#lostLinks.has(JSON.parse(value) as string)
+
+  /** A restore brought these calendars back: their links work again. */
+  calendarsBack(tokens: ReadonlySet<string>): void {
+    for (const token of tokens) this.#lostLinks.delete(token)
+    this.#waitAgain()
+  }
+
+  /**
+   * A calendar that was refused stays on its device, also when a restore brings it
+   * back, until the student changes it (D05). A link that is over never comes back by
+   * itself: "Otherwise the student adds it again" (D02, 3).
+   */
+  #waitAgain(): void {
+    const isBack = (write: Write) => !write.notFound && !this.#isLost(write)
+    for (const { writes, what, write } of this.#noLongerWaiting)
+      if (isBack(write) && !writes.has(what)) {
+        writes.set(what, write)
+        // A restore had taken the calendar, and the link will be sent after all.
+        if (isLink(write) && write.excuse === "restore") write.excuse = null
+      }
+    this.#noLongerWaiting = this.#noLongerWaiting.filter(
+      ({ write }) => !isBack(write),
+    )
+    for (const write of this.#madeFill)
+      if (isBack(write)) {
+        write.isFill = false
+        this.#madeFill.delete(write)
+      }
+  }
+
+  /** This device sent and read all that it could, since this moment. */
+  synced(
+    { id: device, account }: { id: number; account: number | null },
+    from: number,
+    queue: readonly QueueRow[],
+  ): void {
+    // A refused value of an item that the account has holds nothing else back.
+    const refused = queue.flatMap((row) =>
+      row.action === "create" && row.refused.length > 0
+        ? [`${row.kind}/${row.record}`]
+        : [],
+    )
+    this.#syncs.push({
+      device,
+      account,
+      from,
+      to: this.#now(),
+      refused: new Set(refused),
+    })
   }
 
   backedUp(): void {
@@ -2542,6 +2760,14 @@ export class Judge {
                 this.#holds(one.dump, write),
             ) &&
             isAgreed)
+        // This restore gave back the link that an earlier one had taken, or the
+        // calendar of a link that its device still sends.
+        if (
+          isLink(write) &&
+          write.excuse === "restore" &&
+          (isInBackup || waiting.has(write))
+        )
+          write.excuse = null
         isTaken ||= !isKept && wasThere(write)
         // With what it had replaced before it was sent, which nobody compared.
         if (!isKept && (isTaken || lostToLater(write, writes))) {
@@ -3028,6 +3254,11 @@ export class Judge {
         else if (last && isOfCopy(last)) this.#use("duplicate")
         return
       }
+      const why = this.#whyFirstLink(account, what, final, writes)
+      if (why) {
+        for (const reason of why) this.#use(reason)
+        return
+      }
       if (
         writes.every(({ isFill }) => isFill) &&
         this.#isOfOriginal(this.#side(account), what, final)
@@ -3113,6 +3344,7 @@ export class Judge {
     for (const later of writes) {
       if (later.at <= source.at || later.value === final) continue
       if (later.account !== account || later.isOfGoneEvent) continue
+      if (this.#isDeletedUnsent(later)) continue
       if (later.isFill) {
         const why = this.#whyOvertaken(source, later, cameBack)
         if (why instanceof Violation) return why
@@ -3155,6 +3387,35 @@ export class Judge {
   }
 
   /**
+   * The same student deleted this text with its event before it ever left the
+   * device, and the task is back from another one (`isBackElsewhere`). What is
+   * typed in that task after the deletion counts as always. A sync that began
+   * with this text and ended well had to send it. One that the account refused with
+   * its item did not leave either: a full account takes no new task.
+   */
+  #isDeletedUnsent(write: Write): boolean {
+    const hadToLeave = (deletion: Deletion) =>
+      this.#syncs.some(
+        ({ device, account, from, to, refused }) =>
+          device === deletion.device &&
+          account === deletion.account &&
+          from >= write.at &&
+          to <= deletion.at &&
+          !refused.has(write.key) &&
+          !refused.has(deletion.goneWith ?? ""),
+      )
+    return (
+      write.carriers.every(({ isRefused }) => isRefused) &&
+      this.#deletions.some(
+        (deletion) =>
+          deletion.goneWith !== null &&
+          deletion.own.includes(write) &&
+          !hadToLeave(deletion),
+      )
+    )
+  }
+
+  /**
    * A joining brought a value that nobody gave a time in this account, so it only
    * fills. Another device that had not read it may write the field after it. The
    * account did not have the field: a value that it had taken before is a mistake.
@@ -3166,8 +3427,12 @@ export class Judge {
   ): readonly Exception[] | Violation {
     const { broughtAt, account, key, what, value } = brought
     if (broughtAt === null || account === null) return []
-    const isGone = this.#side(account).dead.has(this.#itemOf(key))
+    const { dead, reached } = this.#side(account)
+    const isGone = dead.has(this.#itemOf(key))
     if (isGone || brought.excuse || isLink(brought)) return []
+    // A calendar that the server lost stays on its device, with what it says.
+    const merge = this.#merged.get(key)
+    if (!reached.has(key) && (!merge || merge.isRefused)) return []
     if (cameBack(source, brought) || cameBack(brought, brought)) return []
     const why = this.#whyFillStays(source, brought)
     return why
@@ -3267,6 +3532,21 @@ export class Judge {
           ),
       )
     )
+  }
+
+  /** The earliest time that the clock of this device has shown since then. */
+  #leastShown(device: number, since: number): number {
+    const changes = this.#clocks.get(device) ?? []
+    const isLater = (one: ClockChange) => one.at > since
+    let by = changes
+      .filter((one) => !isLater(one))
+      .reduce((sum, one) => sum + one.by, 0)
+    let least = by
+    for (const one of changes.filter(isLater)) {
+      by += one.by
+      least = Math.min(least, by)
+    }
+    return since + least
   }
 
   /**
@@ -3750,7 +4030,22 @@ export class Judge {
           (one) =>
             `${one.kind}/${one.record}` === item &&
             isOwn({ id, fields: one.fields }),
-        )
+        ) ||
+        // Beside the item that is back on this device, it has an open line of its
+        // own, with an id made from the text (design.md). That is all it can offer
+        // when it never showed the last text: one that did has a line with it. So has
+        // one whose line is older than this deletion.
+        (!last.shownOn.has(id) &&
+          dump.has(restored) &&
+          offers.some(
+            (one) =>
+              !one.closed &&
+              !one.restored &&
+              Date.parse(one.offeredAt) >= this.#leastShown(id, first) &&
+              one.kind === kind &&
+              one.record === getEarlierId({ ...one, record }) &&
+              isOwn({ id, fields: one.fields }),
+          ))
       // The server forgot who deleted it with a restore, and can tell nobody
       // new. A device that heard it before still holds the text. A restore may
       // also have taken the text, and the deletion came first after it.

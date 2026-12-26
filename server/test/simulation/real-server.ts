@@ -85,8 +85,15 @@ const REAL_TIMERS = [
   "clearTimeout",
 ] as const
 
-/** What a restore of the database brings back. The calendars stay. */
-const RESTORED = ["account", "sync_record", "sync_accepted", "account_calendar"]
+/** What a restore brings back, of the tables that the scripts fill. */
+const RESTORED = [
+  "calendar",
+  "calendar_refresh",
+  "account",
+  "sync_record",
+  "sync_accepted",
+  "account_calendar",
+]
 
 type Call = { name: string; now: number; given: unknown[] }
 type Answer = { answer: unknown } | { error: string }
@@ -316,19 +323,14 @@ export class RealServer {
   async restore(back: number): Promise<void> {
     const { length } = this.backups
     const backup = this.backups[length - 1 - (back % length)]
-    await this.db.query(`DELETE FROM "account"`)
-    for (const { table, rows } of backup) {
-      // A calendar that was deleted since does not come back with the account.
-      const condition =
-        table === "account_calendar"
-          ? `WHERE one."calendarId" IN (SELECT "id" FROM "calendar")`
-          : ""
+    // The backup holds every table: a calendar imported since is gone (T37).
+    await this.db.query(`DELETE FROM "account"; DELETE FROM "calendar"`)
+    for (const { table, rows } of backup)
       await this.db.query(
         `INSERT INTO "${table}"
-         SELECT * FROM json_populate_recordset(NULL::"${table}", $1) one ${condition}`,
+         SELECT * FROM json_populate_recordset(NULL::"${table}", $1)`,
         [rows],
       )
-    }
     this.restores += 1
     await startNewEpochs(this.db, `restore ${this.restores}`)
   }
