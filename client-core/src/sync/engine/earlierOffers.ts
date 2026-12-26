@@ -149,10 +149,14 @@ const isShut = ({ closed, restored }: OfferedText): boolean =>
   closed && !restored
 
 /**
- * The line of an earlier text. One line cannot wait for two items: when the line of this
- * text waits already, it goes on, and the text gets one more.
+ * The line of an earlier text. A line that waits for the account is touched only for its
+ * own item: when the line of this text waits already, it goes on, and the text gets one
+ * more.
  */
-function getFreeId(item: LocalRecord, offers: readonly OfferedText[]): string {
+export function getFreeId(
+  item: LocalRecord,
+  offers: readonly OfferedText[],
+): string {
   const record = getEarlierId(item)
   const isWaiting = offers.some(
     (one) => one.restored && keyOf(one) === keyOf({ kind: item.kind, record }),

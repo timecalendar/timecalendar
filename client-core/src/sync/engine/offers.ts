@@ -15,6 +15,7 @@ import type { Draft } from "./draft"
 import { getRestoredId } from "./derivedIds"
 import {
   getEarlierId,
+  getFreeId,
   getItems,
   getReplacing,
   getTexts,
@@ -583,7 +584,7 @@ function moveUnread(
       find(restored) && { personalEvent: restored.record }
     const next: OfferedText = {
       kind: item.kind,
-      record: getEarlierId(item),
+      record: getFreeId(item, draft.offers),
       fields: { ...keepFamily(item), ...(owner && { owner }) },
       tasks: [],
       deletedHere: offer.deletedHere,
@@ -668,12 +669,16 @@ export function closeRestored(
   // Few pages ask it.
   let isRead: ReturnType<typeof getIsRead> | null = null
   let isLost: ReturnType<typeof getIsLost> | null = null
+  let hasMoved = false
   for (const offer of offers) {
+    // A text of a line before this one is in it now, or took it along.
+    if (hasMoved && !draft.offers.includes(offer)) continue
     const items = getItems(offer)
     if (offer.restored) {
       isLost ??= getIsLost(before, find, offers)
       const lost = items.filter(isLost)
       const left = moveUnread(draft, offer, lost, find, before.now)
+      hasMoved ||= lost.length > 0
       if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)
       else if (left !== offer)
         draft.offer({ ...left, closed: true, restored: true })
@@ -689,6 +694,7 @@ export function closeRestored(
           return !isRead(item) && !isShown(item, find)
         })
     endOffer(draft, moveUnread(draft, offer, unread, find, before.now), find)
+    hasMoved ||= unread.length > 0
   }
 }
 
