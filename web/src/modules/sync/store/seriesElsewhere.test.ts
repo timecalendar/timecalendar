@@ -21,6 +21,7 @@ import { makeEventData } from "../../calendar/testing/workspace"
 import { openServer } from "../testing/oneServer"
 import { storeContent } from "../testing/seriesContent"
 import {
+  addSecondPart,
   ask,
   BASKETS,
   deletion,
@@ -31,7 +32,9 @@ import {
   named,
   read,
   rename,
+  renameTo,
   requestOn,
+  stopHere,
   THURSDAYS,
   type Write,
 } from "../testing/seriesElsewhere"
@@ -231,4 +234,27 @@ describe.each([
       expect(await read(a)).toMatchObject({ events: [] })
     })
   })
+})
+
+it("a deleted date that two parts give stays deleted, after Jamais on a third browser", async () => {
+  const server = openServer()
+  const [a, b, c] = [
+    await server.openBrowser(),
+    await server.openBrowser(),
+    await server.openBrowser(),
+  ]
+  await a.write(storeContent(BASKETS))
+  await server.settle([a, b, c])
+  await edit(a.write, "10-29", rename, "following")
+  await edit(a.write, "11-05", renameTo("Match"), "this")
+  await addSecondPart(a.write)
+  await server.settle([a, b])
+  // It has neither part, and "Jamais" shows again the date that it deleted.
+  await edit(c.write, "11-05", deletion, "this")
+  await edit(c.write, "10-15", stopHere, "following")
+  await edit(a.write, "11-05", deletion, "this")
+  await server.settle([c, a, b, c])
+  const lines = linesOf(await read(b.write))
+  expect(lines).toContain("11-12 Handball")
+  expect(lines.filter((line) => /^11-0[45]/.test(line))).toEqual([])
 })

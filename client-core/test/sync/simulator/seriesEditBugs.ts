@@ -51,6 +51,24 @@ export const SERIES_EDIT_BUGS: readonly Bug[] = [
     ],
   ),
   bug(
+    "sharedDateNotSaid",
+    "the deletion of a date that two parts give does not say again that it is hidden",
+    [
+      PLAN,
+      "if (hidden) writes.hideLeftDate(hidden)\n    // That",
+      "if (hidden) writes.hideDate(hidden)\n    // That",
+    ],
+  ),
+  bug(
+    "sharedStartNotSaid",
+    "a date that two parts give begins to repeat, and does not say again that it is hidden",
+    [
+      PLAN,
+      "if (hidden) writes.hideLeftDate(hidden)\n    writes.keep",
+      "if (hidden) writes.hideDate(hidden)\n    writes.keep",
+    ],
+  ),
+  bug(
     "jamaisShowsLaterPart",
     '"Jamais" on the first series shows a date that was deleted in the part after it',
     [PLAN, " && number <= series.last && !isHeld(day)", " && !isHeld(day)"],

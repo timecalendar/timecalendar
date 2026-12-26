@@ -265,6 +265,21 @@ const DELETED_LAST: readonly Case[] = [
   ),
 ]
 
+/**
+ * Nothing here says what must show: the judge alone refuses a deletion that does not say
+ * that its date is hidden.
+ */
+export const FREED_DAY_SPOTS = [
+  {
+    bug: "deletedDateNotSaid",
+    one: devices(
+      "a date is shown again there, then its changed one is deleted here, for the judge alone",
+      [...matchHere, ...shownThere, removeSecond, ...syncAll],
+      () => undefined,
+    ),
+  },
+]
+
 /** Two parts give the changed date, and it is of neither. */
 const OF_TWO_PARTS: readonly Case[] = [
   [laptop, phone],
@@ -293,6 +308,61 @@ const OF_TWO_PARTS: readonly Case[] = [
       ),
       meets("sameDayParts"),
     ),
+  ),
+)
+
+/** On a device that has neither part, "Jamais" shows the date again before "Match" goes. */
+const SHOWN_IN_TWO_PARTS = [
+  {
+    name: "is deleted here: it stays deleted",
+    leaves: remove(laptop, third, 0),
+    met: ["sameDayParts", "twoCuts"] as const,
+  },
+  {
+    name: "repeats here: the date of the two stays hidden",
+    leaves: save(laptop, third, 0, {
+      repeat: { unit: "week", until: "2026-10-29" },
+    }),
+    own: ["10-22 18:00 Match", "10-29 18:00 Match"],
+    // The third device deleted that date without a word of its new series.
+    met: ["sameDayParts", "twoCuts", "partMadeMeanwhile"] as const,
+  },
+].map(({ name, leaves, own = [], met }) =>
+  devices(
+    `a third device shows a date again that two parts give, then its changed one ${name}`,
+    [
+      sync(tablet),
+      save(laptop, second, "following", { title: "Judo" }),
+      save(phone, second, "following", { title: "Karate" }),
+      match3,
+      sync(laptop),
+      sync(phone),
+      sync(laptop),
+      remove(tablet, third, "this"),
+      save(tablet, first, "following", never),
+      leaves,
+      sync(laptop),
+      sync(tablet),
+      sync(phone),
+      sync(laptop),
+      sync(tablet),
+    ],
+    all(
+      shows(
+        ...[
+          "10-08 18:00 Club",
+          "10-15 18:00 Judo",
+          "10-15 18:00 Karate",
+          "10-29 18:00 Judo",
+          "10-29 18:00 Karate",
+          "11-05 18:00 Judo",
+          "11-05 18:00 Karate",
+          ...own,
+        ].toSorted(),
+      ),
+      meets(...met),
+    ),
+    { devices: 3 },
   ),
 )
 
@@ -493,6 +563,8 @@ export const FREED_DAY_CASES: readonly Case[] = [
   ...WITHOUT_NAME,
   ...HELD_DAY,
   ...DELETED_LAST,
+  ...FREED_DAY_SPOTS.map(({ one }) => one),
   ...OF_TWO_PARTS,
+  ...SHOWN_IN_TWO_PARTS,
   LEAVES_WITH_DATE,
 ]

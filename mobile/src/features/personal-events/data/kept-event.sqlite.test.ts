@@ -8,6 +8,7 @@ import {
 } from "@timecalendar/client-core/events"
 import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 
+import { syncStorage } from "@/db"
 import {
   clearAppDatabase,
   migrateAppDatabase,
@@ -145,6 +146,30 @@ describe("Match is deleted beside the event that Never kept", () => {
       "11-05 Basketball",
     ])
   })
+})
+
+it("a deleted date that two parts give is hidden with the time of the deletion", async () => {
+  const series = { ...BASKET, repeat: JSON.stringify(RULE) }
+  const judo = {
+    ...series,
+    uid: "judo",
+    title: "Judo",
+    partOf: replaces(FIRST),
+  }
+  await receive(series, judo, MATCH)
+  edit("Match", deletion)
+  expect(linesShown().filter((line) => line.startsWith("10-15"))).toEqual([])
+  const { queue, records } = await syncStorage.read("all")
+  expect(queue.filter(({ kind }) => kind === "dateMark")).toEqual([
+    expect.objectContaining({
+      action: "set",
+      fields: ["hidden"],
+      at: "2026-10-12T08:00:00.000Z",
+    }),
+  ])
+  expect(records.find(({ kind }) => kind === "dateMark")?.fields).toMatchObject(
+    { hidden: true },
+  )
 })
 
 describe("the event that Never kept", () => {

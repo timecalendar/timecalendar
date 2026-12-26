@@ -222,12 +222,13 @@ export class SeriesWrites {
   }
 
   /**
-   * For the deletion of an event that has this date. Its mark can hide the date already,
-   * and another device can have shown it since: it is said again, with the time of now. The
-   * apps save nothing for an equal value, so it changes twice. Of the two, the queue only
-   * keeps the last one. An undo leaves the date hidden, as it was.
+   * For an event that has this date and leaves it: it is deleted, or begins a family. The
+   * mark can hide the date already, and another device can have shown it since: it is said
+   * again, with the time of now. The apps save nothing for an equal value, so it changes
+   * twice. Of the two, the queue only keeps the last one. An undo leaves the date hidden, as
+   * it was.
    */
-  hideDeletedDate(date: DateOf) {
+  hideLeftDate(date: DateOf) {
     if (!this.#markOf(date)?.hidden) return this.hideDate(date)
     this.#writes.push(this.#setMark(date, false), this.#setMark(date, true))
   }

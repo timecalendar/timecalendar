@@ -19138,6 +19138,20 @@
           "event": null,
           "writes": [
             {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of mondays5 2026-10-15",
+              "by": "student",
+              "fields": { "hidden": false }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of mondays5 2026-10-15",
+              "by": "student",
+              "fields": { "hidden": true }
+            },
+            {
               "do": "delete",
               "kind": "personalEvent",
               "record": "notesBoth",
@@ -21503,6 +21517,20 @@
           "answer": "this",
           "event": null,
           "writes": [
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of fridays12 2026-10-19",
+              "by": "student",
+              "fields": { "hidden": false }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of fridays12 2026-10-19",
+              "by": "student",
+              "fields": { "hidden": true }
+            },
             {
               "do": "delete",
               "kind": "personalEvent",
