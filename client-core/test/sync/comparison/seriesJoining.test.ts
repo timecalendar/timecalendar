@@ -81,7 +81,10 @@ const join = (
   there: readonly LocalRecord[],
   options: Parameters<typeof compareWith>[2] = {},
 ) => compareWith({ records: here }, accountWith(there), options)
-const idsOf = (records: readonly LocalRecord[], kind = "personalEvent") =>
+const idsOf = (
+  records: readonly (LocalRecord | AnyRecord)[],
+  kind = "personalEvent",
+) =>
   records
     .filter((one) => one.kind === kind)
     .map(({ record }) => record)

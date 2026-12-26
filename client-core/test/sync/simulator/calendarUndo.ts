@@ -28,7 +28,8 @@ function ruleOfItsOwn({ before, after }: Edit, key: string): Fields {
   const hasLeft = is && partOfIn(was?.fields ?? {}) && !partOfIn(is.fields)
   if (!hasLeft || !part?.end) return {}
   const until = addDays(part.end, -1)
-  return until < part.rule.until ? { repeat: { ...part.rule, until } } : {}
+  const isCut = !part.rule.until || until < part.rule.until
+  return isCut ? { repeat: { ...part.rule, until } } : {}
 }
 
 /**
