@@ -228,12 +228,11 @@ export function offerOver(
       : getFreeId(present, offers)
     const there = offers.find(isOf({ kind: present.kind, record }))
     // It is one line with the one that is there. A task that nobody has read keeps it
-    // open, and what waits for the account goes on waiting.
-    const { offeredAt, tasks, closed, restored } = there ?? {
+    // open. One that waits for the account says the same, and stays as it is.
+    const { offeredAt, tasks, closed } = there ?? {
       ...present,
       tasks: [],
       closed: isShut(present),
-      restored: false,
     }
     const isClosed = present.closed && closed
     const moved = {
@@ -246,10 +245,12 @@ export function offerOver(
           ? now
           : getLater(present.offeredAt, offeredAt),
       closed: isClosed,
-      restored: isClosed && restored,
+      restored: false,
     }
-    lines.offer(moved)
-    others = [moved, ...offers.filter((one) => !isOf(moved)(one))]
+    if (!there?.restored) {
+      lines.offer(moved)
+      others = [moved, ...offers.filter((one) => !isOf(moved)(one))]
+    }
   }
   for (const item of held.filter(isOf(next))) {
     const record = getFreeId(item, others)

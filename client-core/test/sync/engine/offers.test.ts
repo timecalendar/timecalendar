@@ -640,7 +640,9 @@ describe("the line of a text that came back beside another one", () => {
       const waiting = bringBack()
       const [hidden] = waiting.offers
       if (!hidden) throw new Error("It is in no line")
-      const draft = moveOnto(hidden, toSnapshot(waiting))
+      // The student deletes the event of the one that moves, and has just closed it.
+      const from = { ...present, deletedHere: true, offeredAt: NOW }
+      const draft = moveOnto(hidden, { ...toSnapshot(waiting), from })
       expect(draft.offers[0]).toEqual(hidden)
       const later = Date.parse(NOW) + 31 * 24 * 60 * 60 * 1000
       const memory = { status: "on" } as Snapshot["memory"]
