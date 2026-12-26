@@ -26,7 +26,7 @@ The first row that fits decides:
 | --- | --- |
 | Only tasks or the exam mark changed | No question: they always belong to the date on screen |
 | The repetition was set to "Jamais" | One confirmation: "Supprimer les dates suivantes ?". The open date and the earlier ones stay. No question when no date follows |
-| The rule or its end changed | "Cet événement et les suivants" and "Tous les événements". When a new repetition, counted from the first date, does not give the day on the form, only the first one, with one confirmation: "Modifier cet événement et les suivants ?". On the first date that shows, one confirmation: "Modifier tous les événements ?". None when it is the only date that shows |
+| The rule or its end changed | "Cet événement et les suivants" and "Tous les événements". When a new repetition, counted from the first date, does not give the same dates as the first answer from the day on the form on, only that first one, with one confirmation: "Modifier cet événement et les suivants ?". On the first date that shows, one confirmation: "Modifier tous les événements ?". None when it is the only date that shows |
 | The day changed, and the others cannot follow: the rule has several days a week; or it counts in months or years and the new day is in another month; or the moved rule does not give the new day, as 30 May moved to 31 May in a series that starts on 30 April | "Cet événement" only. The form says it under the date, before saving ([R1](../screens.md#r1-the-form)) |
 | The hour or the day changed, on a date that already had its own | "Cet événement" only, said in the same way |
 | The open date is the only one that shows | No question. It is saved, or deleted after the usual confirmation, as with "Tous les événements" |
@@ -41,7 +41,7 @@ Only that difference goes to the series. On a date renamed "Match", a new room f
 **What each answer does**
 
 - **This event:** [D02](D02-a-changed-date-is-an-event.md). Deleting hides the day, and removes the changed event with its tasks if there is one.
-- **The following ones, change:** a new series starts on the day that the rule gives for the open date, moved by the days just typed. It has the values of the series and what the student changed, the same end and `partOf` with the name of that date. The first series is not touched: it
+- **The following ones, change:** a new series starts on the day that the rule gives for the open date, moved by the days just typed. It has the values of the series and what the student changed, the same end and `partOf` with the name of that date, or of an earlier day when the repetition changes (below). The first series is not touched: it
   shows until the day before, by the rule of reading.
 - **The following ones, delete:** the series ends the day before. The changed dates it had from then on are deleted, with their tasks,
   and their marks are set back to visible.
@@ -81,8 +81,10 @@ start and the end are one field. The date that is open takes everything the stud
 day, and moving the series back gives the same dates. A changed date that has come to have the day and the hour of the series follows it again, because nothing stored tells the two apart. An undo does give back what was there. In weeks, no date is gained or lost. In months, the 29th, the 30th and the 31st show nothing in a month that does not have them, and the form says so ([R1](../screens.md#r1-the-form)). An end typed in the same
 save is kept as typed. Days picked in "Répéter" change the rule and not `shift`.
 
-**When the repetition changes** (how often, or on which days), the day on the form is one of its dates. "The following ones" start on it. "All" counts from the first date, and is offered only when this gives the day on
-the form. On the first date that shows, the whole series starts on that day, also when an earlier date was removed. For a date that already had its own day or hour, the day that counts is the one the series gives for it. When the open date
+**When the repetition changes** (how often, or on which days), the day on the form is one of its dates. "The following ones" start on it.
+When that day is before the open date, and no other date shows or was changed from that day until the open one, the new series takes the name of that day: Thursday the 15th moved to Monday the 12th with "lun. et jeu."
+gives 12, 15, 19, and the open date needs no event of its own. The same holds for the first date of a later part, whose `partOf` then names that day. When another date is in between, it stays, the day typed is for the open date
+only, and the others go on after its old day. "All" counts from the first date, and is offered only when the new repetition then gives the same dates as "the following ones" from the day on the form on. On the first date that shows, the whole series starts on that day, also when an earlier date was removed. For a date that already had its own day or hour, the day that counts is the one the series gives for it. When the open date
 already was an event of its own, with the day and the hour of the series, it becomes the date of the new repetition on that day: it takes its name, and its old name is free again. So the calendar has the same days with or
 without notes on that date. When the days of the week leave out the day just typed, that day stays on the open date only.
 
@@ -103,7 +105,7 @@ asks before it deletes, as today.
 | Option | Why not |
 | --- | --- |
 | Two answers, as Apple | "All" is the case of the wrong place typed in September. From the first date, Apple's "future events" does it, but the student has to find that date |
-| "All" with a repetition that does not give the day on the form | The date that the student has open disappears, or the practice falls on the 8th when the form said the 15th |
+| "All" with a repetition that does not give the same dates from the day on the form on | The date that the student has open disappears, or the practice falls on the 8th when the form said the 15th |
 | Ask when the form opens | The student does not know yet what they will change, and a question before each correction is a step for nothing |
 | "All" erases the changed dates | Google does it when the hour changes. The student loses the note of one practice without being told |
 | "All" leaves past dates alone | It is the second answer, from today's date |
@@ -134,3 +136,5 @@ asks before it deletes, as today.
   option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `68b462f51f40` (without this section)
 - D03, amendment (a part that shows no date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-t03-empty-part, round 6), 2026-12-25, verdict
   another option than those asked, the texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `e03ffd72a8b5` (without this section)
+- D03, amendment (an earlier day with a new repetition): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-earlier-day, round 1), 2026-12-26, verdict
+  option D, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `54933076cf73` (without this section)
