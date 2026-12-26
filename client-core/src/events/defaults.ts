@@ -64,10 +64,10 @@ export const dateFormValuesOf = ({
  * Moving the start moves the end with it, so the event keeps its duration. An
  * end that was not after the start has no duration to keep, and stays.
  */
-export function withStart(
-  values: EventFormValues,
+export function withStart<T extends EventFields["time"]>(
+  values: T,
   startsAt: Date,
-): EventFormValues {
+): T {
   const duration = values.endsAt.getTime() - values.startsAt.getTime()
   const endsAt =
     duration > 0 ? new Date(startsAt.getTime() + duration) : values.endsAt

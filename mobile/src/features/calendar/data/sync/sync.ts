@@ -135,10 +135,11 @@ export function useSyncCalendars(): UseSyncCalendars {
         new Map(calendars.map(({ id, token }) => [token, id])),
       )
 
-      // Those whose classes can replace the ones of the phone.
-      const received = new Set<string>()
+      let received: ReadonlySet<string>
       try {
         const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
+        // Those whose classes can replace the ones of the phone.
+        const readable = new Set<string>()
         let skipped = 0
         for (const { calendar, events } of answer.calendars) {
           const before = rows.length
@@ -149,7 +150,7 @@ export function useSyncCalendars(): UseSyncCalendars {
           }
           // Classes that are all unreadable are not an empty timetable.
           if (rows.length > before || events.length === 0)
-            received.add(calendar.id)
+            readable.add(calendar.id)
         }
         if (skipped > 0) {
           recordUnknownError(
@@ -157,7 +158,8 @@ export function useSyncCalendars(): UseSyncCalendars {
             "calendar/sync-rows",
           )
         }
-        await commitSync(rows, { ...answer, received })
+        const commit = await commitSync(rows, { ...answer, received: readable })
+        received = commit.received
       } catch (error) {
         recordUnknownError(error, "calendar/sync")
         return failed("event-write")
