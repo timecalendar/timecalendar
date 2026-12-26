@@ -18,6 +18,7 @@ import {
   firstDates,
   hasOtherTexts,
   listDates,
+  markedDays,
   nextDates,
   type PersonalEventRow,
   storedEvents,
@@ -209,6 +210,53 @@ it("reads each date of a series once for its tasks", () => {
   expect(rows).toHaveLength(1 + changed.length)
   // Once for its date, and once for the copy at the hours of that date.
   expect(reads.count).toBeLessThanOrEqual(2 * changed.length)
+})
+
+it.each<[string, PersonalEventRow, (string | null)[]]>([
+  [
+    "a rule that it reads",
+    BASKET,
+    ["2026-10-22T16:30:00.000Z", "2026-11-05T17:30:00.000Z"],
+  ],
+  [
+    "a series that was moved to Fridays",
+    {
+      ...BASKET,
+      startsAt: "2026-10-16T16:30:00.000Z",
+      endsAt: "2026-10-16T18:00:00.000Z",
+      repeat: otherRule({ from: "2026-10-16", shift: 1 }),
+    },
+    ["2026-10-23T16:30:00.000Z", "2026-11-06T17:30:00.000Z"],
+  ],
+  [
+    "a rule of a later version",
+    { ...BASKET, repeat: '{"pattern":"later"}' },
+    [null, null],
+  ],
+])("tells a changed date from a removed one, with %s", (_, series, days) => {
+  const mark = { event: "basket", hidden: true, fieldStates: null }
+  expect(
+    markedDays(
+      [series, DENTIST, ON_FRIDAY],
+      [
+        { ...mark, id: "changed", day: "2026-10-22" },
+        { ...mark, id: "removed", day: "2026-11-05", hidden: false },
+      ],
+    ),
+  ).toEqual(
+    new Map(
+      ["changed", "removed"].map((id, index) => {
+        const day = days[index]
+        const startsAt = day ? new Date(day) : null
+        const isReplaced = id === "changed"
+        // The mark of a date that came back.
+        const isHidden = id === "changed"
+        // Nobody can tell which part of the series it is in.
+        const name = day ? "Basketball" : null
+        return [id, { name, isHidden, isReplaced, startsAt }]
+      }),
+    ),
+  )
 })
 
 it("does not look for a series again while the rows are the same", () => {

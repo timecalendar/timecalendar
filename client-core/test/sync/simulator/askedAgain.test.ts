@@ -35,6 +35,7 @@ const leave =
     others: readonly OfferedText[],
     after: readonly OfferedText[],
     shown: readonly LocalRecord[] = [],
+    decidedAt = LATER,
   ) =>
   () => {
     let now = START
@@ -51,6 +52,7 @@ const leave =
       0,
       { dump, offers: [...offers, ...others] },
       { dump: toDump(...shown), offers: after },
+      decidedAt,
     )
   }
 const NO_LINE = "has no open line with 30 new days"
@@ -60,6 +62,16 @@ it("asks for an open line when a text asked for leaves the screen", () => {
   expect(leave([], [lineOf("first", { offeredAt })])).not.toThrow()
   expect(leave([], [lineOf("first", closed)])).toThrow(NO_LINE)
   expect(leave([], [lineOf("first")])).toThrow(NO_LINE)
+})
+
+it("counts the 30 days from when the app decided, and not from an earlier line", () => {
+  const second = LATER - 1000
+  const since = (at: number) => [
+    lineOf("first", { offeredAt: new Date(at).toISOString() }),
+  ]
+  expect(leave([], since(second), [], second)).not.toThrow()
+  expect(leave([], since(second), [], LATER)).toThrow(NO_LINE)
+  expect(leave([], since(second - 1), [], second)).toThrow(NO_LINE)
 })
 
 it("accepts a line that was open or closed before", () => {

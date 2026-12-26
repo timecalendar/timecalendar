@@ -8,6 +8,7 @@ import {
   clock,
   clone,
   define,
+  edit,
   ends,
   EVENT,
   holds,
@@ -25,6 +26,7 @@ import {
   TASK,
   tooLong,
   type,
+  typeDuringAnswer,
   wait,
 } from "./cases"
 import { isAlone } from "./movedToDeletedCases"
@@ -116,6 +118,43 @@ const ended = (d: number): Action => ({
   online: true,
 })
 
+const signsInAgain = [signOut(1), signIn(1)]
+const moveTaken = [
+  backUpServer,
+  moveTo(1, THERE),
+  sync(1),
+  restoreServer,
+  ...signsInAgain,
+]
+
+/** A calendar added with this number has a color. */
+const WITH_COLOR = 2
+const otherAccount = (
+  name: string,
+  actions: readonly Action[],
+  more: Partial<Omit<Case, "name" | "script">>,
+) =>
+  define(
+    `another account: ${name}`,
+    script([CALENDAR], 0, actions, { signedIn: false, accounts: 2 }),
+    more,
+  )
+/**
+ * A restore takes the calendar that device 1 shows. Its student adds it a second time,
+ * then the first one again, and goes with both to another account.
+ */
+const addedTwice = (second: Action) => [
+  signIn(0),
+  add(0),
+  sync(0),
+  signIn(1),
+  restoreServer,
+  signOut(1),
+  second,
+  addAgain(1),
+  signIn(1, 1),
+  { ...removeData(1), online: true } as Action,
+]
 /** Device 1 ticks a task that goes with an event. Device 0 ticked it too, and is out. */
 const bothTick = [
   backUpServer,
@@ -137,6 +176,33 @@ const taskThenItsEvent = [
   add(1, event),
   moveTo(1, THERE),
 ]
+/** The task leaves and its event waits. Then the student does something with the phone. */
+const cutBeforeTheEvent = (
+  name: string,
+  actions: readonly Action[],
+  accepts: Case["accepts"],
+) =>
+  define(
+    `request cut: a task goes to an event that never leaves, and ${name}`,
+    script(
+      [EVENT, TASK],
+      1,
+      [...taskThenItsEvent, step(1, "loseAnswer"), ...actions],
+      { page: 2, accounts: 2 },
+    ),
+    { accepts, check: holds("task", { text: "old" }, {}) },
+  )
+/** The same, and both left. The phone does not know that the event did. */
+const afterTheEvent = (name: string, actions: readonly Action[]): Case =>
+  define(
+    `request cut: the event left too, and ${name}`,
+    script(
+      [EVENT, TASK],
+      1,
+      [...taskThenItsEvent, step(1, "loseAnswer"), ...actions],
+      { accounts: 2 },
+    ),
+  )
 
 /**
  * Device 0 types after device 1. The clock of 1 goes back before it sends its text, which
@@ -162,6 +228,21 @@ const joinsWithTaskBack = (...change: readonly Action[]) =>
     signOut(1),
     signIn(1),
   ])
+
+/** After a restore, two devices type in two tasks of an event that one of them deletes. */
+const typedOnBoth = (value: string) => [
+  add(0),
+  add(0, task),
+  add(0, task, 1),
+  sync(0),
+  sync(1),
+  backUpServer,
+  restoreServer,
+  remove(1),
+  { ...write(0, "gamma"), n: 1 },
+  write(1, value),
+  { ...moveTo(0, 0), n: 1 },
+]
 
 const ACCEPTED: readonly Case[] = [
   tasks(
@@ -499,6 +580,124 @@ const ACCEPTED: readonly Case[] = [
     ),
     { accepts: ["lostDevice"] },
   ),
+  cutBeforeTheEvent(
+    "the student removes the data",
+    [removeData(1)],
+    ["removed"],
+  ),
+  cutBeforeTheEvent(
+    "the student stays signed out",
+    [signOut(1)],
+    ["notSentYet"],
+  ),
+  cutBeforeTheEvent(
+    "the student takes it to another account",
+    [signOut(1), signIn(1, 1)],
+    ["joined"],
+  ),
+  // Seed 943000443.
+  titles(
+    "beaten before a restore: the title that waited had replaced another one",
+    [
+      type(1, "won"),
+      type(0, "never sent"),
+      type(0, "lost"),
+      clock(1, DAY_BACK),
+      sync(1),
+      sync(0),
+      restoreServer,
+    ],
+    { accepts: ["clock"], check: ends("personalEvent", "won") },
+  ),
+  // Seed 940058255.
+  otherAccount(
+    "a calendar added twice, and the student removes the data",
+    addedTwice(add(1)),
+    {
+      check: (end) =>
+        holds("calendar", { name: "calendar name 1" })({
+          ...end,
+          accounts: end.accounts.slice(1),
+        }),
+    },
+  ),
+  define(
+    "two copies of a calendar: a name typed while they become one waits, and the student removes the data",
+    script([CALENDAR], 0, [
+      add(0),
+      sync(0),
+      add(1),
+      typeDuringAnswer(1, "mine"),
+      removeData(1),
+    ]),
+    {
+      accepts: ["removed"],
+      check: ends("calendar", "calendar name 1", "name"),
+    },
+  ),
+  // Seed 960032050.
+  define(
+    "two copies of a calendar: a phone brings both, and the first one keeps its name",
+    script(
+      [CALENDAR],
+      0,
+      [add(0), restoreServer, add(0), addAgain(0), signIn(0)],
+      { signedIn: false },
+    ),
+    { check: ends("calendar", "calendar name 1", "name") },
+  ),
+  // Game of the reviewer, 78520.
+  tasks(
+    "move taken by a restore: its device signs in again, and deletes the new event",
+    [...moveTaken, remove(1, event, THERE)],
+    { check: holds("task") },
+  ),
+  tasks(
+    "move taken by a restore: its device had no answer, and deletes the new event",
+    [
+      backUpServer,
+      moveTo(1, THERE),
+      step(1, "loseAnswer"),
+      restoreServer,
+      ...signsInAgain,
+      remove(1, event, THERE),
+    ],
+    { check: holds("task") },
+  ),
+  define(
+    "a task whose text was emptied waits, and the event deleted here comes back with it",
+    script([EVENT, TASK], 0, typedOnBoth(""), { page: 2 }),
+  ),
+  // `--moves` 967004136. The first tab decides to write the line, the request of the
+  // other one takes 200 ms, and the line is written after it: its 30 days are new.
+  define(
+    "a text asked for loses in one tab, while a request of the other tab is on its way",
+    script(
+      [EVENT, TASK],
+      3,
+      [
+        remove(0, task),
+        edit(2, 2, task),
+        {
+          a: "tabs",
+          d: 0,
+          fates: [],
+          busy: { before: 1, kind: event, n: 3, field: 8 },
+        },
+        step(2),
+        { a: "closeOffer", d: 0, n: 0 },
+        remove(0),
+        edit(0, 2),
+        { a: "sync", d: 2, fates: ["loseRequest"] },
+        moveTo(1, THERE),
+        sync(0),
+        sync(1),
+        bringBack(2),
+        { a: "tabs", d: 2, fates: ["loseAnswer"] },
+      ],
+      { devices: 3, page: 2 },
+    ),
+  ),
 ]
 
 /** Device 0 has another text of the task than the one that comes back with the event. */
@@ -520,6 +719,17 @@ const textBesideTheOneBack = [
   sync(1),
   sync(2),
   write(2, "new"),
+]
+
+/** Another device moves the task, and this one still has it on its first event. */
+const textTaken = [
+  backUpServer,
+  write(1, "new"),
+  sync(1),
+  restoreServer,
+  ...signsInAgain,
+  moveTo(0, THERE),
+  sync(0),
 ]
 
 type Spot = { readonly bug: string; readonly one: Case }
@@ -732,6 +942,99 @@ export const SEED_SPOTS: readonly Spot[] = [
         [...taskThenItsEvent, sync(1), { a: "wipe", d: 1 }],
         { page: 2 },
       ),
+    ),
+  },
+  {
+    bug: "eventNotKept",
+    one: afterTheEvent("the student removes the data", [removeData(1)]),
+  },
+  {
+    bug: "eventNotKept",
+    one: afterTheEvent("the student stays signed out", [signOut(1)]),
+  },
+  {
+    bug: "eventNotKept",
+    one: afterTheEvent("the student goes to another account", [
+      signOut(1),
+      signIn(1, 1),
+    ]),
+  },
+  {
+    bug: "firstWins",
+    one: titles(
+      "beaten before a restore: the title that was replaced had been sent",
+      [
+        type(1, "older"),
+        type(0, "sent"),
+        backUpServer,
+        step(0, "loseAnswer"),
+        restoreServer,
+        type(0, "lost"),
+        clock(0, DAY_BACK),
+        sync(1),
+        sync(0),
+        restoreServer,
+      ],
+      {},
+    ),
+  },
+  {
+    bug: "offeredTaskReplaced",
+    one: define(
+      "a task with a new text waits, and the event deleted here comes back with it",
+      script([EVENT, TASK], 0, typedOnBoth("beta"), { page: 2 }),
+    ),
+  },
+  {
+    bug: "colorNotMerged",
+    one: otherAccount(
+      "only the second copy has a color, and the student removes the data",
+      addedTwice(add(1, 0, WITH_COLOR)),
+      {},
+    ),
+  },
+  {
+    bug: "lastTold",
+    one: define(
+      "two copies of a calendar: the student removes the second one before the account has it",
+      script([CALENDAR, EVENT], 0, [
+        add(0),
+        sync(0),
+        add(1),
+        // An event.
+        add(1, 1),
+        removeData(1),
+      ]),
+    ),
+  },
+  {
+    bug: "colorReturns",
+    one: define(
+      "two copies of a calendar: another phone brought the first color, which was removed",
+      script(
+        [CALENDAR],
+        0,
+        [
+          add(0, 0, WITH_COLOR),
+          signIn(0),
+          sync(0),
+          remove(0),
+          add(0),
+          sync(0),
+          add(1, 0, WITH_COLOR),
+          signIn(1),
+          sync(1),
+        ],
+        { signedIn: false },
+      ),
+    ),
+  },
+  {
+    bug: "deletesElsewhere",
+    one: tasks(
+      "text taken by a restore: the task had moved, and its first event is deleted",
+      [...textTaken, remove(1, event, HERE), sync(1), sync(0)],
+      {},
     ),
   },
 ]

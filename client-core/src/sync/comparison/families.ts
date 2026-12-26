@@ -193,6 +193,29 @@ export function keepFamily({ kind, record, fields }: LocalRecord): Fields {
   return day === null ? fields : { ...fields, partOf: { event: record, day } }
 }
 
+type NamedEvent = DatedEvent & { readonly title: string }
+
+/** The events that are a series or a date of one, as `src/events` reads them. */
+export function toDatedEvents(items: Iterable<Stored>): readonly NamedEvent[] {
+  const events: NamedEvent[] = []
+  for (const { kind, record, fields } of items) {
+    if (kind !== EVENT || !(hasRule({ fields }) || isMember({ fields })))
+      continue
+    const time = asObject(fields["time"])
+    events.push({
+      id: record,
+      title: textOf(fields["title"]),
+      time: {
+        startsAt: new Date(textOf(time?.["startsAt"])),
+        endsAt: new Date(textOf(time?.["endsAt"])),
+      },
+      repeat: asObject(fields["repeat"]),
+      partOf: asObject(fields["partOf"]),
+    })
+  }
+  return events
+}
+
 /** Which day a rule gives does not depend on the hour, so any clock will do. */
 const anyClock = () => () => 0
 
@@ -203,21 +226,7 @@ const anyClock = () => () => 0
 export function findDatesOfSeries(
   items: Iterable<Stored>,
 ): ReadonlySet<string> {
-  const events: DatedEvent[] = []
-  for (const { kind, record, fields } of items) {
-    if (kind !== EVENT || !(hasRule({ fields }) || isMember({ fields })))
-      continue
-    const time = asObject(fields["time"])
-    events.push({
-      id: record,
-      time: {
-        startsAt: new Date(textOf(time?.["startsAt"])),
-        endsAt: new Date(textOf(time?.["endsAt"])),
-      },
-      repeat: asObject(fields["repeat"]),
-      partOf: asObject(fields["partOf"]),
-    })
-  }
+  const events = toDatedEvents(items)
   const { series } = openContent({ events, marks: [] }, anyClock)
   return new Set(
     series.flatMap(({ changed }) => changed.map(({ event }) => event.id)),
