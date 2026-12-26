@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { screen } from "storybook/test"
-import type { Contents } from "@timecalendar/client-core/sync"
+import type { Contents, FieldDifference } from "@timecalendar/client-core/sync"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import {
   DIFFERENCES,
   IDENTITIES,
@@ -8,6 +9,11 @@ import {
   STATES,
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
+import {
+  BASKET,
+  hideDate,
+  ON_FRIDAY,
+} from "@/modules/calendar/testing/weeklySeries"
 import {
   AccountStory,
   checkLayout,
@@ -20,6 +26,7 @@ import {
 } from "../testing/accountStories"
 import type { AccountStoryProps } from "../testing/accountStories"
 import { NO_REST } from "../testing/fakeAccount"
+import { openStoredSeries } from "../testing/unsentItems"
 
 /** Back from the sign-in page: the sheet opens by itself. */
 const arriving = (
@@ -188,6 +195,47 @@ export const Compare: Story = arriving(ask("full"), [
 ])
 export const CompareEnglishDark = inEnglishDark(Compare)
 export const ComparePhone = onPhone(Compare)
+
+const markOf = (day: string): FieldDifference => ({
+  kind: "dateMark",
+  record: getDerivedId("dateMark", BASKET.id, day),
+  name: "Basket",
+  field: "hidden",
+  onDevice: true,
+  inAccount: false,
+})
+
+/** The dates of two events that repeat: one changed, one removed, some that can differ. */
+export const CompareDates: Story = {
+  beforeEach: () =>
+    openStoredSeries({
+      rows: [BASKET, ON_FRIDAY],
+      marks: [hideDate("2026-10-22"), hideDate("2026-11-05")],
+    }),
+  args: {
+    ...Compare.args,
+    scene: {
+      ...Compare.args!.scene,
+      joinResult: {
+        contents: SHEETS.full.inAccount,
+        differences: [
+          markOf("2026-10-22"),
+          markOf("2026-11-05"),
+          {
+            kind: "personalEvent",
+            record: "badminton",
+            name: "Badminton",
+            field: "partOf",
+            onDevice: null,
+            inAccount: { event: "badminton-2025", day: "2026-10-27" },
+          },
+        ],
+      },
+    },
+  },
+}
+export const CompareDatesEnglishDark = inEnglishDark(CompareDates)
+export const CompareDatesPhone = onPhone(CompareDates)
 
 export const Failed: Story = arriving({ step: "failed", reason: "noSpace" })
 export const FailedEnglishDark = inEnglishDark(Failed)

@@ -40,7 +40,7 @@ function groupByItem(differences: readonly FieldDifference[]): Item[] {
   const items = new Map<string, Item>()
   const toKey = ({ kind, record }: FieldDifference) => `${kind}:${record}`
   const repeating = new Set(
-    differences.filter(({ field }) => field === "repeat").map(toKey),
+    differences.flatMap((one) => (one.field === "repeat" ? [toKey(one)] : [])),
   )
   for (const difference of differences) {
     const { field, name } = difference

@@ -270,9 +270,9 @@ export function replacedDates(
 ): ReadonlySet<string> {
   const content = { events: split(rows).inSeries, marks: [] }
   return new Set(
-    marks
-      .filter((mark) => markedDate(content, mark, intlClock).isReplaced)
-      .map(({ id }) => id),
+    marks.flatMap((mark) =>
+      markedDate(content, mark, intlClock).isReplaced ? [mark.id] : [],
+    ),
   )
 }
 

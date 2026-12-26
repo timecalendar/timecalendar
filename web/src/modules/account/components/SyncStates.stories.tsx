@@ -199,6 +199,26 @@ export const RefusedList: Story = {
 export const RefusedListEnglishDark = inEnglishDark(RefusedList)
 export const RefusedListPhone = onPhone(RefusedList)
 
+/** The account is full: it refused a date that the student removed. */
+export const RefusedDate: Story = {
+  args: {
+    scene: {
+      state: STATES.itemsRefused,
+      refused: [
+        ...REFUSED,
+        {
+          kind: "dateMark",
+          record: "mark",
+          name: "",
+          refused: [{ field: null, reason: "account_full" }],
+        },
+      ],
+    },
+    path: ["title", "state.view"],
+  },
+}
+export const RefusedDateEnglishDark = inEnglishDark(RefusedDate)
+
 export const OfferedTexts: Story = {
   args: { scene: { state: STATES.upToDate, offers: OFFERS } },
 }
