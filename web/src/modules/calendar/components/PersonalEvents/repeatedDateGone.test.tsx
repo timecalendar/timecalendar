@@ -384,3 +384,46 @@ describe("the form of a date that is gone", () => {
     expect(await repeatLine()).toHaveTextContent("Tous les jeudis")
   })
 })
+
+describe("an event that showed once, and that another place made repeat", () => {
+  // An account brings all of it at once: the rule, the cut on 5 November under another id,
+  // and the deletion of what was before.
+  const LATER: Row = {
+    ...BASKET,
+    id: "later",
+    time: {
+      start: "2026-11-05T17:30:00.000Z",
+      end: "2026-11-05T19:00:00.000Z",
+    },
+    repeat: { ...BASKET.repeat!, from: "2026-11-05" },
+    partOf: { event: BASKET.id, day: "2026-11-05" },
+  }
+
+  it.each([
+    ["nothing", () => Promise.resolve()],
+    ["every week", () => pickRepeat(/^Toutes les semaines/)],
+  ])("comes back alone, with %s picked before", async (_, pick) => {
+    await editDate("2026-10-26", "Jeudi 29 octobre", {
+      ...BASKET,
+      time: {
+        start: "2026-10-29T17:30:00.000Z",
+        end: "2026-10-29T19:00:00.000Z",
+      },
+      repeat: null,
+    })
+    await pick()
+    await act(() =>
+      write(async (tx) => {
+        await tx.remove("personalEvents", BASKET.id)
+        await tx.add("personalEvents", LATER)
+      }),
+    )
+    const others = shownDates()
+    expect(others).toHaveLength(7)
+    await isGoneAlone()
+    expect(await repeatLine()).toHaveTextContent("Jamais")
+    await saveIt()
+    expect(shownDates()).toEqual(["10-29 18:30 Basket", ...others])
+    expect(seriesCount()).toBe(1)
+  })
+})

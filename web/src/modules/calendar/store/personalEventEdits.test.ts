@@ -146,10 +146,25 @@ describe("the student's own events", () => {
       },
     )
 
-    it("are not added again with a rule, while their series is there", async () => {
-      await store(BASKET)
+    it.each<[string, SeenDate]>([
+      ["a date of a series", seen],
+      [
+        "an event that showed once, and repeats since under another id",
+        { ...seen, event: BASKET.id, name: null },
+      ],
+    ])("are not added again with a rule, as %s", async (_, on) => {
+      await store({
+        ...BASKET,
+        id: "later",
+        time: {
+          start: "2026-11-05T17:30:00.000Z",
+          end: "2026-11-05T19:00:00.000Z",
+        },
+        repeat: { ...(BASKET.repeat as Repeat), from: "2026-11-05" },
+        partOf: { event: BASKET.id, day: "2026-11-05" },
+      })
       const again = { ...fields, repeat: BASKET.repeat as Repeat }
-      const lost = { seen, withItsSeries: true }
+      const lost = { seen: on, withItsSeries: true }
       expect(await workspaceActions.addPersonalEvent(again, lost)).toBeNull()
       expect(rows()).toHaveLength(1)
       expect(failure()).toEqual({ reason: "eventChanged" })
