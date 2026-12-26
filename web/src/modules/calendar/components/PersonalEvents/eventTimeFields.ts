@@ -35,6 +35,8 @@ type Moment = {
 export type EventTimeFields = TypedDays & {
   /** What the form opened with. */
   first: EventTime
+  /** Its hours, or those typed over them, still on the day of `first`. */
+  asked: EventTime
   start: Moment
   end: Moment
   /** The day of the start, or the last one it had while its date is half typed. */
@@ -80,6 +82,27 @@ function typed(
   }
 }
 
+/** These were typed on the day of the start, and are asked for on the one of `first`. */
+function withAsked(
+  names: readonly (keyof EventTime)[],
+  fields: EventTimeFields,
+): EventTimeFields {
+  const { first, start, end, isEndDayTyped } = fields
+  const day = noonOf(fields.day)
+  const asked = { ...fields.asked }
+  const untouched = onDayOf(first, day, browserClock)
+  for (const name of names) {
+    const { value } = name === "startsAt" ? start : end
+    if (Number.isNaN(value.getTime())) continue
+    const time = { startsAt: day, endsAt: value }
+    if (name === "endsAt" && isEndDayTyped) asked[name] = value
+    else if (value.getTime() === untouched[name].getTime())
+      asked[name] = first[name]
+    else asked[name] = onDayOf(time, first.startsAt, browserClock).endsAt
+  }
+  return { ...fields, asked }
+}
+
 /** The event on screen, for the next start. A wrong or incomplete end has none. */
 const measured = (fields: EventTimeFields): EventTimeFields => {
   const [startsAt, endsAt] = [fields.start.value, fields.end.value]
@@ -97,6 +120,7 @@ export const fieldsOf = (first: EventTime): EventTimeFields => {
   const day = start.text.date
   return measured({
     first,
+    asked: first,
     start,
     end,
     day,
@@ -131,18 +155,18 @@ export function withStartText(
   const day = dayOf(start.text) ?? fields.day
   const next = { ...fields, start, day, beforeToggle: null }
   if (from && isWhole(start))
-    return {
+    return withAsked(["startsAt", "endsAt"], {
       ...next,
       end: momentAt(withStart(from, start.value).endsAt),
       isEndDateAsked: from.isEndDateAsked,
-    }
+    })
   const isShown = hasEndDate(fields)
-  return {
+  return withAsked(["startsAt"], {
     ...next,
     end: isShown ? fields.end : typed(fields.end, { date: day }),
     // It stays on screen when the start comes to its day.
     isEndDateAsked: isShown,
-  }
+  })
 }
 
 /** The student typed in the date of the start, while the event is on this day. */
@@ -153,6 +177,7 @@ export function withDayTyped(
 ): EventTimeFields {
   return {
     ...withStartText(fields, { date }),
+    asked: fields.asked,
     replacedDay: replacedDayAfter(fields.replacedDay, date, eventDay),
   }
 }
@@ -162,29 +187,19 @@ export function withDayMoved(
   fields: EventTimeFields,
   eventDay: string,
 ): EventTimeFields {
-  const { first, start, end, day, from, replacedDay, isEndDayTyped } = fields
-  if (replacedDay !== null || eventDay === day) return fields
-  const moved = <T extends EventTime>(time: T, days: TypedDays) =>
-    withEventMoved(time, first, days, noonOf(eventDay), browserClock)
+  const { asked, start, end, day, from, isEndDayTyped } = fields
+  if (fields.replacedDay !== null || eventDay === day) return fields
+  const time = withEventMoved(asked, fields, noonOf(eventDay), browserClock)
+  const date = daysAfter(end.text.date, daysBetween(day, eventDay))
   const next = {
     ...fields,
     day: eventDay,
-    from: from && moved(from, { replacedDay, isEndDayTyped: false }),
+    start: isWhole(start)
+      ? momentAt(time.startsAt)
+      : typed(start, { date: eventDay }),
+    from: from && { ...from, ...time },
     beforeToggle: null,
   }
-  // The other one is half typed: it goes as it was when the form opened.
-  const before = onDayOf(first, noonOf(day), browserClock)
-  const time = moved(
-    {
-      startsAt: isWhole(start) ? start.value : before.startsAt,
-      endsAt: isWhole(end) ? end.value : before.endsAt,
-    },
-    fields,
-  )
-  const date = daysAfter(end.text.date, daysBetween(day, eventDay))
-  next.start = isWhole(start)
-    ? momentAt(time.startsAt)
-    : typed(start, { date: eventDay })
   if (isWhole(end)) next.end = momentAt(time.endsAt)
   else if (!isEndDayTyped) next.end = typed(end, { date })
   return isEndDayTyped ? measured(next) : next
@@ -194,17 +209,20 @@ export const withEndText = (
   fields: EventTimeFields,
   part: Partial<DateTimeText>,
 ): EventTimeFields =>
-  measured({
-    ...fields,
-    end: typed(fields.end, part),
-    // It stays under the hand that types the day of the start in it.
-    isEndDateAsked: fields.isEndDateAsked || part.date !== undefined,
-    isEndDayTyped:
-      part.date === undefined
-        ? fields.isEndDayTyped
-        : daysBetween(fields.day, part.date) !== fields.nights,
-    beforeToggle: null,
-  })
+  withAsked(
+    ["endsAt"],
+    measured({
+      ...fields,
+      end: typed(fields.end, part),
+      // It stays under the hand that types the day of the start in it.
+      isEndDateAsked: fields.isEndDateAsked || part.date !== undefined,
+      isEndDayTyped:
+        part.date === undefined
+          ? fields.isEndDayTyped
+          : daysBetween(fields.day, part.date) !== fields.nights,
+      beforeToggle: null,
+    }),
+  )
 
 /**
  * Opens or closes the second date: the end is the day after the start, or the
@@ -212,13 +230,21 @@ export const withEndText = (
  */
 export function withEndDateToggled(fields: EventTimeFields): EventTimeFields {
   const { end, day, isEndDateAsked, isEndDayTyped, from, beforeToggle } = fields
-  if (beforeToggle) return { ...fields, ...beforeToggle, beforeToggle: null }
+  if (beforeToggle)
+    return withAsked(["endsAt"], {
+      ...fields,
+      ...beforeToggle,
+      beforeToggle: null,
+    })
   const opens = !hasEndDate(fields)
-  return measured({
-    ...fields,
-    end: typed(end, { date: opens ? daysAfter(day, 1) : day }),
-    isEndDateAsked: opens,
-    isEndDayTyped: false,
-    beforeToggle: { end, isEndDateAsked, isEndDayTyped, from },
-  })
+  return withAsked(
+    ["endsAt"],
+    measured({
+      ...fields,
+      end: typed(end, { date: opens ? daysAfter(day, 1) : day }),
+      isEndDateAsked: opens,
+      isEndDayTyped: false,
+      beforeToggle: { end, isEndDateAsked, isEndDayTyped, from },
+    }),
+  )
 }

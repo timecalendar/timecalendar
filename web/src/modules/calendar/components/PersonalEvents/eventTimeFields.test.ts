@@ -540,6 +540,31 @@ describe("an hour that a day does not have", () => {
       "29 04:15 > 07:00",
     ],
     [
+      "where the event goes, after a start that this day shows for it too",
+      [start("03:15"), leave, movedTo(28), end("05:00"), leave, movedTo(29)],
+      "29 03:15 > 05:00",
+    ],
+    [
+      "typed as another start, where the event goes, and an end typed there",
+      [start("02:45"), leave, movedTo(28), end("05:00"), leave, movedTo(29)],
+      "29 02:45 > 05:00",
+    ],
+    [
+      "typed as another start, then a day typed over the one that skips it: what was on screen",
+      [
+        start("02:45"),
+        leave,
+        movedTo(28),
+        (fields) => withDayTyped(fields, "2027-03-30", "2027-03-28"),
+      ],
+      "30 03:45 > 04:15",
+    ],
+    [
+      "where the event goes, its fields left there, and another start later",
+      [movedTo(28), leave, movedTo(29), leave, start("10:00")],
+      "29 10:00 > 11:30",
+    ],
+    [
       "the same, with the hour of the end half typed",
       [movedTo(28), noEnd, movedTo(29)],
       "29 02:15 > --",

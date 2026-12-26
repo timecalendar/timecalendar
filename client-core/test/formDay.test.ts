@@ -172,7 +172,6 @@ describe("what is typed by hand when the event goes to another day", () => {
   const after = (typed: Partial<TypedDays>) =>
     withEventMoved(
       night,
-      night,
       { replacedDay: null, isEndDayTyped: false, ...typed },
       day,
       paris,
@@ -196,53 +195,50 @@ describe("what is typed by hand when the event goes to another day", () => {
 })
 
 describe("an hour that the clocks skip on the day between", () => {
+  // No 02:15 on Sunday 28 March 2027 in Paris.
   const first = time("2027-03-26T02:15+01:00", "2027-03-26T03:45+01:00")
-  const [sunday, monday] = ["2027-03-28T12:00Z", "2027-03-29T12:00Z"].map(
-    (day) => new Date(day),
-  )
-  const move = (
-    from: ReturnType<typeof time>,
-    day: Date,
+  const show = (
+    typed: ReturnType<typeof time>,
+    day: string,
     isEndDayTyped = false,
   ) =>
     withEventMoved(
-      from,
-      first,
+      typed,
       { replacedDay: null, isEndDayTyped },
-      day,
+      new Date(`2027-03-${day}T12:00Z`),
       paris,
     )
-  const onSunday = move(first, sunday!)
 
   it("is there again on the next one", () => {
-    expect(onSunday).toEqual(
+    expect(show(first, "28")).toEqual(
       time("2027-03-28T03:15+02:00", "2027-03-28T03:45+02:00"),
     )
-    expect(move(onSunday, monday!)).toEqual(
+    expect(show(first, "29")).toEqual(
       time("2027-03-29T02:15+02:00", "2027-03-29T03:45+02:00"),
     )
   })
 
-  it("is there again beside an end that was typed meanwhile", () => {
-    const typed = { ...onSunday, endsAt: new Date("2027-03-28T05:00+02:00") }
-    expect(move(typed, monday!)).toEqual(
-      time("2027-03-29T02:15+02:00", "2027-03-29T05:00+02:00"),
+  it("keeps the start and the end that were typed, one before that day and one on it", () => {
+    const start = time("2027-03-26T03:15+01:00", "2027-03-26T04:45+01:00")
+    expect(show(start, "28")).toEqual(
+      time("2027-03-28T03:15+02:00", "2027-03-28T04:45+02:00"),
     )
-    expect(move(typed, monday!, true)).toEqual(
-      time("2027-03-29T02:15+02:00", "2027-03-28T05:00+02:00"),
+    const both = { ...start, endsAt: new Date("2027-03-26T05:00+01:00") }
+    expect(show(both, "29")).toEqual(
+      time("2027-03-29T03:15+02:00", "2027-03-29T05:00+02:00"),
     )
   })
 
-  it("stays the one that was typed meanwhile", () => {
-    const typed = { ...onSunday, startsAt: new Date("2027-03-28T03:30+02:00") }
-    expect(move(typed, monday!)).toEqual(
-      time("2027-03-29T03:30+02:00", "2027-03-29T03:45+02:00"),
+  it("is there again beside a day of the end that was typed meanwhile", () => {
+    const typed = { ...first, endsAt: new Date("2027-03-28T05:00+02:00") }
+    expect(show(typed, "29", true)).toEqual(
+      time("2027-03-29T02:15+02:00", "2027-03-28T05:00+02:00"),
     )
   })
 
   it("keeps the duration of an event that the change of hour turned over", () => {
     const late = time("2027-03-26T02:50+01:00", "2027-03-26T03:45+01:00")
-    expect(move(late, sunday!)).toEqual(
+    expect(show(late, "28")).toEqual(
       time("2027-03-28T03:50+02:00", "2027-03-28T04:45+02:00"),
     )
   })

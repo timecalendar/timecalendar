@@ -291,5 +291,40 @@ describe.each(OTHER_PLACES)(
         }),
       )
     })
+
+    it.each([
+      ["03:15", "2027-03-28 03:15  04:45", "01:15"],
+      ["02:45", "2027-03-28 03:45  04:15", "00:45"],
+    ])(
+      "keeps a start typed before, and an end typed on the way: %s",
+      async (typed, onSunday, saved) => {
+        await fill("Heure de début", typed)
+        await moveTo(28)
+        await itShows(onSunday)
+        await fill("Heure de fin", "05:00")
+        await moveTo(29)
+        await itShows(`2027-03-29 ${typed}  05:00`)
+        await questionTakesAnswers()
+        await saves()
+        await waitFor(() =>
+          expect(storedNight()).toEqual({
+            title: "Basket",
+            ...inMarch(29, saved, "03:00"),
+          }),
+        )
+      },
+    )
+
+    // A known limit: that day shows 02:15 at 03:15 too, so nothing says that it was typed.
+    it("does not save on that day a start of 03:15 that was typed before", async () => {
+      await fill("Heure de début", "03:15")
+      await moveTo(28)
+      await itShows("2027-03-28 03:15  04:45")
+      await questionTakesAnswers()
+      await saves()
+      await waitFor(() =>
+        expect(storedNight().start).toBe("2027-03-28T08:00:00.000Z"),
+      )
+    })
   },
 )
