@@ -72,7 +72,9 @@ beforeEach(() => {
   lea = servers.createStudent("lea", IDENTITIES.google)
   jest
     .spyOn(globalThis, "fetch")
-    .mockImplementation((input, init) => servers.serve(String(input), init))
+    .mockImplementation((input, init) =>
+      Promise.resolve(servers.serve(String(input), init)),
+    )
 })
 afterEach(() => void jest.useRealTimers())
 
