@@ -26,7 +26,8 @@ export const [first, second, third, fourth, last] = [
   "2026-11-05",
 ] as const
 
-export const club: Action = {
+type AddEvent = Extract<Action, { a: "addEvent" }>
+export const club: AddEvent = {
   a: "addEvent",
   d: laptop,
   title: "Club",
@@ -34,7 +35,7 @@ export const club: Action = {
   hour: ["18:00", 90],
   repeat: { until: last },
 }
-export const plain: Action = {
+export const plain: AddEvent = {
   a: "addEvent",
   d: laptop,
   title: "Club",
@@ -73,6 +74,13 @@ export const task = (d: number, on: On, text: string): Action => ({
   d,
   on,
   edit: { do: "task", text },
+})
+export const exam = (d: number, on: string): Action => ({
+  a: "editDate",
+  d,
+  on,
+  answer: "this",
+  edit: { do: "exam", exam: "yes" },
 })
 export const undo = (d: number): Action => ({ a: "undoEdit", d })
 export const isFull = (isFull: boolean): Action => ({

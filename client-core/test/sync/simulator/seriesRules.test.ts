@@ -132,14 +132,17 @@ describe("what a device or an account holds", () => {
     // No series of this name was ever there.
     breaks(() => holds(back))
     holds(event("series", { repeat: rule }))
+    const ended = event(BACK, { repeat: null, partOf: start })
+    breaks(() => holds(ended))
     holds(back)
+    // "Jamais" on it, later.
+    holds(ended)
     // Once more: it still names the first one.
     const record = getRestoredId(back)
     holds({ ...back, record })
     breaks(() => holds({ ...back, record: "another" }))
     const other = { ...start, day: "2027-01-05" }
     breaks(() => holds(event(BACK, { repeat: rule, partOf: other })))
-    breaks(() => holds(event(BACK, { repeat: null, partOf: start })))
   })
 
   it("names it too when the text of a line comes back under an id of its own", () => {
