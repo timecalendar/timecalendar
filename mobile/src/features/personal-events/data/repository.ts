@@ -117,17 +117,17 @@ export async function create({
 // The row of one event, also when an older version stored its id with spaces around it.
 // Every series comes with it.
 export function selectPersonalEventRow(
-  uid: string | readonly string[],
+  uid: string,
   reader: Pick<Transaction, "select"> = db,
 ) {
-  const ids = (typeof uid === "string" ? [uid] : uid).map((id) => id.trim())
+  const trimmed = uid.trim()
   return reader
     .select()
     .from(personalEvents)
     .where(
       or(
-        inArray(personalEvents.uid, ids),
-        inArray(trimmedId(personalEvents.uid), ids),
+        eq(personalEvents.uid, trimmed),
+        eq(trimmedId(personalEvents.uid), trimmed),
         inSeries(),
       ),
     )

@@ -37,6 +37,7 @@ import {
 import {
   isReadOnly,
   type PersonalEvent,
+  toDateOnScreen,
   usePersonalEvents,
 } from "@/features/personal-events/data"
 import { usePersonalEventDeletion } from "@/features/personal-events/edits"
@@ -203,7 +204,10 @@ export function PersonalEventsList() {
                     event={item}
                     uses24HourClock={uses24HourClock}
                     onDelete={() =>
-                      void deletion.requestDelete(item, item.title)
+                      void deletion.requestDelete(
+                        toDateOnScreen(item),
+                        item.title,
+                      )
                     }
                   />
                 </ListRowPositionContext.Provider>

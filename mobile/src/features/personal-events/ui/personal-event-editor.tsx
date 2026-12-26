@@ -23,6 +23,7 @@ import {
 import {
   type DateOnScreen,
   type PersonalEvent,
+  toDateOnScreen,
   useIsOnlyThisDate,
 } from "@/features/personal-events/data"
 import {
@@ -148,18 +149,13 @@ export function PersonalEventEditor({
   const isDone = useRef(false)
   const creation = useCreateEvent()
   const { start, question, failure } = usePersonalEventEdit()
-  const isOnlyThisDate = useIsOnlyThisDate(
-    existing,
-    initial,
-    { startsAt: values.startsAt, endsAt: values.endsAt },
-    displayZone,
-  )
-  /** The date of this form: the event can be on another day since. */
-  const asShown = ({ uid, day }: PersonalEvent): DateOnScreen => ({
-    uid,
-    day,
-    startsAt: initial.startsAt,
+  const isOnlyThisDate = useIsOnlyThisDate(existing, initial, {
+    startsAt: values.startsAt,
+    endsAt: values.endsAt,
   })
+  /** The date of this form: the event can be on another day since. */
+  const asShown = (event: PersonalEvent): DateOnScreen =>
+    toDateOnScreen({ ...event, startsAt: initial.startsAt })
   const dirty = isEventFormDirty(values, initial)
   const guard = useDiscardChangesGuard({ dirty, busy: saving })
 

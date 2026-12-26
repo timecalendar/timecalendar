@@ -41,11 +41,7 @@ jest.mock("@/db", () => {
     },
     personalEvents: { uid: "personalEvents.uid", __token: "personalEvents" },
     dateMarks: { __token: "dateMarks" },
-    inArray: (col: string, values: unknown[]) => ({
-      op: "inArray",
-      col,
-      values,
-    }),
+    inArray: (col: string) => ({ op: "inArray", col }),
     isNotNull: () => null,
     eq: jest.fn((col, val) => ({ op: "eq", col, val })),
     or: jest.fn((...terms) => ({ op: "or", terms })),
@@ -255,14 +251,12 @@ describe("useEventDetails", () => {
     // Routed onward under the trimmed uid, like every other surface.
     expect(result.current.event?.id).toBe("pers-1")
     // The personal lookup matches the exact uid OR the trimmed stored one,
-    // and takes the series too. It asks for the uid of the link and for the one on
-    // screen, which are the same here.
-    const values = ["pers-1", "pers-1"]
+    // and takes the series too.
     expect(mockWhere.personalEvents).toEqual({
       op: "or",
       terms: [
-        { op: "inArray", col: "personalEvents.uid", values },
-        { op: "inArray", col: "trimmed personalEvents.uid", values },
+        { op: "eq", col: "personalEvents.uid", val: "pers-1" },
+        { op: "eq", col: "trimmed personalEvents.uid", val: "pers-1" },
         expect.objectContaining({ op: "or" }),
       ],
     })

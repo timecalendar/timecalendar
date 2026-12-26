@@ -155,7 +155,7 @@ export const firstNameOf = (repeat: Repeat): Day =>
 const isCoveredByUnread = <E>({ starts, unread }: Family<E>, name: Day) =>
   unread.has(starts.filter((day) => day <= name).at(-1) ?? null)
 
-type OpenContent<E extends DatedEvent> = {
+export type OpenContent<E extends DatedEvent> = {
   series: Series<E>[]
   alone: ShownDate<E>[]
   /** The names of the changed dates that a part still gives or not: nobody can say here. */

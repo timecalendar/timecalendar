@@ -80,6 +80,7 @@ describe.each([
       rule: null,
       isOwn: false,
       isChanged: false,
+      family: BASKET.uid,
     })
     expect(repeatText(i18n.getFixedT("fr"), "fr", null)).toBe(
       "Répétition non prise en charge par cette version",
@@ -127,6 +128,7 @@ describe("a series cut on 22 October into a part whose zone this phone does not 
       rule: null,
       isOwn: true,
       isChanged: false,
+      family: BASKET.uid,
     })
     await expect(deleteEvent({ uid: "moved" })).rejects.toThrow(
       UnknownRuleError,

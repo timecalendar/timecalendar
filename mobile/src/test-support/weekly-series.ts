@@ -45,6 +45,7 @@ export const inSeries = (values: Partial<EventSeries> = {}): EventSeries => ({
   rule: readRepeat(BASKET_RULE, intlClock),
   isOwn: false,
   isChanged: false,
+  family: "basket",
   ...values,
 })
 

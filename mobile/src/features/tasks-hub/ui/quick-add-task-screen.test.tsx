@@ -170,6 +170,7 @@ describe("QuickAddTaskScreen", () => {
       {
         uid: "basket",
         day: "2026-12-24",
+        family: "basket",
         startsAt: new Date("2026-12-24T17:30:00Z"),
         zone: ZONE,
       },

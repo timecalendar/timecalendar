@@ -2,10 +2,10 @@ import { type Day, DAY_MS, isDay, numberOfDay } from "./days"
 import {
   type DatedContent,
   type DatedEvent,
-  gives,
   nameOf,
   openContent,
   readDateOf,
+  type OpenContent,
   type Series,
   type ShownDate,
 } from "./families"
@@ -192,40 +192,6 @@ export function findDate<E extends DatedEvent>(
   return dates.find((date) => date.event.id === event) ?? dates[0]
 }
 
-/**
- * The date that was open, where it is now. It keeps its name, whatever moved it. An event
- * that showed once had none: once it repeats, its date is the one that a rule puts on the
- * day of that moment, on the clock of the rule and before any change of that date alone. So
- * another date that was moved to that day is never taken. Nothing when the date shows no
- * more, or when nobody can say which of two it is.
- */
-export function findSame<E extends DatedEvent>(
-  content: DatedContent<E>,
-  {
-    event,
-    day,
-    startedAt,
-  }: { event: string; day: Day | null; startedAt: Date },
-  clock: ZoneClock,
-): ShownDate<E> | undefined {
-  const { series, alone } = openContent(content, clock)
-  const itself = alone.find((date) => date.event.id === event)
-  if (itself) return itself
-  const nameIn = ({ repeat, clock: ofRule }: Series<E>) =>
-    day ??
-    nameOf(repeat, Math.floor(ofRule.shownAt(startedAt.getTime()) / DAY_MS))
-  const family = familyWith(series, event)
-  const parts = family.filter((one) => gives(one, nameIn(one)))
-  const [name, ...others] = new Set(parts.map(nameIn))
-  if (name === undefined || others.length > 0) return undefined
-  const dates = datesNamed(family, name)
-  const named = parts.find((one) => one.event.id === event)
-  return (
-    dates.find((date) => date.event === named?.event) ??
-    (dates.length === 1 ? dates[0] : undefined)
-  )
-}
-
 /** Every part of the series that an event is in, also once that part is gone. */
 function familyWith<E extends DatedEvent>(
   series: readonly Series<E>[],
@@ -255,26 +221,34 @@ function datesNamed<E extends DatedEvent>(
 }
 
 /**
- * The events that show the date of this name, on whatever day. More than one when two
- * devices changed the same date, or cut its series there, without knowing of each other.
+ * Where the date of this name shows, on whatever day: in each event of its own that holds
+ * it, also when no rule gives it any more, or in the series. More than one when two devices
+ * changed the same date, or cut its series there, without knowing of each other.
  */
-export function eventsOfDate<E extends DatedEvent>(
-  content: DatedContent<E>,
+export function datesOfName<E extends DatedEvent>(
+  { series, alone }: OpenContent<E>,
   { event: family, day }: DateOf,
-  clock: ZoneClock,
-): E[] {
-  const { series, alone } = openContent(content, clock)
+): ShownDate<E>[] {
   const own = alone.filter(({ event: { repeat, partOf } }) => {
     const name = repeat ? null : readDateOf(partOf)
     return name?.event === family && name.day === day
   })
-  if (own.length > 0) return own.map(({ event }) => event)
+  if (own.length > 0) return own
   return series
-    .filter(
-      (one) => one.family === family && gives(one, day) && !one.hidden.has(day),
-    )
-    .map(({ event }) => event)
+    .filter((one) => one.family === family)
+    .flatMap((one) => {
+      const number = numberOfDay(day) + one.repeat.shift
+      return [...datesOf(one, number, number)]
+    })
 }
+
+/** The events that show the date of this name. */
+export const eventsOfDate = <E extends DatedEvent>(
+  content: DatedContent<E>,
+  name: DateOf,
+  clock: ZoneClock,
+): E[] =>
+  datesOfName(openContent(content, clock), name).map(({ event }) => event)
 
 /** Its first date that still shows, which is where the tasks of the series are. */
 export function firstOf<E extends DatedEvent>(

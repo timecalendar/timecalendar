@@ -3,6 +3,7 @@ import {
   dateFormValuesOf,
   datesBetween,
   planAnswer,
+  seenOf,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEdit,
@@ -69,12 +70,7 @@ export function requestOn(
   day: string,
   edit: SeriesEdit = { do: "delete" },
 ): SeriesRequest {
-  const date = dateOn(content, day)
-  return {
-    open: { event: date.event.id, day: date.day },
-    shownAt: date.startsAt,
-    edit,
-  }
+  return { ...seenOf(dateOn(content, day)), edit }
 }
 
 /** Another title, and other hours when they are given. */

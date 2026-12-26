@@ -5,6 +5,7 @@ import {
   dateFormValuesOf,
   type EventFormValues,
   planSeriesEdit,
+  seenOf,
   type SeriesContent,
   type SeriesEvent,
   type SeriesQuestion,
@@ -29,6 +30,7 @@ import {
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { readContent, storeContent } from "@/test-support/series-content"
 
+import { ofSeenDate } from "./dates"
 import { askSeries, editSeries, holdDate } from "./series-edits"
 
 // Edits of a family at random, some while another edit comes under the question. Each one is
@@ -99,9 +101,8 @@ let count = 0
 
 /** What the student does to one date of the screen. */
 function drawRequest(random: Random, { date }: Row): SeriesRequest {
-  const open = { event: date.event.id, day: date.day }
-  const shownAt = date.startsAt
-  if (random.isTrue(0.35)) return { open, shownAt, edit: { do: "delete" } }
+  const seen = seenOf(date)
+  if (random.isTrue(0.35)) return { ...seen, edit: { do: "delete" } }
   const opened = dateFormValuesOf(date)
   const saved: EventFormValues = { ...opened }
   count += 1
@@ -114,7 +115,7 @@ function drawRequest(random: Random, { date }: Row): SeriesRequest {
     saved.startsAt = new Date(opened.startsAt.getTime() + moved)
     saved.endsAt = new Date(opened.endsAt.getTime() + moved)
   }
-  return { open, shownAt, edit: { do: "change", form: { opened, saved } } }
+  return { ...seen, edit: { do: "change", form: { opened, saved } } }
 }
 
 const rowsOf = (content: SeriesContent) => calendarOf(content, RANGE)
@@ -189,14 +190,9 @@ function play(seed: number) {
   const hold = () => {
     const row = pickRow()
     if (!row) return
-    const { event, day, startsAt } = row.date
+    const { startsAt } = row.date
     const before = wholeOf(readContent())
-    const date = {
-      uid: event.id,
-      day: day ?? undefined,
-      startsAt,
-      zone: ZONE,
-    }
+    const date = { ...ofSeenDate(seenOf(row.date)), zone: ZONE }
     const own = db.transaction((tx) => holdDate(tx, date))
     const after = readContent()
     expect(wholeOf(after)).toEqual(before)

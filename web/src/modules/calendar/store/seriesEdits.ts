@@ -4,12 +4,14 @@ import {
   type DateOf,
   eventsOfDate,
   familyOf,
+  findDate,
   findShown,
   intlClock,
   isSameValue,
-  type OpenDate,
   planAnswer,
   planOwnDate,
+  type SeenDate,
+  seenOf,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEvent,
@@ -248,7 +250,7 @@ export type SeriesResult =
   | {
       status: "saved"
       /** The date where the edit left it. Null once it is deleted. */
-      shown: OpenDate | null
+      shown: SeenDate | null
       undo: WorkspaceWork<void>
     }
   /** The rows changed since the question: nothing is written. */
@@ -298,16 +300,33 @@ export const editSeries =
  */
 export async function holdDate(
   tx: WorkspaceTransaction,
-  shown: Pick<SeriesRequest, "open" | "shownAt">,
+  seen: SeenDate,
   only?: string,
 ): Promise<string | null> {
   const content = await readContent(tx)
-  const now = findShown(content, shown, browserClock)
+  const now = findShown(content, seen, browserClock)
   if (only !== undefined && now?.event.id !== only) return null
-  const plan = planOwnDate(content, shown, browserClock, createIds())
+  const plan = planOwnDate(content, seen, browserClock, createIds())
   if (!plan) return null
   await applyWrites(tx.withoutUndo, plan.writes)
   return plan.event
+}
+
+/** Where the tasks of an event show. Null when it shows no date. */
+export function dateOfTasks(rows: SeriesRows, id: string): SeenDate | null {
+  const open = { event: id, day: null }
+  const date = findDate(seriesContentOf(rows), open, intlClock)
+  return date?.event.id === id ? seenOf(date) : null
+}
+
+/** Whether this event shows that date, and no other one. */
+export async function isOnlyDate(
+  tx: WorkspaceTransaction,
+  id: string,
+  seen: SeenDate,
+): Promise<boolean> {
+  const date = findShown(await readContent(tx), seen, browserClock)
+  return date?.event.id === id && !date.event.repeat
 }
 
 /** The ids of the events that show the date of this name now. */

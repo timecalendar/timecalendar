@@ -1,4 +1,5 @@
 import { copyClass } from "@timecalendar/client-core/classes"
+import type { SeenDate } from "@timecalendar/client-core/events"
 import {
   cleanTaskText,
   moveTask as findMove,
@@ -12,15 +13,16 @@ import {
   findClassNow,
   readTimetable,
 } from "../business/classMarks"
+import { seenDateOf } from "../business/personalEvents"
 import {
   matchWorkspaceTasks,
   rowOfTask,
   type Task,
   type TaskTarget,
 } from "../business/tasks"
-import { holdDate, idsShowing } from "./seriesEdits"
+import { holdDate, idsShowing, isOnlyDate } from "./seriesEdits"
 import { EventChangedError } from "./storeErrors"
-import { hasOwner, newId, repeatOf } from "./workspaceEdits"
+import { hasOwner, newId } from "./workspaceEdits"
 import { type EventCache, mergeTimetables } from "./workspaceView"
 import type { WorkspaceTransaction, WorkspaceWork } from "./workspaceWriter"
 
@@ -77,12 +79,10 @@ const savePositions = async (
  */
 async function findEvent(
   tx: WorkspaceTransaction,
-  { personalId: id, day, start }: TaskTarget & { personalId: string },
+  { personalId, ...shown }: TaskTarget & { personalId: string },
   leftOn: string | undefined,
 ): Promise<string> {
-  if ((await repeatOf(tx, id))?.isOwn) return id
-  const open = { event: id, day: day ?? null }
-  const event = await holdDate(tx, { open, shownAt: new Date(start) }, leftOn)
+  const event = await holdDate(tx, seenDateOf(personalId, shown), leftOn)
   if (!event) throw new EventChangedError()
   return event
 }
@@ -148,11 +148,17 @@ export const addTask =
 
 /**
  * Changes the text of a task, as the screen shows it. One that was removed while
- * the student typed is added again, as `again`: what is typed is never lost. Not when its
- * event is gone too, or repeats: the text then stays in its field.
+ * the student typed is added again, as `again`: what is typed is never lost. Not when the
+ * event of the student that had it on the date `on` is gone too, or shows another date: the
+ * text then stays in its field.
  */
 export const saveTaskText =
-  (shown: Task, typed: string, again = newId()): WorkspaceWork<boolean> =>
+  (
+    shown: Task,
+    typed: string,
+    again = newId(),
+    on: SeenDate | null = null,
+  ): WorkspaceWork<boolean> =>
   async (tx) => {
     if (validateTaskText(typed)) return false
     const text = cleanTaskText(typed)
@@ -164,10 +170,11 @@ export const saveTaskText =
     const row = { ...rowOfTask(shown), id: again, text }
     // The tasks of a series show on its first date, which can be another one since.
     const { owner } = row
-    const repeat =
-      typeof owner === "string" ? await repeatOf(tx, owner) : undefined
-    const isOnce = !repeat || repeat.isOwn
-    if (!isOnce || !(await hasOwner(tx, row))) throw new EventChangedError()
+    const isThere =
+      typeof owner === "string"
+        ? on !== null && (await isOnlyDate(tx, owner, on))
+        : await hasOwner(tx, row)
+    if (!isThere) throw new EventChangedError()
     await tx.add("tasks", row)
     return true
   }

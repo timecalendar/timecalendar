@@ -1,6 +1,17 @@
 import { type AnswerDates, datesDeleted, datesOfAnswer } from "./answerDates"
-import { datesBetween, findDate, findSame } from "./dates"
-import type { DatedContent, DatedEvent, ShownDate } from "./families"
+import { datesBetween, datesOfName, findDate } from "./dates"
+import { DAY_MS, dayOfNumber, numberOfDay } from "./days"
+import {
+  type DatedContent,
+  type DatedEvent,
+  familyOf,
+  type OpenContent,
+  openContent,
+  readDateOf,
+  type ShownDate,
+} from "./families"
+import { startOf } from "./openDate"
+import type { DateOf } from "./repeat"
 import type {
   OpenDate,
   SeriesAnswer,
@@ -23,18 +34,32 @@ export type StudentClock = {
   isSameDay: (a: Date, b: Date) => boolean
 }
 
-/** What the student does, and on which date. */
-export type SeriesRequest = {
+/**
+ * A date as a screen shows it. Its name says which date it is: `family`, the first series
+ * of its family, and the day of `open`. Nothing else tells it later: an edit elsewhere can
+ * give its event to another date, or take it out of its family. An event that shows once
+ * has no day, and its id is its name: `family` is that id.
+ */
+export type SeenDate = {
   open: OpenDate
-  /** When this date started on the screen. */
+  family: string
+  /** When it started on the screen. */
   shownAt: Date
-  edit: SeriesEdit
 }
 
-/** Where open details saw their date last, and the event that they were opened on. */
-export type LastSeen = Pick<SeriesRequest, "open" | "shownAt"> & {
-  openedAs: string
-}
+/** What the student does, and on which date. */
+export type SeriesRequest = SeenDate & { edit: SeriesEdit }
+
+/** What a screen keeps of a date that it shows. */
+export const seenOf = <E extends DatedEvent>({
+  event,
+  day,
+  startsAt,
+}: ShownDate<E>): SeenDate => ({
+  open: { event: event.id, day },
+  family: day === null ? event.id : familyOf(event),
+  shownAt: startsAt,
+})
 
 /** A question and all that it says, from the same content. */
 export type AskedQuestion = {
@@ -56,47 +81,107 @@ const answersOf = (question: SeriesQuestion): readonly SeriesAnswer[] =>
     ? question.answers.map(({ answer }) => answer)
     : [question.answer]
 
+/** The name of a date. Null for an event that shows once, and for a rule not understood. */
+function nameOfDate({ event, day }: ShownDate<DatedEvent>): DateOf | null {
+  if (day !== null) return { event: familyOf(event), day }
+  return event.repeat ? null : readDateOf(event.partOf)
+}
+
 /**
- * The date of the screen, where it is now: every screen and every write asks it here. A
- * series that repeats no more keeps its id, and nothing says which of its dates is left:
- * it is the one that was open only when it starts at the same moment.
+ * The name to look for. An event that showed once had none: the day where it starts to
+ * repeat gives one to its first date, and a later change of the series keeps it.
+ */
+function nameNow<E extends DatedEvent>(
+  { series }: OpenContent<E>,
+  { open, family, shownAt }: SeenDate,
+): DateOf | null {
+  if (open.day !== null) return { event: family, day: open.day }
+  const own = series.find(({ event }) => event.id === open.event)
+  if (!own) return null
+  const day = dayOfNumber(
+    Math.floor(own.clock.shownAt(shownAt.getTime()) / DAY_MS),
+  )
+  return startOf(own) === day ? { event: own.family, day } : null
+}
+
+/**
+ * An event showed once, then repeated, and its date was removed: "Jamais" can leave the
+ * event with another date of that time. The mark of its first date says so, and it stays
+ * when it hides nothing any more.
+ */
+const wasRemoved = (
+  { marks }: DatedContent<DatedEvent>,
+  { open, shownAt }: SeenDate,
+  name: DateOf | null,
+) =>
+  marks.some(
+    ({ date: { event, day } }) =>
+      event === open.event &&
+      // The zone of a rule that is gone is not known.
+      Math.abs(numberOfDay(day) - Math.floor(shownAt.getTime() / DAY_MS)) <=
+        1 &&
+      // A first date with a task has one too.
+      !(event === name?.event && day === name.day),
+  )
+
+/**
+ * The guard of `findShown`: whether a date is the one of the screen. It has the same name,
+ * or no name any more, and is then the same event at the same moment.
+ */
+function isSeen<E extends DatedEvent>(
+  content: DatedContent<E>,
+  date: ShownDate<E>,
+  name: DateOf | null,
+  seen: SeenDate,
+): boolean {
+  const isItself = date.event.id === seen.open.event
+  const isThen = isItself && date.startsAt.getTime() === seen.shownAt.getTime()
+  if (seen.open.day === null) {
+    if (!isThen && wasRemoved(content, seen, name)) return false
+    if (isItself && !date.event.repeat) return true
+  }
+  const own = nameOfDate(date)
+  if (!own) return isThen
+  return own.event === name?.event && own.day === name.day
+}
+
+/**
+ * The date of the screen, where it is now, or nothing: every screen and every write asks
+ * it here. A date that is gone by mistake costs one tap, and a text on another date costs
+ * more: whatever finds a date, `isSeen` has the last word.
  */
 export function findShown<E extends DatedEvent>(
   content: DatedContent<E>,
-  { open, shownAt }: Pick<SeriesRequest, "open" | "shownAt">,
+  seen: SeenDate,
   { clock }: Pick<StudentClock, "clock">,
 ): ShownDate<E> | null {
-  const date = findSame(content, { ...open, startedAt: shownAt }, clock)
-  if (!date) return null
-  const isSameDate =
-    open.day === null ||
-    date.day !== null ||
-    date.startsAt.getTime() === shownAt.getTime()
-  return isSameDate ? date : null
+  const { event } = seen.open
+  const opened = openContent(content, clock)
+  const name = nameNow(opened, seen)
+  const own = content.events.find(({ id }) => id === event)
+  // An event that left its family took its dates with it. The name is then the one of a
+  // date of another part.
+  const isOfFamily = !own || familyOf(own) === name?.event
+  const named = name && isOfFamily ? datesOfName(opened, name) : []
+  const [other, ...others] = named
+  // Two devices edited it without knowing: nobody can say which one it is. When a part is
+  // gone, an undo gives its dates back to the first series, and another part can be the
+  // one of the other device.
+  const isSure =
+    others.length === 0 &&
+    (own || event === name?.event || other?.event.id === name?.event)
+  const date =
+    named.find((one) => one.event.id === event) ??
+    (isSure ? other : undefined) ??
+    opened.alone.find((one) => one.event.id === event)
+  return date && isSeen(content, date, name, seen) ? date : null
 }
 
-/**
- * The same for details that stay open, and follow the date at each change. It is where it
- * was last, or in the event that was opened: an undo can remove its own event since.
- */
-export function findFollowed<E extends DatedEvent>(
-  content: DatedContent<E>,
-  { openedAs, ...last }: LastSeen,
-  student: Pick<StudentClock, "clock">,
-): ShownDate<E> | null {
-  const { event, day } = last.open
-  const shown = findShown(content, last, student)
-  if (shown || day === null || event === openedAs) return shown
-  const first = { ...last, open: { event: openedAs, day } }
-  return findShown(content, first, student)
-}
-
-/** The date can be in another series since, when its own was cut elsewhere. */
+/** The open date for an edit: it can be in another event since. */
 export const followDate = (
   open: OpenDate,
   { event, day }: ShownDate<SeriesEvent>,
-): OpenDate =>
-  open.day !== null && day !== null ? { event: event.id, day } : open
+): OpenDate => (open.day === null ? open : { event: event.id, day })
 
 /** Null when the edit cannot be written: often, the date shows no more. */
 export function askAbout(
@@ -190,11 +275,11 @@ export function planAnswer(
  */
 export function planOwnDate(
   content: SeriesContent,
-  shown: Pick<SeriesRequest, "open" | "shownAt">,
+  seen: SeenDate,
   student: Pick<StudentClock, "clock">,
   ids: SeriesIds,
 ): SeriesPlan | null {
-  const date = findShown(content, shown, student)
+  const date = findShown(content, seen, student)
   if (!date) return null
   const edit = { do: "own" } as const
   const open = { event: date.event.id, day: date.day }
@@ -205,21 +290,36 @@ export function planOwnDate(
     : null
 }
 
-/** The date that an edit leaves open, by the `event` of its plan that holds it now. */
+/**
+ * The date that an edit of this device leaves open, by the `event` of its plan that holds
+ * it now. Read it from the content that the plan was just written to. Null when it shows
+ * no more.
+ */
 export function shownAfter(
   content: SeriesContent,
   event: string,
-  { open, edit }: Pick<SeriesRequest, "open" | "edit">,
+  { open, edit }: SeriesRequest,
   clock: ZoneClock,
-): OpenDate {
-  if (edit.do !== "change") return { ...open, event }
-  const { startsAt, endsAt } = edit.form.saved
-  const range = { from: startsAt, to: new Date(endsAt.getTime() + 1) }
-  const saved = datesBetween(content, range, clock).find(
-    (one) =>
-      one.event.id === event && one.startsAt.getTime() === startsAt.getTime(),
-  )
-  // Another device can change the hours while the form is open.
-  const date = saved ?? findDate(content, { event, day: open.day }, clock)
-  return { event, day: date ? date.day : open.day }
+): SeenDate | null {
+  const saved = edit.do === "change" ? edit.form.saved.startsAt : null
+  const range = saved && {
+    from: saved,
+    to: new Date(saved.getTime() + 1),
+  }
+  const date =
+    (range &&
+      datesBetween(content, range, clock).find(
+        (one) =>
+          one.event.id === event &&
+          one.startsAt.getTime() === range.from.getTime(),
+      )) ??
+    // Another device can change the hours while the form is open.
+    findDate(content, { event, day: open.day }, clock)
+  return date?.event.id === event ? seenOf(date) : null
 }
+
+/** Whether a screen is still on this date, wherever it went since. */
+export const isSameSeen = (a: SeenDate, b: SeenDate): boolean =>
+  a.open.day === b.open.day &&
+  a.family === b.family &&
+  (a.open.day !== null || a.open.event === b.open.event)

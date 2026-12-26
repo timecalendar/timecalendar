@@ -1,13 +1,17 @@
+import { isSameSeen } from "@timecalendar/client-core/events"
 import { useEffect, useEffectEvent, useState } from "react"
 
 import {
-  type EventDate,
   type EventDetails,
   eventKey,
   useEventDetails,
 } from "@/features/calendar/data"
+import {
+  type DateOnScreen,
+  toDateOnScreen,
+  toSeenDate,
+} from "@/features/personal-events/data"
 import { onMovedDate } from "@/features/personal-events/edits"
-import { useDisplayZone } from "@/features/settings/prefs"
 
 /**
  * How long a date of a series can be missing before its details close. An edit from another
@@ -25,37 +29,39 @@ interface Shown {
   event: EventDetails | null
   /** That event as a text, to know when it changed. */
   text: string | null
-  /** The student moved the date: what `date` names now is taken as it is. */
-  isMoved: boolean
+  /** The date as the student's own edit left it, until the rows have it. */
+  next: DateOnScreen | null
   /** The date is missing for too long. */
   isGone: boolean
 }
 
-const dateOf = ({ id, day }: EventDetails): EventDate => ({ uid: id, day })
-
-const placeOf = (event: EventDetails | null, zone: string) =>
-  event ? { ...dateOf(event), startsAt: event.startsAt, zone } : undefined
+/** Where the date is: every later read finds that one again, or nothing. */
+function placeOf({ event, next }: Shown): DateOnScreen | undefined {
+  if (next || !event) return next ?? undefined
+  const { id: uid, day, series, startsAt } = event
+  return toDateOnScreen({ uid, day, series, startsAt })
+}
 
 /** The link can still have the name that the date had in its series. */
-function isNameOf({ date, event }: Shown, name: EventDate): boolean {
-  const key = eventKey(name)
+function isOnDate(shown: Shown, date: DateOnScreen): boolean {
+  const { uid, day } = shown.date
+  const place = placeOf(shown)
   return (
-    (event !== null && eventKey(dateOf(event)) === key) ||
-    (date.uid !== undefined &&
-      eventKey({ uid: date.uid, day: date.day }) === key)
+    (place !== undefined && isSameSeen(toSeenDate(place), toSeenDate(date))) ||
+    (uid !== undefined && eventKey({ uid, day }) === eventKey(date))
   )
 }
 
 /** An event that shows once is said to be gone at once. */
-const canBeAway = ({ event, isMoved }: Shown): boolean =>
-  event !== null && (event.series !== undefined || isMoved)
+const canBeAway = ({ event, next }: Shown): boolean =>
+  event !== null && (event.series !== undefined || next !== null)
 
 /**
  * The rows of before the student's edit can still be there: under the name of an event that
  * repeats no more, they have a date with a day.
  */
-const withoutOld = (event: EventDetails | null, { isMoved, date }: Shown) =>
-  isMoved && event?.day !== date.day ? null : event
+const withoutOld = (event: EventDetails | null, { next }: Shown) =>
+  next && event?.day !== next.day ? null : event
 
 /** Tells when this date is missing for too long. */
 function useWhenMissing(date: string | null, onGone: () => void) {
@@ -74,34 +80,29 @@ function useWhenMissing(date: string | null, onGone: () => void) {
  * the details have to close.
  */
 export function useShownEvent(uid: string | undefined, day?: string) {
-  const zone = useDisplayZone()
   const asked = eventKey({ uid: uid ?? "", day })
   const opened: Shown = {
     asked,
     date: { uid, day },
     event: null,
     text: null,
-    isMoved: false,
+    next: null,
     isGone: false,
   }
   const [state, setState] = useState(opened)
   const shown = state.asked === asked ? state : opened
-  const { date, event: last, isMoved } = shown
-  const read = useEventDetails(
-    date.uid,
-    date.day,
-    isMoved ? undefined : placeOf(last, zone),
-  )
+  const { date, event: last, next } = shown
+  const read = useEventDetails(date.uid, date.day, placeOf(shown))
 
   const found = withoutOld(read.event, shown)
   const event = found?.kind === "personal" ? found : null
   const text = event && JSON.stringify(event)
-  if (event && (text !== shown.text || isMoved || shown.isGone)) {
-    setState({ asked, date, event, text, isMoved: false, isGone: false })
+  if (event && (text !== shown.text || next || shown.isGone)) {
+    setState({ asked, date, event, text, next: null, isGone: false })
   }
 
-  const follow = useEffectEvent((from: EventDate, to: EventDate) => {
-    if (isNameOf(shown, from)) setState({ ...shown, date: to, isMoved: true })
+  const follow = useEffectEvent((from: DateOnScreen, to: DateOnScreen) => {
+    if (isOnDate(shown, from)) setState({ ...shown, date: to, next: to })
   })
   useEffect(() => onMovedDate((from, to) => follow(from, to)), [])
 

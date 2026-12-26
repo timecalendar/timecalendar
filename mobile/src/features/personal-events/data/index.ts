@@ -1,12 +1,15 @@
 export {
+  type DateOnScreen,
   eventAtDate,
   type EventSeries,
   firstDates,
-  type LastShown,
   nextDates,
+  ofSeenDate,
   type PersonalEventRow,
   readRule,
   type StoredEvents,
+  toDateOnScreen,
+  toSeenDate,
 } from "./dates"
 export {
   useIsOnlyThisDate,
@@ -28,14 +31,13 @@ export {
   askSeries,
   type DateOfTasks,
   dateOfTasks,
-  type DateOnScreen,
   type DateToHold,
   editSeries,
   EventChangedError,
   holdDate,
+  isOnlyDate,
   refuseManyDates,
   refuseOtherDate,
-  toOpenDate,
 } from "./series-edits"
 export { type PersonalEvent, rowToEvent } from "./types"
 // The uid generator lives on the @/db seam (newId); re-exported here so form/ and

@@ -6,8 +6,8 @@ import type {
 import { EventTypeEnum as EventTypeEnumValues } from "@/api/generated/timeCalendar.schemas"
 import { calendarEvents, db, eq, isoToDate, sql, useLiveQuery } from "@/db"
 import {
+  type DateOnScreen,
   type EventSeries,
-  type LastShown,
   type PersonalEventRow,
   usePersonalEventRow,
 } from "@/features/personal-events/data"
@@ -197,7 +197,7 @@ export interface UseEventDetails {
 export function useEventDetails(
   uid: string | undefined,
   day?: string,
-  last?: LastShown,
+  last?: DateOnScreen,
 ): UseEventDetails {
   const synced = useLiveQuery(
     db

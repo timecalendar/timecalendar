@@ -718,27 +718,40 @@ days that the student sees. `shownAfter` takes the clock alone, and `followDate`
 
 | Function        | What it says                                                                         |
 | --------------- | ------------------------------------------------------------------------------------ |
-| `findShown`     | The date on screen, where it is now. Null when it is gone                            |
-| `findFollowed`  | The same for details that stay open, and follow it at each change                    |
-| `followDate`    | Its name now: a cut can have given it to another series                              |
+| `seenOf`        | What a screen keeps of a date that it shows: a `SeenDate`                            |
+| `findShown`     | That date, where it is now. Null when it is gone                                     |
+| `isSameSeen`    | Whether two of these are the same date                                               |
+| `followDate`    | Its name for an edit: a cut can have given it to another series                      |
 | `askAbout`      | The question, with the days of each answer. Null when the edit cannot be written     |
 | `saysSameDates` | Whether two of these questions name the same days, and count as many that are over   |
 | `planAnswer`    | The plan of an answer. Null when the question would say other days now: ask it again |
 | `planOwnDate`   | The plan that gives a date an event of its own, before it gets a task                |
-| `shownAfter`    | The date that the edit leaves on screen                                              |
+| `shownAfter`    | The `SeenDate` that the edit leaves on screen. Null when it shows no more            |
 
 **Only `findShown` says which date the open one has become**: the details, the forms, the
-tasks, the undo and the list of a new task all ask it. A date keeps its name, so it is found
-wherever it is now. An event that showed once had no name: once it repeats, its date is the
-one that a rule puts on the day of `shownAt`, on the clock of that rule and with the shift of
-that part. Another date that was moved to that day is never taken. It is gone when it was
-removed, when no rule puts a date there, or when two dates or two events could be it: a date
-that is gone by mistake costs one tap, and a task on the wrong date costs more. A date of a
-series that repeats no more is the event that is left when it starts at the same moment, and
-is gone otherwise. A screen that stays open keeps where the date was last, its event, its name
-and its start, and asks `findFollowed` from there.
-`test/shownDates.test.ts` has the cases, and `test/randomShownDates.test.ts` plays random
-edits.
+tasks, the undo, a deletion and the list of a new task all ask it, with the `SeenDate` that
+their screen keeps. That one holds the name of the date, `family` and `open.day`, its event
+and its start. An event that shows once has its id as its name.
+
+**One guard has the last word, whatever found the date**: it has the same name, or it is
+gone. Another date has another name, so neither a task nor a deletion can reach
+it. Three cases have no name to compare:
+
+- An event that showed once and shows once still is the same by its id, on any day.
+- One that showed once and repeats since has a name from then on: the day where its rule
+  starts, when the student saw it on that day. On any other day, it is gone.
+- A series that stopped leaves its event without a name. It is the date of the screen when
+  it is the same event, at the same moment.
+
+An edit of this device gives another name when it moves the date or makes it an event of its
+own. The screen then takes what `shownAfter` says, and its undo gives back the `SeenDate` of
+before.
+
+A date is also gone when nobody can say where it is: two events have its name, or its part
+is gone and another part than the first series has that name. A date that is gone by mistake
+costs one tap, and a task on the wrong date costs more. `test/shownDates.test.ts` has the
+cases. `test/seenDateRounds.ts` plays random edits, and its judge follows the name without
+`findShown`: `test/randomShownDates.test.ts` runs it on the rules, and each app on its store.
 
 A deletion that asks nothing is refused when the event is no longer on the day where the
 student saw it (`shownAt`).

@@ -27,7 +27,7 @@ import {
   saveTaskOwnersAtStart,
   saveTaskPositionsAtStart,
 } from "@/features/event-checklists/data"
-import { getById } from "@/features/personal-events/data"
+import { getById, toSeenDate } from "@/features/personal-events/data"
 import {
   askSeries,
   EventChangedError,
@@ -579,13 +579,15 @@ describe("a subject whose name at the school waits in a copy", () => {
 describe("an event whose rule waits, after a start that never found room", () => {
   const ON_SCREEN = {
     uid: "event-1",
+    family: "event-1",
     startsAt: new Date("2027-01-11T08:00:00Z"),
     zone: "Europe/Paris",
   }
   const askDeletion = () => {
-    const open = { event: ON_SCREEN.uid, day: null }
-    const shownAt = ON_SCREEN.startsAt
-    const request = { open, shownAt, edit: { do: "delete" as const } }
+    const request = {
+      ...toSeenDate(ON_SCREEN),
+      edit: { do: "delete" as const },
+    }
     const { status } = askSeries(request, "Europe/Paris")
     if (status !== "asked") throw new EventChangedError()
   }

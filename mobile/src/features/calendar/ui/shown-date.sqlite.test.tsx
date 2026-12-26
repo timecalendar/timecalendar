@@ -8,10 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native"
-import type {
-  EventFormValues,
-  SeriesEdit,
-} from "@timecalendar/client-core/events"
+import type { EventFormValues } from "@timecalendar/client-core/events"
 import { router } from "expo-router"
 import { Share } from "react-native"
 import { GestureHandlerRootView } from "react-native-gesture-handler"
@@ -19,6 +16,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler"
 import { calendarEvents, db } from "@/db"
 import { EventDetailsScreen } from "@/features/calendar/ui/event-details-screen"
 import { addTask, readTasks } from "@/features/event-checklists/data"
+import { ofSeenDate } from "@/features/personal-events/data"
 import { tellMoved } from "@/features/personal-events/edits/moved-dates"
 import { runEdit } from "@/features/personal-events/edits/run-edit"
 import {
@@ -31,12 +29,15 @@ import {
   type NodeExpoDatabase,
 } from "@/test-support/node-expo-sqlite"
 import {
+  cutOnThe22nd,
   deletion,
   editDates,
+  giveBackTheOthers,
   linesShown,
   moveBy,
   rename,
   requestOn,
+  stopHere,
 } from "@/test-support/series-requests"
 import {
   classRow,
@@ -102,13 +103,6 @@ beforeEach(() => {
   saveEvents({ rows: [BASKET], marks: [] })
 })
 afterEach(() => jest.useRealTimers())
-
-/** "Never": the dates that follow are deleted. */
-const stopHere = (opened: EventFormValues): SeriesEdit => ({
-  do: "change",
-  form: { opened, saved: opened },
-  repeat: null,
-})
 
 const open = async () => {
   await render(<EventDetailsScreen />, { wrapper: GestureHandlerRootView })
@@ -178,11 +172,7 @@ describe.each(["10-15", "10-29"])("once it repeats no more, on %s", (day) => {
       const outcome = await runEdit(request, "Europe/Paris", {
         confirmDeletion: async () => true,
         askWhich: async () => "following",
-        onMoved: ({ event, day: name }) =>
-          tellMoved(
-            { uid: request.open.event, day: request.open.day ?? undefined },
-            { uid: event, day: name ?? undefined },
-          ),
+        onMoved: (shown) => tellMoved(ofSeenDate(request), ofSeenDate(shown)),
       })
       expect(outcome).toBe("saved")
     })
@@ -197,6 +187,57 @@ describe.each(["10-15", "10-29"])("once it repeats no more, on %s", (day) => {
     await pass(GONE_AFTER_MS)
     expect(router.back).not.toHaveBeenCalled()
   })
+})
+
+it("never goes to another date once its part stops and the first series goes on", async () => {
+  cutOnThe22nd()
+  const { event: part } = requestOn("10-29", deletion).open
+  mockParams.mockReturnValue({ uid: part, day: "2026-10-29" })
+  await open()
+  expect(hero()).toHaveTextContent(/Handball/)
+  await act(async () => {
+    giveBackTheOthers()
+    jest.advanceTimersByTime(0)
+  })
+  shows("October 29")
+  expect(hero()).toHaveTextContent(/Basketball/)
+  await fireEvent.press(screen.getByTestId("checklist-add"))
+  await act(async () => jest.advanceTimersByTime(0))
+  const [task] = readTasks().tasks
+  expect(task?.item.eventUid).toBe(requestOn("10-29", deletion).open.event)
+  expect(linesShown()).toContain("10-22 Handball")
+  await pass(GONE_AFTER_MS)
+  expect(router.back).not.toHaveBeenCalled()
+})
+
+it("takes no class while it waits for the event that the student's edit made", async () => {
+  // "Never" on the first date: the event keeps its id, and has no day.
+  mockParams.mockReturnValue({ uid: BASKET.uid, day: "2026-10-15" })
+  insertCalendars("cal-1")
+  await open()
+  const request = requestOn("10-15", stopHere)
+  const tellScreens = holdChanges()
+  await act(async () => {
+    await runEdit(request, "Europe/Paris", {
+      confirmDeletion: async () => true,
+      askWhich: async () => "following",
+      onMoved: (shown) => tellMoved(ofSeenDate(request), ofSeenDate(shown)),
+    })
+  })
+  expect(linesShown()).toEqual(["10-15 Basketball"])
+  const start = "2026-10-28T08:00:00.000Z"
+  const end = "2026-10-28T10:00:00.000Z"
+  await act(async () => {
+    saveEvents({ rows: [], marks: [] })
+    db.insert(calendarEvents)
+      .values(classRow({ uid: BASKET.uid, start, end }))
+      .run()
+    tellScreens()
+    jest.advanceTimersByTime(0)
+  })
+  shows("October 15")
+  await fireEvent.press(screen.getByTestId("checklist-add"))
+  expect(readTasks().tasks).toEqual([])
 })
 
 describe("once it repeats no more elsewhere", () => {
@@ -336,7 +377,7 @@ it.each([
       const partOf = JSON.stringify({ event: PRACTICE.uid, day: "2026-10-22" })
       saveEvents({
         rows: [
-          { ...BASKET, uid: PRACTICE.uid },
+          { ...PRACTICE, repeat: otherRule({ from: "2026-10-22" }) },
           { ...once, ...texts, uid: "own", partOf },
         ],
         marks: [],
@@ -360,19 +401,33 @@ it("stays on its day of 25 hours when it repeats later on that day", async () =>
     endsAt,
   })
   const midnight = at("2026-10-24T22:00:00.000Z", "2026-10-24T23:00:00.000Z")
-  const late = at("2026-10-18T21:30:00.000Z", "2026-10-18T21:45:00.000Z")
+  const late = at("2026-10-25T22:30:00.000Z", "2026-10-25T22:45:00.000Z")
   mockParams.mockReturnValue({ uid: PRACTICE.uid })
   saveEvents({ rows: [{ ...midnight, repeat: null }], marks: [] })
   await open()
   shows("October 25")
   await act(async () => {
-    const repeat = otherRule({ from: "2026-10-18" })
+    const repeat = otherRule({ from: "2026-10-25" })
     saveEvents({ rows: [{ ...late, repeat }], marks: [] })
     jest.advanceTimersByTime(0)
   })
   shows("October 25")
   await pass(GONE_AFTER_MS)
   expect(router.back).not.toHaveBeenCalled()
+})
+
+it("closes when the event repeats from another day: that one has another name", async () => {
+  mockParams.mockReturnValue({ uid: PRACTICE.uid })
+  saveEvents({ rows: [{ ...PRACTICE, repeat: null }], marks: [] })
+  await open()
+  shows("October 22")
+  await act(async () => {
+    saveEvents({ rows: [{ ...BASKET, uid: PRACTICE.uid }], marks: [] })
+    jest.advanceTimersByTime(0)
+  })
+  expect(linesShown()).toContain("10-22 Basketball")
+  expect(screen.queryByTestId("event-details-hero")).toBeNull()
+  screen.getByText("This event is no longer available.")
 })
 
 it("stays on its day when the event starts to repeat", async () => {

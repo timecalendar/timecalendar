@@ -23,7 +23,7 @@ import {
   toClassShown,
 } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
-import { isReadOnly } from "@/features/personal-events/data"
+import { isReadOnly, toDateOnScreen } from "@/features/personal-events/data"
 import { usePersonalEventDeletion } from "@/features/personal-events/edits"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
@@ -275,9 +275,9 @@ function useDeleteMenu(
 
   const confirmDelete = async () => {
     if (isAway) return
-    const { startsAt, title } = event
+    const { id: uid, day, series, startsAt, title } = event
     const outcome = await requestDelete(
-      { ...dateOf(event), startsAt },
+      toDateOnScreen({ uid, day, series, startsAt }),
       displayEventTitle(title, t("calendar.event.noTitle")),
     )
     if (outcome === "saved") onDismiss()

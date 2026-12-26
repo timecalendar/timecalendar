@@ -14,9 +14,14 @@ import { Alert, Platform, Share, StyleSheet, Text } from "react-native"
 
 import { haptics, PaneProvider } from "@/design"
 import { useUserCalendars } from "@/features/calendar-sources"
-import { type EventDetails, useEventDetails } from "@/features/calendar/data"
+import {
+  type EventDate,
+  type EventDetails,
+  useEventDetails,
+} from "@/features/calendar/data"
 import * as classMarks from "@/features/class-marks/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
+import type { DateOnScreen } from "@/features/personal-events/data"
 import { tellMoved } from "@/features/personal-events/edits/moved-dates"
 import { usePersonalEventEdit } from "@/features/personal-events/edits/use-personal-event-edit"
 import { useDisplayZone } from "@/features/settings/prefs"
@@ -160,7 +165,12 @@ const editWith = (failure: object | null = null) => ({
 })
 /** What a press on Delete asks for. */
 const deletionOf = (title: string, day?: string) => ({
-  date: { uid: "pers-1", day, startsAt: new Date(EV_1_START) },
+  date: {
+    uid: "pers-1",
+    day,
+    family: "pers-1",
+    startsAt: new Date(EV_1_START),
+  },
   title,
   edit: { do: "delete" },
 })
@@ -1314,6 +1324,11 @@ describe("a date that leaves the screen", () => {
       series: inSeries(),
       ...values,
     })
+  const placeOf = (date: EventDate): DateOnScreen => ({
+    ...date,
+    family: "basket",
+    startsAt: new Date(EV_1_START),
+  })
   /** What the calendar holds now. */
   const hold = (...events: EventDetails[]) =>
     mockUseEventDetails.mockImplementation((uid?: string, day?: string) => ({
@@ -1399,15 +1414,15 @@ describe("a date that leaves the screen", () => {
     hold(friday, own)
     await act(async () =>
       tellMoved(
-        { uid: "pers-1", day: THURSDAY },
-        { uid: "pers-1", day: "2026-10-30" },
+        placeOf({ uid: "pers-1", day: THURSDAY }),
+        placeOf({ uid: "pers-1", day: "2026-10-30" }),
       ),
     )
     expect(screen.getByRole("header", { name: "On Friday" })).toBeOnTheScreen()
     await act(async () =>
       tellMoved(
-        { uid: "pers-1", day: "2026-10-30" },
-        { uid: "own", day: THURSDAY },
+        placeOf({ uid: "pers-1", day: "2026-10-30" }),
+        placeOf({ uid: "own", day: THURSDAY }),
       ),
     )
     expect(screen.getByRole("header", { name: "On its own" })).toBeOnTheScreen()
@@ -1417,16 +1432,16 @@ describe("a date that leaves the screen", () => {
     await render(<EventDetailsScreen />)
     await act(async () =>
       tellMoved(
-        { uid: "pers-1", day: "2026-11-05" },
-        { uid: "pers-1", day: "2026-11-06" },
+        placeOf({ uid: "pers-1", day: "2026-11-05" }),
+        placeOf({ uid: "pers-1", day: "2026-11-06" }),
       ),
     )
     expect(screen.getByRole("header", { name: "Basketball" })).toBeOnTheScreen()
     expect(mockUseEventDetails).toHaveBeenLastCalledWith("pers-1", THURSDAY, {
       uid: "pers-1",
       day: THURSDAY,
+      family: "basket",
       startsAt: new Date(EV_1_START),
-      zone: expect.any(String),
     })
   })
 })

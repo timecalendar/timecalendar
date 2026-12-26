@@ -188,7 +188,7 @@ describe("a task", () => {
     expect(details.event()).toMatchObject({
       title: "Basketball",
       day: "2026-10-22",
-      series: { isOwn: true, isChanged: false },
+      series: { isOwn: true, isChanged: false, family: BASKET.uid },
     })
 
     // A second one goes with the first.
@@ -629,12 +629,16 @@ describe("is written nowhere", () => {
       () => editDates("10-27", deletion, "this"),
     ],
     [
-      "the event started to repeat",
+      "the event started to repeat from another day",
       "10-27",
       "no longer shows",
       () =>
         put(DENTIST.uid, {
-          repeat: JSON.parse(otherRule({ from: "2026-10-27" })),
+          time: {
+            startsAt: "2026-10-20T08:00:00.000Z",
+            endsAt: "2026-10-20T08:30:00.000Z",
+          },
+          repeat: JSON.parse(otherRule({ from: "2026-10-20" })),
         }),
     ],
     [
@@ -684,6 +688,16 @@ describe("is written nowhere", () => {
   })
 })
 
+it("is written on its day when the event started to repeat there", async () => {
+  const event = (await openHub()).on("10-27")
+  const repeat = otherRule({ from: "2026-10-27", until: "2026-11-03" })
+  saveEvents({ rows: [{ ...DENTIST, repeat }], marks: [] })
+  addTask(toTaskTarget(event, ZONE), "Shoes")
+  setClassExam(toExamTarget(event, ZONE), "forced")
+  expect(linesShown()).toEqual(["10-27 Dentist Shoes", "11-03 Dentist"])
+  expect((await openHub()).exams()).toEqual(["10-27"])
+})
+
 describe("a date of a series that repeats no more", () => {
   // 25 October has 25 hours in Paris, and two dates of a series that is in UTC.
   const FIRST = "2026-10-24T22:30:00.000Z"
@@ -701,7 +715,7 @@ describe("a date of a series that repeats no more", () => {
     saveEvents({ rows: [daily], marks: [] })
     const startsAt = new Date(start)
     stop()
-    return { uid: daily.uid, day, startsAt, zone: ZONE }
+    return { uid: daily.uid, day, family: daily.uid, startsAt, zone: ZONE }
   }
 
   it("takes a task when it is the one that is left", () => {

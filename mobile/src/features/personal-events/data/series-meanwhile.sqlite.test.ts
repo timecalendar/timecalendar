@@ -15,8 +15,10 @@ import {
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import {
   ask,
+  cutOnThe22nd,
   deletion,
   editDates,
+  giveBackTheOthers,
   linesShown,
   moveBy,
   rename,
@@ -32,8 +34,10 @@ import {
   replaces,
 } from "@/test-support/weekly-series"
 
+import { ofSeenDate, type PersonalEventRow, toDateOnScreen } from "./dates"
 import {
   askSeries,
+  type DateToHold,
   editSeries,
   EventChangedError,
   holdDate,
@@ -186,17 +190,11 @@ it.each<SeriesAnswer>(["this", "following", "all"])(
 )
 
 const eventsOf = () => db.select().from(personalEvents).all()
-const dateOn = (day: string) => {
-  const { open, shownAt } = requestOn(day, deletion)
-  return {
-    uid: open.event,
-    day: open.day ?? undefined,
-    startsAt: shownAt,
-    zone: ZONE,
-  }
-}
-const hold = (date: ReturnType<typeof dateOn>) =>
-  db.transaction((tx) => holdDate(tx, date))
+const dateOn = (day: string): DateToHold => ({
+  ...ofSeenDate(requestOn(day, deletion)),
+  zone: ZONE,
+})
+const hold = (date: DateToHold) => db.transaction((tx) => holdDate(tx, date))
 
 describe("a date that takes a task or an exam mark", () => {
   it("becomes an event of its own, once, and nothing of it shows", () => {
@@ -296,6 +294,30 @@ describe("a date that takes a task or an exam mark", () => {
   })
 })
 
+describe("a date whose part stops before it, while the first series goes on", () => {
+  beforeEach(() => void cutOnThe22nd())
+
+  it("is the one that a deletion removes, asked before that", () => {
+    const request = requestOn("10-29", deletion)
+    giveBackTheOthers()
+    expect(linesShown()).toEqual(
+      expect.arrayContaining(["10-22 Handball", "10-29 Basketball"]),
+    )
+    expect(editSeries(request, ask(request), "this", ZONE).status).toBe("saved")
+    expect(linesShown()).toContain("10-22 Handball")
+    expect(linesShown()).not.toContain("10-29 Basketball")
+  })
+
+  it("is the one that gets the task", () => {
+    const date = dateOn("10-29")
+    giveBackTheOthers()
+    addTask(date, "Shoes")
+    expect(linesShown()).toEqual(
+      expect.arrayContaining(["10-22 Handball", "10-29 Basketball Shoes"]),
+    )
+  })
+})
+
 describe("an event that shows once", () => {
   beforeEach(async () => {
     await signIn()
@@ -312,12 +334,13 @@ describe("an event that shows once", () => {
   }
 
   it("is changed as before the events that repeat", async () => {
-    const request = requestOn("10-27", rename)
+    const { edit, ...seen } = requestOn("10-27", rename)
+    const request = { ...seen, edit }
     const asked = ask(request)
     expect(asked.question).toMatchObject({ ask: "nothing", answer: "this" })
     expect(editSeries(request, asked, "this", ZONE)).toEqual({
       status: "saved",
-      shown: { event: DENTIST.uid, day: null },
+      shown: seen,
     })
     const after = await snapshot()
 
@@ -394,8 +417,13 @@ describe("two events of an older version, whose ids differ by blanks", () => {
   }
   const requestFor = (startsAt: string): SeriesRequest => ({
     open: { event: "dentist", day: null },
+    family: "dentist",
     shownAt: new Date(startsAt),
     edit: { do: "delete" },
+  })
+  const onScreen = ({ uid, startsAt }: PersonalEventRow): DateToHold => ({
+    ...toDateOnScreen({ uid, startsAt: new Date(startsAt) }),
+    zone: ZONE,
   })
   const titles = () => eventsOf().map(({ title }) => title)
 
@@ -411,14 +439,7 @@ describe("two events of an older version, whose ids differ by blanks", () => {
     // The writer reaches the exact id: nothing can be written to the other one.
     const library = requestFor(LIBRARY.startsAt)
     expect(askSeries(library, ZONE)).toEqual({ status: "changed" })
-    expect(() =>
-      hold({
-        uid: LIBRARY.uid,
-        day: undefined,
-        startsAt: new Date(LIBRARY.startsAt),
-        zone: ZONE,
-      }),
-    ).toThrow(EventChangedError)
+    expect(() => hold(onScreen(LIBRARY))).toThrow(EventChangedError)
     expect(dump(database)).toEqual(before)
 
     const dentist = requestFor(time.startsAt)
@@ -439,10 +460,8 @@ describe("two events of an older version, whose ids differ by blanks", () => {
     expect(askSeries(requestFor(DENTIST.startsAt), ZONE)).toEqual({
       status: "changed",
     })
-    for (const { uid, startsAt } of [LIBRARY, DENTIST])
-      expect(() =>
-        hold({ uid, day: undefined, startsAt: new Date(startsAt), zone: ZONE }),
-      ).toThrow(EventChangedError)
+    for (const event of [LIBRARY, DENTIST])
+      expect(() => hold(onScreen(event))).toThrow(EventChangedError)
     expect(dump(database)).toEqual(before)
   })
 })

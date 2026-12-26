@@ -1,6 +1,6 @@
 import type {
   AskedQuestion,
-  OpenDate,
+  SeenDate,
   SeriesAnswer,
   SeriesDeed,
   SeriesRequest,
@@ -26,7 +26,7 @@ export interface EditPrompts {
   /** The student answered, and the edit is written now. */
   onWrite?: (() => void) | undefined
   /** Where the edit left the date. */
-  onMoved: (shown: OpenDate) => void
+  onMoved: (shown: SeenDate) => void
 }
 
 export const deedOf = ({ edit }: SeriesRequest): SeriesDeed =>

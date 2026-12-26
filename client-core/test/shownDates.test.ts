@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest"
 import {
-  findFollowed,
   findShown,
-  type LastSeen,
+  type SeenDate,
+  seenOf,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEvent,
-  type SeriesRequest,
   type ShownDate,
 } from "../src/events"
 import {
   BASKETS,
   changeOn,
+  dateOn,
   editElsewhere,
   mergeOf,
   requestOn,
@@ -22,8 +22,6 @@ import {
 // the forms, the tasks, the undo and the list of the quick add all ask `findShown`. A date
 // that is gone by mistake costs one tap, and a task on another date costs more: it is
 // that date or nothing.
-
-type Shown = Pick<SeriesRequest, "open" | "shownAt">
 
 const [BASKET] = BASKETS.events as [SeriesEvent]
 
@@ -37,14 +35,13 @@ const textOf = (event: SeriesEvent, startsAt: Date) =>
   `${inParis.format(startsAt)} ${event.title}`
 
 /** An ordinary event that was open when it started at this moment. */
-const once = (shownAt: string): Shown => ({
+const once = (shownAt: string): SeenDate => ({
   open: { event: BASKET.id, day: null },
+  family: BASKET.id,
   shownAt: new Date(shownAt),
 })
-const datedOn = (content: SeriesContent, day: string): Shown => {
-  const { open, shownAt } = requestOn(content, day)
-  return { open, shownAt }
-}
+const datedOn = (content: SeriesContent, day: string) =>
+  seenOf(dateOn(content, day))
 
 const contentWith = (values: Partial<SeriesEvent>): SeriesContent => ({
   ...BASKETS,
@@ -68,9 +65,16 @@ const giveTask = (content: SeriesContent, day: string) =>
 const WEEK = 7 * 24
 const ALONE = contentWith({ repeat: null })
 
-/** From 22 October on, on Fridays. Then the one of 6 November goes to 30 October, 10:00. */
-const FRIDAYS = change(BASKETS, "2026-10-22", 24, "following", "Basket")
-const ON_FRIDAY = change(FRIDAYS, "2026-11-06", -WEEK - 8.5, "this")
+/** The ordinary event of 22 October, once it repeats. */
+const FROM_22: SeriesContent = contentWith({
+  time: {
+    startsAt: new Date("2026-10-22T16:30:00Z"),
+    endsAt: new Date("2026-10-22T18:00:00Z"),
+  },
+  repeat: { ...BASKET.repeat, from: "2026-10-22" },
+})
+/** The one of 5 November is on 22 October too, before the usual one. */
+const TWO_FROM_22 = change(FROM_22, "2026-11-05", -2 * WEEK - 2, "this")
 
 /** At 00:30 in Paris, every day in UTC: 25 October has 25 hours, and two dates in Paris. */
 const DAILY = contentWith({
@@ -86,18 +90,19 @@ const DAILY_ONCE: SeriesContent = {
   ...DAILY,
   events: [{ ...DAILY.events[0]!, repeat: null }],
 }
-const dailyAt = (shownAt: string): Shown => ({
+const dailyAt = (shownAt: string): SeenDate => ({
   open: { event: BASKET.id, day: shownAt.slice(0, 10) },
+  family: BASKET.id,
   shownAt: new Date(shownAt),
 })
 
 /** On Sundays at 23:30, with the day that has 25 hours. */
 const LATE = contentWith({
   time: {
-    startsAt: new Date("2026-10-18T21:30:00Z"),
-    endsAt: new Date("2026-10-18T21:45:00Z"),
+    startsAt: new Date("2026-10-25T22:30:00Z"),
+    endsAt: new Date("2026-10-25T22:45:00Z"),
   },
-  repeat: { ...BASKET.repeat, from: "2026-10-18" },
+  repeat: { ...BASKET.repeat, from: "2026-10-25" },
 })
 
 const HANDBALL = change(BASKETS, "2026-10-22", 0, "following", "Handball")
@@ -106,6 +111,24 @@ const NO_FIRST_PART: SeriesContent = {
   events: HANDBALL.events.filter(({ id }) => id !== BASKET.id),
 }
 
+/** "Never" on this date: it shows alone, and the dates after it are gone. */
+function stop(content: SeriesContent, day: string): SeriesContent {
+  const request = changeOn(content, day, 0, "Alone")
+  if (request.edit.do !== "change") throw new Error("Not a change")
+  const edit = { ...request.edit, repeat: null }
+  return editElsewhere(content, { ...request, edit }, "following")
+}
+
+/** The first series goes on after its last date. */
+const goOn = (content: SeriesContent): SeriesContent => ({
+  ...content,
+  events: content.events.map((event) =>
+    event.id === BASKET.id
+      ? { ...event, repeat: { ...event.repeat, until: "2026-12-17" } }
+      : event,
+  ),
+})
+
 /** Two devices cut the series there: Handball on Thursday, and Swimming on Wednesday. */
 const TWO_CUTS = mergeOf(
   BASKETS,
@@ -113,99 +136,81 @@ const TWO_CUTS = mergeOf(
   change(BASKETS, "2026-10-29", -24, "following", "Swimming"),
 )
 
+/** Then a device edits one of the two parts: it becomes a series of its own. */
+const LEFT = change(TWO_CUTS, "2026-10-29", 0, "all", "Volley")
+
 /** The one of 29 October is on the 22nd too, before the usual one. */
 const TWO_ON_THURSDAY = change(BASKETS, "2026-10-29", -WEEK - 2, "this")
 
 const THURSDAY = once("2026-10-22T16:30:00Z")
 const GONE = "gone"
 
-type Case = [name: string, opened: Shown, now: SeriesContent, expected: string]
+type Case = [
+  name: string,
+  opened: SeenDate,
+  now: SeriesContent,
+  expected: string,
+]
 
 const STARTED_TO_REPEAT: Case[] = [
-  ["nothing else changed", THURSDAY, BASKETS, "2026-10-22 18:30 Basket"],
+  ["nothing else changed", THURSDAY, FROM_22, "2026-10-22 18:30 Basket"],
   [
     "its date was changed",
     THURSDAY,
-    change(BASKETS, "2026-10-22", 0, "this"),
+    change(FROM_22, "2026-10-22", 0, "this"),
     "2026-10-22 18:30 Match",
   ],
   [
     "its date was moved to another day",
     THURSDAY,
-    change(BASKETS, "2026-10-22", 48, "this"),
+    change(FROM_22, "2026-10-22", 48, "this"),
     "2026-10-24 18:30 Match",
   ],
   [
     "its date got a task",
     THURSDAY,
-    giveTask(BASKETS, "2026-10-22"),
+    giveTask(FROM_22, "2026-10-22"),
     "2026-10-22 18:30 Basket",
   ],
-  ["its date was removed", THURSDAY, remove(BASKETS, "2026-10-22"), GONE],
+  ["its date was removed", THURSDAY, remove(FROM_22, "2026-10-22"), GONE],
   [
     "another date was moved to its day",
     THURSDAY,
-    TWO_ON_THURSDAY,
+    TWO_FROM_22,
     "2026-10-22 18:30 Basket",
   ],
   [
     "another date was moved to its day, and its own was removed",
     THURSDAY,
-    { ...remove(BASKETS, "2026-10-22"), events: TWO_ON_THURSDAY.events },
+    { ...remove(FROM_22, "2026-10-22"), events: TWO_FROM_22.events },
     GONE,
   ],
   [
-    "the series was cut on its day",
+    "the series was cut after it",
+    THURSDAY,
+    change(FROM_22, "2026-10-29", 0, "following"),
+    "2026-10-22 18:30 Basket",
+  ],
+  ["it is not the first date of the rule", THURSDAY, BASKETS, GONE],
+  [
+    "it is the first date of another part of the series",
     THURSDAY,
     HANDBALL,
-    "2026-10-22 18:30 Handball",
-  ],
-  [
-    "the series was cut on its day, and the first part has no date left",
-    THURSDAY,
-    {
-      ...HANDBALL,
-      marks: [{ date: { event: BASKET.id, day: "2026-10-15" }, hidden: true }],
-    },
-    "2026-10-22 18:30 Handball",
-  ],
-  [
-    "the series was cut on its day, and the first part is gone",
-    THURSDAY,
-    NO_FIRST_PART,
-    "2026-10-22 18:30 Handball",
-  ],
-  [
-    "it moved to Fridays, and another date to its day",
-    once("2026-10-30T17:30:00Z"),
-    ON_FRIDAY,
-    "2026-10-30 18:30 Basket",
-  ],
-  [
-    "it moved to Fridays, another date to its day, and its own was removed",
-    once("2026-10-30T17:30:00Z"),
-    {
-      ...ON_FRIDAY,
-      marks: remove(FRIDAYS, "2026-10-30").marks,
-    },
     GONE,
   ],
   [
     "the whole series is on another day",
     THURSDAY,
-    change(BASKETS, "2026-10-15", 24, "all"),
-    GONE,
+    change(FROM_22, "2026-10-22", 24, "all"),
+    "2026-10-23 18:30 Match",
   ],
   [
-    "two parts of the series each have a date there",
+    "its first date was removed, and the event shows once on another day",
     THURSDAY,
-    change(BASKETS, "2026-10-29", -WEEK - 1, "following"),
-    GONE,
-  ],
-  [
-    "two devices cut the series on its day, and one part is on another day",
-    once("2026-10-29T17:30:00Z"),
-    TWO_CUTS,
+    {
+      ...ALONE,
+      marks: [{ date: { event: BASKET.id, day: "2026-10-22" }, hidden: true }],
+    },
     GONE,
   ],
   [
@@ -218,7 +223,7 @@ const STARTED_TO_REPEAT: Case[] = [
     "the rule has another clock, and two dates on its day: the last one",
     once("2026-10-25T22:30:00Z"),
     DAILY,
-    "2026-10-25 23:30 Basket",
+    GONE,
   ],
   [
     "the rule has another clock, and its date got a task",
@@ -272,6 +277,15 @@ const DATE_OF_A_SERIES: Case[] = [
     "2026-10-29 18:30 Handball",
   ],
   [
+    "it was one of the two, whose part is deleted since",
+    datedOn(TWO_CUTS, "2026-10-29"),
+    {
+      ...TWO_CUTS,
+      events: TWO_CUTS.events.filter(({ title }) => title !== "Handball"),
+    },
+    GONE,
+  ],
+  [
     "it was removed",
     datedOn(BASKETS, "2026-10-29"),
     remove(BASKETS, "2026-10-29"),
@@ -309,25 +323,64 @@ const DATE_OF_A_SERIES: Case[] = [
   ],
 ]
 
+const LATER_DATES: Case[] = [
+  [
+    "the part it was in shows once, and the first one goes on over it",
+    datedOn(HANDBALL, "2026-10-29"),
+    goOn(stop(HANDBALL, "2026-10-22")),
+    "2026-10-29 18:30 Basket",
+  ],
+  [
+    "the part it was in shows once",
+    datedOn(HANDBALL, "2026-10-29"),
+    stop(HANDBALL, "2026-10-22"),
+    GONE,
+  ],
+  [
+    "the series stops on it, and it shows alone",
+    datedOn(BASKETS, "2026-10-29"),
+    stop(BASKETS, "2026-10-29"),
+    "2026-10-29 18:30 Alone",
+  ],
+  [
+    "the series stops on it, and the first part goes on over it",
+    datedOn(BASKETS, "2026-10-29"),
+    goOn(stop(BASKETS, "2026-10-29")),
+    "2026-10-29 18:30 Alone",
+  ],
+  [
+    "the series stops on the one before",
+    datedOn(BASKETS, "2026-10-29"),
+    stop(BASKETS, "2026-10-22"),
+    GONE,
+  ],
+  [
+    "its part left the family after two cuts",
+    datedOn(TWO_CUTS, "2026-11-05"),
+    LEFT,
+    GONE,
+  ],
+]
+
 /** The details stay open, and each edit arrives on its own. */
-const WITH_TASK = giveTask(BASKETS, "2026-10-22")
-const FOLLOWED: [string, Shown, SeriesContent[], string][] = [
+const WITH_TASK = giveTask(FROM_22, "2026-10-22")
+const FOLLOWED: [string, SeenDate, SeriesContent[], string][] = [
   [
     "its date got a task, and then all moved by a week",
     THURSDAY,
-    [WITH_TASK, change(WITH_TASK, "2026-10-15", WEEK, "all", "Basket")],
+    [WITH_TASK, change(WITH_TASK, "2026-10-29", WEEK, "all", "Basket")],
     "2026-10-29 18:30 Basket",
   ],
   [
     "its date got a task, and an undo took it back",
     THURSDAY,
-    [WITH_TASK, BASKETS],
+    [WITH_TASK, FROM_22],
     "2026-10-22 18:30 Basket",
   ],
   [
     "it moved to another day, and an undo took it back",
     THURSDAY,
-    [change(BASKETS, "2026-10-22", 48, "this"), BASKETS],
+    [change(FROM_22, "2026-10-22", 48, "this"), FROM_22],
     "2026-10-22 18:30 Basket",
   ],
   [
@@ -345,39 +398,32 @@ const FOLLOWED: [string, Shown, SeriesContent[], string][] = [
 ]
 
 /** What the details of both apps keep from one change to the next. */
-function followAll(
-  { open, shownAt }: Shown,
-  contents: readonly SeriesContent[],
-) {
-  let last: LastSeen = { open, shownAt, openedAs: open.event }
+function followAll(opened: SeenDate, contents: readonly SeriesContent[]) {
+  let last = opened
   let shown: ShownDate<SeriesEvent> | null = null
   for (const now of contents) {
-    shown = findFollowed(now, last, STUDENT)
-    if (shown)
-      last = {
-        ...last,
-        open: { event: shown.event.id, day: shown.day },
-        shownAt: shown.startsAt,
-      }
+    shown = findShown(now, last, STUDENT)
+    if (shown) last = seenOf(shown)
   }
   return shown
 }
 
 const check = (
   _: string,
-  opened: Shown,
+  opened: SeenDate,
   now: SeriesContent,
   wanted: string,
 ) => {
   const shown = findShown(now, opened, STUDENT)
   expect(shown ? textOf(shown.event, shown.startsAt) : GONE).toBe(wanted)
-  // Details that were just opened find the same.
-  expect(followAll(opened, [now])).toEqual(shown)
 }
 
 describe("the date that was open", () => {
   it.each(STARTED_TO_REPEAT)("started to repeat, and %s", check)
-  it.each(DATE_OF_A_SERIES)("is one of a series, and %s", check)
+  it.each([...DATE_OF_A_SERIES, ...LATER_DATES])(
+    "is one of a series, and %s",
+    check,
+  )
   it.each(FOLLOWED)("stays open while %s", (_, opened, contents, wanted) => {
     const shown = followAll(opened, contents)
     expect(shown ? textOf(shown.event, shown.startsAt) : GONE).toBe(wanted)

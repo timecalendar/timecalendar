@@ -5,12 +5,16 @@ import type {
 } from "@timecalendar/client-core/events"
 
 import type { EventDate } from "@/features/calendar/data"
-import { getById, type PersonalEvent } from "@/features/personal-events/data"
+import {
+  getById,
+  type PersonalEvent,
+  toDateOnScreen,
+  toSeenDate,
+} from "@/features/personal-events/data"
 import {
   askSeries,
   editSeries,
   EventChangedError,
-  toOpenDate,
 } from "@/features/personal-events/data/series-edits"
 import { initialEventFormValues } from "@/features/personal-events/form"
 
@@ -27,8 +31,7 @@ async function editEvent(
   const event = await getById(uid, day)
   if (!event) throw new Error("The personal event is no longer there")
   const request = {
-    open: toOpenDate(event),
-    shownAt: event.startsAt,
+    ...toSeenDate(toDateOnScreen(event)),
     edit: editOf(event),
   }
   const first = askSeries(request, ZONE)

@@ -15,7 +15,11 @@ import {
 } from "react-native"
 
 import { resolveLocale } from "@/features/calendar/data"
-import { type DateOnScreen, toOpenDate } from "@/features/personal-events/data"
+import {
+  type DateOnScreen,
+  ofSeenDate,
+  toSeenDate,
+} from "@/features/personal-events/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { recordUnknownError } from "@/firebase"
 import {
@@ -188,7 +192,7 @@ export function usePersonalEventEdit({
       const answer = await Promise.race([ask(), ended])
       return question.isOpen() ? answer : null
     }
-    const request = { open: toOpenDate(date), shownAt: date.startsAt, edit }
+    const request = { ...toSeenDate(date), edit }
     const deed = deedOf(request)
     let outcome: EditOutcome | "failed" = "failed"
     try {
@@ -209,8 +213,7 @@ export function usePersonalEventEdit({
             return answer
           }),
         onWrite,
-        onMoved: ({ event, day }) =>
-          tellMoved(date, { uid: event, day: day ?? undefined }),
+        onMoved: (shown) => tellMoved(date, ofSeenDate(shown)),
       })
     } catch (error) {
       recordUnknownError(error, FAILED[deed])

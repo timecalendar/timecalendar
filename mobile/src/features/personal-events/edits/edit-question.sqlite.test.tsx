@@ -10,6 +10,7 @@ import { useEffect } from "react"
 import { AccessibilityInfo, ActionSheetIOS, Alert } from "react-native"
 
 import { addTask } from "@/features/event-checklists/data"
+import { ofSeenDate } from "@/features/personal-events/data"
 import i18n from "@/i18n"
 import {
   clearAppDatabase,
@@ -25,6 +26,7 @@ import {
   moveBy,
   rename,
   requestOn,
+  stopHere,
 } from "@/test-support/series-requests"
 import { saveEvents } from "@/test-support/task-database"
 import { BASKET, DENTIST, otherRule } from "@/test-support/weekly-series"
@@ -114,28 +116,17 @@ async function start(
   title = "Basket",
 ) {
   outcome = null
-  const { open, shownAt, edit: wanted } = requestOn(day, editOf)
+  const { edit: wanted, ...seen } = requestOn(day, editOf)
   await act(async () => {
     void edit
       .start({
-        date: {
-          uid: open.event,
-          day: open.day ?? undefined,
-          startsAt: shownAt,
-        },
+        date: ofSeenDate(seen),
         title,
         edit: wanted,
       })
       .then((result) => (outcome = result))
   })
 }
-
-/** "Jamais": the dates that follow are deleted. */
-const endHere = (opened: EventFormValues): SeriesEdit => ({
-  do: "change",
-  form: { opened, saved: opened },
-  repeat: null,
-})
 
 const TESTID = "personal-event-scope"
 const press = async (part: string) => {
@@ -216,6 +207,29 @@ describe("on Android", () => {
     expect(screen.getAllByRole("radio")).toHaveLength(2)
   })
 
+  it.each([
+    ["a change", rename],
+    ["a deletion", deletion],
+  ])(
+    "does not offer the following ones on the last date, %s",
+    async (_, of) => {
+      await render(<Harness />)
+      await start("12-17", of)
+      expect(rowTexts("this")).toHaveTextContent(/17 décembre 2026/)
+      expect(screen.queryByTestId(`${TESTID}-following`)).toBeNull()
+      expect(screen.getAllByRole("radio")).toHaveLength(2)
+      await press("cancel")
+
+      // The one before it is the last date once this one is removed.
+      await start("12-10", of)
+      expect(screen.getAllByRole("radio")).toHaveLength(3)
+      await press("cancel")
+      editDates("12-17", deletion, "this")
+      await start("12-10", of)
+      expect(screen.queryByTestId(`${TESTID}-following`)).toBeNull()
+    },
+  )
+
   it("tells the tasks that go with the answer that is picked, aloud too", async () => {
     editDates("10-15", rename, "this")
     const own = requestOn("10-15", deletion).open.event
@@ -274,7 +288,7 @@ describe("on Android", () => {
   it("asks to confirm when there is one answer", async () => {
     editDates("11-05", rename, "this")
     await render(<Harness />)
-    await start("10-15", endHere)
+    await start("10-15", stopHere)
     expect(titleShown()).toHaveTextContent("Supprimer les dates suivantes ?")
     expect(screen.queryAllByRole("radio")).toEqual([])
     expect(
@@ -414,7 +428,7 @@ describe("on iPhone", () => {
 
   it("asks to confirm when there is one answer", async () => {
     await render(<Harness />)
-    await start("10-15", endHere)
+    await start("10-15", stopHere)
     expect(lastSheet().options).toEqual({
       title: "Supprimer les dates suivantes ?",
       message: "Jeu. 15 octobre 2026",
@@ -573,11 +587,11 @@ describe("an event that shows once", () => {
     ["deleted elsewhere is deleted", deletion, "saved"],
     ["deleted elsewhere is not made again by a change", rename, "failed"],
   ])("%s", async (_, editOf, wanted) => {
-    const { open, shownAt, edit: values } = requestOn("10-27", editOf)
+    const { edit: values, ...seen } = requestOn("10-27", editOf)
     editDates("10-27", deletion, "this")
     await render(<Harness />)
     await act(async () => {
-      const date = { uid: open.event, startsAt: shownAt }
+      const date = ofSeenDate(seen)
       outcome = await edit.start({ date, title: "Dentist", edit: values })
     })
     expect(outcome).toBe(wanted)

@@ -65,7 +65,7 @@ async function openBrowsers() {
 
 /** The date of a day, as a screen gives it. */
 async function targetOn(write: Write, day: string) {
-  const { open, shownAt } = await requestOn(write, day, deletion)
+  const { open, family, shownAt } = await requestOn(write, day, deletion)
   const found = findDate(await read(write), open, clock)
   if (!found) throw new Error(`No date on ${day}`)
   return {
@@ -74,7 +74,9 @@ async function targetOn(write: Write, day: string) {
       end: found.endsAt.toISOString(),
     }),
     personalId: open.event,
-    ...(open.day !== null && found.event.repeat ? { day: open.day } : {}),
+    ...(open.day !== null && found.event.repeat
+      ? { day: open.day, dateOf: { event: family, day: open.day } }
+      : {}),
   }
 }
 
@@ -183,11 +185,11 @@ describe.each([
       await a(addTask(await targetOn(a, "10-29"), "Shoes"))
       await sync()
       const shown = await taskNamed(a, "Shoes")
+      const on = await requestOn(a, "10-29", deletion)
       await edit(b, "10-29", deletion, "this")
       await sync()
-      await expect(a(saveTaskText(shown, "Shoes, ball"))).rejects.toThrow(
-        EventChangedError,
-      )
+      const change = saveTaskText(shown, "Shoes, ball", undefined, on)
+      await expect(a(change)).rejects.toThrow(EventChangedError)
       expect((await read(a)).tasks).toEqual([])
     })
 

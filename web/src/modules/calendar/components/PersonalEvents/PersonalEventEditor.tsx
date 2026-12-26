@@ -5,6 +5,7 @@ import {
   type EventFormValues,
   type EventTime,
   findShown,
+  followDate,
   intlClock,
   questionOfSeriesEdit,
 } from "@timecalendar/client-core/events"
@@ -21,7 +22,7 @@ import { useSeriesQuestion } from "./useSeriesQuestion"
 export type PersonalEventEditorProps = {
   form: PersonalEventFormState
   /** The details under the form, which follow the date that it changes. */
-  selection: Pick<EventSelection, "follow">
+  selection: Pick<EventSelection, "follow" | "goBack">
   onClose: () => void
   /** An event was added, or moved to another time. */
   onPlaced: (start: Date) => void
@@ -35,13 +36,14 @@ function useDateOfForm({ date, initial }: PersonalEventFormState) {
   return useMemo(() => {
     if (!date) return null
     const content = seriesContentOf({ personalEvents, dateMarks, tasks })
-    const given = { open: date, shownAt: initial.startsAt }
+    const shown = findShown(content, date, browserClock)
+    const open = shown ? followDate(date.open, shown) : date.open
     return {
-      isGone: findShown(content, given, browserClock) === null,
+      isGone: shown === null,
       isOnlyThisDate: (time: EventTime) => {
         const saved = { ...initial, ...time }
         const question = questionOfSeriesEdit({
-          open: date,
+          open,
           edit: { do: "change", form: { opened: initial, saved } },
           content,
           clock: intlClock,
@@ -100,8 +102,7 @@ export function PersonalEventEditor({
     if (Object.keys(changes).length === 0) return onClose()
     if (date)
       return series.start({
-        open: date,
-        shownAt: initial.startsAt,
+        ...date,
         edit: { do: "change", form: { opened: initial, saved: values } },
       })
     const saved = await workspaceActions.changePersonalEvent(eventId, changes)

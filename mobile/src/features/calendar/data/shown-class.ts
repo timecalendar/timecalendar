@@ -1,6 +1,9 @@
 import type { ClassToMark, ExamTarget } from "@/features/class-marks/data"
 import type { TaskTarget } from "@/features/event-checklists/data"
-import type { DateToHold } from "@/features/personal-events/data"
+import {
+  type DateToHold,
+  toDateOnScreen,
+} from "@/features/personal-events/data"
 
 import type { EventDetails } from "./event-details"
 import type { CalendarEvent } from "./types"
@@ -32,9 +35,9 @@ export function toDateShown(
   zone: string,
 ): DateToHold | undefined {
   if (!isOfStudent(event)) return undefined
-  const { startsAt } = event
+  const { id: uid, series, startsAt } = event
   const day = "identity" in event ? event.identity.day : event.day
-  return { uid: event.id, day, startsAt, zone }
+  return { ...toDateOnScreen({ uid, day, series, startsAt }), zone }
 }
 
 export const toExamTarget = (event: ShownEvent, zone: string): ExamTarget =>

@@ -1,7 +1,9 @@
 import "fake-indexeddb/auto"
 import {
   dateFormValuesOf,
+  familyOf,
   findDate,
+  seenOf,
   type SeriesContent,
   type SeriesRequest,
   type SeriesWrite,
@@ -57,8 +59,7 @@ async function renameAll({ write }: Browser, example: Example) {
   const opened = dateFormValuesOf(first.date)
   const saved = { ...opened, title: "Other" }
   const request: SeriesRequest = {
-    open: { event: first.date.event.id, day: first.date.day },
-    shownAt: opened.startsAt,
+    ...seenOf(first.date),
     edit: { do: "change", form: { opened, saved } },
   }
   const { value: asked } = await write(askSeries(request))
@@ -85,7 +86,9 @@ async function play(example: Example, until = example.steps.length) {
     const date = findDate(before, open, clock)
     // The date of one example is hidden: it showed at midnight, for all that it matters.
     const shownAt = date?.startsAt ?? new Date(`${open.day}T00:00`)
-    const request: SeriesRequest = { open, shownAt, edit }
+    const event = before.events.find(({ id }) => id === open.event)
+    const family = event && open.day !== null ? familyOf(event) : open.event
+    const request: SeriesRequest = { open, family, shownAt, edit }
     const { value: asked } = await browser.write(askSeries(request))
     const at = new Date()
     const { value: result } = await browser.write(

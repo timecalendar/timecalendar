@@ -36,7 +36,7 @@ export type SeriesQuestionOptions = {
   title: string
   /** The question goes away with this opening of the sheet. */
   session: number
-  selection: Pick<EventSelection, "follow">
+  selection: Pick<EventSelection, "follow" | "goBack">
   onSaved: (message: string, undo: () => Promise<unknown>) => void
 }
 
@@ -108,9 +108,12 @@ export function useSeriesQuestion({
     // The student was told, and the question stays.
     if (!result) return
     if (result.status === "saved") {
-      selection.follow(result.shown)
+      const { shown, undo } = result
+      selection.follow(shown)
       const scope = scopeOf(asked.question, answer) ?? { dates: 1 }
-      return onSaved(doneMessage(t, deed, scope), result.undo)
+      return onSaved(doneMessage(t, deed, scope), async () => {
+        if ((await undo()) && shown) selection.goBack(shown, request)
+      })
     }
     const again = result.asked
     if (again && again.question.ask !== "nothing")

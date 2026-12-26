@@ -3,6 +3,7 @@ import { create } from "zustand"
 import type {
   AskedQuestion,
   EventFields,
+  SeenDate,
   SeriesAnswer,
   SeriesRequest,
 } from "@timecalendar/client-core/events"
@@ -531,17 +532,20 @@ const staysHere = (change: ItemChange) =>
   staysInBrowser(change.key) &&
   Object.values(change.after).some((value) => (value ?? null) !== null)
 
+/** Whether this call took the edit back. */
+export type Undo = () => Promise<boolean>
+
 /** An edit that is saved, and how to take that edit alone back, once. */
-export type SavedEdit<R> = { value: R; undo: () => Promise<void> }
+export type SavedEdit<R> = { value: R; undo: Undo }
 
 /**
  * Saves `takeBack` once: played again, it would take back what the student did
  * since. When nothing was saved, it can be played again.
  */
-const undoOnce = (takeBack: WorkspaceWork<unknown>) => {
+const undoOnce = (takeBack: WorkspaceWork<unknown>): Undo => {
   let isPlayed = false
   return async () => {
-    if (isPlayed) return
+    if (isPlayed) return false
     isPlayed = true
     let saved = null
     try {
@@ -549,6 +553,7 @@ const undoOnce = (takeBack: WorkspaceWork<unknown>) => {
     } finally {
       isPlayed = saved !== null
     }
+    return isPlayed
   }
 }
 
@@ -725,8 +730,13 @@ export const workspaceActions = {
   /** Its value is false when no copy can be made of this class. */
   addTask: (target: TaskTarget, text: string, leftOn?: string) =>
     saveEdit(taskEdits.addTask(target, text, getState().eventCache, leftOn)),
-  saveTaskText: (task: Task, text: string, again?: string) =>
-    saveEdit(taskEdits.saveTaskText(task, text, again)),
+  /** `on` is where the task shows, for one of an event of the student. */
+  saveTaskText: (
+    task: Task,
+    text: string,
+    again?: string,
+    on?: SeenDate | null,
+  ) => saveEdit(taskEdits.saveTaskText(task, text, again, on)),
   setTaskDone: (id: string, done: boolean) =>
     saveEdit(taskEdits.setTaskDone(id, done)),
   moveTask: (target: TaskTarget, id: string, direction: "down" | "up") =>

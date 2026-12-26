@@ -1,21 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import type { OpenDate } from "@timecalendar/client-core/events"
+import { isSameSeen, type SeenDate } from "@timecalendar/client-core/events"
 import { useWorkspaceStore } from "../store/calendarStore"
 import type { WorkspaceEvent } from "../types"
 import { hasTwin } from "./classMarks"
 import { eventInterval } from "./dateHelpers"
-import { dateStillShown, eventAtDate, type TimetableEvents } from "./eventDates"
+import { dateStillShown, type TimetableEvents } from "./eventDates"
+import { seenDateOf } from "./personalEvents"
 
 type Selected = {
   /** The date where it was last, by its event and its name. */
   event: WorkspaceEvent | null
-  /** The event of the student that was opened. */
-  openedId?: string | undefined
   open: boolean
   /** Counts the openings: what the details hold goes away with its own. */
   session: number
-  /** The name that an edit gave to the date, until the timetable has it. */
-  next?: OpenDate | undefined
+  /** The date as an edit left it, or its undo, until the timetable has it. */
+  next?: SeenDate | undefined
 }
 
 /**
@@ -26,14 +25,10 @@ type Selected = {
 const GONE_AFTER_MS = 500
 
 /** What is selected, as it is now. Nothing once it is gone. */
-const latestOf = (
-  events: TimetableEvents,
-  event: WorkspaceEvent,
-  openedId: string | undefined,
-) =>
+const latestOf = (events: TimetableEvents, event: WorkspaceEvent) =>
   event.personalId === undefined
     ? events.once.find(({ key }) => key === event.key)
-    : dateStillShown(events, { ...event, id: event.personalId }, openedId)
+    : dateStillShown(events, seenDateOf(event.personalId, event))
 
 /**
  * The date that the edit named. The timetable of before the edit can still be there: under
@@ -41,9 +36,8 @@ const latestOf = (
  */
 function findNext(events: TimetableEvents, { next }: Selected) {
   if (!next) return undefined
-  const day = next.day ?? undefined
-  const date = eventAtDate(events, { id: next.event, day })
-  return date?.day === day ? date : undefined
+  const date = dateStillShown(events, next)
+  return date?.day === (next.open.day ?? undefined) ? date : undefined
 }
 
 /**
@@ -63,10 +57,10 @@ export function useEventSelection(
   })
 
   const { selectedEvent, isGone, moved } = useMemo(() => {
-    const { event, openedId } = selected
+    const { event } = selected
     if (!event) return { selectedEvent: null, isGone: false, moved: undefined }
     const next = findNext(events, selected)
-    const latest = next ?? latestOf(events, event, openedId)
+    const latest = next ?? latestOf(events, event)
     const isMoved =
       latest?.personalId !== undefined &&
       (latest.key !== event.key || latest.start !== event.start)
@@ -100,18 +94,30 @@ export function useEventSelection(
         : event
     setSelected(({ session }) => ({
       event: opened,
-      openedId: event.personalId,
       open: true,
       session: session + 1,
     }))
   }, [])
   const follow = useCallback(
-    (next: OpenDate | null) =>
+    (next: SeenDate | null) =>
       setSelected((current) => ({
         ...current,
         open: current.open && next !== null,
         next: next ?? undefined,
       })),
+    [],
+  )
+  const goBack = useCallback(
+    (from: SeenDate, to: SeenDate) =>
+      setSelected((current) => {
+        const { event, next } = current
+        const id = event?.personalId
+        const last = next ?? (id && event ? seenDateOf(id, event) : undefined)
+        // Other details can be open since.
+        return last && isSameSeen(last, from)
+          ? { ...current, next: to }
+          : current
+      }),
     [],
   )
   // Search, the next course card: show the course's day, then its details.
@@ -131,6 +137,8 @@ export function useEventSelection(
     isGone,
     /** After an edit of the open date: where it is now. Null closes its details. */
     follow,
+    /** After the undo of that edit: the date takes its first name again. */
+    goBack,
     openEvent,
     closeEvent,
     revealEvent,

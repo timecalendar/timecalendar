@@ -463,9 +463,9 @@ describe("an event and its day", () => {
 
   // 25 October has 25 hours in Paris, and two dates of a series that is in UTC.
   it.each([
-    ["2026-10-24T22:30:00.000Z", "2026-10-24"],
-    ["2026-10-25T22:30:00.000Z", "2026-10-25"],
-  ] as const)("stay on the date of %s once it repeats", (start, day) => {
+    ["stay on its date once it repeats from there", "2026-10-24T22:30:00.000Z"],
+    ["are gone once it repeats from another day", "2026-10-25T22:30:00.000Z"],
+  ] as const)("%s", (_, start) => {
     const once = { ...DENTIST, time: { start, end: start } }
     const { once: shown } = read({ rows: [once], marks: [] })
     const hook = renderHook(
@@ -485,7 +485,11 @@ describe("an event and its day", () => {
       },
     }
     hook.rerender(read({ rows: [daily], marks: [] }))
-    expect(hook.result.current.selectedEvent).toMatchObject({ start, day })
+    pass()
+    expect(hook.result.current.isGone).toBe(start !== first)
+    expect(hook.result.current.selectedEvent?.day).toBe(
+      start === first ? "2026-10-24" : undefined,
+    )
   })
 
   // The timetable hears of the marks and of the events one after the other.
@@ -506,7 +510,9 @@ describe("an event and its day", () => {
     }
     const { rows, marks } = WEEKLY_SERIES
     const hidden = [...marks, hideDate(day)]
-    act(() => result.current.follow({ event: "own", day }))
+    const shownAt = new Date(time.start)
+    const next = { open: { event: "own", day }, family: BASKET.id, shownAt }
+    act(() => result.current.follow(next))
     rerender(read({ rows, marks: hidden }))
     expect(result.current.open).toBe(true)
     rerender(read({ rows: [...rows, own], marks: hidden }))

@@ -2,6 +2,7 @@ import {
   type AskedQuestion,
   dateFormValuesOf,
   type EventFormValues,
+  seenOf,
   type SeriesAnswer,
   type SeriesEdit,
   type SeriesRequest,
@@ -42,6 +43,20 @@ const change =
     form: { opened, saved: { ...opened, ...changes(opened) } },
   })
 export const rename = change(() => ({ title: "Handball" }))
+/** "Never": the dates that follow are deleted. */
+export const stopHere = (opened: EventFormValues): SeriesEdit => ({
+  do: "change",
+  form: { opened, saved: opened },
+  repeat: null,
+})
+/** Its series goes on until this day. */
+export const goOnUntil =
+  (until: string) =>
+  (opened: EventFormValues): SeriesEdit => ({
+    do: "change",
+    form: { opened, saved: opened },
+    repeat: { until },
+  })
 export const moveBy = (days: number) =>
   change(({ startsAt, endsAt }) => ({
     startsAt: new Date(startsAt.getTime() + days * DAY_MS),
@@ -56,17 +71,22 @@ export function requestOn(
     one.startsAt.toISOString().startsWith(`2026-${day}`),
   )?.date
   if (!date) throw new Error(`No date on ${day}`)
-  return {
-    open: { event: date.event.id, day: date.day },
-    shownAt: date.startsAt,
-    edit: editOf(dateFormValuesOf(date)),
-  }
+  return { ...seenOf(date), edit: editOf(dateFormValuesOf(date)) }
 }
 
 export function ask(request: SeriesRequest): AskedQuestion {
   const first = askSeries(request, ZONE)
   if (first.status !== "asked") throw new Error(`Nothing to ask`)
   return first.asked
+}
+
+/** From 22 October on, the dates are in a part of their own. */
+export const cutOnThe22nd = () => editDates("10-22", rename, "following")
+
+/** That part stops on its first date, and the first series goes on over the others. */
+export function giveBackTheOthers() {
+  editDates("10-22", stopHere, "following")
+  editDates("10-15", goOnUntil("2026-12-17"), "all")
 }
 
 /** Asks and answers at once. */

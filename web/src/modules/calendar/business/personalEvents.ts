@@ -3,6 +3,7 @@ import {
   DEFAULT_EVENT_START_HOUR,
   roundUpToHalfHour,
   type EventFields,
+  type SeenDate,
 } from "@timecalendar/client-core/events"
 import { hasExamKeyword } from "@timecalendar/client-core/exams"
 import { isSameDay, setHours } from "date-fns"
@@ -19,6 +20,16 @@ export type EventDate = { id: string; day?: Day | undefined }
  */
 export const keyOfDate = ({ id, day }: EventDate) =>
   day === undefined ? `personal:${id}` : `personal ${day}:${id}`
+
+/** What a screen keeps of a date that it shows, to find that one again and no other. */
+export const seenDateOf = (
+  id: string,
+  { day, dateOf, start }: Pick<WorkspaceEvent, "day" | "dateOf" | "start">,
+): SeenDate => ({
+  open: { event: id, day: day ?? null },
+  family: day === undefined ? id : (dateOf?.event ?? id),
+  shownAt: new Date(start),
+})
 
 /** An event of the student's own, as the form reads it. */
 export const eventFieldsOfRow = (row: PersonalEventRow): EventFields => ({

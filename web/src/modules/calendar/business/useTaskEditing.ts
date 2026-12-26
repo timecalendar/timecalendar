@@ -1,3 +1,4 @@
+import type { SeenDate } from "@timecalendar/client-core/events"
 import {
   cleanTaskText,
   validateTaskText,
@@ -8,6 +9,7 @@ import {
   useWorkspaceStore,
   workspaceActions,
 } from "../store/calendarStore"
+import { dateOfTasks } from "../store/seriesEdits"
 import { newId } from "../store/workspaceEdits"
 import type { WorkspaceEvent } from "../types"
 import { keyOfDate } from "./personalEvents"
@@ -34,11 +36,18 @@ type NewText = { text: string; on: string | undefined }
 type Draft = {
   text: string
   task: Task
+  /** The date where it shows, for a task of an event of the student. */
+  on: SeenDate | null
   place: string
   saving?: { text: string; done: Promise<boolean> }
   /** Its id once saved, when another tab removed the task meanwhile. */
   newId: string
 }
+
+const dateOf = ({ owner }: Task) =>
+  "personalEvent" in owner
+    ? dateOfTasks(useWorkspaceStore.getState(), owner.personalEvent)
+    : null
 
 /** The tasks of an event can also be edited in the page. */
 const isOfEvent = ({ place, task: { owner } }: Draft, event: WorkspaceEvent) =>
@@ -101,6 +110,7 @@ export function useTaskEditing() {
           task,
           text,
           draft.newId,
+          draft.on,
         )
         delete draft.saving
         if (!saved?.value) return false
@@ -143,6 +153,7 @@ export function useTaskEditing() {
         if (drafts.current.has(task.id)) return
         drafts.current.set(task.id, {
           task,
+          on: dateOf(task),
           place: placeKeyOf(place),
           text: task.text,
           newId: newId(),
@@ -164,7 +175,10 @@ export function useTaskEditing() {
       /** The open event has another id or another name: what is typed goes with it. */
       follow: (from: WorkspaceEvent, to: WorkspaceEvent) => {
         for (const draft of drafts.current.values())
-          if (draft.place === from.key) draft.place = to.key
+          if (draft.place === from.key) {
+            draft.place = to.key
+            draft.on = dateOf(draft.task) ?? draft.on
+          }
         const [old, key] = [newTextKeyOf(from), newTextKeyOf(to)]
         const kept = newTexts.current.get(old)
         if (!kept || (old !== key && newTexts.current.has(key))) return

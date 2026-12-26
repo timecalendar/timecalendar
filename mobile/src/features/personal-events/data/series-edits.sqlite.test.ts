@@ -3,7 +3,9 @@
 import {
   type AskedQuestion,
   dateFormValuesOf,
+  familyOf,
   findDate,
+  seenOf,
   type SeriesContent,
   type SeriesRequest,
 } from "@timecalendar/client-core/events"
@@ -78,8 +80,7 @@ function renameAll(example: Example): void {
   if (!first) return
   const opened = dateFormValuesOf(first.date)
   const request: SeriesRequest = {
-    open: { event: first.date.event.id, day: first.date.day },
-    shownAt: opened.startsAt,
+    ...seenOf(first.date),
     edit: {
       do: "change",
       form: { opened, saved: { ...opened, title: "Other" } },
@@ -108,7 +109,9 @@ async function play(example: Example) {
     const date = findDate(before, open, clock)
     // The date of one example is hidden: it showed at midnight, for all that it matters.
     const shownAt = date?.startsAt ?? new Date(`${open.day}T00:00:00+02:00`)
-    const request: SeriesRequest = { open, shownAt, edit }
+    const event = before.events.find(({ id }) => id === open.event)
+    const family = event && open.day !== null ? familyOf(event) : open.event
+    const request: SeriesRequest = { open, family, shownAt, edit }
     const now = askSeries(request, ZONE)
     // The dates of now, with the question of the example, which can be too old.
     const asked: AskedQuestion = {
@@ -170,8 +173,10 @@ describe("an example, in the database of the phone", () => {
     storeContent(named(contentOf(example)))
     const before = dump(database)
     for (const step of example.steps) {
+      const open = named(step.open)
       const request: SeriesRequest = {
-        open: named(step.open),
+        open,
+        family: open.event,
         shownAt: new Date(),
         edit: editOf(step),
       }

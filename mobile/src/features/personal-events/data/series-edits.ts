@@ -7,10 +7,11 @@ import {
   findShown,
   followDate,
   intlClock,
-  type OpenDate,
   planAnswer,
   planOwnDate,
   questionOfSeriesEdit,
+  type SeenDate,
+  seenOf,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEvent,
@@ -40,9 +41,9 @@ import {
   trimmedId,
   writeStudentEdits,
 } from "@/db"
-import type { EventDate } from "@/features/calendar/data/event-date"
 
 import {
+  type DateOnScreen,
   isInSeries,
   type PersonalEventRow,
   rowOf,
@@ -50,9 +51,12 @@ import {
   type StoredEvents,
   studentClock,
   toDatedEvent,
+  toDateOnScreen,
+  toSeenDate,
 } from "./dates"
 import { UnknownRuleError } from "./read-only"
 import { selectPersonalEventRow, withMarks } from "./repository"
+import type { PersonalEvent } from "./types"
 
 // What the student does to one date of an event that repeats, the following ones or all of
 // them. `client-core` says what to ask and what to write, and this file has no rule of its
@@ -60,11 +64,6 @@ import { selectPersonalEventRow, withMarks } from "./repository"
 
 const EXAMS = { forced: "yes", dismissed: "no" } as const
 const EXAM_MARKS = { yes: "forced", no: "dismissed" } as const
-
-export const toOpenDate = ({ uid, day }: EventDate): OpenDate => ({
-  event: uid.trim(),
-  day: day ?? null,
-})
 
 function toSeriesEvent(row: PersonalEventRow): SeriesEvent {
   const fields = readFields("personalEvent", row, () => false) as Partial<
@@ -176,20 +175,20 @@ function readForEdit(
  */
 export function isOnlyThisDate(
   { rows, marks }: StoredEvents,
-  { zone, ...date }: Omit<DateToHold, "startsAt">,
+  event: PersonalEvent,
   opened: EventFormValues,
   time: EventTime,
 ): boolean {
   const content = { events: rows.map(toSeriesEvent), marks, tasks: [] }
-  const open = toOpenDate(date)
-  const student = studentClock(zone)
-  const shown = findShown(content, { open, shownAt: opened.startsAt }, student)
+  const { startsAt } = opened
+  const seen = toSeenDate(toDateOnScreen({ ...event, startsAt }))
+  const shown = findShown(content, seen, { clock: intlClock })
   if (!shown) return false
   const question = questionOfSeriesEdit({
-    open: followDate(open, shown),
+    open: followDate(seen.open, shown),
     edit: { do: "change", form: { opened, saved: { ...opened, ...time } } },
     content,
-    clock: student.clock,
+    clock: intlClock,
   })
   return question?.ask === "nothing" && question.sentence === "onlyThisDate"
 }
@@ -289,7 +288,7 @@ export type SeriesResult =
   | {
       status: "saved"
       /** The date where the edit left it. Null once it is deleted. */
-      shown: OpenDate | null
+      shown: SeenDate | null
     }
   /** The dates or the tasks changed since the question: nothing is written. */
   | Asked
@@ -327,11 +326,6 @@ export const editSeries = (
     return { status: "saved", shown }
   })
 
-/** A date as a screen shows it. */
-export interface DateOnScreen extends EventDate {
-  startsAt: Date
-}
-
 /** A date that a task or an exam mark is put on. */
 export interface DateToHold extends DateOnScreen {
   /** Tells which day of the student the screen showed. */
@@ -359,19 +353,14 @@ export function refuseManyDates(tx: Transaction, uid: string): void {
 /** The date that shows the tasks of an event: its first one that is left, if any is. */
 export interface DateOfTasks {
   event: string
-  date: Pick<SeriesRequest, "open" | "shownAt"> | null
+  date: SeenDate | null
 }
 
 export function dateOfTasks(tx: Transaction, uid: string): DateOfTasks {
   const event = uid.trim()
   const content = seriesContentOf(tx, readEvent(tx, event).stored)
   const date = findDate(content, { event }, intlClock)
-  return {
-    event,
-    date: date
-      ? { open: { event, day: date.day }, shownAt: date.startsAt }
-      : null,
-  }
+  return { event, date: date ? seenOf(date) : null }
 }
 
 /** Throws unless the tasks of the event show on the same date as they did. */
@@ -389,6 +378,17 @@ export function refuseOtherDate(
   if (!isThere || (date && !(before && isSame))) throw new EventChangedError()
 }
 
+/** Whether the event shows this date, and no other one. */
+export function isOnlyDate(
+  tx: Transaction,
+  uid: string,
+  shown: DateOnScreen,
+): boolean {
+  const content = seriesContentOf(tx, readEvent(tx, shown.uid).stored)
+  const date = findShown(content, toSeenDate(shown), { clock: intlClock })
+  return date?.event.id === uid.trim() && !date.event.repeat
+}
+
 /**
  * The event that a task or an exam mark of this date belongs to. A date that a series gives
  * becomes an event of its own first, and an undo leaves it so: nothing of it shows. Throws
@@ -396,22 +396,21 @@ export function refuseOtherDate(
  */
 export function holdDate(
   tx: Transaction,
-  { startsAt, zone, ...date }: DateToHold,
+  { zone, ...date }: DateToHold,
 ): string {
   placeLearned(tx)
   const { stored, series } = readEvent(tx, date.uid)
   if (series?.rule === null) {
     if (!series.isOwn) throw new UnknownRuleError()
     // An event already: the rule of its series is not needed.
+    if (!isOnlyDate(tx, date.uid, date)) throw new EventChangedError()
     return date.uid.trim()
   }
-  // It started to repeat since the screen was drawn.
-  if (series && !series.isOwn && date.day === undefined)
+  if (isOfAnother(stored, date.uid, date.startsAt))
     throw new EventChangedError()
-  if (isOfAnother(stored, date.uid, startsAt)) throw new EventChangedError()
   const content = seriesContentOf(tx, stored)
-  const shown = { open: toOpenDate(date), shownAt: startsAt }
-  const plan = planOwnDate(content, shown, studentClock(zone), createIds())
+  const seen = toSeenDate(date)
+  const plan = planOwnDate(content, seen, studentClock(zone), createIds())
   if (!plan?.event) throw new EventChangedError()
   applyWrites(tx, plan.writes, new Date())
   return plan.event

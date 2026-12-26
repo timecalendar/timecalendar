@@ -16,10 +16,13 @@ import {
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import {
+  cutOnThe22nd,
   deletion,
   editDates,
+  giveBackTheOthers,
   linesShown,
   moveBy,
+  requestOn,
 } from "@/test-support/series-requests"
 import {
   classRow,
@@ -220,6 +223,21 @@ describe.each([
     await save()
     expect(router.back).toHaveBeenCalledTimes(1)
     expect(linesShown()).toContain("10-29 Handball Water")
+  })
+
+  it("never goes to another date once its part stops and the first series goes on", async () => {
+    const { view, pick, type, save } = await open()
+    await elsewhere(cutOnThe22nd)
+    const { event: part } = requestOn("10-29", deletion).open
+    await pick(`task-add-event-${dateKey(part, "2026-10-29")}`)
+    await type("Water")
+    await elsewhere(giveBackTheOthers)
+    expect(ticked(view)).toEqual([THURSDAY])
+    await save()
+    expect(router.back).toHaveBeenCalledTimes(1)
+    expect(linesShown()).toEqual(
+      expect.arrayContaining(["10-22 Handball", "10-29 Basketball Water"]),
+    )
   })
 
   it("goes to no class that takes the id of the event that was picked", async () => {

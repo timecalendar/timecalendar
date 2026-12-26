@@ -25,6 +25,7 @@ import {
   type DateToHold,
   EventChangedError,
   holdDate,
+  isOnlyDate,
   refuseManyDates,
   refuseOtherDate,
 } from "@/features/personal-events/data"
@@ -265,8 +266,8 @@ export interface ShownTask {
 
 /**
  * Changes the text of a task. One that another device removed while the student typed is
- * made again under a new id, on its own class, or on its own event when that one shows
- * once. Throws when neither is there: the text then stays in its field.
+ * made again under a new id, on its own class, or on its own event when that one shows the
+ * date of the screen alone. Throws when neither is there: the text then stays in its field.
  */
 export function setTaskText(
   uuid: string,
@@ -290,7 +291,9 @@ function makeTaskAgain({ item, target }: ShownTask, text: string): TaskUndo {
     const found =
       typeof target === "string"
         ? findClassOwner(item.eventUid)
-        : findEventOwner(tx, item.eventUid)
+        : isOnlyDate(tx, item.eventUid, target)
+          ? findEventOwner(tx, item.eventUid)
+          : null
     if (!found) throw new EventChangedError()
     const list = readList(tx, found.uid)
     const at = Math.min(Math.max(item.order - 1, 0), list.length)

@@ -4,11 +4,12 @@ import {
   type DatedEvent,
   familyOf,
   findDate,
-  findFollowed,
+  findShown,
   firstDate,
   intlClock,
   nextDate,
   readDateOf,
+  type SeenDate,
   type ShownDate,
 } from "@timecalendar/client-core/events"
 import { taskCountOf } from "@timecalendar/client-core/tasks"
@@ -176,33 +177,22 @@ export function eventAtDate(
   return date && withTasks(events)(date)
 }
 
-/**
- * The date that was open, where it is now, for details opened on the event `openedId`.
- * Another date never takes its place.
- */
+/** The date that was open, where it is now. Another date never takes its place. */
 export function dateStillShown(
   events: TimetableEvents,
-  { id, day, start }: EventDate & Pick<WorkspaceEvent, "start">,
-  openedId = id,
+  seen: SeenDate,
 ): WorkspaceEvent | undefined {
-  const alone = [...new Set([id, openedId])].flatMap((one) => {
-    const key = keyOfDate({ id: one })
-    const event = events.once.find((own) => own.key === key)
-    return event ? [datedOnce(one, event)] : []
-  })
+  const { event: id } = seen.open
   const { series } = events
-  const last = {
-    open: { event: id, day: day ?? null },
-    shownAt: new Date(start),
-    openedAs: openedId,
-  }
-  const date = findFollowed(
-    { ...series, events: [...series.events, ...alone] },
-    last,
-    { clock: intlClock },
-  )
+  const key = keyOfDate({ id })
+  const event = events.once.find((own) => own.key === key)
+  const once = event && datedOnce(id, event)
+  const content = once
+    ? { ...series, events: [...series.events, once] }
+    : series
+  const date = findShown(content, seen, { clock: intlClock })
   if (!date) return undefined
-  return alone.includes(date.event) ? date.event.event : withTasks(events)(date)
+  return date.event === once ? event : withTasks(events)(date)
 }
 
 /** An event that does not repeat, for the search of a date. */

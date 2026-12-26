@@ -8,6 +8,7 @@ import type { PersonalEventFormControls } from "../../business/usePersonalEventF
 import type { WorkspaceTasks } from "../../business/tasks"
 import { useIsMobile } from "../../business/useIsMobile"
 import { eventInterval } from "../../business/dateHelpers"
+import { seenDateOf } from "../../business/personalEvents"
 import { isInSeries } from "../../business/repeats"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import type { TaskEditing } from "../../business/useTaskEditing"
@@ -74,12 +75,11 @@ export function PersonalEventDialogs({
     if (unsaved === "tooLong") toast.error(t("tasks.tooLongKept"))
     if (unsaved) return
     const { personalEvents } = useWorkspaceStore.getState()
-    if (personalEvents.some((row) => row.id === id && isInSeries(row)))
-      return series.start({
-        open: { event: id, day: shown.day ?? null },
-        shownAt: eventInterval(shown).start,
-        edit: { do: "delete" },
-      })
+    const isDate =
+      shown.day !== undefined ||
+      personalEvents.some((row) => row.id === id && isInSeries(row))
+    if (isDate)
+      return series.start({ ...seenDateOf(id, shown), edit: { do: "delete" } })
     const { start } = eventInterval(shown)
     const saved = await workspaceActions.removePersonalEvent(id, start)
     if (saved) finishRemoval(t("personalEvents.removed"), saved.undo)

@@ -52,6 +52,7 @@ import {
   type ChecklistProgressMap,
 } from "@/features/event-checklists"
 import { useHideActions } from "@/features/hidden-events/data"
+import { toDateOnScreen } from "@/features/personal-events/data"
 import { usePersonalEventDeletion } from "@/features/personal-events/edits"
 import { IconSize, Layout, Radii, Spacing, useTheme } from "@/theme"
 
@@ -911,12 +912,13 @@ function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
   const { requestDelete, question } = usePersonalEventDeletion()
 
   const confirmDelete = async ({
-    identity,
+    identity: { uid, day },
+    series,
     startsAt,
     title,
   }: CalendarEvent) => {
     const outcome = await requestDelete(
-      { ...identity, startsAt },
+      toDateOnScreen({ uid, day, series, startsAt }),
       displayEventTitle(title, t("calendar.event.noTitle")),
     )
     if (outcome === "failed" || outcome === "changed")

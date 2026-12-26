@@ -11,7 +11,10 @@ import { router, useLocalSearchParams } from "expo-router"
 import { Alert, BackHandler, StyleSheet } from "react-native"
 
 import { haptics } from "@/design"
-import type { PersonalEvent } from "@/features/personal-events/data"
+import {
+  type PersonalEvent,
+  toDateOnScreen,
+} from "@/features/personal-events/data"
 import {
   type PersonalEventEditRequest,
   usePersonalEventEdit,
@@ -127,7 +130,7 @@ const editEvent: PersonalEvent = {
 }
 
 /** The date that its form was opened on. */
-const SHOWN = { uid: "u1", startsAt: editEvent.startsAt }
+const SHOWN = toDateOnScreen(editEvent)
 
 /** Its form, before anything is typed. */
 const OPENED = {

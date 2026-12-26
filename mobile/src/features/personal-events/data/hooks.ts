@@ -8,10 +8,10 @@ import { db, personalEvents, useLiveQuery } from "@/db"
 import {
   datesForTasks,
   datesInRange,
+  type DateOnScreen,
   dateStillShown,
   eventAtDate,
   hasOtherTexts,
-  type LastShown,
   listDates,
   nextDates,
   type PersonalEventRow,
@@ -101,15 +101,16 @@ export function usePersonalEventRowsInRange(range: { from: Date; to: Date }) {
 export function usePersonalEventRow(
   uid: string | undefined,
   day: string | undefined,
-  last?: LastShown,
+  last?: DateOnScreen,
 ) {
-  const own = last?.uid ?? uid
+  const id = last?.uid ?? uid ?? ""
   const { stored, error, ready } = useStoredEvents(
-    useLiveQuery(selectPersonalEventRow([uid ?? "", own ?? ""]), [uid, own]),
+    useLiveQuery(selectPersonalEventRow(id), [id]),
   )
-  const date = { uid: uid ?? "", day }
   return {
-    row: last ? dateStillShown(stored, date, last) : eventAtDate(stored, date),
+    row: last
+      ? dateStillShown(stored, last)
+      : eventAtDate(stored, { uid: id, day }),
     error,
     ready,
   }
@@ -120,13 +121,9 @@ export function useIsOnlyThisDate(
   date: PersonalEvent | undefined,
   opened: EventFormValues,
   time: EventTime,
-  zone: string,
 ): boolean {
   const { stored } = useStoredEvents(
     useLiveQuery(selectPersonalEventRow(date?.uid ?? ""), [date?.uid]),
   )
-  return (
-    date !== undefined &&
-    isOnlyThisDate(stored, { uid: date.uid, day: date.day, zone }, opened, time)
-  )
+  return date !== undefined && isOnlyThisDate(stored, date, opened, time)
 }

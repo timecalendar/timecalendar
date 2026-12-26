@@ -2,7 +2,7 @@ import "fake-indexeddb/auto"
 import { act, renderHook } from "@testing-library/react"
 import type {
   EventFormValues,
-  OpenDate,
+  SeenDate,
   SeriesContent,
   SeriesEdit,
 } from "@timecalendar/client-core/events"
@@ -22,13 +22,15 @@ import {
   BASKETS,
   edit,
   moveBy,
+  deletion,
+  rename,
   requestOn,
   type Write,
 } from "../../sync/testing/seriesElsewhere"
 import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
 import { addTask } from "../store/taskEdits"
 import { openElsewhere, OTHER_PLACES } from "../testing/elsewhere"
-import { BASKET } from "../testing/weeklySeries"
+import { BASKET, DENTIST } from "../testing/weeklySeries"
 import { datesInRange } from "./eventDates"
 import { useEventSelection } from "./useEventSelection"
 import { useTaskEditing } from "./useTaskEditing"
@@ -104,8 +106,14 @@ const show = () => {
       if (!date) throw new Error(`No date at ${start}`)
       act(() => result.current.selection.openEvent(date))
     },
+    titlesOn: (day: string) =>
+      datesInRange(result.current.events, RANGE)
+        .filter(({ start }) => start.startsWith(day))
+        .map(({ title }) => title),
     isGone: () => result.current.selection.isGone,
-    follow: (next: OpenDate | null) => result.current.selection.follow(next),
+    follow: (next: SeenDate | null) => result.current.selection.follow(next),
+    goBack: (from: SeenDate, to: SeenDate) =>
+      result.current.selection.goBack(from, to),
     /** Where the details are. */
     place: () => `${selected().start.slice(5, 16)} ${selected().title}`,
     type: (text: string) => result.current.editing.typeNew(selected(), text),
@@ -142,17 +150,27 @@ const stopAt =
     return { do: "change", form: { opened, saved }, repeat: null }
   }
 
-/** Another place gives the event a rule, on Thursdays from the 15th. */
+/** Another place gives the event of 22 October a rule. */
 const repeatIt = () =>
   write((tx) =>
     tx.set("personalEvents", BASKET.id, {
-      time: BASKET.time,
-      repeat: { ...BASKET.repeat, until: "2026-11-12" },
+      repeat: { ...BASKET.repeat, from: "2026-10-22", until: "2026-11-12" },
     }),
   )
 /** "Jamais" on its first date, with the same hours. */
 const stopElsewhere = () =>
   write((tx) => tx.set("personalEvents", BASKET.id, { repeat: null }))
+
+/** Another device made the first series longer than the parts after it. */
+const goOnElsewhere = () =>
+  write(async (tx) => {
+    const { repeat } = (await tx.all("personalEvents")).find(
+      ({ id }) => id === BASKET.id,
+    )!
+    await tx.set("personalEvents", BASKET.id, {
+      repeat: { ...repeat!, until: "2026-12-17" },
+    })
+  })
 
 const store = (content: SeriesContent) =>
   elsewhere(() => write(storeContent(content)))
@@ -182,7 +200,7 @@ describe.each(OTHER_PLACES)("the open details, %s", (_name, open) => {
     expect(screen.place()).toBe("10-22T16:30 Basket")
     const target = { ...screen.selected() }
     await elsewhere(() => write(addTask(target, "Ball")))
-    await elsewhere(() => edit(write, "10-15", moveBy(7), "all"))
+    await elsewhere(() => edit(write, "10-29", moveBy(7), "all"))
     expect(screen.place()).toBe("10-29T17:30 Basket")
     expect(screen.isGone()).toBe(false)
     await screen.leave()
@@ -226,6 +244,67 @@ describe.each(OTHER_PLACES)("the open details, %s", (_name, open) => {
       expect(saved()).toEqual([`${day.slice(5)} Basket: Shoes`])
     },
   )
+
+  // "Never" gives another day to the first date, and that day had a date of its own.
+  const NEXT_DAY = { hours: 24, rule: { unit: "day", until: "2026-10-20" } }
+  const NEXT_WEEK = { hours: 7 * 24, rule: {} }
+  it.each([
+    ["every day", NEXT_DAY, false],
+    ["every day, and a sync comes first", NEXT_DAY, true],
+    ["every week", NEXT_WEEK, false],
+    ["every week, and a sync comes first", NEXT_WEEK, true],
+  ] as const)(
+    "go back to the first date with the undo here, %s",
+    async (_what, { hours, rule }, isSynced) => {
+      const [event] = BASKETS.events
+      const repeat = { ...event!.repeat, ...rule }
+      await store({ ...BASKETS, events: [{ ...event!, repeat }] })
+      screen.openOn("2026-10-15")
+      screen.type("Water")
+      const request = await requestOn(write, "10-15", stopAt(hours))
+      const asked = await ask(write, request)
+      const result = await act(() =>
+        workspaceActions.editSeries(request, asked, "following"),
+      )
+      if (result?.status !== "saved") throw new Error("Not saved")
+      act(() => screen.follow(result.shown))
+      await settle()
+      expect(screen.place()).not.toMatch(/^10-15/)
+
+      expect(await act(() => result.undo())).toBe(true)
+      if (isSynced)
+        await elsewhere(() => write((tx) => tx.add("personalEvents", DENTIST)))
+      act(() => screen.goBack(result.shown!, request))
+      await settle()
+      expect(screen.place()).toBe("10-15T16:30 Basket")
+      expect(screen.isGone()).toBe(false)
+      await screen.leave()
+      expect(saved()).toEqual(["10-15 Basket: Water"])
+    },
+  )
+
+  it("never go to another date once their part is stopped and the first one goes on", async () => {
+    await store(BASKETS)
+    await elsewhere(() => edit(write, "10-22", rename, "following"))
+    screen.openOn("2026-10-29")
+    screen.type("Shoes")
+    const removal = await requestOn(write, "10-29", deletion)
+    await elsewhere(async () => {
+      await edit(write, "10-22", stopAt(0), "following")
+      await goOnElsewhere()
+    })
+    expect(screen.place()).toBe("10-29T17:30 Basket")
+    await screen.leave()
+    expect(saved()).toEqual(["10-29 Basket: Shoes"])
+
+    const asked = await ask(write, removal)
+    await act(async () => {
+      await workspaceActions.editSeries(removal, asked, "this")
+    })
+    await settle()
+    expect(screen.titlesOn("2026-10-22")).toEqual(["Handball"])
+    expect(screen.titlesOn("2026-10-29")).toEqual([])
+  })
 
   it("stay on the date that is left when it is stopped elsewhere", async () => {
     await store(DAILY)

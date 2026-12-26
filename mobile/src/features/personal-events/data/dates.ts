@@ -2,14 +2,16 @@ import {
   datesBetween,
   type DatedEvent,
   type DateMark,
+  familyOf,
   findDate,
-  findFollowed,
+  findShown,
   firstDate,
   givenDates,
   intlClock,
   nextDate,
   readRepeat,
   type Repeat,
+  type SeenDate,
   type ShownDate,
   type StudentClock,
   unsureDates,
@@ -37,6 +39,8 @@ export interface EventSeries {
   isOwn: boolean
   /** Its texts or its hours are not those of the series. A task alone changes nothing. */
   isChanged: boolean
+  /** The first series of its family. With the day, it is the name of a date. */
+  family: string
 }
 
 /** A stored event, at the hours of one of its dates when a read below gave it. */
@@ -124,18 +128,23 @@ function withSeries(events: readonly DatedRow[]): DatedRow[] {
   const unsure = unsureDates(content, intlClock)
   return events.map((event) => {
     const { id, row, time } = event
+    const family = familyOf(event)
     const date = given.get(id)
     const rule = rules.get(date ? date.event.id : id)
     if (rule === undefined)
       return unsure.has(id)
-        ? { ...event, series: { rule: null, isOwn: true, isChanged: false } }
+        ? {
+            ...event,
+            series: { rule: null, isOwn: true, isChanged: false, family },
+          }
         : event
     const isChanged =
       date !== undefined &&
       (hasOtherTexts(row, date.event.row) ||
         time.startsAt.getTime() !== date.startsAt.getTime() ||
         time.endsAt.getTime() !== date.endsAt.getTime())
-    return { ...event, series: { rule, isOwn: date !== undefined, isChanged } }
+    const isOwn = date !== undefined
+    return { ...event, series: { rule, isOwn, isChanged, family } }
   })
 }
 
@@ -326,29 +335,60 @@ export const studentClock = (zone: string): StudentClock => {
   return { clock: intlClock, isSameDay: (a, b) => dayOf(a) === dayOf(b) }
 }
 
-/** The date that a screen shows already, and the zone that says its day. */
-export interface LastShown extends EventDate {
+/** A date as a screen shows it: what every later read and every write of it names. */
+export interface DateOnScreen extends EventDate {
+  /** Half of its name: the first series of its family, or its own id when it has no day. */
+  family: string
   startsAt: Date
-  zone: string
 }
 
-/**
- * The date that a screen shows already, where it is now: by its own event, then by the
- * event of the link, which gives a changed date again once its own event is gone. Never
- * another date in its place.
- */
+export const toDateOnScreen = ({
+  uid,
+  day,
+  series,
+  startsAt,
+}: EventDate & {
+  series?: EventSeries | undefined
+  startsAt: Date
+}): DateOnScreen => ({
+  uid,
+  day,
+  family: day === undefined ? uid.trim() : (series?.family ?? uid.trim()),
+  startsAt,
+})
+
+/** The same for the shared rules. */
+export const toSeenDate = ({
+  uid,
+  day,
+  family,
+  startsAt,
+}: DateOnScreen): SeenDate => ({
+  open: { event: uid.trim(), day: day ?? null },
+  family,
+  shownAt: startsAt,
+})
+
+export const ofSeenDate = ({
+  open: { event, day },
+  family,
+  shownAt,
+}: SeenDate): DateOnScreen => ({
+  uid: event,
+  day: day ?? undefined,
+  family,
+  startsAt: shownAt,
+})
+
+/** The date that a screen shows already, where it is now. Never another date in its place. */
 export function dateStillShown(
   { rows, marks }: StoredEvents,
-  { uid }: EventDate,
-  { startsAt, zone, ...last }: LastShown,
+  last: DateOnScreen,
 ): PersonalEventRow | undefined {
-  const { inSeries, others } = split(rows)
-  const content = { events: [...inSeries, ...others.map(toDatedEvent)], marks }
-  const student = studentClock(zone)
   const own = rowOf(rows, last.uid)
-  if (own && !isInSeries(own) && last.day === undefined) return own
-  const open = { event: last.uid.trim(), day: last.day ?? null }
-  const seen = { open, shownAt: startsAt, openedAs: uid.trim() }
-  const date = findFollowed(content, seen, student)
-  return date ? toRow(date) : undefined
+  const once = own && !isInSeries(own) ? [toDatedEvent(own)] : []
+  const content = { events: [...split(rows).inSeries, ...once], marks }
+  const date = findShown(content, toSeenDate(last), { clock: intlClock })
+  if (!date) return undefined
+  return date.event === once[0] ? own : toRow(date)
 }

@@ -1084,6 +1084,7 @@ describe("TasksHubScreen", () => {
       const date = {
         uid: "basket",
         day: DAY,
+        family: "basket",
         startsAt: new Date(`${DAY}T17:30:00Z`),
         zone: ZONE,
       }
