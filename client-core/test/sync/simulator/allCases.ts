@@ -10,6 +10,7 @@ import { DELETED_TEXT_CASES } from "./deletedTextCases"
 import { EXCUSE_CASES } from "./excuseCases"
 import { GONE_DATES } from "./goneDateCases"
 import { WITH_EVENT } from "./withEventCases"
+import { SHOWN_TASKS } from "./shownTaskCases"
 import { GONE_WITH_EVENT } from "./goneWithEventCases"
 import { JOINING_CASES } from "./joiningCases"
 import { LATE_PAGES, PARTS_OF_CREATIONS } from "./latePageCases"
@@ -33,6 +34,7 @@ import { REMOVED_CALENDARS } from "./removedCalendarCases"
 import { RESTORED_CALENDARS } from "./restoredCalendarCases"
 import { RESTORED_VALUES } from "./restoredValueCases"
 import { SEED_CASES } from "./seedCases"
+import { LATER_SEED_CASES } from "./laterSeedCases"
 import { SERIES_CASES } from "./seriesCases"
 import { SERIES_CUT_CASES } from "./seriesCutCases"
 import { SERIES_EDIT_CASES } from "./seriesEditCases"
@@ -59,6 +61,7 @@ export const ALL_CASES = [
   ...EXCUSE_CASES,
   ...GONE_DATES,
   ...WITH_EVENT,
+  ...SHOWN_TASKS,
   ...GONE_WITH_EVENT,
   ...JOINING_CASES,
   ...JOINING_RULE_CASES,
@@ -79,6 +82,7 @@ export const ALL_CASES = [
   ...RESTORED_CALENDARS,
   ...RESTORED_VALUES,
   ...SEED_CASES,
+  ...LATER_SEED_CASES,
   ...SERIES_CASES,
   ...SERIES_EDIT_CASES,
   ...SERIES_HIDDEN_CASES,

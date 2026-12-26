@@ -109,13 +109,20 @@ export type Action =
       a: "slow"
       d: number
       e: number
-      /** Or deletes, adds a missing calendar again, or moves a task to event `field`. */
-      does?: "delete" | "addAgain" | "changeOwner"
+      /**
+       * Or deletes, adds a missing calendar again, moves a task to event `field`, or
+       * brings a line back (`press`), as `restoreOffer` does.
+       */
+      does?: "delete" | "addAgain" | "changeOwner" | "press"
+      closed?: boolean
+      text?: string
       minutes: number
       kind: number
       n: number
       field: number
       fate: Fate
+      /** What happens before the server hears of this request. Never drawn. */
+      meanwhile?: readonly Action[]
     }
   /** A request that was stuck in the network arrives again. */
   | { a: "replay"; n: number }

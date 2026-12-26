@@ -346,16 +346,22 @@ class Exchange {
           .toSorted((a, b) => (a.record < b.record ? -1 : 1)),
       )
     const live = items.filter(isLive)
-    const hasUnseen = live.some((item) =>
-      [
-        ...KINDS[item.kind as KindName].offeredBack,
-        // A task moved to the event is unseen, like a text.
-        ...(item === items[0] ? [] : ["owner"]),
-      ].some(
-        (name) =>
-          (item.fields[name]?.version ?? 0) >
-          this.#seenOf(change, item.kind, item.record, name),
-      ),
+    // The server reads the first 500 ids. Without a list, only `seen` decides.
+    const shown = change.tasks?.slice(0, 500)
+    const isNotShown = (item: Live) =>
+      item !== items[0] && shown?.includes(item.record) === false
+    const hasUnseen = live.some(
+      (item) =>
+        isNotShown(item) ||
+        [
+          ...KINDS[item.kind as KindName].offeredBack,
+          // A task moved to the event is unseen, like a text.
+          ...(item === items[0] ? [] : ["owner"]),
+        ].some(
+          (name) =>
+            (item.fields[name]?.version ?? 0) >
+            this.#seenOf(change, item.kind, item.record, name),
+        ),
     )
     const mark = (kindOf: string, id: string, item?: Live) => {
       const discarded = item && valuesOf(item)

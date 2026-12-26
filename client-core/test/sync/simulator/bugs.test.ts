@@ -5,10 +5,12 @@ import { BOTH_TEXTS_SPOTS } from "./bothTextsCases"
 import { findBug, getOrders, NEW_BUGS, RESEARCH_BUGS } from "./bugs"
 import { getBugsOf, PARTS } from "./playBugs"
 import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
+import { SHOWN_TASK_SPOTS } from "./shownTaskCases"
 import { WITH_EVENT_SPOTS } from "./withEventCases"
 import { MOVED_LINE_SPOTS } from "./movedTaskCases"
 import { runCase } from "./runCase"
 import { SEED_SPOTS } from "./seedCases"
+import { LATER_SEED_SPOTS } from "./laterSeedCases"
 import { DELETED_TEXT_SPOTS } from "./deletedTextCases"
 import { EXCUSE_SPOTS } from "./excuseCases"
 import { SERIES_SPOTS } from "./seriesCases"
@@ -39,8 +41,10 @@ describe("the bugs planted in the engine and in the model", () => {
     ...BOTH_TEXTS_SPOTS,
     ...DELETED_TEXT_SPOTS,
     ...SEED_SPOTS,
+    ...LATER_SEED_SPOTS,
     ...EXCUSE_SPOTS,
     ...WITH_EVENT_SPOTS,
+    ...SHOWN_TASK_SPOTS,
     ...MOVED_LINE_SPOTS,
     ...SERIES_SPOTS,
     ...SERIES_FAMILY_SPOTS,

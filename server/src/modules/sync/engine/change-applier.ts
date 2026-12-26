@@ -385,7 +385,10 @@ export class ChangeApplier {
         : null
     // One unseen text or task among them all, and each one carries its content.
     // A task moved here since is unseen too: the student saw the event without it.
+    // So is one that the device did not name, whatever `seen` says.
     const hasUnseen = items.some((item) => {
+      if (item !== present && change.shownTasks?.has(item.recordId) === false)
+        return true
       const offeredBack = this.kinds.get(item.kind)?.rules.offeredBack ?? []
       const missed = item === present ? offeredBack : [...offeredBack, "owner"]
       return missed.some(

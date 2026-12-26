@@ -49,6 +49,15 @@ const REQUEST = {
       delete: true,
       withEvent: true,
     },
+    {
+      id: "cb",
+      kind: "personalEvent",
+      record: "e2",
+      at: "2026-10-04T08:57:20Z",
+      seen: 4205,
+      delete: true,
+      tasks: ["t5"],
+    },
   ],
 }
 

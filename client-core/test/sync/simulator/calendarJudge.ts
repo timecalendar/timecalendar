@@ -34,6 +34,8 @@ export type Log = {
   readonly did: Did
   /** The earlier ones that its device had, whole. */
   readonly seen: ReadonlySet<number>
+  /** The fields with a value that waited on its device: no other one shows there. */
+  readonly waits: ReadonlySet<string>
   readonly before: Screen
   readonly after: Screen
   /** The date that the student had open. */
@@ -197,6 +199,7 @@ export class CalendarJudge {
     device: number,
     did: Did,
     records: { readonly before: Records; readonly after: Records },
+    waits: ReadonlySet<string>,
   ): void {
     const [before, after] = [screenOf(records.before), screenOf(records.after)]
     const last = this.#logs.findLast(
@@ -247,6 +250,7 @@ export class CalendarJudge {
       device,
       did,
       seen,
+      waits,
       before,
       after,
       open: open ?? null,

@@ -375,7 +375,8 @@ const isInSeries = (item: LocalRecord, all: readonly LocalRecord[]) => {
       ? [{ rule, from: place.day }]
       : []
   })
-  return family.some(({ rule, from }) => {
+  // Two parts of the same day may both give it: it is then a date of neither.
+  const parts = family.filter(({ rule, from }) => {
     const isOfNext = family.some(
       (next) => next.from > from && next.from <= date.day,
     )
@@ -383,6 +384,7 @@ const isInSeries = (item: LocalRecord, all: readonly LocalRecord[]) => {
     const day = moveDay(date, rule.shift)
     return rule.from <= day && day <= (rule.until ?? day)
   })
+  return parts.length === 1
 }
 /**
  * What the sheet says of these items. An emptied one is not counted, nor a date of a
@@ -489,13 +491,22 @@ export function checkQuestion(
   check("in the account", toText(sheet.inAccount), toText(there))
   // D05: a calendar that the server no longer has stays on this device.
   const lacked = new Set(lacking.map((name) => name.replace(/\.\w+$/u, "")))
-  const added = [...before.dump].flatMap(([key, item]) =>
-    lacked.has(key) && item.calendar !== null ? [item] : [],
+  // As the items are once they are added: what the account has stays there (D04).
+  const joined = new Map([...account, ...before.dump])
+  for (const [key, item] of before.dump) {
+    const fields = { ...item.fields, ...account.get(key)?.fields }
+    joined.set(key, { ...item, fields })
+  }
+  const all = [...joined].filter(([key]) => !joining.deleted.has(key))
+  const added = [...joined].filter(
+    ([key, item]) => lacked.has(key) && item.calendar !== null,
   )
-  const all = [...before.dump, ...account].flatMap(([key, item]) =>
-    joining.deleted.has(key) ? [] : [item],
+  const itemsOf = (entries: typeof all) => entries.map(([, item]) => item)
+  check(
+    "to add",
+    toCounts(sheet.added),
+    toCounts(describeContents(itemsOf(added), itemsOf(all))),
   )
-  check("to add", toCounts(sheet.added), toCounts(describeContents(added, all)))
 }
 
 /** Cancelled, failed or killed before the end: both sides are as they were. */

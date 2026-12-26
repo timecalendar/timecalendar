@@ -44,6 +44,35 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
     patches: [[LINES, IS_UNSEEN, "discardedVersions !== null,"]],
   },
   {
+    name: "sharedDateNotCounted",
+    what: "the sheet of a joining leaves out a changed date that two parts of a series give",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/families.ts",
+        "changed.map(({ event }) => event.id)),",
+        "changes.map(({ event }) => event.id)),",
+      ],
+      [
+        "src/sync/comparison/families.ts",
+        "series.flatMap(({ changed }) =>",
+        "series.flatMap(({ changes }) =>",
+      ],
+    ],
+  },
+  {
+    name: "addedAsHere",
+    what: "the sheet of a joining counts what is added with the series of this device, and not with those of the account",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/compare.ts",
+        "countAdded(added, plan.records.values())",
+        "countAdded(added, records)",
+      ],
+    ],
+  },
+  {
     name: "otherHidesTyped",
     what: "the text of the account takes the line, and the one typed here is in none",
     research: [],
@@ -124,6 +153,60 @@ export const BOTH_TEXTS_BUGS: readonly Bug[] = [
         "src/sync/comparison/deletions.ts",
         "    ...replacing,\n  }",
         "    ...replacing,\n    ...(marker?.discarded?.['description'] && { description: null }),\n  }",
+      ],
+    ],
+  },
+  {
+    name: "arrivedNotShown",
+    what: "another device changes the first place of an event, and the screen keeps that one",
+    research: [],
+    patches: [
+      [
+        "src/sync/engine/answer.ts",
+        "    fields: withoutFieldsOf(later, fields),\n",
+        `    fields: {
+      ...withoutFieldsOf(later, fields),
+      ...(draft.record(ref)?.fields.location === "Gymnase" && {
+        location: "Gymnase",
+      }),
+    },\n`,
+      ],
+    ],
+  },
+  {
+    name: "eventNotGivenBack",
+    what: "after a restore, a device drops the event that the account lacks",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/compare.ts",
+        "  })\n  sendMissing(plan, account)\n",
+        `  })
+  sendMissing(plan, account)
+  if (isRestored)
+    for (const [key, { kind }] of [...plan.records]) {
+      const isKnown = account.live.has(key) || account.deleted.has(key)
+      if (kind !== "personalEvent" || isKnown) continue
+      plan.rows.delete(key)
+      plan.records.delete(key)
+    }\n`,
+      ],
+    ],
+  },
+  {
+    name: "deletionNotWaiting",
+    what: "a sign-out says nothing of a deletion that never reached the account",
+    research: [],
+    patches: [
+      [
+        "src/sync/engine/client.ts",
+        "    queue.map((row) => ({ ...row, accepted: null })),\n",
+        "    queue.filter(({ action }) => action !== 'delete'),\n",
+      ],
+      [
+        "src/sync/engine/client.ts",
+        "  const gone = isInNoAccount ? [] : deletions\n",
+        "  const gone: typeof deletions = []\n",
       ],
     ],
   },
