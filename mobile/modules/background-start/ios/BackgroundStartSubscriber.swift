@@ -5,7 +5,7 @@ import React
 import UIKit
 
 /// Since the scene life cycle, only a window starts React Native. When iOS starts the
-/// app for a message, there is no window, so this starts the same host without one. A
+/// app for a message and connects no window, this starts the same host without one. A
 /// window that connects later finds that host and shows its screen in it.
 public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppControllerDelegate {
   public func subscriberDidRegister() {
@@ -20,7 +20,7 @@ public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppCont
     // Firebase gives JavaScript only the messages that have this key. It also keeps
     // iOS waiting until the handler ends.
     if application.applicationState == .background, userInfo["gcm.message_id"] != nil {
-      StepRecorder.messageReceived()
+      StepRecorder.messageReceived(hasWindow: provider?.window != nil)
       startWithoutWindow()
     }
     completionHandler(.noData)
