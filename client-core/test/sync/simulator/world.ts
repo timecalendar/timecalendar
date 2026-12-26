@@ -1120,18 +1120,17 @@ export class World {
       this.#checkSeries((rules) => {
         rules.holds(`account ${account}`, live)
       })
+      const isAsked =
+        device !== null && this.devices[device]?.session === account
       this.judge.served(account, live, {
         device,
-        sent,
+        sent: isAsked ? sent : new Map(),
         asked,
         settled: settled.map((change) => ({
           change,
           result: results.get(change.id) ?? null,
         })),
-        added:
-          device !== null && this.devices[device]?.session === account
-            ? added
-            : [],
+        added: isAsked ? added : [],
         refused,
         course: this.server.getCourse(String(account)),
         delay,

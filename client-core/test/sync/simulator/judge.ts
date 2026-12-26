@@ -278,6 +278,8 @@ type Deletion = {
   screen: ReadonlySet<string>
   /** The items whose creation waited on that device. */
   waiting: ReadonlySet<string>
+  /** Its owner waited there, also one that the device gave back after a restore. */
+  isMoveWaiting: boolean
   heard: Heard | null
   /** When the account had it from a device that did not know yet that it was gone. */
   reachedAt: readonly number[]
@@ -1075,6 +1077,7 @@ export class Judge {
           waiting: new Set(
             [...creations].map((one) => one.slice(0, one.lastIndexOf("."))),
           ),
+          isMoveWaiting: waits.has(`${key}.owner`),
           heard,
           reachedAt: [],
           own,
@@ -2909,8 +2912,13 @@ export class Judge {
       [key, ...this.#ownersOf(what.slice(0, what.lastIndexOf(".")))].some(
         (one) => dead.has(one),
       )
+    // The calendar went into one of the account, which keeps its own values (D05).
+    const isOfOther = ({ what, key, isFill }: Write) =>
+      isFill &&
+      this.#itemOf(key) !== key &&
+      this.#valueIn(this.#side(account).live, what) !== NOTHING
     const waiting = [...writes.values()].filter(
-      (write) => !isElsewhere(write) && !isOver(write),
+      (write) => !isElsewhere(write) && !isOver(write) && !isOfOther(write),
     )
     const silent = waiting.find((one) => said && !isSaid(one) && !one.excuse)
     if (silent)
@@ -3133,7 +3141,8 @@ export class Judge {
       [side.live, ...holders.map((one) => one.dump)].some((one) =>
         this.#holds(one, write),
       )
-    // Beaten before the restore, and no device holds it: it was lost by then.
+    // Beaten before the restore, and no device holds it: it was lost by then. So were
+    // those that it had taken the place of on its device before they were sent.
     for (const write of [...this.#writes.values()].flat())
       if (
         write.account === account &&
@@ -3141,7 +3150,7 @@ export class Judge {
         !waiting.has(write) &&
         !everybody.some((held) => this.#holds(held, write))
       )
-        write.excuse ??= write.hadLost
+        this.#excuse([write], write.hadLost)
     // The account took it, and its device never had the answer.
     const isQueuedOn = (one: Giver, write: Write) =>
       one.waiting.has(`${write.key}.${fieldOf(write)}`) &&
@@ -3329,18 +3338,21 @@ export class Judge {
     })
   }
 
-  /** This event never left the phone that made it, and that phone was lost or erased. */
-  #isLostUnsent(event: string): boolean {
+  /**
+   * Why the account never had this event: it was on the phone that made it only. That one
+   * was lost or erased, its student removed the data or joined another account, or it is
+   * still signed out.
+   */
+  #whyNeverSent(account: number, event: string): Exception | null {
     const writes = [...this.#writes.values()]
       .flat()
-      .filter(({ key }) => key === event)
-    return (
-      writes.length > 0 &&
-      writes.every(
-        ({ excuse, isSent, arrivedAt }) =>
-          excuse === "lostDevice" && !isSent && arrivedAt.length === 0,
-      )
-    )
+      .filter((write) => write.key === event && write.account === account)
+    const isOnPhoneOnly = ({ excuse, isSent, arrivedAt }: Write) =>
+      excuse !== null &&
+      ["lostDevice", "removed", "joined", "notSentYet"].includes(excuse) &&
+      !isSent &&
+      arrivedAt.length === 0
+    return writes.every(isOnPhoneOnly) ? (writes[0]?.excuse ?? null) : null
   }
 
   isMovedAlone(account: number, task: string, event: string): boolean {
@@ -3413,24 +3425,19 @@ export class Judge {
           .some((write) => write.key === event && write.excuse === "refused")
         const isAlone = side.tasksAlone.has(key)
         const isMovedAlone = side.movedAlone.get(key) === event
-        const isLost = this.#isLostUnsent(event)
-        if (
-          side.reached.has(event) ||
-          !(isRefusedEvent || isAlone || isMovedAlone || isLost)
-        )
+        const why = isRefusedEvent
+          ? "refused"
+          : isAlone
+            ? "taskAlone"
+            : isMovedAlone
+              ? "movedAlone"
+              : this.#whyNeverSent(account, event)
+        if (side.reached.has(event) || why === null)
           throw new Violation(
             "NO EVENT",
             `${key} is live, and its event is not`,
           )
-        this.#use(
-          isRefusedEvent
-            ? "refused"
-            : isAlone
-              ? "taskAlone"
-              : isMovedAlone
-                ? "movedAlone"
-                : "lostDevice",
-        )
+        this.#use(why)
       }
       const kind = kindOf(key)
       const required: readonly string[] = isKnownKind(kind)
@@ -3480,7 +3487,7 @@ export class Judge {
           (deletion) =>
             deletion.goneWith === null ||
             !isOnOthers(deletion) ||
-            deletion.own.some((write) => fieldOf(write) === "owner"),
+            deletion.isMoveWaiting,
         )
         .map(({ item }) => item),
     )
@@ -4005,6 +4012,8 @@ export class Judge {
     const merge = this.#merged.get(key)
     if (!reached.has(key) && (!merge || merge.isRefused)) return []
     if (cameBack(source, brought) || cameBack(brought, brought)) return []
+    // Two copies of one calendar came together: the one that stays keeps its values (D05).
+    if (source.broughtAt === broughtAt) return []
     const why = this.#whyFillStays(source, brought)
     return why
       ? [why]
