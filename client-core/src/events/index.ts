@@ -1,4 +1,16 @@
 export { type AnswerDates, datesOfAnswer } from "./answerDates"
+export {
+  askAbout,
+  type AskedQuestion,
+  findShown,
+  followDate,
+  planAnswer,
+  planOwnDate,
+  saysSameDates,
+  type SeriesRequest,
+  shownAfter,
+  type StudentClock,
+} from "./askedEdit"
 export { DEFAULT_EVENT_COLOR, EVENT_COLORS } from "./colors"
 export {
   datesBetween,
@@ -43,6 +55,7 @@ export {
   REPEAT_LIMITS,
   untilAfterTimes,
 } from "./repeat"
+export { isRemoval, pickIn, scopeOf, scopesOf, type SeriesDeed } from "./scopes"
 export type {
   EventTime,
   OpenDate,

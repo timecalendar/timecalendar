@@ -1,9 +1,10 @@
 import type {
   AnswerDates,
+  AskedQuestion,
   SeriesAnswer,
   SeriesQuestion,
 } from "@timecalendar/client-core/events"
-import { type AskedQuestion, seriesContentOf } from "../store/seriesEdits"
+import { seriesContentOf } from "../store/seriesEdits"
 import { BASKET } from "./weeklySeries"
 
 // Questions about a weekly practice, from Thursday 15 October 2026 on.

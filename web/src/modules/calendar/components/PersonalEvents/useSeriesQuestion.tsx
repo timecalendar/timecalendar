@@ -1,6 +1,10 @@
-import type {
-  SeriesAnswer,
-  SeriesQuestion,
+import {
+  type AskedQuestion,
+  pickIn,
+  scopeOf,
+  type SeriesAnswer,
+  type SeriesDeed,
+  type SeriesRequest,
 } from "@timecalendar/client-core/events"
 import {
   type ReactNode,
@@ -12,16 +16,9 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
-import {
-  doneMessage,
-  questionTitle,
-  scopeOf,
-  scopesOf,
-  type SeriesDeed,
-} from "../../business/scopeWords"
+import { doneMessage, questionTitle } from "../../business/scopeWords"
 import type { EventSelection } from "../../business/useEventSelection"
 import { workspaceActions } from "../../store/calendarStore"
-import type { AskedQuestion, SeriesRequest } from "../../store/seriesEdits"
 import { SeriesAnswersUI } from "./SeriesAnswersUI"
 import { SeriesQuestionUI } from "./SeriesQuestionUI"
 
@@ -56,12 +53,6 @@ type Pending = {
 
 /** How long a question that changed takes no answer. */
 const NEW_FOR_MS = 500
-
-/** The answer stays picked when it is still offered. */
-const pickIn = (question: SeriesQuestion, picked?: SeriesAnswer) =>
-  picked && scopeOf(question, picked)
-    ? picked
-    : (scopesOf(question)[0]?.answer ?? "this")
 
 /**
  * Changes or deletes dates of a series: asks which ones, when there is a choice, then

@@ -4,13 +4,13 @@ import {
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEdit,
+  type SeriesRequest,
 } from "@timecalendar/client-core/events"
 import { calendarOf } from "../../../../../client-core/test/seriesEdits"
 import {
   askSeries,
   editSeries,
   seriesContentOf,
-  type SeriesRequest,
 } from "../../calendar/store/seriesEdits"
 import type {
   WorkspaceWork,

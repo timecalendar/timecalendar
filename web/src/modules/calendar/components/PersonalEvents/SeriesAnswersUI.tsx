@@ -1,12 +1,12 @@
+import {
+  type AskedQuestion,
+  isRemoval,
+  type SeriesDeed,
+} from "@timecalendar/client-core/events"
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
 import { AppButton, SheetAnswers } from "@timecalendar/design/components"
 import { useTranslation } from "react-i18next"
-import {
-  confirmLabel,
-  isRemoval,
-  type SeriesDeed,
-} from "../../business/scopeWords"
-import type { AskedQuestion } from "../../store/seriesEdits"
+import { confirmLabel } from "../../business/scopeWords"
 import type { SeriesQuestionUIProps } from "./SeriesQuestionUI"
 
 export type SeriesAnswersUIProps = Pick<

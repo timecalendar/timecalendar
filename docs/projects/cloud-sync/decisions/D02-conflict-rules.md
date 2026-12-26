@@ -222,7 +222,8 @@ The simulator accepts these cases, and four that other documents settle:
 - what the student removed from a device after the warning, and what a device that is signed out keeps until it returns
   ([D04](D04-joining-and-leaving.md));
 - one of two copies of a calendar that the student removed: the other one stays ([D05](D05-calendars.md));
-- a task that comes without its event from a device whose tables were emptied ([edge case 46](../edge-cases.md));
+- a task that comes without its event, from a device whose tables were emptied ([edge case 46](../edge-cases.md)), or that
+  was moving it to an event deleted meanwhile ([edge case 124](../edge-cases.md));
 - what the account refuses, which stays on its device ([edge case 72](../edge-cases.md)).
 
 It accepts no other. It does not play loss 14, because it gives the new epoch at each restore: a rehearsal does
@@ -359,3 +360,6 @@ It accepts no other. It does not play loss 14, because it gives the new epoch at
   offered): approved by advisor (Claude Opus 5.6 xhigh, task advisor-two-texts, round 1), 2026-12-26, verdict
   `approve_with_edits`; mandate: "auto until the end"; evidence `main` at `3a2d69963`, #979 at
   `2216f071f`
+- D02, amendment (a task whose event the account no longer knows, edge case 124): approved by advisor (Claude Opus 5.6 xhigh,
+  task advisor-eventless-task, round 1), 2026-12-26, verdict `approve_with_edits`; mandate: "auto until the end"; evidence
+  `main` at `3e38d7cb7`, #980 at `1b70d60f1`

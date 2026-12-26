@@ -56,6 +56,8 @@ export const EXCEPTIONS = {
     "D02, 8: a device whose tables were emptied deletes an event before its repair, and its tasks were not on that screen",
   taskAlone:
     "Edge case 46: a device whose tables were emptied joined another account, and brought a task without its event",
+  movedAlone:
+    "Edge case 124: a task waited on an event whose deletion had arrived, then a restore or another account knew nothing of that event",
   secondLink:
     "D02, 7: a calendar that the server lost was added again with a second link, and the one that the account already had stays",
   restoredCalendar:
@@ -548,6 +550,8 @@ type Side = {
   offeredOut: string
   /** The tasks that came without their event. */
   tasksAlone: Set<string>
+  /** The tasks that waited on an event that the account no longer knows, with it. */
+  movedAlone: Map<string, string>
 }
 
 /** The deleted task that this one was made from, null when there is none. */
@@ -610,6 +614,8 @@ export class Judge {
   readonly #told = new Map<number, readonly Told[]>()
   /** The texts of a line that are also in an item which waits for its answer. */
   readonly #onScreen = new Map<number, readonly Text[]>()
+  /** What `#findWaitingAlone` said when its data left the account. */
+  readonly #leftAlone = new Map<number, readonly [string, string][]>()
   /** The devices that stopped holding their data, with what they had by then. */
   readonly #left = new Map<number, { holding: Holding; reason: Exception }>()
   /** What waited with such a link: a restore may bring the calendar back. */
@@ -639,6 +645,7 @@ export class Judge {
     givenBack: "",
     offeredOut: "",
     tasksAlone: new Set(),
+    movedAlone: new Map(),
   }))
 
   constructor(now: () => number, addressOf: (token: string) => string) {
@@ -2007,6 +2014,16 @@ export class Judge {
         const event = eventOf(fields)
         if (event && !after.has(event)) side.tasksAlone.add(key)
       }
+    // The first account may have had it so already.
+    const earlier = from === null ? [] : this.#side(from).movedAlone
+    for (const [key, event] of [
+      ...earlier,
+      ...(this.#leftAlone.get(device) ?? []),
+    ]) {
+      const fields = after.get(key)?.fields
+      if (fields && eventOf(fields) === event && !after.has(event))
+        side.movedAlone.set(key, event)
+    }
     for (const [key, record] of after) {
       const name = this.#nameOf(key, record)
       side.known.add(name)
@@ -2371,6 +2388,10 @@ export class Judge {
   ): void {
     // It answered for the texts of this account only.
     this.#asked = this.#asked.filter((one) => one.device !== device)
+    this.#leftAlone.set(
+      device,
+      this.#findWaitingAlone(device, dump, this.#side(account)),
+    )
     const { writes, deletions } = this.#pendingOf(device)
     this.#left.set(device, { holding: { dump, offers }, reason })
     // Two phones may hold one school link under two ids.
@@ -2686,6 +2707,9 @@ export class Judge {
     const backUp = side.backUps.at(-1 - (back % (side.backUps.length || 1)))
     if (!backUp) throw new Error("A restore needs a backup")
     this.#checkRestored(account, dump, backUp)
+    for (const one of holders)
+      for (const [key, event] of this.#findWaitingAlone(one.id, one.dump, side))
+        side.movedAlone.set(key, event)
     // Before this restore counts: it explains nothing that was lost by then.
     for (const write of [...this.#writes.values()].flat())
       if (write.account === account && side.live.has(write.key))
@@ -2866,6 +2890,26 @@ export class Judge {
       if (!held.has(name)) side.givenUp.add(name)
   }
 
+  /**
+   * The tasks that a device shows on an event that this account deleted, that went from
+   * the device too, while what puts the task there waits for its answer.
+   */
+  #findWaitingAlone(device: number, dump: Dump, { dead, live }: Side) {
+    const { writes } = this.#pendingOf(device)
+    return [...dump].flatMap(([key, record]): [string, string][] => {
+      const event = eventOf(record.fields)
+      if (!event || dump.has(event) || !dead.has(event)) return []
+      const owner = writes.get(`${this.#nameOf(key, record)}.owner`)
+      if (owner?.value !== encode(record.fields.owner)) return []
+      // One created on that event and never moved goes with it, unless the account has it.
+      return owner.isCreation && !live.has(key) ? [] : [[key, event]]
+    })
+  }
+
+  isMovedAlone(account: number, task: string, event: string): boolean {
+    return this.#side(account).movedAlone.get(task) === event
+  }
+
   // --- The end ---------------------------------------------------------------
 
   #use(reason: Exception): void {
@@ -2931,12 +2975,18 @@ export class Judge {
           .flat()
           .some((write) => write.key === event && write.excuse === "refused")
         const isAlone = side.tasksAlone.has(key)
-        if (side.reached.has(event) || !(isRefusedEvent || isAlone))
+        const isMovedAlone = side.movedAlone.get(key) === event
+        if (
+          side.reached.has(event) ||
+          !(isRefusedEvent || isAlone || isMovedAlone)
+        )
           throw new Violation(
             "NO EVENT",
             `${key} is live, and its event is not`,
           )
-        this.#use(isRefusedEvent ? "refused" : "taskAlone")
+        this.#use(
+          isRefusedEvent ? "refused" : isAlone ? "taskAlone" : "movedAlone",
+        )
       }
       const kind = kindOf(key)
       const required: readonly string[] = isKnownKind(kind)
