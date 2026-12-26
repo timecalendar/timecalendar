@@ -27,6 +27,7 @@ import {
 import { renderHeaderSide } from "@/test-support/header-actions"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { usePlatform } from "@/test-support/platform"
+import { questionTakesAnswers } from "@/test-support/question"
 import { linesShown } from "@/test-support/series-requests"
 import { stackToolbarMock } from "@/test-support/stack-toolbar"
 import { readTaskRows, saveEvents } from "@/test-support/task-database"
@@ -171,6 +172,7 @@ describe.each(DATE_OF_SERIES)(
       expect(dump(database)).toEqual(before)
       expect(linesShown()).toHaveLength(10)
 
+      await questionTakesAnswers()
       await press("personal-event-scope-confirm")
       expect(linesShown()).toHaveLength(9)
       expect(linesShown().filter((line) => line.startsWith("10-29"))).toEqual(
@@ -203,6 +205,7 @@ describe.each(waysTo(DENTIST.uid))(
       )
       expect(dump(database)).toEqual(before)
 
+      await questionTakesAnswers()
       await act(async () => buttons?.[1]?.onPress?.())
       expect(readTaskRows().size).toBe(0)
       expect(linesShown().some((line) => line.endsWith("Dentist"))).toBe(false)

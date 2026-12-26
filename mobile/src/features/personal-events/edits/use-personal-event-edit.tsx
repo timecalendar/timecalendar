@@ -36,11 +36,12 @@ import {
 import { deedOf, type EditOutcome, runEdit } from "./run-edit"
 import type { Reader, ShownQuestion } from "./scope-words"
 import { SeriesQuestionDialog } from "./series-question-dialog"
-import { showQuestionSheet } from "./series-question-sheet"
+import { showQuestion } from "./series-question-ios"
 
 /**
- * How long a question that was asked again takes no answer, and how long a second press
- * counts as the one that asked.
+ * How long a question takes no answer: a press that comes sooner was for the page or the
+ * question before. A second press on what asks counts as the first one for as long, and so
+ * does one on a form that the question just gave back.
  */
 export const NEW_FOR_MS = 500
 
@@ -92,7 +93,7 @@ const FAILED = {
 function confirmDeletion(
   tasks: number,
   { t }: Reader,
-  onAnswer: (answer: boolean) => void,
+  onAnswer: (answer: true | null) => void,
 ) {
   Alert.alert(
     t("personalEvents.form.deleteConfirmation.title"),
@@ -104,7 +105,7 @@ function confirmDeletion(
       {
         text: t("personalEvents.form.deleteConfirmation.cancel"),
         style: "cancel",
-        onPress: () => onAnswer(false),
+        onPress: () => onAnswer(null),
       },
       {
         text: t("personalEvents.form.deleteConfirmation.confirm"),
@@ -113,23 +114,22 @@ function confirmDeletion(
       },
     ],
     Platform.OS === "android"
-      ? { cancelable: true, onDismiss: () => onAnswer(false) }
+      ? { cancelable: true, onDismiss: () => onAnswer(null) }
       : undefined,
   )
 }
 
-/** A question that was asked again: an answer that comes too soon was for the one before. */
-function askOnSheet(
-  shown: ShownQuestion,
-  reader: Reader,
+/** A question of the system closes with any press, so it is asked again after one too soon. */
+function askSystem<T>(
+  ask: (onAnswer: (answer: T | null) => void) => void,
   isOpen: () => boolean,
-  onAnswer: Answer,
+  onAnswer: (answer: T | null) => void,
 ) {
   const askedAt = Date.now()
-  showQuestionSheet(shown, reader, (answer) => {
-    const isTooSoon = shown.hasChanged && Date.now() - askedAt < NEW_FOR_MS
-    if (answer && isTooSoon && isOpen())
-      return askOnSheet(shown, reader, isOpen, onAnswer)
+  ask((answer) => {
+    const isTooSoon = Date.now() - askedAt < NEW_FOR_MS
+    if (answer !== null && isTooSoon && isOpen())
+      return askSystem(ask, isOpen, onAnswer)
     onAnswer(answer)
   })
 }
@@ -195,12 +195,16 @@ export function usePersonalEventEdit({
   ): Promise<SeriesAnswer | null> =>
     new Promise((resolve) => {
       if (Platform.OS === "ios")
-        return askOnSheet(shown, reader, isOpen, resolve)
+        return askSystem<SeriesAnswer>(
+          (onAnswer) => showQuestion(shown, reader, onAnswer),
+          isOpen,
+          resolve,
+        )
       const { hasChanged, asked } = shown
       setPending({
         shown,
         answer: pickIn(asked.question, picked ?? undefined),
-        isNew: hasChanged,
+        isNew: true,
         onAnswer: resolve,
       })
       if (hasChanged)
@@ -247,13 +251,17 @@ export function usePersonalEventEdit({
         confirmDeletion: async (tasks) =>
           (await answerTo(
             () =>
-              new Promise<boolean>((resolve) =>
-                confirmDeletion(tasks, reader, resolve),
+              new Promise<true | null>((resolve) =>
+                askSystem<true>(
+                  (onAnswer) => confirmDeletion(tasks, reader, onAnswer),
+                  question.isOpen,
+                  resolve,
+                ),
               ),
           )) === true,
         askWhich: (asked: AskedQuestion, picked) =>
           answerTo(async () => {
-            hasSheet = Platform.OS === "ios"
+            hasSheet = Platform.OS === "ios" && asked.question.ask === "choose"
             const shown = { asked, deed, title, hasChanged: picked !== null }
             const answer = await askWhich(shown, picked, question.isOpen)
             hasSheet = false
@@ -282,9 +290,12 @@ export function usePersonalEventEdit({
       shown={pending.shown}
       answer={pending.answer}
       reader={reader}
-      isClosed={pending.isNew}
+      // Not the first one: it would be read as a button that nobody can use.
+      isClosed={pending.isNew && pending.shown.hasChanged}
       onPick={(answer) => setPending({ ...pending, answer })}
-      onAnswer={pending.onAnswer}
+      onAnswer={(answer) => {
+        if (answer === null || !pending.isNew) pending.onAnswer(answer)
+      }}
     />
   ) : null
 

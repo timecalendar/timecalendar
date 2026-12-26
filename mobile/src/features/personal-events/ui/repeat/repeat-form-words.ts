@@ -220,3 +220,11 @@ export function endNote(
     isError: false,
   }
 }
+
+/** Why the form cannot be saved with this repetition. */
+export function repeatProblem(form: RepeatForm, reader: Reader): string | null {
+  const notes = repeatNotes(form, reader)
+  if (notes.isError) return notes.texts.join(" ")
+  const note = endNote(form, reader)
+  return note?.isError ? plainEndNote(note) : null
+}

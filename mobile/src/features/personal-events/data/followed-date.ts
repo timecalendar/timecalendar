@@ -1,4 +1,3 @@
-import { hasSeriesOf } from "@timecalendar/client-core/events"
 import { useEffect, useEffectEvent, useState } from "react"
 
 import {
@@ -6,13 +5,12 @@ import {
   dateOfRow,
   dateStillShown,
   isSamePlace,
+  isSeriesThere,
   isStillThere,
   type PersonalEventRow,
   type StoredEvents,
   studentClock,
-  toDatedEvent,
   toDateOnScreen,
-  toSeenDate,
 } from "./dates"
 import { useStoredEventsOf } from "./hooks"
 import { isMovedFrom, onMovedDate } from "./moved-dates"
@@ -290,9 +288,7 @@ export function useDateOfForm(
     }
   const { date, isAway, gone, row, stored } = followed
   const isDeleted = gone !== null && !followed.isStillThere
-  const hasOtherDates =
-    isDeleted &&
-    hasSeriesOf({ events: stored.rows.map(toDatedEvent) }, toSeenDate(date))
+  const hasOtherDates = isDeleted && isSeriesThere(stored, date)
   const { from } = kept
   const isRead = from?.date === date && isSameRead(from.stored, stored)
   if (row && !isRead)

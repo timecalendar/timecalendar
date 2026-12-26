@@ -23,6 +23,7 @@ import {
   holdChanges,
   type NodeExpoDatabase,
 } from "@/test-support/node-expo-sqlite"
+import { questionTakesAnswers } from "@/test-support/question"
 import {
   deletion,
   editDates,
@@ -181,8 +182,10 @@ describe("a date of a series", () => {
     .spyOn(ActionSheetIOS, "showActionSheetWithOptions")
     .mockImplementation(() => {})
   /** The answers of the last question: this one, the following ones, all, none. */
-  const answer = (index: number) =>
-    act(async () => sheet.mock.lastCall?.[1](index))
+  const answer = async (index: number) => {
+    await questionTakesAnswers()
+    await act(async () => sheet.mock.lastCall?.[1](index))
+  }
 
   beforeEach(() => {
     clearAppDatabase(database)
@@ -209,6 +212,11 @@ describe("a date of a series", () => {
     )
     expect(view.queryByTestId("personal-event-form-error")).toBeNull()
 
+    // A second press on "Cancel" is not one on Save, which is under it.
+    sheet.mockClear()
+    await save()
+    expect(sheet).not.toHaveBeenCalled()
+    await questionTakesAnswers()
     await save()
     await answer(0)
     expect(router.back).toHaveBeenCalledTimes(1)
@@ -436,6 +444,7 @@ describe("a date of a series", () => {
         await screensToFollow()
       })
       expect(says()).toHaveTextContent(GONE)
+      await questionTakesAnswers()
       await save()
       expect(router.back).toHaveBeenCalledTimes(1)
       expect(linesShown()).toContain("10-29 Match")

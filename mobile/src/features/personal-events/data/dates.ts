@@ -9,6 +9,7 @@ import {
   findShown,
   firstDate,
   givenDates,
+  hasSeriesOf,
   intlClock,
   markReader,
   nextDate,
@@ -481,6 +482,12 @@ export function dateStillShown(
   if (!date) return undefined
   return isInSeries(date.event.row) ? toRow(date) : date.event.row
 }
+
+/** Whether the series of that date is there, with or without the date. */
+export const isSeriesThere = (
+  { rows }: Pick<StoredEvents, "rows">,
+  last: DateOnScreen,
+): boolean => hasSeriesOf({ events: rows.map(toDatedEvent) }, toSeenDate(last))
 
 /** Whether something of that date still shows, so that the student can open it again. */
 export const isStillThere = (

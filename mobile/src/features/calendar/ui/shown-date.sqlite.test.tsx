@@ -32,6 +32,7 @@ import {
   holdChanges,
   type NodeExpoDatabase,
 } from "@/test-support/node-expo-sqlite"
+import { questionTakesAnswers } from "@/test-support/question"
 import {
   cutOnThe22nd,
   deletion,
@@ -270,6 +271,7 @@ describe("while another device changes it", () => {
     await open()
     await press("Delete Event")
     await elsewhere("10-15", moveHours(2), "all")
+    await questionTakesAnswers()
     await act(async () => sheet.mock.lastCall?.[1](0))
     expect(sheet).toHaveBeenCalledTimes(1)
     const lines = linesShown().join()

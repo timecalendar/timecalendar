@@ -11,6 +11,7 @@ import {
   Text,
 } from "react-native"
 
+import { onMovedDate } from "@/features/personal-events/data"
 import {
   CustomRepeatScreen,
   PersonalEventFormLayout,
@@ -32,6 +33,7 @@ import {
   turnSwitch,
   WITHOUT_THE_29TH,
 } from "@/test-support/repeat-form"
+import { readContent } from "@/test-support/series-content"
 import { insertPersonalEvent, saveEvents } from "@/test-support/task-database"
 import { BASKET, ON_FRIDAY, otherRule } from "@/test-support/weekly-series"
 
@@ -63,9 +65,9 @@ jest.mock("@/features/personal-events/form/hooks", () => {
       const real = actual.useCreateEvent()
       return {
         ...real,
-        create: async (event: Parameters<typeof real.create>[0]) => {
+        create: async (...event: Parameters<typeof real.create>) => {
           await mockBeforeSaving()
-          return real.create(event)
+          return real.create(...event)
         },
       }
     },
@@ -485,6 +487,60 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       else await press("personal-event-save")
       await waitFor(() => expect(pathname()).toBe("/"))
       expect(screen.queryByTestId(TITLE)).toBeNull()
+    })
+
+    describe("with days that leave out the one of the start", () => {
+      const saveForm = async () => {
+        if (isIos) await pressInTheBar("Save")
+        else await press("personal-event-save")
+        await waitFor(() => expect(screen.queryByTestId(TITLE)).toBeNull())
+      }
+
+      it("adds the event on the first day of its rule", async () => {
+        await openForm()
+        await fireEvent.changeText(screen.getByTestId(TITLE), "Basket")
+        await openPage()
+        await toggle(1)
+        await toggle(4)
+        await finish()
+        expect(
+          screen.getByText("The first event will be on Mon, Oct 21, 2030."),
+        ).toBeOnTheScreen()
+        await saveForm()
+        const [event, ...others] = readContent().events
+        expect(others).toEqual([])
+        expect(event?.repeat).toMatchObject({
+          from: "2030-10-21",
+          shift: 0,
+          weekdays: null,
+          until: null,
+        })
+        expect(event?.time.startsAt.toISOString()).toMatch(/^2030-10-21/u)
+      })
+
+      it("moves an event there, and the screens that show it follow", async () => {
+        const moved = jest.fn()
+        const stopListening = onMovedDate(moved)
+        // A Tuesday.
+        insertPersonalEvent("pers-1")
+        await openForm(`${FORM}?uid=pers-1`)
+        await openPage()
+        await toggle(4)
+        await toggle(2)
+        await finish()
+        await saveForm()
+        stopListening()
+        const [event] = readContent().events
+        expect(event?.id).toBe("pers-1")
+        const startsAt = new Date("2026-12-17T10:00:00.000Z")
+        expect(event?.time.startsAt).toEqual(startsAt)
+        expect(moved.mock.calls).toEqual([
+          [
+            expect.objectContaining({ uid: "pers-1" }),
+            expect.objectContaining({ uid: "pers-1", startsAt }),
+          ],
+        ])
+      })
     })
 
     it("closes with the details under it when the event is deleted", async () => {

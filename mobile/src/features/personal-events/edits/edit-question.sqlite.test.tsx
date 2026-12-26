@@ -23,6 +23,7 @@ import {
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { usePlatform } from "@/test-support/platform"
+import { questionTakesAnswers } from "@/test-support/question"
 import {
   deletion,
   editDates,
@@ -116,7 +117,7 @@ function Harness({ isAway }: { isAway?: boolean }) {
   return current.question
 }
 
-async function start(
+async function ask(
   day: string,
   editOf: (opened: EventFormValues) => SeriesEdit,
   title = "Basket",
@@ -132,6 +133,10 @@ async function start(
       })
       .then((result) => (outcome = result))
   })
+}
+async function start(...edit: Parameters<typeof ask>) {
+  await ask(...edit)
+  await questionTakesAnswers()
 }
 
 const TESTID = "personal-event-scope"
@@ -361,8 +366,8 @@ describe("on Android", () => {
 
   it("asks one thing at a time", async () => {
     await render(<Harness />)
-    await start("10-15", deletion)
-    await start("10-22", deletion)
+    await ask("10-15", deletion)
+    await ask("10-22", deletion)
     expect(outcome).toBe("cancelled")
     expect(rowTexts("this")).toHaveTextContent(/15 octobre/)
   })
@@ -435,13 +440,18 @@ describe("on iPhone", () => {
   it("asks to confirm when there is one answer", async () => {
     await render(<Harness />)
     await start("10-15", stopHere)
-    expect(lastSheet().options).toEqual({
-      title: "Supprimer les dates suivantes ?",
-      message: "Jeu. 15 octobre 2026",
-      options: ["Supprimer", "Annuler"],
-      cancelButtonIndex: 1,
-      destructiveButtonIndex: [0],
-    })
+    expect(sheet).not.toHaveBeenCalled()
+    expect(alert).toHaveBeenCalledWith(
+      "Supprimer les dates suivantes ?",
+      "Du 22 oct. au 17 déc. 2026\n9 événements",
+      [
+        expect.objectContaining({ text: "Annuler", style: "cancel" }),
+        expect.objectContaining({ text: "Supprimer", style: "destructive" }),
+      ],
+    )
+    await act(async () => alert.mock.lastCall?.[2]?.[1]?.onPress?.())
+    expect(outcome).toBe("saved")
+    expect(linesShown().at(-1)).toBe("10-15 Basket")
   })
 
   it("asks again when the dates changed, and not for a double tap", async () => {
@@ -495,8 +505,9 @@ describe("on iPhone", () => {
 
   it("asks once for two quick presses", async () => {
     await render(<Harness />)
-    await start("10-15", deletion)
-    await start("10-15", deletion)
+    await ask("10-15", deletion)
+    await ask("10-15", deletion)
+    await questionTakesAnswers()
     expect(outcome).toBe("cancelled")
     expect(sheet).toHaveBeenCalledTimes(1)
     await lastSheet().answer(0)
@@ -785,6 +796,8 @@ describe("asked from a list, which follows no date", () => {
           const all = screen.queryByTestId(`${TESTID}-all`)
           if (all) await press("all")
           await press("confirm")
+        } else if (editOf === stopHere) {
+          await act(async () => alert.mock.lastCall?.[2]?.[1]?.onPress?.())
         } else {
           const [shown, onAnswer] = sheet.mock.lastCall ?? []
           await act(async () => onAnswer?.((shown?.options.length ?? 0) - 2))

@@ -68,8 +68,8 @@ const COLOR_NAMES = {
 // DateTimePicker is mocked suite-wide (setup-expo-ui.ts) — its mock fires
 // onValueChange with a fixed date so the picker→state wiring is assertable.
 
-const mockCreate = jest.fn<Promise<boolean>, [PersonalEvent]>(() =>
-  Promise.resolve(true),
+const mockCreate = jest.fn<Promise<"saved" | "failed">, [PersonalEvent]>(() =>
+  Promise.resolve("saved"),
 )
 type Outcome = Awaited<
   ReturnType<ReturnType<typeof usePersonalEventEdit>["start"]>
@@ -202,12 +202,12 @@ beforeEach(() => {
   mockCanDismiss.mockReset().mockReturnValue(true)
   mockDismiss.mockReset()
   stackToolbarMock.reset()
-  mockCreate.mockClear().mockResolvedValue(true)
+  mockCreate.mockClear().mockResolvedValue("saved")
   mockStart.mockReset().mockResolvedValue("saved")
   mockStateOfDate = FOLLOWED
   mockIsOnlyThisDate = false
   mockUseLocalSearchParams.mockReturnValue({})
-  mockUseCreateEvent.mockReturnValue({ create: mockCreate, failed: false })
+  mockUseCreateEvent.mockReturnValue({ create: mockCreate, failure: null })
   mockUsePersonalEventEdit.mockReturnValue(editWith(null))
   mockUseEventToEdit.mockReturnValue({ status: "idle" })
 })
@@ -280,10 +280,10 @@ describe("PersonalEventFormScreen", () => {
     })
 
     it("swaps Save for a spinner, locks dismissal and admits one save", async () => {
-      let resolveSave: ((saved: boolean) => void) | undefined
+      let resolveSave: ((outcome: "saved") => void) | undefined
       mockCreate.mockImplementationOnce(
         () =>
-          new Promise<boolean>((resolve) => {
+          new Promise<"saved">((resolve) => {
             resolveSave = resolve
           }),
       )
@@ -303,7 +303,7 @@ describe("PersonalEventFormScreen", () => {
       expect(mockCreate).toHaveBeenCalledTimes(1)
 
       await act(async () => {
-        resolveSave?.(true)
+        resolveSave?.("saved")
         await Promise.resolve()
       })
       expect(mockBack).toHaveBeenCalledTimes(1)
@@ -439,7 +439,10 @@ describe("PersonalEventFormScreen", () => {
     })
 
     it("keeps the messages off the edge of the page", async () => {
-      mockUseCreateEvent.mockReturnValue({ create: mockCreate, failed: true })
+      mockUseCreateEvent.mockReturnValue({
+        create: mockCreate,
+        failure: "failed",
+      })
       const view = await render(<PersonalEventFormScreen />)
       expect(view.getByTestId("personal-event-form-error")).toHaveStyle({
         margin: 16,
@@ -823,17 +826,21 @@ describe("PersonalEventFormScreen", () => {
       await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1))
       expect(mockCreate).toHaveBeenCalledWith(
         expect.objectContaining({ color: "#3F51B5" }),
+        undefined,
       )
     })
 
     it("keeps the editor open with an error notice at the top of the form", async () => {
-      mockCreate.mockResolvedValueOnce(false)
+      mockCreate.mockResolvedValueOnce("failed")
       const view = await render(<PersonalEventFormScreen />)
       await typeTitle(view, "Lunch")
       await pressSave(view)
       expect(mockBack).not.toHaveBeenCalled()
 
-      mockUseCreateEvent.mockReturnValue({ create: mockCreate, failed: true })
+      mockUseCreateEvent.mockReturnValue({
+        create: mockCreate,
+        failure: "failed",
+      })
       await view.rerender(<PersonalEventFormScreen />)
       const notice = view.getByTestId("personal-event-form-error")
       expect(notice).toHaveTextContent("Could not save the event.")

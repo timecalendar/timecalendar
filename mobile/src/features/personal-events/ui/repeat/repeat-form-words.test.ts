@@ -17,6 +17,7 @@ import {
   repeatLineText,
   repeatNotes,
   repeatOptions,
+  repeatProblem,
   shortEndDay,
 } from "./repeat-form-words"
 
@@ -248,6 +249,30 @@ describe("what to know about it", () => {
     )
     expect(repeatNotes(form, reader("en")).isError).toBe(true)
   })
+})
+
+it.each<[RepeatForm["error"], string | null, string | null]>([
+  [null, null, null],
+  [
+    "noDates",
+    "Aucune date avec cette répétition. Changez les jours ou la fin.",
+    "No dates with this repeat. Change the days or the end.",
+  ],
+  [
+    "endBeforeStart",
+    "La fin doit être après le début.",
+    "The end must be after the start.",
+  ],
+])("says why it cannot be saved: %s", (error, fr, en) => {
+  const form = {
+    ...formOn(THURSDAY, every(1, "week")),
+    end: { by: "date", day: THURSDAY } as const,
+    error,
+  }
+  expect(LANGUAGES.map((one) => repeatProblem(form, reader(one)))).toEqual([
+    fr,
+    en,
+  ])
 })
 
 describe("the end", () => {

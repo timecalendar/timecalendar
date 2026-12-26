@@ -1,4 +1,5 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native"
+import { setRenderResult } from "@testing-library/react-native/dist/screen"
 
 import type { PersonalEventRow, StoredEvents } from "@/features/personal-events"
 import { GONE_AFTER_MS } from "@/features/personal-events/data"
@@ -6,6 +7,7 @@ import PersonalEventFormScreen from "@/features/personal-events/ui/personal-even
 import { setString, STORAGE_KEYS } from "@/storage"
 
 import { renderHeaderSide } from "./header-actions"
+import { pass } from "./question"
 import { stackToolbarMock } from "./stack-toolbar"
 import { saveEvents, screensToFollow } from "./task-database"
 import { BASKET } from "./weekly-series"
@@ -49,10 +51,7 @@ export const receive = (
   })
 
 /** The date was missing for so long that the form gives it up. */
-export const tooLong = () =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, GONE_AFTER_MS + 50))
-  })
+export const tooLong = () => pass(GONE_AFTER_MS + 50)
 
 export const WITHOUT_THE_29TH = [
   { date: { event: BASKET.uid, day: "2026-10-29" }, hidden: true },
@@ -110,6 +109,17 @@ export function repeatOn(os: "ios" | "android") {
       if (isIos) return press(view, "toolbar-button-xmark")
       const bar = await renderHeaderSide(stackToolbarMock.screenOptions, "left")
       return fireEvent.press(bar.getByTestId("personal-event-cancel"))
+    },
+    /** The question of Android is then in the form. */
+    async save(view: FormView) {
+      if (isIos) return press(view, "toolbar-button-checkmark")
+      const bar = await renderHeaderSide(
+        stackToolbarMock.screenOptions,
+        "right",
+      )
+      await fireEvent.press(bar.getByTestId("personal-event-save"))
+      // An event only goes into the last tree: back to the form.
+      setRenderResult(view)
     },
     says: (view: FormView, text: string) =>
       expect(view.getByTestId(LINE)).toHaveTextContent(new RegExp(text, "u")),

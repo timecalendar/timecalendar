@@ -43,6 +43,7 @@ import {
 import {
   type DateOnScreen,
   isInSeries,
+  isSeriesThere,
   isStillThere,
   ofSeenDate,
   type PersonalEventRow,
@@ -310,13 +311,6 @@ export const editSeries = (
     return { status: "saved", shown }
   })
 
-/** Whether something of this date still shows, as the database has it now. */
-export const isDateLeft = (date: DateOnScreen, zone: string): boolean =>
-  db.transaction((tx) => {
-    placeLearned(tx)
-    return isStillThere(readEvent(tx, date.uid).stored, date, zone)
-  })
-
 /** A date that a task or an exam mark is put on. */
 export interface DateToHold extends DateOnScreen {
   /** Tells which day of the student the screen showed. */
@@ -329,6 +323,23 @@ export class EventChangedError extends Error {
     super("The event no longer shows this date")
     this.name = "EventChangedError"
   }
+}
+
+/** A date that is gone, and that the student adds again. */
+export interface LostDate extends DateToHold {
+  /** With the rule of its series, which must be gone too: there would be two of them. */
+  isWithItsSeries: boolean
+}
+
+/** Throws while something of the date shows: added again, it would be there twice. */
+export function refuseUnlessGone(
+  tx: Transaction,
+  { zone, isWithItsSeries, ...date }: LostDate,
+): void {
+  placeLearned(tx)
+  const { stored } = readEvent(tx, date.uid)
+  const isBack = isWithItsSeries && isSeriesThere(stored, date)
+  if (isBack || isStillThere(stored, date, zone)) throw new EventChangedError()
 }
 
 /**

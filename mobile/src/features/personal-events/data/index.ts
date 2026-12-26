@@ -54,12 +54,13 @@ export {
   editSeries,
   EventChangedError,
   holdDate,
-  isDateLeft,
   isOnlyDate,
+  type LostDate,
   refuseManyDates,
   refuseOtherDate,
+  refuseUnlessGone,
 } from "./series-edits"
-export { type PersonalEvent, rowToEvent } from "./types"
+export { type NewPersonalEvent, type PersonalEvent, rowToEvent } from "./types"
 export { GONE_AFTER_MS } from "./use-when-missing"
 // The uid generator lives on the @/db seam (newId); re-exported here so form/ and
 // ui/ reach it through this data/ barrel (only data/ may import @/db — B-1).

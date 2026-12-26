@@ -1,3 +1,5 @@
+import type { Repeat } from "@timecalendar/client-core/events"
+
 import { isoToDate, nullToUndef } from "@/db"
 import type { EventDate } from "@/features/calendar/data"
 
@@ -25,6 +27,12 @@ export interface PersonalEvent extends EventDate {
   description: string | undefined
   /** Not there for an event that shows once. */
   series?: EventSeries | undefined
+}
+
+/** An event that the student adds. */
+export interface NewPersonalEvent extends PersonalEvent {
+  /** How it repeats. Its hours are then those of the first date. */
+  repeat?: Repeat | undefined
 }
 
 // Parse a stored row into the domain type: TEXT ISO strings → Date, null

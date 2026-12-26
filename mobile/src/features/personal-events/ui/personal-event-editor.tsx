@@ -10,7 +10,7 @@ import {
 import { router } from "expo-router"
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Platform, StyleSheet } from "react-native"
+import { AccessibilityInfo, Platform, StyleSheet } from "react-native"
 
 import { SheetHeader } from "@/components/chrome"
 import { haptics, KeyboardSafeActionLayout, pageBlockStyle } from "@/design"
@@ -23,11 +23,11 @@ import {
 } from "@/features/calendar/data"
 import {
   type DateOfForm,
-  isDateLeft,
   type PersonalEvent,
   useDateOfForm,
 } from "@/features/personal-events/data"
 import {
+  NEW_FOR_MS,
   type PersonalEventEditFailure,
   usePersonalEventEdit,
 } from "@/features/personal-events/edits"
@@ -37,7 +37,6 @@ import {
   nextHalfHour,
   useCreateEvent,
 } from "@/features/personal-events/form"
-import { recordUnknownError } from "@/firebase"
 import { ResponsiveContentWidths, Spacing } from "@/theme"
 
 import { useShareFormSheet } from "./form-sheet"
@@ -46,6 +45,7 @@ import {
   PersonalEventFields,
   type UpdateEventFormValue,
 } from "./personal-event-fields"
+import { repeatProblem } from "./repeat/repeat-form-words"
 import { useFormRepeat, useIsOnlyThisDate } from "./repeat/use-form-repeat"
 import { useDiscardChangesGuard } from "./use-discard-changes-guard"
 
@@ -79,10 +79,10 @@ function resolvePrefillStart(
 }
 
 /** Not in the screen: the React Compiler does not take a try/finally in a component. */
-async function whileSaving(
+async function whileSaving<T>(
   setSaving: (saving: boolean) => void,
-  work: () => Promise<boolean>,
-): Promise<boolean> {
+  work: () => Promise<T>,
+): Promise<T> {
   setSaving(true)
   try {
     return await work()
@@ -91,33 +91,19 @@ async function whileSaving(
   }
 }
 
-/**
- * Whether this form is the only one that has its event. The student has to be told first:
- * what the database says since is no reason to add an event without a word.
- */
-function isNothingLeft(shown: DateOfForm, zone: string): boolean {
-  if (!shown.isDeleted) return false
-  try {
-    // Asked again now: an undo elsewhere can have put it back a moment ago.
-    return !isDateLeft(shown.date, zone)
-  } catch (error) {
-    recordUnknownError(error, "Failed to read personal event")
-    return false
-  }
-}
-
 /** Why the form is still there once the student saved or deleted, or what changed. */
 function failureKey(
-  isCreateFailed: boolean,
+  notCreated: ReturnType<typeof useCreateEvent>["failure"],
   failure: PersonalEventEditFailure | null,
   shown: DateOfForm | null,
 ) {
-  if (isCreateFailed) return "personalEvents.form.error.saveFailed"
+  if (notCreated === "failed") return "personalEvents.form.error.saveFailed"
   if (shown?.isDeleted)
     return shown.hasOtherDates
       ? "personalEvents.form.goneAloneHelp"
       : "personalEvents.form.goneHelp"
-  if (failure?.reason === "changed") return "personalEvents.scope.eventChanged"
+  if (notCreated === "changed" || failure?.reason === "changed")
+    return "personalEvents.scope.eventChanged"
   if (shown?.isGone) return "personalEvents.changedElsewhere"
   if (!failure) return undefined
   return failure.deed === "remove"
@@ -173,6 +159,8 @@ export function PersonalEventEditor({
   // A double tap lands both presses before `saving` re-renders, and nothing more is
   // taken once the form closes. An edit has its own lock, while it asks and writes.
   const isDone = useRef(false)
+  // A second press on a question, or on what refused to save, is not for the form.
+  const refusedAt = useRef(0)
   const creation = useCreateEvent()
   const { startsAt, endsAt } = values
   const time = { startsAt, endsAt }
@@ -201,43 +189,69 @@ export function PersonalEventEditor({
     )
   }
 
+  /** The student was told that nothing is left of `lost`, and adds it again. */
+  async function add(lost: DateOfForm | null) {
+    const event = buildEventFromForm(values, repeat?.form.created)
+    // Picked once the other dates are known to be there, a rule is another series.
+    const isWithItsSeries = event.repeat !== undefined && !lost?.isNewEvent
+    isDone.current = true
+    const outcome = await whileSaving(setSaving, () =>
+      creation.create(
+        event,
+        lost ? { ...lost.date, zone: displayZone, isWithItsSeries } : undefined,
+      ),
+    )
+    isDone.current = outcome === "saved"
+    return outcome
+  }
+
   /** Unless this says "saved", the form stays with all that is typed. */
   async function save() {
-    if (!shown || isNothingLeft(shown, displayZone)) {
-      isDone.current = true
-      const isCreated = await whileSaving(setSaving, () =>
-        creation.create(buildEventFromForm(values)),
-      )
-      isDone.current = isCreated
-      return isCreated ? "saved" : "failed"
-    }
-    const changes = changedEventFields(values, initial)
-    if (Object.keys(changes).length === 0) {
+    if (!shown || shown.isDeleted) return add(shown)
+    const rule = repeat?.form.edit
+    const isChanged =
+      rule !== undefined ||
+      Object.keys(changedEventFields(values, initial)).length > 0
+    // What is away cannot be saved, and the form says so rather than close.
+    if (!isChanged && !shown.isAway) {
       isDone.current = true
       return "saved"
     }
     return start({
       date: shown.date,
       title: initial.title,
-      edit: { do: "change", form: { opened: initial, saved: values } },
+      edit: {
+        do: "change",
+        form: { opened: initial, saved: values },
+        ...(rule !== undefined && { repeat: rule }),
+      },
+      onWrite: rule === null ? haptics.warning : undefined,
     })
   }
 
-  async function onSave() {
-    if (isDone.current) return
+  /** What is wrong shows in the form, and is said aloud. */
+  function canSave() {
     const found = validateEventForm(values)
     setErrors(found)
-    if (found.title || found.range) {
-      haptics.error()
-      return
-    }
+    const problem =
+      repeat && repeatProblem(repeat.form, { t, locale, zone: displayZone })
+    if (problem) AccessibilityInfo.announceForAccessibility(problem)
+    return !found.title && !found.range && !problem
+  }
+
+  async function onSave() {
+    if (isDone.current || Date.now() - refusedAt.current < NEW_FOR_MS) return
+    if (!canSave()) return haptics.error()
     const outcome = await save()
     if (outcome === "saved") {
       isDone.current = true
       haptics.success()
       guard.allowLeave()
       router.back()
-    } else if (outcome !== "cancelled") haptics.error()
+      return
+    }
+    refusedAt.current = Date.now()
+    if (outcome !== "cancelled") haptics.error()
   }
 
   async function onDelete({ date }: DateOfForm) {
@@ -257,7 +271,7 @@ export function PersonalEventEditor({
     } else if (outcome !== "cancelled") haptics.error()
   }
 
-  const failed = failureKey(creation.failed, failure, shown)
+  const failed = failureKey(creation.failure, failure, shown)
 
   return (
     <>
