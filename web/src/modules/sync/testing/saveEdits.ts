@@ -2,7 +2,7 @@ import type { Edit, KindName } from "@timecalendar/client-core/sync"
 import type {
   Backend,
   TableWrites,
-  WriteHistory,
+  WrittenEdit,
 } from "../../calendar/store/workspaceBackend"
 import {
   type ItemTable,
@@ -57,7 +57,7 @@ export const saveEdits = (
         ),
       )
     }
-    const isRepair: WriteHistory["isRepair"] = (...field) =>
+    const isRepair: WrittenEdit["isRepair"] = (...field) =>
       repaired.has(idOf(...field)) && !typed.has(idOf(...field))
-    await save(writes, { order, isRepair })
+    await save(writes, [{ writes, order, isRepair }])
   })

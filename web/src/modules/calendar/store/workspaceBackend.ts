@@ -12,9 +12,11 @@ export type TableWrites<Rows = WorkspaceRows> = Map<
   Map<string, object | null>
 >
 
-/** How the writes of one transaction came to be. Only an account asks for it. */
-export type WriteHistory<Rows = WorkspaceRows> = {
-  /** Every row written, in the order of the edits. */
+/** One edit of a transaction. Only an account asks for them. */
+export type WrittenEdit<Rows = WorkspaceRows> = {
+  /** The rows as this edit leaves them: a later one can write them again. */
+  writes: TableWrites<Rows>
+  /** Every row written, in order. */
   order: readonly (readonly [table: TableOf<Rows>, key: string])[]
   /** Whether the device wrote this field by itself: nobody typed it now. */
   isRepair: (table: TableOf<Rows>, key: string, field: string) => boolean
@@ -30,11 +32,12 @@ export type TableAccess<Rows = WorkspaceRows> = {
   assumed?: (table: TableOf<Rows>, key: string) => readonly string[]
   /**
    * The last thing a transaction does. Asks for every write at once: a page that
-   * closes leaves all or nothing.
+   * closes leaves all or nothing. `writes` is the outcome, and `edits` say how it came:
+   * without them, it is one edit.
    */
   save: (
     writes: TableWrites<Rows>,
-    history?: WriteHistory<Rows>,
+    edits?: readonly WrittenEdit<Rows>[],
   ) => Promise<void>
 }
 

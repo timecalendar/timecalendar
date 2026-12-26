@@ -27,14 +27,25 @@ export const taskRules: KindRules<TaskFields> = {
     await work.load(
       events.map((recordId) => ({ kind: "personalEvent", recordId })),
     )
+    const isOnDeletedEvent = (fields: Record<string, unknown>) => {
+      const owner = eventOfTask(fields)
+      return owner !== null && !!work.find("personalEvent", owner)?.deletedAt
+    }
     return {
-      insteadOfCreation: ({ record }, fields) => {
-        const owner = eventOfTask(fields)
-        const event = owner && work.find("personalEvent", owner)
-        // Without room for a marker, the task is refused as any new item.
-        return event && event.deletedAt && work.hasRoomForAnItem()
+      // Without room for a marker, the task is refused as any new item.
+      insteadOfCreation: ({ record }, fields) =>
+        isOnDeletedEvent(fields) && work.hasRoomForAnItem()
           ? { status: "gone", version: work.mark("task", record).version }
-          : null
+          : null,
+
+      // Whichever comes first, the move or the deletion of the event, the task is
+      // deleted with it. That deletion had not seen it, so all of it is offered back.
+      insteadOfEdit: ({ record }, fields, present, { win }) => {
+        const winning = win(present, fields)
+        if (!isOnDeletedEvent(winning)) return null
+        const discarded = { ...present.fields, ...winning }
+        const { version } = work.mark("task", record, { discarded })
+        return { status: "gone", version }
       },
     }
   },

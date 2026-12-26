@@ -269,6 +269,33 @@
     "added": "Événement ajouté",
     "changed": "Événement modifié",
     "removed": "Événement supprimé",
+    "changedSeveral": "Événements modifiés",
+    "removedSeveral": "Événements supprimés",
+    "scope": {
+      "change": "Modifier « {title} » ?",
+      "remove": "Supprimer « {title} » ?",
+      "changeAll": "Modifier tous les événements ?",
+      "changeFollowing": "Modifier cet événement et les suivants ?",
+      "deleteFollowing": "Supprimer les dates suivantes ?",
+      "this": "Cet événement",
+      "following": "Cet événement et les suivants",
+      "all": "Tous les événements",
+      "day": "{weekday} {date, selectordinal, one {#er} other {#}} {month} {year}",
+      "dayOfYear": "{date, selectordinal, one {#er} other {#}} {month}",
+      "dayOfAnyYear": "{date, selectordinal, one {#er} other {#}} {month} {year}",
+      "fromTo": "Du {first} au {last}",
+      "from": "À partir du {first}",
+      "events": "{count, plural, one {# événement} other {# événements}}",
+      "past": "{count, plural, one {dont # passé} other {dont # passés}}",
+      "tasks": "{count, plural, one {# tâche sera aussi supprimée.} other {# tâches seront aussi supprimées.}}",
+      "kept": "Les dates que vous avez modifiées ou qui ont des tâches resteront.",
+      "changedMeanwhile": "Ces événements ont changé entre-temps. Vérifiez votre choix.",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "confirmChange": "Modifier",
+      "confirmRemove": "Supprimer",
+      "confirmRemoveSeveral": "Supprimer {count} événements"
+    },
     "repeat": {
       "repeats": "se répète",
       "days": "{every, plural, =1 {Tous les jours} other {Tous les # jours}}",
@@ -298,6 +325,7 @@
       "titleRequired": "Un titre est requis.",
       "endBeforeStart": "La fin doit être après le début.",
       "dateMissing": "Indiquez une date et une heure.",
+      "onlyThisDate": "Vos changements ne concerneront que cet événement.",
       "goneHelp": "Cet événement n’existe plus. Enregistrez-le pour l’ajouter de nouveau."
     },
     "discard": {
@@ -494,7 +522,9 @@
     "notSaved": {
       "full": "Le stockage de ce navigateur est plein. Votre modification n’a pas été enregistrée.",
       "failed": "Votre modification n’a pas été enregistrée. Réessayez.",
-      "outdated": "Votre modification n’a pas été enregistrée. Rechargez la page."
+      "outdated": "Votre modification n’a pas été enregistrée. Rechargez la page.",
+      "eventChanged": "Cet événement a changé entre-temps. Votre modification n’a pas été enregistrée.",
+      "undoRefused": "Cet événement a changé depuis. L’annulation n’est plus possible."
     },
     "loading": "Ouverture de votre emploi du temps",
     "slowLoading": "L’ouverture prend plus de temps que prévu. Rechargez la page."

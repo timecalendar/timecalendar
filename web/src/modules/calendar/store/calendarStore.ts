@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "react"
 import { create } from "zustand"
-import type { EventFields } from "@timecalendar/client-core/events"
+import type {
+  EventFields,
+  SeriesAnswer,
+} from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import type { MarkableClass } from "../business/classMarks"
 import type { Task, TaskTarget } from "../business/tasks"
@@ -36,6 +39,8 @@ import {
 } from "./missingAt"
 import { applyRefresh, replaceCalendar } from "./missingCalendars"
 import { requestPersistentStorage } from "./persistentStorage"
+import * as seriesEdits from "./seriesEdits"
+import type { AskedQuestion, SeriesRequest } from "./seriesEdits"
 import * as taskEdits from "./taskEdits"
 import {
   ClosedCalendarError,
@@ -647,6 +652,22 @@ async function replaceMissingCalendar(
   return { value, undo: undo && undoOnce(undo) }
 }
 
+/**
+ * Writes an edit of one date of a series, the following ones or all of them. Says what to
+ * ask again when the series changed since the question.
+ */
+async function editSeries(
+  request: SeriesRequest,
+  asked: AskedQuestion,
+  answer: SeriesAnswer,
+) {
+  const saved = await saveEdit(seriesEdits.editSeries(request, asked, answer))
+  if (!saved) return null
+  const result = saved.value
+  if (result.status === "changed") return result
+  return { ...result, undo: undoOnce(result.undo) }
+}
+
 /** The workspace actions; a stable object, safe in effect dependencies. */
 export const workspaceActions = {
   /** Adds (or shows again) a calendar; rejects when the workspace is full. */
@@ -693,10 +714,16 @@ export const workspaceActions = {
     saveEdit(edits.addPersonalEvent(fields)),
   changePersonalEvent: (id: string, changes: Partial<EventFields>) =>
     saveEdit(edits.changePersonalEvent(id, changes)),
-  removePersonalEvent: (id: string) => saveEdit(edits.removePersonalEvent(id)),
+  /** `shownAt` is where the student saw it: it stays when it is no longer on that day. */
+  removePersonalEvent: (id: string, shownAt?: Date) =>
+    saveEdit(edits.removePersonalEvent(id, shownAt)),
+  /** Its value is null when the edit cannot be written. */
+  askSeries: (request: SeriesRequest) =>
+    saveEdit(seriesEdits.askSeries(request)),
+  editSeries,
   /** Its value is false when no copy can be made of this class. */
-  addTask: (target: TaskTarget, text: string) =>
-    saveEdit(taskEdits.addTask(target, text, getState().eventCache)),
+  addTask: (target: TaskTarget, text: string, leftOn?: string) =>
+    saveEdit(taskEdits.addTask(target, text, getState().eventCache, leftOn)),
   saveTaskText: (task: Task, text: string, again?: string) =>
     saveEdit(taskEdits.saveTaskText(task, text, again)),
   setTaskDone: (id: string, done: boolean) =>

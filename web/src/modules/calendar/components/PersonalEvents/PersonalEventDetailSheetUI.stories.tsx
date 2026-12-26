@@ -80,7 +80,6 @@ const repeating = (repeat: Partial<EventRepeat> = {}) => ({
 })
 const CHANGED = { isOwn: true, isChanged: true }
 
-/** Nothing changes one date of a series yet. */
 export const Repeats: Story = { args: repeating() }
 
 export const ChangedDate: Story = { args: repeating(CHANGED) }
@@ -95,5 +94,11 @@ export const ChangedDateOnAPhone: Story = {
   args: { ...repeating(CHANGED), isNarrow: true },
 }
 
-/** A newer version made the rule. */
-export const UnknownRule: Story = { args: repeating({ rule: null }) }
+/** A newer version made the rule: nobody can say what a change would do to it. */
+export const UnknownRule: Story = {
+  args: repeating({ rule: null }),
+  play: async () => {
+    await screen.findByRole("button", { name: "Supprimer" })
+    await expect(screen.queryByRole("button", { name: "Modifier" })).toBeNull()
+  },
+}

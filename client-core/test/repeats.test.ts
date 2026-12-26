@@ -402,6 +402,48 @@ describe("what a series gives for a changed date", () => {
   })
 })
 
+describe("the events that show a date, by its name", () => {
+  const series = (id: string, partOf?: events.DateOf): events.DatedEvent => ({
+    id,
+    time: {
+      startsAt: new Date("2026-10-15T16:30:00Z"),
+      endsAt: new Date("2026-10-15T18:00:00Z"),
+    },
+    repeat: ruleOf({}),
+    partOf,
+  })
+  const name = { event: "first", day: "2026-10-29" }
+  const changed = (id: string) => ({ ...series(id, name), repeat: null })
+  const idsOf = (
+    all: events.DatedEvent[],
+    marks: events.DateMark[] = [],
+    date: events.DateOf = name,
+  ) =>
+    events
+      .eventsOfDate({ events: all, marks }, date, events.intlClock)
+      .map(({ id }) => id)
+
+  it("are the series, or what replaced the date in it", () => {
+    expect(idsOf([series("first")])).toEqual(["first"])
+    expect(idsOf([series("first"), changed("own")])).toEqual(["own"])
+    // No series gives it any more.
+    expect(idsOf([changed("own")])).toEqual(["own"])
+  })
+
+  it("are none for a date that is hidden, or that the rule does not give", () => {
+    expect(idsOf([series("first")], [{ date: name, hidden: true }])).toEqual([])
+    const friday = { event: "first", day: "2026-10-30" }
+    expect(idsOf([series("first")], [], friday)).toEqual([])
+  })
+
+  it("are several when two devices cut the series, or changed the date", () => {
+    const partOf = { event: "first", day: "2026-10-15" }
+    const both = ["a", "b"]
+    expect(idsOf(both.map((id) => series(id, partOf)))).toEqual(both)
+    expect(idsOf([series("first"), ...both.map(changed)])).toEqual(both)
+  })
+})
+
 describe("the date that a link names", () => {
   const find = (
     ids: string[],

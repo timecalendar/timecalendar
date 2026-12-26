@@ -1,5 +1,5 @@
 import type { ClassCopy } from "@timecalendar/client-core/classes"
-import type { Day } from "@timecalendar/client-core/events"
+import type { DateOf, Day } from "@timecalendar/client-core/events"
 import {
   type MatchedTasks,
   matchTasks,
@@ -24,7 +24,11 @@ import { keyOfDate } from "./personalEvents"
 export type Task = OwnedTask & Pick<TaskRow, "done" | "text">
 
 /** What a task can belong to: a class, or an event of the student's own. */
-export type TaskTarget = MarkableClass & { personalId?: string; day?: Day }
+export type TaskTarget = MarkableClass & {
+  personalId?: string
+  day?: Day
+  dateOf?: DateOf
+}
 
 const taskOf = ({ owner, ...row }: TaskRow): Task => ({
   ...row,

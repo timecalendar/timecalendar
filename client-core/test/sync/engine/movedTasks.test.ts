@@ -200,9 +200,9 @@ describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
     expect(await readOwners("new")).toEqual([on("C"), on("C"), on("C")])
   })
 
-  it("stays, without its event, when it goes back to one that another tab deleted", async () => {
+  it("is offered back when it goes to an event that another tab deleted", async () => {
     for (const isAnswerLost of [false, true]) {
-      const { first, readOwners } = await createDevices(pageSize)
+      const { first, second, readOwners } = await createDevices(pageSize)
       const tasks = ["task", "other"]
       await first.save(createTask("other", "A"))
       await first.save(...tasks.map((task) => move(task, on("B"))))
@@ -211,7 +211,40 @@ describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
       await first.save(...tasks.map((task) => move(task, on("A"))))
       if (isAnswerLost) await first.loseAnswer()
       for (const task of tasks)
-        expect(await readOwners(task)).toEqual([on("A"), on("A"), on("A")])
+        expect(await readOwners(task)).toEqual([
+          undefined,
+          undefined,
+          undefined,
+        ])
+      for (const device of [first, second])
+        expect(
+          (await device.readOfferedTexts()).map(String).toSorted(),
+        ).toEqual(["other", "task"])
+    }
+  })
+
+  it("goes where the student put it last, when the first event was deleted", async () => {
+    const { first, second, readOwners } = await createDevices(pageSize)
+    await second.save(remove("B"))
+    await second.sync()
+    await first.save(move("task", on("B")), move("task", on("C")))
+    expect(await first.readQueue()).toHaveLength(1)
+    expect(await readOwners("task")).toEqual([on("C"), on("C"), on("C")])
+    for (const device of [first, second])
+      expect(await device.readOfferedTexts()).toEqual([])
+  })
+
+  it("keeps the text typed on this device, before or after the move", async () => {
+    for (const edits of [
+      [type("task", "important"), move("task", on("B"))],
+      [move("task", on("B")), type("task", "important")],
+    ]) {
+      const { first, second, readOwners } = await createDevices(pageSize)
+      await second.save(remove("B"))
+      await second.sync()
+      await first.save(...edits)
+      await readOwners("task")
+      expect(await first.readOfferedTexts()).toEqual(["important"])
     }
   })
 
@@ -226,7 +259,8 @@ describe.each([1, 2, 50])("a task that moved, in pages of %i", (pageSize) => {
     await first.syncOnce(remove("B"), removeTask("task"))
     await first.save(remove("A"), move("other", on("A")))
     for (const device of [first, second, first, second]) await device.sync()
-    expect(await second.readOfferedTexts()).toEqual(["important"])
+    // The other one went to an event that was deleted already.
+    expect(await second.readOfferedTexts()).toEqual(["important", "other"])
   })
 
   it("is deleted with the event it is on, wherever the account has it", async () => {
@@ -243,3 +277,27 @@ it("waits with one change, however often the task moved", async () => {
   expect(await first.readQueue()).toHaveLength(1)
   expect(await readOwners("task")).toEqual([on("C"), on("C"), on("C")])
 })
+
+// The account took the first move alone, and deleted the task with the event. A deleted
+// id never comes back, so the second move is late, like any edit of a deleted item.
+it.each([
+  ["its answer was lost", "loseAnswer"],
+  ["its answer was on its way", "syncDuring"],
+] as const)(
+  "is offered back when a first move left alone, and %s",
+  async (_name, how) => {
+    const { first, second, readOwners } = await createDevices(50)
+    await second.save(remove("B"))
+    await second.sync()
+    await first.save(move("task", on("B")))
+    const last = move("task", on("C"))
+    if (how === "syncDuring") await first.syncDuring(last)
+    else {
+      await first.loseAnswer()
+      await first.save(last)
+    }
+    expect(await readOwners("task")).toEqual([undefined, undefined, undefined])
+    for (const device of [first, second])
+      expect(await device.readOfferedTexts()).toEqual(["task"])
+  },
+)

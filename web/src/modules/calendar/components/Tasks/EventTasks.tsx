@@ -5,7 +5,7 @@ import Typography from "@mui/material/Typography"
 import { visuallyHidden } from "@mui/utils"
 import { taskCountOf } from "@timecalendar/client-core/tasks"
 import { AppButton } from "@timecalendar/design/components"
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { asSchoolGives, canCopy } from "../../business/classMarks"
 import type { Task } from "../../business/tasks"
@@ -41,10 +41,10 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
     setSaid(({ rank }) => ({ rank: rank + 1, text }))
   const count = taskCountOf(tasks)
   const { repeat } = event
-  // A task belongs to an event. One added on a date of a series would show on the first
-  // date: only a changed date can take one.
+  // A task on a date of a series gives it an event of its own, and an event with a rule
+  // that this version does not know has no such dates.
   const canAdd = repeat
-    ? repeat.isOwn
+    ? repeat.isOwn || repeat.rule !== null
     : event.personalId !== undefined || canCopy(asSchoolGives(event))
 
   // Without a task there is one quiet button, which opens the field. A text that
@@ -54,12 +54,18 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
   )
   if (newField === "closed" && editing.newTextOf(event) !== "")
     setNewField("kept")
-  // The event became a series while the student typed: what was typed stays there.
-  const hasField = canAdd || (repeat !== undefined && newField === "kept")
+  // The event got such a rule while the student typed: what was typed stays there.
+  const hasField = canAdd || (repeat !== undefined && newField !== "closed")
   const isEmpty = canAdd && newField === "closed" && tasks.length === 0
   const hasNothing = repeat !== undefined && !hasField && tasks.length === 0
 
   const { offerUndo, undoNotice } = useTaskUndo(sectionRef)
+  // A first task, or an edit of the series, can give the open date another id.
+  const shown = useRef(event)
+  useEffect(() => {
+    if (shown.current !== event) editing.follow(shown.current, event)
+    shown.current = event
+  }, [editing, event])
   useLeaveTasks(editing, event)
 
   const move = async (task: Task, direction: "down" | "up") => {
@@ -155,6 +161,8 @@ export function EventTasks({ event, tasks, editing }: EventTasksProps) {
           </AppButton>
         ) : hasField ? (
           <TaskTextForm
+            // Its text was saved without it, before a removal: the field is empty again.
+            key={editing.savedAlone}
             autoFocus={newField === "asked" && tasks.length === 0}
             label={t("tasks.new")}
             submitLabel={t("tasks.add")}

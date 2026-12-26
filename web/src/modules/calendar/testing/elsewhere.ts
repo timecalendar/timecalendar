@@ -1,0 +1,80 @@
+import { act } from "@testing-library/react"
+import { expect, vi } from "vitest"
+import { openServer } from "../../sync/testing/oneServer"
+import type { Write } from "../../sync/testing/seriesElsewhere"
+import { useWorkspaceStore } from "../store/calendarStore"
+import {
+  type WorkspaceTransaction,
+  writeWorkspace,
+} from "../store/workspaceWriter"
+import { openTestWorkspace } from "./workspace"
+
+// The workspace on screen, and another place of the same student that changes it: a tab
+// of this browser, or a device of the account.
+
+type Places = {
+  /** An edit of the other place, before the screen hears of it. */
+  write: Write
+  /** Each place gets what the other one saved. */
+  send: () => Promise<void>
+}
+
+async function openTabs(): Promise<Places> {
+  const backend = await openTestWorkspace()
+  return {
+    write: (work) => writeWorkspace(backend, work),
+    send: () => Promise.resolve(),
+  }
+}
+
+async function openDevices(): Promise<Places> {
+  const server = openServer()
+  const [here, there] = [await server.openBrowser(), await server.openBrowser()]
+  await openTestWorkspace(here.workspace)
+  return {
+    write: there.write,
+    send: async () => {
+      for (const { client } of [here, there, here]) await client.syncNow()
+    },
+  }
+}
+
+export const OTHER_PLACES = [
+  ["without an account", openTabs],
+  ["in an account", openDevices],
+] as const
+
+const readAll = async (tx: WorkspaceTransaction) => ({
+  personalEvents: await tx.all("personalEvents"),
+  dateMarks: await tx.all("dateMarks"),
+  tasks: await tx.all("tasks"),
+})
+type Rows = Awaited<ReturnType<typeof readAll>>
+
+const inOrder = ({ personalEvents, dateMarks, tasks }: Rows) =>
+  [...personalEvents, ...dateMarks, ...tasks].toSorted((a, b) =>
+    a.id.localeCompare(b.id),
+  )
+
+export async function openElsewhere(open: () => Promise<Places>) {
+  const { write, send } = await open()
+  /** Both places have everything, and the screen shows it. */
+  const settle = () =>
+    act(async () => {
+      await send()
+      const { value } = await write(readAll)
+      await vi.waitFor(() =>
+        expect(inOrder(useWorkspaceStore.getState())).toEqual(inOrder(value)),
+      )
+    })
+  return {
+    write,
+    settle,
+    /** What the other place does, until the screen shows it. */
+    elsewhere: async <R>(work: () => Promise<R>): Promise<R> => {
+      const result = await work()
+      await settle()
+      return result
+    },
+  }
+}

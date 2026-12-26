@@ -1,3 +1,5 @@
+import Box from "@mui/material/Box"
+import Typography from "@mui/material/Typography"
 import { Controller, type Control } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import type { EventFormValues } from "@timecalendar/client-core/events"
@@ -9,12 +11,15 @@ export type PersonalEventFieldsProps = {
   control: Control<EventFormValues>
   /** The start moves the end with it, so the form sets both. */
   onChangeTime: (field: "startsAt" | "endsAt", value: Date) => void
+  /** What the hours mean for the other dates of a series. */
+  timeNote?: string | null
 }
 
 /** The fields of a personal event. */
 export function PersonalEventFields({
   control,
   onChangeTime,
+  timeNote = null,
 }: PersonalEventFieldsProps) {
   const { t } = useTranslation("calendar")
   return (
@@ -64,6 +69,14 @@ export function PersonalEventFields({
           />
         )}
       />
+      {/* Always there: a screen reader says what comes in it. */}
+      <Box role="status" sx={timeNote ? undefined : { display: "contents" }}>
+        {timeNote && (
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
+            {timeNote}
+          </Typography>
+        )}
+      </Box>
       <Controller
         control={control}
         name="location"
