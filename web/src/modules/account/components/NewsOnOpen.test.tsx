@@ -91,7 +91,7 @@ it.each([
   ["an event", TUESDAY, "dentist", DENTIST],
   ["a date of a series", THURSDAY, "basket", BASKET],
 ])(
-  "asks once for the details of %s, and once for its form, which has the change of another device",
+  "asks once for the details of %s, which get the change of another device, and once for its form",
   async (_, day, record, fields) => {
     await openTimetable()
     writeElsewhere("A", { [record]: { ...fields, title: "Handball" } })
@@ -117,6 +117,28 @@ it("shows the change of another device in the form, and saves both", async () =>
   await waitFor(() => expect(details).toHaveTextContent("Orthodontiste"))
   await press("Modifier")
   expect(await screen.findByLabelText("Titre")).toHaveValue("Orthodontiste")
+  await userEvent.type(screen.getByLabelText("Lieu"), "Lyon")
+  await press("Enregistrer")
+  await waitFor(() =>
+    expect(inAccount("A", "personalEvent")).toContainEqual(
+      expect.objectContaining({ title: "Orthodontiste", location: "Lyon" }),
+    ),
+  )
+})
+
+it("keeps the change that arrives in an open form, and saves what is typed beside it", async () => {
+  const page = await openTimetable()
+  await openOn(TUESDAY)
+  await settle()
+
+  writeElsewhere("A", { dentist: { ...DENTIST, title: "Orthodontiste" } })
+  await press("Modifier")
+  await screen.findByLabelText("Titre")
+  await waitFor(() =>
+    expect(page.workspace().personalEvents).toContainEqual(
+      expect.objectContaining({ title: "Orthodontiste" }),
+    ),
+  )
   await userEvent.type(screen.getByLabelText("Lieu"), "Lyon")
   await press("Enregistrer")
   await waitFor(() =>
