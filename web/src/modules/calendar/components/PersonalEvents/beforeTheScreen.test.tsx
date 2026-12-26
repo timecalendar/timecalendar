@@ -77,7 +77,7 @@ async function openLateTab() {
   let late: (() => void)[] = []
   await openTestWorkspace({
     ...backend,
-    watch: (table, send, fail) =>
+    watch: (table, send, fail, onRead) =>
       backend.watch(
         table,
         (rows) => {
@@ -85,6 +85,7 @@ async function openLateTab() {
           else send(rows)
         },
         fail,
+        onRead,
       ),
   })
   return {
