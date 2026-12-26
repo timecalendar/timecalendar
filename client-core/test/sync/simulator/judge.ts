@@ -1165,6 +1165,8 @@ export class Judge {
    * stays. Then this device still has the text that the student asked for, on the
    * screen or in a line: for the 30 days of that line, or until the account had it.
    * A `restored` line does not count, because no student can read it.
+   * Once it leaves the screen, a line has it, however old the first one was: "when this
+   * text loses, the line starts its 30 days then" (`design.md`).
    */
   keepsAsked(device: number, before: Holding, after: Holding): void {
     const isIn = ({ dump, offers }: Holding, { kind, name, value }: Asked) =>
@@ -1175,7 +1177,8 @@ export class Judge {
     const lost = this.#asked.find(
       (one) =>
         one.device === device &&
-        this.#now() - Date.parse(one.offeredAt) <= 30 * DAY &&
+        (this.#now() - Date.parse(one.offeredAt) <= 30 * DAY ||
+          isIn({ dump: before.dump, offers: [] }, one)) &&
         isIn(before, one) &&
         !isIn(after, one),
     )

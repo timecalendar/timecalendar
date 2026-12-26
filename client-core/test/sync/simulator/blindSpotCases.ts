@@ -2918,6 +2918,35 @@ const TAKEN_WITH_ITS_DELETION = [
   ),
 ]
 
+/** The student asks for a text on day 29, and the account says on day 31 that it lost. */
+const ASKED_LATE = spot(
+  "oldLineTakesNewOne",
+  "blind spot: a text was asked for on day 29, and has no line on day 31",
+  script(
+    [EVENT],
+    0,
+    [
+      add(0),
+      sync(0),
+      sync(1),
+      type(0, "typed"),
+      sync(0),
+      remove(1),
+      sync(1),
+      sync(0),
+      wait(29 * 24),
+      bringBack(1),
+      sync(1),
+      remove(1),
+      sync(1),
+      bringBack(0),
+      wait(2 * 24),
+      sync(0),
+    ],
+    three,
+  ),
+)
+
 export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...VALUES,
   ...OFFERED,
@@ -2971,5 +3000,6 @@ export const BLIND_SPOTS: readonly BlindSpot[] = [
   ...HAD_ANOTHER_LINE,
   ADDED_AGAIN_LATER,
   ...TAKEN_WITH_ITS_DELETION,
+  ASKED_LATE,
 ]
 export const BLIND_SPOT_CASES = BLIND_SPOTS.map(({ one }) => one)

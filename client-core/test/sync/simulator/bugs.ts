@@ -437,6 +437,18 @@ export const NEW_BUGS: readonly Bug[] = [
     ],
   },
   {
+    name: "oldLineTakesNewOne",
+    what: "a text that the student asked for loses, and its new line ends with the first one, after 30 days",
+    research: [],
+    patches: [
+      [
+        "src/sync/engine/offers.ts",
+        "      if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)\n",
+        "      if (!isAwaited(items, getSending(queue))) {\n        draft.dropOffer(offer)\n        if (Date.parse(before.now) - Date.parse(offer.offeredAt) > DAYS_OFFERED * DAY) for (const one of draft.offers) if (!one.restored) draft.dropOffer(one)\n      }\n",
+      ],
+    ],
+  },
+  {
     name: "forgetsAfterRestore",
     what: "a device forgets a text it was told of, because the server was restored since",
     research: [],
