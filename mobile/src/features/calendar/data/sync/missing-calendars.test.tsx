@@ -1,6 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 
-import { act, renderHook } from "@testing-library/react-native"
+import { act, renderHook, waitFor } from "@testing-library/react-native"
 
 import { customFetch } from "@/api/mutator"
 import {
@@ -28,6 +28,7 @@ import {
   useRefreshProblems,
   type UserCalendar,
 } from "@/features/calendar-sources/data/user-calendars"
+import { useCalendarImportResult } from "@/features/calendar-sources/ui/use-calendar-import-result"
 import { hideClass, startClassMarks } from "@/features/class-marks/data"
 import { addTask } from "@/features/event-checklists/data/repository"
 import { loadTasks } from "@/features/event-checklists/data/tasks"
@@ -698,6 +699,30 @@ describe("a calendar without a link any more", () => {
     expect((await findAll()).map(({ id }) => id)).toEqual(["b"])
     expect(classes()).toEqual({ b: ["b-old"] })
   })
+})
+
+it("an import succeeds when the account merges the calendar during the refresh", async () => {
+  await hold("a")
+  await signIn()
+  await upsert(calendar("imported"))
+  const [from, to] = [subscriptionOf("imported"), subscriptionOf("a")]
+  const later = new Date(Date.now() + 60_000).toISOString()
+  mockFetch.mockImplementationOnce(async () => {
+    await applyToPhone({ do: "moveCalendar", from, to })
+    return refreshAnswer([
+      sent("a", ["a-new"], "Name a", later),
+      sent("imported", ["imported-new"], "Name imported", later),
+    ])
+  })
+  const { result } = await renderHook(
+    () => useCalendarImportResult("imported"),
+    { wrapper: queries.wrapper },
+  )
+  await waitFor(() => expect(result.current.phase).not.toBe("loading"))
+  expect(result.current.phase).toBe("success")
+  expect((await findAll()).map(({ id }) => id)).toEqual(["a"])
+  expect(classes()).toEqual({ a: ["a-new"] })
+  expect(rowOf("a").lastUpdatedAt).toBe(later)
 })
 
 describe("a calendar that the server can no longer refresh", () => {

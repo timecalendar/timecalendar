@@ -60,7 +60,11 @@ export async function replaceAll(rows: CalendarEventInsert[]): Promise<void> {
 export interface SyncCommit {
   /** Rows actually written, after the calendar filter and the uid dedup. */
   written: number
-  /** The ids of the calendars whose classes were replaced. The others kept theirs. */
+  /**
+   * The ids of the answer, without the calendars of the phone that kept their classes.
+   * One that left the phone meanwhile stays here: an import that the account merged into
+   * another calendar did not fail.
+   */
   received: ReadonlySet<string>
 }
 
@@ -151,27 +155,30 @@ export async function commitSync(
       })
       .from(userCalendars)
       .all()
-    const received = new Set(
+    const replaced = new Set(
       held.flatMap(({ id, token }) =>
         !answer || (answer.received.has(id) && answer.found.has(token))
           ? [id]
           : [],
       ),
     )
-    const kept = held.filter(({ id }) => !received.has(id))
+    const kept = held.filter(({ id }) => !replaced.has(id))
+    const keptIds = kept.map(({ id }) => id)
     if (answer) saveMissing(tx, held, answer)
     const shownClasses = readClassesShownBy(tx, kept)
     return {
       written: writeRows(
         tx,
         rows.flatMap((row) => {
-          if (!received.has(row.userCalendarId)) return []
+          if (!replaced.has(row.userCalendarId)) return []
           const userCalendarId = shownClasses.get(row.uid) ?? row.userCalendarId
           return [{ ...row, userCalendarId }]
         }),
-        kept.map(({ id }) => id),
+        keptIds,
       ),
-      received,
+      received: answer
+        ? new Set([...answer.received].filter((id) => !keptIds.includes(id)))
+        : replaced,
     }
   })
   // Before any screen reads the new classes: a hidden one never appears.
