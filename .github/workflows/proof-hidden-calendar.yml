@@ -1,17 +1,17 @@
-name: Proof, speed of an arrival
+name: Proof, a hidden Calendar
 
 # How long a touch waits when the sync brings changes, on an Android emulator. For the
-# branch `proof/arrival-speed` alone: never merged, publishes nothing, reads no secret.
+# branch `proof/hidden-calendar` alone: never merged, publishes nothing, reads no secret.
 on:
   push:
-    branches: [proof/arrival-speed]
+    branches: [proof/hidden-calendar]
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: proof-arrival-speed
+  group: proof-hidden-calendar
   cancel-in-progress: true
 
 env:
@@ -26,12 +26,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The React of a release: the true waits, with the two repairs of the calendar.
-        kind: [plain]
+        # Both with the repairs of #1031; `repaired` also with the hidden Calendar.
+        kind: [before, repaired]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 20
+      - name: Take the hidden Calendar out
+        if: matrix.kind == 'before'
+        run: git diff 9873edc85 HEAD~1 -- mobile/src | git apply -R
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -63,27 +68,24 @@ jobs:
           retention-days: 3
 
   measure:
-    name: Measure (plain, ${{ matrix.order }})
+    name: Measure (${{ matrix.order }})
     needs: build
     strategy:
       fail-fast: false
       matrix:
         order: [forwards, backwards]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
-          name: android-plain
-          path: apps/repaired
-      # The same proof code without the repairs, built by the first run.
+          name: android-before
+          path: apps/before
       - uses: actions/download-artifact@v8
         with:
-          name: android-plain
-          path: apps/before
-          run-id: 51949166755
-          github-token: ${{ github.token }}
+          name: android-repaired
+          path: apps/repaired
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -95,11 +97,11 @@ jobs:
           api-level: 34
           arch: x86_64
           profile: pixel_6
-          script: python3 mobile/proof/speed.py /tmp/proof "$PWD/apps" "${{ matrix.order }}" 7
+          script: python3 mobile/proof/speed.py /tmp/proof "$PWD/apps" "${{ matrix.order }}" 5
       - name: Keep the numbers
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: arrival-speed-repaired-${{ matrix.order }}
+          name: hidden-calendar-${{ matrix.order }}
           path: /tmp/proof
           retention-days: 7

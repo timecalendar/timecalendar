@@ -42,13 +42,16 @@ function say(name, found) {
     console.log(`PROOF ${JSON.stringify([number, name, kind, round(value)])}`)
 }
 
-async function measure(name, act = () => {}) {
+async function measure(name, act = () => {}, quiet = undefined) {
   takeSpent()
   const start = performance.now()
   await act()
   const write = performance.now() - start
-  say(name, { ...(await settle(start)), write })
+  say(name, { ...(await settle(start, quiet)), write })
 }
+
+/** What was put off, on its own: it starts 2 s after the arrival. */
+const later = (name) => measure(`${name} later`, undefined, 2500)
 
 const iso = (at) => new Date(at).toISOString()
 const HOUR = 3_600_000
@@ -95,9 +98,14 @@ async function run() {
   const arrivals = async (place) => {
     for (let i = 0; i < 2; i++) {
       await measure(`${place} nothing`)
-      await measure(`${place} ten`, () => arrive(inTheWeek))
-      await measure(`${place} far`, () => arrive(farAway))
-      await measure(`${place} one`, () => arrive(inTheWeek.slice(0, 1)))
+      for (const [name, records] of [
+        ["ten", inTheWeek],
+        ["far", farAway],
+        ["one", inTheWeek.slice(0, 1)],
+      ]) {
+        await measure(`${place} ${name}`, () => arrive(records))
+        if (place !== "calendar") await later(`${place} ${name}`)
+      }
     }
   }
 
@@ -108,6 +116,22 @@ async function run() {
   await measure("open home", () => router.navigate("/"))
   await settle(performance.now(), 1000)
   await arrivals("home")
+
+  // Calendar opened again: with nothing new, then just after an arrival, before the
+  // quiet moment.
+  for (let i = 0; i < 2; i++)
+    for (const [name, records] of [
+      ["nothing", undefined],
+      ["ten", inTheWeek],
+      ["far", farAway],
+    ]) {
+      if (records) await arrive(records)
+      await settle(performance.now(), 300)
+      await measure(`open after ${name}`, () => router.navigate("/calendar"))
+      await later(`open after ${name}`)
+      router.navigate("/")
+      await settle(performance.now(), 1000)
+    }
 
   // The press on Add: what the button of the sheet calls, on a class of this week.
   const { addTask } = require("@/features/event-checklists/data/repository")
@@ -128,12 +152,14 @@ async function run() {
   }
   for (let i = 0; i < 2; i++) {
     await measure("add-task", () => void addTask(picked, `Exercice ${i}`))
+    await later("add-task")
     router.push(`/task-add?eventUid=${encodeURIComponent(row.uid)}`)
     await settle(performance.now(), 1000)
     await measure("add-task-sheet", () => {
       addTask(picked, `Lecture ${i}`)
       router.back()
     })
+    await later("add-task-sheet")
   }
   console.log("PROOF done")
 }

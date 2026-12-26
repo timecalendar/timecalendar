@@ -121,7 +121,7 @@ def launch(activity, file):
     push(file)
     adb("logcat", "-c")
     shell(f"am start -W -n {activity}")
-    for _ in range(120):
+    for _ in range(240):
         time.sleep(1)
         log = adb("logcat", "-d", "-v", "epoch")
         if "PROOF done" in log or "PROOF failed" in log:
@@ -176,5 +176,5 @@ for case in files if forwards else reversed(files):
         for name, values in grouped(results[kind][case]).items():
             cells = [f"{statistics.median(v[key] for v in values):7.1f} ({max(v[key] for v in values):.0f})" for key in ("longest", "ready", "write")]
             print(f"{name:22} {len(values):3}", *cells, flush=True)
-if not all(lines and lines[-1][1] == "add-task-sheet" for cases in results.values() for found in cases.values() for lines in found):
+if not all(lines and lines[-1][1] == "add-task-sheet later" for cases in results.values() for found in cases.values() for lines in found):
     raise SystemExit("A start did not say everything")
