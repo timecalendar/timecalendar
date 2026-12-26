@@ -1,28 +1,37 @@
 import { describe, expect, it } from "vitest"
-import { findShown, seenOf } from "../src/events"
+import { findAgain, findShown, planOwnDate, seenOf } from "../src/events"
 import { STUDENT } from "./basketDates"
 import { playRounds } from "./seenDateRounds"
+import { createIds } from "./seriesEdits"
 
 const ROUNDS = Number(process.env["ROUNDS"] ?? 600)
+const FIRST = Number(process.env["FIRST"] ?? 1)
 
 describe(
   "the date that was open, after random edits",
   { timeout: 60_000 },
   () => {
-    it("is the one with its name, or nothing", async () => {
-      const { faults, count } = await playRounds(ROUNDS, (content, seen) => {
-        const date = findShown(content, seen, STUDENT)
-        if (!date) return null
-        const { event, startsAt } = date
-        return { event: event.id, startsAt, seen: seenOf(date) }
-      })
+    it("is what the student saw, or nothing", async () => {
+      const { faults, count } = await playRounds(
+        { first: FIRST, rounds: ROUNDS },
+        (content, seen, isAway) => {
+          const date = (isAway ? findAgain : findShown)(content, seen, STUDENT)
+          if (!date) return null
+          const { event, startsAt } = date
+          const isSaved = planOwnDate(content, seen, STUDENT, createIds())
+          const saved = isSaved && startsAt
+          return { event: event.id, startsAt, seen: seenOf(date), saved }
+        },
+      )
+      if (process.env["SAY"]) console.info(JSON.stringify(count))
       expect(faults.slice(0, 3)).toEqual([])
       // The run says nothing when all are gone, or when no other date can be taken.
-      const { found, gone, decoys, own, undone, stopped, closed } = count
+      const { found, gone, decoys, own, undone, later, copied, kept } = count
       expect(Math.min(found, gone, decoys)).toBeGreaterThan(ROUNDS / 2)
-      expect(Math.min(own, stopped)).toBeGreaterThan(ROUNDS / 5)
-      expect(undone).toBeGreaterThan(ROUNDS / 20)
-      expect(closed).toBeLessThan(found / 6)
+      expect(own).toBeGreaterThan(ROUNDS / 5)
+      expect(Math.min(undone, later, copied, kept)).toBeGreaterThan(ROUNDS / 40)
+      // The price of the rule: a few close although what was seen is still there.
+      expect(count.closed).toBeLessThan(gone / 20)
     })
   },
 )

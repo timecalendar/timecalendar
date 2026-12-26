@@ -2,17 +2,11 @@ export { type AnswerDates, datesOfAnswer } from "./answerDates"
 export {
   askAbout,
   type AskedQuestion,
-  findShown,
-  followDate,
-  isSameSeen,
   planAnswer,
   planOwnDate,
   saysSameDates,
-  type SeenDate,
-  seenOf,
   type SeriesRequest,
   shownAfter,
-  type StudentClock,
 } from "./askedEdit"
 export { DEFAULT_EVENT_COLOR, EVENT_COLORS } from "./colors"
 export {
@@ -81,6 +75,19 @@ export {
   REPEAT_LIMITS,
   untilAfterTimes,
 } from "./repeat"
+export {
+  findAgain,
+  findShown,
+  isOnDay,
+  isSameSeen,
+  openOf,
+  type SeenDate,
+  type SeenEvent,
+  seenOf,
+  type SeenState,
+  stateOfSeen,
+  type StudentClock,
+} from "./seenDate"
 export { isRemoval, pickIn, scopeOf, scopesOf, type SeriesDeed } from "./scopes"
 export type {
   EventTime,

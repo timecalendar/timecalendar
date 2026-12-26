@@ -714,14 +714,16 @@ for (const write of plan.writes) save(write)
 **An app has a screen before the question**, and other devices write while both are open.
 `src/events/askedEdit.ts` goes from the one to the other, and each app calls it in the
 transaction that writes. Most of it takes a `StudentClock`: the clock, and `isSameDay` for the
-days that the student sees. `shownAfter` takes the clock alone, and `followDate` needs none.
+days that the student sees. `src/events/seenDate.ts` finds the date again.
 
 | Function        | What it says                                                                         |
 | --------------- | ------------------------------------------------------------------------------------ |
 | `seenOf`        | What a screen keeps of a date that it shows: a `SeenDate`                            |
 | `findShown`     | That date, where it is now. Null when it is gone                                     |
+| `findAgain`     | The same for a date that was missing, or that an edit of this device just named      |
+| `stateOfSeen`   | `found` with the date, `changed` or `gone`, for the words of a page                  |
 | `isSameSeen`    | Whether two of these are the same date                                               |
-| `followDate`    | Its name for an edit: a cut can have given it to another series                      |
+| `openOf`        | The `open` of an edit, for a date that was found                                     |
 | `askAbout`      | The question, with the days of each answer. Null when the edit cannot be written     |
 | `saysSameDates` | Whether two of these questions name the same days, and count as many that are over   |
 | `planAnswer`    | The plan of an answer. Null when the question would say other days now: ask it again |
@@ -730,31 +732,42 @@ days that the student sees. `shownAfter` takes the clock alone, and `followDate`
 
 **Only `findShown` says which date the open one has become**: the details, the forms, the
 tasks, the undo, a deletion and the list of a new task all ask it, with the `SeenDate` that
-their screen keeps. That one holds the name of the date, `family` and `open.day`, its event
-and its start. An event that shows once has its id as its name.
+their screen keeps: the event, whether it showed once, and when it started. After each
+change, a screen keeps the `seenOf` of what was found.
 
-**One guard has the last word, whatever found the date**: it has the same name, or it is
-gone. Another date has another name, so neither a task nor a deletion can reach
-it. Three cases have no name to compare:
+**The id of the event decides, never the name.** A later edit can give a name to another
+date: two parts can have the same names, and a series that moves gives them out again.
 
-- An event that showed once and shows once still is the same by its id, on any day.
-- One that showed once and repeats since has a name from then on: the day where its rule
-  starts, when the student saw it on that day. On any other day, it is gone.
-- A series that stopped leaves its event without a name. It is the date of the screen when
-  it is the same event, at the same moment.
+- An event that showed once is found on any day, as long as it shows once.
+- In a series, it is what the same event gives on the same **day** of the student, also at
+  other hours. An event that showed once and repeats since follows this rule.
+- An event of its own that took the place of that date is let in when it shows just the
+  same: the hours, the title, the place, the description, the exam mark and the color.
+  The first task or mark of a date makes one, and an undo leaves one.
+- Anything else is gone, also when something similar shows there: a cut before that date,
+  a change of that date alone. A date that is gone by mistake costs one tap, and a task on
+  another date costs more.
 
-An edit of this device gives another name when it moves the date or makes it an event of its
-own. The screen then takes what `shownAfter` says, and its undo gives back the `SeenDate` of
-before.
+An edit of this device gives another event when it moves the date or makes it an event of
+its own. The screen then takes what `shownAfter` says, and its undo gives back the
+`SeenDate` of before. **Look for it with `findAgain`**, as for a date that is missing
+between two messages of a sync: the same rules, at the same moment only. After half a
+second, a date that is missing is gone for good.
 
-A date is also gone when nobody can say where it is: two events have its name, or its part
-is gone and another part than the first series has that name. A date that is gone by mistake
-costs one tap, and a task on the wrong date costs more. `test/shownDates.test.ts` has the
-cases. `test/seenDateRounds.ts` plays random edits, and its judge follows the name without
-`findShown`: `test/randomShownDates.test.ts` runs it on the rules, and each app on its store.
+**What is written without a question goes only to the day on screen**: a new task, and a
+deletion that asks nothing. `planOwnDate` and `askAbout` see to it for a date of a series.
+`isOnDay` says it for an event that shows once. A text that was typed keeps the `SeenDate`
+of where it was typed, and is saved by itself only there. `name` is only for the words, and
+to show that text again: never to choose where to write.
 
-A deletion that asks nothing is refused when the event is no longer on the day where the
-student saw it (`shownAt`).
+A page that adds what was typed when its event is gone asks `stateOfSeen` first. After
+`changed`, something of it still shows, and adding it again would make two of them.
+
+`test/openDateCases.ts` has the cases, and each app plays them on its store too.
+`test/seenDateRounds.ts` plays random edits. Its judge copies what the student saw, and asks
+nothing to `findShown`. It counts the dates that close although what was seen is still
+there, the price of these rules: a rule with the clock of another country puts such a date
+on another of its days.
 
 ### "Répéter" in the form
 

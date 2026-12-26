@@ -19,18 +19,24 @@ import { clock, createIds, receiveAll, receiveBoth } from "./seriesEdits"
 import { createRandom, type Random } from "./sync/simulator/script"
 
 // A date is open, and random edits arrive, often several in one go: other devices cut its
-// series, stop it, make it longer, take that back. The judge follows the name of that date
-// through the edits, from what is stored alone, and asks nothing to the function under
-// test. What an app shows then has that name, or comes from the student's own edit, or is
-// nothing.
+// series, stop it, make it longer, take that back. The judge copies what the student saw,
+// and asks nothing to the function under test. What an app shows then is that event, or
+// what the student's own edit left, or nothing.
 
 /** What an app under test finds, and what it keeps of it. */
-export type Found = { event: string; startsAt: Date; seen: SeenDate }
+export type Found = {
+  event: string
+  startsAt: Date
+  seen: SeenDate
+  /** When the event starts that a text typed on `seen` is saved to by itself. */
+  saved: Date | null
+}
 
-/** The date of the screen once this content was received. Null when it is gone. */
+/** What was missing, or what an edit of this device named, is only taken as it was. */
 export type FindDate = (
   content: SeriesContent,
   seen: SeenDate,
+  isAway: boolean,
 ) => Found | null | Promise<Found | null>
 
 /** The dates that the edits move stay in it. */
@@ -64,83 +70,68 @@ const formats = new Map(
 )
 const dayIn = (zone: string, instant: Date) =>
   formats.get(zone)!.format(instant)
-const dayAfter = (day: string, days: number) =>
-  new Date(Date.parse(`${day}T00:00:00Z`) + days * 24 * HOUR_MS)
-    .toISOString()
-    .slice(0, 10)
-
 const datesOf = (content: SeriesContent) => datesBetween(content, RANGE, clock)
 const move = (time: Date, hours: number) =>
   new Date(time.getTime() + hours * HOUR_MS)
 
 // The judge.
 
-/** "basket 2026-10-29" for the date of a series, "#basket" for an event that has no name. */
-type Name = string
-type Stored = { event: string; day: string }
-type Rule = { from: string; shift: number; zone: string }
-
-const nameOf = ({ event, day }: Stored): Name => `${event} ${day}`
-const isId = (name: Name) => name.startsWith("#")
-
-/** The name of what an event shows at this moment, from its record alone. */
-function storedName(event: SeriesEvent, startsAt: Date): Name {
-  const partOf = event.partOf as Stored | null
-  if (!event.repeat) return partOf ? nameOf(partOf) : `#${event.id}`
-  const { zone, shift } = event.repeat as Rule
-  const day = dayAfter(dayIn(zone, startsAt), -shift)
-  return nameOf({ event: partOf?.event ?? event.id, day })
-}
-
-type Names = ReadonlySet<Name>
-type Edit = {
-  /** The name that the edited date had. */
-  name: Name
-  plan: SeriesPlan
-  isStop: boolean
-  wasAlone: boolean
-}
-
-const eventOf = ({ events }: SeriesContent, name: Name) =>
-  events.find(({ id }) => `#${id}` === name)
-
-/** The student saw it alone: once it repeats, it is the first date of its rule. */
-function firstName(event: SeriesEvent): Name {
-  const { from, shift } = event.repeat as Rule
-  const first = { event: event.id, day: dayAfter(from, -shift) }
-  return nameOf((event.partOf as Stored | null) ?? first)
-}
-
-/** The names of the date once this edit was made, and what it wrote arrived. */
-function namesAfter(names: Names, after: SeriesContent, edit?: Edit): Names {
-  const next = [...names].flatMap((name): Name[] => {
-    if (isId(name)) {
-      const event = eventOf(after, name)
-      if (!event) return []
-      return [event.repeat ? firstName(event) : name]
-    }
-    const own = edit?.name === name && eventOf(after, `#${edit.plan.event}`)
-    if (!own) return [name]
-    // An event that showed alone can start a series of its own.
-    if (own.repeat) return edit.wasAlone ? [name, firstName(own)] : [name]
-    // "Never" on the first date of a series leaves the id alone.
-    return edit.isStop && !own.partOf ? [name, `#${own.id}`] : [name]
-  })
-  return new Set(next)
-}
+type Shown = ShownDate<SeriesEvent>
+type Edit = { plan: SeriesPlan }
 
 const keyOf = ({ event, startsAt }: Pick<Found, "event" | "startsAt">) =>
   `${event} ${startsAt.toISOString()}`
 
-/** A date that the screen shows as an ordinary event also has its id for a name. */
-const namesOf = (event: SeriesEvent, startsAt: Date, { open }: SeenDate) => [
-  storedName(event, startsAt),
-  ...(open.day === null ? [`#${event.id}`] : []),
-]
+const isAt = (one: Shown, startsAt: Date) =>
+  one.startsAt.getTime() === startsAt.getTime()
 
-const isOneOf = (names: Names, event: SeriesEvent, startsAt: Date) =>
-  names.has(storedName(event, startsAt)) ||
-  (!event.repeat && names.has(`#${event.id}`))
+const looksOf = ({ event, startsAt, endsAt }: Shown) => {
+  const { title, color, location, description, exam } = event
+  const texts = [title, color, location, description, exam ?? null]
+  return JSON.stringify([startsAt, endsAt, ...texts])
+}
+
+/** Whether the series that the student saw shows just that, without this event. */
+function isInPlaceOf(now: SeriesContent, one: Shown, saw: Shown): boolean {
+  const { id, partOf } = one.event
+  const of = partOf as { event: string; day: string } | null | undefined
+  if (one.event.repeat || !of) return false
+  const before: SeriesContent = {
+    ...now,
+    events: now.events.filter((event) => event.id !== id),
+    marks: now.marks.filter(
+      ({ date }) => date.event !== of.event || date.day !== of.day,
+    ),
+  }
+  return datesOf(before).some(
+    (date) =>
+      date.event.id === saw.event.id &&
+      Boolean(date.event.repeat) &&
+      looksOf(date) === looksOf(one),
+  )
+}
+
+/** All that a screen can show of what the student saw, or nothing. */
+function rightDates(now: SeriesContent, all: Shown[], saw: Shown): Shown[] {
+  const isThatDay = (one: Shown) =>
+    STUDENT.isSameDay(one.startsAt, saw.startsAt)
+  const itself = all.filter(({ event }) => event.id === saw.event.id)
+  if (!saw.event.repeat) {
+    const once = itself.filter(({ event }) => !event.repeat)
+    if (once.length > 0) return once
+  }
+  const given = itself.filter((one) => one.event.repeat && isThatDay(one))
+  // A day of 25 hours can have two dates of a daily series: the same moment comes first.
+  const same = [
+    ...given.filter((one) => isAt(one, saw.startsAt)),
+    ...all.filter(
+      (one) => isAt(one, saw.startsAt) && isInPlaceOf(now, one, saw),
+    ),
+  ]
+  if (same.length > 0) return same
+  if (given.length > 0) return given
+  return all.filter((one) => isThatDay(one) && isInPlaceOf(now, one, saw))
+}
 
 // The edits.
 
@@ -208,14 +199,14 @@ const AIMS = { stop: 3, rule: 5 }
 function pickDate(
   random: Random,
   content: SeriesContent,
-  { open, family, shownAt: target }: SeenDate,
+  { event: open, name, shownAt: target }: SeenDate,
 ): Picked | null {
   const dates = datesOf(content)
   if (dates.length === 0) return null
   const firstOf = (event: string) => dates.find((one) => one.event.id === event)
   // The part of the open date is stopped before it, and the first series goes on over it.
   const aim = random.pick(["stop", "rule"] as const)
-  const aimed = firstOf(aim === "stop" ? open.event : family)
+  const aimed = firstOf(aim === "stop" ? open : (name?.event ?? open))
   if (aimed && random.isTrue(0.4)) return { date: aimed, dates, target, aim }
   const date = random.pick(dates)
   return { date, dates, target }
@@ -260,12 +251,12 @@ function editDate(
       ? `repeat ${JSON.stringify(edit.repeat)}`
       : edit.do
   return {
-    name: storedName(date.event, date.startsAt),
     plan,
-    isStop: edit.do === "change" && edit.repeat === null,
-    wasAlone: !date.event.repeat,
     after,
-    seen: plan.event ? shownAfter(after, plan.event, request, clock) : null,
+    seen:
+      plan.event === null
+        ? null
+        : shownAfter(after, plan.event, { day: date.day, edit }, clock),
     savedAt: edit.do === "change" ? edit.form.saved.startsAt : request.shownAt,
     title: `${what} on ${keyOf({ ...date, event: date.event.id })}, ${answer}`,
   }
@@ -292,14 +283,19 @@ function repeatFrom(random: Random, event: SeriesEvent): SeriesEvent {
   }
 }
 
-/** What a screen holds: the date that it shows, and every name that this date can have. */
-type Screen = { seen: SeenDate; names: Names }
+/** A screen keeps `seen`, and the judge what the student saw. */
+type Screen = {
+  name: string
+  seen: SeenDate
+  saw: Shown
+  /** Missing at the last look, or named by an edit of this device. */
+  isAway: boolean
+  isGone: boolean
+}
 type Undo = {
   writes: SeriesWrite[]
-  /** The names that each screen had before the edit. */
-  before: { screen: Screen; names: Names }[]
-  /** Of this device: its screen goes back to the date that it had. */
-  own?: SeenDate
+  /** Of this device: its details go back to what they showed. */
+  own?: Pick<Screen, "seen" | "saw">
 }
 
 const newCount = () => ({
@@ -309,11 +305,14 @@ const newCount = () => ({
   /** Found again after an edit of this device, and after its undo. */
   own: 0,
   undone: 0,
-  /** "Never" elsewhere on the open date itself, which shows alone since. */
-  stopped: 0,
-  /** Rounds where another date of the family stood on the day of the screen. */
+  /** Found at other hours, and in an event of its own that took its place. */
+  later: 0,
+  copied: 0,
+  /** An event that shows once was on another day: a text is not saved there by itself. */
+  kept: 0,
+  /** Rounds where another date stood on the day of the screen. */
   decoys: 0,
-  /** Gone while a date of that name shows. */
+  /** Gone although what the student saw is still there: the price of the rule. */
   closed: 0,
 })
 type Count = ReturnType<typeof newCount>
@@ -346,22 +345,12 @@ async function playRound(
   if (dates.length === 0) return null
   const date = random.pick(dates)
   story.push(`open ${keyOf({ ...date, event: date.event.id })}`)
-  const seen = seenOf(date)
-  const names = new Set(namesOf(date.event, date.startsAt, seen))
-  // The details follow the date. A form, or a pick, keeps the one that it was opened on.
-  const details: Screen = { seen, names }
-  const form: Screen = { seen, names }
+  const opened = { seen: seenOf(date), saw: date, isAway: false, isGone: false }
+  // The student edits the date of the details. A form stays open under those of others.
+  const details: Screen = { ...opened, name: "the details" }
+  const form: Screen = { ...opened, name: "the form" }
   const undos: Undo[] = []
   const screens = [details, form]
-
-  const deliver = (after: SeriesContent, edits: (Edit | undefined)[]) => {
-    for (const screen of screens)
-      screen.names = new Set(
-        edits.flatMap((edit) => [...namesAfter(screen.names, after, edit)]),
-      )
-    now = after
-  }
-  const namesNow = () => screens.map((screen) => ({ screen, ...screen }))
 
   function editElsewhere() {
     const screen = random.pick(screens).seen
@@ -373,47 +362,43 @@ async function playRound(
       ? editDate(random, now, pickDate(random, now, screen))
       : null
     if (other) story.push(`and without knowing: ${other.title}`)
-    undos.push({ writes: first.plan.undo, before: namesNow() })
-    if (other)
-      deliver(receiveBoth(now, [first.plan.writes, other.plan.writes]), [
-        first,
-        other,
-      ])
-    else deliver(first.after, [first])
+    undos.push({ writes: first.plan.undo })
+    now = other
+      ? receiveBoth(now, [first.plan.writes, other.plan.writes])
+      : first.after
   }
 
   function undoLast() {
     const undo = undos.pop()
     if (!undo) return
-    const { writes, before, own } = undo
+    const { writes, own } = undo
     story.push(own ? "undo of the student" : "undo elsewhere")
-    deliver(receiveBoth(now, [[], writes]), [undefined])
-    for (const { screen, names: had } of before)
-      screen.names = new Set([...screen.names, ...had])
-    if (own) {
-      details.seen = own
-      count.undone += 1
-    }
+    now = receiveBoth(now, [[], writes])
+    if (!own || details.isGone) return
+    Object.assign(details, own, { isAway: true })
+    count.undone += 1
   }
 
   /** The student edits the date of the details, and the plan names what they show then. */
   function editHere() {
+    const { seen, saw, isAway, isGone } = details
     const shown = datesOf(now).find(
-      (one) =>
-        one.event.id === details.seen.open.event &&
-        one.startsAt.getTime() === details.seen.shownAt.getTime(),
+      (one) => one.event.id === saw.event.id && isAt(one, saw.startsAt),
     )
-    if (!shown || !isOneOf(details.names, shown.event, shown.startsAt)) return
+    if (!shown || isAway || isGone) return
     const picked = { date: shown, dates: datesOf(now), target: shown.startsAt }
     const one = editDate(random, now, picked)
     if (!one?.seen) return
     story.push(`the student: ${one.title}`)
-    const own = details.seen
-    undos.push({ writes: one.plan.undo, before: namesNow(), own })
-    deliver(one.after, [one])
-    const event = eventOf(now, `#${one.plan.event}`)!
-    details.seen = one.seen
-    details.names = new Set(namesOf(event, one.savedAt, one.seen))
+    now = one.after
+    undos.push({ writes: one.plan.undo, own: { seen, saw } })
+    const mine = datesOf(now).filter(({ event }) => event.id === one.plan.event)
+    // A series has one 02:30 on the day of 25 hours, and an event that shows once has two.
+    const left =
+      mine.find((each) => isAt(each, one.savedAt)) ??
+      mine.find((each) => STUDENT.isSameDay(each.startsAt, one.savedAt))
+    if (!left) throw new Error(`${seed}: the edit left nothing on screen`)
+    Object.assign(details, { seen: one.seen, saw: left, isAway: true })
     count.own += 1
   }
 
@@ -421,43 +406,42 @@ async function playRound(
   async function look(): Promise<string | null> {
     const all = datesOf(now)
     for (const screen of screens) {
-      const found = await findDate(now, screen.seen)
-      const right = all.filter((one) =>
-        isOneOf(screen.names, one.event, one.startsAt),
+      if (screen.isGone) continue
+      const { saw, isAway, name } = screen
+      const found = await findDate(now, screen.seen, isAway)
+      const right = rightDates(now, all, saw).filter(
+        (one) => !isAway || isAt(one, saw.startsAt),
       )
-      const isFound = ({ event: { id }, startsAt: at }: (typeof all)[0]) =>
-        id === found?.event && at.getTime() === found.startsAt.getTime()
-      // An event that lost its name must be the same one, at the same moment.
-      const isThen = (one: (typeof all)[0]) =>
-        isId(storedName(one.event, one.startsAt)) &&
-        one.event.id === screen.seen.open.event &&
-        one.startsAt.getTime() === screen.seen.shownAt.getTime()
-      const isRight = all.some(
-        (one) => isFound(one) && (right.includes(one) || isThen(one)),
-      )
-      const name = screen === details ? "the details" : "the form"
-      if (found && !isRight)
-        return [
-          ...story,
-          `${name}: ${keyOf(found)} is not ${[...screen.names].join(" or ")}`,
-        ].join("\n  ")
-      count[found ? "found" : "gone"] += 1
-      if (!found && right.length > 0) count.closed += 1
-      const isDecoy = (one: ShownDate<SeriesEvent>) =>
-        !right.includes(one) &&
-        STUDENT.isSameDay(one.startsAt, screen.seen.shownAt)
+      const isDecoy = (one: Shown) =>
+        !right.includes(one) && STUDENT.isSameDay(one.startsAt, saw.startsAt)
       if (all.some(isDecoy)) count.decoys += 1
-      if (screen.seen.open.day !== null && found?.seen.open.day === null)
-        count.stopped += 1
-      if (screen !== details) continue
-      if (!found) return null
-      details.seen = found.seen
-      // Kept as an ordinary event since: its id is its name.
-      if (found.seen.open.day === null)
-        details.names = new Set([...details.names, `#${found.event}`])
-      story.push(
-        `shown: ${keyOf(found)}, ${found.seen.open.day ? "in a series" : "alone"}`,
+      const faultOf = (what: string) =>
+        [...story, `${name}: ${what}`].join("\n  ")
+      if (!found) {
+        count.gone += 1
+        if (right.length > 0) count.closed += 1
+        // It can come back for half a second, and then it is gone for good.
+        screen.isAway = true
+        screen.isGone = random.isTrue(0.6)
+        story.push(`${name}: ${screen.isGone ? "closed" : "missing"}`)
+        continue
+      }
+      const one = right.find(
+        (each) => each.event.id === found.event && isAt(each, found.startsAt),
       )
+      const saysWhat = `${keyOf(found)} for ${keyOf({ ...saw, event: saw.event.id })}`
+      if (!one) return faultOf(`shows ${saysWhat}`)
+      const isOnDay = STUDENT.isSameDay(one.startsAt, saw.startsAt)
+      if ((found.saved !== null) !== isOnDay)
+        return faultOf(`${isOnDay ? "refuses" : "saves"} a text on ${saysWhat}`)
+      if (found.saved && !isAt(one, found.saved))
+        return faultOf(`saves a text at another moment than ${saysWhat}`)
+      count.found += 1
+      if (!isOnDay) count.kept += 1
+      if (one.event.id !== saw.event.id) count.copied += 1
+      else if (one.event.repeat && !isAt(one, saw.startsAt)) count.later += 1
+      Object.assign(screen, { seen: found.seen, saw: one, isAway: false })
+      story.push(`${name}: ${keyOf(found)}`)
     }
     return null
   }
@@ -481,10 +465,13 @@ async function playRound(
 }
 
 /** What is wrong in these rounds, each with all that happened in it. */
-export async function playRounds(rounds: number, findDate: FindDate) {
+export async function playRounds(
+  { first = 1, rounds }: { first?: number; rounds: number },
+  findDate: FindDate,
+) {
   const count = newCount()
   const faults: string[] = []
-  for (let seed = 1; seed <= rounds; seed += 1) {
+  for (let seed = first; seed < first + rounds; seed += 1) {
     const fault = await playRound(seed, findDate, count)
     if (fault) faults.push(fault)
   }

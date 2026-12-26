@@ -2,16 +2,19 @@ import { describe, expect, it } from "vitest"
 import {
   askAbout,
   dateFormValuesOf,
-  familyOf,
+  findAgain,
   findShown,
-  followDate,
+  isSameSeen,
   planAnswer,
   planOwnDate,
   saysSameDates,
+  type SeenDate,
+  seenOf,
   type SeriesContent,
   type SeriesEdit,
   type SeriesRequest,
   shownAfter,
+  stateOfSeen,
 } from "../src/events"
 import {
   ask,
@@ -66,9 +69,10 @@ describe("askAbout", () => {
     const [basket] = BASKETS.events
     const alone = { ...BASKETS, events: [{ ...basket!, repeat: null }] }
     const request: SeriesRequest = {
-      open: { event: "basket", day: null },
-      family: "basket",
+      event: "basket",
+      isOnce: true,
       shownAt: basket!.time.startsAt,
+      name: null,
       edit: { do: "delete" },
     }
     expect(ask(alone, request).question.ask).toBe("nothing")
@@ -79,58 +83,75 @@ describe("askAbout", () => {
   })
 })
 
-describe("the date on screen", () => {
-  it("is not the only event of a series that repeats no more, on another day", () => {
-    const seen = requestOn(BASKETS, "2026-10-29")
-    expect(findShown(BASKETS, seen, STUDENT)?.startsAt).toEqual(seen.shownAt)
-    const [basket] = BASKETS.events
-    const alone = { ...BASKETS, events: [{ ...basket!, repeat: null }] }
-    expect(findShown(alone, seen, STUDENT)).toBeNull()
-  })
+const CUT = editElsewhere(
+  BASKETS,
+  changeOn(BASKETS, "2026-10-22", 0),
+  "following",
+)
+const [BASKET] = BASKETS.events
+const ALONE = { ...BASKETS, events: [{ ...BASKET!, repeat: null }] }
+const REMOVED = editElsewhere(BASKETS, requestOn(BASKETS, "2026-10-29"), "this")
 
-  it("is the day that was open once the event started to repeat, and no other date", () => {
-    const { family, shownAt } = requestOn(BASKETS, "2026-10-15")
-    const lone = { open: { event: "basket", day: null }, family, shownAt }
-    expect(findShown(BASKETS, lone, STUDENT)?.startsAt).toEqual(shownAt)
-    const later = new Date("2026-10-29T17:30:00Z")
-    expect(findShown(BASKETS, { ...lone, shownAt: later }, STUDENT)).toBeNull()
-    const hidden = editElsewhere(
+describe("what a page says of its date", () => {
+  const seen = seenOf(dateOn(BASKETS, "2026-10-29"))
+  const once = seenOf(dateOn(ALONE, "2026-10-15"))
+  const later = changeOn(BASKETS, "2026-10-29", 2)
+  const moved = changeOn(BASKETS, "2026-10-29", 24)
+  const nothing: SeriesContent = { events: [], marks: [], tasks: [] }
+
+  it.each<[string, SeriesContent, SeenDate, string]>([
+    ["it is there", BASKETS, seen, "found"],
+    ["it has new hours", editElsewhere(BASKETS, later, "all"), seen, "found"],
+    ["the series was cut before it", CUT, seen, "changed"],
+    [
+      "it was moved alone",
+      editElsewhere(BASKETS, moved, "this"),
+      seen,
+      "changed",
+    ],
+    ["it was removed", REMOVED, seen, "gone"],
+    ["another date alone is left", ALONE, seen, "gone"],
+    ["the series was deleted", nothing, seen, "gone"],
+    ["it shows once, and moved", ALONE, { ...once, shownAt: NOW }, "found"],
+    [
+      "it showed once, and repeats on other days",
       BASKETS,
-      requestOn(BASKETS, "2026-10-15"),
-      "this",
-    )
-    expect(findShown(hidden, lone, STUDENT)).toBeNull()
+      { ...once, shownAt: NOW },
+      "changed",
+    ],
+    ["it showed once, and was deleted", nothing, once, "gone"],
+  ])("%s", (_, content, on, is) => {
+    expect(stateOfSeen(content, on, STUDENT).is).toBe(is)
+  })
+})
+
+describe("a date that comes back", () => {
+  const seen = seenOf(dateOn(BASKETS, "2026-10-29"))
+
+  it("is at the same moment", () => {
+    expect(findAgain(BASKETS, seen, STUDENT)?.startsAt).toEqual(seen.shownAt)
+    const later = changeOn(BASKETS, "2026-10-29", 1)
+    const now = editElsewhere(BASKETS, later, "all")
+    expect(findShown(now, seen, STUDENT)).not.toBeNull()
+    expect(findAgain(now, seen, STUDENT)).toBeNull()
   })
 
-  it("is an event that shows once wherever it is now", () => {
-    const [basket] = BASKETS.events
-    const alone = { ...BASKETS, events: [{ ...basket!, repeat: null }] }
-    const seen = {
-      open: { event: "basket", day: null },
-      family: "basket",
-      shownAt: new Date("2026-10-29T17:30:00Z"),
-    }
-    expect(findShown(alone, seen, STUDENT)?.startsAt).toEqual(
-      basket!.time.startsAt,
-    )
+  it("is not the one of before Jamais, which its rows can still give", () => {
+    const once = seenOf(dateOn(ALONE, "2026-10-15"))
+    expect(findAgain(BASKETS, once, STUDENT)).toBeNull()
+    expect(findAgain(ALONE, once, STUDENT)).not.toBeNull()
   })
+})
 
-  it("is followed into the series that a cut gave it to", () => {
-    const seen = requestOn(BASKETS, "2026-11-05")
-    const cut = editElsewhere(
-      BASKETS,
-      changeOn(BASKETS, "2026-10-29", 0),
-      "following",
-    )
-    const shown = findShown(cut, seen, STUDENT)!
-    const followed = followDate(seen.open, shown)
-    expect(followed.event).not.toBe("basket")
-    expect(followed.day).toBe(shown.day)
-    expect(followDate({ event: "basket", day: null }, shown)).toEqual({
-      event: "basket",
-      day: null,
-    })
-  })
+it("knows a date that a screen has moved on from", () => {
+  const seen = seenOf(dateOn(BASKETS, "2026-10-29"))
+  const other = seenOf(dateOn(BASKETS, "2026-11-05"))
+  const later = new Date(seen.shownAt.getTime() + 3_600_000)
+  expect(isSameSeen(seen, { ...seen, shownAt: later }, STUDENT)).toBe(true)
+  expect(isSameSeen(seen, other, STUDENT)).toBe(false)
+  expect(isSameSeen(seen, { ...seen, event: "other" }, STUDENT)).toBe(false)
+  const [once, moved] = [seen, other].map((one) => ({ ...one, isOnce: true }))
+  expect(isSameSeen(once!, moved!, STUDENT)).toBe(true)
 })
 
 describe("saysSameDates", () => {
@@ -304,6 +325,14 @@ describe("planOwnDate", () => {
     expect(plan(own, "2026-10-22")).toMatchObject({ event, writes: [] })
   })
 
+  it("is null for an event that left the day on screen, as nothing is asked", () => {
+    const once = seenOf(dateOn(ALONE, "2026-10-15"))
+    const planOn = (seen: SeenDate) =>
+      planOwnDate(ALONE, seen, STUDENT, createIds())
+    expect(planOn(once)).toMatchObject({ event: "basket", writes: [] })
+    expect(planOn({ ...once, shownAt: NOW })).toBeNull()
+  })
+
   it("is null for a date that is gone", () => {
     const request = requestOn(BASKETS, "2026-10-22")
     expect(
@@ -322,7 +351,9 @@ describe("shownAfter", () => {
     const given = { asked: ask(BASKETS, request), answer, ids: createIds() }
     const { plan } = planAnswer(BASKETS, request, given, STUDENT)!
     const after = receiveAll(BASKETS, plan.writes)
-    const seen = shownAfter(after, plan.event!, request, clock)!
+    const { day } = dateOn(BASKETS, "2026-10-29")
+    const { edit } = request
+    const seen = shownAfter(after, plan.event!, { day, edit }, clock)!
     const shownAt = new Date(request.shownAt.getTime() + hours * 3_600_000)
     expect(seen.shownAt).toEqual(shownAt)
     const shown = findShown(after, seen, STUDENT)
@@ -338,32 +369,39 @@ describe("shownAfter", () => {
     const { open, answer } = step!
     expect(open).toEqual({ event: "notes15", day: "2026-10-15" })
     const before = contentOf(example)
+    const edit = editOf(step!)
     const request = {
-      open,
-      family: familyOf(before.events.find(({ id }) => id === "notes15")!),
+      event: "notes15",
+      isOnce: true,
       shownAt: new Date("2026-10-15T16:30:00Z"),
-      edit: editOf(step!),
+      name: null,
+      edit,
     }
     const given = { asked: ask(before, request), answer, ids: createIds() }
     const { plan } = planAnswer(before, request, given, STUDENT)!
     const after = receiveAll(before, plan.writes)
-    expect(shownAfter(after, plan.event!, request, clock)).toMatchObject({
-      open: { event: "notes15", day: "2026-10-19" },
+    const { day } = open
+    expect(shownAfter(after, plan.event!, { day, edit }, clock)).toMatchObject({
+      event: "notes15",
+      name: { day: "2026-10-19" },
     })
   })
 
-  it("gives no day once it repeats no more, also when its hours changed elsewhere", () => {
-    const { edit, ...opened } = changeOn(BASKETS, "2026-10-15", 0)
-    const request = { ...opened, edit: { ...edit, repeat: null } as SeriesEdit }
+  it("shows once when it repeats no more, also when its hours changed elsewhere", () => {
+    const opened = changeOn(BASKETS, "2026-10-15", 0)
+    const edit = { ...opened.edit, repeat: null } as SeriesEdit
+    const request = { ...opened, edit }
     const elsewhere = changeOn(BASKETS, "2026-10-15", 1)
     const before = editElsewhere(BASKETS, elsewhere, "all")
     const asked = ask(before, request)
     const given = { asked, answer: "following", ids: createIds() } as const
     const { plan } = planAnswer(before, request, given, STUDENT)!
     const after = receiveAll(before, plan.writes)
-    expect(shownAfter(after, plan.event!, request, clock)).toMatchObject({
-      open: { event: "basket", day: null },
-      family: "basket",
+    const of = { day: "2026-10-15", edit }
+    expect(shownAfter(after, plan.event!, of, clock)).toMatchObject({
+      event: "basket",
+      isOnce: true,
+      name: null,
     })
   })
 
@@ -376,11 +414,13 @@ describe("shownAfter", () => {
       createIds(),
     )!
     const after = receiveAll(BASKETS, writes)
-    expect(shownAfter(after, event!, request, clock)).toEqual({
-      open: { event, day: "2026-10-22" },
-      family: "basket",
+    const of = { day: "2026-10-22", edit: request.edit }
+    expect(shownAfter(after, event!, of, clock)).toEqual({
+      event,
+      isOnce: true,
       shownAt: request.shownAt,
+      name: { event: "basket", day: "2026-10-22" },
     })
-    expect(shownAfter(BASKETS, event!, request, clock)).toBeNull()
+    expect(shownAfter(BASKETS, event!, of, clock)).toBeNull()
   })
 })
