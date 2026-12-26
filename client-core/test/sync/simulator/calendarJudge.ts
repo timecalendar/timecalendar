@@ -40,12 +40,15 @@ export type Log = {
   readonly open: ShownDate | null
 }
 
+/** A field that two devices hold with other values. Without a name, the whole item. */
+export type Contest = { readonly key: string; readonly name: string | null }
+
 /** All that the students did, and how many of the first ones were before a restore. */
 export type Story = {
   readonly logs: readonly Log[]
   readonly forgotten: number
-  /** Those of them that the restore can have taken back: `isContested`. */
-  readonly contested: ReadonlySet<number>
+  /** What the restore can have taken back of each of them: `contestedIn`. */
+  readonly contested: ReadonlyMap<number, readonly Contest[]>
   /** The account refused new items: they stay on the device where they were made. */
   readonly wasFull: boolean
 }
@@ -79,41 +82,44 @@ const isUntouched = (one: Screen, other: Screen) => {
   return fieldsIn(one) === fieldsIn(other)
 }
 
+/** The value of a field on a device. Nothing when the item is not there. */
+type Held = (key: string, name: string) => string | undefined
+const heldIn =
+  (records: Records): Held =>
+  (key, name) => {
+    const item = records.get(key)
+    return item && toText(item.fields[name] ?? null)
+  }
+const writtenIn = (records: { before: Records; after: Records }): Held => {
+  const [was, is] = [heldIn(records.before), heldIn(records.after)]
+  return (key, name) =>
+    was(key, name) === is(key, name) ? undefined : is(key, name)
+}
+
 /**
  * After a restore, the first device to sync decides, when devices hold different values. So
  * one of them has another value than this edit wrote, or it deleted an item, which the
  * backup still has.
  */
-const isContested = (
-  { before, after }: Log,
-  held: readonly Records[],
-): boolean =>
-  [...before.records.keys()].some((key) => !after.records.has(key)) ||
-  [...after.records].some(([key, { fields }]) =>
-    Object.entries(fields).some(([name, value]) => {
-      const written = toText(value ?? null)
-      const valueIn = (records: Records) =>
-        toText(records.get(key)?.fields[name] ?? null)
-      return (
-        valueIn(before.records) !== written &&
-        held.some((one) => one.has(key) && valueIn(one) !== written)
-      )
-    }),
+function contestedIn({ before, after }: Log, held: readonly Held[]): Contest[] {
+  const wrote = writtenIn({ before: before.records, after: after.records })
+  const deleted = [...before.records.keys()]
+    .filter((key) => !after.records.has(key))
+    .map((key) => ({ key, name: null }))
+  const changed = [...after.records].flatMap(([key, { fields }]) =>
+    Object.keys(fields)
+      .filter((name) => {
+        const written = wrote(key, name)
+        const others = held.map((valueIn) => valueIn(key, name))
+        return (
+          written !== undefined &&
+          others.some((value) => value !== undefined && value !== written)
+        )
+      })
+      .map((name) => ({ key, name })),
   )
-
-const writtenIn = ({
-  before,
-  after,
-}: {
-  readonly before: Records
-  readonly after: Records
-}): Records =>
-  new Map(
-    [...after].filter(
-      ([key, { fields }]) =>
-        toText(fields) !== toText(before.get(key)?.fields ?? null),
-    ),
-  )
+  return [...deleted, ...changed]
+}
 
 export class CalendarJudge {
   readonly #logs: Log[] = []
@@ -124,7 +130,7 @@ export class CalendarJudge {
   readonly #sames = new Map<string, string>()
   /** How many edits the server may have forgotten, when it came back from a backup. */
   #forgotten = 0
-  readonly #contested = new Set<number>()
+  readonly #contested = new Map<number, readonly Contest[]>()
   #wasFull = false
   /** The cases that nothing prevents, and in how many dates each was met. */
   readonly met: Met = new Map()
@@ -163,11 +169,14 @@ export class CalendarJudge {
   /** `held`: what each device has just then. */
   serverRestored(held: readonly Records[]): void {
     this.#forgotten = this.#logs.length
-    this.#contest(this.#logs, held)
+    this.#contest(this.#logs, held.map(heldIn))
   }
-  #contest(logs: readonly Log[], held: readonly Records[]): void {
+  #contest(logs: readonly Log[], held: readonly Held[]): void {
     for (const log of logs)
-      if (isContested(log, held)) this.#contested.add(log.id)
+      this.#contested.set(log.id, [
+        ...(this.#contested.get(log.id) ?? []),
+        ...contestedIn(log, held),
+      ])
   }
 
   #keyOf = (date: Pick<ShownDate, "event" | "date">): string => {

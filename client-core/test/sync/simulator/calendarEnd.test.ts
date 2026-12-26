@@ -127,10 +127,13 @@ type Step = {
 const keyOf: typeof keyOfDate = (date) =>
   keyOfDate(date).replace(/^club$/, `club ${FIRST}`)
 
+const RULE = { key: "personalEvent/club", name: "repeat" }
+/** `contested`: the first steps, whose rule a restore can have taken back. */
 function read(
   steps: readonly Step[],
   end: Records,
   contested: readonly number[] = [],
+  nameOf = keyOf,
 ) {
   const logs = steps.map(({ did, before, after, seen = [], on }, id): Log => {
     const was = screenOf(before)
@@ -151,13 +154,13 @@ function read(
   const story = {
     logs,
     forgotten: contested.length,
-    contested: new Set(contested),
+    contested: new Map(contested.map((id) => [id, [RULE]])),
     wasFull: false,
   }
   const devices = [{ id: 0, records: end, offers: [] }]
   const met: Met = new Map()
-  const { faults, accepted } = checkTexts(story, devices, keyOf, met)
-  const args = [screenOf(end), keyOf, met, accepted] as const
+  const { faults, accepted } = checkTexts(story, devices, nameOf, met)
+  const args = [screenOf(end), nameOf, met, accepted] as const
   return {
     faults: [...faults, ...checkDates(story, devices, ...args)],
     met: [...met.keys()],
@@ -353,8 +356,115 @@ describe("an event shows once again, beside a date of it that was changed alone"
   it("accepts it when a restore can have taken the rule back", () =>
     expect(read(steps, end, [0, 1]).faults).toEqual([]))
 
+  it("refuses a second copy of the changed date", () => {
+    const copy = { ...changed(FIRST), record: "copy" }
+    const twice = recordsOf({ ...club(LAST), fields }, changed(FIRST), copy)
+    expect(read(steps, twice, [0, 1]).faults).toContain(
+      `club ${FIRST} shows twice (2)`,
+    )
+  })
+
   it("refuses it when no other device had another rule", () =>
     expect(read(steps, end, [0]).faults).toContain(
       `club ${FIRST} shows twice (2)`,
     ))
+})
+
+describe("a date is deleted, and a new rule moves it elsewhere", () => {
+  const SATURDAY = "2026-10-24"
+  const onSaturdays: Item = {
+    ...club(LAST),
+    fields: { ...club(LAST).fields, ...weekly("2026-10-10", LAST) },
+  }
+  const before = recordsOf(club(LAST), changed(THIRD))
+  const end = recordsOf(onSaturdays)
+  /** The day that the changed date names once the rule is there, and what its device saw. */
+  const tell = (day: string, seen: number[] = [0]) => {
+    const own = { ...changed(day), record: `changed ${THIRD}` }
+    return read(
+      [
+        { did: { do: "other" }, before: recordsOf(), after: before },
+        {
+          did: remove(THIRD),
+          on: THIRD,
+          before,
+          after: recordsOf(club(LAST), hide(THIRD)),
+          seen: [0],
+        },
+        {
+          did: save("Club"),
+          before,
+          after: recordsOf(onSaturdays, own),
+          seen,
+        },
+      ],
+      end,
+      [],
+      // The judge follows a date that a new rule moves.
+      (date) => keyOf(date).replace(SATURDAY, THIRD),
+    )
+  }
+  const again = `club ${THIRD} shows again`
+
+  it("accepts it on the day that the rule gives", () => {
+    const { faults, met } = tell(SATURDAY)
+    expect(faults).toEqual([])
+    expect(met).toEqual(["deletedThenMoved"])
+  })
+  it("refuses it when the rule did not move that date", () =>
+    expect(tell(THIRD).faults.join()).toContain(again))
+  it("refuses it when the other device had seen the deletion", () =>
+    expect(tell(SATURDAY, [0, 1]).faults.join()).toContain(again))
+})
+
+describe("two devices make one event repeat, and one changes its first date alone", () => {
+  const NEXT = "2026-10-09"
+  const own = changed(FIRST)
+  const start = (...items: Item[]) => recordsOf(club(SECOND), ...items)
+  const onceOn = (day: string) =>
+    recordsOf({
+      ...club(SECOND),
+      fields: {
+        title: "Club",
+        partOf: null,
+        ...weekly(day, SECOND),
+        repeat: null,
+      },
+    })
+  const repeats: Item = {
+    ...club(SECOND),
+    fields: { title: "Club", partOf: null, ...weekly(NEXT, SECOND) },
+  }
+  const now = recordsOf(repeats, own, hide(FIRST), racket(own.record))
+  const tell = ({
+    seen = [1],
+    starter = onceOn(FIRST),
+  }: { seen?: number[]; starter?: Records } = {}) =>
+    read(
+      [
+        { did: save("Club"), before: onceOn(NEXT), after: recordsOf(repeats) },
+        { did: save("Club"), before: starter, after: start() },
+        {
+          did: typeOn(FIRST),
+          before: start(),
+          after: start(own, hide(FIRST), racket(own.record)),
+          seen,
+        },
+      ],
+      now,
+      [],
+      // One date for the judge, on two days.
+      (date) => keyOf(date).replace(NEXT, FIRST),
+    )
+  const twice = `club ${FIRST} shows twice`
+
+  it("accepts the first date of each rule", () => {
+    const { faults, met } = tell()
+    expect(faults).toEqual([])
+    expect(met).toContain("startedTwice")
+  })
+  it("refuses it when the device that changed the date had seen the two rules", () =>
+    expect(tell({ seen: [0, 1] }).faults.join()).toContain(twice))
+  it("refuses it when the event repeated already on that device", () =>
+    expect(tell({ starter: start() }).faults.join()).toContain(twice))
 })

@@ -144,7 +144,7 @@ const RESTORED: readonly Case[] = [
 const twoDays: Action = {
   ...club,
   repeat: { until: last, weekdays: [4, 6] },
-} as Action
+}
 
 /** It ends on a Sunday, three days after its last date. */
 const toSunday: Action = {

@@ -38,6 +38,7 @@ import { SERIES_ACCEPTED_CASES } from "./seriesAcceptedCases"
 import { SERIES_HIDDEN_CASES } from "./seriesHiddenCases"
 import { SERIES_RARE_CASES } from "./seriesRareCases"
 import { SERIES_SEED_CASES } from "./seriesSeedCases"
+import { FREED_DAY_CASES } from "./freedDayCases"
 import { SERIES_PLAN_CASES } from "./seriesPlanCases"
 import { SERIES_FAMILY_CASES } from "./seriesFamilyCases"
 import { UNKNOWN_CASES } from "./unknownCases"
@@ -80,6 +81,7 @@ export const ALL_CASES = [
   ...SERIES_ACCEPTED_CASES,
   ...SERIES_RARE_CASES,
   ...SERIES_SEED_CASES,
+  ...FREED_DAY_CASES,
   ...SERIES_PLAN_CASES,
   ...SERIES_CUT_CASES,
   ...SERIES_FAMILY_CASES,
