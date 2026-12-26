@@ -62,7 +62,7 @@ const computedAlone = ({ rows, marks }: StoredEvents, range: Range) =>
     .requireActual<typeof events>("@timecalendar/client-core/events")
     .datesBetween({ events: rows.map(toDatedEvent), marks }, range, intlClock)
     .map(({ event: { id, row }, day, startsAt, endsAt }) => [
-      eventKey({ uid: id, day }),
+      eventKey({ uid: id, ...(day !== null && { day }) }),
       startsAt,
       endsAt,
       row.title,
