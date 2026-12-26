@@ -569,7 +569,7 @@ const linked = findDate({ events, marks }, { event: id, day }, intlClock)
   hidden.
 - `untilAfterTimes` turns "10 times" into the day to save in `until`, or answers null
   when no rule could be saved with that end, after 2199 for example. It counts the days
-  of the rule, removed ones too.
+  of the rule, removed ones too unless its last argument says no for them.
 - `summaryOfRepeat` says which sentence describes a rule, and each app writes it in its
   languages.
 - `src/events/zones.ts` is the only place that converts a time zone. It asks the
@@ -658,8 +658,8 @@ for (const write of plan.writes) save(write)
   A new title or a new room from another device changes nothing in it.
 - **The day and the hour of the form always show after a change**, also when another device
   moved the series while the form was open. When the series does not show them, the open
-  date stays there as an event of its own. The form must have moved its day to the first
-  picked one before it saves, and the plan writes what the form shows.
+  date stays there as an event of its own. An event that starts to repeat goes to the first
+  of the picked days when they leave out its own.
 - **An event of its own can become another date of its series.** When a new repetition has
   a date on the day and at the hour of the form, the event takes the name of that date,
   and the day that it leaves is free again.
@@ -719,6 +719,36 @@ days that the student sees.
 
 A deletion that asks nothing is refused when the event is no longer on the day where the
 student saw it (`shownAt`).
+
+### "Répéter" in the form
+
+`readRepeatForm` turns what the student picked into every word of the form and what it
+saves, for a new event and for one that exists. Keep what is picked (`RepeatValues`, empty
+when the form opens) next to the fields of the event, and read it again at each change:
+
+```ts
+const form = readRepeatForm({
+  content,
+  open, // the date on screen, or null for a new event
+  form: { opened: valuesWhenOpened, saved: valuesNow },
+  repeat: { choice: REPEAT_PRESETS.week, end: { by: "times", times: 10 } },
+  zone: "Europe/Paris", // of the device, for a rule that starts here
+  clock: intlClock,
+})
+```
+
+- `choice` and `end` are what the lines say. `presetsOn(form.day)` gives the lines of the
+  menu and `presetOf` the picked one, which is null for "Personnaliser…". `form.day` is the
+  day that they name: "Tous les jeudis" for a practice moved once to a Friday.
+- `rule` is for `summaryOfRepeat`. `first`, `skips`, `stops`, `dates` and `next` are the
+  sentences around it, null or empty when there is nothing to say.
+- With an `error`, save nothing. Else a new event is saved with `created`, and an event that
+  exists with `edit` as the `repeat` of its `SeriesEdit`. `isChanged` tells the form that
+  closing it would lose something.
+- The page of a custom rule holds a `RepeatDraft`, from `draftOf` to `choiceOfDraft`. Its
+  sentence is what `readRepeatForm` answers for that choice, without an end.
+- `defaultRepeatEnd` is the day that "À une date" starts with, and `isUsefulRepeatEnd` says
+  whether to offer the day of the last class.
 
 ### The examples
 
