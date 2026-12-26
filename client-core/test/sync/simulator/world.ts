@@ -2485,7 +2485,7 @@ export class World {
 
   /** What this device can give to its account, as the server has it now. */
   async #readGiver(
-    { disk, session, app: { knows } }: Device,
+    { id: device, disk, session, app: { knows } }: Device,
     account: number,
   ): Promise<Giver | null> {
     const { memory, queue, download } = await disk.storage.read([])
@@ -2508,7 +2508,7 @@ export class World {
           .map((name) => `${key}.${name}`),
       )
       const fields = course ? new Set(lacked) : ("all" as const)
-      return { dump, fields, waiting, creations, knows }
+      return { device, dump, fields, waiting, creations, knows }
     }
     // Downloaded whole and not compared yet: the device shows it at its next
     // start, before it asks the server anything. Nobody ever sees the page of a
@@ -2532,6 +2532,7 @@ export class World {
     )
     const isFurther = reached > getCommonPoint(present, course)
     return {
+      device,
       dump: shown,
       fields: isFurther ? "all" : new Set([...waiting, ...sentBack]),
       waiting,

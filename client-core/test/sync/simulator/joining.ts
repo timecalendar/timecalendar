@@ -637,6 +637,11 @@ export function checkOffers(
       ? { ...item.fields, owner: { personalEvent: back } }
       : item.fields
   }
+  // A task that was brought back is in the event that came back with it.
+  const getOwnText = (item: OfferedItem) => {
+    const { owner: _, ...own } = getFieldsNow(item)
+    return encode(own)
+  }
   const list = (offers: readonly OfferedText[]) =>
     offers.flatMap((offer) =>
       [offer, ...offer.tasks].map(({ kind, record, fields }) => {
@@ -655,12 +660,7 @@ export function checkOffers(
           movedText: encode(
             getMovedFields({ kind, record, fields: fieldsNow }),
           ),
-          // A task that was brought back is in the event that came back with it.
-          ownText: encode(
-            Object.fromEntries(
-              Object.entries(fieldsNow).filter(([name]) => name !== "owner"),
-            ),
-          ),
+          ownText: getOwnText({ kind, record, fields }),
           closed: offer.closed,
           // Brought back: the student sees it in no list.
           isHidden: offer.restored,
@@ -754,24 +754,26 @@ export function checkOffers(
           (was.isHidden || one.closed === was.closed)
     // The limit of `design.md`: a line that the student closed, or that came back in
     // part, keeps the text without a notice, once the account took it from the screen.
+    const shown = before.dump.get(restored)
     const wasClosed =
       isAdded &&
+      shown !== undefined &&
       joining.deleted.has(restored) &&
       !after.dump.has(restored) &&
       listed.some(
         (one) =>
           one.key === restored &&
-          one.ownText === was.ownText &&
+          one.ownText === getOwnText(shown) &&
           one.closed &&
           !one.isHidden,
       )
     // Its text was on the screen under this id. The account deleted that item, so
-    // the student sees the text in the line of it (D02).
+    // the student sees in the line of it what they saw last (D02).
     const isLineOfShown = (one: (typeof now)[number]) =>
       was.isHidden &&
-      before.dump.has(restored) &&
+      shown !== undefined &&
       one.key === restored &&
-      one.ownText === was.ownText &&
+      one.ownText === getOwnText(shown) &&
       (!one.closed || wasClosed) &&
       !one.isHidden
     if (!found.some(isSameLine) && !now.some(isLineOfShown))
