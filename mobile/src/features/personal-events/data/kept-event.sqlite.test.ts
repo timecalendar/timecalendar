@@ -22,7 +22,7 @@ import {
 } from "@/test-support/series-requests"
 import { applyToPhone, signIn } from "@/test-support/sync-memory"
 import { saveEvents } from "@/test-support/task-database"
-import { BASKET, otherRule, replaces } from "@/test-support/weekly-series"
+import { BASKET, BASKET_RULE, replaces } from "@/test-support/weekly-series"
 
 import type { PersonalEventRow } from "./dates"
 import {
@@ -43,7 +43,7 @@ jest.unmock("drizzle-orm/expo-sqlite")
 jest.unmock("drizzle-orm/expo-sqlite/migrator")
 
 const FIRST = "2026-10-15"
-const REPEAT = otherRule({ until: "2026-11-05" })
+const RULE = { ...BASKET_RULE, until: "2026-11-05" }
 const KEPT: PersonalEventRow = { ...BASKET, repeat: null }
 const MATCH: PersonalEventRow = {
   ...KEPT,
@@ -95,7 +95,7 @@ const repeatElsewhere = () =>
     do: "put",
     kind: "personalEvent",
     record: BASKET.uid,
-    fields: { repeat: JSON.parse(REPEAT) as object },
+    fields: { repeat: RULE },
   })
 
 const weekly = (opened: EventFormValues): SeriesEdit => ({
@@ -137,7 +137,7 @@ describe("Match is deleted beside the event that Never kept", () => {
   })
 
   it("and a date with nothing beside it stays deleted", async () => {
-    await receive({ ...BASKET, repeat: REPEAT }, MATCH)
+    await receive({ ...BASKET, repeat: JSON.stringify(RULE) }, MATCH)
     edit("Match", deletion)
     expect(linesShown()).toEqual([
       "10-22 Basketball",
