@@ -131,7 +131,7 @@ const read = (repeat: RepeatValues, where: Read = {}): RepeatForm =>
 /** The day of a date in Paris, "2026-10-15". */
 const dayOf = (date: Date | null | undefined) =>
   date && new Intl.DateTimeFormat("sv-SE", { timeZone: ZONE }).format(date)
-const until = (day: Day) => ({ by: "date", day }) as const
+const until = (day: Day | null) => ({ by: "date", day }) as const
 const times = (times: number) => ({ by: "times", times }) as const
 
 describe("the choices of the menu", () => {
