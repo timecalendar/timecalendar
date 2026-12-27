@@ -91,7 +91,8 @@ export function HomeEventRow({
   const { t } = useTranslation()
   const theme = useTheme()
   const { menuRef, androidMenuMounted, onLongPress } = useHomeEventMenuTrigger()
-  const { columns, commands, locale, displayZone, uses24HourClock } = agenda
+  const { commands, locale, displayZone, uses24HourClock } = agenda
+  const layout = rowLayout(agenda.columns, lane === "spanning")
   const id = eventKey(event.identity)
   const exam = agenda.examIds.has(event.id)
   const progress = agenda.checklistProgress.get(id)
@@ -119,11 +120,7 @@ export function HomeEventRow({
   return (
     <ListCell
       testID={`home-event-cell-${id}`}
-      leadingWidth={
-        spanning || columns.stacked
-          ? columns.barLeadingWidth
-          : columns.leadingWidth
-      }
+      leadingWidth={layout.leadingWidth}
       padded={false}
     >
       <HomeEventMenu
@@ -153,9 +150,9 @@ export function HomeEventRow({
               tinted={live !== undefined}
               style={spanning ? [styles.row, styles.oneLine] : styles.row}
             >
-              {spanning || columns.stacked ? null : (
+              {layout.hours === "column" ? (
                 <RowHours event={event} agenda={agenda} allDay={allDay} />
-              )}
+              ) : null}
               <EventAccentBar
                 progress={live?.elapsed}
                 muted={event.canceled || past}
@@ -168,13 +165,11 @@ export function HomeEventRow({
                 progress={progress}
                 note={note}
                 hours={
-                  columns.stacked && !spanning ? (
+                  layout.hours === "above" ? (
                     <RowHours event={event} agenda={agenda} allDay={allDay} />
                   ) : null
                 }
-                noteFits={
-                  spanning ? columns.noteFitsWithoutTime : columns.noteFits
-                }
+                noteFits={layout.noteFits}
               />
             </EventRowSurface>
           </EventRowRadiusContext.Provider>
@@ -182,6 +177,28 @@ export function HomeEventRow({
       </HomeEventMenu>
     </ListCell>
   )
+}
+
+/** Where the hours go: a column, over the title, or nowhere on today's own row. */
+function rowLayout(columns: AgendaColumns, spanning: boolean) {
+  if (spanning) {
+    return {
+      hours: "none",
+      leadingWidth: columns.barLeadingWidth,
+      noteFits: columns.noteFitsWithoutTime,
+    } as const
+  }
+  return columns.stacked
+    ? ({
+        hours: "above",
+        leadingWidth: columns.barLeadingWidth,
+        noteFits: columns.noteFits,
+      } as const)
+    : ({
+        hours: "column",
+        leadingWidth: columns.leadingWidth,
+        noteFits: columns.noteFits,
+      } as const)
 }
 
 /** The one thing the row adds: canceled, "19 min left", or "Until 4 Jan". */
@@ -319,7 +336,6 @@ function RowText({
           ) : null}
           <ThemedText
             type="label"
-            numberOfLines={2}
             style={[
               styles.title,
               { color: past ? colors.secondary : colors.text },
@@ -330,11 +346,7 @@ function RowText({
           </ThemedText>
         </View>
         {place === undefined ? null : (
-          <ThemedText
-            type="footnote"
-            numberOfLines={1}
-            style={{ color: colors.secondary }}
-          >
+          <ThemedText type="footnote" style={{ color: colors.secondary }}>
             {place}
           </ThemedText>
         )}

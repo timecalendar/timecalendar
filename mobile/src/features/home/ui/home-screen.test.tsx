@@ -537,13 +537,15 @@ describe("HomeScreen", () => {
 
     await render(<HomeScreen />)
 
-    expect(screen.getByTestId("home-summary")).toHaveTextContent(
-      "Classes are done",
+    // No word on a day the student has just finished: when is the next one?
+    expect(screen.queryByTestId("home-summary")).toBeNull()
+    expect(screen.getByTestId("home-earlier")).toHaveTextContent(
+      "1 earlier today",
     )
     expect(screen.getByTestId("home-still-today")).toBeTruthy()
     expect(screen.getByTestId("home-event-run")).toBeTruthy()
     expect(screen.getByTestId("home-next-day-title")).toHaveTextContent(
-      "Monday 14 Dec",
+      "Monday at 09:00",
     )
     expect(
       screen.getByTestId("home-event-exam-icon-exam-mon", {

@@ -26,23 +26,25 @@ const ACTION_HIT_SLOP = {
  */
 export function HomeSectionHeader({
   title,
+  headline = false,
   action,
   testID,
 }: {
   title: string
+  /** The one thing to know now, written like the line under the date. */
+  headline?: boolean
   action?: HomeSectionAction | undefined
   testID: string
 }) {
   const theme = useTheme()
   return (
-    <View style={styles.header}>
+    <View style={[styles.header, headline ? styles.headline : null]}>
       <ThemedText
         accessibilityRole="header"
         accessibilityLabel={joinRowName([title])}
         testID={testID}
-        type="label"
-        tone="secondary"
-        numberOfLines={2}
+        type={headline ? "sectionTitle" : "label"}
+        tone={headline ? "primary" : "secondary"}
         style={styles.title}
       >
         {title}
@@ -85,6 +87,7 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.four,
     paddingBottom: Spacing.two,
   },
+  headline: { paddingHorizontal: 0, paddingTop: Spacing.three },
   title: { flex: 1 },
   pressed: { opacity: StateOpacity.pressed },
 })

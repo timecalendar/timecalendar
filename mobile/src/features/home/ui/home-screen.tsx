@@ -357,7 +357,8 @@ function daySummary(
       { count: FUTURE_WINDOW_DAYS },
     )
   }
-  if (home.counts.classes > 0) return t("home.summary.doneToday")
+  // Students know that their day is over: the next one is the headline then.
+  if (home.counts.classes > 0) return undefined
   return t(
     home.needsCalendar ? "home.summary.noEvents" : "home.summary.noClasses",
   )
@@ -528,6 +529,7 @@ function HomeAgendaPage({
           remaining={home.remaining}
           finished={home.finished}
           nextDay={home.nextDay}
+          classesDone={home.counts.classes > 0 && !home.calendarsFailed}
           agenda={agenda}
           onOpenDay={home.openCalendar}
         />

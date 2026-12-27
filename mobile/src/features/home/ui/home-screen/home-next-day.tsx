@@ -118,16 +118,11 @@ export function HomeNextDayCard({
               />
             </View>
             <View style={styles.text}>
-              <ThemedText
-                type="label"
-                numberOfLines={2}
-                style={{ color: palette.text }}
-              >
+              <ThemedText type="label" style={{ color: palette.text }}>
                 {title}
               </ThemedText>
               <ThemedText
                 type="footnote"
-                numberOfLines={2}
                 style={[styles.tabular, { color: palette.textSecondary }]}
               >
                 {subtitle}

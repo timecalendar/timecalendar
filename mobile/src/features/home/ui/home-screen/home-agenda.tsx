@@ -20,7 +20,7 @@ import {
 
 import { type HomeAgendaContext, HomeEventRow } from "./home-event-row"
 import { HomeSectionHeader } from "./home-section"
-import { nextDayLabels } from "./next-day-labels"
+import { nextDayLabels, nextStartLabel } from "./next-day-labels"
 
 /** What spans the whole of today (a holiday, a trip): one slim card. */
 export function HomeAllDay({
@@ -91,17 +91,20 @@ export function HomeToday({
 /**
  * Once the classes of today are done, or on a day without any: what is left of
  * the evening, a canceled class included, then the next day that holds something.
+ * After a day of classes that next day is the headline, and today comes last.
  */
 export function HomeAfterToday({
   remaining,
   finished,
   nextDay,
+  classesDone,
   agenda,
   onOpenDay,
 }: {
   remaining: readonly CalendarEvent[]
   finished: readonly CalendarEvent[]
   nextDay: NextActiveDay | undefined
+  classesDone: boolean
   agenda: HomeAgendaContext
   onOpenDay: (day: Date) => void
 }) {
@@ -125,24 +128,27 @@ export function HomeAfterToday({
           </ListSection>
         </View>
       )}
-      <HomeEarlier finished={finished} agenda={agenda} />
       {nextDay === undefined ? null : (
         <HomeNextDayAgenda
           nextDay={nextDay}
+          headline={classesDone}
           agenda={agenda}
           onOpenDay={onOpenDay}
         />
       )}
+      <HomeEarlier finished={finished} agenda={agenda} dayDone />
     </>
   )
 }
 
 function HomeNextDayAgenda({
   nextDay,
+  headline,
   agenda,
   onOpenDay,
 }: {
   nextDay: NextActiveDay
+  headline: boolean
   agenda: HomeAgendaContext
   onOpenDay: (day: Date) => void
 }) {
@@ -154,7 +160,8 @@ function HomeNextDayAgenda({
     <View testID="home-next-day-preview">
       <HomeSectionHeader
         testID="home-next-day-title"
-        title={labels.title}
+        title={headline ? nextStartLabel(t, nextDay, agenda) : labels.title}
+        headline={headline}
         action={{
           label: t("home.agenda.calendar"),
           accessibilityLabel: t("home.nextDay.openLabel", {
@@ -200,9 +207,12 @@ function HomeNextDayAgenda({
 function HomeEarlier({
   finished,
   agenda,
+  dayDone = false,
 }: {
   finished: readonly CalendarEvent[]
   agenda: HomeAgendaContext
+  /** Under the next day: the count says that it is about today. */
+  dayDone?: boolean
 }) {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -227,7 +237,12 @@ function HomeEarlier({
           <ThemedText type="footnote" tone="secondary">
             {expanded
               ? t("home.later.hideMore")
-              : t("home.agenda.earlier", { count })}
+              : t(
+                  dayDone ? "home.agenda.earlierToday" : "home.agenda.earlier",
+                  {
+                    count,
+                  },
+                )}
           </ThemedText>
           <Icon
             ios={expanded ? "chevron.up" : "chevron.down"}

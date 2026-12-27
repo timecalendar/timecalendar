@@ -7,6 +7,7 @@ export {
   formatHomeDayHeading,
   formatHomeDayParts,
   formatHomeFullDate,
+  formatHomeNearDay,
   formatHomeShortDay,
   formatUpdatedAt,
   type HomeGreetingPhase,

@@ -5,6 +5,7 @@ import {
   formatHomeDayHeading,
   formatHomeDayParts,
   formatHomeFullDate,
+  formatHomeNearDay,
   formatHomeShortDay,
   formatUpdatedAt,
 } from "./format"
@@ -14,6 +15,14 @@ const PARIS = "Europe/Paris"
 const friday = new Date("2026-12-11T08:42:00.000Z")
 
 describe("home day labels", () => {
+  it("names a day of the coming week alone, and dates the ones after", () => {
+    const day = (iso: string) =>
+      formatHomeNearDay(new Date(iso), friday, "fr", PARIS)
+    expect(day("2026-12-14T08:00:00.000Z")).toBe("Lundi")
+    expect(day("2026-12-17T08:00:00.000Z")).toBe("Jeudi")
+    expect(day("2026-12-18T08:00:00.000Z")).toBe("Vendredi 18 déc.")
+  })
+
   it("titles Home with the short weekday, day and month", () => {
     expect(formatHomeDate(friday, "en", PARIS)).toBe("Fri 11 Dec")
     expect(formatHomeDate(friday, "fr", PARIS)).toBe("ven. 11 déc.")

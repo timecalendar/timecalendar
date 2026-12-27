@@ -60,6 +60,18 @@ export function isTomorrow(day: Date, now: Date, zone: string): boolean {
   return civilDayNumber(day, zone) - civilDayNumber(now, zone) === 1
 }
 
+/** "Monday" / "Lundi" when the week has no other one, else the full heading. */
+export function formatHomeNearDay(
+  day: Date,
+  now: Date,
+  locale: AppLocale,
+  zone: string,
+): string {
+  return civilDayNumber(day, zone) - civilDayNumber(now, zone) < 7
+    ? capitalized(formatDayAs(day, "EEEE", locale, zone), locale)
+    : formatHomeDayHeading(day, locale, zone)
+}
+
 /** "Monday 14 Dec" / "Lundi 14 déc." — a listed day's heading. */
 export function formatHomeDayHeading(
   day: Date,
