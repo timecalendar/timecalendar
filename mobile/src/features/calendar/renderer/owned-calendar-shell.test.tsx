@@ -628,6 +628,7 @@ describe("OwnedCalendarShell", () => {
       to: string,
       isInSeries = true,
       title = "Basket du jeudi soir",
+      location?: string,
     ): TimedCalendarEventV1 => ({
       ...timedEvent(
         uid,
@@ -636,6 +637,7 @@ describe("OwnedCalendarShell", () => {
         title,
       ),
       identity: { source: "personal", uid },
+      location,
       ...(isInSeries && { series: inSeries() }),
     })
     const show = (mode: "day" | "week", ...events: TimedCalendarEventV1[]) =>
@@ -677,6 +679,75 @@ describe("OwnedCalendarShell", () => {
         practice("other", "10:00", "12:00", false),
       )
       expect(symbol("weekly")).toBeNull()
+    })
+
+    describe("on an iPhone, in a week of five days", () => {
+      usePlatform("ios")
+
+      const showTitle = async (
+        width: number,
+        minutes: string,
+        title: string,
+        location?: string,
+      ) => {
+        await render(
+          shell({
+            presentPage: presenter({
+              showWeekends: false,
+              events: [
+                practice(
+                  "weekly",
+                  "10:00",
+                  `10:${minutes}`,
+                  true,
+                  title,
+                  location,
+                ),
+              ],
+            }),
+            showWeekends: false,
+            onEventPress: jest.fn(),
+          }),
+        )
+        await placeCalendarPager({ width })
+        return within(
+          screen.getByTestId("owned-calendar-visual-weekly", HIDDEN),
+        ).getAllByText(/./, HIDDEN)[0]?.props.children as unknown
+      }
+
+      it.each([
+        ["a tile of one line", "20", undefined],
+        ["a tile of two lines with a place", "35", "Gymnase"],
+      ])(
+        "leaves the first word whole before the … of a long title: %s",
+        async (_case, minutes, location) => {
+          const title = "Basket du jeudi soir"
+          expect(await showTitle(375, minutes, title, location)).toBe(title)
+          expect(symbol("weekly")).toBeNull()
+          await cleanup()
+          expect(await showTitle(375, minutes, "Basket", location)).toBe(
+            "Basket",
+          )
+          expect(symbol("weekly")).toBeOnTheScreen()
+          await cleanup()
+          expect(await showTitle(430, minutes, title, location)).toBe(title)
+          expect(symbol("weekly")).toBeOnTheScreen()
+        },
+      )
+
+      it("never draws the words after the first one under the symbol", async () => {
+        expect(await showTitle(430, "59", "中文 口语课")).toBe("中文\n口语课")
+        expect(symbol("weekly")).toBeOnTheScreen()
+      })
+
+      it.each([
+        ["🏊\u200D♀\uFE0F Natation", "🏊\u200D♀\uFE0F\nNatation"],
+        ["축구", "축구"],
+        ["Stage à l'hôpital", "Stage à\nl'hôpital"],
+      ])("stays beside %s", async (title, drawn) => {
+        expect(await showTitle(402, "59", title)).toBe(drawn)
+        expect(symbol("weekly")).toBeOnTheScreen()
+      })
     })
 
     describe.each([
@@ -738,8 +809,8 @@ describe("OwnedCalendarShell", () => {
           ),
         )
 
-      it.each(
-        everyTile([
+      it.each([
+        ...everyTile([
           ...(os === "ios"
             ? ([
                 ["Escalade", 1],
@@ -752,7 +823,8 @@ describe("OwnedCalendarShell", () => {
           ["Escalade en salle", 3.1],
           ["Badminton", 1],
         ]),
-      )(
+        ["Stage à l'hôpital", "one line", 3.1, "20"] as const,
+      ])(
         "gives its place to %s, on %s, at a text size of %d",
         async (title, _lines, fontScale, end) => {
           const { weekly, once } = await showBoth(title, end, fontScale)
@@ -761,13 +833,12 @@ describe("OwnedCalendarShell", () => {
         },
       )
 
-      it.each(
-        everyTile([
+      it.each([
+        ...everyTile([
           ["Basket", 1],
           ["Football", 1],
           ["Piano", 1],
           ["Piano", 3.1],
-          ["Stage à l'hôpital", 3.1],
           ...(os === "android"
             ? ([
                 ["Escalade", 1],
@@ -776,7 +847,8 @@ describe("OwnedCalendarShell", () => {
               ] as const)
             : []),
         ]),
-      )(
+        ["Stage à l'hôpital", "several lines", 3.1, "59"] as const,
+      ])(
         "stays beside %s, on %s, at a text size of %d",
         async (title, lines, fontScale, end) => {
           const { weekly } = await showBoth(title, end, fontScale)
