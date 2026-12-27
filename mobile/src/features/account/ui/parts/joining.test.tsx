@@ -101,7 +101,7 @@ it.each([SHEETS.notStarted, SHEETS.full])(
   "names what waits when it changed after the answer",
   async (sheet) => {
     await answerThenClose({ step: "ask", sheet })
-    const name = "Add this phone's data to your account?"
+    const name = "Add this phone's data?"
     await fireEvent.press(screen.getByRole("button", { name }))
     expect(router.push).toHaveBeenCalledWith("/account/joining")
   },

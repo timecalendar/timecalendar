@@ -100,7 +100,7 @@ async function open({
   return { client, server, view }
 }
 
-const DONE = "Account deleted. Your data stays on this phone."
+const DONE = "Account deleted"
 const APPLE_STEPS = /open Settings, your name/
 
 beforeEach(() => {
@@ -407,7 +407,7 @@ describe("with an account that uses Apple", () => {
 
 it("deletes nothing with a tap on the sheet that leaves", async () => {
   const { server } = await open()
-  await press("delete-cancel")
+  await press("toolbar-button-xmark")
   await press("delete-account")
   expect(server.deleteAccount).not.toHaveBeenCalled()
 })
@@ -425,7 +425,7 @@ it("offers no way out once the deletion was asked", async () => {
 
 it("cancels and changes nothing", async () => {
   const { client, server } = await open()
-  await press("delete-cancel")
+  await press("toolbar-button-xmark")
   expect(server.deleteAccount).not.toHaveBeenCalled()
   expect(client.calls).toEqual([])
   expect(router.dismiss).toHaveBeenCalledTimes(1)
@@ -456,22 +456,20 @@ describe.each(["ios", "android"] as const)(
       })
       const colors = Colors[scheme]
       /** Android keeps the color that the button had. */
-      const red = (android: "actionText" | "destructive") =>
-        os === "ios" ? colors.destructiveAction : colors[android]
+      const red = os === "ios" ? colors.destructiveAction : colors.actionText
 
       it("paints the deletion, then the removal of the data", async () => {
         await open()
-        expect(colorOf("delete-account")).toBe(red("destructive"))
-        expect(colorOf("delete-cancel")).toBe(colors.actionText)
+        expect(colorOf("delete-account")).toBe(colors.destructive)
         await press("delete-account")
-        expect(colorOf("delete-remove-data")).toBe(red("actionText"))
+        expect(colorOf("delete-remove-data")).toBe(red)
         expect(colorOf("delete-finish")).toBe(colors.onPrimary)
       })
 
       it("paints the deletion without the step of Apple", async () => {
         await open({ identity: IDENTITIES.apple })
         await press("delete-account")
-        expect(colorOf("delete-skip-apple")).toBe(red("destructive"))
+        expect(colorOf("delete-skip-apple")).toBe(colors.destructive)
         expect(colorOf("delete-continue-with-apple")).toBe(colors.onPrimary)
       })
     })

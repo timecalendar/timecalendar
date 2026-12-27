@@ -55,7 +55,7 @@ describe("the commands of support for one account", () => {
         expect(await lookUp(typed)).toEqual(byAddress)
     })
 
-    it("uses the code that the apps show", () => {
+    it("makes the same code as client-core", () => {
       const { getSupportCode } = requireClientCore<{
         getSupportCode: (id: string) => string
       }>("src/sync/contract/routes.ts")

@@ -22,12 +22,7 @@ import { Spacing } from "@/theme"
 import { CopySetAsideRow } from "./copy-set-aside-row"
 import { DataRemovalScreen } from "./data-removal-gate"
 import { DeleteSteps } from "./delete-steps"
-import {
-  AccountDeletedNotice,
-  DeleteAccountRow,
-  OtherDevicesRow,
-  SignOutRow,
-} from "./rows"
+import { AccountDeletedNotice, DeleteAccountRow, SignOutRows } from "./rows"
 import { SignOutSteps } from "./sign-out-steps"
 
 type Props = ComponentProps<typeof SignOutSteps>
@@ -276,8 +271,8 @@ function RowsFixture() {
       {(result) => (
         <ScrollView contentContainerStyle={styles.rows}>
           <AccountDeletedNotice client={client} />
-          <SignOutRow onPress={nothing} />
-          <OtherDevicesRow
+          <SignOutRows
+            onSignOut={nothing}
             key={result}
             server={server}
             initialResult={result}

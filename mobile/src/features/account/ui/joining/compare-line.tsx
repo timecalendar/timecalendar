@@ -1,10 +1,9 @@
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { StyleSheet } from "react-native"
 
-import { Button, ThemedText } from "@/design"
-import { Spacing } from "@/theme"
+import { ListRow, ListSection } from "@/design"
 
-/** How many items differ, then [Compare], which says it again to a screen reader. */
+/** How many items differ. It opens the list of them. */
 export function CompareLine({
   text,
   onCompare,
@@ -12,27 +11,31 @@ export function CompareLine({
 }: {
   text: string
   onCompare: () => void
-  /** The line is `<testID>-differences`, and the button `<testID>-compare`. */
+  /** The row is `<testID>-compare`. */
   testID: string
 }) {
   const { t } = useTranslation()
   const label = t("account.joining.compare")
   return (
-    <View style={styles.line}>
-      <ThemedText testID={`${testID}-differences`}>{text}</ThemedText>
-      <Button
-        variant="outlined"
+    <ListSection style={styles.card}>
+      <ListRow
         label={label}
+        subtitle={text}
         accessibilityLabel={`${label}. ${text}`}
+        leading={{
+          icon: {
+            ios: "arrow.left.arrow.right",
+            android: "tune",
+            tone: "orange",
+          },
+        }}
+        trailing="chevron"
         onPress={onCompare}
         testID={`${testID}-compare`}
-        style={styles.compare}
       />
-    </View>
+    </ListSection>
   )
 }
 
-const styles = StyleSheet.create({
-  line: { gap: Spacing.two },
-  compare: { alignSelf: "flex-start" },
-})
+// The page has its own gap between blocks.
+const styles = StyleSheet.create({ card: { marginBottom: 0 } })

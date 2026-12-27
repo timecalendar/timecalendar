@@ -1,7 +1,7 @@
 import type { SetAside } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
 
-import { ListRow, ListSection, ThemedText } from "@/design"
+import { ListRow, ListSection } from "@/design"
 import type { SignOut, SignOutState } from "@/features/account/data/leaving"
 import { countLeft, getOfferedOnly } from "@/features/account/data/leaving/left"
 import { Choice } from "@/features/account/ui/shared/choice"
@@ -11,13 +11,23 @@ import {
   useDeviceName,
 } from "@/features/account/ui/shared/device"
 import { RefusedRows } from "@/features/account/ui/shared/refused-rows"
+import { Choices, StepPage } from "@/features/account/ui/shared/step-page"
 
-import { Choices, LeavingPage, LeavingWait } from "./leaving-page"
+import { LeavingWait } from "./leaving-wait"
 
 type Actions = Pick<
   SignOut,
   "choose" | "goOn" | "viewRefused" | "closeRefused"
 > & { readonly close: () => void }
+
+const LEAVE = {
+  ios: "rectangle.portrait.and.arrow.right",
+  android: "logout",
+} as const
+const WARNING = {
+  ios: "exclamationmark.triangle",
+  android: "error_outline",
+} as const
 
 type StepProps<S extends SignOutState["step"]> = {
   state: Extract<SignOutState, { step: S }>
@@ -82,19 +92,19 @@ function Choose({
   const names = { device: useDeviceName(device) }
   const date = setAside && formatDay(setAside.savedAt)
   return (
-    <LeavingPage
+    <StepPage
+      icon={LEAVE}
       title={t("account.leaving.signOut.title")}
+      caption={t("account.leaving.signOut.body")}
       problem={
         state.hasFailed ? t("account.leaving.signOut.failed", names) : undefined
       }
       testID="sign-out-choose"
     >
-      <ThemedText>{t("account.leaving.signOut.body")}</ThemedText>
       <Choices>
         <Choice
           variant="filled"
           label={t("account.leaving.keep", names)}
-          consequence={t("account.leaving.keep.result")}
           onPress={() => actions.choose("keep")}
           testID="sign-out-keep"
         />
@@ -102,10 +112,9 @@ function Choose({
           variant="outlined"
           losesData
           label={t("account.leaving.remove", names)}
-          consequence={[
-            t("account.leaving.remove.result"),
-            ...(date ? [t("account.leaving.erasesCopy", { date })] : []),
-          ].join(" ")}
+          consequence={
+            date ? t("account.leaving.erasesCopy", { date }) : undefined
+          }
           onPress={() => actions.choose("remove")}
           testID="sign-out-remove"
         />
@@ -120,9 +129,8 @@ function Choose({
             testID="sign-out-put-back"
           />
         ) : null}
-        <Cancel onPress={actions.close} />
       </Choices>
-    </LeavingPage>
+    </StepPage>
   )
 }
 
@@ -135,11 +143,12 @@ function Warn({ state, actions, device }: StepProps<"warn">) {
   }
   if (choice === "keep")
     return (
-      <LeavingPage
+      <StepPage
+        icon={LEAVE}
         title={t("account.leaving.signOut.title")}
+        caption={t("account.leaving.keep.warning", names)}
         testID="sign-out-warn-keep"
       >
-        <ThemedText>{t("account.leaving.keep.warning", names)}</ThemedText>
         <Choices>
           <Choice
             variant="filled"
@@ -147,17 +156,18 @@ function Warn({ state, actions, device }: StepProps<"warn">) {
             onPress={actions.goOn}
             testID="sign-out-go-on"
           />
-          <Cancel onPress={actions.close} />
         </Choices>
-      </LeavingPage>
+      </StepPage>
     )
 
   return (
-    <LeavingPage
+    <StepPage
+      icon={WARNING}
+      tone="destructive"
       title={t("account.leaving.signOut.title")}
+      caption={t("account.leaving.remove.warning", names)}
       testID="sign-out-warn-lose"
     >
-      <ThemedText>{t("account.leaving.remove.warning", names)}</ThemedText>
       <Choices>
         {/* Sending again cannot help what was refused, nor a text thrown away. */}
         {list.waiting.length > 0 ? (
@@ -185,9 +195,8 @@ function Warn({ state, actions, device }: StepProps<"warn">) {
           onPress={actions.goOn}
           testID="sign-out-go-on"
         />
-        <Cancel onPress={actions.close} />
       </Choices>
-    </LeavingPage>
+    </StepPage>
   )
 }
 
@@ -196,7 +205,8 @@ function Refused({ state, actions }: Omit<StepProps<"refused">, "device">) {
   const { t } = useTranslation()
   const offered = getOfferedOnly(state.list)
   return (
-    <LeavingPage
+    <StepPage
+      icon={WARNING}
       title={t("account.leaving.refused.title")}
       testID="sign-out-refused"
     >
@@ -225,18 +235,6 @@ function Refused({ state, actions }: Omit<StepProps<"refused">, "device">) {
           testID="sign-out-refused-back"
         />
       </Choices>
-    </LeavingPage>
-  )
-}
-
-function Cancel({ onPress }: { onPress: () => void }) {
-  const { t } = useTranslation()
-  return (
-    <Choice
-      variant="text"
-      label={t("common.cancel")}
-      onPress={onPress}
-      testID="sign-out-cancel"
-    />
+    </StepPage>
   )
 }

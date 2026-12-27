@@ -1,14 +1,17 @@
 import { useTranslation } from "react-i18next"
+import { StyleSheet } from "react-native"
 
-import { ThemedText } from "@/design"
+import { ListCell, ListRow, ListSection, ThemedText } from "@/design"
 import type { Deletion, DeletionState } from "@/features/account/data/leaving"
 import { Choice } from "@/features/account/ui/shared/choice"
 import {
+  DEVICE_KIND,
   type DeviceKind,
   useDeviceName,
 } from "@/features/account/ui/shared/device"
+import { Choices, StepPage } from "@/features/account/ui/shared/step-page"
 
-import { Choices, LeavingPage, LeavingWait } from "./leaving-page"
+import { LeavingWait } from "./leaving-wait"
 
 type Actions = Pick<Deletion, "confirm" | "continueWithApple" | "skipApple"> & {
   readonly close: () => void
@@ -19,7 +22,7 @@ type Actions = Pick<Deletion, "confirm" | "continueWithApple" | "skipApple"> & {
 export function DeleteSteps({
   state,
   actions,
-  device,
+  device = DEVICE_KIND,
 }: {
   state: DeletionState
   actions: Actions
@@ -43,14 +46,19 @@ export function DeleteSteps({
     )
   if (state.step === "done")
     return (
-      <LeavingPage
-        title={t("account.leaving.delete.done", names)}
+      <StepPage
+        icon={{ ios: "checkmark", android: "check" }}
+        tone="positive"
+        title={t("account.leaving.delete.done")}
+        caption={t("account.leaving.delete.doneBody", names)}
         testID="delete-done"
       >
         {state.needsAppleSteps ? (
-          <ThemedText testID="delete-apple-steps">
-            {t("account.leaving.apple.steps")}
-          </ThemedText>
+          <ListSection style={styles.card}>
+            <ListCell testID="delete-apple-steps">
+              <ThemedText>{t("account.leaving.apple.steps")}</ThemedText>
+            </ListCell>
+          </ListSection>
         ) : null}
         <Choices>
           <Choice
@@ -67,7 +75,7 @@ export function DeleteSteps({
             testID="delete-remove-data"
           />
         </Choices>
-      </LeavingPage>
+      </StepPage>
     )
 
   let problem: string | undefined
@@ -75,22 +83,15 @@ export function DeleteSteps({
     problem = t("account.trouble.notStarted", names)
   else if (state.problem)
     problem = t(`account.leaving.delete.problem.${state.problem}`)
-  const cancel = (
-    <Choice
-      variant="text"
-      label={t("common.cancel")}
-      onPress={actions.close}
-      testID="delete-cancel"
-    />
-  )
   if (state.step === "apple")
     return (
-      <LeavingPage
+      <StepPage
+        icon={{ ios: "apple.logo", android: "lock" }}
         title={t("account.leaving.delete.title")}
+        caption={t("account.leaving.apple.body")}
         problem={problem}
         testID="delete-apple"
       >
-        <ThemedText>{t("account.leaving.apple.body")}</ThemedText>
         <Choices>
           <Choice
             variant="filled"
@@ -104,17 +105,45 @@ export function DeleteSteps({
             onPress={actions.skipApple}
             testID="delete-skip-apple"
           />
-          {cancel}
         </Choices>
-      </LeavingPage>
+      </StepPage>
     )
   return (
-    <LeavingPage
+    <StepPage
+      icon={{ ios: "trash", android: "delete" }}
+      tone="destructive"
       title={t("account.leaving.delete.title")}
       problem={problem}
       testID="delete-confirm"
     >
-      <ThemedText>{t("account.leaving.delete.body", names)}</ThemedText>
+      <ListSection style={styles.card}>
+        <ListRow
+          label={t("account.leaving.delete.servers")}
+          subtitle={t("account.leaving.delete.serversBody")}
+          leading={{
+            icon: { ios: "server.rack", android: "dns", tone: "red" },
+          }}
+          testID="delete-servers"
+        />
+        <ListRow
+          label={t("account.leaving.delete.browsers")}
+          subtitle={t("account.leaving.delete.browsersBody")}
+          leading={{
+            icon: { ios: "globe", android: "language", tone: "red" },
+          }}
+          testID="delete-browsers"
+        />
+        <ListRow
+          label={t("account.leaving.delete.phones")}
+          subtitle={t("account.leaving.delete.phonesBody", {
+            device: t(`account.device.${device}.title`),
+          })}
+          leading={{
+            icon: { ios: "iphone", android: "smartphone", tone: "green" },
+          }}
+          testID="delete-phones"
+        />
+      </ListSection>
       <Choices>
         <Choice
           variant="destructive"
@@ -122,8 +151,10 @@ export function DeleteSteps({
           onPress={actions.confirm}
           testID="delete-account"
         />
-        {cancel}
       </Choices>
-    </LeavingPage>
+    </StepPage>
   )
 }
+
+// The page has its own gap between blocks.
+const styles = StyleSheet.create({ card: { marginBottom: 0 } })

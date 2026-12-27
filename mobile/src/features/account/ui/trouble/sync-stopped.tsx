@@ -2,16 +2,8 @@ import type { SignedInState } from "@timecalendar/client-core/sync"
 import { router } from "expo-router"
 import { type ReactNode, useEffect } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
 
-import {
-  Button,
-  ErrorNotice,
-  ListCell,
-  ListRow,
-  ListSection,
-  ThemedText,
-} from "@/design"
+import { Button, ErrorNotice, type PageHeroProps } from "@/design"
 import { useAccount } from "@/features/account/data"
 import { isTooLong } from "@/features/account/data/refused"
 import { useRefused } from "@/features/account/data/use-client-list"
@@ -25,7 +17,7 @@ import {
   type DeviceKind,
   useDeviceName,
 } from "@/features/account/ui/shared/device"
-import { Spacing } from "@/theme"
+import { StatusHero } from "@/features/account/ui/shared/status-hero"
 
 type In<S extends SignedInState["status"]> = Extract<
   SignedInState,
@@ -59,47 +51,65 @@ export function SyncStoppedNotice({
     case "itemsRefused":
       return <ItemsRefused />
     case "offline":
-      return <Notice>{t("account.trouble.offline")}</Notice>
     case "updateRequired":
     case "paused":
-      return <Notice>{t(`account.trouble.${state.status}`, { device })}</Notice>
+      return (
+        <Notice
+          icon={ICONS[state.status]}
+          title={t(`account.trouble.${state.status}.title`)}
+        >
+          {t(`account.trouble.${state.status}`, { device })}
+        </Notice>
+      )
   }
 }
 
+const ICONS = {
+  offline: { ios: "wifi.slash", android: "wifi_off" },
+  updateRequired: { ios: "arrow.down.app", android: "system_update" },
+  paused: {
+    ios: "exclamationmark.arrow.triangle.2.circlepath",
+    android: "sync_problem",
+  },
+  refused: { ios: "exclamationmark.icloud", android: "error_outline" },
+  stopped: { ios: "pause", android: "sync_problem" },
+} as const satisfies Record<string, PageHeroProps["icon"]>
+
+function usePausedSince(since: string): string {
+  const { t } = useTranslation()
+  return t("account.trouble.pausedSince", { date: useFormatDay()(since) })
+}
+
 function Notice({
-  since,
+  icon,
+  title,
   children,
   problem,
   action,
 }: {
-  since?: string
+  icon: PageHeroProps["icon"]
+  title: string
   children: string
   problem?: string | undefined
   action?: ReactNode
 }) {
-  const { t } = useTranslation()
-  const formatDay = useFormatDay()
   return (
-    <ListSection>
-      <ListCell testID="account-sync-stopped">
-        <View style={styles.notice}>
-          {since ? (
-            <ThemedText type="headline" accessibilityRole="header">
-              {t("account.trouble.pausedSince", { date: formatDay(since) })}
-            </ThemedText>
-          ) : null}
-          <ThemedText>{children}</ThemedText>
-          {problem ? (
-            <ErrorNotice
-              compact
-              message={problem}
-              testID="account-sign-in-again-problem"
-            />
-          ) : null}
-          {action}
-        </View>
-      </ListCell>
-    </ListSection>
+    <StatusHero
+      icon={icon}
+      tone="warning"
+      title={title}
+      caption={children}
+      testID="account-sync-stopped"
+    >
+      {problem ? (
+        <ErrorNotice
+          compact
+          message={problem}
+          testID="account-sign-in-again-problem"
+        />
+      ) : null}
+      {action}
+    </StatusHero>
   )
 }
 
@@ -113,6 +123,7 @@ function SessionEnded({
   const { t } = useTranslation()
   const { identity, signIn, signInStatus, clearSignInResult } = useAccount()
   const { method: running, result } = signInStatus
+  const title = usePausedSince(state.since)
 
   // Said once: not again when the student comes back to the screen.
   useEffect(() => clearSignInResult, [clearSignInResult])
@@ -128,12 +139,14 @@ function SessionEnded({
 
   return (
     <Notice
-      since={state.since}
+      icon={ICONS.stopped}
+      title={title}
       problem={getProblem()}
       action={
         identity ? (
           <Button
             variant="filled"
+            size="large"
             label={t("account.trouble.signInAgain")}
             busy={running !== null}
             onPress={() => void signIn(identity.method)}
@@ -161,12 +174,15 @@ function NotStarted({
   device: string
 }) {
   const { t } = useTranslation()
+  const title = usePausedSince(state.since)
   return (
     <Notice
-      since={state.since}
+      icon={ICONS.stopped}
+      title={title}
       action={
         <Button
           variant="filled"
+          size="large"
           label={t("account.trouble.resume")}
           onPress={() => router.push("/account/joining")}
           testID="account-resume"
@@ -184,19 +200,20 @@ function ItemsRefused() {
   if (!items || items.length === 0) return null
   const reason = items.every(isTooLong) ? "tooLong" : "refused"
   return (
-    <ListSection>
-      <ListRow
-        label={t(`account.trouble.${reason}`, { count: items.length })}
+    <StatusHero
+      icon={ICONS.refused}
+      tone="warning"
+      title={t(`account.trouble.${reason}`, { count: items.length })}
+      caption={t("account.trouble.restSynced")}
+      testID="account-sync-stopped"
+    >
+      <Button
+        variant="filled"
+        size="large"
+        label={t("account.leaving.view")}
+        onPress={() => router.push("/account/refused")}
         testID="account-refused"
       />
-      <ListRow
-        label={t("account.leaving.view")}
-        href="/account/refused"
-        trailing="chevron"
-        testID="account-refused-view"
-      />
-    </ListSection>
+    </StatusHero>
   )
 }
-
-const styles = StyleSheet.create({ notice: { gap: Spacing.three } })

@@ -1,7 +1,7 @@
 import type { SyncClient } from "@timecalendar/client-core/sync"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AccessibilityInfo, Alert } from "react-native"
+import { AccessibilityInfo, Alert, StyleSheet } from "react-native"
 
 import { ErrorNotice, ListRow, ListSection, pageBlockStyle } from "@/design"
 import {
@@ -13,28 +13,16 @@ import {
 import { closeDeleted } from "@/features/account/ui/shared/close-deleted"
 import { useDeviceName } from "@/features/account/ui/shared/device"
 import { recordUnknownError } from "@/firebase"
+import { Spacing } from "@/theme"
 
 import { useConfirmRemoval } from "./use-confirm-removal"
 
 // The blocks of the account screen that let a student leave.
 
-export function SignOutRow({ onPress }: { onPress: () => void }) {
-  const { t } = useTranslation()
-  return (
-    <ListSection>
-      <ListRow
-        label={t("account.leaving.signOut")}
-        onPress={onPress}
-        testID="account-sign-out"
-      />
-    </ListSection>
-  )
-}
-
 export function DeleteAccountRow({ onPress }: { onPress: () => void }) {
   const { t } = useTranslation()
   return (
-    <ListSection>
+    <ListSection style={styles.apart}>
       <ListRow
         destructive
         label={t("account.leaving.delete")}
@@ -47,15 +35,18 @@ export function DeleteAccountRow({ onPress }: { onPress: () => void }) {
 
 type OthersResult = "idle" | "running" | "done" | "failed" | "signInFirst"
 
-/** After losing a phone. This one stays signed in. */
-export function OtherDevicesRow({
+/** Here, or everywhere else after losing a phone: this one then stays signed in. */
+export function SignOutRows({
   server,
+  onSignOut,
   initialResult = "idle",
 }: {
   server: AccountServer
+  onSignOut: () => void
   initialResult?: OthersResult
 }) {
   const { t } = useTranslation()
+  const device = useDeviceName()
   const [result, setResult] = useState(initialResult)
 
   const signOutOthers = async (question: Question) => {
@@ -111,7 +102,26 @@ export function OtherDevicesRow({
         }
       >
         <ListRow
+          label={t("account.leaving.signOutHere", { device })}
+          leading={{
+            icon: {
+              ios: "rectangle.portrait.and.arrow.right",
+              android: "logout",
+              tone: "gray",
+            },
+          }}
+          onPress={onSignOut}
+          testID="account-sign-out"
+        />
+        <ListRow
           label={t("account.leaving.others")}
+          leading={{
+            icon: {
+              ios: "laptopcomputer.and.iphone",
+              android: "devices",
+              tone: "gray",
+            },
+          }}
           onPress={confirm}
           disabled={result === "running"}
           testID="account-sign-out-others"
@@ -146,3 +156,6 @@ export function AccountDeletedNotice({ client }: { client: SyncClient }) {
     </ListSection>
   )
 }
+
+// Not next to what a student taps every day.
+const styles = StyleSheet.create({ apart: { marginTop: Spacing.three } })

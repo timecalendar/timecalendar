@@ -6,7 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context"
 
 import { StatusView } from "@/design"
 import { recordUnknownError } from "@/firebase"
-import { useTheme } from "@/theme"
+import { Spacing, useTheme } from "@/theme"
 
 /**
  * The app-wide render-error fallback, exported by the root layout as Expo
@@ -52,5 +52,6 @@ export function RootErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    paddingHorizontal: Spacing.four,
   },
 })

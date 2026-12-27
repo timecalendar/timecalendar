@@ -13,6 +13,7 @@ import {
   STATES,
 } from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
+import { Alert } from "react-native"
 
 import { AccountProvider } from "@/features/account/data"
 import { getJoining } from "@/features/account/data/joining"
@@ -74,6 +75,22 @@ async function open({
   return { client, view }
 }
 
+const alert = jest.spyOn(Alert, "alert").mockImplementation(() => undefined)
+
+/** The cross cancels, and leaving the data out is confirmed. */
+async function choose(answer: string) {
+  if (answer === "cancel")
+    return fireEvent.press(screen.getByRole("button", { name: "Cancel" }))
+  await fireEvent.press(
+    screen.getAllByTestId(`joining-question-${answer}`).at(-1)!,
+  )
+  if (answer !== "do-not-add") return
+  const buttons = alert.mock.lastCall![2]!
+  await act(() =>
+    buttons.find(({ style }) => style === "destructive")!.onPress!(),
+  )
+}
+
 beforeEach(() => {
   jest.clearAllMocks()
   mockRouter.canDismiss.mockReturnValue(true)
@@ -85,15 +102,15 @@ describe("before the answer", () => {
   it("only begins: it answers nothing and refreshes nothing", async () => {
     const { client } = await open()
     await settle()
-    expect(screen.getByTestId("joining-question-title")).toBeOnTheScreen()
+    expect(screen.getByTestId("joining-question-hero-title")).toBeOnTheScreen()
     expect(client.calls).toEqual([["beginJoin", IDENTITIES.apple]])
     expect(mockSync).not.toHaveBeenCalled()
   })
 
-  it("cancels with the button, then closes once", async () => {
+  it("cancels with the cross, then closes once", async () => {
     const { client, view } = await open()
     await settle()
-    await fireEvent.press(screen.getByTestId("joining-question-cancel"))
+    await choose("cancel")
     await view.unmount()
     expect(namesOf(client)).toEqual(["beginJoin", "cancelJoin"])
     expect(mockRouter.dismiss).toHaveBeenCalledTimes(1)
@@ -133,10 +150,10 @@ describe("before the answer", () => {
       const { client } = await open({ joinStep: { step: "ask", sheet } })
       await settle()
       expect(screen.getByTestId("joining-question-device")).toHaveTextContent(
-        /L3 Info 4 personal events, 7 tasks/,
+        /L3 Info.*4 personal events, 7 tasks/,
       )
       expect(screen.getByTestId("joining-question-account")).toHaveTextContent(
-        /L3 Info, Anglais B2 14 personal events, 22 tasks/,
+        /L3 Info, Anglais B2.*14 personal events, 22 tasks/,
       )
       expect(namesOf(client)).toEqual(["beginJoin"])
     },
@@ -152,13 +169,13 @@ describe("before the answer", () => {
       }
       const { client } = await open({ joinStep: { step: "ask", sheet } })
       await settle()
-      expect(screen.getByTestId("joining-question-title")).toHaveTextContent(
-        isFromOtherAccount ? /another account/ : /^Add/,
-      )
+      expect(
+        screen.getByTestId("joining-question-hero-title"),
+      ).toHaveTextContent(isFromOtherAccount ? /another account/ : /^Add/)
       expect(screen.getByTestId("joining-question-device")).toHaveTextContent(
         /My timetable/,
       )
-      await fireEvent.press(screen.getByTestId("joining-question-do-not-add"))
+      await choose("do-not-add")
       expect(client.calls.at(-1)).toEqual(["answerJoin", "doNotAdd"])
     },
   )
@@ -170,13 +187,38 @@ describe("before the answer", () => {
   })
 })
 
+it("says what becomes of the data before it is left out", async () => {
+  // The day of the phone: another one in some time zones.
+  const day = new Date(SHEETS.replacesCopy.replaces!.savedAt).getDate()
+  const { client } = await open({
+    joinStep: { step: "ask", sheet: SHEETS.replacesCopy },
+  })
+  await settle()
+  await fireEvent.press(screen.getByTestId("joining-question-do-not-add"))
+  expect(alert.mock.lastCall![1]).toBe(
+    `This data is set aside on this phone for 30 days, then erased. It replaces your data from before ${day} March, which is erased right away.`,
+  )
+  expect(namesOf(client)).toEqual(["beginJoin"])
+})
+
+it("explains an account that is empty, and lets the student try another", async () => {
+  const { client } = await open()
+  await settle()
+  await fireEvent.press(screen.getByTestId("joining-question-had-one"))
+  const [, text, buttons] = alert.mock.lastCall!
+  expect(text).toMatch(/another sign-in method or address/)
+  expect(namesOf(client)).toEqual(["beginJoin"])
+  await act(() => buttons!.at(-1)!.onPress!())
+  expect(namesOf(client)).toEqual(["beginJoin", "cancelJoin"])
+})
+
 describe("[Resume syncing], when another device started the account again", () => {
   it.each([
-    ["question-add", SHEETS.empty, ["answerJoin", "add"]],
-    ["question-do-not-add", SHEETS.empty, ["answerJoin", "doNotAdd"]],
-    ["question-cancel", SHEETS.empty, ["cancelJoin"]],
-    ["question-add", SHEETS.full, ["answerJoin", "add"]],
-    ["question-cancel", SHEETS.full, ["cancelJoin"]],
+    ["add", SHEETS.empty, ["answerJoin", "add"]],
+    ["do-not-add", SHEETS.empty, ["answerJoin", "doNotAdd"]],
+    ["cancel", SHEETS.empty, ["cancelJoin"]],
+    ["add", SHEETS.full, ["answerJoin", "add"]],
+    ["cancel", SHEETS.full, ["cancelJoin"]],
   ])("does nothing before the answer: %s", async (button, sheet, call) => {
     const client = createStandInClient({
       state: STATES.notStarted,
@@ -202,7 +244,7 @@ describe("[Resume syncing], when another device started the account again", () =
     expect(client.getState()).toEqual(STATES.notStarted)
     expect(mockSync).not.toHaveBeenCalled()
 
-    await fireEvent.press(screen.getByTestId(`joining-${button}`))
+    await choose(button)
     await settle()
     expect(client.calls.slice(1)).toEqual([call])
   })
@@ -235,7 +277,7 @@ describe("a touch or a swipe during the last write, which arrives just after", (
   ])("keeps the end on the screen: %s", async (_, end, name) => {
     const { client } = await openThenEnd(end)
     await fireEvent.press(screen.getByRole("button", { name }))
-    expect(screen.getByTestId("joining-end-title")).toBeOnTheScreen()
+    expect(screen.getByTestId("joining-end-hero-title")).toBeOnTheScreen()
     await act(later)
     expect(client.calls).toEqual([])
     expect(mockRouter.dismiss).not.toHaveBeenCalled()
@@ -304,7 +346,7 @@ describe("after the answer", () => {
     mockSync.mockReturnValue(new Promise((resolve) => (finish = resolve)))
     const { client } = await open()
     await settle()
-    await fireEvent.press(screen.getByTestId("joining-question-do-not-add"))
+    await choose("do-not-add")
     await settle()
     expect(client.calls[1]).toEqual(["answerJoin", "doNotAdd"])
     expect(screen.getByTestId("joining-end-loading")).toBeOnTheScreen()
@@ -320,7 +362,7 @@ describe("after the answer", () => {
     mockSync.mockResolvedValue({ status: "failed", reason: "remote-read" })
     await open({ joinStep: { step: "done", result: RESULT } })
     await settle()
-    expect(screen.getByTestId("joining-end-title")).toBeOnTheScreen()
+    expect(screen.getByTestId("joining-end-hero-title")).toBeOnTheScreen()
     expect(screen.queryByText(COUNTS)).toBeNull()
     expect(screen.queryByTestId("joining-end-loading")).toBeNull()
   })
@@ -409,7 +451,7 @@ it("keeps the question when the session was dropped", async () => {
   const { view, client } = await open()
   await settle()
   await view.rerender(<JoiningContent client={client} identity={null} />)
-  expect(screen.getByTestId("joining-question-title")).toBeOnTheScreen()
+  expect(screen.getByTestId("joining-question-hero-title")).toBeOnTheScreen()
 })
 
 describe("the list of differences", () => {
@@ -580,9 +622,7 @@ describe("values that no copy will hold, before the answer", () => {
     await page.unmount()
     await render(<JoiningContent client={client} identity={IDENTITIES.apple} />)
     await settle()
-    await fireEvent.press(
-      screen.getAllByTestId(`joining-question-${button}`).at(-1)!,
-    )
+    await choose(button)
     await settle()
     expect(client.calls.slice(1)).toEqual([call])
   })
@@ -614,10 +654,10 @@ describe("values that no copy will hold, before the answer", () => {
       },
     })
     await settle()
-    expect(screen.getByTestId("joining-question-title")).toHaveTextContent(
+    expect(screen.getByTestId("joining-question-hero-title")).toHaveTextContent(
       "Your account has other values",
     )
-    await fireEvent.press(screen.getByTestId(`joining-question-${button}`))
+    await choose(button)
     await settle()
     expect(client.calls.at(-1)).toEqual(["answerJoin", choice])
   })

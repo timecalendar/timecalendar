@@ -285,6 +285,7 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - informational on informationalSoft over surfaceGrouped → 5.41:1 light / 7.14:1 dark (body ✅)
  *   - informational on informationalSoft over backgroundGrouped → 4.87:1 light / 9.74:1 dark (body ✅)
  *   - destructive on destructiveSoft over surfaceGrouped → 5.46:1 light / 7.17:1 dark (body ✅)
+ *   - destructive on destructiveSoft over backgroundGrouped → 4.93:1 light / 9.87:1 dark (body ✅)
  *
  * THE RULE (Settings inherits it): white text on brand rides `primaryStrong`
  * #C2185B (the filled-button pair `onPrimary` on `primaryStrong` = 5.87:1, AA body,
@@ -366,6 +367,7 @@ export const ListGeometry = {
     rowMinHeight: 44,
     rowPaddingVertical: Spacing.twoHalf,
     leadingIconTile: 29,
+    leadingIconTileGlyph: 20,
     leadingIconTileRadius: 7,
     headerIconRadius: 20,
     trailingGap: Spacing.two,

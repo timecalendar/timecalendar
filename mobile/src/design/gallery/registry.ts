@@ -25,6 +25,7 @@ import * as textField from "@/design/field/text-field.gallery"
 import * as icon from "@/design/icon/icon.gallery"
 import * as adaptiveContent from "@/design/layout/adaptive-content.gallery"
 import * as keyboardSafeActionLayout from "@/design/layout/keyboard-safe-action-layout.gallery"
+import * as pageHero from "@/design/layout/page-hero.gallery"
 import * as rootPage from "@/design/layout/root-page.gallery"
 import * as formRow from "@/design/list/form-row.gallery"
 import * as listCell from "@/design/list/list-cell.gallery"
@@ -43,6 +44,7 @@ import * as designTokens from "@/theme/tokens.gallery"
 import type { GalleryModule } from "./types"
 
 export const galleryModules: readonly GalleryModule[] = [
+  pageHero,
   rootPage,
   adaptiveContent,
   keyboardSafeActionLayout,

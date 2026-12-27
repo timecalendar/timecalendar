@@ -6,11 +6,12 @@ export const SCREEN_TEXTS = {
     stopped: {
       sessionEnded: [
         "Synchronisation en pause depuis le 12 mars",
-        "TimeCalendar fonctionne normalement. Vos modifications restent sur ce téléphone et rejoindront votre compte quand vous vous reconnecterez.",
+        "Vos modifications restent sur ce téléphone. Reconnectez-vous pour les envoyer.",
         "Se reconnecter",
       ],
       updateRequired: [
-        "Mettez TimeCalendar à jour pour reprendre la synchronisation. Vos modifications restent sur ce téléphone.",
+        "Mettez TimeCalendar à jour",
+        "La synchronisation reprendra ensuite. Vos modifications restent sur ce téléphone.",
       ],
       notStarted: [
         "Synchronisation en pause depuis le 12 mars",
@@ -18,19 +19,26 @@ export const SCREEN_TEXTS = {
         "Reprendre la synchronisation",
       ],
       offline: [
-        "Hors ligne. Vos modifications partiront dès que vous serez en ligne.",
+        "Hors ligne",
+        "Vos modifications partiront dès que vous serez en ligne.",
       ],
       paused: [
-        "La synchronisation n’a pas abouti. Vos modifications restent sur ce téléphone. Nouvel essai automatique.",
+        "La synchronisation n’a pas abouti",
+        "Vos modifications restent sur ce téléphone. Nouvel essai automatique.",
       ],
-      itemsRefused: ["1 élément est trop long pour être synchronisé.", "Voir"],
+      itemsRefused: [
+        "1 élément est trop long pour être synchronisé",
+        "Le reste se synchronise normalement.",
+        "Voir",
+      ],
     },
     session: {
       google: [
-        "Vous étiez connecté avec Google : lea.m@example.fr",
+        "lea.m@example.fr",
+        "Google, déconnecté",
         "Synchronisation en pause depuis le 12 mars",
         "Se reconnecter",
-        "Se déconnecter",
+        "Se déconnecter de ce téléphone",
       ],
     },
     "refused-items": [
@@ -65,29 +73,39 @@ export const SCREEN_TEXTS = {
     stopped: {
       sessionEnded: [
         "Sync paused since 12 March",
-        "TimeCalendar works as usual. Your changes stay on this phone and will join your account when you sign in again.",
+        "Your changes stay on this phone. Sign in again to send them.",
         "Sign in again",
       ],
       updateRequired: [
-        "Update TimeCalendar to resume syncing. Your changes stay on this phone.",
+        "Update TimeCalendar",
+        "Sync resumes after the update. Your changes stay on this phone.",
       ],
       notStarted: [
         "Sync paused since 12 March",
         "Your account no longer has the data from this phone. It is still here. Resume syncing to put it back.",
         "Resume syncing",
       ],
-      offline: ["Offline. Your changes will be sent when you are back online."],
-      paused: [
-        "Sync did not go through. Your changes stay on this phone. It will try again on its own.",
+      offline: [
+        "Offline",
+        "Your changes will be sent when you are back online.",
       ],
-      itemsRefused: ["1 item is too long to sync.", "View"],
+      paused: [
+        "Sync did not go through",
+        "Your changes stay on this phone. It will try again on its own.",
+      ],
+      itemsRefused: [
+        "1 item is too long to sync",
+        "The rest syncs as usual.",
+        "View",
+      ],
     },
     session: {
       google: [
-        "You were signed in with Google: lea.m@example.fr",
+        "lea.m@example.fr",
+        "Google, signed out",
         "Sync paused since 12 March",
         "Sign in again",
-        "Sign out",
+        "Sign out on this phone",
       ],
     },
     "refused-items": [
