@@ -34,27 +34,27 @@ function TonesFixture() {
     <Page>
       <PageHero
         icon={{ ios: "icloud.and.arrow.up", android: "cloud_upload" }}
-        title={t("account.session.title")}
-        caption={t("account.session.optional")}
+        title={t("gallery.pageHero.brand")}
+        caption={t("gallery.pageHero.brandCaption")}
         testID="page-hero-brand"
       />
       <PageHero
         icon={{ ios: "checkmark", android: "check" }}
         tone="positive"
-        title={t("account.joining.done")}
+        title={t("gallery.pageHero.positive")}
         testID="page-hero-positive"
       />
       <PageHero
         icon={{ ios: "wifi.slash", android: "wifi_off" }}
         tone="warning"
-        title={t("account.trouble.offline.title")}
-        caption={t("account.trouble.offline")}
+        title={t("gallery.pageHero.warning")}
+        caption={t("gallery.pageHero.warningCaption")}
         testID="page-hero-warning"
       />
       <PageHero
         icon={{ ios: "trash", android: "delete" }}
         tone="destructive"
-        title={t("account.leaving.delete.title")}
+        title={t("gallery.pageHero.destructive")}
         testID="page-hero-destructive"
       />
     </Page>
@@ -67,8 +67,8 @@ function LongStringsFixture() {
     <Page>
       <PageHero
         icon={{ ios: "icloud.and.arrow.up", android: "cloud_upload" }}
-        title={t("account.session.saved")}
-        caption={t("account.joining.emptyHelp")}
+        title={t("gallery.pageHero.long")}
+        caption={t("gallery.pageHero.longCaption")}
         testID="page-hero-long"
       />
     </Page>

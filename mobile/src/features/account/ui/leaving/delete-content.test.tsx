@@ -456,21 +456,20 @@ describe.each(["ios", "android"] as const)(
       })
       const colors = Colors[scheme]
       /** Android keeps the color that the button had. */
-      const red = (android: "actionText" | "destructive") =>
-        os === "ios" ? colors.destructiveAction : colors[android]
+      const red = os === "ios" ? colors.destructiveAction : colors.actionText
 
       it("paints the deletion, then the removal of the data", async () => {
         await open()
-        expect(colorOf("delete-account")).toBe(red("destructive"))
+        expect(colorOf("delete-account")).toBe(colors.destructive)
         await press("delete-account")
-        expect(colorOf("delete-remove-data")).toBe(red("actionText"))
+        expect(colorOf("delete-remove-data")).toBe(red)
         expect(colorOf("delete-finish")).toBe(colors.onPrimary)
       })
 
       it("paints the deletion without the step of Apple", async () => {
         await open({ identity: IDENTITIES.apple })
         await press("delete-account")
-        expect(colorOf("delete-skip-apple")).toBe(red("destructive"))
+        expect(colorOf("delete-skip-apple")).toBe(colors.destructive)
         expect(colorOf("delete-continue-with-apple")).toBe(colors.onPrimary)
       })
     })
