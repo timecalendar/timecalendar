@@ -9,6 +9,8 @@ import {
 } from "@/features/background-refresh/data/native-bridge"
 
 const ASK_EVERY_MS = 1000
+/** Counted in questions, not in time: iOS stops the clock of an app that it suspends. */
+const MAX_UNANSWERED = 5
 
 const Screens = ({ children }: PropsWithChildren) => children
 
@@ -17,7 +19,11 @@ function whenOpened(): Promise<void> {
   recordBackgroundStep("screens held")
   void preventAutoHideAsync().catch(() => undefined)
   return new Promise((resolve) => {
+    let isOpen = false
+    let unanswered = 0
     const open = () => {
+      if (isOpen) return
+      isOpen = true
       subscription.remove()
       clearInterval(timer)
       recordBackgroundStep("screens open")
@@ -25,10 +31,17 @@ function whenOpened(): Promise<void> {
     }
     // A missed event must not hold the screens, and iOS sends none for the moment
     // before the app is active.
-    const ask = () =>
-      void isInBackground().then((isAway) => {
+    const ask = () => {
+      if (AppState.currentState === "active" || unanswered === MAX_UNANSWERED) {
+        open()
+        return
+      }
+      unanswered += 1
+      isInBackground().then((isAway) => {
+        unanswered = 0
         if (!isAway) open()
       }, open)
+    }
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") open()
     })
