@@ -43,7 +43,8 @@ Record the tested commits, the devices, and compare each screen with the [images
 iPhone 17 Pro simulator with iOS 26.5. The clock was set to 14 October 2026.
 
 **Everything that was played passes. No date, note or task was lost, doubled or put in the wrong place in the data.** Between the two commits of the phone, only #1049 and #1056 changed the app. On the iPhone,
-the first reading of the agenda after a new start lacked 15 October, twice. The date was in the data and in the later readings. J6 does not apply. J5 and J11 used a real server, a browser and the code of the phone without its screens:
+two readings of the agenda after a new start lacked 15 October. Played again on `e04fd95f4`: the date is there in 6 openings of 6. After a new start through a link, the agenda first shows its oldest days
+for 0.5 to 1.5 seconds, then goes to the right day. J6 does not apply. J5 and J11 used a real server, a browser and the code of the phone without its screens:
 16 cases of 16.
 
 | Found | Repair |
