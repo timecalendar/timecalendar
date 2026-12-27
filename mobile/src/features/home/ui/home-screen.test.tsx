@@ -445,7 +445,7 @@ describe("HomeScreen", () => {
     })
   })
 
-  it("hides Upcoming exams when none exist, shows calm empty Tasks card, and lets you add a task", async () => {
+  it("hides Upcoming exams when none exist, leaves only the add row in Tasks, and lets you add one", async () => {
     const now = new Date(2026, 11, 11, 10, 15)
     setNow(now)
     const cog = makeEvent(
@@ -460,8 +460,8 @@ describe("HomeScreen", () => {
     await render(<HomeScreen />)
 
     expect(screen.queryByTestId("home-exams")).toBeNull()
-    expect(screen.getByTestId("home-tasks-none")).toHaveTextContent(
-      /Nothing due soon/u,
+    expect(screen.getByTestId("home-tasks-list")).toHaveTextContent(
+      "Add a task",
     )
     await fireEvent.press(screen.getByTestId("home-tasks-add"))
     expect(mockPush).toHaveBeenCalledWith("/task-add")

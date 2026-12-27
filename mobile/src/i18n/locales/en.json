@@ -1897,8 +1897,6 @@
   "home.activity.hint": "Opens timetable activity history",
   "home.exams.title": "Upcoming exams",
   "home.tasks.sectionTitle": "Tasks",
-  "home.tasks.emptyTitle": "Nothing due soon",
-  "home.tasks.emptyCaption": "No open tasks right now.",
   "home.nextDay.sectionTitle": "Next school day",
   "home.nextDay.at": "{{day}} at {{time}}",
   "home.nextDay.startsAt": "Starts at {{time}}, {{counts}}",

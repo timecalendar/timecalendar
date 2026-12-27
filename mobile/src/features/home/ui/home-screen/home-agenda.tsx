@@ -233,7 +233,7 @@ function HomeEarlier({
         }
         style={({ pressed }) => (pressed && ios ? styles.pressed : null)}
       >
-        <View style={styles.earlier}>
+        <View style={[styles.earlier, expanded ? null : styles.folded]}>
           <ThemedText type="footnote" tone="secondary">
             {expanded
               ? t("home.later.hideMore")
@@ -280,5 +280,7 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
     paddingHorizontal: Spacing.one,
   },
+  // The touch target is taller than its text: the next section keeps its usual gap.
+  folded: { marginBottom: -Spacing.twoHalf },
   pressed: { opacity: StateOpacity.pressed },
 })

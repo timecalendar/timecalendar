@@ -1897,8 +1897,6 @@
   "home.activity.hint": "Ouvre l’historique des modifications",
   "home.exams.title": "Examens à venir",
   "home.tasks.sectionTitle": "Tâches",
-  "home.tasks.emptyTitle": "Rien de prévu",
-  "home.tasks.emptyCaption": "Aucune tâche en cours pour le moment.",
   "home.nextDay.sectionTitle": "Prochain jour de cours",
   "home.nextDay.at": "{{day}} à {{time}}",
   "home.nextDay.startsAt": "Début à {{time}}, {{counts}}",
