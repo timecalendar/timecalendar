@@ -148,7 +148,7 @@ function Answers({
   return (
     <Choices>
       {sheet.notKept.length > 0 ? null : (
-        <ThemedText type="subheadline" tone="secondary" style={styles.centered}>
+        <ThemedText type="callout" tone="secondary" style={styles.centered}>
           {t("account.joining.addResult", { device })}
         </ThemedText>
       )}

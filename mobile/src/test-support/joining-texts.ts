@@ -147,7 +147,7 @@ function getStories(words: Words) {
       words.title(tablet),
       ADDRESS,
       ...sides("tablet"),
-      ...[words.adding(tablet), words.shared, add, doNotAdd],
+      ...[words.shared, words.adding(tablet), add, doNotAdd],
     ],
     "empty-account": [
       title,
