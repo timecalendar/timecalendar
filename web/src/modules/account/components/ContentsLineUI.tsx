@@ -35,6 +35,7 @@ export function ContentsLineUI({ title, contents }: ContentsLineUIProps) {
     <Typography sx={{ overflowWrap: "anywhere" }}>
       {title && <strong>{title} </strong>}
       {text}
+      {names && counts && " "}
       {names && counts && (
         <Box component="span" sx={{ display: "block" }}>
           {counts}

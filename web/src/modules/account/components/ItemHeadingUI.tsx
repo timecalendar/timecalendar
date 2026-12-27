@@ -16,6 +16,7 @@ export function ItemHeadingUI({ name, detail }: ItemHeadingUIProps) {
       sx={{ overflowWrap: "anywhere" }}
     >
       {name}
+      {detail && " "}
       {detail && (
         <Box
           component="span"

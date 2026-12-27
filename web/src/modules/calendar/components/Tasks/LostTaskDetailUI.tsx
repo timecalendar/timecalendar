@@ -28,8 +28,7 @@ export function LostTaskDetailUI({ task, onAttach }: LostTaskDetailUIProps) {
             overflowWrap: "anywhere",
           }}
         >
-          <span>{copy.title.trim()}</span>
-          <span>{formatClassDate(copy)}</span>
+          <span>{copy.title.trim()}</span> <span>{formatClassDate(copy)}</span>
         </Typography>
       )}
       <AppButton

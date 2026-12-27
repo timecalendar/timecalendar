@@ -322,7 +322,7 @@ describe("the end", () => {
     expect(field("Jusqu’au")).toHaveValue("2027-01-15")
     const words = () => field("Jusqu’au").closest("[class]")?.ownerDocument.body
     expect(words()).toHaveTextContent(
-      "14 événementsDernière date : jeu. 14 janvier 2027",
+      "14 événements Dernière date : jeu. 14 janvier 2027",
     )
     await fill("Jusqu’au", "2026-12-17")
     expect(words()).toHaveTextContent("10 événements")

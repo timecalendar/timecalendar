@@ -294,7 +294,7 @@ describe("joining", () => {
       "Ajouter les données de ce navigateur à votre compte ?",
     )
     expect(question).toHaveTextContent(
-      "Dans ce navigateur : L3 Info4 événements personnels, 7 tâches",
+      "Dans ce navigateur : L3 Info 4 événements personnels, 7 tâches",
     )
     await press("Ajouter")
     // The button is gone with the question: the result is read out instead.
@@ -306,7 +306,7 @@ describe("joining", () => {
     expect(result).toHaveTextContent(IDENTITIES.google.address!)
     await press("Comparer")
     const values = await dialog("Comparer")
-    expect(values).toHaveTextContent("Algèbre linéaireNom")
+    expect(values).toHaveTextContent("Algèbre linéaire Nom")
     expect(values).toHaveTextContent("Maths")
     // A colour is a dot with a name. Its code means nothing to a student.
     expect(within(values).getAllByRole("img")).toHaveLength(2)
@@ -423,7 +423,7 @@ describe("joining", () => {
     await press("Ajouter")
     await press("Comparer")
     expect(await dialog("Comparer")).toHaveTextContent(
-      "Date d’un événementDate supprimée",
+      "Date d’un événement Date supprimée",
     )
   })
 
@@ -486,7 +486,7 @@ describe("joining", () => {
     await press("Ajouter")
     await press("Comparer")
     const sheet = within(await dialog("Comparer"))
-    expect(sheet.getByRole("listitem").textContent).toBe(`Basket${line}`)
+    expect(sheet.getByRole("listitem").textContent).toBe(`Basket ${line}`)
     await close()
   })
 
@@ -498,8 +498,8 @@ describe("joining", () => {
     await press("Comparer")
     const lines = within(await dialog("Comparer")).getAllByRole("listitem")
     expect(lines.map(({ textContent }) => textContent)).toEqual([
-      expect.stringMatching(/^BadmintonRépétitionDans ce navigateur/),
-      "BadmintonRépétitionDans votre compte, une date de cet événement peut être en trop ou manquer. Vérifiez votre calendrier.",
+      expect.stringMatching(/^Badminton RépétitionDans ce navigateur/),
+      "Badminton RépétitionDans votre compte, une date de cet événement peut être en trop ou manquer. Vérifiez votre calendrier.",
     ])
   })
 
@@ -541,7 +541,7 @@ describe("joining", () => {
     await press("Comparer")
     const values = await dialog("Comparer")
     expect(within(values).getByRole("listitem")).toHaveTextContent(
-      /^BadmintonAutre informationDifférent$/,
+      /^Badminton Autre informationDifférent$/,
     )
   })
 
@@ -554,7 +554,7 @@ describe("joining", () => {
     await press("Comparer")
     const values = await dialog("Comparer")
     expect(within(values).getByRole("listitem")).toHaveTextContent(
-      "BadmintonRépétitionDans ce navigateurTous les jeudis, jusqu’au 17 décembre 2026Dans votre compteTous les mois, le 15",
+      "Badminton RépétitionDans ce navigateurTous les jeudis, jusqu’au 17 décembre 2026Dans votre compteTous les mois, le 15",
     )
   })
 
@@ -563,15 +563,15 @@ describe("joining", () => {
       language: "fr",
       said: "2 éléments sont différents ici. Votre compte garde ses valeurs.",
       compare: "Comparer",
-      rule: "BadmintonRépétitionDans ce navigateurRépétition non prise en charge par cette versionDans votre compteAucun",
-      date: "Date d’un événementDate suppriméeDans ce navigateurOuiDans votre compteNon",
+      rule: "Badminton RépétitionDans ce navigateurRépétition non prise en charge par cette versionDans votre compteAucun",
+      date: "Date d’un événement Date suppriméeDans ce navigateurOuiDans votre compteNon",
     },
     {
       language: "en",
       said: "2 items are different here. Your account keeps its values.",
       compare: "Compare",
-      rule: "BadmintonRepeatIn this browserThis version does not support this repeatIn your accountNone",
-      date: "Date of an eventDeleted dateIn this browserYesIn your accountNo",
+      rule: "Badminton RepeatIn this browserThis version does not support this repeatIn your accountNone",
+      date: "Date of an event Deleted dateIn this browserYesIn your accountNo",
     },
   ])(
     "has the same words before the answer, and one line for a rule and its part ($language)",
@@ -897,7 +897,7 @@ describe("an older copy set aside in this browser", () => {
     const account = arriving({ step: "ask", sheet: onlyValues })
     await press("Comparer")
     const values = await dialog("Comparer")
-    expect(values).toHaveTextContent("Algèbre linéaireNom")
+    expect(values).toHaveTextContent("Algèbre linéaire Nom")
     expect(values).toHaveTextContent("Maths")
     await leaveWithEscape("Comparer")
     expect(await dialog(TITLE)).toBeVisible()

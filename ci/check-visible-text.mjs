@@ -15,24 +15,38 @@ const VISIBLE = [
   "design/src",
   "keycloak-theme/src",
   "server/src/modules/notifier",
+  "server/src/modules/account/deletion/outside",
 ];
-const READ = /\.(json|[jt]sx?|css|swift|kt|xml|ftl|properties|html|txt)$/;
+const READ = /\.(json|[jt]sx?|css|swift|kt|xml|ftl|properties|html|txt|md)$/;
 /** Tests hold names typed by students and schools. */
 const NOT_VISIBLE =
   /\.test\.[jt]sx?$|\/(test|test-support|testing|fixtures|__fixtures__|generated)\//;
 
-const BANNED = /[\u00b7\u2014]|&(?:middot|mdash|#183|#8212);|\\u\{?(?:00b7|b7|2014)\}?|\\xb7/iu;
+// The characters, then how HTML, JavaScript and CSS can write them.
+const BANNED = new RegExp(
+  [
+    String.raw`[\u00b7\u2014]`,
+    "&(?:middot|centerdot|mdash);",
+    "&#0*(?:183|8212);",
+    "&#x0*(?:b7|2014);",
+    String.raw`\\u(?:00b7|2014|\{0*(?:b7|2014)\})`,
+    String.raw`\\xb7`,
+    String.raw`\\0{0,4}(?:b7|2014)(?![0-9a-f])`,
+  ].join("|"),
+  "i",
+);
 
 /** Removed by the rework of Home, with this exception. */
 const EXCEPTIONS = /"home\.summary\.noClassesNextWithTasks_(?:one|other)"/;
 
-// A string comes first in its own alternative, so that "https://" starts no comment. A
+// A string comes first in its own alternative, and an address in a text starts no comment. A
 // quote that its line does not close is an apostrophe in a text.
 const STRING = String.raw`"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|${"`"}(?:\\[^]|[^${"`"}\\])*${"`"}`;
-const CODE = new RegExp(String.raw`${STRING}|(\/\*[^]*?\*\/|\/\/.*)`, "g");
+const CODE = new RegExp(String.raw`${STRING}|(\/\*[^]*?\*\/|(?<!:)\/\/.*)`, "g");
 const COMMENTS = {
   ".json": null,
   ".txt": null,
+  ".md": /(<!--[^]*?-->)/g,
   ".properties": /^\s*([#!].*)/gm,
   ".xml": /(<!--[^]*?-->)/g,
   ".html": /(<!--[^]*?-->)/g,

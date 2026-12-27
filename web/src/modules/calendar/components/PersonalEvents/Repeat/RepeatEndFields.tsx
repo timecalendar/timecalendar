@@ -154,6 +154,7 @@ export function RepeatEndFields({
                   />
                 </Box>
               )}
+              {end.by === "date" && isLastSaid && " "}
               {isLastSaid && (
                 <Box component="span" sx={{ display: "block" }}>
                   <Trans
