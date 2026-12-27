@@ -59,7 +59,30 @@ import Testing
   @Test func theAgeOfOldData() {
     #expect(
       french.notUpdated(since: instant("2026-12-14T23:30:00Z"))
-        == "Vos cours ne sont plus mis à jour depuis le 15 déc.")
+        == "Vos cours ne sont plus mis à jour depuis le 15\u{A0}déc.")
+    #expect(french.updated(on: instant("2026-12-14T23:30:00Z")) == "Mis à jour le 15\u{A0}déc.")
+    #expect(english.updated(on: instant("2026-12-14T23:30:00Z")) == "Updated 15\u{A0}Dec")
+  }
+
+  @Test func theEndOfAListThatHasClasses() {
+    let day = Day("2026-12-27")!
+    #expect(french.nothingElse(through: day) == "Rien d’autre jusqu’au 27\u{A0}déc.")
+    #expect(english.nothingElse(through: day) == "Nothing else through 27\u{A0}Dec")
+  }
+
+  @Test func theFullNameOfADay() {
+    #expect(french.fullName(of: Day("2026-12-14")!) == "Lundi 14 déc.")
+  }
+
+  @Test func aHolidaySaysItsLastDay() {
+    let vacation = Example.named("holiday").document.allDay[0]
+    #expect(french.days(vacation) == "Jusqu’au 28\u{A0}déc.")
+    #expect(english.days(vacation) == "Through 28\u{A0}Dec")
+    let oneDay = AllDayEvent(
+      uid: "a", title: nil, location: nil, firstDay: vacation.firstDay,
+      dayAfterLast: vacation.firstDay.adding(1), color: "#3F51B5", isExam: false, teachers: [],
+      tasksLeft: 0)
+    #expect(french.days(oneDay) == "Toute la journée")
   }
 
   @Test func oneSentenceForVoiceOver() {
@@ -79,5 +102,8 @@ import Testing
     #expect(
       example.words.spoken(example.document.events[0], isInProgress: true)
         == "En cours, Algorithmique, B204, de 08:00 à 10:00, 2 tâches")
+    #expect(
+      example.words.spoken(example.document.events[1], isInProgress: false, others: 1)
+        == "Analyse, Amphi A, de 10:15 à 12:15, 1 autre cours")
   }
 }

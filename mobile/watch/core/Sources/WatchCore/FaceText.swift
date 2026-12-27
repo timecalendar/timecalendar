@@ -85,7 +85,7 @@ public struct FaceText: Equatable, Sendable {
 
 extension WatchWords {
   /// One sentence of VoiceOver for a card of the list.
-  public func spoken(_ event: WatchEvent, isInProgress: Bool) -> String {
+  public func spoken(_ event: WatchEvent, isInProgress: Bool, others: Int = 0) -> String {
     let (start, end) = (hour(event.startsAt), hour(event.endsAt))
     return [
       isInProgress ? now : nil,
@@ -93,6 +93,7 @@ extension WatchWords {
       room(event.location),
       say("de \(start) à \(end)", "from \(start) to \(end)"),
       event.isExam ? exam : nil,
+      others > 0 ? String(self.others(others).dropFirst()) : nil,
       event.tasksLeft > 0 ? tasks(event.tasksLeft) : nil,
     ].compactMap { $0 }.joined(separator: ", ")
   }

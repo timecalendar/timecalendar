@@ -35,8 +35,13 @@ import Testing
       let days = agenda.days.map { ($0.name(example.words), $0.lines(example.words)) }
       #expect(Dictionary(uniqueKeysWithValues: days) == moment.days, comment)
       #expect(agenda.days == agenda.days.sorted { $0.day < $1.day }, comment)
-      #expect(example.words.ending(agenda.ending) == moment.ending, comment)
+      #expect(written(example.words.ending(agenda.ending)) == moment.ending, comment)
     }
+  }
+
+  /// The examples are written with usual spaces.
+  private func written(_ text: String) -> String {
+    text.replacingOccurrences(of: "\u{A0}", with: " ")
   }
 
   private func rule(_ face: Face) -> String {
@@ -51,7 +56,7 @@ import Testing
 
   private func rectangle(_ text: FaceText, isOld: Bool, _ words: WatchWords) -> String {
     [
-      text.message, text.when, text.name, text.room, text.isExam ? words.exam : nil, text.others,
+      text.message.map(written), text.when, text.name, text.room, text.isExam ? words.exam : nil, text.others,
       isOld ? "old" : nil,
     ].compactMap { $0 }.joined(separator: " | ")
   }
@@ -59,7 +64,7 @@ import Testing
   private func small(_ text: FaceText) -> String {
     let hour = [text.isEnd ? "ends" : nil, text.shortDay, text.hour]
       .compactMap { $0 }.joined(separator: " ")
-    return [text.message, hour.isEmpty ? nil : hour, text.small]
+    return [text.message.map(written), hour.isEmpty ? nil : hour, text.small]
       .compactMap { $0 }.joined(separator: " | ")
   }
 }
