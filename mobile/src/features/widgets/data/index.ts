@@ -16,6 +16,12 @@ export {
 } from "./publisher"
 export { readWidgetSnapshot } from "./read-snapshot"
 export {
+  describeEvent,
+  type EventDescription,
+  type EventMarks,
+  readShownEvents,
+} from "./shown-events"
+export {
   buildWidgetSnapshot,
   type BuildWidgetSnapshotInput,
   selectWidgetEvents,

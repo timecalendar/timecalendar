@@ -16,6 +16,7 @@ import {
 } from "@/features/calendar/data/sync/sync"
 import { hideClass } from "@/features/class-marks/data"
 import { addTask } from "@/features/event-checklists/data"
+import { resetWatchForTests } from "@/features/watch/data/send"
 import type { WidgetSnapshotV1 } from "@/features/widgets/data"
 import {
   clearBackendResetJournal,
@@ -29,6 +30,7 @@ import {
   clientOf,
   migrateAppDatabase,
 } from "@/test-support/app-database"
+import { falseWatch, NO_APP } from "@/test-support/false-watch"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { refreshAnswer } from "@/test-support/refresh-answer"
 import { readQueue, signIn } from "@/test-support/sync-memory"
@@ -86,6 +88,13 @@ const mockSetSnapshot = jest.fn((_json: string) => Promise.resolve())
 jest.mock("../../../../modules/schedule-widget", () => ({
   setSnapshot: (json: string) => mockSetSnapshot(json),
 }))
+
+jest.mock("@/features/watch/data/native-bridge", () => {
+  const { nativeBridge } = jest.requireActual<
+    typeof import("@/test-support/false-watch")
+  >("@/test-support/false-watch")
+  return nativeBridge
+})
 
 /** A Monday morning. */
 const NOW = Date.parse("2026-10-26T05:00:00.000Z")
@@ -205,6 +214,9 @@ beforeEach(() => {
   asked = []
   mockSteps = []
   mockResults = {}
+  falseWatch.reset()
+  falseWatch.tell(NO_APP)
+  resetWatchForTests()
 })
 afterEach(() => {
   clientOf(db).onExecute = undefined
@@ -305,11 +317,45 @@ describe("with a timetable", () => {
         "refresh events-ready",
         "summary read",
         "widgets done",
+        "watch done",
         "m-1 finished",
       ])
       expect(mockResults).toEqual({ "m-1": "newData" })
     },
   )
+
+  describe("with a watch", () => {
+    beforeEach(() => falseWatch.tell({ isAppInstalled: true }))
+    const roomsOnWatch = () =>
+      falseWatch.sent.map(({ document }) => document.events[0]?.location)
+
+    it("gives it the new room too, and the recorder has the revision", async () => {
+      await receive("m-1")
+      expect(roomsOnWatch()).toEqual(["B12"])
+      const { revision } = falseWatch.sent[0]!.document
+      expect(revision).toBe(NOW)
+      expect(steps()).toContain(
+        `watch document ${revision} sent context, 1000 bytes`,
+      )
+      expect(steps().at(-1)).toBe("m-1 finished")
+      expect(steps().join()).not.toMatch(/algebra|B12/)
+    })
+
+    it("does not make the widgets wait, and ends in time without an answer", async () => {
+      falseWatch.onSend = never
+      await settle(receive("m-1"))
+      expect(secondOf("widgets done")).toBe(0)
+      expect(secondOf("m-1 finished")).toBe(23)
+      expect(mockResults).toEqual({ "m-1": "newData" })
+    })
+
+    it("gets its document when the widgets never answer", async () => {
+      mockSetSnapshot.mockReturnValueOnce(never())
+      await settle(receive("m-1"))
+      expect(roomsOnWatch()).toEqual(["B12"])
+      expect(secondOf("watch done")).toBe(0)
+    })
+  })
 
   it("gives the widgets their next classes when nothing changed", async () => {
     server.mockImplementation(async () => algebraIn("A01"))
@@ -792,7 +838,8 @@ describe("with a timetable", () => {
   it("ends the message when the widgets fail, and when they never answer", async () => {
     mockSetSnapshot.mockRejectedValueOnce(new Error("no widget"))
     await receive("m-1")
-    expect(steps().slice(-2)).toEqual(["failed: widgets", "m-1 finished"])
+    expect(steps()).toContain("failed: widgets")
+    expect(steps().at(-1)).toBe("m-1 finished")
 
     mockSetSnapshot.mockReturnValueOnce(new Promise(() => undefined))
     await settle(receive("m-2"))

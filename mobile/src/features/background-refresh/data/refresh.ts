@@ -11,6 +11,7 @@ import {
 import { startClassMarks } from "@/features/class-marks/data"
 import { isBackendResetCut } from "@/features/environment/data/reset-cut"
 import { isLegacyImportSettled } from "@/features/legacy-migration/data/runtime"
+import { updateWatch } from "@/features/watch/data"
 import {
   readWidgetSnapshot,
   setWidgetSnapshot,
@@ -26,6 +27,8 @@ type Receiver = (summary: WidgetSnapshotV1) => Promise<void>
 /** Who gets the next classes after a refresh in the background. None waits for another. */
 const RECEIVERS: Readonly<Record<string, Receiver>> = {
   widgets: (summary) => setWidgetSnapshot(JSON.stringify(summary)),
+  // It reads its own 14 days, only for a student who has a watch.
+  watch: updateWatch,
 }
 
 async function giveToAll(summary: WidgetSnapshotV1): Promise<void> {

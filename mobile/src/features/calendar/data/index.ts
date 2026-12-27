@@ -30,6 +30,7 @@ export {
   dayKey,
   dayKeyToDate,
   minuteOfDayInZone,
+  shiftDayKey,
   startOfDayInZone,
   utcDayKey,
   zoneOffsetMinutes,
@@ -51,6 +52,7 @@ export {
   type CalendarEventRejectionReason,
   decodePersonalEventRows,
   decodeSyncedEventRows,
+  type DecodeOptions,
 } from "./event-decoder"
 export {
   type EventDetails,

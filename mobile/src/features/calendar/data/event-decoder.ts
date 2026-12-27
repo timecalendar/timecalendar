@@ -101,6 +101,14 @@ function isUtcMidnight(date: Date): boolean {
   )
 }
 
+/**
+ * A row that ends before it starts is a mistake of its author. A screen leaves it out. The
+ * watch is told of it, and says that the hours of these days must be checked.
+ */
+export interface DecodeOptions {
+  withWrongHours?: boolean
+}
+
 function decodeRows<Row>(
   rows: readonly Row[],
   decode: (row: Row) => CalendarEvent | CalendarEventRejectionReason,
@@ -118,6 +126,7 @@ function decodeRows<Row>(
 
 export function decodeSyncedEventRows(
   rows: readonly SyncedRow[],
+  { withWrongHours = false }: DecodeOptions = {},
 ): CalendarEventDecodeResult {
   return decodeRows(rows, (row) => {
     const uid = optionalString(row.uid)
@@ -127,10 +136,12 @@ export function decodeSyncedEventRows(
     if (startsAt === undefined) return "invalid-start"
     const endsAt = parseDate(row.endsAt)
     if (endsAt === undefined) return "invalid-end"
-    if (endsAt.getTime() < startsAt.getTime())
-      return row.allDay ? "invalid-date-range" : "reversed-range"
-    if (row.allDay && endsAt.getTime() === startsAt.getTime())
-      return "invalid-date-range"
+    if (!withWrongHours) {
+      if (endsAt.getTime() < startsAt.getTime())
+        return row.allDay ? "invalid-date-range" : "reversed-range"
+      if (row.allDay && endsAt.getTime() === startsAt.getTime())
+        return "invalid-date-range"
+    }
 
     const common = {
       version: 1 as const,
@@ -165,6 +176,7 @@ export function decodeSyncedEventRows(
 
 export function decodePersonalEventRows(
   rows: readonly PersonalEventRow[],
+  { withWrongHours = false }: DecodeOptions = {},
 ): CalendarEventDecodeResult {
   return decodeRows(rows, (row) => {
     const uid = optionalString(row.uid)
@@ -173,7 +185,8 @@ export function decodePersonalEventRows(
     if (startsAt === undefined) return "invalid-start"
     const endsAt = parseDate(row.endsAt)
     if (endsAt === undefined) return "invalid-end"
-    if (endsAt.getTime() < startsAt.getTime()) return "reversed-range"
+    if (!withWrongHours && endsAt.getTime() < startsAt.getTime())
+      return "reversed-range"
 
     return {
       version: 1,

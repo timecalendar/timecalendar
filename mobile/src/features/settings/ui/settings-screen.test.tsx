@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/react-native"
+import { act, fireEvent, render } from "@testing-library/react-native"
 import {
   createStandInClient,
   IDENTITIES,
@@ -15,6 +15,7 @@ import {
 } from "@/features/calendar-sources"
 import { getShowWeekends, SETTINGS_KEYS } from "@/features/settings/prefs"
 import { remove } from "@/storage"
+import { falseWatch, NO_APP } from "@/test-support/false-watch"
 import { usePlatform } from "@/test-support/platform"
 import { IconTileTones } from "@/theme"
 
@@ -41,6 +42,13 @@ jest.mock("@/features/account/data/use-is-account-offered", () => ({
   useIsAccountOffered: () => mockOffered(),
 }))
 
+jest.mock("@/features/watch/data/native-bridge", () => {
+  const { nativeBridge } = jest.requireActual<
+    typeof import("@/test-support/false-watch")
+  >("@/test-support/false-watch")
+  return nativeBridge
+})
+
 const mockCalendars = useUserCalendars as jest.Mock
 const mockLoaded = useUserCalendarsLoaded as jest.Mock
 const mockActivityState = useActivityState as jest.Mock
@@ -53,6 +61,8 @@ beforeEach(() => {
   mockCapability = "production"
   mockOffered.mockReturnValue(false)
   mockPush.mockReset()
+  falseWatch.reset()
+  falseWatch.tell(NO_APP)
   remove(SETTINGS_KEYS.showWeekends)
 })
 
@@ -245,5 +255,31 @@ describe("SettingsView pane presentation", () => {
     await fireEvent.press(view.getByTestId("settings-pane-header-close"))
     expect(propOnClose).toHaveBeenCalledTimes(1)
     expect(paneOnClose).not.toHaveBeenCalled()
+  })
+})
+
+describe("the help about the watch", () => {
+  const LINES = ["settings-watch-face", "settings-watch-closed-app"]
+
+  it("is not there without our app on a watch, and comes with it", async () => {
+    const view = await render(<SettingsScreen />)
+    for (const id of LINES) expect(view.queryByTestId(id)).toBeNull()
+    await act(async () => falseWatch.tell({ isAppInstalled: true }))
+    for (const id of LINES) expect(view.getByTestId(id)).toBeOnTheScreen()
+    // A session that is not ready says nothing about the app.
+    await act(async () => falseWatch.tell({ isSettled: false, ...NO_APP }))
+    expect(view.getByTestId(LINES[0]!)).toBeOnTheScreen()
+    await act(async () => falseWatch.tell({ isSettled: true }))
+    expect(view.queryByTestId(LINES[0]!)).toBeNull()
+  })
+
+  describe("on Android", () => {
+    usePlatform("android")
+    it("never comes", async () => {
+      falseWatch.tell({ isAppInstalled: true })
+      const view = await render(<SettingsScreen />)
+      expect(view.queryByTestId(LINES[0]!)).toBeNull()
+      expect(falseWatch.questions).toBe(0)
+    })
   })
 })

@@ -6,3 +6,5 @@ export {
   type WatchEventV1,
   type WatchInstant,
 } from "./document"
+export { clearWatch, updateWatch } from "./send"
+export { useHasWatchApp, useWatchSync } from "./use-watch-sync"

@@ -43,6 +43,7 @@ export {
   findAll,
   getById,
   readPersonalEventRowsInRange,
+  readWrongPersonalEventRowsInRange,
   withMarks,
 } from "./repository"
 export {

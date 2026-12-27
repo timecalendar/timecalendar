@@ -5,6 +5,7 @@ import {
 } from "expo-notifications"
 
 import { resetClassReminderRuntimeState } from "@/features/class-reminders/data"
+import { clearWatch } from "@/features/watch/data"
 import { clearSnapshot } from "@/features/widgets/data/native-bridge"
 import { recordUnknownError } from "@/firebase"
 
@@ -29,6 +30,7 @@ jest.mock("@/features/widgets/data/native-bridge", () => ({
   clearSnapshot: jest.fn(() => Promise.resolve()),
   setSnapshot: jest.fn(() => Promise.resolve()),
 }))
+jest.mock("@/features/watch/data", () => ({ clearWatch: jest.fn() }))
 jest.mock("@/firebase", () => ({
   ...jest.requireActual("@/firebase"),
   recordUnknownError: jest.fn(),
@@ -52,10 +54,11 @@ beforeEach(() => {
     )
 })
 
-it("wipes the widget snapshot and every class reminder, and nothing else", async () => {
+it("wipes the widget snapshot, the watch and every class reminder, and nothing else", async () => {
   await resetDeviceScheduleSurfaces()
 
   expect(clearSnapshot).toHaveBeenCalledTimes(1)
+  expect(clearWatch).toHaveBeenCalledTimes(1)
   expect(
     jest.mocked(cancelScheduledNotificationAsync).mock.calls.map(([id]) => id),
   ).toEqual([

@@ -18,6 +18,7 @@ import {
 import { isDeveloperSurfaceEnabled } from "@/features/developer"
 import { deriveCalendarSummary } from "@/features/settings/data"
 import { useShowWeekendsPreference } from "@/features/settings/prefs"
+import { WatchHelpSection } from "@/features/watch"
 import { useWorkspaceNavigation } from "@/workspace"
 
 // iOS tiles carry semantic Settings-style tones (decision 4B); Android ignores
@@ -234,6 +235,7 @@ export function SettingsView({
           })}
         </NativeListSection>
       ))}
+      <WatchHelpSection />
       {showDeveloperTools ? (
         <NativeListSection
           title={t("settingsHub.section.developer")}
