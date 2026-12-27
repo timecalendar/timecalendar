@@ -98,6 +98,9 @@ describe("the addresses of a school", () => {
     await find({ addresses: ["1.1.1.1"] })
     expect((await find(next)).found).toBe(reason)
     expect((await find(slow)).took).toBe(2_000)
+    // The same news, too late for this lookup, counts for the next one.
+    expect((await find({ ...next, after: 2_000 })).found).toEqual(["1.1.1.1"])
+    expect((await find(slow)).took).toBe(2_000)
   })
 
   it("forgets an address after a day", async () => {
