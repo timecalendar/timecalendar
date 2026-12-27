@@ -43,7 +43,7 @@ describe("the items that the account refused", () => {
     )
     const sheet = await openSheet()
     await waitFor(() =>
-      expect(sheet).toHaveTextContent("4 éléments ne sont pas synchronisés."),
+      expect(sheet).toHaveTextContent("4 éléments ne sont pas synchronisés"),
     )
     await press("Voir")
     const list = await dialog(/ne sont pas synchronisés/)
@@ -173,7 +173,7 @@ describe("the items that the account refused", () => {
     open(stateOf([refusedFor("too_long")]))
     await waitFor(async () =>
       expect(await openSheet()).toHaveTextContent(
-        "1 élément est trop long pour être synchronisé.",
+        "1 élément est trop long pour être synchronisé",
       ),
     )
   })

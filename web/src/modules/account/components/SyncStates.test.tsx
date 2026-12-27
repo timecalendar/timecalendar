@@ -8,8 +8,7 @@ import { menuItem, open, openSheet } from "../testing/accountTests"
 
 const PAUSED =
   "Synchronisation en pause. Vos modifications restent dans ce navigateur."
-const LIMIT =
-  "Cette session dure 12 heures au plus. Ce qui n’est pas envoyé d’ici là sera perdu."
+const LIMIT = "Ce qui n’est pas envoyé dans les 12 heures sera perdu."
 const { sessionEnded, notStarted, updateRequired, upToDate } = STATES
 
 describe("the line of the sidebar", () => {
@@ -59,7 +58,7 @@ it.each([
   ["device", "Elles sont toujours ici. Reprenez la synchronisation"],
   [
     "nothing",
-    "Elles sont toujours sur cette page. Gardez-la ouverte, et reprenez la synchronisation pour les remettre dans votre compte.",
+    "Elles sont toujours sur cette page. Gardez-la ouverte et reprenez la synchronisation.",
   ],
 ] as const)(
   "says where the data is when our server lost the account: %s",

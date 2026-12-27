@@ -73,7 +73,7 @@ export function AccountGonePageUI({
           <CheckRounded />
         )
       }
-      tone={isCleaned === false ? "error" : isOther ? "warning" : "success"}
+      tone={isCleaned === false ? "danger" : isOther ? "warning" : "success"}
       title={title()}
       action={
         isCleaned === false ? (

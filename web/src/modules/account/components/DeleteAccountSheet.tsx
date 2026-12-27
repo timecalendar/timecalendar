@@ -19,7 +19,7 @@ export function DeleteAccountSheet({ open, onClose }: DeleteAccountSheetProps) {
       onClose={onClose}
       dismissDisabled={deletion.isRunning}
       title={t("delete.title")}
-      symbol={{ icon: <DeleteOutlineRounded />, tone: "error" }}
+      symbol={{ icon: <DeleteOutlineRounded />, tone: "danger" }}
       width={420}
     >
       <DeleteAccountQuestion deletion={deletion} onClose={onClose} />

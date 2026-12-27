@@ -7,7 +7,7 @@ import type { KeptAccountQuestion } from "../data/accountSource"
 import { gonePage, names, open, press, reload } from "../testing/accountTests"
 import { makeQuestion } from "../testing/fakeAccount"
 
-const TITLE = "Ce navigateur garde déjà un autre compte"
+const TITLE = "Un autre compte est déjà ici"
 const CANCEL = "Annuler"
 const REMOVE = "Retirer et continuer"
 const ANYWAY = "Retirer quand même"
@@ -34,11 +34,9 @@ const answers = (...list: KeptAccountAnswer[]) => {
 describe("a browser that keeps another account", () => {
   it("says who has just signed in, and nothing of the other person", async () => {
     const { account, page } = await ask()
+    expect(page).toHaveTextContent("noe.b@example.fr")
     expect(page).toHaveTextContent(
-      "Vous êtes connecté avec Google : noe.b@example.fr",
-    )
-    expect(page).toHaveTextContent(
-      "Pour continuer, retirez d’abord de ce navigateur les données de l’autre compte. L’autre compte ne change pas.",
+      "Pour continuer, retirez ses données de ce navigateur. L’autre compte ne change pas.",
     )
     expect(screen.queryByRole("alert")).toBeNull()
     expect(document.body).not.toHaveTextContent("lea.m@example.fr")
@@ -50,7 +48,7 @@ describe("a browser that keeps another account", () => {
     const { page } = await ask({
       identity: { method: "apple", person: "noe", address: null },
     })
-    expect(page).toHaveTextContent("avec Apple (adresse masquée)")
+    expect(page).toHaveTextContent("Adresse masquée")
   })
 
   it("offers to cancel first, and says what that does", async () => {
@@ -82,7 +80,7 @@ describe("a browser that keeps another account", () => {
   it.each([
     [1, "1 modification n’est pas dans l’autre compte."],
     [3, "3 modifications ne sont pas dans l’autre compte."],
-    [null, "Nous ne savons pas si toutes ses modifications"],
+    [null, "Certaines modifications ne sont peut-être pas"],
   ])("warns when %s edits would be lost", async (unsent, text) => {
     const remove = answers({ status: "done" })
     await ask({ unsent, remove })
@@ -134,7 +132,7 @@ describe("a browser that keeps another account", () => {
     expect(remove).toHaveBeenCalledOnce()
 
     await press(ANYWAY)
-    await screen.findByText(/^Nous ne savons pas/)
+    await screen.findByText(/^Certaines modifications/)
     await press(ANYWAY)
     expect(remove.mock.calls).toEqual([[0], [2], [null]])
   })
