@@ -922,6 +922,21 @@ describe("AgendaList scrolling", () => {
       expect(scrollToLocation).not.toHaveBeenCalled()
     })
 
+    describe("on Android", () => {
+      usePlatform("android")
+
+      it("asks again for a day that was on screen, then left it", async () => {
+        const view = await open()
+        await report(383, 1113)
+        await showSections(view, [0, 1])
+        await wait(200)
+        scrollToLocation.mockClear()
+        await showSections(view, [0])
+        await wait(200)
+        expect(sectionIndices()).toEqual([1])
+      })
+    })
+
     it("repeats nothing for a list shorter than the screen", async () => {
       await open(600)
       await report(0, 500)
@@ -1073,6 +1088,36 @@ describe("AgendaList scrolling", () => {
       expect(sectionIndices()).toEqual([1])
       expect(isHidden()).toBe(true)
       await showSections(view, [1])
+      expect(isHidden()).toBe(false)
+    })
+
+    it("opens on the focus day when a sync empties the list on the way", async () => {
+      const view = await render(agenda(events))
+      await layOut()
+      await fireEvent(list(), "contentSizeChange", 400, 1113)
+      await flushFrames()
+      await view.rerender(agenda([]))
+      await wait(6000)
+      scrollToLocation.mockClear()
+
+      await view.rerender(agenda(events))
+      expect(isHidden()).toBe(false)
+      await flushFrames()
+      expect(sectionIndices()).toEqual([1])
+      // This opening has its own checks: the phone has not answered yet.
+      await wait(200)
+      await wait(200)
+      expect(sectionIndices().length).toBeGreaterThan(1)
+    })
+
+    it("hides nothing once the time of the opening is over", async () => {
+      const view = await render(agenda(events))
+      await layOut()
+      await flushFrames()
+      // The focus day is the first one for a while: nothing to hide.
+      await view.rerender(agenda(events.slice(1)))
+      await wait(5000)
+      await view.rerender(agenda(events))
       expect(isHidden()).toBe(false)
     })
 

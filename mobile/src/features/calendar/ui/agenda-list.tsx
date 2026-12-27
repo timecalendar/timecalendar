@@ -250,9 +250,9 @@ export function AgendaList({
   // The waits of the opening start here and not at mount: a busy phone can lay
   // the list out seconds later, and nothing scrolls before.
   const [laidOut, setLaidOut] = useState(false)
-  // The day section the opening scroll is heading for: until it is on screen
-  // the list still shows its first days, which must not offer Today.
-  const [openingTargetKey, setOpeningTargetKey] = useState<string | null>(null)
+  // How many times the opening scroll started: each start gets its own checks
+  // and its own end.
+  const [openings, setOpenings] = useState(0)
   // The day the opening scroll must put at the top. A native scroll stops at
   // the end of the rows rendered so far, and the list renders the rest later,
   // so the scroll is repeated as the list grows until that day is the first
@@ -394,7 +394,7 @@ export function AgendaList({
         openOn(targetSectionKey)
         // Settled once the target section is on screen (below), the user
         // scrolls, or the fallback elapses.
-        setOpeningTargetKey(targetSectionKey)
+        setOpenings((count) => count + 1)
       } else {
         setOpeningScrollDone(true)
       }
@@ -403,12 +403,15 @@ export function AgendaList({
   }, [ready, hasSections, targetSection, targetSectionKey, openOn])
 
   // A sync can add the focus day, or remove the day found in its place, while
-  // the opening is still on its way there.
+  // the opening is still on its way there. When it leaves no day at all, the
+  // opening starts again with the first days that come back.
   useEffect(() => {
     const held = openingHoldKeyRef.current
-    if (held === null || targetSectionKey === undefined) return
-    if (held !== targetSectionKey) openOn(targetSectionKey)
-  }, [targetSectionKey, openOn])
+    if (held === null || held === targetSectionKey) return
+    if (targetSectionKey !== undefined) return openOn(targetSectionKey)
+    stopAutoScroll()
+    scrolled.current = false
+  }, [targetSectionKey, openOn, stopAutoScroll])
 
   // Until the opening scroll lands, the list shows days that nobody asked for.
   const isOpening = targetSection > 0 && !openingScrollDone
@@ -429,7 +432,7 @@ export function AgendaList({
   // reports the scroll range the app knows. The opening is over after a while,
   // wherever it landed.
   useEffect(() => {
-    if (openingTargetKey === null || !laidOut) return
+    if (openings === 0 || !laidOut) return
     let seenKey: string | null = null
     const check = setInterval(() => {
       const landed = landedKeyRef.current
@@ -447,10 +450,12 @@ export function AgendaList({
         seenKey = key
         setOpeningScrollDone(true)
       }
-      // A scroll to a guessed place can stop on other days for good. A day that
-      // was on screen and left it is the user's doing: a tap on the status bar
-      // of the iPhone is only reported once the list is at its top.
-      const isElsewhere = visible.length > 0 && seenKey !== key
+      // A scroll to a guessed place can stop on other days for good. On the
+      // iPhone, a day that was on screen and left it is the user's doing: a tap
+      // on the status bar is only reported once the list is at its top.
+      const hasLeft = Platform.OS === "ios" && seenKey === key
+      const isElsewhere =
+        visible.length > 0 && !visible.includes(key) && !hasLeft
       const { content, view } = listSizeRef.current
       if (view === 0 || retryFrameRef.current !== null) return
       if (
@@ -465,13 +470,15 @@ export function AgendaList({
       // While the hold lasts, a queued scroll is always its own.
       if (openingHoldKeyRef.current !== null || landedKeyRef.current !== null)
         stopAutoScroll()
+      // Nothing scrolls from here on, so nothing may hide the list again.
+      setOpeningScrollDone(true)
       clearInterval(check)
     }, OPENING_HOLD_MS)
     return () => {
       clearInterval(check)
       clearTimeout(end)
     }
-  }, [openingTargetKey, laidOut, scrollToDay, stopAutoScroll])
+  }, [openings, laidOut, scrollToDay, stopAutoScroll])
 
   // Scrolls to `key` on the next frame, unless the user takes over before it.
   // Only the latest request is kept.
