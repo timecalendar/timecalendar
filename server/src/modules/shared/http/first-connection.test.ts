@@ -190,11 +190,11 @@ describe("connections to a school over paths that can be blocked", () => {
     ) => {
       setTimeout(
         () => callback(null, [{ address: "127.0.0.1", family: 4 }]),
-        1_000,
+        1_200,
       )
     }) as never)
     expect(await read({}, "new.localhost")).toBe("calendar")
-    expect(lookup).toHaveBeenCalledTimes(1)
+    await wait(1_000)
     expect(sockets).toHaveLength(1)
     lookup.mockRestore()
   })

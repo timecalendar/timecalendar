@@ -7,8 +7,9 @@ import {
 } from "modules/shared/http/link-refusal"
 import { addressRefusal } from "modules/shared/http/public-address"
 
-/** The time a name server gets when we already know an address of the name. */
-export const KNOWN_ADDRESS_DELAY_MS = 500
+/** The time a lookup gets before we do something else about the name. */
+export const SLOW_LOOKUP_MS = 500
+const MAX_LOOKUPS = 3
 const KNOWN_ADDRESS_MAX_AGE_MS = 24 * 60 * 60 * 1000
 const MAX_KNOWN_NAMES = 1_000
 
@@ -51,8 +52,11 @@ const unresolved = (code?: string) =>
  *
  * The name servers of some schools lose the questions of our host: in December
  * 2026, one new lookup in three took 2 to 4 seconds for one of them. The last
- * good answer replaces a slow lookup, or one that failed for the moment. A name
- * that no longer exists, or now leads to a refused address, still fails.
+ * good answer replaces a slow lookup, or one that failed for the moment. Without
+ * one, the same question asked again mostly gets its answer at once. Only then:
+ * each lookup holds one of the few threads of the process until it ends.
+ *
+ * A name that no longer exists, or now leads to a refused address, still fails.
  */
 export const lookupPublicAddress: LookupFunction = (
   hostname,
@@ -60,10 +64,13 @@ export const lookupPublicAddress: LookupFunction = (
   callback,
 ) => {
   let isAnswered = false
+  let started = 0
+  let pending = 0
+
   const answer = (error: Error | null, addresses: dns.LookupAddress[] = []) => {
     if (isAnswered) return
     isAnswered = true
-    clearTimeout(timer)
+    clearInterval(timer)
     if (error) callback(error, "")
     else if (options.all) callback(null, addresses)
     else callback(null, addresses[0].address, addresses[0].family)
@@ -75,21 +82,30 @@ export const lookupPublicAddress: LookupFunction = (
     answer(null, addresses)
   }
 
-  const timer = setTimeout(
-    () => answerWithKnown("slow"),
-    KNOWN_ADDRESS_DELAY_MS,
-  )
-  dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
-    // The name server had a problem: this says nothing about the name.
-    if (error?.code === "EAI_AGAIN") answerWithKnown("failed")
-    else known.delete(hostname)
-    if (error) return answer(unresolved(error.code))
-    if (addresses.length === 0) return answer(unresolved("ENOTFOUND"))
-    for (const { address } of addresses) {
-      const reason = addressRefusal(address)
-      if (reason) return answer(new LinkRefusedError(reason))
-    }
-    remember(hostname, addresses)
-    answer(null, addresses)
-  })
+  const ask = () => {
+    started++
+    pending++
+    dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
+      pending--
+      // The name server had a problem: this says nothing about the name.
+      if (error?.code === "EAI_AGAIN") {
+        answerWithKnown("failed")
+        if (pending > 0) return
+      } else known.delete(hostname)
+      if (error) return answer(unresolved(error.code))
+      if (addresses.length === 0) return answer(unresolved("ENOTFOUND"))
+      for (const { address } of addresses) {
+        const reason = addressRefusal(address)
+        if (reason) return answer(new LinkRefusedError(reason))
+      }
+      remember(hostname, addresses)
+      answer(null, addresses)
+    })
+  }
+
+  const timer = setInterval(() => {
+    answerWithKnown("slow")
+    if (!isAnswered && started < MAX_LOOKUPS) ask()
+  }, SLOW_LOOKUP_MS)
+  ask()
 }
