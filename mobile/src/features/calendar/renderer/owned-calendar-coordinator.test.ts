@@ -175,18 +175,48 @@ describe("useOwnedCalendarCoordinator", () => {
       },
     )
 
-    it("sends iOS the first place after the view exists, and never again", async () => {
-      jest.replaceProperty(Platform, "OS", "ios")
-      const { result } = await renderMeasured()
-      // Noon, at 30 % of the screen.
-      expect(scrollTo).toHaveBeenLastCalledWith({ y: 480, animated: false })
+    // React Native keeps its own orders in line: the last one must carry the
+    // last place, even when all of them wait for the view.
+    it.each([
+      [
+        "a finger is on the timeline",
+        (result: { current: ReturnType<typeof useOwnedCalendarCoordinator> }) =>
+          result.current.nativeScrollGesture.handlers.onBegin?.(
+            {} as Parameters<
+              NonNullable<
+                typeof result.current.nativeScrollGesture.handlers.onBegin
+              >
+            >[0],
+          ),
+      ],
+      [
+        "a zoom command",
+        (result: { current: ReturnType<typeof useOwnedCalendarCoordinator> }) =>
+          result.current.requestZoom("in"),
+      ],
+    ])(
+      "sends iOS the place of every new size through React Native, until %s",
+      async (_, takeOver) => {
+        jest.replaceProperty(Platform, "OS", "ios")
+        const { result } = await renderMeasured()
+        // Noon, at 30 % of the screen.
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 480, animated: false })
+        scrollTo.mockClear()
 
-      scrollTo.mockClear()
-      await act(async () =>
-        result.current.onViewportGeometryChange({ ...geometry, height: 700 }),
-      )
-      expect(scrollTo).not.toHaveBeenCalled()
-    })
+        const resize = (height: number) =>
+          act(async () =>
+            result.current.onViewportGeometryChange({ ...geometry, height }),
+          )
+        await resize(700)
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+        // The hour at the centre stays there: half of the lost 100 points.
+        expect(scrollTo).toHaveBeenLastCalledWith({ y: 530, animated: false })
+
+        await act(async () => takeOver(result))
+        await resize(600)
+        expect(scrollTo).toHaveBeenCalledTimes(1)
+      },
+    )
 
     it("abandons a pinch held before the first measurement and still runs Android's initial seek", async () => {
       jest.replaceProperty(Platform, "OS", "android")

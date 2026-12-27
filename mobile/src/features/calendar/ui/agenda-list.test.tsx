@@ -670,6 +670,7 @@ describe("AgendaList scrolling", () => {
   it.each([
     ["a drag", "agenda-section-list", "scrollBeginDrag"],
     ["a touch", "agenda-section-list", "touchStart"],
+    ["a tap on the status bar", "agenda-section-list", "scrollToTop"],
     ["Show earlier days", "agenda-show-earlier", "press"],
     ["Show more days", "agenda-show-later", "press"],
   ])("stops repeating the opening scroll after %s", async (_, id, action) => {
@@ -909,6 +910,18 @@ describe("AgendaList scrolling", () => {
       expect(sectionIndices()).toEqual([1])
     })
 
+    it("lets the list leave a day that was on screen, as the status bar does", async () => {
+      const view = await open()
+      await report(383, 1113)
+      await showSections(view, [0, 1])
+      await wait(200)
+      scrollToLocation.mockClear()
+      // On its way to the top: the phone reports the tap only once there.
+      await showSections(view, [0])
+      await wait(400)
+      expect(scrollToLocation).not.toHaveBeenCalled()
+    })
+
     it("repeats nothing for a list shorter than the screen", async () => {
       await open(600)
       await report(0, 500)
@@ -967,7 +980,14 @@ describe("AgendaList scrolling", () => {
           await fireEvent(list(), "scrollBeginDrag")
         },
       ],
-      ["the scroll never answers", () => wait(OPENING_SCROLL_SETTLE_MS)],
+      [
+        "the scroll has not answered for 4 seconds",
+        async () => {
+          await wait(3900)
+          expect(isHidden()).toBe(true)
+          await wait(100)
+        },
+      ],
     ])("hides the first days, and shows the list once %s", async (_, land) => {
       const view = await render(agenda(events))
       expect(isHidden()).toBe(true)
@@ -1014,6 +1034,59 @@ describe("AgendaList scrolling", () => {
       expect(isHidden()).toBe(true)
       await showSections(view, [1])
       expect(isHidden()).toBe(false)
+    })
+
+    it("still appears when a second link asks for the same day", async () => {
+      const ref = createRef<AgendaListHandle>()
+      const view = await render(agenda(events, ref))
+      await layOut()
+      await flushFrames()
+      scrollToLocation.mockClear()
+      await act(async () => ref.current?.scrollToFocus())
+      expect(sectionIndices()).toEqual([1])
+      expect(isHidden()).toBe(true)
+      await showSections(view, [1])
+      expect(isHidden()).toBe(false)
+    })
+
+    it("appears at once when Today is asked for", async () => {
+      const ref = createRef<AgendaListHandle>()
+      await render(agenda(events, ref))
+      await layOut()
+      await flushFrames()
+      await act(async () => ref.current?.scrollToToday())
+      expect(isHidden()).toBe(false)
+    })
+
+    it.each([
+      ["adds the focus day", [at("b", "2026-06-16"), at("c", "2026-06-20")]],
+      ["removes the day it heads for", [at("d", "2026-06-25")]],
+    ])("heads for the right day when a sync %s", async (_, synced) => {
+      const first = at("a", "2026-06-10")
+      const view = await render(agenda([first, at("c", "2026-06-20")]))
+      await layOut()
+      await flushFrames()
+      expect(sectionIndices()).toEqual([1])
+      scrollToLocation.mockClear()
+
+      await view.rerender(agenda([first, ...synced]))
+      expect(sectionIndices()).toEqual([1])
+      expect(isHidden()).toBe(true)
+      await showSections(view, [1])
+      expect(isHidden()).toBe(false)
+    })
+
+    it("follows no sync once the user has touched the list", async () => {
+      const first = at("a", "2026-06-10")
+      const last = at("c", "2026-06-20")
+      const view = await render(agenda([first, last]))
+      await layOut()
+      await flushFrames()
+      await fireEvent(list(), "touchStart")
+      scrollToLocation.mockClear()
+      await view.rerender(agenda([first, at("b", "2026-06-16"), last]))
+      await wait(OPENING_HOLD_MS)
+      expect(scrollToLocation).not.toHaveBeenCalled()
     })
 
     it("asks for the day again when the title bar gets its real height", async () => {

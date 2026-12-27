@@ -367,6 +367,14 @@ export function AgendaList({
     )
   })
 
+  // Heads for the day `key` until it lands: the opening, or its new day.
+  const [openOn] = useState(() => (key: string) => {
+    stopAutoScroll()
+    openingHoldKeyRef.current = key
+    scrollRetries.current = 0
+    scrollToDay(key)
+  })
+
   // Today's section, or the first day after it when today has no events.
   const todaySection = sections.findIndex((section) => section.key >= todayKey)
 
@@ -383,9 +391,7 @@ export function AgendaList({
       scrolled.current = true
       // The first section is already where the list opens.
       if (targetSection > 0 && targetSectionKey !== undefined) {
-        scrollRetries.current = 0
-        scrollToDay(targetSectionKey)
-        openingHoldKeyRef.current = targetSectionKey
+        openOn(targetSectionKey)
         // Settled once the target section is on screen (below), the user
         // scrolls, or the fallback elapses.
         setOpeningTargetKey(targetSectionKey)
@@ -394,7 +400,15 @@ export function AgendaList({
       }
     })
     return () => cancelAnimationFrame(frame)
-  }, [ready, hasSections, targetSection, targetSectionKey, scrollToDay])
+  }, [ready, hasSections, targetSection, targetSectionKey, openOn])
+
+  // A sync can add the focus day, or remove the day found in its place, while
+  // the opening is still on its way there.
+  useEffect(() => {
+    const held = openingHoldKeyRef.current
+    if (held === null || targetSectionKey === undefined) return
+    if (held !== targetSectionKey) openOn(targetSectionKey)
+  }, [targetSectionKey, openOn])
 
   // Until the opening scroll lands, the list shows days that nobody asked for.
   const isOpening = targetSection > 0 && !openingScrollDone
@@ -416,6 +430,7 @@ export function AgendaList({
   // wherever it landed.
   useEffect(() => {
     if (openingTargetKey === null || !laidOut) return
+    let seenKey: string | null = null
     const check = setInterval(() => {
       const landed = landedKeyRef.current
       if (landed !== null) {
@@ -428,9 +443,14 @@ export function AgendaList({
       if (key === null) return clearInterval(check)
       // The list is at its end: the day is on screen and will not be the first.
       const visible = visibleKeysRef.current
-      if (visible.includes(key)) setOpeningScrollDone(true)
-      // A scroll to a guessed place can stop on other days for good.
-      const isElsewhere = visible.length > 0 && !visible.includes(key)
+      if (visible.includes(key)) {
+        seenKey = key
+        setOpeningScrollDone(true)
+      }
+      // A scroll to a guessed place can stop on other days for good. A day that
+      // was on screen and left it is the user's doing: a tap on the status bar
+      // of the iPhone is only reported once the list is at its top.
+      const isElsewhere = visible.length > 0 && seenKey !== key
       const { content, view } = listSizeRef.current
       if (view === 0 || retryFrameRef.current !== null) return
       if (
@@ -478,8 +498,16 @@ export function AgendaList({
     scrollToDay(key)
   }
   useImperativeHandle(ref, () => ({
-    scrollToToday: () => requestScroll(sections[todaySection]?.key),
-    scrollToFocus: () => requestScroll(targetSectionKey),
+    scrollToToday: () => {
+      takeOver(waitingForDays)
+      requestScroll(sections[todaySection]?.key)
+    },
+    scrollToFocus: () => {
+      // A second link to the same day must not end an opening on its way.
+      const isHeld = openingHoldKeyRef.current !== null
+      if (isHeld && targetSectionKey !== undefined) openOn(targetSectionKey)
+      else requestScroll(targetSectionKey)
+    },
   }))
 
   const todaySectionKey = sections[todaySection]?.key
@@ -592,6 +620,8 @@ export function AgendaList({
           takeOver(waitingForDays)
           earlierArmed.current = true
         }}
+        // The status bar of the iPhone: no touch and no drag reach the list.
+        onScrollToTop={() => takeOver(waitingForDays)}
         onScrollToIndexFailed={(info) => {
           const key = pendingScrollKeyRef.current
           if (key === null || scrollRetries.current >= MAX_SCROLL_RETRIES)

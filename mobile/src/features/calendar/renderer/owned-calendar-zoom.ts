@@ -133,6 +133,8 @@ export function useOwnedCalendarZoom({
   const scrollLocked = useSharedValue(false)
   const verticalTouched = useSharedValue(false)
   const horizontalTouched = useSharedValue(false)
+  // Whether a finger was ever on the timeline since it opened.
+  const everTouched = useSharedValue(false)
   const scrollRevision = useSharedValue(0)
   const geometryRevision = useSharedValue(0)
   const pinchGeometryRevision = useSharedValue(0)
@@ -329,8 +331,10 @@ export function useOwnedCalendarZoom({
 
     const track = (axis: "vertical" | "horizontal", down: boolean) => {
       "worklet"
-      if (axis === "vertical") verticalTouched.set(down)
-      else horizontalTouched.set(down)
+      if (axis === "vertical") {
+        verticalTouched.set(down)
+        if (down) everTouched.set(true)
+      } else horizontalTouched.set(down)
       if (!down) unlockScrollIfReleased()
     }
     return { pinchGesture: pinch, trackNativeTouch: track }
@@ -338,6 +342,7 @@ export function useOwnedCalendarZoom({
     bottomInset,
     boundedRawOffset,
     bridge,
+    everTouched,
     focalY,
     geometryRevision,
     horizontalTouched,
@@ -583,8 +588,14 @@ export function useOwnedCalendarZoom({
     scrollRevision.set(scrollRevision.get() + 1)
     // While its main thread is busy, iOS runs a seek of the UI thread before it
     // creates the ScrollView, and drops it: the timeline then stays at 00:00.
-    // React Native sends this one after the view, with its content height.
-    if (Platform.OS === "ios" && revision === 1)
+    // React Native sends this one after the view, with its content height. It
+    // keeps its own orders in line, so every new size sends one too: else the
+    // first could run last. A finger or a zoom ends it (a zoom has a sequence).
+    if (
+      Platform.OS === "ios" &&
+      !everTouched.get() &&
+      pinchSequence.get() === 0
+    )
       scrollRef.current?.scrollTo({ y: bounded, animated: false })
     return interruptionSequence
   }
