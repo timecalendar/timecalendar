@@ -83,17 +83,20 @@ describe("what a choice of the menu means", () => {
   })
 })
 
+/** No line ends inside it. */
+const inOnePiece = (date: string) => date.replaceAll(" ", "\u00a0")
+
 describe("the dates of the form", () => {
   it.each<[Date, fr: string[], en: string[]]>([
     [
       new Date(2026, 9, 15, 18, 30),
-      ["jeu. 15 octobre 2026", "15 oct. 2026", "jeu. 15 oct."],
-      ["Thu, Oct 15, 2026", "Oct 15, 2026", "Thu Oct 15"],
+      ["jeu. 15 octobre 2026", inOnePiece("15 oct. 2026"), "jeu. 15 oct."],
+      ["Thu, Oct 15, 2026", inOnePiece("Oct 15, 2026"), "Thu Oct 15"],
     ],
     [
       new Date(2026, 9, 1),
-      ["jeu. 1er octobre 2026", "1er oct. 2026", "jeu. 1er oct."],
-      ["Thu, Oct 1, 2026", "Oct 1, 2026", "Thu Oct 1"],
+      ["jeu. 1er octobre 2026", inOnePiece("1er oct. 2026"), "jeu. 1er oct."],
+      ["Thu, Oct 1, 2026", inOnePiece("Oct 1, 2026"), "Thu Oct 1"],
     ],
   ])("writes %s", (date, fr, en) => {
     const write = (language: string) =>
@@ -101,22 +104,22 @@ describe("the dates of the form", () => {
     expect([write("fr"), write("en")]).toEqual([fr, en])
   })
 
-  it.each<[string, Date[], fr: string, en: string]>([
+  it.each<[string, Date[], fr: string[], en: string[]]>([
     [
       "in one year",
       [new Date(2026, 9, 1), new Date(2026, 9, 26)],
-      "jeu. 1er oct., lun. 26 oct.",
-      "Thu Oct 1, Mon Oct 26",
+      ["jeu. 1er oct.", "lun. 26 oct."],
+      ["Thu Oct 1", "Mon Oct 26"],
     ],
     [
       "in two years",
       [new Date(2026, 11, 31, 23, 59), new Date(2027, 0, 1)],
-      "jeu. 31 déc. 2026, ven. 1er janv. 2027",
-      "Thu Dec 31 2026, Fri Jan 1 2027",
+      ["jeu. 31 déc. 2026", "ven. 1er janv. 2027"],
+      ["Thu Dec 31 2026", "Fri Jan 1 2027"],
     ],
-    ["of nothing", [], "", ""],
+    ["of nothing", [], [], []],
   ])("lists dates %s", (_, dates, fr, en) => {
-    expect(listedDates(dates, "fr")).toBe(fr)
-    expect(listedDates(dates, "en")).toBe(en)
+    expect(listedDates(dates, "fr")).toEqual(fr)
+    expect(listedDates(dates, "en")).toEqual(en)
   })
 })

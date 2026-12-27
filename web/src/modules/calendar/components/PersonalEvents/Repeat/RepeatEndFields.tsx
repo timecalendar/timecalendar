@@ -1,4 +1,3 @@
-import EventRounded from "@mui/icons-material/EventRounded"
 import Box from "@mui/material/Box"
 import FormHelperText from "@mui/material/FormHelperText"
 import Typography from "@mui/material/Typography"
@@ -170,7 +169,6 @@ export function RepeatEndFields({
         <AppButton
           variant="outlined"
           size="small"
-          startIcon={<EventRounded />}
           onClick={() => takeLastClass(offered)}
           sx={{ mt: 2 }}
         >

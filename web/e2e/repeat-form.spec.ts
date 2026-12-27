@@ -365,37 +365,65 @@ test("changes the rule of the dates that follow with the keyboard alone", async 
   await expectWeeks(page, [1, 1, 1, 0, 1, 0, 1])
 })
 
+const expectNoSideScroll = async (page: Page) =>
+  expect(
+    await page
+      .getByRole("dialog")
+      .evaluate((sheet) =>
+        [sheet, ...sheet.querySelectorAll("*")].some(
+          (part) =>
+            part.scrollWidth > part.clientWidth + 1 &&
+            ["auto", "scroll"].includes(getComputedStyle(part).overflowX),
+        ),
+      ),
+  ).toBe(false)
+
 for (const width of [390, 320])
   test(`picks a rule on pages of the sheet at ${width} px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 700 })
-    const expectNoSideScroll = async () =>
-      expect(
-        await page
-          .getByRole("dialog")
-          .evaluate((sheet) =>
-            [sheet, ...sheet.querySelectorAll("*")].some(
-              (part) =>
-                part.scrollWidth > part.clientWidth + 1 &&
-                ["auto", "scroll"].includes(getComputedStyle(part).overflowX),
-            ),
-          ),
-      ).toBe(false)
     await fillPractice(page)
     await repeat(page).click()
     await expect(page.getByRole("option", { name: "Jamais" })).toBeFocused()
-    await expectNoSideScroll()
+    await expectNoSideScroll(page)
     await page.getByRole("option", { name: /^Personnaliser/ }).click()
     await button(page, "Lundi").click()
-    await expectNoSideScroll()
+    await expectNoSideScroll(page)
     await button(page, "Appliquer").click()
     await expect(repeat(page)).toHaveText("Toutes les semaines, lun. et jeu.")
     await button(page, "À une date").click()
     await expect(field(page, "Jusqu’au")).toHaveValue("2027-01-15")
-    await expectNoSideScroll()
+    await expectNoSideScroll(page)
     await save(page)
   })
+
+test("breaks a date only when it is wider than a line", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await fillPractice(page)
+  await field(page, "Date de début").fill("2027-09-01")
+  await pick(page, /^Tous les ans/)
+  await pick(page, /^Personnaliser/)
+  const next = page.getByText(/^Prochaines dates/)
+  await expect(next).toHaveText(
+    "Prochaines dates : mer. 1er sept. 2027, ven. 1er sept. 2028, sam. 1er sept. 2029",
+  )
+  /** How many lines each date takes. */
+  const lines = () =>
+    next.locator("span").evaluateAll((dates) =>
+      dates.map((date) => {
+        const text = document.createRange()
+        text.selectNodeContents(date)
+        const tops = [...text.getClientRects()].map(({ top }) => top)
+        return new Set(tops).size
+      }),
+    )
+  expect(await lines()).toEqual([1, 1, 1])
+
+  await page.addStyleTag({ content: "html { font-size: 200% }" })
+  expect(await lines()).toEqual([2, 2, 2])
+  await expectNoSideScroll(page)
+})
 
 /** What the server of the website answers when the switch is closed. */
 const closed = async (route: Route) => {

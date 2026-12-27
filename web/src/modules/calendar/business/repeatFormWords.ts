@@ -38,9 +38,13 @@ export const wholeDate = (date: Date, language: string) =>
     year: "numeric",
   })
 
-/** "18 déc. 2026" or "Dec 18, 2026". */
+/** "18 déc. 2026" or "Dec 18, 2026", for a button: no line ends inside it. */
 export const dateOfYear = (date: Date, language: string) =>
-  written(date, language, { day: "numeric", month: "short", year: "numeric" })
+  written(date, language, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).replaceAll(" ", "\u00a0")
 
 const nearDate = (date: Date, language: string, year?: "numeric") =>
   written(date, language, {
@@ -55,13 +59,16 @@ export const shortDate = (date: Date, language: string) =>
   nearDate(date, language)
 
 /**
- * "jeu. 15 oct., lun. 26 oct.", or "jeu. 31 déc. 2026, jeu. 7 janv. 2027": each says its
- * year when they are not all in the same one.
+ * "jeu. 15 oct." and "lun. 26 oct.", or "jeu. 31 déc. 2026" and "jeu. 7 janv. 2027": each
+ * says its year when they are not all in the same one.
  */
-export function listedDates(dates: readonly Date[], language: string): string {
+export function listedDates(
+  dates: readonly Date[],
+  language: string,
+): string[] {
   const years = new Set(dates.map((date) => date.getFullYear()))
   const year = years.size > 1 ? "numeric" : undefined
-  return dates.map((date) => nearDate(date, language, year)).join(", ")
+  return dates.map((date) => nearDate(date, language, year))
 }
 
 /** What a choice of the menu means from this day on: "jeudi", "le 15" or "15 octobre". */
