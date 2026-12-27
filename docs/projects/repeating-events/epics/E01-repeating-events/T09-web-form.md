@@ -2,7 +2,7 @@
 kind: ticket
 id: T09
 epic: E01
-status: planned
+status: done
 traces-to: [P01, P03, D01, D04, D05]
 depends-on: [T08, T10]
 size: L
@@ -26,6 +26,9 @@ A student adds a series on the website, once the phone version that shows it is 
 
 **Two pull requests:** the new look of the form for every event, then "Répéter" behind the switch.
 
+**A last small pull request, for both apps:** opening a personal event asks the account for news, with the function each app already has (`runner.check()` on the website, `checkAccount()` on the phone).
+Two devices that stay open side by side then rarely change a series without having seen each other. It is merged before "Répéter" opens on the website, and 4.0.0 does not wait for it.
+
 ## Definition of done
 
 - "Every week" takes two clicks from the filled form.
@@ -38,6 +41,7 @@ A student adds a series on the website, once the phone version that shows it is 
 - Storybook tests for the number field and the days with the keyboard.
 - The end follows the start and keeps the length of the event. The length is measured when the form opens, after each change of the end, and when a field of the start is left; typing in a start never changes it. A half typed
   start moves nothing for good, and a wrong or incomplete end stays as it is.
+- A cut made elsewhere while the form is open: saving writes nothing and what was typed stays. No event is added a second time.
 - The words of the form (number of dates, last date, next dates) are true for each answer that is offered, checked with random forms.
 
 ## Product QA

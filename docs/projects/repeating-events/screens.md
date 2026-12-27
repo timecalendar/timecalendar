@@ -74,6 +74,10 @@ them were changed or have tasks: "Les dates suivantes seront supprimées, sauf c
 
 When the event repeats every month on the 29th, the 30th or the 31st, the sentence of [R3](#r3-custom) stands under "Répéter" too, also when the day has just changed: "Les mois sans 29 sont ignorés." / "Months without a 29th are skipped." Every year on 29 February: "Les années sans 29 février sont ignorées." / "Years without a February 29 are skipped."
 
+When the open date goes away while its series is still there, because another tab or device deleted it or gave the series other days, the form stays open with what was typed. "Répéter" goes back to "Jamais", whatever was picked before, and its list or page closes if it was open. What is picked after that counts, as on a new event. Above the fields: "Cet événement n'existe plus, mais d'autres dates sont toujours là. Enregistrez-le pour l'ajouter de nouveau." / "This event no longer exists, but other dates are still there. Save it to add it again." A date that comes back within half a second was never away. Later than that, "Répéter" stays on "Jamais", saving writes nothing, and the message is the one of [R4](#r4-the-details). When the series is gone too, the form keeps its repetition and says: "Cet événement n'existe plus. Enregistrez-le pour l'ajouter de nouveau." / "This event no longer exists. Save it to add it again."
+
+When the open date is still in the calendar but belongs to another event now, for example after another device changed the following ones, saving writes nothing and what was typed stays. The message is the one of [R4](#r4-the-details). A form never closes by itself.
+
 When the repetition leaves no date, under the line, and nothing is saved: "Aucune date avec cette répétition. Changez les jours ou la fin." / "No dates with this repeat. Change the days or the end."
 
 On a date that already had its own day, "Répéter" names the day of the others: "Tous les jeudis" for a practice moved once to a Friday.
@@ -88,7 +92,7 @@ On a date that already had its own day, "Répéter" names the day of the others:
 | After a number | Nombre de fois | Number of times |
 
 - "À une date" proposes a day three months after the start, in a field "Jusqu'au" / "Until". The day of the end is included. Under it, what it gives: "10 événements" / "10 events" when the last event falls on that day, and on two lines "10 événements", "Dernière date : jeu. 17 décembre 2026" / "10 events", "Last date: Thu, Dec 17, 2026" when it does not. An empty field says "Indiquez une date." / "Enter a date." The number is what will be in the calendar: dates the student deleted are not counted, here or in the question of [R5](#r5-this-event-the-following-ones-all).
-- Under a date that was just asked for, one press ends the event with the classes of the student: "Jusqu'au dernier cours, le 18 déc. 2026" / "Until your last class, Dec 18, 2026". It is offered when the last known class is at least four weeks after the start, since some schools publish only the next weeks. It goes away while the field holds that day. On iPhone it is a row under "Jusqu'au", on Android a line under the date in the dialog.
+- Under a date that was just asked for, one press ends the event with the classes of the student: "Jusqu'au dernier cours, le 18 déc. 2026" / "Until your last class, Dec 18, 2026". It is offered when the last known class is at least four weeks after the start, since some schools publish only the next weeks. It goes away while the field holds that day. On iPhone it is a row under "Jusqu'au", on Android a line under the date in the dialog, both with pink words and a pink icon.
 - While the form is open, an end that was left for another kind comes back with it: the date that was picked, or the number of times. A date that is now before the start does not, and three months are proposed again. The end that the event already has is no choice when it comes back: it follows what another device makes of it.
 - "Nombre de fois" proposes 10 and shows the last date under the number: "Dernière date : jeu. 17 décembre 2026" /
   "Last date: Thu, Dec 17, 2026". On iPhone the month is short, "jeu. 17 déc. 2026", like the date in the field.
@@ -118,6 +122,13 @@ date shown is the one the student opened.
 A date whose title, day, hour, place or notes differ from the series says "Modifié pour cette date" / "Changed for this date" under its summary. A task alone does not.
 
 For a rule that this version does not know: "Répétition non prise en charge par cette version" / "This version does not support this repeat".
+
+When another tab or device changes the open event so that it cannot be followed ([Design](design.md)), the details close, one message at a time:
+
+| When | French | English |
+| --- | --- | --- |
+| Nothing was pressed or typed | Cet événement a changé. Rouvrez-le pour continuer. | This event has changed. Open it again to continue. |
+| Something pressed or typed was not saved | Cet événement a changé entre-temps. Votre modification n'a pas été enregistrée. | This event changed in the meantime. Your change was not saved. |
 
 ## R5. This event, the following ones, all
 
@@ -151,6 +162,21 @@ For a rule that this version does not know: "Répétition non prise en charge pa
   room of the symbol free, and a tile too small for both shows no symbol. No symbol in the month or the widget. The screen reader adds "se répète" / "repeats".
 - The list of personal events shows a series once, at its next date, with the summary under the title. A changed date has its own line when its title, its place or its notes differ. A series that ended is under "Passés".
 - The search shows a series once, at its next date. A changed date shows on its own when its title, its place or its notes differ.
+
+## R7. On the account screens
+
+| | French | English |
+| --- | --- | --- |
+| "Comparer", under "Répétition" / "Repeat", when the link of a changed date differs and no line "Répétition" says it already | Dans votre compte, une date de cet événement peut être en trop ou manquer. Vérifiez votre calendrier. | In your account, one date of this event may be extra or missing. Check your calendar. |
+| "Comparer", a date that nothing replaces, with Oui / Non | Basket, then on the line below: Date supprimée : jeu. 5 nov. 2026 | Basket, then on the line below: Deleted date: Thu, Nov 5, 2026 |
+| "Comparer", a date that an event replaces | Basket, then on the line below: Date modifiée : jeu. 5 nov. 2026 | Basket, then on the line below: Changed date: Thu, Nov 5, 2026 |
+| "Comparer", a date deleted on one side and changed on the other | Date : jeu. 29 oct. 2026, with Supprimée / Modifiée | Date: Thu, Oct 29, 2026, with Deleted / Changed |
+| The list before signing out of the website, with the day and the hours on the line below | Date supprimée : Basket | Deleted date: Basket |
+| An item that the account refused, with the event and the day when they are known | Date d'un événement | Date of an event |
+| A deleted date that a full account refused | Votre compte est plein. Cette date peut rester sur vos autres appareils. | Your account is full. This date may stay on your other devices. |
+| A changed date that a full account refused | Votre compte est plein. Cette date peut rester différente sur vos autres appareils. | Your account is full. This date may stay different on your other devices. |
+
+- The day is left out when no rule that this version can read gives it. The title is the one of the part that gives the date. It is left out when the series is gone or when the rule of that part cannot be read. In "Comparer", when the two sides do not agree on the title of a date, or on its day, the line leaves out the one they do not agree on.
 
 ## Accessibility
 

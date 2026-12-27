@@ -39,6 +39,12 @@ The last date of a part that another part follows is a last date too.
 **What the student changed** is the difference between the form as it opened and as it was saved: some fields, an hour or a length, a number of days, all counted on the clock of the rule.
 Only that difference goes to the series. On a date renamed "Match", a new room for the following ones changes the room of the others, not their title.
 
+**What the student did not touch is read again when it is saved.** The open date has a day, a start and a length. Each one is what the student typed, or else what the date has at that moment. So a new
+title never brings back an hour that was changed elsewhere while the form was open. While the open date can still be followed ([Design](../design.md)), the form shows it too: a field that the student did not touch follows the event, also for an event that shows once,
+and a field that the student typed stays as typed. When another device moves the series to another day, cuts it before that date, or makes that date an event of its own, for example with another hour for
+that date only, the form says that the event has changed and saves nothing. The student opens it again. When a repetition starts or changes, the day stays the one of the form, because the words of the form name it.
+A changed date keeps its own day.
+
 **What each answer does**
 
 - **This event:** [D02](D02-a-changed-date-is-an-event.md). Deleting hides the day, and removes the changed event with its tasks if there is one.
@@ -53,7 +59,7 @@ Only that difference goes to the series. On a date renamed "Match", a new room f
   marks are set back to visible. If that date already was an event of its own, that event stays, takes the tasks of the series, and the series is deleted. The following dates that were
   changed stay, and so do later parts.
 
-After a cut, each part is a series of its own: "all" and "the following ones" mean the dates of the part that is open. A changed date belongs to the part that covers its name.
+After a cut, each part is a series of its own: "all" and "the following ones" mean the dates of the part that is open. A changed date belongs to the part that covers its name, unless two parts give it (below).
 
 **An event of its own that starts to repeat begins a new family:** its `partOf` is cleared in the same edit. This holds for a changed date that no longer belongs to a series and for a date kept by
 "Jamais". Otherwise it would hide the old series from that day on, or end where the next part starts. The event keeps its id and its tasks. `partOf` is cleared before `repeat` is
@@ -68,11 +74,17 @@ next part would end the new repetition.
 **A part can have no date left to show,** when the next part starts before its first day. It stays stored as it is, and an answer about another part never changes or deletes it. When the part that
 covers it goes, by a deletion or by "Jamais", its own dates show with what was typed on them. The student deletes them if they are not wanted. The series before it still ends where it starts.
 
-**When both cut it on the same day,** two parts show the same days until the student deletes one. The next change or deletion in one of them first makes that part a series of its own: its `partOf`
-is cleared. The first series has none to clear: when it is the one that is changed, it keeps the family and the other part leaves instead, with the same writes.
-It keeps its removed dates and its last day, and the series before the two parts ends on the day before them. This step alone changes nothing on screen, and from then on neither part can
-touch the other. A date that was already an event of its own in both goes with the part that is changed. After a deletion it stays with the other part, unless it is the open date. An undo does not put
-the two parts together again.
+**When both cut it on the same day,** two parts show the same days until the student deletes one. The next change or deletion in one of them first makes each of these parts a series of its own: its
+`partOf` is cleared. The first series has none to clear: when it is one of them, it keeps the family and the others leave. Each part keeps its removed dates and its last day, and the series before them
+ends on the day before. This step alone changes nothing on screen, and an undo does not put the parts together again. When the series before them cannot hold that end, because it has no date to show or
+because the end is after 2199, only the part that is edited leaves.
+
+**All of them leave, because another device can still send a change made before.** That change names the family and the day, never the part. A part that stayed would take it: it would lose a date, and
+"all" on the late date would delete the wrong series. Now the late date is an ordinary event beside the one of its series, and the student deletes one.
+
+**A changed date that both parts give belongs to neither.** Nothing stored says which part it came from, and its title can have been typed on that date alone. It is an ordinary event: it is changed and
+deleted without a question, "Répéter" says "Jamais" on it, and an edit of it does not separate the parts. A change or a deletion of all the dates of one part leaves it as it is. When the parts separate,
+its `partOf` is cleared in the same edit and its name stays hidden in both. Once it is deleted, neither part shows that date again.
 
 **Changed dates follow, field by field.** When the following ones or all are changed, a changed date takes the new value of each field
 that still had the value of the series. It is written as a repair, so what the student typed for that date stays, also when it was typed on another device that had not synced. The
@@ -146,3 +158,11 @@ asks before it deletes, as today.
   option A, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `607339e17e5d` (without this section)
 - D03, amendment (another part between the two days): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-part-between, round 3), 2026-12-26, verdict
   approved with the text of the advisor, applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `728ade462bf6` (without this section)
+- D03, amendment (a changed date that two parts give): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-two-owners, round 1), 2026-12-26, verdict
+  `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `9af55db99b36` (without this section)
+- D03, amendment (what the student did not touch): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-untouched-hour, round 1), 2026-12-26, verdict
+  `approve_with_edits`, text of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `dd63aa770855` (without this section)
+- D03, amendment (every part of the same day leaves): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-late-date, round 1), 2026-12-26, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `6c29b067eae0` (without this section)
+- D03, amendment (an open form follows its event): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `8607bf68f510` (without this section)
