@@ -27,17 +27,15 @@ const ACTION_HIT_SLOP = {
 export function HomeSectionHeader({
   title,
   action,
-  flush = false,
   testID,
 }: {
   title: string
   action?: HomeSectionAction | undefined
-  flush?: boolean
   testID: string
 }) {
   const theme = useTheme()
   return (
-    <View style={[styles.header, flush ? styles.flush : null]}>
+    <View style={styles.header}>
       <ThemedText
         accessibilityRole="header"
         accessibilityLabel={joinRowName([title])}
@@ -84,10 +82,9 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: Spacing.two,
     paddingHorizontal: Spacing.one,
-    paddingTop: Spacing.three + Spacing.half,
+    paddingTop: Spacing.four,
     paddingBottom: Spacing.two,
   },
-  flush: { paddingTop: 0 },
   title: { flex: 1 },
   pressed: { opacity: StateOpacity.pressed },
 })

@@ -12,6 +12,8 @@ export const Colors = {
     separatorSheet: "#C6C6C8",
     backgroundElement: "#F0F0F3",
     backgroundSelected: "#E0E1E6",
+    // The countdown pill: it stands out on a card and on the canvas.
+    badgeNeutral: "#E0E1E6",
     textSecondary: "#60646C",
     textTertiary: "#3C3C434D",
     primary: "#E91E63",
@@ -59,6 +61,7 @@ export const Colors = {
     separatorSheet: "#444446",
     backgroundElement: "#212225",
     backgroundSelected: "#2E3135",
+    badgeNeutral: "#3A3D42",
     textSecondary: "#B0B4BA",
     textTertiary: "#EBEBF54D",
     primary: "#FF4081",

@@ -12,6 +12,7 @@ import {
   dayCounts,
   eventsForDay,
   freeGaps,
+  lastSpannedDay,
   nextActiveDay,
   nextDayPreview,
   splitDayEvents,
@@ -221,6 +222,36 @@ describe("home selectors", () => {
       ]),
     ).toEqual({ classes: 2, personal: 1 })
     expect(dayCounts([])).toEqual({ classes: 0, personal: 0 })
+  })
+
+  it("says until when an all-day event of today lasts", () => {
+    const until = (from: number, to: number) => {
+      const day = lastSpannedDay(
+        event(
+          "e",
+          new Date(Date.UTC(2026, 5, from)),
+          new Date(Date.UTC(2026, 5, to)),
+          { allDay: true },
+        ),
+        now,
+        ZONE,
+      )
+      return day === undefined ? undefined : dayKey(day, ZONE)
+    }
+    // The end of an all-day event is exclusive.
+    expect(until(15, 20)).toBe("2026-06-19")
+    expect(until(15, 17)).toBeUndefined()
+    expect(until(16, 17)).toBeUndefined()
+  })
+
+  it("says until when an event of several whole days with hours lasts", () => {
+    const internship = event(
+      "internship",
+      new Date(2026, 5, 15, 9),
+      new Date(2026, 5, 18, 17),
+    )
+    const day = lastSpannedDay(internship, now, ZONE)
+    expect(day && dayKey(day, ZONE)).toBe("2026-06-18")
   })
 
   it("splits today's timed events into finished and still ahead", () => {
@@ -502,7 +533,7 @@ describe("home selectors under a non-device display zone", () => {
     })
   })
 
-  it("makes tomorrow active for an event continuing from today", () => {
+  it("passes over tomorrow when only an event already on today reaches it", () => {
     // 10:00 June 16 → 10:00 June 18 Nouméa; today is June 16.
     const continuing = event(
       "continuing",
@@ -516,11 +547,9 @@ describe("home selectors under a non-device display zone", () => {
     )
     const noumeaNow = new Date("2026-06-16T02:00:00.000Z")
     const result = nextActiveDay([later, continuing], noumeaNow, NOUMEA)
-    // June 17 Nouméa begins at 13:00Z June 16.
-    expect(result?.day.toISOString()).toBe("2026-06-16T13:00:00.000Z")
-    expect(result?.events.map((item) => item.id)).toEqual(["continuing"])
-    // ≥24h → all-day lane, so it is not a timed start.
-    expect(result?.firstTimedStart).toBeUndefined()
+    // June 19 Nouméa begins at 13:00Z June 18.
+    expect(result?.day.toISOString()).toBe("2026-06-18T13:00:00.000Z")
+    expect(result?.events.map((item) => item.id)).toEqual(["later"])
   })
 
   it("clamps a continuing overnight event's first start to the day start", () => {
@@ -538,17 +567,33 @@ describe("home selectors under a non-device display zone", () => {
     )
   })
 
-  it("expands a multi-day all-day event across its covered days", () => {
-    const allDay = event(
-      "all",
+  it("does not repeat on the next day an all-day event already on today", () => {
+    const holiday = event(
+      "holiday",
       new Date(Date.UTC(2026, 5, 15)),
       new Date(Date.UTC(2026, 5, 19)),
       { allDay: true },
     )
     const noumeaNow = new Date("2026-06-16T02:00:00.000Z")
-    expect(dayKeyOf(nextActiveDay([allDay], noumeaNow, NOUMEA)?.day)).toBe(
-      "2026-06-17",
+    // Alone, it makes no day active: today already shows it.
+    expect(nextActiveDay([holiday], noumeaNow, NOUMEA)).toBeUndefined()
+    const starting = event(
+      "starting",
+      new Date(Date.UTC(2026, 5, 18)),
+      new Date(Date.UTC(2026, 5, 20)),
+      { allDay: true },
     )
+    const lecture = event(
+      "lecture",
+      new Date("2026-06-17T22:00:00.000Z"),
+      new Date("2026-06-18T00:00:00.000Z"),
+    )
+    const next = nextActiveDay([holiday, starting, lecture], noumeaNow, NOUMEA)
+    expect(dayKeyOf(next?.day)).toBe("2026-06-18")
+    expect(next?.events.map((e) => e.id)).toEqual(
+      expect.arrayContaining(["starting", "lecture"]),
+    )
+    expect(next?.events).toHaveLength(2)
     const ended = event(
       "ended",
       new Date(Date.UTC(2026, 5, 15)),

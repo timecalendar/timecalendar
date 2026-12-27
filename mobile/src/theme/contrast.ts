@@ -87,6 +87,7 @@ const bothSchemes: PairRow[] = [
   ["text", "background", "body"],
   ["text", "backgroundElement", "body"],
   ["text", "backgroundSelected", "body"],
+  ["text", "badgeNeutral", "body"],
   ["textSecondary", "background", "body"],
   ["textSecondary", "backgroundElement", "body"],
   ["text", "homeHero", "body"],

@@ -36,11 +36,7 @@ import {
 } from "@/features/account/ui/trouble"
 import { HomeStoppedCalendars } from "@/features/calendar-sources/ui/stopped/home-line"
 import { formatClockTime } from "@/features/calendar/data"
-import {
-  formatHomeDayName,
-  formatUpdatedAt,
-  isTomorrow,
-} from "@/features/home/data"
+import { formatUpdatedAt } from "@/features/home/data"
 import { type HubTask, useTasksHub } from "@/features/tasks-hub/data"
 import {
   IconSize,
@@ -57,13 +53,17 @@ import {
   useAgendaColumns,
 } from "./home-screen/agenda-columns"
 import {
-  HomeAllDayStrip,
-  HomeEveningSchedule,
-  HomeRestOfToday,
-} from "./home-screen/home-calendar-preview"
+  HomeAfterToday,
+  HomeAllDay,
+  HomeToday,
+} from "./home-screen/home-agenda"
+import type { HomeAgendaContext } from "./home-screen/home-event-row"
 import { HomeNextDayCard } from "./home-screen/home-next-day"
 import { HomeImportRow, HomeSetup } from "./home-screen/home-setup"
-import { HomeSummaryLine } from "./home-screen/home-summary-line"
+import {
+  HomeSummaryLine,
+  HomeUpdatedLine,
+} from "./home-screen/home-summary-line"
 import { HomeTasks, useHomeTaskUndo } from "./home-screen/home-tasks"
 import {
   FUTURE_WINDOW_DAYS,
@@ -71,7 +71,6 @@ import {
   useHomeScreenController,
 } from "./home-screen/use-home-screen-controller"
 
-const TOP_BOUNCE_EXTEND = 420
 const HEADER_ICON_BUTTON_SIZE = 36
 const HEADER_ICON_HIT_SLOP = Math.ceil(
   (MinTouchTarget - HEADER_ICON_BUTTON_SIZE) / 2,
@@ -98,11 +97,9 @@ const getTopInset = (safeTop: number, compactHeight: boolean) =>
       : Spacing.one
     : safeTop + (compactHeight ? Spacing.one : Spacing.two)
 
-// The Home tab root:
-// Open clean arrival header + full-width real Calendar preview surface on top,
-// flowing into TimeCalendar's native grouped canvas (#F2F2F7 light / #000 dark)
-// with crisp white cards for split Upcoming exams, Tasks, and Next school day.
-// Zero gradients, zero glows, zero all-caps, zero stats clutter.
+// The Home tab root: the date and one fact about the day, then sections of
+// grouped cards on one canvas, today's events first, then exams, tasks and the
+// next school day.
 export function HomeScreen() {
   const { t } = useTranslation()
   const theme = useTheme()
@@ -257,7 +254,7 @@ export function HomeScreen() {
                   pointerEvents="none"
                   style={{
                     height: safeInsets.top,
-                    backgroundColor: theme.calendarCanvas,
+                    backgroundColor: theme.backgroundGrouped,
                   }}
                 />
                 <View pointerEvents="box-none" style={styles.stickyBarSlot}>
@@ -267,7 +264,7 @@ export function HomeScreen() {
                     style={[
                       styles.stickyBackdrop,
                       {
-                        backgroundColor: theme.calendarCanvas,
+                        backgroundColor: theme.backgroundGrouped,
                         opacity: stickyOpacity,
                       },
                     ]}
@@ -281,7 +278,7 @@ export function HomeScreen() {
                         {appTitle}
                       </ThemedText>
                     </View>
-                    <Separator color={theme.calendarGridLine} />
+                    <Separator />
                   </Animated.View>
                   <View
                     pointerEvents="box-none"
@@ -327,108 +324,41 @@ export function HomeScreen() {
 
 export const HomeView = HomeScreen
 
-function summaryInfo(
+/** Nothing in the whole window Home reads. */
+const isNothingAhead = (home: HomeScreenController) =>
+  !home.activeToday && home.nextDay === undefined
+
+/** The one thing to know about today. The sections below hold the rest. */
+function daySummary(
   t: TFunction,
   home: HomeScreenController,
-  openTasksCount: number,
-): { text: string; highlightTail: boolean } {
-  const clock = (date: Date) =>
-    formatClockTime(date, home.locale, home.displayZone, home.uses24HourClock)
-
-  if (home.activeToday && home.focus !== undefined) {
-    const freeAt = home.dayEnd === undefined ? undefined : clock(home.dayEnd)
-
-    if (home.focus.kind === "live") {
-      const until = clock(home.focus.event.endsAt)
-      if (
-        freeAt !== undefined &&
-        home.dayEnd !== undefined &&
-        home.dayEnd.getTime() > home.focus.event.endsAt.getTime()
-      ) {
-        return {
-          text: t("home.summary.inClassFreeAt", { until, freeAt }),
-          highlightTail: true,
-        }
-      }
-      return {
-        text: t("home.summary.inLastClassFreeAt", {
-          freeAt: freeAt ?? until,
-        }),
-        highlightTail: true,
-      }
-    }
-
-    const start = clock(home.focus.event.startsAt)
-    if (freeAt !== undefined) {
-      return {
-        text: t("home.summary.nextClassFreeAt", { start, freeAt }),
-        highlightTail: true,
-      }
-    }
-    return {
-      text: t("home.summary.nextClassAt", { start }),
-      highlightTail: false,
-    }
+): string | undefined {
+  if (home.activeToday) {
+    return home.dayEnd === undefined
+      ? undefined
+      : t("home.summary.freeAt", {
+          time: formatClockTime(
+            home.dayEnd,
+            home.locale,
+            home.displayZone,
+            home.uses24HourClock,
+          ),
+        })
   }
-
-  if (home.nextDay !== undefined) {
-    const dayLabel = isTomorrow(home.nextDay.day, home.now, home.displayZone)
-      ? t("home.nextDay.tomorrow")
-      : formatHomeDayName(
-          home.nextDay.day,
-          home.now,
-          home.locale,
-          home.displayZone,
-        )
-    if (home.counts.classes > 0) {
-      return home.nextDay.firstTimedStart === undefined
-        ? { text: t("home.summary.doneToday"), highlightTail: false }
-        : {
-            text: t("home.summary.doneTodayNext", {
-              day: dayLabel,
-              time: clock(home.nextDay.firstTimedStart),
-            }),
-            highlightTail: true,
-          }
-    }
-    if (home.nextDay.firstTimedStart !== undefined) {
-      if (!home.activeToday && openTasksCount > 0) {
-        return {
-          text: t("home.summary.noClassesNextWithTasks", {
-            day: dayLabel,
-            time: clock(home.nextDay.firstTimedStart),
-            count: openTasksCount,
-          }),
-          highlightTail: true,
-        }
-      }
-      return {
-        text: t("home.summary.noClassesNext", {
-          day: dayLabel,
-          time: clock(home.nextDay.firstTimedStart),
-        }),
-        highlightTail: true,
-      }
-    }
+  // Without a timetable the all-day event under this line is the news.
+  if (!home.hasTimetable && home.allDay.length > 0) return undefined
+  if (isNothingAhead(home)) {
+    return t(
+      home.hasTimetable
+        ? "home.summary.noClassesAhead"
+        : "home.summary.nothingAhead",
+      { count: FUTURE_WINDOW_DAYS },
+    )
   }
-
-  if (home.nextDay === undefined && home.allDay.length === 0) {
-    return {
-      text: t(
-        home.hasTimetable
-          ? "home.summary.noClassesAhead"
-          : "home.summary.nothingAhead",
-        { count: FUTURE_WINDOW_DAYS },
-      ),
-      highlightTail: false,
-    }
-  }
-  return {
-    text: t(
-      home.needsCalendar ? "home.summary.noEvents" : "home.summary.noClasses",
-    ),
-    highlightTail: false,
-  }
+  if (home.counts.classes > 0) return t("home.summary.doneToday")
+  return t(
+    home.needsCalendar ? "home.summary.noEvents" : "home.summary.noClasses",
+  )
 }
 
 function updatedAtLabel(home: HomeScreenController, updatedAt: Date) {
@@ -483,7 +413,7 @@ function HeaderIconButton({
       android_ripple={{ color: theme.ripple, foreground: true }}
       style={({ pressed }) => [
         styles.headerIconButton,
-        { backgroundColor: theme.backgroundElement },
+        { backgroundColor: theme.surfaceGrouped },
         pressed && Platform.OS === "ios" ? styles.pressed : null,
       ]}
     >
@@ -522,162 +452,112 @@ function HomeAgendaPage({
   onDeleteTask: (task: HubTask) => void
 }) {
   const { t } = useTranslation()
-  const theme = useTheme()
   const tasksHub = useTasksHub()
-  const openTasksCount = tasksHub.ready ? tasksHub.summary.open : 0
-  const summary = summaryInfo(t, home, openTasksCount)
   const updatedText =
     home.freshAt === undefined ? undefined : freshText(t, home, home.freshAt)
-
-  const holidayMessage = t(
-    home.hasTimetable
-      ? "home.summary.noClassesAhead"
-      : "home.summary.nothingAhead",
-    { count: FUTURE_WINDOW_DAYS },
-  )
+  const agenda: HomeAgendaContext = {
+    now: home.now,
+    examIds: home.examIds,
+    checklistProgress: home.checklistProgress,
+    commands: home.eventCommands,
+    columns,
+    locale: home.locale,
+    displayZone: home.displayZone,
+    uses24HourClock: home.uses24HourClock,
+  }
 
   return (
-    <>
+    <View testID="home-agenda" style={[laneStyle, { paddingTop: topInset }]}>
       <View
-        testID="home-top-surface"
-        style={[
-          styles.topSurface,
-          {
-            backgroundColor: theme.calendarCanvas,
-            paddingTop: topInset,
-          },
-        ]}
+        testID="home-header"
+        style={[styles.header, compactHeight ? styles.headerShort : null]}
       >
-        <View
-          pointerEvents="none"
-          style={[
-            styles.topBounceCover,
-            { backgroundColor: theme.calendarCanvas },
-          ]}
-        />
-        <View style={laneStyle}>
-          <View
-            testID="home-header"
-            style={[styles.header, compactHeight ? styles.headerShort : null]}
-          >
-            {showInlineHeader ? (
-              <View style={styles.inlineHeaderRow}>
-                <ThemedText
-                  testID="home-greeting"
-                  type="title"
-                  numberOfLines={1}
-                  style={styles.greeting}
-                >
-                  {appTitle}
-                </ThemedText>
-              </View>
-            ) : null}
-            <ThemedText testID="home-date" type="callout" tone="secondary">
-              {home.fullDate}
+        {showInlineHeader ? (
+          <View style={styles.inlineHeaderRow}>
+            <ThemedText
+              testID="home-greeting"
+              type="title"
+              numberOfLines={1}
+              style={styles.greeting}
+            >
+              {appTitle}
             </ThemedText>
-            <HomeSummaryLine
-              summary={summary.text}
-              highlightTail={summary.highlightTail}
-              status={home.syncStatus}
-              offlineText={offlineText(t, home)}
-              isSyncing={home.isSyncing}
-              onRetry={home.sync}
-            />
-            <HomeAccountLines lines={accountLines} updatedText={updatedText} />
-            <HomeStoppedCalendars calendars={home.calendars} />
-            {home.hideFailed ? (
-              <ErrorNotice
-                compact
-                testID="home-hide-error"
-                message={t("home.event.hideError")}
-              />
-            ) : null}
           </View>
-
-          <HomeAllDayStrip
-            events={home.allDay}
-            examIds={home.examIds}
-            checklistProgress={home.checklistProgress}
-            commands={home.eventCommands}
-            locale={home.locale}
-            displayZone={home.displayZone}
-            uses24HourClock={home.uses24HourClock}
-          />
-        </View>
-
-        {home.activeToday ? (
-          <HomeRestOfToday
-            remaining={home.remaining}
-            finished={home.finished}
-            focus={home.focus}
-            examIds={home.examIds}
-            now={home.now}
-            checklistProgress={home.checklistProgress}
-            commands={home.eventCommands}
-            locale={home.locale}
-            displayZone={home.displayZone}
-            uses24HourClock={home.uses24HourClock}
-            laneStyle={laneStyle}
-            onOpenToday={() => home.openCalendar(home.now)}
-          />
-        ) : (
-          <HomeEveningSchedule
-            remainingPersonal={home.remainingPersonal}
-            nextDay={home.nextDay}
-            finished={home.finished}
-            holidayMessage={holidayMessage}
-            // Written once: with "Sync paused" when there is that to say.
-            updatedText={accountLines.isPaused ? undefined : updatedText}
-            examIds={home.examIds}
-            now={home.now}
-            checklistProgress={home.checklistProgress}
-            commands={home.eventCommands}
-            locale={home.locale}
-            displayZone={home.displayZone}
-            uses24HourClock={home.uses24HourClock}
-            laneStyle={laneStyle}
-            onOpenDay={home.openCalendar}
-          />
-        )}
-      </View>
-      <Separator color={theme.calendarGridLine} />
-
-      <View
-        testID="home-lower-canvas"
-        style={[
-          laneStyle,
-          styles.lowerCanvas,
-          compactHeight ? styles.lowerCanvasShort : null,
-        ]}
-      >
-        {home.needsCalendar ? (
-          <HomeImportRow columns={columns} onImport={home.importCalendar} />
         ) : null}
-
-        <HomeTasks
-          hub={tasksHub}
-          locale={home.locale}
-          uses24HourClock={home.uses24HourClock}
-          unreadActivityCount={home.unreadActivityCount}
-          onToggle={onToggleTask}
-          onDelete={onDeleteTask}
-          onOpenTasks={home.openTasks}
-          onAddTask={home.addTask}
-          onOpenActivity={home.openActivity}
+        <ThemedText testID="home-date" type="callout" tone="secondary">
+          {home.fullDate}
+        </ThemedText>
+        <HomeSummaryLine
+          summary={daySummary(t, home)}
+          status={home.syncStatus}
+          offlineText={offlineText(t, home)}
+          isSyncing={home.isSyncing}
+          onRetry={home.sync}
         />
-
-        {home.activeToday && home.nextDay !== undefined ? (
-          <HomeNextDayCard
-            nextDay={home.nextDay}
-            now={home.now}
-            locale={home.locale}
-            displayZone={home.displayZone}
-            uses24HourClock={home.uses24HourClock}
-            onOpenDay={home.openCalendar}
+        {/* Written once: with "Sync paused" when there is that to say. */}
+        {isNothingAhead(home) &&
+        updatedText !== undefined &&
+        !accountLines.isPaused ? (
+          <HomeUpdatedLine text={updatedText} />
+        ) : null}
+        <HomeAccountLines lines={accountLines} updatedText={updatedText} />
+        <HomeStoppedCalendars calendars={home.calendars} />
+        {home.hideFailed ? (
+          <ErrorNotice
+            compact
+            testID="home-hide-error"
+            message={t("home.event.hideError")}
           />
         ) : null}
       </View>
-    </>
+
+      <HomeAllDay events={home.allDay} agenda={agenda} />
+
+      {home.activeToday ? (
+        <HomeToday
+          remaining={home.remaining}
+          finished={home.finished}
+          focus={home.focus}
+          agenda={agenda}
+          onOpenDay={home.openCalendar}
+        />
+      ) : (
+        <HomeAfterToday
+          remainingPersonal={home.remainingPersonal}
+          finished={home.finished}
+          nextDay={home.nextDay}
+          agenda={agenda}
+          onOpenDay={home.openCalendar}
+        />
+      )}
+
+      {home.needsCalendar ? (
+        <HomeImportRow columns={columns} onImport={home.importCalendar} />
+      ) : null}
+
+      <HomeTasks
+        hub={tasksHub}
+        locale={home.locale}
+        uses24HourClock={home.uses24HourClock}
+        unreadActivityCount={home.unreadActivityCount}
+        onToggle={onToggleTask}
+        onDelete={onDeleteTask}
+        onOpenTasks={home.openTasks}
+        onAddTask={home.addTask}
+        onOpenActivity={home.openActivity}
+      />
+
+      {home.activeToday && home.nextDay !== undefined ? (
+        <HomeNextDayCard
+          nextDay={home.nextDay}
+          now={home.now}
+          locale={home.locale}
+          displayZone={home.displayZone}
+          uses24HourClock={home.uses24HourClock}
+          onOpenDay={home.openCalendar}
+        />
+      ) : null}
+    </View>
   )
 }
 
@@ -686,16 +566,6 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { flexGrow: 1 },
   setupLane: { flexGrow: 1 },
-  topSurface: {
-    position: "relative",
-  },
-  topBounceCover: {
-    position: "absolute",
-    top: -TOP_BOUNCE_EXTEND,
-    left: 0,
-    right: 0,
-    height: TOP_BOUNCE_EXTEND,
-  },
   stickyChrome: {
     position: "absolute",
     top: 0,
@@ -731,7 +601,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   header: {
-    gap: Spacing.half,
+    gap: Spacing.one,
   },
   headerShort: {
     gap: 0,
@@ -758,10 +628,4 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   pressed: { opacity: StateOpacity.pressed },
-  lowerCanvas: {
-    paddingTop: Spacing.three,
-  },
-  lowerCanvasShort: {
-    paddingTop: Spacing.two,
-  },
 })

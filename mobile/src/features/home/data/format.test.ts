@@ -1,10 +1,11 @@
 import {
+  formatFocusDuration,
   formatGapDuration,
   formatHomeDate,
   formatHomeDayHeading,
-  formatHomeDayName,
   formatHomeDayParts,
   formatHomeFullDate,
+  formatHomeShortDay,
   formatUpdatedAt,
 } from "./format"
 
@@ -59,26 +60,6 @@ describe("home day labels", () => {
     ).toEqual({ sameDay: false, text: "10 déc." })
   })
 
-  it("names the next active day by its weekday within the coming week", () => {
-    // Sunday night checking Monday, and the next Thursday six days out.
-    const monday = new Date("2026-12-14T07:00:00.000Z")
-    const thursday = new Date("2026-12-17T07:00:00.000Z")
-    expect(formatHomeDayName(monday, friday, "en", PARIS)).toBe("Monday")
-    expect(formatHomeDayName(monday, friday, "fr", PARIS)).toBe("Lundi")
-    expect(formatHomeDayName(thursday, friday, "en", PARIS)).toBe("Thursday")
-  })
-
-  it("adds the date once the weekday alone could mean this week's", () => {
-    const nextFriday = new Date("2026-12-18T07:00:00.000Z")
-    const twoWeeks = new Date("2026-12-21T07:00:00.000Z")
-    expect(formatHomeDayName(nextFriday, friday, "en", PARIS)).toBe(
-      "Friday 18 Dec",
-    )
-    expect(formatHomeDayName(twoWeeks, friday, "fr", PARIS)).toBe(
-      "Lundi 21 déc.",
-    )
-  })
-
   it("heads a listed day with its full weekday and date", () => {
     const monday = new Date("2026-12-14T07:00:00.000Z")
     expect(formatHomeDayHeading(monday, "en", PARIS)).toBe("Monday 14 Dec")
@@ -91,16 +72,21 @@ describe("home day labels", () => {
     expect(formatGapDuration(65)).toBe("1 h 05")
     expect(formatGapDuration(120)).toBe("2 h")
   })
+
+  it("writes a countdown in minutes below an hour", () => {
+    expect(formatFocusDuration(19)).toBe("19 min")
+    expect(formatFocusDuration(60)).toBe("1 h")
+    expect(formatFocusDuration(65)).toBe("1 h 05")
+  })
 })
 
 it("writes the first of a month with its rank, in French only", () => {
   const first = new Date("2027-01-01T08:00:00.000Z")
   expect(formatHomeDate(first, "fr", PARIS)).toBe("ven. 1er janv.")
   expect(formatHomeFullDate(first, "fr", PARIS)).toBe("Vendredi 1er janvier")
-  expect(formatHomeDayName(first, friday, "fr", PARIS)).toBe(
-    "Vendredi 1er janv.",
-  )
   expect(formatHomeDayHeading(first, "fr", PARIS)).toBe("Vendredi 1er janv.")
+  expect(formatHomeShortDay(first, "fr", PARIS)).toBe("1er janv.")
+  expect(formatHomeShortDay(first, "en", PARIS)).toBe("1 Jan")
   expect(formatUpdatedAt(first, friday, "fr", PARIS, String).text).toBe(
     "1er janv.",
   )

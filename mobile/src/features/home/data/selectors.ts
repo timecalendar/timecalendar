@@ -17,7 +17,7 @@ const MS_PER_MINUTE = 60_000
 // The FIRST display day after today that `event` covers, if any. A multi-day
 // event covers every day from its start through its last one (the day of its
 // last instant for a timed event, the day before its exclusive end for an
-// all-day one), so an event running on from today makes tomorrow active.
+// all-day one), so a night event running on from today makes tomorrow active.
 function firstFutureDayKey(
   event: CalendarEvent,
   todayKey: string,
@@ -184,6 +184,23 @@ export function agendaFocus(
   }
 }
 
+/**
+ * The last day a today event of the all-day lane covers, when it runs past
+ * today: Home then says until when it lasts, and says it only once.
+ */
+export function lastSpannedDay(
+  event: CalendarEvent,
+  now: Date,
+  zone: string,
+): Date | undefined {
+  if (event.endsAt.getTime() <= event.startsAt.getTime()) return undefined
+  const lastInstant = new Date(event.endsAt.getTime() - 1)
+  const lastKey = event.allDay
+    ? utcDayKey(lastInstant)
+    : dayKey(lastInstant, zone)
+  return lastKey > dayKey(now, zone) ? dayKeyToDate(lastKey, zone) : undefined
+}
+
 export interface NextActiveDay {
   day: Date
   events: CalendarEvent[]
@@ -195,11 +212,20 @@ export interface NextActiveDay {
   lastTimedEnd: Date | undefined
 }
 
+/**
+ * The first day after today that brings something. An all-day event that is
+ * already on today (a holiday, an internship) brings nothing new: it neither
+ * makes a day active nor is listed again on it.
+ */
 export function nextActiveDay(
-  events: CalendarEvent[],
+  allEvents: CalendarEvent[],
   now: Date,
   zone: string,
 ): NextActiveDay | undefined {
+  const alreadyShown = new Set(
+    splitDayEvents(eventsForDay(allEvents, now, zone), zone).allDay,
+  )
+  const events = allEvents.filter((event) => !alreadyShown.has(event))
   const todayKey = dayKey(now, zone)
   const tomorrowKey = dayKey(
     addDaysInZone(startOfDayInZone(now, zone), 1, zone),

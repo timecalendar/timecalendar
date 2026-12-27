@@ -1,12 +1,13 @@
 // The home feature's data sub-barrel: the pure "what today holds, what is in
 // focus, what comes next" selectors, Home's state model and its day labels.
 export {
+  formatFocusDuration,
   formatGapDuration,
   formatHomeDate,
   formatHomeDayHeading,
-  formatHomeDayName,
   formatHomeDayParts,
   formatHomeFullDate,
+  formatHomeShortDay,
   formatUpdatedAt,
   type HomeGreetingPhase,
   homeGreetingPhase,
@@ -33,6 +34,7 @@ export {
   FREE_GAP_MIN_MINUTES,
   freeGaps,
   type FinishedSplit,
+  lastSpannedDay,
   NEXT_DAY_PREVIEW_MAX,
   type NextActiveDay,
   nextActiveDay,
@@ -41,13 +43,4 @@ export {
   splitDayEvents,
   splitFinished,
 } from "./selectors"
-export {
-  buildHomeTimelineLayout,
-  formatEventDuration,
-  HOME_TIMELINE_MAX_HOURS,
-  HOME_TIMELINE_MIN_TILE_HEIGHT,
-  HOME_TIMELINE_PX_PER_HOUR,
-  type HomeTimelineLayout,
-  type HomeTimelineTile,
-} from "./timeline-layout"
 export { useExamTypeUids } from "./use-exam-type-uids"

@@ -29,6 +29,8 @@ export type AgendaColumns = {
    * agenda row's title starts (ListRow adds its own leading gap).
    */
   leadingWidth: number
+  /** The same for a row that has no time column: its bar alone. */
+  barLeadingWidth: number
   /** Coming up's compact leading slot: its day badge or glyph. */
   badgeWidth: number
 }
@@ -41,14 +43,13 @@ export function useAgendaColumns(
     uses24HourClock === false ? TIME_COLUMN_BASE.h12 : TIME_COLUMN_BASE.h24
   const scale = Math.max(1, fontScale)
   const timeWidth = Math.ceil(base * scale)
+  const barLeadingWidth =
+    EVENT_ACCENT_BAR_WIDTH + AGENDA_COLUMN_GAP - ListGeometry.leadingGap
   return {
     stacked: isAccessibilityTextSize(fontScale),
     timeWidth,
-    leadingWidth:
-      timeWidth +
-      2 * AGENDA_COLUMN_GAP +
-      EVENT_ACCENT_BAR_WIDTH -
-      ListGeometry.leadingGap,
+    leadingWidth: timeWidth + AGENDA_COLUMN_GAP + barLeadingWidth,
+    barLeadingWidth,
     badgeWidth: Math.ceil(COMING_UP_LEADING_BASE * scale),
   }
 }

@@ -145,7 +145,6 @@ export function HomeTasks({
           <HomeSectionHeader
             testID="home-exams-title"
             title={t("home.exams.title")}
-            flush
             action={{
               label: t("home.tasks.seeAll"),
               accessibilityLabel: t("home.tasks.seeAllLabel"),
@@ -170,7 +169,6 @@ export function HomeTasks({
         <HomeSectionHeader
           testID="home-tasks-title"
           title={t("home.tasks.sectionTitle")}
-          flush={!hasExams}
           action={{
             label: t("home.tasks.seeAll"),
             accessibilityLabel: t("home.tasks.seeAllLabel"),
@@ -299,6 +297,6 @@ const styles = StyleSheet.create({
   addLabelWrap: { flex: 1 },
   pressed: { opacity: StateOpacity.pressed },
   activityWrap: {
-    marginTop: Spacing.three + Spacing.half,
+    marginTop: Spacing.four,
   },
 })
