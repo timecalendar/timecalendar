@@ -21,7 +21,8 @@ timetable as on their iPhone, without taking it out.
 - Roadmap: `approved` ([roadmap.md](roadmap.md))
 - Readiness: `implementable`
 
-The facts behind the plan are in [R01](research/R01-starting-point.md).
+The facts behind the plan are in [R01](research/R01-starting-point.md). What the start without a window does in the
+simulator, and what the trial must measure, is in [R02](research/R02-start-without-a-window.md).
 
 ## Delivery
 

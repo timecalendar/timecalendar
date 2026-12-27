@@ -98,6 +98,8 @@
   "developer.devImport.submit": "Import",
   "developer.gallery.label": "Component gallery",
   "developer.gallery.hint": "Every component state, one screen each",
+  "developer.background.title": "Background steps",
+  "developer.background.export": "Export the steps",
   "developer.tasks.title": "How tasks were found",
   "developer.tasks.1": "Same class",
   "developer.tasks.2": "Same course, time and room",
