@@ -1,7 +1,7 @@
 import type { TestInstance } from "test-renderer"
 
 /** Android draws an icon as a letter of its own font. */
-const ICON = /^\p{Co}+$/u
+const ICON = /^[\uE000-\uF8FF\u{F0000}-\u{10FFFD}]+$/u
 
 /** What the student reads, a line for each text. */
 export function readTexts(node: TestInstance): string[] {
