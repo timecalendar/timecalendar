@@ -24,6 +24,7 @@ import { NewEventFabUI } from "../PersonalEvents/NewEventFabUI"
 import { PersonalEventDialogs } from "../PersonalEvents/PersonalEventDialogs"
 import { PrintScheduleViewUI } from "../PrintScheduleView/PrintScheduleViewUI"
 import { StorageStatus } from "../StorageStatus"
+import { useGridAhead } from "../TimedCalendarGrid/DownloadedGrid"
 import { TimetableScreenUI } from "../TimetableScreenUI"
 import { WelcomeEmptyStateUI } from "../WelcomeEmptyState/WelcomeEmptyStateUI"
 import { WorkspaceDialogs } from "./WorkspaceDialogs"
@@ -34,6 +35,7 @@ import { WorkspaceToolbar } from "./WorkspaceToolbar"
 export function OpenedWorkspace() {
   const account = useAccountScreens()
   const mobile = useIsMobile()
+  useGridAhead(!mobile)
   const now = useNow()
   const preferences = useWorkspaceStore((state) => state.preferences)
   const { setPreferences } = workspaceActions

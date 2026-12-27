@@ -2,22 +2,16 @@ import EventAvailableRounded from "@mui/icons-material/EventAvailableRounded"
 import Box from "@mui/material/Box"
 import CircularProgress from "@mui/material/CircularProgress"
 import Typography from "@mui/material/Typography"
-import { lazy, Suspense, useMemo } from "react"
+import { useMemo } from "react"
+import { SuspenseErrorBoundary } from "@/components/SuspenseErrorBoundary"
 import { eventsInRange, viewRange } from "../business/dateHelpers"
 import { findOtherWeek, type TimetableEvents } from "../business/eventDates"
 import type { CalendarViewMode, WorkspaceEvent } from "../types"
 import { AgendaViewUI } from "./AgendaViewUI"
 import { MobileDayView } from "./MobileDayView/MobileDayView"
 import { WeekJumpButtonUI } from "./WeekJumpButtonUI"
+import { DownloadedGrid } from "./TimedCalendarGrid/DownloadedGrid"
 import { useTranslation } from "react-i18next"
-
-// FullCalendar loads with the desktop grid only: phones and the agenda never
-// download it.
-const TimedCalendarGrid = lazy(() =>
-  import("./TimedCalendarGrid/TimedCalendarGrid").then((module) => ({
-    default: module.TimedCalendarGrid,
-  })),
-)
 
 export type CalendarViewportUIProps = {
   /** What the week of `anchorDate` shows. */
@@ -87,21 +81,21 @@ export function CalendarViewportUI({
 
   return (
     <Box sx={{ position: "relative", height: "100%" }}>
-      <Suspense
+      <SuspenseErrorBoundary
         fallback={
           <Box sx={{ display: "grid", placeItems: "center", height: "100%" }}>
             <CircularProgress size={28} aria-label={t("viewport.loading")} />
           </Box>
         }
       >
-        <TimedCalendarGrid
+        <DownloadedGrid
           events={weekEvents}
           view={view}
           anchorDate={anchorDate}
           displayTimeZone="local"
           onSelectEvent={onSelectEvent}
         />
-      </Suspense>
+      </SuspenseErrorBoundary>
       {rangeEmpty && (
         <Box
           role="status"
