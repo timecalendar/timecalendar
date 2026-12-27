@@ -175,6 +175,19 @@ describe("useOwnedCalendarCoordinator", () => {
       },
     )
 
+    it("sends iOS the first place after the view exists, and never again", async () => {
+      jest.replaceProperty(Platform, "OS", "ios")
+      const { result } = await renderMeasured()
+      // Noon, at 30 % of the screen.
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 480, animated: false })
+
+      scrollTo.mockClear()
+      await act(async () =>
+        result.current.onViewportGeometryChange({ ...geometry, height: 700 }),
+      )
+      expect(scrollTo).not.toHaveBeenCalled()
+    })
+
     it("abandons a pinch held before the first measurement and still runs Android's initial seek", async () => {
       jest.replaceProperty(Platform, "OS", "android")
       const frames: FrameRequestCallback[] = []

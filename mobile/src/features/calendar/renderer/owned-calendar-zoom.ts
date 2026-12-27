@@ -581,6 +581,11 @@ export function useOwnedCalendarZoom({
     rawOffset.set(bounded)
     scrollTargetOffset.set(bounded)
     scrollRevision.set(scrollRevision.get() + 1)
+    // While its main thread is busy, iOS runs a seek of the UI thread before it
+    // creates the ScrollView, and drops it: the timeline then stays at 00:00.
+    // React Native sends this one after the view, with its content height.
+    if (Platform.OS === "ios" && revision === 1)
+      scrollRef.current?.scrollTo({ y: bounded, animated: false })
     return interruptionSequence
   }
 
