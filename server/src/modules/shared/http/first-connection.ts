@@ -1,5 +1,6 @@
 import { isIP, LookupFunction } from "node:net"
 import { Duplex } from "node:stream"
+import { TLSSocket } from "node:tls"
 import meter from "config/observability/meter"
 
 /**
@@ -22,9 +23,13 @@ type FirstConnectionOptions = {
   open: (lookup: LookupFunction) => Duplex
   /** The event of a connection that can carry a request. */
   readyEvent: "connect" | "secureConnect"
-  timeoutMs?: number
-  signal?: AbortSignal
+  /** Ends the search. It has no time limit of its own. */
+  signal: AbortSignal
 }
+
+/** The school answered, with a certificate we refuse: others would do the same. */
+const isRefusedCertificate = (connection: Duplex) =>
+  connection instanceof TLSSocket && !!connection.authorizationError
 
 /**
  * Gives the first connection that is ready, out of a few started one after the
@@ -39,27 +44,24 @@ type FirstConnectionOptions = {
  * other connection under way is final, as with a single one.
  */
 export const openFirstConnection = (
-  { host, lookup, open, readyEvent, timeoutMs, signal }: FirstConnectionOptions,
+  { host, lookup, open, readyEvent, signal }: FirstConnectionOptions,
   callback: (error: Error | null, connection?: Duplex) => void,
 ) => {
   const pending = new Set<Duplex>()
   let started = 0
-  let lastError: Error | undefined
   let isDone = false
   let nextTimer: NodeJS.Timeout | undefined
-  let limitTimer: NodeJS.Timeout | undefined
 
   const finish = (error: Error | null, winner?: Duplex) => {
     if (isDone) return
     isDone = true
     clearTimeout(nextTimer)
-    clearTimeout(limitTimer)
-    signal?.removeEventListener("abort", onAbort)
+    signal.removeEventListener("abort", onAbort)
     for (const connection of pending)
       if (connection !== winner) connection.destroy()
     callback(error, winner)
   }
-  const onAbort = () => finish(new Error("The request was cancelled"))
+  const onAbort = () => finish(new Error("The request was stopped"))
 
   const planNext = () => {
     if (isDone || started >= MAX_CONNECTIONS) return
@@ -82,7 +84,13 @@ export const openFirstConnection = (
 
   const start = () => {
     const rank = ++started
-    const connection = open(lookupOnce)
+    let connection: Duplex
+    try {
+      connection = open(lookupOnce)
+    } catch (error) {
+      if (pending.size === 0) finish(error as Error)
+      return
+    }
     pending.add(connection)
     connection.once(readyEvent, () => {
       if (!isDone && rank > 1) rescues.add(1, { try: rank })
@@ -92,18 +100,13 @@ export const openFirstConnection = (
     // the connection, and an error without any listener stops the server.
     connection.on("error", (error: Error) => {
       pending.delete(connection)
-      lastError = error
-      if (pending.size === 0) finish(error)
+      if (pending.size === 0 || isRefusedCertificate(connection)) finish(error)
     })
   }
 
-  if (timeoutMs)
-    limitTimer = setTimeout(() => {
-      // An answer from the school says more than the silence of the others.
-      const tooLong = new Error("The connection took too long")
-      finish(lastError ?? Object.assign(tooLong, { code: "ETIMEDOUT" }))
-    }, timeoutMs)
-  signal?.addEventListener("abort", onAbort, { once: true })
+  // A redirect can come just as the request stops.
+  if (signal.aborted) return process.nextTick(onAbort)
+  signal.addEventListener("abort", onAbort, { once: true })
   start()
   // An IP address needs no lookup.
   if (host && isIP(host)) planNext()

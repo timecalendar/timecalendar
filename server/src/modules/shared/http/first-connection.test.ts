@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process"
 import dns from "node:dns"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { RequestListener } from "node:http"
 import https from "node:https"
 import { AddressInfo, createServer, Server, Socket } from "node:net"
 import { tmpdir } from "node:os"
@@ -23,6 +24,7 @@ describe("connections to a school over paths that can be blocked", () => {
   let paths: Path[]
   let sockets: Socket[]
   let requests: number
+  let answer: RequestListener
 
   beforeAll(async () => {
     execFileSync(
@@ -40,9 +42,9 @@ describe("connections to a school over paths that can be blocked", () => {
     jest.spyOn(tls, "getCACertificates").mockReturnValue([read("cert.pem")])
     school = https.createServer(
       { key: read("key.pem"), cert: read("cert.pem") },
-      (_request, response) => {
+      (request, response) => {
         requests++
-        response.end("calendar")
+        answer(request, response)
       },
     )
     network = createServer((socket) => {
@@ -62,6 +64,7 @@ describe("connections to a school over paths that can be blocked", () => {
   beforeEach(() => {
     sockets = []
     requests = 0
+    answer = (_request, response) => response.end("calendar")
   })
 
   afterAll(async () => {
@@ -84,8 +87,9 @@ describe("connections to a school over paths that can be blocked", () => {
       )
 
   const expectAllClosed = async () => {
-    await wait(50)
-    expect(sockets.every((socket) => socket.destroyed)).toBe(true)
+    for (let i = 0; i < 100 && sockets.some(({ closed }) => !closed); i++)
+      await wait(20)
+    expect(sockets.filter(({ closed }) => !closed)).toHaveLength(0)
   }
 
   it("opens one connection when the path is good", async () => {
@@ -103,47 +107,76 @@ describe("connections to a school over paths that can be blocked", () => {
     await expectAllClosed()
   })
 
-  it("does the same with an IP address, and tells why the school failed", async () => {
+  it("tells that a certificate is refused, also with an IP address", async () => {
     // The certificate has no such name.
-    paths = ["blocked", "good", "blocked"]
-    expect(await read({ timeout: 1_500 }, "127.0.0.1")).toBe(
-      "ERR_TLS_CERT_ALTNAME_INVALID",
-    )
+    paths = ["blocked", "good"]
+    expect(await read({}, "127.0.0.1")).toBe("ERR_TLS_CERT_ALTNAME_INVALID")
+    await expectAllClosed()
     expect(sockets).toHaveLength(2)
   })
 
   it("stops at the time limit, after a few connections", async () => {
     paths = ["blocked"]
-    expect(await read({ timeout: 3_600 })).toBe("ETIMEDOUT")
-    expect(sockets).toHaveLength(MAX_CONNECTIONS)
+    expect(await read({ timeout: 3_600 })).toBe("ECONNABORTED")
     await expectAllClosed()
+    expect(sockets).toHaveLength(MAX_CONNECTIONS)
+  })
+
+  it("counts the connection and the wait for an answer together", async () => {
+    paths = ["blocked", "blocked", "good"]
+    answer = () => undefined
+    const startedAt = performance.now()
+    expect(await read({ timeout: 3_000 })).toBe("ECONNABORTED")
+    // Counted from the connection only, it would be 4,600 at least.
+    expect(performance.now() - startedAt).toBeLessThan(4_000)
+    expect(requests).toBe(1)
+  })
+
+  it("lets a long file finish once it comes", async () => {
+    paths = ["good"]
+    answer = (_request, response) => {
+      const parts = ["cal", "en", "dar"]
+      const send = () => {
+        response.write(parts.shift())
+        if (parts.length === 0) response.end()
+        else setTimeout(send, 700)
+      }
+      send()
+    }
+    expect(await read({ timeout: 1_000 })).toBe("calendar")
+  })
+
+  it("opens nothing more after the limit, also for a redirect", async () => {
+    paths = ["good", "blocked"]
+    answer = (_request, response) =>
+      response.writeHead(302, { location: "/again" }).end()
+    expect(await read({ timeout: 700 })).toBe("ECONNABORTED")
+    await expectAllClosed()
+    await wait(1_000)
+    expect(sockets).toHaveLength(2)
   })
 
   it("waits for the connection under way when another one breaks", async () => {
     paths = [
       (socket) => setTimeout(() => socket.destroy(), 900),
-      (socket) => setTimeout(() => school.emit("connection", socket), 300),
+      (socket) => setTimeout(() => school.emit("connection", socket), 600),
     ]
     expect(await read()).toBe("calendar")
     expect(sockets).toHaveLength(2)
   })
 
-  it("does not try again after an answer it refuses", async () => {
-    paths = ["good"]
-    const startedAt = Date.now()
-    expect(await read({}, "127.0.0.1")).toBe("ERR_TLS_CERT_ALTNAME_INVALID")
-    expect(Date.now() - startedAt).toBeLessThan(700)
-    expect(sockets).toHaveLength(1)
-  })
-
   it("closes everything when the caller stops", async () => {
-    paths = ["blocked"]
     const caller = new AbortController()
-    setTimeout(() => caller.abort(), 1_000)
+    paths = [
+      "blocked",
+      (socket) => {
+        socket.resume()
+        caller.abort()
+      },
+    ]
     expect(await read({ signal: caller.signal })).toBe("ERR_CANCELED")
-    expect(sockets).toHaveLength(2)
     await expectAllClosed()
-    await wait(800)
+    await wait(1_000)
     expect(sockets).toHaveLength(2)
   })
 

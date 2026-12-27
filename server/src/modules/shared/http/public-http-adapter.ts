@@ -62,10 +62,8 @@ const refuseAddress = (
   return true
 }
 
-type ConnectionLimits = { timeoutMs?: number; signal?: AbortSignal }
-
 class PublicHttpAgent extends http.Agent {
-  constructor(private readonly limits: ConnectionLimits) {
+  constructor(private readonly signal: AbortSignal) {
     super({ keepAlive: false })
   }
 
@@ -76,7 +74,7 @@ class PublicHttpAgent extends http.Agent {
     if (refuseAddress(options.host, callback)) return undefined
     openFirstConnection(
       {
-        ...this.limits,
+        signal: this.signal,
         host: options.host,
         lookup: lookupPublicAddress,
         open: (lookup) => super.createConnection({ ...options, lookup })!,
@@ -97,7 +95,7 @@ const getSecureContext = () =>
   }))
 
 class PublicHttpsAgent extends https.Agent {
-  constructor(private readonly limits: ConnectionLimits) {
+  constructor(private readonly signal: AbortSignal) {
     super({ keepAlive: false })
   }
 
@@ -115,7 +113,7 @@ class PublicHttpsAgent extends https.Agent {
     }
     openFirstConnection(
       {
-        ...this.limits,
+        signal: this.signal,
         host: options.host,
         lookup: lookupPublicAddress,
         open: (lookup) => super.createConnection({ ...connection, lookup })!,
@@ -132,9 +130,9 @@ class PublicHttpsAgent extends https.Agent {
 // its own and goes through the check. The agents live as long as one call: Node
 // never forgets a destination whose connection was refused, so shared agents
 // would grow with each refused link.
-const createAgents = (limits: ConnectionLimits) => ({
-  httpAgent: new PublicHttpAgent(limits),
-  httpsAgent: new PublicHttpsAgent(limits),
+const createAgents = (signal: AbortSignal) => ({
+  httpAgent: new PublicHttpAgent(signal),
+  httpsAgent: new PublicHttpsAgent(signal),
 })
 
 const toRefusal = (error: unknown): LinkRefusedError | undefined => {
@@ -161,14 +159,25 @@ const toRefusal = (error: unknown): LinkRefusedError | undefined => {
  * the raw error messages. The caller's own spans and all metrics stay.
  */
 export const publicHttpAdapter: AxiosAdapter = async (config) => {
+  const caller = config.signal as AbortSignal | undefined
+  const call = new AbortController()
+  const signal = caller ? AbortSignal.any([caller, call.signal]) : call.signal
+  // axios counts from the moment the request has a connection. This also counts
+  // the time to get one, and like axios it lets a long file finish.
+  let isLate = false
+  const timer =
+    config.timeout &&
+    setTimeout(() => {
+      isLate = true
+      call.abort()
+    }, config.timeout)
   try {
     return await context.with(suppressTracing(context.active()), () =>
       getAdapter("http")({
         ...config,
-        ...createAgents({
-          timeoutMs: config.timeout,
-          signal: config.signal as AbortSignal | undefined,
-        }),
+        ...createAgents(signal),
+        signal,
+        onDownloadProgress: () => clearTimeout(timer),
         // A proxy from HTTP_PROXY would resolve the name in our place.
         proxy: false,
         maxRedirects: Math.min(
@@ -183,9 +192,15 @@ export const publicHttpAdapter: AxiosAdapter = async (config) => {
       }),
     )
   } catch (error) {
+    if (isLate && !caller?.aborted)
+      throw new AxiosError("The school took too long", AxiosError.ECONNABORTED)
     const refusal = toRefusal(error)
     if (!refusal) throw error
     recordLinkRefusal(refusal.reason)
     throw refusal
+  } finally {
+    clearTimeout(timer)
+    // Closes the connections that a stopped request leaves under way.
+    call.abort()
   }
 }
