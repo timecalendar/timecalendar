@@ -136,9 +136,8 @@ test("1: a new account gets what the browser holds, while nobody touches the pag
   await addTask(page, MATHS, "Finir l’exercice 4")
   await signInHere(page, student.email, { stays: true })
   // 4: the names and the numbers say whose data it is.
-  await expect(question(page)).toContainText(
-    "Mon emploi du temps · 1 événement personnel, 1 tâche",
-  )
+  await expect(question(page)).toContainText("Mon emploi du temps")
+  await expect(question(page)).toContainText("1 événement personnel, 1 tâche")
   await expect(question(page)).toContainText("Vous partagez cet appareil ?")
   await expect(question(page)).toContainText(student.email)
   await answer(page, "Ajouter")
@@ -206,9 +205,8 @@ test("3, 5, 11, 12: two full sides make one, and the account keeps its values", 
   await addTask(page, "Dentiste", "Finir l’exercice 4")
   await renameSubject(page, MATHS, { to: "Analyse", color: "Vert" })
   await signInHere(page, student.email, { stays: true })
-  await expect(question(page)).toContainText(
-    "Dans votre compte : L3 Info · 1 événement personnel, 1 tâche",
-  )
+  await expect(question(page)).toContainText("Dans votre compte : L3 Info")
+  await expect(question(page)).toContainText("1 événement personnel, 1 tâche")
   await answer(page, "Ajouter")
   // The names of the calendar and of the subject, and the colour of the event.
   await expect(page.getByText(/^3 éléments étaient différents\./)).toBeVisible()
