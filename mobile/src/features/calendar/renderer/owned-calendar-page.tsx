@@ -39,8 +39,10 @@ import type { OwnedCalendarProbeDiagnostic } from "./owned-calendar-shell"
 import {
   cappedLineHeight,
   drawnPlace,
+  firstWord,
   roughLineCount,
   titleBesideSymbol,
+  wordWidth,
 } from "./tile-text"
 
 /** Diameter of the indicator's leading cap — its non-color shape cue. */
@@ -67,6 +69,8 @@ const REPEAT_INSET = 2
 const REPEAT_ROOM = REPEAT_SIZE + REPEAT_INSET
 /** A tile without room for a short word beside the symbol leaves it out. */
 const REPEAT_MIN_WIDTH = 48
+/** The least gap between the first word of the title and the symbol. */
+const REPEAT_GAP = 2
 const PIXEL_RATIO = PixelRatio.get()
 const PAGE_PLATFORM = Platform.OS === "ios" ? "ios" : "android"
 const MINIMUM_TARGET = PAGE_PLATFORM === "ios" ? 44 : 48
@@ -387,6 +391,26 @@ function tileWidth(tile: PageTileV1, columnWidth: number) {
   )
 }
 
+/** The width that a line of text has in a tile of `width` points. */
+function tileTextWidth(tile: PageTileV1, width: number) {
+  return (
+    width -
+    2 * TILE_PADDING_HORIZONTAL -
+    TILE_STRIPE_WIDTH -
+    2 * tileBorderWidth(tile)
+  )
+}
+
+/** Whether the first word of the title is whole beside the symbol of a repetition. */
+function hasRoomForRepeat(
+  tile: PageTileV1,
+  textWidth: number,
+  fontSize: number,
+) {
+  const symbolStart = textWidth + TILE_PADDING_HORIZONTAL - REPEAT_ROOM
+  return wordWidth(firstWord(tile.title), fontSize) <= symbolStart - REPEAT_GAP
+}
+
 /**
  * The lines of the place in a tile of `lines` text lines; the title has the others. Both
  * limits together are the height of the tile, so the system ends a text that is cut with
@@ -435,12 +459,8 @@ function TileTexts({
     TILE_MAX_FONT_SCALE,
   )
   const textScale = Math.min(fontScale, TILE_MAX_FONT_SCALE)
-  const textWidth =
-    width -
-    2 * TILE_PADDING_HORIZONTAL -
-    TILE_STRIPE_WIDTH -
-    2 * tileBorderWidth(tile)
-  const besideRepeat =
+  const textWidth = tileTextWidth(tile, width)
+  const title =
     showsRepeat && lines > 1
       ? titleBesideSymbol(
           tile.title,
@@ -448,8 +468,7 @@ function TileTexts({
           REPEAT_ROOM,
           TILE_FONT_SIZE * textScale,
         )
-      : undefined
-  const title = besideRepeat ?? tile.title
+      : tile.title
   const place = showsPlace && tile.location ? drawnPlace(tile.location) : ""
   const placeLines =
     place === "" ? 0 : placeLineCount(title, place, textWidth, lines, textScale)
@@ -465,9 +484,7 @@ function TileTexts({
           styles.tileText,
           styles.tileTitle,
           tile.canceled && styles.tileTitleCanceled,
-          showsRepeat &&
-            besideRepeat === undefined &&
-            styles.tileTitleBesideRepeat,
+          showsRepeat && lines === 1 && styles.tileTitleBesideRepeat,
           { color: tile.appearance.foreground, lineHeight },
         ]}
       >
@@ -543,7 +560,12 @@ function TileContent({
   const showsRepeat =
     tile.repeats &&
     width >= REPEAT_MIN_WIDTH &&
-    settledHeight >= REPEAT_SIZE + 2 * REPEAT_INSET
+    settledHeight >= REPEAT_SIZE + 2 * REPEAT_INSET &&
+    hasRoomForRepeat(
+      tile,
+      tileTextWidth(tile, width),
+      TILE_FONT_SIZE * textScale,
+    )
   // The ring is 12–14pt tall plus its corner inset: dropping one text line is
   // 1–3pt short on medium tiles, so the text budget ends above the ring.
   const ringReserve = (width < 48 ? 12 : 14) + Spacing.one + 2

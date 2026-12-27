@@ -33,27 +33,63 @@ export function drawnPlace(place: string): string {
 /** The width of a letter in a tile, as a part of the size of the text: rather too wide. */
 const LETTER_WIDTH = 0.58
 
+/** Letters of about the same width, as a part of the size of the text (weight 600). */
+const LETTER_WIDTHS = new Map(
+  (
+    [
+      [0.29, "ijlI.,:;'’!|()"],
+      [0.36, "frt-"],
+      [0.52, "cksvxyzJ"],
+      [0.57, "abdeghnopquEFL0123456789"],
+      [0.67, "ABCDGKPRSTUVXYZ"],
+      [0.73, "HNOQw"],
+      [0.88, "mMW"],
+    ] as const
+  ).flatMap(([width, letters]) =>
+    [...letters].map((letter) => [letter, width] as const),
+  ),
+)
+/** Any other sign, such as an emoji. */
+const WIDEST_LETTER = 1.25
+/** The letters of the iPhone are wider than those of Android, which the table has. */
+const IPHONE_LETTERS = 1.06
+
+/**
+ * The width of a word of a title, or a little more: a word that seems to fit beside a symbol
+ * must not touch it. Nothing measures a text before it is drawn.
+ */
+export function wordWidth(word: string, fontSize: number): number {
+  let width = 0
+  for (const letter of word.normalize("NFD").replace(/[\u0300-\u036f]/g, ""))
+    width += LETTER_WIDTHS.get(letter) ?? WIDEST_LETTER
+  return width * fontSize * (Platform.OS === "ios" ? IPHONE_LETTERS : 1)
+}
+
+/** The first word of a title: it is never cut to leave room for a symbol. */
+export function firstWord(title: string): string {
+  return title.trim().split(/\s+/, 1)[0] ?? ""
+}
+
 /**
  * A title whose first line ends before a symbol of `symbolRoom` points, and whose other
- * lines have the whole width. Undefined when its first word already reaches the symbol.
+ * lines have the whole width. Its first word must fit there (see `wordWidth`).
  */
 export function titleBesideSymbol(
   title: string,
   width: number,
   symbolRoom: number,
   fontSize: number,
-): string | undefined {
+): string {
   const room = Math.floor((width - symbolRoom) / (fontSize * LETTER_WIDTH))
   const words = title.trim().split(/\s+/)
-  let first = ""
-  let count = 0
-  for (const word of words) {
-    const longer = count === 0 ? word : `${first} ${word}`
+  let first = words[0] ?? ""
+  let count = 1
+  for (const word of words.slice(1)) {
+    const longer = `${first} ${word}`
     if (longer.length > room) break
     first = longer
     count += 1
   }
-  if (count === 0) return undefined
   return count === words.length
     ? first
     : `${first}\n${words.slice(count).join(" ")}`

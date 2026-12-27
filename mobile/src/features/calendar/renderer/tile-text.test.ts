@@ -5,6 +5,7 @@ import {
   drawnPlace,
   roughLineCount,
   titleBesideSymbol,
+  wordWidth,
 } from "./tile-text"
 
 describe("drawnPlace", () => {
@@ -55,8 +56,39 @@ describe("titleBesideSymbol", () => {
     expect(beside("  Basket \n du soir ")).toBe("Basket du\nsoir")
   })
 
-  it("has no answer when the first word already reaches the symbol", () => {
-    expect(beside("Basketball du soir")).toBeUndefined()
+  it("keeps the first word whole, however long: the tile measured it", () => {
+    expect(beside("Basketball du soir")).toBe("Basketball\ndu soir")
+    expect(beside("Basketball")).toBe("Basketball")
+  })
+})
+
+describe("wordWidth", () => {
+  // At 11 points and weight 600: measured in pictures of an iPhone, and read from the
+  // font of Android.
+  const widths = {
+    ios: { Piano: 30, Basket: 36.7, Escalad: 41.7, Natation: 46.3 },
+    android: { Piano: 28.3, Basket: 34.1, Football: 40.1, Natation: 42.3 },
+  }
+
+  describe.each(["ios", "android"] as const)("on %s", (os) => {
+    usePlatform(os)
+
+    it("is the real width or a little more, by the letters of the word", () => {
+      for (const [word, real] of Object.entries(widths[os])) {
+        const width = wordWidth(word, 11)
+        expect(width).toBeGreaterThanOrEqual(real)
+        expect(width).toBeLessThan(real * 1.07)
+      }
+    })
+  })
+
+  it("gives a letter the width that it has without its accent", () => {
+    expect(wordWidth("Théâtre", 11)).toBe(wordWidth("Theatre", 11))
+  })
+
+  it("takes a letter of another alphabet, or an emoji, as a wide one", () => {
+    expect(wordWidth("🏀", 11)).toBeGreaterThan(wordWidth("M", 11))
+    expect(wordWidth("篮球", 11)).toBeGreaterThan(wordWidth("MM", 11))
   })
 })
 

@@ -627,12 +627,13 @@ describe("OwnedCalendarShell", () => {
       from: string,
       to: string,
       isInSeries = true,
+      title = "Basket du jeudi soir",
     ): TimedCalendarEventV1 => ({
       ...timedEvent(
         uid,
         `2026-06-15T${from}:00.000Z`,
         `2026-06-15T${to}:00.000Z`,
-        "Basket du jeudi soir",
+        title,
       ),
       identity: { source: "personal", uid },
       ...(isInSeries && { series: inSeries() }),
@@ -676,6 +677,119 @@ describe("OwnedCalendarShell", () => {
         practice("other", "10:00", "12:00", false),
       )
       expect(symbol("weekly")).toBeNull()
+    })
+
+    describe.each([
+      ["ios", 402],
+      ["android", 411],
+    ] as const)("in a week of five days on %s, %d points wide", (os, width) => {
+      usePlatform(os)
+      afterEach(() => {
+        mockFontScale = 1
+      })
+
+      /** The tile of `title`, and the same one without a repetition. */
+      const showBoth = async (
+        title: string,
+        end: string,
+        fontScale: number,
+      ) => {
+        mockFontScale = fontScale
+        const twin = practice("once", "14:00", `14:${end}`, false, title)
+        await render(
+          shell({
+            presentPage: presenter({
+              showWeekends: false,
+              events: [
+                practice("weekly", "10:00", `10:${end}`, true, title),
+                twin,
+              ],
+            }),
+            showWeekends: false,
+            onEventPress: jest.fn(),
+          }),
+        )
+        await placeCalendarPager({ width })
+        const [weekly, once] = ["weekly", "once"].map((uid) =>
+          within(
+            screen.getByTestId(
+              `owned-calendar-visual-${eventKey({ source: "personal", uid })}`,
+              HIDDEN,
+            ),
+          ).getByText(title.split(" ")[0] ?? title, {
+            ...HIDDEN,
+            exact: false,
+          }),
+        )
+        expect(
+          screen.getAllByRole("button")[0]?.props.accessibilityLabel,
+        ).toMatch(/repeats/)
+        return { weekly: weekly!, once: once! }
+      }
+      const paddingEnd = (text: { props: { style?: unknown } }) =>
+        (
+          StyleSheet.flatten(
+            text.props.style as Parameters<typeof StyleSheet.flatten>[0],
+          ) as { paddingEnd?: number }
+        ).paddingEnd
+
+      const LINES = { "one line": "20", "several lines": "59" }
+      const everyTile = (names: readonly (readonly [string, number])[]) =>
+        names.flatMap(([title, fontScale]) =>
+          Object.entries(LINES).map(
+            ([lines, end]) => [title, lines, fontScale, end] as const,
+          ),
+        )
+
+      it.each(
+        everyTile([
+          ...(os === "ios"
+            ? ([
+                ["Escalade", 1],
+                ["Natation", 1],
+                ["Basket", 3.1],
+              ] as const)
+            : []),
+          ["Escalade", 3.1],
+          ["Natation", 3.1],
+          ["Escalade en salle", 3.1],
+          ["Badminton", 1],
+        ]),
+      )(
+        "gives its place to %s, on %s, at a text size of %d",
+        async (title, _lines, fontScale, end) => {
+          const { weekly, once } = await showBoth(title, end, fontScale)
+          expect(symbol("weekly")).toBeNull()
+          expect(weekly.props).toEqual(once.props)
+        },
+      )
+
+      it.each(
+        everyTile([
+          ["Basket", 1],
+          ["Football", 1],
+          ["Piano", 1],
+          ["Piano", 3.1],
+          ["Stage à l'hôpital", 3.1],
+          ...(os === "android"
+            ? ([
+                ["Escalade", 1],
+                ["Natation", 1],
+                ["Basket", 3.1],
+              ] as const)
+            : []),
+        ]),
+      )(
+        "stays beside %s, on %s, at a text size of %d",
+        async (title, lines, fontScale, end) => {
+          const { weekly } = await showBoth(title, end, fontScale)
+          expect(symbol("weekly")).toBeOnTheScreen()
+          // On one line the title stops before it. On several, its first line does.
+          expect(paddingEnd(weekly)).toBe(lines === "one line" ? 11 : undefined)
+          if (lines === "several lines")
+            expect(weekly.props.children).toBe(title.replace(" ", "\n"))
+        },
+      )
     })
   })
 
