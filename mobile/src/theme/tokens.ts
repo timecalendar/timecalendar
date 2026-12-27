@@ -47,6 +47,8 @@ export const Colors = {
     calendarDate: "#181B22",
     calendarWeekday: "#646A78",
     ripple: "#0000001F",
+    tabBarFrost: "#FFFFFF9E",
+    tabBarRim: "#0000001A",
     outline: "#7C7F87",
     scrim: "#00000066",
   },
@@ -95,6 +97,8 @@ export const Colors = {
     calendarDate: "#E5E7EE",
     calendarWeekday: "#8C92A1",
     ripple: "#FFFFFF1F",
+    tabBarFrost: "#38383CAD",
+    tabBarRim: "#FFFFFF29",
     outline: "#80838D",
     scrim: "#00000099",
   },
@@ -319,6 +323,10 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   whose text rides `onPrimarySoft` (BRAND WASH above).
  * - `ripple` — the Android pressed-state layer (on-surface at 12%, M3 States).
  *   A transient overlay, no contrast obligation.
+ * - `tabBarFrost`: the fill of Android's floating tab bar, over the blurred page.
+ *   `text` and `onPrimarySoft` on it are measured over the page canvases; an
+ *   Android without blur (below 12) fills the bar with `surfaceSheet` instead.
+ * - `tabBarRim`: the hairline around that bar. Decorative, exempt from 3:1.
  * - `scrim` — the modal / sheet backdrop (black at 40% light, 60% dark). An
  *   overlay with no foreground, no contrast obligation.
  *
@@ -464,6 +472,11 @@ export const Elevation = {
   raised: {
     light: "0 2px 6px rgba(0,0,0,0.16)",
     dark: "0 2px 6px rgba(0,0,0,0.5)",
+  },
+  // A bar that floats over the whole page.
+  floating: {
+    light: "0 6px 20px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08)",
+    dark: "0 6px 20px rgba(0,0,0,0.5)",
   },
 } as const
 

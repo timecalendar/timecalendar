@@ -16,6 +16,7 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated"
 
+import { useFloatingTabBarCover } from "@/components/chrome"
 import { ThemedText } from "@/design"
 import {
   type AppLocale,
@@ -87,6 +88,7 @@ export const OwnedCalendarCanvas = memo(function OwnedCalendarCanvas({
   pager: HorizontalPager
 }) {
   const theme = useTheme()
+  const tabBarCover = useFloatingTabBarCover()
   const fullDayRowStyle = useAnimatedStyle(() => ({
     height: dayRowHeight(pixelsPerHour.get()),
   }))
@@ -151,7 +153,7 @@ export const OwnedCalendarCanvas = memo(function OwnedCalendarCanvas({
           )}
         </Animated.View>
         {Platform.OS === "android" && (
-          // Android's FAB floats over the canvas: a seamless clearance footer
+          // Android's FAB and tab bar float over the canvas: a seamless clearance footer
           // keeps late evening scrollable out from under it without exposing
           // an unstyled strip below midnight.
           <View
@@ -160,7 +162,10 @@ export const OwnedCalendarCanvas = memo(function OwnedCalendarCanvas({
             importantForAccessibility="no-hide-descendants"
             style={[
               styles.fabClearanceRow,
-              { backgroundColor: theme.calendarCanvas },
+              {
+                height: Layout.fabClearance + tabBarCover,
+                backgroundColor: theme.calendarCanvas,
+              },
             ]}
           >
             <View
@@ -369,7 +374,6 @@ const styles = StyleSheet.create({
   viewport: { flex: 1 },
   scrollContent: { flexGrow: 1 },
   fabClearanceRow: {
-    height: Layout.fabClearance,
     flexDirection: "row",
   },
   fabClearanceGutter: {

@@ -11,9 +11,11 @@ import {
   STATES,
 } from "@timecalendar/client-core/sync/testing"
 import { router } from "expo-router"
-import { Platform, Share, StyleSheet } from "react-native"
+import { Platform, ScrollView, Share, StyleSheet } from "react-native"
+import { GestureHandlerRootView } from "react-native-gesture-handler"
 
 import { useIsOnline } from "@/api/query-managers"
+import { FloatingTabsHost } from "@/components/chrome"
 import { PaneProvider } from "@/design"
 import { useUserCalendarsSnapshot } from "@/features/calendar-sources/data"
 import { saveRefreshProblems } from "@/features/calendar-sources/data/user-calendars/refresh-problems"
@@ -1001,6 +1003,36 @@ describe("what Home says about the account", () => {
 
 // Android opens the anchored menu from the tile's long press; iOS wraps the
 // tile in a native context menu.
+describe("Home under Android's floating tab bar", () => {
+  usePlatform("android")
+
+  it("leaves room for the bar, and returns to its top when its tab is chosen again", async () => {
+    const tabs = ["home", "calendar"].map((key) => ({
+      key,
+      label: key,
+      icon: { outline: {}, filled: {} },
+      testID: `tab-${key}`,
+    }))
+    await render(
+      <GestureHandlerRootView>
+        <FloatingTabsHost tabs={tabs} activeIndex={0} onSelect={jest.fn()}>
+          <HomeScreen />
+        </FloatingTabsHost>
+      </GestureHandlerRootView>,
+    )
+    // The bar is 64 high, 16 above the bottom of a screen without a system bar.
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("home-scroll").props.contentContainerStyle,
+      ).paddingBottom,
+    ).toBe(80 + Spacing.four)
+
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo")
+    await fireEvent(screen.getByTestId("tab-home"), "click")
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0 })
+  })
+})
+
 describe("the menu of a class on Home, on Android", () => {
   usePlatform("android")
 

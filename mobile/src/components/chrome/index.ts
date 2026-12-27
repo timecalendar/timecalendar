@@ -37,6 +37,11 @@ export {
   type FloatingActionProps,
 } from "@/components/chrome/floating-action"
 export {
+  useFloatingTabBarCover,
+  useTabReselect,
+} from "@/components/chrome/floating-tab-bar-context"
+export { FloatingTabsHost } from "@/components/chrome/floating-tabs-host"
+export {
   GlassSurface,
   useGlassAvailable,
   useReduceTransparency,

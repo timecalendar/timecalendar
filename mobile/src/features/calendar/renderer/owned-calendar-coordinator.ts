@@ -55,6 +55,8 @@ export type OwnedCalendarCoordinatorProps = {
    */
   preserveInitialVerticalOffset?: boolean | undefined
   initialPixelsPerHour: number
+  /** Android: how much of the viewport's bottom the floating tab bar covers. */
+  tabBarCover?: number | undefined
   onVerticalOffsetSettled: (offset: number) => void
   onZoomSettled: (settlement: CalendarZoomSettlement) => void
   /**
@@ -74,6 +76,7 @@ export function useOwnedCalendarCoordinator({
   initialVerticalOffset,
   preserveInitialVerticalOffset = false,
   initialPixelsPerHour,
+  tabBarCover,
   onVerticalOffsetSettled,
   onZoomSettled,
   onTimelineAwayFromNowChange,
@@ -351,6 +354,7 @@ export function useOwnedCalendarCoordinator({
   const zoom = useOwnedCalendarZoom({
     initialPixelsPerHour,
     initialRawOffset: initialVerticalOffset,
+    tabBarCover,
     onViewportGeometryChange,
     onInteractionInterrupted: () => {
       // Queued by the pinch's start: a resize or a foreground exit may have

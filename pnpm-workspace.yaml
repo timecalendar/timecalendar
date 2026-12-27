@@ -157,6 +157,12 @@ packageExtensions:
     peerDependenciesMeta:
       "@types/react":
         optional: true
+  expo-blur:
+    peerDependencies:
+      "@types/react": "*"
+    peerDependenciesMeta:
+      "@types/react":
+        optional: true
   expo-camera:
     peerDependencies:
       "@types/react": "*"

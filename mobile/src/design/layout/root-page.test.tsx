@@ -2,6 +2,7 @@ import { fireEvent, render } from "@testing-library/react-native"
 import { HeaderHeightContext } from "expo-router/react-navigation"
 import { Platform, StyleSheet, View } from "react-native"
 
+import { FloatingTabBarContext } from "@/components/chrome/floating-tab-bar-context"
 import { useColorScheme } from "@/hooks/use-color-scheme"
 import { Colors, resolveResponsiveLayout, Spacing } from "@/theme"
 
@@ -160,4 +161,21 @@ describe("RootPage surface", () => {
       ).toBe(background)
     },
   )
+
+  it("runs to the bottom of the screen under Android's floating tab bar", async () => {
+    const edges = async (cover: number) => {
+      const view = await render(
+        <FloatingTabBarContext value={{ cover, onReselect: () => () => {} }}>
+          <RootPage testID="page">
+            <View />
+          </RootPage>
+        </FloatingTabBarContext>,
+      )
+      const { edges: kept } = view.getByTestId("page").props
+      await view.unmount()
+      return kept
+    }
+    expect(await edges(98)).toMatchObject({ bottom: "off" })
+    expect(await edges(0)).toMatchObject({ bottom: "additive" })
+  })
 })

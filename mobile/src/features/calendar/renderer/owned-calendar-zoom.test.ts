@@ -67,6 +67,30 @@ describe("calendar zoom settlement", () => {
     },
   )
 
+  it("scrolls the end of the day clear of the floating tab bar, and says when its height changed", async () => {
+    const { result, rerender } = await renderHook(useOwnedCalendarZoom, {
+      initialProps: { ...props, tabBarCover: 98 },
+    })
+    await act(async () =>
+      result.current.onViewportLayout({
+        nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } },
+      } as Parameters<typeof result.current.onViewportLayout>[0]),
+    )
+    expect(props.onViewportGeometryChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ bottomInset: 98 }),
+    )
+    await act(async () => result.current.scrollToOffset(10_000))
+    const end = result.current.rawOffset.get()
+    props.onViewportGeometryChange.mockClear()
+
+    await rerender({ ...props, tabBarCover: 122 })
+    expect(props.onViewportGeometryChange.mock.calls).toEqual([
+      [{ width: 390, height: 600, topInset: 0, bottomInset: 122 }],
+    ])
+    await act(async () => result.current.scrollToOffset(10_000))
+    expect(result.current.rawOffset.get()).toBe(end + 24)
+  })
+
   it("lets a one-finger gesture finish without restoring an old pinch baseline", async () => {
     const { result } = await renderHook(useOwnedCalendarZoom, {
       initialProps: props,
