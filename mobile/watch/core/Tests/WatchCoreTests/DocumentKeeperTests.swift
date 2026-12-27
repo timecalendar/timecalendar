@@ -8,12 +8,15 @@ private final class FakeDisk: @unchecked Sendable {
   var data: Data?
   var isLocked = false
   var isFull = false
+  /// The disk answers with an error, for a reason that passes.
+  var isFailing = false
   private(set) var writes = 0
 
   var file: DocumentFile {
     DocumentFile(
       read: { [self] in
         if isLocked { throw CocoaError(.fileReadNoPermission) }
+        if isFailing { throw CocoaError(.fileReadUnknown) }
         guard let data else { throw CocoaError(.fileReadNoSuchFile) }
         return data
       },
@@ -29,10 +32,10 @@ private final class FakeDisk: @unchecked Sendable {
 @Suite struct DocumentKeeperTests {
   private let disk = FakeDisk()
 
-  private func bytes(_ revision: Int64) -> Data {
+  private func bytes(_ revision: Int64, state: String = "ready") -> Data {
     Data(
       """
-      {"version":1,"revision":\(revision),"locale":"fr","timeZone":"Europe/Paris","state":"ready",
+      {"version":1,"revision":\(revision),"locale":"fr","timeZone":"Europe/Paris","state":"\(state)",
       "through":"2026-12-28T00:00:00+01:00","refreshedAt":null,"events":[],"allDay":[]}
       """.utf8)
   }
@@ -142,6 +145,77 @@ private final class FakeDisk: @unchecked Sendable {
     keeper.refresh()
     #expect(!keeper.holding.isLocked)
     #expect(keeper.holding.document?.revision == 4)
+  }
+
+  /// The timetable could have been erased since: the older one must not be seen, not even for the
+  /// time of the lock.
+  @Test func whatArrivesBeforeTheUnlockIsNotShown() {
+    disk.data = bytes(4, state: "empty")
+    disk.isLocked = true
+    let keeper = keeper()
+    #expect(!keeper.receive(bytes(3)))
+    #expect(keeper.holding.isLocked)
+    #expect(keeper.holding.document == nil)
+  }
+
+  @Test func aReadThatFailsNeverUndoesAnErase() {
+    disk.data = bytes(4, state: "empty")
+    disk.isFailing = true
+    let keeper = keeper()
+    keeper.refresh()
+    #expect(!keeper.receive(bytes(3)))
+    #expect(disk.data == bytes(4, state: "empty"))
+    #expect(keeper.holding.document == nil)
+    // The iPhone is not told that the watch holds nothing.
+    #expect(keeper.kept == .unknown)
+
+    disk.isFailing = false
+    #expect(!keeper.receive(bytes(3)))
+    #expect(keeper.holding.document?.state == .empty)
+    #expect(keeper.kept == .revision(4))
+    #expect(disk.writes == 0)
+  }
+
+  @Test func whatArrivesWhileTheReadFailsIsStoredAfterIt() {
+    disk.data = bytes(4)
+    disk.isFailing = true
+    let keeper = keeper()
+    keeper.receive(bytes(6))
+    keeper.receive(bytes(5))
+    disk.isFailing = false
+    #expect(keeper.refresh())
+    #expect(keeper.holding.document?.revision == 6)
+    #expect(disk.data == bytes(6))
+  }
+
+  /// Left by a newer watch app: only its revision is understood.
+  @Test func aFileOfANewerVersionIsNotReplacedByAnOlderDocument() {
+    let newer = Data(#"{"version":2,"revision":4,"classes":[]}"#.utf8)
+    disk.data = newer
+    let keeper = keeper()
+    #expect(!keeper.receive(bytes(3)))
+    #expect(disk.data == newer)
+    #expect(keeper.holding.document == nil)
+    #expect(keeper.holding.needsUpdate)
+    #expect(keeper.kept == .revision(4))
+
+    #expect(keeper.receive(bytes(5)))
+    #expect(!keeper.holding.needsUpdate)
+    #expect(disk.data == bytes(5))
+  }
+
+  /// A late document, older than the file, does not take the message away.
+  @Test func whatWaitedIsTakenInItsOrder() {
+    disk.data = bytes(4)
+    disk.isLocked = true
+    let keeper = keeper()
+    keeper.receive(newerVersion)
+    keeper.receive(bytes(3))
+    disk.isLocked = false
+    keeper.refresh()
+    #expect(keeper.holding.needsUpdate)
+    keeper.receive(bytes(5))
+    #expect(!keeper.holding.needsUpdate)
   }
 
   @Test func whatArrivesBeforeTheUnlockIsComparedAfterIt() {

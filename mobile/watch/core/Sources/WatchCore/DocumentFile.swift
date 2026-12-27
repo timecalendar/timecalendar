@@ -9,9 +9,12 @@ public struct DocumentFile: Sendable {
     /// Not readable before the first unlock that follows a restart. It may hold classes.
     case locked
     case document(WatchDocument)
-    /// Left by a newer watch app.
-    case newerVersion
+    /// Left by a newer watch app. Its revision is null when it cannot be read alone.
+    case newerVersion(revision: Int64?)
+    /// Read, but it is not a document.
     case unreadable
+    /// The disk gave an error: what the file holds is not known. The next read can succeed.
+    case readFailed
   }
 
   let read: @Sendable () throws -> Data
@@ -47,11 +50,11 @@ public struct DocumentFile: Sendable {
     } catch CocoaError.fileReadNoPermission {
       return .locked
     } catch {
-      return .unreadable
+      return .readFailed
     }
     return switch Reading(data) {
     case .document(let document): .document(document)
-    case .newerVersion: .newerVersion
+    case .newerVersion(let revision): .newerVersion(revision: revision)
     case .unreadable: .unreadable
     }
   }

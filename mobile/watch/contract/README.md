@@ -77,7 +77,8 @@ exams, tasks). The watch applies only the rules of time.
 - **`empty`** has no event. Its other fields are still there: put the instant of the sending in
   `through`.
 - **`version`** is exactly 1. With a higher one, the watch keeps what it has and asks for an update
-  of its app. A lower one is unreadable.
+  of its app. A lower one is unreadable. `revision` stays a number at the same place in every
+  version: a watch that went back to an older app reads it alone in its stored file.
 - **A new version** needs a new reader on the watch first. A field that is added without a new
   version is ignored by the readers of today.
 

@@ -9,6 +9,8 @@ final class FalseSession: PhoneSession {
   var hasContentPending = false
   var receivedApplicationContext: [String: Any] = [:]
   var answers: [[String: Any]] = []
+  var activations = 0
+  func activate() { activations += 1 }
   func updateApplicationContext(_ context: [String: Any]) throws { answers.append(context) }
 }
 
@@ -16,6 +18,11 @@ final class FalseDisk: @unchecked Sendable {
   var data: Data?
   var isLocked = false
   var isFull = false
+  private let writing = DispatchSemaphore(value: 1)
+
+  /// A write that began does not end before `letWrite`.
+  func holdWrites() { writing.wait() }
+  func letWrite() { writing.signal() }
 
   var file: DocumentFile {
     DocumentFile(
@@ -25,6 +32,8 @@ final class FalseDisk: @unchecked Sendable {
         return data
       },
       write: { [self] in
+        writing.wait()
+        defer { writing.signal() }
         if isFull { throw CocoaError(.fileWriteOutOfSpace) }
         data = $0
       })
@@ -38,11 +47,14 @@ final class Watch {
   var redraws = 0
   private(set) var receiver: PhoneReceiver!
 
-  init(_ disk: FalseDisk = FalseDisk(), steps: [StepLog] = []) {
+  init(
+    _ disk: FalseDisk = FalseDisk(), steps: [StepLog] = [], now: @escaping () -> Date = { Date() }
+  ) {
     self.disk = disk
     receiver = PhoneReceiver(
       session: session, keeper: DocumentKeeper(disk.file), steps: steps,
-      onHolding: { [unowned self] in shown = $0 }, redrawFace: { [unowned self] in redraws += 1 })
+      onHolding: { [unowned self] in shown = $0 }, redrawFace: { [unowned self] in redraws += 1 },
+      now: now)
   }
 
   /// The revisions that the code of the iPhone reads in the answers.
@@ -203,6 +215,92 @@ await test("the background task waits for the session, for what is on its way, a
   expect(watch.disk.data, Data(document(6).utf8))
 }
 
+/// The end of the background task, seen from outside.
+final class BackgroundTask: @unchecked Sendable {
+  private(set) var isOver = false
+  private var task: Task<Void, Never>?
+
+  init(_ watch: Watch) {
+    task = Task {
+      await watch.receiver.finishDeliveries()
+      isOver = true
+    }
+  }
+
+  func expire() { task?.cancel() }
+
+  func isOver(after milliseconds: Int) async throws -> Bool {
+    try await Task.sleep(for: .milliseconds(milliseconds))
+    return isOver
+  }
+}
+
+await test("a second document during a slow write: the background task waits for both") {
+  let watch = Watch()
+  watch.disk.holdWrites()
+  watch.receiver.received(try message(document(1)))
+  let task = BackgroundTask(watch)
+  expect(try await task.isOver(after: 200), false)
+
+  // The second one is on its way, then it arrives behind the write.
+  watch.session.hasContentPending = true
+  watch.disk.letWrite()
+  expect(try await task.isOver(after: 200), false)
+  watch.receiver.received(try message(document(2)))
+  watch.session.hasContentPending = false
+  expect(try await task.isOver(after: 300), true)
+  expect(watch.disk.data, Data(document(2).utf8))
+}
+
+await test("an activation that fails ends the background task, and is asked again at the next") {
+  let watch = Watch()
+  watch.session.isActivated = false
+  watch.receiver.refresh()
+  watch.receiver.refresh()
+  expect(watch.session.activations, 1)
+  let first = BackgroundTask(watch)
+  expect(try await first.isOver(after: 200), false)
+  watch.receiver.activationFailed()
+  expect(try await first.isOver(after: 200), true)
+
+  let second = BackgroundTask(watch)
+  expect(try await second.isOver(after: 200), false)
+  expect(watch.session.activations, 2)
+  watch.session.isActivated = true
+  watch.session.receivedApplicationContext = try message(document(3))
+  watch.receiver.activated()
+  expect(try await second.isOver(after: 200), true)
+  expect(watch.kept, [3])
+}
+
+await test("the background task stops when its time is over, also during a slow write") {
+  for isWriting in [false, true] {
+    let watch = Watch()
+    watch.session.hasContentPending = !isWriting
+    if isWriting { watch.disk.holdWrites() }
+    watch.receiver.received(try message(document(1)))
+    let task = BackgroundTask(watch)
+    expect(try await task.isOver(after: 100), false)
+    task.expire()
+    expect(try await task.isOver(after: 100), true)
+    if isWriting { watch.disk.letWrite() }
+    watch.session.hasContentPending = false
+    await watch.receiver.finishDeliveries()
+  }
+}
+
+await test("two answers never have the same instant, even when the clock goes back") {
+  var clock = Date(timeIntervalSince1970: 1_797_000_000.001)
+  let watch = Watch(now: { clock })
+  for _ in 1...500 { watch.receiver.refresh() }
+  await watch.receiver.finishDeliveries()
+  clock -= 3600
+  watch.receiver.refresh()
+  await watch.receiver.finishDeliveries()
+  let sentAt = watch.session.answers.compactMap { $0["sentAt"] as? Int64 }
+  expect(sentAt, (0...500).map { 1_797_000_000_001 + $0 })
+}
+
 await test("nothing is sent before the session is active") {
   let watch = Watch()
   watch.session.isActivated = false
@@ -224,6 +322,22 @@ await test("the iPhone reads the steps of a test build, and a store build sends 
     [WatchStep].self, from: Data((WatchEnvelope.open(answer) ?? "").utf8))
   expect(steps.map(\.name), ["document received", "document stored"])
   expect(steps.last?.revision, 8)
+
+  // The arrival has its own instant and its own revision, also for a document that is refused.
+  var clock = Date(timeIntervalSince1970: 100)
+  let log = StepLog(folder.appendingPathComponent("arrivals.json"))
+  let late = Watch(steps: [log], now: { clock })
+  late.disk.holdWrites()
+  late.receiver.received(try message(document(8)))
+  try await Task.sleep(for: .milliseconds(100))
+  clock += 1
+  late.receiver.received(try message(document(7)))
+  clock += 1
+  late.disk.letWrite()
+  await late.receiver.finishDeliveries()
+  let received = log.steps.filter { $0.name == "document received" }
+  expect(received.map(\.revision), [8, 7])
+  expect(received.map(\.at), [100_000, 101_000])
 
   let store = Watch()
   store.receiver.received(try message(document(8)))

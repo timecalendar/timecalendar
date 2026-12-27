@@ -26,12 +26,10 @@ final class PhoneLink: NSObject, ObservableObject {
     }
   }
 
-  /// At the launch, also of a start in the background: what waits comes only to an active session.
+  /// At the launch, also of a start in the background.
   func start() {
+    if WCSession.isSupported() { WCSession.default.delegate = self }
     receiver.refresh()
-    guard WCSession.isSupported() else { return }
-    WCSession.default.delegate = self
-    WCSession.default.activate()
   }
 
   func refresh() { receiver.refresh() }
@@ -48,7 +46,11 @@ extension PhoneLink: WCSessionDelegate {
     _ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState,
     error: Error?
   ) {
-    if activationState == .activated { receiver.activated() }
+    if activationState == .activated {
+      receiver.activated()
+    } else {
+      receiver.activationFailed()
+    }
   }
 
   nonisolated func session(

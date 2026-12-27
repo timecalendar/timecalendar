@@ -15,9 +15,9 @@ enum PhoneMessage {
     return try? (data as NSData).decompressed(using: .zlib) as Data
   }
 
-  /// The answer of the watch. `steps` is the text of the recorder, in test builds only.
-  static func answer(_ kept: DocumentKeeper.Kept, steps: String?, sentAt: Date) -> [String: Any]? {
-    var answer: [String: Any] = ["sentAt": Int64(sentAt.timeIntervalSince1970 * 1000)]
+  /// The answer of the watch. `sentAt` is in milliseconds since 1970. `steps` is the text of the recorder, in test builds only.
+  static func answer(_ kept: DocumentKeeper.Kept, steps: String?, sentAt: Int64) -> [String: Any]? {
+    var answer: [String: Any] = ["sentAt": sentAt]
     switch kept {
     case .unknown: return nil
     case .nothing: break

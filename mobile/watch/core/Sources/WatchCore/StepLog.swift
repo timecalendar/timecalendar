@@ -28,10 +28,13 @@ public struct StepLog: Sendable {
     self.init(isOn ? AppGroup.folder?.appendingPathComponent("\(name).json") : nil)
   }
 
-  public func record(_ name: String, revision: Int64? = nil, at date: Date = Date()) {
+  /// `revision` is not looked for when nothing is recorded.
+  public func record(
+    _ name: String, revision: @autoclosure () -> Int64? = nil, at date: Date = Date()
+  ) {
     guard let file else { return }
     let at = Int64((date.timeIntervalSince1970 * 1000).rounded())
-    let steps = self.steps + [WatchStep(name: name, at: at, revision: revision)]
+    let steps = self.steps + [WatchStep(name: name, at: at, revision: revision())]
     try? JSONEncoder().encode(Array(steps.suffix(Self.limit))).write(to: file, options: .atomic)
   }
 

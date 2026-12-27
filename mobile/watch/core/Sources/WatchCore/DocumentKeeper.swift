@@ -18,7 +18,7 @@ public final class DocumentKeeper {
 
   /// What the iPhone is told about the stored document.
   public enum Kept: Equatable, Sendable {
-    /// The file is locked: say nothing, so that the iPhone keeps the last answer.
+    /// The file was not read: say nothing, so that the iPhone keeps the last answer.
     case unknown
     case nothing
     case revision(Int64)
@@ -29,8 +29,13 @@ public final class DocumentKeeper {
 
   private let file: DocumentFile?
   private var hasReadFile = false
+  /// Received before the file was read, in order. What the file holds could be newer, or could say
+  /// that the timetable was erased, so nothing of it is shown or written.
+  private var waiting: [Data] = []
+  /// The newest revision of the file and of what was received.
+  private var newest: Int64?
   /// Received, and not in the file.
-  private var unsaved: Data?
+  private var unsaved: (data: Data, revision: Int64)?
 
   /// `file` is null in a build without the App Group.
   public init(_ file: DocumentFile?) {
@@ -41,57 +46,63 @@ public final class DocumentKeeper {
   @discardableResult
   public func refresh() -> Bool {
     readFile()
+    guard hasReadFile else { return false }
+    waiting.forEach(take)
+    waiting = []
     return save()
   }
 
   /// The answer is true when the file changed.
   @discardableResult
   public func receive(_ data: Data) -> Bool {
-    readFile()
-    switch Arrival(data, stored: holding.document) {
-    case .keep(let document):
-      holding.document = document
-      holding.needsUpdate = false
-      unsaved = data
-    case .needsUpdate:
-      holding.needsUpdate = true
-    case .notNewer, .unreadable:
-      break
-    }
-    return save()
+    // The same one can come by three ways.
+    if !waiting.contains(data) { waiting.append(data) }
+    return refresh()
   }
 
   private func readFile() {
     guard !hasReadFile else { return }
     let content = file?.content ?? .nothing
     holding.isLocked = content == .locked
-    guard content != .locked else { return }
-    hasReadFile = true
-    kept = .nothing
     switch content {
+    case .locked, .readFailed:
+      return
     case .document(let stored):
-      kept = .revision(stored.revision)
-      // One that arrived while the file was locked wins only if it is newer.
-      if let received = holding.document, received.revision > stored.revision { return }
       holding.document = stored
-      unsaved = nil
-    case .newerVersion:
-      holding.needsUpdate = holding.document == nil
-    case .nothing, .locked, .unreadable:
+      newest = stored.revision
+    case .newerVersion(let revision):
+      holding.needsUpdate = true
+      newest = revision
+    case .nothing, .unreadable:
+      break
+    }
+    hasReadFile = true
+    kept = newest.map(Kept.revision) ?? .nothing
+  }
+
+  private func take(_ data: Data) {
+    switch Arrival(data, stored: newest) {
+    case .keep(let document):
+      holding.document = document
+      holding.needsUpdate = false
+      newest = document.revision
+      unsaved = (data, document.revision)
+    case .needsUpdate:
+      holding.needsUpdate = true
+    case .notNewer, .unreadable:
       break
     }
   }
 
-  /// Not before the file was read: what it holds could be newer.
   private func save() -> Bool {
-    guard hasReadFile, let file, let unsaved, let document = holding.document else { return false }
+    guard let file, let unsaved else { return false }
     do {
-      try file.write(unsaved)
+      try file.write(unsaved.data)
     } catch {
       return false
     }
     self.unsaved = nil
-    kept = .revision(document.revision)
+    kept = .revision(unsaved.revision)
     return true
   }
 }
