@@ -355,7 +355,7 @@ describe("with a timetable", () => {
     expect(mockSetSnapshot).not.toHaveBeenCalled()
   })
 
-  it.each([
+  it.each<[string, () => Promise<unknown>]>([
     ["the next message", () => receive("m-2")],
     ["a student who opens the app", () => syncCalendars()],
   ])("refreshes for %s after a request that never ends", async (_, next) => {
