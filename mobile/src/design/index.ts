@@ -75,6 +75,11 @@ export {
 export { headerScrollProps } from "./layout/header-scroll-props"
 export { KeyboardSafeActionLayout } from "./layout/keyboard-safe-action-layout"
 export {
+  PageHero,
+  type PageHeroProps,
+  type PageHeroTone,
+} from "./layout/page-hero"
+export {
   type PageHeader,
   pageBlockStyle,
   pageContentInsets,

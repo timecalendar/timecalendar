@@ -32,9 +32,13 @@ import { joinRowName } from "@/design/list/row-name"
 import { Separator } from "@/design/list/separator"
 import { useSwipeAccessibilityActions } from "@/design/swipe/swipe-actions-context"
 import { ThemedText } from "@/design/text/themed-text"
+import { useColorScheme } from "@/hooks/use-color-scheme"
 import {
   ChevronMaxFontScale,
   IconSize,
+  IconTileGlyph,
+  type IconTileTone,
+  IconTileTones,
   ListGeometry,
   Spacing,
   StateOpacity,
@@ -44,7 +48,14 @@ import {
 } from "@/theme"
 
 export type ListRowLeading =
-  | { icon: { ios: SFSymbol; android: MaterialGlyph } }
+  | {
+      icon: {
+        ios: SFSymbol
+        android: MaterialGlyph
+        /** The iPhone tile, in the colors of the Settings list. Pink without it. */
+        tone?: IconTileTone | undefined
+      }
+    }
   | { element: ReactElement; width: number }
 
 export type ListRowOverline = {
@@ -133,8 +144,8 @@ function LeadingSlot({
   width: number
   stacked: boolean
 }) {
-  const theme = useTheme()
   const palette = useListPalette()
+  const scheme = useColorScheme() === "dark" ? "dark" : "light"
   const ios = Platform.OS === "ios"
   return (
     <View
@@ -154,14 +165,15 @@ function LeadingSlot({
             {
               width: ListGeometry.ios.leadingIconTile,
               height: ListGeometry.ios.leadingIconTile,
-              backgroundColor: theme.primaryStrong,
+              backgroundColor:
+                IconTileTones[scheme][leading.icon.tone ?? "brand"],
             },
           ]}
         >
           <Icon
             ios={leading.icon.ios}
             size={IconSize.medium}
-            color={theme.onPrimary}
+            color={IconTileGlyph}
             scaling="fixed"
           />
         </View>

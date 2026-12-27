@@ -18,19 +18,6 @@ import { useConfirmRemoval } from "./use-confirm-removal"
 
 // The blocks of the account screen that let a student leave.
 
-export function SignOutRow({ onPress }: { onPress: () => void }) {
-  const { t } = useTranslation()
-  return (
-    <ListSection>
-      <ListRow
-        label={t("account.leaving.signOut")}
-        onPress={onPress}
-        testID="account-sign-out"
-      />
-    </ListSection>
-  )
-}
-
 export function DeleteAccountRow({ onPress }: { onPress: () => void }) {
   const { t } = useTranslation()
   return (
@@ -47,12 +34,14 @@ export function DeleteAccountRow({ onPress }: { onPress: () => void }) {
 
 type OthersResult = "idle" | "running" | "done" | "failed" | "signInFirst"
 
-/** After losing a phone. This one stays signed in. */
-export function OtherDevicesRow({
+/** Here, or everywhere else after losing a phone: this one then stays signed in. */
+export function SignOutRows({
   server,
+  onSignOut,
   initialResult = "idle",
 }: {
   server: AccountServer
+  onSignOut: () => void
   initialResult?: OthersResult
 }) {
   const { t } = useTranslation()
@@ -111,7 +100,26 @@ export function OtherDevicesRow({
         }
       >
         <ListRow
+          label={t("account.leaving.signOut")}
+          leading={{
+            icon: {
+              ios: "rectangle.portrait.and.arrow.right",
+              android: "logout",
+              tone: "gray",
+            },
+          }}
+          onPress={onSignOut}
+          testID="account-sign-out"
+        />
+        <ListRow
           label={t("account.leaving.others")}
+          leading={{
+            icon: {
+              ios: "laptopcomputer.and.iphone",
+              android: "devices",
+              tone: "gray",
+            },
+          }}
           onPress={confirm}
           disabled={result === "running"}
           testID="account-sign-out-others"
