@@ -86,6 +86,16 @@ describe("the addresses of a school", () => {
     expect(dns.lookup).toHaveBeenCalledTimes(1)
   })
 
+  it("does not ask again once the request stopped", async () => {
+    answers = [slow]
+    const request = new AbortController()
+    lookupPublicAddress(name, {}, () => undefined, request.signal)
+    await jest.advanceTimersByTimeAsync(SLOW_LOOKUP_MS - 100)
+    request.abort()
+    await jest.advanceTimersByTimeAsync(5_000)
+    expect(dns.lookup).toHaveBeenCalledTimes(1)
+  })
+
   it("waits for the other lookups when one fails for the moment", async () => {
     const failed = { code: "EAI_AGAIN", after: 600 }
     expect(await find([failed, failed, slow])).toEqual({

@@ -58,10 +58,11 @@ const unresolved = (code?: string) =>
  *
  * A name that no longer exists, or now leads to a refused address, still fails.
  */
-export const lookupPublicAddress: LookupFunction = (
-  hostname,
-  options,
-  callback,
+export const lookupPublicAddress = (
+  hostname: string,
+  options: dns.LookupOptions,
+  callback: Parameters<LookupFunction>[2],
+  signal?: AbortSignal,
 ) => {
   let isAnswered = false
   let started = 0
@@ -104,6 +105,8 @@ export const lookupPublicAddress: LookupFunction = (
   }
 
   const timer = setInterval(() => {
+    // Nobody waits any more: the lookup under way is enough.
+    if (signal?.aborted) return clearInterval(timer)
     answerWithKnown("slow")
     if (!isAnswered && started < MAX_LOOKUPS) ask()
   }, SLOW_LOOKUP_MS)

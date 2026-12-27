@@ -181,6 +181,17 @@ describe("connections to a school over paths that can be blocked", () => {
     expect(sockets).toHaveLength(2)
   })
 
+  it("asks no name again when the caller stops", async () => {
+    const caller = new AbortController()
+    const lookup = jest.spyOn(dns, "lookup").mockImplementation(() => undefined)
+    setTimeout(() => caller.abort(), 200)
+    const config = { signal: caller.signal }
+    expect(await read(config, "never.localhost")).toBe("ERR_CANCELED")
+    await wait(700)
+    expect(lookup).toHaveBeenCalledTimes(1)
+    lookup.mockRestore()
+  })
+
   it("does not connect twice because the name server is slow", async () => {
     paths = ["good"]
     const lookup = jest.spyOn(dns, "lookup").mockImplementation(((
