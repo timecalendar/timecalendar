@@ -309,11 +309,11 @@ private final class FakeDisk: @unchecked Sendable {
     #expect(StepLog.text([app, face]) == nil)
 
     app.record("document stored", revision: 7, at: Date(timeIntervalSince1970: 1.5))
-    face.record("face redrawn", revision: 7, at: Date(timeIntervalSince1970: 3))
+    face.record("face prepared", revision: 7, at: Date(timeIntervalSince1970: 3))
     app.record("answer sent", at: Date(timeIntervalSince1970: 2))
     let text = try #require(StepLog.text([app, face]))
     let steps = try JSONDecoder().decode([WatchStep].self, from: Data(text.utf8))
-    #expect(steps.map(\.name) == ["document stored", "answer sent", "face redrawn"])
+    #expect(steps.map(\.name) == ["document stored", "answer sent", "face prepared"])
     #expect(steps.map(\.at) == [1500, 2000, 3000])
     #expect(steps.map(\.revision) == [7, nil, 7])
   }

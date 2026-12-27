@@ -129,6 +129,13 @@ jobs:
       - name: Install mobile dependencies
         run: pnpm install --frozen-lockfile --filter "mobile..."
 
+      # The app draws the shapes of its widget for their pictures. No other build has this copy.
+      - name: Put the shapes of the watch face in the app of the pictures
+        working-directory: mobile/watch
+        run: |
+          cp pictures/FacePicture.swift widget/{FaceStyle,RectangularFace,SmallFaces}.swift \
+            app/Screens/
+
       # The watch app uses no pod.
       - name: Generate the iOS project
         working-directory: mobile

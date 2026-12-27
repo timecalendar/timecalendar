@@ -128,7 +128,7 @@ gets the first 60, sorted, and asks again at half of them or after a day, whiche
 
 The app counts nothing new. A failure to send or to refresh in the background goes to the existing error reports, once per kind and per start, without content.
 
-**The recorder of the trial.** In test builds only, the iPhone and the watch write the time of each step: message received, JavaScript started, classes saved, document sent, document stored, face redrawn, with the
+**The recorder of the trial.** In test builds only, the iPhone and the watch write the time of each step: message received, JavaScript started, classes saved, document sent, document stored, face prepared, with the
 revision. The hidden developer page of the iPhone shows them and exports them. The owner wears the watch and types nothing.
 
 ## Load on the server
