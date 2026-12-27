@@ -18,7 +18,8 @@ student has read any of them.
 - The app's own words stay: "matières", "événements masqués", "événements personnels", "tâches".
 - **A screen shows before it explains.** One symbol that says how things are, a title of a few words, at
   most one short sentence, then the button. What only some students want to know is one tap away. What is lost is always
-  said before it is lost. Pictures: [phone](account-screens/phone.jpg).
+  said before it is lost. Pictures: [phone](account-screens/phone.jpg),
+  [website](account-screens/website.jpg), before and after.
 - Never write that the most recent value wins, that everything is saved forever, that data is
   encrypted end to end, or that a lost phone can be recovered without an account.
 
