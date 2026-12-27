@@ -13,8 +13,13 @@ func check(_ isRight: Bool, _ what: String) {
 
 let ends = MessageEnds()
 var told: [String] = []
-func begin(_ id: String, at receivedAt: Date = Date()) {
-  ends.begin(id, at: receivedAt) { told.append("\(id) \($0.rawValue) \(Thread.isMainThread)") }
+@discardableResult
+func begin(_ id: String, at receivedAt: Date = Date()) -> Int {
+  let number = ends.nextNumber()
+  ends.begin(number, of: id, at: receivedAt) {
+    told.append("\(id) \($0.rawValue) \(Thread.isMainThread)")
+  }
+  return number
 }
 /// JavaScript calls from its own thread.
 func fromJavaScript(_ work: @escaping () -> Void) {
@@ -29,29 +34,33 @@ func fromJavaScript(_ work: @escaping () -> Void) {
 check(!ends.startedApp, "an ordinary start is not a start by a message")
 
 let earlier = Date(timeIntervalSinceNow: -3)
-begin("A", at: earlier)
+let a = begin("A", at: earlier)
 check(ends.startedApp, "the first message marks the start")
-check(ends.receivedAt("A") == earlier, "a message keeps the instant that iOS gave it")
+check(ends.delivery(of: "A")?.receivedAt == earlier, "a message keeps the instant that iOS gave it")
 
-begin("B")
-fromJavaScript { ends.finish("A", .newData) }
+let b = begin("B")
+fromJavaScript { ends.finish(a, .newData) }
 // The main thread has not run since: iOS could not have been told.
-check(told.isEmpty && ends.receivedAt("A") != nil, "a message is not over before iOS is told")
+check(told.isEmpty && ends.delivery(of: "A") != nil, "a message is not over before iOS is told")
 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
 check(told == ["A newData true"], "iOS learns the result, on the main thread")
-check(ends.receivedAt("A") == nil && ends.receivedAt("B") != nil, "each message has its own end")
+check(ends.delivery(of: "A") == nil && ends.delivery(of: "B") != nil, "each message has its own end")
 
-ends.finish("A", .failed)
-ends.finish("unknown", .failed)
+ends.finish(a, .failed)
+ends.finish(99, .failed)
 check(told.count == 1, "a message ends once")
 
-ends.finish("B", .failed)
-check(ends.receivedAt("B") == nil && ends.startedApp, "a message that ended at once still marks the start")
+ends.finish(b, .failed)
+check(ends.delivery(of: "B") == nil && ends.startedApp, "a message that ended at once still marks the start")
 
-begin("C")
-begin("C")
-ends.finish("C", .noData)
-check(told.suffix(3) == ["B failed true", "C noData true", "C noData true"], "a message given twice ends twice")
+let first = begin("C")
+let second = begin("C")
+check(told.suffix(2) == ["B failed true", "C noData true"], "a message given again ends its first delivery")
+// The watchdog, iOS or JavaScript, late.
+ends.finish(first, .failed)
+check(ends.delivery(of: "C")?.number == second, "the end of a delivery does not end the next one of the same message")
+ends.finish(second, .newData)
+check(told.suffix(2) == ["C noData true", "C newData true"], "each delivery has its own result")
 
 ends.appBecameActive()
 begin("D")

@@ -29,8 +29,13 @@ export type CalendarSyncOutcome =
       metadata: "current" | "stale"
       /** The ids of the calendars whose classes came. The others kept theirs. */
       received: ReadonlySet<string>
-      /** For a refresh in the background only, in milliseconds since 1970. */
+      /**
+       * For a refresh in the background only: when it began to write the classes, in
+       * milliseconds since 1970.
+       */
       savedAt?: number
+      /** For a refresh in the background only. The one of a screen reports it. */
+      hasNameError?: boolean
     }
   | { status: "no-calendars" }
   | { status: "failed"; reason: "remote-read" | "event-write" }
@@ -161,9 +166,10 @@ function passThatAsks(
   background?: BackgroundLimits,
 ): SyncPass {
   const isSeen = background === undefined
+  // The clock last: the other check reads the database, and iOS can stop the app in it.
   const mustStop = (): boolean =>
     background !== undefined &&
-    (Date.now() >= background.until || !background.isAllowed())
+    (!background.isAllowed() || Date.now() >= background.until)
   // Whoever asked in the background reads the outcome and reports it once.
   const report: typeof recordUnknownError = isSeen
     ? recordUnknownError
@@ -196,12 +202,15 @@ function passThatAsks(
       )
 
       let received: ReadonlySet<string>
-      const savedAt = Date.now()
-      const ready = (metadata: "current" | "stale"): CalendarSyncOutcome => ({
+      let savedAt: number
+      const ready = (
+        metadata: "current" | "stale",
+        hasNameError = false,
+      ): CalendarSyncOutcome => ({
         status: "events-ready",
         metadata,
         received,
-        ...(!isSeen && { savedAt }),
+        ...(!isSeen && { savedAt, hasNameError }),
       })
       try {
         const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
@@ -226,6 +235,7 @@ function passThatAsks(
           )
         }
         if (mustStop()) return failed("remote-read")
+        savedAt = Date.now()
         const commit = await commitSync(rows, { ...answer, received: readable })
         received = commit.received
       } catch (error) {
@@ -244,23 +254,25 @@ function passThatAsks(
         const held = new Map(
           calendars.map((calendar) => [calendar.id, calendar]),
         )
-        // Every name and date in ONE transaction, after (and separate from) the event
-        // commit: a failed rename never rolls the user's events back. Only the
-        // changed ones are written.
-        await updateUserCalendarNames(
-          answer.calendars.map(({ calendar: { id, name, lastUpdatedAt } }) => ({
+        const names = answer.calendars.map(
+          ({ calendar: { id, name, lastUpdatedAt } }) => ({
             id,
             name,
             // The date of the classes on this phone: it stays when they stay.
             lastUpdatedAt: received.has(id) ? lastUpdatedAt : undefined,
             subscriptionId: held.get(id)?.subscriptionId,
-          })),
+          }),
         )
+        if (mustStop()) return ready("stale")
+        // Every name and date in ONE transaction, after (and separate from) the event
+        // commit: a failed rename never rolls the user's events back. Only the
+        // changed ones are written.
+        await updateUserCalendarNames(names)
       } catch (error) {
         report(error, "calendar/sync-names")
         // The events are stored but a new name is not: retried like a failure.
         if (isSeen) recordRefreshFailure()
-        return ready("stale")
+        return ready("stale", true)
       }
 
       if (isSeen) recordRefreshSuccess(calendars.map((calendar) => calendar.id))
@@ -280,27 +292,33 @@ const BACKGROUND_REQUEST_MS = 10_000
 const askInBackground =
   ({ until }: BackgroundLimits): AskServer =>
   async ({ data }) => {
+    const last = Math.min(Date.now() + BACKGROUND_REQUEST_MS, until)
+    // Timers stand still while iOS stops the app. The clock decides, and the timer only
+    // ends the wait.
+    const checkTime = () => {
+      if (Date.now() >= last) throw new Error("The server took too long")
+    }
+    checkTime()
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     // It ends here even when the request does not hear the end of its signal: every
     // later refresh waits for this one.
     const end = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => {
-          controller.abort()
-          reject(new Error("The server took too long"))
-        },
-        Math.min(BACKGROUND_REQUEST_MS, until - Date.now()),
-      )
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(new Error("The server took too long"))
+      }, last - Date.now())
     })
     try {
-      return await Promise.race([
+      const answer = await Promise.race([
         calendarSyncV1ControllerSyncCalendarsWithStatuses(
           { ...data, background: true },
           { signal: controller.signal },
         ),
         end,
       ])
+      checkTime()
+      return answer
     } finally {
       clearTimeout(timer)
     }

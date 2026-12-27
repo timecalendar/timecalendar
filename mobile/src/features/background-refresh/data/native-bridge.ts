@@ -2,9 +2,9 @@
 // eslint-disable-next-line no-restricted-imports
 export {
   type BackgroundStep,
-  finishMessage,
+  finishDelivery,
   getBackgroundSteps,
-  getReceivedAt,
+  getDelivery,
   isInBackground,
   type MessageResult,
   recordBackgroundStep,

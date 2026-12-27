@@ -3,6 +3,12 @@ import { requireOptionalNativeModule } from "expo-modules-core"
 /** One step of the background work. `at` is in milliseconds since 1970. */
 export type BackgroundStep = { name: string; at: number }
 
+/**
+ * One arrival of a message: iOS can give the same message twice, and waits for the end of
+ * each. `receivedAt` is in milliseconds since 1970.
+ */
+export type Delivery = { number: number; receivedAt: number }
+
 /** What a message brought. iOS counts it to choose when to wake the app again. */
 export type MessageResult = "newData" | "noData" | "failed"
 
@@ -13,8 +19,8 @@ const native = requireOptionalNativeModule<{
   getSteps(): BackgroundStep[]
   startedByMessage(): boolean
   isInBackground(): Promise<boolean>
-  getReceivedAt(messageId: string): number | null
-  finishMessage(messageId: string, result: MessageResult): void
+  getDelivery(messageId: string): Delivery | null
+  finishDelivery(number: number, result: MessageResult): void
 }>("BackgroundStart")
 
 /** True in test builds only. */
@@ -42,12 +48,12 @@ export async function isInBackground(): Promise<boolean> {
   return (await native?.isInBackground()) ?? false
 }
 
-/** In milliseconds since 1970. Null when iOS no longer waits for this message. */
-export function getReceivedAt(messageId: string): number | null {
-  return native?.getReceivedAt(messageId) ?? null
+/** The last one of this message. Null when iOS no longer waits for it. */
+export function getDelivery(messageId: string): Delivery | null {
+  return native?.getDelivery(messageId) ?? null
 }
 
 /** iOS may stop the app once every message is finished. */
-export function finishMessage(messageId: string, result: MessageResult): void {
-  native?.finishMessage(messageId, result)
+export function finishDelivery(number: number, result: MessageResult): void {
+  native?.finishDelivery(number, result)
 }

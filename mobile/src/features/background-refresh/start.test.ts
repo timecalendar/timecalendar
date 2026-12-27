@@ -5,8 +5,8 @@ const mockOrder: string[] = []
 
 jest.mock("../../../modules/background-start", () => ({
   recordBackgroundStep: (name: string) => mockOrder.push(name),
-  getReceivedAt: () => null,
-  finishMessage: (messageId: string) => mockOrder.push(`${messageId} finished`),
+  getDelivery: () => ({ number: 7, receivedAt: Date.now() }),
+  finishDelivery: (number: number) => mockOrder.push(`${number} finished`),
   recordsBackgroundSteps: () => true,
   getBackgroundSteps: () => [],
 }))
@@ -34,5 +34,5 @@ it("sets the background handler and the gate before the router, and records the 
     "router",
   ])
   await setHandler.mock.lastCall![1]({ messageId: "m-1" } as never)
-  expect(mockOrder.slice(-2)).toEqual(["handler called", "m-1 finished"])
+  expect(mockOrder.slice(-2)).toEqual(["handler called", "7 finished"])
 })

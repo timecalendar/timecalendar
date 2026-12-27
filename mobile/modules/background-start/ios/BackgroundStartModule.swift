@@ -21,12 +21,12 @@ public class BackgroundStartModule: Module {
       BackgroundMessages.startedApp
     }
 
-    Function("getReceivedAt") { (messageId: String) in
-      BackgroundMessages.receivedAt(messageId)
+    Function("getDelivery") { (messageId: String) in
+      BackgroundMessages.delivery(of: messageId)
     }
 
-    Function("finishMessage") { (messageId: String, result: String) in
-      BackgroundMessages.finish(messageId, MessageResult(rawValue: result) ?? .noData)
+    Function("finishDelivery") { (number: Int, result: String) in
+      BackgroundMessages.finish(number, MessageResult(rawValue: result) ?? .noData)
     }
 
     // React Native tells JavaScript nothing when the app goes from the background to the

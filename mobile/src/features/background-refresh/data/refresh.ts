@@ -28,9 +28,7 @@ const RECEIVERS: Readonly<Record<string, Receiver>> = {
   widgets: (summary) => setWidgetSnapshot(JSON.stringify(summary)),
 }
 
-async function giveSummary(): Promise<void> {
-  const summary = readWidgetSnapshot()
-  recordBackgroundStep("summary read")
+async function giveToAll(summary: WidgetSnapshotV1): Promise<void> {
   await Promise.all(
     Object.entries(RECEIVERS).map(async ([name, give]) => {
       try {
@@ -47,11 +45,23 @@ let lastGiven:
   | { refresh: Promise<CalendarSyncOutcome>; done: Promise<void> }
   | undefined
 
-/** Messages that share a refresh share its summary: iOS counts the reloads of a widget. */
-function giveSummaryOnce(refresh: Promise<CalendarSyncOutcome>): Promise<void> {
-  if (lastGiven?.refresh !== refresh)
-    lastGiven = { refresh, done: giveSummary() }
-  return lastGiven.done
+/**
+ * Messages that share a refresh share its summary: iOS counts the reloads of a widget.
+ * One whose `end` passed leaves it to the others.
+ */
+async function giveSummaryOnce(
+  refresh: Promise<CalendarSyncOutcome>,
+  end: number,
+): Promise<"given" | "too late"> {
+  if (lastGiven?.refresh !== refresh) {
+    if (Date.now() >= end) return "too late"
+    const summary = readWidgetSnapshot()
+    recordBackgroundStep("summary read")
+    if (Date.now() >= end) return "too late"
+    lastGiven = { refresh, done: giveToAll(summary) }
+  }
+  await lastGiven.done
+  return "given"
 }
 
 /** Something else comes first on this phone. The next opening ends it. */
@@ -65,7 +75,10 @@ const isSomethingUnfinished = (): boolean =>
 const canRefresh = (): boolean =>
   !isSomethingUnfinished() && isLegacyImportSettled()
 
-/** Waits for `work`, until a time in milliseconds since 1970. */
+/**
+ * Waits for `work`, until a time in milliseconds since 1970. It only ends the wait: the
+ * timer stands still while iOS stops the app, so the work compares the clock itself.
+ */
 async function waitUntil<T>(
   time: number,
   work: Promise<T>,
@@ -131,11 +144,14 @@ export async function refreshInBackground({
     const { refresh, outcome } = answer
     if (outcome.status === "no-calendars") return "noData"
     if (outcome.status === "failed") return failed(outcome.reason)
+    if (outcome.hasNameError) reportFailure("name-write")
+    // Every calendar kept its classes.
+    if (outcome.received.size === 0) return "noData"
     // The refresh of a later message, or of a screen. They tell the widgets themselves.
     if ((outcome.savedAt ?? Date.now()) >= saveUntil) return failed("deadline")
 
     part = "summary"
-    if ((await waitUntil(end, giveSummaryOnce(refresh))) === "too late")
+    if ((await waitUntil(end, giveSummaryOnce(refresh, end))) === "too late")
       reportFailure("deadline")
     return "newData"
   } catch {

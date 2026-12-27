@@ -3,7 +3,12 @@ import { setBackgroundMessageHandler } from "@react-native-firebase/messaging"
 
 import { setBackendRuntimeReady } from "@/config/backend-runtime"
 import { setDataRemoval } from "@/config/data-removal"
-import { calendarEvents, db, userCalendars } from "@/db"
+import {
+  calendarEvents,
+  db,
+  legacyMigrationRepository,
+  userCalendars,
+} from "@/db"
 import {
   isPassiveRefreshDue,
   resetCalendarSyncCoordinatorForTests,
@@ -57,7 +62,9 @@ jest.mock("@/features/environment/data/runtime", () => ({
   getCompiledLocalApiUrl: () => undefined,
 }))
 
-const mockReceivedAt = new Map<string, number>()
+/** The messages that iOS waits for, each with the number of its delivery. */
+const mockDeliveries = new Map<string, { number: number; receivedAt: number }>()
+let deliveries = 0
 let mockSteps: [step: string, second: number][] = []
 /** What iOS learns of each message. */
 let mockResults: Record<string, string> = {}
@@ -65,11 +72,14 @@ const mockRecord = (step: string) =>
   mockSteps.push([step, Math.round((Date.now() - NOW) / 1000)])
 jest.mock("../../../../modules/background-start", () => ({
   recordBackgroundStep: (name: string) => void mockRecord(name),
-  getReceivedAt: (id: string) => mockReceivedAt.get(id) ?? null,
-  finishMessage: (id: string, result: string) => {
-    if (!mockReceivedAt.delete(id)) return
-    mockRecord(`${id} finished`)
-    mockResults[id] = result
+  getDelivery: (id: string) => mockDeliveries.get(id) ?? null,
+  finishDelivery: (number: number, result: string) => {
+    for (const [id, delivery] of mockDeliveries) {
+      if (delivery.number !== number) continue
+      mockDeliveries.delete(id)
+      mockRecord(`${id} finished`)
+      mockResults[id] = result
+    }
   },
 }))
 const mockSetSnapshot = jest.fn((_json: string) => Promise.resolve())
@@ -132,10 +142,16 @@ async function receive(
   messageId: string,
   { action = "calendar_changed", late = 0 } = {},
 ): Promise<void> {
-  mockReceivedAt.set(messageId, Date.now() - late * SECOND)
+  mockDeliveries.set(messageId, {
+    number: ++deliveries,
+    receivedAt: Date.now() - late * SECOND,
+  })
   const handler = jest.mocked(setBackgroundMessageHandler).mock.lastCall![1]
   await handler({ messageId, data: { action } } as never)
 }
+
+/** The clock goes on while the timers of JavaScript stand still: iOS stopped the app. */
+const clockAt = (second: number) => jest.setSystemTime(NOW + second * SECOND)
 
 const pass = (seconds: number) =>
   jest.advanceTimersByTimeAsync(seconds * SECOND)
@@ -183,7 +199,7 @@ beforeEach(() => {
   }) as never
   server.mockReset().mockImplementation(async () => algebraIn("B12"))
   mockSetSnapshot.mockReset().mockResolvedValue(undefined)
-  mockReceivedAt.clear()
+  mockDeliveries.clear()
   resetCalendarSyncCoordinatorForTests()
   listenToBackgroundMessages()
   asked = []
@@ -310,6 +326,54 @@ describe("with a timetable", () => {
     ])
   })
 
+  it.each<[string, () => unknown]>([
+    [
+      "says nothing of the classes",
+      () => refreshAnswer([], { unsaved: ["token-cal-1"] }),
+    ],
+    [
+      "has only classes that cannot be read",
+      () => {
+        const answer = algebraIn("B12")
+        for (const event of answer.calendars[0]!.events) event.startsAt = "?"
+        return answer
+      },
+    ],
+  ])("tells iOS that nothing came when the answer %s", async (_, answer) => {
+    server.mockImplementation(async () => answer())
+    await receive("m-1")
+    expect(roomsInDatabase()).toEqual(["A01"])
+    expect(mockSetSnapshot).not.toHaveBeenCalled()
+    expect(mockResults).toEqual({ "m-1": "noData" })
+  })
+
+  it("reports a name that cannot be written, and gives the classes to the widgets", async () => {
+    server.mockImplementation(async () => {
+      const answer = algebraIn("B12")
+      answer.calendars[0]!.calendar.name = "A new name"
+      return answer
+    })
+    database.onExecute = (source) => {
+      if (source.startsWith('update "user_calendars"'))
+        throw new Error("disk full")
+    }
+    await receive("m-1")
+    expect(steps()).toContain("failed: name-write")
+    expect(nameInDatabase()).toBe("cal-1")
+    expect(roomsInDatabase()).toEqual(["B12"])
+    expect(roomsInWidgets()).toEqual(["B12"])
+    expect(mockResults).toEqual({ "m-1": "newData" })
+  })
+
+  it("ends only its own delivery when the same message comes twice", async () => {
+    server.mockImplementation(after(4, () => algebraIn("B12")))
+    const first = receive("m-1")
+    await pass(2)
+    const second = receive("m-1")
+    await settle(Promise.all([first, second]))
+    expect(secondOf("m-1 finished")).toBe(8)
+  })
+
   it("does nothing for another message", async () => {
     await receive("m-1", { action: "something_else" })
     expect(asked).toEqual([])
@@ -363,6 +427,79 @@ describe("with a timetable", () => {
     await settle(receive("m-1"))
     await settle(next())
     expect(roomsInDatabase()).toEqual(["B12"])
+  })
+
+  it("asks for nothing when the time passed while it read the calendars", async () => {
+    database.onExecute = (source) => {
+      if (
+        steps().includes("refresh asked") &&
+        source.includes("user_calendars")
+      )
+        clockAt(26)
+    }
+    await settle(receive("m-1"))
+    expect(asked).toEqual([])
+    expect(mockResults).toEqual({ "m-1": "failed" })
+  })
+
+  it("writes nothing of an answer that came after the end of its request, before the timer ran", async () => {
+    server.mockImplementation(async () => {
+      clockAt(12)
+      return algebraIn("B12")
+    })
+    await settle(receive("m-1"))
+    expect(roomsInDatabase()).toEqual(["A01"])
+    expect(mockResults).toEqual({ "m-1": "failed" })
+  })
+
+  describe("when the check of the journals is slow", () => {
+    /** Moves the clock during one of the checks that follow the answer. */
+    const slowCheck = (which: number, second: number) => {
+      mockApplicationId = "fr.samuelprak.timecalendar"
+      let hasAnswered = false
+      let checks = 0
+      jest.spyOn(legacyMigrationRepository, "getRun").mockImplementation(() => {
+        if (hasAnswered && ++checks === which) clockAt(second)
+        return { state: "SETTLED_SUCCESS" } as never
+      })
+      server.mockImplementation(async () => {
+        hasAnswered = true
+        const answer = algebraIn("B12")
+        answer.calendars[0]!.calendar.name = "A new name"
+        return answer
+      })
+    }
+    afterEach(() => jest.restoreAllMocks())
+
+    it("does not begin to write the classes after the time", async () => {
+      slowCheck(1, 21)
+      await settle(receive("m-1"))
+      expect(roomsInDatabase()).toEqual(["A01"])
+      expect(mockResults).toEqual({ "m-1": "failed" })
+    })
+
+    it.each([2, 3])(
+      "does not begin to write the names after the time, at check %d",
+      async (which) => {
+        slowCheck(which, 21)
+        await settle(receive("m-1"))
+        expect(roomsInDatabase()).toEqual(["B12"])
+        expect(nameInDatabase()).toBe("cal-1")
+        expect(roomsInWidgets()).toEqual(["B12"])
+        expect(mockResults).toEqual({ "m-1": "newData" })
+      },
+    )
+
+    it("fails a message whose time passed before the write, and not a later one", async () => {
+      server.mockImplementationOnce(after(1, () => algebraIn("A01")))
+      const ofScreen = syncCalendars()
+      const messages = [receive("m-1", { late: 2 }), receive("m-2")]
+      slowCheck(1, 19)
+      await settle(Promise.all([ofScreen, ...messages]))
+      expect(roomsInDatabase()).toEqual(["B12"])
+      expect(roomsInWidgets()).toEqual(["B12"])
+      expect(mockResults).toEqual({ "m-1": "failed", "m-2": "newData" })
+    })
   })
 
   it("counts from the moment iOS gave the message", async () => {
@@ -449,12 +586,49 @@ describe("with a timetable", () => {
 
   it("gives them to the widgets when writing them took the last seconds", async () => {
     database.onExecute = (source) => {
-      if (source.startsWith('insert into "calendar_events"'))
-        jest.setSystemTime(NOW + 22 * SECOND)
+      if (source.startsWith('insert into "calendar_events"')) clockAt(22)
     }
     await settle(receive("m-1"))
     expect(roomsInWidgets()).toEqual(["B12"])
     expect(mockResults).toEqual({ "m-1": "newData" })
+  })
+
+  it("does not read the summary after iOS ended the message", async () => {
+    database.onExecute = (source) => {
+      if (source.startsWith('insert into "calendar_events"')) clockAt(24)
+    }
+    await settle(receive("m-1"))
+    expect(roomsInDatabase()).toEqual(["B12"])
+    expect(steps()).not.toContain("summary read")
+    expect(steps()).toContain("failed: deadline")
+    expect(mockSetSnapshot).not.toHaveBeenCalled()
+  })
+
+  it("does not give a summary that took until iOS ended the message", async () => {
+    database.onExecute = (source) => {
+      if (steps().includes("refresh events-ready") && /^select/iu.test(source))
+        clockAt(24)
+    }
+    await settle(receive("m-1"))
+    expect(mockSetSnapshot).not.toHaveBeenCalled()
+    expect(steps()).toContain("failed: deadline")
+  })
+
+  it("gives the summary for a later message when iOS ended the first one", async () => {
+    server.mockImplementationOnce(after(1, () => algebraIn("A01")))
+    const ofScreen = syncCalendars()
+    const messages = [receive("m-1", { late: 3 }), receive("m-2")]
+    await pass(0)
+    database.onExecute = (source) => {
+      if (
+        asked.length > 1 &&
+        source.startsWith('insert into "calendar_events"')
+      )
+        clockAt(21)
+    }
+    await settle(Promise.all([ofScreen, ...messages]))
+    expect(roomsInWidgets()).toEqual(["B12"])
+    expect(secondOf("widgets done")).toBe(21)
   })
 
   it("gives nothing to the widgets when iOS stopped the app until a screen refreshed", async () => {
@@ -464,7 +638,7 @@ describe("with a timetable", () => {
     const second = syncCalendars({ freshAfterCurrent: true })
     await pass(6)
     // The clocks of JavaScript stand still meanwhile.
-    jest.setSystemTime(NOW + 60 * SECOND)
+    clockAt(60)
     await pass(2)
     await settle(Promise.all([first, message, second]))
     expect(mockSetSnapshot).not.toHaveBeenCalled()
@@ -622,7 +796,7 @@ describe("with a timetable", () => {
 
     mockSetSnapshot.mockReturnValueOnce(new Promise(() => undefined))
     await settle(receive("m-2"))
-    expect(secondOf("m-2 finished")).toBe(25)
+    expect(secondOf("m-2 finished")).toBe(23)
   })
 
   it("ends the message when the timetable cannot be written, and keeps the old one", async () => {

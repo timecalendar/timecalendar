@@ -4,21 +4,24 @@ import UIKit
 /// handler and one background task for all of them: a second message replaces those of the
 /// first, and the end of one is then the end of both.
 enum BackgroundMessages {
-  /// iOS ends an app that takes 30 seconds.
-  private static let limit: TimeInterval = 25
+  /// iOS ends an app that takes 30 seconds. A busy simulator heard of an end 4 seconds late.
+  private static let limit: TimeInterval = 23
   private static let messages = MessageEnds()
 
   static var startedApp: Bool { messages.startedApp }
 
   static func appBecameActive() { messages.appBecameActive() }
 
-  /// In milliseconds since 1970. Nil when the message is over or unknown.
-  static func receivedAt(_ id: String) -> Double? {
-    messages.receivedAt(id).map { ($0.timeIntervalSince1970 * 1000).rounded() }
+  /// The last delivery of this message, in milliseconds since 1970. Nil when it is over or
+  /// unknown.
+  static func delivery(of id: String) -> [String: Double]? {
+    messages.delivery(of: id).map {
+      ["number": Double($0.number), "receivedAt": ($0.receivedAt.timeIntervalSince1970 * 1000).rounded()]
+    }
   }
 
-  static func finish(_ id: String, _ result: MessageResult) {
-    messages.finish(id, result)
+  static func finish(_ number: Int, _ result: MessageResult) {
+    messages.finish(number, result)
   }
 
   /// Call it on the main thread, after React Native Firebase got the same message. False
@@ -30,8 +33,9 @@ enum BackgroundMessages {
     in application: UIApplication,
     completionHandler: @escaping (UIBackgroundFetchResult) -> Void
   ) -> Bool {
-    let task = application.beginBackgroundTask { finish(id, .failed) }
-    messages.begin(id, at: receivedAt) { result in
+    let number = messages.nextNumber()
+    let task = application.beginBackgroundTask { finish(number, .failed) }
+    messages.begin(number, of: id, at: receivedAt) { result in
       StepRecorder.record("message finished")
       StepRecorder.waitForFiles()
       completionHandler(result.fetchResult)
@@ -41,11 +45,11 @@ enum BackgroundMessages {
     endFirebaseMessage(in: application)
     guard canReadData else {
       StepRecorder.record("database closed")
-      finish(id, .failed)
+      finish(number, .failed)
       return false
     }
     let left = max(0, limit + receivedAt.timeIntervalSinceNow)
-    DispatchQueue.main.asyncAfter(deadline: .now() + left) { finish(id, .failed) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + left) { finish(number, .failed) }
     return true
   }
 
