@@ -80,9 +80,10 @@ interface AgendaSection {
 }
 
 const MAX_SCROLL_RETRIES = 4
-// How long the opening scroll may take to land before Today is offered
-// anyway (a scroll that never reports its target section as visible).
-export const OPENING_SCROLL_SETTLE_MS = 1000
+// How long the opening scroll may take to land before the list appears and
+// Today is offered anyway (a scroll that never reports its target section as
+// visible). A slow iPhone needs almost 2 s after a cold start through a link.
+export const OPENING_SCROLL_SETTLE_MS = 3000
 
 // How long the opening scroll may be repeated. A short list stops at its end
 // with an earlier day above the focus day: that day is never the first one on
