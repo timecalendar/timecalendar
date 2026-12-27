@@ -974,6 +974,17 @@ describe("AgendaList scrolling", () => {
       expect(isHidden()).toBe(false)
     })
 
+    describe("on Android", () => {
+      usePlatform("android")
+
+      it("never hides the list", async () => {
+        await render(agenda(events))
+        expect(isHidden()).toBe(false)
+        await flushFrames()
+        expect(isHidden()).toBe(false)
+      })
+    })
+
     it("asks for the day again when the title bar gets its real height", async () => {
       const layout = (height: number) =>
         fireEvent(list(), "layout", {

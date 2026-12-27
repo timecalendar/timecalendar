@@ -505,7 +505,8 @@ export function AgendaList({
           styles.content,
           Platform.OS === "android" && styles.fabClearance,
         ]}
-        style={isOpening && styles.opening}
+        // Android draws the right day almost at once: hiding only delays it.
+        style={Platform.OS === "ios" && isOpening && styles.opening}
         stickySectionHeadersEnabled
         // Half the default render window: the rows are cheap to re-measure, and
         // fewer mounted cells keep long Agenda scrolls smooth on Android.
