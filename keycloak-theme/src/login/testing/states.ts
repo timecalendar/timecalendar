@@ -161,9 +161,8 @@ export const states = {
     message: {
       type: "error",
       text: [
+        // The preview counts from the first number of the text, which is {2}.
         "federatedIdentityConfirmOverrideMessage",
-        ADDRESS,
-        "Google",
         "lea2@example.test",
         "Google",
         "lea1@example.test",
@@ -242,7 +241,6 @@ export const states = {
   },
   failed: {
     pageId: "error.ftl",
-    context: { traceId: "4bf92f3577b34da6a3ce929d0e0e4736" },
     message: { type: "error", text: ["internalServerError"] },
   },
   failedAtProvider: {

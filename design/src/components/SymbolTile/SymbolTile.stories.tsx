@@ -21,6 +21,7 @@ export const Tones: Story = {
   render: () => (
     <Stack direction="row" spacing={4}>
       <SymbolTile icon={<DevicesRounded />} />
+      <SymbolTile icon={<DevicesRounded />} tone="neutral" />
       <SymbolTile icon={<CloudDoneOutlined />} tone="success" />
       <SymbolTile icon={<CloudOffOutlined />} tone="warning" />
       <SymbolTile icon={<DeleteOutlineRounded />} tone="danger" />

@@ -2,7 +2,6 @@ import type { PageProps } from "../KcContext"
 import { Field } from "../components/Field"
 import { PageLayout } from "../components/PageLayout"
 import { PageLink } from "../components/PageLink"
-import { PageText } from "../components/PageText"
 import { PostForm } from "../components/PostForm"
 import { ServerMessage } from "../components/ServerMessage"
 import { SubmitButton } from "../components/SubmitButton"
@@ -18,8 +17,11 @@ export const ResetPasswordPage = ({
   const error = fieldError(kcContext, "username")
 
   return (
-    <PageLayout i18n={i18n} title={msgStr("tcChoosePassword")}>
-      <PageText>{msgStr("tcResetBody")}</PageText>
+    <PageLayout
+      i18n={i18n}
+      title={msgStr("tcChoosePassword")}
+      text={msgStr("tcResetBody")}
+    >
       {!error && <ServerMessage kcContext={kcContext} />}
       <PostForm
         action={url.loginAction}

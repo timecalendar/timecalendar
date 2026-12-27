@@ -22,7 +22,6 @@ type KcContextExtensionPerPage = {
     hasPassword?: boolean
     passwordPolicies?: { length?: number }
   }
-  "error.ftl": { traceId?: string }
   "register.ftl": {
     social?: { providers?: SocialProvider[] }
     url: { loginResetCredentialsUrl: string }

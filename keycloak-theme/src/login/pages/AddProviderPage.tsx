@@ -1,8 +1,8 @@
 import type { PageProps } from "../KcContext"
 import { PageLayout } from "../components/PageLayout"
-import { PageText } from "../components/PageText"
 import { PostForm } from "../components/PostForm"
 import { ServerMessage } from "../components/ServerMessage"
+import { providerSymbol } from "../components/ProviderSymbol"
 import { SubmitButton } from "../components/SubmitButton"
 
 /** Opened by the app, when a signed-in student adds Google or Apple. */
@@ -15,9 +15,9 @@ export const AddProviderPage = ({
   return (
     <PageLayout
       i18n={i18n}
+      symbol={providerSymbol(idpDisplayName)}
       title={msgStr("tcAddProviderTitle", idpDisplayName)}
     >
-      <PageText>{msgStr("tcAddProviderBody", idpDisplayName)}</PageText>
       <ServerMessage kcContext={kcContext} />
       <PostForm action={url.loginAction}>
         <SubmitButton name="continue" value="true">

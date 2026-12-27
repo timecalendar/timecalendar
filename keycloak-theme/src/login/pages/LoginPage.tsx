@@ -1,4 +1,3 @@
-import Box from "@mui/material/Box"
 import { useState } from "react"
 import type { PageProps } from "../KcContext"
 import { ButtonLink } from "../components/ButtonLink"
@@ -7,6 +6,7 @@ import { PageLayout } from "../components/PageLayout"
 import { PageLink } from "../components/PageLink"
 import { PageText } from "../components/PageText"
 import { ProviderButtons } from "../components/ProviderButtons"
+import { QuietLine } from "../components/QuietLine"
 import { ServerMessage } from "../components/ServerMessage"
 import { TryAnotherWay } from "../components/TryAnotherWay"
 import { isLinking } from "../lib/isLinking"
@@ -40,11 +40,11 @@ export const LoginPage = ({ kcContext, i18n }: PageProps<"login.ftl">) => {
     <PageLayout
       i18n={i18n}
       title={msgStr(backFromEmail ? "tcJustChosenTitle" : "tcSignIn")}
+      text={knownAccount && auth.attemptedUsername}
     >
       {!backFromEmail && (
         <ServerMessage id="login-error" kcContext={kcContext} />
       )}
-      {knownAccount && <PageText>{auth.attemptedUsername}</PageText>}
       {!formFirst && buttons}
       {!formFirst && divider}
       {showForm && (
@@ -63,11 +63,12 @@ export const LoginPage = ({ kcContext, i18n }: PageProps<"login.ftl">) => {
         </ButtonLink>
       ) : (
         realm.registrationAllowed && (
-          <Box>
+          <QuietLine>
+            <PageText>{msgStr("tcFirstTime")}</PageText>
             <PageLink href={url.registrationUrl}>
               {msgStr("tcCreateAccount")}
             </PageLink>
-          </Box>
+          </QuietLine>
         )
       )}
     </PageLayout>

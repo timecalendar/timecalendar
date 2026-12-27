@@ -1,3 +1,4 @@
+import LogoutRounded from "@mui/icons-material/LogoutRounded"
 import type { PageProps } from "../KcContext"
 import { ButtonLink } from "../components/ButtonLink"
 import { PageLayout } from "../components/PageLayout"
@@ -11,7 +12,11 @@ export const SignOutPage = ({
   const { client, logoutConfirm, url } = kcContext
   const { msgStr } = i18n
   return (
-    <PageLayout i18n={i18n} title={msgStr("tcSignOutTitle")}>
+    <PageLayout
+      i18n={i18n}
+      symbol={{ icon: <LogoutRounded /> }}
+      title={msgStr("tcSignOutTitle")}
+    >
       <PostForm action={url.logoutConfirmAction}>
         <input type="hidden" name="session_code" value={logoutConfirm.code} />
         <SubmitButton name="confirmLogout" value="yes">
