@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 
+import { useListPalette } from "@/components/chrome"
 import { Button } from "@/design"
 import type { SignInMethod } from "@/features/account/data"
 import { MethodLogo } from "@/features/account/ui/shared/method-logo"
@@ -8,11 +9,12 @@ import { IconSize, SignInBrands, useTheme } from "@/theme"
 
 function useBrand(method: SignInMethod) {
   const theme = useTheme()
+  const palette = useListPalette()
   const scheme = useColorScheme() === "dark" ? "dark" : "light"
   const colors =
     method === "email"
       ? {
-          background: theme.backgroundElement,
+          background: palette.surface,
           border: theme.outline,
           text: theme.text,
         }

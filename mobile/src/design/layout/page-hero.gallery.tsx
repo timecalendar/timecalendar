@@ -1,3 +1,5 @@
+import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 import { ScrollView, StyleSheet } from "react-native"
 
 import {
@@ -11,39 +13,7 @@ import { Spacing } from "@/theme"
 
 type Story = GalleryStory<PageHeroProps>
 
-const TONES: readonly PageHeroProps[] = [
-  {
-    icon: { ios: "icloud.and.arrow.up", android: "cloud_upload" },
-    title: "Your calendar on all your devices",
-    caption: "An account is optional.",
-    testID: "page-hero-brand",
-  },
-  {
-    icon: { ios: "checkmark", android: "check" },
-    tone: "positive",
-    title: "You're all set",
-    testID: "page-hero-positive",
-  },
-  {
-    icon: { ios: "trash", android: "delete" },
-    tone: "destructive",
-    title: "Delete your account?",
-    testID: "page-hero-destructive",
-  },
-]
-
-const LONG: readonly PageHeroProps[] = [
-  {
-    icon: { ios: "icloud.and.arrow.up", android: "cloud_upload" },
-    title:
-      "Emploi du temps de la licence professionnelle métiers de l'informatique",
-    caption:
-      "Vos calendriers, vos événements personnels et vos tâches se retrouvent sur chacun de vos appareils.",
-    testID: "page-hero-long",
-  },
-]
-
-function Heroes({ heroes }: { heroes: readonly PageHeroProps[] }) {
+function Page({ children }: { children: ReactNode }) {
   return (
     <RootPage surface="grouped" scrollsUnderHeader>
       {({ laneStyle }) => (
@@ -51,12 +21,50 @@ function Heroes({ heroes }: { heroes: readonly PageHeroProps[] }) {
           {...headerScrollProps(true)}
           contentContainerStyle={[laneStyle, styles.page]}
         >
-          {heroes.map((hero) => (
-            <PageHero key={hero.testID} {...hero} />
-          ))}
+          {children}
         </ScrollView>
       )}
     </RootPage>
+  )
+}
+
+function TonesFixture() {
+  const { t } = useTranslation()
+  return (
+    <Page>
+      <PageHero
+        icon={{ ios: "icloud.and.arrow.up", android: "cloud_upload" }}
+        title={t("account.session.title")}
+        caption={t("account.session.optional")}
+        testID="page-hero-brand"
+      />
+      <PageHero
+        icon={{ ios: "checkmark", android: "check" }}
+        tone="positive"
+        title={t("account.joining.done")}
+        testID="page-hero-positive"
+      />
+      <PageHero
+        icon={{ ios: "trash", android: "delete" }}
+        tone="destructive"
+        title={t("account.leaving.delete.title")}
+        testID="page-hero-destructive"
+      />
+    </Page>
+  )
+}
+
+function LongStringsFixture() {
+  const { t } = useTranslation()
+  return (
+    <Page>
+      <PageHero
+        icon={{ ios: "icloud.and.arrow.up", android: "cloud_upload" }}
+        title={t("account.session.saved")}
+        caption={t("account.joining.emptyHelp")}
+        testID="page-hero-long"
+      />
+    </Page>
   )
 }
 
@@ -71,12 +79,12 @@ export default meta
 
 export const Tones: Story = {
   name: "gallery.pageHero.story.tones",
-  render: () => <Heroes heroes={TONES} />,
+  render: () => <TonesFixture />,
 }
 
 export const LongStrings: Story = {
   name: "gallery.pageHero.story.longStrings",
-  render: () => <Heroes heroes={LONG} />,
+  render: () => <LongStringsFixture />,
 }
 
 const styles = StyleSheet.create({

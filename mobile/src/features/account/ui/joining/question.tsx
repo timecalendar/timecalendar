@@ -29,16 +29,7 @@ import { getNotKeptText } from "./differences-text"
 
 const ID = "joining-question"
 
-/** What the student answers after a sign-in, from screens.md. */
-export function JoiningQuestion({
-  sheet,
-  identity,
-  device,
-  isSignedIn = false,
-  onCompare,
-  onAnswer,
-  onCancel,
-}: {
+type QuestionProps = {
   sheet: JoiningSheet
   identity: SignInIdentity
   device: DeviceKind
@@ -48,96 +39,70 @@ export function JoiningQuestion({
   onCompare: () => void
   onAnswer: (choice: "add" | "doNotAdd") => void
   onCancel: () => void
-}) {
-  const { t } = useTranslation()
-  const { account, isFromOtherAccount, onDevice, inAccount, notKept } = sheet
-  const deviceName = useDeviceName(device)
-  const confirmSetAside = useConfirmSetAside(sheet, deviceName, () =>
-    onAnswer("doNotAdd"),
-  )
-  const isAccountEmpty = account !== "full"
-  const isNothingAdded = hasOnlyOtherValues(sheet)
-  const signedIn = (
-    <IdentityLine identity={identity} testID={`${ID}-identity`} />
-  )
+}
 
+/** What the student answers after a sign-in, from screens.md. */
+export function JoiningQuestion(props: QuestionProps) {
+  const { account, onDevice, notKept } = props.sheet
   // What would be lost is always said, even if both sides hold nothing.
-  if (isAccountEmpty && isEmpty(onDevice) && notKept.length === 0)
-    return (
-      <StepPage
-        icon={{ ios: "person.crop.circle", android: "person" }}
-        title={t("account.joining.title.emptyAccount")}
-        hero={signedIn}
-        testID={ID}
-      >
-        <ThemedText tone="secondary" style={styles.centered}>
-          {t("account.joining.emptyHelp")}
-        </ThemedText>
-        <Choices>
-          <Choice
-            variant="filled"
-            label={t("account.joining.useAccount")}
-            onPress={() => onAnswer("add")}
-            testID={`${ID}-add`}
-          />
-          <Choice
-            variant="outlined"
-            label={t("account.joining.tryAnother")}
-            onPress={onCancel}
-            testID={`${ID}-cancel`}
-          />
-        </Choices>
-      </StepPage>
-    )
+  const isNothingAnywhere =
+    account !== "full" && isEmpty(onDevice) && notKept.length === 0
+  return isNothingAnywhere ? <EmptyAccount {...props} /> : <Ask {...props} />
+}
 
-  const explainEmpty = () =>
-    Alert.alert(
-      t("account.joining.hadOne.title"),
-      t("account.joining.emptyHelp"),
-      [
-        { text: t("account.joining.hadOne.stay"), style: "cancel" },
-        { text: t("account.joining.tryAnother"), onPress: onCancel },
-      ],
-    )
+function EmptyAccount({ identity, onAnswer, onCancel }: QuestionProps) {
+  const { t } = useTranslation()
+  return (
+    <StepPage
+      icon={{ ios: "person.crop.circle", android: "person" }}
+      title={t("account.joining.title.emptyAccount")}
+      hero={<IdentityLine identity={identity} testID={`${ID}-identity`} />}
+      testID={ID}
+    >
+      <ThemedText tone="secondary" style={styles.centered}>
+        {t("account.joining.emptyHelp")}
+      </ThemedText>
+      <Choices>
+        <Choice
+          variant="filled"
+          label={t("account.joining.useAccount")}
+          onPress={() => onAnswer("add")}
+          testID={`${ID}-add`}
+        />
+        <Choice
+          variant="outlined"
+          label={t("account.joining.tryAnother")}
+          onPress={onCancel}
+          testID={`${ID}-cancel`}
+        />
+      </Choices>
+    </StepPage>
+  )
+}
 
+function useTitle({ sheet, device }: QuestionProps): string {
+  const { t } = useTranslation()
+  const name = useDeviceName(device)
+  if (sheet.isFromOtherAccount) return t("account.joining.title.otherAccount")
+  if (hasOnlyOtherValues(sheet)) return t("account.joining.title.otherValues")
+  return t("account.joining.title.add", { device: name })
+}
+
+function Ask(props: QuestionProps) {
+  const { t } = useTranslation()
+  const { sheet, identity, device, onCompare } = props
+  const title = useTitle(props)
   return (
     <StepPage
       icon={{ ios: "icloud.and.arrow.up", android: "cloud_upload" }}
-      title={
-        isFromOtherAccount
-          ? t("account.joining.title.otherAccount")
-          : isNothingAdded
-            ? t("account.joining.title.otherValues")
-            : t("account.joining.title.add", { device: deviceName })
-      }
-      hero={signedIn}
+      title={title}
+      hero={<IdentityLine identity={identity} testID={`${ID}-identity`} />}
       testID={ID}
     >
-      <ListSection style={styles.card}>
-        <Side
-          name={t(`account.device.${device}.title`)}
-          contents={getContentsText(onDevice, t)}
-          getSpoken={(value) =>
-            t("account.joining.onDevice", { device: deviceName, value })
-          }
-          icon={{ ios: "iphone", android: "smartphone", tone: "gray" }}
-          testID={`${ID}-device`}
-        />
-        <Side
-          name={t("account.joining.account")}
-          contents={
-            isAccountEmpty
-              ? t("account.joining.empty")
-              : getContentsText(inAccount, t)
-          }
-          getSpoken={(value) => t("account.joining.inAccount", { value })}
-          icon={{ ios: "icloud", android: "cloud", tone: "blue" }}
-          testID={`${ID}-account`}
-        />
-      </ListSection>
-      {notKept.length > 0 ? (
+      <Sides sheet={sheet} device={device} />
+      {sheet.notKept.length > 0 ? (
         <CompareLine
-          text={getNotKeptText(notKept, t)}
+          text={getNotKeptText(sheet.notKept, t)}
           onCompare={onCompare}
           testID={ID}
         />
@@ -151,51 +116,110 @@ export function JoiningQuestion({
           {t("account.joining.shared")}
         </ThemedText>
       ) : null}
-      <Choices>
-        <Choice
-          variant="filled"
-          label={t(
-            isNothingAdded ? "account.joining.continue" : "account.joining.add",
-          )}
-          consequence={
-            notKept.length > 0
-              ? t("account.joining.addErases", { device: deviceName })
-              : isAccountEmpty
-                ? undefined
-                : t("account.joining.addResult")
-          }
-          onPress={() => onAnswer("add")}
-          testID={`${ID}-add`}
-        />
-        <Choice
-          variant="outlined"
-          label={t(
-            isNothingAdded
-              ? "account.joining.setAside"
-              : "account.joining.doNotAdd",
-          )}
-          onPress={confirmSetAside}
-          testID={`${ID}-do-not-add`}
-        />
-        {isSignedIn ? (
-          // The cross of the header does it too, without saying it.
-          <Choice
-            variant="text"
-            label={t("common.cancel")}
-            consequence={t("account.joining.cancelSignsOut")}
-            onPress={onCancel}
-            testID={`${ID}-cancel`}
-          />
-        ) : isAccountEmpty ? (
-          <Button
-            variant="text"
-            label={t("account.joining.hadOne")}
-            onPress={explainEmpty}
-            testID={`${ID}-had-one`}
-          />
-        ) : null}
-      </Choices>
+      <Answers {...props} />
     </StepPage>
+  )
+}
+
+function Answers({
+  sheet,
+  device: kind,
+  isSignedIn = false,
+  onAnswer,
+  onCancel,
+}: QuestionProps) {
+  const { t } = useTranslation()
+  const device = useDeviceName(kind)
+  const confirmSetAside = useConfirmSetAside(sheet, device, () =>
+    onAnswer("doNotAdd"),
+  )
+  const labels = hasOnlyOtherValues(sheet)
+    ? (["account.joining.continue", "account.joining.setAside"] as const)
+    : (["account.joining.add", "account.joining.doNotAdd"] as const)
+  const isAccountFull = sheet.account === "full"
+  let consequence: string | undefined
+  if (sheet.notKept.length > 0)
+    consequence = t("account.joining.addErases", { device })
+  else if (isAccountFull) consequence = t("account.joining.addResult")
+  return (
+    <Choices>
+      <Choice
+        variant="filled"
+        label={t(labels[0])}
+        consequence={consequence}
+        onPress={() => onAnswer("add")}
+        testID={`${ID}-add`}
+      />
+      <Choice
+        variant="outlined"
+        label={t(labels[1])}
+        onPress={confirmSetAside}
+        testID={`${ID}-do-not-add`}
+      />
+      {isSignedIn ? (
+        // The cross of the header does it too, without saying it.
+        <Choice
+          variant="text"
+          label={t("common.cancel")}
+          consequence={t("account.joining.cancelSignsOut")}
+          onPress={onCancel}
+          testID={`${ID}-cancel`}
+        />
+      ) : null}
+      {isAccountFull ? null : <HadOne onTryAnother={onCancel} />}
+    </Choices>
+  )
+}
+
+/** Who finds an empty account may have signed in another way before. */
+function HadOne({ onTryAnother }: { onTryAnother: () => void }) {
+  const { t } = useTranslation()
+  const explain = () =>
+    Alert.alert(
+      t("account.joining.hadOne.title"),
+      t("account.joining.emptyHelp"),
+      [
+        { text: t("account.joining.hadOne.stay"), style: "cancel" },
+        { text: t("account.joining.tryAnother"), onPress: onTryAnother },
+      ],
+    )
+  return (
+    <Button
+      variant="text"
+      label={t("account.joining.hadOne")}
+      onPress={explain}
+      testID={`${ID}-had-one`}
+    />
+  )
+}
+
+/** What this device holds, then what the account holds. */
+function Sides({ sheet, device }: Pick<QuestionProps, "sheet" | "device">) {
+  const { t } = useTranslation()
+  const deviceName = useDeviceName(device)
+  return (
+    <ListSection style={styles.card}>
+      <Side
+        name={t(`account.device.${device}.title`)}
+        contents={getContentsText(sheet.onDevice, t)}
+        getSpoken={(value) =>
+          t("account.joining.onDevice", { device: deviceName, value })
+        }
+        icon={{ ios: "iphone", android: "smartphone", tone: "gray" }}
+        testID={`${ID}-device`}
+      />
+      <Side
+        name={t("account.joining.account")}
+        contents={
+          sheet.account === "full"
+            ? getContentsText(sheet.inAccount, t)
+            : t("account.joining.empty")
+        }
+        getSpoken={(value) => t("account.joining.inAccount", { value })}
+        icon={{ ios: "icloud", android: "cloud", tone: "blue" }}
+        testID={`${ID}-account`}
+      />
+    </ListSection>
   )
 }
 

@@ -110,7 +110,7 @@ const variants: Record<ButtonVariant, VariantSpec> = {
   tonal: { fill: "backgroundElement", label: "text" },
   outlined: { outline: true, label: "actionText" },
   text: { label: "actionText" },
-  destructive: { fill: "backgroundElement" },
+  destructive: { fill: "destructiveSoft" },
 }
 
 const sizes = {
