@@ -153,7 +153,12 @@ import Testing
     ("Bâtiment Portalis", []),
     ("Amphi - Portalis", []),
     ("B204", []),
-    ("Amphi A Portalis", ["Amphi A…"]),
+    ("Grand Amphi Portalis", ["Grand Amphi…"]),
+    // Nor does a small word at the end.
+    ("Salle de conférences", []),
+    ("Salle n° 3", []),
+    ("Salle des Actes Portalis", ["Salle des Actes…"]),
+    ("Amphi A Portalis", []),
     ("B204 Portalis", ["B204…"]),
     // No separator before the "…".
     ("Amphi 2 - Bâtiment A", ["Amphi 2 - Bâtiment…", "Amphi 2…"]),

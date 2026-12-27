@@ -55,7 +55,7 @@ struct CircularFace: View {
   @ViewBuilder
   private func content(_ width: CGFloat) -> some View {
     if let text = SmallText(card, isPrivate: redaction.contains(.privacy)) {
-      let choices = self.choices(text)
+      let choices = self.choices(text, width)
       ViewThatFits(in: .horizontal) {
         ForEach(choices.indices, id: \.self) { rows(choices[$0], text.digits, width) }
         if let last = choices.last { rows(last, text.digits, width).minimumScaleFactor(0.6) }
@@ -83,7 +83,7 @@ struct CircularFace: View {
   }
 
   /// The most complete first.
-  private func choices(_ text: SmallText) -> [Rows] {
+  private func choices(_ text: SmallText, _ width: CGFloat) -> [Rows] {
     let notes: [String?] = text.notes.isEmpty ? [nil] : text.notes
     // Beside a room, "PM" has only the place of the day.
     var above = text.notes.isEmpty ? [text.half] : notes
@@ -94,9 +94,10 @@ struct CircularFace: View {
         choices.append(Rows(above: line, below: Text(verbatim: room)))
         choices.append(Rows(above: line, below: Text(verbatim: room), size: 0.2))
       }
-      // "Amphi 12" and "Amphi 2…" need it.
-      if card.others == 0 {
-        choices.append(Rows(above: above.last ?? nil, below: Text(verbatim: room), size: 0.17))
+      // "Amphi 12" and "Amphi 2…" need it. Under 8 points, nobody reads it at a glance.
+      let smallest: CGFloat = 0.17
+      if card.others == 0, width * smallest >= 8 {
+        choices.append(Rows(above: above.last ?? nil, below: Text(verbatim: room), size: smallest))
       }
     }
     if card.others > 0, !text.rooms.isEmpty {

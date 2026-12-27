@@ -111,7 +111,8 @@ public struct FaceText: Equatable, Sendable {
     }
   }
 
-  /// Cut between two words. "Amphi…" says nothing: a beginning has a digit, or two words.
+  /// Cut between two words. "Amphi…" and "Salle de…" say nothing: a beginning has a digit, or two
+  /// words and a last one of four letters.
   private static func beginnings(of room: String) -> [String] {
     func isBreak(_ character: Character) -> Bool {
       character.isWhitespace || character == "," || character == ";"
@@ -127,7 +128,8 @@ public struct FaceText: Equatable, Sendable {
         beginning.removeLast()
       }
       let words = beginning.split(whereSeparator: isBreak).filter { $0.contains(where: isWritten) }
-      guard words.count > 1 || beginning.contains(where: \.isNumber) else { continue }
+      let endsWell = words.count > 1 && words.last!.filter(\.isLetter).count >= 4
+      guard endsWell || beginning.contains(where: \.isNumber) else { continue }
       let cut = String(beginning) + "…"
       if cuts.last != cut { cuts.append(cut) }
     }
