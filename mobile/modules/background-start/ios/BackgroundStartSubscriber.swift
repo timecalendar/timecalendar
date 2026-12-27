@@ -20,16 +20,22 @@ public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppCont
     didReceiveRemoteNotification userInfo: [AnyHashable: Any],
     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
   ) {
+    // First: iOS counts from here, and the files of the record can be slow.
+    let receivedAt = Date()
     // Firebase gives JavaScript only the messages that have this key.
     guard application.applicationState == .background,
-      let id = userInfo["gcm.message_id"] as? String, BackgroundMessages.canReadData else {
+      let id = userInfo["gcm.message_id"] as? String else {
       completionHandler(.noData)
       return
     }
-    StepRecorder.messageReceived(hasWindow: provider?.window != nil)
-    // iOS waits until JavaScript ends this message.
-    BackgroundMessages.receive(id, in: application, completionHandler: completionHandler)
-    startWithoutWindow()
+    // iOS waits until JavaScript ends this message. The start is known before anything
+    // looks at the database: iOS may connect a window by itself, which must wait too.
+    let canWork = BackgroundMessages.receive(
+      id, at: receivedAt, hasWindow: provider?.window != nil, in: application,
+      completionHandler: completionHandler)
+    if canWork {
+      startWithoutWindow()
+    }
   }
 
   private func startWithoutWindow() {

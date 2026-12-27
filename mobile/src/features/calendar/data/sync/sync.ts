@@ -29,6 +29,8 @@ export type CalendarSyncOutcome =
       metadata: "current" | "stale"
       /** The ids of the calendars whose classes came. The others kept theirs. */
       received: ReadonlySet<string>
+      /** For a refresh in the background only, in milliseconds since 1970. */
+      savedAt?: number
     }
   | { status: "no-calendars" }
   | { status: "failed"; reason: "remote-read" | "event-write" }
@@ -37,13 +39,20 @@ export interface CalendarSyncOptions {
   freshAfterCurrent?: boolean
 }
 
+/** When a refresh in the background must stop writing. */
+interface BackgroundLimits {
+  /** In milliseconds since 1970. */
+  until: number
+  /** False as soon as something else comes first, such as a removal of the data. */
+  isAllowed: () => boolean
+}
+
 export interface BackgroundSyncOptions extends CalendarSyncOptions {
   /**
-   * For a refresh that the student does not see: the time, in milliseconds since 1970,
-   * after which it writes nothing. The server asks no school for it, the 15 minutes of
-   * `freshness.ts` do not know it, and the activity page stays as it is.
+   * For a refresh that the student does not see. The server asks no school for it, the
+   * 15 minutes of `freshness.ts` do not know it, and the activity page stays as it is.
    */
-  backgroundUntil?: number
+  background?: BackgroundLimits | undefined
 }
 
 export interface UseSyncCalendars {
@@ -55,7 +64,7 @@ export interface UseSyncCalendars {
 
 interface SyncPass {
   run: () => Promise<CalendarSyncOutcome>
-  backgroundUntil: number | undefined
+  background: BackgroundLimits | undefined
 }
 
 interface HeldPass {
@@ -66,8 +75,8 @@ interface HeldPass {
 let activePass: HeldPass | null = null
 let queuedFreshPass: HeldPass | null = null
 
-const isInBackground = ({ backgroundUntil }: SyncPass): boolean =>
-  backgroundUntil !== undefined
+const isInBackground = ({ background }: SyncPass): boolean =>
+  background !== undefined
 
 function startPass(pass: SyncPass): Promise<CalendarSyncOutcome> {
   const started = { pass, outcome: pass.run() }
@@ -80,9 +89,9 @@ function startPass(pass: SyncPass): Promise<CalendarSyncOutcome> {
 
 /** The pass that is enough for both. */
 function pickPass(one: SyncPass, other: SyncPass): SyncPass {
-  if (!isInBackground(one)) return one
-  if (!isInBackground(other)) return other
-  return one.backgroundUntil! >= other.backgroundUntil! ? one : other
+  if (!one.background) return one
+  if (!other.background) return other
+  return one.background.until >= other.background.until ? one : other
 }
 
 function coordinateSync(
@@ -149,11 +158,12 @@ type AskServer = ReturnType<
 /** One refresh: the same steps for a screen and without one. */
 function passThatAsks(
   askServer: AskServer,
-  backgroundUntil?: number,
+  background?: BackgroundLimits,
 ): SyncPass {
-  const isSeen = backgroundUntil === undefined
-  const isLate = (): boolean =>
-    backgroundUntil !== undefined && Date.now() >= backgroundUntil
+  const isSeen = background === undefined
+  const mustStop = (): boolean =>
+    background !== undefined &&
+    (Date.now() >= background.until || !background.isAllowed())
   // Whoever asked in the background reads the outcome and reports it once.
   const report: typeof recordUnknownError = isSeen
     ? recordUnknownError
@@ -173,9 +183,9 @@ function passThatAsks(
         received: new Set(),
       }
     }
-    // It waited too long behind the refresh of a screen.
-    if (isLate()) return failed("remote-read")
     try {
+      // It may have waited behind another refresh.
+      if (mustStop()) return failed("remote-read")
       const calendars = await findAllWithToken()
       const tokens = calendars.map((calendar) => calendar.token)
       if (tokens.length === 0) return { status: "no-calendars" }
@@ -186,6 +196,13 @@ function passThatAsks(
       )
 
       let received: ReadonlySet<string>
+      const savedAt = Date.now()
+      const ready = (metadata: "current" | "stale"): CalendarSyncOutcome => ({
+        status: "events-ready",
+        metadata,
+        received,
+        ...(!isSeen && { savedAt }),
+      })
       try {
         const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
         // Those whose classes can replace the ones of the phone.
@@ -208,7 +225,7 @@ function passThatAsks(
             "calendar/sync-rows",
           )
         }
-        if (isLate()) return failed("remote-read")
+        if (mustStop()) return failed("remote-read")
         const commit = await commitSync(rows, { ...answer, received: readable })
         received = commit.received
       } catch (error) {
@@ -216,13 +233,12 @@ function passThatAsks(
         return failed("event-write")
       }
 
+      if (mustStop()) return ready("stale")
       saveRefreshProblems(answer.problems)
 
       // Event readiness is established by the committed replace. Activity is an
       // isolated fire-and-forget consequence and cannot change this outcome.
       if (isSeen) void refreshNewestPage({ force: true })
-      if (isLate())
-        return { status: "events-ready", metadata: "stale", received }
 
       try {
         const held = new Map(
@@ -244,36 +260,47 @@ function passThatAsks(
         report(error, "calendar/sync-names")
         // The events are stored but a new name is not: retried like a failure.
         if (isSeen) recordRefreshFailure()
-        return { status: "events-ready", metadata: "stale", received }
+        return ready("stale")
       }
 
       if (isSeen) recordRefreshSuccess(calendars.map((calendar) => calendar.id))
-      return { status: "events-ready", metadata: "current", received }
+      return ready("current")
     } catch {
       // Token reads, remote fetches and unclear answers are recoverable. They never
       // enter the transactional replacement, so last-good offline rows remain intact.
       return failed("remote-read")
     }
   }
-  return { run, backgroundUntil }
+  return { run, background }
 }
 
 /** In the background, the message that started the app leaves little time. */
 const BACKGROUND_REQUEST_MS = 10_000
 
 const askInBackground =
-  (until: number): AskServer =>
+  ({ until }: BackgroundLimits): AskServer =>
   async ({ data }) => {
     const controller = new AbortController()
-    const timer = setTimeout(
-      () => controller.abort(),
-      Math.min(BACKGROUND_REQUEST_MS, until - Date.now()),
-    )
-    try {
-      return await calendarSyncV1ControllerSyncCalendarsWithStatuses(
-        { ...data, background: true },
-        { signal: controller.signal },
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // It ends here even when the request does not hear the end of its signal: every
+    // later refresh waits for this one.
+    const end = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => {
+          controller.abort()
+          reject(new Error("The server took too long"))
+        },
+        Math.min(BACKGROUND_REQUEST_MS, until - Date.now()),
       )
+    })
+    try {
+      return await Promise.race([
+        calendarSyncV1ControllerSyncCalendarsWithStatuses(
+          { ...data, background: true },
+          { signal: controller.signal },
+        ),
+        end,
+      ])
     } finally {
       clearTimeout(timer)
     }
@@ -284,15 +311,15 @@ const askInBackground =
  * one of a screen does, when the phone is offline.
  */
 export const syncCalendars = ({
-  backgroundUntil,
+  background,
   ...options
 }: BackgroundSyncOptions = {}): Promise<CalendarSyncOutcome> =>
   coordinateSync(
-    backgroundUntil === undefined
+    background === undefined
       ? passThatAsks(({ data }) =>
           calendarSyncV1ControllerSyncCalendarsWithStatuses(data),
         )
-      : passThatAsks(askInBackground(backgroundUntil), backgroundUntil),
+      : passThatAsks(askInBackground(background), background),
     options,
   )
 

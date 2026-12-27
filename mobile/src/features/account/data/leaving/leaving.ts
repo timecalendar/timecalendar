@@ -111,11 +111,8 @@ export async function leaveData<Answer extends Step>(
   return answer
 }
 
-const mustErase = (journal: string | undefined): boolean =>
-  journal === "erasing" || (journal === "removing" && !getAccountHere())
-
-/** `mustEraseAtStart` for a refresh without a screen: it answers and changes nothing. */
-export const isErasingCut = (): boolean => mustErase(readJournal())
+/** Whether something waits for `mustEraseAtStart`. It does not read the database. */
+export const isLeavingUnfinished = (): boolean => readJournal() !== undefined
 
 /**
  * When the app starts, before anything reads the data. True when all must still be
@@ -124,8 +121,9 @@ export const isErasingCut = (): boolean => mustErase(readJournal())
 export function mustEraseAtStart(): boolean {
   const journal = readJournal()
   if (journal === undefined) return false
-  if (mustErase(journal)) return true
+  if (journal === "erasing") return true
   const account = getAccountHere()
+  if (journal === "removing" && !account) return true
   const isSigningOut =
     journal === toSigningOut(getSignIn()) ||
     // Written by a version that did not say for whom.

@@ -3,7 +3,7 @@ import { setBackgroundMessageHandler } from "@react-native-firebase/messaging"
 
 import { setBackendRuntimeReady } from "@/config/backend-runtime"
 import { setDataRemoval } from "@/config/data-removal"
-import { calendarEvents, db } from "@/db"
+import { calendarEvents, db, userCalendars } from "@/db"
 import {
   isPassiveRefreshDue,
   resetCalendarSyncCoordinatorForTests,
@@ -59,13 +59,17 @@ jest.mock("@/features/environment/data/runtime", () => ({
 
 const mockReceivedAt = new Map<string, number>()
 let mockSteps: [step: string, second: number][] = []
+/** What iOS learns of each message. */
+let mockResults: Record<string, string> = {}
 const mockRecord = (step: string) =>
   mockSteps.push([step, Math.round((Date.now() - NOW) / 1000)])
 jest.mock("../../../../modules/background-start", () => ({
   recordBackgroundStep: (name: string) => void mockRecord(name),
   getReceivedAt: (id: string) => mockReceivedAt.get(id) ?? null,
-  finishMessage: (id: string) => {
-    if (mockReceivedAt.delete(id)) mockRecord(`${id} finished`)
+  finishMessage: (id: string, result: string) => {
+    if (!mockReceivedAt.delete(id)) return
+    mockRecord(`${id} finished`)
+    mockResults[id] = result
   },
 }))
 const mockSetSnapshot = jest.fn((_json: string) => Promise.resolve())
@@ -76,6 +80,9 @@ jest.mock("../../../../modules/schedule-widget", () => ({
 /** A Monday morning. */
 const NOW = Date.parse("2026-10-26T05:00:00.000Z")
 const SECOND = 1000
+
+/** The answer of a server that never comes, or a request that does not hear its end. */
+const never = () => new Promise<never>(() => undefined)
 
 /** The answer to a refresh. */
 type Server = (signal: AbortSignal) => Promise<unknown>
@@ -152,6 +159,8 @@ const roomsInDatabase = () => [
       .map(({ location }) => location),
   ),
 ]
+/** What the refresh writes beside the classes. */
+const nameInDatabase = () => db.select().from(userCalendars).get()?.name
 const steps = () => mockSteps.map(([step]) => step)
 const secondOf = (name: string) =>
   mockSteps.find(([step]) => step === name)?.[1]
@@ -179,8 +188,10 @@ beforeEach(() => {
   listenToBackgroundMessages()
   asked = []
   mockSteps = []
+  mockResults = {}
 })
 afterEach(() => {
+  clientOf(db).onExecute = undefined
   setDataRemoval("none")
   setBackendRuntimeReady(true)
   clearBackendResetJournal()
@@ -190,7 +201,39 @@ afterEach(() => {
   jest.useRealTimers()
 })
 
-// First: nothing has opened the database in this file yet.
+const cutRemoval = () => setString(STORAGE_KEYS.accountLeaving, "erasing")
+const cutSignOut = () =>
+  setString(STORAGE_KEYS.accountLeaving, 'signingOut "sign-in-1"')
+const cutServerChange = () => {
+  mockCapability = "preview"
+  writeBackendResetJournal({
+    version: 1,
+    current: "preprod",
+    target: "production",
+  })
+}
+
+// The first two: nothing has used the database in this file yet.
+it.each<[string, () => void]>([
+  ["the removal of the data", cutRemoval],
+  ["a sign-out", cutSignOut],
+  ["a change of server", cutServerChange],
+])("does not touch the database when %s was cut", async (_, cut) => {
+  const statements: string[] = []
+  const client = clientOf(db)
+  client.onExecute = (source) => void statements.push(source)
+  cut()
+  await settle(receive("m-1"))
+  client.onExecute = undefined
+
+  expect(statements).toEqual([])
+  expect(steps()).toEqual([
+    "handler called",
+    "no refresh for now",
+    "m-1 finished",
+  ])
+})
+
 it("does nothing while the database cannot be read, and refreshes at the next message", async () => {
   const client = clientOf(db)
   client.onExecute = () => {
@@ -248,6 +291,7 @@ describe("with a timetable", () => {
         "widgets done",
         "m-1 finished",
       ])
+      expect(mockResults).toEqual({ "m-1": "newData" })
     },
   )
 
@@ -270,6 +314,7 @@ describe("with a timetable", () => {
     await receive("m-1", { action: "something_else" })
     expect(asked).toEqual([])
     expect(steps()).toEqual(["handler called", "m-1 finished"])
+    expect(mockResults).toEqual({ "m-1": "noData" })
   })
 
   it("does nothing without the native part, as on Android", async () => {
@@ -287,6 +332,7 @@ describe("with a timetable", () => {
     expect(roomsInDatabase()).toEqual(["A01"])
     expect(mockSetSnapshot).not.toHaveBeenCalled()
     expect(steps().slice(-2)).toEqual(["failed: remote-read", "m-1 finished"])
+    expect(mockResults).toEqual({ "m-1": "failed" })
   })
 
   it("gives up a request after 10 seconds", async () => {
@@ -296,22 +342,27 @@ describe("with a timetable", () => {
     expect(roomsInDatabase()).toEqual(["A01"])
   })
 
-  it("writes nothing after 20 seconds, when an answer comes in spite of the end", async () => {
-    server.mockImplementation(
+  it("gives up a request that does not hear its end, and writes nothing of it", async () => {
+    server.mockImplementationOnce(
       () =>
         new Promise((resolve) =>
-          setTimeout(() => resolve(algebraIn("B12")), 21 * SECOND),
+          setTimeout(() => resolve(algebraIn("B12")), 11 * SECOND),
         ),
     )
-    const done = receive("m-1")
-    await pass(20)
-    await done
-    expect(steps().at(-1)).toBe("m-1 finished")
-    expect(secondOf("m-1 finished")).toBe(20)
-
-    await pass(20)
+    await settle(receive("m-1"))
+    expect(secondOf("m-1 finished")).toBe(10)
     expect(roomsInDatabase()).toEqual(["A01"])
     expect(mockSetSnapshot).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["the next message", () => receive("m-2")],
+    ["a student who opens the app", () => syncCalendars()],
+  ])("refreshes for %s after a request that never ends", async (_, next) => {
+    server.mockImplementationOnce(never)
+    await settle(receive("m-1"))
+    await settle(next())
+    expect(roomsInDatabase()).toEqual(["B12"])
   })
 
   it("counts from the moment iOS gave the message", async () => {
@@ -330,6 +381,7 @@ describe("with a timetable", () => {
     await receive("m-1", { late: 22 })
     expect(asked).toEqual([])
     expect(steps().at(-1)).toBe("m-1 finished")
+    expect(mockResults).toEqual({ "m-1": "failed" })
   })
 
   it("refreshes again for a message that comes during a refresh, once for all of them", async () => {
@@ -368,6 +420,55 @@ describe("with a timetable", () => {
     expect(secondOf("m-1 finished")).toBe(13)
     expect(secondOf("m-2 finished")).toBe(16)
     expect(roomsInWidgets()).toEqual(["B12"])
+  })
+
+  it("gives nothing to the widgets for a message that is over, when the refresh is not its own", async () => {
+    // Two refreshes of a screen: the message shares the second one.
+    server.mockImplementation(after(8, () => algebraIn("B12")))
+    const first = syncCalendars()
+    const message = receive("m-1", { late: 10 })
+    const second = syncCalendars({ freshAfterCurrent: true })
+    await settle(Promise.all([first, message, second]))
+
+    expect(secondOf("m-1 finished")).toBe(10)
+    expect(mockResults).toEqual({ "m-1": "failed" })
+    expect(roomsInDatabase()).toEqual(["B12"])
+    expect(mockSetSnapshot).not.toHaveBeenCalled()
+  })
+
+  it("lets classes that came in time reach the widgets until iOS ends the message", async () => {
+    server.mockImplementation(after(8, () => algebraIn("B12")))
+    mockSetSnapshot.mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(resolve, 3 * SECOND)),
+    )
+    await settle(receive("m-1", { late: 11 }))
+    expect(secondOf("widgets done")).toBe(11)
+    expect(secondOf("m-1 finished")).toBe(11)
+    expect(mockResults).toEqual({ "m-1": "newData" })
+  })
+
+  it("gives them to the widgets when writing them took the last seconds", async () => {
+    database.onExecute = (source) => {
+      if (source.startsWith('insert into "calendar_events"'))
+        jest.setSystemTime(NOW + 22 * SECOND)
+    }
+    await settle(receive("m-1"))
+    expect(roomsInWidgets()).toEqual(["B12"])
+    expect(mockResults).toEqual({ "m-1": "newData" })
+  })
+
+  it("gives nothing to the widgets when iOS stopped the app until a screen refreshed", async () => {
+    server.mockImplementation(after(4, () => algebraIn("B12")))
+    const first = syncCalendars()
+    const message = receive("m-1")
+    const second = syncCalendars({ freshAfterCurrent: true })
+    await pass(6)
+    // The clocks of JavaScript stand still meanwhile.
+    jest.setSystemTime(NOW + 60 * SECOND)
+    await pass(2)
+    await settle(Promise.all([first, message, second]))
+    expect(mockSetSnapshot).not.toHaveBeenCalled()
+    expect(mockResults).toEqual({ "m-1": "failed" })
   })
 
   it("gives a student who opens the app during the work a whole refresh after it", async () => {
@@ -418,26 +519,14 @@ describe("with a timetable", () => {
 
   it.each<[string, () => void | Promise<void>]>([
     ["the data is being removed", () => setDataRemoval("running")],
-    [
-      "the removal of the data was cut",
-      () => setString(STORAGE_KEYS.accountLeaving, "erasing"),
-    ],
+    ["the removal of the data was cut", cutRemoval],
+    ["a sign-out was cut", cutSignOut],
     [
       "the removal was cut after the account was erased",
       () => setString(STORAGE_KEYS.accountLeaving, "removing"),
     ],
     ["the server is being changed", () => setBackendRuntimeReady(false)],
-    [
-      "the change of server was cut",
-      () => {
-        mockCapability = "preview"
-        writeBackendResetJournal({
-          version: 1,
-          current: "preprod",
-          target: "production",
-        })
-      },
-    ],
+    ["the change of server was cut", cutServerChange],
     [
       "the timetable of the old app has not come yet",
       () => {
@@ -454,6 +543,7 @@ describe("with a timetable", () => {
       "no refresh for now",
       "m-1 finished",
     ])
+    expect(mockResults).toEqual({ "m-1": "noData" })
   })
 
   it("refreshes on a production build with the rest of a change of server", async () => {
@@ -466,13 +556,50 @@ describe("with a timetable", () => {
     expect(roomsInWidgets()).toEqual(["B12"])
   })
 
-  it("gives nothing to the widgets when the student removes the data meanwhile", async () => {
-    server.mockImplementation(after(2, () => algebraIn("B12")))
-    const message = receive("m-1")
-    await pass(1)
-    setDataRemoval("running")
-    await settle(message)
-    expect(mockSetSnapshot).not.toHaveBeenCalled()
+  describe.each<[string, () => void]>([
+    ["a removal of the data", () => setDataRemoval("running")],
+    ["a sign-out", cutSignOut],
+    ["a change of server", () => setBackendRuntimeReady(false)],
+  ])("when %s begins", (_, begin) => {
+    const beginAtTheFirstClass = () => {
+      database.onExecute = (source) => {
+        if (source.startsWith('insert into "calendar_events"')) begin()
+      }
+    }
+
+    it("during the request: writes nothing", async () => {
+      server.mockImplementation(after(2, () => algebraIn("B12")))
+      const message = receive("m-1")
+      await pass(1)
+      begin()
+      await settle(message)
+      expect(asked).toEqual([IN_BACKGROUND])
+      expect(roomsInDatabase()).toEqual(["A01"])
+      expect(mockSetSnapshot).not.toHaveBeenCalled()
+    })
+
+    it("behind another refresh: asks for nothing", async () => {
+      server.mockImplementation(after(2, () => algebraIn("B12")))
+      const first = receive("m-1")
+      await pass(1)
+      const second = receive("m-2")
+      beginAtTheFirstClass()
+      await settle(Promise.all([first, second]))
+      expect(asked).toEqual([IN_BACKGROUND])
+    })
+
+    it("while the classes are written: ends them, and writes nothing after", async () => {
+      server.mockImplementation(async () => {
+        const answer = algebraIn("B12")
+        answer.calendars[0]!.calendar.name = "A new name"
+        return answer
+      })
+      beginAtTheFirstClass()
+      await receive("m-1")
+      expect(roomsInDatabase()).toEqual(["B12"])
+      expect(nameInDatabase()).toBe("cal-1")
+      expect(mockSetSnapshot).not.toHaveBeenCalled()
+    })
   })
 
   it("leaves the edits of the student waiting", async () => {
@@ -495,7 +622,7 @@ describe("with a timetable", () => {
 
     mockSetSnapshot.mockReturnValueOnce(new Promise(() => undefined))
     await settle(receive("m-2"))
-    expect(secondOf("m-2 finished")).toBe(20)
+    expect(secondOf("m-2 finished")).toBe(25)
   })
 
   it("ends the message when the timetable cannot be written, and keeps the old one", async () => {

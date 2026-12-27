@@ -3,7 +3,7 @@ import "@/i18n"
 
 import { isBackendRuntimeReady } from "@/config/backend-runtime"
 import { isRemovingData } from "@/config/data-removal"
-import { isErasingCut } from "@/features/account/data/leaving/leaving"
+import { isLeavingUnfinished } from "@/features/account/data/leaving/leaving"
 import {
   type CalendarSyncOutcome,
   syncCalendars,
@@ -19,7 +19,7 @@ import {
 import { initializeSchema } from "@/startup"
 
 import { reportFailure } from "./failures"
-import { recordBackgroundStep } from "./native-bridge"
+import { type MessageResult, recordBackgroundStep } from "./native-bridge"
 
 type Receiver = (summary: WidgetSnapshotV1) => Promise<void>
 
@@ -54,57 +54,91 @@ function giveSummaryOnce(refresh: Promise<CalendarSyncOutcome>): Promise<void> {
   return lastGiven.done
 }
 
-/** False while something else comes first on this phone. The next opening ends it. */
-const canRefresh = (): boolean =>
-  !isRemovingData() &&
-  !isErasingCut() &&
-  isBackendRuntimeReady() &&
-  !isBackendResetCut() &&
-  isLegacyImportSettled()
+/** Something else comes first on this phone. The next opening ends it. */
+const isSomethingUnfinished = (): boolean =>
+  isRemovingData() ||
+  isLeavingUnfinished() ||
+  !isBackendRuntimeReady() ||
+  isBackendResetCut()
 
-async function refresh(until: number): Promise<void> {
-  const isLate = (): boolean => Date.now() >= until
-  let part = "database"
+/** Once the database has its tables. */
+const canRefresh = (): boolean =>
+  !isSomethingUnfinished() && isLegacyImportSettled()
+
+/** Waits for `work`, until a time in milliseconds since 1970. */
+async function waitUntil<T>(
+  time: number,
+  work: Promise<T>,
+): Promise<T | "too late"> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const end = new Promise<"too late">((resolve) => {
+    timer = setTimeout(() => resolve("too late"), time - Date.now())
+  })
   try {
-    if (isLate()) return
-    await initializeSchema()
-    if (!canRefresh()) {
-      recordBackgroundStep("no refresh for now")
-      return
-    }
-    if (isLate()) return
-    // Before the classes change: it knows them by the ones that are there.
-    startClassMarks()
-    part = "refresh"
-    recordBackgroundStep("refresh asked")
-    const asked = syncCalendars({
-      freshAfterCurrent: true,
-      backgroundUntil: until,
-    })
-    const outcome = await asked
-    recordBackgroundStep(`refresh ${outcome.status}`)
-    if (outcome.status === "failed" && !isLate()) reportFailure(outcome.reason)
-    if (outcome.status !== "events-ready" || !canRefresh()) return
-    part = "summary"
-    await giveSummaryOnce(asked)
-  } catch {
-    reportFailure(part)
+    return await Promise.race([work, end])
+  } finally {
+    clearTimeout(timer)
   }
+}
+
+export interface RefreshTimes {
+  /** After it, no class is written. In milliseconds since 1970, as the other one. */
+  saveUntil: number
+  /** When iOS stops waiting. Until then, classes saved in time go to the widgets. */
+  end: number
 }
 
 /**
  * Asks the server for the timetable and gives the next classes to the widgets, without a
- * screen. It ends at `until` at the latest, in milliseconds since 1970, and never
- * rejects.
+ * screen. It never rejects, and says what iOS must know.
  */
-export async function refreshInBackground(until: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<void>((resolve) => {
-    timer = setTimeout(() => {
+export async function refreshInBackground({
+  saveUntil,
+  end,
+}: RefreshTimes): Promise<MessageResult> {
+  let part = "database"
+  const failed = (kind: string): MessageResult => {
+    reportFailure(kind)
+    return "failed"
+  }
+
+  const askServer = async () => {
+    // Before the database: its repairs write too.
+    if (isSomethingUnfinished()) return "not now"
+    await initializeSchema()
+    if (!canRefresh()) return "not now"
+    if (Date.now() >= saveUntil) return "too late"
+    // Before the classes change: it knows them by the ones that are there.
+    startClassMarks()
+    part = "refresh"
+    recordBackgroundStep("refresh asked")
+    const refresh = syncCalendars({
+      freshAfterCurrent: true,
+      background: { until: saveUntil, isAllowed: canRefresh },
+    })
+    return { refresh, outcome: await refresh }
+  }
+
+  try {
+    const answer = await waitUntil(saveUntil, askServer())
+    if (answer === "too late") return failed("deadline")
+    if (answer !== "not now")
+      recordBackgroundStep(`refresh ${answer.outcome.status}`)
+    if (answer === "not now" || !canRefresh()) {
+      recordBackgroundStep("no refresh for now")
+      return "noData"
+    }
+    const { refresh, outcome } = answer
+    if (outcome.status === "no-calendars") return "noData"
+    if (outcome.status === "failed") return failed(outcome.reason)
+    // The refresh of a later message, or of a screen. They tell the widgets themselves.
+    if ((outcome.savedAt ?? Date.now()) >= saveUntil) return failed("deadline")
+
+    part = "summary"
+    if ((await waitUntil(end, giveSummaryOnce(refresh))) === "too late")
       reportFailure("deadline")
-      resolve()
-    }, until - Date.now())
-  })
-  await Promise.race([refresh(until), deadline])
-  clearTimeout(timer)
+    return "newData"
+  } catch {
+    return failed(part)
+  }
 }

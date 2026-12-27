@@ -838,7 +838,7 @@ describe("syncCalendars, without React", () => {
       const inBackground = () =>
         syncCalendars({
           freshAfterCurrent: true,
-          backgroundUntil: Date.now() + 20_000,
+          background: { until: Date.now() + 20_000, isAllowed: () => true },
         })
       const both = isScreenFirst
         ? [ofScreen(), inBackground()]
@@ -862,7 +862,7 @@ describe("syncCalendars, without React", () => {
       const ofScreen = result.current.sync()
       const inBackground = syncCalendars({
         freshAfterCurrent: true,
-        backgroundUntil: Date.now() + 20,
+        background: { until: Date.now() + 20, isAllowed: () => true },
       })
       await new Promise((resolve) => setTimeout(resolve, 30))
       expect(mockFetch).not.toHaveBeenCalled()
@@ -878,7 +878,9 @@ describe("syncCalendars, without React", () => {
     mockFetch
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValue(syncResponse)
-    const inBackground = syncCalendars({ backgroundUntil: Date.now() + 20_000 })
+    const inBackground = syncCalendars({
+      background: { until: Date.now() + 20_000, isAllowed: () => true },
+    })
     const ofScreen = syncCalendars()
 
     expect(await inBackground).toMatchObject({ status: "failed" })

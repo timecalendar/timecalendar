@@ -6,6 +6,7 @@ export {
   getBackgroundSteps,
   getReceivedAt,
   isInBackground,
+  type MessageResult,
   recordBackgroundStep,
   recordsBackgroundSteps,
   startedByMessage,

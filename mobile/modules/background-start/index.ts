@@ -3,6 +3,9 @@ import { requireOptionalNativeModule } from "expo-modules-core"
 /** One step of the background work. `at` is in milliseconds since 1970. */
 export type BackgroundStep = { name: string; at: number }
 
+/** What a message brought. iOS counts it to choose when to wake the app again. */
+export type MessageResult = "newData" | "noData" | "failed"
+
 // iOS only: Android already starts JavaScript for a message.
 const native = requireOptionalNativeModule<{
   recordsSteps: boolean
@@ -11,7 +14,7 @@ const native = requireOptionalNativeModule<{
   startedByMessage(): boolean
   isInBackground(): Promise<boolean>
   getReceivedAt(messageId: string): number | null
-  finishMessage(messageId: string): void
+  finishMessage(messageId: string, result: MessageResult): void
 }>("BackgroundStart")
 
 /** True in test builds only. */
@@ -45,6 +48,6 @@ export function getReceivedAt(messageId: string): number | null {
 }
 
 /** iOS may stop the app once every message is finished. */
-export function finishMessage(messageId: string): void {
-  native?.finishMessage(messageId)
+export function finishMessage(messageId: string, result: MessageResult): void {
+  native?.finishMessage(messageId, result)
 }
