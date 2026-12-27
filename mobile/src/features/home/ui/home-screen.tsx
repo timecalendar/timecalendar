@@ -333,6 +333,8 @@ function daySummary(
   t: TFunction,
   home: HomeScreenController,
 ): string | undefined {
+  // After a failed read of the calendars, no claim that time is free.
+  if (home.calendarsFailed) return undefined
   if (home.activeToday) {
     return home.dayEnd === undefined
       ? undefined
@@ -345,8 +347,6 @@ function daySummary(
           ),
         })
   }
-  // After a failed read of the calendars, no claim that a day is free.
-  if (home.calendarsFailed) return undefined
   // Without a timetable the all-day event under this line is the news.
   if (!home.hasTimetable && home.allDay.length > 0) return undefined
   if (isNothingAhead(home)) {
@@ -525,7 +525,7 @@ function HomeAgendaPage({
         />
       ) : (
         <HomeAfterToday
-          remainingPersonal={home.remainingPersonal}
+          remaining={home.remaining}
           finished={home.finished}
           nextDay={home.nextDay}
           agenda={agenda}

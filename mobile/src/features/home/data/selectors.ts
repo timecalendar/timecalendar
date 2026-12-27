@@ -14,30 +14,6 @@ import {
 
 const MS_PER_MINUTE = 60_000
 
-// The FIRST display day after today that `event` covers, if any. A multi-day
-// event covers every day from its start through its last one (the day of its
-// last instant for a timed event, the day before its exclusive end for an
-// all-day one), so a night event running on from today makes tomorrow active.
-function firstFutureDayKey(
-  event: CalendarEvent,
-  todayKey: string,
-  tomorrowKey: string,
-  zone: string,
-): string | undefined {
-  const point = event.endsAt.getTime() <= event.startsAt.getTime()
-  const lastInstant = new Date(event.endsAt.getTime() - 1)
-  const startKey = event.allDay
-    ? utcDayKey(event.startsAt)
-    : dayKey(event.startsAt, zone)
-  const lastKey = point
-    ? startKey
-    : event.allDay
-      ? utcDayKey(lastInstant)
-      : dayKey(lastInstant, zone)
-  if (startKey > todayKey) return startKey
-  return lastKey > todayKey ? tomorrowKey : undefined
-}
-
 function isPointEvent(event: CalendarEvent): boolean {
   return event.startsAt.getTime() === event.endsAt.getTime()
 }
@@ -222,17 +198,13 @@ export function nextActiveDay(
   const alreadyShown = new Set(eventsForDay(allEvents, now, zone))
   const events = allEvents.filter((event) => !alreadyShown.has(event))
   const todayKey = dayKey(now, zone)
-  const tomorrowKey = dayKey(
-    addDaysInZone(startOfDayInZone(now, zone), 1, zone),
-    zone,
-  )
-  let firstKey: string | undefined
-  for (const event of events) {
-    const key = firstFutureDayKey(event, todayKey, tomorrowKey, zone)
-    if (key !== undefined && (firstKey === undefined || key < firstKey)) {
-      firstKey = key
-    }
-  }
+  // An event to come covers no day before the one it starts on.
+  const firstKey = events
+    .map(({ allDay, startsAt }) =>
+      allDay ? utcDayKey(startsAt) : dayKey(startsAt, zone),
+    )
+    .filter((key) => key > todayKey)
+    .sort()[0]
   if (firstKey === undefined) return undefined
   const day = dayKeyToDate(firstKey, zone)
   const dayEvents = eventsForDay(events, day, zone)

@@ -90,16 +90,16 @@ export function HomeToday({
 
 /**
  * Once the classes of today are done, or on a day without any: what is left of
- * the evening, then the next day that holds something.
+ * the evening, a canceled class included, then the next day that holds something.
  */
 export function HomeAfterToday({
-  remainingPersonal,
+  remaining,
   finished,
   nextDay,
   agenda,
   onOpenDay,
 }: {
-  remainingPersonal: readonly CalendarEvent[]
+  remaining: readonly CalendarEvent[]
   finished: readonly CalendarEvent[]
   nextDay: NextActiveDay | undefined
   agenda: HomeAgendaContext
@@ -108,14 +108,14 @@ export function HomeAfterToday({
   const { t } = useTranslation()
   return (
     <>
-      {remainingPersonal.length === 0 ? null : (
+      {remaining.length === 0 ? null : (
         <View testID="home-still-today">
           <HomeSectionHeader
             testID="home-still-today-title"
             title={t("home.stage.stillToday")}
           />
           <ListSection testID="home-still-today-list" style={styles.section}>
-            {remainingPersonal.map((event) => (
+            {remaining.map((event) => (
               <HomeEventRow
                 key={eventKey(event.identity)}
                 event={event}

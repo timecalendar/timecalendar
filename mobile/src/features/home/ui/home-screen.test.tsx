@@ -747,15 +747,44 @@ describe("HomeScreen", () => {
     expect(screen.getByText("Jusqu’au 4 janv.")).toBeTruthy()
   })
 
+  it("says that the last class of today is canceled", async () => {
+    setEvents([
+      makeEvent(
+        "night",
+        new Date(2026, 11, 11, 22, 0),
+        new Date(2026, 11, 12, 2, 0),
+        { title: "Astronomy", canceled: true },
+      ),
+    ])
+    await render(<HomeScreen />)
+    const list = within(screen.getByTestId("home-still-today-list"))
+    expect(list.getByText("Astronomy")).toBeTruthy()
+    expect(list.getByText("Cancelled")).toBeTruthy()
+    expect(screen.getAllByText("Astronomy")).toHaveLength(1)
+  })
+
   it("claims no free day when the calendars could not be read", async () => {
     mockUseUserCalendarsSnapshot.mockReturnValue({
       ...noCalendars,
       error: new Error("read failed"),
     })
-    await render(<HomeScreen />)
+    const view = await render(<HomeScreen />)
     expect(screen.getByTestId("home-agenda")).toBeTruthy()
     expect(screen.queryByTestId("home-summary")).toBeNull()
     expect(screen.queryByText(/14 days/)).toBeNull()
+    await view.unmount()
+
+    setEvents([
+      makeEvent(
+        "sport",
+        new Date(2026, 11, 11, 16, 0),
+        new Date(2026, 11, 11, 18, 0),
+        { identity: { uid: "sport", source: "personal" } },
+      ),
+    ])
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-today")).toBeTruthy()
+    expect(screen.queryByTestId("home-summary")).toBeNull()
   })
 
   it("says that nothing is ahead once, with the time of the update", async () => {
