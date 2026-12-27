@@ -7,10 +7,14 @@ import zlib from "node:zlib"
 const WIDTH = 60
 const HEIGHT = 80
 
-/** A black screen with the system clock at its top, and white blocks: [left, top, width, height]. */
-function drawPng(blocks: number[][]): Buffer {
+type Block = [left: number, top: number, width: number, height: number]
+
+const SYSTEM_CLOCK: Block = [40, 2, 15, 6]
+
+/** A black screen with the system clock at its top, and white blocks. */
+function drawPng(blocks: Block[]): Buffer {
   const rows = Buffer.alloc((WIDTH * 3 + 1) * HEIGHT)
-  for (const [left, top, width, height] of [[40, 2, 15, 6], ...blocks])
+  for (const [left, top, width, height] of [SYSTEM_CLOCK, ...blocks])
     for (let y = top; y < top + height; y++) {
       const at = y * (WIDTH * 3 + 1) + 1 + left * 3
       rows.fill(255, at, at + width * 3)
@@ -33,7 +37,7 @@ function drawPng(blocks: number[][]): Buffer {
   ])
 }
 
-const SCREENS = {
+const SCREENS: Record<string, Block[]> = {
   black: [],
   app: [
     [5, 25, 40, 4],
@@ -82,10 +86,8 @@ describe("the pictures of the watch app", () => {
     for (const [name, blocks] of Object.entries(SCREENS))
       fs.writeFileSync(path.join(bin, `${name}.png`), drawPng(blocks))
     fs.writeFileSync(path.join(bin, "count"), "0")
-    for (const [name, script] of [
-      ["xcrun", FAKE_XCRUN],
-      ["sleep", "#!/bin/sh\n"],
-    ])
+    const programs = { xcrun: FAKE_XCRUN, sleep: "#!/bin/sh\n" }
+    for (const [name, script] of Object.entries(programs))
       fs.writeFileSync(path.join(bin, name), script, { mode: 0o755 })
   })
 
