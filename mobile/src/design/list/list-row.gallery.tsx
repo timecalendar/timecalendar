@@ -152,6 +152,12 @@ function StatesFixture() {
             testID="gallery-list-row-disabled"
           />
           <ListRow
+            label={t("gallery.listRow.action")}
+            action
+            onPress={onPress}
+            testID="gallery-list-row-action"
+          />
+          <ListRow
             label={t("gallery.listRow.destructive")}
             destructive
             onPress={onPress}

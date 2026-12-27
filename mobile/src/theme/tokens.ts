@@ -186,6 +186,8 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - text on primarySoft over background → 17.45:1 (light), over backgroundElement
  *     → 13.89:1 (dark), body AAA
  *   - actionText (the picked circle) on the same → 4.88:1 light / 4.17:1 dark (UI ✅)
+ *   - onPrimarySoft (an action under the answer) on the same → 5.79:1 light / 5.90:1
+ *     dark, and 4.77:1 / 4.75:1 while Material draws its touch over it (body ✅)
  *
  *   GROUPED SURFACES — the iOS inset-grouped hierarchy (UIKit
  *   systemGroupedBackground / secondarySystemGroupedBackground): a grey canvas
@@ -213,6 +215,8 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - actionText on surfaceSheet → 5.87:1 light / 4.18:1 dark: UI only. Words in
  *     the brand pink do not go on the card of a sheet; `onPrimarySoft` is the pink
  *     that carries words there (5.23:1 dark on its wash).
+ *   - onPrimarySoft on surfaceSheet → 6.97:1 light / 5.92:1 dark (body ✅)
+ *   - onPrimarySoft on selectedSheet → 5.33:1 light / 4.82:1 dark (body ✅)
  *
  *   ERROR SURFACE — the ErrorNotice wash: iOS systemRed at 12% (light, #FF3B30)
  *   and 20% (dark, #FF453A), composited over the page before the ratio is taken.

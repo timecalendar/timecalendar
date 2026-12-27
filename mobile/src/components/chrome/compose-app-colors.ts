@@ -25,6 +25,8 @@ function dialogRolesOf(scheme: "light" | "dark") {
     onSurfaceVariant: theme.textSecondary,
     surfaceContainerHigh: ground,
     secondaryContainer: composite(theme.primarySoft, ground) as `#${string}`,
+    // The pink of an action that stands on that tint.
+    onSecondaryContainer: theme.onPrimarySoft,
     // Material draws the outline of a button with it. A divider takes `separator`.
     outlineVariant: theme.outline,
     error: theme.error,

@@ -7,6 +7,7 @@ import { context } from "@opentelemetry/api"
 import { suppressTracing } from "@opentelemetry/core"
 import { AxiosAdapter, AxiosError, getAdapter } from "axios"
 import { INTERMEDIATE_CERTIFICATES } from "modules/shared/http/intermediate-certificates"
+import { openFirstConnection } from "modules/shared/http/first-connection"
 import {
   ADDRESS_NOT_REACHABLE,
   LinkRefusedError,
@@ -62,15 +63,26 @@ const refuseAddress = (
 }
 
 class PublicHttpAgent extends http.Agent {
+  constructor(private readonly signal: AbortSignal) {
+    super({ keepAlive: false })
+  }
+
   createConnection(
     options: http.ClientRequestArgs,
     callback?: ConnectionCallback,
   ) {
     if (refuseAddress(options.host, callback)) return undefined
-    return super.createConnection(
-      { ...options, lookup: lookupPublicAddress },
-      callback,
+    openFirstConnection(
+      {
+        signal: this.signal,
+        host: options.host,
+        lookup: lookupPublicAddress,
+        open: (lookup) => super.createConnection({ ...options, lookup })!,
+        readyEvent: "connect",
+      },
+      (error, connection) => callback?.(error, connection!),
     )
+    return undefined
   }
 }
 
@@ -83,6 +95,10 @@ const getSecureContext = () =>
   }))
 
 class PublicHttpsAgent extends https.Agent {
+  constructor(private readonly signal: AbortSignal) {
+    super({ keepAlive: false })
+  }
+
   createConnection(
     options: https.RequestOptions,
     callback?: ConnectionCallback,
@@ -93,10 +109,20 @@ class PublicHttpsAgent extends https.Agent {
       secureContext: tls.SecureContext
     } = {
       ...options,
-      lookup: lookupPublicAddress,
       secureContext: getSecureContext(),
     }
-    return super.createConnection(connection, callback)
+    openFirstConnection(
+      {
+        signal: this.signal,
+        host: options.host,
+        lookup: lookupPublicAddress,
+        open: (lookup) => super.createConnection({ ...connection, lookup })!,
+        // A blocked path can still let the first packets through.
+        readyEvent: "secureConnect",
+      },
+      (error, opened) => callback?.(error, opened!),
+    )
+    return undefined
   }
 }
 
@@ -104,9 +130,9 @@ class PublicHttpsAgent extends https.Agent {
 // its own and goes through the check. The agents live as long as one call: Node
 // never forgets a destination whose connection was refused, so shared agents
 // would grow with each refused link.
-const createAgents = () => ({
-  httpAgent: new PublicHttpAgent({ keepAlive: false }),
-  httpsAgent: new PublicHttpsAgent({ keepAlive: false }),
+const createAgents = (signal: AbortSignal) => ({
+  httpAgent: new PublicHttpAgent(signal),
+  httpsAgent: new PublicHttpsAgent(signal),
 })
 
 const toRefusal = (error: unknown): LinkRefusedError | undefined => {
@@ -133,11 +159,25 @@ const toRefusal = (error: unknown): LinkRefusedError | undefined => {
  * the raw error messages. The caller's own spans and all metrics stay.
  */
 export const publicHttpAdapter: AxiosAdapter = async (config) => {
+  const caller = config.signal as AbortSignal | undefined
+  const call = new AbortController()
+  const signal = caller ? AbortSignal.any([caller, call.signal]) : call.signal
+  // axios counts from the moment the request has a connection. This also counts
+  // the time to get one, and like axios it lets a long file finish.
+  let isLate = false
+  const timer =
+    config.timeout &&
+    setTimeout(() => {
+      isLate = true
+      call.abort()
+    }, config.timeout)
   try {
     return await context.with(suppressTracing(context.active()), () =>
       getAdapter("http")({
         ...config,
-        ...createAgents(),
+        ...createAgents(signal),
+        signal,
+        onDownloadProgress: () => clearTimeout(timer),
         // A proxy from HTTP_PROXY would resolve the name in our place.
         proxy: false,
         maxRedirects: Math.min(
@@ -152,9 +192,15 @@ export const publicHttpAdapter: AxiosAdapter = async (config) => {
       }),
     )
   } catch (error) {
+    if (isLate && !caller?.aborted)
+      throw new AxiosError("The school took too long", AxiosError.ECONNABORTED)
     const refusal = toRefusal(error)
     if (!refusal) throw error
     recordLinkRefusal(refusal.reason)
     throw refusal
+  } finally {
+    clearTimeout(timer)
+    // Closes the connections that a stopped request leaves under way.
+    call.abort()
   }
 }

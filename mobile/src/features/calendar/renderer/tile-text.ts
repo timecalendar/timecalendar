@@ -33,27 +33,73 @@ export function drawnPlace(place: string): string {
 /** The width of a letter in a tile, as a part of the size of the text: rather too wide. */
 const LETTER_WIDTH = 0.58
 
+/** Letters of about the same width, as a part of the size of the text (weight 600). */
+const LETTER_WIDTHS = new Map(
+  (
+    [
+      [0.29, " ijlI.,:;'’!|()"],
+      [0.36, "frt-"],
+      [0.52, "cksvxyzJ/?«»"],
+      [0.57, "abdeghnopquEFL0123456789+"],
+      [0.67, "ABCDGKPRSTUVXYZ&"],
+      [0.73, "HNOQw"],
+      [0.88, "mMW…"],
+    ] as const
+  ).flatMap(([width, letters]) =>
+    [...letters].map((letter) => [letter, width] as const),
+  ),
+)
+/** Any other sign, such as an emoji. */
+const WIDEST_LETTER = 1.25
+/** The letters of the iPhone are wider than those of Android, which the table has. */
+const IPHONE_LETTERS = 1.06
 /**
- * A title whose first line ends before a symbol of `symbolRoom` points, and whose other
- * lines have the whole width. Undefined when its first word already reaches the symbol.
+ * The emoji that have several parts but are drawn as one sign: a flag, a key, and a picture
+ * with a skin colour or joined to others. Hermes has no `Intl.Segmenter`.
+ */
+const EMOJI_OF_PARTS =
+  /[\u{1F1E6}-\u{1F1FF}]{2}|[#*\d]\u20E3|[\u2190-\u2BFF\u{1F000}-\u{1FAFF}](?:[\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}]|\u200D[\u2190-\u2BFF\u{1F000}-\u{1FAFF}])+/gu
+
+/**
+ * The width of a text on one line of a tile, or a little more: a text that seems to fit
+ * beside a symbol must not touch it. Nothing measures a text before it is drawn.
+ */
+export function drawnWidth(text: string, fontSize: number): number {
+  const signs = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036F\uFE0E\uFE0F]/g, "")
+    .normalize("NFC")
+    .replace(EMOJI_OF_PARTS, "\u2B50")
+  let width = 0
+  for (const sign of signs) width += LETTER_WIDTHS.get(sign) ?? WIDEST_LETTER
+  return width * fontSize * (Platform.OS === "ios" ? IPHONE_LETTERS : 1)
+}
+
+/**
+ * A title whose first line has `room` points, before a symbol, and whose other lines have
+ * the whole width. Undefined when its first word is not whole there: when the title has one
+ * line only and is cut, the "…" that ends it needs its place too.
  */
 export function titleBesideSymbol(
   title: string,
-  width: number,
-  symbolRoom: number,
+  room: number,
   fontSize: number,
+  onOneLine: boolean,
 ): string | undefined {
-  const room = Math.floor((width - symbolRoom) / (fontSize * LETTER_WIDTH))
-  const words = title.trim().split(/\s+/)
-  let first = ""
+  const [firstWord = "", ...words] = title.trim().split(/\s+/)
+  const fits = (text: string) => drawnWidth(text, fontSize) <= room
+  if (onOneLine) {
+    return fits(title.trim()) || fits(`${firstWord}…`) ? title : undefined
+  }
+  if (!fits(firstWord)) return undefined
+  let first = firstWord
   let count = 0
   for (const word of words) {
-    const longer = count === 0 ? word : `${first} ${word}`
-    if (longer.length > room) break
+    const longer = `${first} ${word}`
+    if (!fits(longer)) break
     first = longer
     count += 1
   }
-  if (count === 0) return undefined
   return count === words.length
     ? first
     : `${first}\n${words.slice(count).join(" ")}`

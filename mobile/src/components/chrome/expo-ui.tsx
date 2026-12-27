@@ -1,4 +1,4 @@
-import { Host, Picker } from "@expo/ui"
+import { Picker } from "@expo/ui"
 import { DateTimePicker } from "@expo/ui/community/datetime-picker"
 import {
   type MenuAction,
@@ -44,7 +44,6 @@ import {
 
 export {
   DateTimePicker as ExpoDateTimePicker,
-  Host,
   type MenuAction,
   type MenuComponentRef,
   MenuView,
