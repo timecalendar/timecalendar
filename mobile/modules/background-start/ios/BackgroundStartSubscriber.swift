@@ -20,7 +20,7 @@ public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppCont
     didReceiveRemoteNotification userInfo: [AnyHashable: Any],
     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
   ) {
-    // First: iOS counts from here, and the files of the record can be slow.
+    // First: iOS counts from here.
     let receivedAt = Date()
     // Firebase gives JavaScript only the messages that have this key.
     guard application.applicationState == .background,

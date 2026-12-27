@@ -85,6 +85,8 @@ enum BackgroundMessages {
   var backgroundTaskId: UIBackgroundTaskIdentifier { get set }
 }
 
+/// The Firebase libraries get the same message and always answer `noData`. Google's code, that
+/// joins the answers for iOS, then gives it `noData` for our `failed`, and keeps our `newData`.
 private extension MessageResult {
   var fetchResult: UIBackgroundFetchResult {
     switch self {

@@ -9,8 +9,7 @@ enum StepRecorder {
   // unlocks the phone: a protected file would then look empty, and lose its steps.
   private static let file = URL.applicationSupportDirectory.appending(path: "background-steps.json")
   private static let limit = 500
-  /// In the background iOS can hold back the files of an app for seconds. The work that is
-  /// measured must not wait for them.
+  /// The work that is measured must not wait for this file.
   private static let files = DispatchQueue(label: "background-steps")
   private static let lock = NSLock()
   private static var processStart: Date?
