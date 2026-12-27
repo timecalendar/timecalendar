@@ -13,6 +13,10 @@ import { isAccessibilityTextSize, ListGeometry, Spacing } from "@/theme"
 // clock, "12:30 PM" on the 12-hour one ("Journée" fits the 24-hour width).
 const TIME_COLUMN_BASE = { h24: 52, h12: 72 } as const
 
+// The least a title keeps beside its countdown at the default text size: a
+// narrower row puts the countdown under the title.
+const TITLE_WIDTH_BASE = 112
+
 // Coming up's leading slot at the default text size: a compact day badge
 // ("Mon" over "14", with up to four course dots) or a glyph, as tight as a
 // native grouped row's leading image.
@@ -24,6 +28,8 @@ export type AgendaColumns = {
   /** Accessibility text sizes stack the time above the title instead. */
   stacked: boolean
   timeWidth: number
+  /** The least a title keeps on the line of its countdown. */
+  titleWidth: number
   /**
    * The ListRow leading width that starts a Coming up row's text where an
    * agenda row's title starts (ListRow adds its own leading gap).
@@ -48,6 +54,7 @@ export function useAgendaColumns(
   return {
     stacked: isAccessibilityTextSize(fontScale),
     timeWidth,
+    titleWidth: Math.ceil(TITLE_WIDTH_BASE * scale),
     leadingWidth: timeWidth + AGENDA_COLUMN_GAP + barLeadingWidth,
     barLeadingWidth,
     badgeWidth: Math.ceil(COMING_UP_LEADING_BASE * scale),
@@ -68,36 +75,4 @@ export function countsLabel(t: TFunction, counts: DayCounts) {
     return t("home.summary.counts", { classes, personal })
   }
   return classes ?? personal
-}
-
-const MINUTES_PER_HOUR = 60
-
-/** "18 min", "2 h", "1 h 20 min" — Event Details' duration copy. */
-export function durationLabel(t: TFunction, totalMinutes: number): string {
-  const hours = Math.floor(totalMinutes / MINUTES_PER_HOUR)
-  const minutes = totalMinutes % MINUTES_PER_HOUR
-  if (hours === 0) return t("eventDetails.duration.minutes", { minutes })
-  if (minutes === 0) return t("eventDetails.duration.hours", { hours })
-  return t("eventDetails.duration.hoursMinutes", { hours, minutes })
-}
-
-// How a row's time column reads: "All day", or the start over the end on the
-// device clock.
-export type AgendaRowTime =
-  | { kind: "allDay" }
-  | {
-      kind: "timed"
-      locale: "fr" | "en"
-      zone: string
-      uses24Hour: boolean | null
-    }
-
-export const ALL_DAY: AgendaRowTime = { kind: "allDay" }
-
-export function timedRowTime(
-  locale: "fr" | "en",
-  zone: string,
-  uses24Hour: boolean | null,
-): AgendaRowTime {
-  return { kind: "timed", locale, zone, uses24Hour }
 }

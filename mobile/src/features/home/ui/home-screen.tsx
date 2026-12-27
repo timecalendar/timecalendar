@@ -345,6 +345,8 @@ function daySummary(
           ),
         })
   }
+  // After a failed read of the calendars, no claim that a day is free.
+  if (home.calendarsFailed) return undefined
   // Without a timetable the all-day event under this line is the news.
   if (!home.hasTimetable && home.allDay.length > 0) return undefined
   if (isNothingAhead(home)) {

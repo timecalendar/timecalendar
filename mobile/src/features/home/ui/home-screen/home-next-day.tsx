@@ -62,11 +62,11 @@ export function HomeNextDayCard({
     countsLabel(t, nextDay.counts) ??
     t("home.comingUp.eventCount", { count: nextDay.events.length })
   const subtitle =
-    nextDay.firstTimedStart === undefined
+    nextDay.firstTimed === undefined
       ? counts
       : t("home.nextDay.startsAt", {
           time: formatClockTime(
-            nextDay.firstTimedStart,
+            nextDay.firstTimed.startsAt,
             locale,
             displayZone,
             uses24HourClock,

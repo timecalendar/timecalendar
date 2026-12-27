@@ -244,6 +244,7 @@ export function useHomeScreenController() {
     hasTimetable,
     calendars: userCalendars.calendars,
     needsCalendar,
+    calendarsFailed,
     syncStatus,
     updatedAt,
     freshAt,

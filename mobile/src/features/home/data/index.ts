@@ -11,7 +11,6 @@ export {
   formatUpdatedAt,
   type HomeGreetingPhase,
   homeGreetingPhase,
-  isInLaterWeek,
   isTomorrow,
 } from "./format"
 export {
@@ -31,8 +30,6 @@ export {
   type DayCounts,
   dayCounts,
   eventsForDay,
-  FREE_GAP_MIN_MINUTES,
-  freeGaps,
   type FinishedSplit,
   lastSpannedDay,
   NEXT_DAY_PREVIEW_MAX,

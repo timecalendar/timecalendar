@@ -11,7 +11,6 @@ import {
   agendaFocus,
   dayCounts,
   eventsForDay,
-  freeGaps,
   lastSpannedDay,
   nextActiveDay,
   nextDayPreview,
@@ -146,7 +145,7 @@ describe("home selectors", () => {
     )
     const result = nextActiveDay([second, first], now, ZONE)
     expect(result?.events).toHaveLength(2)
-    expect(result?.firstTimedStart).toEqual(first.startsAt)
+    expect(result?.firstTimed).toBe(first)
     expect(nextActiveDay([], now, ZONE)).toBeUndefined()
     const allDay = event(
       "all",
@@ -154,7 +153,7 @@ describe("home selectors", () => {
       new Date(Date.UTC(2026, 5, 18)),
       { allDay: true },
     )
-    expect(nextActiveDay([allDay], now, ZONE)?.firstTimedStart).toBeUndefined()
+    expect(nextActiveDay([allDay], now, ZONE)?.firstTimed).toBeUndefined()
     const allDayResult = nextActiveDay([allDay], now, ZONE)
     expect(allDayResult?.day).not.toBe(allDay.startsAt)
     expect(allDayResult?.day.getFullYear()).toBe(2026)
@@ -189,19 +188,7 @@ describe("home selectors", () => {
     const result = nextActiveDay([last, lunch, first, canceledEarly], now, ZONE)
     expect(result?.counts).toEqual({ classes: 2, personal: 1 })
     expect(result?.firstTimed?.id).toBe("first")
-    expect(result?.firstTimedStart).toEqual(first.startsAt)
-    expect(result?.lastTimedEnd).toEqual(last.endsAt)
     expect(result?.events).toHaveLength(4)
-  })
-
-  it("clamps the next day's last end to that day when an event runs on", () => {
-    const overnight = event(
-      "overnight",
-      new Date(2026, 5, 17, 22),
-      new Date(2026, 5, 18, 2),
-    )
-    const result = nextActiveDay([overnight], now, ZONE)
-    expect(result?.lastTimedEnd).toEqual(new Date(2026, 5, 18, 0))
   })
 
   it("counts held classes and personal events, leaving canceled ones out", () => {
@@ -360,66 +347,6 @@ describe("home selectors", () => {
 // A device-local instant on 16 June 2026 (the fixtures' `now` day).
 const june16 = (hour: number, minute = 0) => new Date(2026, 5, 16, hour, minute)
 
-describe("freeGaps", () => {
-  it("names a gap of an hour or more before the event that ends it", () => {
-    const gaps = freeGaps(
-      [
-        event("a", june16(13), june16(14)),
-        event("b", june16(15, 45), june16(17)),
-        event("c", june16(17, 30), june16(18)),
-      ],
-      now,
-    )
-    expect([...gaps]).toEqual([["b", 105]])
-  })
-
-  it("counts a canceled class as free time and an overlap as none", () => {
-    expect([
-      ...freeGaps(
-        [
-          event("a", june16(13), june16(14)),
-          event("x", june16(14), june16(15), { canceled: true }),
-          event("b", june16(16), june16(17)),
-        ],
-        now,
-      ),
-    ]).toEqual([["b", 120]])
-    // The short overlap inside the long class does not end its busy span.
-    expect([
-      ...freeGaps(
-        [
-          event("long", june16(13), june16(15)),
-          event("inside", june16(14), june16(14, 30)),
-          event("d", june16(16), june16(17)),
-        ],
-        now,
-      ),
-    ]).toEqual([["d", 60]])
-  })
-
-  it("leaves out a gap already begun: the focus pill speaks for it", () => {
-    expect(
-      freeGaps(
-        [
-          event("done", june16(9), june16(10)),
-          event("next", june16(13), june16(14)),
-        ],
-        now,
-      ).size,
-    ).toBe(0)
-    // A class running now opens the gap after it.
-    expect([
-      ...freeGaps(
-        [
-          event("live", june16(11), june16(12, 30)),
-          event("next", june16(14), june16(15)),
-        ],
-        now,
-      ),
-    ]).toEqual([["next", 90]])
-  })
-})
-
 describe("nextDayPreview", () => {
   const day = (count: number) =>
     Array.from({ length: count }, (_, index) =>
@@ -552,19 +479,22 @@ describe("home selectors under a non-device display zone", () => {
     expect(result?.events.map((item) => item.id)).toEqual(["later"])
   })
 
-  it("clamps a continuing overnight event's first start to the day start", () => {
-    // 22:00 June 16 → 02:00 June 17 Nouméa.
+  it("does not repeat on the next day an evening that ends after midnight", () => {
+    // 22:00 June 16 to 02:00 June 17 in Nouméa.
     const overnight = event(
       "overnight",
       new Date("2026-06-16T11:00:00.000Z"),
       new Date("2026-06-16T15:00:00.000Z"),
     )
     const noumeaNow = new Date("2026-06-16T02:00:00.000Z")
-    const result = nextActiveDay([overnight], noumeaNow, NOUMEA)
-    expect(result?.day.toISOString()).toBe("2026-06-16T13:00:00.000Z")
-    expect(result?.firstTimedStart?.toISOString()).toBe(
-      "2026-06-16T13:00:00.000Z",
+    expect(nextActiveDay([overnight], noumeaNow, NOUMEA)).toBeUndefined()
+    const lecture = event(
+      "lecture",
+      new Date("2026-06-16T22:00:00.000Z"),
+      new Date("2026-06-17T00:00:00.000Z"),
     )
+    const next = nextActiveDay([overnight, lecture], noumeaNow, NOUMEA)
+    expect(next?.events).toEqual([lecture])
   })
 
   it("does not repeat on the next day an all-day event already on today", () => {

@@ -147,16 +147,9 @@ function HomeNextDayAgenda({
   onOpenDay: (day: Date) => void
 }) {
   const { t } = useTranslation()
-  const { now, locale, displayZone, uses24HourClock } = agenda
+  const { now, locale, displayZone } = agenda
   const preview = nextDayPreview(nextDay, displayZone, NEXT_DAY_PREVIEW_MAX)
-  const labels = nextDayLabels(
-    t,
-    nextDay,
-    now,
-    locale,
-    displayZone,
-    uses24HourClock,
-  )
+  const labels = nextDayLabels(t, nextDay, now, locale, displayZone)
   return (
     <View testID="home-next-day-preview">
       <HomeSectionHeader

@@ -705,10 +705,18 @@ describe("HomeScreen", () => {
 
   it("says that today is free once, with the holiday on today alone", async () => {
     setEvents([
-      makeEvent("holiday", new Date(2026, 11, 11), new Date(2027, 0, 5), {
-        title: "Winter break",
+      {
+        ...makeEvent(
+          "holiday",
+          new Date(Date.UTC(2026, 11, 11)),
+          new Date(Date.UTC(2027, 0, 5)),
+          { title: "Winter break" },
+        ),
+        kind: "date-only",
         allDay: true,
-      }),
+        startDay: "2026-12-11",
+        endDay: "2027-01-05",
+      },
       makeEvent(
         "mon-algo",
         new Date(2026, 11, 14, 9, 0),
@@ -737,6 +745,17 @@ describe("HomeScreen", () => {
       "Pas de cours aujourd’hui",
     )
     expect(screen.getByText("Jusqu’au 4 janv.")).toBeTruthy()
+  })
+
+  it("claims no free day when the calendars could not be read", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      ...noCalendars,
+      error: new Error("read failed"),
+    })
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-agenda")).toBeTruthy()
+    expect(screen.queryByTestId("home-summary")).toBeNull()
+    expect(screen.queryByText(/14 days/)).toBeNull()
   })
 
   it("says that nothing is ahead once, with the time of the update", async () => {

@@ -172,7 +172,8 @@ export function HomeEventRow({
                     <RowHours event={event} agenda={agenda} allDay={allDay} />
                   ) : null
                 }
-                stacked={columns.stacked}
+                titleWidth={columns.titleWidth}
+                oneLine={spanning}
               />
             </EventRowSurface>
           </EventRowRadiusContext.Provider>
@@ -273,7 +274,8 @@ function RowText({
   progress,
   note,
   hours,
-  stacked,
+  titleWidth,
+  oneLine,
 }: {
   event: CalendarEvent
   exam: boolean
@@ -281,7 +283,8 @@ function RowText({
   progress: ChecklistProgress | undefined
   note: string | undefined
   hours: ReactNode
-  stacked: boolean
+  titleWidth: number
+  oneLine: boolean
 }) {
   const { t } = useTranslation()
   const colors = useRowColors()
@@ -289,55 +292,55 @@ function RowText({
     event.location !== undefined && event.location.length > 0
       ? event.location
       : undefined
-  const noteText =
-    note === undefined ? null : (
-      <ThemedText
-        testID={`home-event-note-${eventKey(event.identity)}`}
-        type="footnote"
-        style={[styles.tabular, { color: colors.secondary }]}
-      >
-        {note}
-      </ThemedText>
-    )
   return (
     <>
-      <View style={styles.text}>
-        {hours}
-        <View style={styles.titleLine}>
-          {exam ? (
-            <Icon
-              ios="graduationcap.fill"
-              android="school"
-              size={IconSize.small}
-              color={colors.text}
-              scaling="fixed"
-              testID={`home-event-exam-icon-${eventKey(event.identity)}`}
-            />
-          ) : null}
-          <ThemedText
-            type="label"
-            numberOfLines={2}
-            style={[
-              styles.title,
-              { color: past ? colors.secondary : colors.text },
-              event.canceled ? styles.canceled : null,
-            ]}
-          >
-            {displayEventTitle(event.title, t("calendar.event.noTitle"))}
-          </ThemedText>
+      {/* The note wraps under the title when the row is too narrow for both. */}
+      <View style={oneLine ? [styles.words, styles.oneLine] : styles.words}>
+        <View style={[styles.text, { flexBasis: titleWidth }]}>
+          {hours}
+          <View style={styles.titleLine}>
+            {exam ? (
+              <Icon
+                ios="graduationcap.fill"
+                android="school"
+                size={IconSize.small}
+                color={colors.text}
+                scaling="fixed"
+                testID={`home-event-exam-icon-${eventKey(event.identity)}`}
+              />
+            ) : null}
+            <ThemedText
+              type="label"
+              numberOfLines={2}
+              style={[
+                styles.title,
+                { color: past ? colors.secondary : colors.text },
+                event.canceled ? styles.canceled : null,
+              ]}
+            >
+              {displayEventTitle(event.title, t("calendar.event.noTitle"))}
+            </ThemedText>
+          </View>
+          {place === undefined ? null : (
+            <ThemedText
+              type="footnote"
+              numberOfLines={1}
+              style={{ color: colors.secondary }}
+            >
+              {place}
+            </ThemedText>
+          )}
         </View>
-        {place === undefined ? null : (
+        {note === undefined ? null : (
           <ThemedText
+            testID={`home-event-note-${eventKey(event.identity)}`}
             type="footnote"
-            numberOfLines={1}
-            style={{ color: colors.secondary }}
+            style={[styles.tabular, { color: colors.secondary }]}
           >
-            {place}
+            {note}
           </ThemedText>
         )}
-        {stacked ? noteText : null}
       </View>
-      {stacked ? null : noteText}
       <ChecklistProgressIndicator progress={progress} variant="compact" />
     </>
   )
@@ -359,7 +362,14 @@ const styles = StyleSheet.create({
     alignItems: "baseline",
     columnGap: Spacing.two,
   },
-  text: { flex: 1, gap: Spacing.half },
+  words: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: AGENDA_COLUMN_GAP,
+    rowGap: Spacing.half,
+  },
+  text: { flexGrow: 1, flexShrink: 1, gap: Spacing.half },
   titleLine: {
     flexDirection: "row",
     alignItems: "center",
