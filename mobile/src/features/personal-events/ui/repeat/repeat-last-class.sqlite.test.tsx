@@ -21,6 +21,7 @@ import {
   openForm,
   receive,
   repeatOn,
+  tooLong,
   turnSwitch,
 } from "@/test-support/repeat-form"
 import {
@@ -105,7 +106,8 @@ const NAMES = {
 
 describe.each(["ios", "android"] as const)("on %s", (os) => {
   usePlatform(os)
-  const { pick, openEnd, pickEnd, typeTimes, apply, save, endId } = repeatOn(os)
+  const { pick, openEnd, pickEnd, typeTimes, apply, save, endId, endSays } =
+    repeatOn(os)
   const question = questionOn(os)
   beforeEach(question.forget)
 
@@ -118,6 +120,39 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
   }
   const LAST = "Dec 18, 2026"
   const PROPOSED = "Jan 15, 2027"
+
+  const openSeries = () => {
+    saveEvents({ rows: [BASKET], marks: [] })
+    mockParams.mockReturnValue({ uid: BASKET.uid, day: "2026-10-29" })
+    return openForm()
+  }
+  /** The day of the end, with nothing left open. */
+  const lastDay = async (view: FormView) => {
+    if (os === "android") await openEnd(view)
+    const day = endDay(view)
+    if (os === "android")
+      await fireEvent.press(view.getByTestId(endId("cancel")))
+    return day
+  }
+  const pickDay = (view: FormView, picker: string, day: string) =>
+    fireEvent(
+      view.getByTestId(picker),
+      "valueChange",
+      {},
+      new Date(`${day}T12:00`),
+    )
+  /** On Android the dialog of the end is open. */
+  const pickEndDay = async (view: FormView, day: string) => {
+    if (os === "android") await fireEvent.press(view.getByTestId(endId("day")))
+    await pickDay(view, endId(os === "ios" ? "day" : "calendar"), day)
+  }
+  const stored = () => {
+    const [{ location, repeat } = BASKET] = db
+      .select()
+      .from(personalEvents)
+      .all()
+    return { location, repeat }
+  }
 
   it.each(["en", "fr"] as const)(
     "ends the event with the classes in one press, in %s",
@@ -180,18 +215,15 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
   describe("on a series that another device makes longer", () => {
     const longer = () =>
       receive([{ ...BASKET, repeat: otherRule({ until: "2026-12-24" }) }])
-    const openSeries = () => {
-      saveEvents({ rows: [BASKET], marks: [] })
-      mockParams.mockReturnValue({ uid: BASKET.uid, day: "2026-10-29" })
-      return openForm()
-    }
-    /** The day of the end, with nothing left open. */
-    const lastDay = async (view: FormView) => {
-      if (os === "android") await openEnd(view)
-      const day = endDay(view)
-      if (os === "android")
-        await fireEvent.press(view.getByTestId(endId("cancel")))
-      return day
+    const savesTheRoom = async (view: FormView) => {
+      await fireEvent.changeText(
+        view.getByTestId("personal-event-location-input"),
+        "Pool",
+      )
+      await questionTakesAnswers()
+      await save(view)
+      await question.answer(view, "all")
+      expect(stored().location).toBe("Pool")
     }
 
     it.each([
@@ -212,22 +244,26 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
           await longer()
         }
         expect(await lastDay(view)).toContain("Dec 24, 2026")
-
-        await fireEvent.changeText(
-          view.getByTestId("personal-event-location-input"),
-          "Pool",
-        )
-        await questionTakesAnswers()
-        await save(view)
-        await question.answer(view, "all")
-        const [{ location, repeat } = BASKET] = db
-          .select()
-          .from(personalEvents)
-          .all()
-        expect(location).toBe("Pool")
-        expect(repeat).toContain("2026-12-24")
+        await savesTheRoom(view)
+        expect(stored().repeat).toContain("2026-12-24")
       },
     )
+
+    it("keeps its new end when the student had put the old one back", async () => {
+      const view = await openSeries()
+      if (os === "android") await openEnd(view)
+      await pickEndDay(view, "2026-12-10")
+      expect(endDay(view)).toContain("Dec 10, 2026")
+      await pickEndDay(view, "2026-12-17")
+      await pickEnd(view, "times")
+      await apply(view)
+      await longer()
+      await pickEnd(view, "date")
+      await apply(view)
+      expect(await lastDay(view)).toContain("Dec 24, 2026")
+      await savesTheRoom(view)
+      expect(stored().repeat).toContain("2026-12-24")
+    })
 
     it("keeps the last class that the student took", async () => {
       classesUntil("2026-12-11")
@@ -241,6 +277,61 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
       await apply(view)
       await longer()
       expect(await lastDay(view)).toContain("Dec 11, 2026")
+    })
+  })
+
+  it("proposes three months for a date that is before the new start", async () => {
+    const view = await openSeries()
+    if (os === "android") await openEnd(view)
+    await pickEndDay(view, "2026-11-05")
+    await pickEnd(view, "times")
+    await apply(view)
+    const start = "personal-event-start-picker"
+    if (os === "ios") await pickDay(view, start, "2026-11-06")
+    else {
+      await fireEvent.press(view.getByTestId(`${start}-date`))
+      const calendar = { includeHiddenElements: true }
+      await fireEvent(
+        view.getByRole("adjustable", calendar),
+        "valueChange",
+        {},
+        new Date("2026-11-06T18:00"),
+      )
+    }
+    await pickEnd(view, "date")
+    expect(endDay(view)).toContain("Feb 6, 2027")
+  })
+
+  describe("on a series that another device deletes", () => {
+    const openDeleted = async () => {
+      const view = await openSeries()
+      await receive([])
+      await tooLong()
+      expect(await lastDay(view)).toContain("Dec 17, 2026")
+      return view
+    }
+
+    it("is added again without an end once Never is picked", async () => {
+      const view = await openDeleted()
+      await pickEnd(view, "never")
+      await apply(view)
+      endSays(view, "Never")
+      await save(view)
+      expect(JSON.parse(stored().repeat ?? "")).toMatchObject({
+        from: "2026-10-29",
+        until: null,
+      })
+    })
+
+    it("has its own end again after another kind", async () => {
+      const view = await openDeleted()
+      await pickEnd(view, "times")
+      await apply(view)
+      await pickEnd(view, "date")
+      expect(endDay(view)).toContain("Dec 17, 2026")
+      await apply(view)
+      await save(view)
+      expect(stored().repeat).toContain("2026-12-17")
     })
   })
 

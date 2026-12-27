@@ -916,8 +916,12 @@ const form = readRepeatForm({
 - `withEndOfKind` gives the values once a kind of end is picked. The first time, "À une date"
   is three months after the start and "Nombre de fois" is ten. An end that the student left
   comes back with its kind, from `leftEnds`: keep the values whole, and change only their
-  `end` for another day or number. When it is the end that the event has (`ownEnd`), the
-  values hold no `end`: like a field that nobody touched, it follows a change made elsewhere.
+  `end` for another day or number. An end that the event has (`ownEnd`) is no pick, when it
+  is left and when it comes back. The values then hold no `end`: like a field that nobody
+  touched, it follows a change made elsewhere.
+- `readDeletedRepeat` reads an event that was deleted with its series under its open form,
+  from what the form had last. It is saved as a new event with what the form shows. Its end
+  stays the one that a pick replaces: "Jamais" takes it away, and "À une date" gives it back.
 - `offeredLastClass` is the day of the last class while one press can end the event with it.
   `lastClassStart` finds that class among those that the student sees. Look for it only when
   `asksForEndDay` says that the student asked for an end by date.

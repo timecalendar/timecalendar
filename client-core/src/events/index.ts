@@ -86,6 +86,7 @@ export {
   withStartPicked,
 } from "./formTime"
 export {
+  readDeletedRepeat,
   readRepeatForm,
   readTriedRepeat,
   type RepeatForm,

@@ -67,7 +67,7 @@ export type RepeatForm = {
   /** What is picked, or what the event has. Null is "Jamais". */
   choice: RepeatChoice | null
   end: RepeatEnd
-  /** The last day that the event has now, whatever is picked. Null: it has no end. */
+  /** The last day that the event has now, or had last. Null: it has no end. */
   ownEnd: Day | null
   /** The day that the choices name: the one of the other dates, when this one was moved. */
   day: Day
@@ -354,6 +354,17 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
           }
         : null,
   }
+}
+
+/**
+ * The same for an event that was deleted with its series while its form is open. `content`
+ * and `open` are what the form had last. It is saved as a new event, with all that the form
+ * shows of it. `ownEnd` stays the end that it had: a new event has none of its own.
+ */
+export function readDeletedRepeat(input: RepeatFormInput): RepeatForm {
+  const { choice, end, ownEnd, isChanged } = readRepeatForm(input)
+  const asNew = { ...input, open: null, repeat: { choice, end } }
+  return { ...readRepeatForm(asNew), ownEnd, isChanged }
 }
 
 function skipsOf({ unit, from }: Repeat): RepeatForm["skips"] {

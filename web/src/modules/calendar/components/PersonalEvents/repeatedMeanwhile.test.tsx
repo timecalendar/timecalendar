@@ -265,6 +265,29 @@ describe("a series that another tab makes longer", () => {
     },
   )
 
+  it("keeps its new end when the student had put the old one back", async () => {
+    await editThe29th()
+    await fill("Jusqu’au", "2026-12-10")
+    await fill("Jusqu’au", "2026-12-17")
+    await click("Nombre de fois")
+    await elsewhere("10-15", longer, "all")
+    await click("À une date")
+    expect(field("Jusqu’au")).toHaveValue("2026-12-24")
+    await savesTheRoom()
+    expect(storedEvents()).toMatchObject([
+      { location: "Piscine", repeat: { until: "2026-12-24" } },
+    ])
+  })
+
+  it("proposes three months for a date that is before the new start", async () => {
+    await editThe29th()
+    await fill("Jusqu’au", "2026-11-05")
+    await click("Nombre de fois")
+    await fill("Date de début", "2026-11-06")
+    await click("À une date")
+    expect(field("Jusqu’au")).toHaveValue("2027-02-06")
+  })
+
   it("keeps a date that the student typed", async () => {
     await editThe29th()
     await fill("Jusqu’au", "2026-12-10")
@@ -303,6 +326,29 @@ describe("a series that another tab deletes", () => {
     expect(storedEvents()).toMatchObject([
       { repeat: { unit: "week", until: "2026-12-17" } },
     ])
+  })
+
+  it("is added again without an end once Jamais is picked", async () => {
+    await editThe29th()
+    await isGone()
+    await click("Jamais")
+    expect(screen.queryByLabelText("Jusqu’au")).toBeNull()
+    await click("Enregistrer")
+    await formIsClosed()
+    expect(storedEvents()).toMatchObject([
+      { repeat: { from: "2026-10-29", until: null } },
+    ])
+  })
+
+  it("has its own end again after another kind", async () => {
+    await editThe29th()
+    await isGone()
+    await click("Nombre de fois")
+    await click("À une date")
+    expect(field("Jusqu’au")).toHaveValue("2026-12-17")
+    await click("Enregistrer")
+    await formIsClosed()
+    expect(storedEvents()).toMatchObject([{ repeat: { until: "2026-12-17" } }])
   })
 
   it("asks before it loses an end that was picked", async () => {
