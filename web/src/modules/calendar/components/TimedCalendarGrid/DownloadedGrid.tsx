@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react"
-import { useDownload, useNeededDownload } from "../../data/queries/download"
+import {
+  downloadKey,
+  useDownload,
+  useNeededDownload,
+} from "../../data/queries/download"
 import type { TimedCalendarGridProps } from "./TimedCalendarGrid"
 
 // FullCalendar loads for a computer only: a phone never downloads it.
@@ -7,6 +11,9 @@ const GRID = {
   name: "timed-grid",
   load: () => import("./TimedCalendarGrid"),
 }
+
+/** What to reset to download it again. */
+export const GRID_KEY = downloadKey(GRID)
 
 export function DownloadedGrid(props: TimedCalendarGridProps) {
   const grid = useNeededDownload(GRID)

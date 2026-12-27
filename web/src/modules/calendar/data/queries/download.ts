@@ -5,12 +5,14 @@ export type Download<Module extends object> = {
   load: () => Promise<Module>
 }
 
+export const downloadKey = ({ name }: { name: string }) => ["download", name]
+
 const downloadQuery = <Module extends object>({
   name,
   load,
 }: Download<Module>) =>
   queryOptions({
-    queryKey: ["download", name],
+    queryKey: downloadKey({ name }),
     queryFn: load,
     // Without a network, the browser may still have it. If not, it waits for the network.
     networkMode: "offlineFirst",

@@ -17,7 +17,7 @@ const tiles = (page: Page) => page.locator(".tc-event-tile")
 const errors = (page: Page) => page.getByText("Une erreur est survenue")
 
 const openForm = async (page: Page) => {
-  await button(page, /Créer un événement/).click()
+  await button(page, /^(Créer un|Nouvel) événement/).click()
   await page.getByLabel("Titre", { exact: true }).fill("Basket")
 }
 
@@ -47,6 +47,22 @@ test("downloads the calendar again without a reload", async ({ page }) => {
   await page.unroute(GRID)
   await button(page, "Réessayer").click()
   await expect(tiles(page)).toHaveCount(1)
+})
+
+test("asks again for the calendar only", async ({ page, context }) => {
+  await page.route(GRID, (route) => route.abort())
+  await page.goto("/app")
+  await openForm(page)
+  const repeat = page.getByRole("combobox", { name: "Répéter" })
+  await expect(repeat).toBeVisible()
+  await button(page, "Enregistrer").click()
+  await expect(errors(page)).toBeVisible({ timeout: 20_000 })
+  await context.setOffline(true)
+  await button(page, "Réessayer").click()
+  await expect(errors(page)).toHaveCount(0)
+  // What the page knew before is still there.
+  await openForm(page)
+  await expect(repeat).toBeVisible()
 })
 
 test("downloads no calendar of a computer on a phone", async ({ page }) => {

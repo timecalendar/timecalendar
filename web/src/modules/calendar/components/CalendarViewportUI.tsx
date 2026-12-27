@@ -10,7 +10,7 @@ import type { CalendarViewMode, WorkspaceEvent } from "../types"
 import { AgendaViewUI } from "./AgendaViewUI"
 import { MobileDayView } from "./MobileDayView/MobileDayView"
 import { WeekJumpButtonUI } from "./WeekJumpButtonUI"
-import { DownloadedGrid } from "./TimedCalendarGrid/DownloadedGrid"
+import { DownloadedGrid, GRID_KEY } from "./TimedCalendarGrid/DownloadedGrid"
 import { useTranslation } from "react-i18next"
 
 export type CalendarViewportUIProps = {
@@ -82,6 +82,7 @@ export function CalendarViewportUI({
   return (
     <Box sx={{ position: "relative", height: "100%" }}>
       <SuspenseErrorBoundary
+        retryQueryKey={GRID_KEY}
         fallback={
           <Box sx={{ display: "grid", placeItems: "center", height: "100%" }}>
             <CircularProgress size={28} aria-label={t("viewport.loading")} />
