@@ -82,8 +82,8 @@ interface AgendaSection {
 const MAX_SCROLL_RETRIES = 4
 // How long the opening scroll may take to land before the list appears and
 // Today is offered anyway (a scroll that never reports its target section as
-// visible). A slow iPhone needs almost 2 s after a cold start through a link.
-export const OPENING_SCROLL_SETTLE_MS = 3000
+// visible). A slow iPhone needs almost 3 s after a cold start through a link.
+export const OPENING_SCROLL_SETTLE_MS = 4000
 
 // How long the opening scroll may be repeated. A short list stops at its end
 // with an earlier day above the focus day: that day is never the first one on
@@ -247,6 +247,9 @@ export function AgendaList({
   const earlierArmed = useRef(false)
   const { onAction: onRowAction, question } = useAgendaRowActions(onPressEvent)
   const [openingScrollDone, setOpeningScrollDone] = useState(false)
+  // The waits of the opening start here and not at mount: a busy phone can lay
+  // the list out seconds later, and nothing scrolls before.
+  const [laidOut, setLaidOut] = useState(false)
   // The day section the opening scroll is heading for: until it is on screen
   // the list still shows its first days, which must not offer Today.
   const [openingTargetKey, setOpeningTargetKey] = useState<string | null>(null)
@@ -398,13 +401,13 @@ export function AgendaList({
 
   // The fallback when the target day never reports itself on screen.
   useEffect(() => {
-    if (!isOpening) return
+    if (!isOpening || !laidOut) return
     const fallback = setTimeout(
       () => setOpeningScrollDone(true),
       OPENING_SCROLL_SETTLE_MS,
     )
     return () => clearTimeout(fallback)
-  }, [isOpening])
+  }, [isOpening, laidOut])
 
   // Android runs a scroll before the layout changes of the same batch, so the
   // opening scroll can stop at the end of the old, shorter list, and no event
@@ -412,7 +415,7 @@ export function AgendaList({
   // reports the scroll range the app knows. The opening is over after a while,
   // wherever it landed.
   useEffect(() => {
-    if (openingTargetKey === null) return
+    if (openingTargetKey === null || !laidOut) return
     const check = setInterval(() => {
       const landed = landedKeyRef.current
       if (landed !== null) {
@@ -441,7 +444,7 @@ export function AgendaList({
       clearInterval(check)
       clearTimeout(end)
     }
-  }, [openingTargetKey, scrollToDay, stopAutoScroll])
+  }, [openingTargetKey, laidOut, scrollToDay, stopAutoScroll])
 
   // Scrolls to `key` on the next frame, unless the user takes over before it.
   // Only the latest request is kept.
@@ -561,6 +564,7 @@ export function AgendaList({
           const { height } = nativeEvent.layout
           const { view } = listSizeRef.current
           listSizeRef.current.view = height
+          setLaidOut(true)
           if (view > 0 && height !== view) landingChecksRef.current = 2
           if (landedKeyRef.current !== null) queueScroll(landedKeyRef.current)
           else holdOpeningScroll()

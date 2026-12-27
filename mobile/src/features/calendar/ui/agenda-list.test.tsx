@@ -706,6 +706,11 @@ describe("AgendaList scrolling", () => {
     expect(sectionIndices()).toEqual([1])
   })
 
+  const layOut = (height = 730) =>
+    fireEvent(screen.getByTestId("agenda-section-list"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 400, height } },
+    })
+
   describe("when the user takes over before the opening scroll", () => {
     const events = [at("a", "2026-06-10"), at("b", "2026-06-16")]
     const withRefresh = (ready: boolean, shown = events) =>
@@ -789,6 +794,7 @@ describe("AgendaList scrolling", () => {
 
       it("does not run once the time is over", async () => {
         await render(agenda(events))
+        await layOut()
         await wait(FRAME)
         expect(sectionIndices()).toEqual([1])
         await wait(OPENING_HOLD_MS - FRAME / 2)
@@ -801,6 +807,7 @@ describe("AgendaList scrolling", () => {
       it("still runs when it belongs to a Today request", async () => {
         const ref = createRef<AgendaListHandle>()
         const view = await render(agenda(events, ref))
+        await layOut()
         await wait(FRAME)
         await wait(OPENING_HOLD_MS - FRAME / 2)
         await act(async () => ref.current?.scrollToToday())
@@ -826,6 +833,7 @@ describe("AgendaList scrolling", () => {
     const view = await render(
       agenda([at("a", "2026-06-10"), at("b", "2026-06-16")]),
     )
+    await layOut()
     await flushFrames()
     // The list is at its end, with the earlier day still above.
     await showSections(view, [0, 1])
@@ -865,9 +873,7 @@ describe("AgendaList scrolling", () => {
     // The app knows the final sizes before it scrolls: no size event follows.
     async function open(contentHeight = 1113) {
       const view = await render(agenda(events))
-      await fireEvent(list(), "layout", {
-        nativeEvent: { layout: { x: 0, y: 0, width: 400, height: 730 } },
-      })
+      await layOut()
       await fireEvent(list(), "contentSizeChange", 400, contentHeight)
       await flushFrames()
       expect(sectionIndices()).toEqual([1])
@@ -954,6 +960,7 @@ describe("AgendaList scrolling", () => {
     ])("hides the first days, and shows the list once %s", async (_, land) => {
       const view = await render(agenda(events))
       expect(isHidden()).toBe(true)
+      await layOut()
       await flushFrames()
       expect(isHidden()).toBe(true)
       await land(view)
@@ -985,25 +992,34 @@ describe("AgendaList scrolling", () => {
       })
     })
 
-    it("asks for the day again when the title bar gets its real height", async () => {
-      const layout = (height: number) =>
-        fireEvent(list(), "layout", {
-          nativeEvent: { layout: { x: 0, y: 0, width: 400, height } },
-        })
+    it("still opens on the focus day when a busy phone lays it out late", async () => {
       const view = await render(agenda(events))
-      await layout(717)
+      await flushFrames()
+      await wait(60_000)
+      scrollToLocation.mockClear()
+      await layOut()
+      await flushFrames()
+      expect(sectionIndices()).toEqual([1])
+      expect(isHidden()).toBe(true)
+      await showSections(view, [1])
+      expect(isHidden()).toBe(false)
+    })
+
+    it("asks for the day again when the title bar gets its real height", async () => {
+      const view = await render(agenda(events))
+      await layOut(717)
       await flushFrames()
       await showSections(view, [1])
       await wait(1000)
       scrollToLocation.mockClear()
 
-      await layout(702)
+      await layOut(702)
       await flushFrames()
       expect(sectionIndices()).toEqual([1])
       await wait(OPENING_HOLD_MS)
       expect(sectionIndices()).toEqual([1, 1, 1])
       // The opening is over: a rotation leaves the list alone.
-      await layout(300)
+      await layOut(300)
       await wait(1000)
       expect(sectionIndices()).toEqual([1, 1, 1])
     })
@@ -1106,6 +1122,7 @@ describe("AgendaList scrolling", () => {
     const away = jest.fn()
     const events = [at("a", "2026-06-10"), at("b", "2026-06-16")]
     const view = await render(agenda(events, undefined, "2026-06-16", away))
+    await layOut()
     await flushFrames()
     await showSections(view, [0])
     expect(away).not.toHaveBeenCalledWith(true)
