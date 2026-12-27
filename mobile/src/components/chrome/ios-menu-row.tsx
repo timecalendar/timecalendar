@@ -1,6 +1,5 @@
 import {
   Divider,
-  Host,
   HStack,
   Image,
   Menu,
@@ -27,6 +26,7 @@ import { Fragment } from "react"
 import { StyleSheet, useWindowDimensions } from "react-native"
 
 import type { NativeIcon } from "@/components/chrome/native-icons"
+import { SwiftControlHost } from "@/components/chrome/swift-control-host"
 import { useRowGeometry } from "@/design/list/grouped-shape"
 import { ListGeometry, useIsAccessibilityTextSize, useTheme } from "@/theme"
 
@@ -109,7 +109,7 @@ export function IosMenuRow<Value extends string>({
     </Text>
   )
   return (
-    <Host matchContents={{ vertical: true }} style={styles.host}>
+    <SwiftControlHost matchContents={{ vertical: true }} style={styles.host}>
       <Menu
         modifiers={[
           accessibilityIdentifier(testID),
@@ -189,7 +189,7 @@ export function IosMenuRow<Value extends string>({
           </Fragment>
         ))}
       </Menu>
-    </Host>
+    </SwiftControlHost>
   )
 }
 
