@@ -1,14 +1,14 @@
 import { BlurTargetView } from "expo-blur"
-import { type ReactNode, use, useMemo, useRef, useState } from "react"
+import { type ReactNode, use, useRef, useState } from "react"
 import { StyleSheet, View } from "react-native"
 import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
 import {
-  FLOATING_TAB_BAR_HEIGHT,
   type FloatingTab,
   FloatingTabBar,
 } from "@/components/chrome/floating-tab-bar"
 import { FloatingTabBarContext } from "@/components/chrome/floating-tab-bar-context"
+import { FLOATING_TAB_BAR_HEIGHT } from "@/components/chrome/floating-tab-bar-size"
 import { Spacing } from "@/theme"
 
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -51,14 +51,8 @@ export function FloatingTabsHost({
   const [reselection] = useState(createReselection)
   const bottom = Math.max(insets.bottom + LIFT, Spacing.three)
   const cover = bottom + FLOATING_TAB_BAR_HEIGHT
-  const context = useMemo(
-    () => ({ cover, onReselect: reselection.subscribe }),
-    [cover, reselection],
-  )
-  const pageInsets = useMemo(
-    () => ({ ...insets, bottom: cover }),
-    [cover, insets],
-  )
+  const context = { cover, onReselect: reselection.subscribe }
+  const pageInsets = { ...insets, bottom: cover }
   return (
     <View style={styles.fill}>
       <BlurTargetView ref={pages} style={styles.fill}>

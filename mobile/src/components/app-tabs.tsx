@@ -1,7 +1,8 @@
+import type { ImageSource } from "expo-image"
 import { useRouter, useSegments } from "expo-router"
 import { type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { type ImageSourcePropType, Platform } from "react-native"
+import { Platform } from "react-native"
 
 import { FloatingTabsHost, NativeTabs } from "@/components/chrome"
 
@@ -12,10 +13,8 @@ const TABS = [
     href: "/",
     label: "home.tab.label",
     icon: {
-      outline:
-        require("@/assets/icons/tab-bar/home.png") as ImageSourcePropType,
-      filled:
-        require("@/assets/icons/tab-bar/home_filled.png") as ImageSourcePropType,
+      outline: require("@/assets/icons/tab-bar/home.png") as ImageSource,
+      filled: require("@/assets/icons/tab-bar/home_filled.png") as ImageSource,
     },
   },
   {
@@ -25,9 +24,9 @@ const TABS = [
     label: "calendar.tab.label",
     icon: {
       outline:
-        require("@/assets/icons/tab-bar/calendar_month.png") as ImageSourcePropType,
+        require("@/assets/icons/tab-bar/calendar_month.png") as ImageSource,
       filled:
-        require("@/assets/icons/tab-bar/calendar_month_filled.png") as ImageSourcePropType,
+        require("@/assets/icons/tab-bar/calendar_month_filled.png") as ImageSource,
     },
   },
   {
@@ -36,10 +35,9 @@ const TABS = [
     href: "/settings",
     label: "settingsHub.tab.label",
     icon: {
-      outline:
-        require("@/assets/icons/tab-bar/settings.png") as ImageSourcePropType,
+      outline: require("@/assets/icons/tab-bar/settings.png") as ImageSource,
       filled:
-        require("@/assets/icons/tab-bar/settings_filled.png") as ImageSourcePropType,
+        require("@/assets/icons/tab-bar/settings_filled.png") as ImageSource,
     },
   },
 ] as const

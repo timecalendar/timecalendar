@@ -1,11 +1,6 @@
+import { Image, type ImageSource } from "expo-image"
 import { type RefObject, useEffect } from "react"
-import {
-  Image,
-  type ImageSourcePropType,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native"
+import { StyleSheet, useWindowDimensions, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
   type SharedValue,
@@ -16,6 +11,11 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets"
 
 import { useResolvedScheme } from "@/components/chrome/compose-host"
+import {
+  FLOATING_TAB_BAR_HEIGHT,
+  FLOATING_TAB_BAR_PADDING as PAD,
+  floatingTabBarWidth,
+} from "@/components/chrome/floating-tab-bar-size"
 import { FrostedSurface } from "@/components/chrome/frosted-surface"
 import { haptics } from "@/design/haptics"
 import { ThemedText } from "@/design/text/themed-text"
@@ -30,21 +30,12 @@ import { Spacing, useTheme } from "@/theme"
 export type FloatingTab = {
   key: string
   label: string
-  icon: { outline: ImageSourcePropType; filled: ImageSourcePropType }
+  icon: { outline: ImageSource; filled: ImageSource }
   testID: string
 }
 
-export const FLOATING_TAB_BAR_HEIGHT = 64
-
-const PAD = Spacing.one
 const CELL_HEIGHT = FLOATING_TAB_BAR_HEIGHT - PAD * 2
 const ICON_SIZE = 24
-const EDGE = Spacing.three
-// Wide enough for three thumbs, narrow enough to read as an object of its own.
-const MAX_LANE = 420
-const SIDE_ROOM = 74
-/** The least a tab needs for its longest label at the largest text size. */
-const MIN_CELL = 84
 // Material caps the labels of its navigation bar at the same scale.
 const LABEL_MAX_FONT_SCALE = 1.3
 const HIGHLIGHT_OPACITY = { light: 0.09, dark: 0.14 }
@@ -58,11 +49,6 @@ const TRAIL = { mass: 1, stiffness: 260, damping: 29 }
 const GRAB = { mass: 1, stiffness: 500, damping: 30 }
 
 const NONE = -1
-
-export function floatingTabBarWidth(windowWidth: number, tabs: number): number {
-  const lane = Math.min(windowWidth - EDGE * 2, MAX_LANE)
-  return Math.max(lane - SIDE_ROOM, Math.min(lane, tabs * MIN_CELL + PAD * 2))
-}
 
 /** How much of the tab at `index` a highlight at `position` covers, 0 to 1. */
 function share(position: number, index: number) {
@@ -128,17 +114,13 @@ function Face({
   color,
 }: {
   label: string
-  icon: ImageSourcePropType
+  icon: ImageSource
   color: "text" | "onPrimarySoft"
 }) {
   const theme = useTheme()
   return (
     <>
-      <Image
-        source={icon}
-        fadeDuration={0}
-        style={[styles.icon, { tintColor: theme[color] }]}
-      />
+      <Image source={icon} tintColor={theme[color]} style={styles.icon} />
       <ThemedText
         type="caption"
         themeColor={color}

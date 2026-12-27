@@ -11,16 +11,16 @@ import { haptics } from "@/design/haptics"
 import { usePlatform } from "@/test-support/platform"
 
 import {
-  FLOATING_TAB_BAR_HEIGHT,
-  floatingTabBarWidth,
-} from "./floating-tab-bar"
-import {
   useFloatingTabBarCover,
   useTabReselect,
 } from "./floating-tab-bar-context"
+import {
+  FLOATING_TAB_BAR_HEIGHT,
+  floatingTabBarWidth,
+} from "./floating-tab-bar-size"
 import { FloatingTabsHost } from "./floating-tabs-host"
 
-const icon = { outline: 1, filled: 2 }
+const icon = { outline: {}, filled: {} }
 const TABS = ["home", "calendar", "settings"].map((key) => ({
   key,
   label: key,

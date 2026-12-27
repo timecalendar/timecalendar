@@ -1010,7 +1010,7 @@ describe("Home under Android's floating tab bar", () => {
     const tabs = ["home", "calendar"].map((key) => ({
       key,
       label: key,
-      icon: { outline: 1, filled: 1 },
+      icon: { outline: {}, filled: {} },
       testID: `tab-${key}`,
     }))
     await render(
