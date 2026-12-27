@@ -225,24 +225,27 @@ function HomeEarlier({
       <Pressable
         testID="home-earlier"
         accessibilityRole="button"
-        accessibilityLabel={t("home.agenda.earlierLabel", { count })}
+        accessibilityLabel={t(
+          dayDone
+            ? "home.agenda.earlierTodayLabel"
+            : "home.agenda.earlierLabel",
+          { count },
+        )}
         accessibilityState={{ expanded }}
         onPress={() => setExpanded((shown) => !shown)}
         android_ripple={
           ios ? undefined : { color: theme.ripple, borderless: true }
         }
-        style={({ pressed }) => (pressed && ios ? styles.pressed : null)}
+        style={({ pressed }) => [
+          expanded ? null : styles.folded,
+          pressed && ios ? styles.pressed : null,
+        ]}
       >
-        <View style={[styles.earlier, expanded ? null : styles.folded]}>
+        <View style={styles.earlier}>
           <ThemedText type="footnote" tone="secondary">
-            {expanded
-              ? t("home.later.hideMore")
-              : t(
-                  dayDone ? "home.agenda.earlierToday" : "home.agenda.earlier",
-                  {
-                    count,
-                  },
-                )}
+            {t(dayDone ? "home.agenda.earlierToday" : "home.agenda.earlier", {
+              count,
+            })}
           </ThemedText>
           <Icon
             ios={expanded ? "chevron.up" : "chevron.down"}

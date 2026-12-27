@@ -359,9 +359,9 @@ function daySummary(
   }
   // Students know that their day is over: the next one is the headline then.
   if (home.counts.classes > 0) return undefined
-  return t(
-    home.needsCalendar ? "home.summary.noEvents" : "home.summary.noClasses",
-  )
+  if (!home.needsCalendar) return t("home.summary.noClasses")
+  // Not "no events" over the ones that are finished.
+  return home.finished.length > 0 ? undefined : t("home.summary.noEvents")
 }
 
 function updatedAtLabel(home: HomeScreenController, updatedAt: Date) {

@@ -542,6 +542,7 @@ describe("HomeScreen", () => {
     expect(screen.getByTestId("home-earlier")).toHaveTextContent(
       "1 earlier today",
     )
+    expect(screen.getByLabelText("1 earlier event today")).toBeTruthy()
     expect(screen.getByTestId("home-still-today")).toBeTruthy()
     expect(screen.getByTestId("home-event-run")).toBeTruthy()
     expect(screen.getByTestId("home-next-day-title")).toHaveTextContent(
@@ -946,6 +947,32 @@ describe("what Home says about the account", () => {
       fireEvent.press(screen.getByTestId("home-offered-text-restore"))
     })
     expect(screen.queryByText(/Dentiste/)).toBeNull()
+  })
+
+  it("never says that a day had no events over the ones that are finished", async () => {
+    const evening = new Date(2026, 11, 11, 19, 20)
+    setNow(evening)
+    mockUseUserCalendarsSnapshot.mockReturnValue(noCalendars)
+    const personal = (uid: string, start: Date, end: Date) =>
+      makeEvent(uid, start, end, { identity: { uid, source: "personal" } })
+    setEvents([
+      personal(
+        "gym",
+        new Date(2026, 11, 11, 17, 0),
+        new Date(2026, 11, 11, 18, 0),
+      ),
+      personal(
+        "swim",
+        new Date(2026, 11, 12, 10, 0),
+        new Date(2026, 11, 12, 11, 0),
+      ),
+    ])
+    mockUseTasksHub.mockReturnValue(makeHub(evening, [], []))
+
+    await render(<HomeScreen />)
+
+    expect(screen.getByTestId("home-earlier")).toBeTruthy()
+    expect(screen.queryByTestId("home-summary")).toBeNull()
   })
 
   it("says that the account was deleted on a phone without a timetable", async () => {

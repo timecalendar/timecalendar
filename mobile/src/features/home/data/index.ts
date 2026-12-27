@@ -5,7 +5,6 @@ export {
   formatGapDuration,
   formatHomeDate,
   formatHomeDayHeading,
-  formatHomeDayParts,
   formatHomeFullDate,
   formatHomeNearDay,
   formatHomeShortDay,

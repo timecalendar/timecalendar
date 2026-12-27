@@ -24,11 +24,6 @@ const NOTE_WIDTH_BASE = 96
 // as a large phone, never as more room than the card has.
 const WIDEST_PHONE = 440
 
-// Coming up's leading slot at the default text size: a compact day badge
-// ("Mon" over "14", with up to four course dots) or a glyph, as tight as a
-// native grouped row's leading image.
-const COMING_UP_LEADING_BASE = 44
-
 export const AGENDA_COLUMN_GAP = Spacing.twoHalf
 
 export type AgendaColumns = {
@@ -46,8 +41,6 @@ export type AgendaColumns = {
   leadingWidth: number
   /** The same for a row that has no time column: its bar alone. */
   barLeadingWidth: number
-  /** Coming up's compact leading slot: its day badge or glyph. */
-  badgeWidth: number
 }
 
 export function useAgendaColumns(
@@ -76,7 +69,6 @@ export function useAgendaColumns(
     noteFitsWithoutTime: wordsWidth >= withNote,
     leadingWidth: timeWidth + AGENDA_COLUMN_GAP + barLeadingWidth,
     barLeadingWidth,
-    badgeWidth: Math.ceil(COMING_UP_LEADING_BASE * scale),
   }
 }
 

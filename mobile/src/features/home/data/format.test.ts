@@ -3,7 +3,6 @@ import {
   formatGapDuration,
   formatHomeDate,
   formatHomeDayHeading,
-  formatHomeDayParts,
   formatHomeFullDate,
   formatHomeNearDay,
   formatHomeShortDay,
@@ -33,18 +32,6 @@ describe("home day labels", () => {
     const lateUtc = new Date("2026-12-10T23:30:00.000Z")
     expect(formatHomeDate(lateUtc, "en", "Pacific/Noumea")).toBe("Fri 11 Dec")
     expect(formatHomeDate(lateUtc, "en", "Pacific/Tahiti")).toBe("Thu 10 Dec")
-  })
-
-  it("splits a day into a day badge's two lines", () => {
-    const monday = new Date("2026-12-14T07:00:00.000Z")
-    expect(formatHomeDayParts(monday, "en", PARIS)).toEqual({
-      weekday: "Mon",
-      dayOfMonth: "14",
-    })
-    expect(formatHomeDayParts(monday, "fr", PARIS)).toEqual({
-      weekday: "lun.",
-      dayOfMonth: "14",
-    })
   })
 
   it("names the update time today and the date before", () => {
@@ -100,6 +87,4 @@ it("writes the first of a month with its rank, in French only", () => {
     "1er janv.",
   )
   expect(formatHomeDate(first, "en", PARIS)).toBe("Fri 1 Jan")
-  // The badge has a number alone.
-  expect(formatHomeDayParts(first, "fr", PARIS).dayOfMonth).toBe("1")
 })

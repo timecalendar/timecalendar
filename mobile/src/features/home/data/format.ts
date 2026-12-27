@@ -1,5 +1,3 @@
-import { formatInTimeZone } from "date-fns-tz"
-
 import {
   type AppLocale,
   capitalized,
@@ -97,18 +95,6 @@ export function formatFocusDuration(minutes: number): string {
   return minutes < MINUTES_PER_HOUR
     ? `${minutes} min`
     : formatGapDuration(minutes)
-}
-
-/** A compact day badge's two lines: "Mon" over "14" / "lun." over "14". */
-export function formatHomeDayParts(
-  day: Date,
-  locale: AppLocale,
-  zone: string,
-): { weekday: string; dayOfMonth: string } {
-  return {
-    weekday: formatDayAs(day, "EEE", locale, zone),
-    dayOfMonth: formatInTimeZone(day, zone, "d"),
-  }
 }
 
 /**
