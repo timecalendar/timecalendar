@@ -7,6 +7,7 @@ import { context } from "@opentelemetry/api"
 import { suppressTracing } from "@opentelemetry/core"
 import { AxiosAdapter, AxiosError, getAdapter } from "axios"
 import { INTERMEDIATE_CERTIFICATES } from "modules/shared/http/intermediate-certificates"
+import { openFirstConnection } from "modules/shared/http/first-connection"
 import {
   ADDRESS_NOT_REACHABLE,
   LinkRefusedError,
@@ -61,16 +62,29 @@ const refuseAddress = (
   return true
 }
 
+type ConnectionLimits = { timeoutMs?: number; signal?: AbortSignal }
+
 class PublicHttpAgent extends http.Agent {
+  constructor(private readonly limits: ConnectionLimits) {
+    super({ keepAlive: false })
+  }
+
   createConnection(
     options: http.ClientRequestArgs,
     callback?: ConnectionCallback,
   ) {
     if (refuseAddress(options.host, callback)) return undefined
-    return super.createConnection(
-      { ...options, lookup: lookupPublicAddress },
-      callback,
+    openFirstConnection(
+      {
+        ...this.limits,
+        host: options.host,
+        lookup: lookupPublicAddress,
+        open: (lookup) => super.createConnection({ ...options, lookup })!,
+        readyEvent: "connect",
+      },
+      (error, connection) => callback?.(error, connection!),
     )
+    return undefined
   }
 }
 
@@ -83,6 +97,10 @@ const getSecureContext = () =>
   }))
 
 class PublicHttpsAgent extends https.Agent {
+  constructor(private readonly limits: ConnectionLimits) {
+    super({ keepAlive: false })
+  }
+
   createConnection(
     options: https.RequestOptions,
     callback?: ConnectionCallback,
@@ -93,10 +111,20 @@ class PublicHttpsAgent extends https.Agent {
       secureContext: tls.SecureContext
     } = {
       ...options,
-      lookup: lookupPublicAddress,
       secureContext: getSecureContext(),
     }
-    return super.createConnection(connection, callback)
+    openFirstConnection(
+      {
+        ...this.limits,
+        host: options.host,
+        lookup: lookupPublicAddress,
+        open: (lookup) => super.createConnection({ ...connection, lookup })!,
+        // A blocked path can still let the first packets through.
+        readyEvent: "secureConnect",
+      },
+      (error, opened) => callback?.(error, opened!),
+    )
+    return undefined
   }
 }
 
@@ -104,9 +132,9 @@ class PublicHttpsAgent extends https.Agent {
 // its own and goes through the check. The agents live as long as one call: Node
 // never forgets a destination whose connection was refused, so shared agents
 // would grow with each refused link.
-const createAgents = () => ({
-  httpAgent: new PublicHttpAgent({ keepAlive: false }),
-  httpsAgent: new PublicHttpsAgent({ keepAlive: false }),
+const createAgents = (limits: ConnectionLimits) => ({
+  httpAgent: new PublicHttpAgent(limits),
+  httpsAgent: new PublicHttpsAgent(limits),
 })
 
 const toRefusal = (error: unknown): LinkRefusedError | undefined => {
@@ -137,7 +165,10 @@ export const publicHttpAdapter: AxiosAdapter = async (config) => {
     return await context.with(suppressTracing(context.active()), () =>
       getAdapter("http")({
         ...config,
-        ...createAgents(),
+        ...createAgents({
+          timeoutMs: config.timeout,
+          signal: config.signal as AbortSignal | undefined,
+        }),
         // A proxy from HTTP_PROXY would resolve the name in our place.
         proxy: false,
         maxRedirects: Math.min(
