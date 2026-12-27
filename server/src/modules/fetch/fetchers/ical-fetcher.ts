@@ -52,6 +52,8 @@ export type EgressRelay = {
 
 type IcalFetcherOptions = {
   withRetries?: boolean
+  /** The longest wait for one answer. */
+  attemptTimeoutMs?: number
   /** The zone of the times that the file writes without one. UTC by default. */
   timeZone?: string
   relay?: EgressRelay
@@ -222,7 +224,10 @@ export class IcalFetcher implements Fetcher {
         try {
           const rep = await axios.request<string>({
             ...axiosConfig,
-            timeout: Math.min(ICAL_ATTEMPT_TIMEOUT_MS, remainingBudget),
+            timeout: Math.min(
+              this.options.attemptTimeoutMs ?? ICAL_ATTEMPT_TIMEOUT_MS,
+              remainingBudget,
+            ),
           })
 
           let events: FetcherCalendarEvent[]
