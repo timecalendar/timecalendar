@@ -573,6 +573,48 @@ describe("HomeScreen", () => {
     expect(hours.width).toBeUndefined()
   })
 
+  it.each([
+    { phone: "a phone", width: 402, fontScale: 1, under: false },
+    { phone: "larger text", width: 402, fontScale: 1.5, under: true },
+    { phone: "a narrow phone", width: 320, fontScale: 1, under: true },
+  ])(
+    "leaves the title its width beside the countdown: $phone",
+    async ({ width, fontScale, under }) => {
+      mockWindowWidth = width
+      mockFontScale = fontScale
+      setEvents([
+        makeEvent(
+          "phys",
+          new Date(2026, 11, 11, 14, 0),
+          new Date(2026, 11, 11, 15, 30),
+          { title: "Applied Physics" },
+        ),
+      ])
+
+      await render(<HomeScreen />)
+      expect(screen.getByTestId("home-event-note-phys")).toBeTruthy()
+      const text = within(screen.getByTestId("home-event-text-phys"))
+      expect(text.queryByTestId("home-event-note-phys") !== null).toBe(under)
+    },
+  )
+
+  it("puts the hours over the title when a column would cut it", async () => {
+    mockWindowWidth = 360
+    mockFontScale = 1.7
+    setEvents([
+      makeEvent(
+        "phys",
+        new Date(2026, 11, 11, 14, 0),
+        new Date(2026, 11, 11, 15, 30),
+        { title: "Applied Physics" },
+      ),
+    ])
+
+    await render(<HomeScreen />)
+    const text = within(screen.getByTestId("home-event-text-phys"))
+    expect(text.getByText("14:00")).toBeTruthy()
+  })
+
   it("surfaces offline status, sync retry, and unread timetable updates", async () => {
     const physics = makeEvent(
       "phys",

@@ -13,9 +13,16 @@ import { isAccessibilityTextSize, ListGeometry, Spacing } from "@/theme"
 // clock, "12:30 PM" on the 12-hour one ("Journée" fits the 24-hour width).
 const TIME_COLUMN_BASE = { h24: 52, h12: 72 } as const
 
-// The least a title keeps beside its countdown at the default text size: a
-// narrower row puts the countdown under the title.
+// The least a title needs on its line and the widest countdown ("Encore 1 h
+// 45"), both at the default text size. A row too narrow for the two puts the
+// countdown under the title; one too narrow for the title alone puts the hours
+// over it.
 const TITLE_WIDTH_BASE = 112
+const NOTE_WIDTH_BASE = 96
+
+// Beside a sidebar the page is narrower than the window: a wide window counts
+// as a large phone, never as more room than the card has.
+const WIDEST_PHONE = 440
 
 // Coming up's leading slot at the default text size: a compact day badge
 // ("Mon" over "14", with up to four course dots) or a glyph, as tight as a
@@ -25,11 +32,13 @@ const COMING_UP_LEADING_BASE = 44
 export const AGENDA_COLUMN_GAP = Spacing.twoHalf
 
 export type AgendaColumns = {
-  /** Accessibility text sizes stack the time above the title instead. */
+  /** No room for a time column: the time stands above the title instead. */
   stacked: boolean
   timeWidth: number
-  /** The least a title keeps on the line of its countdown. */
-  titleWidth: number
+  /** The countdown fits on the line of the title, after the time column. */
+  noteFits: boolean
+  /** The same for a row that has no time column. */
+  noteFitsWithoutTime: boolean
   /**
    * The ListRow leading width that starts a Coming up row's text where an
    * agenda row's title starts (ListRow adds its own leading gap).
@@ -44,17 +53,27 @@ export type AgendaColumns = {
 export function useAgendaColumns(
   uses24HourClock: boolean | null,
 ): AgendaColumns {
-  const { fontScale } = useWindowDimensions()
+  const { width, fontScale } = useWindowDimensions()
   const base =
     uses24HourClock === false ? TIME_COLUMN_BASE.h12 : TIME_COLUMN_BASE.h24
   const scale = Math.max(1, fontScale)
   const timeWidth = Math.ceil(base * scale)
   const barLeadingWidth =
     EVENT_ACCENT_BAR_WIDTH + AGENDA_COLUMN_GAP - ListGeometry.leadingGap
+  const wordsWidth =
+    Math.min(width, WIDEST_PHONE) -
+    2 * (Spacing.four + ListGeometry.rowPaddingHorizontal) -
+    EVENT_ACCENT_BAR_WIDTH -
+    AGENDA_COLUMN_GAP
+  const besideTime = wordsWidth - timeWidth - AGENDA_COLUMN_GAP
+  const stacked =
+    isAccessibilityTextSize(fontScale) || besideTime < TITLE_WIDTH_BASE * scale
+  const withNote = (TITLE_WIDTH_BASE + NOTE_WIDTH_BASE) * scale
   return {
-    stacked: isAccessibilityTextSize(fontScale),
+    stacked,
     timeWidth,
-    titleWidth: Math.ceil(TITLE_WIDTH_BASE * scale),
+    noteFits: (stacked ? wordsWidth : besideTime) >= withNote,
+    noteFitsWithoutTime: wordsWidth >= withNote,
     leadingWidth: timeWidth + AGENDA_COLUMN_GAP + barLeadingWidth,
     barLeadingWidth,
     badgeWidth: Math.ceil(COMING_UP_LEADING_BASE * scale),
