@@ -148,6 +148,8 @@ const bothSchemes: PairRow[] = [
   ["textSecondary", "selectedSheet", "body"],
   ["error", "surfaceSheet", "body"],
   ["actionText", "surfaceSheet", "ui"],
+  ["onPrimarySoft", "surfaceSheet", "body"],
+  ["onPrimarySoft", "selectedSheet", "body"],
   ["outline", "surfaceSheet", "ui"],
   ["onPrimarySoft", "primarySoft", "body", "surfaceSheet"],
   ["onErrorSurface", "errorSurface", "body", "backgroundSheet"],

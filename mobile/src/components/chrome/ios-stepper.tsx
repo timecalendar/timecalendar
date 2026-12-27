@@ -1,12 +1,12 @@
-import { Host, Stepper } from "@expo/ui/swift-ui"
+import { Stepper } from "@expo/ui/swift-ui"
 import {
   accessibilityIdentifier,
-  accessibilityLabel,
   accessibilityValue,
   labelsHidden,
 } from "@expo/ui/swift-ui/modifiers"
 
 import { useResolvedScheme } from "@/components/chrome/compose-host"
+import { SwiftControlHost } from "@/components/chrome/swift-control-host"
 
 export type IosStepperProps = {
   /** The name of the number, read before it: "Number of times". */
@@ -34,7 +34,9 @@ export function IosStepper({
   testID,
 }: IosStepperProps) {
   return (
-    <Host matchContents colorScheme={useResolvedScheme()}>
+    <SwiftControlHost matchContents colorScheme={useResolvedScheme()}>
+      {/* The label is hidden, but it is still the name. An accessibility label would say it
+          a second time. */}
       <Stepper
         label={label}
         value={value}
@@ -44,10 +46,9 @@ export function IosStepper({
         modifiers={[
           labelsHidden(),
           accessibilityIdentifier(testID),
-          accessibilityLabel(label),
           accessibilityValue(valueLabel),
         ]}
       />
-    </Host>
+    </SwiftControlHost>
   )
 }

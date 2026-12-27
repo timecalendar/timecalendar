@@ -531,6 +531,13 @@ describe.each(["ios", "android"] as const)("ListRow on %s", (platform) => {
     )
   })
 
+  it("paints the label of an action in the pink that carries words", async () => {
+    const view = await render(
+      <ListRow label="Add" action onPress={jest.fn()} testID="row" />,
+    )
+    expect(flat(view.getByText("Add")).color).toBe(theme.onPrimarySoft)
+  })
+
   describe("an action alone in its card", () => {
     const alignOf = async (props: object = {}) => {
       const view = await render(

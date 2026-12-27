@@ -25,6 +25,7 @@ export function IosLastClassRow({
     <ListRow
       testID="personal-event-repeat-end-last-class"
       label={lastClassText(day, reader)}
+      action
       leading={
         indent > 0
           ? {
@@ -32,7 +33,7 @@ export function IosLastClassRow({
                 <Icon
                   ios="calendar"
                   size={IconSize.medium}
-                  color={theme.actionText}
+                  color={theme.onPrimarySoft}
                   scaling="text"
                 />
               ),
