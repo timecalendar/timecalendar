@@ -31,7 +31,7 @@ const BANNED = new RegExp(
     "&#x0*(?:b7|2014);",
     String.raw`\\u(?:00b7|2014|\{0*(?:b7|2014)\})`,
     String.raw`\\xb7`,
-    String.raw`\\0{0,4}(?:b7|2014)(?![0-9a-f])`,
+    String.raw`\\(?:0000b7|002014|(?:0{1,3}b7|0?2014)(?![0-9a-f]))`,
   ].join("|"),
   "i",
 );
@@ -42,7 +42,7 @@ const EXCEPTIONS = /"home\.summary\.noClassesNextWithTasks_(?:one|other)"/;
 // A string comes first in its own alternative, and an address in a text starts no comment. A
 // quote that its line does not close is an apostrophe in a text.
 const STRING = String.raw`"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|${"`"}(?:\\[^]|[^${"`"}\\])*${"`"}`;
-const CODE = new RegExp(String.raw`${STRING}|(\/\*[^]*?\*\/|(?<!:)\/\/.*)`, "g");
+const CODE = new RegExp(String.raw`${STRING}|(\/\*[^]*?\*\/|(?<!\bhttps?:)\/\/.*)`, "g");
 const COMMENTS = {
   ".json": null,
   ".txt": null,

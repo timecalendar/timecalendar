@@ -18,6 +18,7 @@ for (const [name, path, source] of [
   ["a hexadecimal entity", "web/src/a.tsx", "<p>Today &#x2014; 2 classes</p>"],
   ["an entity with zeros", "web/src/a.tsx", "<p>Today &#0183; 2 classes</p>"],
   ["a CSS escape", "web/src/a.css", String.raw`a::before { content: "\00b7" }`],
+  ["a whole CSS escape", "web/src/a.css", String.raw`a::before { content: "\0000b7A" }`],
   ["a JSX text after an address", "web/src/a.tsx", `<p>https://a.b ${DOT} Help</p>`],
   ["a store listing", "mobile/store/app-store/fr-FR.md", `Cours ${DASH} examens`],
   ["a locale", "mobile/src/i18n/locales/fr.json", `{ "a": "Lundi ${DOT} 9 h" }`],
@@ -35,6 +36,9 @@ for (const [name, path, source] of [
   ["a block comment", "mobile/modules/a.kt", `/**\n * x ${DASH} y\n */`],
   ["a JSX comment", "web/src/a.tsx", `<p>{/* x ${DASH} y */}</p>`],
   ["an XML comment", "mobile/modules/a.xml", `<!-- x\n ${DASH} y -->`],
+  ["a comment after a colon", "web/src/a.ts", `f({ a:// x ${DASH} y`],
+  ["another CSS escape", "web/src/a.css", String.raw`a::before { content: "\0002014" }`],
+  ["a backspace", "web/src/a.ts", String.raw`const a = "\b7"`],
   ["another character", "web/src/a.ts", String.raw`const a = "\ub700"`],
   ["a time range", "web/src/a.ts", 'const a = "9:00 \u2013 10:00"'],
 ]) {
