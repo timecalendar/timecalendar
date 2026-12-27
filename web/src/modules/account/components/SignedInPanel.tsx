@@ -1,16 +1,19 @@
+import CloudOffRounded from "@mui/icons-material/CloudOffRounded"
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
-import Divider from "@mui/material/Divider"
+import DevicesRounded from "@mui/icons-material/DevicesRounded"
+import LogoutRounded from "@mui/icons-material/LogoutRounded"
+import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
-import Typography from "@mui/material/Typography"
 import type { SignedInState } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
-import { AppButton } from "@timecalendar/design/components"
+import { AppButton, RowCard, RowItem } from "@timecalendar/design/components"
 import { hasUnsent, keepsNothing } from "../business/accountState"
 import { useAccount } from "../data/accountContext"
 import { CalendarOfBefore } from "./CalendarOfBefore"
-import { IdentityLineUI } from "./IdentityLineUI"
+import { IdentityRowUI } from "./IdentityRowUI"
 import { OfferedTexts } from "./OfferedTexts"
 import { SessionEndedPanel } from "./SessionEndedPanel"
+import { StateHeroUI } from "./StateHeroUI"
 import { SyncStateLine } from "./SyncStateLine"
 
 /** The dialogs above the account screen, one at a time. */
@@ -28,7 +31,7 @@ export type SignedInPanelProps = {
   onStartAgain: () => void
 }
 
-/** The account screen: who is signed in, one line of state, and how to leave. */
+/** The account screen: the state of the sync, who is signed in, and how to leave. */
 export function SignedInPanel({
   state,
   onOpen,
@@ -36,30 +39,25 @@ export function SignedInPanel({
 }: SignedInPanelProps) {
   const { t } = useTranslation("account")
   const { session } = useAccount()
+  const hasEnded = state.status === "sessionEnded"
   return (
-    <Stack spacing={4}>
-      {session.identity && (
-        <IdentityLineUI
-          identity={session.identity}
-          hasEnded={state.status === "sessionEnded"}
-        />
-      )}
+    <Stack spacing={5}>
       {state.status === "sessionEnded" ? (
-        <SessionEndedPanel state={state} onSignOut={() => onOpen("signOut")} />
+        <SessionEndedPanel state={state} />
       ) : state.status === "notStarted" ? (
-        <Stack spacing={3}>
-          <Typography component="h3" variant="h3">
-            {t("state.notStartedTitle")}
-          </Typography>
-          <Typography>
-            {t(
-              keepsNothing(state)
-                ? "state.notStartedUnsaved"
-                : "state.notStarted",
-            )}
-          </Typography>
-          <AppButton onClick={onStartAgain}>{t("state.resume")}</AppButton>
-        </Stack>
+        <StateHeroUI
+          icon={<CloudOffRounded />}
+          tone="warning"
+          title={t("state.notStartedTitle")}
+          text={t(
+            keepsNothing(state)
+              ? "state.notStartedUnsaved"
+              : "state.notStarted",
+          )}
+          action={
+            <AppButton onClick={onStartAgain}>{t("state.resume")}</AppButton>
+          }
+        />
       ) : (
         <SyncStateLine
           state={state}
@@ -68,31 +66,37 @@ export function SignedInPanel({
         />
       )}
       {state.keeps === "nothing" && hasUnsent(state) && (
-        <Typography>{t("state.unsentLimit")}</Typography>
+        <Alert severity="warning">{t("state.unsentLimit")}</Alert>
       )}
-      <CalendarOfBefore />
       <OfferedTexts />
-      {/* Without a session, only a new sign-in can reach the account. */}
-      {state.status !== "sessionEnded" && (
-        <>
-          <Divider />
-          <Stack spacing={2}>
-            <AppButton variant="outlined" onClick={() => onOpen("signOut")}>
-              {t("signOut.open")}
-            </AppButton>
-            <AppButton variant="text" onClick={() => onOpen("otherDevices")}>
-              {t("otherDevices.open")}
-            </AppButton>
-            <AppButton
-              variant="text"
-              color="error"
-              startIcon={<DeleteOutlineRounded />}
-              onClick={() => onOpen("delete")}
-            >
-              {t("delete.open")}
-            </AppButton>
-          </Stack>
-        </>
+      <CalendarOfBefore />
+      <RowCard>
+        {session.identity && (
+          <IdentityRowUI identity={session.identity} hasEnded={hasEnded} />
+        )}
+        <RowItem
+          icon={<LogoutRounded />}
+          title={t("signOut.open")}
+          onClick={() => onOpen("signOut")}
+        />
+        {/* Without a session, only a new sign-in can reach the account. */}
+        {!hasEnded && (
+          <RowItem
+            icon={<DevicesRounded />}
+            title={t("otherDevices.open")}
+            onClick={() => onOpen("otherDevices")}
+          />
+        )}
+      </RowCard>
+      {!hasEnded && (
+        <AppButton
+          variant="text"
+          color="error"
+          startIcon={<DeleteOutlineRounded />}
+          onClick={() => onOpen("delete")}
+        >
+          {t("delete.open")}
+        </AppButton>
       )}
     </Stack>
   )

@@ -1,14 +1,16 @@
+import DevicesRounded from "@mui/icons-material/DevicesRounded"
 import Alert from "@mui/material/Alert"
 import Checkbox from "@mui/material/Checkbox"
 import FormControlLabel from "@mui/material/FormControlLabel"
-import Link from "@mui/material/Link"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { EmptyState } from "@timecalendar/design/components"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import { useAccount } from "../data/accountContext"
 import { SignInButtonsUI } from "./SignInButtonsUI"
+import { WhatIsSaved } from "./WhatIsSaved"
 
 export type SignInPanelProps = {
   /** What went wrong with the sign-in that just ended. */
@@ -41,10 +43,13 @@ export function SignInPanel({ problem, hasAccount = false }: SignInPanelProps) {
   return (
     <Stack spacing={4}>
       {problem && <Alert severity="warning">{t(`signIn.${problem}`)}</Alert>}
-      <Stack spacing={2}>
-        <Typography>{t("signIn.worksWithout")}</Typography>
-        <Typography>{t("signIn.whatItDoes")}</Typography>
-      </Stack>
+      <EmptyState
+        size="sheet"
+        icon={<DevicesRounded />}
+        title={t("signIn.title")}
+        titleComponent="h3"
+        description={t("signIn.optional")}
+      />
       <Stack spacing={1}>
         <FormControlLabel
           control={
@@ -56,7 +61,18 @@ export function SignInPanel({ problem, hasAccount = false }: SignInPanelProps) {
               }}
             />
           }
-          label={t("signIn.stay")}
+          label={
+            <>
+              {t("signIn.stay")}{" "}
+              <Typography
+                component="span"
+                variant="body2"
+                sx={{ display: "block", color: "text.secondary" }}
+              >
+                {t("signIn.stayIf")}
+              </Typography>
+            </>
+          }
         />
         {hasHint && (
           <Typography
@@ -69,18 +85,7 @@ export function SignInPanel({ problem, hasAccount = false }: SignInPanelProps) {
         )}
       </Stack>
       <SignInButtonsUI hrefOf={(method) => session.signInHref(method, stay)} />
-      <Stack spacing={2} sx={{ color: "text.secondary" }}>
-        {(["saved", "own"] as const).map((part) => (
-          <Typography key={part} variant="body2">
-            <strong>{t(`signIn.${part}Title`)}</strong> {t(`signIn.${part}`)}
-          </Typography>
-        ))}
-        <Typography variant="body2">{t("signIn.servers")}</Typography>
-        <Typography variant="body2">{t("signIn.deletable")}</Typography>
-        <Link href="/privacy-policy" variant="body2">
-          {t("signIn.privacy")}
-        </Link>
-      </Stack>
+      <WhatIsSaved />
     </Stack>
   )
 }

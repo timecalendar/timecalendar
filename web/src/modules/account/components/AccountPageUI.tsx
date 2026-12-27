@@ -1,17 +1,27 @@
-import AccountCircleOutlined from "@mui/icons-material/AccountCircleOutlined"
 import Box from "@mui/material/Box"
 import type { ReactNode } from "react"
-import { EmptyState } from "@timecalendar/design/components"
+import {
+  EmptyState,
+  type EmptyStateProps,
+} from "@timecalendar/design/components"
 import { PageTitleUI } from "./PageTitleUI"
 
 export type AccountPageUIProps = {
+  icon: ReactNode
+  tone?: EmptyStateProps["tone"]
   title: string
   children: ReactNode
   action: ReactNode
 }
 
 /** A page in place of the calendar, that needs nothing around it. */
-export function AccountPageUI({ title, children, action }: AccountPageUIProps) {
+export function AccountPageUI({
+  icon,
+  tone,
+  title,
+  children,
+  action,
+}: AccountPageUIProps) {
   return (
     <Box
       component="main"
@@ -19,7 +29,8 @@ export function AccountPageUI({ title, children, action }: AccountPageUIProps) {
       sx={{ minHeight: "100dvh", bgcolor: "background.default" }}
     >
       <EmptyState
-        icon={<AccountCircleOutlined />}
+        icon={icon}
+        tone={tone}
         title={title}
         titleComponent={PageTitleUI}
         description={children}
