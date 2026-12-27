@@ -1,7 +1,7 @@
 import type { SyncClient } from "@timecalendar/client-core/sync"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AccessibilityInfo, Alert } from "react-native"
+import { AccessibilityInfo, Alert, StyleSheet } from "react-native"
 
 import { ErrorNotice, ListRow, ListSection, pageBlockStyle } from "@/design"
 import {
@@ -13,6 +13,7 @@ import {
 import { closeDeleted } from "@/features/account/ui/shared/close-deleted"
 import { useDeviceName } from "@/features/account/ui/shared/device"
 import { recordUnknownError } from "@/firebase"
+import { Spacing } from "@/theme"
 
 import { useConfirmRemoval } from "./use-confirm-removal"
 
@@ -21,7 +22,7 @@ import { useConfirmRemoval } from "./use-confirm-removal"
 export function DeleteAccountRow({ onPress }: { onPress: () => void }) {
   const { t } = useTranslation()
   return (
-    <ListSection>
+    <ListSection style={styles.apart}>
       <ListRow
         destructive
         label={t("account.leaving.delete")}
@@ -45,6 +46,7 @@ export function SignOutRows({
   initialResult?: OthersResult
 }) {
   const { t } = useTranslation()
+  const device = useDeviceName()
   const [result, setResult] = useState(initialResult)
 
   const signOutOthers = async (question: Question) => {
@@ -100,7 +102,7 @@ export function SignOutRows({
         }
       >
         <ListRow
-          label={t("account.leaving.signOut")}
+          label={t("account.leaving.signOutHere", { device })}
           leading={{
             icon: {
               ios: "rectangle.portrait.and.arrow.right",
@@ -154,3 +156,6 @@ export function AccountDeletedNotice({ client }: { client: SyncClient }) {
     </ListSection>
   )
 }
+
+// Not next to what a student taps every day.
+const styles = StyleSheet.create({ apart: { marginTop: Spacing.three } })

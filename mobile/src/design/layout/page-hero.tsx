@@ -12,7 +12,7 @@ import {
   useTheme,
 } from "@/theme"
 
-export type PageHeroTone = "brand" | "positive" | "destructive"
+export type PageHeroTone = "brand" | "positive" | "warning" | "destructive"
 
 export type PageHeroProps = {
   icon: { ios: SFSymbol; android: MaterialGlyph }
@@ -28,11 +28,12 @@ export type PageHeroProps = {
 const TONES: Record<PageHeroTone, { disc: ThemeColor; glyph: ThemeColor }> = {
   brand: { disc: "primarySoft", glyph: "onPrimarySoft" },
   positive: { disc: "positiveSoft", glyph: "positive" },
+  warning: { disc: "warningSoft", glyph: "warning" },
   destructive: { disc: "destructiveSoft", glyph: "destructive" },
 }
 
 const DISC = 72
-const GLYPH = 34
+const GLYPH = 40
 
 /**
  * The centered opening of a page that asks or tells one thing: a symbol, a title and
@@ -58,7 +59,7 @@ export function PageHero({
             {...icon}
             size={GLYPH}
             color={theme[colors.glyph]}
-            iosWeight="medium"
+            iosWeight="semibold"
             scaling="fixed"
           />
         </View>

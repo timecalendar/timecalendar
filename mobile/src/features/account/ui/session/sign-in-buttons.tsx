@@ -51,4 +51,4 @@ export function SignInButtons() {
   )
 }
 
-const styles = StyleSheet.create({ buttons: { gap: Spacing.three } })
+const styles = StyleSheet.create({ buttons: { gap: Spacing.twoHalf } })

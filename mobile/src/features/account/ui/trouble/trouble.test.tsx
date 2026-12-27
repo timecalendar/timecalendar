@@ -192,7 +192,7 @@ describe("the refused items", () => {
       <Stopped status="itemsRefused" />,
       withRefused([...REFUSED, refusedFor("invalid")]),
     )
-    expect(screen.getByText("2 items are not synced.")).toBeOnTheScreen()
+    expect(screen.getByText("2 items are not synced")).toBeOnTheScreen()
   })
 
   it.each([

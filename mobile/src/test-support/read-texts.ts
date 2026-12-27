@@ -1,5 +1,8 @@
 import type { TestInstance } from "test-renderer"
 
+/** Android draws an icon as a letter of its own font. */
+const ICON = /^\p{Co}+$/u
+
 /** What the student reads, a line for each text. */
 export function readTexts(node: TestInstance): string[] {
   const textOf = (one: TestInstance): string =>
@@ -15,4 +18,5 @@ export function readTexts(node: TestInstance): string[] {
   return node
     .queryAll(isText)
     .flatMap((one) => (isInsideText(one) ? [] : [textOf(one)]))
+    .filter((text) => !ICON.test(text))
 }

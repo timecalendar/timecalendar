@@ -90,13 +90,18 @@ function useTitle({ sheet, device }: QuestionProps): string {
 
 function Ask(props: QuestionProps) {
   const { t } = useTranslation()
-  const { sheet, identity, device, onCompare } = props
+  const { sheet, identity, device, onCompare, onCancel } = props
   const title = useTitle(props)
   return (
     <StepPage
       icon={{ ios: "icloud.and.arrow.up", android: "cloud_upload" }}
       title={title}
-      hero={<IdentityLine identity={identity} testID={`${ID}-identity`} />}
+      hero={
+        <>
+          <IdentityLine identity={identity} testID={`${ID}-identity`} />
+          {sheet.account === "full" ? null : <HadOne onTryAnother={onCancel} />}
+        </>
+      }
       testID={ID}
     >
       <Sides sheet={sheet} device={device} />
@@ -136,11 +141,10 @@ function Answers({
   const labels = hasOnlyOtherValues(sheet)
     ? (["account.joining.continue", "account.joining.setAside"] as const)
     : (["account.joining.add", "account.joining.doNotAdd"] as const)
-  const isAccountFull = sheet.account === "full"
-  let consequence: string | undefined
-  if (sheet.notKept.length > 0)
-    consequence = t("account.joining.addErases", { device })
-  else if (isAccountFull) consequence = t("account.joining.addResult")
+  const consequence =
+    sheet.notKept.length > 0
+      ? t("account.joining.addErases", { device })
+      : undefined
   return (
     <Choices>
       <Choice
@@ -151,7 +155,7 @@ function Answers({
         testID={`${ID}-add`}
       />
       <Choice
-        variant="outlined"
+        variant="text"
         label={t(labels[1])}
         onPress={confirmSetAside}
         testID={`${ID}-do-not-add`}
@@ -166,7 +170,6 @@ function Answers({
           testID={`${ID}-cancel`}
         />
       ) : null}
-      {isAccountFull ? null : <HadOne onTryAnother={onCancel} />}
     </Choices>
   )
 }
@@ -186,6 +189,7 @@ function HadOne({ onTryAnother }: { onTryAnother: () => void }) {
   return (
     <Button
       variant="text"
+      size="small"
       label={t("account.joining.hadOne")}
       onPress={explain}
       testID={`${ID}-had-one`}
@@ -198,12 +202,19 @@ function Sides({ sheet, device }: Pick<QuestionProps, "sheet" | "device">) {
   const { t } = useTranslation()
   const deviceName = useDeviceName(device)
   return (
-    <ListSection style={styles.card}>
+    <ListSection
+      style={styles.card}
+      footer={
+        sheet.notKept.length > 0
+          ? undefined
+          : t("account.joining.addResult", { device: deviceName })
+      }
+    >
       <Side
         name={t(`account.device.${device}.title`)}
         contents={getContentsText(sheet.onDevice, t)}
         getSpoken={(value) =>
-          t("account.joining.onDevice", { device: deviceName, value })
+          `${t("account.joining.onDevice", { device: deviceName })} ${value}`
         }
         icon={{ ios: "iphone", android: "smartphone", tone: "gray" }}
         testID={`${ID}-device`}
@@ -215,8 +226,8 @@ function Sides({ sheet, device }: Pick<QuestionProps, "sheet" | "device">) {
             ? getContentsText(sheet.inAccount, t)
             : t("account.joining.empty")
         }
-        getSpoken={(value) => t("account.joining.inAccount", { value })}
-        icon={{ ios: "icloud", android: "cloud", tone: "blue" }}
+        getSpoken={(value) => `${t("account.joining.inAccount")} ${value}`}
+        icon={{ ios: "icloud", android: "cloud" }}
         testID={`${ID}-account`}
       />
     </ListSection>

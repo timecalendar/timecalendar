@@ -172,8 +172,9 @@ function LeadingSlot({
         >
           <Icon
             ios={leading.icon.ios}
-            size={IconSize.medium}
+            size={ListGeometry.ios.leadingIconTileGlyph}
             color={IconTileGlyph}
+            iosWeight="medium"
             scaling="fixed"
           />
         </View>

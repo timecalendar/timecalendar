@@ -295,7 +295,7 @@ address of the calendar. Do not copy the token into a ticket or a message.
 The list of an account's calendars goes with the account, so the request must come first.
 
 1. Get the confirmation from the account's address, as for a deletion ("Who is asking" in the runbook of support). A
-   support code finds an account and proves nothing.
+   code of the account finds it and proves nothing.
 2. Tell the person that every phone or tablet that keeps these calendars will receive no more changes, and that they can
    add the link again.
 3. Run `copy-data` for the account and open the file as the runbook says. Note the ids with

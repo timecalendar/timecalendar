@@ -1,280 +1,199 @@
 // The texts of docs/projects/cloud-sync/screens.md, word for word, by story.
 
-const FR = {
-  replacesCopy:
-    "Ces données sont mises de côté sur ce téléphone pendant 30 jours, puis effacées. Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite.",
-  signedIn: "Vous êtes connecté avec Apple : lea.m@example.fr",
-  device: "Sur ce téléphone : L3 Info\n4 événements personnels, 7 tâches",
-  account:
-    "Dans votre compte : L3 Info, Anglais B2\n14 événements personnels, 22 tâches",
-  emptyHelp:
-    "Vous en aviez déjà un ? Vous avez peut-être utilisé une autre méthode de connexion ou une autre adresse. Votre autre appareil l'indique dans Compte et synchronisation.",
-  choices: [
-    "Ajouter",
-    "Rien n'est supprimé.",
-    "Ne pas ajouter",
-    "Ces données sont mises de côté sur ce téléphone pendant 30 jours, puis effacées.",
-    "Annuler",
-    "Rien ne change et vous restez déconnecté.",
+type Words = {
+  title: (device: string) => string
+  otherAccount: string
+  otherValues: string
+  phone: [name: string, inSentence: string]
+  tablet: [name: string, inSentence: string]
+  onDevice: string[]
+  account: string
+  inAccount: string[]
+  empty: string
+  adding: (device: string) => string
+  add: string
+  doNotAdd: string
+  other: string
+  goOn: string
+  setAside: string
+  compare: string
+  erases: (device: string) => string
+  shared: string
+  hidden: string
+  subject: string
+  item: string
+  items: string
+  cancel: [string, string]
+  nothing: string[]
+  waiting: string
+  end: string[]
+}
+
+const FR: Words = {
+  title: (device) => `Ajouter les données de ${device} ?`,
+  otherAccount: "Ces données viennent d'un autre compte",
+  otherValues: "Votre compte a d'autres valeurs",
+  phone: ["Ce téléphone", "ce téléphone"],
+  tablet: ["Cette tablette", "cette tablette"],
+  onDevice: ["L3 Info", "4 événements personnels, 7 tâches"],
+  account: "Votre compte",
+  inAccount: ["L3 Info, Anglais B2", "14 événements personnels, 22 tâches"],
+  empty: "Vide pour l'instant",
+  adding: (device) => `Tout reste aussi sur ${device}.`,
+  add: "Ajouter à mon compte",
+  doNotAdd: "Ne pas ajouter",
+  other: "Utiliser un autre compte",
+  goOn: "Continuer",
+  setAside: "Mettre de côté",
+  compare: "Comparer",
+  erases: (device) => `Les valeurs différentes de ${device} sont effacées.`,
+  shared:
+    "Vous partagez cet appareil ? Vérifiez que ces calendriers sont les vôtres.",
+  hidden: "Adresse masquée",
+  subject:
+    "1 matière a un nom, une couleur ou une note différents ici. Votre compte garde les siens.",
+  item: "1 élément est différent ici. Votre compte garde ses valeurs.",
+  items: "2 éléments sont différents ici. Votre compte garde ses valeurs.",
+  cancel: ["Annuler", "Rien ne change ici et vous serez déconnecté."],
+  nothing: [
+    "Ce compte est vide",
+    "lea.m@example.fr",
+    "Vous avez peut-être utilisé une autre méthode de connexion ou une autre adresse. Votre autre appareil l'indique dans Compte et synchronisation.",
+    "Utiliser ce compte",
+    "Essayer une autre connexion",
+  ],
+  waiting: "Vos données arrivent",
+  end: [
+    "Tout est prêt",
+    "L3 Info, Anglais B2\n14 événements personnels, 22 tâches",
+    "Comparer",
+    "2 matières avaient un nom, une couleur ou une note différents. Ceux de votre compte ont été gardés.",
+    "Terminé",
+    "Régler les notifications",
+    "Les notifications et les rappels se règlent sur chaque appareil.",
   ],
 }
 
-const EN = {
-  replacesCopy:
-    "This data is set aside on this phone for 30 days, then erased. It replaces your data from before 12 March, which is erased right away.",
-  signedIn: "You are signed in with Apple: lea.m@example.fr",
-  device: "On this phone: L3 Info\n4 personal events, 7 tasks",
-  account: "In your account: L3 Info, Anglais B2\n14 personal events, 22 tasks",
-  emptyHelp:
-    "Already had one? You may have used another sign-in method or address. Your other device shows it under Account and sync.",
-  choices: [
-    "Add",
-    "Nothing is deleted.",
-    "Do not add",
-    "This data is set aside on this phone for 30 days, then erased.",
-    "Cancel",
-    "Nothing changes and you stay signed out.",
+const EN: Words = {
+  title: (device) => `Add ${device}'s data?`,
+  otherAccount: "This data comes from another account",
+  otherValues: "Your account has other values",
+  phone: ["This phone", "this phone"],
+  tablet: ["This tablet", "this tablet"],
+  onDevice: ["L3 Info", "4 personal events, 7 tasks"],
+  account: "Your account",
+  inAccount: ["L3 Info, Anglais B2", "14 personal events, 22 tasks"],
+  empty: "Empty for now",
+  adding: (device) => `Everything stays on ${device} too.`,
+  add: "Add to my account",
+  doNotAdd: "Do not add",
+  other: "Use a different account",
+  goOn: "Continue",
+  setAside: "Set aside",
+  compare: "Compare",
+  erases: (device) => `The different values on ${device} are erased.`,
+  shared: "Do you share this device? Check that these calendars are yours.",
+  hidden: "Hidden address",
+  subject:
+    "1 subject has a different name, colour or note here. Your account keeps its own.",
+  item: "1 item is different here. Your account keeps its values.",
+  items: "2 items are different here. Your account keeps its values.",
+  cancel: ["Cancel", "Nothing changes here and you will be signed out."],
+  nothing: [
+    "This account is empty",
+    "lea.m@example.fr",
+    "You may have used another sign-in method or address. Your other device shows it under Account and sync.",
+    "Use this account",
+    "Try another sign-in",
+  ],
+  waiting: "Your data is on its way",
+  end: [
+    "You're all set",
+    "L3 Info, Anglais B2\n14 personal events, 22 tasks",
+    "Compare",
+    "2 subjects had a different name, colour or note. The ones in your account were kept.",
+    "Done",
+    "Set up notifications",
+    "Notifications and reminders are set on each device.",
   ],
 }
 
-const FR_TITLE = "Ajouter les données de ce téléphone à votre compte ?"
-const EN_TITLE = "Add this phone's data to your account?"
+const ADDRESS = "lea.m@example.fr"
 
-export const SCREEN_TEXTS = {
-  fr: {
-    question: [FR_TITLE, FR.signedIn, FR.device, FR.account, ...FR.choices],
-    "hidden-address": [
-      FR_TITLE,
-      "Vous êtes connecté avec Apple (adresse masquée)",
-      FR.device,
-      FR.account,
-      ...FR.choices,
-    ],
+function getStories(words: Words) {
+  const { add, doNotAdd, goOn, setAside } = words
+  const sides = (device: "phone" | "tablet" = "phone") => [
+    words[device][0],
+    ...words.onDevice,
+    words.account,
+    ...words.inAccount,
+  ]
+  const emptySides = [...sides().slice(0, 4), words.empty]
+  const title = words.title(words.phone[1])
+  const differs = (text: string, device: string, labels: string[]) => [
+    words.compare,
+    text,
+    ...(device === words.tablet[1] ? [words.shared] : []),
+    labels[0]!,
+    words.erases(device),
+    labels[1]!,
+  ]
+  const [phone, tablet] = [words.phone[1], words.tablet[1]]
+  const usual = [...sides(), words.adding(phone), add, doNotAdd]
+  return {
+    question: [title, ADDRESS, ...usual],
+    "hidden-address": [title, words.hidden, ...usual],
     "question-tablet": [
-      "Ajouter les données de cette tablette à votre compte ?",
-      "Vous êtes connecté avec Google : lea.m@example.fr",
-      "Sur cette tablette : L3 Info\n4 événements personnels, 7 tâches",
-      FR.account,
-      "Vous partagez cet appareil ? Vérifiez que ces calendriers sont les vôtres.",
-      ...FR.choices.map((text) =>
-        text.replace("ce téléphone", "cette tablette"),
-      ),
+      words.title(tablet),
+      ADDRESS,
+      ...sides("tablet"),
+      ...[words.adding(tablet), words.shared, add, doNotAdd],
     ],
     "empty-account": [
-      FR_TITLE,
-      "Vous êtes connecté avec une adresse e-mail : lea.m@example.fr",
-      FR.device,
-      `Votre compte est vide. ${FR.emptyHelp}`,
-      ...FR.choices,
+      title,
+      ADDRESS,
+      words.other,
+      ...emptySides,
+      ...[words.adding(phone), add, doNotAdd],
     ],
-    "nothing-anywhere": [
-      "Ce compte est vide",
-      FR.signedIn,
-      FR.emptyHelp,
-      "Utiliser ce compte",
-      "Essayer une autre connexion",
-    ],
-    "other-account": [
-      "Ces données viennent d'un autre compte",
-      FR.signedIn,
-      FR.device,
-      FR.account,
-      ...FR.choices,
-    ],
-    "replaces-copy": [
-      FR_TITLE,
-      FR.signedIn,
-      FR.device,
-      FR.account,
-      ...FR.choices.with(3, FR.replacesCopy),
-    ],
+    "nothing-anywhere": words.nothing,
+    "other-account": [words.otherAccount, ADDRESS, ...usual],
+    // What is erased is said before the student confirms.
+    "replaces-copy": [title, ADDRESS, ...usual],
     "not-kept": [
-      FR_TITLE,
-      FR.signedIn,
-      FR.device,
-      FR.account,
-      "1 matière a un nom, une couleur ou une note différents ici. Votre compte garde les siens.",
-      "Comparer",
-      "Ajouter",
-      "Les valeurs différentes de ce téléphone sont effacées.",
-      "Ne pas ajouter",
-      FR.replacesCopy,
-      ...FR.choices.slice(4),
+      title,
+      ADDRESS,
+      ...sides(),
+      ...differs(words.subject, phone, [add, doNotAdd]),
     ],
     "other-values": [
-      "Votre compte a d'autres valeurs",
-      FR.signedIn,
-      FR.device,
-      FR.account,
-      "1 matière a un nom, une couleur ou une note différents ici. Votre compte garde les siens.",
-      "Comparer",
-      "Continuer",
-      "Les valeurs différentes de ce téléphone sont effacées.",
-      "Mettre de côté",
-      FR.replacesCopy,
-      ...FR.choices.slice(4),
+      words.otherValues,
+      ADDRESS,
+      ...sides(),
+      ...differs(words.subject, phone, [goOn, setAside]),
     ],
     "other-values-tablet": [
-      "Votre compte a d'autres valeurs",
-      FR.signedIn,
-      "Sur cette tablette : L3 Info\n4 événements personnels, 7 tâches",
-      FR.account,
-      "2 éléments sont différents ici. Votre compte garde ses valeurs.",
-      "Comparer",
-      "Vous partagez cet appareil ? Vérifiez que ces calendriers sont les vôtres.",
-      "Continuer",
-      "Les valeurs différentes de cette tablette sont effacées.",
-      "Mettre de côté",
-      FR.replacesCopy.replace("ce téléphone", "cette tablette"),
-      ...FR.choices.slice(4),
+      words.otherValues,
+      ADDRESS,
+      ...sides("tablet"),
+      ...differs(words.items, tablet, [goOn, setAside]),
     ],
     "not-kept-other-account": [
-      "Ces données viennent d'un autre compte",
-      FR.signedIn,
-      FR.device,
-      FR.account,
-      "1 élément est différent ici. Votre compte garde ses valeurs.",
-      "Comparer",
-      "Continuer",
-      "Les valeurs différentes de ce téléphone sont effacées.",
-      "Mettre de côté",
-      FR.replacesCopy,
-      ...FR.choices.slice(4),
+      words.otherAccount,
+      ADDRESS,
+      ...sides(),
+      ...differs(words.item, phone, [goOn, setAside]),
     ],
     "question-signed-in": [
-      FR_TITLE,
-      FR.signedIn,
-      FR.device,
-      `Votre compte est vide. ${FR.emptyHelp}`,
-      ...FR.choices.slice(0, -1),
-      "Rien ne change ici et vous serez déconnecté.",
+      title,
+      ADDRESS,
+      words.other,
+      ...emptySides,
+      ...[words.adding(phone), add, doNotAdd, ...words.cancel],
     ],
-    waiting: ["Vos données arrivent"],
-    end: [
-      "Vos calendriers et vos modifications sont sur cet appareil.",
-      "L3 Info, Anglais B2\n14 événements personnels, 22 tâches",
-      "2 matières avaient un nom, une couleur ou une note différents. Ceux de votre compte ont été gardés.",
-      "Comparer",
-      "Les notifications et les rappels se règlent sur chaque appareil.",
-      "Terminé",
-      "Régler les notifications",
-    ],
-  },
-  en: {
-    question: [EN_TITLE, EN.signedIn, EN.device, EN.account, ...EN.choices],
-    "hidden-address": [
-      EN_TITLE,
-      "You are signed in with Apple (hidden address)",
-      EN.device,
-      EN.account,
-      ...EN.choices,
-    ],
-    "question-tablet": [
-      "Add this tablet's data to your account?",
-      "You are signed in with Google: lea.m@example.fr",
-      "On this tablet: L3 Info\n4 personal events, 7 tasks",
-      EN.account,
-      "Do you share this device? Check that these calendars are yours.",
-      ...EN.choices.map((text) => text.replace("this phone", "this tablet")),
-    ],
-    "empty-account": [
-      EN_TITLE,
-      "You are signed in with an email address: lea.m@example.fr",
-      EN.device,
-      `Your account is empty. ${EN.emptyHelp}`,
-      ...EN.choices,
-    ],
-    "nothing-anywhere": [
-      "This account is empty",
-      EN.signedIn,
-      EN.emptyHelp,
-      "Use this account",
-      "Try another sign-in",
-    ],
-    "other-account": [
-      "This data comes from another account",
-      EN.signedIn,
-      EN.device,
-      EN.account,
-      ...EN.choices,
-    ],
-    "replaces-copy": [
-      EN_TITLE,
-      EN.signedIn,
-      EN.device,
-      EN.account,
-      ...EN.choices.with(3, EN.replacesCopy),
-    ],
-    "not-kept": [
-      EN_TITLE,
-      EN.signedIn,
-      EN.device,
-      EN.account,
-      "1 subject has a different name, colour or note here. Your account keeps its own.",
-      "Compare",
-      "Add",
-      "The different values on this phone are erased.",
-      "Do not add",
-      EN.replacesCopy,
-      ...EN.choices.slice(4),
-    ],
-    "other-values": [
-      "Your account has other values",
-      EN.signedIn,
-      EN.device,
-      EN.account,
-      "1 subject has a different name, colour or note here. Your account keeps its own.",
-      "Compare",
-      "Continue",
-      "The different values on this phone are erased.",
-      "Set aside",
-      EN.replacesCopy,
-      ...EN.choices.slice(4),
-    ],
-    "other-values-tablet": [
-      "Your account has other values",
-      EN.signedIn,
-      "On this tablet: L3 Info\n4 personal events, 7 tasks",
-      EN.account,
-      "2 items are different here. Your account keeps its values.",
-      "Compare",
-      "Do you share this device? Check that these calendars are yours.",
-      "Continue",
-      "The different values on this tablet are erased.",
-      "Set aside",
-      EN.replacesCopy.replace("this phone", "this tablet"),
-      ...EN.choices.slice(4),
-    ],
-    "not-kept-other-account": [
-      "This data comes from another account",
-      EN.signedIn,
-      EN.device,
-      EN.account,
-      "1 item is different here. Your account keeps its values.",
-      "Compare",
-      "Continue",
-      "The different values on this phone are erased.",
-      "Set aside",
-      EN.replacesCopy,
-      ...EN.choices.slice(4),
-    ],
-    "question-signed-in": [
-      EN_TITLE,
-      EN.signedIn,
-      EN.device,
-      `Your account is empty. ${EN.emptyHelp}`,
-      ...EN.choices.slice(0, -1),
-      "Nothing changes here and you will be signed out.",
-    ],
-    waiting: ["Your data is on its way"],
-    end: [
-      "Your calendars and changes are on this device.",
-      "L3 Info, Anglais B2\n14 personal events, 22 tasks",
-      "2 subjects had a different name, colour or note. The ones in your account were kept.",
-      "Compare",
-      "Notifications and reminders are set on each device.",
-      "Done",
-      "Set up notifications",
-    ],
-  },
+    waiting: [words.waiting],
+    end: words.end,
+  }
 }
+
+export const SCREEN_TEXTS = { fr: getStories(FR), en: getStories(EN) }

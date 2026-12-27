@@ -12,7 +12,7 @@ import { AccessibilityInfo, Alert } from "react-native"
 import { eraseEverything } from "@/features/account/data/leaving/leaving"
 import { setSignInHere } from "@/test-support/sign-in-here"
 
-import { AccountDeletedNotice, OtherDevicesRow } from "./rows"
+import { AccountDeletedNotice, SignOutRows } from "./rows"
 
 jest.mock("@/features/account/data/leaving/leaving", () => ({
   eraseEverything: jest.fn(() => Promise.resolve()),
@@ -39,7 +39,8 @@ describe("signing out the other devices", () => {
   const show = async (answer: NetworkAnswer<SignOutOthersAnswer>) => {
     const signOutOthers = jest.fn(() => Promise.resolve(answer))
     await render(
-      <OtherDevicesRow
+      <SignOutRows
+        onSignOut={jest.fn()}
         server={{
           signOutOthers,
           confirmWithApple: jest.fn(),

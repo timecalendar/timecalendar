@@ -366,6 +366,7 @@ export const ListGeometry = {
     rowMinHeight: 44,
     rowPaddingVertical: Spacing.twoHalf,
     leadingIconTile: 29,
+    leadingIconTileGlyph: 20,
     leadingIconTileRadius: 7,
     headerIconRadius: 20,
     trailingGap: Spacing.two,

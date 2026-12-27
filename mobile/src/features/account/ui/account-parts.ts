@@ -8,6 +8,7 @@ import { joiningDifferencesPart } from "./parts/joining-differences"
 import { offeredTextsPart } from "./parts/offered-texts"
 import { signOutPart } from "./parts/sign-out"
 import { signedOutPart } from "./parts/signed-out"
+import { syncRunningPart } from "./parts/sync-running"
 import { syncStoppedPart } from "./parts/sync-stopped"
 
 /**
@@ -31,10 +32,11 @@ export const ACCOUNT_PARTS: readonly AccountPart[] = [
   joiningFailedPart,
   copySetAsidePart,
   signedOutPart,
+  syncRunningPart,
+  syncStoppedPart,
   identityPart,
   joiningPart,
   joiningDifferencesPart,
-  syncStoppedPart,
   offeredTextsPart,
   signOutPart,
   deleteAccountPart,

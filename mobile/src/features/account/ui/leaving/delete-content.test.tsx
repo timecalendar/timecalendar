@@ -100,7 +100,7 @@ async function open({
   return { client, server, view }
 }
 
-const DONE = "Account deleted. Your data stays on this phone."
+const DONE = "Account deleted"
 const APPLE_STEPS = /open Settings, your name/
 
 beforeEach(() => {
@@ -407,7 +407,7 @@ describe("with an account that uses Apple", () => {
 
 it("deletes nothing with a tap on the sheet that leaves", async () => {
   const { server } = await open()
-  await press("delete-cancel")
+  await press("toolbar-button-xmark")
   await press("delete-account")
   expect(server.deleteAccount).not.toHaveBeenCalled()
 })
@@ -425,7 +425,7 @@ it("offers no way out once the deletion was asked", async () => {
 
 it("cancels and changes nothing", async () => {
   const { client, server } = await open()
-  await press("delete-cancel")
+  await press("toolbar-button-xmark")
   expect(server.deleteAccount).not.toHaveBeenCalled()
   expect(client.calls).toEqual([])
   expect(router.dismiss).toHaveBeenCalledTimes(1)
@@ -462,7 +462,6 @@ describe.each(["ios", "android"] as const)(
       it("paints the deletion, then the removal of the data", async () => {
         await open()
         expect(colorOf("delete-account")).toBe(red("destructive"))
-        expect(colorOf("delete-cancel")).toBe(colors.actionText)
         await press("delete-account")
         expect(colorOf("delete-remove-data")).toBe(red("actionText"))
         expect(colorOf("delete-finish")).toBe(colors.onPrimary)

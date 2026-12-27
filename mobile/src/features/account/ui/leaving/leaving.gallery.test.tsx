@@ -85,13 +85,14 @@ describe("for a screen reader", () => {
   it("reads the consequence with each button, once", async () => {
     const view = await open("put-back")
     for (const name of [
-      "Keep the data on this phone. Your next changes will stay here, unless you sign in again.",
-      "Remove the data from this phone. Your account does not change. The data from before 12 March will be erased.",
-      "Put back the data from before 12 March. It will replace what this phone shows. Your account does not change.",
-      "Cancel",
+      "Keep the data on this phone",
+      "Remove the data from this phone. The data from before 12 March will be erased.",
+      "Put back the data from before 12 March. It will replace what this phone shows.",
     ])
       expect(view.getByRole("button", { name })).toBeOnTheScreen()
-    expect(view.queryByText(/^Your account does not change\./)).toBeNull()
+    expect(
+      view.queryByText("It will replace what this phone shows."),
+    ).toBeNull()
   })
 
   it.each(["sign-out", "remove-warning", "delete-account", "deleted"])(

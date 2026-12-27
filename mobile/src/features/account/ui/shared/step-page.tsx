@@ -50,7 +50,7 @@ export function StepPage({
             styles.content,
           ]}
         >
-          <PageHero {...opening} testID={testID}>
+          <PageHero {...opening} testID={`${testID}-hero`}>
             {hero}
           </PageHero>
           {problem ? (

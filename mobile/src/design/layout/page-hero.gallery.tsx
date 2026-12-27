@@ -45,6 +45,13 @@ function TonesFixture() {
         testID="page-hero-positive"
       />
       <PageHero
+        icon={{ ios: "wifi.slash", android: "wifi_off" }}
+        tone="warning"
+        title={t("account.trouble.offline.title")}
+        caption={t("account.trouble.offline")}
+        testID="page-hero-warning"
+      />
+      <PageHero
         icon={{ ios: "trash", android: "delete" }}
         tone="destructive"
         title={t("account.leaving.delete.title")}

@@ -4,29 +4,27 @@ import { useTranslation } from "react-i18next"
 import { ListRow, ListSection } from "@/design"
 import { privacyUrlForLanguage } from "@/features/about/data"
 
+/** Opens the list of what an account keeps, and where. */
+export function SavedRow() {
+  const { t } = useTranslation()
+  return (
+    <ListRow
+      label={t("account.session.saved.title")}
+      href="/account/saved"
+      trailing="chevron"
+      testID="account-saved"
+    />
+  )
+}
+
 /** What an account keeps and where, for who wants to know before signing in. */
 export function AboutAccount() {
   const { t, i18n } = useTranslation()
   return (
     <ListSection testID="account-about">
-      <ListRow
-        label={t("account.session.saved.title")}
-        leading={{
-          icon: {
-            ios: "checkmark.icloud",
-            android: "cloud_done",
-            tone: "blue",
-          },
-        }}
-        href="/account/saved"
-        trailing="chevron"
-        testID="account-saved"
-      />
+      <SavedRow />
       <ListRow
         label={t("account.session.privacy")}
-        leading={{
-          icon: { ios: "hand.raised", android: "lock", tone: "gray" },
-        }}
         trailing="chevron"
         onPress={() =>
           void openBrowserAsync(privacyUrlForLanguage(i18n.language)).catch(

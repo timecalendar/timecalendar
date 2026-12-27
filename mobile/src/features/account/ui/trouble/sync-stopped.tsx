@@ -1,20 +1,9 @@
 import type { SignedInState } from "@timecalendar/client-core/sync"
 import { router } from "expo-router"
-import type { SFSymbol } from "expo-symbols"
 import { type ReactNode, useEffect } from "react"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
 
-import {
-  Button,
-  ErrorNotice,
-  Icon,
-  ListCell,
-  ListRow,
-  ListSection,
-  type MaterialGlyph,
-  ThemedText,
-} from "@/design"
+import { Button, ErrorNotice, type PageHeroProps } from "@/design"
 import { useAccount } from "@/features/account/data"
 import { isTooLong } from "@/features/account/data/refused"
 import { useRefused } from "@/features/account/data/use-client-list"
@@ -28,7 +17,7 @@ import {
   type DeviceKind,
   useDeviceName,
 } from "@/features/account/ui/shared/device"
-import { IconSize, Spacing, useTheme } from "@/theme"
+import { StatusHero } from "@/features/account/ui/shared/status-hero"
 
 type In<S extends SignedInState["status"]> = Extract<
   SignedInState,
@@ -75,8 +64,6 @@ export function SyncStoppedNotice({
   }
 }
 
-type NoticeIcon = { ios: SFSymbol; android: MaterialGlyph }
-
 const ICONS = {
   offline: { ios: "wifi.slash", android: "wifi_off" },
   updateRequired: { ios: "arrow.down.app", android: "system_update" },
@@ -84,8 +71,9 @@ const ICONS = {
     ios: "exclamationmark.arrow.triangle.2.circlepath",
     android: "sync_problem",
   },
-  stopped: { ios: "pause.circle", android: "sync_problem" },
-} as const satisfies Record<string, NoticeIcon>
+  refused: { ios: "exclamationmark.icloud", android: "error_outline" },
+  stopped: { ios: "pause", android: "sync_problem" },
+} as const satisfies Record<string, PageHeroProps["icon"]>
 
 function usePausedSince(since: string): string {
   const { t } = useTranslation()
@@ -99,42 +87,29 @@ function Notice({
   problem,
   action,
 }: {
-  icon: NoticeIcon
+  icon: PageHeroProps["icon"]
   title: string
   children: string
   problem?: string | undefined
   action?: ReactNode
 }) {
-  const theme = useTheme()
   return (
-    <ListSection>
-      <ListCell testID="account-sync-stopped">
-        <View style={styles.notice}>
-          <View style={styles.reason}>
-            <Icon
-              {...icon}
-              size={IconSize.large}
-              color={theme.onPrimarySoft}
-              scaling="fixed"
-            />
-            <View style={styles.words}>
-              <ThemedText type="headline" accessibilityRole="header">
-                {title}
-              </ThemedText>
-              <ThemedText tone="secondary">{children}</ThemedText>
-            </View>
-          </View>
-          {problem ? (
-            <ErrorNotice
-              compact
-              message={problem}
-              testID="account-sign-in-again-problem"
-            />
-          ) : null}
-          {action}
-        </View>
-      </ListCell>
-    </ListSection>
+    <StatusHero
+      icon={icon}
+      tone="warning"
+      title={title}
+      caption={children}
+      testID="account-sync-stopped"
+    >
+      {problem ? (
+        <ErrorNotice
+          compact
+          message={problem}
+          testID="account-sign-in-again-problem"
+        />
+      ) : null}
+      {action}
+    </StatusHero>
   )
 }
 
@@ -171,6 +146,7 @@ function SessionEnded({
         identity ? (
           <Button
             variant="filled"
+            size="large"
             label={t("account.trouble.signInAgain")}
             busy={running !== null}
             onPress={() => void signIn(identity.method)}
@@ -206,6 +182,7 @@ function NotStarted({
       action={
         <Button
           variant="filled"
+          size="large"
           label={t("account.trouble.resume")}
           onPress={() => router.push("/account/joining")}
           testID="account-resume"
@@ -223,26 +200,20 @@ function ItemsRefused() {
   if (!items || items.length === 0) return null
   const reason = items.every(isTooLong) ? "tooLong" : "refused"
   return (
-    <ListSection>
-      <ListRow
-        label={t(`account.trouble.${reason}`, { count: items.length })}
-        leading={{
-          icon: {
-            ios: "exclamationmark",
-            android: "error_outline",
-            tone: "orange",
-          },
-        }}
-        href="/account/refused"
-        trailing="chevron"
+    <StatusHero
+      icon={ICONS.refused}
+      tone="warning"
+      title={t(`account.trouble.${reason}`, { count: items.length })}
+      caption={t("account.trouble.restSynced")}
+      testID="account-sync-stopped"
+    >
+      <Button
+        variant="filled"
+        size="large"
+        label={t("account.leaving.view")}
+        onPress={() => router.push("/account/refused")}
         testID="account-refused"
       />
-    </ListSection>
+    </StatusHero>
   )
 }
-
-const styles = StyleSheet.create({
-  notice: { gap: Spacing.three },
-  reason: { flexDirection: "row", gap: Spacing.twoHalf },
-  words: { flex: 1, gap: Spacing.half },
-})

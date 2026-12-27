@@ -217,7 +217,7 @@ export function Button({
           brand
             ? {
                 backgroundColor: brand.background,
-                borderWidth: 1,
+                borderWidth: StyleSheet.hairlineWidth,
                 borderColor: brand.border,
               }
             : null,

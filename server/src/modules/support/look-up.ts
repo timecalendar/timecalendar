@@ -44,7 +44,7 @@ const find = async (
     const subjects = await logins.findByAddress(wanted.address)
     if (subjects.length === 0)
       throw new SupportError(
-        "No login has this address. With Sign in with Apple the address may be a hidden one: ask for the support code.",
+        "No login has this address. With Sign in with Apple it may be a hidden one: the person finds it on their iPhone, in Settings, their name, Sign in with Apple, TimeCalendar.",
       )
     where = { issuer: logins.issuer!, subject: In(subjects) }
   } else {

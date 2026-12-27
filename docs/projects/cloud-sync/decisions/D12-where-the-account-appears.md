@@ -32,8 +32,8 @@ test holds the list for the app and the website.
 
 A pause or an outage on our side shows on the account screen only. Success is never announced.
 
-**The screen before sign-in** says first that the app works entirely without an account, then what is
-saved, where, and how to delete it. Three buttons of equal size.
+**The screen before sign-in** says what an account is for and that it is optional, then shows three buttons of equal
+size. What is saved, where, and how to delete it are one tap away, on a page of their own.
 
 **"Synchroniser" is reserved for the account.** Fetching the school's timetable becomes "Actualiser".
 
@@ -63,3 +63,5 @@ saved, where, and how to delete it. Three buttons of equal size.
 - D12, amendment (what a device that kept its data still shows): approved by advisor
   (Claude Opus 5.6 xhigh, task cloud-sync-server-1-advisor-offers-leaving-r1, round 1), 2026-12-24, verdict
   `approve_with_edits`, required edits applied; mandate: "auto until the end"; evidence `8f9244446`
+- D12, amendment (the screen before sign-in shows before it explains): asked by the owner, 2026-12-27, after trying the
+  screens on a phone: "it's 80% text"
