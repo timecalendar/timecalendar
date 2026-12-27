@@ -898,6 +898,17 @@ describe("AgendaList scrolling", () => {
       expect(sectionIndices()).toEqual([1, 1])
     })
 
+    it("repeats the opening scroll while only other days are on screen", async () => {
+      const view = await open()
+      await report(383, 1113)
+      await showSections(view, [0])
+      await wait(200)
+      expect(sectionIndices()).toEqual([1])
+      await showSections(view, [0, 1])
+      await wait(2000)
+      expect(sectionIndices()).toEqual([1])
+    })
+
     it("repeats nothing for a list shorter than the screen", async () => {
       await open(600)
       await report(0, 500)

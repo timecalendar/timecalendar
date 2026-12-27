@@ -427,10 +427,17 @@ export function AgendaList({
       const key = openingHoldKeyRef.current
       if (key === null) return clearInterval(check)
       // The list is at its end: the day is on screen and will not be the first.
-      if (visibleKeysRef.current.includes(key)) setOpeningScrollDone(true)
+      const visible = visibleKeysRef.current
+      if (visible.includes(key)) setOpeningScrollDone(true)
+      // A scroll to a guessed place can stop on other days for good.
+      const isElsewhere = visible.length > 0 && !visible.includes(key)
       const { content, view } = listSizeRef.current
       if (view === 0 || retryFrameRef.current !== null) return
-      if (phoneRangeRef.current >= Math.max(0, content - view) - 1) return
+      if (
+        !isElsewhere &&
+        phoneRangeRef.current >= Math.max(0, content - view) - 1
+      )
+        return
       scrollRetries.current = 0
       scrollToDay(key)
     }, OPENING_CHECK_MS)
