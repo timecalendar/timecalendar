@@ -491,11 +491,11 @@ changed here. Sign in again, then try again."
 > What is saved ⌄
 > Privacy policy ›
 
-Under the box, while it is unticked and this browser holds a calendar or typed data without an account:
+In place of "Only if it is yours", while the box is unticked and this browser holds a calendar or typed data without an account:
 
-> Sans cette case, votre calendrier actuel n'est pas ajouté au compte. Il revient après votre déconnexion.
+> Cochez si c'est le vôtre, pour ajouter ce calendrier à votre compte
 
-> Without this box, your current calendar is not added to the account. It comes back after you sign out.
+> Tick it if it is yours, to add this calendar to your account
 
 "Ce qui est enregistré" / "What is saved" opens four rows:
 
@@ -616,9 +616,10 @@ One row for each place, then the button. The cross of the sheet cancels. The pho
 > **Stays on your phones and tablets** This phone and the others keep their data.
 > [Delete my account]
 
-On the website, three words change. The row of the browsers says "Ici tout de suite. Ailleurs, dès que votre calendrier y
+On the website, a few words change. The row of the browsers says "Ici tout de suite. Ailleurs, dès que votre calendrier y
 est ouvert, avec une connexion à Internet." / "Here right away. Elsewhere, the next time your calendar is opened there,
-with an internet connection." The row of the phones has a title only. And [Annuler] / [Cancel] is under the button.
+with an internet connection." The row of the phones has a title only. The address of the account is
+under the title, and "Cette action est définitive." / "This cannot be undone." above the button. And [Annuler] / [Cancel] is under the button.
 
 | Moment | FR | EN |
 | --- | --- | --- |

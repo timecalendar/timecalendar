@@ -11,6 +11,7 @@ import {
 } from "@timecalendar/design/components"
 import type { DeleteAccount } from "../business/useDeleteAccount"
 import { useAccount } from "../data/accountContext"
+import { IdentityLineUI } from "./IdentityLineUI"
 import { WhatIsDeletedUI } from "./WhatIsDeletedUI"
 
 export type DeleteAccountQuestionProps = {
@@ -48,7 +49,16 @@ export function DeleteAccountQuestion({
       )}
       <Stack ref={text} tabIndex={-1} spacing={2}>
         {step === "question" ? (
-          <WhatIsDeletedUI />
+          <>
+            {session.identity && <IdentityLineUI identity={session.identity} />}
+            <WhatIsDeletedUI />
+            <Typography
+              variant="body2"
+              sx={{ color: "text.secondary", textAlign: "center" }}
+            >
+              {t("delete.final")}
+            </Typography>
+          </>
         ) : (
           <Typography sx={{ color: "text.secondary", textAlign: "center" }}>
             {t("delete.apple")}

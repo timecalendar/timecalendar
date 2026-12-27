@@ -4,7 +4,7 @@ import Checkbox from "@mui/material/Checkbox"
 import FormControlLabel from "@mui/material/FormControlLabel"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
-import { useId, useState } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { EmptyState } from "@timecalendar/design/components"
 import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
@@ -38,7 +38,6 @@ export function SignInPanel({ problem, hasAccount = false }: SignInPanelProps) {
   const { t } = useTranslation("account")
   const { session } = useAccount()
   const [stay, setStay] = useState(false)
-  const hintId = useId()
   const hasHint = useHasData() && !hasAccount && !stay
   return (
     <Stack spacing={4}>
@@ -50,40 +49,26 @@ export function SignInPanel({ problem, hasAccount = false }: SignInPanelProps) {
         titleComponent="h3"
         description={t("signIn.optional")}
       />
-      <Stack spacing={1}>
-        <FormControlLabel
-          control={
-            <Checkbox
-              checked={stay}
-              onChange={(event) => setStay(event.target.checked)}
-              slotProps={{
-                input: { "aria-describedby": hasHint ? hintId : undefined },
-              }}
-            />
-          }
-          label={
-            <>
-              {t("signIn.stay")}{" "}
-              <Typography
-                component="span"
-                variant="body2"
-                sx={{ display: "block", color: "text.secondary" }}
-              >
-                {t("signIn.stayIf")}
-              </Typography>
-            </>
-          }
-        />
-        {hasHint && (
-          <Typography
-            id={hintId}
-            variant="body2"
-            sx={{ color: "text.secondary" }}
-          >
-            {t("signIn.stayHint")}
-          </Typography>
-        )}
-      </Stack>
+      <FormControlLabel
+        control={
+          <Checkbox
+            checked={stay}
+            onChange={(event) => setStay(event.target.checked)}
+          />
+        }
+        label={
+          <>
+            {t("signIn.stay")}{" "}
+            <Typography
+              component="span"
+              variant="body2"
+              sx={{ display: "block", color: "text.secondary" }}
+            >
+              {t(hasHint ? "signIn.stayHint" : "signIn.stayIf")}
+            </Typography>
+          </>
+        }
+      />
       <SignInButtonsUI hrefOf={(method) => session.signInHref(method, stay)} />
       <WhatIsSaved />
     </Stack>

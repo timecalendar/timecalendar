@@ -5,7 +5,7 @@
   "cancel": "Cancel",
   "signIn": {
     "stay": "Stay signed in on this computer",
-    "stayHint": "Without this box, your current calendar is not added to the account. It comes back after you sign out.",
+    "stayHint": "Tick it if it is yours, to add this calendar to your account",
     "with": {
       "apple": "Continue with Apple",
       "google": "Continue with Google",
@@ -265,6 +265,7 @@
     "serversTitle": "Erased from our servers",
     "browsersTitle": "Removed from your browsers",
     "browsers": "Here right away. Elsewhere, the next time your calendar is opened there, with an internet connection.",
+    "final": "This cannot be undone.",
     "phonesTitle": "Stays on your phones and tablets",
     "doneTitle": "Account deleted"
   }

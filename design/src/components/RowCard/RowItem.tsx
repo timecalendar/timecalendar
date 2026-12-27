@@ -9,7 +9,7 @@ export type RowItemProps = {
   title: ReactNode
   /** Quiet lines under the title. */
   hint?: ReactNode
-  /** Makes the whole row a button. */
+  /** Makes the whole row a button. No arrow: it acts here, it opens no page. */
   onClick?: () => void
   /** Makes the whole row a link. */
   href?: string
@@ -56,7 +56,7 @@ export const RowItem = ({
           </Typography>
         )}
       </Box>
-      {isPressable && (
+      {(href ?? expanded) !== undefined && (
         <ChevronRightRounded
           aria-hidden
           fontSize="small"

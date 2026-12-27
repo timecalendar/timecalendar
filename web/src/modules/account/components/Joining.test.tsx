@@ -74,17 +74,18 @@ const NOTHING_HERE = SHEETS.bothEmpty.onDevice
 
 describe("the calendar of this browser, with the box unticked", () => {
   const hint =
-    "Sans cette case, votre calendrier actuel n’est pas ajouté au compte. Il revient après votre déconnexion."
+    "Cochez si c’est le vôtre, pour ajouter ce calendrier à votre compte"
 
-  it("is not added, as the box says while it is unticked", async () => {
+  it("is added by the box, which says so while it is unticked", async () => {
     const close = await openUnsentItems()
     open()
     const sheet = within(await openSheet())
     const box = sheet.getByRole("checkbox", { name: /^Rester connecté/ })
-    expect(box).toHaveAccessibleDescription(hint)
+    expect(box).toHaveAccessibleName(
+      `Rester connecté sur cet ordinateur ${hint}`,
+    )
     await userEvent.click(box)
     expect(sheet.queryByText(hint)).toBeNull()
-    expect(box).not.toHaveAccessibleDescription()
     await userEvent.click(box)
     expect(sheet.getByText(hint)).toBeVisible()
     await close()

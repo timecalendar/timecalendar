@@ -5,7 +5,7 @@
   "cancel": "Annuler",
   "signIn": {
     "stay": "Rester connecté sur cet ordinateur",
-    "stayHint": "Sans cette case, votre calendrier actuel n’est pas ajouté au compte. Il revient après votre déconnexion.",
+    "stayHint": "Cochez si c’est le vôtre, pour ajouter ce calendrier à votre compte",
     "with": {
       "apple": "Continuer avec Apple",
       "google": "Continuer avec Google",
@@ -265,6 +265,7 @@
     "serversTitle": "Effacé de nos serveurs",
     "browsersTitle": "Retiré de vos navigateurs",
     "browsers": "Ici tout de suite. Ailleurs, dès que votre calendrier y est ouvert, avec une connexion à Internet.",
+    "final": "Cette action est définitive.",
     "phonesTitle": "Reste sur vos téléphones et tablettes",
     "doneTitle": "Compte supprimé"
   }
