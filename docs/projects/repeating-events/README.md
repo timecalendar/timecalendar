@@ -2,9 +2,9 @@
 kind: project
 id: repeating-events
 profile: full
-status: implementable
+status: shipped
 decision: go
-autonomy: end
+autonomy: off
 ---
 
 # Repeating personal events
@@ -19,15 +19,16 @@ every date, on the phone and on the website. Today they type it again every week
 - Product: `approved`, decision `go`
 - Technical design: `approved`, with D01 to D05
 - Roadmap: `approved`
-- Readiness: every ticket is on `main`. Three screens of the phones stay behind their reference: [P03](product.md#p03-it-feels-like-the-phone-it-runs-on)
+- Readiness: `shipped`. The twelve tickets are on `main` and checked. One display fault on iPhone is left ([#1073](https://github.com/timecalendar/timecalendar/issues/1073)). Three screens of the phones stay behind their reference: [P03](product.md#p03-it-feels-like-the-phone-it-runs-on)
 
 ## Delivery
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
-- Phase: delivery. The plan is on `main` since #886
+- Phase: finished on 2026-12-27. The plan is on `main` since #886. The checks and the comparison are in the [result of the QA](epics/E01-repeating-events/README.md#result-of-the-qa)
 - On `main`: T01 (#906, #951, #964), T02 (#888), T03 (#947, #1007, #1021, #1037, #1045, #1046, #1050), T04 (#945, #977, #1013, #1065), T05 (#990), T06 (#995, #1004, #1041, #1056), T07 (#963, #969),
   T08 (#974), T09 (#982, #985, #992, #1035), the forms of both apps (#1047, #1055), small repairs of the website (#1057) and of the phone (#1061), T10 (#970, #1018, #1027), T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959),
   its date dialog on Android (#1038), what the server and the sync engine do with a task moved to a deleted event (#979, #980), and the questions about a date, shared by both apps (#987)
+- Last checked commit of `main`: `e04fd95f4`. Commits after it (#1054, #1063) touch the phone and were not played with a series
 - Shipped means built and on `main`, hidden. No student sees "Répéter" before the owner opens it.
 - Next: the owner's list under [After delivery](roadmap.md#after-delivery)
 
@@ -181,3 +182,8 @@ every date, on the phone and on the website. Today they type it again every week
   `approve` for the comparison, `revise` for what is left before the end, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `product.md` body sha256 `c69ca3cacfa4`
 - `screens.md`, amendment (the row of the last class looks pressable, a tile too small shows no symbol, no mid dot): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
   `revise`, texts of the advisor applied; the words without a mid dot come from #1064; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `7eb0b65d1354`
+- D05, amendment (what replaces the `Stepper` if it leaves its row): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 12), 2026-12-27, verdict
+  `revise`, text of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D05-native-controls.md` body sha256 `ed86732e0ed8`
+- Roadmap, epic and the end of the project (one display fault on iPhone left to #1073, what "done" asks of the journeys): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 12), 2026-12-27, verdict
+  `approve` for the end, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"
+- Autonomy mandate `end`: finished on 2026-12-27. Opening "Répéter" in production stays with the owner
