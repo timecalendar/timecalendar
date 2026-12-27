@@ -34,7 +34,8 @@ describe("connections to a school over paths that can be blocked", () => {
           " ",
         ),
         ..."-nodes -days 2 -keyout key.pem -out cert.pem".split(" "),
-        ..."-subj /CN=school -addext subjectAltName=DNS:localhost".split(" "),
+        ..."-subj /CN=school -addext".split(" "),
+        "subjectAltName=DNS:localhost,DNS:new.localhost",
       ],
       { cwd: directory, stdio: "pipe" },
     )
@@ -192,7 +193,7 @@ describe("connections to a school over paths that can be blocked", () => {
         1_000,
       )
     }) as never)
-    expect(await read()).toBe("calendar")
+    expect(await read({}, "new.localhost")).toBe("calendar")
     expect(lookup).toHaveBeenCalledTimes(1)
     expect(sockets).toHaveLength(1)
     lookup.mockRestore()

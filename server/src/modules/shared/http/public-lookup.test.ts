@@ -1,0 +1,125 @@
+import dns from "node:dns"
+import {
+  KNOWN_ADDRESS_DELAY_MS,
+  lookupPublicAddress,
+} from "modules/shared/http/public-lookup"
+
+const HOUR = 60 * 60 * 1000
+
+type Answer = { addresses?: string[]; code?: string; after?: number }
+
+describe("the addresses of a school", () => {
+  let answer: Answer
+  let name: string
+  let names = 0
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    name = `school-${++names}.example`
+    jest.spyOn(dns, "lookup").mockImplementation(((
+      _name: string,
+      _options: object,
+      callback: (error: Error | null, addresses?: dns.LookupAddress[]) => void,
+    ) => {
+      const { addresses = [], code, after = 0 } = answer
+      setTimeout(() => {
+        if (code) callback(Object.assign(new Error("private"), { code }))
+        else
+          callback(
+            null,
+            addresses.map((address) => ({ address, family: 4 })),
+          )
+      }, after)
+    }) as never)
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+    jest.restoreAllMocks()
+  })
+
+  /** What a lookup gives, and after how long. */
+  const find = async (next: Answer, hostname = name) => {
+    answer = next
+    const startedAt = Date.now()
+    const callback = jest.fn()
+    let took: number | undefined
+    lookupPublicAddress(hostname, { all: true }, (...result) => {
+      took = Date.now() - startedAt
+      callback(...result)
+    })
+    await jest.advanceTimersByTimeAsync(5_000)
+    expect(callback).toHaveBeenCalledTimes(1)
+    const [error, addresses] = callback.mock.calls[0]
+    return {
+      took,
+      found: error
+        ? (error.code ?? error.reason)
+        : addresses.map(({ address }: dns.LookupAddress) => address),
+    }
+  }
+
+  const slow = { addresses: ["1.1.1.1"], after: 2_000 }
+
+  it("waits for a slow name server the first time", async () => {
+    expect(await find(slow)).toEqual({ took: 2_000, found: ["1.1.1.1"] })
+  })
+
+  it("gives the known address when the name server is slow", async () => {
+    await find({ addresses: ["1.1.1.1"] })
+    expect(await find({ addresses: ["8.8.8.8"], after: 2_000 })).toEqual({
+      took: KNOWN_ADDRESS_DELAY_MS,
+      found: ["1.1.1.1"],
+    })
+    // The late answer serves the next time.
+    expect((await find(slow)).found).toEqual(["8.8.8.8"])
+  })
+
+  it("prefers a new address that comes in time", async () => {
+    await find({ addresses: ["1.1.1.1"] })
+    expect(await find({ addresses: ["8.8.8.8"], after: 300 })).toEqual({
+      took: 300,
+      found: ["8.8.8.8"],
+    })
+  })
+
+  it("gives the known address when the name server has a problem", async () => {
+    expect((await find({ code: "EAI_AGAIN" })).found).toBe("EAI_AGAIN")
+    await find({ addresses: ["1.1.1.1"] })
+    for (let i = 0; i < 2; i++)
+      expect((await find({ code: "EAI_AGAIN" })).found).toEqual(["1.1.1.1"])
+  })
+
+  it.each<[string, Answer, string]>([
+    ["no longer exists", { code: "ENOTFOUND" }, "ENOTFOUND"],
+    ["has no address left", { addresses: [] }, "ENOTFOUND"],
+    ["leads to a private address", { addresses: ["10.0.0.8"] }, "private"],
+  ])("forgets a name that %s", async (_, next, reason) => {
+    await find({ addresses: ["1.1.1.1"] })
+    expect((await find(next)).found).toBe(reason)
+    expect((await find(slow)).took).toBe(2_000)
+  })
+
+  it("forgets an address after a day", async () => {
+    await find({ addresses: ["1.1.1.1"] })
+    await jest.advanceTimersByTimeAsync(23 * HOUR)
+    expect((await find(slow)).took).toBe(KNOWN_ADDRESS_DELAY_MS)
+    await jest.advanceTimersByTimeAsync(25 * HOUR)
+    expect((await find(slow)).took).toBe(2_000)
+  })
+
+  it("keeps a limited number of names, the last ones", async () => {
+    await find({ addresses: ["1.1.1.1"] }, "first.example")
+    await find({ addresses: ["1.1.1.1"] }, "second.example")
+    for (let i = 0; i < 998; i++) {
+      answer = { addresses: ["1.1.1.1"] }
+      lookupPublicAddress(`other-${i}.example`, {}, () => undefined)
+    }
+    await jest.advanceTimersByTimeAsync(10)
+    await find({ addresses: ["1.1.1.1"] }, "last.example")
+    expect((await find(slow, "second.example")).took).toBe(
+      KNOWN_ADDRESS_DELAY_MS,
+    )
+    expect((await find(slow, "first.example")).took).toBe(2_000)
+  })
+})
