@@ -10,9 +10,8 @@ import { useWatchSync, WATCH_DELAY_MS } from "./use-watch-sync"
 
 // When the hook asks for a sending. What is sent then: send.test.ts.
 
-const mockEnd = jest.fn()
 jest.mock("./send", () => ({
-  followWatch: jest.fn(() => mockEnd),
+  followWatch: jest.fn(),
   updateWatch: jest.fn(() => Promise.resolve()),
 }))
 let mockTableListeners: (() => void)[] = []
@@ -124,7 +123,6 @@ it("leaves nothing behind", async () => {
   await pass(WATCH_DELAY_MS)
   expect(updates()).toBe(0)
   expect([...mockTableListeners, ...appStateListeners]).toEqual([])
-  expect(mockEnd).toHaveBeenCalledTimes(1)
 })
 
 describe("on Android", () => {

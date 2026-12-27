@@ -355,6 +355,42 @@ describe("with a timetable", () => {
       expect(roomsOnWatch()).toEqual(["B12"])
       expect(secondOf("watch done")).toBe(0)
     })
+
+    describe("that iOS does not know yet, in an app without a screen", () => {
+      beforeEach(() => falseWatch.tell({ isSettled: false, ...NO_APP }))
+
+      it("gets its first document as soon as iOS knows it", async () => {
+        const message = receive("m-1")
+        await pass(2)
+        expect(secondOf("widgets done")).toBe(0)
+        expect(falseWatch.sent).toEqual([])
+        falseWatch.tell({ isSettled: true, isAppInstalled: true })
+        await settle(message)
+        expect(roomsOnWatch()).toEqual(["B12"])
+        expect(secondOf("m-1 finished")).toBe(2)
+      })
+
+      it("is waited for 3 seconds, then its first state or failure is still heard", async () => {
+        await settle(receive("m-1"))
+        expect(secondOf("widgets done")).toBe(0)
+        expect(secondOf("m-1 finished")).toBe(3)
+        expect(falseWatch.sent).toEqual([])
+        falseWatch.failLater("WCErrorDomain 7007")
+        expect(steps()).toContain("failed: watch context WCErrorDomain 7007")
+        falseWatch.tell({ isSettled: true, isAppInstalled: true })
+        await pass(0)
+        expect(roomsOnWatch()).toEqual(["B12"])
+      })
+
+      it("is no watch in the end: the message ends then, and nothing left", async () => {
+        const message = receive("m-1")
+        await pass(1)
+        falseWatch.tell({ isSettled: true })
+        await settle(message)
+        expect(secondOf("m-1 finished")).toBe(1)
+        expect(falseWatch.sent).toEqual([])
+      })
+    })
   })
 
   it("gives the widgets their next classes when nothing changed", async () => {

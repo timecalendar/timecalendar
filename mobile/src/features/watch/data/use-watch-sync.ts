@@ -67,7 +67,7 @@ export function useWatchSync(): void {
   const { language } = i18n
   const timeZone = useDisplayZone()
 
-  useEffect(() => followWatch(), [])
+  useEffect(followWatch, [])
   // The two are in the document.
   useEffect(() => sendEachChange(), [language, timeZone])
 }

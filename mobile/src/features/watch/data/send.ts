@@ -37,9 +37,13 @@ import { readLanguageAndZone, readWatchTimetable } from "./read-timetable"
 const MAX_BYTES = 60 * 1024
 /** The watch needs a moment to say what it stored. */
 const ANSWER_MS = 60 * 1000
+/** How long a message waits for iOS to know the watch. */
+const SETTLE_MS = 3000
 
 /** What iOS last said of the watch, once it knew. */
 let known: WatchState | undefined
+/** iOS stopped knowing the watch: the student takes another one. */
+let isChanging = false
 let isNewWatch = false
 /** When the last document was given, for `ANSWER_MS`. */
 let givenAt = 0
@@ -49,12 +53,16 @@ const hasApp = ({ isSettled, isAppInstalled }: WatchState): boolean =>
 
 /** Remembers the state, and whether the app or the watch is another one than before. */
 function learn(state: WatchState): void {
-  if (!state.isSettled) return
+  if (!state.isSettled) {
+    if (known) isChanging = true
+    return
+  }
   if (known && state.isAppInstalled) {
     const hasLost = known.keptRevision !== null && state.keptRevision === null
-    if (!known.isAppInstalled || hasLost) isNewWatch = true
+    if (!known.isAppInstalled || hasLost || isChanging) isNewWatch = true
   }
   known = state
+  isChanging = false
 }
 
 /** The erase of the data and the change of server send the last word themselves. */
@@ -109,9 +117,10 @@ async function updateOnce(): Promise<void> {
   learn(state)
   // Read and given in one go: nothing can change in between.
   if (!maySend()) return
+  if (state.isSettled && !state.isAppInstalled) return
   const last = readLastSent()
   // iOS will say it soon, and that is an occasion. A phone that already sent has a watch.
-  if (state.isSettled ? !state.isAppInstalled : !last) return
+  if (!state.isSettled && !last) return
 
   const now = new Date()
   const timetable = readWatchTimetable(now)
@@ -121,9 +130,13 @@ async function updateOnce(): Promise<void> {
   const kept = state.keptRevision
   const isBehind = kept === null || kept < lastRevision
   const isAhead = kept !== null && kept > lastRevision
+  // The app can stop after it took a revision and before it saved the document. The watch
+  // can hold that revision, and would refuse the document before it.
+  const isLatest = last?.document.revision === lastRevision
 
   const isSame =
     last !== undefined &&
+    isLatest &&
     isSameTimetable(
       last.document,
       buildWatchDocument(timetable, { revision: 0, days: last.days }),
@@ -131,7 +144,9 @@ async function updateOnce(): Promise<void> {
     )
   if (isSame && !isAhead) {
     // It could not store the last one: the same leaves again, with its revision.
-    const isAwaited = Date.now() - givenAt < ANSWER_MS
+    const elapsed = Date.now() - givenAt
+    // The clock can go back.
+    const isAwaited = elapsed >= 0 && elapsed < ANSWER_MS
     if (state.isSettled && isBehind && (isNew || !isAwaited))
       reportResult(await give(last, isNew))
     return
@@ -139,7 +154,9 @@ async function updateOnce(): Promise<void> {
 
   const hasFaceUpdates = !state.isSettled || state.faceUpdatesLeft > 0
   const lastFace =
-    last && !isAhead && !isNew ? faceKey(last.document, now) : undefined
+    last && isLatest && !isAhead && !isNew
+      ? faceKey(last.document, now)
+      : undefined
   const revision = takeRevision(kept)
   await sendNew(
     (days) => buildWatchDocument(timetable, { revision, days }),
@@ -184,36 +201,72 @@ export function updateWatch(): Promise<void> {
   return update()
 }
 
-/** Follows the watch: one that just got the app has nothing yet. Returns how to stop. */
-export function followWatch(): () => void {
-  if (Platform.OS !== "ios") return () => undefined
+let following: { remove: () => void }[] = []
+/** The messages that wait for iOS to know the watch. */
+const waiting = new Set<() => void>()
+
+/**
+ * Follows the watch until the app stops: one that just got the app has nothing yet. A screen
+ * and a message both ask for it, and the first one starts it.
+ */
+export function followWatch(): void {
+  if (Platform.OS !== "ios" || following.length > 0) return
   const states = addWatchStateListener((state) => {
     const isFirst = known === undefined
     learn(state)
+    if (state.isSettled) for (const goOn of waiting) goOn()
     if (!hasApp(state)) return
     // One answer between two occasions, so the phone and the watch never go on for ever. A
     // watch that holds an older one waits for the next occasion: its disk can be full.
-    const isAhead = (state.keptRevision ?? 0) > readLastRevision()
-    if (!isFirst && !isNewWatch && !(isAhead && !hasAnswered)) return
-    hasAnswered = true
+    if (!isFirst && !isNewWatch) {
+      const isAhead = (state.keptRevision ?? 0) > readLastRevision()
+      if (!isAhead || hasAnswered) return
+      hasAnswered = true
+    }
     void update()
   })
   const failures = addWatchSendFailureListener(({ step, code }) =>
     reportWatchFailure(`${step} ${code}`),
   )
-  return () => {
-    states.remove()
-    failures.remove()
-  }
+  following = [states, failures]
+}
+
+/** Until iOS knows the watch, or a time in milliseconds since 1970. */
+async function waitUntilSettled(time: number): Promise<void> {
+  let goOn = () => {}
+  const settled = new Promise<void>((resolve) => {
+    goOn = resolve
+  })
+  waiting.add(goOn)
+  const timer = setTimeout(goOn, time - Date.now())
+  // What fails here fails again in `updateWatch`, which reports it.
+  void getWatchState().then(({ isSettled }) => {
+    if (isSettled) goOn()
+  }, goOn)
+  await settled
+  clearTimeout(timer)
+  waiting.delete(goOn)
+}
+
+/**
+ * The occasion of a message, in an app that can have no screen. iOS stops waiting at `end`,
+ * in milliseconds since 1970. A watch that iOS knows later is heard by `followWatch`.
+ */
+export async function updateWatchForMessage(end: number): Promise<void> {
+  if (Platform.OS !== "ios") return
+  followWatch()
+  await waitUntilSettled(Math.min(end, Date.now() + SETTLE_MS))
+  if (Date.now() < end) await updateWatch()
 }
 
 /**
  * Takes the classes away from the watch, when the data of the phone is erased or the server
  * changes. It does not wait and never throws. A document that arrives late has a lower
  * revision, so it brings nothing back. The next start says it again: nothing is remembered.
+ * It leaves without a known watch too: iOS can hold classes that wait for its session.
  */
 export function clearWatch(): void {
-  if (Platform.OS !== "ios" || (known && !known.isAppInstalled)) return
+  if (Platform.OS !== "ios") return
   try {
     const document = buildEmptyDocument({
       ...readLanguageAndZone(),
@@ -230,7 +283,11 @@ export function clearWatch(): void {
 
 /** Test-only: the memory of a start of the app. */
 export function resetWatchForTests(): void {
+  for (const listener of following) listener.remove()
+  following = []
+  waiting.clear()
   known = undefined
+  isChanging = false
   isNewWatch = false
   givenAt = 0
   running = undefined

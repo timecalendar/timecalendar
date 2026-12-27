@@ -21,6 +21,7 @@ import {
   followWatch,
   resetWatchForTests,
   updateWatch,
+  updateWatchForMessage,
 } from "./send"
 
 // The rules of sending, with a false watch and a timetable in memory.
@@ -140,15 +141,23 @@ describe("without a watch that has the app", () => {
     expect(getString(STORAGE_KEYS.watchLastRevision)).toBeUndefined()
   })
 
+  it("the last document is not even read", async () => {
+    await updateWatch()
+    falseWatch.tell(NO_APP)
+    const parse = jest.spyOn(JSON, "parse")
+    await updateWatch()
+    expect(parse).not.toHaveBeenCalled()
+    parse.mockRestore()
+  })
+
   describe("on Android", () => {
     usePlatform("android")
     it("nobody even asks for a watch", async () => {
-      const stop = followWatch()
+      followWatch()
       await updateWatch()
       clearWatch()
       expect(falseWatch).toMatchObject({ questions: 0, sent: [] })
       expect(falseWatch.listeners()).toBe(0)
-      stop()
     })
   })
 })
@@ -261,6 +270,19 @@ describe("the revision", () => {
     expect(saved).toBe(String(NOW))
   })
 
+  it("is a new one after a stop of the app between the revision and the document", async () => {
+    await updateWatch()
+    // The change of a moment ago took it, and the app stopped.
+    const taken = NOW + MINUTE
+    setString(STORAGE_KEYS.watchLastRevision, String(taken))
+    falseWatch.state.keptRevision = null
+    restart()
+    await updateWatch()
+    expect(revisions()).toEqual([NOW, taken + 1])
+    await updateWatch()
+    expect(falseWatch.sent).toHaveLength(2)
+  })
+
   it("starts from the clock when the saved one cannot be read", async () => {
     setString(STORAGE_KEYS.watchLastRevision, "nonsense")
     setString(STORAGE_KEYS.watchLastSent, "nonsense")
@@ -299,8 +321,16 @@ describe("a watch that does not hold the last document", () => {
     },
   )
 
+  it("gets it again when the clock went back, without the hours to wait", async () => {
+    falseWatch.isStoring = false
+    await updateWatch()
+    jest.setSystemTime(NOW - 3 * HOUR)
+    await updateWatch()
+    expect(falseWatch.sent).toHaveLength(2)
+  })
+
   it("does not make the phone answer by itself", async () => {
-    const stop = followWatch()
+    followWatch()
     falseWatch.isStoring = false
     await updateWatch()
     jest.setSystemTime(NOW + 2 * MINUTE)
@@ -308,24 +338,22 @@ describe("a watch that does not hold the last document", () => {
     falseWatch.tell({ isReachable: false })
     await settle()
     expect(falseWatch.sent).toHaveLength(1)
-    stop()
   })
 })
 
 describe("iOS tells that the watch changed", () => {
   it("the app is installed: the document leaves at once, and wakes the face", async () => {
     falseWatch.tell(NO_APP)
-    const stop = followWatch()
+    followWatch()
     await updateWatch()
     falseWatch.tell({ isAppInstalled: true, isWidgetOnFace: true })
     await settle()
     expect(falseWatch.sent).toHaveLength(1)
     expect(wakes()).toEqual([true])
-    stop()
   })
 
   it("another watch, which holds nothing, gets the same document at once", async () => {
-    const stop = followWatch()
+    followWatch()
     await updateWatch()
     falseWatch.tell({ isSettled: false, ...NO_APP, keptRevision: null })
     await settle()
@@ -335,22 +363,38 @@ describe("iOS tells that the watch changed", () => {
     expect(documents()).toHaveLength(2)
     expect(documents()[1]).toEqual(documents()[0])
     expect(wakes()).toEqual([true, true])
-    stop()
+  })
+
+  it("another watch, which holds an older one, gets the same document at once", async () => {
+    followWatch()
+    await updateWatch()
+    falseWatch.tell({ isSettled: false, ...NO_APP, keptRevision: null })
+    falseWatch.tell({
+      isSettled: true,
+      isAppInstalled: true,
+      keptRevision: NOW - DAY,
+    })
+    await settle()
+    expect(revisions()).toEqual([NOW, NOW])
+    expect(wakes()).toEqual([true, true])
+    // It is the watch of the student now.
+    falseWatch.tell({ isReachable: false })
+    await settle()
+    expect(falseWatch.sent).toHaveLength(2)
   })
 
   it("the watch is known, a moment after the start", async () => {
     falseWatch.tell({ isSettled: false, ...NO_APP })
-    const stop = followWatch()
+    followWatch()
     await updateWatch()
     expect(falseWatch.sent).toEqual([])
     falseWatch.tell({ isSettled: true, isAppInstalled: true })
     await settle()
     expect(falseWatch.sent).toHaveLength(1)
-    stop()
   })
 
   it("a watch is ahead: one answer between two occasions, not one each time", async () => {
-    const stop = followWatch()
+    followWatch()
     await updateWatch()
     falseWatch.isStoring = false
     for (let turn = 1; turn <= 5; turn += 1) {
@@ -361,12 +405,42 @@ describe("iOS tells that the watch changed", () => {
     // The next occasion repairs the rest.
     await updateWatch()
     expect(revisions().at(-1)).toBe(NOW + 5 * DAY + 1)
-    stop()
   })
 
-  it("nothing after the end", async () => {
-    followWatch()()
-    expect(falseWatch.listeners()).toBe(0)
+  it.each<[string, () => void]>([
+    [
+      "the first state",
+      () => {
+        restart()
+        followWatch()
+        falseWatch.tell({ isReachable: false })
+      },
+    ],
+    [
+      "a new watch",
+      () => {
+        falseWatch.tell(NO_APP)
+        falseWatch.tell({ isAppInstalled: true })
+      },
+    ],
+  ])(
+    "%s does not use up the answer to a watch that is ahead",
+    async (_, change) => {
+      followWatch()
+      await updateWatch()
+      change()
+      await settle()
+      falseWatch.tell({ keptRevision: NOW + DAY })
+      await settle()
+      expect(revisions()).toEqual([NOW, NOW + DAY + 1])
+    },
+  )
+
+  it("to one listener, however many times the phone follows it", () => {
+    followWatch()
+    const listeners = falseWatch.listeners()
+    followWatch()
+    expect(falseWatch.listeners()).toBe(listeners)
   })
 })
 
@@ -381,6 +455,19 @@ it("leaves a document with a session that is not ready, when this phone has a wa
   // The native part has it: the same does not leave again.
   await updateWatch()
   expect(falseWatch.sent).toHaveLength(2)
+})
+
+it("a message ends its wait with iOS, whatever the watch", async () => {
+  await updateWatch()
+  restart()
+  falseWatch.tell({ isSettled: false, ...NO_APP })
+  setEvents(lesson("algebra", 3))
+  let endedAt = 0
+  void updateWatchForMessage(NOW + 1000).then(() => (endedAt = Date.now()))
+  await jest.advanceTimersByTimeAsync(5000)
+  expect(endedAt).toBe(NOW + 1000)
+  expect(falseWatch.sent).toHaveLength(1)
+  expect(jest.getTimerCount()).toBe(0)
 })
 
 describe("the watch face", () => {
@@ -525,7 +612,7 @@ describe("a failure", () => {
   })
 
   it("without an answer is reported, and so is one that comes later", async () => {
-    const stop = followWatch()
+    followWatch()
     falseWatch.answers = [{ status: "failed", sentBy: [] }]
     await updateWatch()
     falseWatch.failLater("WCErrorDomain 7007")
@@ -533,7 +620,6 @@ describe("a failure", () => {
       "Failed: no answer",
       "Failed: context WCErrorDomain 7007",
     ])
-    stop()
   })
 
   it("to read the database sends nothing, and the watch keeps what it has", async () => {
@@ -614,10 +700,30 @@ describe("the erase of the data and the change of server", () => {
     expect(reported()).toEqual(["Failed: erase"])
   })
 
-  it("send nothing to a watch without the app", async () => {
-    falseWatch.tell(NO_APP)
+  it("replace a document that waits in iOS, when the session could not start", async () => {
+    await updateWatch()
+    restart()
+    falseWatch.tell({ isSettled: false, ...NO_APP })
+    falseWatch.answers = [{ status: "waiting", bytes: 0, sentBy: [] }]
+    setEvents(lesson("algebra", 3))
+    await updateWatch()
+    // The activation failed. iOS knows of no app, and still has the classes.
+    falseWatch.tell({ isSettled: true })
     await updateWatch()
     clearWatch()
-    expect(falseWatch.sent).toEqual([])
+    expect(documents().map(({ state }) => state)).toEqual([
+      "ready",
+      "ready",
+      "empty",
+    ])
+  })
+
+  it("report nothing without a watch", async () => {
+    falseWatch.tell(NO_APP)
+    await updateWatch()
+    falseWatch.answers = [{ status: "noWatch", bytes: 0, sentBy: [] }]
+    clearWatch()
+    await settle()
+    expect(reported()).toEqual([])
   })
 })

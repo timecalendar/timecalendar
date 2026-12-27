@@ -11,7 +11,7 @@ import {
 import { startClassMarks } from "@/features/class-marks/data"
 import { isBackendResetCut } from "@/features/environment/data/reset-cut"
 import { isLegacyImportSettled } from "@/features/legacy-migration/data/runtime"
-import { updateWatch } from "@/features/watch/data"
+import { updateWatchForMessage } from "@/features/watch/data"
 import {
   readWidgetSnapshot,
   setWidgetSnapshot,
@@ -22,20 +22,23 @@ import { initializeSchema } from "@/startup"
 import { reportFailure } from "./failures"
 import { type MessageResult, recordBackgroundStep } from "./native-bridge"
 
-type Receiver = (summary: WidgetSnapshotV1) => Promise<void>
+type Receiver = (summary: WidgetSnapshotV1, end: number) => Promise<void>
 
 /** Who gets the next classes after a refresh in the background. None waits for another. */
 const RECEIVERS: Readonly<Record<string, Receiver>> = {
   widgets: (summary) => setWidgetSnapshot(JSON.stringify(summary)),
   // It reads its own 14 days, only for a student who has a watch.
-  watch: updateWatch,
+  watch: (_, end) => updateWatchForMessage(end),
 }
 
-async function giveToAll(summary: WidgetSnapshotV1): Promise<void> {
+async function giveToAll(
+  summary: WidgetSnapshotV1,
+  end: number,
+): Promise<void> {
   await Promise.all(
     Object.entries(RECEIVERS).map(async ([name, give]) => {
       try {
-        await give(summary)
+        await give(summary, end)
         recordBackgroundStep(`${name} done`)
       } catch {
         reportFailure(name)
@@ -61,7 +64,7 @@ async function giveSummaryOnce(
     const summary = readWidgetSnapshot()
     recordBackgroundStep("summary read")
     if (Date.now() >= end) return "too late"
-    lastGiven = { refresh, done: giveToAll(summary) }
+    lastGiven = { refresh, done: giveToAll(summary, end) }
   }
   await lastGiven.done
   return "given"
