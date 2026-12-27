@@ -480,7 +480,9 @@ describe("the custom page", () => {
     expect(
       await said("Toutes les 2 semaines, le lundi et le jeudi"),
     ).toBeVisible()
-    expect(await said("jeu. 15 oct., lun. 26 oct., jeu. 29 oct.")).toBeVisible()
+    expect(await said(/^Prochaines dates/)).toHaveTextContent(
+      "Prochaines dates : jeu. 15 oct., lun. 26 oct., jeu. 29 oct.",
+    )
     await click("Appliquer")
     expect(await repeatLine()).toHaveTextContent(
       "Toutes les 2 semaines, lun. et jeu.",
@@ -498,9 +500,9 @@ describe("the custom page", () => {
     await openNew()
     await fill("Date de début", "2026-12-24")
     await pickRepeat(/^Personnaliser/)
-    expect(
-      await said("jeu. 24 déc. 2026, jeu. 31 déc. 2026, jeu. 7 janv. 2027"),
-    ).toBeVisible()
+    expect(await said(/^Prochaines dates/)).toHaveTextContent(
+      "Prochaines dates : jeu. 24 déc. 2026, jeu. 31 déc. 2026, jeu. 7 janv. 2027",
+    )
   })
 
   it("changes nothing when it is left", async () => {

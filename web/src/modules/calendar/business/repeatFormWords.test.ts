@@ -119,7 +119,7 @@ describe("the dates of the form", () => {
     ],
     ["of nothing", [], [], []],
   ])("lists dates %s", (_, dates, fr, en) => {
-    expect(listedDates(dates, "fr")).toBe(fr.map(inOnePiece).join(", "))
-    expect(listedDates(dates, "en")).toBe(en.map(inOnePiece).join(", "))
+    expect(listedDates(dates, "fr")).toEqual(fr)
+    expect(listedDates(dates, "en")).toEqual(en)
   })
 })

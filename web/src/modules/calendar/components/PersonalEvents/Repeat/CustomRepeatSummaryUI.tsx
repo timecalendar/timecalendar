@@ -2,6 +2,7 @@ import RepeatRounded from "@mui/icons-material/RepeatRounded"
 import Box from "@mui/material/Box"
 import Typography from "@mui/material/Typography"
 import type { RepeatForm } from "@timecalendar/client-core/events"
+import { Fragment } from "react"
 import { Trans, useTranslation } from "react-i18next"
 import { listedDates } from "../../../business/repeatFormWords"
 import { summaryText } from "../../../business/repeatWords"
@@ -53,13 +54,23 @@ export function CustomRepeatSummaryUI({
             <Trans
               t={t}
               i18nKey="page.next"
-              values={{ count: next.length, dates }}
+              values={{ count: next.length }}
               components={{
-                strong: (
+                dates: (
                   <Box
                     component="strong"
                     sx={{ color: "text.primary", fontWeight: 500 }}
-                  />
+                  >
+                    {dates.map((date, index) => (
+                      <Fragment key={date}>
+                        {index > 0 && " "}
+                        {/* Goes to the next line whole, unless it is wider than one. */}
+                        <Box component="span" sx={{ display: "inline-block" }}>
+                          {index < dates.length - 1 ? `${date},` : date}
+                        </Box>
+                      </Fragment>
+                    ))}
+                  </Box>
                 ),
               }}
             />

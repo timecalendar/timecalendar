@@ -49,7 +49,7 @@
       "year": "{every, plural, one {an} other {ans}}"
     },
     "days": "Jours",
-    "next": "{count, plural, one {Prochaine date} other {Prochaines dates}} : <strong>{dates}</strong>",
+    "next": "{count, plural, one {Prochaine date} other {Prochaines dates}} : <dates/>",
     "apply": "Appliquer",
     "cancel": "Annuler"
   }

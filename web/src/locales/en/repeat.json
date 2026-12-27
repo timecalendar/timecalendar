@@ -49,7 +49,7 @@
       "year": "{every, plural, one {year} other {years}}"
     },
     "days": "Days",
-    "next": "{count, plural, one {Next date} other {Next dates}}: <strong>{dates}</strong>",
+    "next": "{count, plural, one {Next date} other {Next dates}}: <dates/>",
     "apply": "Apply",
     "cancel": "Cancel"
   }
