@@ -84,7 +84,13 @@ async function listFiles(folder, prefix = "") {
   return files.flat()
 }
 
-function infoPlists({ displayName, bundleIdentifier, version, buildNumber }) {
+function infoPlists({
+  displayName,
+  bundleIdentifier,
+  version,
+  buildNumber,
+  recordsSteps = false,
+}) {
   const widget = {
     ...extensionInfoPlist({
       displayName,
@@ -93,6 +99,8 @@ function infoPlists({ displayName, bundleIdentifier, version, buildNumber }) {
       buildNumber,
     }),
     ITSAppUsesNonExemptEncryption: false,
+    // The recorder of the trial (core/Sources/WatchCore/StepLog.swift).
+    RecordsBackgroundSteps: recordsSteps,
   }
   const { NSExtension: _, ...app } = widget
   return {
@@ -133,6 +141,10 @@ async function writeWatchFiles(platformProjectRoot, { icon, ...options }) {
     path.join(platformProjectRoot, WATCH_APP.name, ICON_SET, "icon.png"),
   )
 }
+
+/** The same rule as `parseBackendEnvironmentCapability`: anything unknown is production. */
+const isTestBuild = ({ extra }) =>
+  ["development", "preview"].includes(extra?.backendEnvironmentCapability)
 
 const isOurs = (id) => String(id).startsWith(ID_PREFIX)
 
@@ -429,6 +441,7 @@ module.exports = function withWatchApp(config) {
         version: config.version ?? "1.0.0",
         buildNumber: config.ios?.buildNumber ?? "1",
         icon: path.resolve(projectRoot, config.icon),
+        recordsSteps: isTestBuild(config),
       })
       return mod
     },
