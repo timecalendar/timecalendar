@@ -92,9 +92,9 @@ function AndroidTabs({ children }: { children: ReactNode }) {
         testID: `tab-${key}`,
       }))}
       activeIndex={openTab}
-      onSelect={(index) => {
+      onSelect={(index, again) => {
         const tab = TABS[index]
-        if (index === openTab) popOpenTab(navigation)
+        if (again) popOpenTab(navigation)
         else if (tab) router.navigate(tab.href)
       }}
     >

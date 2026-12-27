@@ -1028,8 +1028,6 @@ describe("Home under Android's floating tab bar", () => {
     ).toBe(80 + Spacing.four)
 
     const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo")
-    await fireEvent(screen.getByTestId("tab-calendar"), "click")
-    expect(scrollTo).not.toHaveBeenCalled()
     await fireEvent(screen.getByTestId("tab-home"), "click")
     expect(scrollTo).toHaveBeenCalledWith({ y: 0 })
   })

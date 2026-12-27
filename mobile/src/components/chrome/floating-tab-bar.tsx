@@ -152,7 +152,8 @@ export function FloatingTabBar({
 }: {
   tabs: readonly FloatingTab[]
   activeIndex: number
-  onSelect: (index: number) => void
+  /** `again` is true for the open tab, when no other page is on its way. */
+  onSelect: (index: number, again: boolean) => void
   blurTarget: RefObject<ViewInstance | null>
   /** From the bottom of the screen to the bar. */
   bottom: number
@@ -169,6 +170,8 @@ export function FloatingTabBar({
   const trail = useSharedValue(activeIndex)
   const pressed = useSharedValue(NONE)
   const grabbed = useSharedValue(0)
+  /** The tab a finger came down on. */
+  const start = useSharedValue(NONE)
   /** The tab under a sliding finger. */
   const over = useSharedValue(NONE)
   /** The tab the finger asked for, until its page is there. */
@@ -185,15 +188,28 @@ export function FloatingTabBar({
   }
 
   const [request, setRequest] = useState<{ index: number }>()
-  const select = (index: number) => {
-    setRequest({ index })
-    onSelect(index)
+  const select = (index: number, again: boolean) => {
+    if (!again) setRequest({ index })
+    onSelect(index, again)
+  }
+  // Two quick taps can choose the open tab while the page of the first one is
+  // still on its way. That is a way back, not the open tab chosen again.
+  const isOpen = (index: number) => {
+    "worklet"
+    return index === activeIndex && asked.get() === NONE
   }
   const choose = (index: number) => {
     "worklet"
-    asked.set(index)
+    const again = isOpen(index)
+    if (!again) asked.set(index)
     moveTo(index)
-    scheduleOnRN(select, index)
+    scheduleOnRN(select, index, again)
+  }
+  /** From TalkBack or a keyboard, on the JavaScript thread. */
+  const click = (index: number) => {
+    const again = isOpen(index)
+    if (!again) asked.set(index)
+    select(index, again)
   }
 
   // The page changed, from the bar or without it (a link, the back gesture).
@@ -243,8 +259,12 @@ export function FloatingTabBar({
     .withTestId("floating-tab-bar-slide")
     .activeOffsetX([-Spacing.two, Spacing.two])
     .failOffsetY([-Spacing.four, Spacing.four])
+    .onBegin((event) => {
+      start.set(Math.round(positionAt(event.x)))
+    })
     .onStart((event) => {
-      over.set(Math.round(positionAt(event.x)))
+      over.set(start.get())
+      reach(Math.round(positionAt(event.x)))
       if (!reduced) grabbed.set(withSpring(1, GRAB))
     })
     .onUpdate((event) => {
@@ -256,8 +276,8 @@ export function FloatingTabBar({
       // The finger can lift further than the last update.
       const index = Math.round(positionAt(event.x))
       if (success) reach(index)
-      if (success && index !== activeIndex) choose(index)
-      else moveTo(activeIndex)
+      if (success && !isOpen(index)) choose(index)
+      else moveTo(asked.get() === NONE ? activeIndex : asked.get())
     })
     .onFinalize(() => {
       over.set(NONE)
@@ -328,7 +348,7 @@ export function FloatingTabBar({
                   width={cell}
                   lead={lead}
                   pressed={pressed}
-                  onSelect={() => select(index)}
+                  onSelect={() => click(index)}
                 />
               ))}
             </View>

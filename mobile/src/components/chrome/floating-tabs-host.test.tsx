@@ -53,7 +53,7 @@ const host = (activeIndex: number, bottom: number) => (
 )
 
 type Handlers = Record<
-  "onStart" | "onUpdate" | "onEnd" | "onFinalize",
+  "onBegin" | "onStart" | "onUpdate" | "onEnd" | "onFinalize",
   (event: { x: number }, success?: boolean) => void
 >
 const gesture = (name: "tap" | "slide") =>
@@ -90,17 +90,34 @@ describe("FloatingTabsHost", () => {
       "tab-home",
     )
     await act(async () => gesture("tap").onEnd({ x: middle(2) }, true))
-    expect(onSelect).toHaveBeenLastCalledWith(2)
+    expect(onSelect).toHaveBeenLastCalledWith(2, false)
     expect(onReselectHome).not.toHaveBeenCalled()
+    await screen.rerender(host(2, 24))
+    await screen.rerender(host(0, 24))
 
     await act(async () => gesture("tap").onEnd({ x: middle(0) }, true))
+    expect(onSelect).toHaveBeenLastCalledWith(0, true)
     expect(onReselectHome).toHaveBeenCalledTimes(1)
   })
+
+  it.each(["tap", "slide"] as const)(
+    "goes back to the open tab with a %s made before the page of the first tap comes",
+    async (name) => {
+      await render(host(0, 24))
+      await act(async () => gesture("tap").onEnd({ x: middle(1) }, true))
+      await act(async () => gesture(name).onEnd({ x: middle(0) }, true))
+      expect(onSelect.mock.calls).toEqual([
+        [1, false],
+        [0, false],
+      ])
+      expect(onReselectHome).not.toHaveBeenCalled()
+    },
+  )
 
   it("opens the tab that TalkBack or a keyboard clicks", async () => {
     await render(host(0, 24))
     await fireEvent(screen.getByTestId("tab-calendar"), "click")
-    expect(onSelect).toHaveBeenCalledWith(1)
+    expect(onSelect).toHaveBeenCalledWith(1, false)
   })
 
   it("ticks at each tab a finger reaches, and opens the one it lifts from", async () => {
@@ -108,7 +125,8 @@ describe("FloatingTabsHost", () => {
     await render(host(0, 24))
     await act(async () => {
       const slide = gesture("slide")
-      slide.onStart({ x: middle(0) })
+      slide.onBegin({ x: middle(0) })
+      slide.onStart({ x: middle(0) + 5 })
       slide.onUpdate({ x: middle(0) + 5 })
       expect(tick).not.toHaveBeenCalled()
       slide.onUpdate({ x: middle(1) })
@@ -119,7 +137,7 @@ describe("FloatingTabsHost", () => {
       slide.onFinalize({ x: middle(2) }, true)
     })
     expect(tick).toHaveBeenCalledTimes(2)
-    expect(onSelect.mock.calls).toEqual([[2]])
+    expect(onSelect.mock.calls).toEqual([[2, false]])
     tick.mockRestore()
   })
 
@@ -128,12 +146,25 @@ describe("FloatingTabsHost", () => {
     await render(host(0, 24))
     await act(async () => {
       const slide = gesture("slide")
-      slide.onStart({ x: middle(2) })
+      slide.onBegin({ x: middle(2) })
+      slide.onStart({ x: middle(2) + 5 })
       slide.onUpdate({ x: middle(2) + 10 })
       slide.onEnd({ x: middle(2) + 10 }, true)
     })
     expect(tick).not.toHaveBeenCalled()
-    expect(onSelect.mock.calls).toEqual([[2]])
+    expect(onSelect.mock.calls).toEqual([[2, false]])
+    tick.mockRestore()
+  })
+
+  it("ticks when the slide is recognised in the next tab already", async () => {
+    const tick = jest.spyOn(haptics, "segmentTick").mockReturnValue(undefined)
+    await render(host(0, 24))
+    const edge = (middle(0) + middle(1)) / 2
+    await act(async () => {
+      gesture("slide").onBegin({ x: edge - 4 })
+      gesture("slide").onStart({ x: edge + 4 })
+    })
+    expect(tick).toHaveBeenCalledTimes(1)
     tick.mockRestore()
   })
 
@@ -193,6 +224,13 @@ describe("FloatingTabsHost", () => {
       await screen.rerender(host(1, 24))
       await pass(2_000)
       expect(await highlighted(1)).toEqual(["calendar"])
+      await screen.rerender(host(0, 24))
+      expect(await highlighted(0)).toEqual(["home"])
+    })
+
+    it("follows the page that comes right after the open tab is chosen again", async () => {
+      await render(host(1, 24))
+      await tap(1)
       await screen.rerender(host(0, 24))
       expect(await highlighted(0)).toEqual(["home"])
     })

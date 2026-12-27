@@ -43,7 +43,8 @@ export function FloatingTabsHost({
 }: {
   tabs: readonly FloatingTab[]
   activeIndex: number
-  onSelect: (index: number) => void
+  /** `again` is true for the open tab, when no other page is on its way. */
+  onSelect: (index: number, again: boolean) => void
   children: ReactNode
 }) {
   const insets = use(SafeAreaInsetsContext) ?? NO_INSETS
@@ -65,10 +66,10 @@ export function FloatingTabsHost({
       <FloatingTabBar
         tabs={tabs}
         activeIndex={activeIndex}
-        onSelect={(index) => {
+        onSelect={(index, again) => {
           const chosen = tabs[index]
-          if (index === activeIndex && chosen) reselection.emit(chosen.key)
-          onSelect(index)
+          if (again && chosen) reselection.emit(chosen.key)
+          onSelect(index, again)
         }}
         blurTarget={pages}
         bottom={bottom}
