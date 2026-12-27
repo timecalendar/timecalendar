@@ -2,11 +2,15 @@ name: CI watch link
 
 # The Swift rules of mobile/modules/watch-link, with a false session. A Mac, because
 # Foundation on Linux has no compression. It builds no app and takes about a minute.
+# The receiver of the watch app is tested here too, with what the iPhone's side packs.
 on:
   push:
     paths:
       - "mobile/modules/watch-link/ios/**"
       - "mobile/modules/watch-link/tests/**"
+      - "mobile/watch/app/Phone/**"
+      - "mobile/watch/core/Sources/**"
+      - "mobile/watch/tests/**"
       - ".github/workflows/ci-watch-link.yml"
 
 permissions:
@@ -37,3 +41,14 @@ jobs:
         run: |
           xcrun -sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios16.4-simulator \
             ios/Watch{Build,Envelope,LinkCore}.swift ios/PhoneWatchLink.swift
+
+      - name: Test the receiver of the watch with what the iPhone packs
+        run: |
+          swiftc -target arm64-apple-macos14 -parse-as-library -emit-library -static \
+            -emit-module -module-name WatchCore \
+            -emit-module-path "$RUNNER_TEMP/WatchCore.swiftmodule" \
+            -o "$RUNNER_TEMP/libWatchCore.a" ../../watch/core/Sources/WatchCore/*.swift
+          swiftc -target arm64-apple-macos14 -I "$RUNNER_TEMP" -L "$RUNNER_TEMP" -lWatchCore \
+            ../../watch/app/Phone/Phone{Message,Receiver}.swift ios/WatchEnvelope.swift \
+            ../../watch/tests/main.swift -o "$RUNNER_TEMP/receiver"
+          "$RUNNER_TEMP/receiver"

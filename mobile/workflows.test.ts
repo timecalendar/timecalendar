@@ -160,12 +160,44 @@ describe("the build with the watch app", () => {
     ["mobile/watch/README.md", false],
     ["mobile/watch/core/Tests/WatchCoreTests/DayTests.swift", false],
     ["mobile/watch/contract/examples/holiday.json", false],
+    ["mobile/watch/tests/main.swift", false],
     ["mobile/src/app/_layout.tsx", false],
     ["mobile/package.json", false],
   ])("after a change of %s: %s", (file, isBuilt) => {
     expect(starts(pushPaths(readWorkflow("ci-mobile-watch.yml")), file)).toBe(
       isBuilt,
     )
+  })
+})
+
+describe("the fixed screens of the watch pictures", () => {
+  it("are compiled by the CI of the watch app alone, never for a store", () => {
+    const folder = path.join(__dirname, "../.github/workflows")
+    const files = [
+      ...fs.readdirSync(folder).map((name) => path.join(folder, name)),
+      path.join(__dirname, "watch/app.plugin.js"),
+      path.join(__dirname, "app.config.ts"),
+      path.join(__dirname, "mobile-release.config.json"),
+    ]
+    const asking = files.filter((file) =>
+      fs.readFileSync(file, "utf8").includes("WATCH_PICTURES"),
+    )
+    expect(asking.map((file) => path.basename(file))).toEqual([
+      "ci-mobile-watch.yml",
+    ])
+    // The archive of that workflow is the program of a store.
+    const { jobs } = readWorkflow("ci-mobile-watch.yml")
+    expect(JSON.stringify(jobs.archive)).not.toContain("WATCH_PICTURES")
+  })
+
+  it("are nowhere else in the program", () => {
+    const app = path.join(__dirname, "watch/app")
+    const picture = fs.readFileSync(
+      path.join(app, "Screens/Picture.swift"),
+      "utf8",
+    )
+    expect(picture.startsWith("#if WATCH_PICTURES\n")).toBe(true)
+    expect(picture.trimEnd().endsWith("\n#endif")).toBe(true)
   })
 })
 

@@ -2,8 +2,8 @@ name: CI watch app
 
 # The iPhone app with the Apple Watch app inside, as a store build makes it, but
 # without a certificate: an archive that a script reads, and the watch app started on
-# the smallest and the largest watch. The switch of the stores is watch/channels.json
-# (mobile/watch/README.md); here the watch app is always in the build.
+# the smallest and the largest watch, with pictures of its screens. The switch of the
+# stores is watch/channels.json (mobile/watch/README.md); here the watch app is always in the build.
 on:
   workflow_dispatch:
   push:
@@ -13,6 +13,7 @@ on:
       - "!mobile/watch/**/*.test.ts"
       # Not in the build. ci-watch-core.yml runs them.
       - "!mobile/watch/core/Tests/**"
+      - "!mobile/watch/tests/**"
       - "!mobile/watch/contract/**"
       # The plugin of the watch app uses functions of this one.
       - "mobile/modules/schedule-widget/app.plugin.js"
@@ -110,7 +111,7 @@ jobs:
   start:
     name: Start the watch app on the smallest and the largest watch
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -139,10 +140,12 @@ jobs:
           set -euo pipefail
           log="$RUNNER_TEMP/build.log"
           # The target: Xcode builds the iPhone app too for a scheme of the watch app.
+          # Only this build can show the fixed screens of the pictures.
           xcodebuild build \
             -project TimeCalendarDev.xcodeproj -target TimeCalendarWatch \
             -configuration Release -sdk watchsimulator \
             SYMROOT="$PWD/build" OBJROOT="$PWD/build/objects" CODE_SIGNING_ALLOWED=NO \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) WATCH_PICTURES' \
             > "$log" 2>&1 || {
               grep -n 'error:' "$log" | head -n 30
               tail -n 30 "$log"
@@ -153,7 +156,7 @@ jobs:
       - name: Download watchOS 10.0
         run: xcodebuild -downloadPlatform watchOS -buildVersion 10.0 > /dev/null
 
-      - name: Start it on the oldest and the newest watchOS
+      - name: Start it on the oldest and the newest watchOS, and take the pictures
         run: |
           set -euo pipefail
           app=mobile/ios/build/Release-watchsimulator/TimeCalendarWatch.app
@@ -162,25 +165,23 @@ jobs:
             [.runtimes[] | select(.isAvailable and .platform == "watchOS")]
             | max_by(.version | split(".") | map(tonumber)) | .identifier')"
           mkdir "$RUNNER_TEMP/screens"
+          # start <watch> <watchOS> <pictures whose name contains this>
           start() {
-            local watch screen="$RUNNER_TEMP/screens/$1-${2##*.}.png"
-            echo "== $1 on $2"
+            local watch screens="$RUNNER_TEMP/screens/$1-${2##*.}"
+            mkdir "$screens"
             watch="$(xcrun simctl create "$1" \
               "com.apple.CoreSimulator.SimDeviceType.Apple-Watch-$1" "$2")"
             xcrun simctl bootstatus "$watch" -b > /dev/null
             xcrun simctl install "$watch" "$app"
-            xcrun simctl launch "$watch" "$id"
-            sleep 10
-            xcrun simctl io "$watch" screenshot "$screen"
-            # An app that crashed is not in this list any more.
-            xcrun simctl spawn "$watch" launchctl list | grep -F "$id"
+            mobile/watch/pictures/take.sh "$watch" "$id" "$screens" "$3"
             xcrun simctl shutdown "$watch"
           }
+          # One watch at a time: two are slower, and the oldest watchOS then stops showing the app.
           oldest=com.apple.CoreSimulator.SimRuntime.watchOS-10-0
-          start SE-40mm-2nd-generation "$oldest"
-          start Ultra-2-49mm "$oldest"
-          start SE-3-40mm "$newest"
-          start Ultra-3-49mm "$newest"
+          start SE-40mm-2nd-generation "$oldest" fr-usual
+          start Ultra-2-49mm "$oldest" fr-usual
+          start SE-3-40mm "$newest" ""
+          start Ultra-3-49mm "$newest" ""
 
       - name: Keep the screens
         if: always()

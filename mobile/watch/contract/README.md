@@ -54,10 +54,10 @@ exams, tasks). The watch applies only the rules of time.
   exception: a late copy never brings classes back.
 - **A revision of the future** is repaired by the iPhone, never by the watch. It is left by an iPhone
   whose date was once wrong and whose app was then installed again.
-  - The watch (T07, through the module of T09): in every build, the context that it sends back holds
+  - The watch (`../app/Phone/`): in every build, the context that it sends back holds
     `kept`, the revision of the stored document, also after it refused one. The steps of the
     recorder, which only test builds send, are something else. The key is absent when nothing is
-    stored. It needs `Int64`.
+    stored, or when the file is damaged. It needs `Int64`.
   - The iPhone (T06): it reads it as `keptRevision` in `getWatchState()`. Its next revision is the
     largest of its clock, its own last one plus one, and `keptRevision` plus one. When
     `keptRevision` is higher than its own last one, it sends again.
@@ -77,9 +77,23 @@ exams, tasks). The watch applies only the rules of time.
 - **`empty`** has no event. Its other fields are still there: put the instant of the sending in
   `through`.
 - **`version`** is exactly 1. With a higher one, the watch keeps what it has and asks for an update
-  of its app. A lower one is unreadable.
+  of its app. A lower one is unreadable. `revision` stays a number at the same place in every
+  version: a watch that went back to an older app reads it alone in its stored file.
 - **A new version** needs a new reader on the watch first. A field that is added without a new
   version is ignored by the readers of today.
+
+## The steps, in test builds
+
+The answer of the watch also holds the steps that it recorded, 200 at most for the app and 200 for
+its widget, in the order of time:
+
+```json
+[{ "name": "document stored", "at": 1797231605123, "revision": 1797000000000 }]
+```
+
+`at` is in milliseconds since 1970. `revision` is there when the step is about a document. The
+watch records them when `RecordsBackgroundSteps` is true in its `Info.plist`: `app.plugin.js`
+writes it from `backendEnvironmentCapability`, the same rule as the iPhone.
 
 ## The examples
 

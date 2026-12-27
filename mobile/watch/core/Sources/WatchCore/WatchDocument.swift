@@ -73,8 +73,8 @@ public enum Language: Sendable {
 /// What a file or a message contains.
 public enum Reading: Equatable, Sendable {
   case document(WatchDocument)
-  /// Made for a newer watch app.
-  case newerVersion
+  /// Made for a newer watch app. Its revision is null when it cannot be read alone.
+  case newerVersion(revision: Int64?)
   case unreadable
 
   public init(_ data: Data) {
@@ -86,7 +86,7 @@ public enum Reading: Equatable, Sendable {
       return
     }
     guard version <= WatchDocument.supportedVersion else {
-      self = .newerVersion
+      self = .newerVersion(revision: Self.revision(of: data))
       return
     }
     guard version == WatchDocument.supportedVersion,
@@ -98,7 +98,13 @@ public enum Reading: Equatable, Sendable {
     self = .document(document)
   }
 
+  /// The revision alone, of any version, or null.
+  public static func revision(of data: Data) -> Int64? {
+    (try? JSONDecoder().decode(Revision.self, from: data))?.revision
+  }
+
   private struct Version: Decodable { let version: Int }
+  private struct Revision: Decodable { let revision: Int64 }
 
   /// "2026-12-14T08:00:00+01:00", or what `toISOString` writes in TypeScript.
   @Sendable private static func instant(from decoder: Decoder) throws -> Date {
@@ -258,12 +264,13 @@ public enum Arrival: Equatable, Sendable {
   case needsUpdate
   case unreadable
 
-  public init(_ data: Data, stored: WatchDocument?) {
+  /// `stored` is the revision of the stored document, or null when there is none.
+  public init(_ data: Data, stored: Int64?) {
     switch Reading(data) {
     case .newerVersion: self = .needsUpdate
     case .unreadable: self = .unreadable
     case .document(let received):
-      if let stored, received.revision <= stored.revision {
+      if let stored, received.revision <= stored {
         self = .notNewer
       } else {
         self = .keep(received)

@@ -46,6 +46,13 @@ public struct Agenda: Equatable, Sendable {
   }
 }
 
+extension Agenda {
+  /// The instant of a screen that SwiftUI draws again each minute. It first asks for the beginning
+  /// of the minute, when a class that is over since was still in progress. It asks for the dimmed
+  /// screens before their time.
+  public static func instant(asked: Date, now: Date = Date()) -> Date { max(asked, now) }
+}
+
 public struct AgendaDay: Equatable, Identifiable, Sendable {
   public let day: Day
   public let distance: DayDistance
