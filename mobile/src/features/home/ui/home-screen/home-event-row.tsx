@@ -164,6 +164,7 @@ export function HomeEventRow({
                 past={past}
                 progress={progress}
                 note={note}
+                countdown={focus !== undefined}
                 hours={
                   layout.hours === "above" ? (
                     <RowHours event={event} agenda={agenda} allDay={allDay} />
@@ -291,6 +292,7 @@ function RowText({
   past,
   progress,
   note,
+  countdown,
   hours,
   noteFits,
 }: {
@@ -299,6 +301,8 @@ function RowText({
   past: boolean
   progress: ChecklistProgress | undefined
   note: string | undefined
+  /** The note is the time left or to wait: it takes the color of the title. */
+  countdown: boolean
   hours: ReactNode
   noteFits: boolean
 }) {
@@ -314,7 +318,10 @@ function RowText({
       <ThemedText
         testID={`home-event-note-${id}`}
         type="footnote"
-        style={[styles.tabular, { color: colors.secondary }]}
+        style={[
+          styles.tabular,
+          { color: countdown ? colors.text : colors.secondary },
+        ]}
       >
         {note}
       </ThemedText>
