@@ -37,7 +37,7 @@ struct FaceProvider: TimelineProvider {
     let content = content
     let cards = FaceCards(from: Date(), content, Self.words)
     if case .document(let document) = content {
-      StepLog.widget.record("face redrawn", revision: document.revision)
+      StepLog.widget.record("face prepared", revision: document.revision)
     }
     completion(
       Timeline(

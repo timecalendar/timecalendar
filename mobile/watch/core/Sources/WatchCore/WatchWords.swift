@@ -36,13 +36,22 @@ public struct WatchWords: Equatable, Sendable {
   public func hour(_ instant: Date) -> String { hour(instant, saysHalf: true) }
 
   func hour(_ instant: Date, saysHalf: Bool) -> String {
-    let localSeconds =
-      instant.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: instant))
-    let minutes = Int((localSeconds / 60).rounded(.down).truncatingRemainder(dividingBy: 24 * 60))
+    let minutes = minuteOfDay(instant)
     let (hour, minute) = (minutes / 60, twoDigits(minutes % 60))
     guard uses12HourClock else { return "\(twoDigits(hour)):\(minute)" }
     let half = saysHalf ? (hour < 12 ? " AM" : " PM") : ""
     return "\(hour % 12 == 0 ? 12 : hour % 12):\(minute)\(half)"
+  }
+
+  /// From 7:00 to 18:59, each hour of the 12-hour clock comes once: "9:00" is in the morning.
+  func isClearWithoutHalf(_ instant: Date) -> Bool {
+    (7 * 60..<19 * 60).contains(minuteOfDay(instant))
+  }
+
+  private func minuteOfDay(_ instant: Date) -> Int {
+    let localSeconds =
+      instant.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: instant))
+    return Int((localSeconds / 60).rounded(.down).truncatingRemainder(dividingBy: 24 * 60))
   }
 
   /// "08:00 – 10:00"

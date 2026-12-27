@@ -23,7 +23,7 @@ struct RectangularFace: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .faceStyle(card, opens: card.event)
+    .faceStyle(card)
     .containerBackground(for: .widget) {
       // Behind the card of the Smart Stack. A watch face has no background here.
       if let event = card.event, !isDimmed {

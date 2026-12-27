@@ -13,6 +13,11 @@ public struct FaceCard: Equatable, Sendable {
   /// Shows a warning sign: the data is old, or has hours that could not be read.
   public private(set) var isToCheck = false
   public private(set) var sign: Sign?
+  /// What a press opens. When several classes begin together, it is the list, which has them all.
+  public var link: FaceLink {
+    guard let event, others == 0 else { return .list }
+    return .event(event.uid)
+  }
   /// From this instant, the card asks to come first in the Smart Stack.
   private(set) var risesAt: Date?
 
@@ -109,11 +114,14 @@ public struct FaceCards: Equatable, Sendable {
     }
     // The system can be late. After the last change that it knows, the face would show a class of
     // the past as the next one.
-    if let end = timeline.endsAt {
+    let longest = FaceTimeline.longest
+    if timeline.endsAt != nil || entries.count > longest {
+      let end = entries[longest - 1].date
+      entries = Array(entries.prefix(longest - 1))
       entries.append(Entry(date: end, card: .openApp(words), isSoon: false))
     }
     self.entries = entries
-    askAgainAt = timeline.askAgainAt
+    askAgainAt = FaceTimeline.askAgain(from: now, entries.map(\.date))
   }
 }
 

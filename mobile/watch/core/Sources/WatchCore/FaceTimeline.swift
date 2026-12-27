@@ -34,9 +34,13 @@ public struct FaceTimeline: Equatable, Sendable {
     self.entries = entries
     self.endsAt = endsAt
 
+    askAgainAt = Self.askAgain(from: now, entries.map(\.date))
+  }
+
+  /// Halfway, and after a day at the latest.
+  static func askAgain(from now: Date, _ dates: [Date]) -> Date {
     let aDayLater = now + 24 * 60 * 60
-    let halfway = entries.count > 1 ? entries[entries.count / 2].date : aDayLater
-    askAgainAt = min(halfway, aDayLater)
+    return dates.count > 1 ? min(dates[dates.count / 2], aDayLater) : aDayLater
   }
 }
 

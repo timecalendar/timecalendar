@@ -172,14 +172,13 @@ import Testing
   func aRoomIsCutBetweenTwoWords(_ room: String, _ cuts: [String]) {
     let event = event("a", monday + 36_000, minutes: 60, room: room)
     let text = FaceText(Face(at: monday, document([event])), watch)
-    #expect(text.small == room)
-    #expect(text.smallCuts == cuts)
+    #expect(text.besideHour(isPrivate: false) == [room] + cuts)
   }
 
   @Test func aLongListOfRoomsHasFewBeginnings() {
     let rooms = (100..<200).map { "A\($0)" }.joined(separator: ", ")
     let event = event("a", monday + 36_000, minutes: 60, room: rooms)
-    let cuts = FaceText(Face(at: monday, document([event])), watch).smallCuts
+    let cuts = FaceText(Face(at: monday, document([event])), watch).roomCuts
     #expect(cuts.first == "A100, A101, A102, A103, A104, A105…")
     #expect(cuts.last == "A100…")
   }
@@ -189,8 +188,68 @@ import Testing
     let ten = monday + 36_000
     let text = FaceText(
       Face(at: monday, document([event("a", ten, minutes: 60), event("b", ten, minutes: 60)])), watch)
-    #expect(text.small == "2 cours")
-    #expect(text.smallCuts == [])
+    #expect(text.besideHour(isPrivate: false) == ["2 cours"])
+  }
+
+  /// Each class is announced, asks to come first, begins, and leaves after ten minutes.
+  @Test(arguments: [15, 20, 100])
+  func theSystemNeverGetsMoreThan60Entries(_ count: Int) {
+    let events = (0..<count).map { event("\($0)", monday + Double($0 + 1) * 3600, minutes: 50) }
+    let document = document(events)
+    let cards = FaceCards(from: monday, .document(document), watch)
+    let dates = cards.entries.map(\.date)
+    #expect(zip(dates, dates.dropFirst()).allSatisfy { $0 < $1 })
+    #expect(cards.askAgainAt == dates[dates.count / 2])
+    guard count > 15 else {
+      #expect(cards.entries.count < 60)
+      #expect(cards.entries.last?.card.sign == .openPhone)
+      return
+    }
+    #expect(cards.entries.count == 60)
+    #expect(cards.entries.last?.card.sign == .openApp)
+    // The first change left out: the 20th class begins.
+    #expect(dates.last == monday + 20 * 3600)
+  }
+
+  /// 9:00 in the morning and 9:00 in the evening are two classes.
+  @Test(arguments: [
+    (6 * 60 + 59, "AM", false), (7 * 60, "AM", true), (18 * 60 + 59, "PM", true),
+    (19 * 60, "PM", false),
+  ])
+  func theHalfOfTheDayLeavesOnlyAClearHour(_ minute: Int, _ half: String, _ isClear: Bool) {
+    let words = WatchWords(.english, watch.timeZone, uses12HourClock: true)
+    let events = [event("a", monday + Double(minute) * 60, minutes: 60)]
+    func above(_ now: Date, _ events: [WatchEvent]) -> [String?] {
+      FaceText(Face(at: now, document(events)), words).aboveHour
+    }
+    #expect(above(monday, events) == (isClear ? [half, nil] : [half]))
+    #expect(above(monday - 3600, events) == (isClear ? ["Mon"] : []))
+    // "2 classes" has a sign that fits beside "PM".
+    let two = events + [event("b", events[0].startsAt, minutes: 60)]
+    #expect(above(monday, two) == [half])
+    #expect(FaceText(Face(at: monday - 3600, document(events)), watch).aboveHour == ["Lun."])
+  }
+
+  @Test func severalClassesOpenTheList() {
+    let ten = monday + 36_000
+    func link(_ events: [WatchEvent]) -> FaceLink {
+      FaceCard(Face(at: monday, document(events)), watch).link
+    }
+    #expect(link([event("a", ten, minutes: 60)]) == .event("a"))
+    #expect(link([event("a", ten, minutes: 60), event("b", ten, minutes: 60)]) == .list)
+    #expect(link([]) == .list)
+  }
+
+  @Test func aLockedWatchSaysWhatStaysVisible() {
+    let ten = monday + 36_000
+    let exam = WatchEvent(
+      uid: "exam", title: "Secret", location: "B204", startsAt: ten, endsAt: ten + 3600,
+      color: "#3F51B5", isExam: true, teachers: [], tasksLeft: 0)
+    let text = FaceText(Face(at: monday, document([exam, event("b", ten, minutes: 60)])), watch)
+    #expect(text.spokenInPrivate == "à 10:00, Examen, 1 autre cours")
+    #expect(text.besideHour(isPrivate: true) == ["2 cours"])
+    let alone = FaceText(Face(at: monday, document([exam])), watch)
+    #expect(alone.besideHour(isPrivate: true) == [])
   }
 
   @Test func aLockedWatchDoesNotSayTheNameNorTheRoom() {

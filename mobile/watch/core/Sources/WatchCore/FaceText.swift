@@ -20,19 +20,20 @@ public struct FaceText: Equatable, Sendable {
   public private(set) var exam: String?
   /// "+1 autre cours", when others begin at the same minute.
   public private(set) var others: String?
-  /// What the small shapes put beside the hour: the room, the number of classes when several begin
-  /// together, or nothing.
-  public private(set) var small: String?
-  /// The beginnings of a room, the longest first, for when the whole one does not fit:
+  /// "2 cours", when several begin at the same minute. The small shapes show it in place of the room.
+  public private(set) var together: String?
+  /// The beginnings of the room, the longest first, for when the whole one does not fit:
   /// "Amphi 2, Bâtiment…", then "Amphi 2…".
-  public private(set) var smallCuts: [String] = []
+  private(set) var roomCuts: [String] = []
+  /// From 7:00 to 18:59, each hour of the 12-hour clock comes once.
+  private var isClearWithoutHalf = false
   /// Instead of all the rest, when there is no class to show.
   public private(set) var message: String?
   /// The same for the small shapes.
   public private(set) var shortMessage: String?
   /// One sentence for VoiceOver.
   public private(set) var spoken = ""
-  /// The same without the name and the room, while the watch hides them.
+  /// The same without the name and the room, while the watch hides them. The rest stays visible.
   public private(set) var spokenInPrivate = ""
 
   public init(_ face: Face, _ words: WatchWords) {
@@ -72,13 +73,12 @@ public struct FaceText: Equatable, Sendable {
       self = FaceText(message: words.ending(ending), short: words.shortEnding(ending))
     }
 
-    let when = spoken
-    let sign = [
+    let visible = [
+      spoken, exam, others.map { String($0.dropFirst()) },
       face.isOld ? words.oldData : nil, face.hasHoursToCheck ? words.hoursToCheck : nil,
     ]
-    spoken = ([name, room, when, exam, others.map { String($0.dropFirst()) }] + sign)
-      .compactMap { $0 }.joined(separator: ", ")
-    spokenInPrivate = ([when] + sign).compactMap { $0 }.joined(separator: ", ")
+    spoken = ([name, room] + visible).compactMap { $0 }.joined(separator: ", ")
+    spokenInPrivate = visible.compactMap { $0 }.joined(separator: ", ")
   }
 
   /// A sentence in the place of a class.
@@ -96,18 +96,36 @@ public struct FaceText: Equatable, Sendable {
     return (digits, parts.count > 1 ? parts[1] : nil)
   }
 
+  /// What the small shapes put beside the hour, the longest first: the number of classes, or the
+  /// room and its beginnings while the watch does not hide it.
+  public func besideHour(isPrivate: Bool) -> [String] {
+    if let together { return [together] }
+    guard let room, !isPrivate else { return [] }
+    return [room] + roomCuts
+  }
+
+  /// What can be above the hour in the circle when `besideHour` is below it, the most complete
+  /// first. "PM" has only that place, which is also the one of the day: it leaves when the hour is
+  /// clear without it. Empty: "PM" goes below, and nothing else does.
+  public var aboveHour: [String?] {
+    let withoutHalf: [String?] = notes.isEmpty ? [nil] : notes
+    guard let half = hourParts?.half else { return withoutHalf }
+    guard notes.isEmpty else { return isClearWithoutHalf ? withoutHalf : [] }
+    // The number of classes fits beside "PM".
+    return isClearWithoutHalf && together == nil ? [half, nil] : [half]
+  }
+
   private mutating func describe(_ choice: Choice, _ words: WatchWords) {
     name = words.title(choice.event.title)
     room = words.room(choice.event.location)
     isExam = choice.event.isExam
     exam = isExam ? words.exam : nil
+    roomCuts = room.map(Self.beginnings) ?? []
+    isClearWithoutHalf = words.isClearWithoutHalf(choice.event.startsAt)
     if choice.others > 0 {
       others = words.others(choice.others)
       // The room of one of them would send the students of the others to the wrong place.
-      small = words.classes(choice.others + 1)
-    } else {
-      small = room
-      smallCuts = room.map(Self.beginnings) ?? []
+      together = words.classes(choice.others + 1)
     }
   }
 

@@ -47,8 +47,8 @@ What the app and the widget share beside the rules:
   is on another day, all of them, as they are not classes of that day. The day that the `Notice`
   names has no line of its own.
 - **The last entry stays** until the system asks again, and the system can be late. When there are
-  more than 60 changes, `FaceCards` adds one entry at the 61st: "Ouvrez TimeCalendar". A class of the
-  past is never shown as the next one.
+  more than 60 entries, `FaceCards` gives 59, then "Ouvrez TimeCalendar" at the first change that it
+  left out. A class of the past is never shown as the next one.
 - **Every rule counts from the minute.** An event that begins at 08:00:30 begins at 08:00 on the
   face, in the list and in the timeline. The end keeps its seconds.
 - **A day can be not certain.** An event with wrong hours is left out, but its day must not look

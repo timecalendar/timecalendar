@@ -26,15 +26,14 @@ extension FaceCard.Sign {
 }
 
 extension View {
-  /// One sentence for VoiceOver, and what a press opens. Without `opens`, it is the list.
-  func faceStyle(_ card: FaceCard, opens event: WatchEvent?) -> some View {
-    modifier(FaceStyle(card: card, event: event))
+  /// One sentence for VoiceOver, and what a press opens.
+  func faceStyle(_ card: FaceCard) -> some View {
+    modifier(FaceStyle(card: card))
   }
 }
 
 private struct FaceStyle: ViewModifier {
   let card: FaceCard
-  let event: WatchEvent?
   @Environment(\.redactionReasons) private var redaction
 
   func body(content: Content) -> some View {
@@ -43,6 +42,6 @@ private struct FaceStyle: ViewModifier {
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(
         Text(verbatim: isPrivate ? card.text.spokenInPrivate : card.text.spoken))
-      .widgetURL((event.map { FaceLink.event($0.uid) } ?? .list).url)
+      .widgetURL(card.link.url)
   }
 }

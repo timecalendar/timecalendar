@@ -9,26 +9,21 @@ private struct SmallText {
   /// "AM" or "PM", with the 12-hour clock.
   let half: String?
   let notes: [String]
-  /// The room or the number of classes, then the beginnings of the room, the longest first. Empty
-  /// also while the watch hides the room.
+  /// The number of classes, or the room and its beginnings, the longest first.
   let rooms: [String]
 
   init?(_ card: FaceCard, isPrivate: Bool) {
     guard let hour = card.text.hourParts else { return nil }
     (digits, half) = hour
     notes = card.text.notes
-    rooms = isPrivate ? [] : [card.text.small].compactMap { $0 } + card.text.smallCuts
+    rooms = card.text.besideHour(isPrivate: isPrivate)
   }
 
   var hour: String { [digits, half].compactMap { $0 }.joined(separator: " ") }
-
-  /// Several begin together: a press opens the list, which shows them all.
-  static func opens(_ card: FaceCard) -> WatchEvent? { card.others == 0 ? card.event : nil }
 }
 
-/// The hour in the middle, its day above, the room below. The room matters more than "AM" or "PM",
-/// and is left out only when none of its beginnings fits. A number of classes that does not fit is a
-/// sign with the number.
+/// The hour in the middle, its day above, the room below. A room is left out when none of its
+/// beginnings fits. A number of classes that does not fit is a sign with the number.
 struct CircularFace: View {
   let card: FaceCard
   @Environment(\.redactionReasons) private var redaction
@@ -48,7 +43,7 @@ struct CircularFace: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
-    .faceStyle(card, opens: SmallText.opens(card))
+    .faceStyle(card)
     .containerBackground(.clear, for: .widget)
   }
 
@@ -84,10 +79,7 @@ struct CircularFace: View {
 
   /// The most complete first.
   private func choices(_ text: SmallText, _ width: CGFloat) -> [Rows] {
-    let notes: [String?] = text.notes.isEmpty ? [nil] : text.notes
-    // Beside a room, "PM" has only the place of the day.
-    var above = text.notes.isEmpty ? [text.half] : notes
-    if card.others == 0, text.notes.isEmpty, text.half != nil { above.append(nil) }
+    let above = card.text.aboveHour
     var choices: [Rows] = []
     for room in text.rooms {
       for line in above {
@@ -96,14 +88,15 @@ struct CircularFace: View {
       }
       // "Amphi 12" and "Amphi 2…" need it. Under 8 points, nobody reads it at a glance.
       let smallest: CGFloat = 0.17
-      if card.others == 0, width * smallest >= 8 {
-        choices.append(Rows(above: above.last ?? nil, below: Text(verbatim: room), size: smallest))
+      if card.others == 0, width * smallest >= 8, let line = above.last {
+        choices.append(Rows(above: line, below: Text(verbatim: room), size: smallest))
       }
     }
-    if card.others > 0, !text.rooms.isEmpty {
+    if card.others > 0 {
       let number = Text("\(Image(systemName: "square.stack.fill")) \(card.others + 1)")
       choices += above.map { Rows(above: $0, below: number) }
     }
+    let notes: [String?] = text.notes.isEmpty ? [nil] : text.notes
     return choices + notes.map { Rows(above: $0, below: text.half.map { Text(verbatim: $0) }) }
   }
 
@@ -145,7 +138,7 @@ struct CornerFace: View {
     Group {
       if isAlone { hour } else { hour.widgetLabel { CornerLabel(card: card) } }
     }
-    .faceStyle(card, opens: SmallText.opens(card))
+    .faceStyle(card)
     .containerBackground(.clear, for: .widget)
   }
 
@@ -216,7 +209,7 @@ struct InlineFace: View {
         }
       }
     }
-    .faceStyle(card, opens: SmallText.opens(card))
+    .faceStyle(card)
     .containerBackground(.clear, for: .widget)
   }
 
