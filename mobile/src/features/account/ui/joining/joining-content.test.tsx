@@ -188,13 +188,15 @@ describe("before the answer", () => {
 })
 
 it("says what becomes of the data before it is left out", async () => {
+  // The day of the phone: another one in some time zones.
+  const day = new Date(SHEETS.replacesCopy.replaces!.savedAt).getDate()
   const { client } = await open({
     joinStep: { step: "ask", sheet: SHEETS.replacesCopy },
   })
   await settle()
   await fireEvent.press(screen.getByTestId("joining-question-do-not-add"))
   expect(alert.mock.lastCall![1]).toBe(
-    "This data is set aside on this phone for 30 days, then erased. It replaces your data from before 12 March, which is erased right away.",
+    `This data is set aside on this phone for 30 days, then erased. It replaces your data from before ${day} March, which is erased right away.`,
   )
   expect(namesOf(client)).toEqual(["beginJoin"])
 })
