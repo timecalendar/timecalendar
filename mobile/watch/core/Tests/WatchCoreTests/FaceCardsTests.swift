@@ -158,7 +158,10 @@ import Testing
     ("Salle de conférences", []),
     ("Salle n° 3", []),
     ("Salle des Actes Portalis", ["Salle des Actes…"]),
-    ("Amphi A Portalis", []),
+    ("Salle a Portalis", []),
+    // One capital is the name of the room.
+    ("Amphi A, Bâtiment Portalis", ["Amphi A, Bâtiment…", "Amphi A…"]),
+    ("A Portalis", []),
     ("B204 Portalis", ["B204…"]),
     // No separator before the "…".
     ("Amphi 2 - Bâtiment A", ["Amphi 2 - Bâtiment…", "Amphi 2…"]),
