@@ -15,8 +15,8 @@ export function readTexts(node: TestInstance): string[] {
     while (parent && !isText(parent)) parent = parent.parent
     return parent !== null
   }
-  return node
-    .queryAll(isText)
-    .flatMap((one) => (isInsideText(one) ? [] : [textOf(one)]))
-    .filter((text) => !ICON.test(text))
+  return node.queryAll(isText).flatMap((one) => {
+    const text = textOf(one)
+    return isInsideText(one) || ICON.test(text) ? [] : [text]
+  })
 }
