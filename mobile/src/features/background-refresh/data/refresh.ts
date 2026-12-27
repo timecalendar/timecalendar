@@ -23,7 +23,7 @@ import { recordBackgroundStep } from "./native-bridge"
 
 type Receiver = (summary: WidgetSnapshotV1) => Promise<void>
 
-/** Who gets the next classes after a refresh in the background, in this order. */
+/** Who gets the next classes after a refresh in the background. None waits for another. */
 const RECEIVERS: Readonly<Record<string, Receiver>> = {
   widgets: (summary) => setWidgetSnapshot(JSON.stringify(summary)),
 }
@@ -31,14 +31,16 @@ const RECEIVERS: Readonly<Record<string, Receiver>> = {
 async function giveSummary(): Promise<void> {
   const summary = readWidgetSnapshot()
   recordBackgroundStep("summary read")
-  for (const [name, give] of Object.entries(RECEIVERS)) {
-    try {
-      await give(summary)
-      recordBackgroundStep(`${name} done`)
-    } catch {
-      reportFailure(name)
-    }
-  }
+  await Promise.all(
+    Object.entries(RECEIVERS).map(async ([name, give]) => {
+      try {
+        await give(summary)
+        recordBackgroundStep(`${name} done`)
+      } catch {
+        reportFailure(name)
+      }
+    }),
+  )
 }
 
 let lastGiven:
