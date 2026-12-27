@@ -756,7 +756,13 @@ jest.mock("@expo/ui/swift-ui", () => {
         testID: modifierValue(props.modifiers, "accessibilityIdentifier"),
         accessible: true,
         accessibilityRole: "adjustable",
-        accessibilityLabel: props.label,
+        // SwiftUI reads the label and the modifier one after the other, as seen on iPhone.
+        accessibilityLabel: [
+          props.label,
+          modifierValue(props.modifiers, "accessibilityLabel"),
+        ]
+          .filter(Boolean)
+          .join(", "),
         accessibilityValue: {
           now: value,
           min: props.min,

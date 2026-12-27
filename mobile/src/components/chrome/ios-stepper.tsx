@@ -1,7 +1,6 @@
 import { Stepper } from "@expo/ui/swift-ui"
 import {
   accessibilityIdentifier,
-  accessibilityLabel,
   accessibilityValue,
   labelsHidden,
 } from "@expo/ui/swift-ui/modifiers"
@@ -36,6 +35,8 @@ export function IosStepper({
 }: IosStepperProps) {
   return (
     <SwiftControlHost matchContents colorScheme={useResolvedScheme()}>
+      {/* The label is hidden, but it is still the name. An accessibility label would say it
+          a second time. */}
       <Stepper
         label={label}
         value={value}
@@ -45,7 +46,6 @@ export function IosStepper({
         modifiers={[
           labelsHidden(),
           accessibilityIdentifier(testID),
-          accessibilityLabel(label),
           accessibilityValue(valueLabel),
         ]}
       />
