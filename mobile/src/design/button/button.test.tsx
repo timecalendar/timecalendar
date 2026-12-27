@@ -88,7 +88,6 @@ const tokens: [
     fill?: ThemeColor
     border?: ThemeColor
     label: ThemeColor
-    iosLabel?: ThemeColor
   },
 ][] = [
   ["filled", { fill: "primaryStrong", label: "onPrimary" }],
@@ -98,9 +97,8 @@ const tokens: [
   [
     "destructive",
     {
-      fill: "backgroundElement",
+      fill: "destructiveSoft",
       label: "destructive",
-      iosLabel: "destructiveAction",
     },
   ],
 ]
@@ -113,8 +111,7 @@ describe.each(["ios" as const, "android" as const])("Button on %s", (os) => {
 
     it.each(tokens)("pairs the %s tokens", async (variant, expected) => {
       const colors = Colors[scheme]
-      const labelColor =
-        colors[(os === "ios" && expected.iosLabel) || expected.label]
+      const labelColor = colors[expected.label]
       const view = await render(
         <Button
           variant={variant}

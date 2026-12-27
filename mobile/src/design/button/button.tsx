@@ -101,8 +101,7 @@ export type ButtonProps = {
 type VariantSpec = {
   fill?: ThemeColor
   outline?: true
-  /** Absent: the color of an action that deletes, which differs per system. */
-  label?: ThemeColor
+  label: ThemeColor
 }
 
 const variants: Record<ButtonVariant, VariantSpec> = {
@@ -110,7 +109,8 @@ const variants: Record<ButtonVariant, VariantSpec> = {
   tonal: { fill: "backgroundElement", label: "text" },
   outlined: { outline: true, label: "actionText" },
   text: { label: "actionText" },
-  destructive: { fill: "destructiveSoft" },
+  // The brighter red of iPhone rows is too pale on this fill.
+  destructive: { fill: "destructiveSoft", label: "destructive" },
 }
 
 const sizes = {
@@ -153,7 +153,7 @@ function useLabelColor({
   const destructiveColor = useDestructiveTextColor()
   if (brand) return brand.text
   const { label } = variants[variant]
-  if (!label || (losesData && Platform.OS === "ios")) return destructiveColor
+  if (losesData && Platform.OS === "ios") return destructiveColor
   return theme[label]
 }
 

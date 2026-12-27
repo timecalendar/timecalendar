@@ -4,7 +4,7 @@ import type {
 } from "@timecalendar/client-core/sync"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert, StyleSheet } from "react-native"
+import { Alert, StyleSheet, View } from "react-native"
 
 import {
   Button,
@@ -97,10 +97,10 @@ function Ask(props: QuestionProps) {
       icon={{ ios: "icloud.and.arrow.up", android: "cloud_upload" }}
       title={title}
       hero={
-        <>
+        <View style={styles.identity}>
           <IdentityLine identity={identity} testID={`${ID}-identity`} />
           {sheet.account === "full" ? null : <HadOne onTryAnother={onCancel} />}
-        </>
+        </View>
       }
       testID={ID}
     >
@@ -147,6 +147,11 @@ function Answers({
       : undefined
   return (
     <Choices>
+      {sheet.notKept.length > 0 ? null : (
+        <ThemedText type="subheadline" tone="secondary" style={styles.centered}>
+          {t("account.joining.addResult", { device })}
+        </ThemedText>
+      )}
       <Choice
         variant="filled"
         label={t(labels[0])}
@@ -190,7 +195,8 @@ function HadOne({ onTryAnother }: { onTryAnother: () => void }) {
     <Button
       variant="text"
       size="small"
-      label={t("account.joining.hadOne")}
+      label={t("account.joining.change")}
+      accessibilityLabel={t("account.joining.hadOne")}
       onPress={explain}
       testID={`${ID}-had-one`}
     />
@@ -202,14 +208,7 @@ function Sides({ sheet, device }: Pick<QuestionProps, "sheet" | "device">) {
   const { t } = useTranslation()
   const deviceName = useDeviceName(device)
   return (
-    <ListSection
-      style={styles.card}
-      footer={
-        sheet.notKept.length > 0
-          ? undefined
-          : t("account.joining.addResult", { device: deviceName })
-      }
-    >
+    <ListSection style={styles.card}>
       <Side
         name={t(`account.device.${device}.title`)}
         contents={getContentsText(sheet.onDevice, t)}
@@ -313,4 +312,10 @@ const styles = StyleSheet.create({
   // The page has its own gap between blocks.
   card: { marginBottom: 0 },
   centered: { textAlign: "center" },
+  identity: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    alignItems: "center",
+  },
 })

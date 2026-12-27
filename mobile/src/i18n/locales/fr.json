@@ -845,6 +845,7 @@
   "account.joining.failed.importPending.caption": "Réessayez dans un instant.",
   "account.joining.account": "Votre compte",
   "account.joining.nothing": "Rien",
+  "account.joining.change": "Changer",
   "account.joining.hadOne": "Utiliser un autre compte",
   "account.joining.hadOne.title": "Ce n'est pas le bon compte ?",
   "account.joining.hadOne.stay": "Rester ici",

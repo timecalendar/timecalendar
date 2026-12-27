@@ -29,7 +29,15 @@ export function AccountCard({
         />
       ) : null}
       {sync ? <ListRow {...sync} testID="account-last-sync" /> : null}
-      <SavedRow />
+      <SavedRow
+        leading={{
+          icon: {
+            ios: "checkmark.icloud",
+            android: "cloud_done",
+            tone: "gray",
+          },
+        }}
+      />
     </ListSection>
   )
 }
