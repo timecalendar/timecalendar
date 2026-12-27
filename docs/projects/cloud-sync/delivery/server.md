@@ -53,6 +53,8 @@ merge. Changes of tests only were read by the orchestrator.
 - Each night, `nightly-sync-simulation.yml` plays new random scripts for an hour and opens an issue when one fails. A red night is
   sorted with the rule of [D02](../decisions/D02-conflict-rules.md): only ordinary actions, repaired before accounts open; one rare thing,
   repaired unless a decision accepts it; two rare things, a number in D02.
+- The night of 27 December: green on the real server for the whole hour. On the model, three marks on a class stopped it, all three
+  losses 2 and 3 that D02 accepts and the judge did not know yet (#1059). No text was lost.
 - The load on GitHub runners, with each server held to the memory of production: all 18 limits met, highest memory 589 MiB.
 
 ## Before accounts open
@@ -60,11 +62,11 @@ merge. Changes of tests only were read by the orchestrator.
 | What | Who | State |
 | --- | --- | --- |
 | The production **server** runs `af39a0b0f` or later (#1026, #1034 and #1036), **before** the apps | Setup thread | open |
-| The website and the store build where accounts open come from `af39a0b0f` or later | Setup thread, phone thread | open |
-| A changed date keeps a note, a place and an exam mark that were never set absent, instead of empty. Else an empty note that nobody typed can hide a real one, when two devices change the same date or after a restore of the server | Repeating events | open |
+| The website and the store build where accounts open come from `3ccea04a9` or later | Setup thread, phone thread | open |
+| A changed date keeps a note, a place and an exam mark that were never set absent, instead of empty. Else an empty note that nobody typed can hide a real one, when two devices change the same date or after a restore of the server | Repeating events | done in #1050 (`3ccea04a9`) |
 | A failed run of the job for unused accounts reaches a person, before `UNUSED_ACCOUNTS_CRON` is set | Setup thread | open |
-| `SYNC_CLEANUP_CRON` is set before sync is switched on | Setup thread | open |
-| T39 switches accounts on in preprod | Setup thread | open |
+| `SYNC_CLEANUP_CRON` is set before sync is switched on | Setup thread | done in preprod, open in production |
+| T39 switches accounts on in preprod | Setup thread | done on 2026-12-26 |
 | Before "Everyone, phones": alert 7 "Sync slow", and a look at a busy weekday of January | Setup thread | open |
 
 | Run on preprod, done by the setup thread | Ticket | Result |
