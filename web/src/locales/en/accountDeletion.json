@@ -6,6 +6,12 @@
   },
   "effect": {
     "title": "What is deleted",
+    "titles": {
+      "servers": "Erased from our servers",
+      "devices": "Phones, tablets and browsers",
+      "timetable": "Our copy of the timetable",
+      "proof": "Proof of the deletion"
+    },
     "items": {
       "content": "Your account and everything in it are erased from our servers: your list of calendars, your subjects, events, tasks and exams.",
       "backups": "Backup copies disappear within 30 days at most.",
@@ -20,7 +26,6 @@
     "signInButton": "Sign in and delete",
     "session": "On a shared computer, sign out before you leave. Otherwise you stay signed in for up to 12 hours.",
     "signedIn": "You are signed in.",
-    "signedInAs": "You are signed in with the address {address}.",
     "signedInWithApple": "You are signed in with Apple (hidden address).",
     "delete": "Delete my account",
     "signOut": "Sign out",
@@ -34,9 +39,7 @@
   },
   "dialog": {
     "title": "Delete your account?",
-    "account": "Account: {address}",
-    "accountWithApple": "Account: Apple (hidden address)",
-    "body": "Your account and everything in it will be erased from our servers. Backup copies disappear within 30 days at most. Your phones and tablets keep their data. Browsers remove their copy when your calendar is opened there, with an internet connection.",
+    "accountWithApple": "Apple (hidden address)",
     "confirm": "Delete my account",
     "cancel": "Cancel",
     "close": "Close",
@@ -52,7 +55,7 @@
     "otherPerson": "Apple answered for another account. Nothing was deleted. Try again with the Apple Account of this account, or delete without this step."
   },
   "result": {
-    "deleted": "Account deleted.",
+    "deleted": "Account deleted",
     "deletedDevices": "Your phones and tablets keep their data.",
     "notRemoved": "Some data of this account may still be in this browser.",
     "apple": "If you used Apple, also remove TimeCalendar from your Apple Account: on an iPhone or iPad, open Settings, your name, then Sign in with Apple.",

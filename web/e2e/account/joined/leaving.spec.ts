@@ -115,7 +115,7 @@ test.describe("from the public page", () => {
 
     await page.goto("/account-deletion")
     await deleteWithoutApple(page)
-    await expect(page.getByText("Compte supprimé.")).toBeVisible()
+    await expect(page.getByText("Compte supprimé")).toBeVisible()
     expect(await site.server.recordsOf(account)).toEqual([])
     site.server.way.close()
     await expect(other.getByText(DELETED)).toBeVisible()

@@ -547,7 +547,6 @@ describe("the retention periods of the privacy policy", () => {
             "effect.items.timetable": [TIMETABLE],
             "effect.items.proof": [DELETION_PROOF, CLOSED_ACCOUNT],
             "action.session": [SHORT_BROWSER_SESSION],
-            "dialog.body": [BACKUPS],
           },
         },
       ])

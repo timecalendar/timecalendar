@@ -20,8 +20,8 @@ export function AccountDeletionPage({
     <DeletionLayoutUI lang={lang} isOffered={isOffered}>
       {isOffered && (
         <>
-          <DeletionEffectUI lang={lang} />
           <DeletionAction lang={lang} state={state} notice={notice} />
+          <DeletionEffectUI lang={lang} />
         </>
       )}
       <WriteToSupportUI lang={lang} isAlone={!isOffered} />

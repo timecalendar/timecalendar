@@ -1,10 +1,13 @@
+import Apple from "@mui/icons-material/Apple"
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
-import Box from "@mui/material/Box"
+import PersonOutlineRounded from "@mui/icons-material/PersonOutlineRounded"
 import Stack from "@mui/material/Stack"
+import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { AppButton } from "@timecalendar/design/components"
 import { isHiddenAddress, type DeletionLanguage } from "../constants"
 import type { DeletableAccount } from "../types/deletion"
+import { DeletionCardUI } from "./DeletionCardUI"
 
 export type SignedInUIProps = {
   lang: DeletionLanguage
@@ -28,20 +31,36 @@ export function SignedInUI({
   onSignOut,
 }: SignedInUIProps) {
   const { t } = useTranslation("accountDeletion", { lng: lang })
-  const signedIn = () => {
-    if (!address) return t("action.signedIn")
-    if (isHiddenAddress(address)) return t("action.signedInWithApple")
-    return t("action.signedInAs", { address })
-  }
+  const isApple = address !== null && isHiddenAddress(address)
+  const signedIn = isApple
+    ? t("action.signedInWithApple")
+    : (address ?? t("action.signedIn"))
   return (
-    <>
-      <Box component="p" sx={{ overflowWrap: "anywhere" }}>
-        {account === "open" ? signedIn() : t(`account.${account}`)}
-      </Box>
+    <DeletionCardUI>
+      {account === "open" ? (
+        <Stack direction="row" spacing={3} sx={{ alignItems: "center" }}>
+          {isApple ? (
+            <Apple aria-hidden />
+          ) : (
+            <PersonOutlineRounded aria-hidden />
+          )}
+          <Typography
+            sx={{
+              minWidth: 0,
+              overflowWrap: "anywhere",
+              color: "text.primary",
+              fontWeight: 500,
+            }}
+          >
+            {signedIn}
+          </Typography>
+        </Stack>
+      ) : (
+        <Typography>{t(`account.${account}`)}</Typography>
+      )}
       <Stack direction={{ xs: "column", sm: "row" }} spacing={3}>
         {account === "open" && (
           <AppButton
-            variant="outlined"
             color="error"
             startIcon={<DeleteOutlineRounded />}
             onClick={onDelete}
@@ -59,6 +78,7 @@ export function SignedInUI({
           {t("action.signOut")}
         </AppButton>
       </Stack>
-    </>
+      <Typography variant="body2">{t("action.session")}</Typography>
+    </DeletionCardUI>
   )
 }
