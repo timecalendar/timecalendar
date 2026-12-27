@@ -25,10 +25,10 @@ every date, on the phone and on the website. Today they type it again every week
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
 - Phase: delivery. The plan is on `main` since #886
-- On `main`: T01 (#906, #951, #964), T02 (#888), T03 (#947, #1007, #1021, #1037, #1045, #1046, #1050), T04 (#945, #977, #1013), T05 (#990), T06 (#995, #1004, #1041), T07 (#963, #969),
-  T08 (#974), T09 (#982, #985, #992, #1035), the forms of both apps (#1047, #1055), T10 (#970, #1018, #1027), T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959),
+- On `main`: T01 (#906, #951, #964), T02 (#888), T03 (#947, #1007, #1021, #1037, #1045, #1046, #1050), T04 (#945, #977, #1013), T05 (#990), T06 (#995, #1004, #1041, #1056), T07 (#963, #969),
+  T08 (#974), T09 (#982, #985, #992, #1035), the forms of both apps (#1047, #1055), small repairs of the website (#1057), T10 (#970, #1018, #1027), T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959),
   its date dialog on Android (#1038), what the server and the sync engine do with a task moved to a deleted event (#979, #980), and the questions about a date, shared by both apps (#987)
-- Next: the QA of the epic, and "Jusqu'au dernier cours" on the phone
+- Next: the QA of the epic
 
 ## Approval log
 

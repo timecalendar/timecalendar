@@ -84,11 +84,16 @@ Three agents at most: one on what is shared, then one on the phone and one on th
 - [ ] Before the value of either app opens, what the student did not touch in the form is read again when it is saved ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
   (on `main`, #1037).
 - [ ] Before the value of either app opens, a day that the student typed is the one that is saved when another device
-  moved the event meanwhile, also when the calendar shows another time zone than the one of the series, in the build of the phone too.
+  moved the event meanwhile, also when the calendar shows another time zone than the one of the series, in the build of the phone too (on `main`, #1055).
 - [ ] Before the value of either app opens, a date changed alone and a part made by a cut keep a place, a note and an exam mark that nobody ever set as never set, in the build of
-  the phone too: an empty one would win over a note typed elsewhere after the server goes back to a backup.
+  the phone too: an empty one would win over a note typed elsewhere after the server goes back to a backup (on `main`, #1050).
+- [ ] Before the value of the phone opens, the lines and the − / + control of the form on iPhone stay in their place when the form scrolls with the keyboard open, in the build of the phone (#1061).
+- [ ] Before the value of the phone opens, the first tap in a form that has just opened has been tried on a real iPhone, on the title and on "Répéter". On the test machine it sometimes does nothing.
 - [x] Before the value of the website opens, opening a personal event asks the account for news, on both apps (on `main`, #1035).
-- [ ] If the details on Android are still behind Google Calendar on the built app, the owner has decided before the value of the phone opens.
+- [ ] Before the value of the phone opens, the owner has seen the [scores of the built apps](epics/E01-repeating-events/README.md#comparison-on-the-built-apps) and has decided: the details on Android, and the
+  form and the end on iPhone, are behind their reference.
+- [ ] Before the value of the phone opens, on a real iPhone and a real Android phone: a weekly event is created, one date is changed and one is deleted with VoiceOver and with TalkBack, and the event shows in the
+  widget and in a reminder.
 - [ ] The owner opens the value of the website, once a phone version with T05 and T10 is available to everyone in both stores.
 - [ ] After the first of the two, the simulator of the sync has passed 14 nights in a row with series.
 - [ ] At the end of the first October after the release, read the messages of September and October

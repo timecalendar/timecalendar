@@ -40,7 +40,9 @@ The last date of a part that another part follows is a last date too.
 Only that difference goes to the series. On a date renamed "Match", a new room for the following ones changes the room of the others, not their title.
 
 **What the student did not touch is read again when it is saved.** The open date has a day, a start and a length. Each one is what the student typed, or else what the date has at that moment. So a new
-title never brings back an hour that was changed elsewhere while the form was open. When a repetition starts or changes, the day stays the one of the form, because the words of the form name it.
+title never brings back an hour that was changed elsewhere while the form was open. While the open date can still be followed ([Design](../design.md)), the form shows it too: a field that the student did not touch follows the event, also for an event that shows once,
+and a field that the student typed stays as typed. When another device moves the series to another day, cuts it before that date, or makes that date an event of its own, for example with another hour for
+that date only, the form says that the event has changed and saves nothing. The student opens it again. When a repetition starts or changes, the day stays the one of the form, because the words of the form name it.
 A changed date keeps its own day.
 
 **What each answer does**

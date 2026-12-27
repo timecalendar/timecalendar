@@ -81,6 +81,8 @@ calendar.
 - The details on Android do not pass yet: 7.5 against 8.6 after four rounds, and 7.4 against 8.6 with a place only. The page
   is built with the design of the fourth round and compared again on the built app. If it is still behind, the owner decides
   before the switch of the phone opens.
+- On the built apps, 2026-12-27, three screens are behind: the details on Android (8.19 against 8.54), the end on iPhone (8.19 against 8.36) and the form on iPhone (8.38 against 8.39). There is no other
+  round of design. The owner decides with these scores before the switch of the phone opens.
 - A recording on an iPhone simulator and an Android emulator shows what an image cannot: opening and closing by gesture, the
   back button of Android, the keyboard, and nothing typed lost on the way.
 - The whole journey works with a screen reader, with a keyboard on the website, and with large text.
