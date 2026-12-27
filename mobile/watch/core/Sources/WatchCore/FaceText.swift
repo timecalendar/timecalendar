@@ -9,10 +9,15 @@ public struct FaceText: Equatable, Sendable {
   public private(set) var when: String?
   /// The day when it is not today, for the small shapes: "Mar."
   public private(set) var shortDay: String?
+  /// What the hour alone would not say in the small shapes, the longest first: its day when it is
+  /// not today ("Lun. 21 déc.", then "21 déc."), or that it is the end ("Fin").
+  public private(set) var notes: [String] = []
   public private(set) var name: String?
   /// The room of the rectangle.
   public private(set) var room: String?
   public private(set) var isExam = false
+  /// "Examen", for an exam.
+  public private(set) var exam: String?
   /// "+1 autre cours", when others begin at the same minute.
   public private(set) var others: String?
   /// What the small shapes put beside the hour: the room, the number of classes when several begin
@@ -20,8 +25,12 @@ public struct FaceText: Equatable, Sendable {
   public private(set) var small: String?
   /// Instead of all the rest, when there is no class to show.
   public private(set) var message: String?
+  /// The same for the small shapes.
+  public private(set) var shortMessage: String?
   /// One sentence for VoiceOver.
   public private(set) var spoken = ""
+  /// The same without the name and the room, while the watch hides them.
+  public private(set) var spokenInPrivate = ""
 
   public init(_ face: Face, _ words: WatchWords) {
     switch face.content {
@@ -37,10 +46,13 @@ public struct FaceText: Equatable, Sendable {
 
     case .inProgress(let choice):
       describe(choice, words)
-      let hour = words.hour(choice.event.endsAt)
-      tell(hour, spoken: words.say("jusqu’à \(hour)", "until \(hour)"))
+      let end = words.hour(choice.event.endsAt)
+      tell(
+        words.hour(choice.event.endsAt, saysHalf: false),
+        spoken: words.say("jusqu’à \(end)", "until \(end)"))
       isEnd = true
       when = words.until(choice.event.endsAt)
+      notes = [words.end]
 
     case .nextDay(let choice, let distance):
       describe(choice, words)
@@ -49,24 +61,43 @@ public struct FaceText: Equatable, Sendable {
       let name = words.name(of: day, distance)
       tell(hour, spoken: words.say("\(name) à \(hour)", "\(name) at \(hour)"))
       when = "\(name) \(hour)"
-      shortDay = words.shortName(of: day, distance)
+      let shortDay = words.shortName(of: day, distance)
+      self.shortDay = shortDay
+      notes = distance == .later ? [shortDay, words.date(day)] : [shortDay]
 
     case .nothingAhead(let ending):
-      message = words.ending(ending)
+      self = FaceText(message: words.ending(ending), short: words.shortEnding(ending))
     }
 
-    spoken = [
-      message, name, room, spoken.isEmpty ? nil : spoken,
-      isExam ? words.exam : nil,
-      others.map { String($0.dropFirst()) },
-      face.isOld ? words.oldData : nil,
-    ].compactMap { $0 }.joined(separator: ", ")
+    let when = spoken
+    let sign = [
+      face.isOld ? words.oldData : nil, face.hasHoursToCheck ? words.hoursToCheck : nil,
+    ]
+    spoken = ([name, room, when, exam, others.map { String($0.dropFirst()) }] + sign)
+      .compactMap { $0 }.joined(separator: ", ")
+    spokenInPrivate = ([when] + sign).compactMap { $0 }.joined(separator: ", ")
+  }
+
+  /// A sentence in the place of a class.
+  init(message: String, short: String) {
+    self.message = message
+    shortMessage = short
+    spoken = message
+    spokenInPrivate = message
+  }
+
+  /// "2:00" and "PM" for "2:00 PM": the small shapes put them on two lines.
+  public var hourParts: (digits: String, half: String?)? {
+    guard let parts = hour?.split(separator: " ").map(String.init), let digits = parts.first
+    else { return nil }
+    return (digits, parts.count > 1 ? parts[1] : nil)
   }
 
   private mutating func describe(_ choice: Choice, _ words: WatchWords) {
     name = words.title(choice.event.title)
     room = words.room(choice.event.location)
     isExam = choice.event.isExam
+    exam = isExam ? words.exam : nil
     if choice.others > 0 {
       others = words.others(choice.others)
       // The room of one of them would send the students of the others to the wrong place.

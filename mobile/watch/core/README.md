@@ -29,6 +29,8 @@ What the app and the widget share beside the rules:
 | `ClassColor(event.color)`            | `mark` and `card`: the colour as it can be seen on black, and behind its words |
 | `RGB.exam`, `.secondary`, `.warning` | The other colours. `Color(_:)` takes any of them                               |
 | `WatchWords.watchUses12HourClock`    | The setting of the watch, for `WatchWords`                                     |
+| `FaceCards(from: now, file, words)`  | All the entries of the widget, from the stored file, and when to ask again     |
+| `FaceLink`                           | What a press on the widget opens in the app: a class, or the list              |
 
 - **`shared` is null** in a build without the App Group, as in a simulator without signing. The
   app then shows what it receives, and stores nothing.
@@ -44,9 +46,9 @@ What the app and the widget share beside the rules:
   with the largest text, where the free time and the name of the day leave their place too. When it
   is on another day, all of them, as they are not classes of that day. The day that the `Notice`
   names has no line of its own.
-- **The last entry stays.** After the last entry of `FaceTimeline`, the face shows it until the
-  system asks again, and the system can be late. T08 must decide what the last entry shows then:
-  with 60 changes, it can be a class that ended hours ago.
+- **The last entry stays** until the system asks again, and the system can be late. When there are
+  more than 60 changes, `FaceCards` adds one entry at the 61st: "Ouvrez TimeCalendar". A class of the
+  past is never shown as the next one.
 - **Every rule counts from the minute.** An event that begins at 08:00:30 begins at 08:00 on the
   face, in the list and in the timeline. The end keeps its seconds.
 - **A day can be not certain.** An event with wrong hours is left out, but its day must not look

@@ -13,16 +13,26 @@ public struct FaceTimeline: Equatable, Sendable {
   public let entries: [Entry]
   /// When the system must ask for the next entries, before these ones end.
   public let askAgainAt: Date
+  /// When the last entry stops being true, if there are more changes than entries.
+  public let endsAt: Date?
 
   public init(from now: Date, _ document: WatchDocument?) {
     var entries = [Entry(date: now, face: Face(at: now, document))]
     var instant = now
-    while entries.count < Self.longest, let next = document?.nextInstant(after: instant) {
+    var endsAt: Date?
+    while endsAt == nil, let next = document?.nextInstant(after: instant) {
       let face = Face(at: next, document)
-      if face != entries.last?.face { entries.append(Entry(date: next, face: face)) }
+      if face != entries.last?.face {
+        if entries.count < Self.longest {
+          entries.append(Entry(date: next, face: face))
+        } else {
+          endsAt = next
+        }
+      }
       instant = next
     }
     self.entries = entries
+    self.endsAt = endsAt
 
     let aDayLater = now + 24 * 60 * 60
     let halfway = entries.count > 1 ? entries[entries.count / 2].date : aDayLater
