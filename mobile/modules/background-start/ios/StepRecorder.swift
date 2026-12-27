@@ -5,7 +5,9 @@ import Foundation
 enum StepRecorder {
   static let isOn = Bundle.main.object(forInfoDictionaryKey: "RecordsBackgroundSteps") as? Bool ?? false
 
-  private static let key = "background-steps"
+  // Without file protection. A message can arrive after a restart, before the student
+  // unlocks the phone: a protected file would then look empty, and lose its steps.
+  private static let file = URL.applicationSupportDirectory.appending(path: "background-steps.json")
   private static let limit = 500
   private static let lock = NSLock()
   private static var processStart: Date?
@@ -36,7 +38,10 @@ enum StepRecorder {
   }
 
   static func steps() -> [[String: Any]] {
-    UserDefaults.standard.array(forKey: key) as? [[String: Any]] ?? []
+    guard let data = try? Data(contentsOf: file) else {
+      return []
+    }
+    return (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
   }
 
   private static func append(_ name: String, at date: Date) {
@@ -44,6 +49,8 @@ enum StepRecorder {
       return
     }
     let step: [String: Any] = ["name": name, "at": (date.timeIntervalSince1970 * 1000).rounded()]
-    UserDefaults.standard.set(Array((steps() + [step]).suffix(limit)), forKey: key)
+    let kept = Array((steps() + [step]).suffix(limit))
+    try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+    try? JSONSerialization.data(withJSONObject: kept).write(to: file, options: [.atomic, .noFileProtection])
   }
 }

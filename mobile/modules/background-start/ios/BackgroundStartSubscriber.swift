@@ -29,7 +29,7 @@ public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppCont
   private func startWithoutWindow() {
 #if !DEBUG
     guard let app = provider, app.window == nil, let factory = app.reactNativeFactory,
-      !hasHost(factory) else {
+      !ReactHostStarter.hasHost(in: factory) else {
       return
     }
     AppController.initializeWithoutStarting()
@@ -53,12 +53,13 @@ public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppCont
     didStartWithSuccess success: Bool
   ) {
     MainActor.assumeIsolated {
-      guard let app = provider, let factory = app.reactNativeFactory, !hasHost(factory) else {
+      guard let app = provider, let factory = app.reactNativeFactory, !ReactHostStarter.hasHost(in: factory) else {
         return
       }
       if app.window != nil {
         // The window connected before the bundle was known. The handler of expo-updates
         // holds its splash screen and waits for this call, which came to us instead.
+        StepRecorder.record("bundle given to the window")
         ExpoAppDelegateSubscriberRepository.reactDelegateHandlers
           .compactMap { $0 as? AppControllerDelegate }
           .forEach { $0.appController(appController, didStartWithSuccess: success) }
@@ -73,21 +74,8 @@ public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppCont
     UIApplication.shared.delegate as? ExpoReactNativeFactoryProvider
   }
 
-  /// By key, because the header only declares the class of this property.
-  private func hasHost(_ factory: RCTReactNativeFactory) -> Bool {
-    factory.rootViewFactory.value(forKey: "reactHost") != nil
-  }
-
   private func startHost(_ factory: RCTReactNativeFactory, bundle: RCTBundleConfiguration) {
     StepRecorder.record("host started")
-    // In a release build there is no developer menu, so its configuration is nil. The
-    // header says it never is, and an ordinary call from Swift would stop the app.
-    typealias Start = @convention(c) (
-      AnyObject, Selector, NSDictionary?, RCTBundleConfiguration, RCTDevMenuConfiguration?
-    ) -> Void
-    let selector = #selector(
-      RCTRootViewFactory.initializeReactHost(launchOptions:bundleConfiguration:devMenuConfiguration:))
-    let start = unsafeBitCast(factory.rootViewFactory.method(for: selector), to: Start.self)
-    start(factory.rootViewFactory, selector, nil, bundle, factory.devMenuConfiguration)
+    ReactHostStarter.startHost(in: factory, bundle: bundle)
   }
 }
