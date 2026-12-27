@@ -52,6 +52,11 @@ export const EXCUSE_BUGS: readonly Bug[] = [
     keepIf('name === "owner"'),
   ]),
   bug(
+    "clearingIgnored",
+    "the account says that it cleared a field, and keeps the value",
+    [SERVER, WRITTEN, keepIf("fields[name] === null")],
+  ),
+  bug(
     "seriesTitleIgnored",
     "the account accepts a title for a series, and keeps the old one",
     [

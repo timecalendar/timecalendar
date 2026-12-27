@@ -4506,7 +4506,8 @@ export class Judge {
     // The server refused the others, or a restore made it forget them: nothing
     // takes their time over.
     const written = write.carriers.filter(
-      (one) => isIn(spans, one.at) && one.isWritten && this.#isNew(write, one),
+      (one) =>
+        isIn(spans, one.at) && one.isWritten && this.#isNew(write, one, spans),
     )
     for (const carrier of written) {
       const { time, from } = this.#timeOf(write, carrier)
@@ -4525,10 +4526,14 @@ export class Judge {
     return time + 1 > latest.time ? { time: time + 1, from } : latest
   }
 
-  /** An id that the server still knows does nothing when it arrives once more. */
+  /**
+   * An id that the server still knows does nothing when it arrives once more. With
+   * `spans`, a restore made it forget those that arrived outside of them.
+   */
   #isNew(
     { key }: Pick<Write, "key">,
     { id, at }: Pick<Carrier, "id" | "at">,
+    spans?: readonly Span[],
   ): boolean {
     return ![...this.#writes.values()]
       .flat()
@@ -4538,6 +4543,7 @@ export class Judge {
         (one) =>
           one.id === id &&
           one.at < at &&
+          (!spans || isIn(spans, one.at)) &&
           !this.#forgottenAt.some((then) => then > one.at && then <= at),
       )
   }
@@ -4582,13 +4588,34 @@ export class Judge {
       .filter(({ write, carrier }) => write === later || carrier.at <= own)
   }
 
-  /** The earlier value took over a wrong time, and looks typed after this one. */
-  #whyTimedLater(earlier: Write, later: Write): Exception | null {
-    const { time, from } = this.#latestTime(earlier)
-    const isLater = this.#arrivalsOf(later).some(
+  /** The times that the server has say that the earlier value is the later one. */
+  #looksLater(earlier: Write, later: Write): boolean {
+    const { time } = this.#latestTime(earlier)
+    return this.#arrivalsOf(later).some(
       ({ write, carrier }) => this.#typedForServer(write, carrier) <= time,
     )
-    if (from === earlier || !isLater) return null
+  }
+
+  /** The earlier value has or took over a wrong time, and looks typed after this one. */
+  #whyTimedLater(earlier: Write, later: Write): Exception | null {
+    const { time, from } = this.#latestTime(earlier)
+    if (!this.#looksLater(earlier, later)) return null
+    // Sent once more with its own time, by a device or a copy whose clock was put back,
+    // and that "never got that answer" (D02, 2), under any id: what a device gives back
+    // has a new one. The way of that request alone never makes it look that late.
+    if (from === earlier) {
+      const isByClock = earlier.carriers.some(
+        (one) =>
+          time > earlier.at + one.delay &&
+          this.#typedForServer(earlier, one) === time &&
+          !earlier.carriers.some(({ id }) =>
+            this.#isTold(one.device, id, { by: one.at }),
+          ),
+      )
+      return isByClock && !this.#isAfterReceived(earlier, later)
+        ? "clock"
+        : null
+    }
     return from.isUncertain ? "clock" : "delay"
   }
 
@@ -4654,6 +4681,15 @@ export class Judge {
     )
       return true
     return this.#isTold(sent.device, last.id, { since: last.at, by: sent.at })
+  }
+
+  /**
+   * The device had received the earlier value when it first sent the later one, so this
+   * one replaces it. No time counts then, right or wrong (D02, `seen`).
+   */
+  #isAfterReceived(earlier: Write, later: Write): boolean {
+    const sent = later.carriers.find(({ isRepair }) => !isRepair)
+    return sent !== undefined && this.#hasReceived(later, earlier, sent)
   }
 
   /** The device had an answer about this change, and had written it. */
@@ -4774,6 +4810,8 @@ export class Judge {
         (one) =>
           one.account === account &&
           one.value === lost.value &&
+          // One typed before the value that stays is not lost with it.
+          one.at > source.at &&
           one.acceptedAt.some((at) => !isIn(spans, at)),
       )
       const canKnow = (id: number, first: Restored | undefined) => {
@@ -4857,7 +4895,11 @@ export class Judge {
     if (isLink(last)) return last.isIgnored ? "secondLink" : null
     if (this.#isPassed(last, value)) return "restore"
     // Accepted once, it lost only to what the account took after that.
-    const since = last.acceptedAt.at(-1) ?? 0
+    // A field that was cleared counts as accepted each time that it arrives.
+    const isTaken = (time: number) =>
+      last.value !== NOTHING ||
+      last.carriers.some(({ at, isWritten }) => at === time && isWritten)
+    const since = last.acceptedAt.findLast(isTaken) ?? 0
     const winners = (this.#writes.get(last.what) ?? []).filter(
       (one) =>
         one.value === value &&
@@ -4865,8 +4907,16 @@ export class Judge {
         one.at < last.at &&
         (since === 0 || one.acceptedAt.some((at) => at > since)),
     )
-    // The date of one of the two devices was changed before it sent its value.
-    if (winners.some((one) => one.isUncertain || last.isUncertain))
+    // The date of one of the two devices was changed before it sent its value, by enough
+    // to turn the two around.
+    if (
+      winners.some(
+        (one) =>
+          (one.isUncertain || last.isUncertain) &&
+          !this.#isAfterReceived(one, last) &&
+          this.#looksLater(one, last),
+      )
+    )
       return "clock"
     if (winners.some((one) => this.#isByDelay(one, last))) return "delay"
     if (winners.some((one) => this.#isAfterForgotten(one, last)))
