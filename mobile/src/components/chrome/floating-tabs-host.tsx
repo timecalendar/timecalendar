@@ -1,6 +1,6 @@
 import { BlurTargetView } from "expo-blur"
 import { type ReactNode, use, useRef, useState } from "react"
-import { StyleSheet, View } from "react-native"
+import { StyleSheet, View, type ViewInstance } from "react-native"
 import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
 import {
@@ -47,7 +47,7 @@ export function FloatingTabsHost({
   children: ReactNode
 }) {
   const insets = use(SafeAreaInsetsContext) ?? NO_INSETS
-  const pages = useRef<View>(null)
+  const pages = useRef<ViewInstance>(null)
   const [reselection] = useState(createReselection)
   const bottom = Math.max(insets.bottom + LIFT, Spacing.three)
   const cover = bottom + FLOATING_TAB_BAR_HEIGHT

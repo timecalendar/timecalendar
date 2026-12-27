@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react-native"
 import { createRef } from "react"
-import { Platform, StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, View, type ViewInstance } from "react-native"
 
 import { usePlatform } from "@/test-support/platform"
 import { Colors } from "@/theme"
@@ -20,7 +20,7 @@ describe("FrostedSurface", () => {
     ],
   ])("is %s on Android API %i", async (_, api, color, methods) => {
     const version = jest.spyOn(Platform, "Version", "get").mockReturnValue(api)
-    const target = createRef<View>()
+    const target = createRef<ViewInstance>()
     await render(
       <FrostedSurface blurTarget={target} width={300} height={64}>
         <View />

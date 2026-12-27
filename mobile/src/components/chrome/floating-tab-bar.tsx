@@ -1,6 +1,11 @@
 import { Image, type ImageSource } from "expo-image"
 import { type RefObject, useEffect, useEffectEvent, useState } from "react"
-import { StyleSheet, useWindowDimensions, View } from "react-native"
+import {
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
   type SharedValue,
@@ -148,7 +153,7 @@ export function FloatingTabBar({
   tabs: readonly FloatingTab[]
   activeIndex: number
   onSelect: (index: number) => void
-  blurTarget: RefObject<View | null>
+  blurTarget: RefObject<ViewInstance | null>
   /** From the bottom of the screen to the bar. */
   bottom: number
 }) {

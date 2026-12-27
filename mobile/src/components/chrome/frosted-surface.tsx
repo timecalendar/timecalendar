@@ -1,6 +1,12 @@
 import { BlurView } from "expo-blur"
 import { type ReactNode, type RefObject, useEffect, useState } from "react"
-import { PixelRatio, Platform, StyleSheet, View } from "react-native"
+import {
+  PixelRatio,
+  Platform,
+  StyleSheet,
+  View,
+  type ViewInstance,
+} from "react-native"
 
 import { useResolvedScheme } from "@/components/chrome/compose-host"
 import { Elevation, useTheme } from "@/theme"
@@ -40,7 +46,7 @@ export function FrostedSurface({
   children,
 }: {
   /** The `BlurTargetView` around the page behind the surface. */
-  blurTarget: RefObject<View | null>
+  blurTarget: RefObject<ViewInstance | null>
   width: number
   height: number
   children: ReactNode
