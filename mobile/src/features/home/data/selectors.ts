@@ -199,12 +199,13 @@ export function nextActiveDay(
   const events = allEvents.filter((event) => !alreadyShown.has(event))
   const todayKey = dayKey(now, zone)
   // An event to come covers no day before the one it starts on.
-  const firstKey = events
-    .map(({ allDay, startsAt }) =>
-      allDay ? utcDayKey(startsAt) : dayKey(startsAt, zone),
-    )
-    .filter((key) => key > todayKey)
-    .sort()[0]
+  let firstKey: string | undefined
+  for (const { allDay, startsAt } of events) {
+    const key = allDay ? utcDayKey(startsAt) : dayKey(startsAt, zone)
+    if (key > todayKey && (firstKey === undefined || key < firstKey)) {
+      firstKey = key
+    }
+  }
   if (firstKey === undefined) return undefined
   const day = dayKeyToDate(firstKey, zone)
   const dayEvents = eventsForDay(events, day, zone)
