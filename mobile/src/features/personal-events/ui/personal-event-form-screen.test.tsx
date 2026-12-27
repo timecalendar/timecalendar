@@ -96,6 +96,7 @@ const FOLLOWED: StateOfDate = {
   hasOtherDates: false,
   isNewEvent: false,
   inRows: null,
+  values: null,
 }
 let mockStateOfDate = FOLLOWED
 let mockIsOnlyThisDate = false

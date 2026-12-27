@@ -1,11 +1,11 @@
 import {
+  dateFormValuesOf,
   type DateMove,
   type EventFormValues,
   findAgain,
   findShown,
   hasSeriesOf,
   isOfSeries,
-  onDayOf,
   type OpenDate,
   openOf,
   questionOfSeriesEdit,
@@ -17,7 +17,7 @@ import {
   type SeriesContent,
   stateOfSeen,
 } from "@timecalendar/client-core/events"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { browserClock } from "../../business/dateHelpers"
 import { movedBy } from "../../business/personalEvents"
 import { GONE_AFTER_MS } from "../../business/useEventSelection"
@@ -44,8 +44,8 @@ type Stored = { content: SeriesContent; open: OpenDate }
 type Kept = {
   /** Null for an event that is being added. */
   seen: SeenDate | null
-  /** Where the store had it last. */
-  last: Stored | null
+  /** Where the store had it last, and what it was. */
+  last: (Stored & { values: EventFormValues }) | null
   /** It was missing at the last look: only the very same date can come back. */
   isAway: boolean
   /** It was missing for longer than an edit takes to reach the screen. For good. */
@@ -128,7 +128,11 @@ export function useStoredEvent({
     setKept({
       ...kept,
       seen: seenOf(found),
-      last: { content, open: openOf(found) },
+      last: {
+        content,
+        open: openOf(found),
+        values: dateFormValuesOf(found),
+      },
       isAway: false,
     })
   else if (seen && !found && !isAway) setKept({ ...kept, isAway: true })
@@ -156,17 +160,6 @@ export function useStoredEvent({
   )
   /** Its other dates, or those that it has since the form opened. */
   const isDated = seen !== null && isOfSeries(seen)
-  const day = isDated ? seen.shownAt.getTime() : null
-  /** What the form opened with, on this day. Moved twice, an hour can become another one. */
-  const openedOn = useCallback(
-    (moment: Date) =>
-      isDated ? onDayOf(initial, moment, browserClock) : initial,
-    [initial, isDated],
-  )
-  const now = useMemo(
-    () => (day === null ? initial : openedOn(new Date(day))),
-    [initial, day, openedOn],
-  )
   return useMemo(() => {
     const read = (
       { content, open }: { content: SeriesContent; open: OpenDate | null },
@@ -187,9 +180,8 @@ export function useStoredEvent({
       /** Also with an edit of this page that was written since the press of a button. */
       readSeen: () =>
         seen && movedBy(seen, useWorkspaceStore.getState().moves.slice(heard)),
-      /** What the form opened with, on the day where its date is now. */
-      initial: now,
-      openedOn,
+      /** What the event has now, or had when it was last there. */
+      now: last?.values ?? initial,
       isOfSeries: isDated,
       hasOtherDates,
       isNewEvent,
@@ -223,7 +215,6 @@ export function useStoredEvent({
     hasOtherDates,
     isNewEvent,
     heard,
-    now,
-    openedOn,
+    initial,
   ])
 }

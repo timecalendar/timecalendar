@@ -43,6 +43,7 @@ export {
 } from "./families"
 export {
   changedEventFields,
+  changesToSave,
   type EventFields,
   type EventFormErrors,
   type EventFormValues,
@@ -54,14 +55,29 @@ export {
   daysBetween,
   type FormClock,
   type FormHours,
+  hoursOf,
   isOfSeries,
   onDayOf,
   replacedDayAfter,
+  timeTypedOver,
   type TypedDays,
   withDayOf,
   withEventMoved,
+  withHoursNow,
   withHoursTyped,
 } from "./formDay"
+export {
+  type HeldFields,
+  knownOf,
+  type TypedTexts,
+  textsOnForm,
+  textsToShow,
+  textsTypedOver,
+  TIME_FIELDS,
+  withFieldsHeld,
+  withFieldsLeft,
+  withTextTyped,
+} from "./formTexts"
 export {
   type FormTime,
   openFormTime,

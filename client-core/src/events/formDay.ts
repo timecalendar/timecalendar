@@ -1,11 +1,12 @@
 import { DAY_MS, type Day, numberOfDay } from "./days"
+import { withStart } from "./defaults"
 import type { EventFormValues } from "./form"
 import type { SeenDate } from "./seenDate"
 import type { EventTime } from "./seriesEdit"
 import { openWallClock, type WallClock, type ZoneClock } from "./zones"
 
-// The form of a date shows the day that will be saved. An edit of this device can put that
-// date on another day while its form is open: the undo of the one before.
+// The form of an event shows what will be saved. Another device can give that event another
+// day and other hours while its form is open, and so can an undo of this one.
 
 /** The clock on which a form shows its days and hours, and not the one of a rule. */
 export type FormClock = { zone: string; clock: ZoneClock }
@@ -125,23 +126,35 @@ export function withEventMoved<T extends EventTime>(
 
 /** The hours of an open form. */
 export type FormHours = {
-  /** What the form opened with. */
+  /** Those of the event: what the form opened with, or what it has since. */
   first: EventTime
-  /** Its hours, or those typed over them, still on the day of `first`. */
+  /** The same, or those typed over them, still on the day of `first`. */
   asked: EventTime
+  /** The hour of the start was typed. */
+  isStartTyped: boolean
+  /** The end was typed. Without it, the event keeps its duration when the start is typed. */
+  isEndTyped: boolean
 }
 
+export const hoursOf = (first: EventTime): FormHours => ({
+  first,
+  asked: first,
+  isStartTyped: false,
+  isEndTyped: false,
+})
+
 /**
- * `asked` once these were typed, in a form whose start is on the day of this moment. An hour
- * that this day shows for the first one is the first one.
+ * The hours once these were typed, in a form whose start is on the day of this moment. An
+ * hour that this day shows for the first one is the first one. A start that is typed gives
+ * its end too: only an end alone was typed itself.
  */
-export function withHoursTyped(
-  { first, asked }: FormHours,
+export function withHoursTyped<T extends FormHours & TypedDays>(
+  form: T,
   typed: Partial<EventTime>,
-  { isEndDayTyped }: Pick<TypedDays, "isEndDayTyped">,
   day: Date,
   formClock: FormClock,
-): EventTime {
+): T {
+  const { first, asked, isEndDayTyped } = form
   const clock = openFormClock(formClock)
   const days = dayAt(clock, first.startsAt) - dayAt(clock, day)
   const untouched = onDayOf(first, day, formClock)
@@ -153,5 +166,59 @@ export function withHoursTyped(
     if (value.getTime() === untouched[name].getTime()) return first[name]
     return daysLater(clock, value, days)
   }
-  return { startsAt: askedFor("startsAt"), endsAt: askedFor("endsAt") }
+  const startsAt = askedFor("startsAt")
+  const next = { ...form, asked: { startsAt, endsAt: askedFor("endsAt") } }
+  if (typed.startsAt)
+    return { ...next, isStartTyped: startsAt !== first.startsAt }
+  if (!typed.endsAt) return next
+  const given = form.isStartTyped
+    ? withStart(untouched, daysLater(clock, startsAt, -days)).endsAt
+    : untouched.endsAt
+  const isEndTyped = isEndDayTyped || typed.endsAt.getTime() !== given.getTime()
+  return { ...next, isEndTyped }
+}
+
+/**
+ * The hours once the event has this time: the same form when only its day is another one. The
+ * hour that nobody typed is the new one, and so is the duration when no end was typed.
+ */
+export function withHoursNow<T extends FormHours & TypedDays>(
+  form: T,
+  now: EventTime,
+  formClock: FormClock,
+): T {
+  const { first, asked, isStartTyped, isEndTyped, isEndDayTyped } = form
+  const same = onDayOf(first, now.startsAt, formClock)
+  if (
+    same.startsAt.getTime() === now.startsAt.getTime() &&
+    same.endsAt.getTime() === now.endsAt.getTime()
+  )
+    return form
+  const clock = openFormClock(formClock)
+  const days = dayAt(clock, now.startsAt) - dayAt(clock, first.startsAt)
+  const startsAt = isStartTyped
+    ? daysLater(clock, asked.startsAt, days)
+    : now.startsAt
+  const typedEnd = isEndDayTyped
+    ? asked.endsAt
+    : daysLater(clock, asked.endsAt, days)
+  const isKept = isEndTyped || isEndDayTyped
+  const endsAt = isKept ? typedEnd : withStart(now, startsAt).endsAt
+  return { ...form, first: now, asked: { startsAt, endsAt } }
+}
+
+/**
+ * What the event has now, on the day that another one was typed over: without that, a day
+ * typed where the event now is would not look typed.
+ */
+export function timeTypedOver(
+  form: FormHours & TypedDays,
+  now: EventTime,
+  formClock: FormClock,
+): EventTime {
+  const { first, replacedDay } = withHoursNow(form, now, formClock)
+  if (replacedDay === null) return now
+  const noon = (numberOfDay(replacedDay) + 0.5) * DAY_MS
+  const day = new Date(openFormClock(formClock).instantOf(noon))
+  return onDayOf(first, day, formClock)
 }

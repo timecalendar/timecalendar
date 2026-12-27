@@ -10,6 +10,7 @@ import {
   dateOfYear,
   lineText,
   meaningOf,
+  listedDates,
   shortDate,
   wholeDate,
 } from "./repeatFormWords"
@@ -98,5 +99,24 @@ describe("the dates of the form", () => {
     const write = (language: string) =>
       [wholeDate, dateOfYear, shortDate].map((words) => words(date, language))
     expect([write("fr"), write("en")]).toEqual([fr, en])
+  })
+
+  it.each<[string, Date[], fr: string, en: string]>([
+    [
+      "in one year",
+      [new Date(2026, 9, 1), new Date(2026, 9, 26)],
+      "jeu. 1er oct., lun. 26 oct.",
+      "Thu Oct 1, Mon Oct 26",
+    ],
+    [
+      "in two years",
+      [new Date(2026, 11, 31, 23, 59), new Date(2027, 0, 1)],
+      "jeu. 31 déc. 2026, ven. 1er janv. 2027",
+      "Thu Dec 31 2026, Fri Jan 1 2027",
+    ],
+    ["of nothing", [], "", ""],
+  ])("lists dates %s", (_, dates, fr, en) => {
+    expect(listedDates(dates, "fr")).toBe(fr)
+    expect(listedDates(dates, "en")).toBe(en)
   })
 })

@@ -7,17 +7,25 @@ import Typography from "@mui/material/Typography"
 import type { ReactNode } from "react"
 import { useController, type Control } from "react-hook-form"
 import { useTranslation } from "react-i18next"
-import type { EventFormValues } from "@timecalendar/client-core/events"
+import {
+  type EventFormValues,
+  type EventTime,
+  TIME_FIELDS,
+  type TypedTexts,
+} from "@timecalendar/client-core/events"
 import { DetailRow, TitleField } from "@timecalendar/design/components"
 import { CalendarTextFieldUI } from "../CalendarTextFieldUI"
 import { EventColorPickerUI } from "./EventColorPickerUI"
 import { EventTimeFieldsUI } from "./EventTimeFieldsUI"
 import type { ChangeTime } from "./useEventTimeFields"
+import type { FormEvent } from "./useFormEvent"
 
 export type PersonalEventFieldsProps = {
   control: Control<EventFormValues>
-  /** The day of the event, until the student types another one. */
-  day: Date
+  /** The time of the event: what the student did not type shows it. */
+  time: EventTime
+  /** Hears where the student is, and what they type. */
+  formEvent: Pick<FormEvent, "enter" | "enterTime" | "leave" | "type">
   /** The start moves the end with it, so the form sets both. */
   onChangeTime: ChangeTime
   onEndsSameDay: () => void
@@ -27,45 +35,68 @@ export type PersonalEventFieldsProps = {
   repeat?: ReactNode
 }
 
+/** One of the texts, or the colour. The form keeps it, and hears that it was typed. */
+function useTextOfForm(
+  name: keyof TypedTexts,
+  control: Control<EventFormValues>,
+  { enter, leave, type }: PersonalEventFieldsProps["formEvent"],
+) {
+  const { field, fieldState } = useController({ control, name })
+  const { ref: inputRef, onChange, onBlur, ...kept } = field
+  return {
+    field: {
+      ...kept,
+      inputRef,
+      onFocus: () => enter([name]),
+      onBlur: () => {
+        onBlur()
+        leave([name])
+      },
+    },
+    error: fieldState.error?.message,
+    change: (text: string) => {
+      onChange(text)
+      type(name, text)
+    },
+  }
+}
+
 /** The fields of a personal event: its title, when, then the rest. */
 export function PersonalEventFields({
   control,
-  day,
+  time,
+  formEvent,
   onChangeTime,
   onEndsSameDay,
   timeNote = null,
   repeat,
 }: PersonalEventFieldsProps) {
   const { t } = useTranslation("calendar")
-  const title = useController({ control, name: "title" })
+  // In the order of the screen: a refused save goes to the first wrong field.
+  const title = useTextOfForm("title", control, formEvent)
   const startsAt = useController({ control, name: "startsAt" })
   const endsAt = useController({ control, name: "endsAt" })
-  const location = useController({ control, name: "location" })
-  const color = useController({ control, name: "color" })
-  const description = useController({ control, name: "description" })
-  const { ref: titleRef, ...titleField } = title.field
-  const { ref: locationRef, ...locationField } = location.field
-  const { ref: descriptionRef, ...descriptionField } = description.field
+  const location = useTextOfForm("location", control, formEvent)
+  const color = useTextOfForm("color", control, formEvent)
+  const description = useTextOfForm("description", control, formEvent)
 
   return (
     <>
       <TitleField
-        {...titleField}
-        inputRef={titleRef}
+        {...title.field}
+        onChange={(event) => title.change(event.target.value)}
         label={t("personalEvents.form.title")}
         color={color.field.value}
         required
         autoFocus
-        error={title.fieldState.error?.message}
+        error={title.error}
       />
       <DetailRow icon={<AccessTimeRounded />} alignTo="field">
         <EventTimeFieldsUI
-          initialTime={{
-            startsAt: startsAt.field.value,
-            endsAt: endsAt.field.value,
-          }}
-          day={day}
+          now={time}
           onChange={onChangeTime}
+          onEnter={formEvent.enterTime}
+          onLeave={() => formEvent.leave(TIME_FIELDS)}
           start={{
             error: startsAt.fieldState.error?.message,
             inputRef: startsAt.field.ref,
@@ -91,23 +122,25 @@ export function PersonalEventFields({
       {repeat}
       <DetailRow icon={<PlaceOutlined />} alignTo="field">
         <CalendarTextFieldUI
-          {...locationField}
-          inputRef={locationRef}
+          {...location.field}
+          onChange={(event) => location.change(event.target.value)}
           fullWidth
           size="small"
           label={t("personalEvents.form.location")}
         />
       </DetailRow>
       <DetailRow icon={<PaletteOutlined />} alignTo="field">
-        <EventColorPickerUI
-          value={color.field.value}
-          onChange={color.field.onChange}
-        />
+        <Box onFocus={color.field.onFocus} onBlur={color.field.onBlur}>
+          <EventColorPickerUI
+            value={color.field.value}
+            onChange={color.change}
+          />
+        </Box>
       </DetailRow>
       <DetailRow icon={<NotesRounded />} alignTo="field">
         <CalendarTextFieldUI
-          {...descriptionField}
-          inputRef={descriptionRef}
+          {...description.field}
+          onChange={(event) => description.change(event.target.value)}
           fullWidth
           multiline
           minRows={2}

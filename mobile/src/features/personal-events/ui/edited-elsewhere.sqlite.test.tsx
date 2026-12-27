@@ -158,13 +158,15 @@ it("does not bring back an event deleted meanwhile, and keeps what is typed", as
   )
 })
 
-it("does not delete an event that is on another day than the form", async () => {
+it("does not delete an event that went to another day before the form shows it", async () => {
   const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {})
   const { view } = await open()
   const time = {
     startsAt: "2026-12-19T10:00:00.000Z",
     endsAt: "2026-12-19T11:00:00.000Z",
   }
+  // The form is not drawn again yet.
+  const tellScreens = holdChanges()
   await act(async () => {
     writeSyncOperations([
       { do: "put", kind: "personalEvent", record: "pers-1", fields: { time } },
@@ -172,6 +174,10 @@ it("does not delete an event that is on another day than the form", async () => 
   })
   await act(async () => {
     fireEvent.press(view.getByTestId("personal-event-delete"))
+  })
+  await act(async () => {
+    tellScreens()
+    await screensToFollow()
   })
   expect(row()).toMatchObject(time)
   expect(closeSheet).not.toHaveBeenCalled()

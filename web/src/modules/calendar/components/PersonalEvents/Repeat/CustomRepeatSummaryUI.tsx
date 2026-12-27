@@ -3,7 +3,7 @@ import Box from "@mui/material/Box"
 import Typography from "@mui/material/Typography"
 import type { RepeatForm } from "@timecalendar/client-core/events"
 import { Trans, useTranslation } from "react-i18next"
-import { shortDate } from "../../../business/repeatFormWords"
+import { listedDates } from "../../../business/repeatFormWords"
 import { summaryText } from "../../../business/repeatWords"
 
 export type CustomRepeatSummaryUIProps = {
@@ -17,7 +17,7 @@ export function CustomRepeatSummaryUI({
   const { t, i18n } = useTranslation("repeat")
   const { t: calendar } = useTranslation("calendar")
   const { language } = i18n
-  const dates = next.map((date) => shortDate(date, language)).join(", ")
+  const dates = listedDates(next, language)
 
   return (
     <Box

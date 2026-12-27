@@ -1,5 +1,5 @@
 import {
-  changedEventFields,
+  changesToSave,
   eventFieldsOf,
   type EventFormValues,
   type RepeatForm,
@@ -42,8 +42,7 @@ export function PersonalEventEditor({
   const {
     state,
     seen,
-    initial,
-    openedOn,
+    now: event,
     readSeen,
     isOfSeries,
     hasOtherDates,
@@ -68,11 +67,8 @@ export function PersonalEventEditor({
   }
 
   /** Also the event that is gone: only once the form says so, and while it is true. */
-  const add = async (
-    values: EventFormValues,
-    created: RepeatForm["created"] = null,
-  ) => {
-    const fields = { ...eventFieldsOf(values), ...created }
+  const add = async (values: EventFormValues, repeat: RepeatForm | null) => {
+    const fields = { ...eventFieldsOf(values), ...repeat?.created }
     // Picked once the student knows that the other dates are there, a rule is another series.
     const withItsSeries = Boolean(fields.repeat) && !isNewEvent
     const saved = await workspaceActions.addPersonalEvent(
@@ -80,13 +76,13 @@ export function PersonalEventEditor({
       seen && { seen, withItsSeries },
     )
     if (!saved) return
-    onPlaced(fields.time.startsAt)
+    onPlaced(repeat?.first ?? fields.time.startsAt)
     finish(t("personalEvents.added"), saved.undo)
   }
 
   const series = useSeriesQuestion({
     deed: "change",
-    title: initial.title,
+    title: event.title,
     session,
     seen,
     isOver: state !== "found",
@@ -97,17 +93,17 @@ export function PersonalEventEditor({
     values: EventFormValues,
     _: FormHelpers<EventFormValues>,
     repeat: RepeatForm | null,
-    opened: EventFormValues,
+    { known, opened }: { known: EventFormValues; opened: EventFormValues },
   ) => {
     if (!open) return
     // What is typed stays, and nothing is added a second time.
     if (state === "away" || state === "changed")
       return workspaceActions.sayEventChanged()
-    if (seen === null || state === "gone") return add(values, repeat?.created)
+    if (seen === null || state === "gone") return add(values, repeat)
     // The fields were checked meanwhile.
     const now = readSeen()
     if (!now) return workspaceActions.sayEventChanged()
-    const changes = changedEventFields(values, initial)
+    const changes = changesToSave(values, { known, opened })
     const isRepeatChanged = repeat?.isChanged === true
     if (!isRepeatChanged && Object.keys(changes).length === 0) return onClose()
     if (isOfSeries || isRepeatChanged) {
@@ -132,8 +128,7 @@ export function PersonalEventEditor({
     <PersonalEventFormSheet
       open={open}
       mode={seen === null ? "new" : "edit"}
-      initialValues={initial}
-      openedOn={openedOn}
+      event={event}
       notice={open ? notice : null}
       isNewEvent={isNewEvent}
       isOnlyThisDate={isOnlyThisDate}

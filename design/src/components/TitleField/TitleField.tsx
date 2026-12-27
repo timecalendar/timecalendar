@@ -15,6 +15,7 @@ export type TitleFieldProps = {
   /** What is wrong, under the title. */
   error?: string | undefined
   name?: string
+  onFocus?: () => void
   onBlur?: () => void
   inputRef?: Ref<HTMLInputElement>
   required?: boolean

@@ -161,7 +161,7 @@ describe.each(OTHER_PLACES)("the open form of a date, %s", (_name, open) => {
   })
 })
 
-it("keeps the day of an event that shows once, also when it moved elsewhere", async () => {
+it("follows an event that shows once, and saves only what was typed", async () => {
   toast.dismiss()
   const { write, elsewhere } = await openElsewhere(OTHER_PLACES[0][1])
   await elsewhere(() => write((tx) => tx.add("personalEvents", DENTIST)))
@@ -174,9 +174,8 @@ it("keeps the day of an event that shows once, also when it moved elsewhere", as
   await elsewhere(() =>
     write((tx) => tx.set("personalEvents", DENTIST.id, { time })),
   )
+  await waitFor(() => expect(field("Date de début")).toHaveValue("2026-10-28"))
   await saysNothing()
-  expect(field("Date de début")).toHaveValue("2026-10-27")
-  // Only what was typed is saved.
   await fill("Titre", "Orthodontiste")
   await click("Enregistrer")
   await formIsClosed()

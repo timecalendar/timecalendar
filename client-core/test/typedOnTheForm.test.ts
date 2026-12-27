@@ -7,7 +7,6 @@ import {
   findDate,
   type FormTime,
   intlClock,
-  onDayOf,
   type OpenDate,
   openFormTime,
   planSeriesEdit,
@@ -18,6 +17,7 @@ import {
   type SeriesEdit,
   shownAfter,
   timeOnForm,
+  timeTypedOver,
   withEndPicked,
   withStartPicked,
 } from "../src/events"
@@ -87,33 +87,23 @@ const textIn =
       )
       .join(" > ")
 
-/** The form of a date as a phone holds it. */
+/** The form of a date as a phone holds it. `now` is what the event has. */
 function openForm(first: EventFormValues, zone: string) {
   const formClock = { zone, clock }
   let form: FormTime = openFormTime(first)
   return {
-    pick(name: "start" | "end", moment: Date, on: Date) {
+    pick(name: "start" | "end", moment: Date, now: EventTime) {
       const pick = name === "start" ? withStartPicked : withEndPicked
-      form = pick(form, moment, on, formClock)
+      form = pick(form, moment, now, formClock)
     },
-    shows: (on: Date) => timeOnForm(form, on, formClock),
-    /** What it gives to be saved, while its date is on the day of this moment. */
-    read(on: Date): Form {
-      const { replacedDay } = form
-      const day = replacedDay ? new Date(`${replacedDay}T12:00Z`) : on
-      const opened = onDayOf(first, noonIn(zone, day, replacedDay), formClock)
-      const time = timeOnForm(form, on, formClock)
-      return { opened, saved: { ...opened, ...time }, zone }
+    shows: (now: EventTime) => timeOnForm(form, now, formClock),
+    /** What it gives to be saved. */
+    read(now: EventFormValues): Form {
+      const opened = { ...now, ...timeTypedOver(form, now, formClock) }
+      const time = timeOnForm(form, now, formClock)
+      return { opened, saved: { ...now, ...time }, zone }
     },
   }
-}
-
-/** A moment of this day in the zone: noon in UTC is on another one in some. */
-function noonIn(zone: string, near: Date, day: string | null) {
-  if (day === null) return near
-  const { dayOf } = studentIn(zone)
-  const found = [0, -1, 1].map((n) => new Date(near.getTime() + (n * DAY) / 2))
-  return found.find((moment) => dayOf(moment) === day)!
 }
 
 /** The open date where each answer puts it, and what the plan says of it. */
@@ -168,10 +158,9 @@ describe("a form in Tokyo, on a series of Paris", () => {
   /** Picks a start, and then the dates all go a week earlier elsewhere. */
   function pickThenMove(picked: Date) {
     const form = openForm(first, ZONE)
-    form.pick("start", picked, first.startsAt)
+    form.pick("start", picked, first)
     const { after: content } = moveBy(NIGHTS, open, -7 * DAY, "all")
-    const now = timeOf(content, open).startsAt
-    return { form: form.read(now), content }
+    return { form: form.read(timeOf(content, open)), content }
   }
 
   it("opens on the 24th", () =>
@@ -237,12 +226,12 @@ describe("a form in Tokyo, on a series of Paris", () => {
 
   it("puts the hour of now on the day that was typed", () => {
     const form = openForm(first, ZONE)
-    form.pick("start", at(26, "00:30"), first.startsAt)
+    form.pick("start", at(26, "00:30"), first)
     // 10:00 there, and 03:00 on the next day in Paris.
     const { after: content } = moveBy(NIGHTS, open, 9.5 * HOUR, "all")
     const edit: SeriesEdit = {
       do: "change",
-      form: form.read(timeOf(content, open).startsAt),
+      form: form.read(timeOf(content, open)),
     }
     for (const answer of answersTo(content, open, edit))
       expect(text(savedBy(content, open, edit, answer).time), answer).toBe(
@@ -262,13 +251,6 @@ const ZONES = [
 ]
 const SEEDS = 600
 const PER_TEST = 100
-
-const instantIn = (zone: string) => {
-  const { dayOf } = studentIn(zone)
-  const hourOf = (moment: Date) =>
-    textIn(zone)({ startsAt: moment, endsAt: moment }).slice(11, 16)
-  return { dayOf, hourOf }
-}
 
 /** One form: picks and moves in any order, and then each answer that is offered. */
 function play(random: Random, isMoved: boolean) {
@@ -312,39 +294,33 @@ function play(random: Random, isMoved: boolean) {
       log.push(`moved to ${textIn(zone)(now())}`)
       continue
     }
-    const on = now().startsAt
-    const shown = form.shows(on)
+    const shown = form.shows(now())
     const name = random.isTrue(0.7) ? "start" : "end"
     const old = name === "start" ? shown.startsAt : shown.endsAt
     const by = random.pick([-26, -24, -1.5, 1.5, 7, 16, 24, 48]) * HOUR
     const picked = new Date(old.getTime() + by)
     if (name === "end" && picked <= shown.startsAt) continue
-    form.pick(name, picked, on)
+    form.pick(name, picked, now())
     isTyped = true
     log.push(
       `${name} ${textIn(zone)({ startsAt: picked, endsAt: picked }).slice(0, 16)}`,
     )
   }
   if (!isTyped) return null
-  const read = form.read(now().startsAt)
-  return { content, open, first, now: now(), form: read, zone, log }
+  return { content, open, form: form.read(now()), zone, log }
 }
 
 describe("random picks and moves, in two zones", () => {
   const seeds = Array.from({ length: SEEDS / PER_TEST }, (_, n) => n * PER_TEST)
   it.each(seeds)("saves what the form shows, from seed %i", (seed) => {
-    let strict = 0
+    let saves = 0
     for (let n = seed; n < seed + PER_TEST; n += 1) {
       const played = play(createRandom(n), true)
       if (!played) continue
-      const { content, open, first, now, form, zone, log } = played
-      const { opened, saved } = form
+      const { content, open, form, zone, log } = played
+      const { saved } = form
       if (saved.endsAt <= saved.startsAt) continue
-      const { dayOf, hourOf } = instantIn(zone)
-      const isSame = (["startsAt", "endsAt"] as const).every(
-        (name) => hourOf(now[name]) === hourOf(first[name]),
-      )
-      if (isSame) strict += 1
+      saves += 1
       const edit: SeriesEdit = { do: "change", form }
       const say = textIn(zone)
       for (const answer of answersTo(content, open, edit)) {
@@ -353,13 +329,10 @@ describe("random picks and moves, in two zones", () => {
           ...log,
           `${answer}: form ${say(saved)}, saved ${say(time)}`,
         ].join("\n")
-        if (isSame) expect(say(time), story).toBe(say(saved))
-        expect(dayOf(time.startsAt), story).toBe(dayOf(saved.startsAt))
-        const isStartTyped = hourOf(opened.startsAt) !== hourOf(saved.startsAt)
-        if (isStartTyped) expect(time.startsAt, story).toEqual(saved.startsAt)
+        expect(say(time), story).toBe(say(saved))
       }
     }
-    expect(strict).toBeGreaterThan(PER_TEST / 3)
+    expect(saves).toBeGreaterThan(PER_TEST / 2)
   })
 
   it.each(seeds)("reads no zone without a move, from seed %i", (seed) => {

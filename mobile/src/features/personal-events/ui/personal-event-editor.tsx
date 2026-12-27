@@ -1,5 +1,5 @@
 import {
-  changedEventFields,
+  changesToSave,
   DEFAULT_EVENT_START_HOUR,
   type EventFormErrors,
   type EventFormValues,
@@ -191,11 +191,8 @@ export function PersonalEventEditor({
   const refusedAt = useRef(0)
   const creation = useCreateEvent()
   const shown = useDateOfForm(existing, displayZone)
-  const { values, time, initial, opened, update } = useFormValues(
-    first,
-    shown,
-    displayZone,
-  )
+  const { values, time, known, opened, seenStart, update, student } =
+    useFormValues(first, shown, displayZone)
   const repeat = useFormRepeat({ shown, opened, time, zone: displayZone })
   const isOnlyThisDate = useIsOnlyThisDate(
     { shown, opened, time, zone: displayZone },
@@ -204,7 +201,7 @@ export function PersonalEventEditor({
   const { start, question, failure } = usePersonalEventEdit({ shown })
   const { failed, onAdded } = useFailure(creation.failure, failure, shown)
   const dirty =
-    isEventFormDirty(values, initial) || repeat?.form.isChanged === true
+    isEventFormDirty(values, known) || repeat?.form.isChanged === true
   const closeSheet = useCloseSheet()
   const guard = useDiscardChangesGuard({
     dirty,
@@ -236,7 +233,7 @@ export function PersonalEventEditor({
     const rule = repeat?.form.edit
     const isChanged =
       rule !== undefined ||
-      Object.keys(changedEventFields(values, initial)).length > 0
+      Object.keys(changesToSave(values, { known, opened })).length > 0
     // What is away cannot be saved, and the form says so rather than close.
     if (!isChanged && !shown.isAway) {
       isDone.current = true
@@ -244,7 +241,7 @@ export function PersonalEventEditor({
     }
     return start({
       date: shown.date,
-      title: initial.title,
+      title: known.title,
       edit: {
         do: "change",
         form: { opened, saved: values, zone: displayZone },
@@ -282,9 +279,9 @@ export function PersonalEventEditor({
   async function onDelete({ date }: DateOfForm) {
     if (isDone.current) return
     const outcome = await start({
-      // The day of this form: a deletion without a question must be on it.
-      date: { ...date, startsAt: initial.startsAt },
-      title: initial.title,
+      // A deletion without a question must be on the day that the student saw.
+      date: { ...date, startsAt: seenStart },
+      title: known.title,
       edit: { do: "delete" },
       onWrite: haptics.warning,
     })
@@ -337,10 +334,11 @@ export function PersonalEventEditor({
           }
           isOnlyThisDate={isOnlyThisDate}
           repeat={repeat}
-          autoFocusTitle={existing === undefined && initial.title.length === 0}
+          autoFocusTitle={existing === undefined && known.title.length === 0}
           locale={locale}
           displayZone={displayZone}
           update={update}
+          student={student}
           onDelete={
             shown && !shown.isDeleted ? () => void onDelete(shown) : undefined
           }

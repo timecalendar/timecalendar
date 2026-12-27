@@ -8,7 +8,7 @@ import {
   formatFullDateTime,
   formatFullDay,
   formatHourStartLabel,
-  formatListedDay,
+  formatListedDays,
   formatMonthYear,
   formatNarrowWeekday,
   formatShortDateTime,
@@ -126,23 +126,34 @@ describe("formatWholeDay", () => {
   })
 })
 
-describe("formatListedDay", () => {
-  it.each([
-    ["2026-10-15", "jeu. 15 oct.", "Thu Oct 15"],
-    ["2026-10-01", "jeu. 1er oct.", "Thu Oct 1"],
-    ["2026-10-31", "sam. 31 oct.", "Sat Oct 31"],
-  ])("names %s without a comma", (day, fr, en) => {
-    const noon = new Date(`${day}T12:00:00.000Z`)
-    expect(formatListedDay(noon, "fr", "Europe/Paris")).toBe(fr)
-    expect(formatListedDay(noon, "en", "Europe/Paris")).toBe(en)
+describe("formatListedDays", () => {
+  const PARIS = "Europe/Paris"
+  /** The dates of a list, whose own spaces never end a line. */
+  const listed = (...dates: string[]) => dates.map(inOnePiece).join(", ")
+  const at = (...times: string[]) => times.map((time) => new Date(time))
+
+  it("names the days without a comma of their own", () => {
+    const days = at("2026-10-01T12:00Z", "2026-10-31T12:00Z")
+    expect(formatListedDays(days, "fr", PARIS)).toBe(
+      listed("jeu. 1er oct.", "sam. 31 oct."),
+    )
+    expect(formatListedDays(days, "en", PARIS)).toBe(
+      listed("Thu Oct 1", "Sat Oct 31"),
+    )
+    expect(formatListedDays([], "fr", PARIS)).toBe("")
   })
 
-  it("is the day in the display zone", () => {
-    const lateEvening = new Date("2026-09-30T22:30:00.000Z")
-    expect(formatListedDay(lateEvening, "fr", "Europe/Paris")).toBe(
-      "jeu. 1er oct.",
+  it("says their years when there are several, in the display zone", () => {
+    const days = at("2026-12-31T22:30Z", "2026-12-31T23:30Z")
+    expect(formatListedDays(days, "fr", PARIS)).toBe(
+      listed("jeu. 31 déc. 2026", "ven. 1er janv. 2027"),
     )
-    expect(formatListedDay(lateEvening, "fr", "UTC")).toBe("mer. 30 sept.")
+    expect(formatListedDays(days, "en", PARIS)).toBe(
+      listed("Thu Dec 31 2026", "Fri Jan 1 2027"),
+    )
+    expect(formatListedDays(days, "fr", "UTC")).toBe(
+      listed("jeu. 31 déc.", "jeu. 31 déc."),
+    )
   })
 })
 

@@ -50,7 +50,7 @@ export type RepeatEndFieldsProps = {
 
 /** Until when an event repeats: for ever, until a day, or a number of times. */
 export function RepeatEndFields({
-  form: { end, day, dates, error },
+  form: { end, start, dates, error },
   onChange,
   isPicked,
   lastClass,
@@ -65,7 +65,7 @@ export function RepeatEndFields({
 
   const pick = (by: RepeatEnd["by"]) => {
     setWasLeft(false)
-    if (by === "date") onChange({ by, day: defaultRepeatEnd(day) })
+    if (by === "date") onChange({ by, day: defaultRepeatEnd(start) })
     else if (by === "times") onChange({ by, times: DEFAULT_REPEAT_TIMES })
     else onChange({ by })
   }
@@ -80,7 +80,7 @@ export function RepeatEndFields({
     end.by === "date" &&
     lastClass !== null &&
     lastClass !== end.day &&
-    isUsefulRepeatEnd(day, lastClass)
+    isUsefulRepeatEnd(start, lastClass)
       ? lastClass
       : null
   const takeLastClass = (last: Day) => {
@@ -121,7 +121,7 @@ export function RepeatEndFields({
             onChange={(value) =>
               onChange({ by: "date", day: value === "" ? null : value })
             }
-            min={day}
+            min={start}
             required
             error={wrong !== null}
             aria-describedby={id}

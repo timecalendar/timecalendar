@@ -664,7 +664,7 @@ for (const write of plan.writes) save(write)
   nobody ever set: null says that a student emptied it. The plan copies an event as it is,
   and an empty note could replace the one that another device typed on that date.
 - **`form` is all that the form showed, and nothing to compute.** Start it with
-  `dateFormValuesOf(shown)`, keep these values, and give them with those of the save, also
+  `dateFormValuesOf(shown)`, and give what the event has with what the form saves, also
   when nothing was typed. The record of a series holds the time of its first date: a form
   that starts from it would move the open date there, so `eventFormValuesOf` refuses an
   event that can repeat. The series gets only what differs between the two. Its `zone` is the
@@ -691,8 +691,8 @@ for (const write of plan.writes) save(write)
   A new title or a new room from another device changes nothing in it.
 - **What the student did not type is read again when it is saved.** The open date has a
   day, a start and a length. Each is what was typed, or else what the date has at that
-  moment: another device can change it while the form is open. The form is not to be
-  corrected before it is given: `planSeriesEdit`, the question and `readRepeatForm` do it
+  moment: another device can change it after the last thing that the form heard. The
+  form is not to be corrected for that: `planSeriesEdit`, the question and `readRepeatForm` do it
   the same way. What was typed is a day and not a number of days. All of this is read in
   the `zone` of the form, so the day that it shows is the one that is saved. The other dates
   move by the days between the two in the zone of the series. With only the end typed,
@@ -705,7 +705,7 @@ for (const write of plan.writes) save(write)
 - **An undo of this device can move the date under an open form.** Show its new day in the
   form, in `opened` and in `saved`, unless the student typed another one: the form shows the
   day that will be saved. `src/events/formDay.ts` does it on the clock of the form, its
-  `zone` and `clock`: see [below](#the-day-of-an-open-form).
+  `zone` and `clock`: see [below](#an-event-that-changes-under-its-open-form).
 - **An event of its own can become another date of its series.** When a new repetition has
   a date on the day and at the hour of the open one, the event takes the name of that date,
   and the day that it leaves is free again.
@@ -748,34 +748,54 @@ for (const write of plan.writes) save(write)
   its own stays one with the values of the series, and follows it again. What was deleted
   comes back under new ids. Its writes are saved and queued like the others.
 
-#### The day of an open form
+#### An event that changes under its open form
 
-The form keeps two things that the student typed, `TypedDays`, and starts with
-`{ replacedDay: null, isEndDayTyped: false }`:
+One rule for all fields, for an event that repeats or not: **what nobody typed is what the
+event has now, and what was typed stays.** Typed back, a field follows again. A field where
+the student is does not change: it follows when they leave it.
+
+`known` is what the form knows of its event: what the event has now, or had when it was last
+there. `knownOf(now, held)` puts over it the fields where the student is. Give the fields to
+`withFieldsHeld` when the student goes into one or opens its picker, and to `withFieldsLeft`
+after. The start and the end wait together (`TIME_FIELDS`), since the start moves the end. The
+picker of an iPhone does not say that it is open, so nothing waits there.
+
+**The texts and the colour** are in `src/events/formTexts.ts`. Give what is typed to
+`withTextTyped`, which keeps it with the text that it was typed over, and show what
+`textsOnForm` gives. A text is compared as it will be saved, so spaces around it are not a
+change. Only `isEventFormDirty`, before a form closes, compares what is on screen.
+
+**The days** are in `src/events/formDay.ts`. The form keeps two things that the student typed,
+`TypedDays`, and starts with `{ replacedDay: null, isEndDayTyped: false }`:
 
 - `replacedDay` is the day of the event that another one was typed over. Give each day typed
   in the start to `replacedDayAfter`.
 - `isEndDayTyped` says that the day of the end was typed, and is not as many days after the
-  start as when the form opened: `daysBetween` counts them.
+  start as those of the event: `daysBetween` counts them.
 
 When the event goes to another day, `withEventMoved` gives what the form shows: a day that
-nobody typed goes there with its hours, and the end with the start. Give it the hours that were
-typed, or the first ones, always on the day where the form opened and never where a move put
-them: on a day when the clocks skip its hour 02:15 is 03:15, and would stay so on the next one.
-`withHoursTyped` puts an hour that was typed on that day.
+nobody typed goes there with its hours, and the end with the start. Give it the hours of
+`FormHours`, below, and never those that a move put on screen: on a day when the clocks skip
+its hour 02:15 is 03:15, and would stay so on the next one.
+
+**The hours** are there too, in `FormHours`: `first` has those of the event, and `asked` the
+same or those typed over them. Start with `hoursOf`, give what is typed to `withHoursTyped` and
+the time that the event has to `withHoursNow`. A start that was typed stays, and the end is
+then after it by the duration that the event has now. An end that was typed stays, and the
+start follows alone. A typed day stays, with the hours of now.
 
 When the fields hold whole moments, as on a phone, `src/events/formTime.ts` does all of this:
 start with `openFormTime`, give each pick to `withStartPicked` or `withEndPicked`, and show
 what `timeOnForm` gives.
 
-`opened` is what the form first opened with, by `onDayOf` on the `replacedDay`, or on the day
-of the event when there is none. Without that, a day typed on the day where the event now is
-would not look typed. Give the same `opened` to the lines of the form, to the question and to
-the save. `withDayOf` moves a form that waits behind a question. Only a date for which
-`isOfSeries` is true follows.
-
-One hour cannot be told from another: 03:15 typed over 02:15, and saved on a day that shows
-both at 03:15. It counts as not typed, and the start stays the one of the event.
+`opened` is `known`, with the texts of `textsTypedOver` and the time of `timeTypedOver`: what
+the student typed over, and the hours of the event on the day that they typed over. Without
+that, a title or a day that the event gets too would not look typed, and would be lost when
+the event changes again while the question is open. Give the same `opened` to the lines of the
+form, to the question and to the save: `changesToSave` says what there is to save, and an
+empty answer closes the form. Only a form that closes asks `known`: nothing is lost when the
+event has all that was typed.
+`withDayOf` moves a form that waits behind a question.
 
 #### From the screen to the plan
 

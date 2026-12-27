@@ -291,14 +291,51 @@ describe("a form whose date goes to another day", () => {
     ).not.toContain("night")
   })
 
-  it("keeps the day of an event that shows once", async () => {
+  it.each([
+    ["the day that was picked shows", ["2026-10-28 10:00"], []],
+    ["the day of before is picked back", ["2026-10-28 10:00"], [27]],
+    ["the day where it went is picked", [], [29]],
+  ])(
+    "does not delete an event from a day that nobody saw: %s",
+    async (_, before, after) => {
+      const view = await openOn([DENTIST], { uid: "dentist" })
+      await pick(view, START, before[0] ?? "2026-10-30 10:00")
+      const there = [
+        "2026-10-29T09:00:00.000Z",
+        "2026-10-29T09:30:00.000Z",
+      ] as const
+      await receiveTime("dentist", ...there)
+      for (const day of after) await pick(view, START, `2026-10-${day} 10:00`)
+      await fireEvent.press(view.getByTestId("personal-event-delete"))
+      if (question.isAsked(view)) await question.answer(view)
+      expect(stored("dentist")).toEqual(["Dentist", ...there])
+      expect(closeSheet).not.toHaveBeenCalled()
+      expect(view.getByTestId("personal-event-form-error")).toBeOnTheScreen()
+    },
+  )
+
+  it("deletes an event from its own day, once another one was picked", async () => {
     const view = await openOn([DENTIST], { uid: "dentist" })
     await receiveTime(
       "dentist",
       "2026-10-29T09:00:00.000Z",
       "2026-10-29T09:30:00.000Z",
     )
-    shows(view, "2026-10-27 10:00", "2026-10-27 10:30")
+    await pick(view, START, "2026-10-28 10:00")
+    await fireEvent.press(view.getByTestId("personal-event-delete"))
+    await question.answer(view)
+    expect(closeSheet).toHaveBeenCalledTimes(1)
+    expect(db.select().from(personalEvents).all()).toEqual([])
+  })
+
+  it("goes with an event that shows once", async () => {
+    const view = await openOn([DENTIST], { uid: "dentist" })
+    await receiveTime(
+      "dentist",
+      "2026-10-29T09:00:00.000Z",
+      "2026-10-29T09:30:00.000Z",
+    )
+    shows(view, "2026-10-29 10:00", "2026-10-29 10:30")
     await typeTitle(view, "Doctor")
     await saves(view)
     expect(stored("dentist")).toEqual([
@@ -459,10 +496,12 @@ describe("a form whose date goes to another day", () => {
     }
     const openEarly = () =>
       openOn([SERIES, EARLY], { uid: "night", day: "2027-03-25" })
-    const move = (day: number) =>
-      receiveTime("night", ...inMarch(day, "08:00", "10:00"))
-
     // No 02:15 on Sunday 28.
+    const move = (day: number) => {
+      const start = day === 28 ? "01:15" : "00:15"
+      return receiveTime("night", ...inMarch(day, start, "01:45"))
+    }
+
     it("shows the hour of the start again on the next day", async () => {
       const view = await openEarly()
       shows(view, "2027-03-26 02:15", "2027-03-26 03:45")
@@ -472,18 +511,16 @@ describe("a form whose date goes to another day", () => {
       await move(29)
       shows(view, "2027-03-29 02:15", "2027-03-29 05:00")
       await saves(view)
-      // The start of now, and the length on screen.
-      expect(stored()).toEqual(["Basketball", ...inMarch(29, "08:00", "10:45")])
+      expect(stored()).toEqual(["Basketball", ...inMarch(29, "00:15", "03:00")])
     })
 
-    // A known limit: that day shows 02:15 at 03:15 too, so nothing says that it was typed.
-    it("does not save on that day a start of 03:15 that was typed before", async () => {
+    it("keeps a start of 03:15 typed before, on the day that shows 02:15 there", async () => {
       const view = await openEarly()
       await pick(view, START, "2027-03-26 03:15")
-      await move(28)
-      shows(view, "2027-03-28 03:15", "2027-03-28 04:45")
+      await receiveTime("night", ...inMarch(28, "08:00", "10:00"))
+      shows(view, "2027-03-28 03:15", "2027-03-28 05:15")
       await saves(view)
-      expect(stored()[1]).toBe("2027-03-28T08:00:00.000Z")
+      expect(stored()).toEqual(["Basketball", ...inMarch(28, "01:15", "03:15")])
     })
   })
 })

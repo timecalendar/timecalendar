@@ -42,13 +42,27 @@ export const wholeDate = (date: Date, language: string) =>
 export const dateOfYear = (date: Date, language: string) =>
   written(date, language, { day: "numeric", month: "short", year: "numeric" })
 
-/** "jeu. 15 oct." or "Thu Oct 15", in a list or beside a name. */
-export const shortDate = (date: Date, language: string) =>
+const nearDate = (date: Date, language: string, year?: "numeric") =>
   written(date, language, {
     weekday: "short",
     day: "numeric",
     month: "short",
-  }).replace(",", "")
+    ...(year && { year }),
+  }).replaceAll(",", "")
+
+/** "jeu. 15 oct." or "Thu Oct 15", beside a name. */
+export const shortDate = (date: Date, language: string) =>
+  nearDate(date, language)
+
+/**
+ * "jeu. 15 oct., lun. 26 oct.", or "jeu. 31 déc. 2026, jeu. 7 janv. 2027": each says its
+ * year when they are not all in the same one.
+ */
+export function listedDates(dates: readonly Date[], language: string): string {
+  const years = new Set(dates.map((date) => date.getFullYear()))
+  const year = years.size > 1 ? "numeric" : undefined
+  return dates.map((date) => nearDate(date, language, year)).join(", ")
+}
 
 /** What a choice of the menu means from this day on: "jeudi", "le 15" or "15 octobre". */
 export function meaningOf(

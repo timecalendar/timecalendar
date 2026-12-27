@@ -68,6 +68,25 @@ const describing = (date: Date) => ({
   utcOffset: -date.getTimezoneOffset(),
 })
 
+/** The start of an event in the time of a school. */
+async function renderStart(zone: string, value: Date) {
+  const onChange = jest.fn()
+  await render(
+    <DateTimeField
+      testID="starts"
+      label="Starts"
+      variant="grouped"
+      zone={zone}
+      value={value}
+      formatValue={String}
+      formatDate={(date) => formatInTimeZone(date, zone, "yyyy-MM-dd")}
+      formatTime={(date) => formatInTimeZone(date, zone, "HH:mm")}
+      onChange={onChange}
+    />,
+  )
+  return onChange
+}
+
 // From the day of the value to the day picked.
 const DAYS = [
   ["2030-01-15", "2030-10-16"], // winter to summer
@@ -125,28 +144,30 @@ describe.each([
     it("gives that day to a field that shows the time of a school", async () => {
       const at = (day: string) =>
         fromZonedTime(`${day}T09:30:00`, "Europe/Paris")
-      const onChange = jest.fn()
-      await render(
-        <DateTimeField
-          testID="starts"
-          label="Starts"
-          variant="grouped"
-          zone="Europe/Paris"
-          value={at(from)}
-          formatValue={String}
-          formatDate={(date) =>
-            formatInTimeZone(date, "Europe/Paris", "yyyy-MM-dd")
-          }
-          formatTime={(date) => formatInTimeZone(date, "Europe/Paris", "HH:mm")}
-          onChange={onChange}
-        />,
-      )
+      const onChange = await renderStart("Europe/Paris", at(from))
       await fireEvent.press(screen.getByTestId("starts-date"))
       expect(shownDay()).toBe(`${from}T00:00:00.000Z`)
 
       await confirm(utcDay(to))
       expect(onChange.mock.calls).toEqual([[at(to)]])
     })
+  })
+
+  it.each([
+    // Paris skips 02:15 on this day, and UTC does not.
+    ["UTC", "2030-03-30T02:15Z", "2030-03-31", "2030-03-31T02:15Z"],
+    // Santiago skips midnight on this day: the hour that follows is still on it.
+    [
+      "America/Santiago",
+      "2024-09-02T00:00-04:00",
+      "2024-09-08",
+      "2024-09-08T01:00-03:00",
+    ],
+  ])("keeps the hour of a school in %s", async (school, from, to, expected) => {
+    const onChange = await renderStart(school, new Date(from))
+    await fireEvent.press(screen.getByTestId("starts-date"))
+    await confirm(utcDay(to))
+    expect(onChange.mock.calls).toEqual([[new Date(expected)]])
   })
 
   it("reports no day when it is dismissed, and the value to onChange", async () => {
