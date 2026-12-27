@@ -8,6 +8,7 @@ import {
   onForegroundMessage,
   onNotificationTap,
   recordUnknownError,
+  type RemoteMessage,
 } from "@/firebase"
 import { markNotificationNavigation } from "@/updates/reload-guard"
 
@@ -122,6 +123,7 @@ export function useNotificationTapRouting(): void {
   const { sync } = useSyncCalendars()
   const router = useRouter()
   const coldStartHandled = useRef(false)
+  const lastTapId = useRef<string | undefined>(undefined)
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -136,16 +138,26 @@ export function useNotificationTapRouting(): void {
     // read it before the change, so it is not enough: another one follows it.
     const syncAfterChange = () => sync({ freshAfterCurrent: true })
 
+    // On iOS, Firebase gives a tap from before these screens in both ways.
+    function isNewTap({ messageId }: RemoteMessage): boolean {
+      if (messageId !== undefined && messageId === lastTapId.current)
+        return false
+      lastTapId.current = messageId
+      return true
+    }
+
     // A tap while the app is alive. Any notification refetches; only a change
     // needs more than the running refresh.
-    function handleTap(message: TapMessage): void {
+    function handleTap(message: RemoteMessage): void {
+      if (!isNewTap(message)) return
       void (isCalendarChangeMessage(message) ? syncAfterChange() : sync())
       routeTap(message)
     }
 
     // The tap that launched the app joins the launch refresh, which began after
     // it and so already holds its change.
-    function handleLaunchTap(message: TapMessage): void {
+    function handleLaunchTap(message: RemoteMessage): void {
+      if (!isNewTap(message)) return
       void sync()
       routeTap(message)
     }

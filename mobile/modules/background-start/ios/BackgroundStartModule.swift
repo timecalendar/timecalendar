@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import UIKit
 
 public class BackgroundStartModule: Module {
   public func definition() -> ModuleDefinition {
@@ -15,5 +16,23 @@ public class BackgroundStartModule: Module {
     Function("getSteps") {
       StepRecorder.steps()
     }
+
+    Function("startedByMessage") {
+      BackgroundMessages.startedApp
+    }
+
+    Function("getReceivedAt") { (messageId: String) in
+      BackgroundMessages.receivedAt(messageId)
+    }
+
+    Function("finishMessage") { (messageId: String) in
+      BackgroundMessages.finish(messageId)
+    }
+
+    // React Native tells JavaScript nothing when the app goes from the background to the
+    // moment before it is active.
+    AsyncFunction("isInBackground") {
+      UIApplication.shared.applicationState == .background
+    }.runOnQueue(.main)
   }
 }

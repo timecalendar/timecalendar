@@ -8,6 +8,10 @@ const native = requireOptionalNativeModule<{
   recordsSteps: boolean
   recordStep(name: string): void
   getSteps(): BackgroundStep[]
+  startedByMessage(): boolean
+  isInBackground(): Promise<boolean>
+  getReceivedAt(messageId: string): number | null
+  finishMessage(messageId: string): void
 }>("BackgroundStart")
 
 /** True in test builds only. */
@@ -21,4 +25,26 @@ export function recordBackgroundStep(name: string): void {
 
 export function getBackgroundSteps(): BackgroundStep[] {
   return native?.getSteps() ?? []
+}
+
+/**
+ * True when a message arrived in the background and the app was never active since it
+ * started. Always false on Android.
+ */
+export function startedByMessage(): boolean {
+  return native?.startedByMessage() ?? false
+}
+
+export async function isInBackground(): Promise<boolean> {
+  return (await native?.isInBackground()) ?? false
+}
+
+/** In milliseconds since 1970. Null when iOS no longer waits for this message. */
+export function getReceivedAt(messageId: string): number | null {
+  return native?.getReceivedAt(messageId) ?? null
+}
+
+/** iOS may stop the app once every message is finished. */
+export function finishMessage(messageId: string): void {
+  native?.finishMessage(messageId)
 }

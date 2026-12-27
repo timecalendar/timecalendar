@@ -335,6 +335,26 @@ describe("useNotificationTapRouting", () => {
     expect(push).toHaveBeenCalledWith("/event-details/u-cold")
   })
 
+  it("opens the screen once when Firebase gives one tap in both ways", async () => {
+    const edit = (messageId: string, uid: string): RemoteMessage => ({
+      ...message("calendar_changed", { type: "edit", event: { uid } }),
+      messageId,
+    })
+    // The event waited for a listener, and comes as soon as there is one.
+    mockOnNotificationTap.mockImplementation(
+      (handler: (m: RemoteMessage) => void) => {
+        handler(edit("m-1", "u-1"))
+        return jest.fn()
+      },
+    )
+    mockGetInitialTap.mockResolvedValue(edit("m-1", "u-1"))
+    await mount()
+    expect(push.mock.calls).toEqual([["/event-details/u-1"]])
+
+    await act(async () => tapHandler()(edit("m-2", "u-2")))
+    expect(push).toHaveBeenLastCalledWith("/event-details/u-2")
+  })
+
   it("swallows a rejected cold-start read", async () => {
     mockGetInitialTap.mockRejectedValue(new Error("messaging unavailable"))
     await mount()
