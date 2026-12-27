@@ -53,11 +53,12 @@ export type RepeatEndFieldsProps = {
 export function RepeatEndFields({
   values,
   onChange,
-  form: { end, start, dates, error },
+  form,
   lastClass,
   showsErrors,
   fieldsRef,
 }: RepeatEndFieldsProps) {
+  const { end, start, dates, error } = form
   const { t, i18n } = useTranslation("repeat")
   const { language } = i18n
   const id = useId()
@@ -66,7 +67,7 @@ export function RepeatEndFields({
 
   const pick = (by: RepeatEnd["by"]) => {
     setWasLeft(false)
-    onChange(withEndOfKind(values, by, { end, start }))
+    onChange(withEndOfKind(values, by, form))
   }
   const change = (next: RepeatEnd) => onChange({ ...values, end: next })
 
@@ -75,7 +76,7 @@ export function RepeatEndFields({
     error === null || error === "noDates" || !isShown ? null : t(`end.${error}`)
   const isLastSaid = end.by === "times" || !dates?.isLastOnEnd
 
-  const offered = offeredLastClass(values, start, lastClass)
+  const offered = offeredLastClass(values, form, lastClass)
   const takeLastClass = (last: Day) => {
     change({ by: "date", day: last })
     // The button goes away. A phone would open the picker of the date.

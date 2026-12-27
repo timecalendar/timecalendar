@@ -93,6 +93,7 @@ export {
   type RepeatFormInput,
 } from "./readRepeatForm"
 export {
+  asksForEndDay,
   choiceOf,
   choiceOfDraft,
   draftOf,

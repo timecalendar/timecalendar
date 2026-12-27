@@ -1,6 +1,6 @@
 import { type Day, lastClassStart } from "@timecalendar/client-core/events"
 
-import { calendarEvents, db, desc, eq } from "@/db"
+import { and, calendarEvents, db, desc, eq, inArray } from "@/db"
 import { readUserCalendars } from "@/features/calendar-sources/data"
 import { getMarkBook } from "@/features/class-marks/data"
 import { recordUnknownError } from "@/firebase"
@@ -13,11 +13,16 @@ import { isVisibleCalendarEvent, visibilityOf } from "./events"
 const ROWS_AT_ONCE = 50
 
 /** The newest classes first, from the index: the others are not read. */
-const selectNewestClasses = (skipped: number) =>
+const selectNewestClasses = (calendarIds: string[], skipped: number) =>
   db
     .select()
     .from(calendarEvents)
-    .where(eq(calendarEvents.allDay, false))
+    .where(
+      and(
+        eq(calendarEvents.allDay, false),
+        inArray(calendarEvents.userCalendarId, calendarIds),
+      ),
+    )
     .orderBy(desc(calendarEvents.startsAt))
     .limit(ROWS_AT_ONCE)
     .offset(skipped)
@@ -29,8 +34,9 @@ const selectNewestClasses = (skipped: number) =>
 export function readLastClassDay(zone: string): Day | null {
   try {
     const visibility = visibilityOf(getMarkBook().hidden, readUserCalendars())
+    const calendarIds = [...visibility.visibleCalendarIds]
     for (let skipped = 0; ; skipped += ROWS_AT_ONCE) {
-      const rows = selectNewestClasses(skipped).all()
+      const rows = selectNewestClasses(calendarIds, skipped).all()
       const last = lastClassStart(
         decodeSyncedEventRows(rows).accepted.flatMap((event) =>
           isVisibleCalendarEvent(event, visibility)

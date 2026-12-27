@@ -67,6 +67,8 @@ export type RepeatForm = {
   /** What is picked, or what the event has. Null is "Jamais". */
   choice: RepeatChoice | null
   end: RepeatEnd
+  /** The last day that the event has now, whatever is picked. Null: it has no end. */
+  ownEnd: Day | null
   /** The day that the choices name: the one of the other dates, when this one was moved. */
   day: Day
   /** The day of this date itself: its repetition cannot end before. */
@@ -271,6 +273,7 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
       start: read({}).start,
       choice,
       end: values.end ?? NEVER,
+      ownEnd: null,
       stops: question && question.ask === "confirm" ? question : null,
       isChanged: had !== null,
       edit: had ? null : undefined,
@@ -336,6 +339,7 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
       : null,
     choice,
     end,
+    ownEnd: shown,
     rule,
     first,
     skips: rule && skipsOf(rule),

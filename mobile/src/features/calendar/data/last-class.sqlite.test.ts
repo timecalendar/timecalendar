@@ -125,15 +125,22 @@ describe("the last class", () => {
     failure.mockRestore()
   })
 
-  it("comes from one read of a few rows, through the index", () => {
+  it.each([
+    ["with many classes", "cal-1", "2027-01-04"],
+    ["with a calendar that is hidden", "cal-2", "2026-08-31"],
+  ])("comes from one read of a few rows %s", (_, calendarId, day) => {
+    clientOf(db).runSync(
+      "UPDATE user_calendars SET visible = 0 WHERE id = 'cal-2'",
+    )
     const first = Date.parse("2026-09-01T06:00:00.000Z")
     save(
-      ...Array.from({ length: 1500 }, (_, index) =>
-        at(new Date(first + index * 7_200_000).toISOString()),
+      at("2026-08-31T06:00:00.000Z"),
+      ...Array.from({ length: 1500 }, (_row, index) =>
+        at(new Date(first + index * 7_200_000).toISOString(), { calendarId }),
       ),
     )
     const prepare = jest.spyOn(database.sqlite, "prepare")
-    expect(readLastClassDay(PARIS)).toBe("2027-01-04")
+    expect(readLastClassDay(PARIS)).toBe(day)
     const statements = prepare.mock.calls.map(([sql]) => sql)
     prepare.mockRestore()
     const reads = statements.filter((sql) => sql.includes("calendar_events"))
@@ -141,7 +148,7 @@ describe("the last class", () => {
     expect(new Set(reads).size).toBe(1)
     const plan = database.sqlite
       .prepare(`EXPLAIN QUERY PLAN ${reads[0]}`)
-      .all(0, 50) as { detail: string }[]
+      .all(0, "cal-1", 50) as { detail: string }[]
     expect(plan.map(({ detail }) => detail)).toEqual([
       expect.stringContaining("USING INDEX calendar_events_range_idx"),
     ])

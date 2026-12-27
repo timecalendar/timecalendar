@@ -916,9 +916,11 @@ const form = readRepeatForm({
 - `withEndOfKind` gives the values once a kind of end is picked. The first time, "À une date"
   is three months after the start and "Nombre de fois" is ten. An end that the student left
   comes back with its kind, from `leftEnds`: keep the values whole, and change only their
-  `end` for another day or number.
+  `end` for another day or number. When it is the end that the event has (`ownEnd`), the
+  values hold no `end`: like a field that nobody touched, it follows a change made elsewhere.
 - `offeredLastClass` is the day of the last class while one press can end the event with it.
-  `lastClassStart` finds that class among those that the student sees.
+  `lastClassStart` finds that class among those that the student sees. Look for it only when
+  `asksForEndDay` says that the student asked for an end by date.
 
 ### The examples
 

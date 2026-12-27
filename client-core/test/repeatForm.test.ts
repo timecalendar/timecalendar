@@ -187,20 +187,33 @@ describe("a kind of end", () => {
   const never: RepeatEnd = { by: "never" }
   const until = (day: Day | null): RepeatEnd => ({ by: "date", day })
   const after = (times: number): RepeatEnd => ({ by: "times", times })
-  /** The end after each of these picks, from the one of the event. */
-  const endAfter = (
-    own: RepeatEnd,
-    ...picks: (RepeatEnd | RepeatEnd["by"] | { start: Day })[]
-  ) => {
+  type Step =
+    /** Typed in the fields, or a kind that is picked. */
+    | RepeatEnd
+    | RepeatEnd["by"]
+    | { start: Day }
+    /** Another device gives this last day to the event. */
+    | { own: Day | null }
+  /** What the form shows after these steps, from the last day of the event. */
+  const formAfter = (last: Day | null, ...steps: Step[]) => {
+    let own = last
     let start = "2026-10-15"
     let values: RepeatValues = {}
-    for (const pick of picks)
-      if (typeof pick === "string")
-        values = withEndOfKind(values, pick, { end: values.end ?? own, start })
-      else if ("start" in pick) ({ start } = pick)
-      else values = { ...values, end: pick }
-    return values.end
+    const shown = () => ({
+      end: values.end ?? (own === null ? never : until(own)),
+      ownEnd: own,
+      start,
+    })
+    for (const step of steps)
+      if (typeof step === "string")
+        values = withEndOfKind(values, step, shown())
+      else if ("start" in step) ({ start } = step)
+      else if ("own" in step) ({ own } = step)
+      else values = { ...values, end: step }
+    return { ...shown(), values }
   }
+  const endAfter = (...given: Parameters<typeof formAfter>) =>
+    formAfter(...given).end
 
   it.each([
     ["2026-10-15", "2027-01-15"],
@@ -208,49 +221,92 @@ describe("a kind of end", () => {
     ["2027-11-30", "2028-02-29"],
     ["2026-08-31", "2026-11-30"],
   ])("proposes three months after %s", (start, end) => {
-    expect(endAfter(never, { start }, "date")).toEqual(until(end))
+    expect(endAfter(null, { start }, "date")).toEqual(until(end))
   })
 
   it("proposes ten times, and nothing for no end", () => {
-    expect(endAfter(never, "times")).toEqual(after(10))
-    expect(endAfter(until("2026-12-17"), "never")).toEqual(never)
+    expect(endAfter(null, "times")).toEqual(after(10))
+    expect(endAfter("2026-12-17", "never")).toEqual(never)
   })
 
   it("changes nothing when it is picked again", () => {
     const values = { choice: week }
-    const now = { end: until("2026-12-17"), start: "2026-10-15" }
+    const last = "2026-12-17"
+    const now = { end: until(last), ownEnd: last, start: "2026-10-15" }
     expect(withEndOfKind(values, "date", now)).toBe(values)
   })
 
   it("has again what the student gave it", () => {
     const day = until("2026-12-18")
     const times = after(4)
-    expect(endAfter(never, "date", day, "never", "date")).toEqual(day)
-    expect(endAfter(never, "times", times, "never", "times")).toEqual(times)
+    expect(endAfter(null, "date", day, "never", "date")).toEqual(day)
+    expect(endAfter(null, "times", times, "never", "times")).toEqual(times)
     const both = ["date", day, "times", times] as const
-    expect(endAfter(never, ...both, "date")).toEqual(day)
-    expect(endAfter(never, ...both, "never", "date", "times")).toEqual(times)
+    expect(endAfter(null, ...both, "date")).toEqual(day)
+    expect(endAfter(null, ...both, "never", "date", "times")).toEqual(times)
   })
 
-  it("has again the end of the event", () => {
-    const own = until("2026-12-17")
-    expect(endAfter(own, "never", "date")).toEqual(own)
-    expect(endAfter(after(3), "date", "times")).toEqual(after(3))
+  describe("that the event has already", () => {
+    const [own, later] = ["2026-12-17", "2026-12-24"]
+
+    it("is no pick when it comes back: it follows the event", () => {
+      for (const kind of ["never", "times"] as const) {
+        const back = formAfter(own, kind, "date")
+        expect(back.end).toEqual(until(own))
+        expect(back.values).not.toHaveProperty("end")
+        expect(endAfter(own, kind, "date", { own: later })).toEqual(
+          until(later),
+        )
+        // The other device was faster than the way back.
+        expect(endAfter(own, kind, { own: later }, "date")).toEqual(
+          until(later),
+        )
+      }
+      const back = formAfter(null, "date", "never")
+      expect(back.values).not.toHaveProperty("end")
+    })
+
+    it("follows the event also when the student had typed the same one", () => {
+      const typed = [until(later), "times", { own: later }, "date"] as const
+      expect(formAfter(own, ...typed).values).not.toHaveProperty("end")
+      const last = "2027-01-07"
+      expect(endAfter(own, ...typed, { own: last })).toEqual(until(last))
+      expect(endAfter(own, ...typed, { own: last }, "never", "date")).toEqual(
+        until(last),
+      )
+    })
+
+    it("does not take the place of another one that the student typed", () => {
+      const mine = until("2026-12-10")
+      const back = [mine, "times", "date"] as const
+      expect(endAfter(own, ...back)).toEqual(mine)
+      expect(endAfter(own, ...back, { own: later })).toEqual(mine)
+      expect(endAfter(own, mine, "never", { own: later }, "date")).toEqual(mine)
+      const count = [after(4), "date", "times"] as const
+      expect(endAfter(own, ...count, { own: later })).toEqual(after(4))
+    })
+
+    it("comes back instead of a date that is no end any more", () => {
+      expect(endAfter(own, until(null), "never", "date")).toEqual(until(own))
+      expect(endAfter(own, "never", { start: later }, "date")).toEqual(
+        until("2027-03-24"),
+      )
+    })
   })
 
   it("has the last thing that the student gave it", () => {
     const [day, later] = [until("2026-12-18"), until("2027-02-05")]
     const twice = ["date", day, "never", "date", later, "never"] as const
-    expect(endAfter(never, ...twice, "date")).toEqual(later)
+    expect(endAfter(null, ...twice, "date")).toEqual(later)
   })
 
   it("proposes a date again when the one it had is no end any more", () => {
     const back = ["never", "date"] as const
-    expect(endAfter(never, "date", until(null), ...back)).toEqual(
+    expect(endAfter(null, "date", until(null), ...back)).toEqual(
       until("2027-01-15"),
     )
     const moved = (start: Day) =>
-      endAfter(never, "date", until("2026-12-18"), { start }, ...back)
+      endAfter(null, "date", until("2026-12-18"), { start }, ...back)
     expect(moved("2026-12-18")).toEqual(until("2026-12-18"))
     expect(moved("2026-12-19")).toEqual(until("2027-03-19"))
   })
@@ -286,9 +342,10 @@ describe("the last class", () => {
     expect(lastClassStart(classes.slice(1))).toBeNull()
   })
 
-  const offered = (lastClass: Day | null, end?: RepeatEnd) =>
-    offeredLastClass(end ? { end } : {}, "2026-10-15", lastClass)
+  const start = "2026-10-15"
   const january = { by: "date", day: "2027-01-15" } as const
+  const offered = (lastClass: Day | null, end: RepeatEnd) =>
+    offeredLastClass({ end }, { end, start }, lastClass)
 
   it("is offered from four weeks after the start", () => {
     expect(offered("2026-11-12", january)).toBe("2026-11-12")
@@ -298,11 +355,24 @@ describe("the last class", () => {
 
   it("is offered under a date that the student asked for", () => {
     const last = "2026-12-18"
-    expect(offered(last)).toBeNull()
     expect(offered(last, { by: "never" })).toBeNull()
     expect(offered(last, { by: "times", times: 10 })).toBeNull()
     expect(offered(last, { by: "date", day: null })).toBe(last)
     expect(offered(last, { by: "date", day: last })).toBeNull()
+  })
+
+  it("is offered under the end of a series once the student came back to it", () => {
+    const last = "2026-12-18"
+    const own = { end: january, ownEnd: january.day, start }
+    expect(offeredLastClass({}, own, last)).toBeNull()
+    const times = withEndOfKind({}, "times", own)
+    const back = withEndOfKind(times, "date", { ...own, end: times.end! })
+    expect(back.end).toBeUndefined()
+    expect(offeredLastClass(back, own, last)).toBe(last)
+    // Another device takes that end away.
+    expect(
+      offeredLastClass(back, { ...own, end: { by: "never" } }, last),
+    ).toBeNull()
   })
 })
 
@@ -551,6 +621,16 @@ describe("an event that repeats", () => {
         isChanged: false,
         edit: undefined,
       })
+  })
+
+  it("says its own end under any that is picked", () => {
+    const ends = [times(3), until("2027-01-07"), until(null)]
+    for (const end of [...ends, { by: "never" } as const])
+      expect(onSeries({ end }).ownEnd).toBe("2026-12-17")
+    expect(onSeries({}).ownEnd).toBe("2026-12-17")
+    const endless = { content: seriesOf({ until: null }) }
+    expect(onSeries({ end: times(3) }, endless).ownEnd).toBeNull()
+    expect(onSeries({}, { saved: "10-16" }).ownEnd).toBe("2026-12-18")
   })
 
   it("names the day of the others on a date that was moved", () => {

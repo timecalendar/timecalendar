@@ -3,7 +3,7 @@
 import { fireEvent, within } from "@testing-library/react-native"
 import { format } from "date-fns"
 
-import { calendarEvents, db } from "@/db"
+import { calendarEvents, db, personalEvents } from "@/db"
 import { readLastClassDay } from "@/features/calendar/data/last-class"
 import { SETTINGS_KEYS } from "@/features/settings/prefs"
 import i18n from "@/i18n"
@@ -15,9 +15,11 @@ import {
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
 import { usePlatform } from "@/test-support/platform"
 import { pressTogether } from "@/test-support/press-together"
+import { questionOn, questionTakesAnswers } from "@/test-support/question"
 import {
   type FormView,
   openForm,
+  receive,
   repeatOn,
   turnSwitch,
 } from "@/test-support/repeat-form"
@@ -26,7 +28,7 @@ import {
   insertCalendars,
   saveEvents,
 } from "@/test-support/task-database"
-import { BASKET } from "@/test-support/weekly-series"
+import { BASKET, otherRule } from "@/test-support/weekly-series"
 
 // "Jusqu'au dernier cours" and the ends that come back, on the real form.
 
@@ -103,7 +105,9 @@ const NAMES = {
 
 describe.each(["ios", "android"] as const)("on %s", (os) => {
   usePlatform(os)
-  const { pick, openEnd, pickEnd, typeTimes, apply, endId } = repeatOn(os)
+  const { pick, openEnd, pickEnd, typeTimes, apply, save, endId } = repeatOn(os)
+  const question = questionOn(os)
+  beforeEach(question.forget)
 
   const action = (view: FormView) => view.queryByTestId(endId("last-class"))
   /** The day of the end, which the dialog of Android says while it is open. */
@@ -171,6 +175,94 @@ describe.each(["ios", "android"] as const)("on %s", (os) => {
     if (os === "android") await openEnd(view)
     expect(endDay(view)).toContain("Dec 17, 2026")
     expect(action(view)).toBeNull()
+  })
+
+  describe("on a series that another device makes longer", () => {
+    const longer = () =>
+      receive([{ ...BASKET, repeat: otherRule({ until: "2026-12-24" }) }])
+    const openSeries = () => {
+      saveEvents({ rows: [BASKET], marks: [] })
+      mockParams.mockReturnValue({ uid: BASKET.uid, day: "2026-10-29" })
+      return openForm()
+    }
+    /** The day of the end, with nothing left open. */
+    const lastDay = async (view: FormView) => {
+      if (os === "android") await openEnd(view)
+      const day = endDay(view)
+      if (os === "android")
+        await fireEvent.press(view.getByTestId(endId("cancel")))
+      return day
+    }
+
+    it.each([
+      ["after", "times"],
+      ["after", "never"],
+      ["before", "times"],
+    ] as const)(
+      "keeps its new end when the change comes %s the way back from %s",
+      async (when, kind) => {
+        const view = await openSeries()
+        await pickEnd(view, kind)
+        await apply(view)
+        if (when === "before") await longer()
+        await pickEnd(view, "date")
+        await apply(view)
+        if (when === "after") {
+          expect(await lastDay(view)).toContain("Dec 17, 2026")
+          await longer()
+        }
+        expect(await lastDay(view)).toContain("Dec 24, 2026")
+
+        await fireEvent.changeText(
+          view.getByTestId("personal-event-location-input"),
+          "Pool",
+        )
+        await questionTakesAnswers()
+        await save(view)
+        await question.answer(view, "all")
+        const [{ location, repeat } = BASKET] = db
+          .select()
+          .from(personalEvents)
+          .all()
+        expect(location).toBe("Pool")
+        expect(repeat).toContain("2026-12-24")
+      },
+    )
+
+    it("keeps the last class that the student took", async () => {
+      classesUntil("2026-12-11")
+      const view = await openSeries()
+      await pickEnd(view, "times")
+      await pickEnd(view, "date")
+      // Its own end is back, and the student did ask for a date.
+      await fireEvent.press(view.getByTestId(endId("last-class")))
+      await pickEnd(view, "times")
+      await pickEnd(view, "date")
+      await apply(view)
+      await longer()
+      expect(await lastDay(view)).toContain("Dec 11, 2026")
+    })
+  })
+
+  it("reads the classes again each time a date is asked for", async () => {
+    classesUntil("2026-12-18")
+    const read = jest.mocked(readLastClassDay)
+    const view = await openForm()
+    await pick(view, "week")
+    await pickEnd(view, "times")
+    await apply(view)
+    await openEnd(view)
+    expect(read).not.toHaveBeenCalled()
+
+    await fireEvent.press(view.getByTestId(endId("date")))
+    expect(view.getByRole("button", { name: NAMES.en })).toBeOnTheScreen()
+    db.delete(calendarEvents).run()
+    classesUntil("2027-02-05")
+    await pickEnd(view, "times")
+    await pickEnd(view, "date")
+    expect(read).toHaveBeenCalledTimes(2)
+    const name = /last class, Feb\s5,\s2027/u
+    expect(view.getByRole("button", { name })).toBeOnTheScreen()
   })
 
   it("reads the classes once, and only for an end by date", async () => {
@@ -241,7 +333,7 @@ describe("on an iPhone", () => {
 
 describe("on Android", () => {
   usePlatform("android")
-  const { pick, pickEnd, apply, endId, endSays } = repeatOn("android")
+  const { pick, openEnd, pickEnd, apply, endId, endSays } = repeatOn("android")
   const part = (view: FormView, id: string) => view.getByTestId(endId(id))
 
   const openWeekly = async () => {
@@ -262,6 +354,16 @@ describe("on Android", () => {
     expect(part(view, "day")).toHaveAccessibleName(/Jan 15/u)
     await pressTogether(part(view, "last-class"), part(view, "confirm"))
     endSays(view, "Fri, Dec 18, 2026")
+  })
+
+  it("reads the classes again when its dialog opens on a date", async () => {
+    const view = await openWeekly()
+    await pickEnd(view, "date")
+    await apply(view)
+    db.delete(calendarEvents).run()
+    await openEnd(view)
+    expect(view.queryByTestId(endId("last-class"))).toBeNull()
+    expect(readLastClassDay).toHaveBeenCalledTimes(2)
   })
 
   it("has again the number of a tap that was not drawn yet", async () => {

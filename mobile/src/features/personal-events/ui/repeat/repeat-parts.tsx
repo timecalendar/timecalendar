@@ -1,4 +1,3 @@
-import { offeredLastClass } from "@timecalendar/client-core/events"
 import { Platform } from "react-native"
 
 import { formatShortDay } from "@/features/calendar/data"
@@ -29,9 +28,7 @@ export function repeatParts(
   const note = endNote(form, reader, ios ? formatShortDay : undefined)
   // Android says what the end gives in its dialog.
   const isNoteShown = note !== null && (ios || note.isError)
-  // Android has it in its dialog, under the date.
-  const lastClass =
-    ios && offeredLastClass(repeat.picked, form.start, repeat.lastClass)
+  const { lastClass } = repeat
   const spoken = [...notes.texts, ...(note ? [plainEndNote(note)] : [])]
   return {
     line: (

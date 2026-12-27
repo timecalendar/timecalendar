@@ -31,8 +31,13 @@ export type RepeatValues = {
   /** Null is "Jamais". */
   choice?: RepeatChoice | null
   end?: RepeatEnd
-  /** The ends that the student left for another kind: `withEndOfKind` gives them back. */
-  leftEnds?: { [By in RepeatEnd["by"]]?: Extract<RepeatEnd, { by: By }> }
+  /**
+   * There once the student went from a kind of end to another, with what they had given to
+   * each: `withEndOfKind` gives it back.
+   */
+  leftEnds?: {
+    [By in RepeatEnd["by"]]?: Extract<RepeatEnd, { by: By }> | undefined
+  }
 }
 
 const DEFAULT_REPEAT_TIMES = 10
@@ -119,31 +124,43 @@ function defaultRepeatEnd(day: Day): Day {
   }
 }
 
+/** The end as the form shows it: what `readRepeatForm` gives. */
+type ShownEnd = {
+  end: RepeatEnd
+  /** The last day that the event has now, whatever is picked. Null: it has no end. */
+  ownEnd: Day | null
+  start: Day
+}
+
 /**
- * Picks a kind of end. It has what it had when the student left it, or what is proposed: a
- * date before the start, or no whole date, does not come back.
+ * Picks a kind of end. It has what the student gave it before, or what the event has, or
+ * what is proposed: a date before the start, or no whole date, does not come back. The end
+ * of the event is no pick: it stays the one of the event, also when another device moves it.
  */
 export function withEndOfKind(
   values: RepeatValues,
   kind: RepeatEnd["by"],
-  { end, start }: { end: RepeatEnd; start: Day },
+  { end, ownEnd, start }: ShownEnd,
 ): RepeatValues {
   if (kind === end.by) return values
-  const leftEnds = { ...values.leftEnds, [end.by]: end }
-  return { ...values, leftEnds, end: endOfKind(kind, leftEnds, start) }
+  const { end: picked, ...others } = values
+  const leftEnds = { ...values.leftEnds, [end.by]: picked }
+  const next = endOfKind(kind, leftEnds, { ownEnd, start })
+  const isOwn =
+    next.by === "date" ? next.day === ownEnd : next.by === "never" && !ownEnd
+  return { ...others, leftEnds, ...(!isOwn && { end: next }) }
 }
 
 function endOfKind(
   kind: RepeatEnd["by"],
   { date, times }: NonNullable<RepeatValues["leftEnds"]>,
-  start: Day,
+  { ownEnd, start }: Pick<ShownEnd, "ownEnd" | "start">,
 ): RepeatEnd {
   if (kind === "never") return { by: "never" }
   if (kind === "times")
     return times ?? { by: "times", times: DEFAULT_REPEAT_TIMES }
-  return date && date.day !== null && date.day >= start
-    ? date
-    : { by: "date", day: defaultRepeatEnd(start) }
+  const day = [date?.day, ownEnd].find((one) => one && one >= start)
+  return { by: "date", day: day ?? defaultRepeatEnd(start) }
 }
 
 /** What says whether a class can be the last one of the term. */
@@ -168,18 +185,29 @@ export function lastClassStart(classes: Iterable<LastingClass>): Date | null {
 /** Some schools publish only the next weeks: their last class is not the end of a term. */
 const DAYS_TO_A_LAST_CLASS = 28
 
+/** Whether the student asked for an end by date. The one that a series has is no question. */
+export const asksForEndDay = (
+  { end: picked, leftEnds }: RepeatValues,
+  { end }: Pick<ShownEnd, "end">,
+): boolean => end.by === "date" && (picked ?? leftEnds) !== undefined
+
 /**
  * The day of the last class, when one press can end the event with it: under a date that the
  * student asked for, until the field holds that day.
  */
 export function offeredLastClass(
-  { end: picked }: RepeatValues,
-  start: Day,
+  values: RepeatValues,
+  { end, start }: Pick<ShownEnd, "end" | "start">,
   lastClass: Day | null,
 ): Day | null {
-  if (lastClass === null || picked?.by !== "date") return null
+  if (
+    lastClass === null ||
+    end.by !== "date" ||
+    !asksForEndDay(values, { end })
+  )
+    return null
   const days = numberOfDay(lastClass) - numberOfDay(start)
-  return days >= DAYS_TO_A_LAST_CLASS && lastClass !== picked.day
+  return days >= DAYS_TO_A_LAST_CLASS && lastClass !== end.day
     ? lastClass
     : null
 }

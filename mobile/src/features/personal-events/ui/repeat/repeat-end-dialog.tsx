@@ -1,5 +1,4 @@
 import {
-  offeredLastClass,
   REPEAT_LIMITS,
   type RepeatEnd,
   type RepeatValues,
@@ -27,7 +26,7 @@ import {
   type Reader,
   shortEndDay,
 } from "./repeat-form-words"
-import type { FormRepeat } from "./use-form-repeat"
+import { type FormRepeat, useOfferedLastClass } from "./use-form-repeat"
 import { useSpokenChange } from "./use-spoken-change"
 
 // Under this width, the largest text has no room for "365 fois" between the two buttons.
@@ -38,7 +37,7 @@ const ROOM_FOR_UNIT = 360
  * counts before "Appliquer". It is mounted for as long as it is open.
  */
 export function RepeatEndDialog({
-  repeat: { form: applied, picked, onPick, read, onOpenList, lastClass },
+  repeat: { form: applied, picked, onPick, read, onOpenList, zone },
   title,
   reader,
   testID,
@@ -71,7 +70,7 @@ export function RepeatEndDialog({
   const note = endNote(form, reader)
   useSpokenChange(note ? plainEndNote(note) : undefined, { native: true })
 
-  const offered = offeredLastClass(draft ?? picked, start, lastClass)
+  const offered = useOfferedLastClass(draft ?? picked, form, zone)
 
   const close = () => onOpenList(null)
   const contents = {
