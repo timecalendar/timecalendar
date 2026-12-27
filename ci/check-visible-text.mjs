@@ -36,9 +36,6 @@ const BANNED = new RegExp(
   "i",
 );
 
-/** Removed by the rework of Home, with this exception. */
-const EXCEPTIONS = /"home\.summary\.noClassesNextWithTasks_(?:one|other)"/;
-
 // A string comes first in its own alternative, and an address in a text starts no comment. A
 // quote that its line does not close is an apostrophe in a text.
 const STRING = String.raw`"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|${"`"}(?:\\[^]|[^${"`"}\\])*${"`"}`;
@@ -65,9 +62,7 @@ export function findBanned(path, source) {
   return text
     .split("\n")
     .flatMap((line, index) =>
-      BANNED.test(line) && !EXCEPTIONS.test(line)
-        ? [{ path, line: index + 1, text: line.trim() }]
-        : [],
+      BANNED.test(line) ? [{ path, line: index + 1, text: line.trim() }] : [],
     );
 }
 

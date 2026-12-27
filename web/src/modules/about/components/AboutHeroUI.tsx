@@ -115,7 +115,7 @@ export function AboutHeroUI() {
               x={24}
               y={485}
               w={1158}
-              h={1035}
+              h={975}
               radius={22}
               sx={{ width: "100%", transform: "rotate(-1deg)" }}
             />

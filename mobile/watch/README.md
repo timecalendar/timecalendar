@@ -43,6 +43,9 @@ gives a new native version, for Android too: Expo hashes the whole config for bo
 `ci-mobile-watch.yml` makes an archive on the runner of the releases, reads it, and starts the
 watch app on the smallest and the largest watch, with watchOS 10.0 and with the newest one.
 
+Its artifact `watch-screens` holds the [pictures of the screens](pictures/README.md). Look at them
+before you ask for a review of a change of `app/`.
+
 The script that reads the archive also reads the signed `.ipa` of a release run, on any system:
 
 ```sh

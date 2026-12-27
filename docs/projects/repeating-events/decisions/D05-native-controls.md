@@ -22,7 +22,7 @@ Google Calendar on Android opens a list in a dialog, then a full screen for a cu
 | Repeat | Line of the grouped list with a SwiftUI `Menu`: a check mark on the current choice, a line between the groups | Line of the form, Material `AlertDialog` with radio rows. "Personnaliser…" is a row with an arrow that opens a page | Menu under the field on a computer, page of the same sheet on a phone |
 | End | Second line, visible once it repeats, same `Menu` | Same line, one dialog where the picked answer opens its field and shows the last date, closed with "Appliquer" | Three segments under the field |
 | Date of the end | Date button that opens the graphical calendar in place | Button that opens the Material `DatePickerDialog` | The date field of the form, with its calendar |
-| Number of times | SwiftUI `Stepper` | `OutlinedTextField` between two `IconButton` | Number field between two buttons |
+| Number of times | SwiftUI `Stepper`, or two SwiftUI buttons of its size where the `Stepper` does not stay in its row | `OutlinedTextField` between two `IconButton` | Number field between two buttons |
 | Custom | Page pushed in the same sheet, SwiftUI `Form`: `Picker` for the unit, `Stepper` for the number, seven rows with a check mark | Full screen page with the header of the app and "Appliquer" in it: the same number field, unit in an `ExposedDropdownMenuBox`, round `FilledIconToggleButton` for the days | Page of the same sheet, "Annuler" and the verb |
 | This, following, all | Action sheet of the system, one button per answer | Dialog with radio rows, "Annuler" and the verb | Page of the same sheet, one card per answer, "Annuler" and the verb |
 | Repeat symbol | SF Symbol `repeat` | Material icon | Icon of the design system |
@@ -58,3 +58,5 @@ other calendars. Where a picture and a text differ, the text is right.
 
 - D05: approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-final-r1, round 1), 2026-12-25, verdict
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `db1be3777c94` (without this section)
+- D05, amendment (what replaces the `Stepper` if it leaves its row): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 12), 2026-12-27, verdict
+  `revise`, text of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `ed86732e0ed8` (without this section)

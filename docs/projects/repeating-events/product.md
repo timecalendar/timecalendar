@@ -81,6 +81,8 @@ calendar.
 - The details on Android do not pass yet: 7.5 against 8.6 after four rounds, and 7.4 against 8.6 with a place only. The page
   is built with the design of the fourth round and compared again on the built app. If it is still behind, the owner decides
   before the switch of the phone opens.
+- On the built apps, 2026-12-27, three screens are behind: the details on Android (8.19 against 8.54), the end on iPhone (8.19 against 8.36) and the form on iPhone (8.38 against 8.39). There is no other
+  round of design. The owner decides with these scores before the switch of the phone opens.
 - A recording on an iPhone simulator and an Android emulator shows what an image cannot: opening and closing by gesture, the
   back button of Android, the keyboard, and nothing typed lost on the way.
 - The whole journey works with a screen reader, with a keyboard on the website, and with large text.
@@ -199,3 +201,5 @@ Messages arrive through a new tool since December 2026, so the count of 2027 is 
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `57cd58b77617` (without this section)
 - Product, amendment (the last date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 1), 2026-12-26, verdict
   option A, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `f29f3ccf16bb` (without this section)
+- Product, amendment (what the built apps score, three screens behind their reference): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `approve` for the comparison, `revise` for what is left before the end, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `c69ca3cacfa4` (without this section)

@@ -64,7 +64,7 @@ const appearance: [
   { fill?: ThemeColor; stroke?: ThemeColor; label: ThemeColor },
 ][] = [
   ["brand", { fill: "primarySoft", label: "onPrimarySoft" }],
-  ["neutral", { fill: "backgroundElement", label: "textSecondary" }],
+  ["neutral", { fill: "badgeNeutral", label: "text" }],
   ["positive", { stroke: "positive", label: "positive" }],
   ["informational", { stroke: "informational", label: "informational" }],
   ["destructive", { stroke: "destructive", label: "destructive" }],

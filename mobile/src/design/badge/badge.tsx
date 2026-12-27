@@ -55,7 +55,7 @@ type ToneSpec = { fill?: ThemeColor; outline?: true; label: ThemeColor }
 
 const tones: Record<Exclude<BadgeTone, "onEventSurface">, ToneSpec> = {
   brand: { fill: "primarySoft", label: "onPrimarySoft" },
-  neutral: { fill: "backgroundElement", label: "textSecondary" },
+  neutral: { fill: "badgeNeutral", label: "text" },
   positive: { outline: true, label: "positive" },
   informational: { outline: true, label: "informational" },
   destructive: { outline: true, label: "destructive" },

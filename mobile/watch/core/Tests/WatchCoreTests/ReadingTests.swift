@@ -27,7 +27,7 @@ import Testing
 
   @Test func aNewerDocumentReplacesTheStoredOne() throws {
     let next = stored.revision + 1
-    guard case .keep(let document) = Arrival(try revision(next), stored: stored) else {
+    guard case .keep(let document) = Arrival(try revision(next), stored: stored.revision) else {
       Issue.record("Not kept")
       return
     }
@@ -40,8 +40,8 @@ import Testing
   }
 
   @Test func anOlderOneOrTheSameChangesNothing() throws {
-    #expect(Arrival(try revision(stored.revision - 1), stored: stored) == .notNewer)
-    #expect(Arrival(try bytes(), stored: stored) == .notNewer)
+    #expect(Arrival(try revision(stored.revision - 1), stored: stored.revision) == .notNewer)
+    #expect(Arrival(try bytes(), stored: stored.revision) == .notNewer)
   }
 
   @Test func classesDoNotComeBackAfterTheDataWasErased() throws {
@@ -50,22 +50,22 @@ import Testing
       Issue.record("Not read")
       return
     }
-    #expect(Arrival(try revision(empty.revision - 1), stored: empty) == .notNewer)
+    #expect(Arrival(try revision(empty.revision - 1), stored: empty.revision) == .notNewer)
     #expect(Face(at: instant("2026-12-14T07:30:00+01:00"), empty).content
       == .nothingAhead(.openPhone(.noCalendar)))
   }
 
   @Test func aVersionOfTomorrowAsksForAnUpdate() {
     let other = Data(#"{"version":2,"revision":"another shape"}"#.utf8)
-    #expect(Arrival(other, stored: stored) == .needsUpdate)
+    #expect(Arrival(other, stored: stored.revision) == .needsUpdate)
     #expect(Arrival(other, stored: nil) == .needsUpdate)
   }
 
   @Test func aBrokenFileIsNeverKept() throws {
     let whole = try bytes()
-    #expect(Arrival(Data(), stored: stored) == .unreadable)
-    #expect(Arrival(whole.prefix(whole.count / 2), stored: stored) == .unreadable)
-    #expect(Arrival(Data("{}".utf8), stored: stored) == .unreadable)
+    #expect(Arrival(Data(), stored: stored.revision) == .unreadable)
+    #expect(Arrival(whole.prefix(whole.count / 2), stored: stored.revision) == .unreadable)
+    #expect(Arrival(Data("{}".utf8), stored: stored.revision) == .unreadable)
   }
 
   @Test(arguments: [0, -1])
@@ -173,8 +173,8 @@ import Testing
       Issue.record("Not read")
       return
     }
-    #expect(Arrival(try bytes(), stored: future) == .notNewer)
-    #expect(Arrival(try revision(future.revision + 1), stored: future) != .notNewer)
+    #expect(Arrival(try bytes(), stored: future.revision) == .notNewer)
+    #expect(Arrival(try revision(future.revision + 1), stored: future.revision) != .notNewer)
   }
 
   @Test(arguments: [

@@ -2,7 +2,12 @@
 // eslint-disable-next-line no-restricted-imports
 export {
   type BackgroundStep,
+  finishDelivery,
   getBackgroundSteps,
+  getDelivery,
+  isInBackground,
+  type MessageResult,
   recordBackgroundStep,
   recordsBackgroundSteps,
+  startedByMessage,
 } from "../../../../modules/background-start"

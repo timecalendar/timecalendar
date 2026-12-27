@@ -10,6 +10,9 @@ import UIKit
 public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppControllerDelegate {
   public func subscriberDidRegister() {
     StepRecorder.processStarted()
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
+    ) { _ in BackgroundMessages.appBecameActive() }
   }
 
   public func application(
@@ -17,13 +20,22 @@ public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppCont
     didReceiveRemoteNotification userInfo: [AnyHashable: Any],
     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
   ) {
-    // Firebase gives JavaScript only the messages that have this key. It also keeps
-    // iOS waiting until the handler ends.
-    if application.applicationState == .background, userInfo["gcm.message_id"] != nil {
-      StepRecorder.messageReceived(hasWindow: provider?.window != nil)
+    // First: iOS counts from here.
+    let receivedAt = Date()
+    // Firebase gives JavaScript only the messages that have this key.
+    guard application.applicationState == .background,
+      let id = userInfo["gcm.message_id"] as? String else {
+      completionHandler(.noData)
+      return
+    }
+    // iOS waits until JavaScript ends this message. The start is known before anything
+    // looks at the database: iOS may connect a window by itself, which must wait too.
+    let canWork = BackgroundMessages.receive(
+      id, at: receivedAt, hasWindow: provider?.window != nil, in: application,
+      completionHandler: completionHandler)
+    if canWork {
       startWithoutWindow()
     }
-    completionHandler(.noData)
   }
 
   private func startWithoutWindow() {

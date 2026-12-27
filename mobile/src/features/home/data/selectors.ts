@@ -14,30 +14,6 @@ import {
 
 const MS_PER_MINUTE = 60_000
 
-// The FIRST display day after today that `event` covers, if any. A multi-day
-// event covers every day from its start through its last one (the day of its
-// last instant for a timed event, the day before its exclusive end for an
-// all-day one), so an event running on from today makes tomorrow active.
-function firstFutureDayKey(
-  event: CalendarEvent,
-  todayKey: string,
-  tomorrowKey: string,
-  zone: string,
-): string | undefined {
-  const point = event.endsAt.getTime() <= event.startsAt.getTime()
-  const lastInstant = new Date(event.endsAt.getTime() - 1)
-  const startKey = event.allDay
-    ? utcDayKey(event.startsAt)
-    : dayKey(event.startsAt, zone)
-  const lastKey = point
-    ? startKey
-    : event.allDay
-      ? utcDayKey(lastInstant)
-      : dayKey(lastInstant, zone)
-  if (startKey > todayKey) return startKey
-  return lastKey > todayKey ? tomorrowKey : undefined
-}
-
 function isPointEvent(event: CalendarEvent): boolean {
   return event.startsAt.getTime() === event.endsAt.getTime()
 }
@@ -184,95 +160,62 @@ export function agendaFocus(
   }
 }
 
+/**
+ * The last day a today event of the all-day lane covers, when it runs past
+ * today: Home then says until when it lasts, and says it only once.
+ */
+export function lastSpannedDay(
+  event: CalendarEvent,
+  now: Date,
+  zone: string,
+): Date | undefined {
+  if (event.endsAt.getTime() <= event.startsAt.getTime()) return undefined
+  const lastInstant = new Date(event.endsAt.getTime() - 1)
+  const lastKey = event.allDay
+    ? utcDayKey(lastInstant)
+    : dayKey(lastInstant, zone)
+  return lastKey > dayKey(now, zone) ? dayKeyToDate(lastKey, zone) : undefined
+}
+
 export interface NextActiveDay {
   day: Date
   events: CalendarEvent[]
   counts: DayCounts
   /** The day's first timed event that takes place (canceled ones skipped). */
   firstTimed: CalendarEvent | undefined
-  /** When that day's timed schedule starts and ends, clamped to the day. */
-  firstTimedStart: Date | undefined
-  lastTimedEnd: Date | undefined
 }
 
+/**
+ * The first day after today that brings something. An event that is already on
+ * today (a holiday, an internship, an evening that ends after midnight) brings
+ * nothing new: it neither makes a day active nor is listed again on it.
+ */
 export function nextActiveDay(
-  events: CalendarEvent[],
+  allEvents: CalendarEvent[],
   now: Date,
   zone: string,
 ): NextActiveDay | undefined {
+  const alreadyShown = new Set(eventsForDay(allEvents, now, zone))
+  const events = allEvents.filter((event) => !alreadyShown.has(event))
   const todayKey = dayKey(now, zone)
-  const tomorrowKey = dayKey(
-    addDaysInZone(startOfDayInZone(now, zone), 1, zone),
-    zone,
-  )
+  // An event to come covers no day before the one it starts on.
   let firstKey: string | undefined
-  for (const event of events) {
-    const key = firstFutureDayKey(event, todayKey, tomorrowKey, zone)
-    if (key !== undefined && (firstKey === undefined || key < firstKey)) {
+  for (const { allDay, startsAt } of events) {
+    const key = allDay ? utcDayKey(startsAt) : dayKey(startsAt, zone)
+    if (key > todayKey && (firstKey === undefined || key < firstKey)) {
       firstKey = key
     }
   }
   if (firstKey === undefined) return undefined
   const day = dayKeyToDate(firstKey, zone)
-  const dayEnd = addDaysInZone(day, 1, zone)
   const dayEvents = eventsForDay(events, day, zone)
   const timed = splitDayEvents(dayEvents, zone).timed
-  const held = timed.filter((event) => !event.canceled)
-  const firstTimed = held[0]
-  const lastEnd = held.reduce<Date | undefined>(
-    (latest, event) =>
-      latest === undefined || event.endsAt > latest ? event.endsAt : latest,
-    undefined,
-  )
-  // An event continuing from the day before starts, on THIS day, at the day's
-  // start — never at its real (earlier-day) start; one running on past
-  // midnight ends, on this day, at the day's end.
   return {
     day,
     events: dayEvents,
     counts: dayCounts(timed),
-    firstTimed,
-    firstTimedStart:
-      firstTimed === undefined
-        ? undefined
-        : new Date(Math.max(firstTimed.startsAt.getTime(), day.getTime())),
-    lastTimedEnd:
-      lastEnd === undefined
-        ? undefined
-        : new Date(Math.min(lastEnd.getTime(), dayEnd.getTime())),
+    firstTimed: timed.find((event) => !event.canceled),
   }
-}
-
-/** The shortest gap between two events that Home names as free time. */
-export const FREE_GAP_MIN_MINUTES = 60
-
-/**
- * The free time before each listed event that opens a long enough gap, keyed
- * by that event's id, in minutes. `events` are the rows as listed (start
- * order); canceled events neither open nor close a gap (a canceled class is
- * free time), and overlapping events close none. A gap that has already begun
- * at `now` is left out: the focus pill ("Starts in…") speaks for it.
- */
-export function freeGaps(
-  events: readonly CalendarEvent[],
-  now: Date,
-  minMinutes: number = FREE_GAP_MIN_MINUTES,
-): Map<string, number> {
-  const gaps = new Map<string, number>()
-  let busyUntil: Date | undefined
-  for (const event of events) {
-    if (event.canceled) continue
-    if (busyUntil !== undefined && busyUntil >= now) {
-      const minutes = Math.floor(
-        (event.startsAt.getTime() - busyUntil.getTime()) / MS_PER_MINUTE,
-      )
-      if (minutes >= minMinutes) gaps.set(event.id, minutes)
-    }
-    if (busyUntil === undefined || event.endsAt > busyUntil) {
-      busyUntil = event.endsAt
-    }
-  }
-  return gaps
 }
 
 /** How many of the next active day's events Home lists before deferring. */

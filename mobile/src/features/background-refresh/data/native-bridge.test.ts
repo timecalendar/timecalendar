@@ -1,0 +1,13 @@
+import {
+  finishDelivery,
+  getDelivery,
+  isInBackground,
+  startedByMessage,
+} from "./native-bridge"
+
+it("answers without the native part, which Android does not have", async () => {
+  expect(startedByMessage()).toBe(false)
+  expect(await isInBackground()).toBe(false)
+  expect(getDelivery("id")).toBeNull()
+  expect(() => finishDelivery(1, "noData")).not.toThrow()
+})

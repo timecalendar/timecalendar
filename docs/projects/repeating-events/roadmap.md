@@ -75,9 +75,28 @@ Three agents at most: one on what is shared, then one on the phone and one on th
   production. The review notes of that version name "Répéter".
 - [x] Before the value of either app opens, an event that is deleted offers back each task that another device had moved to it since. It is a rule of the
   server, done by Cloud sync (#975): a change of a series moves tasks by itself, so this becomes ordinary.
-- [ ] Before the value of either app opens, a task moved to an event already deleted is offered back too, and the server in production has this rule. The rule is on `main` (#979).
-- [ ] Before the value of either app opens, a mark of a hidden date whose series exists neither on the device nor in the account no longer enters the account when a device joins it.
-- [ ] If the details on Android are still behind Google Calendar on the built app, the owner has decided before the value of the phone opens.
+- [x] Before the value of either app opens, a task moved to an event already deleted is offered back too, and the server in production has this rule (#979, in production since 2026-12-26).
+- [x] Before the value of either app opens, a mark of a hidden date whose series exists neither on the device nor in the account no longer enters the account when a device joins it (#1021).
+- [ ] Before the value of either app opens, every part of the same day leaves the family when one of them is edited ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
+  (on `main`, #1013).
+- [ ] Before the value of either app opens, the day of a changed date that is deleted beside the one kept by "Jamais" stays in the series, in the build of the phone too
+  (on `main`, #1021).
+- [ ] Before the value of either app opens, what the student did not touch in the form is read again when it is saved ([D03](decisions/D03-this-following-all.md)), in the build of the phone too
+  (on `main`, #1037).
+- [ ] Before the value of either app opens, a day that the student typed is the one that is saved when another device
+  moved the event meanwhile, also when the calendar shows another time zone than the one of the series, in the build of the phone too (on `main`, #1055).
+- [ ] Before the value of either app opens, a date changed alone and a part made by a cut keep a place, a note and an exam mark that nobody ever set as never set, in the build of
+  the phone too: an empty one would win over a note typed elsewhere after the server goes back to a backup (on `main`, #1050).
+- [ ] Before the value of the phone opens, the lines of the form on iPhone stay in their place when the form scrolls with the keyboard open, and the symbol of the repetition cuts no title of the week, in the
+  build of the phone too (on `main`, #1061 and #1065).
+- [ ] Before the value of the phone opens, the − / + control of the form on iPhone stays in its row while the form scrolls with the keyboard open, at the normal and at the largest text ([#1073](https://github.com/timecalendar/timecalendar/issues/1073)).
+- [ ] Before the value of the phone opens, the first tap in a form that has just opened has been tried on a real iPhone, on the title and on "Répéter". On the test machine it sometimes does nothing.
+  Also there: a slow scroll that starts on "Fin de la répétition" changes nothing. On the test machine it once chose "À une date".
+- [x] Before the value of the website opens, opening a personal event asks the account for news, on both apps (on `main`, #1035).
+- [ ] Before the value of the phone opens, the owner has seen the [scores of the built apps](epics/E01-repeating-events/README.md#comparison-on-the-built-apps) and has decided: the details on Android, and the
+  form and the end on iPhone, are behind their reference.
+- [ ] Before the value of the phone opens, on a real iPhone and a real Android phone: a weekly event is created, one date is changed and one is deleted with VoiceOver and with TalkBack, and the event shows in the
+  widget and in a reminder.
 - [ ] The owner opens the value of the website, once a phone version with T05 and T10 is available to everyone in both stores.
 - [ ] After the first of the two, the simulator of the sync has passed 14 nights in a row with series.
 - [ ] At the end of the first October after the release, read the messages of September and October

@@ -2,9 +2,9 @@
 kind: project
 id: repeating-events
 profile: full
-status: implementable
+status: shipped
 decision: go
-autonomy: end
+autonomy: off
 ---
 
 # Repeating personal events
@@ -19,17 +19,18 @@ every date, on the phone and on the website. Today they type it again every week
 - Product: `approved`, decision `go`
 - Technical design: `approved`, with D01 to D05
 - Roadmap: `approved`
-- Readiness: `implementable`. One screen does not pass its comparison yet, the details on Android. [P03](product.md#p03-it-feels-like-the-phone-it-runs-on) says what follows
+- Readiness: `shipped`. The twelve tickets are on `main` and checked. One display fault on iPhone is left ([#1073](https://github.com/timecalendar/timecalendar/issues/1073)). Three screens of the phones stay behind their reference: [P03](product.md#p03-it-feels-like-the-phone-it-runs-on)
 
 ## Delivery
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
-- Phase: delivery. The plan is on `main` since #886
-- On `main`: T01 (#906, #951, #964), T02 (#888), T03 first part (#947), T04 first part (#945), T07 (#963, #969), T08 (#974), T09 first part and the rules of its form (#982, #985), T10 first part (#970),
-  T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959), what the server and the sync engine do with a task moved to a deleted event (#979, #980), and the questions about a date, shared by both apps (#987)
-- In review: T04 second part (#977) with T05 (#990), T09 second part (#992), and the parts of the phone form for T06 (#995)
-- In progress: the simulator of T03 with series on several devices
-- Next: the second part of T10, then T06, as the [roadmap](roadmap.md#what-may-be-merged-when) allows
+- Phase: finished on 2026-12-27. The plan is on `main` since #886. The checks and the comparison are in the [result of the QA](epics/E01-repeating-events/README.md#result-of-the-qa)
+- On `main`: T01 (#906, #951, #964), T02 (#888), T03 (#947, #1007, #1021, #1037, #1045, #1046, #1050), T04 (#945, #977, #1013, #1065), T05 (#990), T06 (#995, #1004, #1041, #1056), T07 (#963, #969),
+  T08 (#974), T09 (#982, #985, #992, #1035), the forms of both apps (#1047, #1055), small repairs of the website (#1057) and of the phone (#1061), T10 (#970, #1018, #1027), T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959),
+  its date dialog on Android (#1038), what the server and the sync engine do with a task moved to a deleted event (#979, #980), and the questions about a date, shared by both apps (#987)
+- Last checked commit of `main`: `e04fd95f4`. Commits after it (#1054, #1063) touch the phone and were not played with a series
+- Shipped means built and on `main`, hidden. No student sees "Répéter" before the owner opens it.
+- Next: the owner's list under [After delivery](roadmap.md#after-delivery)
 
 ## Approval log
 
@@ -148,3 +149,41 @@ every date, on the phone and on the website. Today they type it again every week
   the eight cases accepted without a repair, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `39927ce40a96`
 - D03, amendment (another part between the two days): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-part-between, round 3), 2026-12-26, verdict
   approved with the text of the advisor, applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `728ade462bf6`
+- `screens.md`, amendment (the open date goes away while its form is open): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families-ab, round 4), 2026-12-26, verdict
+  the repetition is picked again, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `696e7b03e1d2`
+- Design, amendment (two more ways to lose a text already hidden): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families-ab, round 4), 2026-12-26, verdict
+  both accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `bd633e22ee61`
+- Design, amendment (which event an open screen acts on): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-open-date, round 5), 2026-12-26, verdict
+  accepted with changes, all applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `309c73774250`
+- `screens.md`, amendment (the words when the open event changed): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-open-date, round 5), 2026-12-26, verdict
+  accepted with changes, all applied; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `81fbfe71382c`
+- Design, amendment (ten cases of two devices accepted without a repair, news asked when an event is opened; the exact copy leaves the search of an open screen, as the verdict of round 5 asks
+  when a review finds a hole in it): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-ten-risks, round 6), 2026-12-26, verdict
+  `approve_with_edits`, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `1aa7044fd158`
+- D03, amendment (a changed date that two parts give): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-two-owners, round 1), 2026-12-26, verdict
+  `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `9af55db99b36`
+- Design, amendment (a changed date that two parts give, a note typed on an event that shows once): approved by advisor (Claude Opus 5.6 xhigh, tasks repeat-gate-two-owners and
+  repeat-gate-note-once, round 7), 2026-12-26, verdict `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `5d5a3241acd8`
+- D03, amendment (what the student did not touch): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-untouched-hour, round 1), 2026-12-26, verdict
+  `approve_with_edits`, text of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `dd63aa770855`
+- D03, amendment (every part of the same day leaves): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-late-date, round 1), 2026-12-26, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `6c29b067eae0`
+- Design, amendment (what arrives late after two parts of the same day separated; hidden dates that join an account): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-late-date, round 8),
+  2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `52b7ebbb9ddc`
+- Design, amendment (the day of a changed date that is deleted beside the one kept by "Jamais"; a deleted date that shows again after a deletion taken back): approved by advisor (Claude Opus 5.6 xhigh,
+  task repeat-gate-freed-day, round 9), 2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `bdff1b29208c`
+- Design, amendment (more cases of two devices that change one series, the words of the account screens for a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 10),
+  2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `3f5d9b1fdf12`
+- Design, amendment (what an open form follows, what two devices can still leave): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `809133b28535`
+- D03, amendment (an open form follows its event): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `8607bf68f510`
+- Product, amendment (what the built apps score, three screens behind their reference): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `approve` for the comparison, `revise` for what is left before the end, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `product.md` body sha256 `c69ca3cacfa4`
+- `screens.md`, amendment (the row of the last class looks pressable, a tile too small shows no symbol, no mid dot): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `revise`, texts of the advisor applied; the words without a mid dot come from #1064; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `7eb0b65d1354`
+- D05, amendment (what replaces the `Stepper` if it leaves its row): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 12), 2026-12-27, verdict
+  `revise`, text of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D05-native-controls.md` body sha256 `ed86732e0ed8`
+- Roadmap, epic and the end of the project (one display fault on iPhone left to #1073, what "done" asks of the journeys): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 12), 2026-12-27, verdict
+  `approve` for the end, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"
+- Autonomy mandate `end`: finished on 2026-12-27. Opening "Répéter" in production stays with the owner

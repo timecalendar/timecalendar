@@ -2,7 +2,7 @@
 kind: ticket
 id: T05
 epic: E01
-status: planned
+status: done
 traces-to: [P02, P03, D02, D03, D05]
 depends-on: [T03, T04]
 size: L
@@ -34,6 +34,8 @@ On the phone, a student corrects or removes one practice, the next ones or all o
 - The examples of T03 through the real database of the phone.
 - A task added on 22 October shows on that date only, in the details, on Home and in the hub.
 - A deletion from the list of personal events and by swipe asks the same question.
+- An open screen acts on the event it showed ([Design](../../design.md)), on the phone and on the website: tests for each way another device can give its name to another event, in one sync and in two,
+  and random changes judged by what the student saw.
 - Maestro, on both systems: change one date, then all, then delete the following ones.
 
 ## Product QA

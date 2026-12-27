@@ -37,6 +37,14 @@ flowchart LR
 - **"This and the following" starts a second series that names the first one** ([D03](decisions/D03-this-following-all.md)). Each date belongs to
   one series only, by a rule of reading, whatever two devices did.
 - **A date has a name:** the first series and a day. Moving, cutting, deleting or bringing back a series rewrites no mark and no link. One change of the rule does: a changed date that is moved onto a date of the new rule takes its name ([D03](decisions/D03-this-following-all.md)).
+- **The name of a date never says on which event an open screen acts.** Another device can give the same name to another event. Details, a pick, a question or a form keep what they last showed:
+  the id of the event, whether it happened once, and its time. One search in `client-core` answers for what is shown and for what is written:
+  - An event that happened once is found by its id, while it happens once. One that starts to repeat is found on the day that was on screen.
+  - A date of a series is found by the id of its series, on the same day of the student: a new hour is followed. A cut before that date made elsewhere, or anything
+    that makes that date an event of its own there, such as a first task, closes the screen. The student opens it again.
+  - The edit of the student, and its undo, say themselves which date the screen shows next.
+  - A date that is missing may come back during half a second, as the same id at the same time. After that only the student opens it again.
+  - What is written without a question goes only to the day that was on screen: a new task, a text left in a field, a deletion.
 - **`client-core/src/events/` holds the functions that matter,** and both apps call them:
   - `datesBetween({ events, marks }, range, clock)` gives `{ event, day, startsAt, endsAt }` for each date that touches a range, where `event` is the record to read and `day` the name of the date.
     `nextDate({ events, marks }, now, clock)` gives, for each event, its next date, or its last one. The reader can say which changed dates do not count for a series, because they have a line
@@ -92,8 +100,10 @@ type Day = string // "2026-10-15", in the zone of the rule
   A move that would change a name is offered for one date only ([D03](decisions/D03-this-following-all.md)).
 - **A family** is the first series and everything that names it. The first series starts the family on its first day, any other one on the day of its `partOf`.
   A series shows the names from its own day until the one before the next series of the family starts. Two that start on the same day both show, so no text is hidden.
-- **A changed date belongs to a series while the rule of that series gives its name.** After a new rule, an earlier end or a deletion of the series, it is an ordinary event: no question, no
-  "Modifié pour cette date", and it follows nothing.
+- **A changed date belongs to a series while the rule of that series gives its name.** After a new rule, an earlier end or a deletion of the series, or when two parts that start on the
+  same day both give it ([D03](decisions/D03-this-following-all.md)), it is an ordinary event: no question, no "Modifié pour cette date", and it follows nothing.
+- **A hidden date joins an account only with its family:** when no event of that family is on the device or in the account, it goes away with the joining, without a question. "Annuler" on the deletion of
+  the event is then refused, also in the short time after the return from the sign-in: the website says so and writes nothing.
 - **An event that replaces a date hides it by itself,** with or without its mark. The mark is there for the day an old app deletes that event.
   A mark says nothing about an event without a rule. Both of its fields are required when it is created.
 - `Repeat` is one field: two halves of a rule never mix. The rule itself has an equivalent in the calendar standard (RRULE), so an export is
@@ -229,25 +239,53 @@ code on newer data. An older website would leave the browsers already updated re
 - **Two devices that change one series before they sync** can leave a date to correct by hand:
   - One deletes the following dates, the other cuts the series earlier: the second series stays until its own end. After "Jamais" on the first date, a date
     deleted before can show again in that second series.
-  - Both cut it from the same date: both new series show, and the student deletes one.
+  - Both cut it from the same date: both new series show, and the student deletes one. A date changed before the two parts met follows neither of them: the student changes or
+    deletes it apart.
   - Both cut it, and one part covers all the days of the other: the covered part, its notes and its tasks show nowhere until the part that covers it goes. Its dates then appear, which can look
     like a deletion that did not work.
-  - If a device that has not seen the other part changes one date meanwhile, that date can show twice in one part and be missing in the other. What was typed stays.
+  - If a device that has not seen the other part changes one date meanwhile, or its part from a date on, both versions show: the date of the series, and what was typed. What was typed stays, and the
+    student deletes one. If it deletes one date meanwhile, that date shows again, and the student deletes it once more. The other part loses nothing.
+  - In two cases the other part can still lose a date, and "Tous les événements" on the late date can then mean that other part: when one part had to stay in the family
+    ([D03](decisions/D03-this-following-all.md)), or when a third device deleted one part before it saw the other one.
   - Both start a part on the same day, then each changes the same date in its own part, while one has not seen the other part: one event stays, with all the tasks and the copied title, hour and
     place of the change that reached the account first. Of a field typed on both, such as the note, only the last one stays, and the other is not offered back. One part shows its ordinary date,
     and the other can miss that date.
   - One chooses "Jamais" on the first date, and the other changes that date for the first time or adds a task to it: the date shows twice, as the event that was kept and as the changed one,
-    each with what was typed on it. The student deletes one. If the other device moved the date, both days show. If it removed the date, the date stays, once.
+    each with what was typed on it. The student deletes one. When the changed one is deleted, its day stays in the series: it shows again if
+    "Jamais" is taken back, or if the event repeats again. Another date that had been moved to that day and was deleted there can then show again too, and the student deletes it once more.
+    If the other device moved the date, both days show. If it removed the date, the date stays, once.
+  - One deletes the whole series or the following dates, and takes that back: a date that was deleted alone before the two devices synced can show again, with its changes or without them. The student
+    deletes it once more.
+  - One deletes a date alone, and the other, which has not seen it, gives the series other days from that date on: the day that takes its place shows, and the student deletes it once more.
+  - Both make the same event repeat, and one of them then changes its first date alone or adds a task to it: that date can show twice, as the changed one and as the first date of the other rule, on
+    the same day or on another one. The student deletes one.
+  - One chooses "Jamais" on a date that was an event of its own, then makes it repeat again, and the other, which has not seen it, gives the series other days from that same date: the event repeats
+    only from the new day on. Its earlier dates are missing, and a short one can show no date at all. The student makes it again.
   - One takes back "starts to repeat" on a changed date, and the other, which has not seen it, changes the rule of that event afterwards: the event repeats and still names its date, so the
     first series stops the day before. The student deletes the second series and gives the first one its end back.
   - One changes a series, whole or from a date on, and the other, which has not seen it, takes away all the dates that would show the change: it deletes them one by one, makes each of them an event of
-    its own by a change, an exam or a task, or ends or cuts the series before them. What was typed shows nowhere and is not offered back. It is gone for good when the last date that shows is deleted, or
-    when the same field is typed again. One edit is enough when a single date would show it: the only date left in a series, also one kept by "Jamais" that another device makes repeat again, a new end on
+    its own by a change, an exam or a task, ends or cuts the series before them, or gives the whole series other days. What was typed shows nowhere and is not offered back. It is gone for good when the last date that shows is deleted,
+    when the first one gets "Jamais", or when the same field is typed again. One edit is enough when a single date would show it: the only date left in a series, also one kept by "Jamais" that another device makes repeat again, a new end on
     the open day, or later dates that all have their own title. An event made to repeat again on other days keeps the last rule typed, which can be the one of the other device: it can then have no date
-    at all. With three devices, a task can stay on a series without a date: the page "Tâches" still lists it, under the title of its event.
+    at all. The same goes for what was typed on an event that showed once, also a changed date that had become an ordinary event, whichever
+    device makes it repeat, when the other one takes away each date that would show it or makes it an event of its own, for example with a task on each. With three devices, or with two when the one that
+    typed the task then cuts the series after that date and the other one deletes that date, a task can stay on a series without a date: the page "Tâches" still lists it, under the title of its event.
   - One makes an ordinary event repeat, then deletes its first date or moves it after the next one, and the other, which has seen neither, adds a task to that event or types on it: the task shows on
-    the first date that is left, and a title, a place or notes on the dates of the series. Nothing is lost. The same for a date kept by "Jamais" that starts to repeat again,
+    the first date that is left, and a title, a place or notes on the dates of the series. Nothing is lost as long as the series still gives one of its dates. The same for a date kept by "Jamais" that starts to repeat again,
     whichever device makes it repeat, also for what was typed in the same save as "Jamais", and when the other device deleted that date with the following ones.
+  - In the other cases, each title, place, note and task is still on a date or offered back, but a date is wrong or shows twice. The student sees it once both devices have synced.
+    **A change made for all the dates is missing on some of them:** the other device had just cut the series, and the new part keeps the old title, place, notes, day or hour. The student opens a date of
+    that part and makes the change again for all. **The day, the hour or the repetition is the one of the other device:** the last one typed stays, also an hour replaced by a new day, and the other one is
+    not offered back. Dates deleted with the following ones can then show again, a date brought back by an undo can go again, and a date changed alone, such as an exam, can keep the day that the series
+    lost. When one device makes an event repeat, or chooses "Jamais", while the other moves it, the day can come from one and the hour from the other. The student sets it again. **A part shows after its
+    series was deleted:** the other device had just made it. A date changed alone shows there as an ordinary one, without its own hour or its exam mark. The student deletes that part. **A date deleted alone shows again in a new part:** a device deleted a
+    date that was an event of its own and made a new part, and the other one, which has seen neither, then deletes the series or the following dates. The student deletes the date once more. **A date, a part or
+    the whole series shows twice:** both devices took the same date out of the series, both brought back what they had deleted, or both changed one of two parts that start on the same day. The student
+    looks at the notes and the tasks of both, and deletes one. After the server comes back from a backup, a changed date can also miss a change made for all,
+    and a title or a place typed on the series can go back to the one before when the device that still has the old one syncs first.
+  - None of this needs a lost network. An app or a page that stays on the screen asks for news only when it comes back to the front, after its own edit, or when the network returns: a website left open
+    beside a phone can miss a change for hours. Asking for news when the student opens a personal event makes this rare. It is a pull request of its own ([T09](epics/E01-repeating-events/T09-web-form.md)),
+    before "Répéter" opens on the website, and 4.0.0 does not wait for it.
 - **A device that changes all the dates cannot update a changed date that another device has just made offline.** It keeps the earlier title, day, hour, place or
   notes, even when the student only added a task to it. When that date is the only one that stays, for example after a task and "Jamais" on it, what was typed for the series is lost and is not offered back.
 - **One device deletes the series or the following dates while another, without a network, changes one of these dates or adds a task to it.** If the date was not an event of its own yet, it stays as a simple event.
@@ -288,3 +326,20 @@ code on newer data. An older website would leave the browsers already updated re
   both limits accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `560b38632d8c` (without this section)
 - Design, amendment (what two or three devices can lose on the dates of a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families, round 2), 2026-12-26, verdict
   the eight cases accepted without a repair, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `39927ce40a96` (without this section)
+- Design, amendment (two more ways to lose a text already hidden): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-families-ab, round 4), 2026-12-26, verdict
+  both accepted, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `bd633e22ee61` (without this section)
+- Design, amendment (which event an open screen acts on): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-open-date, round 5), 2026-12-26, verdict
+  accepted with changes, all applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `309c73774250` (without this section)
+- Design, amendment (ten cases of two devices accepted without a repair, news asked when an event is opened; the exact copy leaves the search of an open screen, as the verdict of round 5 asks
+  when a review finds a hole in it): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-ten-risks, round 6), 2026-12-26, verdict
+  `approve_with_edits`, all texts applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `1aa7044fd158` (without this section)
+- Design, amendment (a changed date that two parts give, a note typed on an event that shows once): approved by advisor (Claude Opus 5.6 xhigh, tasks repeat-gate-two-owners and
+  repeat-gate-note-once, round 7), 2026-12-26, verdict `approve_with_edits`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `5d5a3241acd8` (without this section)
+- Design, amendment (what arrives late after two parts of the same day separated; hidden dates that join an account): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-late-date, round 8),
+  2026-12-26, verdict `revise`, texts of the advisor applied, the line on hidden dates written after the change it had approved; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `52b7ebbb9ddc` (without this section)
+- Design, amendment (the day of a changed date that is deleted beside the one kept by "Jamais"; a deleted date that shows again after a deletion taken back): approved by advisor (Claude Opus 5.6 xhigh,
+  task repeat-gate-freed-day, round 9), 2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `bdff1b29208c` (without this section)
+- Design, amendment (more cases of two devices that change one series, the words of the account screens for a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 10),
+  2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `3f5d9b1fdf12` (without this section)
+- Design, amendment (what an open form follows, what two devices can still leave): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `809133b28535` (without this section)

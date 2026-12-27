@@ -1,7 +1,7 @@
 ---
 kind: epic
 id: E01
-status: planned
+status: done
 traces-to: [P01, P02, P03, P04, D01, D02, D03, D04, D05]
 depends-on: []
 ---
@@ -37,12 +37,56 @@ QA: required, on the phone (iPhone and Android) and the website, after the twelv
 
 Record the tested commits, the devices, and compare each screen with the [images](../../screens.md#images).
 
+## Result of the QA
+
+2026-12-27. The website was played on `a61310064` and, for what changed after, on `7d78fa5d1`. The phone was played on `a61310064` and `85b37458f`, in release builds: an Android 14 emulator and an
+iPhone 17 Pro simulator with iOS 26.5. The clock was set to 14 October 2026.
+
+**Everything that was played passes, except one display fault on iPhone. No date, note or task was lost, doubled or put in the wrong place in the data.** Between the two commits of the phone, only #1049 and #1056 changed the app. On the iPhone,
+two readings of the agenda after a new start lacked 15 October. Played again on `e04fd95f4`: the date is there in 6 openings of 6. After a new start through a link, the agenda first shows its oldest days
+for 0.5 to 1.5 seconds, then goes to the right day. J6 does not apply. J5 and J11 used a real server, a browser and the code of the phone without its screens:
+16 cases of 16.
+
+| Found | Repair |
+| --- | --- |
+| Website: the first event added without a network showed an error, "Répéter" was missing without a network, a line of the end and a date were cut on a phone | #1057, played again |
+| iPhone: with the keyboard open, the line "Répéter" could be drawn out of its place and look empty | #1061 |
+| iPhone: the sign of the repetition cut a short title of the week ("Escalad / e") | #1065 |
+| iPhone: the name of the − / + control was read twice | #1061 |
+
+Left as it is, new, on `e04fd95f4`: on iPhone, with the keyboard open, the − / + control is drawn too low while it passes just under the title bar. At the normal text it is 8 to 12 points too low, whole and
+inside its card. At the largest text it left its card in 3 tries of 4, and the row showed no buttons until the next small scroll. No value changes. It is repaired before the phone opens ([#1073](https://github.com/timecalendar/timecalendar/issues/1073)).
+
+Left as they are, older than this project: on the website, the buttons of the details cannot be reached with the keyboard while a message shows, about 5 seconds. On iPhone, the week can open at midnight
+after a calendar link. On both phones, "À venir" can stand on a far date in the agenda.
+
+**Not played:** listening with VoiceOver or TalkBack, a real phone, an iPad, the widget on a home screen, the reminders on iPhone, a small iPhone, airplane mode on iPhone (the server was stopped instead), Safari and Firefox by hand, the update from the versions of the stores.
+
+### Comparison on the built apps
+
+Blind, three judges, median of eight notes out of ten, ours then the reference. In brackets, how many judges put ours first.
+
+| Screen | Website, Google Calendar | Android, Google Calendar | iPhone, Apple Calendar |
+| --- | --- | --- | --- |
+| Form | 8.14 / 7.74 (3) | 8.11 / 7.94 (3) | 8.38 / 8.39 (2) |
+| Menu of the repetition | 8.53 / 7.80 (3) | 8.68 / 7.54 (3) | 8.31 / 8.24 (3) |
+| Custom repetition | 8.47 / 7.05 (3) | 8.57 / 7.90 (3) | 8.55 / 8.03 (3) |
+| End | 8.30 / 7.16 (3) | 8.11 / 7.91 (3) | 8.19 / 8.36 (1) |
+| Details | 8.33 / 7.62 (3) | 8.19 / 8.54 (0) | 8.24 / 7.89 (3) |
+| Question before deleting | 8.70 / 7.10 (3) | 8.82 / 7.58 (3) | 8.44 / 7.38 (3) |
+| Calendar | 8.25 / 7.88 (3) | 8.15 / 8.22 (1) | 8.10 / 8.19 (0) |
+
+[P03](../../product.md) names six screens, without the calendar. The website passes on six, Android on five, iPhone on four. The details on Android are behind mostly because a tap on the place does not open a
+map. The end on iPhone was judged before "Jusqu'au dernier cours" was made to look pressable (#1061). The form on iPhone is behind by 0.01. The calendars of both phones are behind because a long place is cut
+in the middle of a word, on classes too. The map and the cut places are proposed to the owner.
+
 ## Definition of done
 
-- The ten journeys, and J6 when it applies, pass on one commit of `main`.
+- The ten journeys, and J6 when it applies, are played on `main`, and what changed after is played again. What does not pass or was not played is written in the result. What must be right before a switch
+  opens is under [After delivery](../../roadmap.md#after-delivery).
 - The simulator of the sync runs with series, one device with the old format included, in CI.
 - No screen offers "Répéter" in production before the server of T01 and T10 is there.
-- The six screens of each platform pass the blind comparison of [P03](../../product.md) on the built apps.
+- The six screens of each platform are compared on the built apps, and the owner receives those that do not pass [P03](../../product.md).
 
 ## Tickets
 

@@ -21,6 +21,11 @@ public struct WatchWords: Equatable, Sendable {
     self.uses12HourClock = uses12HourClock
   }
 
+  /// What the student chose in the settings of the watch.
+  public static var watchUses12HourClock: Bool {
+    DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current)?.contains("a") ?? false
+  }
+
   func say(_ french: String, _ english: String) -> String {
     language == .french ? french : english
   }
@@ -28,13 +33,16 @@ public struct WatchWords: Equatable, Sendable {
   // MARK: Hours
 
   /// "14:00", or "2:00 PM"
-  public func hour(_ instant: Date) -> String {
+  public func hour(_ instant: Date) -> String { hour(instant, saysHalf: true) }
+
+  private func hour(_ instant: Date, saysHalf: Bool) -> String {
     let localSeconds =
       instant.timeIntervalSince1970 + Double(timeZone.secondsFromGMT(for: instant))
     let minutes = Int((localSeconds / 60).rounded(.down).truncatingRemainder(dividingBy: 24 * 60))
     let (hour, minute) = (minutes / 60, twoDigits(minutes % 60))
     guard uses12HourClock else { return "\(twoDigits(hour)):\(minute)" }
-    return "\(hour % 12 == 0 ? 12 : hour % 12):\(minute) \(hour < 12 ? "AM" : "PM")"
+    let half = saysHalf ? (hour < 12 ? " AM" : " PM") : ""
+    return "\(hour % 12 == 0 ? 12 : hour % 12):\(minute)\(half)"
   }
 
   /// "08:00 – 10:00"
@@ -47,12 +55,20 @@ public struct WatchWords: Equatable, Sendable {
     say("Jusqu’à \(hour(instant))", "Until \(hour(instant))")
   }
 
-  /// The length of a free period: "2 h de libre", "1 h 45 de libre"
+  /// "Fin 10:00", where the sentence has no place. The class is in progress, so it does not say
+  /// AM or PM. VoiceOver says the sentence.
+  public func shortUntil(_ instant: Date) -> String {
+    let hour = hour(instant, saysHalf: false)
+    return say("Fin \(hour)", "Ends \(hour)")
+  }
+
+  /// The length of a free period: "2 h de libre", "1 h 45 de libre", "1 h 45 min free"
   public func free(from: Date, to: Date) -> String {
     let minutes = Int(to.timeIntervalSince(from) / 60)
     let hours = "\(minutes / 60) h"
-    let length = minutes % 60 == 0 ? hours : "\(hours) \(twoDigits(minutes % 60))"
-    return say("\(length) de libre", "\(length) free")
+    guard minutes % 60 > 0 else { return say("\(hours) de libre", "\(hours) free") }
+    return say(
+      "\(hours) \(twoDigits(minutes % 60)) de libre", "\(hours) \(minutes % 60) min free")
   }
 
   private func twoDigits(_ number: Int) -> String { number < 10 ? "0\(number)" : "\(number)" }
@@ -69,6 +85,16 @@ public struct WatchWords: Equatable, Sendable {
     }
   }
 
+  /// "Lundi 14 déc.", for the details of a class.
+  public func fullName(of day: Day) -> String { name(of: day, .later) }
+
+  /// "Toute la journée", or "Jusqu’au 28 déc." for several days.
+  public func days(_ event: AllDayEvent) -> String {
+    event.firstDay == event.lastDay
+      ? allDay
+      : say("Jusqu’au \(unbroken(event.lastDay))", "Through \(unbroken(event.lastDay))")
+  }
+
   /// For the small shapes: "Mar." for tomorrow too, and "Lun. 21 déc." from seven days on.
   public func shortName(of day: Day, _ distance: DayDistance) -> String {
     distance == .later ? "\(shortWeekday(day)) \(date(day))" : shortWeekday(day)
@@ -80,6 +106,11 @@ public struct WatchWords: Equatable, Sendable {
       "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.",
       "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec")
     return "\(day.dayOfMonth) \(word(day.month - 1, in: months))"
+  }
+
+  /// The same in a sentence: "21" never ends a line without its month.
+  private func unbroken(_ day: Day) -> String {
+    date(day).replacingOccurrences(of: " ", with: "\u{A0}")
   }
 
   private func weekday(_ day: Day) -> String {
@@ -118,7 +149,7 @@ public struct WatchWords: Equatable, Sendable {
   public var exam: String { say("Examen", "Exam") }
   public var allDay: String { say("Toute la journée", "All day") }
 
-  /// "3 cours", for the small shapes when several begin together.
+  /// "3 cours", when several begin together.
   public func classes(_ count: Int) -> String {
     say("\(count) cours", count == 1 ? "1 class" : "\(count) classes")
   }
@@ -137,12 +168,20 @@ public struct WatchWords: Equatable, Sendable {
 
   // MARK: Messages
 
-  public func ending(_ ending: Ending) -> String {
+  /// With old data, the list does not say that there is no class: only that it knows of none.
+  public func ending(_ ending: Ending, isOld: Bool = false) -> String {
     switch ending {
+    case .noClass(let day) where isOld:
+      say("Aucun cours connu jusqu’au \(unbroken(day))", "No known classes through \(unbroken(day))")
     case .noClass(let day):
-      say("Aucun cours jusqu’au \(date(day))", "No classes through \(date(day))")
+      say("Aucun cours jusqu’au \(unbroken(day))", "No classes through \(unbroken(day))")
     case .openPhone: openPhone
     }
+  }
+
+  /// At the end of a list that has classes.
+  public func nothingElse(through day: Day) -> String {
+    say("Rien d’autre jusqu’au \(unbroken(day))", "Nothing else through \(unbroken(day))")
   }
 
   public var openPhone: String {
@@ -154,15 +193,38 @@ public struct WatchWords: Equatable, Sendable {
 
   /// The full sentence of the app, with the day of the last news from the school.
   public func notUpdated(since instant: Date) -> String {
-    let day = date(Day(instant, in: timeZone))
+    let day = unbroken(Day(instant, in: timeZone))
     return say(
       "Vos cours ne sont plus mis à jour depuis le \(day)",
       "Your classes have not been updated since \(day)")
   }
 
+  /// The same in a few words, above the next class: "Pas à jour depuis 5 j". The data is old after
+  /// three days, so there are always several.
+  public func age(since instant: Date, at now: Date) -> String {
+    let days = Day(instant, in: timeZone).days(until: Day(now, in: timeZone))
+    return say("Pas à jour depuis \(days)\u{A0}j", "Not updated for \(days)\u{A0}days")
+  }
+
+  /// Above the next class, when an event with wrong hours could be before it.
+  public var hoursToCheck: String { say("Horaires à vérifier", "Check your schedule") }
+
+  /// What to do about it.
+  public func hoursNotRead(on day: Day) -> String {
+    say(
+      "Des horaires du \(unbroken(day)) n’ont pas pu être lus. Vérifiez ce jour dans l’app.",
+      "Some hours on \(unbroken(day)) could not be read. Check that day in the app.")
+  }
+
   public var locked: String { say("Montre verrouillée", "Watch locked") }
+
+  /// The stored file gave an error. The app also tries again on its own.
+  public var openAgain: String { say("Rouvrez TimeCalendar", "Open TimeCalendar again") }
 
   public var needsUpdate: String {
     say("Mettez à jour TimeCalendar sur la montre", "Update TimeCalendar on your watch")
   }
+
+  /// The same in a few words, above the next class.
+  public var updateNeeded: String { say("App à mettre à jour", "Update the app") }
 }

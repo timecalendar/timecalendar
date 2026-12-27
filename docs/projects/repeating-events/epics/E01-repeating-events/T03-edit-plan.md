@@ -2,7 +2,7 @@
 kind: ticket
 id: T03
 epic: E01
-status: planned
+status: done
 traces-to: [P02, P04, D02, D03]
 depends-on: [T01, T02]
 size: L
@@ -23,7 +23,8 @@ One function turns "what the student changed" and "this event, the following one
 - Each edit is also cut after each record, and with each creation refused: the calendar of the other devices is one that [design.md](../../design.md#security-and-integrity) describes.
 - The simulator plays these edits, with its new rules.
 
-**Two pull requests:** the function with its examples, then the simulator.
+**Three pull requests:** the function with its examples, then the simulator, then what the student did not touch, read again when it is saved. The last one comes after T05 and the form of the website,
+and corrects the form in one place, before the plan, the preview and the date that the screen shows next read it.
 
 ## Definition of done
 
@@ -47,6 +48,8 @@ One function turns "what the student changed" and "this event, the following one
 - Cut on 22 October, then "Jamais" on 22 October: the 22nd shows once, with its task, and the 29th does not return at the old hour. The same on the first date of a series whose first day was removed.
 - "Jamais" on a changed date with tasks: that date stays with them, and so do the later dates that were changed.
 - A series whose open date is the only one that shows: a new place, a new end, "Jamais" and a deletion, each without a question about dates.
+- The series goes from 18:30 to 19:30 elsewhere while the form is open, then only a title is saved: that date is at 19:30 too, for each answer and "Jamais". The same with another day and days of the
+  week typed together: no day shows the event twice.
 - An edit undone shows the calendar from before, with its tasks, and follows later changes of the series. What stays behind: a mark set to false, an event of its own equal to the series, new ids after a deletion.
 
 ## Product QA
