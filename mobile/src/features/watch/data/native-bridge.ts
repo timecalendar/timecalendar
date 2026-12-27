@@ -3,7 +3,9 @@
 export {
   addWatchSendFailureListener,
   addWatchStateListener,
+  addWatchStepsListener,
   getWatchState,
+  getWatchSteps,
   sendToWatch,
   type WatchSendResult,
   type WatchState,

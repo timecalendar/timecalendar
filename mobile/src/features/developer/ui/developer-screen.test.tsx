@@ -67,6 +67,21 @@ jest.mock("../../../../modules/background-start", () => ({
   getBackgroundSteps: () => mockSteps,
 }))
 
+let mockWatchText: string | null = null
+let mockTellSteps: ((steps: string) => void)[] = []
+const mockGetWatchSteps = jest.fn(() => Promise.resolve(mockWatchText))
+jest.mock("../../../../modules/watch-link", () => ({
+  getWatchSteps: () => mockGetWatchSteps(),
+  addWatchStepsListener: (listener: (steps: string) => void) => {
+    mockTellSteps.push(listener)
+    return {
+      remove: () => {
+        mockTellSteps = mockTellSteps.filter((it) => it !== listener)
+      },
+    }
+  },
+}))
+
 const mockPush = router.push as jest.Mock
 
 const developerIds = [
@@ -98,6 +113,9 @@ beforeEach(() => {
   mockDevVariant = true
   mockRecords = true
   mockSteps = mockFirstSteps
+  mockWatchText = null
+  mockTellSteps = []
+  mockGetWatchSteps.mockClear()
   mockPush.mockReset()
   mockSwitch.mockReset()
 })
@@ -201,10 +219,95 @@ describe.each(["ios", "android"] as const)(
       share.mockRestore()
     })
 
+    describe("with the steps of a watch", () => {
+      const REVISION = Date.UTC(2026, 11, 26, 10, 0, 5)
+      const second = (at: number) => Date.UTC(2026, 11, 26, 10, 0, 0, at * 1000)
+      const STORED = {
+        name: "document stored",
+        at: second(6.4),
+        revision: REVISION,
+      }
+      // Two sizes of the widget, in the same millisecond.
+      const PREPARED = {
+        name: "face prepared",
+        at: second(7.1),
+        revision: REVISION,
+      }
+      const shownNames = () =>
+        screen
+          .getAllByText(/^(message|handler|watch)/u)
+          .map((node) => node.props.children)
+
+      beforeEach(() => {
+        mockSteps = [
+          ...mockFirstSteps,
+          {
+            name: `watch document ${REVISION} sent context face, 812 bytes`,
+            at: second(5.2),
+          },
+          { name: "message finished", at: second(8) },
+        ]
+        mockWatchText = JSON.stringify([STORED])
+      })
+
+      it("follows one change from the message to the face, in one export", async () => {
+        const share = jest.spyOn(Share, "share").mockResolvedValue({
+          action: "sharedAction",
+          activityType: undefined,
+        })
+        await render(<DeveloperScreen />)
+        // They came after the page opened: the export reads them again.
+        mockWatchText = JSON.stringify([STORED, PREPARED, PREPARED])
+        await press("developer-background-export")
+        expect(share.mock.lastCall![0]).toEqual({
+          message: [
+            "2026-12-26T10:00:01.250Z message received",
+            "2026-12-26T10:00:03.500Z handler called",
+            "2026-12-26T10:00:05.200Z watch document 1798279205000 sent context face, 812 bytes",
+            "2026-12-26T10:00:06.400Z watch: document stored 1798279205000",
+            "2026-12-26T10:00:07.100Z watch: face prepared 1798279205000",
+            "2026-12-26T10:00:08.000Z message finished",
+          ].join("\n"),
+        })
+        share.mockRestore()
+      })
+
+      it("shows them at the opening, when they arrive, and when the app comes back", async () => {
+        const errors = jest.spyOn(console, "error")
+        const listen = jest.mocked(AppState.addEventListener).mockClear()
+        const view = await render(<DeveloperScreen />)
+        const stored = `watch: document stored ${REVISION}`
+        const prepared = `watch: face prepared ${REVISION}`
+        expect(shownNames().slice(0, 2)).toEqual(["message finished", stored])
+
+        await act(async () => {
+          for (const tell of mockTellSteps)
+            tell(JSON.stringify([STORED, PREPARED, PREPARED]))
+        })
+        expect(shownNames().slice(0, 3)).toEqual([
+          "message finished",
+          prepared,
+          stored,
+        ])
+
+        mockWatchText = JSON.stringify([{ name: "back", at: second(9) }])
+        await act(async () => {
+          for (const [, onChange] of listen.mock.calls) onChange("active")
+        })
+        expect(shownNames()[0]).toBe("watch: back")
+        await view.unmount()
+        expect(mockTellSteps).toEqual([])
+        // No two rows have the same key.
+        expect(errors).not.toHaveBeenCalled()
+        errors.mockRestore()
+      })
+    })
+
     it("shows no background steps in a build that does not record them", async () => {
       mockRecords = false
       await render(<DeveloperScreen />)
       expect(screen.queryByTestId("developer-section-background")).toBeNull()
+      expect(mockGetWatchSteps).not.toHaveBeenCalled()
     })
 
     it("opens the component gallery", async () => {
