@@ -1,7 +1,7 @@
 import { Redirect, router, Stack } from "expo-router"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Share } from "react-native"
+import { AppState, Share } from "react-native"
 
 import {
   NativeList,
@@ -69,10 +69,18 @@ function TaskPlacesSection() {
 /** What the app did for the messages that came in the background, newest first. */
 function BackgroundStepsSection() {
   const { t } = useTranslation()
-  const [steps] = useState(getBackgroundSteps)
+  const [steps, setSteps] = useState(getBackgroundSteps)
+
+  // A message can arrive while this screen waits in the background.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") setSteps(getBackgroundSteps())
+    })
+    return () => subscription.remove()
+  }, [])
 
   const exportSteps = () => {
-    const lines = steps.map(
+    const lines = getBackgroundSteps().map(
       ({ name, at }) => `${new Date(at).toISOString()} ${name}`,
     )
     void Share.share({ message: lines.join("\n") }).catch(() => undefined)
