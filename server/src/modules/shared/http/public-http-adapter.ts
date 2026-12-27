@@ -1,7 +1,6 @@
-import dns from "node:dns"
 import http from "node:http"
 import https from "node:https"
-import { isIP, LookupFunction } from "node:net"
+import { isIP } from "node:net"
 import tls from "node:tls"
 import { context } from "@opentelemetry/api"
 import { suppressTracing } from "@opentelemetry/core"
@@ -9,11 +8,11 @@ import { AxiosAdapter, AxiosError, getAdapter } from "axios"
 import { INTERMEDIATE_CERTIFICATES } from "modules/shared/http/intermediate-certificates"
 import { openFirstConnection } from "modules/shared/http/first-connection"
 import {
-  ADDRESS_NOT_REACHABLE,
   LinkRefusedError,
   recordLinkRefusal,
 } from "modules/shared/http/link-refusal"
 import { addressRefusal } from "modules/shared/http/public-address"
+import { lookupPublicAddress } from "modules/shared/http/public-lookup"
 
 export const MAX_LINK_REDIRECTS = 5
 
@@ -24,30 +23,6 @@ export const MAX_LINK_REDIRECTS = 5
  * server hold in memory.
  */
 export const MAX_LINK_BYTES = 10 * 1024 * 1024
-
-// The resolver's own message holds the name, and would tell a missing name from
-// a refused one. The code is enough to classify the failure.
-const unresolved = (code?: string) =>
-  Object.assign(new Error(ADDRESS_NOT_REACHABLE), { code })
-
-// The socket connects to the addresses given here and never resolves the name
-// again, so a name that changes after the check changes nothing.
-export const lookupPublicAddress: LookupFunction = (
-  hostname,
-  options,
-  callback,
-) => {
-  dns.lookup(hostname, { ...options, all: true }, (error, addresses) => {
-    if (error) return callback(unresolved(error.code), "")
-    if (addresses.length === 0) return callback(unresolved("ENOTFOUND"), "")
-    for (const { address } of addresses) {
-      const reason = addressRefusal(address)
-      if (reason) return callback(new LinkRefusedError(reason), "")
-    }
-    if (options.all) return callback(null, addresses)
-    callback(null, addresses[0].address, addresses[0].family)
-  })
-}
 
 type ConnectionCallback = Parameters<http.Agent["createConnection"]>[1]
 
@@ -76,7 +51,7 @@ class PublicHttpAgent extends http.Agent {
       {
         signal: this.signal,
         host: options.host,
-        lookup: lookupPublicAddress,
+        lookup: (...query) => lookupPublicAddress(...query, this.signal),
         open: (lookup) => super.createConnection({ ...options, lookup })!,
         readyEvent: "connect",
       },
@@ -115,7 +90,7 @@ class PublicHttpsAgent extends https.Agent {
       {
         signal: this.signal,
         host: options.host,
-        lookup: lookupPublicAddress,
+        lookup: (...query) => lookupPublicAddress(...query, this.signal),
         open: (lookup) => super.createConnection({ ...connection, lookup })!,
         // A blocked path can still let the first packets through.
         readyEvent: "secureConnect",

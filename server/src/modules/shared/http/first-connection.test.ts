@@ -34,7 +34,8 @@ describe("connections to a school over paths that can be blocked", () => {
           " ",
         ),
         ..."-nodes -days 2 -keyout key.pem -out cert.pem".split(" "),
-        ..."-subj /CN=school -addext subjectAltName=DNS:localhost".split(" "),
+        ..."-subj /CN=school -addext".split(" "),
+        "subjectAltName=DNS:localhost,DNS:new.localhost",
       ],
       { cwd: directory, stdio: "pipe" },
     )
@@ -180,6 +181,17 @@ describe("connections to a school over paths that can be blocked", () => {
     expect(sockets).toHaveLength(2)
   })
 
+  it("asks no name again when the caller stops", async () => {
+    const caller = new AbortController()
+    const lookup = jest.spyOn(dns, "lookup").mockImplementation(() => undefined)
+    setTimeout(() => caller.abort(), 200)
+    const config = { signal: caller.signal }
+    expect(await read(config, "never.localhost")).toBe("ERR_CANCELED")
+    await wait(700)
+    expect(lookup).toHaveBeenCalledTimes(1)
+    lookup.mockRestore()
+  })
+
   it("does not connect twice because the name server is slow", async () => {
     paths = ["good"]
     const lookup = jest.spyOn(dns, "lookup").mockImplementation(((
@@ -189,11 +201,11 @@ describe("connections to a school over paths that can be blocked", () => {
     ) => {
       setTimeout(
         () => callback(null, [{ address: "127.0.0.1", family: 4 }]),
-        1_000,
+        1_200,
       )
     }) as never)
-    expect(await read()).toBe("calendar")
-    expect(lookup).toHaveBeenCalledTimes(1)
+    expect(await read({}, "new.localhost")).toBe("calendar")
+    await wait(1_000)
     expect(sockets).toHaveLength(1)
     lookup.mockRestore()
   })
