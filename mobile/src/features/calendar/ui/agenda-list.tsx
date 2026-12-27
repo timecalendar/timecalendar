@@ -134,13 +134,16 @@ export function isAgendaEventActive(
 
 /**
  * The "up next" row: the first active event that takes place, on today's section or later. Keyed
- * by section too, so a multi-day event is marked on one day only.
+ * by section too, so a multi-day event is marked on one day only. Days read from a later day than
+ * today on have no such row: a nearer event may exist in the days that were not read.
  */
 export function findUpcomingAgendaRow(
   sections: readonly { key: string; data: readonly CalendarEvent[] }[],
+  window: { fromDay: string },
   todayKey: string,
   now: Date,
 ): { sectionKey: string; rowKey: string } | undefined {
+  if (window.fromDay > todayKey) return undefined
   for (const section of sections) {
     if (section.key < todayKey) continue
     const event = section.data.find(
@@ -464,7 +467,7 @@ export function AgendaList({
   // sorted groups so it is stable with the rendered order.
   // Kept as two strings: the minute clock makes a new object every tick, which
   // would hand the list a new renderItem and re-render every mounted row.
-  const upcoming = findUpcomingAgendaRow(sections, todayKey, now)
+  const upcoming = findUpcomingAgendaRow(sections, window, todayKey, now)
   const upcomingSectionKey = upcoming?.sectionKey
   const upcomingRowKey = upcoming?.rowKey
 

@@ -81,14 +81,17 @@ function event(
   } as CalendarEvent
 }
 
-async function renderAgenda(events: CalendarEvent[]) {
+async function renderAgenda(
+  events: CalendarEvent[],
+  window = { fromDay: "2026-06-09", toDay: "2026-07-31" },
+) {
   const onPressEvent = jest.fn()
   const onShowEarlier = jest.fn()
   const onShowLater = jest.fn()
   const view = await render(
     <AgendaList
       events={events}
-      window={{ fromDay: "2026-06-09", toDay: "2026-07-31" }}
+      window={window}
       focusKey="2026-06-16"
       todayKey="2026-06-16"
       now={new Date("2026-06-16T06:00:00Z")}
@@ -168,6 +171,32 @@ describe("AgendaList", () => {
       screen.getByTestId("agenda-event-on").props.accessibilityLabel,
     ).toMatch(/^Up next, Physics/)
   })
+
+  it.each([
+    // An empty week between today and the event was read: it is no hole.
+    ["from today on", "2026-06-16", "Up next, Event far"],
+    ["from tomorrow on", "2026-06-17", "Event far"],
+    ["of a far date only", "2026-10-07", "Event far"],
+  ])(
+    "marks the next event only when no day before it is unknown: days %s",
+    async (_, fromDay, name) => {
+      await renderAgenda(
+        [
+          event("far", "synced", {
+            startsAt: new Date("2026-10-14T07:00:00Z"),
+            endsAt: new Date("2026-10-14T08:00:00Z"),
+          }),
+        ],
+        { fromDay, toDay: "2026-11-28" },
+      )
+      expect(
+        screen.getByTestId("agenda-event-far").props.accessibilityLabel,
+      ).toMatch(new RegExp(`^${name}`))
+      expect(screen.queryAllByTestId("agenda-upcoming-indicator")).toHaveLength(
+        name.startsWith("Up next") ? 1 : 0,
+      )
+    },
+  )
 
   it("loads more days once per window end as the list scrolls to it", async () => {
     const { onShowLater } = await renderAgenda([event("a", "synced")])
