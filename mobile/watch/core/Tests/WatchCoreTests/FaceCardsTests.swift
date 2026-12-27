@@ -83,7 +83,7 @@ import Testing
       FaceCards(from: monday, content, watch).entries[0].card
     }
     #expect(first(.nothing).text.message == "Ouvrez TimeCalendar sur l’iPhone")
-    #expect(first(.unreadable(revision: 3)).sign == .openPhone)
+    #expect(first(.unreadable).sign == .openPhone)
     #expect(first(.newerVersion(revision: 2)).text.message == "Mettez à jour TimeCalendar sur la montre")
     // Never that the timetable is missing.
     #expect(first(.locked).text.message == "Montre verrouillée")

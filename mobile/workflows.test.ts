@@ -199,6 +199,22 @@ describe("the fixed screens of the watch pictures", () => {
     expect(picture.startsWith("#if WATCH_PICTURES\n")).toBe(true)
     expect(picture.trimEnd().endsWith("\n#endif")).toBe(true)
   })
+
+  it("show the watch face from a file that no target has", () => {
+    // In the workflow, the job of the pictures alone copies it into the app.
+    const { jobs } = readWorkflow("ci-mobile-watch.yml")
+    expect(JSON.stringify(jobs.start)).toContain("FacePicture.swift")
+    expect(JSON.stringify(jobs.archive)).not.toContain("FacePicture.swift")
+    for (const part of ["app", "widget"]) {
+      const files = fs.readdirSync(path.join(__dirname, "watch", part), {
+        recursive: true,
+        encoding: "utf8",
+      })
+      expect(
+        files.filter((name) => name.endsWith("FacePicture.swift")),
+      ).toEqual([])
+    }
+  })
 })
 
 describe("what reaches a phone was checked", () => {
