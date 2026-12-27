@@ -9,6 +9,7 @@ import { icamReader } from "modules/fetch/schools/icam/icam-reader"
 import {
   parisTimesFetcher,
   type SchoolFeed,
+  slowSchoolFetcher,
 } from "modules/fetch/schools/school-feeds"
 
 export const businessFeeds: SchoolFeed[] = [
@@ -54,6 +55,7 @@ export const businessFeeds: SchoolFeed[] = [
     school: "cciparis",
     hosts: ["formations.cci-paris-idf.fr"],
     reader: ypareoReader,
+    fetcher: slowSchoolFetcher,
   },
   {
     school: "cfadescartes",
