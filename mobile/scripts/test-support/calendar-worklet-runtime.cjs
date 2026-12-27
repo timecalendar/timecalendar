@@ -761,6 +761,7 @@ function createRuntime(initialScale = 60, platform = "ios", pixelRatio = 3) {
     },
     "react-native-gesture-handler": { GestureDetector: "GestureDetector" },
     "react-native-reanimated": reanimated,
+    "@/components/chrome": { useFloatingTabBarCover: () => 0 },
     "@/design": { ThemedText: "Text" },
     "@/features/calendar/data": {
       ...timeGrid,

@@ -25,7 +25,7 @@ import {
   fullDayMinorMinutes,
   HOURS_COLUMN_WIDTH,
 } from "@/features/calendar/data"
-import { TypeRamp, useTheme } from "@/theme"
+import { Layout, TypeRamp, useTheme } from "@/theme"
 
 import {
   dayRowHeight,
@@ -34,7 +34,6 @@ import {
   useMinutePositionStyle,
 } from "./owned-calendar-geometry"
 import { PagerSlotsContext } from "./owned-calendar-pager-slot"
-import { SCROLL_CONTENT_BOTTOM_CLEARANCE } from "./owned-calendar-zoom"
 import { cappedLineHeight } from "./tile-text"
 
 // `00:00` is drawn once, by the date header's bottom border across both the
@@ -164,7 +163,7 @@ export const OwnedCalendarCanvas = memo(function OwnedCalendarCanvas({
             style={[
               styles.fabClearanceRow,
               {
-                height: SCROLL_CONTENT_BOTTOM_CLEARANCE + tabBarCover,
+                height: Layout.fabClearance + tabBarCover,
                 backgroundColor: theme.calendarCanvas,
               },
             ]}
