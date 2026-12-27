@@ -31,6 +31,33 @@ const TABLES = [
 /** A refresh writes several tables one after the other. One document is enough. */
 export const WATCH_DELAY_MS = 1000
 
+/** Sends in a moment, then after each change and at each opening. Returns how to stop. */
+function sendEachChange(): () => void {
+  if (Platform.OS !== "ios") return () => undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const send = () => {
+    clearTimeout(timer)
+    timer = undefined
+    void updateWatch()
+  }
+  const sendSoon = () => {
+    clearTimeout(timer)
+    timer = setTimeout(send, WATCH_DELAY_MS)
+  }
+  const unsubscribe = subscribeToTableChanges(TABLES, sendSoon)
+  const appState = AppState.addEventListener("change", (state) => {
+    if (state === "active") sendSoon()
+    // iOS can stop the app before the end of the delay.
+    else if (timer !== undefined) send()
+  })
+  sendSoon()
+  return () => {
+    clearTimeout(timer)
+    unsubscribe()
+    appState.remove()
+  }
+}
+
 /**
  * Sends the timetable to the watch after each change made on a screen, and at each opening.
  * It reads nothing by itself: without a watch, a change costs one question to iOS.
@@ -41,32 +68,8 @@ export function useWatchSync(): void {
   const timeZone = useDisplayZone()
 
   useEffect(() => followWatch(), [])
-  useEffect(() => {
-    if (Platform.OS !== "ios") return
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const send = () => {
-      clearTimeout(timer)
-      timer = undefined
-      void updateWatch()
-    }
-    const sendSoon = () => {
-      clearTimeout(timer)
-      timer = setTimeout(send, WATCH_DELAY_MS)
-    }
-    const unsubscribe = subscribeToTableChanges(TABLES, sendSoon)
-    const appState = AppState.addEventListener("change", (state) => {
-      if (state === "active") sendSoon()
-      // iOS can stop the app before the end of the delay.
-      else if (timer !== undefined) send()
-    })
-    sendSoon()
-    return () => {
-      clearTimeout(timer)
-      unsubscribe()
-      appState.remove()
-    }
-    // The two are in the document.
-  }, [language, timeZone])
+  // The two are in the document.
+  useEffect(() => sendEachChange(), [language, timeZone])
 }
 
 /** Whether the student has our app on their watch, for the texts that speak of it. */

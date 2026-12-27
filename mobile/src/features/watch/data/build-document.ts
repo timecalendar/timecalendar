@@ -119,9 +119,10 @@ function readAge(
 ): string | null {
   const visible = calendars.filter((calendar) => calendar.visible)
   const readAt = (some: WatchTimetable["calendars"]) =>
-    some
-      .map(({ lastUpdatedAt }) => lastUpdatedAt.getTime())
-      .filter((time) => Number.isFinite(time))
+    some.flatMap(({ lastUpdatedAt }) => {
+      const time = lastUpdatedAt.getTime()
+      return Number.isFinite(time) ? [time] : []
+    })
   const ofClasses = readAt(visible.filter(({ id }) => withClass.has(id)))
   if (ofClasses.length > 0)
     return new Date(Math.min(...ofClasses)).toISOString()

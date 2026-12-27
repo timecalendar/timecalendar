@@ -66,12 +66,12 @@ export function faceKey(document: WatchDocumentV1, now: Date): string {
       isExam,
     ]),
     // The sign of hours to check, on these days.
-    events
-      .filter(({ startsAt, endsAt }) => isWrong(startsAt, endsAt))
-      .map(({ startsAt, endsAt }) => [startsAt, endsAt]),
-    allDay
-      .filter(({ firstDay, dayAfterLast }) => dayAfterLast <= firstDay)
-      .map(({ firstDay, dayAfterLast }) => [firstDay, dayAfterLast]),
+    events.flatMap(({ startsAt, endsAt }) =>
+      isWrong(startsAt, endsAt) ? [[startsAt, endsAt]] : [],
+    ),
+    allDay.flatMap(({ firstDay, dayAfterLast }) =>
+      dayAfterLast <= firstDay ? [[firstDay, dayAfterLast]] : [],
+    ),
     oldAt !== null && oldAt < end ? oldAt : null,
     // "No class" names the last day that is covered.
     shown.length === 0 && rest.state === "ready" ? rest.through : null,
