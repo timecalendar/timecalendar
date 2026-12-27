@@ -161,6 +161,17 @@ function scenesOf(locale) {
       event.uid === "lab" ? { ...event, endsAt: at(14, "13:00") } : event,
     ),
   })
+  const change = (name, changes) =>
+    write(name, {
+      ...base,
+      events: base.events.map((event) => ({ ...event, ...changes[event.uid] })),
+    })
+  const together = change("together", { exam: { isExam: false } })
+  const crowded = change("crowded", {
+    algo: { startsAt: at(14, "13:30"), endsAt: at(14, "15:00") },
+    maths: { startsAt: at(14, "14:10"), endsAt: at(14, "15:15") },
+  })
+  const fresh = write("fresh", { ...base, refreshedAt: at(22, "06:30") })
   const newer = write("newer", { version: 2 })
 
   const scene = (moment, more = {}, documents = usual) => ({
@@ -183,13 +194,23 @@ function scenesOf(locale) {
     "12-old-during": scene(at(18, "14:30")),
     "13-update-needed": scene(at(14, "09:00"), {}, `${usual}:${newer}`),
     "14-wrong-hours": scene(at(14, "12:30"), {}, wrongHours),
-    "15-no-class": scene(at(22, "09:00")),
+    "15-no-class": scene(at(22, "09:00"), {}, fresh),
     "16-nothing-received": scene(at(14, "09:00"), {}, ""),
     "17-locked": scene(at(14, "09:00"), { PICTURE_LOCKED: "1" }, ""),
+    "18-no-class-old": scene(at(22, "09:00")),
+    "19-two-together": scene(at(14, "13:00"), {}, together),
     "20-details": scene(at(14, "09:00"), { PICTURE_OPEN: "maths" }),
     "21-details-exam": scene(at(14, "11:30"), { PICTURE_OPEN: "exam" }),
     "22-old-data-sentence": scene(at(18, "11:00"), { PICTURE_OPEN: "notice" }),
     "23-all-day": scene(at(19, "11:00"), { PICTURE_OPEN: "all day" }, weekend),
+    "24-hours-to-check": scene(
+      at(14, "12:30"),
+      { PICTURE_OPEN: "notice" },
+      wrongHours,
+    ),
+    // The list: what was open is not in the document any more.
+    "25-all-day-gone": scene(at(14, "09:00"), { PICTURE_OPEN: "all day" }),
+    "26-four-in-progress": scene(at(14, "14:30"), {}, crowded),
     "30-scrolled": scene(at(14, "09:00"), { PICTURE_TOP: "event exam" }),
     "31-scrolled-tomorrow": scene(at(14, "09:00"), {
       PICTURE_TOP: "event unnamed",

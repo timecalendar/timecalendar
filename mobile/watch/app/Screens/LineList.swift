@@ -8,6 +8,7 @@ struct LineList: View {
   let words: WatchWords
   /// The line near which the list opens. Null: its start.
   let top: AgendaLine.ID?
+  @Environment(\.dynamicTypeSize) private var textSize
 
   var body: some View {
     ScrollViewReader { reader in
@@ -18,17 +19,27 @@ struct LineList: View {
         reader.scrollTo(top, anchor: UnitPoint(x: 0.5, y: 0.2))
       }
     }
+    .toolbar {
+      // On the line of the clock, it takes no place from the next class.
+      if let notice, textSize.isAccessibilitySize {
+        ToolbarItem(placement: .topBarLeading) {
+          NavigationLink(value: Route.notice) { WarningSign() }
+            .accessibilityLabel(Text(verbatim: notice.spoken))
+        }
+      }
+    }
   }
 
   private var list: some View {
     ScrollView {
       // The name of a day stays at the top while its classes go by.
       LazyVStack(alignment: .leading, spacing: 4, pinnedViews: .sectionHeaders) {
-        if let notice {
+        if let notice, !textSize.isAccessibilitySize {
           NavigationLink(value: Route.notice) { NoticeLine(text: notice.short) }
             .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: notice.spoken))
         }
-        ForEach(agenda.parts, id: \.first?.id) { part in
+        ForEach(agenda.parts(isLargestText: textSize.isAccessibilitySize), id: \.first?.id) { part in
           let day = part.first { $0.content == .day }
           Section {
             ForEach(part.filter { $0 != day }) { LineView(line: $0, words: words) }
@@ -77,9 +88,11 @@ private struct LineView: View {
     case .inProgress(let event):
       NavigationLink(value: Route.event(event.uid)) { InProgressCard(event: event, words: words) }
         .buttonStyle(.plain)
-    case .next(let event, let others):
+    case .next(let event, let others, let hasDay):
       NavigationLink(value: Route.event(event.uid)) {
-        ClassCard(event: event, others: others, isNext: true, words: words)
+        ClassCard(
+          event: event, others: others, isNext: true,
+          day: hasDay ? DayOnCard(day: line.day, distance: line.distance) : nil, words: words)
       }
       .buttonStyle(.plain)
     case .later(let event):
@@ -152,14 +165,19 @@ private struct NoticeLine: View {
 
   var body: some View {
     HStack(spacing: 4) {
-      Image(systemName: "exclamationmark.triangle.fill")
-        .foregroundStyle(Color(.warning))
-        .accessibilityHidden(true)
+      WarningSign()
       Text(verbatim: text)
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }
     .font(.caption2)
-    .padding(.leading, 2)
+    .padding(.horizontal, 2)
+  }
+}
+
+private struct WarningSign: View {
+  var body: some View {
+    Image(systemName: "exclamationmark.triangle.fill")
+      .foregroundStyle(Color(.warning))
   }
 }

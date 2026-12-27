@@ -35,6 +35,7 @@ struct TimetableScreen: View {
       root
     }
     .environment(\.cardsAreBlack, isDimmed)
+    .environment(\.cardsAreOld, holding.document?.isOld(at: now) ?? false)
   }
 
   @ViewBuilder
@@ -42,7 +43,7 @@ struct TimetableScreen: View {
     if let document = holding.document {
       let words = WatchWords(document, uses12HourClock: WatchWords.watchUses12HourClock)
       let agenda = Agenda(at: now, document)
-      let notice = Notice(holding, at: now, words)
+      let notice = Notice(holding, agenda, at: now, words)
       content(agenda, notice, words)
         .navigationDestination(for: Route.self) { route in
           destination(route, document, agenda, notice, words)
@@ -55,18 +56,20 @@ struct TimetableScreen: View {
   @ViewBuilder
   private func content(_ agenda: Agenda, _ notice: Notice?, _ words: WatchWords) -> some View {
     if agenda.days.isEmpty {
+      let sign = sign(of: agenda)
       MessageView(
-        symbol: symbol(of: agenda.ending),
-        message: words.ending(agenda.ending), notice: notice)
+        symbol: sign.symbol, color: sign.color,
+        message: words.ending(agenda.ending, isOld: agenda.isOld), notice: notice)
     } else {
       LineList(agenda: agenda, notice: notice, words: words, top: top)
     }
   }
 
-  private func symbol(of ending: Ending) -> String {
-    switch ending {
-    case .noClass: "calendar"
-    case .openPhone: "iphone"
+  private func sign(of agenda: Agenda) -> (symbol: String, color: RGB) {
+    switch agenda.ending {
+    case .noClass where agenda.isOld: ("exclamationmark.triangle.fill", .warning)
+    case .noClass: ("calendar", .secondary)
+    case .openPhone: ("iphone", .secondary)
     }
   }
 
@@ -89,7 +92,11 @@ struct TimetableScreen: View {
         GoneView(path: $path)
       }
     case .allDayBeforeNext:
-      AllDayList(events: agenda.allDayBeforeNext, words: words)
+      if agenda.allDayBeforeNext.isEmpty {
+        GoneView(path: $path)
+      } else {
+        AllDayList(events: agenda.allDayBeforeNext, words: words)
+      }
     case .notice:
       if let notice {
         MessageView(symbol: "iphone", message: words.openPhone, notice: notice)
@@ -110,7 +117,7 @@ struct TimetableScreen: View {
   }
 }
 
-/// A class that the iPhone removed while its details were open: back to the list.
+/// What was open is not in the timetable any more: back to the list.
 private struct GoneView: View {
   @Binding var path: [Route]
 
@@ -119,47 +126,33 @@ private struct GoneView: View {
   }
 }
 
-/// What the student must know of the data, above the next class.
-struct Notice: Equatable {
-  /// A few words, so that the next class stays on the first screen.
-  let short: String
-  let sentences: [String]
-
-  init?(_ holding: DocumentKeeper.Holding, at now: Date, _ words: WatchWords) {
-    var short: String?
-    var sentences: [String] = []
-    if let document = holding.document, document.isOld(at: now), let last = document.refreshedAt {
-      short = words.updated(on: last)
-      sentences.append(words.notUpdated(since: last))
-    }
-    if holding.needsUpdate {
-      short = short ?? words.updateNeeded
-      sentences.append(words.needsUpdate)
-    }
-    guard let short else { return nil }
-    self.short = short
-    self.sentences = sentences
-  }
-}
-
 /// A sentence in the place of the list.
 struct MessageView: View {
   let symbol: String
+  var color = RGB.secondary
   let message: String
   var notice: Notice?
 
   var body: some View {
     ViewThatFits(in: .vertical) {
-      VStack(spacing: 8) {
-        Image(systemName: symbol)
-          .font(.title2)
-          .foregroundStyle(Color(.secondary))
-          .accessibilityHidden(true)
-        sentences
+      signAndSentences.frame(maxHeight: .infinity)
+      if color == .warning {
+        // It is a part of the message, so it stays with the largest text too.
+        ScrollView { signAndSentences }
+      } else {
+        sentences.frame(maxHeight: .infinity)
+        ScrollView { sentences }
       }
-      .frame(maxHeight: .infinity)
-      sentences.frame(maxHeight: .infinity)
-      ScrollView { sentences }
+    }
+  }
+
+  private var signAndSentences: some View {
+    VStack(spacing: 8) {
+      Image(systemName: symbol)
+        .font(.title2)
+        .foregroundStyle(Color(color))
+        .accessibilityHidden(true)
+      sentences
     }
   }
 

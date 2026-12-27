@@ -5,6 +5,9 @@ import Testing
 
 @Suite struct ClassColorTests {
   /// The iPhone sends any `#RRGGBB`: its palettes, and what the student or the school chose.
+  /// One value out of 15 is enough: the words are the least readable on the lightest card, the one
+  /// of white, which is here. And a mark is chosen only when it is seen on its card, which is
+  /// never darker than black.
   private static let all: [String] = {
     let parts = stride(from: 0, through: 255, by: 15).map { String(format: "%02X", $0) }
     return parts.flatMap { red in

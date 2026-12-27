@@ -7,7 +7,7 @@ A Swift package with Foundation only, and no view. The rules come from
 
 | Call                                    | Answer                                                                       |
 | --------------------------------------- | ---------------------------------------------------------------------------- |
-| `Arrival(data, stored: document)`       | What to do with a message. Only `.keep` replaces the stored file             |
+| `Arrival(data, stored: revision)`       | What to do with a message. Only `.keep` replaces the stored file             |
 | `Reading(data)`                         | The stored file: a document, a newer version, or unreadable                  |
 | `Face(at: now, document)`               | What the face shows, and if the data is old                                  |
 | `FaceText(face, words)`                 | The same in words: hour, name, room, others, message, sentence for VoiceOver |
@@ -21,8 +21,9 @@ What the app and the widget share beside the rules:
 
 | Call                                 | Answer                                                                         |
 | ------------------------------------ | ------------------------------------------------------------------------------ |
-| `Agenda.lines`                       | The lines of the app, one by one, with the next class marked once              |
-| `DocumentFile.shared?.content`       | The stored file: nothing yet, locked, a document, a newer version, unreadable  |
+| `Agenda.lines(isLargestText:)`       | The lines of the app, one by one, with the next class marked once              |
+| `Notice(holding, agenda, at, words)` | What is wrong with the data, in a few words and in full. Null when nothing is  |
+| `DocumentFile.shared?.content`       | The stored file: nothing, locked, a document, a newer version, broken, unread  |
 | `DocumentKeeper(file)`               | The only writer of that file. Only the watch app has one                       |
 | `StepLog.app`, `StepLog.widget`      | The recorder of the trial. In a store build it records nothing                 |
 | `ClassColor(event.color)`            | `mark` and `card`: the colour as it can be seen on black, and behind its words |
@@ -33,6 +34,11 @@ What the app and the widget share beside the rules:
   app then shows what it receives, and stores nothing.
 - **A document that cannot be written is not lost.** The keeper shows it and tries again on each
   occasion. `kept` stays the revision of the file.
+- **Nothing is written before the file was read.** It can be locked, or the disk can give an error.
+  What arrives then waits, and the app does not show it: the file could be newer, or could say that
+  the timetable was erased. A file of a newer version counts too, with its revision.
+- **Few lines above the next class.** Two classes in progress at most, and one with the largest
+  text, where the free time and the name of the day leave their place too.
 - **The last entry stays.** After the last entry of `FaceTimeline`, the face shows it until the
   system asks again, and the system can be late. T08 must decide what the last entry shows then:
   with 60 changes, it can be a class that ended hours ago.

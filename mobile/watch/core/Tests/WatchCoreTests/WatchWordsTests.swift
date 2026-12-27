@@ -60,8 +60,45 @@ import Testing
     #expect(
       french.notUpdated(since: instant("2026-12-14T23:30:00Z"))
         == "Vos cours ne sont plus mis à jour depuis le 15\u{A0}déc.")
-    #expect(french.updated(on: instant("2026-12-14T23:30:00Z")) == "Mis à jour le 15\u{A0}déc.")
-    #expect(english.updated(on: instant("2026-12-14T23:30:00Z")) == "Updated 15\u{A0}Dec")
+    // Days of the calendar in Paris, not periods of 24 hours: the 14th there, then the 19th.
+    let (last, now) = (instant("2026-12-14T22:30:00Z"), instant("2026-12-18T23:30:00Z"))
+    #expect(french.age(since: last, at: now) == "Pas à jour depuis 5\u{A0}j")
+    #expect(english.age(since: last, at: now) == "Not updated for 5\u{A0}days")
+  }
+
+  @Test func aFewWordsForASmallScreen() {
+    #expect(french.shortUntil(instant("2026-12-14T14:00:00+01:00")) == "Fin 14:00")
+    #expect(english.shortUntil(instant("2026-12-14T14:00:00+01:00")) == "Ends 14:00")
+    let twelve = WatchWords(.english, paris, uses12HourClock: true)
+    #expect(twelve.shortUntil(instant("2026-12-14T14:00:00+01:00")) == "Ends 2:00")
+    #expect(french.updateNeeded == "App à mettre à jour")
+    #expect(english.updateNeeded == "Update the app")
+    #expect("+\(french.classes(1))" == "+1 cours")
+    #expect("+\(english.classes(1))" == "+1 class")
+  }
+
+  @Test func aFreePeriod() {
+    let start = instant("2026-12-14T12:15:00+01:00")
+    func free(_ minutes: Double) -> [String] {
+      [french, english].map { $0.free(from: start, to: start + minutes * 60) }
+    }
+    #expect(free(105) == ["1 h 45 de libre", "1 h 45 min free"])
+    #expect(free(65) == ["1 h 05 de libre", "1 h 5 min free"])
+    #expect(free(120) == ["2 h de libre", "2 h free"])
+  }
+
+  /// "No classes" would be a promise that old data cannot make.
+  @Test func anEmptyListWithOldData() {
+    let ending = Ending.noClass(through: Day("2026-12-27")!)
+    #expect(french.ending(ending, isOld: true) == "Aucun cours connu jusqu’au 27\u{A0}déc.")
+    #expect(english.ending(ending, isOld: true) == "No known classes through 27\u{A0}Dec")
+    #expect(french.ending(ending) == "Aucun cours jusqu’au 27\u{A0}déc.")
+    #expect(
+      french.ending(.openPhone(.dataEnded), isOld: true) == "Ouvrez TimeCalendar sur l’iPhone")
+    let example = Example.named("day-of-classes")
+    #expect(
+      Agenda(at: instant("2026-12-22T09:00:00+01:00"), example.document).closing(french)
+        == "Aucun cours connu jusqu’au 27\u{A0}déc.")
   }
 
   @Test func theEndOfAListThatHasClasses() {
@@ -105,5 +142,14 @@ import Testing
     #expect(
       example.words.spoken(example.document.events[1], isInProgress: false, others: 1)
         == "Analyse, Amphi A, de 10:15 à 12:15, 1 autre cours")
+    #expect(
+      example.words.spoken(
+        example.document.events[1], isInProgress: false, day: "Lundi", isOld: true)
+        == "Analyse, Amphi A, Lundi, de 10:15 à 12:15, données anciennes")
+    let vacation = Example.named("holiday")
+    #expect(
+      vacation.words.spoken(
+        vacation.document.allDay[0], days: "Jusqu’au 28 déc.", others: 2, isOld: true)
+        == "Vacances, Jusqu’au 28 déc., +2, données anciennes")
   }
 }

@@ -30,8 +30,10 @@ private struct RootView: View {
   var body: some View {
     TimelineView(.everyMinute) { context in
       if let holding = link.holding {
-        TimetableScreen(holding: holding, now: context.date, isDimmed: isDimmed)
-          .id(visit)
+        TimetableScreen(
+          holding: holding, now: Agenda.instant(asked: context.date), isDimmed: isDimmed
+        )
+        .id(visit)
       }
     }
     .onChange(of: scenePhase) { _, phase in

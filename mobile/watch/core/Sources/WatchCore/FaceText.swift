@@ -84,17 +84,37 @@ public struct FaceText: Equatable, Sendable {
 }
 
 extension WatchWords {
-  /// One sentence of VoiceOver for a card of the list.
-  public func spoken(_ event: WatchEvent, isInProgress: Bool, others: Int = 0) -> String {
+  /// One sentence of VoiceOver for a card of the list. `day` is for a card that names its day.
+  public func spoken(
+    _ event: WatchEvent, isInProgress: Bool, others: Int = 0, day: String? = nil,
+    isOld: Bool = false
+  ) -> String {
     let (start, end) = (hour(event.startsAt), hour(event.endsAt))
     return [
       isInProgress ? now : nil,
       title(event.title),
       room(event.location),
+      day,
       say("de \(start) à \(end)", "from \(start) to \(end)"),
       event.isExam ? exam : nil,
       others > 0 ? String(self.others(others).dropFirst()) : nil,
       event.tasksLeft > 0 ? tasks(event.tasksLeft) : nil,
+      isOld ? oldData : nil,
+    ].compactMap { $0 }.joined(separator: ", ")
+  }
+
+  /// The same for an event of a whole day. `days` is what its card says of its days.
+  public func spoken(_ event: AllDayEvent, days: String, others: Int = 0, isOld: Bool = false)
+    -> String
+  {
+    [
+      title(event.title),
+      room(event.location),
+      days,
+      event.isExam ? exam : nil,
+      others > 0 ? "+\(others)" : nil,
+      event.tasksLeft > 0 ? tasks(event.tasksLeft) : nil,
+      isOld ? oldData : nil,
     ].compactMap { $0 }.joined(separator: ", ")
   }
 }

@@ -1,19 +1,27 @@
 import SwiftUI
 import WatchCore
 
+/// The day of a class whose card is not under the name of its day.
+struct DayOnCard {
+  let day: Day
+  let distance: DayDistance
+}
+
 /// A class that did not begin: its hours, its name, then its room.
 struct ClassCard: View {
   let event: WatchEvent
   /// How many others begin with it.
   let others: Int
   let isNext: Bool
+  var day: DayOnCard?
   let words: WatchWords
   @Environment(\.dynamicTypeSize) private var textSize
+  @Environment(\.cardsAreOld) private var isOld
 
   var body: some View {
     Card(color: event.color) {
       VStack(alignment: .leading, spacing: isNext ? 1 : 0) {
-        HoursLine(event: event, others: others, words: words)
+        HoursLine(event: event, others: others, day: day, words: words)
         name.privacySensitive()
         if let room = words.room(event.location) {
           place(Text(verbatim: room)).privacySensitive()
@@ -22,7 +30,10 @@ struct ClassCard: View {
     }
     .accessibilityElement()
     .accessibilityLabel(
-      Text(verbatim: words.spoken(event, isInProgress: false, others: others)))
+      Text(
+        verbatim: words.spoken(
+          event, isInProgress: false, others: others,
+          day: day.map { words.name(of: $0.day, $0.distance) }, isOld: isOld)))
     .accessibilityAddTraits(.isButton)
   }
 
@@ -62,6 +73,7 @@ struct InProgressCard: View {
   let event: WatchEvent
   let words: WatchWords
   @Environment(\.dynamicTypeSize) private var textSize
+  @Environment(\.cardsAreOld) private var isOld
 
   var body: some View {
     let isOneLine = textSize.isAccessibilitySize
@@ -77,7 +89,7 @@ struct InProgressCard: View {
             .fontWeight(.semibold)
             .lineLimit(1)
             .privacySensitive()
-          if event.isExam && !isOneLine { ExamMark(words: words, isShort: true) }
+          if event.isExam { ExamMark(words: words, isShort: true) }
         }
         if !isOneLine {
           let room = words.room(event.location).map { " · \($0)" } ?? ""
@@ -93,7 +105,7 @@ struct InProgressCard: View {
       .font(.caption2)
     }
     .accessibilityElement()
-    .accessibilityLabel(Text(verbatim: words.spoken(event, isInProgress: true)))
+    .accessibilityLabel(Text(verbatim: words.spoken(event, isInProgress: true, isOld: isOld)))
     .accessibilityAddTraits(.isButton)
   }
 }
@@ -107,6 +119,7 @@ struct AllDayCard: View {
   let days: String
   let words: WatchWords
   @Environment(\.dynamicTypeSize) private var textSize
+  @Environment(\.cardsAreOld) private var isOld
 
   var body: some View {
     Card(color: event.color) {
@@ -128,8 +141,9 @@ struct AllDayCard: View {
       }
       .font(.caption2)
     }
-    .accessibilityElement(children: .combine)
-    .accessibilityValue(Text(verbatim: isShort && textSize.isAccessibilitySize ? days : ""))
+    .accessibilityElement()
+    .accessibilityLabel(
+      Text(verbatim: words.spoken(event, days: days, others: others, isOld: isOld)))
     .accessibilityAddTraits(.isButton)
   }
 }
@@ -139,25 +153,42 @@ struct AllDayCard: View {
 private struct HoursLine: View {
   let event: WatchEvent
   let others: Int
+  let day: DayOnCard?
   let words: WatchWords
 
   var body: some View {
+    let start = words.hour(event.startsAt)
+    let long = day.map { "\(words.shortName(of: $0.day, $0.distance)) \(start)" }
+    let short = day.map { $0.distance == .later ? "\(words.date($0.day)) \(start)" : long ?? start }
+    let count = "+\(others)"
+    let classes = "+\(words.classes(others))"
     ViewThatFits(in: .horizontal) {
-      line(words.hours(event), isShort: false)
-      line(words.hour(event.startsAt), isShort: false)
-      line(words.hour(event.startsAt), isShort: true)
+      line(long ?? words.hours(event), isExamShort: false, others: classes)
+      line(short ?? start, isExamShort: false, others: classes)
+      line(short ?? start, isExamShort: false, others: count)
+      line(short ?? start, isExamShort: true, others: classes)
+      line(short ?? start, isExamShort: true, others: count)
+      if let day {
+        // The hour is never cut.
+        VStack(alignment: .leading, spacing: 0) {
+          Text(verbatim: words.shortName(of: day.day, day.distance))
+            .fontWeight(.medium)
+            .foregroundStyle(Color(.secondary))
+          line(start, isExamShort: true, others: count)
+        }
+      }
     }
     .font(.caption)
   }
 
-  private func line(_ hours: String, isShort: Bool) -> some View {
+  private func line(_ hours: String, isExamShort: Bool, others text: String) -> some View {
     HStack(spacing: 5) {
       Text(verbatim: hours)
         .fontWeight(.medium)
         .monospacedDigit()
         .foregroundStyle(Color(.secondary))
-      if event.isExam { ExamMark(words: words, isShort: isShort) }
-      if others > 0 { Text(verbatim: "+\(others)").fontWeight(.semibold) }
+      if event.isExam { ExamMark(words: words, isShort: isExamShort) }
+      if others > 0 { Text(verbatim: text).fontWeight(.semibold) }
     }
     .lineLimit(1)
   }
@@ -190,6 +221,8 @@ struct ExamMark: View {
 extension EnvironmentValues {
   /// True while the wrist is down.
   @Entry var cardsAreBlack = false
+  /// True with old data, for VoiceOver: the screen shows it once, above the cards.
+  @Entry var cardsAreOld = false
 }
 
 /// The colour of a class behind its words, with a stronger bar at its left.
