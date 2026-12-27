@@ -817,4 +817,77 @@ describe("syncCalendars, without React", () => {
       expect(await waiting).toMatchObject({ status: "events-ready" })
     })
   })
+
+  const bodies = () =>
+    mockFetch.mock.calls.map(
+      ([, { body }]) => JSON.parse(body as string) as unknown,
+    )
+
+  it.each([
+    ["before", true],
+    ["after", false],
+  ])(
+    "runs one whole refresh for both when a screen asks %s the background, behind another refresh",
+    async (_, isScreenFirst) => {
+      const response = deferred<typeof syncResponse>()
+      mockFetch
+        .mockReturnValueOnce(response.promise)
+        .mockResolvedValue(syncResponse)
+      const running = syncCalendars()
+      const ofScreen = () => syncCalendars({ freshAfterCurrent: true })
+      const inBackground = () =>
+        syncCalendars({
+          freshAfterCurrent: true,
+          background: { until: Date.now() + 20_000, isAllowed: () => true },
+        })
+      const both = isScreenFirst
+        ? [ofScreen(), inBackground()]
+        : [inBackground(), ofScreen()]
+      response.resolve(syncResponse)
+      await Promise.all([running, ...both])
+
+      expect(bodies()).toEqual([
+        { tokens: ["tok_123"] },
+        { tokens: ["tok_123"] },
+      ])
+      expect(mockRefreshActivity).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it("does nothing in the background when a screen without a network kept it waiting", async () => {
+    onlineManager.setOnline(false)
+    mockFetch.mockResolvedValue(syncResponse)
+    const { result } = await renderHook(() => useSyncCalendars(), { wrapper })
+    await act(async () => {
+      const ofScreen = result.current.sync()
+      const inBackground = syncCalendars({
+        freshAfterCurrent: true,
+        background: { until: Date.now() + 20, isAllowed: () => true },
+      })
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(mockFetch).not.toHaveBeenCalled()
+
+      onlineManager.setOnline(true)
+      await ofScreen
+      expect(await inBackground).toMatchObject({ status: "failed" })
+    })
+    expect(bodies()).toEqual([{ tokens: ["tok_123"] }])
+  })
+
+  it("refreshes for a screen after one in the background that failed", async () => {
+    mockFetch
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(syncResponse)
+    const inBackground = syncCalendars({
+      background: { until: Date.now() + 20_000, isAllowed: () => true },
+    })
+    const ofScreen = syncCalendars()
+
+    expect(await inBackground).toMatchObject({ status: "failed" })
+    expect(await ofScreen).toMatchObject({ status: "events-ready" })
+    expect(bodies()).toEqual([
+      { tokens: ["tok_123"], background: true },
+      { tokens: ["tok_123"] },
+    ])
+  })
 })

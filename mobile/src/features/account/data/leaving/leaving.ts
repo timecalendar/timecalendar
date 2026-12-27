@@ -111,6 +111,9 @@ export async function leaveData<Answer extends Step>(
   return answer
 }
 
+/** Whether something waits for `mustEraseAtStart`. It does not read the database. */
+export const isLeavingUnfinished = (): boolean => readJournal() !== undefined
+
 /**
  * When the app starts, before anything reads the data. True when all must still be
  * erased: the caller runs `eraseEverything` and shows nothing of the app.

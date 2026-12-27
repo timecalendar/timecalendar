@@ -21,7 +21,6 @@ import {
   statusBarRoute,
 } from "@/components/chrome"
 import { RootErrorBoundary } from "@/components/root-error-boundary"
-import { runMigrations } from "@/db/migrate"
 import { AccountConnection } from "@/features/account"
 import { useSessionEndings } from "@/features/account/data/leaving"
 import { DataRemovalGate } from "@/features/account/ui/leaving"
@@ -30,26 +29,16 @@ import {
   useActivityOwnershipReconciliation,
 } from "@/features/activity"
 import { useStartupSync } from "@/features/calendar"
-import {
-  saveSubscriptionsAtStart,
-  usePendingCalendarDeletesRuntime,
-} from "@/features/calendar-sources"
+import { usePendingCalendarDeletesRuntime } from "@/features/calendar-sources"
 import { touchesOfApp } from "@/features/calendar/data"
-import { startClassMarks } from "@/features/class-marks/data"
 import {
   useClassReminderTapRouting,
   useClassRemindersSync,
 } from "@/features/class-reminders"
 import { EnvironmentRuntimeGate } from "@/features/environment"
 import {
-  saveTaskOwnersAtStart,
-  saveTaskPositionsAtStart,
-} from "@/features/event-checklists"
-import {
   BootstrapGate,
-  createBootstrapStage,
   MigrationReportRuntime,
-  runLegacyMigration,
 } from "@/features/legacy-migration"
 import {
   useNotificationSyncRuntime,
@@ -64,6 +53,7 @@ import {
   useNativeColorSchemeSync,
 } from "@/hooks/use-color-scheme"
 import { LocaleSynchronizer } from "@/i18n/locale-synchronizer"
+import { importStudentData, initializeSchema } from "@/startup"
 import { buildNavTheme, Colors } from "@/theme"
 import { OtaUpdateRuntime } from "@/updates"
 import {
@@ -89,23 +79,6 @@ export const ErrorBoundary = RootErrorBoundary
 // TanStack Query listens for browser online/focus events React Native never
 // fires; bind its managers to expo-network and AppState before any query runs.
 startQueryManagers()
-
-const initializeSchema = createBootstrapStage(async () => {
-  await runMigrations()
-  // Before anything can replace the timetable: a task of an older version takes a
-  // copy of its class while that class is still there.
-  saveTaskOwnersAtStart()
-  // Before a screen shows them: the order is the one of the version before.
-  saveTaskPositionsAtStart()
-  saveSubscriptionsAtStart()
-})
-
-const importStudentData = createBootstrapStage(async () => {
-  await runLegacyMigration()
-  // After the old app, whose hidden classes arrive as a text, and before the first
-  // screen: it never shows a hidden class.
-  startClassMarks()
-})
 
 // Sync needs QueryClient context and must mount after durable migration settles.
 function StartupSync() {
