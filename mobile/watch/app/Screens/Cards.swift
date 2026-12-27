@@ -92,10 +92,9 @@ struct InProgressCard: View {
           if event.isExam { ExamMark(words: words, isShort: true) }
         }
         if !isOneLine {
-          let room = words.room(event.location).map { " · \($0)" } ?? ""
           ViewThatFits(in: .horizontal) {
-            Text(verbatim: words.until(event.endsAt) + room)
-            Text(verbatim: words.shortUntil(event.endsAt) + room)
+            endAndRoom(words.until(event.endsAt))
+            endAndRoom(words.shortUntil(event.endsAt))
           }
           .lineLimit(1)
           .foregroundStyle(Color(.secondary))
@@ -107,6 +106,17 @@ struct InProgressCard: View {
     .accessibilityElement()
     .accessibilityLabel(Text(verbatim: words.spoken(event, isInProgress: true, isOld: isOld)))
     .accessibilityAddTraits(.isButton)
+  }
+
+  /// The room has the right side of the line for itself. The end is never cut, a long room is.
+  private func endAndRoom(_ end: String) -> some View {
+    HStack(spacing: 0) {
+      Text(verbatim: end).fixedSize()
+      if let room = words.room(event.location) {
+        Spacer(minLength: 8)
+        Text(verbatim: room)
+      }
+    }
   }
 }
 

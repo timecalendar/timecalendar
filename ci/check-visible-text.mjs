@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 const VISIBLE = [
   "mobile/src",
   "mobile/modules",
+  "mobile/watch",
   "mobile/locales",
   "mobile/store",
   "mobile/app.config.ts",
