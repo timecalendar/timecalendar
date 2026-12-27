@@ -19,16 +19,17 @@ every date, on the phone and on the website. Today they type it again every week
 - Product: `approved`, decision `go`
 - Technical design: `approved`, with D01 to D05
 - Roadmap: `approved`
-- Readiness: `implementable`. One screen does not pass its comparison yet, the details on Android. [P03](product.md#p03-it-feels-like-the-phone-it-runs-on) says what follows
+- Readiness: every ticket is on `main`. Three screens of the phones stay behind their reference: [P03](product.md#p03-it-feels-like-the-phone-it-runs-on)
 
 ## Delivery
 
 - Run: `repeat-e01`, on T3 Code, mandate `end` of 2026-12-25
 - Phase: delivery. The plan is on `main` since #886
-- On `main`: T01 (#906, #951, #964), T02 (#888), T03 (#947, #1007, #1021, #1037, #1045, #1046, #1050), T04 (#945, #977, #1013), T05 (#990), T06 (#995, #1004, #1041, #1056), T07 (#963, #969),
-  T08 (#974), T09 (#982, #985, #992, #1035), the forms of both apps (#1047, #1055), small repairs of the website (#1057), T10 (#970, #1018, #1027), T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959),
+- On `main`: T01 (#906, #951, #964), T02 (#888), T03 (#947, #1007, #1021, #1037, #1045, #1046, #1050), T04 (#945, #977, #1013, #1065), T05 (#990), T06 (#995, #1004, #1041, #1056), T07 (#963, #969),
+  T08 (#974), T09 (#982, #985, #992, #1035), the forms of both apps (#1047, #1055), small repairs of the website (#1057) and of the phone (#1061), T10 (#970, #1018, #1027), T11 (#900, #928), T12 (#903, #935, #936, #949, #966), the long lists of the phone (#958, #959),
   its date dialog on Android (#1038), what the server and the sync engine do with a task moved to a deleted event (#979, #980), and the questions about a date, shared by both apps (#987)
-- Next: the QA of the epic
+- Shipped means built and on `main`, hidden. No student sees "Répéter" before the owner opens it.
+- Next: the owner's list under [After delivery](roadmap.md#after-delivery)
 
 ## Approval log
 
@@ -172,3 +173,11 @@ every date, on the phone and on the website. Today they type it again every week
   task repeat-gate-freed-day, round 9), 2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `bdff1b29208c`
 - Design, amendment (more cases of two devices that change one series, the words of the account screens for a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 10),
   2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `3f5d9b1fdf12`
+- Design, amendment (what an open form follows, what two devices can still leave): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `design.md` body sha256 `809133b28535`
+- D03, amendment (an open form follows its event): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D03-this-following-all.md` body sha256 `8607bf68f510`
+- Product, amendment (what the built apps score, three screens behind their reference): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `approve` for the comparison, `revise` for what is left before the end, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `product.md` body sha256 `c69ca3cacfa4`
+- `screens.md`, amendment (the row of the last class looks pressable, a tile too small shows no symbol, no mid dot): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `revise`, texts of the advisor applied; the words without a mid dot come from #1064; mandate: "hey can we go further and auto until the end this project"; evidence `screens.md` body sha256 `7eb0b65d1354`

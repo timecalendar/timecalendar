@@ -53,6 +53,8 @@ the first reading of the agenda after a new start lacked 15 October, twice. The 
 | iPhone: the sign of the repetition cut a short title of the week ("Escalad / e") | #1065 |
 | iPhone: the name of the − / + control was read twice | #1061 |
 
+Left as it is, new: on iPhone, the − / + control stands 8 to 12 points too low while it passes just under the title bar, whole and inside its card, and goes back to its place as the form scrolls.
+
 Left as they are, older than this project: on the website, the buttons of the details cannot be reached with the keyboard while a message shows, about 5 seconds. On iPhone, the week can open at midnight
 after a calendar link. On both phones, "À venir" can stand on a far date in the agenda.
 

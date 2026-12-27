@@ -87,7 +87,8 @@ Three agents at most: one on what is shared, then one on the phone and one on th
   moved the event meanwhile, also when the calendar shows another time zone than the one of the series, in the build of the phone too (on `main`, #1055).
 - [ ] Before the value of either app opens, a date changed alone and a part made by a cut keep a place, a note and an exam mark that nobody ever set as never set, in the build of
   the phone too: an empty one would win over a note typed elsewhere after the server goes back to a backup (on `main`, #1050).
-- [ ] Before the value of the phone opens, the lines and the − / + control of the form on iPhone stay in their place when the form scrolls with the keyboard open, in the build of the phone (#1061).
+- [ ] Before the value of the phone opens, the lines and the − / + control of the form on iPhone stay in their place when the form scrolls with the keyboard open, and the symbol
+  of the repetition cuts no title of the week, in the build of the phone too (on `main`, #1061 and #1065). Just under the title bar, the − / + control can still stand about 10 points too low for a moment, whole and inside its card.
 - [ ] Before the value of the phone opens, the first tap in a form that has just opened has been tried on a real iPhone, on the title and on "Répéter". On the test machine it sometimes does nothing.
 - [x] Before the value of the website opens, opening a personal event asks the account for news, on both apps (on `main`, #1035).
 - [ ] Before the value of the phone opens, the owner has seen the [scores of the built apps](epics/E01-repeating-events/README.md#comparison-on-the-built-apps) and has decided: the details on Android, and the

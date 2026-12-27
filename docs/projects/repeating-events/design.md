@@ -341,3 +341,5 @@ code on newer data. An older website would leave the browsers already updated re
   task repeat-gate-freed-day, round 9), 2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `bdff1b29208c` (without this section)
 - Design, amendment (more cases of two devices that change one series, the words of the account screens for a series): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 10),
   2026-12-26, verdict `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `3f5d9b1fdf12` (without this section)
+- Design, amendment (what an open form follows, what two devices can still leave): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `809133b28535` (without this section)

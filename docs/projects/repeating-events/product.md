@@ -201,3 +201,5 @@ Messages arrive through a new tool since December 2026, so the count of 2027 is 
   `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `57cd58b77617` (without this section)
 - Product, amendment (the last date): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 1), 2026-12-26, verdict
   option A, the text applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `f29f3ccf16bb` (without this section)
+- Product, amendment (what the built apps score, three screens behind their reference): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `approve` for the comparison, `revise` for what is left before the end, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `c69ca3cacfa4` (without this section)

@@ -168,8 +168,8 @@ When another tab or device changes the open event so that it cannot be followed 
 | | French | English |
 | --- | --- | --- |
 | "Comparer", under "Répétition" / "Repeat", when the link of a changed date differs and no line "Répétition" says it already | Dans votre compte, une date de cet événement peut être en trop ou manquer. Vérifiez votre calendrier. | In your account, one date of this event may be extra or missing. Check your calendar. |
-| "Comparer", a date that nothing replaces, with Oui / Non | Basket · Date supprimée : jeu. 5 nov. 2026 | Basket · Deleted date: Thu, Nov 5, 2026 |
-| "Comparer", a date that an event replaces | Basket · Date modifiée : jeu. 5 nov. 2026 | Basket · Changed date: Thu, Nov 5, 2026 |
+| "Comparer", a date that nothing replaces, with Oui / Non | Basket, then on the line below: Date supprimée : jeu. 5 nov. 2026 | Basket, then on the line below: Deleted date: Thu, Nov 5, 2026 |
+| "Comparer", a date that an event replaces | Basket, then on the line below: Date modifiée : jeu. 5 nov. 2026 | Basket, then on the line below: Changed date: Thu, Nov 5, 2026 |
 | "Comparer", a date deleted on one side and changed on the other | Date : jeu. 29 oct. 2026, with Supprimée / Modifiée | Date: Thu, Oct 29, 2026, with Deleted / Changed |
 | The list before signing out of the website, with the day and the hours on the line below | Date supprimée : Basket | Deleted date: Basket |
 | An item that the account refused, with the event and the day when they are known | Date d'un événement | Date of an event |

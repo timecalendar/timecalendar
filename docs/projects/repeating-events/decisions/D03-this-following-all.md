@@ -164,3 +164,5 @@ asks before it deletes, as today.
   `approve_with_edits`, text of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `dd63aa770855` (without this section)
 - D03, amendment (every part of the same day leaves): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-late-date, round 1), 2026-12-26, verdict
   `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `6c29b067eae0` (without this section)
+- D03, amendment (an open form follows its event): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 11), 2026-12-27, verdict
+  `revise`, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence body sha256 `8607bf68f510` (without this section)
