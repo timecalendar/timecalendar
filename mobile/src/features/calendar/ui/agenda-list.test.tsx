@@ -925,6 +925,79 @@ describe("AgendaList scrolling", () => {
     })
   })
 
+  describe("until the opening scroll lands", () => {
+    const list = () => screen.getByTestId("agenda-section-list")
+    const isHidden = () => StyleSheet.flatten(list().props.style)?.opacity === 0
+    const wait = (ms: number) =>
+      act(async () => {
+        jest.advanceTimersByTime(ms)
+      })
+    const events = [at("a", "2026-06-10"), at("b", "2026-06-16")]
+    type View = Awaited<ReturnType<typeof render>>
+
+    it.each([
+      ["the focus day is at the top", (view: View) => showSections(view, [1])],
+      [
+        "a short list is at its end",
+        async (view: View) => {
+          await showSections(view, [0, 1])
+          await wait(200)
+        },
+      ],
+      [
+        "the user takes over",
+        async () => {
+          await fireEvent(list(), "scrollBeginDrag")
+        },
+      ],
+      ["the scroll never answers", () => wait(OPENING_SCROLL_SETTLE_MS)],
+    ])("hides the first days, and shows the list once %s", async (_, land) => {
+      const view = await render(agenda(events))
+      expect(isHidden()).toBe(true)
+      await flushFrames()
+      expect(isHidden()).toBe(true)
+      await land(view)
+      expect(isHidden()).toBe(false)
+      // Earlier days that come later never hide it again.
+      await view.rerender(agenda([at("z", "2026-06-09"), ...events]))
+      expect(isHidden()).toBe(false)
+    })
+
+    it.each([
+      ["is empty", []],
+      ["opens on its first day", [at("b", "2026-06-16")]],
+      ["has only later days", [at("c", "2026-06-20"), at("d", "2026-06-21")]],
+    ])("never hides a list that %s", async (_, shown) => {
+      await render(agenda(shown))
+      expect(isHidden()).toBe(false)
+      await flushFrames()
+      expect(isHidden()).toBe(false)
+    })
+
+    it("asks for the day again when the title bar gets its real height", async () => {
+      const layout = (height: number) =>
+        fireEvent(list(), "layout", {
+          nativeEvent: { layout: { x: 0, y: 0, width: 400, height } },
+        })
+      const view = await render(agenda(events))
+      await layout(717)
+      await flushFrames()
+      await showSections(view, [1])
+      await wait(1000)
+      scrollToLocation.mockClear()
+
+      await layout(702)
+      await flushFrames()
+      expect(sectionIndices()).toEqual([1])
+      await wait(OPENING_HOLD_MS)
+      expect(sectionIndices()).toEqual([1, 1, 1])
+      // The opening is over: a rotation leaves the list alone.
+      await layout(300)
+      await wait(1000)
+      expect(sectionIndices()).toEqual([1, 1, 1])
+    })
+  })
+
   it("waits for sections when the read settles on an empty list", async () => {
     const view = await render(agenda([]))
     await flushFrames()

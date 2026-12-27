@@ -249,8 +249,6 @@ export function AgendaList({
   // The day section the opening scroll is heading for: until it is on screen
   // the list still shows its first days, which must not offer Today.
   const [openingTargetKey, setOpeningTargetKey] = useState<string | null>(null)
-  // The same key for the viewability callback, which is created once.
-  const openingTargetKeyRef = useRef<string | null>(null)
   // The day the opening scroll must put at the top. A native scroll stops at
   // the end of the rows rendered so far, and the list renders the rest later,
   // so the scroll is repeated as the list grows until that day is the first
@@ -260,6 +258,13 @@ export function AgendaList({
   // its last scroll event: 0 until one, since a list that cannot move sends none.
   const listSizeRef = useRef({ content: 0, view: 0 })
   const phoneRangeRef = useRef(0)
+  // The title bar of the iPhone gets its real height late. The list's own
+  // height changes with it, and iOS then moves the rows by the difference, so
+  // the day that landed is asked for again: at once, then at the next checks,
+  // since no event tells when iOS is done.
+  const landedKeyRef = useRef<string | null>(null)
+  const landingChecksRef = useRef(0)
+  const visibleKeysRef = useRef<readonly string[]>([])
   const [visibleSectionKeys, setVisibleSectionKeys] = useState<
     readonly string[]
   >([])
@@ -267,6 +272,7 @@ export function AgendaList({
   // the user took over, or asked for another day.
   const [stopAutoScroll] = useState(() => () => {
     openingHoldKeyRef.current = null
+    landedKeyRef.current = null
     pendingScrollKeyRef.current = null
     if (retryFrameRef.current !== null)
       cancelAnimationFrame(retryFrameRef.current)
@@ -299,13 +305,13 @@ export function AgendaList({
             }),
           ),
         ]
-        // The opening scroll has landed once its target day is on screen.
-        const target = openingTargetKeyRef.current
-        if (target !== null && keys.includes(target)) {
-          openingTargetKeyRef.current = null
+        visibleKeysRef.current = keys
+        const landed = openingHoldKeyRef.current
+        if (landed !== null && keys[0] === landed) {
+          stopAutoScroll()
+          landedKeyRef.current = landed
           setOpeningScrollDone(true)
         }
-        if (keys[0] === openingHoldKeyRef.current) stopAutoScroll()
         setVisibleSectionKeys((current) =>
           current.length === keys.length &&
           current.every((key, index) => key === keys[index])
@@ -378,7 +384,6 @@ export function AgendaList({
         openingHoldKeyRef.current = targetSectionKey
         // Settled once the target section is on screen (below), the user
         // scrolls, or the fallback elapses.
-        openingTargetKeyRef.current = targetSectionKey
         setOpeningTargetKey(targetSectionKey)
       } else {
         setOpeningScrollDone(true)
@@ -387,15 +392,18 @@ export function AgendaList({
     return () => cancelAnimationFrame(frame)
   }, [ready, hasSections, targetSection, targetSectionKey, scrollToDay])
 
+  // Until the opening scroll lands, the list shows days that nobody asked for.
+  const isOpening = targetSection > 0 && !openingScrollDone
+
   // The fallback when the target day never reports itself on screen.
   useEffect(() => {
-    if (openingScrollDone || openingTargetKey === null) return
+    if (!isOpening) return
     const fallback = setTimeout(
       () => setOpeningScrollDone(true),
       OPENING_SCROLL_SETTLE_MS,
     )
     return () => clearTimeout(fallback)
-  }, [openingScrollDone, openingTargetKey])
+  }, [isOpening])
 
   // Android runs a scroll before the layout changes of the same batch, so the
   // opening scroll can stop at the end of the old, shorter list, and no event
@@ -405,8 +413,17 @@ export function AgendaList({
   useEffect(() => {
     if (openingTargetKey === null) return
     const check = setInterval(() => {
+      const landed = landedKeyRef.current
+      if (landed !== null) {
+        if (landingChecksRef.current === 0) return
+        landingChecksRef.current -= 1
+        scrollToDay(landed)
+        return
+      }
       const key = openingHoldKeyRef.current
       if (key === null) return clearInterval(check)
+      // The list is at its end: the day is on screen and will not be the first.
+      if (visibleKeysRef.current.includes(key)) setOpeningScrollDone(true)
       const { content, view } = listSizeRef.current
       if (view === 0 || retryFrameRef.current !== null) return
       if (phoneRangeRef.current >= Math.max(0, content - view) - 1) return
@@ -415,7 +432,8 @@ export function AgendaList({
     }, OPENING_CHECK_MS)
     const end = setTimeout(() => {
       // While the hold lasts, a queued scroll is always its own.
-      if (openingHoldKeyRef.current !== null) stopAutoScroll()
+      if (openingHoldKeyRef.current !== null || landedKeyRef.current !== null)
+        stopAutoScroll()
       clearInterval(check)
     }, OPENING_HOLD_MS)
     return () => {
@@ -486,6 +504,7 @@ export function AgendaList({
           styles.content,
           Platform.OS === "android" && styles.fabClearance,
         ]}
+        style={isOpening && styles.opening}
         stickySectionHeadersEnabled
         // Half the default render window: the rows are cheap to re-measure, and
         // fewer mounted cells keep long Agenda scrolls smooth on Android.
@@ -537,8 +556,12 @@ export function AgendaList({
           holdOpeningScroll()
         }}
         onLayout={({ nativeEvent }) => {
-          listSizeRef.current.view = nativeEvent.layout.height
-          holdOpeningScroll()
+          const { height } = nativeEvent.layout
+          const { view } = listSizeRef.current
+          listSizeRef.current.view = height
+          if (view > 0 && height !== view) landingChecksRef.current = 2
+          if (landedKeyRef.current !== null) queueScroll(landedKeyRef.current)
+          else holdOpeningScroll()
         }}
         onScroll={({ nativeEvent }) => {
           const { contentSize, layoutMeasurement } = nativeEvent
@@ -951,6 +974,7 @@ function useAgendaRowActions(onOpen: (event: CalendarEvent) => void) {
 }
 
 const styles = StyleSheet.create({
+  opening: { opacity: 0 },
   repeatSymbol: {
     position: "absolute",
     end: Spacing.twoHalf,
