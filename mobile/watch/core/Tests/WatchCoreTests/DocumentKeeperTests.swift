@@ -264,26 +264,20 @@ private final class FakeDisk: @unchecked Sendable {
     #expect(disk.data == bytes(1))
   }
 
-  /// The timetable could have been erased since: what is older than the damaged file stays out. The
-  /// same document again repairs it, and the iPhone sends it when it reads an older revision.
-  @Test func aDamagedFileKeepsItsPlaceInTheOrder() {
-    let damaged = Data(#"{"version":1,"revision":4,"state":"em"}"#.utf8)
-    disk.data = damaged
+  /// Its revision is worth nothing either: the highest one would refuse every document.
+  @Test(arguments: [Int64.min, 0, 4, .max])
+  func aDamagedFileIsWorthNothing(_ revision: Int64) {
+    disk.data = Data(#"{"version":1,"revision":\#(revision),"state":"em"}"#.utf8)
+    disk.isFull = true
     let keeper = keeper()
     #expect(!keeper.receive(bytes(3)))
-    #expect(disk.data == damaged)
-    #expect(keeper.holding.document == nil)
+    #expect(keeper.holding.document?.revision == 3)
+    #expect(keeper.kept == .nothing)
+
+    disk.isFull = false
+    #expect(keeper.refresh())
+    #expect(disk.data == bytes(3))
     #expect(keeper.kept == .revision(3))
-
-    #expect(keeper.receive(bytes(4)))
-    #expect(disk.data == bytes(4))
-    #expect(keeper.kept == .revision(4))
-  }
-
-  @Test(arguments: [Int64.min, -1, 0])
-  func aDamagedRevisionIsNotACrash(_ revision: Int64) {
-    disk.data = Data(#"{"revision":\#(revision)}"#.utf8)
-    #expect(keeper().receive(bytes(1)))
   }
 
   @Test func theFileOnARealDisk() throws {

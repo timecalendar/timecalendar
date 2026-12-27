@@ -1,10 +1,18 @@
-// Fails when a picture is missing, or does not show the app. The app says when it is drawn, but a
-// busy simulator can still show a black screen under its clock, or the clock face.
+// Fails when a picture is missing, or does not show the scene. The app says when it is drawn, but a
+// busy simulator can still show a black screen under its clock, the clock face, or a screen that
+// stays the same for all the scenes.
 //
 //   node check.mjs <folder of the pictures> <file with one name per line> <picture of the face>
+import { createHash } from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import zlib from "node:zlib"
+
+/** Scenes with the same screen: the start has received nothing, and what was open is gone. */
+const SAME_SCREEN = [
+  ["00-start", "16-nothing-received"],
+  ["02-during", "25-all-day-gone"],
+]
 
 /** `simctl` writes 8 bits per colour, not interlaced. */
 function readPng(file) {
@@ -44,17 +52,17 @@ function readPng(file) {
   return { width, height, channels, pixels }
 }
 
-/** The bright pixels, without the top: the system writes the hour there on a black screen too. */
-function readBright(file) {
+/** Without the top: the system writes the hour there, on a black screen too. */
+function readScreen(file) {
   const { width, height, channels, pixels } = readPng(file)
-  const first = Math.floor(height * 0.2) * width
-  const bright = new Uint8Array(width * height - first)
+  const screen = pixels.subarray(Math.floor(height * 0.2) * width * channels)
+  const bright = new Uint8Array(screen.length / channels)
   for (let index = 0; index < bright.length; index++) {
-    const at = (first + index) * channels
-    if (Math.max(pixels[at], pixels[at + 1], pixels[at + 2]) > 100)
+    const at = index * channels
+    if (Math.max(screen[at], screen[at + 1], screen[at + 2]) > 100)
       bright[index] = 1
   }
-  return bright
+  return { bright, hash: createHash("sha256").update(screen).digest("hex") }
 }
 
 const count = (bright) => bright.reduce((sum, one) => sum + one, 0)
@@ -67,8 +75,10 @@ function likeness(one, other) {
 
 const [folder, list, faceFile] = process.argv.slice(2)
 const names = fs.readFileSync(list, "utf8").split("\n").filter(Boolean)
-const face = readBright(faceFile)
+const face = readScreen(faceFile).bright
 const problems = []
+/** The scenes that were seen, by language, size of the text and screen. */
+const seen = new Map()
 if (!names.length) problems.push("No picture was asked")
 if (!count(face)) problems.push("The picture of the clock face is black")
 
@@ -78,12 +88,21 @@ for (const name of names) {
     problems.push(`${name} is missing`)
     continue
   }
-  const picture = readBright(file)
+  const { bright: picture, hash } = readScreen(file)
   if (count(picture) < picture.length * 0.002) problems.push(`${name} is black`)
   // The hour moves between the two pictures, so they are never equal. Two faces with other digits
   // have more than 0.26. Of the pictures of the app, the nearest to a face has 0.19.
   else if (likeness(face, picture) > 0.23)
     problems.push(`${name} shows the clock face`)
+
+  const [, group, scene] = name.match(/^(\w+-\w+)-(.+)$/)
+  const others = seen.get(group + hash) ?? []
+  const other = others.find(
+    (one) =>
+      !SAME_SCREEN.some((same) => same.includes(one) && same.includes(scene)),
+  )
+  if (other) problems.push(`${name} is the same picture as ${group}-${other}`)
+  seen.set(group + hash, [...others, scene])
 }
 for (const problem of problems) console.log(problem)
 console.log(`${names.length} pictures checked`)

@@ -38,8 +38,7 @@ What the app and the widget share beside the rules:
   What arrives then waits, and the app does not show it: the file could be newer, or could say that
   the timetable was erased. A file of a newer version counts too, with its revision. While the
   disk gives an error (`hasReadFailed`), the app tries again each minute.
-- **A damaged file keeps its place in the order** when its revision can be read alone. `kept` is
-  then one less, so that the iPhone sends the document again.
+- **A damaged file is worth nothing**, and its revision too: the next document replaces it.
 - **"Update the app" stays** until a document that is newer than the unknown one.
 - **Few lines above the next class.** When it is today, two classes in progress at most, and one
   with the largest text, where the free time and the name of the day leave their place too. When it

@@ -12,9 +12,9 @@ type Block = [left: number, top: number, width: number, height: number]
 const SYSTEM_CLOCK: Block = [40, 2, 15, 6]
 
 /** A black screen with the system clock at its top, and white blocks. */
-function drawPng(blocks: Block[]): Buffer {
+function drawPng(blocks: Block[], clock = SYSTEM_CLOCK): Buffer {
   const rows = Buffer.alloc((WIDTH * 3 + 1) * HEIGHT)
-  for (const [left, top, width, height] of [SYSTEM_CLOCK, ...blocks])
+  for (const [left, top, width, height] of [clock, ...blocks])
     for (let y = top; y < top + height; y++) {
       const at = y * (WIDTH * 3 + 1) + 1 + left * 3
       rows.fill(255, at, at + width * 3)
@@ -55,17 +55,22 @@ const SCREENS: Record<string, Block[]> = {
   ],
 }
 
-// A simulator that draws SHOWS, one picture after the other, and its face without the app.
+const scene = (index: number): Block[] => [[5, 25, 10 + index, 4]]
+
+// A simulator that draws SHOWS, one picture after the other, or with "scenes" another one for each
+// launch. Without the app, it draws its face.
 const FAKE_XCRUN = `#!/usr/bin/env bash
 cd "$(dirname "$0")"
 case "$2" in
   launch)
     echo app > state
+    echo $(($(cat launches) + 1)) > launches
     [[ "\${SHOWS}" == never ]] || touch "$SIMCTL_CHILD_PICTURE_DRAWN" ;;
   terminate) echo face > state ;;
   io)
     if [[ "$(cat state)" == face ]]; then cp face.png "$5"; exit; fi
     [[ "\${SHOWS}" != refused ]] || exit 1
+    if [[ "\${SHOWS}" == scenes ]]; then cp "scene$(cat launches).png" "$5"; exit; fi
     shows=(\${SHOWS})
     count=$(cat count)
     echo $((count + 1)) > count
@@ -85,7 +90,13 @@ describe("the pictures of the watch app", () => {
     fs.mkdirSync(bin)
     for (const [name, blocks] of Object.entries(SCREENS))
       fs.writeFileSync(path.join(bin, `${name}.png`), drawPng(blocks))
+    for (let index = 1; index <= 35; index++)
+      fs.writeFileSync(
+        path.join(bin, `scene${index}.png`),
+        drawPng(scene(index)),
+      )
     fs.writeFileSync(path.join(bin, "count"), "0")
+    fs.writeFileSync(path.join(bin, "launches"), "0")
     const programs = { xcrun: FAKE_XCRUN, sleep: "#!/bin/sh\n" }
     for (const [name, script] of Object.entries(programs))
       fs.writeFileSync(path.join(bin, name), script, { mode: 0o755 })
@@ -109,8 +120,8 @@ describe("the pictures of the watch app", () => {
     )
 
   it("are there, and show the app", () => {
-    const { status, stdout } = take("app", "fr-usual-0")
-    expect(stdout).toMatch(/^1\d pictures checked\n$/)
+    const { status, stdout } = take("scenes", "fr-usual")
+    expect(stdout).toBe("35 pictures checked\n")
     expect(status).toBe(0)
     const names = fs.readdirSync(path.join(root, "screens"))
     expect(names).toContain("fr-usual-00-start.png")
@@ -149,21 +160,56 @@ describe("the pictures of the watch app", () => {
     expect(take("app", "fr-usuel").status).toBe(1)
   })
 
-  it("fail when one of them is missing", () => {
-    take("app")
+  /** Checks these pictures, each taken at another minute. */
+  const check = (pictures: Record<string, Block[] | null>) => {
     const list = path.join(root, "names")
-    fs.writeFileSync(list, "fr-usual-01-before\nfr-usual-02-during\n")
-    const { status, stdout } = spawnSync(
+    fs.writeFileSync(list, `${Object.keys(pictures).join("\n")}\n`)
+    Object.entries(pictures).forEach(([name, blocks], minute) => {
+      const png = blocks && drawPng(blocks, [40, 2, 15, 3 + (minute % 10)])
+      if (png) fs.writeFileSync(path.join(root, `${name}.png`), png)
+    })
+    const face = path.join(root, "bin/face.png")
+    return spawnSync(
       process.execPath,
-      [
-        path.join(root, "pictures/check.mjs"),
-        path.join(root, "screens"),
-        list,
-        path.join(root, "screens/face.png"),
-      ],
+      [path.join(root, "pictures/check.mjs"), root, list, face],
       { encoding: "utf8" },
     )
+  }
+
+  it("fail when one of them is missing", () => {
+    const { status, stdout } = check({
+      "fr-usual-01-before": scene(1),
+      "fr-usual-02-during": null,
+    })
     expect(stdout).toBe("fr-usual-02-during is missing\n2 pictures checked\n")
     expect(status).toBe(1)
+  })
+
+  it("fail when every scene is the start picture", () => {
+    const list = spawnSync(
+      process.execPath,
+      [path.join(root, "pictures/scenes.mjs"), root],
+      { encoding: "utf8" },
+    ).stdout
+    const names = [...list.matchAll(/^\S+/gm)].map(([name]) => name)
+    expect(names).toHaveLength(137)
+    const { status, stdout } = check(
+      Object.fromEntries(names.map((name) => [name, scene(1)])),
+    )
+    for (const size of ["fr-usual", "fr-largest", "en-usual", "en-largest"])
+      expect(stdout).toContain(`${size}-03-exam-next is the same picture as`)
+    expect(status).toBe(1)
+  })
+
+  it("can be the same for the scenes that have the same screen, and in another language", () => {
+    const { status, stdout } = check({
+      "fr-usual-00-start": scene(1),
+      "fr-usual-02-during": scene(2),
+      "fr-usual-16-nothing-received": scene(1),
+      "fr-usual-25-all-day-gone": scene(2),
+      "en-usual-01-before": scene(1),
+    })
+    expect(stdout).toBe("5 pictures checked\n")
+    expect(status).toBe(0)
   })
 })

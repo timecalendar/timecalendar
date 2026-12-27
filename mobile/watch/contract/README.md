@@ -57,7 +57,7 @@ exams, tasks). The watch applies only the rules of time.
   - The watch (`../app/Phone/`): in every build, the context that it sends back holds
     `kept`, the revision of the stored document, also after it refused one. The steps of the
     recorder, which only test builds send, are something else. The key is absent when nothing is
-    stored. For a damaged file, it is one less than the revision of the file. It needs `Int64`.
+    stored, or when the file is damaged. It needs `Int64`.
   - The iPhone (T06): it reads it as `keptRevision` in `getWatchState()`. Its next revision is the
     largest of its clock, its own last one plus one, and `keptRevision` plus one. When
     `keptRevision` is higher than its own last one, it sends again.

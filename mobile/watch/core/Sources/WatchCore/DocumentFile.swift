@@ -11,8 +11,8 @@ public struct DocumentFile: Sendable {
     case document(WatchDocument)
     /// Left by a newer watch app. Its revision is null when it cannot be read alone.
     case newerVersion(revision: Int64?)
-    /// Read, but it is not a document. Its revision is null when it cannot be read alone.
-    case unreadable(revision: Int64?)
+    /// Read, but it is not a document.
+    case unreadable
     /// The disk gave an error: what the file holds is not known. The next read can succeed.
     case readFailed
   }
@@ -55,7 +55,7 @@ public struct DocumentFile: Sendable {
     return switch Reading(data) {
     case .document(let document): .document(document)
     case .newerVersion(let revision): .newerVersion(revision: revision)
-    case .unreadable: .unreadable(revision: Reading.revision(of: data))
+    case .unreadable: .unreadable
     }
   }
 

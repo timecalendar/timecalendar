@@ -79,10 +79,7 @@ public final class DocumentKeeper {
       holding.needsUpdate = true
       newest = revision
       newestUnknown = revision
-    case .unreadable(let revision):
-      // One less: the same document, sent again, repairs the file.
-      newest = revision.map { max($0, 1) - 1 }
-    case .nothing:
+    case .nothing, .unreadable:
       break
     }
     hasReadFile = true
