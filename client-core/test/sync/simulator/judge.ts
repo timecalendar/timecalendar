@@ -4600,13 +4600,17 @@ export class Judge {
   #whyTimedLater(earlier: Write, later: Write): Exception | null {
     const { time, from } = this.#latestTime(earlier)
     if (!this.#looksLater(earlier, later)) return null
-    // Sent once more with its own time, by a copy whose clock was put back (D02, 2).
-    // The way of that request alone never makes it look that late.
+    // Sent once more with its own time, by a device or a copy whose clock was put back,
+    // and that "never got that answer" (D02, 2), under any id: what a device gives back
+    // has a new one. The way of that request alone never makes it look that late.
     if (from === earlier) {
       const isByClock = earlier.carriers.some(
         (one) =>
           time > earlier.at + one.delay &&
-          this.#typedForServer(earlier, one) === time,
+          this.#typedForServer(earlier, one) === time &&
+          !earlier.carriers.some(({ id }) =>
+            this.#isTold(one.device, id, { by: one.at }),
+          ),
       )
       return isByClock && !this.#isAfterReceived(earlier, later)
         ? "clock"

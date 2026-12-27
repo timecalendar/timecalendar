@@ -708,6 +708,24 @@ export const LATER_SEED_SPOTS: readonly { bug: string; one: Case }[] = [
       restoreServer,
     ]),
   },
+  // Nor a value that B had the answer for, and gives back after a restore: it has a new
+  // id then, and no time.
+  {
+    bug: "repairTimed",
+    one: define(
+      "the mark of a class, given back after a restore: the clock was put back after the answer",
+      script([MARK], 1, [
+        backUpServer,
+        mark(B, "no"),
+        sync(B),
+        mark(A, null),
+        clock(B, -300),
+        restoreServer,
+        sync(B),
+        sync(A),
+      ]),
+    ),
+  },
   // Nor any time, once the device had received the "no" that the student clears there.
   ...[
     ["its clock is a day ahead", 0] as const,
