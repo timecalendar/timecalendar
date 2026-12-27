@@ -1,0 +1,30 @@
+name: CI background start
+
+# When a message of the iPhone ends (mobile/modules/background-start), without a Mac.
+on:
+  push:
+    paths:
+      - "mobile/modules/background-start/ios/MessageEnds.swift"
+      - "mobile/modules/background-start/tests/**"
+      - ".github/workflows/ci-background-start.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Test the ends of messages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: swift:6.2-noble
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Test
+        working-directory: mobile/modules/background-start
+        run: swiftc ios/MessageEnds.swift tests/main.swift -o /tmp/ends && /tmp/ends

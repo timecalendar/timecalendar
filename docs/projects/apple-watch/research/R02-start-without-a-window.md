@@ -43,7 +43,7 @@ server, with a certificate made for the test: the code of the update ran each ti
 | The same, but our code does not give the bundle (control) | The app stays on its splash screen |
 | iOS connects a window by itself while expo-updates still looks for its bundle | The usual first screen, mounted once. The native part does nothing |
 | iOS connects a window by itself | The window starts JavaScript, once. The native part does nothing |
-| App in memory, message 10 s after it left the screen | The handler runs in the JavaScript that is already there, while the app stays in the background |
+| App in memory, message 10 s after it left the screen | The handler runs in the JavaScript that is already there, while the app stays in the background. Shown on iOS 26 only: the log of iOS 27 has no handler before the app is opened again |
 | Then a press on a link, as a widget does | The right screen |
 | Then a press on a notification | The calendar, as without a message before. On iOS 26, when no window had come, the app was already gone at the press, so this shows a new start. On iOS 27 it is the same JavaScript |
 

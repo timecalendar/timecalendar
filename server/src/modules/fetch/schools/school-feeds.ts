@@ -1,3 +1,4 @@
+import { ICAL_FETCH_BUDGET_MS } from "modules/calendar-sync/calendar-sync.constants"
 import { Fetcher } from "modules/fetch/fetchers/fetcher"
 import { IcalFetcher } from "modules/fetch/fetchers/ical-fetcher"
 import { SchoolReader } from "modules/fetch/readers/school-reader"
@@ -48,6 +49,11 @@ export interface SchoolFeed {
 
 /** For the schools that write French times without saying so. */
 export const parisTimesFetcher = new IcalFetcher({ timeZone: "Europe/Paris" })
+
+/** For the schools that take several seconds to write each calendar. */
+export const slowSchoolFetcher = new IcalFetcher({
+  attemptTimeoutMs: ICAL_FETCH_BUDGET_MS,
+})
 
 /**
  * The schools that only need a reader. A school that also needs to change its

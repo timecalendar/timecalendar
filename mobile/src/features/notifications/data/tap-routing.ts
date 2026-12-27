@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router"
 import { useEffect, useRef } from "react"
+import { Platform } from "react-native"
 
 import { refreshNewestPage } from "@/features/activity"
 import { eventRoute, useSyncCalendars } from "@/features/calendar/data"
@@ -8,6 +9,7 @@ import {
   onForegroundMessage,
   onNotificationTap,
   recordUnknownError,
+  type RemoteMessage,
 } from "@/firebase"
 import { markNotificationNavigation } from "@/updates/reload-guard"
 
@@ -94,6 +96,9 @@ export function parseNotificationRoute(message: TapMessage): TapRoute | null {
     : { kind: "event", uid }
 }
 
+/** The event of a tap, or the read of the one that started the app. */
+type TapWay = "event" | "launch"
+
 /**
  * The tap-routing dispatcher (ADR 028 / design Decision 2), mounted once in the
  * root layout beside `useNotificationRegistration`. Wires the three messaging
@@ -122,6 +127,7 @@ export function useNotificationTapRouting(): void {
   const { sync } = useSyncCalendars()
   const router = useRouter()
   const coldStartHandled = useRef(false)
+  const lastTap = useRef<{ id: string | undefined; way: TapWay }>(undefined)
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -136,16 +142,30 @@ export function useNotificationTapRouting(): void {
     // read it before the change, so it is not enough: another one follows it.
     const syncAfterChange = () => sync({ freshAfterCurrent: true })
 
+    // On iPhone, Firebase gives a tap from before these screens in both ways.
+    function isSecondOfPair({ messageId }: RemoteMessage, way: TapWay) {
+      const last = lastTap.current
+      const isPair =
+        Platform.OS === "ios" &&
+        messageId !== undefined &&
+        messageId === last?.id &&
+        way !== last.way
+      lastTap.current = isPair ? undefined : { id: messageId, way }
+      return isPair
+    }
+
     // A tap while the app is alive. Any notification refetches; only a change
     // needs more than the running refresh.
-    function handleTap(message: TapMessage): void {
+    function handleTap(message: RemoteMessage): void {
+      if (isSecondOfPair(message, "event")) return
       void (isCalendarChangeMessage(message) ? syncAfterChange() : sync())
       routeTap(message)
     }
 
     // The tap that launched the app joins the launch refresh, which began after
     // it and so already holds its change.
-    function handleLaunchTap(message: TapMessage): void {
+    function handleLaunchTap(message: RemoteMessage): void {
+      if (isSecondOfPair(message, "launch")) return
       void sync()
       routeTap(message)
     }

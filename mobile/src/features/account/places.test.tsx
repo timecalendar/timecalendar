@@ -17,6 +17,8 @@ const PLACES = [
   "app/+native-intent.ts",
   // Registers the routes. Each one is guarded, tested below.
   "app/_layout.tsx",
+  // Without a screen: it does nothing while a cut removal of the data waits.
+  "features/background-refresh/data/refresh.ts",
   // Removing or renaming a calendar of an account sends nothing, and importing one does
   // not send the name. Without an account the requests and the names are as before:
   // `requests.test.tsx` and `import-name.test.tsx`.

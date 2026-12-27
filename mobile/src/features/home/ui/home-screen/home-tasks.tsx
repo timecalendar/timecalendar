@@ -110,7 +110,7 @@ export type HomeTasksProps = {
  * Harmonized grouped sections on Home, matching Event Details & Tasks Hub:
  * 1. Upcoming exams (separate card with graduation-cap rows, omitted when none)
  * 2. Tasks (pure completable checklist card with event-colored check rings +
- *    compact brand-accent "Add a task" row, clearing cleanly when empty)
+ *    compact brand-accent "Add a task" row, alone when nothing is due, as in the hub)
  * 3. Optional unread timetable updates row when changes arrived.
  */
 export function HomeTasks({
@@ -145,7 +145,6 @@ export function HomeTasks({
           <HomeSectionHeader
             testID="home-exams-title"
             title={t("home.exams.title")}
-            flush
             action={{
               label: t("home.tasks.seeAll"),
               accessibilityLabel: t("home.tasks.seeAllLabel"),
@@ -170,7 +169,6 @@ export function HomeTasks({
         <HomeSectionHeader
           testID="home-tasks-title"
           title={t("home.tasks.sectionTitle")}
-          flush={!hasExams}
           action={{
             label: t("home.tasks.seeAll"),
             accessibilityLabel: t("home.tasks.seeAllLabel"),
@@ -181,18 +179,6 @@ export function HomeTasks({
         />
         {!hub.ready ? null : (
           <ListSection testID="home-tasks-list" style={styles.section}>
-            {tasks.length === 0 ? (
-              <ListCell key="empty" testID="home-tasks-none">
-                <View style={styles.emptyWrap}>
-                  <ThemedText type="label">
-                    {t("home.tasks.emptyTitle")}
-                  </ThemedText>
-                  <ThemedText type="footnote" tone="secondary">
-                    {t("home.tasks.emptyCaption")}
-                  </ThemedText>
-                </View>
-              </ListCell>
-            ) : null}
             {tasks.map(({ task, overdue }) => (
               <LedgerTaskRow
                 key={task.item.uuid}
@@ -279,10 +265,6 @@ export function HomeTasks({
 
 const styles = StyleSheet.create({
   section: { marginBottom: 0 },
-  emptyWrap: {
-    gap: Spacing.half,
-    paddingVertical: Spacing.half,
-  },
   addRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -299,6 +281,6 @@ const styles = StyleSheet.create({
   addLabelWrap: { flex: 1 },
   pressed: { opacity: StateOpacity.pressed },
   activityWrap: {
-    marginTop: Spacing.three + Spacing.half,
+    marginTop: Spacing.four,
   },
 })

@@ -266,7 +266,7 @@ afterEach(() => {
   jest.useRealTimers()
 })
 
-describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", () => {
+describe("HomeScreen", () => {
   it("stays blank while calendars are loading instead of flashing setup", async () => {
     mockUseUserCalendarsSnapshot.mockReturnValue({
       calendars: [],
@@ -276,7 +276,7 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     setEvents([], false)
     await render(<HomeScreen />)
     expect(screen.queryByTestId("home-setup")).toBeNull()
-    expect(screen.queryByTestId("home-top-surface")).toBeNull()
+    expect(screen.queryByTestId("home-agenda")).toBeNull()
   })
 
   it("renders the setup view when no timetable and no events exist", async () => {
@@ -320,7 +320,7 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     expect(screen.queryByTestId("home-stopped-calendars")).toBeNull()
   })
 
-  it("renders Rest of today timeline, stripeless event tiles, split exams/tasks, and Next school day", async () => {
+  it("lists today, then the exams, the tasks and the next school day", async () => {
     const now = new Date(2026, 11, 11, 15, 6)
     const morning = makeEvent(
       "alg",
@@ -386,20 +386,28 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     expect(lastOptions?.title).toBe("TimeCalendar")
     expect(screen.queryByTestId("home-school")).toBeNull()
 
-    // Unambiguous orientation summary ("free at 17:15", without repeating raw course codes).
+    // One fact under the date: the rows below say the rest.
     expect(screen.getByTestId("home-summary")).toHaveTextContent(
-      "In class until 15:30, free at 17:15",
+      "Free at 17:15",
     )
 
-    // Real calendar preview with proportional grid, live now rule, and stripeless tiles.
-    expect(screen.getByTestId("home-calendar-preview-title")).toHaveTextContent(
-      "Rest of today",
+    expect(screen.getByTestId("home-today-title")).toHaveTextContent("Today")
+    const today = within(screen.getByTestId("home-today-list"))
+    expect(today.getByTestId("home-event-phys")).toBeTruthy()
+    expect(today.getByTestId("home-event-web")).toBeTruthy()
+    // The class under way carries its own countdown, and only that one.
+    expect(screen.getByTestId("home-event-note-phys")).toHaveTextContent(
+      "24 min left",
     )
-    expect(screen.getByTestId("home-timeline-grid")).toBeTruthy()
-    expect(screen.getByTestId("home-timeline-now")).toBeTruthy()
-    expect(screen.getByTestId("home-event-phys")).toBeTruthy()
-    expect(screen.queryByTestId("home-event-phys-stripe")).toBeNull()
-    expect(screen.getByTestId("home-event-web")).toBeTruthy()
+    expect(screen.queryByTestId("home-event-note-web")).toBeNull()
+    expect(
+      screen.getByTestId("home-event-phys").props.accessibilityLabel,
+    ).toMatch(/24 min left$/)
+    await fireEvent.press(screen.getByTestId("home-open-calendar"))
+    expect(mockNavigate).toHaveBeenLastCalledWith({
+      pathname: "/(tabs)/calendar",
+      params: { focusDate: "2026-12-11" },
+    })
 
     // Earlier class expands inline on tap.
     expect(screen.queryByTestId("home-earlier-list")).toBeNull()
@@ -437,7 +445,7 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     })
   })
 
-  it("hides Upcoming exams when none exist, shows calm empty Tasks card, and lets you add a task", async () => {
+  it("hides Upcoming exams when none exist, leaves only the add row in Tasks, and lets you add one", async () => {
     const now = new Date(2026, 11, 11, 10, 15)
     setNow(now)
     const cog = makeEvent(
@@ -452,8 +460,8 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     await render(<HomeScreen />)
 
     expect(screen.queryByTestId("home-exams")).toBeNull()
-    expect(screen.getByTestId("home-tasks-none")).toHaveTextContent(
-      /Nothing due soon/u,
+    expect(screen.getByTestId("home-tasks-list")).toHaveTextContent(
+      "Add a task",
     )
     await fireEvent.press(screen.getByTestId("home-tasks-add"))
     expect(mockPush).toHaveBeenCalledWith("/task-add")
@@ -529,12 +537,17 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
 
     await render(<HomeScreen />)
 
-    expect(screen.getByTestId("home-summary")).toHaveTextContent(
-      "Classes are done. Monday starts at 09:00",
+    // No word on a day the student has just finished: when is the next one?
+    expect(screen.queryByTestId("home-summary")).toBeNull()
+    expect(screen.getByTestId("home-earlier")).toHaveTextContent(
+      "1 earlier today",
     )
+    expect(screen.getByLabelText("1 earlier event today")).toBeTruthy()
     expect(screen.getByTestId("home-still-today")).toBeTruthy()
     expect(screen.getByTestId("home-event-run")).toBeTruthy()
-    expect(screen.getByTestId("home-next-day-preview")).toBeTruthy()
+    expect(screen.getByTestId("home-next-day-title")).toHaveTextContent(
+      "Monday at 09:00",
+    )
     expect(
       screen.getByTestId("home-event-exam-icon-exam-mon", {
         includeHiddenElements: true,
@@ -544,7 +557,7 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     expect(screen.queryByTestId("home-next-day")).toBeNull()
   })
 
-  it("falls back from fixed timeline grid to stacked slot rows at accessibility text sizes", async () => {
+  it("stacks the hours above the title at accessibility text sizes", async () => {
     mockFontScale = 2
     const physics = makeEvent(
       "phys",
@@ -555,13 +568,54 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     setEvents([physics])
 
     await render(<HomeScreen />)
-    expect(screen.queryByTestId("home-timeline-grid")).toBeNull()
-    expect(screen.getByTestId("home-event-phys")).toBeTruthy()
-    // The hour stands above its class, on a line that no column cuts.
-    expect(screen.getByText("14:00")).not.toHaveStyle({ width: 44 })
-    expect(screen.getByText("14:00").parent).not.toHaveStyle({
-      flexDirection: "row",
-    })
+    // The hours stand on a line of their own, which no column cuts.
+    const hours = StyleSheet.flatten(
+      screen.getByText("14:00").parent?.props.style,
+    )
+    expect(hours.flexWrap).toBe("wrap")
+    expect(hours.width).toBeUndefined()
+  })
+
+  it.each([
+    { phone: "a phone", width: 402, fontScale: 1, under: false },
+    { phone: "larger text", width: 402, fontScale: 1.5, under: true },
+    { phone: "a narrow phone", width: 320, fontScale: 1, under: true },
+  ])(
+    "leaves the title its width beside the countdown: $phone",
+    async ({ width, fontScale, under }) => {
+      mockWindowWidth = width
+      mockFontScale = fontScale
+      setEvents([
+        makeEvent(
+          "phys",
+          new Date(2026, 11, 11, 14, 0),
+          new Date(2026, 11, 11, 15, 30),
+          { title: "Applied Physics" },
+        ),
+      ])
+
+      await render(<HomeScreen />)
+      expect(screen.getByTestId("home-event-note-phys")).toBeTruthy()
+      const text = within(screen.getByTestId("home-event-text-phys"))
+      expect(text.queryByTestId("home-event-note-phys") !== null).toBe(under)
+    },
+  )
+
+  it("puts the hours over the title when a column would cut it", async () => {
+    mockWindowWidth = 360
+    mockFontScale = 1.7
+    setEvents([
+      makeEvent(
+        "phys",
+        new Date(2026, 11, 11, 14, 0),
+        new Date(2026, 11, 11, 15, 30),
+        { title: "Applied Physics" },
+      ),
+    ])
+
+    await render(<HomeScreen />)
+    const text = within(screen.getByTestId("home-event-text-phys"))
+    expect(text.getByText("14:00")).toBeTruthy()
   })
 
   it("surfaces offline status, sync retry, and unread timetable updates", async () => {
@@ -607,7 +661,10 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     await render(<HomeScreen />)
 
     expect(screen.getByTestId("home-summary")).toHaveTextContent(
-      "En cours jusqu’à 15:30, libre à 17:15",
+      "Libre à 17:15",
+    )
+    expect(screen.getByTestId("home-event-note-phys")).toHaveTextContent(
+      "Encore 24 min",
     )
     expect(screen.getByTestId("home-tasks-title")).toHaveTextContent("Tâches")
   })
@@ -637,7 +694,7 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     expect(mockPush).toHaveBeenCalledWith("/personal-event-form")
   })
 
-  it("tightens top inset, header gap, and lower canvas spacing on short-height screens (466×678)", async () => {
+  it("tightens the top inset and the header gap on short-height screens (466×678)", async () => {
     const physics = makeEvent(
       "phys",
       new Date(2026, 11, 11, 14, 0),
@@ -656,19 +713,15 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     )
 
     const shortTop = StyleSheet.flatten(
-      screen.getByTestId("home-top-surface").props.style,
+      screen.getByTestId("home-agenda").props.style,
     )
     const shortHeader = StyleSheet.flatten(
       screen.getByTestId("home-header").props.style,
-    )
-    const shortLower = StyleSheet.flatten(
-      screen.getByTestId("home-lower-canvas").props.style,
     )
     expect(shortTop.paddingTop).toBe(
       Platform.OS === "ios" ? Spacing.half : Spacing.one,
     )
     expect(shortHeader.gap).toBe(0)
-    expect(shortLower.paddingTop).toBe(Spacing.two)
     expect(screen.getByTestId("home-summary")).toBeTruthy()
     expect(screen.getByTestId("home-event-phys")).toBeTruthy()
     expect(screen.getByTestId("home-activity-unread")).toBeTruthy()
@@ -684,86 +737,115 @@ describe("HomeScreen (Option 2 — Open Clean Header + Top Calendar Surface)", (
     )
 
     const regularTop = StyleSheet.flatten(
-      screen.getByTestId("home-top-surface").props.style,
+      screen.getByTestId("home-agenda").props.style,
     )
     const regularHeader = StyleSheet.flatten(
       screen.getByTestId("home-header").props.style,
     )
-    const regularLower = StyleSheet.flatten(
-      screen.getByTestId("home-lower-canvas").props.style,
-    )
     expect(regularTop.paddingTop).toBe(
       Platform.OS === "ios" ? Spacing.one : Spacing.two,
     )
-    expect(regularHeader.gap).toBe(Spacing.half)
-    expect(regularLower.paddingTop).toBe(Spacing.three)
+    expect(regularHeader.gap).toBe(Spacing.one)
   })
 
-  it("enriches the gap-day summary with open task count alongside next school day", async () => {
-    const now = new Date(2026, 11, 11, 15, 6)
-    const mondayClass = makeEvent(
-      "mon-algo",
-      new Date(2026, 11, 14, 9, 0),
-      new Date(2026, 11, 14, 11, 0),
-      { title: "Algorithms", location: "Amphi 1" },
-    )
-    const firstTask: HubTask = {
-      item: {
-        uuid: "gap-t1",
-        eventUid: "mon-algo",
-        content: "Finish lab report",
-        isChecked: false,
-        order: 0,
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: undefined,
+  it("says that today is free once, with the holiday on today alone", async () => {
+    setEvents([
+      {
+        ...makeEvent(
+          "holiday",
+          new Date(Date.UTC(2026, 11, 11)),
+          new Date(Date.UTC(2027, 0, 5)),
+          { title: "Winter break" },
+        ),
+        kind: "date-only",
+        allDay: true,
+        startDay: "2026-12-11",
+        endDay: "2027-01-05",
       },
-      owner: mondayClass,
-    }
-    const secondTask: HubTask = {
-      item: {
-        uuid: "gap-t2",
-        eventUid: "mon-algo",
-        content: "Read chapter 4",
-        isChecked: false,
-        order: 1,
-        createdAt: now,
-        updatedAt: now,
-        deletedAt: undefined,
-      },
-      owner: mondayClass,
-    }
-
-    setEvents([mondayClass])
-    mockUseTasksHub.mockReturnValue(makeHub(now, [firstTask, secondTask], []))
-
-    const multiRender = await render(<HomeScreen />)
+      makeEvent(
+        "mon-algo",
+        new Date(2026, 11, 14, 9, 0),
+        new Date(2026, 11, 14, 11, 0),
+        { title: "Algorithms", location: "Amphi 1" },
+      ),
+    ])
+    const view = await render(<HomeScreen />)
     expect(screen.getByTestId("home-summary")).toHaveTextContent(
-      "No classes today. Monday at 09:00 · 2 tasks due",
+      "No classes today",
     )
-    await multiRender.unmount()
-
-    mockUseTasksHub.mockReturnValue(makeHub(now, [firstTask], []))
-    const singleRender = await render(<HomeScreen />)
-    expect(screen.getByTestId("home-summary")).toHaveTextContent(
-      "No classes today. Monday at 09:00 · 1 task due",
+    expect(screen.getAllByText(/No classes/)).toHaveLength(1)
+    expect(screen.getAllByText("Winter break")).toHaveLength(1)
+    expect(
+      within(screen.getByTestId("home-all-day")).getByText("Until 4 Jan"),
+    ).toBeTruthy()
+    expect(screen.getByTestId("home-next-day-title")).toHaveTextContent(
+      "Monday 14 Dec",
     )
-    await singleRender.unmount()
+    expect(screen.queryByTestId("home-updated")).toBeNull()
+    await view.unmount()
 
     await i18n.changeLanguage("fr")
-    mockUseTasksHub.mockReturnValue(makeHub(now, [firstTask, secondTask], []))
-    const frRender = await render(<HomeScreen />)
-    expect(screen.getByTestId("home-summary")).toHaveTextContent(
-      "Pas de cours aujourd’hui. Lundi à 09:00 · 2 tâches à faire",
-    )
-    await frRender.unmount()
-
-    await i18n.changeLanguage("en")
-    mockUseTasksHub.mockReturnValue(makeHub(now, [], []))
     await render(<HomeScreen />)
     expect(screen.getByTestId("home-summary")).toHaveTextContent(
-      "No classes today. Monday starts at 09:00",
+      "Pas de cours aujourd’hui",
     )
+    expect(screen.getByText("Jusqu’au 4 janv.")).toBeTruthy()
+  })
+
+  it("says that the last class of today is canceled", async () => {
+    setEvents([
+      makeEvent(
+        "night",
+        new Date(2026, 11, 11, 22, 0),
+        new Date(2026, 11, 12, 2, 0),
+        { title: "Astronomy", canceled: true },
+      ),
+    ])
+    await render(<HomeScreen />)
+    const list = within(screen.getByTestId("home-still-today-list"))
+    expect(list.getByText("Astronomy")).toBeTruthy()
+    expect(list.getByText("Cancelled")).toBeTruthy()
+    expect(screen.getAllByText("Astronomy")).toHaveLength(1)
+  })
+
+  it("claims no free day when the calendars could not be read", async () => {
+    mockUseUserCalendarsSnapshot.mockReturnValue({
+      ...noCalendars,
+      error: new Error("read failed"),
+    })
+    const view = await render(<HomeScreen />)
+    expect(screen.getByTestId("home-agenda")).toBeTruthy()
+    expect(screen.queryByTestId("home-summary")).toBeNull()
+    expect(screen.queryByText(/14 days/)).toBeNull()
+    await view.unmount()
+
+    setEvents([
+      makeEvent(
+        "sport",
+        new Date(2026, 11, 11, 16, 0),
+        new Date(2026, 11, 11, 18, 0),
+        { identity: { uid: "sport", source: "personal" } },
+      ),
+    ])
+    await render(<HomeScreen />)
+    expect(screen.getByTestId("home-today")).toBeTruthy()
+    expect(screen.queryByTestId("home-summary")).toBeNull()
+  })
+
+  it("says that nothing is ahead once, with the time of the update", async () => {
+    const view = await render(<HomeScreen />)
+    expect(screen.getAllByText("No classes in the next 14 days")).toHaveLength(
+      1,
+    )
+    expect(screen.getByTestId("home-updated")).toHaveTextContent(
+      "Updated 09:12",
+    )
+    expect(screen.queryByTestId("home-next-day-preview")).toBeNull()
+    await view.unmount()
+
+    await i18n.changeLanguage("fr")
+    await render(<HomeScreen />)
+    expect(screen.getAllByText("Aucun cours d’ici 14 jours")).toHaveLength(1)
   })
 })
 
@@ -865,6 +947,32 @@ describe("what Home says about the account", () => {
       fireEvent.press(screen.getByTestId("home-offered-text-restore"))
     })
     expect(screen.queryByText(/Dentiste/)).toBeNull()
+  })
+
+  it("never says that a day had no events over the ones that are finished", async () => {
+    const evening = new Date(2026, 11, 11, 19, 20)
+    setNow(evening)
+    mockUseUserCalendarsSnapshot.mockReturnValue(noCalendars)
+    const personal = (uid: string, start: Date, end: Date) =>
+      makeEvent(uid, start, end, { identity: { uid, source: "personal" } })
+    setEvents([
+      personal(
+        "gym",
+        new Date(2026, 11, 11, 17, 0),
+        new Date(2026, 11, 11, 18, 0),
+      ),
+      personal(
+        "swim",
+        new Date(2026, 11, 12, 10, 0),
+        new Date(2026, 11, 12, 11, 0),
+      ),
+    ])
+    mockUseTasksHub.mockReturnValue(makeHub(evening, [], []))
+
+    await render(<HomeScreen />)
+
+    expect(screen.getByTestId("home-earlier")).toBeTruthy()
+    expect(screen.queryByTestId("home-summary")).toBeNull()
   })
 
   it("says that the account was deleted on a phone without a timetable", async () => {

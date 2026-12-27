@@ -62,11 +62,11 @@ export function HomeNextDayCard({
     countsLabel(t, nextDay.counts) ??
     t("home.comingUp.eventCount", { count: nextDay.events.length })
   const subtitle =
-    nextDay.firstTimedStart === undefined
+    nextDay.firstTimed === undefined
       ? counts
       : t("home.nextDay.startsAt", {
           time: formatClockTime(
-            nextDay.firstTimedStart,
+            nextDay.firstTimed.startsAt,
             locale,
             displayZone,
             uses24HourClock,
@@ -118,16 +118,11 @@ export function HomeNextDayCard({
               />
             </View>
             <View style={styles.text}>
-              <ThemedText
-                type="label"
-                numberOfLines={2}
-                style={{ color: palette.text }}
-              >
+              <ThemedText type="label" style={{ color: palette.text }}>
                 {title}
               </ThemedText>
               <ThemedText
                 type="footnote"
-                numberOfLines={2}
                 style={[styles.tabular, { color: palette.textSecondary }]}
               >
                 {subtitle}

@@ -27,10 +27,8 @@ import { IcalFetcher } from "modules/fetch/fetchers/ical-fetcher"
 import { CalendarFetchFailure } from "modules/fetch/models/calendar-fetch-failure"
 import schoolStrategies from "modules/fetch/schools/schools"
 import { FetchService } from "modules/fetch/services/fetch.service"
-import {
-  lookupPublicAddress,
-  MAX_LINK_BYTES,
-} from "modules/shared/http/public-http-adapter"
+import { MAX_LINK_BYTES } from "modules/shared/http/public-http-adapter"
+import { lookupPublicAddress } from "modules/shared/http/public-lookup"
 
 const ICAL = readFileSync(join(__dirname, "__tests__/ical.ics"), "utf-8")
 const REFUSED_MESSAGE =

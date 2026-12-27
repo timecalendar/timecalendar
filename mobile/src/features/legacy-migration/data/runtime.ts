@@ -41,6 +41,16 @@ export function isLegacyMigrationPending(): boolean {
 }
 
 /**
+ * False while the timetable of the old app can still arrive: a phone without a run has
+ * not looked for it yet. Throws when the database cannot be read.
+ */
+export function isLegacyImportSettled(): boolean {
+  if (!isLegacyMigrationEligible()) return true
+  const run = legacyMigrationRepository.getRun()
+  return run !== null && run.state !== "IN_PROGRESS"
+}
+
+/**
  * iOS can launch the app in the background (App Prewarming, a push wake-up)
  * before the first unlock, while `Documents/` and the user defaults are still
  * encrypted. The importer reads them only once the app is active.

@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next"
+import { StyleSheet } from "react-native"
 
 import { ListRow, ListSection, StatusView } from "@/design"
+import { Spacing } from "@/theme"
 
 import type { AgendaColumns } from "./agenda-columns"
 import { ColumnGlyph } from "./column-leading"
@@ -56,7 +58,7 @@ export function HomeImportRow({
 }) {
   const { t } = useTranslation()
   return (
-    <ListSection testID="home-import">
+    <ListSection testID="home-import" style={styles.importRow}>
       <ListRow
         key="import"
         testID="home-import-calendar"
@@ -77,3 +79,7 @@ export function HomeImportRow({
     </ListSection>
   )
 }
+
+const styles = StyleSheet.create({
+  importRow: { marginTop: Spacing.four, marginBottom: 0 },
+})

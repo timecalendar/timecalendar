@@ -1,3 +1,5 @@
+import { Platform } from "react-native"
+
 import {
   notificationSubscriptionControllerCreateOrUpdateSubscription,
   notificationSubscriptionControllerUnsubscribe,
@@ -19,9 +21,14 @@ export const putNotificationSubscription: NotificationSubscriptionTransport = (
   snapshot,
   signal,
 ) =>
-  notificationSubscriptionControllerCreateOrUpdateSubscription(snapshot, {
-    signal,
-  })
+  notificationSubscriptionControllerCreateOrUpdateSubscription(
+    {
+      ...snapshot,
+      // In every one: the server takes a save without it for a no.
+      ...(Platform.OS === "ios" && { refreshesInBackground: true }),
+    },
+    { signal },
+  )
 
 export const unsubscribeNotificationSubscription: NotificationUnsubscribeTransport =
   (fcmToken, signal, clientGeneration) =>

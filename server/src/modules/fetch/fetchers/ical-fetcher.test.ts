@@ -4,10 +4,13 @@ import { inspect } from "util"
 import { setupMsw } from "test-utils/setup-msw"
 import { delay, http, HttpResponse } from "msw"
 import { IcalFetcher } from "modules/fetch/fetchers/ical-fetcher"
-import { answerOf } from "modules/fetch/models/calendar-fetch-failure"
+import { businessFeeds } from "modules/fetch/schools/school-feeds-business"
+import {
+  answerOf,
+  CalendarFetchFailure,
+} from "modules/fetch/models/calendar-fetch-failure"
 import { BadRequestException } from "@nestjs/common"
 import { CalendarSyncAbortError } from "modules/calendar-sync/models/calendar-sync-context"
-import { CalendarFetchFailure } from "modules/fetch/models/calendar-fetch-failure"
 import axios, { AxiosError } from "axios"
 
 const server = setupMsw()
@@ -348,6 +351,42 @@ describe("IcalFetcher", () => {
 
     await rejection
     jest.useRealTimers()
+  })
+
+  describe("a school that takes 8 seconds to answer", () => {
+    const url = "https://formations.cci-paris-idf.fr/planning.ics"
+
+    beforeEach(() => {
+      jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] })
+      server.use(
+        http.get(url, async () => {
+          await delay(8_000)
+          return new HttpResponse(validIcal)
+        }),
+      )
+    })
+    afterEach(() => jest.useRealTimers())
+
+    it("is read when it is known to be slow", async () => {
+      const { fetcher } = businessFeeds.find(
+        ({ school }) => school === "cciparis",
+      )!
+      const events = fetcher!.fetch(url)
+
+      await jest.advanceTimersByTimeAsync(8_500)
+
+      await expect(events).resolves.toHaveLength(1)
+    })
+
+    it("is a timeout after 7 seconds for any other", async () => {
+      const failure = expect(
+        new IcalFetcher().fetch(url),
+      ).rejects.toMatchObject({ classification: "timeout" })
+
+      await jest.advanceTimersByTimeAsync(7_500)
+
+      await failure
+    })
   })
 
   it("treats a basic-auth challenge as an ordinary terminal failure", async () => {

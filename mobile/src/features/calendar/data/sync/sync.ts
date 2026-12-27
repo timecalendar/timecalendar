@@ -29,12 +29,35 @@ export type CalendarSyncOutcome =
       metadata: "current" | "stale"
       /** The ids of the calendars whose classes came. The others kept theirs. */
       received: ReadonlySet<string>
+      /**
+       * For a refresh in the background only: when it began to write the classes, in
+       * milliseconds since 1970.
+       */
+      savedAt?: number
+      /** For a refresh in the background only. The one of a screen reports it. */
+      hasNameError?: boolean
     }
   | { status: "no-calendars" }
   | { status: "failed"; reason: "remote-read" | "event-write" }
 
 export interface CalendarSyncOptions {
   freshAfterCurrent?: boolean
+}
+
+/** When a refresh in the background must stop writing. */
+interface BackgroundLimits {
+  /** In milliseconds since 1970. */
+  until: number
+  /** False as soon as something else comes first, such as a removal of the data. */
+  isAllowed: () => boolean
+}
+
+export interface BackgroundSyncOptions extends CalendarSyncOptions {
+  /**
+   * For a refresh that the student does not see. The server asks no school for it, the
+   * 15 minutes of `freshness.ts` do not know it, and the activity page stays as it is.
+   */
+  background?: BackgroundLimits | undefined
 }
 
 export interface UseSyncCalendars {
@@ -44,27 +67,50 @@ export interface UseSyncCalendars {
   reset: () => void
 }
 
-type SyncPass = () => Promise<CalendarSyncOutcome>
+interface SyncPass {
+  run: () => Promise<CalendarSyncOutcome>
+  background: BackgroundLimits | undefined
+}
 
-let activePass: Promise<CalendarSyncOutcome> | null = null
-let queuedFreshPass: Promise<CalendarSyncOutcome> | null = null
+interface HeldPass {
+  pass: SyncPass
+  outcome: Promise<CalendarSyncOutcome>
+}
 
-function startPass(run: SyncPass): Promise<CalendarSyncOutcome> {
-  const pass = run()
-  activePass = pass
-  void pass.finally(() => {
-    if (activePass === pass) activePass = null
+let activePass: HeldPass | null = null
+let queuedFreshPass: HeldPass | null = null
+
+const isInBackground = ({ background }: SyncPass): boolean =>
+  background !== undefined
+
+function startPass(pass: SyncPass): Promise<CalendarSyncOutcome> {
+  const started = { pass, outcome: pass.run() }
+  activePass = started
+  void started.outcome.finally(() => {
+    if (activePass === started) activePass = null
   })
-  return pass
+  return started.outcome
+}
+
+/** The pass that is enough for both. */
+function pickPass(one: SyncPass, other: SyncPass): SyncPass {
+  if (!one.background) return one
+  if (!other.background) return other
+  return one.background.until >= other.background.until ? one : other
 }
 
 function coordinateSync(
-  run: SyncPass,
+  pass: SyncPass,
   options: CalendarSyncOptions,
 ): Promise<CalendarSyncOutcome> {
-  if (activePass === null) return startPass(run)
-  if (!options.freshAfterCurrent) return activePass
-  if (queuedFreshPass !== null) return queuedFreshPass
+  if (activePass === null) return startPass(pass)
+  // A pass in the background is not enough for a normal refresh.
+  const canJoin = pickPass(activePass.pass, pass) === activePass.pass
+  if (canJoin && !options.freshAfterCurrent) return activePass.outcome
+  if (queuedFreshPass !== null) {
+    queuedFreshPass.pass = pickPass(queuedFreshPass.pass, pass)
+    return queuedFreshPass.outcome
+  }
 
   // The queued slot is released the moment the fresh pass STARTS, not when it
   // settles: a third fresh request arriving while that pass is in flight has
@@ -72,14 +118,14 @@ function coordinateSync(
   // pass behind it instead of joining one that started before it.
   const startQueued = (): Promise<CalendarSyncOutcome> => {
     if (queuedFreshPass === queued) queuedFreshPass = null
-    return startPass(run)
+    return startPass(queued.pass)
   }
-  const queued: Promise<CalendarSyncOutcome> = activePass.then(
-    startQueued,
-    startQueued,
-  )
+  const queued: HeldPass = {
+    pass,
+    outcome: activePass.outcome.then(startQueued, startQueued),
+  }
   queuedFreshPass = queued
-  return queued
+  return queued.outcome
 }
 
 /** Test-only reset for the module coordinator; production callers never need it. */
@@ -102,16 +148,12 @@ const findAllWithToken = async () =>
  */
 export async function isPassiveRefreshDue(): Promise<boolean> {
   const calendars = await findAllWithToken()
-  // Read after the await: a notification tap can start a refresh meanwhile.
-  const isRunning = activePass !== null || queuedFreshPass !== null
+  // Read after the await: a notification tap can start a refresh meanwhile. One in the
+  // background is not the refresh that this return needs.
+  const isRunning = [activePass, queuedFreshPass].some(
+    (held) => held !== null && !isInBackground(held.pass),
+  )
   return !isRunning && isRefreshDue(calendars.map((calendar) => calendar.id))
-}
-
-function failed(
-  reason: Extract<CalendarSyncOutcome, { status: "failed" }>["reason"],
-): CalendarSyncOutcome {
-  recordRefreshFailure()
-  return { status: "failed", reason }
 }
 
 type AskServer = ReturnType<
@@ -119,9 +161,27 @@ type AskServer = ReturnType<
 >["mutateAsync"]
 
 /** One refresh: the same steps for a screen and without one. */
-const passThatAsks =
-  (askServer: AskServer): SyncPass =>
-  async () => {
+function passThatAsks(
+  askServer: AskServer,
+  background?: BackgroundLimits,
+): SyncPass {
+  const isSeen = background === undefined
+  // The clock last: the other check reads the database, and iOS can stop the app in it.
+  const mustStop = (): boolean =>
+    background !== undefined &&
+    (!background.isAllowed() || Date.now() >= background.until)
+  // Whoever asked in the background reads the outcome and reports it once.
+  const report: typeof recordUnknownError = isSeen
+    ? recordUnknownError
+    : () => undefined
+  const failed = (
+    reason: Extract<CalendarSyncOutcome, { status: "failed" }>["reason"],
+  ): CalendarSyncOutcome => {
+    if (isSeen) recordRefreshFailure()
+    return { status: "failed", reason }
+  }
+
+  const run = async (): Promise<CalendarSyncOutcome> => {
     if (isScreenshotDemoActive()) {
       return {
         status: "events-ready",
@@ -130,6 +190,8 @@ const passThatAsks =
       }
     }
     try {
+      // It may have waited behind another refresh.
+      if (mustStop()) return failed("remote-read")
       const calendars = await findAllWithToken()
       const tokens = calendars.map((calendar) => calendar.token)
       if (tokens.length === 0) return { status: "no-calendars" }
@@ -140,6 +202,16 @@ const passThatAsks =
       )
 
       let received: ReadonlySet<string>
+      let savedAt: number
+      const ready = (
+        metadata: "current" | "stale",
+        hasNameError = false,
+      ): CalendarSyncOutcome => ({
+        status: "events-ready",
+        metadata,
+        received,
+        ...(!isSeen && { savedAt, hasNameError }),
+      })
       try {
         const rows: NonNullable<ReturnType<typeof tryDtoToRow>>[] = []
         // Those whose classes can replace the ones of the phone.
@@ -157,53 +229,98 @@ const passThatAsks =
             readable.add(calendar.id)
         }
         if (skipped > 0) {
-          recordUnknownError(
+          report(
             new RangeError(`Skipped ${skipped} malformed calendar event(s)`),
             "calendar/sync-rows",
           )
         }
+        if (mustStop()) return failed("remote-read")
+        savedAt = Date.now()
         const commit = await commitSync(rows, { ...answer, received: readable })
         received = commit.received
       } catch (error) {
-        recordUnknownError(error, "calendar/sync")
+        report(error, "calendar/sync")
         return failed("event-write")
       }
 
+      if (mustStop()) return ready("stale")
       saveRefreshProblems(answer.problems)
 
       // Event readiness is established by the committed replace. Activity is an
       // isolated fire-and-forget consequence and cannot change this outcome.
-      void refreshNewestPage({ force: true })
+      if (isSeen) void refreshNewestPage({ force: true })
 
       try {
         const held = new Map(
           calendars.map((calendar) => [calendar.id, calendar]),
         )
-        // Every name and date in ONE transaction, after (and separate from) the event
-        // commit: a failed rename never rolls the user's events back. Only the
-        // changed ones are written.
-        await updateUserCalendarNames(
-          answer.calendars.map(({ calendar: { id, name, lastUpdatedAt } }) => ({
+        const names = answer.calendars.map(
+          ({ calendar: { id, name, lastUpdatedAt } }) => ({
             id,
             name,
             // The date of the classes on this phone: it stays when they stay.
             lastUpdatedAt: received.has(id) ? lastUpdatedAt : undefined,
             subscriptionId: held.get(id)?.subscriptionId,
-          })),
+          }),
         )
+        if (mustStop()) return ready("stale")
+        // Every name and date in ONE transaction, after (and separate from) the event
+        // commit: a failed rename never rolls the user's events back. Only the
+        // changed ones are written.
+        await updateUserCalendarNames(names)
       } catch (error) {
-        recordUnknownError(error, "calendar/sync-names")
+        report(error, "calendar/sync-names")
         // The events are stored but a new name is not: retried like a failure.
-        recordRefreshFailure()
-        return { status: "events-ready", metadata: "stale", received }
+        if (isSeen) recordRefreshFailure()
+        return ready("stale", true)
       }
 
-      recordRefreshSuccess(calendars.map((calendar) => calendar.id))
-      return { status: "events-ready", metadata: "current", received }
+      if (isSeen) recordRefreshSuccess(calendars.map((calendar) => calendar.id))
+      return ready("current")
     } catch {
       // Token reads, remote fetches and unclear answers are recoverable. They never
       // enter the transactional replacement, so last-good offline rows remain intact.
       return failed("remote-read")
+    }
+  }
+  return { run, background }
+}
+
+/** In the background, the message that started the app leaves little time. */
+const BACKGROUND_REQUEST_MS = 10_000
+
+const askInBackground =
+  ({ until }: BackgroundLimits): AskServer =>
+  async ({ data }) => {
+    const last = Math.min(Date.now() + BACKGROUND_REQUEST_MS, until)
+    // Timers stand still while iOS stops the app. The clock decides, and the timer only
+    // ends the wait.
+    const checkTime = () => {
+      if (Date.now() >= last) throw new Error("The server took too long")
+    }
+    checkTime()
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // It ends here even when the request does not hear the end of its signal: every
+    // later refresh waits for this one.
+    const end = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(new Error("The server took too long"))
+      }, last - Date.now())
+    })
+    try {
+      const answer = await Promise.race([
+        calendarSyncV1ControllerSyncCalendarsWithStatuses(
+          { ...data, background: true },
+          { signal: controller.signal },
+        ),
+        end,
+      ])
+      checkTime()
+      return answer
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -211,13 +328,16 @@ const passThatAsks =
  * The refresh of `useSyncCalendars` without React. It never waits for the network: the
  * one of a screen does, when the phone is offline.
  */
-export const syncCalendars = (
-  options: CalendarSyncOptions = {},
-): Promise<CalendarSyncOutcome> =>
+export const syncCalendars = ({
+  background,
+  ...options
+}: BackgroundSyncOptions = {}): Promise<CalendarSyncOutcome> =>
   coordinateSync(
-    passThatAsks(({ data }) =>
-      calendarSyncV1ControllerSyncCalendarsWithStatuses(data),
-    ),
+    background === undefined
+      ? passThatAsks(({ data }) =>
+          calendarSyncV1ControllerSyncCalendarsWithStatuses(data),
+        )
+      : passThatAsks(askInBackground(background), background),
     options,
   )
 
