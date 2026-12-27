@@ -49,6 +49,14 @@ export const LoginForm = ({
         label={msgStr("password")}
         errorId={errorId}
         autoFocus={refused}
+        link={
+          resetLink &&
+          !backFromEmail && (
+            <PageLink small href={resetLink}>
+              {msgStr("tcForgotPassword")}
+            </PageLink>
+          )
+        }
         i18n={i18n}
       />
       <input
@@ -57,12 +65,10 @@ export const LoginForm = ({
         value={auth?.selectedCredential ?? ""}
       />
       <SubmitButton>{msgStr("tcSignIn")}</SubmitButton>
-      {resetLink && (
+      {resetLink && backFromEmail && (
         <QuietLine>
-          {backFromEmail && <PageText>{msgStr("tcNotChosenYet")}</PageText>}
-          <PageLink href={resetLink}>
-            {msgStr(backFromEmail ? "tcChoosePassword" : "tcForgotPassword")}
-          </PageLink>
+          <PageText>{msgStr("tcNotChosenYet")}</PageText>
+          <PageLink href={resetLink}>{msgStr("tcChoosePassword")}</PageLink>
         </QuietLine>
       )}
     </PostForm>

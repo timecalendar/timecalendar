@@ -179,7 +179,7 @@ describe("adding Google to an account that exists", () => {
     expect(
       screen.getByRole("link", { name: "Utiliser un autre compte" }),
     ).toBeVisible()
-    expect(screen.queryByRole("link", { name: /Première fois/ })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Créer un compte" })).toBeNull()
   })
 })
 

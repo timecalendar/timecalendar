@@ -74,7 +74,7 @@ export const WaitForEmail = ({
       </Button>
       <Stack>
         <PageText>{msgStr("tcNothingYet")}</PageText>
-        <QuietLine>
+        <QuietLine apart>
           <PageLink
             href={kcContext.url.loginAction}
             onClick={() => remember("asked", "again")}

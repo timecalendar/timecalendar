@@ -2,7 +2,14 @@ import Stack from "@mui/material/Stack"
 import type { ReactNode } from "react"
 
 /** A short question, then its links, on one line when there is room. */
-export const QuietLine = ({ children }: { children: ReactNode }) => (
+export const QuietLine = ({
+  apart,
+  children,
+}: {
+  /** Two links side by side, not a question and its link. */
+  apart?: boolean
+  children: ReactNode
+}) => (
   <Stack
     direction="row"
     useFlexGap
@@ -10,7 +17,7 @@ export const QuietLine = ({ children }: { children: ReactNode }) => (
       flexWrap: "wrap",
       alignItems: "center",
       justifyContent: "center",
-      columnGap: 4,
+      columnGap: apart ? 6 : 2,
     }}
   >
     {children}

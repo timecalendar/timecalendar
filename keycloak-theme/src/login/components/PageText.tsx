@@ -6,7 +6,7 @@ export const PageText = ({ children }: { children: ReactNode }) => (
   <Typography
     component="div"
     color="fg.muted"
-    sx={{ textAlign: "center", overflowWrap: "anywhere" }}
+    sx={{ textAlign: "center", textWrap: "balance", overflowWrap: "anywhere" }}
   >
     {children}
   </Typography>

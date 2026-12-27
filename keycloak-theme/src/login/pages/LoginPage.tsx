@@ -4,7 +4,9 @@ import { ButtonLink } from "../components/ButtonLink"
 import { OrDivider } from "../components/OrDivider"
 import { PageLayout } from "../components/PageLayout"
 import { PageLink } from "../components/PageLink"
+import { PageText } from "../components/PageText"
 import { ProviderButtons } from "../components/ProviderButtons"
+import { QuietLine } from "../components/QuietLine"
 import { ServerMessage } from "../components/ServerMessage"
 import { TryAnotherWay } from "../components/TryAnotherWay"
 import { isLinking } from "../lib/isLinking"
@@ -61,9 +63,12 @@ export const LoginPage = ({ kcContext, i18n }: PageProps<"login.ftl">) => {
         </ButtonLink>
       ) : (
         realm.registrationAllowed && (
-          <PageLink href={url.registrationUrl}>
-            {msgStr("tcCreateAccount")}
-          </PageLink>
+          <QuietLine>
+            <PageText>{msgStr("tcFirstTime")}</PageText>
+            <PageLink href={url.registrationUrl}>
+              {msgStr("tcCreateAccount")}
+            </PageLink>
+          </QuietLine>
         )
       )}
     </PageLayout>

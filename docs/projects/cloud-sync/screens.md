@@ -86,9 +86,9 @@ has no full stop. Pictures of every page and email: [login-pages](login-pages).
 
 | Step | FR | EN |
 | --- | --- | --- |
-| Sign in | Adresse e-mail, mot de passe, [Se connecter], [Première fois ? Créer un compte], [Mot de passe oublié ?] | Email address, password, [Sign in], [First time? Create an account], [Forgot password?] |
+| Sign in | Adresse e-mail, mot de passe, [Se connecter], [Mot de passe oublié ?], Première fois ? [Créer un compte] | Email address, password, [Sign in], [Forgot password?], First time? [Create an account] |
 | Create | Votre adresse e-mail. Mieux vaut une adresse personnelle que celle de l'école. [Recevoir le lien] | Your email address. A personal address is better than a school one. [Send me the link] |
-| Wait | **Regardez vos mails** {adresse}. Choisissez votre mot de passe, puis revenez ici. [C'est fait] Rien reçu ? Regardez dans les indésirables. [Renvoyer] [Changer d'adresse] | **Check your email** {address}. Choose your password, then come back here. [Done] Nothing yet? Check your spam folder. [Send again] [Change address] |
+| Wait | **Regardez vos mails** {adresse}. Ouvrez le lien, choisissez un mot de passe, puis revenez. [J'ai ouvert le lien] Rien reçu ? Regardez dans les indésirables. [Renvoyer] [Changer d'adresse] | **Check your email** {address}. Open the link, choose a password, then come back. [I opened the link] Nothing yet? Check your spam folder. [Send again] [Change address] |
 | In the browser, after the link | **Confirmez votre adresse** {adresse} [Continuer], then: **Choisissez un mot de passe** [Enregistrer] | **Confirm your address** {address} [Continue], then: **Choose a password** [Save] |
 | End, in the browser | **C'est prêt** Retournez dans TimeCalendar et entrez ce mot de passe. | **All set** Go back to TimeCalendar and enter this password. |
 | Back in the app | **Entrez le mot de passe que vous venez de choisir** Pas encore choisi ? [Choisir un mot de passe] | **Enter the password you just chose** Not chosen yet? [Choose a password] |
@@ -105,7 +105,7 @@ Messages, the same whether the account exists or not:
 | New password, option unticked | ☐ Déconnecter mes autres appareils | ☐ Sign out my other devices |
 | Blocked after several wrong passwords | Ce compte est bloqué pour le moment. Réessayez dans 15 minutes, ou écrivez à hello@timecalendar.app. | This account is blocked for now. Try again in 15 minutes, or write to hello@timecalendar.app. |
 | After "Mot de passe oublié ?" | Si cette adresse a un compte, un lien arrive. Choisissez votre mot de passe, puis entrez-le ici. | If this address has an account, a link is on its way. Choose your password, then enter it here. |
-| Google or Apple gives an address that already has an account | **Cette adresse a déjà un compte** {adresse}. Ajoutez Google et connectez-vous avec l'un ou l'autre. [Ajouter Google à ce compte] [Utiliser un autre compte] | **This address already has an account** {address}. Add Google and sign in with either one. [Add Google to this account] [Use another account] |
+| Google or Apple gives an address that already has an account | **Cette adresse a déjà un compte** {adresse}. Ajoutez Google pour l'ouvrir aussi de cette façon. [Ajouter Google à ce compte] [Utiliser un autre compte] | **This address already has an account** {address}. Add Google as one more way to open it. [Add Google to this account] [Use another account] |
 | That Google account already opens another account | **Ce compte Google est déjà utilisé** Il ouvre un autre compte TimeCalendar. | **This Google account is already used** It opens another TimeCalendar account. |
 | Another account is signed in, in this browser | **Un autre compte est ouvert ici** Déconnectez {adresse}, puis recommencez. | **Another account is open here** Sign out of {address}, then start again. |
 | An error page that knows no way back | Also: Vous pouvez fermer cette page. | Also: You can close this page. |
