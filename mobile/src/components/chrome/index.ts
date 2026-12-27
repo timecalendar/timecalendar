@@ -114,7 +114,7 @@ export {
 // @expo/ui — wrapper landed (A2 / TIM-131). The Settings screen is the first
 // `@expo/ui` consumer (discharging the theming-D6 deferral), so the boundary-only
 // note became a real wrapper body: `expo-ui.tsx` is the single import site for
-// `@expo/ui` (the universal `Host` + `Picker`), enforced by the chrome lint
+// `@expo/ui` (the universal `Picker`), enforced by the chrome lint
 // boundary. The wrapper stays thin — only the controls a consumer needs are
 // re-exported; the OS-chromed picker is not force-themed (ADR 010, design D4).
 //
@@ -129,7 +129,6 @@ export {
   type DateTimePickerProps,
 } from "@/components/chrome/date-time-picker"
 export {
-  Host,
   type MenuAction,
   type MenuComponentRef,
   MenuView,

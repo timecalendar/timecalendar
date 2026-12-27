@@ -1,4 +1,4 @@
-import { DatePicker, type DatePickerProps, Host } from "@expo/ui/swift-ui"
+import { DatePicker, type DatePickerProps } from "@expo/ui/swift-ui"
 import {
   datePickerStyle,
   disabled as disabledModifier,
@@ -8,6 +8,8 @@ import {
   type ModifierConfig,
   tint,
 } from "@expo/ui/swift-ui/modifiers"
+
+import { SwiftControlHost } from "@/components/chrome/swift-control-host"
 
 import type { DateTimePickerProps } from "./date-time-picker"
 
@@ -121,11 +123,10 @@ export function IosDateTimePicker({
   }
 
   return (
-    <Host
+    <SwiftControlHost
       matchContents={hugs ? true : { vertical: true }}
       {...(hugs ? { alignment } : {})}
       style={style}
-      ignoreSafeArea="all"
     >
       <DatePicker
         selection={value}
@@ -145,6 +146,6 @@ export function IosDateTimePicker({
         onDateChange={onDateChange}
         modifiers={modifiers}
       />
-    </Host>
+    </SwiftControlHost>
   )
 }

@@ -413,6 +413,7 @@
   "gallery.listRow.disabledValue": "Unavailable",
   "gallery.listRow.selected": "Paris",
   "gallery.listRow.selectedValue": "UTC+01:00",
+  "gallery.listRow.action": "Add a calendar",
   "gallery.listRow.destructive": "Delete calendar",
   "gallery.listRow.collapsed": "Year 1, collapsed",
   "gallery.listRow.expanded": "Year 2, expanded",

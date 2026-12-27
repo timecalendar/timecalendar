@@ -17,7 +17,8 @@ describe("the buttons of a number on iPhone", () => {
         nativeEvent: { actionName },
       })
     expect(stepper().props.testID).toBe("gallery-ios-stepper")
-    expect(stepper().props.accessibilityLabel).toMatch(/^N/u)
+    // The name is there once: a second one would come after a comma.
+    expect(stepper().props.accessibilityLabel).toMatch(/^N[^,]+$/u)
     expect(unit()).toMatch(/^10 /u)
     await press("increment")
     expect(unit()).toMatch(/^11 /u)

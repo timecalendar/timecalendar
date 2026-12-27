@@ -7,7 +7,7 @@ import {
   testID as composeTestID,
   fillMaxWidth,
 } from "@expo/ui/jetpack-compose/modifiers"
-import { Host, Picker, Text } from "@expo/ui/swift-ui"
+import { Picker, Text } from "@expo/ui/swift-ui"
 import {
   accessibilityIdentifier,
   pickerStyle,
@@ -16,6 +16,7 @@ import {
 import { Platform, StyleSheet } from "react-native"
 
 import { SeededComposeHost } from "@/components/chrome/compose-host"
+import { SwiftControlHost } from "@/components/chrome/swift-control-host"
 
 export type SegmentedControlOption<Value extends string> = {
   value: Value
@@ -60,7 +61,7 @@ function SwiftSegmentedControl<Value extends string>({
     if (option) onValueChange(option.value)
   }
   return (
-    <Host
+    <SwiftControlHost
       matchContents={{ vertical: true }}
       style={styles.host}
       testID={testID}
@@ -84,7 +85,7 @@ function SwiftSegmentedControl<Value extends string>({
           </Text>
         ))}
       </Picker>
-    </Host>
+    </SwiftControlHost>
   )
 }
 

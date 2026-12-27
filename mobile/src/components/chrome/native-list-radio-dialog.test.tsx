@@ -151,6 +151,7 @@ describe("NativeListRadioDialog on android", () => {
       ).toMatchObject({
         surfaceContainerHigh: ground,
         primary: Colors[scheme].actionText,
+        onSecondaryContainer: Colors[scheme].onPrimarySoft,
       })
       expect(view.getByTestId("dialog-b").props.background).toBe(
         composite(Colors[scheme].primarySoft, ground),

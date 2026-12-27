@@ -319,6 +319,16 @@ const zoneOffsetTrapImportPattern = {
   message: zoneOffsetTrapMessage,
 }
 
+// The safe area moves a SwiftUI control that sits among React Native views (see
+// swift-control-host.tsx). The bare host is for what is SwiftUI on its own. The
+// universal one is the same host on iPhone.
+const bareSwiftHostImportPattern = {
+  regex: "^@expo/ui(/swift-ui)?$",
+  importNames: ["Host"],
+  message:
+    "Use SwiftControlHost from @/components/chrome/swift-control-host: the bare Host draws a control in the wrong place once it goes under the title bar.",
+}
+
 // Route files are entrypoints, not modules. Named (rather than inlined in the
 // block that applies it) because several blocks re-include it: any block that
 // re-sets `no-restricted-imports` for files under src/ has to carry it forward,
@@ -403,6 +413,14 @@ const restrictedImports = (
     ],
   },
 ]
+
+const chromeSeamOptions = {
+  banChromeSeam: false,
+  banDesignDeepImports: false,
+  banChromeDeepImports: false,
+  banSymbolView: false,
+  banDesignBarrel: true,
+}
 
 const restrictedGlobals = [
   {
@@ -778,14 +796,21 @@ export default defineConfig({
     // may import a design leaf, never the @/design barrel.
     importsBlock(
       ["src/components/chrome/**"],
-      restrictedImports([routeEntrypointImportPattern], {
-        banChromeSeam: false,
-        banDesignDeepImports: false,
-        banChromeDeepImports: false,
-        banSymbolView: false,
-        banDesignBarrel: true,
-      }),
+      restrictedImports(
+        [routeEntrypointImportPattern, bareSwiftHostImportPattern],
+        chromeSeamOptions,
+      ),
       ["**/*.gallery.tsx", "**/*.gallery.test.tsx"],
+    ),
+    // Whole SwiftUI screens and sheets, which need the safe area, and the wrapper.
+    importsBlock(
+      [
+        "src/components/chrome/native-list.tsx",
+        "src/components/chrome/native-list-numeric-editor.tsx",
+        "src/components/chrome/native-text-entry-dialog-ios.tsx",
+        "src/components/chrome/swift-control-host.tsx",
+      ],
+      restrictedImports([routeEntrypointImportPattern], chromeSeamOptions),
     ),
     // The Activity data sublayer is the single issuer of calendar-log
     // requests (TIM-397).

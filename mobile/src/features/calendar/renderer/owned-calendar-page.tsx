@@ -67,6 +67,8 @@ const REPEAT_INSET = 2
 const REPEAT_ROOM = REPEAT_SIZE + REPEAT_INSET
 /** A tile without room for a short word beside the symbol leaves it out. */
 const REPEAT_MIN_WIDTH = 48
+/** The least gap between the title and the symbol. */
+const REPEAT_GAP = 2
 const PIXEL_RATIO = PixelRatio.get()
 const PAGE_PLATFORM = Platform.OS === "ios" ? "ios" : "android"
 const MINIMUM_TARGET = PAGE_PLATFORM === "ios" ? 44 : 48
@@ -387,6 +389,39 @@ function tileWidth(tile: PageTileV1, columnWidth: number) {
   )
 }
 
+/** The width that a line of text has in a tile of `width` points. */
+function tileTextWidth(tile: PageTileV1, width: number) {
+  return (
+    width -
+    2 * TILE_PADDING_HORIZONTAL -
+    TILE_STRIPE_WIDTH -
+    2 * tileBorderWidth(tile)
+  )
+}
+
+/**
+ * The title of a tile that has the symbol of a repetition. Undefined when it has none: the
+ * title keeps the room of a tile that is too small for both.
+ */
+function titleBesideRepeat(
+  tile: PageTileV1,
+  box: { width: number; height: number; lines: number; place: string },
+  fontSize: number,
+) {
+  if (!tile.repeats || box.width < REPEAT_MIN_WIDTH) return undefined
+  if (box.height < REPEAT_SIZE + 2 * REPEAT_INSET) return undefined
+  const symbolStart =
+    tileTextWidth(tile, box.width) + TILE_PADDING_HORIZONTAL - REPEAT_ROOM
+  // A place takes the second of two lines.
+  const onOneLine = box.lines === 1 || (box.lines === 2 && box.place !== "")
+  return titleBesideSymbol(
+    tile.title,
+    symbolStart - REPEAT_GAP,
+    fontSize,
+    onOneLine,
+  )
+}
+
 /**
  * The lines of the place in a tile of `lines` text lines; the title has the others. Both
  * limits together are the height of the tile, so the system ends a text that is cut with
@@ -413,20 +448,23 @@ function placeLineCount(
   )
 }
 
-/** The title of a tile, then its place when `width` and `lines` leave room for it. */
+/**
+ * The title of a tile, then its place when there is one. `besideRepeat` is the title with its
+ * first line before the symbol of a repetition, when the tile has that symbol.
+ */
 function TileTexts({
   tile,
   width,
   lines,
-  showsPlace,
-  showsRepeat,
+  place,
+  besideRepeat,
   fontScale,
 }: {
   tile: PageTileV1
   width: number
   lines: number
-  showsPlace: boolean
-  showsRepeat: boolean
+  place: string
+  besideRepeat: string | undefined
   fontScale: number
 }) {
   const lineHeight = cappedLineHeight(
@@ -435,38 +473,25 @@ function TileTexts({
     TILE_MAX_FONT_SCALE,
   )
   const textScale = Math.min(fontScale, TILE_MAX_FONT_SCALE)
-  const textWidth =
-    width -
-    2 * TILE_PADDING_HORIZONTAL -
-    TILE_STRIPE_WIDTH -
-    2 * tileBorderWidth(tile)
-  const besideRepeat =
-    showsRepeat && lines > 1
-      ? titleBesideSymbol(
-          tile.title,
-          textWidth,
-          REPEAT_ROOM,
-          TILE_FONT_SIZE * textScale,
-        )
-      : undefined
+  const textWidth = tileTextWidth(tile, width)
   const title = besideRepeat ?? tile.title
-  const place = showsPlace && tile.location ? drawnPlace(tile.location) : ""
   const placeLines =
     place === "" ? 0 : placeLineCount(title, place, textWidth, lines, textScale)
+  const titleLines = lines - placeLines
   return (
     <>
       <ThemedText
         accessible={false}
         type="captionSmall"
-        numberOfLines={lines - placeLines}
+        numberOfLines={titleLines}
         ellipsizeMode="tail"
         maxFontSizeMultiplier={TILE_MAX_FONT_SCALE}
         style={[
           styles.tileText,
           styles.tileTitle,
           tile.canceled && styles.tileTitleCanceled,
-          showsRepeat &&
-            besideRepeat === undefined &&
+          besideRepeat !== undefined &&
+            titleLines === 1 &&
             styles.tileTitleBesideRepeat,
           { color: tile.appearance.foreground, lineHeight },
         ]}
@@ -539,11 +564,6 @@ function TileContent({
     tile.checklist.total > 0 &&
     settledHeight >= 40 &&
     width >= 28
-  // The title keeps the room of a tile that is too small for both.
-  const showsRepeat =
-    tile.repeats &&
-    width >= REPEAT_MIN_WIDTH &&
-    settledHeight >= REPEAT_SIZE + 2 * REPEAT_INSET
   // The ring is 12–14pt tall plus its corner inset: dropping one text line is
   // 1–3pt short on medium tiles, so the text budget ends above the ring.
   const ringReserve = (width < 48 ? 12 : 14) + Spacing.one + 2
@@ -562,17 +582,24 @@ function TileContent({
         ),
       )
     : allLines
+  const place =
+    !narrow && lines >= 2 && tile.location ? drawnPlace(tile.location) : ""
+  const besideRepeat = titleBesideRepeat(
+    tile,
+    { width, height: settledHeight, lines, place },
+    TILE_FONT_SIZE * textScale,
+  )
   return (
     <>
       <TileTexts
         tile={tile}
         width={width}
         lines={narrow ? Math.min(lines, 2) : lines}
-        showsPlace={!narrow && lines >= 2}
-        showsRepeat={showsRepeat}
+        place={place}
+        besideRepeat={besideRepeat}
         fontScale={fontScale}
       />
-      {showsRepeat && (
+      {besideRepeat !== undefined && (
         <View pointerEvents="none" style={styles.tileRepeat}>
           <Icon
             ios="repeat"

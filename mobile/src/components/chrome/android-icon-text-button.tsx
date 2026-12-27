@@ -30,8 +30,9 @@ const ICON_GAP = 8
 
 /**
  * Android: a quiet action inside a Compose view that is already there, under the field that
- * it fills in. Its icon lines up with the one of `AndroidDateButtonContent`. Only the icon
- * is pink: on the tint of a dialog, words of that color are too hard to read.
+ * it fills in. Its icon lines up with the one of `AndroidDateButtonContent`. Both take the
+ * color that Material gives to words on the tint of a picked choice, where `primary` is too
+ * weak for them.
  */
 export function AndroidIconTextButtonContent({
   icon,
@@ -43,7 +44,7 @@ export function AndroidIconTextButtonContent({
   return (
     <TextButton
       onClick={onPress}
-      colors={{ contentColor: palette.onSurface }}
+      colors={{ contentColor: palette.onSecondaryContainer }}
       contentPadding={{ start: 12, top: 8, end: 12, bottom: 8 }}
       modifiers={[
         defaultMinSize({ minHeight: MIN_HEIGHT }),
@@ -53,7 +54,7 @@ export function AndroidIconTextButtonContent({
       <Row verticalAlignment="center">
         <MaterialIcon
           source={materialSymbolSource(icon)}
-          tint={palette.primary}
+          tint={palette.onSecondaryContainer}
           size={ICON_SIZE}
         />
         <MaterialText
