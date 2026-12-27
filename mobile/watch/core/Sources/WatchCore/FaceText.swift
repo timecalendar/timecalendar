@@ -23,6 +23,9 @@ public struct FaceText: Equatable, Sendable {
   /// What the small shapes put beside the hour: the room, the number of classes when several begin
   /// together, or nothing.
   public private(set) var small: String?
+  /// The beginnings of a room, the longest first, for when the whole one does not fit:
+  /// "Amphi 2, Bâtiment…", then "Amphi 2…".
+  public private(set) var smallCuts: [String] = []
   /// Instead of all the rest, when there is no class to show.
   public private(set) var message: String?
   /// The same for the small shapes.
@@ -104,7 +107,31 @@ public struct FaceText: Equatable, Sendable {
       small = words.classes(choice.others + 1)
     } else {
       small = room
+      smallCuts = room.map(Self.beginnings) ?? []
     }
+  }
+
+  /// Cut between two words. "Amphi…" says nothing: a beginning has a digit, or two words.
+  private static func beginnings(of room: String) -> [String] {
+    func isBreak(_ character: Character) -> Bool {
+      character.isWhitespace || character == "," || character == ";"
+    }
+    func isWritten(_ character: Character) -> Bool { character.isLetter || character.isNumber }
+
+    var cuts: [String] = []
+    // No small shape has the place for 40 characters.
+    for end in room.indices.prefix(40) where isBreak(room[end]) {
+      var beginning = room[..<end]
+      // Nothing that separates before the "…", such as the "-" of "Amphi 2 - Bâtiment A".
+      while let last = beginning.last, !isWritten(last), !")]".contains(last) {
+        beginning.removeLast()
+      }
+      let words = beginning.split(whereSeparator: isBreak).filter { $0.contains(where: isWritten) }
+      guard words.count > 1 || beginning.contains(where: \.isNumber) else { continue }
+      let cut = String(beginning) + "…"
+      if cuts.last != cut { cuts.append(cut) }
+    }
+    return cuts.reversed()
   }
 
   private mutating func tell(_ hour: String, spoken: String) {

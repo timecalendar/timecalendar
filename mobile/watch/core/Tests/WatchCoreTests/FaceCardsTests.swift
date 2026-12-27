@@ -7,9 +7,11 @@ import Testing
   private let watch = WatchWords(.french, TimeZone(identifier: "Europe/Paris")!)
   private let monday = instant("2026-12-14T00:00:00+01:00")
 
-  private func event(_ uid: String, _ start: Date, minutes: Double) -> WatchEvent {
+  private func event(
+    _ uid: String, _ start: Date, minutes: Double, room: String = "B204"
+  ) -> WatchEvent {
     WatchEvent(
-      uid: uid, title: uid, location: "B204", startsAt: start, endsAt: start + minutes * 60,
+      uid: uid, title: uid, location: room, startsAt: start, endsAt: start + minutes * 60,
       color: "#3F51B5", isExam: false, teachers: [], tasksLeft: 0)
   }
 
@@ -137,6 +139,50 @@ import Testing
     #expect(notes(monday + 36_000 + 660) == ["Fin"])
     #expect(notes(monday + 86_400) == ["Mer. 23 déc.", "23 déc."])
     #expect(notes(monday + 5 * 86_400) == ["Mer."])
+  }
+
+  @Test(arguments: [
+    (
+      "Amphi 2, Bâtiment Portalis, Campus Sud",
+      [
+        "Amphi 2, Bâtiment Portalis, Campus…", "Amphi 2, Bâtiment Portalis…", "Amphi 2, Bâtiment…",
+        "Amphi 2…",
+      ]
+    ),
+    // One word without a digit says nothing.
+    ("Bâtiment Portalis", []),
+    ("Amphi - Portalis", []),
+    ("B204", []),
+    ("Amphi A Portalis", ["Amphi A…"]),
+    ("B204 Portalis", ["B204…"]),
+    // No separator before the "…".
+    ("Amphi 2 - Bâtiment A", ["Amphi 2 - Bâtiment…", "Amphi 2…"]),
+    ("Amphi 2 (Portalis)", ["Amphi 2…"]),
+    ("Amphi (2) / Portalis", ["Amphi (2)…"]),
+    ("A101,A102;A103", ["A101,A102…", "A101…"]),
+  ])
+  func aRoomIsCutBetweenTwoWords(_ room: String, _ cuts: [String]) {
+    let event = event("a", monday + 36_000, minutes: 60, room: room)
+    let text = FaceText(Face(at: monday, document([event])), watch)
+    #expect(text.small == room)
+    #expect(text.smallCuts == cuts)
+  }
+
+  @Test func aLongListOfRoomsHasFewBeginnings() {
+    let rooms = (100..<200).map { "A\($0)" }.joined(separator: ", ")
+    let event = event("a", monday + 36_000, minutes: 60, room: rooms)
+    let cuts = FaceText(Face(at: monday, document([event])), watch).smallCuts
+    #expect(cuts.first == "A100, A101, A102, A103, A104, A105…")
+    #expect(cuts.last == "A100…")
+  }
+
+  /// The beginning of "2 cours" would be the room of nobody.
+  @Test func theNumberOfClassesIsNeverCut() {
+    let ten = monday + 36_000
+    let text = FaceText(
+      Face(at: monday, document([event("a", ten, minutes: 60), event("b", ten, minutes: 60)])), watch)
+    #expect(text.small == "2 cours")
+    #expect(text.smallCuts == [])
   }
 
   @Test func aLockedWatchDoesNotSayTheNameNorTheRoom() {

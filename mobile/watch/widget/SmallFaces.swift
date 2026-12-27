@@ -9,14 +9,15 @@ private struct SmallText {
   /// "AM" or "PM", with the 12-hour clock.
   let half: String?
   let notes: [String]
-  /// Null also while the watch hides the room.
-  let room: String?
+  /// The room or the number of classes, then the beginnings of the room, the longest first. Empty
+  /// also while the watch hides the room.
+  let rooms: [String]
 
   init?(_ card: FaceCard, isPrivate: Bool) {
     guard let hour = card.text.hourParts else { return nil }
     (digits, half) = hour
     notes = card.text.notes
-    room = isPrivate ? nil : card.text.small
+    rooms = isPrivate ? [] : [card.text.small].compactMap { $0 } + card.text.smallCuts
   }
 
   var hour: String { [digits, half].compactMap { $0 }.joined(separator: " ") }
@@ -25,8 +26,9 @@ private struct SmallText {
   static func opens(_ card: FaceCard) -> WatchEvent? { card.others == 0 ? card.event : nil }
 }
 
-/// The hour in the middle, its day above, the room below. A room that does not fit is left out. A
-/// number of classes that does not fit is a sign with the number.
+/// The hour in the middle, its day above, the room below. The room matters more than "AM" or "PM",
+/// and is left out only when none of its beginnings fits. A number of classes that does not fit is a
+/// sign with the number.
 struct CircularFace: View {
   let card: FaceCard
   @Environment(\.redactionReasons) private var redaction
@@ -76,32 +78,39 @@ struct CircularFace: View {
   private struct Rows {
     let above: String?
     let below: Text?
-    var isSmall = false
+    /// Of the line below, as a part of the width, when the usual one is too large.
+    var size: CGFloat?
   }
 
   /// The most complete first.
   private func choices(_ text: SmallText) -> [Rows] {
-    let above: [String?] = text.notes.isEmpty ? [nil] : text.notes
+    let notes: [String?] = text.notes.isEmpty ? [nil] : text.notes
+    // Beside a room, "PM" has only the place of the day.
+    var above = text.notes.isEmpty ? [text.half] : notes
+    if card.others == 0, text.notes.isEmpty, text.half != nil { above.append(nil) }
     var choices: [Rows] = []
-    if let room = text.room {
-      // "PM" has a line of its own, so it leaves no place for both a day and a room.
-      for note in above where note == nil || text.half == nil {
-        choices.append(Rows(above: note ?? text.half, below: Text(verbatim: room)))
-        choices.append(Rows(above: note ?? text.half, below: Text(verbatim: room), isSmall: true))
+    for room in text.rooms {
+      for line in above {
+        choices.append(Rows(above: line, below: Text(verbatim: room)))
+        choices.append(Rows(above: line, below: Text(verbatim: room), size: 0.2))
       }
-      if card.others > 0 {
-        let number = Text("\(Image(systemName: "square.stack.fill")) \(card.others + 1)")
-        choices += above.map { Rows(above: $0 ?? text.half, below: number) }
+      // "Amphi 12" and "Amphi 2…" need it.
+      if card.others == 0 {
+        choices.append(Rows(above: above.last ?? nil, below: Text(verbatim: room), size: 0.17))
       }
     }
-    return choices + above.map { Rows(above: $0, below: text.half.map { Text(verbatim: $0) }) }
+    if card.others > 0, !text.rooms.isEmpty {
+      let number = Text("\(Image(systemName: "square.stack.fill")) \(card.others + 1)")
+      choices += above.map { Rows(above: $0, below: number) }
+    }
+    return choices + notes.map { Rows(above: $0, below: text.half.map { Text(verbatim: $0) }) }
   }
 
   private func rows(_ rows: Rows, _ hour: String, _ width: CGFloat) -> some View {
-    let (above, below, isSmall) = (rows.above, rows.below, rows.isSmall)
+    let (above, below) = (rows.above, rows.below)
     let hasThree = (above != nil || card.isToCheck) && below != nil
     // The circle is narrower where the first and the last lines are.
-    let edge = width * (hasThree ? 0.15 : isSmall ? 0.07 : 0.1)
+    let edge = width * (hasThree ? 0.15 : rows.size == nil ? 0.1 : 0.07)
     return VStack(spacing: -width * 0.03) {
       if above != nil || card.isToCheck {
         HStack(spacing: 1) {
@@ -117,7 +126,7 @@ struct CircularFace: View {
         .widgetAccentable()
       if let below {
         below
-          .font(.system(size: width * (isSmall ? 0.2 : hasThree ? 0.22 : 0.25), weight: .medium))
+          .font(.system(size: width * (rows.size ?? (hasThree ? 0.22 : 0.25)), weight: .medium))
           .padding(.horizontal, edge)
       }
     }
@@ -142,7 +151,7 @@ struct CornerFace: View {
   /// Nothing to say but the hour: an empty label would still take its place.
   private var isAlone: Bool {
     guard let text = SmallText(card, isPrivate: redaction.contains(.privacy)) else { return false }
-    return text.notes.isEmpty && text.half == nil && text.room == nil && !card.isToCheck
+    return text.notes.isEmpty && text.half == nil && text.rooms.isEmpty && !card.isToCheck
   }
 }
 
@@ -168,13 +177,12 @@ struct CornerLabel: View {
 
   var body: some View {
     if let text = SmallText(card, isPrivate: redaction.contains(.privacy)) {
-      let (long, short) = (text.notes.first, text.notes.last)
+      let notes: [String?] = text.notes.isEmpty ? [nil] : text.notes
+      let labels: [Text] =
+        text.rooms.flatMap { room in notes.map { label([$0, text.half], room) } }
+        + [label([notes.last ?? nil, text.half])]
       ViewThatFits(in: .horizontal) {
-        if let room = text.room {
-          if long != short { label([long, text.half], room) }
-          label([short, text.half], room)
-        }
-        label([short, text.half])
+        ForEach(labels.indices, id: \.self) { labels[$0] }
       }
     } else {
       label([card.text.shortMessage])
@@ -217,6 +225,6 @@ struct InlineFace: View {
       return [card.text.message ?? "", card.text.shortMessage ?? ""]
     }
     let hours = text.notes.isEmpty ? [text.hour] : text.notes.map { "\($0) \(text.hour)" }
-    return (text.room.map { room in hours.map { "\($0), \(room)" } } ?? []) + hours
+    return text.rooms.flatMap { room in hours.map { "\($0), \(room)" } } + hours
   }
 }
