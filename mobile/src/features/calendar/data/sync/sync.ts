@@ -55,7 +55,7 @@ export interface UseSyncCalendars {
 
 interface SyncPass {
   run: () => Promise<CalendarSyncOutcome>
-  backgroundUntil?: number
+  backgroundUntil: number | undefined
 }
 
 interface HeldPass {
