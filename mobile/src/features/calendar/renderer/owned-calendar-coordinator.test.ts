@@ -179,15 +179,11 @@ describe("useOwnedCalendarCoordinator", () => {
     // last place, even when all of them wait for the view.
     it.each([
       [
-        "a finger is on the timeline",
+        "the student drags",
         (result: { current: ReturnType<typeof useOwnedCalendarCoordinator> }) =>
-          result.current.nativeScrollGesture.handlers.onBegin?.(
-            {} as Parameters<
-              NonNullable<
-                typeof result.current.nativeScrollGesture.handlers.onBegin
-              >
-            >[0],
-          ),
+          (result.current.onScroll as unknown as (event: object) => void)({
+            nativeEvent: { eventName: "onScrollBeginDrag" },
+          }),
       ],
       [
         "a zoom command",
