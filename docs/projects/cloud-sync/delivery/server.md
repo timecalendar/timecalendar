@@ -3,8 +3,8 @@
 Run `cloud-sync-server-1`, 2026-12-24 to 2026-12-26. Backend: T3 Code delegated tasks, at most 3 workers at once. The mandate is in the
 [README](../README.md#delivery), the order and the reviews are in the [roadmap](../roadmap.md).
 
-**State: the ten tickets are on `main`, and so is every repair that was needed before accounts open. The switches are off
-everywhere until T39.** What another thread still has to do is in [Before accounts open](#before-accounts-open).
+**State: the ten tickets are on `main`, and so is every repair that was needed before accounts open. Accounts are on in
+preprod since 2026-12-26 (T39) and off in production.** What another thread still has to do is in [Before accounts open](#before-accounts-open).
 
 ## Tickets
 
