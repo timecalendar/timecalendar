@@ -1,6 +1,7 @@
 // The screens that ci-mobile-watch.yml takes pictures of: fixed documents and fixed hours, with
 // made-up classes. Writes the documents in a folder, then prints one line for each picture:
 // its name, the region of the watch, then the variables that app/Screens/Picture.swift reads.
+// The first line has none: it is the real app, that has received nothing.
 //
 //   node scenes.mjs <folder>
 import fs from "node:fs"
@@ -171,6 +172,11 @@ function scenesOf(locale) {
     algo: { startsAt: at(14, "13:30"), endsAt: at(14, "15:00") },
     maths: { startsAt: at(14, "14:10"), endsAt: at(14, "15:15") },
   })
+  // Three classes in progress are the last ones of the day.
+  const lastOnes = change("last-ones", {
+    maths: { startsAt: at(14, "14:30"), endsAt: at(14, "17:30") },
+    english: { startsAt: at(15, "08:00"), endsAt: at(15, "08:45") },
+  })
   const fresh = write("fresh", { ...base, refreshedAt: at(22, "06:30") })
   const newer = write("newer", { version: 2 })
 
@@ -178,6 +184,11 @@ function scenesOf(locale) {
     PICTURE_AT: moment,
     PICTURE_DOCUMENTS: documents,
     ...more,
+  })
+  // Tomorrow has two events, and both end before they begin.
+  const dayToCheck = change("day-to-check", {
+    unnamed: { endsAt: at(15, "08:00") },
+    law: { endsAt: at(15, "08:00") },
   })
   return {
     "01-before": scene(at(14, "07:30")),
@@ -211,6 +222,10 @@ function scenesOf(locale) {
     // The list: what was open is not in the document any more.
     "25-all-day-gone": scene(at(14, "09:00"), { PICTURE_OPEN: "all day" }),
     "26-four-in-progress": scene(at(14, "14:30"), {}, crowded),
+    // The warning at the top names the day that has no line.
+    "27-day-to-check": scene(at(14, "17:00"), {}, dayToCheck),
+    "28-not-read": scene(at(14, "09:00"), { PICTURE_NOT_READ: "1" }, ""),
+    "29-last-in-progress": scene(at(14, "14:45"), {}, lastOnes),
     "30-scrolled": scene(at(14, "09:00"), { PICTURE_TOP: "event exam" }),
     "31-scrolled-tomorrow": scene(at(14, "09:00"), {
       PICTURE_TOP: "event unnamed",
@@ -224,6 +239,7 @@ function scenesOf(locale) {
 // The second one has the 12-hour clock.
 const REGIONS = { fr: "fr_FR", en: "en_US" }
 
+console.log("fr-usual-00-start\tfr_FR")
 for (const locale of ["fr", "en"])
   for (const [size, more] of [
     ["usual", {}],

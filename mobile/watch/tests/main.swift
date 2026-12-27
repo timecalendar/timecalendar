@@ -7,7 +7,19 @@ import WatchCore
 final class FalseSession: PhoneSession {
   var isActivated = true
   var hasContentPending = false
-  var receivedApplicationContext: [String: Any] = [:]
+  /// A read of the context that began does not end before `letRead`.
+  private let reading = DispatchSemaphore(value: 1)
+  func holdReads() { reading.wait() }
+  func letRead() { reading.signal() }
+  private var context: [String: Any] = [:]
+  var receivedApplicationContext: [String: Any] {
+    get {
+      reading.wait()
+      defer { reading.signal() }
+      return context
+    }
+    set { context = newValue }
+  }
   var answers: [[String: Any]] = []
   var activations = 0
   func activate() { activations += 1 }
@@ -18,6 +30,7 @@ final class FalseDisk: @unchecked Sendable {
   var data: Data?
   var isLocked = false
   var isFull = false
+  var isFailing = false
   private let writing = DispatchSemaphore(value: 1)
 
   /// A write that began does not end before `letWrite`.
@@ -28,6 +41,7 @@ final class FalseDisk: @unchecked Sendable {
     DocumentFile(
       read: { [self] in
         if isLocked { throw CocoaError(.fileReadNoPermission) }
+        if isFailing { throw CocoaError(.fileReadUnknown) }
         guard let data else { throw CocoaError(.fileReadNoSuchFile) }
         return data
       },
@@ -207,6 +221,7 @@ await test("the background task waits for the session, for what is on its way, a
   Task {
     try await Task.sleep(for: .milliseconds(200))
     watch.session.isActivated = true
+    watch.receiver.activated()
     try await Task.sleep(for: .milliseconds(200))
     watch.receiver.received(late)
     watch.session.hasContentPending = false
@@ -250,6 +265,45 @@ await test("a second document during a slow write: the background task waits for
   watch.session.hasContentPending = false
   expect(try await task.isOver(after: 300), true)
   expect(watch.disk.data, Data(document(2).utf8))
+}
+
+await test("the background task waits for the last context, also when the system is slow to give it") {
+  let disk = FalseDisk()
+  disk.data = Data(document(4).utf8)
+  let watch = Watch(disk)
+  watch.session.isActivated = false
+  watch.session.receivedApplicationContext = try message(document(5))
+  watch.receiver.refresh()
+  let task = BackgroundTask(watch)
+
+  // The session is active before the receiver is told.
+  watch.session.isActivated = true
+  expect(try await task.isOver(after: 200), false)
+
+  watch.session.holdReads()
+  Task.detached { watch.receiver.activated() }
+  expect(try await task.isOver(after: 200), false)
+  watch.session.letRead()
+  expect(try await task.isOver(after: 200), true)
+  expect(watch.disk.data, Data(document(5).utf8))
+}
+
+await test("a read that failed is tried again, and what arrived is kept") {
+  let watch = Watch()
+  watch.disk.data = Data(document(4).utf8)
+  watch.disk.isFailing = true
+  watch.receiver.received(try message(document(5)))
+  await watch.receiver.finishDeliveries()
+  expect(watch.shown?.hasReadFailed, true)
+  expect(watch.shown?.document == nil, true)
+  expect(watch.kept, [])
+
+  watch.disk.isFailing = false
+  watch.receiver.refresh()
+  await watch.receiver.finishDeliveries()
+  expect(watch.shown?.hasReadFailed, false)
+  expect(watch.shown?.document?.revision, 5)
+  expect(watch.kept, [5])
 }
 
 await test("an activation that fails ends the background task, and is asked again at the next") {

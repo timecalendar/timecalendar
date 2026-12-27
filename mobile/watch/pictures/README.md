@@ -2,7 +2,8 @@
 
 `scenes.mjs` writes made-up documents, each with the hour when the picture is taken, in French and
 in English, with the usual and the largest text. `take.sh` starts the watch app once per scene and
-takes its screen. `ci-mobile-watch.yml` does it on the smallest and the largest watch.
+takes its screen. `check.mjs` then refuses a picture that is missing, black, or the clock face.
+`ci-mobile-watch.yml` does it on the smallest and the largest watch.
 
 - **A new scene** is a line of `scenes.mjs`. Its names, rooms and people are made up.
 - **The app shows them** through `app/Screens/Picture.swift`, which needs the compilation condition
@@ -12,3 +13,5 @@ takes its screen. `ci-mobile-watch.yml` does it on the smallest and the largest 
 ```sh
 mobile/watch/pictures/take.sh <watch udid> <bundle id> <folder> fr-usual   # the names that contain it
 ```
+
+`../pictures.test.ts` runs both scripts with a false simulator.

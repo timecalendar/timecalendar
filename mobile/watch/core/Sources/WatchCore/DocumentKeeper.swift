@@ -10,6 +10,8 @@ public final class DocumentKeeper {
     public fileprivate(set) var document: WatchDocument?
     /// The stored file cannot be read before the first unlock that follows a restart.
     public fileprivate(set) var isLocked = false
+    /// The disk gave an error. The next `refresh` can succeed.
+    public fileprivate(set) var hasReadFailed = false
     /// The iPhone sent a document that this version of the app does not know.
     public fileprivate(set) var needsUpdate = false
 
@@ -34,6 +36,8 @@ public final class DocumentKeeper {
   private var waiting: [Data] = []
   /// The newest revision of the file and of what was received.
   private var newest: Int64?
+  /// The highest revision that this version of the app does not know.
+  private var newestUnknown: Int64?
   /// Received, and not in the file.
   private var unsaved: (data: Data, revision: Int64)?
 
@@ -64,6 +68,7 @@ public final class DocumentKeeper {
     guard !hasReadFile else { return }
     let content = file?.content ?? .nothing
     holding.isLocked = content == .locked
+    holding.hasReadFailed = content == .readFailed
     switch content {
     case .locked, .readFailed:
       return
@@ -73,7 +78,11 @@ public final class DocumentKeeper {
     case .newerVersion(let revision):
       holding.needsUpdate = true
       newest = revision
-    case .nothing, .unreadable:
+      newestUnknown = revision
+    case .unreadable(let revision):
+      // One less: the same document, sent again, repairs the file.
+      newest = revision.map { max($0, 1) - 1 }
+    case .nothing:
       break
     }
     hasReadFile = true
@@ -84,11 +93,14 @@ public final class DocumentKeeper {
     switch Arrival(data, stored: newest) {
     case .keep(let document):
       holding.document = document
-      holding.needsUpdate = false
+      if document.revision > newestUnknown ?? .min { holding.needsUpdate = false }
       newest = document.revision
       unsaved = (data, document.revision)
     case .needsUpdate:
+      let revision = Reading.revision(of: data)
+      if let revision, let newest, revision <= newest { return }
       holding.needsUpdate = true
+      newestUnknown = [newestUnknown, revision].compactMap { $0 }.max()
     case .notNewer, .unreadable:
       break
     }

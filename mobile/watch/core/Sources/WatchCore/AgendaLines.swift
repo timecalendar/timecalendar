@@ -51,16 +51,19 @@ extension Agenda {
       return AgendaLine.Content.allDayBeforeNext([first.event] + others, first.distance)
     }
     let inProgress = days.first?.inProgress ?? []
-    // The others come just after the next class.
-    let above = next == nil ? inProgress : Array(inProgress.prefix(isLargestText ? 1 : 2))
+    // The others come just after the next class, if it is on the same day.
+    let above =
+      nextDay == days.first ? Array(inProgress.prefix(isLargestText ? 1 : 2)) : inProgress
+    // The notice above the list already names this day.
+    let named = before.first { $0.day == dayToCheck && $0.rows == [.notCertain] }
     // A class in progress is enough above the next one.
-    let isGatheredFirst = before.allSatisfy(\.rows.isEmpty)
+    let isGatheredFirst = before.allSatisfy { $0.rows.isEmpty || $0 == named }
 
     var lines: [AgendaLine] = []
     if isGatheredFirst, let day = before.first, let gatheredLine {
       lines.append(AgendaLine(day: day.day, distance: day.distance, content: gatheredLine))
     }
-    for day in days {
+    for day in days where day != named {
       let isBeforeNext = before.contains(day)
       var contents: [AgendaLine.Content] = []
       for row in day.rows {

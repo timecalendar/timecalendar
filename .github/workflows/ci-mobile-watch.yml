@@ -173,13 +173,7 @@ jobs:
               "com.apple.CoreSimulator.SimDeviceType.Apple-Watch-$1" "$2")"
             xcrun simctl bootstatus "$watch" -b > /dev/null
             xcrun simctl install "$watch" "$app"
-            xcrun simctl launch "$watch" "$id"
-            sleep 10
-            xcrun simctl io "$watch" screenshot "$screens/start.png"
-            # An app that crashed is not in this list any more.
-            xcrun simctl spawn "$watch" launchctl list | grep -F "$id"
             mobile/watch/pictures/take.sh "$watch" "$id" "$screens" "$3"
-            xcrun simctl spawn "$watch" launchctl list | grep -F "$id"
             xcrun simctl shutdown "$watch"
           }
           # One watch at a time: two are slower, and the oldest watchOS then stops showing the app.

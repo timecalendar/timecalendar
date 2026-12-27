@@ -29,11 +29,19 @@ private struct RootView: View {
 
   var body: some View {
     TimelineView(.everyMinute) { context in
-      if let holding = link.holding {
-        TimetableScreen(
-          holding: holding, now: Agenda.instant(asked: context.date), isDimmed: isDimmed
-        )
-        .id(visit)
+      Group {
+        if let holding = link.holding {
+          TimetableScreen(
+            holding: holding, now: Agenda.instant(asked: context.date), isDimmed: isDimmed
+          )
+          .id(visit)
+          #if WATCH_PICTURES
+            .onAppear { Picture.sayDrawn() }
+          #endif
+        }
+      }
+      .onChange(of: context.date) {
+        if link.holding?.hasReadFailed == true { link.refresh() }
       }
     }
     .onChange(of: scenePhase) { _, phase in

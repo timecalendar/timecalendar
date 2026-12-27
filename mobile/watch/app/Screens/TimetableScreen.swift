@@ -110,6 +110,9 @@ struct TimetableScreen: View {
     let language = Language(locale: Locale.preferredLanguages.first ?? "en")
     let words = WatchWords(language, .current)
     if holding.isLocked { return MessageView(symbol: "lock.fill", message: words.locked) }
+    if holding.hasReadFailed {
+      return MessageView(symbol: "arrow.clockwise", message: words.openAgain)
+    }
     if holding.needsUpdate {
       return MessageView(symbol: "arrow.down.circle", message: words.needsUpdate)
     }

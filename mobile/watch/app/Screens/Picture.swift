@@ -12,8 +12,6 @@
     private let textSize: DynamicTypeSize?
     private let isDimmed: Bool
     private let isPrivate: Bool
-    /// The file that tells `take.sh` that the screen is there.
-    private let drawn: String?
 
     /// The screen that `simctl` asks for, or null for the real app.
     static let asked = Picture(ProcessInfo.processInfo.environment)
@@ -22,9 +20,11 @@
       guard let moment = asked["PICTURE_AT"], let now = ISO8601DateFormatter().date(from: moment)
       else { return nil }
       self.now = now
-      let isLocked = asked["PICTURE_LOCKED"] != nil
+      var error: CocoaError.Code?
+      if asked["PICTURE_LOCKED"] != nil { error = .fileReadNoPermission }
+      if asked["PICTURE_NOT_READ"] != nil { error = .fileReadUnknown }
       let keeper = DocumentKeeper(
-        isLocked ? DocumentFile(read: { throw CocoaError(.fileReadNoPermission) }) : nil)
+        error.map { code in DocumentFile(read: { throw CocoaError(code) }) })
       keeper.refresh()
       // The simulator reads the files of the Mac.
       for file in (asked["PICTURE_DOCUMENTS"] ?? "").split(separator: ":") {
@@ -42,7 +42,12 @@
       textSize = asked["PICTURE_LARGEST_TEXT"] == nil ? nil : .accessibility3
       isDimmed = asked["PICTURE_DIMMED"] != nil
       isPrivate = asked["PICTURE_PRIVATE"] != nil
-      drawn = asked["PICTURE_DRAWN"]
+    }
+
+    /// Creates the file that tells `take.sh` that the screen is there.
+    static func sayDrawn() {
+      guard let file = ProcessInfo.processInfo.environment["PICTURE_DRAWN"] else { return }
+      FileManager.default.createFile(atPath: file, contents: nil)
     }
 
     var body: some View {
@@ -50,9 +55,7 @@
         holding: holding, now: now, isDimmed: isDimmed, path: path, top: top
       )
       .redacted(reason: isPrivate ? .privacy : [])
-      .onAppear {
-        if let drawn { FileManager.default.createFile(atPath: drawn, contents: nil) }
-      }
+      .onAppear { Self.sayDrawn() }
       if let textSize { screen.dynamicTypeSize(textSize) } else { screen }
     }
   }

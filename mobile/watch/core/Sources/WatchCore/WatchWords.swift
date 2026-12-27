@@ -218,6 +218,9 @@ public struct WatchWords: Equatable, Sendable {
 
   public var locked: String { say("Montre verrouillée", "Watch locked") }
 
+  /// The stored file gave an error. The app also tries again on its own.
+  public var openAgain: String { say("Rouvrez TimeCalendar", "Open TimeCalendar again") }
+
   public var needsUpdate: String {
     say("Mettez à jour TimeCalendar sur la montre", "Update TimeCalendar on your watch")
   }

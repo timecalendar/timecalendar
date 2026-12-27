@@ -36,9 +36,15 @@ What the app and the widget share beside the rules:
   occasion. `kept` stays the revision of the file.
 - **Nothing is written before the file was read.** It can be locked, or the disk can give an error.
   What arrives then waits, and the app does not show it: the file could be newer, or could say that
-  the timetable was erased. A file of a newer version counts too, with its revision.
-- **Few lines above the next class.** Two classes in progress at most, and one with the largest
-  text, where the free time and the name of the day leave their place too.
+  the timetable was erased. A file of a newer version counts too, with its revision. While the
+  disk gives an error (`hasReadFailed`), the app tries again each minute.
+- **A damaged file keeps its place in the order** when its revision can be read alone. `kept` is
+  then one less, so that the iPhone sends the document again.
+- **"Update the app" stays** until a document that is newer than the unknown one.
+- **Few lines above the next class.** When it is today, two classes in progress at most, and one
+  with the largest text, where the free time and the name of the day leave their place too. When it
+  is on another day, all of them, as they are not classes of that day. The day that the `Notice`
+  names has no line of its own.
 - **The last entry stays.** After the last entry of `FaceTimeline`, the face shows it until the
   system asks again, and the system can be late. T08 must decide what the last entry shows then:
   with 60 changes, it can be a class that ended hours ago.

@@ -22,7 +22,7 @@ final class PhoneReceiver: @unchecked Sendable {
   private let now: () -> Date
   private var lastSentAt: Int64 = 0
 
-  private enum Activation { case notAsked, asked, failed }
+  private enum Activation { case notAsked, asked, over, failed }
   private let lock = NSLock()
   private var activation = Activation.notAsked
   /// What the queue has not finished.
@@ -69,11 +69,16 @@ final class PhoneReceiver: @unchecked Sendable {
   /// The last context may not have been stored: it arrived before the first unlock, or the disk
   /// was full.
   func activated() {
-    guard let context = session?.receivedApplicationContext else { return }
     inOrder { [self] in
-      if let document = PhoneMessage.document(in: context) { store(document) }
+      if let context = session?.receivedApplicationContext,
+        let document = PhoneMessage.document(in: context)
+      {
+        store(document)
+      }
       answer()
     }
+    // After the last context is counted: the background task looks at both.
+    lock.withLock { activation = .over }
   }
 
   /// By any of the three ways. The same document can come by each of them.
@@ -100,12 +105,17 @@ final class PhoneReceiver: @unchecked Sendable {
     }
   }
 
-  /// Without an active session, nothing can come. The queue is looked at on both sides of what is
-  /// on its way: a delivery can arrive during a slow write, and between the two answers.
+  /// The session is active a moment before `activated`, so that is not enough. After a failure,
+  /// nothing can come. The queue is looked at on both sides of what is on its way: a delivery can
+  /// arrive during a slow write, and between the two answers.
   private func isFinished(_ session: PhoneSession) -> Bool {
     guard isQueueEmpty else { return false }
-    guard session.isActivated else { return lock.withLock { activation == .failed } }
-    return !session.hasContentPending && isQueueEmpty
+    switch lock.withLock({ activation }) {
+    case .asked: return false
+    case .failed: return true
+    case .notAsked, .over:
+      return session.isActivated && !session.hasContentPending && isQueueEmpty
+    }
   }
 
   private var isQueueEmpty: Bool { lock.withLock { unfinished == 0 } }

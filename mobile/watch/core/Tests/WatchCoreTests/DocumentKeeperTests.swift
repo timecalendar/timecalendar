@@ -40,6 +40,9 @@ private final class FakeDisk: @unchecked Sendable {
       """.utf8)
   }
   private let newerVersion = Data(#"{"version":2}"#.utf8)
+  private func newerVersion(_ revision: Int64) -> Data {
+    Data(#"{"version":2,"revision":\#(revision)}"#.utf8)
+  }
 
   private func keeper() -> DocumentKeeper { DocumentKeeper(disk.file) }
 
@@ -87,6 +90,26 @@ private final class FakeDisk: @unchecked Sendable {
     keeper.receive(bytes(1))
     #expect(keeper.holding.needsUpdate)
     keeper.receive(bytes(2))
+    #expect(!keeper.holding.needsUpdate)
+  }
+
+  /// The iPhone went to a new version, and a document of its old version comes after it.
+  @Test func onlyADocumentNewerThanTheUnknownOneTakesTheMessageAway() {
+    disk.data = bytes(10)
+    disk.isLocked = true
+    let keeper = keeper()
+    keeper.receive(newerVersion(14))
+    keeper.receive(newerVersion(12))
+    keeper.receive(bytes(13))
+    disk.isLocked = false
+    keeper.refresh()
+    #expect(keeper.holding.document?.revision == 13)
+    #expect(keeper.holding.needsUpdate)
+
+    keeper.receive(bytes(15))
+    #expect(!keeper.holding.needsUpdate)
+    // A late one.
+    keeper.receive(newerVersion(14))
     #expect(!keeper.holding.needsUpdate)
   }
 
@@ -166,12 +189,14 @@ private final class FakeDisk: @unchecked Sendable {
     #expect(!keeper.receive(bytes(3)))
     #expect(disk.data == bytes(4, state: "empty"))
     #expect(keeper.holding.document == nil)
+    #expect(keeper.holding.hasReadFailed)
     // The iPhone is not told that the watch holds nothing.
     #expect(keeper.kept == .unknown)
 
     disk.isFailing = false
     #expect(!keeper.receive(bytes(3)))
     #expect(keeper.holding.document?.state == .empty)
+    #expect(!keeper.holding.hasReadFailed)
     #expect(keeper.kept == .revision(4))
     #expect(disk.writes == 0)
   }
@@ -237,6 +262,28 @@ private final class FakeDisk: @unchecked Sendable {
     let keeper = keeper()
     #expect(keeper.receive(bytes(1)))
     #expect(disk.data == bytes(1))
+  }
+
+  /// The timetable could have been erased since: what is older than the damaged file stays out. The
+  /// same document again repairs it, and the iPhone sends it when it reads an older revision.
+  @Test func aDamagedFileKeepsItsPlaceInTheOrder() {
+    let damaged = Data(#"{"version":1,"revision":4,"state":"em"}"#.utf8)
+    disk.data = damaged
+    let keeper = keeper()
+    #expect(!keeper.receive(bytes(3)))
+    #expect(disk.data == damaged)
+    #expect(keeper.holding.document == nil)
+    #expect(keeper.kept == .revision(3))
+
+    #expect(keeper.receive(bytes(4)))
+    #expect(disk.data == bytes(4))
+    #expect(keeper.kept == .revision(4))
+  }
+
+  @Test(arguments: [Int64.min, -1, 0])
+  func aDamagedRevisionIsNotACrash(_ revision: Int64) {
+    disk.data = Data(#"{"revision":\#(revision)}"#.utf8)
+    #expect(keeper().receive(bytes(1)))
   }
 
   @Test func theFileOnARealDisk() throws {

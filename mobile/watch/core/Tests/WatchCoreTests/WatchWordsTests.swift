@@ -71,6 +71,8 @@ import Testing
     #expect(english.shortUntil(instant("2026-12-14T14:00:00+01:00")) == "Ends 14:00")
     let twelve = WatchWords(.english, paris, uses12HourClock: true)
     #expect(twelve.shortUntil(instant("2026-12-14T14:00:00+01:00")) == "Ends 2:00")
+    #expect(french.openAgain == "Rouvrez TimeCalendar")
+    #expect(english.openAgain == "Open TimeCalendar again")
     #expect(french.updateNeeded == "App à mettre à jour")
     #expect(english.updateNeeded == "Update the app")
     #expect("+\(french.classes(1))" == "+1 cours")

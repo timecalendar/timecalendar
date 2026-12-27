@@ -148,10 +148,31 @@ import Testing
     let events = [("algo", "2026-12-17T08:00:00+01:00")]
     #expect(
       lines(document(events: events, notCertain: ["2026-12-16"]), at: "2026-12-14T10:00:00+01:00")
-        == ["# Mercredi", "not certain", "# Jeudi", "next algo +0", "Ouvrez TimeCalendar sur l’iPhone"])
+        == ["# Jeudi", "next algo +0", "Ouvrez TimeCalendar sur l’iPhone"])
     #expect(
       lines(document(events: events, notCertain: ["2026-12-20"]), at: "2026-12-14T10:00:00+01:00")
         == ["# Jeudi", "next algo +0", "# Dimanche", "not certain", "-"])
+  }
+
+  /// The sign above the list names the first day to check. A line would say it twice, and push the
+  /// next class off the first screen. The sign does not say the rest.
+  @Test func aDayThatTheSignNamesHasNoLine() {
+    let events = [("sport", "2026-12-14T19:00:00+01:00"), ("algo", "2026-12-17T08:00:00+01:00")]
+    let one = document(
+      events: events, allDay: [("tuesday", "2026-12-15")], notCertain: ["2026-12-15"])
+    #expect(
+      lines(one, at: "2026-12-14T19:30:00+01:00", isLargestText: true).dropLast() == [
+        "in progress sport", "next algo +0 with its day", "before next [\"tuesday\"], tomorrow",
+      ])
+    #expect(
+      lines(one, at: "2026-12-14T20:30:00+01:00").dropLast() == [
+        "before next [\"tuesday\"], tomorrow", "# Jeudi", "next algo +0",
+      ])
+    #expect(
+      lines(
+        document(events: events, notCertain: ["2026-12-15", "2026-12-16"]),
+        at: "2026-12-14T20:30:00+01:00"
+      ).dropLast() == ["# Mercredi", "not certain", "# Jeudi", "next algo +0"])
   }
 
   /// It could be the next one.
@@ -185,6 +206,19 @@ import Testing
     #expect(
       lines(document, at: moment, isLargestText: true).dropLast() == [
         "in progress three", "next next +0", "in progress two", "in progress one", "later",
+      ])
+    // After the next one of another day, they would look like classes of that day.
+    let tomorrow = self.document(events: [
+      ("one", "2026-12-14T08:00:00+01:00"), ("two", "2026-12-14T08:10:00+01:00"),
+      ("three", "2026-12-14T08:20:00+01:00"), ("next", "2026-12-15T08:00:00+01:00"),
+    ])
+    #expect(
+      lines(tomorrow, at: moment).dropLast() == [
+        "in progress one", "in progress two", "in progress three", "# Demain", "next next +0",
+      ])
+    #expect(
+      lines(tomorrow, at: moment, isLargestText: true).dropLast() == [
+        "in progress one", "in progress two", "in progress three", "next next +0 with its day",
       ])
     // Without a next one, nothing has to give its place.
     #expect(
