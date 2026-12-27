@@ -251,7 +251,7 @@ const { useI18n, ofTypeI18n } = i18nBuilder
       identityProviderLinkConfirmedAlreadyMessageHeader: "Already confirmed.",
       identityProviderLinkConfirmedAlreadyMessage: "Go back to TimeCalendar.",
       identityProviderAlreadyLinkedMessage:
-        "This {0} account is already used. It opens another TimeCalendar account.",
+        "This {0} account is already in use. It opens another TimeCalendar account.",
       identityProviderAlreadyLinkedToCurrentUserMessage:
         "{0} is already added to your account.",
       nestedFirstBrokerFlowMessage: "Sign-in did not finish. Try again.",

@@ -75,6 +75,7 @@ export const PageLayout = ({
               variant="h2"
               sx={{
                 fontSize: "1.5rem",
+                wordSpacing: "0.08em",
                 textWrap: "balance",
                 overflowWrap: "anywhere",
               }}

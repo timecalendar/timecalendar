@@ -54,7 +54,7 @@ export const Field = ({
         component="label"
         variant="label"
         htmlFor={id}
-        sx={{ mb: 1.5 }}
+        sx={{ mb: 1.5, wordSpacing: "0.08em" }}
       >
         {label}
       </Typography>
