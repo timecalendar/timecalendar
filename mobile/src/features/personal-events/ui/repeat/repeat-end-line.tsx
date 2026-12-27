@@ -1,15 +1,11 @@
+import { withEndOfKind } from "@timecalendar/client-core/events"
 import { Keyboard, Platform } from "react-native"
 
 import { IosMenuRow } from "@/components/chrome"
 import { FormChoiceRow } from "@/design"
 
 import { RepeatEndDialog } from "./repeat-end-dialog"
-import {
-  END_KINDS,
-  endLineText,
-  endOfKind,
-  type Reader,
-} from "./repeat-form-words"
+import { END_KINDS, endLineText, type Reader } from "./repeat-form-words"
 import type { FormRepeat } from "./use-form-repeat"
 
 const TEST_ID = "personal-event-repeat-end"
@@ -42,8 +38,7 @@ export function RepeatEndLine({
         groups={[options]}
         onPick={(kind) => {
           Keyboard.dismiss()
-          const end = endOfKind(kind, form)
-          if (end !== form.end) onPick({ ...picked, end })
+          onPick(withEndOfKind(picked, kind, form))
         }}
       />
     )

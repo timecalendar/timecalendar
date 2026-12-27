@@ -412,6 +412,20 @@ describe("the end", () => {
     expect(storedEvents()).toEqual([])
   })
 
+  it("has again the day and the number that were given", async () => {
+    await openWeekly()
+    await click("À une date")
+    await fill("Jusqu’au", "2026-12-18")
+    await click("Nombre de fois")
+    await userEvent.click(more())
+    expect(field("Nombre de fois")).toHaveValue("11")
+    await click("Jamais")
+    await click("À une date")
+    expect(field("Jusqu’au")).toHaveValue("2026-12-18")
+    await click("Nombre de fois")
+    expect(field("Nombre de fois")).toHaveValue("11")
+  })
+
   describe("with the classes of the student", () => {
     const LAST = "Jusqu’au dernier cours, le 18 déc. 2026"
     const syncUntil = (start: string) =>
@@ -432,6 +446,15 @@ describe("the end", () => {
       expect(field("Jusqu’au")).toHaveValue("2026-12-18")
       expect(screen.queryByRole("button", { name: LAST })).toBeNull()
       expect(await button("À une date")).toHaveFocus()
+    })
+
+    it("is not offered under the end that a series has", async () => {
+      await act(() => workspaceActions.addCalendar({ token: "l3", name: "L3" }))
+      await syncUntil("2027-02-05T09:00:00.000Z")
+      await storeBasket()
+      await openEditOfThe29th()
+      expect(field("Jusqu’au")).toHaveValue("2026-12-17")
+      expect(screen.queryByRole("button", { name: /dernier cours/ })).toBeNull()
     })
 
     it("is not offered when the school gives the next weeks only", async () => {

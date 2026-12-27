@@ -1,5 +1,9 @@
 import { act, configure, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import type {
+  EventFormValues,
+  SeriesEdit,
+} from "@timecalendar/client-core/events"
 import { toast } from "sonner"
 import {
   afterAll,
@@ -21,6 +25,7 @@ import type { WorkspaceBackend } from "../../store/workspaceBackend"
 import { writeWorkspace } from "../../store/workspaceWriter"
 import {
   field,
+  fill,
   formIsClosed,
   pickRepeat,
   repeatLine,
@@ -220,6 +225,79 @@ describe("a series that another tab changes", () => {
   )
 })
 
+describe("a series that another tab makes longer", () => {
+  const longer = (opened: EventFormValues): SeriesEdit => ({
+    do: "change",
+    form: { opened, saved: opened, zone: "Europe/Paris" },
+    repeat: { until: "2026-12-24" },
+  })
+  const savesTheRoom = async () => {
+    await userEvent.clear(field("Lieu"))
+    await userEvent.type(field("Lieu"), "Piscine")
+    await click("Enregistrer")
+    const all = { name: "Tous les événements" }
+    await userEvent.click(await screen.findByRole("radio", all))
+    await questionTakesAnswers()
+    await userEvent.keyboard("{Enter}")
+    await formIsClosed()
+  }
+
+  it.each([
+    ["after", "Nombre de fois"],
+    ["after", "Jamais"],
+    ["before", "Nombre de fois"],
+  ])(
+    "keeps its new end when the change comes %s the way back from %s",
+    async (when, kind) => {
+      await editThe29th()
+      await click(kind)
+      if (when === "before") await elsewhere("10-15", longer, "all")
+      await click("À une date")
+      if (when === "after") {
+        expect(field("Jusqu’au")).toHaveValue("2026-12-17")
+        await elsewhere("10-15", longer, "all")
+      }
+      await waitFor(() => expect(field("Jusqu’au")).toHaveValue("2026-12-24"))
+      await savesTheRoom()
+      expect(storedEvents()).toMatchObject([
+        { location: "Piscine", repeat: { until: "2026-12-24" } },
+      ])
+    },
+  )
+
+  it("keeps its new end when the student had put the old one back", async () => {
+    await editThe29th()
+    await fill("Jusqu’au", "2026-12-10")
+    await fill("Jusqu’au", "2026-12-17")
+    await click("Nombre de fois")
+    await elsewhere("10-15", longer, "all")
+    await click("À une date")
+    expect(field("Jusqu’au")).toHaveValue("2026-12-24")
+    await savesTheRoom()
+    expect(storedEvents()).toMatchObject([
+      { location: "Piscine", repeat: { until: "2026-12-24" } },
+    ])
+  })
+
+  it("proposes three months for a date that is before the new start", async () => {
+    await editThe29th()
+    await fill("Jusqu’au", "2026-11-05")
+    await click("Nombre de fois")
+    await fill("Date de début", "2026-11-06")
+    await click("À une date")
+    expect(field("Jusqu’au")).toHaveValue("2027-02-06")
+  })
+
+  it("keeps a date that the student typed", async () => {
+    await editThe29th()
+    await fill("Jusqu’au", "2026-12-10")
+    await click("Nombre de fois")
+    await click("À une date")
+    await elsewhere("10-15", longer, "all")
+    expect(field("Jusqu’au")).toHaveValue("2026-12-10")
+  })
+})
+
 describe("a series that another tab deletes", () => {
   const isGone = async () => {
     await elsewhere("10-22", deletion, "all")
@@ -248,6 +326,29 @@ describe("a series that another tab deletes", () => {
     expect(storedEvents()).toMatchObject([
       { repeat: { unit: "week", until: "2026-12-17" } },
     ])
+  })
+
+  it("is added again without an end once Jamais is picked", async () => {
+    await editThe29th()
+    await isGone()
+    await click("Jamais")
+    expect(screen.queryByLabelText("Jusqu’au")).toBeNull()
+    await click("Enregistrer")
+    await formIsClosed()
+    expect(storedEvents()).toMatchObject([
+      { repeat: { from: "2026-10-29", until: null } },
+    ])
+  })
+
+  it("has its own end again after another kind", async () => {
+    await editThe29th()
+    await isGone()
+    await click("Nombre de fois")
+    await click("À une date")
+    expect(field("Jusqu’au")).toHaveValue("2026-12-17")
+    await click("Enregistrer")
+    await formIsClosed()
+    expect(storedEvents()).toMatchObject([{ repeat: { until: "2026-12-17" } }])
   })
 
   it("asks before it loses an end that was picked", async () => {

@@ -6,6 +6,7 @@ import {
   type OpenDate,
   openOf,
   questionOfSeriesEdit,
+  readDeletedRepeat,
   readRepeatForm,
   type RepeatForm,
   type RepeatValues,
@@ -66,21 +67,6 @@ export function readInRows(
   }
 }
 
-const read = (
-  date: DateInRows | null,
-  form: TypedEvent,
-  repeat: RepeatValues,
-  zone: string,
-): RepeatForm =>
-  readRepeatForm({
-    content: date?.content ?? { events: [], marks: [], tasks: [] },
-    open: date?.open ?? null,
-    form,
-    repeat,
-    zone,
-    clock: intlClock,
-  })
-
 /** What a read of the repetition needs to know of the date. */
 export type DateToRead = Pick<DateOfForm, "inRows" | "isNewEvent" | "isDeleted">
 
@@ -95,10 +81,18 @@ export function readRepeatOf(
   picked: RepeatValues,
   zone: string,
 ): RepeatForm {
-  if (!shown || shown.isNewEvent) return read(null, form, picked, zone)
-  if (!shown.isDeleted) return read(shown.inRows, form, picked, zone)
-  const { choice, end, isChanged } = read(shown.inRows, form, picked, zone)
-  return { ...read(null, form, { choice, end }, zone), isChanged }
+  const date = shown?.isNewEvent ? null : shown?.inRows
+  const input = {
+    content: date?.content ?? { events: [], marks: [], tasks: [] },
+    open: date?.open ?? null,
+    form,
+    repeat: picked,
+    zone,
+    clock: intlClock,
+  }
+  return date && shown?.isDeleted
+    ? readDeletedRepeat(input)
+    : readRepeatForm(input)
 }
 
 /** Whether the form has to say that its changes are for this date alone. */

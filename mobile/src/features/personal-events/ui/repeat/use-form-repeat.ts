@@ -1,12 +1,17 @@
-import type {
-  EventFormValues,
-  EventTime,
-  RepeatForm,
-  RepeatValues,
+import {
+  asksForEndDay,
+  type Day,
+  type EventFormValues,
+  type EventTime,
+  offeredLastClass,
+  type RepeatForm,
+  type RepeatValues,
 } from "@timecalendar/client-core/events"
 import { useMemo, useState } from "react"
+import { Platform } from "react-native"
 
 import { useIsRepeatOffered } from "@/features/account/data"
+import { readLastClassDay } from "@/features/calendar/data"
 import {
   type DateOfForm,
   isOnlyThisDate,
@@ -24,6 +29,9 @@ export interface FormRepeat {
   form: RepeatForm
   /** What another pick would give. */
   read: (picked: RepeatValues) => RepeatForm
+  /** On iPhone, the day of the last class while it is offered. Android has it in its dialog. */
+  lastClass: Day | null
+  zone: string
   openList: RepeatList | null
   onOpenList: (list: RepeatList | null) => void
   /** Another one closes the menu of an iPhone and the page "Personnaliser". */
@@ -51,6 +59,23 @@ function useReader({ shown, opened, time, zone }: TypedTime) {
     const typed = { opened, saved: { ...opened, startsAt, endsAt } }
     return (picked: RepeatValues) => readRepeatOf(date, typed, picked, zone)
   }, [isNew, inRows, isNewEvent, isDeleted, opened, startsAt, endsAt, zone])
+}
+
+/**
+ * The day of the last class, when one press can end the event with it. It is read each time
+ * the student asks for an end by date, and then kept: a letter of the title reads no class.
+ */
+export function useOfferedLastClass(
+  picked: RepeatValues,
+  form: RepeatForm | null,
+  zone: string,
+): Day | null {
+  const isAsked = form !== null && asksForEndDay(picked, form)
+  const lastClass = useMemo(
+    () => (isAsked ? readLastClassDay(zone) : null),
+    [isAsked, zone],
+  )
+  return form && offeredLastClass(picked, form, lastClass)
 }
 
 /** Whether the form says that its changes are for this date alone. */
@@ -110,6 +135,12 @@ export function useFormRepeat(typed: TypedTime): FormRepeat | null {
   // A line that goes away would come back with its dialog open.
   const hasLine = form && (openList === "choice" || form.choice)
   if (openList && !hasLine) setOpenList(null)
+  const { zone } = typed
+  const lastClass = useOfferedLastClass(
+    picked,
+    Platform.OS === "ios" ? form : null,
+    zone,
+  )
   const openKey = isNewEvent ? "new" : "own"
   // The same object while nothing of it changes: the page "Personnaliser" gets it.
   return useMemo(
@@ -119,10 +150,12 @@ export function useFormRepeat(typed: TypedTime): FormRepeat | null {
         onPick: setPicked,
         form,
         read,
+        lastClass,
+        zone,
         openList,
         onOpenList: setOpenList,
         openKey,
       },
-    [picked, form, read, openList, openKey],
+    [picked, form, read, lastClass, zone, openList, openKey],
   )
 }

@@ -86,6 +86,7 @@ export {
   withStartPicked,
 } from "./formTime"
 export {
+  readDeletedRepeat,
   readRepeatForm,
   readTriedRepeat,
   type RepeatForm,
@@ -93,12 +94,13 @@ export {
   type RepeatFormInput,
 } from "./readRepeatForm"
 export {
+  asksForEndDay,
   choiceOf,
   choiceOfDraft,
-  DEFAULT_REPEAT_TIMES,
-  defaultRepeatEnd,
   draftOf,
-  isUsefulRepeatEnd,
+  lastClassStart,
+  type LastingClass,
+  offeredLastClass,
   presetOf,
   presetsOn,
   REPEAT_PRESETS,
@@ -107,6 +109,7 @@ export {
   type RepeatEnd,
   type RepeatPreset,
   type RepeatValues,
+  withEndOfKind,
 } from "./repeatForm"
 export {
   type DateOf,

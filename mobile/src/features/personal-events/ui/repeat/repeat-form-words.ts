@@ -1,7 +1,5 @@
 import {
   type Day,
-  DEFAULT_REPEAT_TIMES,
-  defaultRepeatEnd,
   presetOf,
   presetsOn,
   type RepeatEnd,
@@ -13,6 +11,7 @@ import type { TFunction } from "i18next"
 import {
   type AppLocale,
   dateInText,
+  formatDayOfYear,
   formatPartOfDay,
   formatShortDay,
   formatWholeDay,
@@ -160,23 +159,18 @@ export const END_KINDS = [
   "times",
 ] as const satisfies readonly RepeatEnd["by"][]
 
-/** What a kind of end proposes. The one that is picked already keeps what it has. */
-export function endOfKind(
-  kind: RepeatEnd["by"],
-  { end, start }: Pick<RepeatForm, "end" | "start">,
-): RepeatEnd {
-  if (kind === end.by) return end
-  if (kind === "date") return { by: "date", day: defaultRepeatEnd(start) }
-  if (kind === "times") return { by: "times", times: DEFAULT_REPEAT_TIMES }
-  return { by: "never" }
-}
-
 /** A day at noon in UTC, to write it with a formatter of dates. */
 const noonOf = (day: Day) => new Date(`${day}T12:00:00Z`)
 
 /** A day of an end, on the button that changes it: "ven. 15 janv. 2027". */
 export const shortEndDay = (day: Day, { locale }: Reader): string =>
   formatShortDay(noonOf(day), locale, "UTC")
+
+/** The action that ends the event with the classes. */
+export const lastClassText = (day: Day, { t, locale }: Reader): string =>
+  t("personalEvents.repeat.end.lastClass", {
+    date: inOnePiece(formatDayOfYear(noonOf(day), locale, "UTC")),
+  })
 
 /** What the line of the end says on Android: "Jamais", the date or "Après 10 fois". */
 export function endLineText(end: RepeatEnd, { t, locale }: Reader): string {

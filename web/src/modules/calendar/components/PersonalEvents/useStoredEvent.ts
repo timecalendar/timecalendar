@@ -9,6 +9,7 @@ import {
   type OpenDate,
   openOf,
   questionOfSeriesEdit,
+  readDeletedRepeat,
   readRepeatForm,
   type RepeatForm,
   type RepeatValues,
@@ -161,19 +162,6 @@ export function useStoredEvent({
   /** Its other dates, or those that it has since the form opened. */
   const isDated = seen !== null && isOfSeries(seen)
   return useMemo(() => {
-    const read = (
-      { content, open }: { content: SeriesContent; open: OpenDate | null },
-      form: EventForm,
-      repeat: RepeatValues,
-    ) =>
-      readRepeatForm({
-        content,
-        open,
-        form,
-        repeat,
-        zone: browserClock.zone,
-        clock: browserClock.clock,
-      })
     return {
       state,
       seen,
@@ -196,13 +184,13 @@ export function useStoredEvent({
         return question?.ask === "nothing" && question.sentence !== null
       },
       readRepeat: (form: EventForm, repeat: RepeatValues): RepeatForm => {
-        if (shown) return read(shown, form, repeat)
-        const fresh = { content, open: null }
+        const { zone, clock } = browserClock
+        const typed = { form, repeat, zone, clock }
+        if (shown) return readRepeatForm({ ...shown, ...typed })
         // Saved, a date that is gone comes back alone, with what was picked since.
-        if (!last || isNewEvent) return read(fresh, form, repeat)
-        // An event that is gone is a new one, with all that the form shows of it.
-        const { choice, end, isChanged } = read(last, form, repeat)
-        return { ...read(fresh, form, { choice, end }), isChanged }
+        if (!last || isNewEvent)
+          return readRepeatForm({ content, open: null, ...typed })
+        return readDeletedRepeat({ ...last, ...typed })
       },
     }
   }, [

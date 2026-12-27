@@ -14,6 +14,10 @@ export {
   type AndroidDateButtonContentProps,
 } from "@/components/chrome/android-date-button"
 export {
+  AndroidIconTextButtonContent,
+  type AndroidIconTextButtonContentProps,
+} from "@/components/chrome/android-icon-text-button"
+export {
   AndroidNumberField,
   AndroidNumberFieldContent,
   type AndroidNumberFieldProps,

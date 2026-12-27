@@ -101,6 +101,22 @@ export function isVisibleCalendarEvent(
   return !event.canceled && isShownByUser(event, filter)
 }
 
+/** What the student keeps on screen, ready to be asked for each event. */
+export function visibilityOf(
+  { uidHiddenEvents, namedHiddenEvents }: HiddenEventsSet,
+  calendars: readonly Pick<UserCalendar, "id" | "visible">[],
+): CalendarVisibilityFilter {
+  const visibleCalendarIds = new Set<string>()
+  for (const calendar of calendars) {
+    if (calendar.visible) visibleCalendarIds.add(calendar.id)
+  }
+  return {
+    hiddenUids: new Set(uidHiddenEvents),
+    hiddenNames: new Set(namedHiddenEvents),
+    visibleCalendarIds,
+  }
+}
+
 function addCounts(
   left: CalendarEventRejectionCounts,
   right: CalendarEventRejectionCounts,
@@ -198,13 +214,10 @@ function selectShownEvents(
     withCanceled,
   }: ShownEventsInput,
 ): readonly CalendarEvent[] {
-  const hiddenUids = new Set(uidHiddenEvents)
-  const hiddenNames = new Set(namedHiddenEvents)
-  const visibleCalendarIds = new Set<string>()
-  for (const calendar of calendars) {
-    if (calendar.visible) visibleCalendarIds.add(calendar.id)
-  }
-  const visibility = { hiddenUids, hiddenNames, visibleCalendarIds }
+  const visibility = visibilityOf(
+    { uidHiddenEvents, namedHiddenEvents },
+    calendars,
+  )
   const range = between(fromMs, toMs)
   const civil = { fromDay, toDay }
   const visibleEvents = decoded.filter(

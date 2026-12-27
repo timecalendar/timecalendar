@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import {
   AndroidDateButtonContent,
+  AndroidIconTextButtonContent,
   AndroidNumberFieldContent,
   NativeList,
   NativeListAlert,
@@ -281,12 +282,20 @@ function DialogFieldsFixture() {
               },
             ],
             content: (
-              <AndroidDateButtonContent
-                label={t("personalEvents.repeat.end.until")}
-                value={date}
-                onPress={() => setOpen(false)}
-                testID="gallery-native-list-fields-day"
-              />
+              <>
+                <AndroidDateButtonContent
+                  label={t("personalEvents.repeat.end.until")}
+                  value={date}
+                  onPress={() => setOpen(false)}
+                  testID="gallery-native-list-fields-day"
+                />
+                <AndroidIconTextButtonContent
+                  icon="today"
+                  label={t("personalEvents.repeat.end.lastClass", { date })}
+                  onPress={() => setOpen(false)}
+                  testID="gallery-native-list-fields-last-class"
+                />
+              </>
             ),
           },
           {

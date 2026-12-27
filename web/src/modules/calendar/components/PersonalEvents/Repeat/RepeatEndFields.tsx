@@ -4,12 +4,12 @@ import FormHelperText from "@mui/material/FormHelperText"
 import Typography from "@mui/material/Typography"
 import {
   type Day,
-  DEFAULT_REPEAT_TIMES,
-  defaultRepeatEnd,
-  isUsefulRepeatEnd,
+  offeredLastClass,
   REPEAT_LIMITS,
   type RepeatEnd,
   type RepeatForm,
+  type RepeatValues,
+  withEndOfKind,
 } from "@timecalendar/client-core/events"
 import {
   AppButton,
@@ -37,10 +37,11 @@ const strong = {
 }
 
 export type RepeatEndFieldsProps = {
+  /** What the student picked since the form opened. */
+  values: RepeatValues
+  onChange: (values: RepeatValues) => void
+  /** What it gives. */
   form: RepeatForm
-  onChange: (end: RepeatEnd) => void
-  /** The student picked an end since the form opened. */
-  isPicked: boolean
   /** The day of the last class of the timetable. */
   lastClass: Day | null
   /** The form was saved, and refused. */
@@ -50,13 +51,14 @@ export type RepeatEndFieldsProps = {
 
 /** Until when an event repeats: for ever, until a day, or a number of times. */
 export function RepeatEndFields({
-  form: { end, start, dates, error },
+  values,
   onChange,
-  isPicked,
+  form,
   lastClass,
   showsErrors,
   fieldsRef,
 }: RepeatEndFieldsProps) {
+  const { end, start, dates, error } = form
   const { t, i18n } = useTranslation("repeat")
   const { language } = i18n
   const id = useId()
@@ -65,26 +67,18 @@ export function RepeatEndFields({
 
   const pick = (by: RepeatEnd["by"]) => {
     setWasLeft(false)
-    if (by === "date") onChange({ by, day: defaultRepeatEnd(start) })
-    else if (by === "times") onChange({ by, times: DEFAULT_REPEAT_TIMES })
-    else onChange({ by })
+    onChange(withEndOfKind(values, by, form))
   }
+  const change = (next: RepeatEnd) => onChange({ ...values, end: next })
 
   const isShown = wasLeft || showsErrors || SAID_AT_ONCE.includes(error)
   const wrong =
     error === null || error === "noDates" || !isShown ? null : t(`end.${error}`)
   const isLastSaid = end.by === "times" || !dates?.isLastOnEnd
 
-  const offered =
-    isPicked &&
-    end.by === "date" &&
-    lastClass !== null &&
-    lastClass !== end.day &&
-    isUsefulRepeatEnd(start, lastClass)
-      ? lastClass
-      : null
+  const offered = offeredLastClass(values, form, lastClass)
   const takeLastClass = (last: Day) => {
-    onChange({ by: "date", day: last })
+    change({ by: "date", day: last })
     // The button goes away. A phone would open the picker of the date.
     groupRef.current
       ?.querySelector<HTMLElement>("[aria-pressed='true']")
@@ -119,7 +113,7 @@ export function RepeatEndFields({
             label={t("end.until")}
             value={end.day ?? ""}
             onChange={(value) =>
-              onChange({ by: "date", day: value === "" ? null : value })
+              change({ by: "date", day: value === "" ? null : value })
             }
             min={start}
             required
@@ -135,7 +129,7 @@ export function RepeatEndFields({
               aria-describedby={id}
               unit={(times) => t("end.unit", { times })}
               value={end.times}
-              onChange={(times) => onChange({ by: "times", times })}
+              onChange={(times) => change({ by: "times", times })}
               min={1}
               max={REPEAT_LIMITS.times}
             />

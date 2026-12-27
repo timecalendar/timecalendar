@@ -128,10 +128,14 @@ function RepeatSection({
         </ListCell>
       ) : null}
       {end?.value ? (
-        <ListCell testID="personal-event-repeat-end-value-cell">
+        <ListCell
+          testID="personal-event-repeat-end-value-cell"
+          leadingWidth={leadingWidth}
+        >
           <View style={{ paddingStart: indent }}>{end.value}</View>
         </ListCell>
       ) : null}
+      {end?.lastClass}
     </ListSection>
   )
 }

@@ -486,7 +486,8 @@ describe("on Android", () => {
     await fireEvent.press(view.getByTestId(endId("date")))
     expect(announce.mock.calls.map(([text]) => text)).toEqual([
       `Last date: ${inOnePiece("Thu, Dec 31, 2026")}`,
-      `14 events · Last date: ${inOnePiece("Thu, Jan 28, 2027")}`,
+      // Its own end is back: it is the last date, so the line does not say it twice.
+      "8 events",
     ])
   })
 

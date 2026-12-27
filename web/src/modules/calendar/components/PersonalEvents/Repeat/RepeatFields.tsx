@@ -91,9 +91,9 @@ export function RepeatFields({
       {form.choice !== null && (
         <Stack sx={{ mt: 4 }}>
           <RepeatEndFields
+            values={values}
+            onChange={onChange}
             form={form}
-            onChange={(end) => onChange({ ...values, end })}
-            isPicked={values.end !== undefined}
             lastClass={lastClass}
             showsErrors={showsErrors}
             fieldsRef={endRef}
