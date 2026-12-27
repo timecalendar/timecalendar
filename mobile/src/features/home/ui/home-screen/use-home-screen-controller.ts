@@ -119,11 +119,6 @@ export function useHomeScreenController() {
   const activeToday = hasTimetable
     ? classesRemain(remaining)
     : remaining.length > 0
-  const remainingPersonal = activeToday
-    ? []
-    : remaining.filter(
-        (event) => !event.canceled && event.identity.source === "personal",
-      )
   const nextDayPrimary = nextDay !== undefined && !activeToday
   const nextDayShown =
     nextDay === undefined
@@ -229,7 +224,6 @@ export function useHomeScreenController() {
     schoolName,
     dayEnd,
     activeToday,
-    remainingPersonal,
     unreadActivityCount: hasTimetable ? activity.unreadCount : 0,
     mode,
     counts,
@@ -244,6 +238,7 @@ export function useHomeScreenController() {
     hasTimetable,
     calendars: userCalendars.calendars,
     needsCalendar,
+    calendarsFailed,
     syncStatus,
     updatedAt,
     freshAt,

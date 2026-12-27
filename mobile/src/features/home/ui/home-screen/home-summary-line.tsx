@@ -6,7 +6,6 @@ import { Icon, joinRowName, type MaterialGlyph, ThemedText } from "@/design"
 import type { HomeSyncStatus } from "@/features/home/data"
 import {
   IconSize,
-  ListGeometry,
   MinTouchTarget,
   Spacing,
   StateOpacity,
@@ -15,10 +14,8 @@ import {
 } from "@/theme"
 
 export type HomeSummaryLineProps = {
-  /** The day's facts ("In Applied Physics until 15:30, free at 17:15"). */
-  summary: string
-  /** Optional bolded trailing phrase inside `summary` (e.g. "free at 17:15"). */
-  highlightTail?: boolean
+  /** The one thing to know about today ("Free at 17:15"), when there is one. */
+  summary: string | undefined
   status: HomeSyncStatus | undefined
   /** "Offline, updated 09:12" when known, else "Offline". */
   offlineText: string
@@ -26,27 +23,13 @@ export type HomeSummaryLineProps = {
   onRetry: () => void
 }
 
-function splitTailPhrase(
-  summary: string,
-): { lead: string; tail: string } | undefined {
-  const comma = summary.lastIndexOf(", ")
-  const period = summary.lastIndexOf(". ")
-  const splitAt = Math.max(comma, period)
-  if (splitAt === -1) return undefined
-  const cut = splitAt + 2
-  const tail = summary.slice(cut)
-  if (tail.length === 0) return undefined
-  return { lead: summary.slice(0, cut), tail }
-}
-
-// The line under the date title. It states the day's facts, or, when the shown
+// The line under the date title. It states one fact about the day, or, when the shown
 // events may be stale, replaces them with one quiet status. After a failed
 // refresh that status is itself the Retry control: a full-width row at least
 // 44pt tall, a real touch target (and focus frame), not a link inside a line
 // of text.
 export function HomeSummaryLine({
   summary,
-  highlightTail = false,
   status,
   offlineText,
   isSyncing,
@@ -112,41 +95,19 @@ export function HomeSummaryLine({
     )
   }
 
-  const parts = highlightTail ? splitTailPhrase(summary) : undefined
-
+  if (summary === undefined) return null
   return (
-    <View style={styles.line}>
-      <ThemedText
-        testID="home-summary"
-        type="callout"
-        tone="secondary"
-        style={styles.text}
-      >
-        {parts === undefined ? (
-          summary
-        ) : (
-          <>
-            {parts.lead}
-            <ThemedText type="label" tone="primary">
-              {parts.tail}
-            </ThemedText>
-          </>
-        )}
-      </ThemedText>
-    </View>
+    <ThemedText testID="home-summary" type="sectionTitle">
+      {summary}
+    </ThemedText>
   )
 }
 
-// The quiet confirmation under the day's events that the timetable is fresh:
+// The quiet proof, when nothing is ahead, that the timetable is fresh:
 // "Updated 09:38" (or the date when it was before today).
 export function HomeUpdatedLine({ text }: { text: string }) {
   return (
-    <ThemedText
-      testID="home-updated"
-      type="footnote"
-      tone="secondary"
-      style={styles.updated}
-    >
+    <ThemedText testID="home-updated" type="footnote" tone="secondary">
       {text}
     </ThemedText>
   )
@@ -184,6 +145,4 @@ const styles = StyleSheet.create({
   retry: { alignSelf: "stretch", minHeight: MinTouchTarget },
   text: { flexShrink: 1 },
   pressed: { opacity: StateOpacity.pressed },
-  // The blocks above end with the section gap.
-  updated: { paddingHorizontal: ListGeometry.rowPaddingHorizontal },
 })
