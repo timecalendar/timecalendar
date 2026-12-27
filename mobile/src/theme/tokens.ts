@@ -183,6 +183,8 @@ export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark
  *   - text on primarySoft over background → 17.45:1 (light), over backgroundElement
  *     → 13.89:1 (dark), body AAA
  *   - actionText (the picked circle) on the same → 4.88:1 light / 4.17:1 dark (UI ✅)
+ *   - onPrimarySoft (an action under the answer) on the same → 5.79:1 light / 5.90:1
+ *     dark, and 4.77:1 / 4.75:1 while Material draws its touch over it (body ✅)
  *
  *   GROUPED SURFACES — the iOS inset-grouped hierarchy (UIKit
  *   systemGroupedBackground / secondarySystemGroupedBackground): a grey canvas

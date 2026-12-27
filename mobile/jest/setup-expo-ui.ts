@@ -1334,6 +1334,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     primary: "#primary",
     onSurface: "#onSurface",
     onSurfaceVariant: "#onSurfaceVariant",
+    onSecondaryContainer: "#onSecondaryContainer",
     surfaceContainer: "#surfaceContainer",
     outlineVariant: "#outlineVariant",
     error: "#error",

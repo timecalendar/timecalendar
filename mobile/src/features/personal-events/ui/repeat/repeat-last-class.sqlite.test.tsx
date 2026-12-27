@@ -442,6 +442,9 @@ describe("on Android", () => {
   it("keeps the last day before Apply is drawn, and none after Cancel", async () => {
     const view = await openWeekly()
     await pickEnd(view, "date")
+    expect(part(view, "last-class").props.colors).toEqual({
+      contentColor: Colors.light.onPrimarySoft,
+    })
     await fireEvent.press(part(view, "last-class"))
     await fireEvent.press(part(view, "cancel"))
     endSays(view, "Never")
