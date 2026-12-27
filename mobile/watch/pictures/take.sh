@@ -31,7 +31,8 @@ while IFS=$'\t' read -r -a scene; do
     echo "The app did not show $name (attempt $attempt)"
     sleep 5
   done
-  [[ -e "$drawn" ]]
+  # Without `exit`, the bash of macOS (3.2) goes on after a `[[ ]]` that is false.
+  [[ -e "$drawn" ]] || exit 1
   sleep 2
   # Two equal pictures: nothing moves any more.
   shoot "$screens/$name.png"
