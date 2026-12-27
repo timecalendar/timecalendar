@@ -78,7 +78,7 @@ export function drawnWidth(text: string, fontSize: number): number {
 /**
  * A title whose first line has `room` points, before a symbol, and whose other lines have
  * the whole width. Undefined when its first word is not whole there: when the title has one
- * line only, the "…" that ends it needs its place too.
+ * line only and is cut, the "…" that ends it needs its place too.
  */
 export function titleBesideSymbol(
   title: string,
@@ -89,9 +89,7 @@ export function titleBesideSymbol(
   const [firstWord = "", ...words] = title.trim().split(/\s+/)
   const fits = (text: string) => drawnWidth(text, fontSize) <= room
   if (onOneLine) {
-    return fits(words.length > 0 ? `${firstWord}…` : firstWord)
-      ? title
-      : undefined
+    return fits(title.trim()) || fits(`${firstWord}…`) ? title : undefined
   }
   if (!fits(firstWord)) return undefined
   let first = firstWord

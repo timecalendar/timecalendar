@@ -74,6 +74,10 @@ describe("titleBesideSymbol", () => {
     expect(beside("Volleyball du soir", true)).toBeUndefined()
     expect(beside("Basket du soir", true)).toBe("Basket du soir")
   })
+
+  it("keeps no room for a … when the whole title fits on one line", () => {
+    expect(beside("Volleyball I", true)).toBe("Volleyball I")
+  })
 })
 
 describe("drawnWidth", () => {
