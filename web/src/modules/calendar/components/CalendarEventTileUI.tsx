@@ -108,7 +108,7 @@ const tileSx: SxProps<Theme> = [
       display: "flex",
       alignItems: "center",
     },
-    "&[data-compact='false'] .tc-tile-lines > .tc-tile-title, & .tc-tile-lines > .tc-tile-place":
+    "&[data-compact='false'] .tc-tile-lines > .tc-tile-title, &[data-compact='false'] .tc-tile-lines > .tc-tile-place":
       { flexBasis: "100%" },
     // The title leaves a line to the time.
     [`@container (max-height: calc(3.9 * ${LINE}))`]: {
@@ -218,10 +218,9 @@ export function CalendarEventTileUI({
           )}
           <div className="tc-tile-meta tc-tile-time">
             {start} {end && <span>– {end}</span>}
-            {compact && event.location ? ` · ${event.location}` : ""}
           </div>
           {tasks}
-          {!compact && event.location && (
+          {event.location && (
             <div className="tc-tile-meta tc-tile-place">{event.location}</div>
           )}
         </div>

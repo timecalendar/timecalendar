@@ -58,11 +58,9 @@ export function HomeScreenUI({ platform, theme }: ScreenUIProps) {
               className={`${styles.eventCard} ${styles[event.color]}`}
               key={event.key}
             >
-              <span className={styles.cardTime}>
-                {event.meta.split(" · ")[0]}
-              </span>
+              <span className={styles.cardTime}>{event.time}</span>
               <strong>{t(`events.${event.key}`)}</strong>
-              <span>{event.meta.split(" · ")[1]}</span>
+              <span>{event.place}</span>
             </div>
           ))}
         </div>

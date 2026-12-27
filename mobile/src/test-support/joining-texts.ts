@@ -4,9 +4,9 @@ const FR = {
   replacesCopy:
     "Ces données sont mises de côté sur ce téléphone pendant 30 jours, puis effacées. Elles y remplacent vos données d'avant le 12 mars, qui seront effacées tout de suite.",
   signedIn: "Vous êtes connecté avec Apple : lea.m@example.fr",
-  device: "Sur ce téléphone : L3 Info · 4 événements personnels, 7 tâches",
+  device: "Sur ce téléphone : L3 Info\n4 événements personnels, 7 tâches",
   account:
-    "Dans votre compte : L3 Info, Anglais B2 · 14 événements personnels, 22 tâches",
+    "Dans votre compte : L3 Info, Anglais B2\n14 événements personnels, 22 tâches",
   emptyHelp:
     "Vous en aviez déjà un ? Vous avez peut-être utilisé une autre méthode de connexion ou une autre adresse. Votre autre appareil l'indique dans Compte et synchronisation.",
   choices: [
@@ -23,9 +23,8 @@ const EN = {
   replacesCopy:
     "This data is set aside on this phone for 30 days, then erased. It replaces your data from before 12 March, which is erased right away.",
   signedIn: "You are signed in with Apple: lea.m@example.fr",
-  device: "On this phone: L3 Info · 4 personal events, 7 tasks",
-  account:
-    "In your account: L3 Info, Anglais B2 · 14 personal events, 22 tasks",
+  device: "On this phone: L3 Info\n4 personal events, 7 tasks",
+  account: "In your account: L3 Info, Anglais B2\n14 personal events, 22 tasks",
   emptyHelp:
     "Already had one? You may have used another sign-in method or address. Your other device shows it under Account and sync.",
   choices: [
@@ -54,7 +53,7 @@ export const SCREEN_TEXTS = {
     "question-tablet": [
       "Ajouter les données de cette tablette à votre compte ?",
       "Vous êtes connecté avec Google : lea.m@example.fr",
-      "Sur cette tablette : L3 Info · 4 événements personnels, 7 tâches",
+      "Sur cette tablette : L3 Info\n4 événements personnels, 7 tâches",
       FR.account,
       "Vous partagez cet appareil ? Vérifiez que ces calendriers sont les vôtres.",
       ...FR.choices.map((text) =>
@@ -118,7 +117,7 @@ export const SCREEN_TEXTS = {
     "other-values-tablet": [
       "Votre compte a d'autres valeurs",
       FR.signedIn,
-      "Sur cette tablette : L3 Info · 4 événements personnels, 7 tâches",
+      "Sur cette tablette : L3 Info\n4 événements personnels, 7 tâches",
       FR.account,
       "2 éléments sont différents ici. Votre compte garde ses valeurs.",
       "Comparer",
@@ -153,7 +152,7 @@ export const SCREEN_TEXTS = {
     waiting: ["Vos données arrivent"],
     end: [
       "Vos calendriers et vos modifications sont sur cet appareil.",
-      "L3 Info, Anglais B2 · 14 événements personnels, 22 tâches",
+      "L3 Info, Anglais B2\n14 événements personnels, 22 tâches",
       "2 matières avaient un nom, une couleur ou une note différents. Ceux de votre compte ont été gardés.",
       "Comparer",
       "Les notifications et les rappels se règlent sur chaque appareil.",
@@ -173,7 +172,7 @@ export const SCREEN_TEXTS = {
     "question-tablet": [
       "Add this tablet's data to your account?",
       "You are signed in with Google: lea.m@example.fr",
-      "On this tablet: L3 Info · 4 personal events, 7 tasks",
+      "On this tablet: L3 Info\n4 personal events, 7 tasks",
       EN.account,
       "Do you share this device? Check that these calendars are yours.",
       ...EN.choices.map((text) => text.replace("this phone", "this tablet")),
@@ -235,7 +234,7 @@ export const SCREEN_TEXTS = {
     "other-values-tablet": [
       "Your account has other values",
       EN.signedIn,
-      "On this tablet: L3 Info · 4 personal events, 7 tasks",
+      "On this tablet: L3 Info\n4 personal events, 7 tasks",
       EN.account,
       "2 items are different here. Your account keeps its values.",
       "Compare",
@@ -270,7 +269,7 @@ export const SCREEN_TEXTS = {
     waiting: ["Your data is on its way"],
     end: [
       "Your calendars and changes are on this device.",
-      "L3 Info, Anglais B2 · 14 personal events, 22 tasks",
+      "L3 Info, Anglais B2\n14 personal events, 22 tasks",
       "2 subjects had a different name, colour or note. The ones in your account were kept.",
       "Compare",
       "Notifications and reminders are set on each device.",

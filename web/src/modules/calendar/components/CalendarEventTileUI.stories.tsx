@@ -127,13 +127,13 @@ export const RepeatsWithoutRoom: Story = {
 export const Past: Story = { args: { isPast: true } }
 
 const PALETTE = [
-  { label: "Vif · rose", color: "#E91E63" },
-  { label: "Vif · bleu", color: "#3B82F6" },
-  { label: "Vif · vert", color: "#10B981" },
-  { label: "Vif · jaune", color: "#FACC15" },
-  { label: "Sourd · ardoise", color: "#64748B" },
-  { label: "Sourd · sable", color: "#C2B280" },
-  { label: "Sourd · olive", color: "#6B7A3A" },
+  { label: "Rose vif", color: "#E91E63" },
+  { label: "Bleu vif", color: "#3B82F6" },
+  { label: "Vert vif", color: "#10B981" },
+  { label: "Jaune vif", color: "#FACC15" },
+  { label: "Ardoise terne", color: "#64748B" },
+  { label: "Sable terne", color: "#C2B280" },
+  { label: "Olive terne", color: "#6B7A3A" },
   { label: "Très sombre", color: "#1F2937" },
 ]
 

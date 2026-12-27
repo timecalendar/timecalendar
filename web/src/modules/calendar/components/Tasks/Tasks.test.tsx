@@ -413,7 +413,7 @@ describe("the page of the tasks", () => {
     await refresh(maths)
     open(true)
     const lost = await region("Tâches sans cours")
-    expect(lost).toHaveTextContent("Algo TD · ")
+    expect(lost).toHaveTextContent(/^.*Algo TD\p{L}+\.? \d/u)
     await click("Rattacher à un cours : Lire")
     const search = await screen.findByRole("combobox")
     await userEvent.type(search, "maths{Enter}")

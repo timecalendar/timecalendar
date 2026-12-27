@@ -45,7 +45,7 @@ jest.mock("@/features/calendar/data", () => ({
 const mockRouter = jest.mocked(router)
 const RESULT = { contents: SHEETS.full.inAccount, differences: DIFFERENCES }
 const ASK = { step: "ask", sheet: SHEETS.empty } as const satisfies JoinStep
-const COUNTS = "L3 Info, Anglais B2 · 14 personal events, 22 tasks"
+const COUNTS = "L3 Info, Anglais B2\n14 personal events, 22 tasks"
 
 const namesOf = (client: StandInClient) => client.calls.map(([name]) => name)
 const settle = () =>
@@ -133,10 +133,10 @@ describe("before the answer", () => {
       const { client } = await open({ joinStep: { step: "ask", sheet } })
       await settle()
       expect(screen.getByTestId("joining-question-device")).toHaveTextContent(
-        /L3 Info · 4 personal events, 7 tasks/,
+        /L3 Info 4 personal events, 7 tasks/,
       )
       expect(screen.getByTestId("joining-question-account")).toHaveTextContent(
-        /L3 Info, Anglais B2 · 14 personal events, 22 tasks/,
+        /L3 Info, Anglais B2 14 personal events, 22 tasks/,
       )
       expect(namesOf(client)).toEqual(["beginJoin"])
     },

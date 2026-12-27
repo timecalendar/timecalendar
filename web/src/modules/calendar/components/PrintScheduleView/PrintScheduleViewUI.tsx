@@ -107,13 +107,11 @@ export function PrintScheduleViewUI({
                         event.teachers.length > 0 ||
                         showCalendar) && (
                         <div className="tc-print-meta">
-                          {[
-                            event.location,
-                            event.teachers.join(", "),
-                            showCalendar ? event.calendarName : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
+                          {event.location && <span>{event.location}</span>}
+                          {event.teachers.length > 0 && (
+                            <span>{event.teachers.join(", ")}</span>
+                          )}
+                          {showCalendar && <span>{event.calendarName}</span>}
                         </div>
                       )}
                     </div>

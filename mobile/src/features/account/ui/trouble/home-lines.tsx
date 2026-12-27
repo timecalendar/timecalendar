@@ -105,10 +105,13 @@ function SyncPausedLine({ updatedText }: { updatedText: string | undefined }) {
       testID="home-sync-paused"
     >
       <View>
+        {updatedText ? (
+          <ThemedText type="footnote" tone="secondary">
+            {updatedText}
+          </ThemedText>
+        ) : null}
         <ThemedText type="footnote" tone="secondary">
-          {updatedText
-            ? t("account.trouble.home.updated", { updated: updatedText })
-            : paused}
+          {paused}
         </ThemedText>
       </View>
     </Pressable>

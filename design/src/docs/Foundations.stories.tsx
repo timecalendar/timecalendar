@@ -49,9 +49,11 @@ const Swatch = ({
         sx={{ color: "text.secondary", overflowWrap: "anywhere" }}
       >
         {value}
-        {on &&
-          isHex(value) &&
-          ` · ${contrastRatio(value, on).toFixed(2)}:1 on surface`}
+        {on && isHex(value) && (
+          <Box component="span" sx={{ display: "block" }}>
+            {contrastRatio(value, on).toFixed(2)}:1 on surface
+          </Box>
+        )}
       </Typography>
     </Box>
   </Stack>
@@ -99,7 +101,7 @@ const RampRow = ({ name, ramp }: { name: string; ramp: ColorRamp }) => (
       {name}
     </Typography>
     <Typography variant="code" component="p">
-      {ramp.fg} on {ramp.bg} · {contrastRatio(ramp.fg, ramp.bg).toFixed(2)}:1
+      {ramp.fg} on {ramp.bg}: {contrastRatio(ramp.fg, ramp.bg).toFixed(2)}:1
     </Typography>
   </Box>
 )
@@ -159,8 +161,8 @@ const TypographyScale = () => {
               component="p"
               sx={{ color: "text.secondary" }}
             >
-              {variant} · {String(style.fontSize)} / {String(style.lineHeight)}{" "}
-              · {String(style.fontWeight)} ·{" "}
+              {variant}: {String(style.fontSize)} / {String(style.lineHeight)},{" "}
+              {String(style.fontWeight)},{" "}
               {String(style.fontFamily).split(",")[0]}
             </Typography>
             <Typography variant={variant} component="p">
@@ -246,8 +248,8 @@ const EventSwatches = () => {
                 component="p"
                 sx={{ color: tile.secondaryForeground }}
               >
-                ink {contrastRatio(tile.foreground, tile.surface).toFixed(1)}:1
-                · stripe {contrastRatio(tile.accent, canvas).toFixed(1)}:1
+                ink {contrastRatio(tile.foreground, tile.surface).toFixed(1)}:1,
+                stripe {contrastRatio(tile.accent, canvas).toFixed(1)}:1
               </Typography>
             </Box>
           )
@@ -274,7 +276,7 @@ const Shape = () => {
             }}
           />
           <Typography variant="code" component="p">
-            {name} · {radius}px
+            {name}: {radius}px
           </Typography>
         </Stack>
       ))}

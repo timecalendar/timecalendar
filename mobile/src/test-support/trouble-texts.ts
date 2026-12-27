@@ -46,8 +46,8 @@ export const SCREEN_TEXTS = {
       "Restaurer",
     ],
     home: {
-      sessionEnded: ["8:12 · Synchronisation en pause"],
-      updateRequired: ["8:12 · Synchronisation en pause"],
+      sessionEnded: ["8:12", "Synchronisation en pause"],
+      updateRequired: ["8:12", "Synchronisation en pause"],
       accountDeleted: [
         "Ce compte a été supprimé. Vos données restent sur cet appareil.",
       ],
@@ -101,8 +101,8 @@ export const SCREEN_TEXTS = {
       "Restore",
     ],
     home: {
-      sessionEnded: ["8:12 · Sync paused"],
-      updateRequired: ["8:12 · Sync paused"],
+      sessionEnded: ["8:12", "Sync paused"],
+      updateRequired: ["8:12", "Sync paused"],
       accountDeleted: [
         "This account was deleted. Your data stays on this device.",
       ],

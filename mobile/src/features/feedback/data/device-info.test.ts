@@ -20,7 +20,7 @@ jest.mock("expo-constants", () => ({
 
 it("formats complete device and app metadata", () => {
   expect(getDeviceInfo()).toBe(
-    "Pixel 9 (Android 16) · TimeCalendar 3.1.0 (42) · production · environment: production",
+    "Pixel 9 (Android 16), TimeCalendar 3.1.0 (42), production, environment: production",
   )
 })
 
@@ -31,9 +31,9 @@ it("uses deterministic fallbacks and trims a valid variant", () => {
       backendEnvironment: "preprod",
     }),
   ).toBe(
-    "Unknown device (Unknown OS unknown) · TimeCalendar unknown (unknown) · beta · environment: preprod",
+    "Unknown device (Unknown OS unknown), TimeCalendar unknown (unknown), beta, environment: preprod",
   )
   expect(formatDeviceInfo({ appVariant: 3 })).toContain(
-    " · unknown · environment: unknown",
+    ", unknown, environment: unknown",
   )
 })

@@ -310,8 +310,8 @@ describe("the end", () => {
     [
       "how many events and the last date, when it is before",
       until("2026-12-20"),
-      `10 événements · Dernière date : ${inOnePiece("jeu. 17 décembre 2026")}`,
-      `10 events · Last date: ${inOnePiece("Thu, Dec 17, 2026")}`,
+      `10 événements\nDernière date : ${inOnePiece("jeu. 17 décembre 2026")}`,
+      `10 events\nLast date: ${inOnePiece("Thu, Dec 17, 2026")}`,
     ],
     ["one event", until("2026-10-15"), "1 événement", "1 event"],
     [

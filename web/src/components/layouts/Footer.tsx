@@ -2,7 +2,6 @@ import Box from "@mui/material/Box"
 import Container from "@mui/material/Container"
 import MuiLink from "@mui/material/Link"
 import Stack from "@mui/material/Stack"
-import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
 import { BrandMark, ThemeModeToggle } from "@timecalendar/design/components"
 import { TextLink } from "@/components/RouterLink"
@@ -38,8 +37,17 @@ export function Footer() {
         >
           <Stack spacing={2}>
             <BrandMark size="sm" />
-            <Typography variant="body2" sx={{ color: "text.secondary" }}>
-              {t("footer.copyright")}{" "}
+            <Stack
+              direction="row"
+              useFlexGap
+              spacing={3}
+              sx={{
+                flexWrap: "wrap",
+                typography: "body2",
+                color: "text.secondary",
+              }}
+            >
+              <span>{t("footer.copyright")}</span>
               <MuiLink
                 href="https://github.com/timecalendar/timecalendar"
                 target="_blank"
@@ -49,7 +57,7 @@ export function Footer() {
               >
                 {t("footer.sourceCode")}
               </MuiLink>
-            </Typography>
+            </Stack>
           </Stack>
 
           <Stack
