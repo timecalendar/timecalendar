@@ -111,6 +111,12 @@ export async function leaveData<Answer extends Step>(
   return answer
 }
 
+const mustErase = (journal: string | undefined): boolean =>
+  journal === "erasing" || (journal === "removing" && !getAccountHere())
+
+/** `mustEraseAtStart` for a refresh without a screen: it answers and changes nothing. */
+export const isErasingCut = (): boolean => mustErase(readJournal())
+
 /**
  * When the app starts, before anything reads the data. True when all must still be
  * erased: the caller runs `eraseEverything` and shows nothing of the app.
@@ -118,9 +124,8 @@ export async function leaveData<Answer extends Step>(
 export function mustEraseAtStart(): boolean {
   const journal = readJournal()
   if (journal === undefined) return false
-  if (journal === "erasing") return true
+  if (mustErase(journal)) return true
   const account = getAccountHere()
-  if (journal === "removing" && !account) return true
   const isSigningOut =
     journal === toSigningOut(getSignIn()) ||
     // Written by a version that did not say for whom.

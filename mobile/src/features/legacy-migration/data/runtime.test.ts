@@ -194,3 +194,23 @@ it("is never pending for an ineligible build or an unreadable journal", () => {
   })
   expect(runtime().isLegacyMigrationPending()).toBe(false)
 })
+
+it("waits for the old app until its import is settled, and never in another build", async () => {
+  const app = runtime()
+  // No run: nothing has looked for the old app yet.
+  expect(app.isLegacyImportSettled()).toBe(false)
+  mockDiscover.mockRejectedValue(new Error("PROTECTED_DATA_UNAVAILABLE"))
+  await app.runLegacyMigration()
+  expect(app.isLegacyImportSettled()).toBe(false)
+
+  mockDiscover.mockReset().mockResolvedValue(fixtureSource(false, false))
+  await app.runLegacyMigration()
+  expect(app.isLegacyImportSettled()).toBe(true)
+
+  jest.spyOn(mockDatabase.repository, "getRun").mockImplementation(() => {
+    throw new Error("corrupt")
+  })
+  expect(() => app.isLegacyImportSettled()).toThrow()
+  mockIdentity = "fr.samuelprak.timecalendar.dev"
+  expect(app.isLegacyImportSettled()).toBe(true)
+})

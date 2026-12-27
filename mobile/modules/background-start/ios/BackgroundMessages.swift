@@ -22,6 +22,15 @@ enum BackgroundMessages {
     lock.withLock { hasMessage && !wasActive }
   }
 
+  /// False from a restart of the iPhone until its first unlock: iOS encrypts the files.
+  /// JavaScript that finds its database closed then would keep this error until the student
+  /// opens the app.
+  static var canReadData: Bool {
+    let database = URL.documentsDirectory.appending(path: "SQLite/timecalendar.db").path
+    return !FileManager.default.fileExists(atPath: database)
+      || FileHandle(forReadingAtPath: database) != nil
+  }
+
   static func appBecameActive() {
     lock.withLock { wasActive = true }
   }

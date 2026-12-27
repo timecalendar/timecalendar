@@ -12,7 +12,7 @@ import {
   subscribeBackendRuntimeReady,
 } from "@/config/backend-runtime"
 import { AdaptiveContent, StatusView } from "@/design"
-import { getBackendEnvironmentCapability } from "@/features/environment/data/runtime"
+import { isBackendResetCut } from "@/features/environment/data/reset-cut"
 import { useEffectiveBackendEnvironment } from "@/features/environment/data/store"
 import { recoverBackendEnvironmentSwitch } from "@/features/environment/data/switch"
 import { setCrashlyticsAttributes } from "@/firebase"
@@ -32,13 +32,9 @@ const productionRecoveryJournal: BackendResetJournal = {
 
 function getInitialRecoveryJournal(): BackendResetJournal | undefined {
   const result = readBackendResetJournal()
-  // A production build can never have started a switch, so a journal here is
-  // residue (a v4 preview install, a corrupt MMKV value). Recovering it would
+  // Residue (a v4 preview install, a corrupt MMKV value). Recovering it would
   // wipe the user's calendars: drop it instead.
-  if (
-    result.state !== "absent" &&
-    getBackendEnvironmentCapability() === "production"
-  ) {
+  if (result.state !== "absent" && !isBackendResetCut()) {
     clearBackendResetJournal()
     setBackendRuntimeReady(true)
     return undefined

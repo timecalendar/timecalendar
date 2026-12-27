@@ -5,6 +5,7 @@ const mockOrder: string[] = []
 
 jest.mock("../../../modules/background-start", () => ({
   recordBackgroundStep: (name: string) => mockOrder.push(name),
+  getReceivedAt: () => null,
   finishMessage: (messageId: string) => mockOrder.push(`${messageId} finished`),
   recordsBackgroundSteps: () => true,
   getBackgroundSteps: () => [],

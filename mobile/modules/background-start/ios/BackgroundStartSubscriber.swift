@@ -22,7 +22,7 @@ public final class BackgroundStartSubscriber: ExpoAppDelegateSubscriber, AppCont
   ) {
     // Firebase gives JavaScript only the messages that have this key.
     guard application.applicationState == .background,
-      let id = userInfo["gcm.message_id"] as? String else {
+      let id = userInfo["gcm.message_id"] as? String, BackgroundMessages.canReadData else {
       completionHandler(.noData)
       return
     }
