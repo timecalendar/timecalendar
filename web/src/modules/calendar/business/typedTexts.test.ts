@@ -140,7 +140,7 @@ const endThere = () =>
     "10-29",
     (opened) => ({
       do: "change",
-      form: { opened, saved: opened },
+      form: { opened, saved: opened, zone: "Europe/Paris" },
       repeat: null,
     }),
     "following",

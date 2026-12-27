@@ -107,13 +107,14 @@ export function isOnlyThisDate(
   opened: EventFormValues,
   time: EventTime,
   repeat: RepeatForm["edit"],
+  zone: string,
 ): boolean {
   if (!shown?.inRows || shown.isAway || shown.isNewEvent) return false
   const question = questionOfSeriesEdit({
     ...shown.inRows,
     edit: {
       do: "change",
-      form: { opened, saved: { ...opened, ...time } },
+      form: { opened, saved: { ...opened, ...time }, zone },
       ...(repeat !== undefined && { repeat }),
     },
     clock: intlClock,

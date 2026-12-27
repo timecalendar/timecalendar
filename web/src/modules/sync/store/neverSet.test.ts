@@ -23,7 +23,7 @@ const describeAs =
   (description: string) =>
   (opened: EventFormValues): SeriesEdit => ({
     do: "change",
-    form: { opened, saved: { ...opened, description } },
+    form: { opened, saved: { ...opened, description }, zone: "Europe/Paris" },
   })
 
 describe("a field that nobody ever set, in an account", () => {

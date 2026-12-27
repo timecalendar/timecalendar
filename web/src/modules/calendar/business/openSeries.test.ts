@@ -149,7 +149,11 @@ const stopAt =
     const move = (time: Date) => new Date(time.getTime() + hours * HOUR_MS)
     const { startsAt, endsAt } = opened
     const saved = { ...opened, startsAt: move(startsAt), endsAt: move(endsAt) }
-    return { do: "change", form: { opened, saved }, repeat: null }
+    return {
+      do: "change",
+      form: { opened, saved, zone: "Europe/Paris" },
+      repeat: null,
+    }
   }
 
 /** Another place gives the event of 22 October a rule. */

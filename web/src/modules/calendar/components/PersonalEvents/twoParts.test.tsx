@@ -91,7 +91,7 @@ describe.each(OTHER_PLACES)("the open details of a date, %s", (_name, open) => {
 /** The date of 5 November is Gala, changed alone. Both parts give its name. */
 const gala: Parameters<typeof edit>[2] = (opened) => ({
   do: "change",
-  form: { opened, saved: { ...opened, title: "Gala" } },
+  form: { opened, saved: { ...opened, title: "Gala" }, zone: "Europe/Paris" },
 })
 
 describe.each(OTHER_PLACES)("a changed date of both, %s", (_name, open) => {

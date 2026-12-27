@@ -59,7 +59,7 @@ async function renameAll({ write }: Browser, example: Example) {
   const saved = { ...opened, title: "Other" }
   const request: SeriesRequest = {
     ...seenOf(first.date),
-    edit: { do: "change", form: { opened, saved } },
+    edit: { do: "change", form: { opened, saved, zone: "Europe/Paris" } },
   }
   const { value: asked } = await write(askSeries(request))
   if (!asked) return

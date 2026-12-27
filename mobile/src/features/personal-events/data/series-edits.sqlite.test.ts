@@ -83,7 +83,7 @@ function renameAll(example: Example): void {
     ...seenOf(first.date),
     edit: {
       do: "change",
-      form: { opened, saved: { ...opened, title: "Other" } },
+      form: { opened, saved: { ...opened, title: "Other" }, zone: ZONE },
     },
   }
   const answered = askSeries(request, ZONE)

@@ -135,6 +135,7 @@ function movedIn(random: Random, row: Row): EventFormValues {
 function writesIn(
   content: SeriesContent,
   random: Random,
+  zone: string,
   ids: ReturnType<typeof createIds>,
 ): SeriesWrite[] {
   const rows = rowsOf(content)
@@ -145,7 +146,7 @@ function writesIn(
     ? { do: "delete" }
     : {
         do: "change",
-        form: { opened, saved: movedIn(random, row) },
+        form: { opened, saved: movedIn(random, row), zone },
         ...(random.isTrue(0.2) && {
           repeat: { unit: "week", every: 1, weekdays: weekdaysIn(random) },
         }),
@@ -165,11 +166,12 @@ function writesIn(
 function changeSome(
   content: SeriesContent,
   random: Random,
+  zone: string,
   ids: ReturnType<typeof createIds>,
 ): SeriesContent {
-  const writes = writesIn(content, random, ids)
+  const writes = writesIn(content, random, zone, ids)
   const after = random.isTrue(0.25)
-    ? receiveBoth(content, [writes, writesIn(content, random, ids)])
+    ? receiveBoth(content, [writes, writesIn(content, random, zone, ids)])
     : receiveAll(content, writes)
   const own = after.events.find(({ partOf, repeat }) => partOf && !repeat)
   if (!own || random.isTrue(0.85)) return after
@@ -236,7 +238,7 @@ function movedFirst(
   if (rows.length === 0) return null
   const row = random.pick(rows)
   const { saved, choice } = earlierIn(random, row, zone)
-  const form = { opened: formOf(row.event, row), saved }
+  const form = { opened: formOf(row.event, row), saved, zone }
   const edit = { do: "change", form } as const
   const asked = { content, open: openOf(row), edit, clock }
   const question = questionOfSeriesEdit(asked)
@@ -331,7 +333,7 @@ describe("random forms", () => {
       tasks: [],
     }
     for (let left = random.upTo(4); left > 0; left -= 1)
-      content = changeSome(content, random, ids)
+      content = changeSome(content, random, zone, ids)
     for (let left = FORMS; left >= 0; left -= 1) {
       // Last, so that the forms of a seed stay the ones that they were.
       const input =

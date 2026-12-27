@@ -50,6 +50,8 @@ const WEB_URL = process.env.WEB_URL ?? ""
 const TRACES = process.env.TRACES ?? ""
 /** Of every student that `tokens.mjs` makes. */
 const PASSWORD = "timecalendar-local"
+/** The one of the phone and of the browser, so the one that their forms show. */
+const ZONE = "UTC"
 
 // ---------- the dates ----------
 
@@ -98,8 +100,8 @@ async function repeat(hands: Hands, title: string, first: Date, weeks: number) {
       name: null,
       edit: {
         do: "change",
-        form: { opened: form, saved: form },
-        repeat: { every: 1, unit: "week", times: weeks, zone: "UTC" },
+        form: { opened: form, saved: form, zone: ZONE },
+        repeat: { every: 1, unit: "week", times: weeks, zone: ZONE },
       },
     },
     "all",
@@ -121,7 +123,8 @@ const ownOf = (seen: Seen): Seen => ({
 
 const change = (title: string, seen: Seen, changed: object): SeriesEdit => {
   const opened = formOf(title, seen.shownAt)
-  return { do: "change", form: { opened, saved: { ...opened, ...changed } } }
+  const saved = { ...opened, ...changed }
+  return { do: "change", form: { opened, saved, zone: ZONE } }
 }
 
 /** The series that only this side has. */
@@ -194,20 +197,20 @@ const onPhone: Hands = {
     return uid
   },
   edit: (request, answer) => {
-    const asked = askSeries(request, "UTC")
+    const asked = askSeries(request, ZONE)
     if (asked.status !== "asked") throw new Error(`The phone: ${asked.status}`)
     const { question } = asked.asked
     // Like the screen: with nothing to choose, the question has the answer.
     const said = question.ask === "choose" ? answer : question.answer
-    const { status } = editSeries(request, asked.asked, said, "UTC")
+    const { status } = editSeries(request, asked.asked, said, ZONE)
     if (status !== "saved") throw new Error(`The phone: ${status}`)
     return Promise.resolve()
   },
   addTask: (seen, text) =>
-    Promise.resolve(addTask({ ...ofSeenDate(seen), zone: "UTC" }, text)),
+    Promise.resolve(addTask({ ...ofSeenDate(seen), zone: ZONE }, text)),
   markExam: (seen) =>
     Promise.resolve(
-      setClassExam({ ...ofSeenDate(seen), zone: "UTC" }, "forced"),
+      setClassExam({ ...ofSeenDate(seen), zone: ZONE }, "forced"),
     ),
 }
 
@@ -260,7 +263,7 @@ afterAll(async () => {
 let closePage = () => Promise.resolve()
 /** A page of its own, in French, with its trace. */
 async function newPage(name: string): Promise<Page> {
-  const page = await browser.newPage({ locale: "fr-FR", timezoneId: "UTC" })
+  const page = await browser.newPage({ locale: "fr-FR", timezoneId: ZONE })
   const { tracing } = page.context()
   if (TRACES) await tracing.start({ screenshots: true, snapshots: true })
   closePage = async () => {

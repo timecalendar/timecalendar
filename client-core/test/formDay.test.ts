@@ -142,12 +142,14 @@ describe("the form of a date that goes to another day", () => {
     description: "",
   }
   const day = new Date("2026-10-26T18:00+01:00")
+  const { zone } = paris
 
   it("goes there with the hours that are typed", () => {
     const typed = time("2026-10-23T20:00+02:00", "2026-10-23T21:30+02:00")
     expect(
-      withDayOf({ opened, saved: { ...opened, ...typed } }, day, paris),
+      withDayOf({ opened, saved: { ...opened, ...typed }, zone }, day, paris),
     ).toEqual({
+      zone,
       opened: {
         ...opened,
         ...time("2026-10-26T18:00+01:00", "2026-10-26T19:30+01:00"),
@@ -161,7 +163,7 @@ describe("the form of a date that goes to another day", () => {
 
   it("stays on the day that is typed", () => {
     const typed = time("2026-10-24T18:00+02:00", "2026-10-24T19:30+02:00")
-    const form = { opened, saved: { ...opened, ...typed } }
+    const form = { opened, saved: { ...opened, ...typed }, zone }
     expect(withDayOf(form, day, paris)).toEqual(form)
   })
 })

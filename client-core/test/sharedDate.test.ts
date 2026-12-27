@@ -180,6 +180,7 @@ describe.each(ORDERS)("a changed date of two series, %s", (_, titles) => {
       const form = {
         opened: dateFormValuesOf(dateOn(content, "2026-11-05")),
         saved: dateFormValuesOf(dateOn(content, "2026-11-05")),
+        zone: "Europe/Paris",
       }
       const { event, day } = dateOn(content, "2026-11-05")
       const read = (repeat: Partial<RepeatValues>) =>
@@ -367,7 +368,7 @@ describe.each(ORDERS)("an edit that arrives late, %s", (_, titles) => {
     const saved = { ...opened, location: "Room 2" }
     const change: SeriesRequest = {
       ...requestOf(both, title, "2026-11-12"),
-      edit: { do: "change", form: { opened, saved } },
+      edit: { do: "change", form: { opened, saved, zone: "Europe/Paris" } },
     }
     const edited = writesOf(both, change, "all")
     const withRoom = (lines: string[]) =>

@@ -41,13 +41,15 @@ import {
 } from "./typedChange"
 import { openWallClock, type ZoneClock } from "./zones"
 
+type ChangeForm = Extract<SeriesEdit, { do: "change" }>["form"]
+
 export type RepeatFormInput = {
   content: SeriesContent
   /** Null for a new event. */
   open: OpenDate | null
-  form: Extract<SeriesEdit, { do: "change" }>["form"]
+  form: Omit<ChangeForm, "zone">
   repeat: RepeatValues
-  /** The one of the student, for a rule that starts here. A series keeps its own. */
+  /** The one of the form, also for a rule that starts here. A series keeps its own. */
   zone: string
   clock: ZoneClock
 }
@@ -117,7 +119,7 @@ type ReadRule = (change: RuleChange) => {
 const readerOfSeries =
   (
     opened: DateOfSeries,
-    form: RepeatFormInput["form"],
+    form: ChangeForm,
     context: Parameters<typeof changeSeries>[2],
   ): ReadRule =>
   (repeat) => {
@@ -142,7 +144,7 @@ const readerOfSeries =
 const readerOfLone =
   (
     opened: LoneEvent | null,
-    form: RepeatFormInput["form"],
+    form: ChangeForm,
     day: Day,
     clock: ZoneClock,
   ): ReadRule =>
@@ -186,13 +188,13 @@ function withWholeTime({
 }
 
 function openForm({ content, open, zone, clock, ...input }: RepeatFormInput) {
-  const form = withWholeTime(input.form)
+  const form = { ...withWholeTime(input.form), zone }
   const edit = { do: "change", form } as const
   const found = open && openForEdit({ content, open, edit, clock })?.found
   const opened = found?.opened
   if (opened && opened.series) {
     const { repeat } = opened.series
-    const day = dayOfNumber(dayOnForm(opened, form))
+    const day = dayOfNumber(dayOnForm(opened, form, clock))
     const read = readerOfSeries(opened, form, { all: found.all, clock })
     return { form, found, repeat, day, read }
   }

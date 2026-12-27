@@ -101,7 +101,7 @@ const repeatElsewhere = () =>
 
 const weekly = (opened: EventFormValues): SeriesEdit => ({
   do: "change",
-  form: { opened, saved: opened },
+  form: { opened, saved: opened, zone: ZONE },
   repeat: { unit: "week", until: "2026-11-05", zone: ZONE },
 })
 

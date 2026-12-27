@@ -57,7 +57,7 @@ export const changeEvent = (
       })
       return {
         do: "change",
-        form: { opened, saved: { ...opened, ...changes } },
+        form: { opened, saved: { ...opened, ...changes }, zone: ZONE },
       }
     },
     answer,

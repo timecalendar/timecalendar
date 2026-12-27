@@ -133,7 +133,7 @@ const formOf = (
 ) => {
   const { title, color, location } = PRACTICE
   const opened = { title, color, location, description: "", ...time }
-  return { opened, saved: { ...opened, ...typed } }
+  return { opened, saved: { ...opened, ...typed }, zone: "Europe/Paris" }
 }
 
 /** A practice of October, at 18:30 in Paris. */

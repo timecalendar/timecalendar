@@ -40,13 +40,13 @@ const change =
   (changes: (opened: EventFormValues) => Partial<EventFormValues>) =>
   (opened: EventFormValues): SeriesEdit => ({
     do: "change",
-    form: { opened, saved: { ...opened, ...changes(opened) } },
+    form: { opened, saved: { ...opened, ...changes(opened) }, zone: ZONE },
   })
 export const rename = change(() => ({ title: "Handball" }))
 /** "Never": the dates that follow are deleted. */
 export const stopHere = (opened: EventFormValues): SeriesEdit => ({
   do: "change",
-  form: { opened, saved: opened },
+  form: { opened, saved: opened, zone: ZONE },
   repeat: null,
 })
 /** Its series goes on until this day. */
@@ -54,7 +54,7 @@ export const goOnUntil =
   (until: string) =>
   (opened: EventFormValues): SeriesEdit => ({
     do: "change",
-    form: { opened, saved: opened },
+    form: { opened, saved: opened, zone: ZONE },
     repeat: { until },
   })
 export const moveHours = (hours: number) =>

@@ -261,7 +261,11 @@ const giveTitle = (write: Write, day: string) =>
     day,
     (opened) => ({
       do: "change",
-      form: { opened, saved: { ...opened, title: "Final" } },
+      form: {
+        opened,
+        saved: { ...opened, title: "Final" },
+        zone: "Europe/Paris",
+      },
     }),
     "this",
   )
@@ -274,7 +278,7 @@ const makeAgain = async (write: Write, day: string) => {
       day,
       (opened) => ({
         do: "change",
-        form: { opened, saved: opened },
+        form: { opened, saved: opened, zone: "Europe/Paris" },
         repeat: rule,
       }),
       answer,

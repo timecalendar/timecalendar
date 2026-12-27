@@ -196,7 +196,11 @@ const stopAt = (hours: number) => (opened: EventFormValues) => {
   const move = (time: Date) => new Date(time.getTime() + hours * 3_600_000)
   const { startsAt, endsAt } = opened
   const saved = { ...opened, startsAt: move(startsAt), endsAt: move(endsAt) }
-  return { do: "change", form: { opened, saved }, repeat: null } as const
+  return {
+    do: "change",
+    form: { opened, saved, zone: "Europe/Paris" },
+    repeat: null,
+  } as const
 }
 
 describe.each(["10-15", "10-29"])("once it repeats no more, on %s", (day) => {

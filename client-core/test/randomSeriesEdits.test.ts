@@ -194,12 +194,12 @@ type Input = {
   answer: SeriesAnswer
 }
 
-function editOf(typed: Typed, shown: Row["date"]) {
+function editOf(typed: Typed, shown: Row["date"], zone: string) {
   if (typed.do !== "change") return typed
   const { texts, time, repeat } = typed
   const opened = dateFormValuesOf(shown)
   const saved = { ...opened, ...texts, ...time?.after }
-  const edit: SeriesEdit = { do: "change", form: { opened, saved } }
+  const edit: SeriesEdit = { do: "change", form: { opened, saved, zone } }
   return repeat === undefined ? edit : { ...edit, repeat }
 }
 
@@ -337,7 +337,7 @@ function drawInput(
   const question = questionOfSeriesEdit({
     content,
     open,
-    edit: editOf(edit, shown),
+    edit: editOf(edit, shown, world.zone),
     clock,
   })
   if (!question) return null
@@ -347,11 +347,11 @@ function drawInput(
 }
 
 const planOf = (
-  { ids }: World,
+  { ids, zone }: World,
   content: SeriesContent,
   { open, edit, shown, answer }: Omit<Input, "row" | "question">,
 ) => {
-  const input = { content, open, edit: editOf(edit, shown), clock }
+  const input = { content, open, edit: editOf(edit, shown, zone), clock }
   const question = questionOfSeriesEdit(input)
   return question && planSeriesEdit({ ...input, question, answer, ids })
 }
@@ -1169,7 +1169,7 @@ function checkElsewhere(edited: Edited) {
   const question = questionOfSeriesEdit({
     content: present,
     open,
-    edit: editOf(edit, shown),
+    edit: editOf(edit, shown, world.zone),
     clock,
   })
   if (!row || !question) return []
@@ -1394,7 +1394,7 @@ function checkAsAlone(leaving: Leaving) {
   if (isLeavingAlready(leaving) || isReadOtherwise(leaving, edit)) return []
   const isLeft = isIn([...twins, ...sharedDates(content)])
   const alone = withoutTwins({ content: withoutShared(content), twins })
-  const input = { open, edit: editOf(edit, shown), clock }
+  const input = { open, edit: editOf(edit, shown, world.zone), clock }
   const [asked, wanted] = [content, alone].map((one) =>
     JSON.stringify(questionOfSeriesEdit({ ...input, content: one })),
   )
@@ -1553,7 +1553,7 @@ function planIfOffered(
   const question = questionOfSeriesEdit({
     content,
     open,
-    edit: editOf(edit, shown),
+    edit: editOf(edit, shown, world.zone),
     clock,
   })
   const isOffered =

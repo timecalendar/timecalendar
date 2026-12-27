@@ -249,7 +249,7 @@ describe("a date of a series", () => {
   /** Every Tuesday and Thursday from there: no date can change its day alone. */
   const twiceAWeek = (opened: EventFormValues): SeriesEdit => ({
     do: "change",
-    form: { opened, saved: opened },
+    form: { opened, saved: opened, zone: ZONE },
     repeat: {
       every: 1,
       unit: "week",

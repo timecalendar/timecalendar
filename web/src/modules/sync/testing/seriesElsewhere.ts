@@ -73,14 +73,18 @@ const change =
   (changes: (opened: EventFormValues) => Partial<EventFormValues>) =>
   (opened: EventFormValues): SeriesEdit => ({
     do: "change",
-    form: { opened, saved: { ...opened, ...changes(opened) } },
+    form: {
+      opened,
+      saved: { ...opened, ...changes(opened) },
+      zone: "Europe/Paris",
+    },
   })
 export const renameTo = (title: string) => change(() => ({ title }))
 export const rename = renameTo("Handball")
 /** "Jamais": the dates that follow are deleted. */
 export const stopHere = (opened: EventFormValues): SeriesEdit => ({
   do: "change",
-  form: { opened, saved: opened },
+  form: { opened, saved: opened, zone: "Europe/Paris" },
   repeat: null,
 })
 export const moveBy = (days: number) =>

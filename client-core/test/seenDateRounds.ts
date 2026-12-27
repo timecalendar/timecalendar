@@ -179,7 +179,7 @@ function pickKind(
     const saved = random.isTrue(0.7) ? opened : movedBy(random.pick(HOURS))
     const edit: SeriesEdit = {
       do: "change",
-      form: { opened, saved },
+      form: { opened, saved, zone: student.zone },
       repeat: null,
     }
     return { edit, answer: "following" }
@@ -193,7 +193,7 @@ function pickKind(
     const start = date.event.repeat
       ? {}
       : { every: 1, unit: random.pick(["day", "week"] as const), zone }
-    const form = { opened, saved: opened }
+    const form = { opened, saved: opened, zone: student.zone }
     return { edit: { do: "change", form, repeat: { ...start, until } }, answer }
   }
   // Often to the day that is open, where it must not be taken for the open date.
@@ -202,7 +202,10 @@ function pickKind(
     : random.pick(HOURS)
   const title = random.pick(["Handball", "Swimming", opened.title])
   const saved = { ...movedBy(hours), title }
-  return { edit: { do: "change", form: { opened, saved } }, answer }
+  return {
+    edit: { do: "change", form: { opened, saved, zone: student.zone } },
+    answer,
+  }
 }
 
 type Picked = {
@@ -255,7 +258,7 @@ function renameOne(
   title: string,
 ) {
   const opened = dateFormValuesOf(date)
-  const form = { opened, saved: { ...opened, title } }
+  const form = { opened, saved: { ...opened, title }, zone: student.zone }
   const made = writeEdit(student, content, date, {
     edit: { do: "change", form },
     answer,

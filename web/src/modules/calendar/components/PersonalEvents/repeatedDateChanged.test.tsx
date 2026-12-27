@@ -67,7 +67,7 @@ const HOUR = 1 / 24
 /** "Jamais" on another device. */
 const never: Parameters<typeof editSeries>[2] = (opened) => ({
   do: "change",
-  form: { opened, saved: opened },
+  form: { opened, saved: opened, zone: "Europe/Paris" },
   repeat: null,
 })
 

@@ -116,7 +116,7 @@ const renameAndMove = (opened: EventFormValues): SeriesEdit => {
     startsAt: later(startsAt),
     endsAt: later(endsAt),
   }
-  return { do: "change", form: { opened, saved } }
+  return { do: "change", form: { opened, saved, zone: "Europe/Paris" } }
 }
 
 beforeAll(() => void vi.stubEnv("TZ", "Europe/Paris"))

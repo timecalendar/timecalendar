@@ -200,6 +200,7 @@ export function formNow(
     }
   }
   return {
+    ...form,
     opened: { ...form.opened, ...timeAt({ ...now, day: from }) },
     saved: {
       ...form.saved,
