@@ -35,7 +35,7 @@ export function formatDeviceInfo(parts: DeviceInfoParts): string {
     ? String(parts.backendEnvironment)
     : "unknown"
 
-  return `${model} (${osName} ${osVersion}) · ${appName} ${appVersion} (${buildVersion}) · ${variant} · environment: ${environment}`
+  return `${model} (${osName} ${osVersion}), ${appName} ${appVersion} (${buildVersion}), ${variant}, environment: ${environment}`
 }
 
 export function getDeviceInfo(): string {

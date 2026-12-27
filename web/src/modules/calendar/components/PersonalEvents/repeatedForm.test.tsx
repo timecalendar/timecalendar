@@ -322,7 +322,7 @@ describe("the end", () => {
     expect(field("Jusqu’au")).toHaveValue("2027-01-15")
     const words = () => field("Jusqu’au").closest("[class]")?.ownerDocument.body
     expect(words()).toHaveTextContent(
-      "14 événements · Dernière date : jeu. 14 janvier 2027",
+      "14 événements Dernière date : jeu. 14 janvier 2027",
     )
     await fill("Jusqu’au", "2026-12-17")
     expect(words()).toHaveTextContent("10 événements")
@@ -472,7 +472,7 @@ describe("the custom page", () => {
     await openNew()
     await pickRepeat(/^Personnaliser/)
     expect(await said("Répétition personnalisée")).toBeVisible()
-    expect(await said("Basket · jeu. 15 oct.")).toBeVisible()
+    expect(await said("Basket, jeu. 15 oct.")).toBeVisible()
     const number = screen.getByRole("textbox", { name: "Répéter toutes les" })
     expect(number).toHaveFocus()
     await userEvent.keyboard("2")

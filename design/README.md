@@ -21,6 +21,12 @@ the app registers `designLocales` with its i18next instance.
 The stories live next to the components and render in the app's Storybook
 (`pnpm --filter @timecalendar/web run storybook`).
 
+## Separating data
+
+No mid dot and no em dash in a visible text, and no other separator in their
+place: two lines, two columns, a gap between two elements, or a real sentence.
+`ci/check-visible-text.mjs` fails on either character.
+
 ## Which part, and when
 
 The theme gives each part its look: a screen picks the part and passes no color

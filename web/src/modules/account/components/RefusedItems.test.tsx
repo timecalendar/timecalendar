@@ -73,7 +73,7 @@ describe("the items that the account refused", () => {
       [
         "deleted",
         { rows: [BASKET], marks: [hideDate(DAY)] },
-        "Basket · Date supprimée : jeu. 5 nov. 2026",
+        "Basket Date supprimée : jeu. 5 nov. 2026",
         ELSEWHERE,
       ],
       [
@@ -100,7 +100,7 @@ describe("the items that the account refused", () => {
           ],
           marks: [hideDate(DAY)],
         },
-        "Basket · Date modifiée : jeu. 5 nov. 2026",
+        "Basket Date modifiée : jeu. 5 nov. 2026",
         NOWHERE,
       ],
       [

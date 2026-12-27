@@ -27,22 +27,22 @@
       "body": "Whenever a class is added, moved or cancelled, TimeCalendar sends a notification and keeps the full history in Activity.",
       "lockDate": "Friday, December 11",
       "lockDateShort": "Fri, Dec 11",
-      "androidHeader": "TimeCalendar · {time}",
+      "androidApp": "TimeCalendar",
       "items": {
         "moved": {
           "time": "now",
-          "title": "Class changed · [TD] Social Psychology",
+          "title": "Class changed: [TD] Social Psychology",
           "body": "Room changed: A102 → B204 (10:00 – 12:00)"
         },
         "cancelled": {
           "time": "4m ago",
-          "title": "Class cancelled · [CM] Clinical Psychology",
-          "body": "Wednesday 13:30 – 15:30 · Hall Janet"
+          "title": "Class cancelled: [CM] Clinical Psychology",
+          "body": "Wednesday 13:30 – 15:30, Hall Janet"
         },
         "added": {
           "time": "18m ago",
-          "title": "New class · Revision seminar",
-          "body": "Friday 15:00 – 17:00 · Hall Ribot"
+          "title": "New class: Revision seminar",
+          "body": "Friday 15:00 – 17:00, Hall Ribot"
         }
       }
     },

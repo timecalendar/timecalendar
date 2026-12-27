@@ -160,11 +160,9 @@ private class WidgetUi(
     }
   }
 
-  /** "B204 · 2 tasks" */
-  fun detail(event: WidgetEvent): String = listOfNotNull(
-    event.location?.takeIf { it.isNotBlank() },
-    if (event.pendingTasksCount > 0) strings.tasks(event.pendingTasksCount) else null,
-  ).joinToString(" · ")
+  /** The day of an event that is not today, for a view that shows only its time. */
+  fun otherDay(event: WidgetEvent): String? =
+    dayLabel.takeIf { !isLive(event) && schedule?.relation != DayRelation.TODAY }
 
   fun openApp(): Action? = launchIntent?.let { actionStartActivity(Intent(it)) }
 
@@ -279,13 +277,7 @@ private fun CompactNextClass(ui: WidgetUi, schedule: DaySchedule) {
           fontWeight = FontWeight.Medium,
         ),
       )
-      val detail = listOf(ui.status(event), ui.detail(event)).filter { it.isNotEmpty() }
-        .joinToString(" · ")
-      Text(
-        text = detail,
-        maxLines = 1,
-        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp),
-      )
+      DetailLine(ui, event, day = ui.otherDay(event))
     }
     val others = schedule.events.size - 1
     if (others > 0) {
@@ -303,7 +295,37 @@ private fun CompactNextClass(ui: WidgetUi, schedule: DaySchedule) {
   }
 }
 
-/** Google Calendar style: "FRI 11 · Today · 3 classes", then up to four rows. */
+/**
+ * The line under a title: the room at the start and the tasks at the end, so a
+ * long room shortens and the tasks stay readable. Nothing when all are empty.
+ */
+@Composable
+private fun DetailLine(ui: WidgetUi, event: WidgetEvent, day: String? = null) {
+  val location = event.location?.takeIf { it.isNotBlank() }
+  val tasks = event.pendingTasksCount.takeIf { it > 0 }?.let { ui.strings.tasks(it) }
+  if (day == null && location == null && tasks == null) return
+  val style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp)
+  Row(modifier = GlanceModifier.fillMaxWidth()) {
+    if (day != null) {
+      Text(text = day, maxLines = 1, style = style)
+      Spacer(GlanceModifier.width(8.dp))
+    }
+    if (location != null) {
+      Text(
+        text = location,
+        maxLines = 1,
+        modifier = GlanceModifier.defaultWeight(),
+        style = style,
+      )
+    }
+    if (tasks != null) {
+      if (location != null) Spacer(GlanceModifier.width(8.dp))
+      Text(text = tasks, maxLines = 1, style = style)
+    }
+  }
+}
+
+/** Google Calendar style: the date, "Today" and how many classes, then up to four rows. */
 @Composable
 private fun ScheduleList(ui: WidgetUi, schedule: DaySchedule, heightDp: Float) {
   val maxRows = ((heightDp - 24f - 30f) / 50f).toInt().coerceIn(1, 4)
@@ -321,15 +343,20 @@ private fun ScheduleList(ui: WidgetUi, schedule: DaySchedule, heightDp: Float) {
           fontWeight = FontWeight.Bold,
         ),
       )
-      Text(
-        text = " · ${ui.dayLabel} · ${ui.strings.classes(schedule.events.size)}",
-        maxLines = 1,
-        style = TextStyle(
-          color = GlanceTheme.colors.onSurfaceVariant,
-          fontSize = 13.sp,
-          fontWeight = FontWeight.Medium,
-        ),
+      val style = TextStyle(
+        color = GlanceTheme.colors.onSurfaceVariant,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
       )
+      Spacer(GlanceModifier.width(8.dp))
+      Text(
+        // A later day is already named by its short weekday.
+        text = if (schedule.relation == DayRelation.LATER) "" else ui.dayLabel,
+        maxLines = 1,
+        modifier = GlanceModifier.defaultWeight(),
+        style = style,
+      )
+      Text(text = ui.strings.classes(schedule.events.size), maxLines = 1, style = style)
     }
     schedule.events.take(maxRows).forEach { event ->
       EventRow(ui, event, highlighted = event.uid == schedule.focus?.uid)
@@ -403,14 +430,7 @@ private fun EventRow(ui: WidgetUi, event: WidgetEvent, highlighted: Boolean) {
           ),
         )
       }
-      val detail = ui.detail(event)
-      if (detail.isNotEmpty()) {
-        Text(
-          text = detail,
-          maxLines = 1,
-          style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp),
-        )
-      }
+      DetailLine(ui, event)
     }
     if (highlighted) {
       Spacer(GlanceModifier.width(6.dp))

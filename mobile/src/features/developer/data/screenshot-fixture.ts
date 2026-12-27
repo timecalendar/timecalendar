@@ -292,7 +292,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
   // Friday, Oct 16
   {
     uid: "shot-fri-exam-algebra",
-    title: { fr: "Partiel — Algèbre linéaire", en: "Midterm — Linear Algebra" },
+    title: { fr: "Partiel d’algèbre linéaire", en: "Linear Algebra Midterm" },
     color: PALETTE.linearAlgebra,
     day: 16,
     startHour: 8,
@@ -359,7 +359,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
   },
   {
     uid: "shot-next-tue-exam-db",
-    title: { fr: "TP noté — Bases de données", en: "Lab Exam — Databases" },
+    title: { fr: "TP noté de bases de données", en: "Databases Lab Exam" },
     color: PALETTE.databases,
     day: 20,
     startHour: 10,
@@ -375,7 +375,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
   },
   {
     uid: "shot-next-fri-exam-algo",
-    title: { fr: "Partiel — Algo & Graphes", en: "Midterm — Graph Theory" },
+    title: { fr: "Partiel d’algo et graphes", en: "Graph Theory Midterm" },
     color: PALETTE.algorithms,
     day: 23,
     startHour: 9,
@@ -537,7 +537,7 @@ export function buildScreenshotDataset(
   locale: ScreenshotLocale,
 ): ScreenshotDataset {
   const calendarName =
-    locale === "fr" ? "L3 Informatique — Gr. A" : "B.Sc. Computer Science"
+    locale === "fr" ? "L3 Informatique, groupe A" : "B.Sc. Computer Science"
   const schoolName =
     locale === "fr" ? "Université Paris-Saclay" : "University of Science"
 

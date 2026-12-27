@@ -130,35 +130,17 @@ struct WidgetContext {
     }
   }
 
-  /// "08:00 – 10:00 · B204 · 2 tasks"
-  func detail(for event: WidgetEvent, includeTime: Bool = true) -> String {
-    var parts: [String] = []
-    if includeTime { parts.append(format.timeRange(event)) }
-    if let location = event.location, !location.isEmpty { parts.append(location) }
-    if event.pendingTasksCount > 0 { parts.append(strings.tasks(event.pendingTasksCount)) }
-    return parts.joined(separator: " · ")
-  }
-
-  /// "08:00 – 10:00 · B204" (omits task count when shown as a separate pill).
-  func timeAndLocation(for event: WidgetEvent) -> String {
-    var parts = [format.timeRange(event)]
-    if let location = event.location, !location.isEmpty { parts.append(location) }
-    return parts.joined(separator: " · ")
-  }
-
-  /// "Tomorrow · 09:00 · C112"
-  func examDetail(for event: WidgetEvent, includeDay: Bool = true) -> String {
-    var parts: [String] = []
-    if includeDay { parts.append(compactDayLabel(for: event.start)) }
-    parts.append(format.time(event.start))
-    if let location = event.location, !location.isEmpty { parts.append(location) }
-    return parts.joined(separator: " · ")
+  func tasks(for event: WidgetEvent) -> String? {
+    event.pendingTasksCount > 0 ? strings.tasks(event.pendingTasksCount) : nil
   }
 
   func isLive(_ event: WidgetEvent) -> Bool { event.start <= now }
 }
 
 private extension WidgetStrings {
+  func nowTitle(_ title: String) -> String {
+    isFrench ? "En cours : \(title)" : "Now: \(title)"
+  }
   var doneForToday: String {
     isFrench ? "Terminé pour aujourd’hui" : "Done for today"
   }
@@ -347,6 +329,26 @@ struct EmptyScheduleView: View {
   }
 }
 
+/// The facts under a title, each its own text with a gap between them. When the
+/// row is too narrow, the tasks shorten first, then the room, never the time.
+struct EventDetailLine: View {
+  var day: String? = nil
+  var time: String? = nil
+  var location: String? = nil
+  var tasks: String? = nil
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      if let day { Text(day).layoutPriority(2) }
+      if let time { Text(time).layoutPriority(2) }
+      if let location, !location.isEmpty { Text(location).layoutPriority(1) }
+      if let tasks { Text(tasks) }
+    }
+    .lineLimit(1)
+    .accessibilityElement(children: .combine)
+  }
+}
+
 /// A tappable event: a `Link` into the event details screen when the scheme is known.
 struct EventLink<Content: View>: View {
   let event: WidgetEvent
@@ -397,12 +399,10 @@ struct SmallScheduleView: View {
               .font(.caption)
               .foregroundStyle(.secondary)
               .lineLimit(1)
-            let detail = context.detail(for: focus, includeTime: false)
-            if !detail.isEmpty {
-              Text(detail)
+            if focus.location?.isEmpty == false || focus.pendingTasksCount > 0 {
+              EventDetailLine(location: focus.location, tasks: context.tasks(for: focus))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
             }
           }
         }
@@ -491,10 +491,13 @@ struct MediumEventRow: View {
             .font(.footnote.weight(.semibold))
             .lineLimit(1)
         }
-        Text(context.detail(for: event))
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
+        EventDetailLine(
+          time: context.format.timeRange(event),
+          location: event.location,
+          tasks: context.tasks(for: event)
+        )
+        .font(.caption2)
+        .foregroundStyle(.secondary)
       }
       Spacer(minLength: 4)
       if highlighted {
@@ -562,10 +565,9 @@ struct ScheduleEventRow: View {
             ExamPill(label: context.strings.exam)
           }
         }
-        Text(context.timeAndLocation(for: event))
+        EventDetailLine(time: context.format.timeRange(event), location: event.location)
           .font(.caption2)
           .foregroundStyle(.secondary)
-          .lineLimit(1)
       }
       Spacer(minLength: 4)
       if event.pendingTasksCount > 0 {
@@ -602,10 +604,13 @@ struct ExamSummaryRow: View {
           .font(.caption.weight(.semibold))
           .foregroundStyle(.primary)
           .lineLimit(1)
-        Text(context.examDetail(for: event, includeDay: includeDay))
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
+        EventDetailLine(
+          day: includeDay ? context.compactDayLabel(for: event.start) : nil,
+          time: context.format.time(event.start),
+          location: event.location
+        )
+        .font(.caption2)
+        .foregroundStyle(.secondary)
       }
       Spacer(minLength: 4)
       if event.pendingTasksCount > 0 {
@@ -716,10 +721,14 @@ struct LargeNextDayFooter: View {
         Image(systemName: "calendar")
           .font(.caption2)
           .foregroundStyle(.secondary)
-        Text("\(context.relativeDayLabel(for: nextDay.day)) · \(context.format.dayMonth(nextDay.day))")
-          .font(.caption2.weight(.semibold))
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+          Text(context.relativeDayLabel(for: nextDay.day))
+            .font(.caption2.weight(.semibold))
+          Text(context.format.dayMonth(nextDay.day))
+            .font(.caption2)
+        }
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
         Spacer(minLength: 4)
         Text(context.strings.classes(nextDay.events.count))
           .font(.caption2)
@@ -868,9 +877,14 @@ struct ExtraLargeScheduleView: View {
         Image(systemName: "calendar")
           .font(.caption)
           .foregroundStyle(.secondary)
-        Text("\(context.relativeDayLabel(for: nextDay.day)) · \(context.format.dayMonth(nextDay.day))")
-          .font(.caption.weight(.bold))
-          .lineLimit(1)
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+          Text(context.relativeDayLabel(for: nextDay.day))
+            .font(.caption.weight(.bold))
+          Text(context.format.dayMonth(nextDay.day))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
         Spacer(minLength: 4)
         Text(context.strings.classes(nextDay.events.count))
           .font(.caption2)
@@ -905,10 +919,10 @@ struct InlineScheduleView: View {
     if let focus = context.schedule?.focus {
       let title = context.strings.title(focus)
       let text = context.isLive(focus)
-        ? "\(context.strings.now) · \(title)"
+        ? context.strings.nowTitle(title)
         : context.schedule?.relation == .today
-          ? "\(context.format.time(focus.start)) · \(title)"
-          : "\(context.dayLabel) \(context.format.time(focus.start)) · \(title)"
+          ? "\(context.format.time(focus.start)) \(title)"
+          : "\(context.dayLabel) \(context.format.time(focus.start)) \(title)"
       Label {
         Text(text).privacySensitive()
       } icon: {
@@ -1007,22 +1021,24 @@ struct RectangularScheduleView: View {
       VStack(alignment: .leading, spacing: 1) {
         HStack(spacing: 4) {
           Image(systemName: focus.isExam ? "exclamationmark.circle.fill" : "graduationcap.fill")
-          (focus.isExam
-            ? context.status(for: focus) + Text(" · \(context.strings.exam)")
-            : context.status(for: focus))
-            .lineLimit(1)
+          if focus.isExam { Text(context.strings.exam).layoutPriority(1) }
+          context.status(for: focus)
         }
+        .lineLimit(1)
         .font(.caption.weight(.semibold))
         .widgetAccentable()
         Text(context.strings.title(focus))
           .font(.headline)
           .lineLimit(1)
           .privacySensitive()
-        Text(context.detail(for: focus))
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .privacySensitive()
+        EventDetailLine(
+          time: context.format.timeRange(focus),
+          location: focus.location,
+          tasks: context.tasks(for: focus)
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .privacySensitive()
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .widgetURL(SnapshotStore.url(for: focus))

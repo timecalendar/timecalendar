@@ -20,11 +20,15 @@ export function LostTaskDetailUI({ task, onAttach }: LostTaskDetailUIProps) {
         <Typography
           variant="caption"
           component="p"
-          sx={{ color: "text.secondary", overflowWrap: "anywhere" }}
+          sx={{
+            display: "flex",
+            flexWrap: "wrap",
+            columnGap: 2,
+            color: "text.secondary",
+            overflowWrap: "anywhere",
+          }}
         >
-          {[copy.title.trim(), formatClassDate(copy)]
-            .filter(Boolean)
-            .join(" · ")}
+          <span>{copy.title.trim()}</span> <span>{formatClassDate(copy)}</span>
         </Typography>
       )}
       <AppButton

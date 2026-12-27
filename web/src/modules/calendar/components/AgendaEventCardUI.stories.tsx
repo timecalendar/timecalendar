@@ -86,10 +86,10 @@ export const LongTitleAndLocation: Story = {
     showCalendar: true,
     event: storyEvent({
       title:
-        "Introduction à l’apprentissage automatique et aux réseaux de neurones profonds — séance de rattrapage",
+        "Introduction à l’apprentissage automatique et aux réseaux de neurones profonds, séance de rattrapage",
       location: "Bâtiment Ada Lovelace, amphithéâtre 3 (rez-de-chaussée)",
       teachers: ["Mme Dupont-Leclerc", "M. Benali", "Mme Nguyen"],
-      calendarName: "Master 1 Intelligence artificielle — parcours recherche",
+      calendarName: "Master 1 Intelligence artificielle, parcours recherche",
     }),
   },
 }

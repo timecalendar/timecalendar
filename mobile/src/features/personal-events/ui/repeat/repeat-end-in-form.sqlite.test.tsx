@@ -266,14 +266,14 @@ describe("on an iPhone", () => {
       "End repeat",
       "On a date",
       "Until",
-      "11 events · Last date: Thu, Dec 27, 2029",
+      "11 events Last date: Thu, Dec 27, 2029",
     ],
     [
       "fr",
       "Fin de la répétition",
       "À une date",
       "Jusqu’au",
-      "11 événements · Dernière date : jeu. 27 déc. 2029",
+      "11 événements Dernière date : jeu. 27 déc. 2029",
     ],
   ])("ends on a date, in %s", async (language, label, kind, until, note) => {
     await i18n.changeLanguage(language)
@@ -380,14 +380,14 @@ describe("on Android", () => {
       "en",
       "Last date: Thu, Jan 3, 2030",
       "After 12 times",
-      "12 events · Last date: Thu, Jan 3, 2030",
+      "12 events Last date: Thu, Jan 3, 2030",
       "Sat, Jan 5, 2030",
     ],
     [
       "fr",
       "Dernière date : jeu. 3 janvier 2030",
       "Après 12 fois",
-      "12 événements · Dernière date : jeu. 3 janvier 2030",
+      "12 événements Dernière date : jeu. 3 janvier 2030",
       "sam. 5 janvier 2030",
     ],
   ])(

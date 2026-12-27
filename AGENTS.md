@@ -45,6 +45,12 @@ Firebase secrets from the main checkout and installs the git hooks); see
 - `web/` reaches the API through `@timecalendar/api-client`
   (`openapi/javascript`), generated from the server's OpenAPI document.
 
+## Visible texts
+
+No mid dot (U+00B7) and no em dash (U+2014) in a text a person can see: separate
+data with two lines, two columns, a gap or a real sentence, never with another
+separator. `node ci/check-visible-text.mjs` checks it, on every PR too.
+
 ## Commands
 
 Run from the repository root:

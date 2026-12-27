@@ -143,7 +143,7 @@ export function useFormRepeat({
             }),
             subtitle: [title.trim(), shortDate(start, i18n.language)]
               .filter((part) => part !== "")
-              .join(" · "),
+              .join(", "),
           }
         : null,
     focusError: () => {

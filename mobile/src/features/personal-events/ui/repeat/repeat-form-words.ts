@@ -210,7 +210,8 @@ export function endNote(
     return { text: events, isError: false }
   const last = t("personalEvents.repeat.end.last")
   return {
-    text: end.by === "date" ? `${events} · ${last}` : last,
+    // How many on a line, and the last date under it.
+    text: end.by === "date" ? `${events}\n${last}` : last,
     strong: inOnePiece(formatDay(dates.last, locale, zone)),
     isError: false,
   }

@@ -268,10 +268,10 @@ describe.each(PLACES)(
 
     it("says the title of now over the page of a custom rule", async () => {
       await pickRepeat(/^Personnaliser/)
-      await screen.findByText(`${row.title} · `, { exact: false })
+      await screen.findByText(`${row.title}, `, { exact: false })
       await change({ title: "Tournoi" })
-      await screen.findByText("Tournoi · ", { exact: false })
-      expect(screen.queryByText(`${row.title} · `, { exact: false })).toBeNull()
+      await screen.findByText("Tournoi, ", { exact: false })
+      expect(screen.queryByText(`${row.title}, `, { exact: false })).toBeNull()
     })
 
     it("follows again once the text is typed back", async () => {

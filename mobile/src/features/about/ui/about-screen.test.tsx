@@ -176,7 +176,7 @@ describe.each(["ios", "android"] as const)("AboutScreen on %s", (platform) => {
     const view = await render(<AboutScreen />)
     expectValueRow(view, "about-update", "Embedded")
     expectValueRow(view, "about-channel", "Updates off")
-    expectValueRow(view, "about-runtime-version", "—")
+    expectValueRow(view, "about-runtime-version", "Unavailable")
   })
 })
 

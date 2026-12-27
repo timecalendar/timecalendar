@@ -15,7 +15,7 @@ type PageLayoutProps = {
 /** The page itself on a phone, a card in the middle of a larger screen. */
 export const PageLayout = ({ i18n, title, children }: PageLayoutProps) => {
   useEffect(() => {
-    document.title = `${title} · TimeCalendar`
+    document.title = `${title} - TimeCalendar`
   }, [title])
 
   return (
