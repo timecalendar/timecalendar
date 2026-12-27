@@ -1,4 +1,5 @@
 import type {
+  Day,
   EventFormValues,
   EventTime,
   RepeatForm,
@@ -7,6 +8,7 @@ import type {
 import { useMemo, useState } from "react"
 
 import { useIsRepeatOffered } from "@/features/account/data"
+import { readLastClassDay } from "@/features/calendar/data"
 import {
   type DateOfForm,
   isOnlyThisDate,
@@ -24,6 +26,8 @@ export interface FormRepeat {
   form: RepeatForm
   /** What another pick would give. */
   read: (picked: RepeatValues) => RepeatForm
+  /** The day of the last class. Null until the student asks for an end by date. */
+  lastClass: Day | null
   openList: RepeatList | null
   onOpenList: (list: RepeatList | null) => void
   /** Another one closes the menu of an iPhone and the page "Personnaliser". */
@@ -52,6 +56,10 @@ function useReader({ shown, opened, time, zone }: TypedTime) {
     return (picked: RepeatValues) => readRepeatOf(date, typed, picked, zone)
   }, [isNew, inRows, isNewEvent, isDeleted, opened, startsAt, endsAt, zone])
 }
+
+/** Read when an end needs it, and then kept: a letter of the title reads no class. */
+const useLastClass = (isNeeded: boolean, zone: string): Day | null =>
+  useMemo(() => (isNeeded ? readLastClassDay(zone) : null), [isNeeded, zone])
 
 /** Whether the form says that its changes are for this date alone. */
 export function useIsOnlyThisDate(
@@ -110,6 +118,10 @@ export function useFormRepeat(typed: TypedTime): FormRepeat | null {
   // A line that goes away would come back with its dialog open.
   const hasLine = form && (openList === "choice" || form.choice)
   if (openList && !hasLine) setOpenList(null)
+  const lastClass = useLastClass(
+    form !== null && (openList === "end" || picked.end?.by === "date"),
+    typed.zone,
+  )
   const openKey = isNewEvent ? "new" : "own"
   // The same object while nothing of it changes: the page "Personnaliser" gets it.
   return useMemo(
@@ -119,10 +131,11 @@ export function useFormRepeat(typed: TypedTime): FormRepeat | null {
         onPick: setPicked,
         form,
         read,
+        lastClass,
         openList,
         onOpenList: setOpenList,
         openKey,
       },
-    [picked, form, read, openList, openKey],
+    [picked, form, read, lastClass, openList, openKey],
   )
 }

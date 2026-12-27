@@ -1101,6 +1101,7 @@
   "personalEvents.repeat.end.date": "À une date",
   "personalEvents.repeat.end.times": "Nombre de fois",
   "personalEvents.repeat.end.until": "Jusqu’au",
+  "personalEvents.repeat.end.lastClass": "Jusqu’au dernier cours, le {{date}}",
   "personalEvents.repeat.end.after": "Après",
   "personalEvents.repeat.end.count_one": "{{count}} fois",
   "personalEvents.repeat.end.count_other": "{{count}} fois",

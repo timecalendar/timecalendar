@@ -1,4 +1,4 @@
-import type { Day } from "@timecalendar/client-core/events"
+import { type Day, lastClassStart } from "@timecalendar/client-core/events"
 import { format } from "date-fns"
 import type { WorkspaceEvent } from "../types"
 import { nextDates, type TimetableEvents } from "./eventDates"
@@ -20,9 +20,8 @@ export function findNextCourse(
 export function lastCourseDay({
   once,
 }: Pick<TimetableEvents, "once">): Day | null {
-  let last = ""
-  for (const { personalId, allDay, canceled, start } of once)
-    if (personalId === undefined && !allDay && !canceled && start > last)
-      last = start
-  return last === "" ? null : format(new Date(last), "yyyy-MM-dd")
+  const last = lastClassStart(
+    once.filter(({ personalId }) => personalId === undefined),
+  )
+  return last && format(last, "yyyy-MM-dd")
 }

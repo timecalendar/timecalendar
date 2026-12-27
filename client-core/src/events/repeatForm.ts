@@ -31,9 +31,11 @@ export type RepeatValues = {
   /** Null is "Jamais". */
   choice?: RepeatChoice | null
   end?: RepeatEnd
+  /** The ends that the student left for another kind: `withEndOfKind` gives them back. */
+  leftEnds?: { [By in RepeatEnd["by"]]?: Extract<RepeatEnd, { by: By }> }
 }
 
-export const DEFAULT_REPEAT_TIMES = 10
+const DEFAULT_REPEAT_TIMES = 10
 const DEFAULT_REPEAT_MONTHS = 3
 
 /** Monday to Friday, the days of an internship. */
@@ -108,7 +110,7 @@ export function choiceOfDraft(
 }
 
 /** The same date three months later, or the last day of a month that is too short. */
-export function defaultRepeatEnd(day: Day): Day {
+function defaultRepeatEnd(day: Day): Day {
   const number = numberOfDay(day)
   const month = monthOf(number) + DEFAULT_REPEAT_MONTHS
   for (let date = dayOfMonth(number); ; date -= 1) {
@@ -117,6 +119,67 @@ export function defaultRepeatEnd(day: Day): Day {
   }
 }
 
+/**
+ * Picks a kind of end. It has what it had when the student left it, or what is proposed: a
+ * date before the start, or no whole date, does not come back.
+ */
+export function withEndOfKind(
+  values: RepeatValues,
+  kind: RepeatEnd["by"],
+  { end, start }: { end: RepeatEnd; start: Day },
+): RepeatValues {
+  if (kind === end.by) return values
+  const leftEnds = { ...values.leftEnds, [end.by]: end }
+  return { ...values, leftEnds, end: endOfKind(kind, leftEnds, start) }
+}
+
+function endOfKind(
+  kind: RepeatEnd["by"],
+  { date, times }: NonNullable<RepeatValues["leftEnds"]>,
+  start: Day,
+): RepeatEnd {
+  if (kind === "never") return { by: "never" }
+  if (kind === "times")
+    return times ?? { by: "times", times: DEFAULT_REPEAT_TIMES }
+  return date && date.day !== null && date.day >= start
+    ? date
+    : { by: "date", day: defaultRepeatEnd(start) }
+}
+
+/** What says whether a class can be the last one of the term. */
+export type LastingClass = {
+  /** The moment, as `toISOString` writes it. */
+  start: string
+  allDay: boolean
+  canceled: boolean
+}
+
+/**
+ * When the last class starts. Give it only what the school published and the student sees:
+ * no event of their own.
+ */
+export function lastClassStart(classes: Iterable<LastingClass>): Date | null {
+  let last = ""
+  for (const { start, allDay, canceled } of classes)
+    if (!allDay && !canceled && start > last) last = start
+  return last === "" ? null : new Date(last)
+}
+
 /** Some schools publish only the next weeks: their last class is not the end of a term. */
-export const isUsefulRepeatEnd = (day: Day, lastClass: Day): boolean =>
-  numberOfDay(lastClass) - numberOfDay(day) >= 28
+const DAYS_TO_A_LAST_CLASS = 28
+
+/**
+ * The day of the last class, when one press can end the event with it: under a date that the
+ * student asked for, until the field holds that day.
+ */
+export function offeredLastClass(
+  { end: picked }: RepeatValues,
+  start: Day,
+  lastClass: Day | null,
+): Day | null {
+  if (lastClass === null || picked?.by !== "date") return null
+  const days = numberOfDay(lastClass) - numberOfDay(start)
+  return days >= DAYS_TO_A_LAST_CLASS && lastClass !== picked.day
+    ? lastClass
+    : null
+}

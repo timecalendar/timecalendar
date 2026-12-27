@@ -913,8 +913,12 @@ const form = readRepeatForm({
 - Under "Supprimer les dates suivantes ?", `deleted` in what `askAbout` gives has the first
   and the last date that go, and `deleted` in its question their number. The open date is
   not one of them, nor are those that stay. `planAnswer` writes nothing once they changed.
-- `defaultRepeatEnd` is the day that "À une date" starts with, and `isUsefulRepeatEnd` says
-  whether to offer the day of the last class.
+- `withEndOfKind` gives the values once a kind of end is picked. The first time, "À une date"
+  is three months after the start and "Nombre de fois" is ten. An end that the student left
+  comes back with its kind, from `leftEnds`: keep the values whole, and change only their
+  `end` for another day or number.
+- `offeredLastClass` is the day of the last class while one press can end the event with it.
+  `lastClassStart` finds that class among those that the student sees.
 
 ### The examples
 

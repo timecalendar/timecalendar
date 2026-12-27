@@ -22,6 +22,8 @@ export type PersonalEventLayoutProps = {
       line: ReactElement
       /** On iPhone, the row of its date or of its number. */
       value: ReactElement | null
+      /** On iPhone, the row under it that ends the event with the classes. */
+      lastClass: ReactElement | null
       note: ReactElement | null
     } | null
   } | null

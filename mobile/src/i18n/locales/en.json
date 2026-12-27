@@ -1101,6 +1101,7 @@
   "personalEvents.repeat.end.date": "On a date",
   "personalEvents.repeat.end.times": "Number of times",
   "personalEvents.repeat.end.until": "Until",
+  "personalEvents.repeat.end.lastClass": "Until your last class, {{date}}",
   "personalEvents.repeat.end.after": "After",
   "personalEvents.repeat.end.count_one": "{{count}} time",
   "personalEvents.repeat.end.count_other": "{{count}} times",

@@ -97,6 +97,7 @@ export {
   formatFullDateTime,
   formatFullDay,
   formatHourStartLabel,
+  formatDayOfYear,
   formatListedDays,
   formatMonthYear,
   formatNarrowWeekday,
@@ -109,6 +110,7 @@ export {
   inOnePiece,
   resolveLocale,
 } from "./format"
+export { readLastClassDay } from "./last-class"
 export { touchesOfApp } from "./hidden-calendar"
 export { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"
 export {

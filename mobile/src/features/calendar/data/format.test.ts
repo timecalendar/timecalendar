@@ -4,6 +4,7 @@ import {
   formatDayAs,
   formatDayHeaderParts,
   formatDayMonth,
+  formatDayOfYear,
   formatEventDateRange,
   formatFullDateTime,
   formatFullDay,
@@ -99,6 +100,18 @@ describe("inOnePiece", () => {
     const date = inOnePiece("jeu. 29 octobre 2026")
     expect(date.split(" ")).toHaveLength(1)
     expect(date.split("\u00a0")).toEqual(["jeu.", "29", "octobre", "2026"])
+  })
+})
+
+describe("formatDayOfYear", () => {
+  it.each([
+    ["2026-12-18", "18 déc. 2026", "Dec 18, 2026"],
+    ["2027-01-01", "1er janv. 2027", "Jan 1, 2027"],
+  ])("writes %s without its name", (day, fr, en) => {
+    const noon = new Date(`${day}T12:00:00.000Z`)
+    expect(formatDayOfYear(noon, "fr", "Europe/Paris")).toBe(fr)
+    expect(formatDayOfYear(noon, "en", "Europe/Paris")).toBe(en)
+    expect(formatDayOfYear(noon, "fr", "UTC")).toBe(fr)
   })
 })
 

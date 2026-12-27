@@ -1070,6 +1070,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
         accessibilityState: { disabled: props.enabled === false },
         disabled: props.enabled === false,
         colors: props.colors,
+        minSize: modifierOf(props.modifiers, "defaultMinSize"),
         onPress: props.onClick,
       },
       props.children,

@@ -283,6 +283,20 @@ export function formatDayMonth(
   return formatDayAs(day, "EEEE d MMMM", locale, zone)
 }
 
+const DAYS_OF_YEAR = {
+  fr: "d MMM yyyy",
+  en: "MMM d, yyyy",
+} as const satisfies Record<AppLocale, string>
+
+/** A day without its name: "18 déc. 2026" / "Dec 18, 2026". */
+export function formatDayOfYear(
+  day: Date,
+  locale: AppLocale,
+  zone: string,
+): string {
+  return formatDayAs(day, DAYS_OF_YEAR[locale], locale, zone)
+}
+
 /** The name of a month or a weekday, from a civil day ("2026-10-15") that has it. */
 export function formatPartOfDay(
   day: string,

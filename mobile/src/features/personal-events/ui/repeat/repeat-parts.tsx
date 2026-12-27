@@ -1,9 +1,11 @@
+import { offeredLastClass } from "@timecalendar/client-core/events"
 import { Platform } from "react-native"
 
 import { formatShortDay } from "@/features/calendar/data"
 import type { PersonalEventLayoutProps } from "@/features/personal-events/ui/personal-event-layout"
 
 import { IosEndValue } from "./ios-end-value"
+import { IosLastClassRow } from "./ios-last-class-row"
 import { RepeatEndLine } from "./repeat-end-line"
 import {
   endNote,
@@ -27,6 +29,9 @@ export function repeatParts(
   const note = endNote(form, reader, ios ? formatShortDay : undefined)
   // Android says what the end gives in its dialog.
   const isNoteShown = note !== null && (ios || note.isError)
+  // Android has it in its dialog, under the date.
+  const lastClass =
+    ios && offeredLastClass(repeat.picked, form.start, repeat.lastClass)
   const spoken = [...notes.texts, ...(note ? [plainEndNote(note)] : [])]
   return {
     line: (
@@ -48,6 +53,9 @@ export function repeatParts(
             testID="personal-event-repeat-end"
           />
         ) : null,
+      lastClass: lastClass ? (
+        <IosLastClassRow day={lastClass} repeat={repeat} reader={reader} />
+      ) : null,
       note: isNoteShown ? <RepeatEndNote note={note} /> : null,
     },
   }
