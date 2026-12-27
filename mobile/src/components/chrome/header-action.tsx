@@ -28,6 +28,9 @@ type HeaderActionBase = {
   // The screen's confirm action (Save, Done): the iOS 26 prominent bar item
   // and the Android filled button, both on the AA brand fill `primaryStrong`.
   prominent?: boolean | undefined
+  // Android: a label in the brand color. It is for an action that takes what a page
+  // holds without closing the form behind it, where a filled button would say "done".
+  accented?: boolean | undefined
 }
 
 export type HeaderAction =
@@ -88,6 +91,7 @@ export function useHeaderActions(
               items={items}
               onEndMargin={side === "right" && items.at(-1)?.icon !== undefined}
               contentColor={theme.text}
+              accentColor={theme.actionText}
               prominentColors={{
                 containerColor: theme.primaryStrong,
                 contentColor: theme.onPrimary,
@@ -136,11 +140,13 @@ function HeaderActionBar({
   items,
   onEndMargin,
   contentColor,
+  accentColor,
   prominentColors,
 }: {
   items: HeaderAction[]
   onEndMargin: boolean
   contentColor: string
+  accentColor: string
   prominentColors: { containerColor: string; contentColor: string }
 }) {
   return (
@@ -163,7 +169,9 @@ function HeaderActionBar({
           const shared = {
             enabled: item.disabled !== true,
             onClick: item.onPress,
-            colors: { contentColor },
+            colors: {
+              contentColor: item.accented ? accentColor : contentColor,
+            },
             modifiers: [testID(item.testID)],
           }
           const label = (

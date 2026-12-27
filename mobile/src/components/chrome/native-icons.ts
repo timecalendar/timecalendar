@@ -12,6 +12,8 @@ const materialSymbols = {
   check: require("@/assets/icons/material/check.xml") as ImageSourcePropType,
   check_circle:
     require("@/assets/icons/material/check_circle.xml") as ImageSourcePropType,
+  chevron_right:
+    require("@/assets/icons/material/chevron_right.xml") as ImageSourcePropType,
   close: require("@/assets/icons/material/close.xml") as ImageSourcePropType,
   delete: require("@/assets/icons/material/delete.xml") as ImageSourcePropType,
   developer_mode:

@@ -3,8 +3,12 @@ import { useEffect, useState } from "react"
 import type { EventDate } from "@/features/calendar/data"
 import {
   create as createEvent,
+  EventChangedError,
   getById,
+  type LostDate,
+  type NewPersonalEvent,
   type PersonalEvent,
+  refuseUnlessGone,
 } from "@/features/personal-events/data"
 import { askForNews } from "@/features/sync/data/pull"
 import { recordUnknownError } from "@/firebase"
@@ -18,20 +22,50 @@ import { useRecordedAction } from "@/hooks/use-recorded-action"
 // @/firebase observability seam (never swallowed) and surfaced to the screen as
 // a failure flag.
 
+/** "changed": something of the lost date shows again, so nothing is written. */
+type CreateOutcome = "saved" | "failed" | "changed"
+
 interface CreateEvent {
-  create: (event: PersonalEvent) => Promise<boolean>
-  failed: boolean
+  /** `lost` is the date that the event takes the place of, once it is gone. */
+  create: (event: NewPersonalEvent, lost?: LostDate) => Promise<CreateOutcome>
+  /** Why the last one was not written. */
+  failure: Exclude<CreateOutcome, "saved"> | null
 }
 
-// Returns true on success; on rejection records the error and returns false (the
-// screen shows error.saveFailed, and keeps what is typed).
+/** Gives whether the event was written. */
+async function createUnlessBack(
+  event: NewPersonalEvent,
+  lost: LostDate | undefined,
+): Promise<boolean> {
+  try {
+    await createEvent(event, lost && ((tx) => refuseUnlessGone(tx, lost)))
+    return true
+  } catch (error) {
+    if (error instanceof EventChangedError) return false
+    throw error
+  }
+}
+
+// On rejection records the error and says "failed" (the screen shows error.saveFailed,
+// and keeps what is typed).
 export function useCreateEvent(): CreateEvent {
   const { run, failed } = useRecordedAction()
+  const [isChanged, setIsChanged] = useState(false)
 
-  const create = (event: PersonalEvent) =>
-    run("Failed to save personal event", () => createEvent(event))
+  const create = async (
+    event: NewPersonalEvent,
+    lost?: LostDate,
+  ): Promise<CreateOutcome> => {
+    let isWritten = false
+    const isRun = await run("Failed to save personal event", async () => {
+      isWritten = await createUnlessBack(event, lost)
+    })
+    setIsChanged(isRun && !isWritten)
+    if (!isRun) return "failed"
+    return isWritten ? "saved" : "changed"
+  }
 
-  return { create, failed }
+  return { create, failure: failed ? "failed" : isChanged ? "changed" : null }
 }
 
 // Load an existing event for prefill (edit mode) as a discriminated state

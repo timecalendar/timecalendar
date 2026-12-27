@@ -54,3 +54,14 @@ describe("dayLabel", () => {
     ).toEqual({ kind: "date", text: "Tue 15" })
   })
 })
+
+it("writes the first of a month with its rank, in French only", () => {
+  const label = (day: string, locale: "fr" | "en") =>
+    dayLabel(new Date(`${day}T08:00:00.000Z`), false, NOW, locale, PARIS)
+  expect(label("2026-10-01", "fr")).toEqual({ kind: "date", text: "Jeu. 1er" })
+  expect(label("2027-01-01", "fr")).toEqual({
+    kind: "date",
+    text: "Ven. 1er janv. 2027",
+  })
+  expect(label("2026-10-01", "en")).toEqual({ kind: "date", text: "Thu 1" })
+})

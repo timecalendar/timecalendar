@@ -74,7 +74,7 @@ export {
   useCalendarEventsSnapshot,
 } from "./events"
 export { isExamCalendarEvent, resolveExamCalendarEvent } from "./exam-detection"
-export { dateInText, repeatText } from "./repeat-words"
+export { dateInText, rankInMonth, repeatText } from "./repeat-words"
 export { encodeExamOverrides, parseExamOverrides } from "./exam-overrides"
 export {
   type ExamOverrideActions,
@@ -90,12 +90,14 @@ export {
   capitalized,
   formatClockTime,
   formatCompactMonthYear,
+  formatDayAs,
   formatDayHeaderParts,
   formatDayMonth,
   formatEventDateRange,
   formatFullDateTime,
   formatFullDay,
   formatHourStartLabel,
+  formatListedDay,
   formatMonthYear,
   formatNarrowWeekday,
   formatPartOfDay,
@@ -103,6 +105,8 @@ export {
   formatShortDay,
   formatTime,
   formatTimeRange,
+  formatWholeDay,
+  inOnePiece,
   resolveLocale,
 } from "./format"
 export { touchesOfApp } from "./hidden-calendar"

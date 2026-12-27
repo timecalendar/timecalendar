@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native"
 import { StyleSheet, Text } from "react-native"
 
-import { FormActionRow, FormGroup, FormRow } from "@/design"
+import { FormActionRow, FormChoiceRow, FormGroup, FormRow } from "@/design"
 import { renderStory } from "@/test-support/gallery"
 import { usePlatform } from "@/test-support/platform"
 import { Colors, StateOpacity, TypeRamp } from "@/theme"
@@ -127,11 +127,38 @@ describe("on Android", () => {
     expect(onPress).toHaveBeenCalledTimes(1)
   })
 
+  it("is one button that says what is picked, with its value under its label", async () => {
+    const onPress = jest.fn()
+    await render(
+      <FormChoiceRow
+        icon="repeat"
+        label="Repeat"
+        value="Every week"
+        onPress={onPress}
+        testID="repeat"
+      />,
+    )
+    const button = screen.getByRole("button", { name: "Repeat, Every week" })
+    expect(button).toHaveTextContent(/RepeatEvery week/u)
+    expect(screen.getByText("Every week")).toHaveStyle({
+      color: Colors.light.textSecondary,
+    })
+    // The icon stands in the column of the other rows.
+    expect(columns("repeat").icon.width).toBe(24)
+    expect(button).toHaveStyle({ paddingStart: 28, gap: 12 })
+    await fireEvent.press(button)
+    expect(onPress).toHaveBeenCalledTimes(1)
+  })
+
   it("shows a whole form in the gallery", async () => {
     const view = await renderStory(fixture.Page)
     expect(view.getByTestId("gallery-form-row-starts")).toContainElement(
       view.getByTestId("gallery-form-row-starts-field-date"),
     )
     expect(view.getByTestId("gallery-form-row-delete")).toBeOnTheScreen()
+    const choice = view.getByTestId("gallery-form-row-choice")
+    expect(choice).toHaveTextContent(/RepeatNever/u)
+    await fireEvent.press(choice)
+    expect(choice).toHaveTextContent(/RepeatEvery week/u)
   })
 })

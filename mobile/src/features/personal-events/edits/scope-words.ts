@@ -87,16 +87,14 @@ export function datesText(
   )
 }
 
-/** The small lines under an answer. */
-export function hintOf(
-  { question, dates }: AskedQuestion,
-  answer: SeriesAnswer,
+/** The days, then how many events when there are several. */
+function linesOf(
+  about: AnswerDates | null,
+  count: number | null,
   reader: Reader,
 ): NativeListRadioDialogHint[] {
-  const about = dates[answer]
   if (!about) return []
   const lines = [{ text: datesText(about, reader) }]
-  const count = scopeOf(question, answer)?.dates ?? null
   if (count === null || count === 1) return lines
   const { t } = reader
   const events = t("personalEvents.scope.events", { count })
@@ -109,6 +107,30 @@ export function hintOf(
         }
       : { text: events },
   ]
+}
+
+/** The small lines under an answer. */
+export const hintOf = (
+  { question, dates }: AskedQuestion,
+  answer: SeriesAnswer,
+  reader: Reader,
+) =>
+  linesOf(
+    dates[answer] ?? null,
+    scopeOf(question, answer)?.dates ?? null,
+    reader,
+  )
+
+/** What "Jamais" deletes. Nothing when every date that follows stays. */
+function deletedText(
+  { question, deleted }: AskedQuestion,
+  reader: Reader,
+): string[] {
+  if (question.ask !== "confirm" || question.sentence !== "deleteFollowing")
+    return []
+  const lines = linesOf(deleted, question.deleted, reader)
+  const text = lines.map((line) => line.text + (line.strong ?? "")).join("\n")
+  return text ? [text] : []
 }
 
 export const questionTitle = (
@@ -142,7 +164,7 @@ const keptText = ({ question }: AskedQuestion, { t }: Reader) =>
     ? [t("personalEvents.scope.kept")]
     : []
 
-/** What comes with an answer: the dates that stay, and the tasks that go. */
+/** What comes with an answer: the dates that "Jamais" deletes or that stay, and the tasks. */
 export function notesOf(
   asked: AskedQuestion,
   answer: SeriesAnswer,
@@ -150,6 +172,7 @@ export function notesOf(
 ): string[] {
   const count = scopeOf(asked.question, answer)?.tasks ?? 0
   return [
+    ...deletedText(asked, reader),
     ...keptText(asked, reader),
     ...(count > 0 ? [reader.t("personalEvents.scope.tasks", { count })] : []),
   ]
@@ -167,6 +190,17 @@ export function answerWithDates(
     ? label
     : t("personalEvents.scope.answerWithDates", { answer: label, dates: count })
 }
+
+/** All that is under the title of a question with one button. */
+export const confirmMessage = (
+  { asked, hasChanged }: ShownQuestion,
+  answer: SeriesAnswer,
+  reader: Reader,
+): string =>
+  [
+    ...(hasChanged ? [reader.t("personalEvents.scope.changedMeanwhile")] : []),
+    ...notesOf(asked, answer, reader),
+  ].join("\n")
 
 /** All that is under the title of a question where nothing is picked in advance. */
 export function questionMessage(

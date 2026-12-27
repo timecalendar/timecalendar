@@ -477,6 +477,15 @@ describe("an event that goes to another day while its form is open", () => {
     expect(after(short, [moved(26)])).toBe("26 02:45 > 03:15")
   })
 
+  it("keeps the duration when the start is typed and the end comes on a second hour", () => {
+    // From 01:30 to the first 02:30.
+    const night = fieldsOf({
+      startsAt: new Date("2026-10-24T23:30:00Z"),
+      endsAt: new Date("2026-10-25T00:30:00Z"),
+    })
+    expect(after(night, [start("02:15"), moved(26)])).toBe("26 02:15 > 03:15")
+  })
+
   it("keeps both hours of a night that goes to the change of hour", () => {
     const night = fieldsOf({ startsAt: at(17, 23), endsAt: at(18, 7) })
     expect(after(night, [moved(24)])).toBe("24 23:00 > 25 07:00")

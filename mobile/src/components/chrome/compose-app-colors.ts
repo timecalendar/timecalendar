@@ -25,6 +25,8 @@ function dialogRolesOf(scheme: "light" | "dark") {
     onSurfaceVariant: theme.textSecondary,
     surfaceContainerHigh: ground,
     secondaryContainer: composite(theme.primarySoft, ground) as `#${string}`,
+    // Material draws the outline of a button with it. A divider takes `separator`.
+    outlineVariant: theme.outline,
     error: theme.error,
   } satisfies ColorRoles
 }

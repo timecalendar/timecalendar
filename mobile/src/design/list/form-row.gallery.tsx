@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import {
   DateTimeField,
   FormActionRow,
+  FormChoiceRow,
   FormGroup,
   FormRow,
   type FormRowProps,
@@ -30,6 +31,7 @@ function PageFixture() {
   const { t } = useTranslation()
   const [title, setTitle] = useState("")
   const [notes, setNotes] = useState("")
+  const [isWeekly, setIsWeekly] = useState(false)
   const [starts, setStarts] = useState(() => new Date(2030, 0, 2, 9, 30))
   return (
     <RootPage>
@@ -65,6 +67,17 @@ function PageFixture() {
               testID="gallery-form-row-starts-field"
             />
           </FormRow>
+          <FormChoiceRow
+            icon="repeat"
+            label={t("personalEvents.repeat.label")}
+            value={
+              isWeekly
+                ? t("personalEvents.repeat.week")
+                : t("personalEvents.repeat.never")
+            }
+            onPress={() => setIsWeekly((was) => !was)}
+            testID="gallery-form-row-choice"
+          />
         </FormGroup>
         <FormGroup>
           <FormRow icon="notes" multiline testID="gallery-form-row-notes">

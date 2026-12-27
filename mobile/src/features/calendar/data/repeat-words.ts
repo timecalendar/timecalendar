@@ -17,7 +17,7 @@ const weekdayName = (
 ) => formatPartOfDay(`2024-01-0${weekday}`, part, locale)
 
 /** "1er" in French, "1st", "22nd" or "15th" in English. */
-function rankInMonth(date: number, locale: AppLocale): string {
+export function rankInMonth(date: number, locale: AppLocale): string {
   if (locale === "fr") return date === 1 ? "1er" : String(date)
   const isTeen = date > 10 && date < 14
   const ending = isTeen ? undefined : { 1: "st", 2: "nd", 3: "rd" }[date % 10]

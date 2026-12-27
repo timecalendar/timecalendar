@@ -1,4 +1,5 @@
 import type { TimetableClass } from "@timecalendar/client-core/classes"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 
 import {
   calendarEvents,
@@ -81,7 +82,11 @@ export function saveEvents({ rows, marks }: StoredEvents): void {
     db.insert(personalEvents).values(row).run()
   for (const { date, hidden } of marks)
     db.insert(dateMarks)
-      .values({ id: `${date.event} ${date.day}`, ...date, hidden })
+      .values({
+        id: getDerivedId("dateMark", date.event, date.day),
+        ...date,
+        hidden,
+      })
       .run()
 }
 

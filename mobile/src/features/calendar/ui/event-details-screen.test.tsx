@@ -24,6 +24,7 @@ import type {
 import { usePersonalEventEdit } from "@/features/personal-events/edits/use-personal-event-edit"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useEventSubject } from "@/features/subject-customization"
+import i18n from "@/i18n"
 import { getExams, resetMarks } from "@/test-support/class-marks"
 import { renderHeaderSide } from "@/test-support/header-actions"
 import { usePlatform } from "@/test-support/platform"
@@ -425,6 +426,27 @@ describe("EventDetailsScreen", () => {
     await render(<EventDetailsScreen />)
     expect(screen.getByText("Tuesday, June 16th, 2026")).toBeTruthy()
     expect(screen.getByText("09:00 – 10:30 (1 h 30 min)")).toBeTruthy()
+  })
+
+  describe("in French", () => {
+    beforeEach(() => i18n.changeLanguage("fr"))
+    afterEach(() => i18n.changeLanguage("en"))
+
+    it("writes the first of a month with its rank", async () => {
+      mockUseEventDetails.mockReturnValue({
+        event: eventDetails({
+          startsAt: new Date("2026-10-01T09:00:00.000Z"),
+          endsAt: new Date("2026-10-01T10:30:00.000Z"),
+          exportedAt: new Date("2026-09-01T08:00:00.000Z"),
+        }),
+        loading: false,
+      })
+      await render(<EventDetailsScreen />)
+      expect(screen.getByText("jeudi 1er octobre 2026")).toBeOnTheScreen()
+      expect(
+        screen.getByText(/mardi 1er septembre 2026 à 08:00$/u),
+      ).toBeOnTheScreen()
+    })
   })
 
   it("keeps the length in one piece when large text breaks the line", async () => {

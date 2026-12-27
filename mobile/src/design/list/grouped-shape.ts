@@ -1,6 +1,9 @@
 import { Platform, type ViewStyle } from "react-native"
 
-import { type PageSurface, usePageSurface } from "@/components/chrome"
+import {
+  type PageSurface,
+  usePageSurface,
+} from "@/components/chrome/list-palette"
 import type { ListRowPosition } from "@/design/list/list-row-position"
 import { ListGeometry } from "@/theme"
 

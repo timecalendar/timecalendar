@@ -1,6 +1,5 @@
 import type { SyncDetails, SyncStatus } from "@timecalendar/client-core/sync"
 import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
 import { useTranslation } from "react-i18next"
 
 import { ListRow, ListSection } from "@/design"
@@ -8,7 +7,11 @@ import {
   type DeviceKind,
   useDeviceName,
 } from "@/features/account/ui/shared/device"
-import { formatClockTime, resolveLocale } from "@/features/calendar/data"
+import {
+  formatClockTime,
+  formatDayAs,
+  resolveLocale,
+} from "@/features/calendar/data"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
@@ -42,9 +45,7 @@ export function LastSync({
       })
     return t(isUpToDate ? "account.sync.upToDateOn" : "account.sync.lastOn", {
       time,
-      date: formatInTimeZone(date, zone, "d MMMM", {
-        locale: locale === "fr" ? fr : enUS,
-      }),
+      date: formatDayAs(date, "d MMMM", locale, zone),
     })
   }
 

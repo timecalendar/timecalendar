@@ -1,10 +1,11 @@
 import {
   daysBetween,
   type EventTime,
-  onDayOf,
+  type FormHours,
   replacedDayAfter,
   type TypedDays,
   withEventMoved,
+  withHoursTyped,
   withStart,
 } from "@timecalendar/client-core/events"
 import { browserClock } from "../../business/dateHelpers"
@@ -32,31 +33,28 @@ type Moment = {
 }
 
 /** The fields of the start and the end of an event, as the form shows them. */
-export type EventTimeFields = TypedDays & {
-  /** What the form opened with. */
-  first: EventTime
-  /** Its hours, or those typed over them, still on the day of `first`. */
-  asked: EventTime
-  start: Moment
-  end: Moment
-  /** The day of the start, or the last one it had while its date is half typed. */
-  day: string
-  /** The student asked for the date of the end, or typed in it. */
-  isEndDateAsked: boolean
-  /** The days from the start to the end when the form opened. */
-  nights: number
-  /**
-   * The event whose duration the end keeps when the start changes. A browser reads
-   * the "1" of "18" as an hour too, so what is typed in the start never changes it:
-   * it is measured once a field is left. Null when the end has nothing to keep.
-   */
-  from: (EventTime & { isEndDateAsked: boolean }) | null
-  /** Before the second date was opened or closed. Lost once a time changes. */
-  beforeToggle: Pick<
-    EventTimeFields,
-    "end" | "isEndDateAsked" | "isEndDayTyped" | "from"
-  > | null
-}
+export type EventTimeFields = TypedDays &
+  FormHours & {
+    start: Moment
+    end: Moment
+    /** The day of the start, or the last one it had while its date is half typed. */
+    day: string
+    /** The student asked for the date of the end, or typed in it. */
+    isEndDateAsked: boolean
+    /** The days from the start to the end when the form opened. */
+    nights: number
+    /**
+     * The event whose duration the end keeps when the start changes. A browser reads
+     * the "1" of "18" as an hour too, so what is typed in the start never changes it:
+     * it is measured once a field is left. Null when the end has nothing to keep.
+     */
+    from: (EventTime & { isEndDateAsked: boolean }) | null
+    /** Before the second date was opened or closed. Lost once a time changes. */
+    beforeToggle: Pick<
+      EventTimeFields,
+      "end" | "isEndDateAsked" | "isEndDayTyped" | "from"
+    > | null
+  }
 
 export const isWhole = ({ value }: Moment) => !Number.isNaN(value.getTime())
 
@@ -87,19 +85,13 @@ function withAsked(
   names: readonly (keyof EventTime)[],
   fields: EventTimeFields,
 ): EventTimeFields {
-  const { first, start, end, isEndDayTyped } = fields
-  const day = noonOf(fields.day)
-  const asked = { ...fields.asked }
-  const untouched = onDayOf(first, day, browserClock)
+  const { start, end, day } = fields
+  const typed: Partial<EventTime> = {}
   for (const name of names) {
-    const { value } = name === "startsAt" ? start : end
-    if (Number.isNaN(value.getTime())) continue
-    const time = { startsAt: day, endsAt: value }
-    if (name === "endsAt" && isEndDayTyped) asked[name] = value
-    else if (value.getTime() === untouched[name].getTime())
-      asked[name] = first[name]
-    else asked[name] = onDayOf(time, first.startsAt, browserClock).endsAt
+    const moment = name === "startsAt" ? start : end
+    if (isWhole(moment)) typed[name] = moment.value
   }
+  const asked = withHoursTyped(fields, typed, fields, noonOf(day), browserClock)
   return { ...fields, asked }
 }
 

@@ -25,7 +25,7 @@ import {
   storedEvents,
   type StoredEvents,
 } from "./dates"
-import { type PersonalEvent, rowToEvent } from "./types"
+import { type NewPersonalEvent, type PersonalEvent, rowToEvent } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
 // mirroring Settings' prefs store). Imports {db}, the table, and the query
@@ -99,32 +99,43 @@ export async function getById(
   return row && rowToEvent(row)
 }
 
-/** Adds an event. A place or notes left empty were never filled. */
-export async function create({
-  uid,
-  title,
-  color,
-  startsAt,
-  endsAt,
-  exportedAt,
-  location,
-  description,
-}: PersonalEvent): Promise<void> {
-  writeStudentEdits([
-    {
-      do: "create",
-      kind: "personalEvent",
-      record: uid,
-      fields: {
-        title,
-        color,
-        time: { startsAt: dateToIso(startsAt), endsAt: dateToIso(endsAt) },
-        ...(location !== undefined && { location }),
-        ...(description !== undefined && { description }),
+/**
+ * Adds an event. A place or notes left empty were never filled. When `check` throws,
+ * nothing is written.
+ */
+export async function create(
+  {
+    uid,
+    title,
+    color,
+    startsAt,
+    endsAt,
+    exportedAt,
+    location,
+    description,
+    repeat,
+  }: NewPersonalEvent,
+  check?: (tx: Transaction) => void,
+): Promise<void> {
+  writeStudentEdits(
+    [
+      {
+        do: "create",
+        kind: "personalEvent",
+        record: uid,
+        fields: {
+          title,
+          color,
+          time: { startsAt: dateToIso(startsAt), endsAt: dateToIso(endsAt) },
+          ...(location !== undefined && { location }),
+          ...(description !== undefined && { description }),
+          ...(repeat && { repeat }),
+        },
+        details: { exportedAt: dateToIso(exportedAt) },
       },
-      details: { exportedAt: dateToIso(exportedAt) },
-    },
-  ])
+    ],
+    check && { check },
+  )
 }
 
 // The row of one event, also when an older version stored its id with spaces around it.

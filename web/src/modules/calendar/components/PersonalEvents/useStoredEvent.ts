@@ -3,6 +3,7 @@ import {
   type EventFormValues,
   findAgain,
   findShown,
+  hasSeriesOf,
   isOfSeries,
   onDayOf,
   type OpenDate,
@@ -22,7 +23,7 @@ import { movedBy } from "../../business/personalEvents"
 import { GONE_AFTER_MS } from "../../business/useEventSelection"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
 import { useWorkspaceStore } from "../../store/calendarStore"
-import { hasSeriesOf, seriesContentOf } from "../../store/seriesEdits"
+import { seriesContentOf } from "../../store/seriesEdits"
 
 export type EventForm = { opened: EventFormValues; saved: EventFormValues }
 

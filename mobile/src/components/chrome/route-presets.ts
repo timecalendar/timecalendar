@@ -49,6 +49,20 @@ export function pageRoute({
   }
 }
 
+/**
+ * The status bar of an iPhone, for every route of the root stack. iOS asks the page under
+ * a sheet for it. Without a style of its own that page says "auto", which showed dark
+ * glyphs on the dark theme for as long as a sheet was open. Android follows the app's own
+ * `StatusBar`.
+ */
+export function statusBarRoute(
+  scheme: "light" | "dark",
+  platform = currentPlatform(),
+): NativeStackNavigationOptions {
+  if (platform === "android") return {}
+  return { statusBarStyle: scheme === "dark" ? "light" : "dark" }
+}
+
 export function modalRoute(): NativeStackNavigationOptions {
   return { presentation: "fullScreenModal", headerShown: true }
 }

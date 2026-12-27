@@ -1,5 +1,6 @@
 import { StyleSheet, View } from "react-native"
 
+import { useIosMenuRowIndent } from "@/components/chrome"
 import {
   ErrorNotice,
   EventAccentBar,
@@ -9,7 +10,7 @@ import {
   ListSection,
   ListSectionFooter,
 } from "@/design"
-import { PageRhythm, Spacing } from "@/theme"
+import { ListGeometry, PageRhythm, Spacing } from "@/theme"
 
 import type { PersonalEventLayoutProps } from "./personal-event-layout"
 
@@ -24,6 +25,7 @@ export function PersonalEventLayoutIos({
   start,
   end,
   timeNote,
+  repeat,
   color,
   notes,
   deletion,
@@ -69,6 +71,8 @@ export function PersonalEventLayoutIos({
         </View>
       ) : null}
 
+      {repeat ? <RepeatSection {...repeat} /> : null}
+
       <ListSection testID="personal-event-section-color">
         <ListCell testID="personal-event-color-cell">{color}</ListCell>
       </ListSection>
@@ -83,6 +87,52 @@ export function PersonalEventLayoutIos({
         </ListSection>
       ) : null}
     </>
+  )
+}
+
+/** Its lines have an icon: all the rest stands under their names. */
+function RepeatSection({
+  line,
+  notes,
+  end,
+}: NonNullable<PersonalEventLayoutProps["repeat"]>) {
+  const indent = useIosMenuRowIndent()
+  const leadingWidth = indent > 0 ? indent - ListGeometry.leadingGap : undefined
+  const hasFooter = notes !== null || end?.note
+  return (
+    <ListSection
+      testID="personal-event-section-repeat"
+      footer={
+        hasFooter ? (
+          <View style={{ paddingStart: indent }}>
+            {notes}
+            {end?.note}
+          </View>
+        ) : undefined
+      }
+    >
+      <ListCell
+        testID="personal-event-repeat-cell"
+        padded={false}
+        leadingWidth={leadingWidth}
+      >
+        {line}
+      </ListCell>
+      {end ? (
+        <ListCell
+          testID="personal-event-repeat-end-cell"
+          padded={false}
+          leadingWidth={leadingWidth}
+        >
+          {end.line}
+        </ListCell>
+      ) : null}
+      {end?.value ? (
+        <ListCell testID="personal-event-repeat-end-value-cell">
+          <View style={{ paddingStart: indent }}>{end.value}</View>
+        </ListCell>
+      ) : null}
+    </ListSection>
   )
 }
 

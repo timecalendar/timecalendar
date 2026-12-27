@@ -161,3 +161,17 @@ export function stateOfSeen<E extends DatedEvent>(
       ))
   return { is: isThere ? "changed" : "gone" }
 }
+
+/**
+ * Whether the series of a date is there, with or without that date: the one that it names,
+ * or the one that its own event started since, when another device made it repeat. After
+ * "Jamais", an event still names the series before.
+ */
+export const hasSeriesOf = (
+  { events }: Pick<DatedContent<DatedEvent>, "events">,
+  { event: id, name }: SeenDate,
+): boolean =>
+  events.some((event) => {
+    const family = familyOf(event)
+    return Boolean(event.repeat) && (family === id || family === name?.event)
+  })

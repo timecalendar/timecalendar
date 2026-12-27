@@ -24,6 +24,7 @@ import {
   modalRoute,
   pageRoute,
   sheetRoute,
+  statusBarRoute,
 } from "@/components/chrome"
 import { RootErrorBoundary } from "@/components/root-error-boundary"
 import { runMigrations } from "@/db/migrate"
@@ -230,6 +231,7 @@ export default function RootLayout() {
   const rootScreenOptions = {
     ...pageRoute(),
     ...buildCompactRootScreenOptions(Colors[resolvedScheme]),
+    ...statusBarRoute(resolvedScheme),
     // Each screen sets its own title. Until then the bar would show the name of the
     // route, like "account/index".
     title: "",
@@ -333,10 +335,14 @@ export default function RootLayout() {
                       />
                       <Stack.Screen
                         name="personal-event-form"
-                        options={sheetRoute({
-                          detent: "large",
-                          android: "modal",
-                        })}
+                        options={{
+                          ...sheetRoute({
+                            detent: "large",
+                            android: "modal",
+                          }),
+                          // Its own Stack has the bar.
+                          headerShown: false,
+                        }}
                       />
                       {/* The standalone personal-events list, relocated off the Home tab
                 (ADR 022 — the Home tab is now the today view). A Stack sibling of

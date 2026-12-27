@@ -1,4 +1,4 @@
-import { StyleSheet } from "react-native"
+import { StyleSheet, View } from "react-native"
 
 import {
   ErrorNotice,
@@ -21,6 +21,7 @@ export function PersonalEventLayoutAndroid({
   start,
   end,
   timeNote,
+  repeat,
   color,
   notes,
   deletion,
@@ -55,6 +56,18 @@ export function PersonalEventLayoutAndroid({
               {timeNote}
             </ThemedText>
           </FormRow>
+        ) : null}
+        {repeat?.line}
+        {repeat ? (
+          <View accessibilityLiveRegion="polite">
+            {repeat.notes ? <FormRow>{repeat.notes}</FormRow> : null}
+          </View>
+        ) : null}
+        {repeat?.end?.line}
+        {repeat ? (
+          <View accessibilityLiveRegion="polite">
+            {repeat.end?.note ? <FormRow>{repeat.end.note}</FormRow> : null}
+          </View>
         ) : null}
       </FormGroup>
       <FormGroup testID="personal-event-section-place">

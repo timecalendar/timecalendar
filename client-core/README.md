@@ -758,6 +758,11 @@ When the event goes to another day, `withEventMoved` gives what the form shows: 
 nobody typed goes there with its hours, and the end with the start. Give it the hours that were
 typed, or the first ones, always on the day where the form opened and never where a move put
 them: on a day when the clocks skip its hour 02:15 is 03:15, and would stay so on the next one.
+`withHoursTyped` puts an hour that was typed on that day.
+
+When the fields hold whole moments, as on a phone, `src/events/formTime.ts` does all of this:
+start with `openFormTime`, give each pick to `withStartPicked` or `withEndPicked`, and show
+what `timeOnForm` gives.
 
 `opened` is what the form first opened with, by `onDayOf` on the `replacedDay`, or on the day
 of the event when there is none. Without that, a day typed on the day where the event now is
@@ -781,6 +786,7 @@ days that the student sees. `src/events/seenDate.ts` finds the date again.
 | `findShown`      | That date, where it is now. Null when it is gone                                     |
 | `findAgain`      | The same for a date that was missing, or that an edit of this device just named      |
 | `stateOfSeen`    | `found` with the date, `changed` or `gone`, for the words of a page                  |
+| `hasSeriesOf`    | Whether the series of a date is still there, with or without that date               |
 | `openOf`         | The `open` of an edit, for a date that was found                                     |
 | `askAbout`       | The question, with the days of each answer. Null when the edit cannot be written     |
 | `saysSameDates`  | Whether two of these questions name the same days, and count as many that are over   |
@@ -827,6 +833,9 @@ date of that family on the day on screen is something of it, also under another 
 another day, only its name says it. "Changed" where nothing is certain costs a tap, and
 "gone" by mistake makes two events.
 
+A page that would add it **with its rule** asks `hasSeriesOf` too: when the series is still
+there, the date is added alone, or there would be two series.
+
 `test/openDateCases.ts` has the cases, and each app plays them on its store too.
 `test/seenDateRounds.ts` plays random edits. Its judge copies what the student saw, and asks
 nothing to `findShown`. It counts the dates that close although what was seen is still
@@ -852,7 +861,8 @@ const form = readRepeatForm({
 
 - `choice` and `end` are what the lines say. `presetsOn(form.day)` gives the lines of the
   menu and `presetOf` the picked one, which is null for "Personnaliser…". `form.day` is the
-  day that they name: "Tous les jeudis" for a practice moved once to a Friday.
+  day that they name: "Tous les jeudis" for a practice moved once to a Friday. `form.start`
+  is that Friday, the first day that "À une date" can take.
 - `rule` is for `summaryOfRepeat`. `first`, `skips`, `stops`, `dates` and `next` are the
   sentences around it, null or empty when there is nothing to say.
 - On an earlier day than the open date, a new repetition starts on the day of the form: its
@@ -874,7 +884,8 @@ const form = readRepeatForm({
   exists with `edit` as the `repeat` of its `SeriesEdit`. `isChanged` tells the form that
   closing it would lose something.
 - The page of a custom rule holds a `RepeatDraft`, from `draftOf` to `choiceOfDraft`. Its
-  sentence is what `readRepeatForm` answers for that choice.
+  sentence is what `readTriedRepeat` answers for that choice: without the end, and with the
+  next dates also while that end is wrong.
 - Under "Supprimer les dates suivantes ?", `deleted` in what `askAbout` gives has the first
   and the last date that go, and `deleted` in its question their number. The open date is
   not one of them, nor are those that stay. `planAnswer` writes nothing once they changed.

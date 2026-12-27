@@ -19,6 +19,7 @@ import {
   readUpdateInfo,
   type UpdateInfo,
 } from "@/features/about/data"
+import { resolveLocale, withRank } from "@/features/calendar/data/format"
 import { recordUnknownError } from "@/firebase"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
@@ -32,11 +33,12 @@ function formatUpdatePublishedAt(
   locale: string,
   uses24HourClock: boolean | null,
 ): string {
-  return new Intl.DateTimeFormat(locale, {
+  const text = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...(uses24HourClock === null ? {} : { hour12: !uses24HourClock }),
   }).format(date)
+  return withRank(text, resolveLocale(locale))
 }
 
 function buildUpdateRows(

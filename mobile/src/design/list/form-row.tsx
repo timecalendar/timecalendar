@@ -8,6 +8,7 @@ import {
 } from "react-native"
 
 import { Icon, type MaterialGlyph } from "@/design/icon/icon"
+import { joinRowName } from "@/design/list/row-name"
 import { Separator } from "@/design/list/separator"
 import { ThemedText } from "@/design/text/themed-text"
 import {
@@ -108,6 +109,51 @@ export function FormRow({
   )
 }
 
+export type FormChoiceRowProps = {
+  icon?: MaterialGlyph | undefined
+  label: string
+  /** What is picked now, under the label. */
+  value: string
+  /** Opens the choices, in a dialog. */
+  onPress: () => void
+  testID: string
+}
+
+/** A `FormRow` for one choice among a few, such as how an event repeats. */
+export function FormChoiceRow({
+  icon,
+  label,
+  value,
+  onPress,
+  testID,
+}: FormChoiceRowProps) {
+  const theme = useTheme()
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={joinRowName([label, value])}
+      onPress={onPress}
+      android_ripple={{ color: theme.ripple, foreground: true }}
+      style={[styles.row, styles.choice]}
+    >
+      <IconColumn icon={icon} color={theme.textSecondary} />
+      <View style={styles.content}>
+        <ThemedText>{label}</ThemedText>
+        <ThemedText type="small" tone="secondary">
+          {value}
+        </ThemedText>
+      </View>
+      <Icon
+        android="arrow_drop_down"
+        size={ICON_SIZE}
+        color={theme.textSecondary}
+        scaling="fixed"
+      />
+    </Pressable>
+  )
+}
+
 export type FormActionRowProps = {
   icon: MaterialGlyph
   label: string
@@ -164,6 +210,8 @@ const styles = StyleSheet.create({
     paddingStart: ICON_START,
     paddingEnd: ListGeometry.rowPaddingHorizontal,
   },
+  // The icon and the arrow stand in the middle of the two lines.
+  choice: { alignItems: "center" },
   disabled: { opacity: StateOpacity.disabled },
   icon: {
     width: ICON_SIZE,
