@@ -197,6 +197,27 @@ describe("NativeTextEntryDialog on Android", () => {
     ).toBe(false)
   })
 
+  it("takes the colors of the app, with a grey Cancel", async () => {
+    await render(<NativeTextEntryDialog {...props} />)
+    expect(
+      screen.getByTestId("native-text-entry-dialog-android-host").props
+        .colorOverrides,
+    ).toMatchObject({
+      surfaceContainerHigh: Colors.light.background,
+      primary: Colors.light.actionText,
+      onSurface: Colors.light.text,
+    })
+    const field = screen.getByTestId(props.ids.input).props
+    expect(field.colors).toMatchObject({
+      unfocusedIndicatorColor: Colors.light.outline,
+      focusedIndicatorColor: Colors.light.text,
+      focusedLabelColor: Colors.light.text,
+    })
+    expect(screen.getByTestId(props.ids.cancel).props.colors).toEqual({
+      contentColor: Colors.light.textSecondary,
+    })
+  })
+
   it("marks only validation failures as invalid and preserves operation retry input", async () => {
     const view = await render(
       <NativeTextEntryDialog

@@ -87,7 +87,18 @@ export {
   useIsPane,
   usePaneContext,
 } from "./layout/pane-context"
+export { type Reveal, useReveal } from "./layout/reveal"
 export { PageIntro, RootPage } from "./layout/root-page"
+export {
+  FormActionRow,
+  type FormActionRowProps,
+  FormChoiceRow,
+  type FormChoiceRowProps,
+  FormGroup,
+  type FormGroupProps,
+  FormRow,
+  type FormRowProps,
+} from "./list/form-row"
 export { groupedRadius } from "./list/grouped-shape"
 export { ListCell, type ListCellProps } from "./list/list-cell"
 export {

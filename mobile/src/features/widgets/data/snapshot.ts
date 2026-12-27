@@ -18,6 +18,7 @@ import {
   type EventDate,
   eventKey,
   isExamCalendarEvent,
+  startOfDayInZone,
 } from "@/features/calendar/data"
 import type { ChecklistProgressMap } from "@/features/event-checklists"
 
@@ -70,6 +71,19 @@ export interface BuildWidgetSnapshotInput {
   timeZone: string
   /** Builds the deep-link path for an event (the event-details route). */
   eventPath: (date: EventDate) => string
+}
+
+/**
+ * What a snapshot reads. From the start of the day, so a return on the same day reads
+ * nothing again. Two days more than the horizon: `now` can be a day of 25 hours later than
+ * that start.
+ */
+export function widgetRange(now: Date, timeZone: string) {
+  const from = startOfDayInZone(now, timeZone)
+  return {
+    from,
+    to: new Date(from.getTime() + (WIDGET_SNAPSHOT_HORIZON_DAYS + 2) * DAY_MS),
+  }
 }
 
 /**

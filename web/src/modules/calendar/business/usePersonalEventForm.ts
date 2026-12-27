@@ -1,25 +1,23 @@
 import {
   dateFormValuesOf,
   type EventFormValues,
-  eventFormValuesOf,
   findShown,
   newEventFormValues,
-  type OpenDate,
+  type SeenDate,
+  seenOf,
 } from "@timecalendar/client-core/events"
 import { useState } from "react"
+import { askForNews } from "../store/accountNews"
 import { useWorkspaceStore } from "../store/calendarStore"
-import { browserClock, seriesContentOf } from "../store/seriesEdits"
+import { seriesContentOf } from "../store/seriesEdits"
 import type { WorkspaceEvent } from "../types"
-import { eventInterval } from "./dateHelpers"
-import { eventFieldsOfRow, newEventStart } from "./personalEvents"
-import { isInSeries } from "./repeats"
+import { browserClock } from "./dateHelpers"
+import { newEventStart, seenDateOf } from "./personalEvents"
 
 export type PersonalEventFormState = {
   open: boolean
-  /** The event being changed; null for a new one. */
-  eventId: string | null
-  /** The date being changed, for an event that repeats or that left a series. */
-  date: OpenDate | null
+  /** The event being changed, as the student saw it. Null for a new one. */
+  seen: SeenDate | null
   /** What the form opened with: the event can change behind it. */
   initial: EventFormValues
   /** Remounts the form each time it opens. */
@@ -30,15 +28,10 @@ export type PersonalEventFormState = {
 export function usePersonalEventForm() {
   const [form, setForm] = useState<PersonalEventFormState | null>(null)
 
-  const show = (
-    eventId: string | null,
-    initial: EventFormValues,
-    date: OpenDate | null = null,
-  ) =>
+  const show = (seen: SeenDate | null, initial: EventFormValues) =>
     setForm((current) => ({
       open: true,
-      eventId,
-      date,
+      seen,
       initial,
       session: (current?.session ?? 0) + 1,
     }))
@@ -50,19 +43,12 @@ export function usePersonalEventForm() {
     },
     openEdit: (event: WorkspaceEvent) => {
       const { personalId: id } = event
-      const state = useWorkspaceStore.getState()
-      const row = state.personalEvents.find((one) => one.id === id)
-      if (!row) return
-      if (!isInSeries(row))
-        return show(row.id, eventFormValuesOf(eventFieldsOfRow(row)))
-      const open = { event: row.id, day: event.day ?? null }
-      const shownAt = eventInterval(event).start
-      const shown = findShown(
-        seriesContentOf(state),
-        { open, shownAt },
-        browserClock,
-      )
-      if (shown) show(row.id, dateFormValuesOf(shown), open)
+      if (id === undefined) return
+      const content = seriesContentOf(useWorkspaceStore.getState())
+      const shown = findShown(content, seenDateOf(id, event), browserClock)
+      if (!shown) return
+      show(seenOf(shown), dateFormValuesOf(shown))
+      askForNews()
     },
     close: () =>
       setForm((current) => (current ? { ...current, open: false } : null)),

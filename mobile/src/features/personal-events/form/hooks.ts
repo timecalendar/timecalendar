@@ -1,67 +1,71 @@
-import type { EventFields } from "@timecalendar/client-core/events"
 import { useEffect, useState } from "react"
 
 import type { EventDate } from "@/features/calendar/data"
 import {
-  change as changeEvent,
   create as createEvent,
+  EventChangedError,
   getById,
+  type LostDate,
+  type NewPersonalEvent,
   type PersonalEvent,
-  remove as removeEvent,
+  refuseUnlessGone,
 } from "@/features/personal-events/data"
+import { askForNews } from "@/features/sync/data/pull"
 import { recordUnknownError } from "@/firebase"
 import { useRecordedAction } from "@/hooks/use-recorded-action"
 
-// The save/delete mutation hooks and the prefill loader (design D2/D6). Thin
+// The hook that adds an event and the prefill loader (design D2/D6); a change and a
+// deletion go through `edits`, which asks which dates of a series they are for. Thin
 // async wrappers over B1's repository: the screen only triggers them; all
 // persistence is B1's. The error path is REAL here (unlike A1's infallible MMKV)
 // — a device-local DB write can fail, so a rejection is recorded through the
 // @/firebase observability seam (never swallowed) and surfaced to the screen as
 // a failure flag.
 
-// Nothing can write one date of an event that repeats yet. A write that names one fails,
-// and says so: it must never change or delete the other dates.
-function wholeEvent({ uid, day }: EventDate): string {
-  if (day !== undefined) throw new Error("One date cannot be written alone")
-  return uid
+/** "changed": something of the lost date shows again, so nothing is written. */
+type CreateOutcome = "saved" | "failed" | "changed"
+
+interface CreateEvent {
+  /** `lost` is the date that the event takes the place of, once it is gone. */
+  create: (event: NewPersonalEvent, lost?: LostDate) => Promise<CreateOutcome>
+  /** Why the last one was not written. */
+  failure: Exclude<CreateOutcome, "saved"> | null
 }
 
-interface SaveEvent {
-  create: (event: PersonalEvent) => Promise<boolean>
-  change: (date: EventDate, fields: Partial<EventFields>) => Promise<boolean>
-  failed: boolean
+/** Gives whether the event was written. */
+async function createUnlessBack(
+  event: NewPersonalEvent,
+  lost: LostDate | undefined,
+): Promise<boolean> {
+  try {
+    await createEvent(event, lost && ((tx) => refuseUnlessGone(tx, lost)))
+    return true
+  } catch (error) {
+    if (error instanceof EventChangedError) return false
+    throw error
+  }
 }
 
-// Returns true on success; on rejection records the error and returns false (the
-// screen shows error.saveFailed, and keeps what is typed).
-export function useSaveEvent(): SaveEvent {
+// On rejection records the error and says "failed" (the screen shows error.saveFailed,
+// and keeps what is typed).
+export function useCreateEvent(): CreateEvent {
   const { run, failed } = useRecordedAction()
+  const [isChanged, setIsChanged] = useState(false)
 
-  const create = (event: PersonalEvent) =>
-    run("Failed to save personal event", () => createEvent(event))
-  const change = (date: EventDate, fields: Partial<EventFields>) =>
-    run("Failed to save personal event", async () =>
-      changeEvent(wholeEvent(date), fields),
-    )
+  const create = async (
+    event: NewPersonalEvent,
+    lost?: LostDate,
+  ): Promise<CreateOutcome> => {
+    let isWritten = false
+    const isRun = await run("Failed to save personal event", async () => {
+      isWritten = await createUnlessBack(event, lost)
+    })
+    setIsChanged(isRun && !isWritten)
+    if (!isRun) return "failed"
+    return isWritten ? "saved" : "changed"
+  }
 
-  return { create, change, failed }
-}
-
-interface DeleteEvent {
-  remove: (date: EventDate) => Promise<boolean>
-  failed: boolean
-}
-
-// Remove an event via the repository remove. Same error-path contract as save.
-export function useDeleteEvent(): DeleteEvent {
-  const { run, failed } = useRecordedAction()
-
-  const remove = (date: EventDate) =>
-    run("Failed to delete personal event", async () =>
-      removeEvent(wholeEvent(date)),
-    )
-
-  return { remove, failed }
+  return { create, failure: failed ? "failed" : isChanged ? "changed" : null }
 }
 
 // Load an existing event for prefill (edit mode) as a discriminated state
@@ -106,6 +110,9 @@ export function useEventToEdit(uid?: string, day?: string): EventToEdit {
             ? { uid, day, status: "not-found" }
             : { uid, day, status: "found", event: loaded },
         )
+        // Another device can have changed it since. The form does not wait for the
+        // answer. A link can also name a class, or nothing: this asks nothing then.
+        if (loaded !== undefined) askForNews()
       })
       .catch((error: unknown) => {
         recordUnknownError(error, "personal-events/loadEventToEdit")

@@ -57,13 +57,13 @@ export function AgendaScreenUI({ platform, theme }: ScreenUIProps) {
           {mockEvents.map((event) => (
             <div className={styles.agendaRow} key={event.key}>
               <span className={styles.agendaTime}>
-                {event.meta.split("–")[0]}
+                {event.time.split("–")[0]}
               </span>
               <i className={`${styles.sourceDot} ${styles[event.color]}`} />
               <div>
                 <strong>{t(`events.${event.key}`)}</strong>
                 <span>
-                  <MapPin size={13} /> {event.meta.split(" · ")[1]}
+                  <MapPin size={13} /> {event.place}
                 </span>
               </div>
               <ChevronRight size={17} />

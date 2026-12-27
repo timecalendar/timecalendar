@@ -267,7 +267,8 @@ function holdUnknown(plan: Plan, item: LocalRecord) {
 /**
  * True when leaving the item out would lose something: emptied subjects and marks of
  * classes say nothing. Nor does the mark of a date, which has nothing to show without its
- * series: it is sent without a question.
+ * series. It is sent without a question when an event of its family is on this device or in
+ * the account, and `dropLostMarks` leaves out the others.
  */
 export const isWorthAsking = (item: LocalRecord) =>
   holdsUnknown(item) ||

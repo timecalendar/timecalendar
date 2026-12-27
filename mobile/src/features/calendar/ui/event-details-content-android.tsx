@@ -11,7 +11,11 @@ import {
   Separator,
   ThemedText,
 } from "@/design"
-import type { AppLocale, EventDetails } from "@/features/calendar/data"
+import {
+  type AppLocale,
+  type EventDetails,
+  toDateShown,
+} from "@/features/calendar/data"
 import { EventChecklist } from "@/features/event-checklists"
 import {
   type EffectiveSubject,
@@ -23,6 +27,7 @@ import {
   type EventDetailsContentProps,
   EventLabels,
   EventName,
+  EventRepeat,
   EventWhen,
   LinkedText,
   UpdatedLine,
@@ -40,7 +45,9 @@ export function EventDetailsContentAndroid({
   isExam = false,
   locale,
   displayZone,
+  isAway,
   onChecklistReorderActiveChange,
+  onTaskText,
 }: EventDetailsContentProps) {
   const { t } = useTranslation()
   const calendarName = useNameOfSeveralCalendars(event)
@@ -97,14 +104,19 @@ export function EventDetailsContentAndroid({
         </PlainRow>
       ) : null}
       {subject ? <SubjectNoteRow subject={subject} /> : null}
-      <View style={styles.beforeTasks}>
-        <Separator testID="event-details-tasks-separator" />
-      </View>
       <EventChecklist
         eventUid={event.id}
-        day={event.day}
+        date={toDateShown(event, displayZone)}
+        series={event.series}
+        isAway={isAway}
         eventColor={event.color}
+        before={
+          <View style={styles.beforeTasks}>
+            <Separator testID="event-details-tasks-separator" />
+          </View>
+        }
         onReorderActiveChange={onChecklistReorderActiveChange}
+        onText={onTaskText}
       />
       <UpdatedLine
         event={event}
@@ -183,6 +195,7 @@ function TitleBlock({
             startsWithCapital
             timeType="headline"
           />
+          <EventRepeat event={event} locale={locale} />
         </View>
         <EventLabels
           isCanceled={event.canceled}
@@ -226,7 +239,7 @@ const styles = StyleSheet.create({
     height: ColorDotSize.large,
     borderRadius: Radii.small,
   },
-  when: { paddingTop: Spacing.one },
+  when: { paddingTop: Spacing.one, gap: Spacing.one },
   // As far below the last fact as the facts stand from each other.
   beforeTasks: {
     marginStart: PlainRowTextStart,

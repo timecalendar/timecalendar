@@ -1,15 +1,19 @@
 import type {
+  DateDifference,
   FieldDifference,
   FieldsByKind,
   Json,
 } from "@timecalendar/client-core/sync"
 import type { ParseKeys, TFunction } from "i18next"
 
+import { getMarkText } from "@/features/account/ui/shared/mark-text"
 import {
   type AppLocale,
   formatEventDateRange,
   formatFullDateTime,
 } from "@/features/calendar/data"
+import { repeatText } from "@/features/calendar/data/repeat-words"
+import { readRule } from "@/features/personal-events/data"
 import { SWATCH_NAME_KEYS } from "@/features/personal-events/ui/color-swatch-presets"
 import { SUBJECT_SWATCH_NAME_KEYS } from "@/features/subject-customization/ui/subject-palette"
 
@@ -18,16 +22,10 @@ type FieldName = {
 }[keyof FieldsByKind]
 
 /**
- * The school's own title, the copy of a class and an order are never told. This version
- * has no words yet for an event that repeats: its fields are told as another one.
+ * The school's own title, the copy of a class and an order are never told. The date that
+ * an event replaced has a sentence, and the one of a mark never changes.
  */
-type FieldWithoutWords =
-  | "rawTitle"
-  | "class"
-  | "position"
-  | "repeat"
-  | "partOf"
-  | "date"
+type FieldWithoutWords = "rawTitle" | "class" | "position" | "partOf" | "date"
 
 const FIELD_KEYS: Readonly<
   Record<Exclude<FieldName, FieldWithoutWords>, ParseKeys>
@@ -41,6 +39,7 @@ const FIELD_KEYS: Readonly<
   exam: "account.joining.field.exam",
   hidden: "account.joining.field.hidden",
   time: "account.joining.field.time",
+  repeat: "account.joining.field.repeat",
   location: "account.joining.field.location",
   description: "account.joining.field.description",
   text: "account.joining.field.text",
@@ -62,9 +61,28 @@ export type ValueFormat = {
 
 export const hasWords = (field: string): boolean => field in FIELD_KEYS
 
-export function getFieldName(field: string, t: TFunction): string {
+export function getFieldName(
+  { field, date }: Pick<FieldDifference, "field" | "date">,
+  { t, locale, zone }: Omit<ValueFormat, "uses24HourClock">,
+): string {
+  if (date) {
+    const { question, startsAt } = date
+    const day = startsAt === null ? null : new Date(startsAt)
+    return getMarkText({ what: question, day }, { t, locale, zone })
+  }
+  if (field === "partOf") return t(FIELD_KEYS.repeat)
   const names: Readonly<Record<string, ParseKeys>> = FIELD_KEYS
   return t(names[field] ?? "account.joining.field.other")
+}
+
+/** In place of both values, when the student could read neither. */
+export function getSentence(
+  { field, date }: Pick<FieldDifference, "field" | "date">,
+  t: TFunction,
+): string | null {
+  const isBoth = date !== undefined && date.onDevice === date.inAccount
+  if (field === "partOf" || isBoth) return t("account.joining.value.otherDates")
+  return hasWords(field) ? null : t("account.joining.value.other")
 }
 
 type JsonObject = { readonly [name: string]: Json }
@@ -99,9 +117,20 @@ function getOwnerText(
   return `${copy["title"]}, ${date}`
 }
 
+/** Yes or no to the name of the line, or what this side did of the date. */
+export function getDateValue(
+  date: DateDifference,
+  side: "onDevice" | "inAccount",
+  t: TFunction,
+): string {
+  const state = date[side]
+  if (state === "shown") return t("account.joining.value.no")
+  return t(`account.joining.value.${date.question ? "yes" : state}`)
+}
+
 /** One value as the student knows it from the other screens. */
 export function getValueText(
-  { field }: Pick<FieldDifference, "field">,
+  field: string,
   value: Json,
   format: ValueFormat,
 ): string {
@@ -128,6 +157,7 @@ export function getValueText(
       : t("account.joining.value.hidden")
   }
   if (isObject(value)) {
+    if (field === "repeat") return repeatText(t, format.locale, readRule(value))
     const text =
       field === "time"
         ? getTimeText(value, format)

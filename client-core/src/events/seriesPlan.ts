@@ -11,9 +11,11 @@ import {
   givenBySeries,
   hasBefore,
   isAboutTasks,
+  type LoneEvent,
   numberOf,
   previousOf,
   startOf,
+  timeNow,
 } from "./openDate"
 import type { DateOf } from "./repeat"
 import type {
@@ -28,12 +30,7 @@ import type {
   SeriesWrite,
 } from "./seriesEdit"
 import { considerEdit, type SeriesQuestion } from "./seriesQuestion"
-import {
-  deleteMovedTasks,
-  fieldsOf,
-  isSame,
-  SeriesWrites,
-} from "./seriesWrites"
+import { copyOf, deleteMovedTasks, isSame, SeriesWrites } from "./seriesWrites"
 import {
   isSameTime,
   isShownBy,
@@ -85,11 +82,22 @@ function endPrevious(family: string, start: Day, context: Context) {
     endBefore(series, start, context)
 }
 
-/** The marks of the dates that a series covers, once nothing else covers them. */
-function showHiddenDates(series: Series<SeriesEvent>, { writes }: Context) {
+/**
+ * The marks of the removed dates that a series covers, once nothing else covers them. Not of
+ * one that an event of its own holds: another device can delete that event alone.
+ */
+function showHiddenDates(
+  series: Series<SeriesEvent>,
+  { content, writes }: Context,
+) {
+  const isHeld = (day: Day) =>
+    content.events.some(
+      ({ repeat, partOf }) =>
+        !repeat && isSame(readDateOf(partOf), nameIn(series, day)),
+    )
   writes.showDates(series.family, (day) => {
     const number = numberOf(series, day)
-    return number >= series.first && number <= series.last
+    return number >= series.first && number <= series.last && !isHeld(day)
   })
 }
 
@@ -110,38 +118,65 @@ function beginFamily(
   return isNamed ? { event: ids.newId(), day: from } : null
 }
 
+const dayOfStart = ({ time }: SeriesEvent) =>
+  time.startsAt.toISOString().slice(0, 10)
+
+/**
+ * "Jamais" on the first date keeps its event, and the date can be another event already: on
+ * a device that had not received it. Then the two show.
+ */
+function isKeptBeside(event: SeriesEvent, { content }: Context): boolean {
+  const date = readDateOf(event.partOf)
+  if (!date) return false
+  return content.events.some((one) => {
+    if (one.id === event.id || one.repeat) return false
+    // The first series has no name left, and its days can have moved.
+    if (one.id === date.event)
+      return [date.day, dayOfStart(event)].includes(dayOfStart(one))
+    return isSame(readDateOf(one.partOf), date)
+  })
+}
+
 /** An event that shows once. */
 function planLoneEvent(
-  event: SeriesEvent,
+  { event, unsure, shared }: LoneEvent,
   edit: SeriesEdit,
   context: Context,
 ): SeriesPlan | null {
   const { writes, clock } = context
+  // A series would show that date again: its mark may never have arrived.
+  const hidden = unsure ?? shared
   if (edit.do === "delete") {
     const partOf = event.repeat ? readDateOf(event.partOf) : null
     if (partOf) endPrevious(partOf.event, partOf.day, context)
+    if (hidden) writes.hideLeftDate(hidden)
+    // That one stays for the date, and its series gives it again when "Jamais" is taken back.
+    else if (!partOf && isKeptBeside(event, context)) writes.freeDate(event)
     writes.deleteEvent(event)
-    return writes.finish(null)
+    return writes.finish(null, null)
   }
   // Its rule is not understood, and must not be replaced by accident.
   if (event.repeat) return null
   if (edit.do === "own") {
     writes.changeEvent(event, readExam(edit), "student")
-    return writes.finish(event.id)
+    return writes.finish(event.id, event.time.startsAt)
   }
   const { texts, time, onForm } = readForm(edit.form)
   const fields: Partial<SeriesEventFields> = { ...texts }
+  let { startsAt } = time ? onForm : event.time
   if (time) fields.time = onForm
   if (edit.repeat) {
     const first = readFirstRule(event, onForm, edit.repeat, clock)
     if (!first) return null
+    if (hidden) writes.hideLeftDate(hidden)
     writes.keepIdOf(event)
     fields.time = first.time
+    startsAt = first.startsAt
     fields.partOf = beginFamily(event, first.repeat.from, context)
     fields.repeat = first.repeat
   }
   writes.changeEvent(event, fields, "student")
-  return writes.finish(event.id)
+  return writes.finish(event.id, startsAt)
 }
 
 const readExam = ({ exam }: Extract<SeriesEdit, { do: "own" }>) =>
@@ -174,7 +209,7 @@ function deleteThis(opened: DateOfSeries, context: Context) {
   // Before the date goes: the next one would show them.
   if (isAboutTasks(opened, "this")) writes.deleteTasks(series.event.id)
   if (own) {
-    writes.hideDate(date)
+    writes.hideLeftDate(date)
     writes.deleteEvent(own)
   } else writes.hideDate(date)
 }
@@ -276,7 +311,7 @@ function changeSeveral(
   let { id } = series.event
   if (answer === "following") {
     id = writes.createSeries({
-      ...fieldsOf(next.event),
+      ...copyOf(next.event),
       time: timeOfSeries(next),
       partOf: nameIn(series, startOf(next)),
     })
@@ -327,7 +362,8 @@ function followSeries(
   },
 ): Partial<SeriesEventFields> {
   const kept = TEXTS.filter(
-    (name) => texts[name] !== undefined && event[name] === series.event[name],
+    (name) =>
+      texts[name] !== undefined && isSame(event[name], series.event[name]),
   )
   const time = timeAfter(event, day, { series, next })
   return {
@@ -355,31 +391,41 @@ function planOpenDate(
     return null
   const writes = new SeriesWrites(content, ids)
   const context: Context = { content, all, clock, ids, writes }
-  if (!opened.series) return planLoneEvent(opened.event, edit, context)
+  if (!opened.series) return planLoneEvent(opened, edit, context)
   // An event of its own takes them first: the edit can make another date the first one.
   const first = firstChangedOf(opened.series)
   if (first && !(edit.do === "delete" && answer === "all"))
     writes.moveTasks(opened.series.event.id, first.id)
-  if (edit.do === "own")
-    return writes.finish(changeThis(opened, readExam(edit), context))
+  if (edit.do === "own") {
+    const id = changeThis(opened, readExam(edit), context)
+    return writes.finish(id, timeNow(opened).startsAt)
+  }
   if (edit.do === "delete") {
     if (answer === "this") deleteThis(opened, context)
     else if (answer === "following") deleteFollowing(opened, context)
     else deleteAll(opened, context)
-    return writes.finish(null)
+    return writes.finish(null, null)
   }
   const { texts, onForm } = readForm(edit.form)
   const typed = { ...texts, time: onForm }
-  if (!change) return writes.finish(stopRepeating(opened, typed, context))
+  const { startsAt } = onForm
+  if (!change)
+    return writes.finish(stopRepeating(opened, typed, context), startsAt)
   if (answer === "this") {
     const { series, own } = opened
-    const shown = own ? own.time : givenBySeries(opened)
-    if (Object.keys(texts).length === 0 && isSameTime(shown, onForm))
-      return { writes: [], undo: [], event: (own ?? series.event).id }
-    return writes.finish(changeThis(opened, typed, context))
+    const isSaved =
+      Object.keys(texts).length === 0 && isSameTime(timeNow(opened), onForm)
+    if (isSaved)
+      return {
+        writes: [],
+        undo: [],
+        event: (own ?? series.event).id,
+        startsAt,
+      }
+    return writes.finish(changeThis(opened, typed, context), startsAt)
   }
   const event = changeSeveral(opened, change, { answer, texts }, context)
-  return event === null ? null : writes.finish(event)
+  return event === null ? null : writes.finish(event, startsAt)
 }
 
 function leave(
@@ -393,7 +439,7 @@ function leave(
     else if ("tasksOf" in step) writes.moveTasks(step.tasksOf, step.to)
     // Nobody typed this: a rule typed on another device wins over it.
     else writes.changeEvent(step.event, step.fields, "repair")
-  return writes.finish(null).writes
+  return writes.finish(null, null).writes
 }
 
 /**
@@ -410,7 +456,13 @@ export function planSeriesEdit({
 }: SeriesEditInput & Answered & { ids: SeriesIds }): SeriesPlan | null {
   const opened = openForEdit(input)
   const plan =
-    opened && planOpenDate(opened.found, input, { question, answer }, ids)
+    opened &&
+    planOpenDate(
+      opened.found,
+      { edit: opened.edit, clock: input.clock },
+      { question, answer },
+      ids,
+    )
   if (!plan || plan.writes.length === 0) return plan
   // Not in the undo: a part that left its family shows the same dates.
   const left = leave(opened.steps, input.content, ids)

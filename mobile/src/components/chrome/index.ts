@@ -6,6 +6,28 @@
 // the roadmap step-10 insurance against alpha churn.
 
 export {
+  AndroidRoundDays,
+  type AndroidRoundDaysProps,
+} from "@/components/chrome/android-round-days"
+export {
+  AndroidDateButtonContent,
+  type AndroidDateButtonContentProps,
+} from "@/components/chrome/android-date-button"
+export {
+  AndroidIconTextButtonContent,
+  type AndroidIconTextButtonContentProps,
+} from "@/components/chrome/android-icon-text-button"
+export {
+  AndroidNumberField,
+  AndroidNumberFieldContent,
+  type AndroidNumberFieldProps,
+} from "@/components/chrome/android-number-field"
+export {
+  AndroidSelectField,
+  type AndroidSelectFieldOption,
+  type AndroidSelectFieldProps,
+} from "@/components/chrome/android-select-field"
+export {
   type FilterChipItem,
   FilterChipRow,
   type FilterChipRowProps,
@@ -33,6 +55,16 @@ export {
   type HeaderToolbarAction,
   type HeaderToolbarProps,
 } from "@/components/chrome/header-toolbar"
+export {
+  IosMenuRow,
+  type IosMenuRowOption,
+  type IosMenuRowProps,
+  useIosMenuRowIndent,
+} from "@/components/chrome/ios-menu-row"
+export {
+  IosStepper,
+  type IosStepperProps,
+} from "@/components/chrome/ios-stepper"
 export { NativeTabs } from "@/components/chrome/native-tabs"
 export {
   NativeTextEntryDialog,
@@ -54,6 +86,7 @@ export {
   SheetCornerRadius,
   type SheetDetent,
   sheetRoute,
+  statusBarRoute,
 } from "@/components/chrome/route-presets"
 export {
   SegmentedControl,
@@ -133,4 +166,7 @@ export {
   type NativeListNumericEditorProps,
   type NativeListNumericEditorRange,
 } from "@/components/chrome/native-list-numeric-editor"
-export { NativeListRadioDialog } from "@/components/chrome/native-list-radio-dialog"
+export {
+  NativeListRadioDialog,
+  type NativeListRadioDialogHint,
+} from "@/components/chrome/native-list-radio-dialog"

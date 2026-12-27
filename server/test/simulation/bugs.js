@@ -39,6 +39,13 @@ module.exports.SERVER_BUGS = {
       "for (const id of [] as string[])\n",
     ],
   ],
+  replacedIsOlder: [
+    [
+      APPLIER,
+      'const isGone = change.isDeletion || outcome.status === "gone"',
+      "const isGone = change.isDeletion",
+    ],
+  ],
   oldEpoch: [
     [
       "modules/support/new-epoch.ts",
@@ -53,7 +60,10 @@ module.exports.SERVER_BUGS = {
       "const along: SyncItem[] = []",
     ],
   ],
-  movedTask: [[APPLIER, '[...offeredBack, "owner"]', "offeredBack"]],
+  movedTask: [
+    [APPLIER, '[...offeredBack, "owner"]', "offeredBack"],
+    [APPLIER, "change.shownTasks?.has(item.recordId) === false", "false"],
+  ],
   movedToDeleted: [
     [
       TASK_RULES,
@@ -73,6 +83,16 @@ module.exports.SERVER_BUGS = {
       TASK_RULES,
       "discarded,\n          written: Object.keys(winning),",
       "written: Object.keys(winning),",
+    ],
+  ],
+  goneFlagIgnored: [
+    [TASK_RULES, "if (!isWithEvent || ", "if (isWithEvent || !isWithEvent || "],
+  ],
+  shownTasksIgnored: [
+    [
+      APPLIER,
+      "change.shownTasks?.has(item.recordId) === false",
+      "change.shownTasks?.has(item.recordId) === null",
     ],
   ],
   marker: [

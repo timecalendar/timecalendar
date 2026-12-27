@@ -3,7 +3,10 @@ import userEvent from "@testing-library/user-event"
 import type { EventFormValues } from "@timecalendar/client-core/events"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { renderWithProviders } from "@/test/render"
-import { PersonalEventFormSheet } from "./PersonalEventFormSheet"
+import {
+  PersonalEventFormSheet,
+  type PersonalEventFormSheetProps,
+} from "./PersonalEventFormSheet"
 
 // When an event starts and ends, as the form shows it: one date while it ends the
 // same day, and two once it does not.
@@ -16,23 +19,29 @@ const MISSING = "Indiquez une date et une heure."
 const save = vi.fn((_: EventFormValues) => Promise.resolve())
 const close = vi.fn()
 
+const formOf = (
+  startsAt: Date,
+  endsAt: Date,
+  props: Partial<PersonalEventFormSheetProps> = {},
+) => (
+  <PersonalEventFormSheet
+    open
+    mode="edit"
+    event={{
+      title: "Garde",
+      startsAt,
+      endsAt,
+      color: "#E91E63",
+      location: "",
+      description: "",
+    }}
+    onSubmit={save}
+    onClose={close}
+    {...props}
+  />
+)
 const open = (startsAt: Date, endsAt: Date) =>
-  renderWithProviders(
-    <PersonalEventFormSheet
-      open
-      mode="edit"
-      initialValues={{
-        title: "Garde",
-        startsAt,
-        endsAt,
-        color: "#E91E63",
-        location: "",
-        description: "",
-      }}
-      onSubmit={save}
-      onClose={close}
-    />,
-  )
+  renderWithProviders(formOf(startsAt, endsAt))
 
 const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
 const set = (label: string, value: string) =>
@@ -210,6 +219,29 @@ describe("an event that ends the same day", () => {
   })
 })
 
+describe("a save that is refused", () => {
+  it.each([
+    ["Heure de fin", "18:30", WRONG, "Heure de fin"],
+    ["Heure de début", "", MISSING, "Date de début"],
+  ])(
+    "goes to the title first, then to a wrong time (%s)",
+    async (label, hour, message, firstWrong) => {
+      open(at(10, 15, 18, 30), at(10, 15, 20))
+      set("Titre", "")
+      set(label, hour)
+      await click("Enregistrer")
+      expect(await screen.findByText("Un titre est requis.")).toBeVisible()
+      expect(screen.getByText(message)).toBeVisible()
+      expect(field("Titre")).toHaveFocus()
+
+      set("Titre", "Garde")
+      await click("Enregistrer")
+      await waitFor(() => expect(field(firstWrong)).toHaveFocus())
+      expect(save).not.toHaveBeenCalled()
+    },
+  )
+})
+
 describe("an event that ends another day", () => {
   it("opens with two dates, and moves with its start", async () => {
     open(at(10, 16, 18), at(10, 18, 16))
@@ -367,4 +399,29 @@ describe("the change of hour", () => {
     set("Date de début", "2026-10-24")
     expect(shown()).toBe("2026-10-24 23:00 2026-10-25 06:00")
   })
+
+  it("gives its hour back to an event that only passed by the night that skips it", async () => {
+    const [startsAt, endsAt] = [at(3, 22, 2, 15), at(3, 22, 3, 45)]
+    const { rerender } = open(startsAt, endsAt)
+    set("Titre", "Relève")
+    // Moved elsewhere, then back.
+    rerender(formOf(at(3, 29, 3, 15), at(3, 29, 3, 45)))
+    expect(shown()).toBe("2026-03-29 03:15 03:45")
+    rerender(formOf(startsAt, endsAt))
+    expect(shown()).toBe("2026-03-22 02:15 03:45")
+    expect(await saved()).toEqual([startsAt, endsAt])
+  })
+})
+
+it("asks which dates its time is for once a time changes, and not at each letter", async () => {
+  const isOnlyThisDate = vi.fn(() => true)
+  const form = formOf(at(10, 15, 18), at(10, 15, 20), { isOnlyThisDate })
+  renderWithProviders(form)
+  const before = isOnlyThisDate.mock.calls.length
+  await userEvent.type(field("Titre"), " de nuit")
+  await userEvent.type(field("Lieu"), "Accueil")
+  expect(field("Titre")).toHaveValue("Garde de nuit")
+  expect(isOnlyThisDate).toHaveBeenCalledTimes(before)
+  set("Heure de début", "19:00")
+  expect(isOnlyThisDate.mock.calls.length).toBeGreaterThan(before)
 })

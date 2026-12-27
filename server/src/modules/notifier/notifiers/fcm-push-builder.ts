@@ -10,6 +10,8 @@ import {
 
 export const FCM_CALENDAR_CHANGED_ACTION = "calendar_changed"
 export const FCM_CALENDAR_DIGEST_ACTION = "calendar_digest"
+/** Of its own, so that an open app does not take the message for a change. */
+export const FCM_CALENDAR_REFRESH_ACTION = "calendar_refresh"
 export const SCHEDULE_DIGEST_COLLAPSE_ID = "schedule-digest"
 export const SCHEDULE_THREAD_ID = "schedule"
 
@@ -68,6 +70,11 @@ export const buildDigestPush = (
   collapseId: SCHEDULE_DIGEST_COLLAPSE_ID,
   collapseKey: SCHEDULE_DIGEST_COLLAPSE_ID,
   threadId: SCHEDULE_THREAD_ID,
+})
+
+/** Shows nothing: it only starts the app, which refreshes itself. */
+export const buildDailyRefreshPush = (): NotifyOptions => ({
+  data: { action: FCM_CALENDAR_REFRESH_ACTION },
 })
 
 // Tiering: 0 changes ⇒ no push, 1 ⇒ detail, 2+ ⇒ one replaceable digest.

@@ -32,7 +32,12 @@ export function examUidsOf(rows: readonly ExamRow[]): ReadonlySet<string> {
   )
 }
 
-/** The subset of `uids` whose synced row reads as an exam, live. */
+/** The subset of `uids` whose synced row reads as an exam. */
+export const readExamEventUids = (
+  uids: readonly string[],
+): ReadonlySet<string> => examUidsOf(selectRows(uids).all())
+
+/** The same, live. */
 export function useExamEventUids(uids: readonly string[]): ReadonlySet<string> {
   const normalized = [...new Set(uids)].sort()
   const { data } = useLiveQuery(selectRows(normalized), [

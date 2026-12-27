@@ -86,7 +86,34 @@ export const ChangeFollowing: Story = {
   args: { deed: "change", asked: askToConfirm("changeFollowing", true) },
 }
 
-/** "Jamais". */
+/** "Jamais" says the days that go, and how many events. */
 export const DeleteFollowing: Story = {
-  args: { deed: "change", asked: askToConfirm("deleteFollowing") },
+  args: {
+    deed: "change",
+    asked: askToConfirm("deleteFollowing", true, {
+      dates: 9,
+      about: datesFrom("2026-10-22", END),
+    }),
+  },
+}
+
+export const DeleteFollowingInDarkEnglishOnAPhone: Story = {
+  ...DeleteFollowing,
+  globals: DeleteInDarkEnglishOnAPhone.globals,
+}
+
+/** Without an end, nobody can count them. */
+export const DeleteFollowingWithoutEnd: Story = {
+  args: {
+    deed: "change",
+    asked: askToConfirm("deleteFollowing", false, {
+      dates: null,
+      about: datesFrom("2026-10-22", null),
+    }),
+  },
+}
+
+/** The student changed every date that follows: none goes. */
+export const DeleteFollowingWhenAllStay: Story = {
+  args: { deed: "change", asked: askToConfirm("deleteFollowing", true) },
 }

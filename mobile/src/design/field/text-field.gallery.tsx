@@ -5,6 +5,8 @@ import { ScrollView, StyleSheet } from "react-native"
 import {
   Button,
   headerScrollProps,
+  ListCell,
+  ListSection,
   RootPage,
   TextField,
   type TextFieldProps,
@@ -16,10 +18,12 @@ import { Spacing, useIsAccessibilityTextSize } from "@/theme"
 
 type Story = GalleryStory<TextFieldProps>
 
-type FieldFixtureProps = Omit<TextFieldProps, "value" | "onChangeText">
+type FieldFixtureProps = Omit<TextFieldProps, "value" | "onChangeText"> & {
+  initialValue?: string
+}
 
-function StatefulField(props: FieldFixtureProps) {
-  const [value, setValue] = useState("")
+function StatefulField({ initialValue = "", ...props }: FieldFixtureProps) {
+  const [value, setValue] = useState(initialValue)
   return <TextField {...props} value={value} onChangeText={setValue} />
 }
 
@@ -114,6 +118,45 @@ function MultilineFixture() {
   )
 }
 
+// The first card of a form: the title is the largest text, the next field a body.
+function TitleFixture() {
+  const { t } = useTranslation()
+  return (
+    <RootPage scrollsUnderHeader surface="sheet">
+      {({ laneStyle }) => (
+        <ScrollView
+          {...headerScrollProps(true)}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[laneStyle, styles.scroll]}
+        >
+          <ListSection>
+            <ListCell testID="gallery-text-field-title-cell">
+              <StatefulField
+                testID="gallery-text-field-title"
+                variant="grouped"
+                size="title"
+                label=""
+                accessibilityLabel={t("gallery.listCell.title")}
+                initialValue={t("gallery.listCell.placeholder")}
+                placeholder={t("gallery.listCell.title")}
+              />
+            </ListCell>
+            <ListCell testID="gallery-text-field-body-cell">
+              <StatefulField
+                testID="gallery-text-field-body"
+                variant="grouped"
+                label=""
+                accessibilityLabel={t("gallery.listCell.notes")}
+                placeholder={t("gallery.listCell.notes")}
+              />
+            </ListCell>
+          </ListSection>
+        </ScrollView>
+      )}
+    </RootPage>
+  )
+}
+
 function KeyboardFixture() {
   const { t } = useTranslation()
   const message = useRef<TextFieldRef>(null)
@@ -181,6 +224,7 @@ const meta: GalleryMeta<TextFieldProps> = {
   component: TextField,
   stories: [
     "Default",
+    "TitleSize",
     "Helper",
     "Error",
     "Disabled",
@@ -195,6 +239,11 @@ export default meta
 export const Default: Story = {
   name: "gallery.textField.story.default",
   render: () => <DefaultFixture />,
+}
+
+export const TitleSize: Story = {
+  name: "gallery.textField.story.titleSize",
+  render: () => <TitleFixture />,
 }
 
 export const Helper: Story = {

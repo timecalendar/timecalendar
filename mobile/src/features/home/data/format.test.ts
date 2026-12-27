@@ -4,6 +4,7 @@ import {
   formatHomeDayHeading,
   formatHomeDayName,
   formatHomeDayParts,
+  formatHomeFullDate,
   formatUpdatedAt,
 } from "./format"
 
@@ -90,4 +91,20 @@ describe("home day labels", () => {
     expect(formatGapDuration(65)).toBe("1 h 05")
     expect(formatGapDuration(120)).toBe("2 h")
   })
+})
+
+it("writes the first of a month with its rank, in French only", () => {
+  const first = new Date("2027-01-01T08:00:00.000Z")
+  expect(formatHomeDate(first, "fr", PARIS)).toBe("ven. 1er janv.")
+  expect(formatHomeFullDate(first, "fr", PARIS)).toBe("Vendredi 1er janvier")
+  expect(formatHomeDayName(first, friday, "fr", PARIS)).toBe(
+    "Vendredi 1er janv.",
+  )
+  expect(formatHomeDayHeading(first, "fr", PARIS)).toBe("Vendredi 1er janv.")
+  expect(formatUpdatedAt(first, friday, "fr", PARIS, String).text).toBe(
+    "1er janv.",
+  )
+  expect(formatHomeDate(first, "en", PARIS)).toBe("Fri 1 Jan")
+  // The badge has a number alone.
+  expect(formatHomeDayParts(first, "fr", PARIS).dayOfMonth).toBe("1")
 })

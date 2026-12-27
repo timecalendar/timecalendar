@@ -37,6 +37,8 @@ export type Step = {
   question: events.SeriesQuestion | null
   answer: events.SeriesAnswer
   event: string | null
+  /** When that date starts, where the form or the content said something else. */
+  startsAt?: string
   writes: unknown[] | null
   calendar: string[] | null
   undo?: unknown[]
@@ -76,7 +78,11 @@ export const editOf = ({ edit }: Step): events.SeriesEdit => {
   const read = (form: StoredForm) => ({ ...form, ...readTime(form) })
   return {
     ...edit,
-    form: { opened: read(opened), saved: read({ ...opened, ...saved }) },
+    form: {
+      opened: read(opened),
+      saved: read({ ...opened, ...saved }),
+      zone: "Europe/Paris",
+    },
   }
 }
 

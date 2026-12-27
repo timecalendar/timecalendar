@@ -2,14 +2,12 @@ export { type AnswerDates, datesOfAnswer } from "./answerDates"
 export {
   askAbout,
   type AskedQuestion,
-  findShown,
-  followDate,
   planAnswer,
   planOwnDate,
   saysSameDates,
   type SeriesRequest,
   shownAfter,
-  type StudentClock,
+  shownAfterUndo,
 } from "./askedEdit"
 export { DEFAULT_EVENT_COLOR, EVENT_COLORS } from "./colors"
 export {
@@ -18,7 +16,11 @@ export {
   findDate,
   firstDate,
   givenDates,
+  type MarkedDate,
+  markReader,
   nextDate,
+  touches,
+  unsureDates,
 } from "./dates"
 export type { Day, Weekday } from "./days"
 export {
@@ -41,6 +43,7 @@ export {
 } from "./families"
 export {
   changedEventFields,
+  changesToSave,
   type EventFields,
   type EventFormErrors,
   type EventFormValues,
@@ -49,18 +52,55 @@ export {
   validateEventForm,
 } from "./form"
 export {
+  daysBetween,
+  type FormClock,
+  type FormHours,
+  hoursOf,
+  isOfSeries,
+  onDayOf,
+  replacedDayAfter,
+  timeTypedOver,
+  type TypedDays,
+  withDayOf,
+  withEventMoved,
+  withHoursNow,
+  withHoursTyped,
+} from "./formDay"
+export {
+  type HeldFields,
+  knownOf,
+  type TypedTexts,
+  textsOnForm,
+  textsToShow,
+  textsTypedOver,
+  TIME_FIELDS,
+  withFieldsHeld,
+  withFieldsLeft,
+  withTextTyped,
+} from "./formTexts"
+export {
+  type FormTime,
+  openFormTime,
+  timeOnForm,
+  withEndPicked,
+  withStartPicked,
+} from "./formTime"
+export {
+  readDeletedRepeat,
   readRepeatForm,
+  readTriedRepeat,
   type RepeatForm,
   type RepeatFormError,
   type RepeatFormInput,
 } from "./readRepeatForm"
 export {
+  asksForEndDay,
   choiceOf,
   choiceOfDraft,
-  DEFAULT_REPEAT_TIMES,
-  defaultRepeatEnd,
   draftOf,
-  isUsefulRepeatEnd,
+  lastClassStart,
+  type LastingClass,
+  offeredLastClass,
   presetOf,
   presetsOn,
   REPEAT_PRESETS,
@@ -69,6 +109,7 @@ export {
   type RepeatEnd,
   type RepeatPreset,
   type RepeatValues,
+  withEndOfKind,
 } from "./repeatForm"
 export {
   type DateOf,
@@ -77,6 +118,20 @@ export {
   REPEAT_LIMITS,
   untilAfterTimes,
 } from "./repeat"
+export {
+  type DateMove,
+  findAgain,
+  findShown,
+  hasSeriesOf,
+  isMovedBy,
+  isOnDay,
+  openOf,
+  type SeenDate,
+  seenOf,
+  type SeenState,
+  stateOfSeen,
+  type StudentClock,
+} from "./seenDate"
 export { isRemoval, pickIn, scopeOf, scopesOf, type SeriesDeed } from "./scopes"
 export type {
   EventTime,

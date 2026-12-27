@@ -1,32 +1,22 @@
-import { RedisConfig } from "@lyrolab/nest-shared/redis"
-import { getQueueToken } from "@nestjs/bullmq"
-import {
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-} from "@nestjs/common"
-import { ModuleRef } from "@nestjs/core"
-import { Job, Queue, QueueEvents } from "bullmq"
+import { Injectable, Logger } from "@nestjs/common"
+import { BullModule } from "@nestjs/bullmq"
+import { type Job, Worker } from "bullmq"
+import { inSeconds } from "config/observability/in-seconds"
 import meter from "config/observability/meter"
-import { ALL_QUEUE_NAMES } from "config/queues"
 
-// Job lifecycle recording + metrics, driven by BullMQ queue events (design D5).
-// A wrapping try/catch cannot coexist with error propagation (retries need the
-// throw to reach BullMQ), so observation happens out-of-band:
-// - cron runs are logged always; item jobs only on failure (100k success rows
-//   per cycle is noise — throughput is visible via metrics)
-// - `failed` only fires once attempts are exhausted, so a logged failure is a
-//   permanent one
-// Jobs already removed when the event arrives (removeOnComplete: true item
-// jobs, design D3) are counted under name "unknown" — per-queue attribution
-// still holds, exact names come from BullMQOtel traces — and their duration is
-// unavailable.
+/**
+ * Counts and logs the jobs that the workers of this process end.
+ *
+ * A wrapping try/catch would hide the error that BullMQ needs to try again, so
+ * this listens to the workers. It does not listen to the events of the queue:
+ * every pod receives all of them, and each job was counted once per pod.
+ *
+ * - A cron run is always logged, any other job only when it fails.
+ * - A failure counts when no try is left.
+ */
 @Injectable()
-export class JobEventsListenerService implements OnModuleInit, OnModuleDestroy {
+export class JobEventsListenerService {
   private readonly logger = new Logger(JobEventsListenerService.name)
-  private readonly queues = new Map<string, Queue>()
-  private readonly queueEventsListeners: QueueEvents[] = []
 
   private readonly completedCounter = meter.createCounter(
     "queue_jobs_completed_total",
@@ -37,120 +27,67 @@ export class JobEventsListenerService implements OnModuleInit, OnModuleDestroy {
     { description: "Number of permanently failed queue jobs" },
   )
   private readonly durationHistogram = meter.createHistogram(
-    "queue_job_duration_ms",
-    { description: "Queue job processing duration", unit: "ms" },
+    "queue_job_duration_seconds",
+    // The fan-outs and the clean-ups work for minutes.
+    inSeconds("Duration of the last try of a queue job", [60, 120, 300, 600]),
   )
 
-  constructor(
-    private readonly redisConfig: RedisConfig,
-    private readonly moduleRef: ModuleRef,
-  ) {}
+  private readonly workers: Worker[] = []
 
-  onModuleInit() {
-    for (const queueName of ALL_QUEUE_NAMES) {
-      // Job.fromId reuses the Queue instances SharedQueueModule registered;
-      // only QueueEvents needs its own (blocking) connection.
-      this.queues.set(
-        queueName,
-        this.moduleRef.get<Queue>(getQueueToken(queueName), { strict: false }),
-      )
-
-      // Same key prefix as the queues (REDIS_KEY_PREFIX, set only by
-      // per-worktree dev envs), so events come from this env's queues.
-      const queueEvents = new QueueEvents(queueName, {
-        connection: { url: this.redisConfig.url },
-        ...(this.redisConfig.keyPrefix && {
-          prefix: this.redisConfig.keyPrefix,
-        }),
-      })
-      // Handler rejections must never escape: an unhandled rejection would
-      // terminate the process; a Redis blip here only costs a metric sample.
-      queueEvents.on("completed", ({ jobId }) => {
-        this.handleCompleted(queueName, jobId).catch((error) =>
-          this.logHandlerError(queueName, jobId, error),
-        )
-      })
-      queueEvents.on("failed", ({ jobId, failedReason }) => {
-        this.handleFailed(queueName, jobId, failedReason).catch((error) =>
-          this.logHandlerError(queueName, jobId, error),
-        )
-      })
-      queueEvents.on("error", (error) => {
-        this.logger.error(`QueueEvents error (queue ${queueName}): ${error}`)
-      })
-      this.queueEventsListeners.push(queueEvents)
+  // A worker takes jobs as soon as Nest makes it, before the server is ready. So
+  // it is watched from its first instant, and no job of the start is missed.
+  constructor() {
+    const watch = (worker: Worker) => this.watch(worker)
+    BullModule.workerClass = class extends Worker {
+      constructor(...options: ConstructorParameters<typeof Worker>) {
+        super(...options)
+        watch(this)
+      }
     }
   }
 
-  async onModuleDestroy() {
-    await Promise.all(
-      this.queueEventsListeners.map((listener) => listener.close()),
+  watch(worker: Worker) {
+    this.workers.push(worker)
+    worker.on("completed", (job) => this.handleCompleted(worker.name, job))
+    worker.on("failed", (job, error) =>
+      this.handleFailed(worker.name, job, error),
     )
   }
 
-  async handleCompleted(queueName: string, jobId: string) {
-    const job = await this.fetchJob(queueName, jobId)
+  /** Takes no new job, and waits for the end of those that run. */
+  async stop() {
+    await Promise.all(this.workers.map((worker) => worker.close()))
+  }
 
-    this.completedCounter.add(1, {
-      queue: queueName,
-      job: job?.name ?? "unknown",
-    })
-    if (!job) return
-
-    this.recordDuration(job, queueName)
-    if (this.isCronJob(job)) {
+  handleCompleted(queue: string, job: Job) {
+    this.completedCounter.add(1, { queue, job: job.name })
+    const seconds = this.recordDuration(queue, job)
+    if (job.repeatJobKey)
       this.logger.log(
-        `Job ${job.name} (queue ${queueName}) completed${this.formatDuration(
-          job,
-        )}`,
+        `Job ${job.name} (queue ${queue}) completed in ${seconds}s`,
       )
-    }
   }
 
-  async handleFailed(queueName: string, jobId: string, failedReason: string) {
-    const job = await this.fetchJob(queueName, jobId)
-    const jobName = job?.name ?? "unknown"
+  handleFailed(queue: string, job: Job | undefined, error: Error) {
+    // BullMQ writes the end only when it will not try again. Without a job, the
+    // worker lost it, and nobody will.
+    if (job && !job.finishedOn) return
 
-    this.failedCounter.add(1, { queue: queueName, job: jobName })
-    if (job) this.recordDuration(job, queueName)
-
+    const name = job?.name ?? "unknown"
+    this.failedCounter.add(1, { queue, job: name })
+    if (job) this.recordDuration(queue, job)
     this.logger.error(
-      `Job ${jobName} (queue ${queueName}, id ${jobId}) failed: ${failedReason}`,
+      `Job ${name} (queue ${queue}, id ${job?.id}) failed: ${error.message}`,
     )
   }
 
-  private logHandlerError(queueName: string, jobId: string, error: unknown) {
-    this.logger.error(
-      `Failed to record job event (queue ${queueName}, id ${jobId}): ${String(error)}`,
-    )
-  }
-
-  private async fetchJob(queueName: string, jobId: string) {
-    const queue = this.queues.get(queueName)
-    if (!queue) return undefined
-    return Job.fromId(queue, jobId)
-  }
-
-  private recordDuration(job: Job, queueName: string) {
-    const duration = this.durationMs(job)
-    if (duration !== undefined)
-      this.durationHistogram.record(duration, {
-        queue: queueName,
-        job: job.name,
-      })
-  }
-
-  private durationMs(job: Job) {
-    if (!job.processedOn || !job.finishedOn) return undefined
-    return job.finishedOn - job.processedOn
-  }
-
-  private formatDuration(job: Job) {
-    const duration = this.durationMs(job)
-    return duration === undefined ? "" : ` in ${duration}ms`
-  }
-
-  private isCronJob(job: Job) {
-    return Boolean(job.repeatJobKey)
+  private recordDuration(
+    queue: string,
+    { name, processedOn, finishedOn }: Job,
+  ) {
+    const seconds = ((finishedOn ?? 0) - (processedOn ?? 0)) / 1_000
+    if (processedOn && finishedOn)
+      this.durationHistogram.record(seconds, { queue, job: name })
+    return seconds
   }
 }

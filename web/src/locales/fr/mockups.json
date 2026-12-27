@@ -1,6 +1,6 @@
 {
   "intro": {
-    "kicker": "TIMECALENDAR · VISUAL EXPLORATION",
+    "kicker": "TIMECALENDAR VISUAL EXPLORATION",
     "title": "Calendar Confetti",
     "description": "Pink says “TimeCalendar.” The spectrum says “your day.” Native surfaces keep both of them calm.",
     "legend": {
@@ -51,7 +51,7 @@
     "english": "Anglais"
   },
   "home": {
-    "label": "Home · pastel event surfaces, without decorative borders",
+    "label": "Home: pastel event surfaces, without decorative borders",
     "brand": "TimeCalendar",
     "notifications": "Notifications",
     "date": "JEUDI 6 AOÛT",
@@ -64,7 +64,7 @@
     "edit": "Modifier"
   },
   "agenda": {
-    "label": "Agenda · native action placement changes by platform",
+    "label": "Agenda: native action placement changes by platform",
     "month": "AOÛT 2026",
     "title": "Calendrier",
     "options": "Calendar options",
@@ -82,14 +82,14 @@
     "add": "Ajouter un événement"
   },
   "details": {
-    "label": "Event details · one contextual pastel, never a rainbow",
+    "label": "Event details: one contextual pastel, never a rainbow",
     "back": "Calendrier",
     "more": "More options",
     "next": "PROCHAIN COURS",
     "description": "Une couleur douce donne le contexte. Le texte reste neutre et lisible.",
     "time": "Horaire",
     "place": "Lieu",
-    "placeValue": "Studio 3 · Bâtiment Création",
+    "placeValue": "Studio 3, Bâtiment Création",
     "calendar": "Calendrier",
     "calendarValue": "Master Interaction",
     "prepare": "À préparer",
@@ -97,7 +97,7 @@
     "edit": "Modifier l’événement"
   },
   "sources": {
-    "label": "Sources · color identifies content, pink identifies actions",
+    "label": "Sources: color identifies content, pink identifies actions",
     "eyebrow": "MES DONNÉES",
     "title": "Calendriers",
     "edit": "Modifier",

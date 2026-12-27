@@ -1,6 +1,7 @@
 import {
   dateFormValuesOf,
   type EventFormValues,
+  seenOf,
   type SeriesAnswer,
   type SeriesContent,
   type SeriesEdit,
@@ -63,8 +64,7 @@ export const requestOn = async (
   )?.date
   if (!date) throw new Error(`No date on ${day}`)
   return {
-    open: { event: date.event.id, day: date.day },
-    shownAt: date.startsAt,
+    ...seenOf(date),
     edit: editOf(dateFormValuesOf(date)),
   }
 }
@@ -73,9 +73,20 @@ const change =
   (changes: (opened: EventFormValues) => Partial<EventFormValues>) =>
   (opened: EventFormValues): SeriesEdit => ({
     do: "change",
-    form: { opened, saved: { ...opened, ...changes(opened) } },
+    form: {
+      opened,
+      saved: { ...opened, ...changes(opened) },
+      zone: "Europe/Paris",
+    },
   })
-export const rename = change(() => ({ title: "Handball" }))
+export const renameTo = (title: string) => change(() => ({ title }))
+export const rename = renameTo("Handball")
+/** "Jamais": the dates that follow are deleted. */
+export const stopHere = (opened: EventFormValues): SeriesEdit => ({
+  do: "change",
+  form: { opened, saved: opened, zone: "Europe/Paris" },
+  repeat: null,
+})
 export const moveBy = (days: number) =>
   change(({ startsAt, endsAt }) => ({
     startsAt: new Date(startsAt.getTime() + days * DAY_MS),

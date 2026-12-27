@@ -1,7 +1,8 @@
-import type { ReactNode } from "react"
+import { type ReactNode, useRef } from "react"
 import {
   Platform,
   ScrollView,
+  type ScrollViewInstance,
   type StyleProp,
   StyleSheet,
   View,
@@ -10,12 +11,14 @@ import {
 import {
   KeyboardAvoidingView,
   KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef,
 } from "react-native-keyboard-controller"
 
 import { PageRhythm, type ResponsiveLane, Spacing } from "@/theme"
 
 import { useAdaptiveLayout } from "./adaptive-content"
 import { headerScrollProps } from "./header-scroll-props"
+import { RevealProvider } from "./reveal"
 
 type KeyboardSafeActionLayoutProps = {
   children: ReactNode
@@ -39,6 +42,9 @@ type KeyboardSafeActionLayoutProps = {
 // position natively, so the same `padding` behavior keeps the sibling action
 // region right above the keyboard on iOS and on Android edge-to-edge, frame by
 // frame with the keyboard animation, with no measureInWindow arithmetic here.
+//
+// A field with a keyboard is kept in view by that library. A part that opens in place
+// without one (a calendar, a wheel) asks for it itself, with `useReveal`.
 export function KeyboardSafeActionLayout({
   children,
   actions,
@@ -53,6 +59,8 @@ export function KeyboardSafeActionLayout({
 }: KeyboardSafeActionLayoutProps) {
   const centered = contentPlacement === "center"
   const { laneStyle, onLayout } = useAdaptiveLayout(lane)
+  const awareScroller = useRef<KeyboardAwareScrollViewRef>(null)
+  const plainScroller = useRef<ScrollViewInstance>(null)
   const scrollTestID =
     contentTestID ?? (testID === undefined ? undefined : `${testID}-content`)
   const contentStyle = [
@@ -66,6 +74,7 @@ export function KeyboardSafeActionLayout({
     return (
       <View testID={testID} onLayout={onLayout} style={styles.owner}>
         <KeyboardAwareScrollView
+          ref={awareScroller}
           {...headerScrollProps(
             centered ? false : (scrollsUnderHeader ?? true),
           )}
@@ -78,7 +87,9 @@ export function KeyboardSafeActionLayout({
           bottomOffset={Spacing.four}
           contentContainerStyle={contentStyle}
         >
-          {children}
+          <RevealProvider scroller={awareScroller} reachesScreenEdge>
+            {children}
+          </RevealProvider>
         </KeyboardAwareScrollView>
       </View>
     )
@@ -93,13 +104,16 @@ export function KeyboardSafeActionLayout({
       style={styles.owner}
     >
       <ScrollView
+        ref={plainScroller}
         {...headerScrollProps(centered ? false : (scrollsUnderHeader ?? true))}
         testID={scrollTestID}
         style={styles.scroller}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={contentStyle}
       >
-        {children}
+        <RevealProvider scroller={plainScroller} reachesScreenEdge={false}>
+          {children}
+        </RevealProvider>
       </ScrollView>
       <View
         testID={

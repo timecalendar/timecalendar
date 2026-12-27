@@ -1,5 +1,11 @@
 import { type Day, DAY_MS, dayOfNumber, isDay, numberOfDay } from "./days"
-import { type DateOf, daysOfRule, readRepeat, type Repeat } from "./repeat"
+import {
+  type DateOf,
+  daysOfRule,
+  lastDayOf,
+  readRepeat,
+  type Repeat,
+} from "./repeat"
 import { openWallClock, type WallClock, type ZoneClock } from "./zones"
 
 // Who shows which date. A series is one event with a rule. A date that the student
@@ -69,6 +75,8 @@ type Family<E> = {
   parts: Part<E>[]
   /** The name of the first date of each part, in order, also when its rule is unknown. */
   starts: Day[]
+  /** Those that this version cannot read. Null for a first series, which has no name. */
+  unread: Set<Day | null>
   hidden: Set<Day>
   changes: { event: E; day: Day }[]
 }
@@ -129,16 +137,24 @@ function openSeries<E extends DatedEvent>(
   }
 }
 
-/** Whether a series has a date of this name, hidden or not. */
-export function gives<E extends DatedEvent>(
+/** Whether a name is in the days of a series, which may give no date there. */
+export function covers<E extends DatedEvent>(
   { repeat, first, last }: Series<E>,
   name: Day,
 ): boolean {
   const day = numberOfDay(name) + repeat.shift
+  return day >= first && day <= Math.min(last, lastDayOf(repeat))
+}
+
+/** Whether a series has a date of this name, hidden or not. */
+export function gives<E extends DatedEvent>(
+  series: Series<E>,
+  name: Day,
+): boolean {
+  const day = numberOfDay(name) + series.repeat.shift
   return (
-    day >= first &&
-    day <= last &&
-    daysOfRule(repeat, day, day).next().done === false
+    covers(series, name) &&
+    daysOfRule(series.repeat, day, day).next().done === false
   )
 }
 
@@ -149,11 +165,25 @@ export const nameOf = ({ shift }: Repeat, day: number): Day =>
 export const firstNameOf = (repeat: Repeat): Day =>
   nameOf(repeat, numberOfDay(repeat.from))
 
+const isCoveredByUnread = <E>({ starts, unread }: Family<E>, name: Day) =>
+  unread.has(starts.filter((day) => day <= name).at(-1) ?? null)
+
+export type OpenContent<E extends DatedEvent> = {
+  series: Series<E>[]
+  alone: ShownDate<E>[]
+  /** The names of the changed dates that a part still gives or not: nobody can say here. */
+  unsure: Map<string, DateOf>
+  /** Those that two parts give: nothing says which one it is of, so it is of neither. */
+  shared: Map<string, DateOf>
+  /** Whether the part that covers this name is one that this version cannot read. */
+  isUnread: (name: DateOf) => boolean
+}
+
 /** Every series, and `alone` the events that show once, at their own time. */
 export function openContent<E extends DatedEvent>(
   { events, marks }: DatedContent<E>,
   zoneClock: ZoneClock,
-): { series: Series<E>[]; alone: ShownDate<E>[] } {
+): OpenContent<E> {
   const clocks = new Map<string, WallClock | null>()
   const clockOf = (zone: string) => {
     let clock = clocks.get(zone)
@@ -167,7 +197,14 @@ export function openContent<E extends DatedEvent>(
   const openFamily = (id: string) => {
     let family = families.get(id)
     if (!family) {
-      family = { id, parts: [], starts: [], hidden: new Set(), changes: [] }
+      family = {
+        id,
+        parts: [],
+        starts: [],
+        unread: new Set(),
+        hidden: new Set(),
+        changes: [],
+      }
       families.set(id, family)
     }
     return family
@@ -186,7 +223,10 @@ export function openContent<E extends DatedEvent>(
       if (from) family.starts.push(from)
       if (repeat && clock && from)
         family.parts.push({ event, repeat, clock, from })
-      else if (!isDamaged) alone.push(itself(event, null))
+      else {
+        family.unread.add(from)
+        if (!isDamaged) alone.push(itself(event, null))
+      }
     } else if (partOf) {
       const family = openFamily(partOf.event)
       family.hidden.add(partOf.day)
@@ -197,17 +237,26 @@ export function openContent<E extends DatedEvent>(
     if (hidden) families.get(date.event)?.hidden.add(date.day)
 
   const series: Series<E>[] = []
+  const unsure: OpenContent<E>["unsure"] = new Map()
+  const shared: OpenContent<E>["shared"] = new Map()
   for (const family of families.values()) {
     family.starts.sort()
     const own = family.parts.map((part) => openSeries(part, family))
     for (const { event, day } of family.changes) {
-      const owners = own.filter((one) => gives(one, day))
-      // Once no rule gives its name, it is an ordinary event.
-      const date = itself(event, owners.length > 0 ? day : null)
-      for (const { changed } of owners) changed.push(date)
+      const [owner, other] = own.filter((one) => gives(one, day))
+      const name = { event: family.id, day }
+      // An ordinary event once no rule gives its name, or when two do.
+      const date = itself(event, owner && !other ? day : null)
+      if (other) shared.set(event.id, name)
+      else if (owner) owner.changed.push(date)
+      else if (isCoveredByUnread(family, day)) unsure.set(event.id, name)
       alone.push(date)
     }
     series.push(...own)
   }
-  return { series, alone }
+  const isUnread = ({ event, day }: DateOf) => {
+    const family = families.get(event)
+    return family !== undefined && isCoveredByUnread(family, day)
+  }
+  return { series, alone, unsure, shared, isUnread }
 }

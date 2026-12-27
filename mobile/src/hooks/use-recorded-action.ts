@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useState } from "react"
 
 import { recordUnknownError } from "@/firebase"
 
@@ -24,39 +24,45 @@ export interface RecordedAction {
   run(action: string, write: () => void): boolean
   // True after the most recent run threw; the next successful run clears it.
   failed: boolean
+  // What that run threw, for a screen that has other words for one kind of failure.
+  error: unknown
+}
+
+type Failure = { error: unknown } | null
+
+/** Writes, and tells what it threw, or null once the write persisted. */
+function runWrite(
+  write: () => void | Promise<void>,
+  context: string,
+  tell: (failure: Failure) => void,
+): boolean | Promise<boolean> {
+  const succeed = (): true => {
+    tell(null)
+    return true
+  }
+  const fail = (error: unknown): false => {
+    recordUnknownError(error, context)
+    tell({ error })
+    return false
+  }
+  try {
+    const result = write()
+    // A sync write already resolved; an async write records on rejection
+    // (a sync try/catch cannot catch a Promise rejection, hence the split).
+    return result instanceof Promise ? result.then(succeed, fail) : succeed()
+  } catch (error) {
+    return fail(error)
+  }
 }
 
 export function useRecordedAction(scope = ""): RecordedAction {
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<Failure>(null)
+  const run = (action: string, write: () => void | Promise<void>) =>
+    runWrite(write, scope ? `${scope}/${action}` : action, setFailure)
 
-  const run = useCallback(
-    (
-      action: string,
-      write: () => void | Promise<void>,
-    ): boolean | Promise<boolean> => {
-      const context = scope ? `${scope}/${action}` : action
-      const succeed = (): true => {
-        setFailed(false)
-        return true
-      }
-      const fail = (error: unknown): false => {
-        recordUnknownError(error, context)
-        setFailed(true)
-        return false
-      }
-      try {
-        const result = write()
-        // A sync write already resolved; an async write records on rejection
-        // (a sync try/catch cannot catch a Promise rejection, hence the split).
-        return result instanceof Promise
-          ? result.then(succeed, fail)
-          : succeed()
-      } catch (error) {
-        return fail(error)
-      }
-    },
-    [scope],
-  )
-
-  return { run: run as RecordedAction["run"], failed }
+  return {
+    run: run as RecordedAction["run"],
+    failed: failure !== null,
+    error: failure?.error,
+  }
 }

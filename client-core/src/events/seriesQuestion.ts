@@ -10,6 +10,7 @@ import {
   hasAfter,
   hasBefore,
   isAboutTasks,
+  type LoneEvent,
   previousOf,
   startOf,
 } from "./openDate"
@@ -71,34 +72,45 @@ const nothing = (
 type Several = Exclude<SeriesAnswer, "this">
 type ScopeOf = (answer: SeriesAnswer) => SeriesScope
 
-function scopeOf(
-  { opened, content }: Found,
-  edit: SeriesEdit,
+/** The events that a deletion with this answer takes. */
+function eventsTaken(
+  opened: Found["opened"],
   answer: SeriesAnswer,
-): SeriesScope {
-  const tasksOf = (...events: (SeriesEvent | null)[]) =>
-    edit.do === "delete"
-      ? content.tasks.filter(({ owner }) =>
-          events.some(
-            (event) =>
-              "personalEvent" in owner && event?.id === owner.personalEvent,
-          ),
-        ).length
-      : 0
-  if (!opened.series) return { answer, dates: 1, tasks: tasksOf(opened.event) }
+): readonly (SeriesEvent | null)[] {
+  if (!opened.series) return [opened.event]
   const { series, day, own } = opened
   const holder = isAboutTasks(opened, answer) ? series.event : null
-  if (answer === "this")
-    return { answer, dates: 1, tasks: tasksOf(own, holder) }
+  if (answer === "this") return [own, holder]
   const changed = changedOf(series).filter(
     (date) => answer === "all" || date.day >= day,
   )
-  return {
-    answer,
-    dates: countDates(opened, answer),
-    tasks: tasksOf(holder, ...changed.map(({ event }) => event)),
-  }
+  return [holder, ...changed.map(({ event }) => event)]
 }
+
+/** The ids of the tasks that go with this answer, in one order. Only a deletion takes any. */
+function tasksTaken(
+  { opened, content }: Found,
+  edit: SeriesEdit,
+  answer: SeriesAnswer,
+): string[] {
+  if (edit.do !== "delete") return []
+  const taken = new Set(eventsTaken(opened, answer).map((event) => event?.id))
+  return content.tasks
+    .flatMap(({ id, owner }) =>
+      "personalEvent" in owner && taken.has(owner.personalEvent) ? [id] : [],
+    )
+    .sort()
+}
+
+const scopeOf = (
+  found: Found,
+  edit: SeriesEdit,
+  answer: SeriesAnswer,
+): SeriesScope => ({
+  answer,
+  dates: found.opened.series ? countDates(found.opened, answer) : 1,
+  tasks: tasksTaken(found, edit, answer).length,
+})
 
 /** The rows of D03 where the rule stays as it is. */
 function askWhichDates(
@@ -198,9 +210,12 @@ function askAbout(
     : nothing(scope("following"))
 }
 
-/** An event that shows once, or whose rule is not understood: that one is only deleted. */
+/**
+ * An event that shows once, or whose rule is not understood: that one is only deleted, and
+ * so is a changed date of such a series.
+ */
 function canEditLone(
-  event: SeriesEvent,
+  { event, unsure }: LoneEvent,
   all: Found["all"],
   edit: SeriesEdit,
   clock: ZoneClock,
@@ -214,7 +229,9 @@ function canEditLone(
       )
     )
   if (event.repeat) return false
-  if (edit.do === "own" || !edit.repeat) return true
+  if (edit.do === "own") return true
+  if (unsure) return false
+  if (!edit.repeat) return true
   const { onForm } = readForm(edit.form)
   return readFirstRule(event, onForm, edit.repeat, clock) !== null
 }
@@ -228,7 +245,7 @@ export function considerEdit(
   const { opened, all } = found
   const scope: ScopeOf = (answer) => scopeOf(found, edit, answer)
   if (!opened.series) {
-    const can = canEditLone(opened.event, all, edit, clock)
+    const can = canEditLone(opened, all, edit, clock)
     return { question: can ? nothing(scope("this")) : null, change: null }
   }
   const change =
@@ -247,5 +264,14 @@ export function questionOfSeriesEdit(
   input: SeriesEditInput,
 ): SeriesQuestion | null {
   const opened = openForEdit(input)
-  return opened && considerEdit(opened.found, input.edit, input.clock).question
+  return opened && considerEdit(opened.found, opened.edit, input.clock).question
+}
+
+/** Which tasks an answer takes: the question itself only counts them. */
+export function tasksOfAnswer(
+  input: SeriesEditInput,
+  answer: SeriesAnswer,
+): string[] {
+  const opened = openForEdit(input)
+  return opened ? tasksTaken(opened.found, opened.edit, answer) : []
 }

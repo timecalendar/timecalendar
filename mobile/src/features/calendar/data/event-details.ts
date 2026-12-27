@@ -6,6 +6,7 @@ import type {
 import { EventTypeEnum as EventTypeEnumValues } from "@/api/generated/timeCalendar.schemas"
 import { calendarEvents, db, eq, isoToDate, sql, useLiveQuery } from "@/db"
 import {
+  type EventSeries,
   type PersonalEventRow,
   usePersonalEventRow,
 } from "@/features/personal-events/data"
@@ -64,6 +65,8 @@ export interface EventDetails {
   tags: EventDetailsTag[]
   canceled: boolean
   userCalendarId: string
+  /** Only for an event of the student that repeats, and for its changed dates. */
+  series?: EventSeries | undefined
 }
 
 const EVENT_TYPES = new Set<string>(Object.values(EventTypeEnumValues))
@@ -153,6 +156,7 @@ export function personalRowToEventDetails(row: PersonalEventRow): EventDetails {
     // checklist) under the same uid as everywhere else.
     id: row.uid.trim(),
     day: row.day,
+    series: row.series,
     title: optionalText(row.title),
     color: row.color,
     groupColor: row.color,

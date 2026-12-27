@@ -3,7 +3,10 @@ import {
   type AskedQuestion,
   dateFormValuesOf,
   type EventFormValues,
+  type OpenDate,
+  openOf,
   planSeriesEdit,
+  seenOf,
   type SeriesContent,
   type SeriesEvent,
   type SeriesQuestion,
@@ -62,8 +65,6 @@ function drawFamily(random: Random): SeriesContent {
       endsAt: new Date(startsAt.getTime() + 2.5 * HOUR_MS),
     },
     location: "Gymnase",
-    description: null,
-    exam: null,
     repeat: {
       from,
       shift: 0,
@@ -89,9 +90,8 @@ let count = 0
 
 /** What the student does to one date of the screen. */
 function drawRequest(random: Random, { date }: Row): SeriesRequest {
-  const open = { event: date.event.id, day: date.day }
-  const shownAt = date.startsAt
-  if (random.isTrue(0.35)) return { open, shownAt, edit: { do: "delete" } }
+  const seen = seenOf(date)
+  if (random.isTrue(0.35)) return { ...seen, edit: { do: "delete" } }
   const opened = dateFormValuesOf(date)
   const saved: EventFormValues = { ...opened }
   count += 1
@@ -104,7 +104,10 @@ function drawRequest(random: Random, { date }: Row): SeriesRequest {
     saved.startsAt = new Date(opened.startsAt.getTime() + moved)
     saved.endsAt = new Date(opened.endsAt.getTime() + moved)
   }
-  return { open, shownAt, edit: { do: "change", form: { opened, saved } } }
+  return {
+    ...seen,
+    edit: { do: "change", form: { opened, saved, zone: "Europe/Paris" } },
+  }
 }
 
 const rowsOf = (content: SeriesContent) => calendarOf(content, RANGE)
@@ -178,6 +181,7 @@ async function play(seed: number) {
     browser: Browser,
     request: SeriesRequest,
     asked: AskedQuestion,
+    open: OpenDate,
   ) => {
     const { question } = asked
     const picked = pickAnswer(random, question)
@@ -193,7 +197,8 @@ async function play(seed: number) {
     }
     seen.saved += 1
     const plan = planSeriesEdit({
-      ...request,
+      open,
+      edit: request.edit,
       content: before,
       clock,
       question,
@@ -217,26 +222,27 @@ async function play(seed: number) {
     const { value: asked } = await browser.write(askSeries(request))
     if (!asked) return
     await meanwhile?.()
-    await answer(browser, request, asked)
+    await answer(browser, request, asked, openOf(row.date))
   }
 
   /** A task typed on a date, then taken back or not. */
   const editTask = async (browser: Browser) => {
     const row = await pickRow(browser)
     if (!row) return
-    const { event, day, startsAt, endsAt } = row.date
+    const { event, startsAt, endsAt } = row.date
     const target = {
       ...makeEventData({
         start: startsAt.toISOString(),
         end: endsAt.toISOString(),
       }),
       personalId: event.id,
-      ...(event.repeat && day !== null ? { day } : {}),
     }
     count += 1
     const text = `Task ${count}`
     const before = await readContent(browser)
-    const { value } = await browser.write(addTask(target, text))
+    const { value } = await browser.write(
+      addTask(target, text, undefined, seenOf(row.date)),
+    )
     expect(value).toBe(true)
     const after = await readContent(browser)
     const [holder, ...others] = rowsOf(after).filter(({ tasks }) =>

@@ -3,7 +3,7 @@ import {
   type CalendarOnServer,
   type Change,
   type LiveRecord,
-  PHONE_SYNC_FORMAT,
+  SYNC_FORMAT,
   type SyncAnswer,
   type SyncNetwork,
   type SyncRequest,
@@ -154,7 +154,7 @@ function openAccount(
       platform: { now: Date.now, newId, random: () => 0.5 },
       server,
       whenDeleted: "keepData",
-      format: PHONE_SYNC_FORMAT,
+      format: SYNC_FORMAT,
       compare,
     })
     await client.start()
@@ -269,7 +269,7 @@ it("downloads everything when the tables were emptied by accident, and deletes n
 })
 
 describe("an event deleted then brought back, with a field that only a newer version knows", () => {
-  const repeat = { every: "week", until: "2027-06-30" }
+  const reminder = { minutesBefore: 15 }
   const { kind, record, fields } = event("event-1")
 
   it.each([false, true])(
@@ -277,13 +277,13 @@ describe("an event deleted then brought back, with a field that only a newer ver
     async (isRefused) => {
       await signIn()
       const account = openAccount([], {
-        refuses: isRefused ? ["repeat"] : [],
+        refuses: isRefused ? ["reminder"] : [],
       })
       await applyToPhone({
         do: "put",
         kind,
         record,
-        fields: { ...fields, repeat },
+        fields: { ...fields, reminder },
       })
       const { undo } = writeStudentEdits([{ do: "delete", kind, record }])
       const [back] = writeStudentEdits(undo).records
@@ -293,7 +293,7 @@ describe("an event deleted then brought back, with a field that only a newer ver
         expect.objectContaining({ record: "event-1", delete: true }),
         expect.objectContaining({
           record: back!.record,
-          set: { ...fields, repeat },
+          set: { ...fields, reminder },
         }),
       ])
       // Refused or not, the event is in the account, and whole on this phone.
@@ -301,11 +301,11 @@ describe("an event deleted then brought back, with a field that only a newer ver
       expect(records).toEqual([
         expect.objectContaining({
           record: back!.record,
-          fields: { ...fields, repeat },
+          fields: { ...fields, reminder },
         }),
       ])
       expect(account.read(back!.record)).toEqual(
-        isRefused ? fields : { ...fields, repeat },
+        isRefused ? fields : { ...fields, reminder },
       )
     },
   )

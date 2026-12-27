@@ -1,13 +1,20 @@
-import { useEffect, useState, useSyncExternalStore } from "react"
+import {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import {
   calendarEvents,
   checklistItems,
+  dateMarks,
   personalEvents,
   subscribeToTableChanges,
   userCalendars,
 } from "@/db"
 
+import { useIsCalendarShown } from "./calendar-shown"
 import { readCalendarWindow } from "./calendar-window-reader"
 import {
   type CalendarWindowReader,
@@ -15,12 +22,14 @@ import {
   type CalendarWindowStore,
   createCalendarWindowStore,
 } from "./calendar-window-store"
+import { createHiddenWork } from "./hidden-calendar"
 import { createCalendarRejectionReporter } from "./rejection-diagnostics"
 import type { FirstWeekday } from "./week"
 
 const OBSERVED_TABLES = [
   calendarEvents,
   personalEvents,
+  dateMarks,
   checklistItems,
   userCalendars,
 ]
@@ -37,6 +46,7 @@ function createStore(
   return createCalendarWindowStore({
     reader,
     subscribeToChanges: subscribeToCalendarChanges,
+    later: createHiddenWork(),
     displayZone: environment.displayZone,
     firstWeekday: environment.firstWeekday,
     onRejectedRows: (revision, counts) => reporter.report(revision, counts),
@@ -67,6 +77,13 @@ export function useCalendarWindow(environment: {
   useEffect(() => {
     store.configure({ displayZone, firstWeekday })
   }, [store, displayZone, firstWeekday])
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  // In the draw that shows Calendar, not in an effect after it: a link changes the tab with
+  // this draw, and the old week would be on screen until the next.
+  const isShown = useIsCalendarShown()
+  const snapshot = useSyncExternalStore(
+    store.subscribe,
+    isShown ? store.getShownSnapshot : store.getSnapshot,
+  )
+  useLayoutEffect(() => store.setShown(isShown), [store, isShown])
   return { store, snapshot }
 }

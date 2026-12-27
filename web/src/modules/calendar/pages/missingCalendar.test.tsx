@@ -9,6 +9,7 @@ import { renderWithProvidersAsync } from "@/test/render"
 import { useWorkspaceStore, workspaceActions } from "../store/calendarStore"
 import { createMemoryBackend } from "../store/workspaceBackend"
 import { refreshAnswer } from "../testing/refreshAnswer"
+import { answerNothingOffered } from "../testing/clientConfiguration"
 import { pointApiAtTestServer, TEST_API_URL } from "../testing/serverFnStub"
 import {
   makeEventData,
@@ -133,6 +134,7 @@ beforeEach(async () => {
   toast.dismiss()
   await openTestWorkspace()
   pointApiAtTestServer()
+  answerNothingOffered()
   await addCalendars()
 })
 

@@ -2,7 +2,9 @@
 // so any part of a script still runs. That is what makes a script short after a
 // failure.
 
+import type { Day, SeriesAnswer } from "../../../src/events"
 import { makeRefused } from "./judge"
+import type { DateEdit, NewEvent } from "./plannedEdits"
 
 export type Fate = "ok" | "loseRequest" | "loseAnswer" | "twice"
 
@@ -62,12 +64,37 @@ export type Action =
   | { a: "delete"; d: number; kind: number; n: number }
   | { a: "undo"; d: number }
   | { a: "move"; d: number; n: number; to: number }
-  /** Puts a task on another event, by its number. No script is drawn with it. */
+  /** Puts a task on another event, by its number. */
   | { a: "changeOwner"; d: number; n: number; to: number }
+  | ({ a: "addEvent"; d: number } & NewEvent)
+  /**
+   * The student changes one date of the screen with `planSeriesEdit`: the one of this
+   * rank, or the first one of this day. No script of `drawScript` does it.
+   */
+  | {
+      a: "editDate"
+      d: number
+      on: number | Day
+      edit: DateEdit
+      /** One of those that are offered, or its rank among them. */
+      answer?: SeriesAnswer | number
+      /** What happens while the form is open, then while the question is. */
+      opened?: readonly Action[]
+      asked?: readonly Action[]
+    }
+  /** The last change of a date on this device, as one step. */
+  | { a: "undoEdit"; d: number }
   | { a: "openForm"; d: number; kind: number; n: number }
   | { a: "saveForm"; d: number; field: number; mode: "all" | "changed" }
   /** From the line, or from the account screen once the line is closed. */
-  | { a: "restoreOffer"; d: number; n: number; closed?: boolean }
+  | {
+      a: "restoreOffer"
+      d: number
+      n: number
+      closed?: boolean
+      /** Only the lines with this text: two of one deletion come by their ids. */
+      text?: string
+    }
   | { a: "closeOffer"; d: number; n: number }
   /** Syncs until nothing is left. */
   | { a: "sync"; d: number; tab?: number; fates: readonly Fate[]; busy?: Busy }
@@ -82,13 +109,20 @@ export type Action =
       a: "slow"
       d: number
       e: number
-      /** Or deletes, adds a missing calendar again, or moves a task to event `field`. */
-      does?: "delete" | "addAgain" | "changeOwner"
+      /**
+       * Or deletes, adds a missing calendar again, moves a task to event `field`, or
+       * brings a line back (`press`), as `restoreOffer` does.
+       */
+      does?: "delete" | "addAgain" | "changeOwner" | "press"
+      closed?: boolean
+      text?: string
       minutes: number
       kind: number
       n: number
       field: number
       fate: Fate
+      /** What happens before the server hears of this request. Never drawn. */
+      meanwhile?: readonly Action[]
     }
   /** A request that was stuck in the network arrives again. */
   | { a: "replay"; n: number }
@@ -208,6 +242,32 @@ const FATES: readonly Fate[] = [
   "loseAnswer",
   "twice",
 ]
+
+/**
+ * One press on [Restaurer] out of four falls while a request of its device is on its way.
+ * The choice has numbers of its own, so the rest of each seed stays as it was. The device
+ * that is `away` has no network.
+ */
+export function pressDuringRequests(
+  seed: number,
+  actions: readonly Action[],
+  away: number | null = null,
+): readonly Action[] {
+  const random = createRandom(seed ^ 0x7e55)
+  return actions.map((action): Action => {
+    if (action.a !== "restoreOffer" || !random.isTrue(0.25)) return action
+    const { d } = action
+    if (d === away) return action
+    const slow = {
+      e: d,
+      minutes: 0,
+      kind: 0,
+      field: 0,
+      fate: random.pick(FATES),
+    }
+    return { ...slow, ...action, a: "slow", does: "press" }
+  })
+}
 
 /** How often each action is drawn, and with which numbers. */
 const DRAWS: {
@@ -371,6 +431,21 @@ const DRAWS: {
     loseCalendar: [2, (random) => ({ n: random.upTo(5) })],
     addAgain: [3, some],
     changeOwner: [0, (random) => ({ ...some(random), to: random.upTo(5) })],
+    // Those of `plannedScript.ts`.
+    addEvent: [
+      0,
+      (random) => ({
+        ...device(random),
+        title: "Event",
+        day: "2026-10-08",
+        hour: ["18:00", 90],
+      }),
+    ],
+    editDate: [
+      0,
+      (random) => ({ ...device(random), on: 0, edit: { do: "delete" } }),
+    ],
+    undoEdit: [0, device],
     fillAccounts: [0, () => ({ isFull: false })],
     forget: [1, nothing],
   }
@@ -461,10 +536,32 @@ export function drawScript(
     kinds: kinds.length > 0 ? kinds : [1, 2],
     shared: random.upTo(3),
     page: random.pick([2, 4, 1000]),
-    actions: isErased ? [...drawErased(random, draw), ...actions] : actions,
+    actions: pressDuringRequests(
+      seed,
+      isErased ? [...drawErased(random, draw), ...actions] : actions,
+    ),
     // Drawn last. Chance alone almost never ends a message there.
     isCut: random.isTrue(0.25),
   }
+}
+
+/**
+ * The tasks go from one event to another, also while a request is on its way. A weight
+ * in `DRAWS` would change every seed of `drawScript`.
+ */
+export function drawMoves(seed: number): Script {
+  const random = createRandom(seed)
+  const drawn = drawScript(seed)
+  const actions = drawn.actions.flatMap((action): Action[] => {
+    const isSlowEdit = action.a === "slow" && action.does !== "press"
+    if (isSlowEdit && random.isTrue(0.6))
+      return [{ ...action, does: "changeOwner" }]
+    if (!random.isTrue(0.2)) return [action]
+    const d = random.upTo(2)
+    const move = { n: random.upTo(5), to: random.upTo(5) }
+    return [{ a: "changeOwner", d, ...move }, action]
+  })
+  return { ...drawn, kinds: [1, 2], actions }
 }
 
 /**
@@ -692,8 +789,11 @@ export function drawOffers(seed: number): Script {
     kinds: random.isTrue() ? [1, 2] : [1, 0, 5],
     shared: isErased ? 0 : 2 + random.upTo(2),
     page: random.pick([2, 1000]),
-    actions: all.flatMap((step) =>
-      random.isTrue(0.12) ? [drawOne(random, names), step] : [step],
+    actions: pressDuringRequests(
+      seed,
+      all.flatMap((step) =>
+        random.isTrue(0.12) ? [drawOne(random, names), step] : [step],
+      ),
     ),
   }
 }
@@ -765,7 +865,7 @@ export function drawLines(seed: number): Script {
     kinds: [1, 2],
     shared: 0,
     page: random.pick([1, 2, 1000]),
-    actions: [
+    actions: pressDuringRequests(seed, [
       { a: "add", d: 0, kind: 0, n: 0 },
       { a: "add", d: 0, kind: 1, n: 0 },
       // What fills a page before the item that matters.
@@ -778,7 +878,7 @@ export function drawLines(seed: number): Script {
       ...devices.map(sync),
       ...(random.isTrue(0.5) ? drawLine() : []),
       ...Array.from({ length: count }, draw).flat(),
-    ],
+    ]),
   }
 }
 
@@ -825,6 +925,8 @@ export async function shorten(
     if ("busy" in action) await at({ busy: undefined })
     if ("fates" in action && action.fates?.length) await at({ fates: [] })
     if ("under" in action) await at({ under: undefined })
+    if ("opened" in action) await at({ opened: undefined })
+    if ("asked" in action) await at({ asked: undefined })
   }
   return best
 }

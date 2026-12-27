@@ -7,6 +7,7 @@ import type {
 import { getSubjectRecordId } from "@timecalendar/client-core/sync"
 import { queueEdit } from "@timecalendar/client-core/sync/engine"
 import { STORAGE_CASES } from "@timecalendar/client-core/sync/testing"
+import { getTableName } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/expo-sqlite"
 /** @jest-environment ./jest/node-environment.js */
 import { mkdtempSync, rmSync } from "node:fs"
@@ -31,6 +32,7 @@ import {
   writeDeviceData,
   writeStudentEdits,
 } from "./index"
+import { KIND_TABLES, type RecordKind } from "./record-kinds"
 import { createWriters } from "./writers"
 
 jest.mock("expo-crypto", () => ({ randomUUID: () => crypto.randomUUID() }))
@@ -135,6 +137,16 @@ const EVERYTHING: LocalRecord[] = [
       location: "Centre",
       description: null,
       exam: "no",
+      repeat: {
+        from: "2027-01-11",
+        shift: 0,
+        every: 1,
+        unit: "week",
+        weekdays: null,
+        until: "2027-06-30",
+        zone: "Europe/Paris",
+      },
+      partOf: { event: "event-0", day: "2027-01-11" },
     },
   },
   {
@@ -147,9 +159,41 @@ const EVERYTHING: LocalRecord[] = [
       position: "V",
     },
   },
+  {
+    kind: "dateMark",
+    record: "date-mark-1",
+    fields: { date: { event: "event-1", day: "2027-01-18" }, hidden: true },
+  },
 ]
 
 const put = (record: LocalRecord): SyncOperation => ({ do: "put", ...record })
+
+it("sets every kind aside, erases it, and puts it back", async () => {
+  // A kind, or a field, that joins the list has to join `EVERYTHING` too.
+  expect(EVERYTHING.map(({ kind }) => kind)).toEqual(Object.keys(KIND_TABLES))
+  for (const { kind, fields } of EVERYTHING)
+    expect(Object.keys(fields)).toEqual(
+      Object.keys(KIND_TABLES[kind as RecordKind].fields),
+    )
+  await applyToPhone(...EVERYTHING.map(put))
+  const tables = Object.values(KIND_TABLES).map(({ table }) =>
+    getTableName(table),
+  )
+  const read = () => {
+    const all = dump(database)
+    return tables.map((name) => [name, all[name]])
+  }
+  const before = read()
+  const savedAt = "2027-01-02T08:00:00Z"
+  await applyToPhone(
+    { do: "setAside", savedAt },
+    { do: "erase", parts: ["records"] },
+  )
+  expect(read()).toEqual(tables.map((name) => [name, []]))
+  await applyToPhone({ do: "putBack" })
+  expect(read()).toEqual(before)
+  expect(await readAll()).toEqual(EVERYTHING)
+})
 
 describe("the items as an account names them", () => {
   it("gives back every field of every kind as it came", async () => {

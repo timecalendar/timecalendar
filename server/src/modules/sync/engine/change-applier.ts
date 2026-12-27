@@ -130,7 +130,8 @@ export class ChangeApplier {
       outcome.version ??
       this.work.find(change.kind, change.record)?.version ??
       0
-    const status = change.isDeletion ? "gone" : "older"
+    const isGone = change.isDeletion || outcome.status === "gone"
+    const status = isGone ? "gone" : "older"
     for (const id of change.replaces)
       if (!this.work.findAccepted(id))
         this.work.accept({
@@ -370,6 +371,10 @@ export class ChangeApplier {
     const { kind: name, record } = change
     const present = this.work.find(name, record)
     if (present?.deletedAt) return { status: "ok", version: present.version }
+    const tools = this.toolsFor(change, kind.rules)
+    const other =
+      present && kind.actions.insteadOfDeletion?.(change, present, tools)
+    if (other) return other
     // Its tasks may be here without it: an event can be refused, and they not.
     const along = kind.actions.deletedWith?.(record) ?? []
     const items = present ? [present, ...along] : along
@@ -381,7 +386,10 @@ export class ChangeApplier {
         : null
     // One unseen text or task among them all, and each one carries its content.
     // A task moved here since is unseen too: the student saw the event without it.
+    // So is one that the device did not name, whatever `seen` says.
     const hasUnseen = items.some((item) => {
+      if (item !== present && change.shownTasks?.has(item.recordId) === false)
+        return true
       const offeredBack = this.kinds.get(item.kind)?.rules.offeredBack ?? []
       const missed = item === present ? offeredBack : [...offeredBack, "owner"]
       return missed.some(

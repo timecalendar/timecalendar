@@ -2,12 +2,13 @@ import Box from "@mui/material/Box"
 import { useState, type MouseEvent, type RefObject } from "react"
 import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
+import type { TimetableEvents } from "../../business/eventDates"
 import type { EventSelection } from "../../business/useEventSelection"
 import { useFocusFallback } from "../../business/useFocusFallback"
 import type { PersonalEventFormControls } from "../../business/usePersonalEventForm"
 import type { WorkspaceTasks } from "../../business/tasks"
 import { useIsMobile } from "../../business/useIsMobile"
-import { eventInterval } from "../../business/dateHelpers"
+import { movedBy, seenDateOf } from "../../business/personalEvents"
 import { isInSeries } from "../../business/repeats"
 import { useSavedMessage } from "../../business/useSavedMessage"
 import type { TaskEditing } from "../../business/useTaskEditing"
@@ -16,9 +17,12 @@ import type { WorkspaceEvent } from "../../types"
 import { EventTasks } from "../Tasks/EventTasks"
 import { PersonalEventDetailSheetUI } from "./PersonalEventDetailSheetUI"
 import { PersonalEventEditor } from "./PersonalEventEditor"
+import { useChangedMessage } from "./useChangedMessage"
+import { useRepeatOffer } from "./useRepeatOffer"
 import { useSeriesQuestion } from "./useSeriesQuestion"
 
 export type PersonalEventDialogsProps = {
+  events: TimetableEvents
   selection: EventSelection
   form: PersonalEventFormControls
   /** An event was added, or moved to another time. */
@@ -37,6 +41,7 @@ const ignorePress = (event: MouseEvent) => {
 
 /** The details and the form of the student's own events. */
 export function PersonalEventDialogs({
+  events,
   selection,
   form,
   onPlaced,
@@ -48,6 +53,7 @@ export function PersonalEventDialogs({
   const toast = useToast()
   const savedMessage = useSavedMessage()
   const isNarrow = useIsMobile()
+  const repeatOffer = useRepeatOffer(events)
   const event = selection.selectedEvent?.personalId
     ? selection.selectedEvent
     : null
@@ -55,6 +61,11 @@ export function PersonalEventDialogs({
 
   useFocusFallback(mainRef, open || form.form?.open === true)
 
+  // The form has its own message, over the details.
+  useChangedMessage(
+    selection,
+    () => !form.form?.open && !(event && taskEditing.isWaiting(event)),
+  )
   const [isRemoving, setRemoving] = useState(false)
   const finishRemoval = (message: string, undo: () => Promise<unknown>) => {
     closeEvent()
@@ -66,22 +77,32 @@ export function PersonalEventDialogs({
     deed: "remove",
     title: event?.title ?? "",
     session: selection.session,
-    selection,
+    seen: event?.personalId ? seenDateOf(event.personalId, event) : null,
+    isOver: isGone || !open,
     onSaved: finishRemoval,
   })
   const removeWithTasks = async (shown: WorkspaceEvent, id: string) => {
+    const { moves: before } = useWorkspaceStore.getState()
+    // Read at the press: what comes on screen after it was not seen.
+    const seenTasks = [
+      ...tasks.tasksOf(shown).map((task) => task.id),
+      ...taskEditing.typedFor(shown),
+    ]
     const unsaved = await taskEditing.saveAll(shown)
     if (unsaved === "tooLong") toast.error(t("tasks.tooLongKept"))
     if (unsaved) return
-    const { personalEvents } = useWorkspaceStore.getState()
-    if (personalEvents.some((row) => row.id === id && isInSeries(row)))
-      return series.start({
-        open: { event: id, day: shown.day ?? null },
-        shownAt: eventInterval(shown).start,
-        edit: { do: "delete" },
-      })
-    const { start } = eventInterval(shown)
-    const saved = await workspaceActions.removePersonalEvent(id, start)
+    const { personalEvents, moves } = useWorkspaceStore.getState()
+    // The first task of a date, just saved, gives it an event of its own.
+    const on = movedBy(seenDateOf(id, shown), moves.slice(before.length))
+    if (!on) return
+    const isDate =
+      shown.day !== undefined ||
+      personalEvents.some((row) => row.id === id && isInSeries(row))
+    if (isDate)
+      return series.start({ ...on, edit: { do: "delete" }, seenTasks })
+    const { event: now, shownAt } = on
+    const seen = { shownAt, tasks: seenTasks }
+    const saved = await workspaceActions.removePersonalEvent(now, seen)
     if (saved) finishRemoval(t("personalEvents.removed"), saved.undo)
   }
   const remove = async () => {
@@ -124,7 +145,7 @@ export function PersonalEventDialogs({
         <PersonalEventEditor
           key={form.form.session}
           form={form.form}
-          selection={selection}
+          repeatOffer={repeatOffer}
           onClose={form.close}
           onPlaced={onPlaced}
         />

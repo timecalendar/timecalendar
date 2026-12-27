@@ -9,8 +9,15 @@ import {
   weekdayOf,
 } from "./days"
 import { gives, nameOf, type Series } from "./families"
-import { type DateOfSeries, givenBySeries, numberOf } from "./openDate"
+import {
+  type DateOfSeries,
+  givenBySeries,
+  numberOf,
+  type Opened,
+  timeNow,
+} from "./openDate"
 import { changedEventFields } from "./form"
+import { openFormClock } from "./formDay"
 import { daysOfRule, readRepeat, type Repeat, untilAfterTimes } from "./repeat"
 import type {
   EventTime,
@@ -154,11 +161,8 @@ function canMove({ series, day }: DateOfSeries, days: number): boolean {
   return moved !== null && !daysOfRule(moved, after, after).next().done
 }
 
-/** The days between the two, and the hours of the series with those that changed. */
-function differenceOf(
-  { clock, ...series }: Series<SeriesEvent>,
-  { before, after }: TimeChange,
-): { days: number; hours: Hours | null } {
+/** What the student typed: another day, another start, another length. */
+function readTyped({ before, after }: TimeChange, clock: WallClock) {
   const [old, shown] = [wallTimeOf(before, clock), wallTimeOf(after, clock)]
   // When the clocks skip an hour of the new day, another one shows, and nobody typed it.
   const at = (hour: number) => clock.instantOf(shown.day * DAY_MS + hour)
@@ -171,7 +175,24 @@ function differenceOf(
     !isSameNight &&
     shown.end - shown.start !== length &&
     at(shown.start + length) !== after.endsAt.getTime()
-  const days = shown.day - old.day
+  return {
+    old,
+    shown,
+    days: shown.day - old.day,
+    isStartChanged,
+    isLengthChanged,
+  }
+}
+
+/** The days between the two, and the hours of the series with those that changed. */
+function differenceOf(
+  { clock, ...series }: Series<SeriesEvent>,
+  time: TimeChange,
+): { days: number; hours: Hours | null } {
+  const { shown, days, isStartChanged, isLengthChanged } = readTyped(
+    time,
+    clock,
+  )
   if (!isStartChanged && !isLengthChanged) return { days, hours: null }
   const start = isStartChanged ? shown.start : series.start
   const typed = isLengthChanged ? shown : series
@@ -180,9 +201,109 @@ function differenceOf(
     hours: {
       start,
       end: start + typed.end - typed.start,
-      length: isLengthChanged ? lengthOf(after) : series.length,
+      length: isLengthChanged ? lengthOf(time.after) : series.length,
     },
   }
+}
+
+/** The clock of the rule, and the one that the student typed on. */
+type Clocks = { rule: WallClock; form: WallClock }
+
+const clocksOf = (
+  { zone }: Change["form"],
+  rule: WallClock,
+  clock: ZoneClock,
+): Clocks => ({
+  rule,
+  form: openFormClock({ zone, clock }),
+})
+
+/**
+ * The form with what the open date has now, where the student typed nothing: it can have
+ * changed elsewhere while the form was open. A new repetition starts on the day of the
+ * form, unless the date left the others: it keeps its own day then. All of it is read on the
+ * clock of the form: another day there can be the same one on the clock of the rule.
+ */
+function withNow(
+  opened: Opened,
+  form: Change["form"],
+  { rule, form: clock }: Clocks,
+  isRepetitionNew: boolean,
+): Change["form"] {
+  const { opened: before, saved } = form
+  const now = timeNow(opened)
+  if (isSameTime(now, before)) return form
+  const typed = readTyped({ before, after: saved }, clock)
+  // Where the clocks change on one of the two, another hour there is no edit.
+  const elsewhere = [clock, rule].map((one) =>
+    readTyped({ before, after: now }, one),
+  )
+  const { day, start } = wallTimeOf(now, clock)
+  const isDayTyped = typed.days !== 0
+  const isDayKept =
+    isRepetitionNew && !isDayTyped && !(opened.series && opened.own)
+  // For `opened` too: that day is not a move, because the form opened there.
+  const from = isDayKept ? typed.shown.day : day
+  const timeAt = (
+    shown: number,
+    starts: readonly EventTime[],
+    length: EventTime,
+  ): EventTime => {
+    // An hour that a clock shows twice stays the one that is stored, or typed.
+    const known = starts.find(
+      ({ startsAt }) => clock.shownAt(startsAt.getTime()) === shown,
+    )
+    const startsAt = known?.startsAt.getTime() ?? clock.instantOf(shown)
+    if (startsAt === length.startsAt.getTime()) return timeOf(length)
+    const { start, end } = wallTimeOf(length, clock)
+    const endsAt = clock.instantOf(shown + end - start)
+    return {
+      startsAt: new Date(startsAt),
+      endsAt: new Date(
+        endsAt > startsAt ? endsAt : startsAt + lengthOf(length),
+      ),
+    }
+  }
+  const openedNow = timeAt(from * DAY_MS + start, [now], now)
+  const withTime = (time: EventTime) => ({
+    ...form,
+    opened: { ...before, ...openedNow },
+    saved: { ...saved, ...time },
+  })
+  if (isSameTime(before, saved)) return withTime(openedNow)
+  const { isStartChanged: isStartTyped, isLengthChanged: isLengthTyped } = typed
+  // What changed nowhere else is as the form shows it.
+  const isStartOnForm =
+    isStartTyped ||
+    (isDayTyped && !elsewhere.every(({ isStartChanged }) => isStartChanged))
+  const isLengthOnForm =
+    isLengthTyped || !elsewhere.every(({ isLengthChanged }) => isLengthChanged)
+  const midnight = (isDayTyped ? typed.shown.day : from) * DAY_MS
+  return withTime(
+    timeAt(
+      midnight + (isStartOnForm ? typed.shown.start : start),
+      isStartTyped ? [saved, now] : [now, saved],
+      isLengthOnForm ? saved : now,
+    ),
+  )
+}
+
+/** What everything that reads a form reads. */
+export function readAgain(
+  opened: Opened,
+  { form, repeat }: Pick<Change, "form" | "repeat">,
+  zoneClock: ZoneClock,
+): Change["form"] {
+  const { series } = opened
+  if (series) {
+    const isNew = !!repeat && hasNewRepetition(series.repeat, repeat)
+    const clocks = clocksOf(form, series.clock, zoneClock)
+    return withNow(opened, form, clocks, isNew)
+  }
+  // An event that shows once, and stays so, gets only the fields that were typed.
+  const clock = repeat?.zone && openWallClock(repeat.zone, zoneClock)
+  if (!clock) return form
+  return withNow(opened, form, clocksOf(form, clock, zoneClock), true)
 }
 
 /** Whether the open date is already on another day or hour than the others. */
@@ -190,10 +311,16 @@ const hasOwnTime = (opened: DateOfSeries): boolean =>
   opened.own !== null && !isSameTime(opened.own.time, givenBySeries(opened))
 
 /** The day of a new repetition: the one of the form, unless the others have another one. */
-export const dayOnForm = (opened: DateOfSeries, saved: EventTime): number =>
-  hasOwnTime(opened)
-    ? numberOf(opened.series, opened.day)
-    : dayShown(saved, opened.series.clock)
+export const dayOnForm = (
+  opened: DateOfSeries,
+  form: Change["form"],
+  zoneClock: ZoneClock,
+): number => {
+  const { series, day } = opened
+  if (hasOwnTime(opened)) return numberOf(series, day)
+  const clocks = clocksOf(form, series.clock, zoneClock)
+  return dayShown(withNow(opened, form, clocks, true).saved, series.clock)
+}
 
 const endIn = ({ until, times }: RuleChange): RuleChange => ({
   ...(until !== undefined && { until }),
@@ -327,13 +454,16 @@ export function timeAfter(
     : null
 }
 
-/** The rule of an event that starts to repeat, with its time if the picked days move it. */
+/**
+ * The rule of an event that starts to repeat, and its time. It is not always when the first
+ * date `startsAt`: the clocks can skip that hour there, or show it twice.
+ */
 export function readFirstRule(
   event: SeriesEvent,
   time: EventTime,
   rule: RuleChange,
   zoneClock: ZoneClock,
-): { repeat: Repeat; time: EventTime } | null {
+): { repeat: Repeat; time: EventTime; startsAt: Date } | null {
   const { unit, zone } = rule
   const clock = zone === undefined ? null : openWallClock(zone, zoneClock)
   if (!unit || !zone || !clock) return null
@@ -356,7 +486,6 @@ export function readFirstRule(
   const repeat = readRepeat({ ...endless, until }, () => clock)
   if (!repeat) return null
   const first = numberOfDay(repeat.from)
-  if (first === day) return { repeat, time }
   const series: Series<SeriesEvent> = {
     event,
     repeat,
@@ -372,5 +501,10 @@ export function readFirstRule(
     end,
     length: lengthOf(time),
   }
-  return { repeat, time: timeOfSeries(series) }
+  const { startsAt } = dateOn(series, first)
+  return {
+    repeat,
+    time: first === day ? time : timeOfSeries(series),
+    startsAt,
+  }
 }

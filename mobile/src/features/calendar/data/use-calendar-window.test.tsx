@@ -15,6 +15,7 @@ const mockUnsubscribe = jest.fn()
 jest.mock("@/db", () => ({
   calendarEvents: { table: "calendar_events" },
   personalEvents: { table: "personal_events" },
+  dateMarks: { table: "date_marks" },
   checklistItems: { table: "checklist_items" },
   userCalendars: { table: "user_calendars" },
   subscribeToTableChanges: jest.fn(() => mockUnsubscribe),
@@ -52,7 +53,7 @@ beforeEach(() => {
 })
 
 describe("useCalendarWindow", () => {
-  it("keeps one store per screen, connected to the four calendar tables", async () => {
+  it("keeps one store per screen, connected to the five calendar tables", async () => {
     const { result, rerender, unmount } = await renderHook(
       (props: { displayZone: string }) =>
         useCalendarWindow({ displayZone: props.displayZone, firstWeekday: 1 }),
@@ -60,7 +61,7 @@ describe("useCalendarWindow", () => {
     )
     const store = result.current.store
     expect(mockSubscribe).toHaveBeenCalledTimes(1)
-    expect(mockSubscribe.mock.calls[0]?.[0]).toHaveLength(4)
+    expect(mockSubscribe.mock.calls[0]?.[0]).toHaveLength(5)
 
     await act(async () => {
       store.ensure(WEEKS, CENTER)

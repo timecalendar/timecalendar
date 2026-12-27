@@ -17,8 +17,10 @@ import type { ReactElement } from "react"
 import { AccessibilityInfo, Alert } from "react-native"
 
 import { type AccountSession, AccountProvider } from "@/features/account/data"
+import type { MarkedDay } from "@/features/personal-events/data"
 import { readTexts } from "@/test-support/read-texts"
 import { setSignInHere } from "@/test-support/sign-in-here"
+import { BASKET_RULE } from "@/test-support/weekly-series"
 
 import { HomeAccountLines, useHomeAccountLines } from "./home-lines"
 import { AccountItemNotice } from "./item-notice"
@@ -29,6 +31,12 @@ import { type StoppedState, SyncStoppedNotice } from "./sync-stopped"
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   Stack: jest.requireActual("@/test-support/stack-toolbar").mockStack,
+}))
+
+const mockMarkedDays = new Map<string, MarkedDay>()
+jest.mock("@/features/personal-events/data", () => ({
+  ...jest.requireActual<object>("@/features/personal-events/data"),
+  useMarkedDays: () => mockMarkedDays,
 }))
 
 const mockPush = jest.mocked(router.push)
@@ -245,6 +253,56 @@ describe("the refused items", () => {
     expect(screen.queryByTestId("account-item-notice")).toBeNull()
   })
 
+  describe("a date of an event, once the account is full", () => {
+    const REMOVED: MarkedDay = {
+      name: "Basket",
+      isHidden: true,
+      isReplaced: false,
+      startsAt: new Date(2026, 10, 5, 18, 30),
+    }
+    // Nothing here sends its mark again, and another device can show other days.
+    const ELSEWHERE =
+      "Your account is full. This date may stay on your other devices."
+    // Another change of it sends its event again, never its mark.
+    const NOWHERE =
+      "Your account is full. This date may stay different on your other devices."
+    const HERE =
+      "Your account is full. Delete other items, then edit this one to try again."
+    afterEach(() => mockMarkedDays.clear())
+
+    it.each<[string, MarkedDay | null, string[], string]>([
+      [
+        "deleted",
+        REMOVED,
+        ["Basket", "Deleted date: Thu, Nov 5, 2026"],
+        ELSEWHERE,
+      ],
+      [
+        "deleted, on a day that nothing gives",
+        { ...REMOVED, startsAt: null },
+        ["Basket", "Deleted date"],
+        ELSEWHERE,
+      ],
+      ["of an event that is gone", null, ["Date of an event"], ELSEWHERE],
+      [
+        "changed",
+        { ...REMOVED, isReplaced: true },
+        ["Basket", "Changed date: Thu, Nov 5, 2026"],
+        NOWHERE,
+      ],
+      // It shows again, and a change of it sends the mark.
+      ["back", { ...REMOVED, isHidden: false }, ["Date of an event"], HERE],
+    ])("says what to do about one %s", async (_, marked, names, text) => {
+      const mark = { ...refusedFor("account_full", "dateMark"), name: "" }
+      if (marked) mockMarkedDays.set(mark.record, marked)
+      await open(<RefusedContent />, withRefused([mark]))
+      for (const name of names) {
+        expect(screen.getByText(name)).toBeOnTheScreen()
+      }
+      expect(screen.getByText(text)).toBeOnTheScreen()
+    })
+  })
+
   it("reads nothing while no item is refused", async () => {
     const client = createStandInClient({ state: STATES.upToDate })
     const listRefused = jest.spyOn(client, "listRefused")
@@ -263,7 +321,15 @@ describe("the deleted texts, on the account screen", () => {
   it("writes out all that was typed, with the tasks", async () => {
     const offer: NamedOffer = {
       ...EVENT,
-      fields: { ...EVENT.fields, location: "Lyon", description: "Carte" },
+      fields: {
+        ...EVENT.fields,
+        time: {
+          startsAt: new Date(2026, 2, 20, 10, 30).toISOString(),
+          endsAt: new Date(2026, 2, 20, 11).toISOString(),
+        },
+        location: "Lyon",
+        description: "Carte",
+      },
     }
     await open(
       <OfferedTextsList device="phone" />,
@@ -272,6 +338,20 @@ describe("the deleted texts, on the account screen", () => {
     expect(screen.getByText(/March 20th, 2026/)).toBeOnTheScreen()
     for (const text of ["Lyon", "Carte", "Task: Apporter la carte Vitale"])
       expect(screen.getByText(text)).toBeOnTheScreen()
+  })
+
+  it("says how a deleted event repeated", async () => {
+    const repeat = BASKET_RULE
+    await open(
+      <OfferedTextsList device="phone" />,
+      createStandInClient({
+        state: STATES.upToDate,
+        offers: [{ ...EVENT, fields: { ...EVENT.fields, repeat } }],
+      }),
+    )
+    expect(
+      screen.getByText("Every Thursday until Dec 17, 2026"),
+    ).toBeOnTheScreen()
   })
 
   it("keeps an entry whose line was closed", async () => {
@@ -338,7 +418,8 @@ describe("the line of Home about the pause", () => {
       <Home updatedText="Updated 08:12" />,
       homeWith(STATES.sessionEnded),
     )
-    expect(screen.getByText("Updated 08:12 · Sync paused")).toBeOnTheScreen()
+    expect(screen.getByText("Updated 08:12")).toBeOnTheScreen()
+    expect(screen.getByText("Sync paused")).toBeOnTheScreen()
     const line = screen.getByRole("link", {
       name: "Updated 08:12. Sync paused",
     })

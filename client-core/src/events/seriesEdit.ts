@@ -9,9 +9,15 @@ import type { ZoneClock } from "./zones"
 
 export type EventTime = EventFields["time"]
 
-/** A personal event as it is stored, with every field of the account. */
+/**
+ * A personal event as it is stored, with every field of the account. A field that nobody
+ * ever set is absent, and never null: that is one that a student emptied.
+ */
 export type SeriesEvent = DatedEvent &
-  Omit<EventFields, "time"> & { exam?: ExamChoice | null | undefined }
+  Pick<EventFields, "title" | "color"> &
+  Partial<Pick<EventFields, "location" | "description">> & {
+    exam?: ExamChoice | null
+  }
 
 export type SeriesTask = { id: string } & FieldsByKind["task"]
 
@@ -47,10 +53,15 @@ export type SeriesEdit =
       do: "change"
       /**
        * All that the form showed when it opened, and all that it shows when it is saved.
-       * The series gets what differs. The open date keeps the day and the hour of `saved`,
-       * also when they changed elsewhere meanwhile.
+       * The series gets what differs. So does the open date: the day, the start or the
+       * length that nobody typed is the one that it has when the edit is saved.
        */
-      form: { opened: EventFormValues; saved: EventFormValues }
+      form: {
+        opened: EventFormValues
+        saved: EventFormValues
+        /** The one where the form shows its days and hours. */
+        zone: string
+      }
       /** Null is "Jamais". */
       repeat?: RuleChange | null
     }
@@ -83,11 +94,7 @@ export type SeriesIds = {
  */
 export type WrittenBy = "student" | "repair"
 
-export type SeriesEventFields = EventFields & {
-  exam: ExamChoice | null
-  repeat: object | null
-  partOf: object | null
-}
+export type SeriesEventFields = Omit<SeriesEvent, "id">
 
 /**
  * One record to write, with the names of the contract of the sync. The order of the
@@ -99,7 +106,7 @@ export type SeriesWrite =
       kind: "personalEvent"
       record: string
       by: WrittenBy
-      /** An event made again by an undo carries every field that it was given with. */
+      /** An event made again by an undo has every field that it had, and no other one. */
       fields: SeriesEventFields
     }
   | {
@@ -148,4 +155,6 @@ export type SeriesPlan = {
   undo: SeriesWrite[]
   /** The event that holds the open date now, for a new task. Null once it is deleted. */
   event: string | null
+  /** When that date starts now. */
+  startsAt: Date | null
 }

@@ -1,75 +1,63 @@
-import { useTranslation } from "react-i18next"
 import {
-  changedEventFields,
+  changesToSave,
   eventFieldsOf,
   type EventFormValues,
-  type EventTime,
-  findShown,
-  intlClock,
-  questionOfSeriesEdit,
+  type RepeatForm,
 } from "@timecalendar/client-core/events"
 import { useMemo } from "react"
+import { useTranslation } from "react-i18next"
 import { useToast } from "@/lib/useToast"
-import type { EventSelection } from "../../business/useEventSelection"
 import type { PersonalEventFormState } from "../../business/usePersonalEventForm"
 import { useSavedMessage } from "../../business/useSavedMessage"
-import { useWorkspaceStore, workspaceActions } from "../../store/calendarStore"
-import { browserClock, seriesContentOf } from "../../store/seriesEdits"
-import { PersonalEventFormSheet } from "./PersonalEventFormSheet"
+import { workspaceActions } from "../../store/calendarStore"
+import type { FormHelpers } from "../../types"
+import {
+  type FormNotice,
+  PersonalEventFormSheet,
+} from "./PersonalEventFormSheet"
+import type { RepeatOffer } from "./useRepeatOffer"
 import { useSeriesQuestion } from "./useSeriesQuestion"
+import { changeOf, useStoredEvent } from "./useStoredEvent"
 
 export type PersonalEventEditorProps = {
   form: PersonalEventFormState
-  /** The details under the form, which follow the date that it changes. */
-  selection: Pick<EventSelection, "follow">
+  /** Null while there is nothing to show of a repetition. */
+  repeatOffer: RepeatOffer | null
   onClose: () => void
   /** An event was added, or moved to another time. */
   onPlaced: (start: Date) => void
 }
 
-/** The date that the form is about, as the store has it now. */
-function useDateOfForm({ date, initial }: PersonalEventFormState) {
-  const personalEvents = useWorkspaceStore((state) => state.personalEvents)
-  const dateMarks = useWorkspaceStore((state) => state.dateMarks)
-  const tasks = useWorkspaceStore((state) => state.tasks)
-  return useMemo(() => {
-    if (!date) return null
-    const content = seriesContentOf({ personalEvents, dateMarks, tasks })
-    const given = { open: date, shownAt: initial.startsAt }
-    return {
-      isGone: findShown(content, given, browserClock) === null,
-      isOnlyThisDate: (time: EventTime) => {
-        const saved = { ...initial, ...time }
-        const question = questionOfSeriesEdit({
-          open: date,
-          edit: { do: "change", form: { opened: initial, saved } },
-          content,
-          clock: intlClock,
-        })
-        return question?.ask === "nothing" && question.sentence !== null
-      },
-    }
-  }, [date, initial, personalEvents, dateMarks, tasks])
-}
-
 /** Adds an event of the student's own, or changes one. */
 export function PersonalEventEditor({
   form,
-  selection,
+  repeatOffer,
   onClose,
   onPlaced,
 }: PersonalEventEditorProps) {
-  const { open, eventId, date, initial, session } = form
+  const { open, session } = form
   const { t } = useTranslation("calendar")
   const toast = useToast()
   const savedMessage = useSavedMessage()
-  const isRemoved = useWorkspaceStore(
-    (state) =>
-      eventId !== null &&
-      !state.personalEvents.some(({ id }) => id === eventId),
+  const {
+    state,
+    seen,
+    now: event,
+    readSeen,
+    isOfSeries,
+    hasOtherDates,
+    isNewEvent,
+    isOnlyThisDate,
+    readRepeat,
+  } = useStoredEvent(form)
+  const repeating = useMemo(
+    () => repeatOffer && { ...repeatOffer, read: readRepeat },
+    [repeatOffer, readRepeat],
   )
-  const shown = useDateOfForm(form)
-  const gone = shown ? shown.isGone : isRemoved
+
+  const gone = hasOtherDates ? "goneAlone" : "gone"
+  const notice: FormNotice | null =
+    state === "changed" ? "changed" : state === "gone" ? gone : null
 
   const finish = (message: string, undo: () => Promise<unknown>) => {
     toast.success(savedMessage(message), {
@@ -78,36 +66,60 @@ export function PersonalEventEditor({
     onClose()
   }
 
-  const add = async (values: EventFormValues) => {
-    const saved = await workspaceActions.addPersonalEvent(eventFieldsOf(values))
+  /** Also the event that is gone: only once the form says so, and while it is true. */
+  const add = async (values: EventFormValues, repeat: RepeatForm | null) => {
+    const fields = { ...eventFieldsOf(values), ...repeat?.created }
+    // Picked once the student knows that the other dates are there, a rule is another series.
+    const withItsSeries = Boolean(fields.repeat) && !isNewEvent
+    const saved = await workspaceActions.addPersonalEvent(
+      fields,
+      seen && { seen, withItsSeries },
+    )
     if (!saved) return
-    onPlaced(values.startsAt)
+    onPlaced(repeat?.first ?? fields.time.startsAt)
     finish(t("personalEvents.added"), saved.undo)
   }
 
   const series = useSeriesQuestion({
     deed: "change",
-    title: initial.title,
+    title: event.title,
     session,
-    selection,
+    seen,
+    isOver: state !== "found",
     onSaved: finish,
   })
 
-  const save = async (values: EventFormValues) => {
+  const save = async (
+    values: EventFormValues,
+    _: FormHelpers<EventFormValues>,
+    repeat: RepeatForm | null,
+    { known, opened }: { known: EventFormValues; opened: EventFormValues },
+  ) => {
     if (!open) return
-    if (eventId === null || gone) return add(values)
-    const changes = changedEventFields(values, initial)
-    if (Object.keys(changes).length === 0) return onClose()
-    if (date)
-      return series.start({
-        open: date,
-        shownAt: initial.startsAt,
-        edit: { do: "change", form: { opened: initial, saved: values } },
+    // What is typed stays, and nothing is added a second time.
+    if (state === "away" || state === "changed")
+      return workspaceActions.sayEventChanged()
+    if (seen === null || state === "gone") return add(values, repeat)
+    // The fields were checked meanwhile.
+    const now = readSeen()
+    if (!now) return workspaceActions.sayEventChanged()
+    const changes = changesToSave(values, { known, opened })
+    const isRepeatChanged = repeat?.isChanged === true
+    if (!isRepeatChanged && Object.keys(changes).length === 0) return onClose()
+    if (isOfSeries || isRepeatChanged) {
+      const isSaved = await series.start({
+        ...now,
+        edit: changeOf({ opened, saved: values }, repeat?.edit),
       })
-    const saved = await workspaceActions.changePersonalEvent(eventId, changes)
+      // The details follow the date of a series, and nothing follows a lone event.
+      const placed = repeat?.first ?? changes.time?.startsAt
+      if (isSaved && !isOfSeries && placed) onPlaced(placed)
+      return
+    }
+    const saved = await workspaceActions.changeOnce(now, changes)
     if (!saved) return
-    // Another tab removed it before this one heard of it.
-    if (!saved.value) return add(values)
+    // Another place removed or changed it, and the form does not say so yet.
+    if (!saved.value) return workspaceActions.sayEventChanged()
     if (changes.time) onPlaced(changes.time.startsAt)
     finish(t("personalEvents.changed"), saved.undo)
   }
@@ -115,10 +127,12 @@ export function PersonalEventEditor({
   return (
     <PersonalEventFormSheet
       open={open}
-      mode={eventId === null ? "new" : "edit"}
-      initialValues={initial}
-      gone={open && gone}
-      {...(shown && { isOnlyThisDate: shown.isOnlyThisDate })}
+      mode={seen === null ? "new" : "edit"}
+      event={event}
+      notice={open ? notice : null}
+      isNewEvent={isNewEvent}
+      isOnlyThisDate={isOnlyThisDate}
+      repeating={repeating}
       question={series.page}
       saveRef={series.openerRef}
       onSubmit={save}

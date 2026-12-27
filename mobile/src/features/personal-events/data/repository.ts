@@ -1,32 +1,72 @@
-import type { EventFields } from "@timecalendar/client-core/events"
-
 import {
   and,
+  dateMarks,
   dateToIso,
   db,
   eq,
+  eventOfPartOf,
   gt,
   gte,
+  inArray,
+  isNotNull,
   lt,
   or,
   personalEvents,
+  type Transaction,
   trimmedId,
   writeStudentEdits,
 } from "@/db"
 
 import {
-  datesInRange,
   eventAtDate,
   isInSeries,
   type PersonalEventRow,
+  readDatesInRange,
   storedEvents,
+  type StoredEvents,
 } from "./dates"
-import { type PersonalEvent, rowToEvent } from "./types"
+import { type NewPersonalEvent, type PersonalEvent, rowToEvent } from "./types"
 
 // Async CRUD over the @/db seam — a module of functions, no class (R-2,
 // mirroring Settings' prefs store). Imports {db}, the table, and the query
 // operators from @/db only; never drizzle-orm directly (lint-enforced). The
 // mappers convert at the row↔domain boundary.
+
+// Every series with the dates that an event replaced. Which dates a series shows depends on
+// all of them, also on those that are elsewhere: each read of a part asks for this too.
+// Two lists of ids and not a test of the columns: SQLite then uses the two small indexes,
+// and goes on finding the rest by its hours.
+const inSeries = () => {
+  const idsWhere = (condition: ReturnType<typeof isNotNull>) =>
+    db.select({ uid: personalEvents.uid }).from(personalEvents).where(condition)
+  return or(
+    inArray(personalEvents.uid, idsWhere(isNotNull(personalEvents.repeat))),
+    inArray(personalEvents.uid, idsWhere(isNotNull(personalEvents.partOf))),
+  )
+}
+
+// The events that a changed date names, also when they repeat no more: "Never" on the first
+// date keeps that event beside the changed one, and an edit of one looks for the other. A
+// read of a range does not ask for it, or the event would show outside of its days.
+const isNamed = () =>
+  inArray(
+    trimmedId(personalEvents.uid),
+    db
+      .select({ event: eventOfPartOf(personalEvents.partOf) })
+      .from(personalEvents)
+      .where(isNotNull(personalEvents.partOf)),
+  )
+
+/** The dates that the student removed from their series. */
+export const selectDateMarks = (reader: Pick<Transaction, "select"> = db) =>
+  reader.select().from(dateMarks)
+
+/** The marks of these events, for a read that is not a live one. */
+export const withMarks = (
+  rows: readonly PersonalEventRow[],
+  reader?: Pick<Transaction, "select">,
+): StoredEvents =>
+  storedEvents(rows, rows.some(isInSeries) ? selectDateMarks(reader).all() : [])
 
 export async function findAll(): Promise<PersonalEvent[]> {
   const rows = await db.select().from(personalEvents)
@@ -52,100 +92,73 @@ export async function getById(
   const row =
     own && !isInSeries(own)
       ? own
-      : eventAtDate(storedEvents(await db.select().from(personalEvents)), {
+      : eventAtDate(withMarks(await db.select().from(personalEvents)), {
           uid: trimmed,
           day,
         })
   return row && rowToEvent(row)
 }
 
-/** Adds an event. A place or notes left empty were never filled. */
-export async function create({
-  uid,
-  title,
-  color,
-  startsAt,
-  endsAt,
-  exportedAt,
-  location,
-  description,
-}: PersonalEvent): Promise<void> {
-  writeStudentEdits([
-    {
-      do: "create",
-      kind: "personalEvent",
-      record: uid,
-      fields: {
-        title,
-        color,
-        time: { startsAt: dateToIso(startsAt), endsAt: dateToIso(endsAt) },
-        ...(location !== undefined && { location }),
-        ...(description !== undefined && { description }),
-      },
-      details: { exportedAt: dateToIso(exportedAt) },
-    },
-  ])
-}
-
 /**
- * Saves the fields that the student changed: another device, or another screen, can
- * have changed the others since. An event deleted meanwhile does not come back: the
- * save fails, and the form keeps what is typed.
+ * Adds an event. A place or notes left empty were never filled. When `check` throws,
+ * nothing is written.
  */
-export async function change(
-  uid: string,
-  { time, ...fields }: Partial<EventFields>,
-  now: Date = new Date(),
+export async function create(
+  {
+    uid,
+    title,
+    color,
+    startsAt,
+    endsAt,
+    exportedAt,
+    location,
+    description,
+    repeat,
+  }: NewPersonalEvent,
+  check?: (tx: Transaction) => void,
 ): Promise<void> {
-  if (time === undefined && Object.keys(fields).length === 0) return
-  const { records } = writeStudentEdits(
+  writeStudentEdits(
     [
       {
-        do: "change",
+        do: "create",
         kind: "personalEvent",
         record: uid,
         fields: {
-          ...fields,
-          ...(time && {
-            time: {
-              startsAt: dateToIso(time.startsAt),
-              endsAt: dateToIso(time.endsAt),
-            },
-          }),
+          title,
+          color,
+          time: { startsAt: dateToIso(startsAt), endsAt: dateToIso(endsAt) },
+          ...(location !== undefined && { location }),
+          ...(description !== undefined && { description }),
+          ...(repeat && { repeat }),
         },
-        details: { exportedAt: dateToIso(now) },
+        details: { exportedAt: dateToIso(exportedAt) },
       },
     ],
-    { now },
+    check && { check },
   )
-  if (records[0]?.outcome === "missing")
-    throw new Error("The personal event is no longer there")
-}
-
-// A personal event's uid never comes back once deleted (unlike a synced uid a
-// later sync may restore), so its tasks go with it, in the same write.
-export async function remove(uid: string): Promise<void> {
-  if (uid.trim().length === 0) return
-  writeStudentEdits([{ do: "delete", kind: "personalEvent", record: uid }])
 }
 
 // The row of one event, also when an older version stored its id with spaces around it.
-// It has to give the whole family of a series, once there are any.
-export function selectPersonalEventRow(uid: string) {
+// Every series comes with it, and the events that the changed dates name.
+export function selectPersonalEventRow(
+  uid: string,
+  reader: Pick<Transaction, "select"> = db,
+) {
   const trimmed = uid.trim()
-  return db
+  return reader
     .select()
     .from(personalEvents)
     .where(
       or(
         eq(personalEvents.uid, trimmed),
         eq(trimmedId(personalEvents.uid), trimmed),
+        inSeries(),
+        isNamed(),
       ),
     )
 }
 
-// Half-open intersection with [from, to), plus point events starting inside it. It has to
-// give the whole family of every series too, once there are any.
+// Half-open intersection with [from, to), plus point events starting inside it.
 export function selectPersonalEventRowsInRange(range: {
   from: Date
   to: Date
@@ -159,16 +172,22 @@ export function selectPersonalEventRowsInRange(range: {
       // One range bound on `starts_at` so `personal_events_range_idx`
       // (starts_at, ends_at) serves the scan; the `gte` arm keeps a
       // zero-duration point event starting exactly at `from`.
-      and(
-        lt(personalEvents.startsAt, toIso),
-        or(
-          gt(personalEvents.endsAt, fromIso),
-          gte(personalEvents.startsAt, fromIso),
+      or(
+        and(
+          lt(personalEvents.startsAt, toIso),
+          or(
+            gt(personalEvents.endsAt, fromIso),
+            gte(personalEvents.startsAt, fromIso),
+          ),
         ),
+        inSeries(),
       ),
     )
 }
 
 /** The dates of a range, at once and not with a promise, for the pages of the calendar. */
 export const readPersonalEventRowsInRange = (range: { from: Date; to: Date }) =>
-  datesInRange(storedEvents(selectPersonalEventRowsInRange(range).all()), range)
+  readDatesInRange(
+    withMarks(selectPersonalEventRowsInRange(range).all()),
+    range,
+  )

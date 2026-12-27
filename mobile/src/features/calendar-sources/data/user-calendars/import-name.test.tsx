@@ -2,7 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react-native"
 import {
-  PHONE_SYNC_FORMAT,
+  SYNC_FORMAT,
   type SyncAnswer,
   type SyncRequest,
 } from "@timecalendar/client-core/sync"
@@ -216,7 +216,7 @@ describe("signed in", () => {
         compare,
         server: SIGNED_IN.server,
         whenDeleted: "keepData",
-        format: PHONE_SYNC_FORMAT,
+        format: SYNC_FORMAT,
         platform: {
           now: Date.now,
           newId: () => globalThis.crypto.randomUUID(),

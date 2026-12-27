@@ -1,12 +1,13 @@
 import type { TFunction } from "i18next"
 
-import { checklistProgressLabel } from "@/features/event-checklists"
 import type { EventAppearanceScheme } from "@/theme"
 
 import { projectCalendarAccessibilityEntries } from "./accessibility-projection"
 import { type AllDayTileV1, bucketAllDayTiles } from "./all-day-presentation"
 import type { PageStatus } from "./calendar-window-store"
 import { dayKeyToDate, shiftDayKey } from "./day-key"
+import { eventKey } from "./event-date"
+import { eventStateLabel } from "./event-state-label"
 import {
   type AppLocale,
   formatDayHeaderParts,
@@ -140,11 +141,14 @@ function pageFormatters(
 }
 
 function tileAccessibilityLabel(
-  tile: Pick<TimedTileV1, "title" | "location" | "checklist" | "canceled">,
+  tile: Pick<
+    TimedTileV1,
+    "title" | "location" | "checklist" | "canceled" | "repeats"
+  >,
   time: string,
   t: TFunction,
 ): string {
-  const progress = checklistProgressLabel(t, tile.checklist)
+  const progress = eventStateLabel(t, tile.checklist, tile.repeats)
   const label = t(
     progress === undefined
       ? "calendar.event.label"
@@ -205,6 +209,39 @@ function eventsOnColumns(
       ? start >= from && start < to
       : start < to && end > from
   })
+}
+
+/** What a page draws of its chunk: the events of its days, each with its tasks. */
+export interface PageRows {
+  events: readonly CalendarEvent[]
+  checklists: readonly (TimelineChecklistProgressV1 | undefined)[]
+}
+
+/** Every row that `buildPagePresentation` reads for this page. */
+export function pageRows(input: {
+  space: PageSpace
+  index: PageIndex
+  events: readonly CalendarEvent[]
+  checklist: ReadonlyMap<string, TimelineChecklistProgressV1>
+  environment: PagePresentationEnvironment
+}): PageRows {
+  const { environment } = input
+  const events = eventsOnColumns(
+    input.events,
+    pageColumns(
+      input.space,
+      input.index,
+      environment.displayZone,
+      environment.showWeekends,
+    ),
+    environment,
+  )
+  return {
+    events,
+    checklists: events.map(({ identity }) =>
+      input.checklist.get(eventKey(identity)),
+    ),
+  }
 }
 
 export function buildPagePresentation(input: {
@@ -334,13 +371,12 @@ export function buildPagePresentation(input: {
 }
 
 /**
- * The cache identity of a page presentation: the page, its rows' revision,
- * the filter revision and every environment value the labels depend on.
+ * The cache identity of a page presentation: the page, the filter revision and every
+ * environment value the labels depend on. Its rows are not here: see `CachedPage`.
  */
 export function pagePresentationCacheKey(input: {
   pageKey: PageKey
   status: PageStatus
-  rowsRevision: number
   filterRevision: number
   /** The visible-calendar set's revision: hiding a calendar changes the page. */
   calendarsRevision?: number
@@ -350,7 +386,6 @@ export function pagePresentationCacheKey(input: {
   return [
     input.pageKey,
     input.status,
-    input.rowsRevision,
     input.filterRevision,
     input.calendarsRevision ?? 0,
     environment.locale,
@@ -363,7 +398,14 @@ export function pagePresentationCacheKey(input: {
   ].join("|")
 }
 
-export type PagePresentationCache = LruCache<string, PagePresentationV1>
+/** A page, the rows it was built from, and the last read of its chunk that gave them. */
+export interface CachedPage {
+  rowsRevision: number
+  rows: PageRows
+  presentation: PagePresentationV1
+}
+
+export type PagePresentationCache = LruCache<string, { page?: CachedPage }>
 
 export function createPagePresentationCache(
   capacity: number = PAGE_PRESENTATION_CACHE_SIZE,

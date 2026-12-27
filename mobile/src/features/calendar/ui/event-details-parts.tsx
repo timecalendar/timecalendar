@@ -18,6 +18,7 @@ import {
   formatFullDateTime,
   formatFullDay,
   formatTimeRange,
+  repeatText,
 } from "@/features/calendar/data"
 import type { EffectiveSubject } from "@/features/subject-customization"
 import { useColorScheme } from "@/hooks/use-color-scheme"
@@ -46,8 +47,12 @@ export type EventDetailsContentProps = {
   isExam?: boolean | undefined
   locale: AppLocale
   displayZone: string
+  /** The date is missing: nothing can be done with its tasks. */
+  isAway?: boolean | undefined
   /** A checklist row was lifted (true) or let go (false). */
   onChecklistReorderActiveChange?: ((active: boolean) => void) | undefined
+  /** At each letter: whether the text of this task is saved. */
+  onTaskText?: ((uuid: string, isSaved: boolean) => void) | undefined
 }
 
 /** The calendar of the event, named only when the student holds several. */
@@ -127,6 +132,42 @@ export function EventWhen({
         {time && duration ? " " : null}
         {duration ? <ThemedText tone="secondary">{duration}</ThemedText> : null}
       </ThemedText>
+    </View>
+  )
+}
+
+/** How the event repeats, under its time. Nothing for an event that shows once. */
+export function EventRepeat({
+  event: { series },
+  locale,
+}: {
+  event: EventDetails
+  locale: AppLocale
+}) {
+  const { t } = useTranslation()
+  const theme = useTheme()
+  if (!series) return null
+  return (
+    <View style={styles.repeat} testID="event-details-repeat">
+      <View style={styles.repeatIcon}>
+        <Icon
+          ios="repeat"
+          android="repeat"
+          size={IconSize.small}
+          color={theme.textSecondary}
+          scaling="text"
+        />
+      </View>
+      <View style={styles.repeatText}>
+        <ThemedText tone="secondary">
+          {repeatText(t, locale, series.rule)}
+        </ThemedText>
+        {series.isChanged ? (
+          <ThemedText type="footnote" tone="secondary">
+            {t("personalEvents.repeat.changed")}
+          </ThemedText>
+        ) : null}
+      </View>
     </View>
   )
 }
@@ -362,6 +403,13 @@ export function UpdatedLine({
 const styles = StyleSheet.create({
   canceledName: { textDecorationLine: "line-through" },
   when: { gap: Spacing.half },
+  repeat: { flexDirection: "row", gap: Spacing.two },
+  // In the middle of the first line.
+  repeatIcon: {
+    height: TypeRamp.body.style.lineHeight,
+    justifyContent: "center",
+  },
+  repeatText: { flex: 1, gap: Spacing.half },
   tagRow: {
     flexDirection: "row",
     flexWrap: "wrap",

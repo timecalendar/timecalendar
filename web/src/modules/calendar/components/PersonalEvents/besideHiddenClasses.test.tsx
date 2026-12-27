@@ -6,6 +6,7 @@ import { server } from "@/test/msw"
 import { renderWithProvidersAsync } from "@/test/render"
 import { CalendarWorkspacePage } from "../../pages/CalendarWorkspacePage"
 import { workspaceActions } from "../../store/calendarStore"
+import { answerNothingOffered } from "../../testing/clientConfiguration"
 import { pointApiAtTestServer, TEST_API_URL } from "../../testing/serverFnStub"
 import {
   makeEventData,
@@ -23,9 +24,12 @@ vi.mock(
 vi.setConfig({ testTimeout: 60_000 })
 configure({ asyncUtilTimeout: 10_000 })
 
+// A Wednesday: on a Sunday, tomorrow is in a week that the agenda does not show.
+const NOW = new Date("2026-10-14T08:00:00Z")
+
 /** An hour of tomorrow, so that nothing here is ever in the past. */
 const tomorrowAt = (hour: number) => {
-  const date = new Date()
+  const date = new Date(NOW)
   date.setDate(date.getDate() + 1)
   date.setHours(hour, 0, 0, 0)
   return date
@@ -61,8 +65,10 @@ const cards = (title: string) =>
   within(main()).queryAllByRole("button", { name: new RegExp(title) })
 
 beforeEach(async () => {
+  vi.setSystemTime(NOW)
   await openTestWorkspace()
   pointApiAtTestServer()
+  answerNothingOffered()
   server.use(
     // The calendar is there, and its classes stay the saved ones.
     http.post(`${TEST_API_URL}/v1/calendars/sync`, () =>
@@ -78,7 +84,10 @@ beforeEach(async () => {
   await renderWithProvidersAsync(<CalendarWorkspacePage />, { route: "/app" })
   await screen.findByRole("complementary", { name: /Calendriers/ })
 })
-afterEach(() => workspaceActions.setPreferences({ view: "week" }))
+afterEach(() => {
+  workspaceActions.setPreferences({ view: "week" })
+  vi.useRealTimers()
+})
 
 it("keeps an event whose title is a subject hidden by its name", async () => {
   await addOwn("Algorithmique", 18)

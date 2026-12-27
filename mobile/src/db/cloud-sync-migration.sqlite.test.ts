@@ -30,6 +30,8 @@ const CLOUD_SYNC = migrations.journal.entries.findIndex(({ tag }) =>
 )
 const previousVersion = migrationsUpTo(CLOUD_SYNC)
 const thisVersion = migrationsUpTo(CLOUD_SYNC + 1)
+/** For what this app reads and writes: it knows every column. */
+const latest = migrations
 
 const RECORDS = {
   user_calendars: 10,
@@ -208,7 +210,7 @@ it("keeps the content of 6,000 records, and says nothing new about them", async 
 })
 
 it("keeps every personal event, with an exam mark that nobody set", async () => {
-  const database = await start(thisVersion)
+  const database = await start(latest)
   const marks = database.sqlite
     .prepare("SELECT exam, count(*) AS n FROM personal_events GROUP BY exam")
     .all()
@@ -248,7 +250,7 @@ it("leaves the old database whole when it stops half way, then finishes", async 
 })
 
 it("works with the previous version again, then with this one", async () => {
-  let database = await start(thisVersion)
+  let database = await start(latest)
   recordsOf(database).writeStudentEdits([
     {
       do: "change",
@@ -288,7 +290,7 @@ it("works with the previous version again, then with this one", async () => {
   `)
 
   // The update comes back.
-  database = await start(thisVersion)
+  database = await start(latest)
   const { readRecord, writeStudentEdits } = recordsOf(database)
   // The state "cleared" written before does not hide what came after.
   expect(readRecord("personalEvent", "pers-1")).toMatchObject({

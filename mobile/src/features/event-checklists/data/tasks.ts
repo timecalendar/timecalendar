@@ -10,6 +10,7 @@ import { useSyncExternalStore } from "react"
 import {
   calendarEvents,
   checklistItems,
+  dateMarks,
   db,
   getTaskOrder,
   ID_PADDING,
@@ -27,7 +28,7 @@ import { type EventDate, eventKey } from "@/features/calendar/data/event-date"
 import {
   firstDates,
   type PersonalEventRow,
-  storedEvents,
+  withMarks,
 } from "@/features/personal-events/data"
 import { recordUnknownError } from "@/firebase"
 
@@ -35,6 +36,7 @@ import {
   copyPresentClass,
   type Reader,
   indexStudentClasses,
+  loadTimetable,
   readTimetable,
   type StudentTimetable,
 } from "./timetable"
@@ -102,18 +104,18 @@ interface Found extends Owner {
 
 const NO_CLASSES: Index = indexTimetable([], [])
 
-function readOwner(row: Row): Owner {
+function readOwner(row: Row, today: () => StudentTimetable): Owner {
   const id = row.eventUid.trim()
   const known = readTaskOwner(row.owner)
   // The id beside a damaged copy may be the one of another class today.
   if (known === "damaged")
     return { owner: { classId: id }, place: "notFound", savedClass: null }
   if (known && "class" in known) {
-    const rule = findClass(known.class, readTimetable().index)?.rule
+    const rule = findClass(known.class, today().index)?.rule
     return { owner: known, place: rule ?? "notFound", savedClass: known.class }
   }
   // No owner yet: as the page of this id, until `saveTaskOwners` ran.
-  const copy = known ? null : copyPresentClass(readTimetable(), id)
+  const copy = known ? null : copyPresentClass(today(), id)
   return copy
     ? { owner: { class: copy }, place: "id", savedClass: null }
     : {
@@ -124,17 +126,18 @@ function readOwner(row: Row): Owner {
 }
 
 // The tasks of one class have the same copy, and a tick changes none of them.
-let copies: { index: Index; owners: Map<string, Owner> } | undefined
+const copies = new WeakMap<Index, Map<string, Owner>>()
 
-function readOwnerOnce(row: Row): Owner {
+function readOwnerOnce(row: Row, today: () => StudentTimetable): Owner {
   // The timetable is only read when a task needs it.
-  if (!row.owner?.startsWith('{"class":')) return readOwner(row)
-  const { index } = readTimetable()
-  if (copies?.index !== index) copies = { index, owners: new Map() }
-  let owner = copies.owners.get(row.owner)
+  if (!row.owner?.startsWith('{"class":')) return readOwner(row, today)
+  const { index } = today()
+  let owners = copies.get(index)
+  if (!owners) copies.set(index, (owners = new Map()))
+  let owner = owners.get(row.owner)
   if (!owner) {
-    owner = readOwner(row)
-    copies.owners.set(row.owner, owner)
+    owner = readOwner(row, today)
+    owners.set(row.owner, owner)
   }
   return owner
 }
@@ -201,13 +204,15 @@ function tasksByDate(
 export function loadTasks(
   reader: Reader = db,
   order: TaskOrder = getTaskOrder(),
+  today: () => StudentTimetable = readTimetable,
 ): TaskBook {
   const rows = reader.select().from(checklistItems).all()
-  const stored = storedEvents(
+  const stored = withMarks(
     rows.length === 0 ? [] : reader.select().from(personalEvents).all(),
+    reader,
   )
   const tasks = rows.map((row): Found => ({
-    ...readOwnerOnce(row),
+    ...readOwnerOnce(row, today),
     id: row.uuid,
     position: placeOf(row),
     row,
@@ -215,7 +220,7 @@ export function loadTasks(
   const needsClasses = tasks.some(({ owner }) => "class" in owner)
   const matched = matchTasks(
     tasks,
-    needsClasses ? readTimetable().index : NO_CLASSES,
+    needsClasses ? today().index : NO_CLASSES,
     stored.rows.map(({ uid }) => ({ id: uid.trim() })),
   )
 
@@ -259,7 +264,13 @@ export function loadTasks(
   }
 }
 
-const TABLES = [checklistItems, calendarEvents, personalEvents, userCalendars]
+const TABLES = [
+  checklistItems,
+  calendarEvents,
+  personalEvents,
+  dateMarks,
+  userCalendars,
+]
 
 let revision: (() => number) | undefined
 let known: { revision: number; book: TaskBook } | undefined
@@ -273,6 +284,15 @@ export function readTasks(): TaskBook {
   const now = revision()
   if (known?.revision !== now) known = { revision: now, book: loadTasks() }
   return known.book
+}
+
+/**
+ * The same from the database itself, for a read without a screen: `readTasks` only
+ * knows of a change once the database told it.
+ */
+export function loadTasksOfNow(): TaskBook {
+  let timetable: StudentTimetable | undefined
+  return loadTasks(undefined, undefined, () => (timetable ??= loadTimetable()))
 }
 
 /**

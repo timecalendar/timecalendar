@@ -1,6 +1,8 @@
+import { intlClock, onDayOf } from "@timecalendar/client-core/events"
 import { fromZonedTime, toZonedTime } from "date-fns-tz"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react"
 import {
+  Keyboard,
   Platform,
   Pressable,
   type StyleProp,
@@ -26,6 +28,9 @@ export type DateTimeFieldProps = {
   zone: string
   formatValue: (value: Date) => string
   onChange: (value: Date) => void
+  // Around a dialog, on Android. The picker of an iPhone does not say that it is open.
+  onOpen?: (() => void) | undefined
+  onClose?: (() => void) | undefined
   error?: string | null | undefined
   disabled?: boolean
   // `grouped` is the form-row layout for a ListCell: the label leads and the
@@ -55,11 +60,17 @@ const onPicked =
   (commit: (date: Date) => void) => (_event: unknown, date: Date) =>
     commit(date)
 
-// The Compose dialogs can confirm with no selection, surfacing an invalid or
-// epoch Date; that is a cancel, not 1970.
-function isPickedDate(date: Date): boolean {
-  const time = date.getTime()
-  return Number.isFinite(time) && time !== 0
+// Expo lets no dialog confirm without a selection. An invalid Date is a cancel.
+const isPickedDate = (date: Date) => Number.isFinite(date.getTime())
+
+// The hour is read in the display zone alone: the device can skip it on this day. When the
+// display zone skips it, it moves forward.
+function onPickedDay(value: Date, picked: Date, zone: string): Date {
+  const noon = new Date(picked)
+  noon.setHours(12, 0, 0, 0)
+  const time = { startsAt: value, endsAt: value }
+  const day = fromZonedTime(noon, zone)
+  return onDayOf(time, day, { zone, clock: intlClock }).startsAt
 }
 
 // The chrome picker takes and reports device-local Dates (ADR 066); this field
@@ -73,6 +84,10 @@ export function DateTimeField(props: DateTimeFieldProps) {
     <IosDateTimeField {...props} />
   )
 }
+
+// Android: a text field that keeps the focus brings the keyboard back when the dialog
+// closes. An iPhone puts it away by itself.
+const dismissKeyboard = () => Keyboard.dismiss()
 
 // The native picker follows the OS scheme, not the Settings override.
 function useThemeVariant() {
@@ -136,9 +151,21 @@ function AndroidDateTimeField(props: DateTimeFieldProps) {
   return <AndroidChainedField {...props} />
 }
 
-function useClosedWhenDisabled(disabled: boolean) {
+function useDialogs({
+  disabled = false,
+  onOpen,
+  onClose,
+}: Pick<DateTimeFieldProps, "disabled" | "onOpen" | "onClose">) {
   const [step, setStep] = useState<AndroidStep>({ kind: "closed" })
-  if (disabled && step.kind !== "closed") setStep({ kind: "closed" })
+  const isOpen = step.kind !== "closed"
+  if (disabled && isOpen) setStep({ kind: "closed" })
+  const sayOpen = useEffectEvent(() => onOpen?.())
+  const sayClosed = useEffectEvent(() => onClose?.())
+  useEffect(() => {
+    if (!isOpen) return
+    sayOpen()
+    return () => sayClosed()
+  }, [isOpen])
   return [step, setStep] as const
 }
 
@@ -149,6 +176,8 @@ function AndroidPillsField({
   formatDate,
   formatTime,
   onChange,
+  onOpen,
+  onClose,
   error,
   disabled = false,
   testID,
@@ -157,7 +186,7 @@ function AndroidPillsField({
   formatDate: (value: Date) => string
   formatTime: (value: Date) => string
 }) {
-  const [step, setStep] = useClosedWhenDisabled(disabled)
+  const [step, setStep] = useDialogs({ disabled, onOpen, onClose })
   const pills = [
     { part: "date", text: formatDate(value), opens: "date-only" },
     { part: "time", text: formatTime(value), opens: "time-only" },
@@ -179,7 +208,10 @@ function AndroidPillsField({
             accessibilityLabel={`${label}, ${pill.text}`}
             error={error}
             disabled={disabled}
-            onPress={() => setStep({ kind: pill.opens })}
+            onPress={() => {
+              dismissKeyboard()
+              setStep({ kind: pill.opens })
+            }}
           />
         ))}
       </View>
@@ -249,6 +281,8 @@ function AndroidChainedField({
   zone,
   formatValue,
   onChange,
+  onOpen,
+  onClose,
   error,
   disabled = false,
   variant = "boxed",
@@ -256,7 +290,7 @@ function AndroidChainedField({
   style,
 }: DateTimeFieldProps) {
   const grouped = variant === "grouped"
-  const [step, setStep] = useClosedWhenDisabled(disabled)
+  const [step, setStep] = useDialogs({ disabled, onOpen, onClose })
   const box = useFieldBoxStyle(
     { focused: false, error: Boolean(error) },
     variant,
@@ -280,7 +314,10 @@ function AndroidChainedField({
         accessibilityHint={fieldErrorHint(error)}
         accessibilityState={{ disabled }}
         disabled={disabled}
-        onPress={() => setStep({ kind: "date" })}
+        onPress={() => {
+          dismissKeyboard()
+          setStep({ kind: "date" })
+        }}
         style={StyleSheet.flatten([
           ...box.style,
           styles.row,
@@ -329,6 +366,10 @@ function AndroidDialogs({
     close()
     if (isPickedDate(date)) onChange(fromZonedTime(date, zone))
   })
+  const commitDay = onPicked((day) => {
+    close()
+    if (isPickedDate(day)) onChange(onPickedDay(value, day, zone))
+  })
   const is24Hour = uses24HourClock !== null ? { is24Hour: uses24HourClock } : {}
   if (step.kind === "date-only") {
     return (
@@ -338,7 +379,7 @@ function AndroidDialogs({
         presentation="dialog"
         themeVariant={themeVariant}
         value={toZonedTime(value, zone)}
-        onValueChange={commit}
+        onValueChange={commitDay}
         onDismiss={close}
       />
     )

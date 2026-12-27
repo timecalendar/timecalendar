@@ -1,7 +1,7 @@
 import type { Bug } from "./bugs"
 
-// What could go wrong with a task that goes to an event already deleted. Each one is
-// found by a script of `movedToDeletedCases.ts`.
+// What could go wrong with a task that goes to an event already deleted, or leaves one.
+// Each one is found by a script of `movedToDeletedCases.ts` or `movedAwayCases.ts`.
 
 const SERVER = "test/sync/simulator/server.ts"
 const OFFERS = "src/sync/engine/offers.ts"
@@ -61,6 +61,30 @@ export const MOVED_TO_DELETED_BUGS: readonly Bug[] = [
         SERVER,
         "deletedAt: this.#now, discarded })",
         "deletedAt: this.#now, discarded: null })",
+      ],
+    ],
+  },
+  {
+    name: "movedAfterDeletion",
+    what: "a task deleted with its event is live again when a device moves it later",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "        deletedAt: this.#now,\n        ...(discarded && hasUnseen",
+        "        deletedAt: this.#now,\n        ...({ kept: item?.fields } as object),\n        ...(discarded && hasUnseen",
+      ],
+      [
+        SERVER,
+        "    if (present && !isLive(present))\n      return {\n        outcome: present.mergedInto",
+        `    const kept = (present as { kept?: Record<string, Field> })?.kept
+    if (kept && "owner" in (change.set ?? {})) {
+      this.#store({ kind, record, version: ++this.#account.version, fields: kept })
+      return this.#set(change, kind)
+    }
+    if (present && !isLive(present))
+      return {
+        outcome: present.mergedInto`,
       ],
     ],
   },

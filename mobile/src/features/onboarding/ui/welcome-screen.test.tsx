@@ -38,6 +38,7 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 }))
 
 type PagerMock = {
+  deferNextTransition: () => void
   setPage: jest.Mock
   setPageWithoutAnimation: jest.Mock
 }
@@ -236,6 +237,65 @@ describe("WelcomeScreen", () => {
     expect(pagerMock.setPage).toHaveBeenLastCalledWith(2)
     expect(queryByTestId("onboarding-next")).toBeNull()
     expect(skipItem()).toBeUndefined()
+  })
+
+  describe("a press on Next before the pager says that it moved", () => {
+    const pressNext = async (
+      screen: Awaited<ReturnType<typeof render>>,
+      { answered }: { answered: boolean },
+    ) => {
+      if (!answered) pagerMock.deferNextTransition()
+      await fireEvent.press(screen.getByTestId("onboarding-next"))
+    }
+    const pagerSays = (
+      screen: Awaited<ReturnType<typeof render>>,
+      event: "pageSelected" | "pageScrollStateChanged",
+      nativeEvent: object,
+    ) =>
+      fireEvent(screen.getByTestId("onboarding-pager"), event, { nativeEvent })
+    const asked = () => pagerMock.setPage.mock.calls.map(([page]) => page)
+
+    it("goes one page further each time, and never past the last one", async () => {
+      const screen = await render(<WelcomeScreen />)
+      await act(flushMicrotasks)
+
+      await pressNext(screen, { answered: false })
+      await pressNext(screen, { answered: false })
+      await pressNext(screen, { answered: false })
+
+      expect(asked()).toEqual([1, 2, 2])
+      expect(
+        screen.getByTestId("onboarding-page-indicator").props
+          .accessibilityLabel,
+      ).toBe("Page 1 of 3")
+    })
+
+    it("starts again from the page that the pager selects", async () => {
+      const screen = await render(<WelcomeScreen />)
+      await act(flushMicrotasks)
+      await pressNext(screen, { answered: true })
+      await pressNext(screen, { answered: false })
+
+      await pagerSays(screen, "pageSelected", { position: 0 })
+      await pressNext(screen, { answered: true })
+
+      expect(asked()).toEqual([1, 2, 1])
+    })
+
+    // Android selects a page once it has settled: held back on the page where it
+    // was, the pager selects nothing.
+    it("forgets the page it asked for once a finger holds the pager", async () => {
+      const screen = await render(<WelcomeScreen />)
+      await act(flushMicrotasks)
+      await pressNext(screen, { answered: false })
+
+      await pagerSays(screen, "pageScrollStateChanged", {
+        pageScrollState: "dragging",
+      })
+      await pressNext(screen, { answered: true })
+
+      expect(asked()).toEqual([1, 1])
+    })
   })
 
   it("keeps one footer height on every page so the pager never jumps", async () => {

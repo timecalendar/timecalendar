@@ -253,9 +253,10 @@ describe("the tasks of an event that starts to repeat elsewhere", () => {
     expect(screen.queryByRole("textbox")).toBeNull()
     // "Jamais", on the first date: only that one is left.
     await change({ repeat: null })
-    await waitFor(() =>
-      expect(screen.getByRole("dialog")).not.toHaveTextContent(/jeudis/),
-    )
+    // It is not the date of a series any more, and the student opens it again.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await userEvent.click(tileOn("Jeudi 15 octobre"))
+    expect(await screen.findByRole("dialog")).not.toHaveTextContent(/jeudis/)
     expect(screen.queryByRole("textbox")).toBeNull()
     await closeDetails()
     expect(state().tasks).toEqual([])
@@ -270,12 +271,25 @@ describe("the tasks of an event that starts to repeat elsewhere", () => {
     expect(state().tasks).toEqual([])
   })
 
-  it("follow an event that shows once, as before", async () => {
+  it("show with an event that moved, and are not saved there by themselves", async () => {
     await open()
     await change({ time })
     expect(screen.getByRole("dialog")).toHaveTextContent(/jeudi 15 octobre/i)
+    expect(field()).toHaveValue("Chaussures")
     await closeDetails()
-    await waitFor(() => expect(state().tasks).toHaveLength(1))
+    await waitFor(() => expect(state().failure?.reason).toBe("eventChanged"))
+    expect(state().tasks).toEqual([])
+  })
+
+  it("are saved on the day where the event moved when the student submits them", async () => {
+    await open()
+    await change({ time })
+    expect(screen.getByRole("dialog")).toHaveTextContent(/jeudi 15 octobre/i)
+    await userEvent.type(field(), "{Enter}")
+    await waitFor(() =>
+      expect(datesWithTask()).toEqual(["2026-10-15 Chaussures"]),
+    )
+    expect(state().failure).toBeNull()
   })
 })
 

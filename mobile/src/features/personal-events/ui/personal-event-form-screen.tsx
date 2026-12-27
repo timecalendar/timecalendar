@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from "expo-router"
 import { useTranslation } from "react-i18next"
-import { StyleSheet, View } from "react-native"
+import { Platform, StyleSheet, View } from "react-native"
 
 import { SheetHeader } from "@/components/chrome"
 import { RootPage, StatusView } from "@/design"
@@ -10,6 +10,7 @@ import {
   eventUidFromParam,
   resolveLocale,
 } from "@/features/calendar/data"
+import { isReadOnly } from "@/features/personal-events/data"
 import {
   type EventToEdit,
   useEventToEdit,
@@ -30,6 +31,27 @@ type FormParams = {
 function firstParam(param: string | string[] | undefined): string | undefined {
   const raw = Array.isArray(param) ? param[0] : param
   return raw !== undefined && raw.length > 0 ? raw : undefined
+}
+
+const formSurface = () => (Platform.OS === "ios" ? "sheet" : "plain")
+
+/** On Android the title of the event is the headline of the form, and the bar has none. */
+function barTitle(title: string, hasForm: boolean) {
+  return Platform.OS === "android" && hasForm
+    ? { title, headerTitle: "" }
+    : { title }
+}
+
+type Blocked = Exclude<EventToEdit["status"], "idle" | "found"> | "read-only"
+
+/**
+ * Why there is nothing to edit. The editor mounts only with what it edits (G3-M11):
+ * create mode, or the resolved event. Mounted while loading, or for a deleted uid, its
+ * Save would mint a NEW event (a silent duplicate) and the prefill would remount it.
+ */
+function readBlocked({ status, event }: EventToEdit): Blocked | undefined {
+  if (event && isReadOnly(event)) return "read-only"
+  return status === "idle" || status === "found" ? undefined : status
 }
 
 export default function PersonalEventFormScreen() {
@@ -60,22 +82,18 @@ export default function PersonalEventFormScreen() {
       ? `edit:${eventKey({ uid, day })}`
       : `create:${prefillTitle ?? ""}:${prefillDay ?? ""}`
   const toEdit = useEventToEdit(uid, day)
-  // The editor mounts only with what it edits (G3-M11): create mode, or the
-  // resolved event. Mounted while loading — or for a deleted uid — its Save
-  // would mint a NEW event (a silent duplicate) and the prefill would remount it.
-  const status = toEdit.status
-  const blocked = status === "idle" || status === "found" ? undefined : status
+  const blocked = readBlocked(toEdit)
   const editable = blocked === undefined
 
   return (
     <>
       <Stack.Screen
-        options={{
-          title:
-            uid === undefined
-              ? t("personalEvents.form.createTitle")
-              : t("personalEvents.form.editTitle"),
-        }}
+        options={barTitle(
+          uid === undefined
+            ? t("personalEvents.form.createTitle")
+            : t("personalEvents.form.editTitle"),
+          editable,
+        )}
       />
       {editable ? null : (
         // The editor brings its own Cancel / Save; a status page still needs
@@ -90,7 +108,7 @@ export default function PersonalEventFormScreen() {
       )}
       <RootPage
         scrollsUnderHeader={editable}
-        surface="grouped"
+        surface={formSurface()}
         lane="readable"
         testID="personal-event-form-layout-owner"
       >
@@ -118,11 +136,7 @@ export default function PersonalEventFormScreen() {
   )
 }
 
-function PersonalEventFormStatus({
-  status,
-}: {
-  status: Exclude<EventToEdit["status"], "idle" | "found">
-}) {
+function PersonalEventFormStatus({ status }: { status: Blocked }) {
   const { t } = useTranslation()
   const back = {
     label: t("personalEvents.form.goBack"),
@@ -152,6 +166,18 @@ function PersonalEventFormStatus({
         title={t("personalEvents.form.notFound")}
         action={back}
         testID="personal-event-form-not-found"
+      />
+    )
+  }
+  if (status === "read-only") {
+    return (
+      <StatusView
+        kind="empty"
+        presentation="screen"
+        symbol={{ ios: "repeat", android: "repeat" }}
+        title={t("personalEvents.repeat.unknown")}
+        action={back}
+        testID="personal-event-form-read-only"
       />
     )
   }

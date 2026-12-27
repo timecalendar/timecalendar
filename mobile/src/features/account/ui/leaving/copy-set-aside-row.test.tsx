@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react-native"
 import {
-  PHONE_SYNC_FORMAT,
+  SYNC_FORMAT,
   type SignOutList,
   type SyncClient,
 } from "@timecalendar/client-core/sync"
@@ -134,7 +134,7 @@ async function openScreen(change: Partial<SyncClient> = {}) {
     compare,
     server: SIGNED_IN.server,
     whenDeleted: "keepData",
-    format: PHONE_SYNC_FORMAT,
+    format: SYNC_FORMAT,
     platform: {
       now: () => now,
       newId: () => globalThis.crypto.randomUUID(),

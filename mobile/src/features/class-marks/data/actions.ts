@@ -4,6 +4,8 @@ import {
   type SubjectKey,
 } from "@timecalendar/client-core/subjects"
 
+import type { DateToHold } from "@/features/personal-events/data"
+
 import { clearLostMarks, findTitle, markSubject, markUid } from "./edits"
 import type { MarkRows, PlacedMarks } from "./match"
 import { editMarks, type MarkUndo } from "./store"
@@ -17,6 +19,9 @@ import type { Marks } from "./types"
  * first: a refresh can give its id to another one before the answer.
  */
 export type ClassToMark = string | SavedClass
+
+/** An event of the student takes an exam mark on the date of the screen. */
+export type ExamTarget = ClassToMark | DateToHold
 
 /**
  * Its id today. Undefined for a class that was shown, and is gone. One with another title
@@ -88,10 +93,16 @@ export const showAgain = ({
 
 /** `null` gives the class back to its subject, then to the detection. */
 export const setClassExam = (
-  target: ClassToMark,
+  target: ExamTarget,
   exam: "forced" | "dismissed" | null,
 ): MarkUndo =>
-  editMarks((rows, placed) => editsOnClass(rows, placed, target, { exam }))
+  typeof target === "object" && "zone" in target
+    ? editMarks(
+        (rows, placed, held = target.uid) =>
+          editsOnClass(rows, placed, held, { exam }),
+        target,
+      )
+    : editMarks((rows, placed) => editsOnClass(rows, placed, target, { exam }))
 
 /** Takes the exam mark off a record whose class is not in the timetable. */
 export const removeLostExam = (key: string): MarkUndo =>

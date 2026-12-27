@@ -79,6 +79,7 @@ const meta: GalleryMeta<Props> = {
     "End",
     "EndWaiting",
     "Differences",
+    "SeriesDifferences",
     "Failures",
     "FailureAfterClose",
   ],
@@ -225,6 +226,71 @@ function DifferencesFixture() {
 export const Differences: Story = {
   name: "gallery.account.joining.story.differences",
   render: () => <DifferencesFixture />,
+}
+
+const SERIES_DATE = {
+  kind: "dateMark",
+  name: "Basket",
+  field: "hidden",
+  onDevice: true,
+  inAccount: false,
+} as const
+/** Changed on one side, removed on one, and changed on one and removed on the other. */
+const SERIES_DIFFERENCES: readonly FieldDifference[] = [
+  {
+    kind: "personalEvent",
+    record: "practice",
+    name: "Basket",
+    field: "partOf",
+    onDevice: null,
+    inAccount: { event: "3f0a", day: "2026-10-22" },
+  },
+  {
+    ...SERIES_DATE,
+    record: "changed",
+    date: {
+      startsAt: "2026-10-22T16:30:00.000Z",
+      question: "changed",
+      onDevice: "changed",
+      inAccount: "shown",
+    },
+  },
+  {
+    ...SERIES_DATE,
+    record: "removed",
+    date: {
+      startsAt: "2026-11-05T17:30:00.000Z",
+      question: "removed",
+      onDevice: "removed",
+      inAccount: "shown",
+    },
+  },
+  {
+    ...SERIES_DATE,
+    record: "both",
+    date: {
+      startsAt: "2026-11-12T17:30:00.000Z",
+      question: null,
+      onDevice: "changed",
+      inAccount: "removed",
+    },
+  },
+]
+
+function SeriesDifferencesFixture() {
+  const { t } = useTranslation()
+  return (
+    <JoiningDifferences
+      intro={t("account.joining.compareIntro")}
+      differences={SERIES_DIFFERENCES}
+      device="phone"
+    />
+  )
+}
+
+export const SeriesDifferences: Story = {
+  name: "gallery.account.joining.story.seriesDifferences",
+  render: () => <SeriesDifferencesFixture />,
 }
 
 const REASONS: readonly JoiningFailure[] = [

@@ -85,9 +85,10 @@ jest.mock("@expo/ui", () => {
 // onValueChange(changeEvent, picked), matching the real prop shape (value, mode,
 // onValueChange, testID). It follows the native contract it stands in for: the
 // event is built from the picked Date as @expo/ui's buildChangeEvent does; the
-// Android date picker (mode "date" or "datetime") confirms the UTC-midnight day
-// 5 January, as Compose does (ADR 066), a day no fixture opens on so every pick
-// is observable; every other picker confirms 2030-01-02T03:04Z.
+// Android date picker (mode "date" or "datetime") confirms the local day
+// 5 January 2030 at the value's time of day, as @expo/ui does, a day no fixture
+// opens on so every pick is observable; every other picker confirms
+// 2030-01-02T03:04Z.
 jest.mock("@expo/ui/community/datetime-picker", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react")
@@ -95,7 +96,11 @@ jest.mock("@expo/ui/community/datetime-picker", () => {
   const { Platform, Pressable, Text } = require("react-native")
 
   const FIXED_DATE = new Date("2030-01-02T03:04:00.000Z")
-  const COMPOSE_DAY = new Date(Date.UTC(2030, 0, 5))
+  const onPickedDay = (value: Date) => {
+    const date = new Date(value)
+    date.setFullYear(2030, 0, 5)
+    return date
+  }
 
   function DateTimePicker(props: {
     testID?: string
@@ -107,7 +112,7 @@ jest.mock("@expo/ui/community/datetime-picker", () => {
     const { testID, value, disabled, onValueChange, ...rest } = props
     const picked =
       Platform.OS === "android" && props.mode !== "time"
-        ? COMPOSE_DAY
+        ? onPickedDay(value)
         : FIXED_DATE
     return React.createElement(
       Pressable,
@@ -244,8 +249,11 @@ jest.mock("@expo/ui/swift-ui/modifiers", () => {
       modifier("multilineTextAlignment", value),
     background: (color: unknown, shape?: unknown) =>
       modifier("background", { color, shape }),
+    contentShape: (shape: unknown) => modifier("contentShape", shape),
+    layoutPriority: (value: number) => modifier("layoutPriority", value),
     shapes: {
       capsule: () => ({ shape: "capsule" }),
+      rectangle: () => ({ shape: "rectangle" }),
       roundedRectangle: (params: object) => ({
         shape: "roundedRectangle",
         ...params,
@@ -535,6 +543,47 @@ jest.mock("@expo/ui/swift-ui", () => {
       props.children,
     )
   }
+  // A menu that is closed has no items, and an item closes it.
+  const CloseMenu = React.createContext(null)
+  function Menu(props: {
+    label: unknown
+    children?: unknown
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    const [isOpen, setOpen] = React.useState(false)
+    return React.createElement(
+      View,
+      null,
+      React.createElement(
+        Pressable,
+        {
+          testID: modifierValue(props.modifiers, "accessibilityIdentifier"),
+          accessibilityRole: "button",
+          accessibilityLabel: modifierValue(
+            props.modifiers,
+            "accessibilityLabel",
+          ),
+          accessibilityValue: {
+            text: modifierValue(props.modifiers, "accessibilityValue"),
+          },
+          onPress: () => setOpen(true),
+        },
+        typeof props.label === "string"
+          ? React.createElement(NativeText, null, props.label)
+          : props.label,
+      ),
+      isOpen
+        ? React.createElement(
+            CloseMenu.Provider,
+            { value: () => setOpen(false) },
+            props.children,
+          )
+        : null,
+    )
+  }
+  function Divider() {
+    return React.createElement(View, { testID: "swiftui-divider" })
+  }
   function Toggle(props: {
     label?: string
     children?: unknown
@@ -542,6 +591,7 @@ jest.mock("@expo/ui/swift-ui", () => {
     onIsOnChange?: (value: boolean) => void
     modifiers?: { $type: string; value: unknown }[]
   }) {
+    const closeMenu = React.useContext(CloseMenu)
     return React.createElement(
       Pressable,
       {
@@ -549,7 +599,10 @@ jest.mock("@expo/ui/swift-ui", () => {
         accessibilityRole: "switch",
         accessibilityLabel: props.label,
         accessibilityState: { checked: props.isOn },
-        onPress: () => props.onIsOnChange?.(!props.isOn),
+        onPress: () => {
+          closeMenu?.()
+          props.onIsOnChange?.(!props.isOn)
+        },
         onValueChange: props.onIsOnChange,
       },
       props.children ?? React.createElement(NativeText, null, props.label),
@@ -704,7 +757,12 @@ jest.mock("@expo/ui/swift-ui", () => {
         accessible: true,
         accessibilityRole: "adjustable",
         accessibilityLabel: props.label,
-        accessibilityValue: { now: value, min: props.min, max: props.max },
+        accessibilityValue: {
+          now: value,
+          min: props.min,
+          max: props.max,
+          text: modifierValue(props.modifiers, "accessibilityValue"),
+        },
         accessibilityActions: [{ name: "increment" }, { name: "decrement" }],
         onAccessibilityAction: (event: {
           nativeEvent: { actionName: string }
@@ -726,12 +784,14 @@ jest.mock("@expo/ui/swift-ui", () => {
     BottomSheet,
     Button,
     DatePicker,
+    Divider,
     Form,
     Group,
     HStack,
     Host,
     Image,
     LabeledContent,
+    Menu,
     Picker,
     ProgressView,
     RNHostView,
@@ -748,6 +808,7 @@ jest.mock("@expo/ui/swift-ui", () => {
 jest.mock("@expo/ui/jetpack-compose/modifiers", () => {
   const modifier = (type: string, value?: unknown) => ({ $type: type, value })
   return {
+    align: (value: string) => modifier("align", value),
     background: (color: unknown) => modifier("background", color),
     clickable: (handler: () => void) => modifier("clickable", handler),
     clip: (shape: unknown) => modifier("clip", shape),
@@ -762,9 +823,11 @@ jest.mock("@expo/ui/jetpack-compose/modifiers", () => {
     horizontalScroll: () => modifier("horizontalScroll"),
     fillMaxSize: (value = 1) => modifier("fillMaxSize", value),
     imePadding: () => modifier("imePadding"),
+    onSizeChanged: (handler: unknown) => modifier("onSizeChanged", handler),
     offset: (x: number, y: number) => modifier("offset", { x, y }),
     selectable: (selected: boolean, handler: () => void, role?: string) =>
       modifier("selectable", { selected, handler, role }),
+    semantics: (value: unknown) => modifier("semantics", value),
     size: (width: number, height: number) =>
       modifier("size", { width, height }),
     testID: (value: string) => modifier("testID", value),
@@ -772,6 +835,7 @@ jest.mock("@expo/ui/jetpack-compose/modifiers", () => {
       modifier("toggleable", { value, handler }),
     verticalScroll: () => modifier("verticalScroll"),
     weight: (value: number) => modifier("weight", value),
+    width: (value: number) => modifier("width", value),
   }
 })
 
@@ -796,8 +860,11 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       },
       set(value: unknown) {
         this.value = value
+        this.fields.forEach((show: (value: unknown) => void) => show(value))
       },
       onChange: null,
+      // The fields on screen that show this state. Compose redraws them by itself.
+      fields: new Set(),
     })
     return state.current
   }
@@ -835,6 +902,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       View,
       {
         testID: testID(props.modifiers),
+        modifierTypes: props.modifiers?.map((modifier) => modifier.$type),
         properties: props.properties,
         padding: modifierOf(props.modifiers, "padding"),
         margin: props.modifiers?.find(
@@ -872,9 +940,17 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       ),
     ) || undefined
   function OutlinedTextField(props: {
-    value: { get: () => string; set: (value: string) => void }
+    ref?: unknown
+    value: {
+      get: () => string
+      set: (value: string) => void
+      fields: Set<(value: string) => void>
+    }
+    colors?: unknown
+    textSelectionColors?: unknown
     enabled?: boolean
     onValueChange?: (value: string) => void
+    onFocusChanged?: (focused: boolean) => void
     modifiers?: { $type: string; value: unknown }[]
     children?: unknown
     keyboardOptions?: {
@@ -887,13 +963,49 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     isError?: boolean
   }) {
     const [value, setValue] = React.useState(props.value.get())
+    const [selection, setSelection] = React.useState(undefined)
+    // Compose keeps a caret inside the text, and one that nobody moved where it was.
+    const inText = (place: number) => Math.min(place, value.length)
+    const caretAfter = (text: string) =>
+      setSelection({ start: text.length, end: text.length })
+    const { fields } = props.value
+    React.useEffect(() => {
+      fields.add(setValue)
+      return () => {
+        fields.delete(setValue)
+      }
+    }, [fields])
+    const { onFocusChanged } = props
+    React.useImperativeHandle(props.ref, () => ({
+      blur: async () => onFocusChanged?.(false),
+      setText: async (text: string) => {
+        props.value.set(text)
+        caretAfter(text)
+      },
+      setSelection: async (start: number, end: number) =>
+        setSelection({ start, end }),
+    }))
+    const semantics = modifierOf(props.modifiers, "semantics") as
+      | { contentDescription?: string }
+      | undefined
     return React.createElement(
       View,
       null,
       React.createElement(TextInput, {
         testID: testID(props.modifiers),
         value,
-        accessibilityLabel: fieldLabel(props.children),
+        // A description set on the field takes the place of its label.
+        accessibilityLabel:
+          semantics?.contentDescription ?? fieldLabel(props.children),
+        colors: props.colors,
+        textSelectionColors: props.textSelectionColors,
+        selection: selection && {
+          start: inText(selection.start),
+          end: inText(selection.end),
+        },
+        width: modifierOf(props.modifiers, "width"),
+        onFocus: () => onFocusChanged?.(true),
+        onBlur: () => onFocusChanged?.(false),
         editable: props.enabled,
         keyboardType: props.keyboardOptions?.keyboardType,
         returnKeyType: props.keyboardOptions?.imeAction,
@@ -905,6 +1017,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
         onChangeText: (nextValue: string) => {
           props.value.set(nextValue)
           setValue(nextValue)
+          caretAfter(nextValue)
           props.onValueChange?.(nextValue)
         },
       }),
@@ -957,6 +1070,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
         accessibilityState: { disabled: props.enabled === false },
         disabled: props.enabled === false,
         colors: props.colors,
+        minSize: modifierOf(props.modifiers, "defaultMinSize"),
         onPress: props.onClick,
       },
       props.children,
@@ -984,7 +1098,32 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       props.children,
     )
   }
+  // M3 names no toggle button by itself: it is a Role.Checkbox node, and its name is
+  // the description of its content.
+  function FilledIconToggleButton(props: {
+    children?: unknown
+    checked: boolean
+    onCheckedChange?: (checked: boolean) => void
+    colors?: unknown
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    return React.createElement(
+      Pressable,
+      {
+        testID: testID(props.modifiers),
+        accessibilityRole: "checkbox",
+        accessibilityLabel: mergedDescription(props.children),
+        accessibilityState: { checked: props.checked },
+        colors: props.colors,
+        size: modifierOf(props.modifiers, "size"),
+        onPress: () => props.onCheckedChange?.(!props.checked),
+      },
+      props.children,
+    )
+  }
   const Button = TextButton
+  const OutlinedButton = TextButton
+  const Shape = { RoundedCorner: () => null }
   // The anchored M3 menu: the trigger always renders, the items only while
   // `expanded`, mirroring the Compose popup.
   function DropdownMenu(props: {
@@ -1049,8 +1188,14 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     TrailingIcon: Slot,
     SupportingText: Slot,
   })
-  function HorizontalDivider() {
-    return React.createElement(View, { testID: "compose-divider" })
+  function HorizontalDivider(props: {
+    color?: string
+    modifiers?: { $type: string; value: unknown }[]
+  }) {
+    return React.createElement(View, {
+      testID: testID(props.modifiers) ?? "compose-divider",
+      color: props.color,
+    })
   }
   function LazyColumn(props: { children?: unknown; contentPadding?: unknown }) {
     return React.createElement(
@@ -1087,7 +1232,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       accessibilityRole: selectable
         ? selectable.role === "radioButton"
           ? "radio"
-          : selectable.role
+          : (selectable.role ?? semantics?.role)
         : toggleable
           ? "switch"
           : semantics?.role,
@@ -1107,6 +1252,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
   function Row(props: {
     children?: unknown
     verticalAlignment?: string
+    horizontalArrangement?: unknown
     modifiers?: { $type: string; value: unknown }[]
   }) {
     const semantics = selectableProps(props.modifiers)
@@ -1117,6 +1263,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
         minSize: modifierOf(props.modifiers, "defaultMinSize"),
         background: modifierOf(props.modifiers, "background"),
         verticalAlignment: props.verticalAlignment,
+        horizontalArrangement: props.horizontalArrangement,
       },
       props.children,
     )
@@ -1247,6 +1394,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
       {
         testID: testID(props.modifiers),
         modifierTypes: props.modifiers?.map((modifier) => modifier.$type),
+        onSizeChanged: modifierOf(props.modifiers, "onSizeChanged"),
       },
       props.children,
     )
@@ -1352,6 +1500,7 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     DropdownMenu,
     DropdownMenuItem,
     ExtendedFloatingActionButton,
+    FilledIconToggleButton,
     FilterChip,
     FloatingActionButton,
     HorizontalDivider,
@@ -1361,11 +1510,13 @@ jest.mock("@expo/ui/jetpack-compose", () => {
     IconButton,
     LazyColumn,
     ListItem,
+    OutlinedButton,
     OutlinedTextField,
     RadioButton,
     RNHostView,
     Row,
     SegmentedButton,
+    Shape,
     SingleChoiceSegmentedButtonRow,
     Switch,
     Text,

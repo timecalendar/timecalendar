@@ -3,11 +3,7 @@ import type { PersonalEventRow } from "../store/workspaceRows"
 import { makeEventData } from "../testing/workspace"
 import type { WorkspaceEvent } from "../types"
 import { inOrder, splitEvents } from "./eventDates"
-import {
-  eventFieldsOfRow,
-  newEventStart,
-  toPersonalWorkspaceEvent,
-} from "./personalEvents"
+import { newEventStart, toPersonalWorkspaceEvent } from "./personalEvents"
 import { searchEvents } from "./searchEvents"
 
 const row = (overrides: Partial<PersonalEventRow> = {}): PersonalEventRow => ({
@@ -68,19 +64,6 @@ describe("the student's own events on the timetable", () => {
       expect(
         searchEvents(events, query, new Date("2026-12-14T07:00:00Z")),
       ).toMatchObject([{ personalId: "event-1" }])
-  })
-
-  it("open in the form with a missing text as null", () => {
-    expect(eventFieldsOfRow(row())).toEqual({
-      title: "Révisions",
-      color: "#4CAF50",
-      time: {
-        startsAt: new Date("2026-12-14T09:00:00.000Z"),
-        endsAt: new Date("2026-12-14T10:00:00.000Z"),
-      },
-      location: null,
-      description: null,
-    })
   })
 })
 

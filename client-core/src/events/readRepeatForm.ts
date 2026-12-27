@@ -13,7 +13,7 @@ import { openContent, type Series } from "./families"
 import type { EventFormValues } from "./form"
 import { openForEdit } from "./leavingPart"
 import { type DatesLeft, datesLeft, leftBy } from "./leftDates"
-import type { DateOfSeries } from "./openDate"
+import type { DateOfSeries, LoneEvent } from "./openDate"
 import { type Repeat, REPEAT_LIMITS } from "./repeat"
 import {
   choiceOf,
@@ -31,16 +31,25 @@ import type {
   SeriesEvent,
 } from "./seriesEdit"
 import { considerEdit } from "./seriesQuestion"
-import { dayOnForm, readFirstRule, ruleOnForm, timeOf } from "./typedChange"
+import {
+  dayOnForm,
+  dayShown,
+  readAgain,
+  readFirstRule,
+  ruleOnForm,
+  timeOf,
+} from "./typedChange"
 import { openWallClock, type ZoneClock } from "./zones"
+
+type ChangeForm = Extract<SeriesEdit, { do: "change" }>["form"]
 
 export type RepeatFormInput = {
   content: SeriesContent
   /** Null for a new event. */
   open: OpenDate | null
-  form: Extract<SeriesEdit, { do: "change" }>["form"]
+  form: Omit<ChangeForm, "zone">
   repeat: RepeatValues
-  /** The one of the student, for a rule that starts here. A series keeps its own. */
+  /** The one of the form, also for a rule that starts here. A series keeps its own. */
   zone: string
   clock: ZoneClock
 }
@@ -58,8 +67,12 @@ export type RepeatForm = {
   /** What is picked, or what the event has. Null is "Jamais". */
   choice: RepeatChoice | null
   end: RepeatEnd
+  /** The last day that the event has now, or had last. Null: it has no end. */
+  ownEnd: Day | null
   /** The day that the choices name: the one of the other dates, when this one was moved. */
   day: Day
+  /** The day of this date itself: its repetition cannot end before. */
+  start: Day
   /** The rule from this date on, for its words. Without its end when that one is wrong. */
   rule: Repeat | null
   /** Where an event that starts to repeat goes, when the picked days leave out its own. */
@@ -98,6 +111,8 @@ type ReadRule = (change: RuleChange) => {
   rule: Repeat | null
   /** The day that the form gives to the series. */
   day: Day
+  /** The day of the open date, which no end can come before. */
+  start: Day
   /** The same dates for each answer that is offered. Null when none is left. */
   left: (DatesLeft & { series: Series<SeriesEvent> }) | null
 }
@@ -106,11 +121,13 @@ type ReadRule = (change: RuleChange) => {
 const readerOfSeries =
   (
     opened: DateOfSeries,
-    form: RepeatFormInput["form"],
+    form: ChangeForm,
     context: Parameters<typeof changeSeries>[2],
   ): ReadRule =>
   (repeat) => {
-    const change = changeSeries(opened, { form, repeat }, context)
+    const { clock } = opened.series
+    const now = readAgain(opened, { form, repeat }, context.clock)
+    const change = changeSeries(opened, { form: now, repeat }, context)
     // The rule stays, and only this date can take its new time: the others keep theirs.
     const isLeftAlone = change.isTimeLeft && !change.isRuleChanged
     const series = isLeftAlone
@@ -120,14 +137,25 @@ const readerOfSeries =
     return {
       rule: ruleOnForm(opened, change),
       day: dayOfNumber(change.day),
+      start: dayOfNumber(dayShown(now.saved, clock)),
       left: series && left ? { ...left, series } : null,
     }
   }
 
-/** A rule for an event that shows once. */
+/** A rule for an event that shows once, or for a new one. */
 const readerOfLone =
-  (event: SeriesEvent, time: EventTime, day: Day, clock: ZoneClock): ReadRule =>
+  (
+    opened: LoneEvent | null,
+    form: ChangeForm,
+    day: Day,
+    clock: ZoneClock,
+  ): ReadRule =>
   (change) => {
+    const event = opened?.event ?? newEventOf(form.saved)
+    const now = opened
+      ? readAgain(opened, { form, repeat: change }, clock)
+      : form
+    const time = timeOf(now.saved)
     const { until: _, times: __, ...endless } = change
     const words = readFirstRule(event, time, endless, clock)
     const whole = readFirstRule(event, time, change, clock)
@@ -140,6 +168,7 @@ const readerOfLone =
     return {
       rule: words?.repeat ?? null,
       day,
+      start: day,
       left: series && left ? { ...left, series } : null,
     }
   }
@@ -161,23 +190,20 @@ function withWholeTime({
 }
 
 function openForm({ content, open, zone, clock, ...input }: RepeatFormInput) {
-  const form = withWholeTime(input.form)
+  const form = { ...withWholeTime(input.form), zone }
   const edit = { do: "change", form } as const
   const found = open && openForEdit({ content, open, edit, clock })?.found
   const opened = found?.opened
   if (opened && opened.series) {
-    const { repeat, clock: own } = opened.series
-    const start = dayOfNumber(dayIn(form.saved.startsAt, own))
-    const day = dayOfNumber(dayOnForm(opened, form.saved))
+    const { repeat } = opened.series
+    const day = dayOfNumber(dayOnForm(opened, form, clock))
     const read = readerOfSeries(opened, form, { all: found.all, clock })
-    return { form, found, repeat, start, day, read }
+    return { form, found, repeat, day, read }
   }
-  const time = timeOf(form.saved)
   const own = openWallClock(zone, clock) ?? { shownAt: (at: number) => at }
-  const day = dayOfNumber(dayIn(time.startsAt, own))
-  const event = opened?.event ?? newEventOf(form.saved)
-  const read = readerOfLone(event, time, day, clock)
-  return { form, found: found ?? null, repeat: null, start: day, day, read }
+  const day = dayOfNumber(dayIn(form.saved.startsAt, own))
+  const read = readerOfLone(opened ?? null, form, day, clock)
+  return { form, found: found ?? null, repeat: null, day, read }
 }
 
 /** What the end gives to the rule, or what is wrong with it. */
@@ -225,7 +251,7 @@ function isSameEnd(
  */
 export function readRepeatForm(input: RepeatFormInput): RepeatForm {
   const { repeat: values, zone, clock } = input
-  const { form, found, repeat, start, day, read } = openForm(input)
+  const { form, found, repeat, day, read } = openForm(input)
   const had = repeat && choiceOf(repeat)
   const choice = values.choice === undefined ? had : values.choice
   const nothing = {
@@ -244,8 +270,10 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
     const question = had && found && considerEdit(found, stop, clock).question
     return {
       ...nothing,
+      start: read({}).start,
       choice,
       end: values.end ?? NEVER,
+      ownEnd: null,
       stops: question && question.ask === "confirm" ? question : null,
       isChanged: had !== null,
       edit: had ? null : undefined,
@@ -267,6 +295,7 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
   const kept = read(parts)
   const ends = endsOf(kept)
   const { shown } = ends
+  const { start } = kept
   const end = values.end ?? (shown ? { by: "date", day: shown } : NEVER)
   const picked = values.end ? readEnd(values.end, start) : { change: {} }
   const wrongEnd = "error" in picked ? picked.error : null
@@ -299,6 +328,7 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
   const saved = isEndChanged ? change : parts
   return {
     ...nothing,
+    start,
     next: left?.next ?? [],
     dates: left?.dates
       ? {
@@ -309,6 +339,7 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
       : null,
     choice,
     end,
+    ownEnd: shown,
     rule,
     first,
     skips: rule && skipsOf(rule),
@@ -325,10 +356,36 @@ export function readRepeatForm(input: RepeatFormInput): RepeatForm {
   }
 }
 
+/**
+ * The same for an event that was deleted with its series while its form is open. `content`
+ * and `open` are what the form had last. It is saved as a new event, with all that the form
+ * shows of it. `ownEnd` stays the end that it had: a new event has none of its own.
+ */
+export function readDeletedRepeat(input: RepeatFormInput): RepeatForm {
+  const { choice, end, ownEnd, isChanged } = readRepeatForm(input)
+  const asNew = { ...input, open: null, repeat: { choice, end } }
+  return { ...readRepeatForm(asNew), ownEnd, isChanged }
+}
+
 function skipsOf({ unit, from }: Repeat): RepeatForm["skips"] {
   const number = numberOfDay(from)
   const date = dayOfMonth(number)
   if (unit === "month" && date > 28) return { unit, date }
   const isLeapDay = date === 29 && monthOf(number) % 12 === 1
   return unit === "year" && isLeapDay ? { unit, date } : null
+}
+
+/**
+ * What a page says of a rule that is still tried there, without its end, which has its own
+ * fields. The next dates stop with the event, but an end that is wrong hides none of them.
+ */
+export function readTriedRepeat(
+  read: (repeat: RepeatValues) => RepeatForm,
+  repeat: RepeatValues,
+): RepeatForm {
+  const form = read(repeat)
+  const { error, rule } = form
+  if (error !== null && error !== "noDates")
+    return read({ ...repeat, end: NEVER })
+  return { ...form, rule: rule && { ...rule, until: null } }
 }

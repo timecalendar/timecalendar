@@ -28,8 +28,10 @@ import {
   insertOldTask,
   insertPersonalEvent,
   readTaskRows,
+  saveEvents,
   screensToFollow,
 } from "@/test-support/task-database"
+import { BASKET, otherRule } from "@/test-support/weekly-series"
 
 import { useExamsWithoutClass, useTasksHub } from "./hooks"
 
@@ -203,6 +205,25 @@ it("shows the class, not an event of the student with the same id", async () => 
       tasks.map(({ owner }) => owner.title),
     ),
   ).toEqual(["Class C-1"])
+})
+
+it("lists the task of a series with no date left, under the title of its event", async () => {
+  // The task is older than the series: it was on the event before it repeated.
+  saveEvents({ rows: [{ ...BASKET, repeat: null }], marks: [] })
+  addTask(BASKET.uid, "Bring the shoes")
+  const lastDay = { event: BASKET.uid, day: "2026-10-15" }
+  saveEvents({
+    rows: [{ ...BASKET, repeat: otherRule({ until: lastDay.day }) }],
+    marks: [{ date: lastDay, hidden: true }],
+  })
+  const { result } = await renderHook(() => useTasksHub())
+  const { open, withoutClass } = result.current.groups
+  expect(
+    open.flatMap(({ tasks }) =>
+      tasks.map(({ item, owner }) => [owner.title, item.content]),
+    ),
+  ).toEqual([["Basketball", "Bring the shoes"]])
+  expect(withoutClass).toEqual([])
 })
 
 it("follows a refresh while the task list is open", async () => {

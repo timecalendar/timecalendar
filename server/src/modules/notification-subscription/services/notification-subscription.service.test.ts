@@ -50,6 +50,7 @@ describe("NotificationSubscriptionService", () => {
           isActive: true,
           locale: "fr",
           timezone: "Europe/Paris",
+          refreshesInBackground: false,
         },
         expect.arrayContaining([
           expect.objectContaining({ id: calendars[0].id }),
@@ -87,6 +88,7 @@ describe("NotificationSubscriptionService", () => {
           isActive: false,
           locale: "fr",
           timezone: "Europe/Paris",
+          refreshesInBackground: false,
         },
         [expect.objectContaining({ id: existingCalendar.id })], // Only existing calendar should be passed
         fcmToken,
@@ -119,6 +121,7 @@ describe("NotificationSubscriptionService", () => {
           isActive: true,
           locale: "fr",
           timezone: "Europe/Paris",
+          refreshesInBackground: false,
         },
         [], // Empty array should be passed
         fcmToken,
@@ -156,6 +159,7 @@ describe("NotificationSubscriptionService", () => {
           isActive: true,
           locale: "fr",
           timezone: "Europe/Paris",
+          refreshesInBackground: false,
         },
         [], // Should result in empty array
         fcmToken,
@@ -212,6 +216,7 @@ describe("NotificationSubscriptionService", () => {
           isActive: false,
           locale: "fr",
           timezone: "Europe/Paris",
+          refreshesInBackground: false,
         },
         [expect.objectContaining({ id: calendar.id })],
         fcmToken,

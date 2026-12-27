@@ -1,6 +1,7 @@
 import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
-import { PHONE_SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
+import { SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
 import type { ConfigContext, ExpoConfig } from "expo/config"
+import { createHash } from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 
@@ -181,7 +182,52 @@ const readStoredData = () => {
   ) as { entries?: { tag?: string }[] }
   const migration = journal.entries?.at(-1)?.tag
   if (!migration) throw new Error(`No last migration in ${MIGRATIONS}`)
-  return { syncFormat: PHONE_SYNC_FORMAT, migration }
+  return { syncFormat: SYNC_FORMAT, migration }
+}
+
+/**
+ * The Apple Watch app is in the builds of a channel when watch/channels.json says so
+ * (watch/README.md). `WATCH_APP=1` puts it in a build of the CI, which has no channel.
+ */
+const hasWatchApp = (channel: ReleaseOtaChannel | undefined): boolean => {
+  const isAsked = process.env.WATCH_APP === "1"
+  if (channel === undefined) return isAsked
+  if (isAsked)
+    throw new Error(
+      "WATCH_APP is for a build without a channel: a store build reads watch/channels.json",
+    )
+  // Read, because Expo hashes an import, also while the watch app is off.
+  const channels = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "watch/channels.json"), "utf8"),
+  ) as Record<string, unknown>
+  const isOn = channels[channel]
+  if (typeof isOn !== "boolean")
+    throw new Error(`watch/channels.json must say true or false for ${channel}`)
+  return isOn
+}
+
+// What the watch app is built from. Expo hashes the plugin itself.
+const WATCH_SOURCES = [
+  "app",
+  "widget",
+  "core/Package.swift",
+  "core/Sources",
+].map((source) => path.join(__dirname, "watch", source))
+
+/** The hash of the watch app: another watch app is another runtime version. */
+const hashWatchApp = (): string => {
+  const hash = createHash("sha1")
+  const add = (file: string) => {
+    if (path.basename(file).startsWith(".") || !fs.existsSync(file)) return
+    if (fs.statSync(file).isDirectory()) {
+      for (const name of fs.readdirSync(file).sort()) add(path.join(file, name))
+      return
+    }
+    hash.update(path.relative(__dirname, file))
+    hash.update(fs.readFileSync(file))
+  }
+  WATCH_SOURCES.forEach(add)
+  return hash.digest("hex")
 }
 
 export default ({ config }: ConfigContext): ExpoConfig => {
@@ -193,6 +239,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const backendEnvironmentCapability = parseBackendEnvironmentCapability(
     process.env.BACKEND_ENVIRONMENT_CAPABILITY,
   )
+  const isWatchAppIn = hasWatchApp(otaChannel)
   const appId = isPerf
     ? PERF_APPLICATION_ID
     : isDev
@@ -271,6 +318,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         // FCM background receive (ADR 026): remote-notification wakes the app for
         // background data messages so the top-level background handler can run.
         UIBackgroundModes: ["remote-notification"],
+        // Test builds keep the time of each background step (modules/background-start).
+        RecordsBackgroundSteps: backendEnvironmentCapability !== "production",
         // French is the app's primary market; English is the fallback. Both
         // localize the system permission strings via ./locales (InfoPlist.strings).
         CFBundleDevelopmentRegion: "fr",
@@ -333,6 +382,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Explicit Android Auto Backup + D2D allowlist (SQLite, MMKV, and legacy
       // v3 Flutter migration files; excludes Firebase/FCM prefs and caches).
       "./plugins/with-android-backup.js",
+      // The Apple Watch app and its widget. Listed only when they are in the build,
+      // because Expo hashes every plugin listed here, for both platforms.
+      // Before the schedule widgets: the last plugin changes the Xcode project first,
+      // and `prebuild --no-clean` must find the targets in the same order.
+      ...(isWatchAppIn ? ["./watch/app.plugin.js"] : []),
       // Home/lock screen schedule widgets (src/features/widgets). iOS: adds the
       // TimeCalendarWidget WidgetKit extension target and the
       // `group.<bundleIdentifier>` App Group on both targets, so each identity
@@ -489,6 +543,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       perfVariant: isPerf,
       backendEnvironmentCapability,
       ...(!isDev && { storedData: readStoredData() }),
+      ...(isWatchAppIn && { watchApp: hashWatchApp() }),
     },
     updates:
       isDev || otaChannel === undefined

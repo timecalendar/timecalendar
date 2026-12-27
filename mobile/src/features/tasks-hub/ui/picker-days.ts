@@ -1,11 +1,9 @@
-import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
-
 import {
   type AppLocale,
   type CalendarEvent,
   dayKey,
   epochDayOfKey,
+  formatDayAs,
   utcDayKey,
 } from "@/features/calendar/data"
 
@@ -26,17 +24,10 @@ export interface PickerDay {
   data: CalendarEvent[]
 }
 
-const LOCALES = { fr, en: enUS } as const
-
 /** "Lun. 14 déc." / "Mon 14 Dec" for a `yyyy-MM-dd` key. */
 export function formatPickerDay(key: string, locale: AppLocale): string {
   // Noon UTC of the key's day, formatted in UTC: the key's own date, always.
-  const label = formatInTimeZone(
-    new Date(`${key}T12:00:00.000Z`),
-    "UTC",
-    "EEE d MMM",
-    { locale: LOCALES[locale] },
-  )
+  const label = formatDayAs(`${key}T12:00:00.000Z`, "EEE d MMM", locale, "UTC")
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 

@@ -48,6 +48,14 @@ export const SYNC_QUEUE_CONCURRENCY = +(env.SYNC_QUEUE_CONCURRENCY ?? 10)
  */
 export const SYNC_CALENDARS_CRON = env.SYNC_CALENDARS_CRON ?? ""
 
+/**
+ * Starts the phones that can refresh in the background: `content-available` on
+ * the alerts about the timetable, and one message a day that shows nothing.
+ */
+export const BACKGROUND_REFRESH_ENABLED = isEnvTrue(
+  env.BACKGROUND_REFRESH_ENABLED,
+)
+
 const parsePositiveInt = (value: string | undefined, fallback: number) => {
   if (value === undefined || value.trim() === "") return fallback
   const parsed = Number(value)

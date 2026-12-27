@@ -11,6 +11,7 @@ import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core"
 import {
   checklistItems,
   classMarks,
+  dateMarks,
   personalEvents,
   subjectOverrides,
   userCalendars,
@@ -36,12 +37,7 @@ interface FieldsHere {
   owner: TaskOwner
 }
 
-/**
- * An event that repeats, of the format 2 of an account: this version has no place for it.
- * `sync_unknown` keeps it as it came, no screen shows it, and it is sent back untouched.
- */
-type FieldWithoutPlace = "repeat" | "partOf"
-export type RecordKind = Exclude<KindName, "dateMark">
+export type RecordKind = KindName
 
 /**
  * The fields of each kind. One that accepts `null` can be cleared, and a missing
@@ -50,9 +46,7 @@ export type RecordKind = Exclude<KindName, "dateMark">
  */
 export type RecordFields = {
   [Kind in RecordKind]: {
-    [
-      Field in Exclude<keyof FieldsByKind[Kind], FieldWithoutPlace>
-    ]: Field extends keyof FieldsHere
+    [Field in keyof FieldsByKind[Kind]]: Field extends keyof FieldsHere
       ? FieldsHere[Field]
       : FieldsByKind[Kind][Field]
   }
@@ -83,6 +77,7 @@ export interface RecordDetails {
      */
     owner?: null
   }
+  dateMark: Record<never, never>
 }
 
 /** Created with an id of their own, and deleted. The others are only emptied. */
@@ -120,6 +115,10 @@ export const ID_PADDING =
   "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 export const trimmedId = (column: AnySQLiteColumn): SQL<string> =>
   sql<string>`trim(${column}, ${ID_PADDING})`
+
+/** The series that a changed date names, written as in `personal_events_part_of_idx`. */
+export const eventOfPartOf = (column: AnySQLiteColumn): SQL<string> =>
+  sql<string>`(${column} ->> 'event')`
 
 const isText = (value: unknown) => typeof value === "string"
 const isYesOrNo = (value: unknown) => typeof value === "boolean"
@@ -236,6 +235,27 @@ const isInstant = (value: unknown) =>
 const isObject = (value: unknown): value is Row =>
   value !== null && typeof value === "object" && !Array.isArray(value)
 
+/**
+ * Any object, also one of a later version: the reading says whether it is understood. A
+ * rule that this version refused would be lost at the next edit of the event.
+ */
+const anyObject = (name: string): FieldColumns => ({
+  accepts: isObject,
+  read: (row) => readJsonObject(row[name]),
+  write: (value) => ({ [name]: value === null ? null : JSON.stringify(value) }),
+})
+
+/** The date that a mark is about, in two columns. */
+const date: FieldColumns = {
+  accepts: (value) =>
+    isObject(value) && isText(value.event) && isText(value.day),
+  read: ({ event, day }) => (event == null ? null : { event, day }),
+  write: (value) => {
+    const { event, day } = value as RecordFields["dateMark"]["date"]
+    return { event, day }
+  },
+}
+
 const time: FieldColumns = {
   accepts: (value) =>
     isObject(value) && isInstant(value.startsAt) && isInstant(value.endsAt),
@@ -340,6 +360,8 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
       location: column("location"),
       description: column("description"),
       exam: column("exam", isExamMark),
+      repeat: anyObject("repeat"),
+      partOf: anyObject("partOf"),
     },
     neverCleared: new Set(["title", "color", "time"]),
     details: ["exportedAt"],
@@ -358,7 +380,22 @@ export const KIND_TABLES: Readonly<Record<RecordKind, KindTable>> = {
     neverCleared: new Set(["owner", "text", "done", "position"]),
     details: ["order", "createdAt", "updatedAt", "deletedAt"],
   },
+  dateMark: {
+    table: dateMarks,
+    id: dateMarks.id,
+    idColumn: "id",
+    fields: { date, hidden: column("hidden", isYesOrNo) },
+    neverCleared: new Set(["date", "hidden"]),
+    details: [],
+  },
 }
+
+/** Emptied, never deleted: an edit of one that has no row yet writes it. */
+export const NATURAL_KINDS: ReadonlySet<RecordKind> = new Set([
+  "subject",
+  "classMark",
+  "dateMark",
+])
 
 export type FieldState = "cleared" | "unset"
 

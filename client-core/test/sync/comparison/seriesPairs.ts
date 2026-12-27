@@ -502,7 +502,15 @@ export function judgeJoining(
 
   // What the device had, under the names of the account, then what the account had.
   const expected = new Map<string, Item>()
+  const allEvents = [...here, ...there].filter(({ kind }) => kind === EVENT)
+  /** A mark whose family has no event on either side: it goes away. */
+  const isLost = (one: Item) =>
+    one.kind === "dateMark" &&
+    !theirs.has(keyOf(one)) &&
+    !allEvents.some(({ record }) => record === dateNamed(one)?.event) &&
+    !familiesOf(allEvents).has(dateNamed(one)?.event ?? "")
   for (const one of here) {
+    if (isLost(one)) continue
     const moved = renameNow(one)
     const record = one.kind === EVENT ? eventNow(one.record) : moved.record
     const owner = ownerOf(one)

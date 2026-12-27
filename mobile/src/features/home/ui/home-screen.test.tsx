@@ -36,7 +36,7 @@ import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 import i18n from "@/i18n"
 import { inAccount } from "@/test-support/in-account"
 import { usePlatform } from "@/test-support/platform"
-import { dateKey } from "@/test-support/weekly-series"
+import { dateKey, inSeries } from "@/test-support/weekly-series"
 import { Spacing } from "@/theme"
 import { WorkspaceProvider } from "@/workspace"
 
@@ -790,17 +790,22 @@ describe("what Home says about the account", () => {
   }
 
   it.each([
-    ["en", "sessionEnded", "Updated 09:12 · Sync paused"],
-    ["en", "updateRequired", "Updated 09:12 · Sync paused"],
-    ["fr", "sessionEnded", "Mis à jour à 09:12 · Synchronisation en pause"],
-    ["fr", "updateRequired", "Mis à jour à 09:12 · Synchronisation en pause"],
+    ["en", "sessionEnded", ["Updated 09:12", "Sync paused"]],
+    ["en", "updateRequired", ["Updated 09:12", "Sync paused"]],
+    ["fr", "sessionEnded", ["Mis à jour à 09:12", "Synchronisation en pause"]],
+    [
+      "fr",
+      "updateRequired",
+      ["Mis à jour à 09:12", "Synchronisation en pause"],
+    ],
   ] as const)(
     "in %s, says that sync is paused: %s",
-    async (language, status, text) => {
+    async (language, status, texts) => {
       await i18n.changeLanguage(language)
       setDay()
       await openHome({ state: STATES[status] })
-      expect(screen.getByTestId("home-sync-paused")).toHaveTextContent(text)
+      const line = within(screen.getByTestId("home-sync-paused"))
+      for (const text of texts) expect(line.getByText(text)).toBeOnTheScreen()
       await fireEvent.press(screen.getByTestId("home-sync-paused"))
       expect(mockPush).toHaveBeenCalledWith("/account")
     },
@@ -946,6 +951,35 @@ describe("the menu of a class on Home, on Android", () => {
     await fireEvent.press(screen.getByTestId("menu-action-edit"))
     expect(mockPush).toHaveBeenLastCalledWith("/personal-event-form?uid=gym")
   })
+
+  it.each([
+    ["offers to edit", inSeries(), true],
+    [
+      "does not edit, when it cannot read its rule,",
+      inSeries({ rule: null }),
+      false,
+    ],
+  ])(
+    "%s a date of a series, and says that it repeats",
+    async (_, series, isEdited) => {
+      setEvents([
+        makeEvent(
+          "practice",
+          new Date(2026, 11, 11, 15),
+          new Date(2026, 11, 11, 16),
+          { identity: { uid: "practice", source: "personal" }, series },
+        ),
+      ])
+      await render(<HomeScreen />)
+      expect(
+        screen.getByTestId("home-event-practice").props.accessibilityLabel,
+      ).toMatch(/repeats/)
+      await longPress("practice")
+      expect(screen.getByTestId("menu-action-open")).toBeOnTheScreen()
+      expect(screen.getByTestId("menu-action-share")).toBeOnTheScreen()
+      expect(screen.queryByTestId("menu-action-edit") !== null).toBe(isEdited)
+    },
+  )
 
   it("opens and edits the date that was pressed, not the whole series", async () => {
     const practice = (day: string, hour: number) =>

@@ -1,3 +1,4 @@
+import { ACCOUNT_LIMITS } from "../../limits"
 import {
   isKnownKind,
   KINDS,
@@ -44,6 +45,10 @@ const replaceRows = (
 
 const isAbout = (row: QueueRow, field: string) =>
   row.action !== "delete" && row.fields.includes(field)
+
+/** A change of these fields says all that this row says. A deletion says no value. */
+const isWithin = (row: QueueRow, names: readonly string[]) =>
+  row.action === "delete" || row.fields.every((field) => names.includes(field))
 
 /**
  * The version of this field that the device wrote itself, if any. What another
@@ -116,28 +121,11 @@ const isLeftOut = (
   action === "create" && (accepted ?? 0) > position && !fields.includes(field)
 
 /**
- * What a repair says of itself. It has no time: nobody typed it, so it never wins
- * over an edit. When it replaces an edit that still waits, that one was typed, and
- * gives its time. It saw no more than what may hide another value of the same field.
+ * A repair has no time: nobody typed it, so it never wins over an edit. When it replaces
+ * an edit that still waits, that one was typed, and gives its time.
  */
-const asRepair = (
-  field: string,
-  {
-    position,
-    own,
-    before,
-    leftOut,
-  }: { position: number } & Record<
-    "own" | "before" | "leftOut",
-    readonly QueueRow[]
-  >,
-): Pick<QueueRow, "at" | "seen"> => ({
-  at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,
-  seen: Math.max(
-    Math.min(getSeen(position, own), ...leftOut.map(({ seen }) => seen)),
-    getOwnVersion(own, field),
-  ),
-})
+const getRepairTime = (before: readonly QueueRow[]): QueueRow["at"] =>
+  before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null
 
 /** One row for each field. */
 function setFields(
@@ -157,7 +145,10 @@ function setFields(
     const before = own.filter(
       (row) => !(row.action === "create" && isOnlyHere(row)),
     )
-    const leftOut = rows.filter((row) => isLeftOut(row, field, position))
+    // Whoever types saw what the screen showed. A repair saw nothing.
+    const leftOut = isRepair
+      ? rows.filter((row) => isLeftOut(row, field, position))
+      : []
     return replaceRows(
       {
         kind,
@@ -165,9 +156,12 @@ function setFields(
         id: newId(),
         action: "set",
         fields: [field],
-        at: now,
-        seen: Math.max(position, getOwnVersion(rows, field)),
-        ...(isRepair && asRepair(field, { position, own, before, leftOut })),
+        at: isRepair ? getRepairTime(before) : now,
+        // No more than what may hide another value of this field on the screen.
+        seen: Math.max(
+          Math.min(getSeen(position, own), ...leftOut.map(({ seen }) => seen)),
+          getOwnVersion(own, field),
+        ),
       },
       { replaced: before, removed: before.filter(isOnlyHere) },
     )
@@ -211,9 +205,7 @@ function addAgain(
       ...createAgain(creation, rows, changed, newId),
       ...setFields(edit, context),
     ]
-  const replaced = rows.filter((row) =>
-    row.fields.every((field) => changed.includes(field)),
-  )
+  const replaced = rows.filter((row) => isWithin(row, changed))
   return [
     ...replaceRows(
       {
@@ -246,19 +238,37 @@ const getSeen = (position: number, rows: readonly QueueRow[]) =>
 const isOf = (ref: RecordRef) => (row: QueueRow) => keyOf(row) === keyOf(ref)
 
 /**
- * The tasks of a deleted event that the account may have on another owner: it did not
- * take their move to this event, whose deletion does not reach them there. Also when the
- * creation of the task waits too: it may be in the account, and only its answer lost.
+ * The tasks that the student saw on the event. The account may have another one there,
+ * which this device hides, moved or lost: it is offered back with the event (D02).
+ */
+const getShownTasks = (
+  { kind }: RecordRef,
+  records: Context["records"],
+): readonly string[] =>
+  kind === "personalEvent"
+    ? records
+        .filter((one) => one.kind === "task")
+        .slice(0, ACCOUNT_LIMITS.shownTasks)
+        .map(({ record }) => record)
+    : []
+
+/**
+ * The tasks of a deleted event that the account may have on another owner, each with its
+ * move to this event, which the account did not take: the deletion of the event does not
+ * reach them there. Also when the creation of the task waits too: it may be in the
+ * account, and only its answer lost.
  */
 const getMovedTasks = (
   event: RecordRef,
   { records, rows }: Pick<Context, "records" | "rows">,
-): readonly RecordRef[] =>
-  records.filter(
-    (one) =>
-      keyOf(one) !== keyOf(event) &&
-      rows.filter(isOf(one)).some((row) => isMove(row) && isOnlyHere(row)),
-  )
+): readonly { readonly task: RecordRef; readonly move: QueueRow }[] =>
+  records.flatMap((task) => {
+    if (keyOf(task) === keyOf(event)) return []
+    const move = rows
+      .filter(isOf(task))
+      .findLast((row) => isMove(row) && isOnlyHere(row))
+    return move ? [{ task, move }] : []
+  })
 
 function queueRows(
   edit: Parameters<QueueEdit>[0],
@@ -283,9 +293,7 @@ function queueRows(
     const fields = Object.keys(edit.fields)
     // The rows of an item that was lost may hold other fields. The server throws
     // away what is replaced, and a copy of this device would keep its value.
-    const replaced = rows.filter((row) =>
-      row.fields.every((field) => fields.includes(field)),
-    )
+    const replaced = rows.filter((row) => isWithin(row, fields))
     return replaceRows(
       {
         ...head,
@@ -305,6 +313,8 @@ function queueRows(
     ref: RecordRef,
     replaced: readonly QueueRow[],
     removed: readonly QueueRow[],
+    fields: readonly string[],
+    move?: QueueRow,
   ) =>
     replaceRows(
       {
@@ -313,15 +323,17 @@ function queueRows(
         record: ref.record,
         id: newId(),
         action: "delete",
-        fields: [],
+        fields,
+        ...(move && { at: move.at }),
         seen: getSeen(memory.position, replaced),
       },
       { replaced, removed },
     )
   return [
-    ...deleteOne(edit, rows, rows),
-    ...getMovedTasks(edit, context).flatMap((task) =>
-      deleteOne(task, rows.filter(isOf(task)), []),
+    ...deleteOne(edit, rows, rows, getShownTasks(edit, records)),
+    // The student deleted the event: a later move of the task elsewhere stays (D02).
+    ...getMovedTasks(edit, context).flatMap(({ task, move }) =>
+      deleteOne(task, rows.filter(isOf(task)), [], ["owner"], move),
     ),
   ]
 }

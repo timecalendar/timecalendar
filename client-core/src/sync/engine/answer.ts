@@ -212,18 +212,15 @@ function keepRefusedOfMerged(
   }
 }
 
-/**
- * What the server answered to each change. Returns the items that are deleted,
- * also when their record did not come with the answer.
- */
+/** What the server answered to each change. Returns those that say `gone`. */
 function applyResults(
   context: Context,
   changes: readonly AnyChange[],
   results: readonly ChangeResult[],
-): readonly RecordRef[] {
+): readonly AnyChange[] {
   const { draft } = context
   const byId = new Map(changes.map((change) => [change.id, change]))
-  const gone: RecordRef[] = []
+  const gone: AnyChange[] = []
   for (const result of results) {
     const change = byId.get(result.id)
     if (!change) continue
@@ -242,7 +239,7 @@ function applyResults(
           draft.enqueue(renew(row, context.newId()))
         break
       case "gone":
-        gone.push({ kind: change.kind, record: change.record })
+        gone.push(change)
         break
       case "merged":
         keepRefusedOfMerged(context, change, result)
@@ -352,6 +349,23 @@ export function getRefsToAnswer(
   ]
 }
 
+/** The fields of each change where the account keeps another value, as this answer says. */
+const getNotTaken = (
+  queue: readonly QueueRow[],
+  results: readonly ChangeResult[],
+): ReadonlyMap<string, readonly string[]> => {
+  const answers = new Map(results.map((result) => [result.id, result]))
+  return new Map(
+    queue.flatMap(({ id, fields }) => {
+      const answer = answers.get(id)
+      if (answer?.status === "older") return [[id, fields] as const]
+      return answer?.status === "ok" && answer.older
+        ? [[id, answer.older] as const]
+        : []
+    }),
+  )
+}
+
 /**
  * What one page changes on this device, in one transaction with its position.
  * `snapshot` was read after the answer: the student may have written meanwhile.
@@ -382,10 +396,19 @@ export function applyPage(
     return { ...here, ...withoutFieldsOf(later, next.fields ?? {}) }
   }
   const deleted = records.filter(isDeletion)
-  const isTold = new Set(deleted.map(keyOf))
+  const isDeleted = new Set(deleted.map(keyOf))
+  // `gone` names one change, and its item comes with it. A copied phone may send one that
+  // a deletion replaced on the other phone, while the account still has the item: then only
+  // this change is over. An item that does not come was deleted long ago, or merged.
   applyDeletions({
     draft,
-    deleted: [...deleted, ...gone.filter((ref) => !isTold.has(keyOf(ref)))],
+    deleted: [
+      ...deleted,
+      ...gone.filter(
+        (ref) => !isDeleted.has(keyOf(ref)) && !comes.has(keyOf(ref)),
+      ),
+    ],
+    over: gone.filter((ref) => comes.has(keyOf(ref))),
     find,
     findComing: (ref) => coming.get(keyOf(ref))?.fields,
     isCut: more,
@@ -393,6 +416,13 @@ export function applyPage(
     newId,
   })
   for (const record of live) receive(context, record)
+  // It goes with its event, which is deleted here. Until then the item shows a text that
+  // the account may have replaced, and nothing says it later.
+  const keptBack = new Map(
+    live
+      .filter((record) => isEventDeletedHere(draft.queue, record))
+      .map((record) => [keyOf(record), find(record)]),
+  )
   draft.unqueue(
     draft.queue.filter(
       ({ accepted }) => accepted !== null && accepted <= position,
@@ -403,6 +433,8 @@ export function applyPage(
     offers: snapshot.offers,
     records: snapshot.records,
     queue: snapshot.queue,
+    keptBack,
+    notTaken: getNotTaken(snapshot.queue, results),
     now,
   })
   return draft.getOperations()

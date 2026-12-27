@@ -161,7 +161,19 @@ describe("a series when a device joins", () => {
   const DIFFERENCES = [
     { ...series, field: "repeat", onDevice: RULE, inAccount: rule },
     { ...changed, field: "partOf", onDevice: DATE, inAccount: null },
-    { ...mark, field: "hidden", onDevice: true, inAccount: false },
+    {
+      ...mark,
+      field: "hidden",
+      onDevice: true,
+      inAccount: false,
+      date: {
+        // The rule of the account does not give it.
+        startsAt: null,
+        question: "changed",
+        onDevice: "changed",
+        inAccount: "shown",
+      },
+    },
   ].map((one) => ({ ...one, name: DENTIST.title }))
   const other = account(50, [
     stored(series.kind, series.record, 30, { ...DENTIST, repeat: rule }),
@@ -212,19 +224,28 @@ describe("a series when a device joins", () => {
       )
       expect(result.sheet?.notKept).toEqual(result.differences)
       const said = result.differences.filter(({ kind }) => kind === mark.kind)
-      const name = said[0]?.name
-      expect(said).toEqual([{ ...DIFFERENCES[2], name }])
-      return name
+      expect(said).toMatchObject([
+        { ...mark, field: "hidden", onDevice: true, inAccount: false },
+      ])
+      return said[0]?.name
     }
 
     it.each([
-      ["before it", 30, inBoth],
-      ["after it", 32, inBoth],
       ["before it, and is new here", 30, markOnly],
       ["after it, and is new here", 32, markOnly],
     ])("when the event comes %s", async (_, version, records) => {
       const event = stored(series.kind, series.record, version, renamed)
       expect(await getName(records, event)).toBe(title)
+    })
+
+    it.each([
+      ["before it", 30],
+      ["after it", 32],
+    ])("by no title when each side has its own, %s", async (_, version) => {
+      const event = stored(series.kind, series.record, version, renamed)
+      expect(await getName(inBoth, event)).toBeNull()
+      const same = stored(series.kind, series.record, version, FIELDS.series)
+      expect(await getName(inBoth, same)).toBe(FIELDS.series.title)
     })
 
     it("only when there is one: never received, or deleted", async () => {
@@ -254,14 +275,20 @@ describe("a series when a device joins", () => {
   })
 
   it.each([true, false])(
-    "asks nothing for a mark alone: %s",
+    "asks nothing for a mark alone, which goes only to an account with its series: %s",
     async (hidden) => {
-      const { result, after } = await compareWith(
-        { records: [item(mark.kind, mark.record, { date: DATE, hidden })] },
-        account(50, []),
+      const records = [item(mark.kind, mark.record, { date: DATE, hidden })]
+      const without = await compareWith({ records }, account(50, []))
+      expect(without.result.sheet).toBeNull()
+      expect(without.after.queue).toEqual([])
+      expect(without.after.records).toEqual([])
+
+      const beside = await compareWith(
+        { records },
+        account(50, [stored(series.kind, series.record, 1, FIELDS.series)]),
       )
-      expect(result.sheet).toBeNull()
-      expect(after.queue).toHaveLength(1)
+      expect(beside.result.sheet).toBeNull()
+      expect(beside.after.queue).toMatchObject([mark])
     },
   )
 })

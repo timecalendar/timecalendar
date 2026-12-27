@@ -3,17 +3,22 @@ import {
   type DatedContent,
   type DatedEvent,
   familyOf,
+  findAgain,
   findDate,
+  findShown,
   firstDate,
   intlClock,
   nextDate,
   readDateOf,
+  type SeenDate,
   type ShownDate,
+  stateOfSeen,
 } from "@timecalendar/client-core/events"
 import { taskCountOf } from "@timecalendar/client-core/tasks"
 import type { DateMarkRow, PersonalEventRow } from "../store/workspaceRows"
 import type { WorkspaceEvent } from "../types"
 import {
+  browserClock,
   type DateRange,
   eventInterval,
   findWeekWithEvents,
@@ -174,6 +179,44 @@ export function eventAtDate(
   const date = findDate(events.series, { event: id, day }, intlClock)
   return date && withTasks(events)(date)
 }
+
+/** An event that does not repeat, for the search of a date. */
+const datedOnce = (id: string, event: WorkspaceEvent): SeriesEvent => ({
+  id,
+  time: { startsAt: new Date(event.start), endsAt: new Date(event.end) },
+  event,
+})
+
+/** Where the event of this date can be found, also when it shows once. */
+const contentFor = (
+  { once, series }: TimetableEvents,
+  { event: id }: SeenDate,
+): TimetableEvents["series"] => {
+  const key = keyOfDate({ id })
+  const event = once.find((own) => own.key === key)
+  if (!event) return series
+  return { ...series, events: [...series.events, datedOnce(id, event)] }
+}
+
+/**
+ * The date that was open, where it is now. Another date never takes its place. `isAway`: it
+ * was missing just before, or an edit of this page just named it.
+ */
+export function dateStillShown(
+  events: TimetableEvents,
+  seen: SeenDate,
+  isAway = false,
+): WorkspaceEvent | undefined {
+  const find = isAway ? findAgain : findShown
+  const date = find(contentFor(events, seen), seen, browserClock)
+  if (!date) return undefined
+  const { event, repeat, partOf } = date.event
+  return repeat || partOf ? withTasks(events)(date) : event
+}
+
+/** Whether something of a date that is not found still shows, for the words. */
+export const isStillThere = (events: TimetableEvents, seen: SeenDate) =>
+  stateOfSeen(contentFor(events, seen), seen, browserClock).is !== "gone"
 
 /**
  * Where the tasks of each event of a series are, by its id: on its first date that still

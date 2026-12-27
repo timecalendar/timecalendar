@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react-native"
+import { fireEvent, render } from "@testing-library/react-native"
 import { createElement, type ReactNode } from "react"
 import type { TestInstance } from "test-renderer"
 
@@ -140,6 +140,18 @@ function knownViolations(story: string, platform: string): string[] {
     .map((known) => `${known.element} ${known.problem}`)
 }
 
+// A part that measures its room draws its controls after that.
+async function giveRoom(root: TestInstance) {
+  const waiting = root.queryAll(
+    (node) => Boolean(node.props.onLayout) && node.children.length === 0,
+  )
+  for (const node of waiting) {
+    await fireEvent(node, "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 372, height: 48 } },
+    })
+  }
+}
+
 describe("gallery registry", () => {
   it("keeps meta ids, titles and story ids unique", () => {
     expect(duplicates(galleryModules.map((m) => m.default.id))).toEqual([])
@@ -207,6 +219,7 @@ describe.each(["ios", "android"] as const)("gallery stories on %s", (os) => {
       "renders %s with accessible controls beyond the known violations",
       async (id, entry) => {
         const view = await render(createElement(GalleryStoryContent, { entry }))
+        await giveRoom(view.container)
         expect(consoleError).not.toHaveBeenCalled()
         const violations = accessibilityViolations(view.container)
         const known = knownViolations(id, os)

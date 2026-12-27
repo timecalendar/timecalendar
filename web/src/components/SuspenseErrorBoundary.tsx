@@ -2,7 +2,7 @@ import ErrorOutlineRounded from "@mui/icons-material/ErrorOutlineRounded"
 import Box from "@mui/material/Box"
 import Button from "@mui/material/Button"
 import CircularProgress from "@mui/material/CircularProgress"
-import { useQueryClient } from "@tanstack/react-query"
+import { type QueryKey, useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, Suspense } from "react"
 import { ErrorBoundary } from "react-error-boundary"
 import { useTranslation } from "react-i18next"
@@ -18,6 +18,8 @@ export type SuspenseErrorBoundaryProps = {
   errorDescription?: ReactNode
   /** Values that, when changed, clear a caught error (e.g. a route param). */
   resetKeys?: unknown[]
+  /** The only queries that a retry resets. Without it: all of them. */
+  retryQueryKey?: QueryKey
 }
 
 /**
@@ -32,6 +34,7 @@ export const SuspenseErrorBoundary = ({
   errorTitle,
   errorDescription,
   resetKeys,
+  retryQueryKey,
 }: SuspenseErrorBoundaryProps) => {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -40,7 +43,7 @@ export const SuspenseErrorBoundary = ({
     <ErrorBoundary
       resetKeys={resetKeys}
       onReset={() => {
-        void queryClient.resetQueries()
+        void queryClient.resetQueries({ queryKey: retryQueryKey })
       }}
       fallbackRender={({ resetErrorBoundary }) => (
         <EmptyState

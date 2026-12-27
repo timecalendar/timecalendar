@@ -144,6 +144,7 @@ describe("whether to offer signing in", () => {
     sync: { enabled: true, minimumVersion: null },
     signIn: { offered, minimumVersion: null },
     newAccounts: { enabled: true },
+    repeat: { offered: !offered, minimumVersion: null },
   })
   beforeEach(() => configure({}, 500))
 

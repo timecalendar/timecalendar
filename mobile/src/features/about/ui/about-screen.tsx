@@ -19,10 +19,10 @@ import {
   readUpdateInfo,
   type UpdateInfo,
 } from "@/features/about/data"
+import { resolveLocale, withRank } from "@/features/calendar/data/format"
 import { recordUnknownError } from "@/firebase"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
-const UNKNOWN_VALUE = "—"
 const CONTACT_URL = "mailto:hello@timecalendar.app"
 const SAMUEL_URL = "https://www.samuelprak.fr/"
 const EDDY_URL = "https://www.eddymonnot.com/"
@@ -32,11 +32,12 @@ function formatUpdatePublishedAt(
   locale: string,
   uses24HourClock: boolean | null,
 ): string {
-  return new Intl.DateTimeFormat(locale, {
+  const text = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",
     ...(uses24HourClock === null ? {} : { hour12: !uses24HourClock }),
   }).format(date)
+  return withRank(text, resolveLocale(locale))
 }
 
 function buildUpdateRows(
@@ -77,7 +78,7 @@ function buildUpdateRows(
           ? t("about.updates.off")
           : info.channel.kind === "named"
             ? info.channel.name
-            : UNKNOWN_VALUE,
+            : t("about.version.unavailable"),
       testID: "about-channel",
     },
     {
@@ -86,7 +87,7 @@ function buildUpdateRows(
       value:
         info.runtimeVersion.kind === "known"
           ? info.runtimeVersion.value
-          : UNKNOWN_VALUE,
+          : t("about.version.unavailable"),
       testID: "about-runtime-version",
     },
   )

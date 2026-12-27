@@ -4,6 +4,7 @@ import {
   scopeOf,
   type SeriesAnswer,
   type SeriesDeed,
+  type SeenDate,
   type SeriesRequest,
 } from "@timecalendar/client-core/events"
 import {
@@ -15,16 +16,17 @@ import {
   useState,
 } from "react"
 import { useTranslation } from "react-i18next"
-import { useToast } from "@/lib/useToast"
+import { browserClock } from "../../business/dateHelpers"
 import { doneMessage, questionTitle } from "../../business/scopeWords"
-import type { EventSelection } from "../../business/useEventSelection"
 import { workspaceActions } from "../../store/calendarStore"
 import { SeriesAnswersUI } from "./SeriesAnswersUI"
 import { SeriesQuestionUI } from "./SeriesQuestionUI"
+import { NEW_FOR_MS } from "./useSaveGuard"
 
 /** A page over the one of a sheet, which stays under it as it was. */
 export type SheetPage = {
   title: ReactNode
+  subtitle?: string
   children: ReactNode
   actions: ReactNode
   onBack: () => void
@@ -36,7 +38,13 @@ export type SeriesQuestionOptions = {
   title: string
   /** The question goes away with this opening of the sheet. */
   session: number
-  selection: Pick<EventSelection, "follow">
+  /** The date as the sheet under the question shows it now. */
+  seen: SeenDate | null
+  /**
+   * The date is not there now, or was lost: a question from before writes nothing. The
+   * write alone would take the date that came back in its place.
+   */
+  isOver: boolean
   onSaved: (message: string, undo: () => Promise<unknown>) => void
 }
 
@@ -47,12 +55,9 @@ type Pending = {
   session: number
   /** How many times it was asked: other numbers are a new question. */
   times: number
-  /** Asked again a moment ago: a second press was for the question before. */
+  /** Asked a moment ago: a second press was for the page or the question before. */
   isNew: boolean
 }
-
-/** How long a question that changed takes no answer. */
-const NEW_FOR_MS = 500
 
 /**
  * Changes or deletes dates of a series: asks which ones, when there is a choice, then
@@ -62,17 +67,20 @@ export function useSeriesQuestion({
   deed,
   title,
   session,
-  selection,
+  seen,
+  isOver,
   onSaved,
 }: SeriesQuestionOptions): {
-  /** Resolves once the question shows, or once all is written. */
-  start: (request: SeriesRequest) => Promise<void>
+  /**
+   * Resolves once the question shows, or once all is written. True when it was written
+   * without a question.
+   */
+  start: (request: SeriesRequest) => Promise<boolean>
   page: SheetPage | null
   /** The button that asks, which gets the focus back. */
   openerRef: RefObject<HTMLButtonElement | null>
 } {
   const { t } = useTranslation("calendar")
-  const toast = useToast()
   const titleId = useId()
   const openerRef = useRef<HTMLButtonElement>(null)
   const isWriting = useRef(false)
@@ -98,23 +106,35 @@ export function useSeriesQuestion({
     setBacks((count) => count + 1)
   }
 
+  /** The question stays on its day, and the date can have another event since. */
+  const latestOf = (request: SeriesRequest): SeriesRequest =>
+    seen && browserClock.isSameDay(seen.shownAt, request.shownAt)
+      ? { ...request, ...seen }
+      : request
+
+  /** Never without a word: it is not the date that the student saw. */
+  const refuse = () => {
+    workspaceActions.sayEventChanged()
+    goBack()
+  }
+
   const write = async (
     request: SeriesRequest,
     asked: AskedQuestion,
     answer: SeriesAnswer,
     times: number,
-  ) => {
+  ): Promise<boolean> => {
     const result = await workspaceActions.editSeries(request, asked, answer)
     // The student was told, and the question stays.
-    if (!result) return
+    if (!result) return false
     if (result.status === "saved") {
-      selection.follow(result.shown)
       const scope = scopeOf(asked.question, answer) ?? { dates: 1 }
-      return onSaved(doneMessage(t, deed, scope), result.undo)
+      onSaved(doneMessage(t, deed, scope), result.undo)
+      return true
     }
     const again = result.asked
-    if (again && again.question.ask !== "nothing")
-      return setPending({
+    if (again && again.question.ask !== "nothing") {
+      setPending({
         request,
         asked: again,
         answer: pickIn(again.question, answer),
@@ -122,27 +142,44 @@ export function useSeriesQuestion({
         times: times + 1,
         isNew: true,
       })
-    // Never written without a word: it is not the date that the student saw.
-    toast.error(t("storage.notSaved.eventChanged"))
-    goBack()
+      return false
+    }
+    refuse()
+    return false
   }
 
   const start = async (request: SeriesRequest) => {
+    isWriting.current = false
     const saved = await workspaceActions.askSeries(request)
-    if (!saved) return
+    if (!saved) return false
     const asked = saved.value
-    if (!asked) return toast.error(t("storage.notSaved.eventChanged"))
+    if (!asked) {
+      workspaceActions.sayEventChanged()
+      return false
+    }
     const answer = pickIn(asked.question)
     if (asked.question.ask === "nothing")
       return write(request, asked, answer, 0)
-    setPending({ request, asked, answer, session, times: 0, isNew: false })
+    setPending({
+      request,
+      asked,
+      answer,
+      session,
+      times: 0,
+      isNew: true,
+    })
+    return false
   }
 
-  const confirm = async ({ request, asked, answer, times, isNew }: Pending) => {
+  const confirm = async (shown: Pending) => {
+    const { request, asked, answer, times, isNew } = shown
     if (isWriting.current || isNew) return
+    // It stays until it is answered: closed at once, "Enregistrer" would take the press.
+    if (isOver) return refuse()
     isWriting.current = true
-    await write(request, asked, answer, times)
-    isWriting.current = false
+    // Once it is written, the page still shows while its sheet closes.
+    const isSaved = await write(latestOf(request), asked, answer, times)
+    isWriting.current = isSaved
   }
 
   const pageOf = (shown: Pending): SheetPage => {
@@ -171,7 +208,8 @@ export function useSeriesQuestion({
           answer={answer}
           onCancel={goBack}
           onConfirm={onConfirm}
-          isClosed={shown.isNew}
+          // Not for the first one: it would be read as a button that nobody can use.
+          isClosed={shown.isNew && times > 0}
         />
       ),
       onBack: goBack,

@@ -35,6 +35,9 @@ const PLACES = [
   // that never had any.
   "features/home/ui/home-screen.tsx",
   "features/personal-events/ui/personal-event-editor.tsx",
+  // Reads whether the server offers to repeat an event, which arrives with the offer of
+  // the account. Says nothing of an account.
+  "features/personal-events/ui/repeat/use-form-repeat.ts",
   // The line of the first launch and the row of Settings, tested beside each screen.
   "features/school-selection/ui/school-picker-screen.tsx",
   "features/settings/ui/settings-screen.tsx",
@@ -78,6 +81,8 @@ it("is mentioned in no other file", () => {
     .readdirSync(SRC, { recursive: true, encoding: "utf8" })
     .map((file) => file.split(path.sep).join("/"))
     .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+    // Another test writes and removes these while this one runs.
+    .filter((file) => !file.includes("-probe-"))
     .filter((file) => !OWN.test(file) && !file.startsWith("test-support/"))
   const mentions = files.filter((file) =>
     MENTION.test(fs.readFileSync(path.join(SRC, file), "utf8")),

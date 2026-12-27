@@ -6,6 +6,7 @@ import type {
   SeriesEvent,
   SeriesEventFields,
   SeriesIds,
+  SeriesPlan,
   SeriesTask,
   SeriesWrite,
   WrittenBy,
@@ -38,16 +39,13 @@ export const isSame = (a: unknown, b: unknown): boolean => {
   )
 }
 
-/** What is stored now, with a null where nothing was ever set. */
-export const fieldsOf = ({
-  id: _,
-  ...event
-}: SeriesEvent): SeriesEventFields => ({
-  ...event,
-  exam: event.exam ?? null,
-  repeat: event.repeat ?? null,
-  partOf: event.partOf ?? null,
-})
+/**
+ * What another event gets of this one. What nobody ever set stays absent: a null says that
+ * a student emptied it. After a restore of the server, it would win over the note that
+ * another device gives back.
+ */
+export const copyOf = ({ id: _, ...fields }: SeriesEvent): SeriesEventFields =>
+  fields
 
 /**
  * A task that moves to an event which goes in the same edit is deleted instead, by its own
@@ -103,9 +101,9 @@ export class SeriesWrites {
     this.#undos.push(undo)
   }
 
-  finish(event: string | null) {
+  finish(event: string | null, startsAt: Date | null): SeriesPlan {
     const undo = [...this.#undos].reverse().flatMap((make) => make())
-    return { writes: this.#writes, undo, event }
+    return { writes: this.#writes, undo, event, startsAt }
   }
 
   createSeries(fields: SeriesEventFields): string {
@@ -119,10 +117,10 @@ export class SeriesWrites {
 
   /**
    * Writes only what differs. A null counts where nothing was ever set: a joining could
-   * otherwise take an old value from another device.
+   * otherwise take an old value from another device. An undo writes it too, to take a first
+   * note away.
    */
   changeEvent(event: SeriesEvent, fields: EventWrite, by: WrittenBy) {
-    const before = fieldsOf(event)
     const names = FIELDS.filter(
       (name) =>
         fields[name] !== undefined &&
@@ -130,7 +128,7 @@ export class SeriesWrites {
     )
     if (names.length === 0) return
     const pick = (from: EventWrite, order: typeof names): EventWrite =>
-      Object.fromEntries(order.map((name) => [name, from[name]]))
+      Object.fromEntries(order.map((name) => [name, from[name] ?? null]))
     const head = {
       do: "change",
       kind: "personalEvent",
@@ -138,7 +136,7 @@ export class SeriesWrites {
       by,
     } as const
     this.#add({ ...head, fields: pick(fields, names) }, () => [
-      { ...head, fields: pick(before, [...names].reverse()) },
+      { ...head, fields: pick(event, [...names].reverse()) },
     ])
   }
 
@@ -162,7 +160,7 @@ export class SeriesWrites {
     const id = isTaken ? this.#ids.newId() : computed
     this.#made.add(id)
     const event = {
-      ...fieldsOf(copy),
+      ...copyOf(copy),
       // Always both. With `partOf` alone in the account, a joining could take the rule
       // from a device, and this date would become a series that ends the first one.
       partOf: date,
@@ -218,6 +216,18 @@ export class SeriesWrites {
   hideDate(date: DateOf) {
     for (const write of this.#hide(date))
       this.#add(write, () => [this.#setMark(date, false)])
+  }
+
+  /**
+   * For an event that has this date and leaves it: it is deleted, or begins a family. The
+   * mark can hide the date already, and another device can have shown it since: it is said
+   * again, with the time of now. The apps save nothing for an equal value, so it changes
+   * twice. Of the two, the queue only keeps the last one. An undo leaves the date hidden, as
+   * it was.
+   */
+  hideLeftDate(date: DateOf) {
+    if (!this.#markOf(date)?.hidden) return this.hideDate(date)
+    this.#writes.push(this.#setMark(date, false), this.#setMark(date, true))
   }
 
   /**
@@ -321,14 +331,16 @@ export class SeriesWrites {
     this.#add({ do: "delete", kind, record: event.id, tasks }, () => {
       const record = this.#ids.newId()
       this.#madeAgain.set(event.id, record)
-      const fields = fieldsOf(event)
       return [
         {
           do: "create",
           kind,
           record,
           by: "student",
-          fields: { ...fields, partOf: fields.partOf ?? partOf },
+          fields: {
+            ...copyOf(event),
+            ...(partOf && !event.partOf && { partOf }),
+          },
         },
         ...this.#makeTasksAgain(event.id, record),
       ]

@@ -5,7 +5,10 @@ import {
   dateKey,
   DENTIST,
   FIRST_FIVE_WEEKS,
+  inSeries,
   ON_FRIDAY,
+  otherRule,
+  replaces,
   WEEKLY_SERIES,
 } from "@/test-support/weekly-series"
 
@@ -15,6 +18,7 @@ import {
   firstDates,
   hasOtherTexts,
   listDates,
+  markedDays,
   nextDates,
   type PersonalEventRow,
   storedEvents,
@@ -37,7 +41,7 @@ const at = (uid: string, day?: string) => {
 
 describe("without an event that repeats", () => {
   // The screens draw again when this array is another one.
-  const stored = storedEvents([DENTIST, { ...DENTIST, uid: " padded " }])
+  const stored = storedEvents([DENTIST, { ...DENTIST, uid: " padded " }], [])
 
   it("gives back the very rows of the database", () => {
     expect(datesInRange(stored, FIRST_FIVE_WEEKS.range)).toBe(stored.rows)
@@ -70,6 +74,7 @@ describe("the dates of a range", () => {
     }).filter(({ uid }) => uid === "basket")
     expect(thursday).toEqual({
       ...BASKET,
+      series: inSeries(),
       day: "2026-10-29",
       startsAt: "2026-10-29T17:30:00.000Z",
       endsAt: "2026-10-29T19:00:00.000Z",
@@ -111,7 +116,7 @@ describe("the next date", () => {
   it("is nothing for a series without a date left", () => {
     const only = {
       ...BASKET,
-      repeat: { ...BASKET.repeat, until: "2026-10-15" },
+      repeat: otherRule({ until: "2026-10-15" }),
     }
     const marks = [
       { date: { event: "basket", day: "2026-10-15" }, hidden: true },
@@ -125,7 +130,7 @@ describe("the next date", () => {
 describe("the list of the student", () => {
   const REST = WEEKLY_SERIES.marks
   const TOURNAMENT = { ...ON_FRIDAY, title: "Tournament" }
-  const FEW = { ...BASKET, repeat: { ...BASKET.repeat, until: "2026-10-22" } }
+  const FEW = { ...BASKET, repeat: otherRule({ until: "2026-10-22" }) }
   const list = (now: string, rows: PersonalEventRow[], marks = REST) =>
     shown(listDates({ rows, marks }, new Date(now)))
 
@@ -180,7 +185,7 @@ describe("the first date of every event", () => {
   it("leaves an event without a date at its own time", () => {
     const only = {
       ...BASKET,
-      repeat: { ...BASKET.repeat, until: "2026-10-15" },
+      repeat: otherRule({ until: "2026-10-15" }),
     }
     const date = { event: "basket", day: "2026-10-15" }
     const marks = [{ date, hidden: true }]
@@ -189,6 +194,69 @@ describe("the first date of every event", () => {
       shown: new Map([["basket", null]]),
     })
   })
+})
+
+it("reads each date of a series once for its tasks", () => {
+  const { rows: changed, reads } = countReads(
+    Array.from({ length: 120 }, (_, index) => {
+      const day = new Date(Date.UTC(2026, 9, 15 + 7 * index))
+      const partOf = replaces(day.toISOString().slice(0, 10))
+      return { ...ON_FRIDAY, uid: `changed-${index}`, partOf }
+    }),
+    "startsAt",
+  )
+  const series = { ...BASKET, repeat: otherRule({ until: null }) }
+  const { rows } = firstDates({ rows: [series, ...changed], marks: [] })
+  expect(rows).toHaveLength(1 + changed.length)
+  // Once for its date, and once for the copy at the hours of that date.
+  expect(reads.count).toBeLessThanOrEqual(2 * changed.length)
+})
+
+it.each<[string, PersonalEventRow, (string | null)[]]>([
+  [
+    "a rule that it reads",
+    BASKET,
+    ["2026-10-22T16:30:00.000Z", "2026-11-05T17:30:00.000Z"],
+  ],
+  [
+    "a series that was moved to Fridays",
+    {
+      ...BASKET,
+      startsAt: "2026-10-16T16:30:00.000Z",
+      endsAt: "2026-10-16T18:00:00.000Z",
+      repeat: otherRule({ from: "2026-10-16", shift: 1 }),
+    },
+    ["2026-10-23T16:30:00.000Z", "2026-11-06T17:30:00.000Z"],
+  ],
+  [
+    "a rule of a later version",
+    { ...BASKET, repeat: '{"pattern":"later"}' },
+    [null, null],
+  ],
+])("tells a changed date from a removed one, with %s", (_, series, days) => {
+  const mark = { event: "basket", hidden: true, fieldStates: null }
+  expect(
+    markedDays(
+      [series, DENTIST, ON_FRIDAY],
+      [
+        { ...mark, id: "changed", day: "2026-10-22" },
+        { ...mark, id: "removed", day: "2026-11-05", hidden: false },
+      ],
+    ),
+  ).toEqual(
+    new Map(
+      ["changed", "removed"].map((id, index) => {
+        const day = days[index]
+        const startsAt = day ? new Date(day) : null
+        const isReplaced = id === "changed"
+        // The mark of a date that came back.
+        const isHidden = id === "changed"
+        // Nobody can tell which part of the series it is in.
+        const name = day ? "Basketball" : null
+        return [id, { name, isHidden, isReplaced, startsAt }]
+      }),
+    ),
+  )
 })
 
 it("does not look for a series again while the rows are the same", () => {
@@ -202,10 +270,19 @@ it("does not look for a series again while the rows are the same", () => {
   // A screen asks again for each letter of a search.
   for (let letter = 0; letter < 8; letter += 1) {
     const now = new Date(Date.UTC(2026, 9, 16, 8, letter))
-    expect(nextDates(storedEvents(rows), now, hasOtherTexts)).toBe(rows)
-    expect(listDates(storedEvents(rows), now)).toBe(rows)
+    expect(nextDates(storedEvents(rows, []), now, hasOtherTexts)).toBe(rows)
+    expect(listDates(storedEvents(rows, []), now)).toBe(rows)
   }
   expect(reads.count).toBe(rows.length)
+})
+
+it("shows the first date of a rule whose text is damaged", () => {
+  for (const repeat of ["{", "[]", '{"unit":"moon"}']) {
+    const stored = { rows: [{ ...BASKET, repeat }], marks: [] }
+    expect(shown(datesInRange(stored, FIRST_FIVE_WEEKS.range))).toEqual([
+      ["basket", BASKET.startsAt],
+    ])
+  }
 })
 
 describe("the event of a date", () => {

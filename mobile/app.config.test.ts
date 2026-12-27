@@ -1,6 +1,6 @@
 import plist from "@expo/plist"
 import { accountTextsArePublic } from "@timecalendar/client-core/published-texts"
-import { PHONE_SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
+import { SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
 import type { ConfigContext, ExpoConfig } from "expo/config"
 import { execFile } from "node:child_process"
 import fs from "node:fs"
@@ -21,6 +21,7 @@ type ConfigEnvironment = {
   BACKEND_ENVIRONMENT_CAPABILITY?: string | undefined
   OTA_CHANNEL?: string | undefined
   SCHEDULE_WIDGET_IOS?: string | undefined
+  WATCH_APP?: string | undefined
 }
 
 const originalEnvironment = process.env
@@ -35,11 +36,25 @@ const resolveConfig = (environment: ConfigEnvironment): ResolvedConfig => {
     "BACKEND_ENVIRONMENT_CAPABILITY",
     "OTA_CHANNEL",
     "SCHEDULE_WIDGET_IOS",
+    "WATCH_APP",
   ] as const) {
     if (environment[key] === undefined) delete process.env[key]
   }
 
   return configure({ config: {} } as ConfigContext)
+}
+
+/** Makes the config read something else in one file. */
+const replaceFile = (
+  name: string,
+  content: () => string | Buffer<ArrayBuffer>,
+) => {
+  const read = fs.readFileSync
+  jest.spyOn(fs, "readFileSync").mockImplementation((file, options) => {
+    if (!String(file).endsWith(name)) return read(file, options)
+    const replaced = content()
+    return options ? replaced.toString() : replaced
+  })
 }
 
 afterEach(() => {
@@ -190,6 +205,10 @@ describe("Expo distribution configuration", () => {
       expect(config.extra?.eas).toBeUndefined()
       expect(JSON.stringify(config)).not.toContain("expo.dev")
       expect(config.extra?.backendEnvironmentCapability).toBe(channel)
+      // The recorder of the background steps is for test builds only.
+      expect(config.ios?.infoPlist?.RecordsBackgroundSteps).toBe(
+        channel !== "production",
+      )
     },
   )
 
@@ -232,13 +251,18 @@ describe("Expo distribution configuration", () => {
         xcodeproj: "ios/TimeCalendar.xcodeproj",
         matchType: "appstore",
         exportMethod: "app-store",
-        extensions: [
-          {
-            target: "TimeCalendarWidget",
-            bundleIdentifier: "fr.samuelprak.timecalendar.TimeCalendarWidget",
-          },
-        ],
       })
+      // watch/app.plugin.test.ts says when the parts of the watch app are here too.
+      expect(
+        releaseConfig.channels[channel].ios.extensions.filter(
+          ({ target }) => !target.startsWith("TimeCalendarWatch"),
+        ),
+      ).toEqual([
+        {
+          target: "TimeCalendarWidget",
+          bundleIdentifier: "fr.samuelprak.timecalendar.TimeCalendarWidget",
+        },
+      ])
       // Both preview and production upload to Play's internal track first so
       // a production-channel build is verified on real devices before Play
       // promotion (never promoting a preview-channel build).
@@ -305,9 +329,8 @@ describe("The shape of the stored data", () => {
 
   it.each(["preview", "production"])("is in the %s app", (channel) => {
     const { extra } = resolveConfig({ OTA_CHANNEL: channel })
-    // The number of this app, and not the highest one that the contract has.
     expect(extra?.storedData).toEqual({
-      syncFormat: PHONE_SYNC_FORMAT,
+      syncFormat: SYNC_FORMAT,
       migration,
     })
   })
@@ -323,12 +346,12 @@ describe("The shape of the stored data", () => {
     ["is something else", "{}"],
     ["is empty", ""],
   ])("stops a release when the journal %s", (_, content) => {
-    jest.spyOn(fs, "readFileSync").mockReturnValueOnce(content)
+    replaceFile("_journal.json", () => content)
     expect(() => resolveConfig({ OTA_CHANNEL: "production" })).toThrow()
   })
 
   it("stops a release when the journal cannot be read", () => {
-    jest.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
+    replaceFile("_journal.json", () => {
       throw new Error("ENOENT")
     })
     expect(() => resolveConfig({ OTA_CHANNEL: "production" })).toThrow("ENOENT")
@@ -356,6 +379,74 @@ describe("Schedule widget configuration", () => {
     })
     expect(widgetPlugin(config)?.[1]).toEqual({ ios: false })
   })
+})
+
+describe("Apple Watch app configuration", () => {
+  const PLUGIN = "./watch/app.plugin.js"
+  const CHANNELS = "watch/channels.json"
+  const DEVELOPMENT = { APP_VARIANT: "development" }
+
+  it("adds only the plugin and the hash of the watch app to a build of the CI", () => {
+    const off = resolveConfig(DEVELOPMENT)
+    expect(JSON.stringify(off)).not.toMatch(/watch/i)
+
+    const on = resolveConfig({ ...DEVELOPMENT, WATCH_APP: "1" })
+    // `app.plugin.test.ts` proves a second prebuild with the plugins in this order.
+    const names = on.plugins!.map((entry) => [entry].flat()[0])
+    expect(names.indexOf(PLUGIN)).toBe(
+      names.indexOf("./modules/schedule-widget/app.plugin.js") - 1,
+    )
+    const { watchApp, ...extra } = on.extra!
+    expect(watchApp).toMatch(/^[0-9a-f]{40}$/)
+    expect({
+      ...on,
+      extra,
+      plugins: on.plugins?.filter((plugin) => plugin !== PLUGIN),
+    }).toEqual(off)
+  })
+
+  it.each(["preview", "production"])(
+    "follows watch/channels.json in the %s app, and not the other channel",
+    (channel) => {
+      const isOn = (on: string) => {
+        replaceFile(CHANNELS, () =>
+          JSON.stringify({ preview: false, production: false, [on]: true }),
+        )
+        const { plugins, extra } = resolveConfig({ OTA_CHANNEL: channel })
+        jest.restoreAllMocks()
+        expect(plugins?.includes(PLUGIN)).toBe("watchApp" in extra!)
+        return plugins?.includes(PLUGIN)
+      }
+      expect(isOn(channel)).toBe(true)
+      expect(isOn(channel === "preview" ? "production" : "preview")).toBe(false)
+    },
+  )
+
+  it("hashes the bytes of a file, also when they are not text", () => {
+    const hashWith = (byte: number) => {
+      replaceFile("AppIcon.appiconset/Contents.json", () => Buffer.of(byte))
+      const { extra } = resolveConfig({ ...DEVELOPMENT, WATCH_APP: "1" })
+      jest.restoreAllMocks()
+      return extra!.watchApp as string
+    }
+    expect(hashWith(0xff)).not.toBe(hashWith(0xfe))
+  })
+
+  it("stops a store build that asks for the watch app by hand", () => {
+    expect(() =>
+      resolveConfig({ OTA_CHANNEL: "preview", WATCH_APP: "1" }),
+    ).toThrow("WATCH_APP is for a build without a channel")
+  })
+
+  it.each(["{}", '{"production":"false"}'])(
+    "stops a store build when the switch says %s",
+    (content) => {
+      replaceFile(CHANNELS, () => content)
+      expect(() => resolveConfig({ OTA_CHANNEL: "production" })).toThrow(
+        "must say true or false for production",
+      )
+    },
+  )
 })
 
 describe("Store compliance configuration", () => {

@@ -41,6 +41,10 @@ export function validateEventForm(values: EventFormValues): EventFormErrors {
 // No text is cut: the phone accepts any length.
 const clean = (text: string) => cleanText(text, Number.POSITIVE_INFINITY)
 
+/** Whether both are saved as the same text. */
+export const isSavedAs = (text: string, other: string): boolean =>
+  clean(text) === clean(other)
+
 /** What a valid form saves. */
 export const eventFieldsOf = (values: EventFormValues): EventFields => ({
   title: clean(values.title) ?? "",
@@ -83,4 +87,17 @@ export function changedEventFields(
       ? {}
       : { description: next.description }),
   }
+}
+
+/**
+ * What a form that followed its event saves: what the student typed over what was there,
+ * and nothing when the event already has all that they typed.
+ */
+export function changesToSave(
+  values: EventFormValues,
+  { known, opened }: Record<"known" | "opened", EventFormValues>,
+): Partial<EventFields> {
+  const typed = changedEventFields(values, opened)
+  const missing = changedEventFields(values, known)
+  return Object.keys(typed).some((field) => field in missing) ? typed : {}
 }

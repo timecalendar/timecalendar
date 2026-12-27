@@ -141,10 +141,11 @@ test("keeps the edits of two tabs, and what is typed in an open form", async ({
   await other.getByRole("button", { name: "Enregistrer" }).click()
   await expect(other.getByLabel("Titre")).toHaveCount(0)
 
-  // Read by this tab behind its form, which keeps what it shows.
+  // Read by this tab behind its form, which keeps the title that was typed and
+  // shows the place of now, where nothing was typed.
   await expect(page.getByTestId("print-schedule")).toContainText("Hôpital")
   await expect(page.getByLabel("Titre")).toHaveValue("Orthodontiste")
-  await expect(placeField(page)).toHaveValue("Centre-ville")
+  await expect(placeField(page)).toHaveValue("Hôpital")
   await page.getByRole("button", { name: "Enregistrer" }).click()
   for (const tab of [page, other]) {
     await expect(details(tab, "Orthodontiste")).toContainText("Hôpital")

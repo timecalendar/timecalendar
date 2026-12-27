@@ -19,6 +19,7 @@ import {
   ThemedText,
 } from "@/design"
 import { eventKey } from "@/features/calendar/data"
+import { canHoldDate } from "@/features/personal-events/data"
 import type {
   HubTask,
   LostExam,
@@ -375,9 +376,9 @@ function ExamsSection({
             key={`exam-${eventKey(exam.event.identity)}`}
             exam={exam}
             onDismiss={
-              onDismissExam === undefined
-                ? undefined
-                : () => onDismissExam(exam)
+              onDismissExam && canHoldDate(exam.event)
+                ? () => onDismissExam(exam)
+                : undefined
             }
             {...format}
           />

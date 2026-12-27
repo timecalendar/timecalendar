@@ -24,7 +24,7 @@ const privateSubmission: FeedbackSubmission = {
     schoolName: "Private School",
     calendarName: "Licence Informatique",
     deviceInfo:
-      "iPhone 15 (iOS 18.1) · TimeCalendar 3.2.0 (412) · production · environment: production",
+      "iPhone 15 (iOS 18.1), TimeCalendar 3.2.0 (412), production, environment: production",
     calendarSite: "example.fr",
   },
 }
@@ -42,7 +42,7 @@ describe("buildFeedbackWebhookBody", () => {
         "private submitted message",
         "",
         "---",
-        "Device: iPhone 15 (iOS 18.1) · TimeCalendar 3.2.0 (412) · production · environment: production",
+        "Device: iPhone 15 (iOS 18.1), TimeCalendar 3.2.0 (412), production, environment: production",
         "School: Private School",
         "School ID: school-1",
         "Programme: Licence Informatique",

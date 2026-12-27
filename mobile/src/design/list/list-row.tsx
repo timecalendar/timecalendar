@@ -14,7 +14,11 @@ import {
 import { useListPalette } from "@/components/chrome"
 import type { ButtonLayoutStyle } from "@/design/button/button"
 import { Icon, type MaterialGlyph } from "@/design/icon/icon"
-import { groupedShape, hasDividerBelow } from "@/design/list/grouped-shape"
+import {
+  groupedShape,
+  hasDividerBelow,
+  useRowGeometry,
+} from "@/design/list/grouped-shape"
 import {
   highlightSegments,
   type ListRowTextRange,
@@ -617,7 +621,7 @@ export function ListRow(props: ListRowProps) {
   const model = useRowModel(props, { position, plain })
   const swipeActions = useSwipeAccessibilityActions()
   const ios = Platform.OS === "ios"
-  const geometry = ios ? ListGeometry.ios : ListGeometry.android
+  const geometry = useRowGeometry()
   const contentStyle: ViewStyle = {
     minHeight: geometry.rowMinHeight,
     paddingVertical: geometry.rowPaddingVertical,
@@ -632,7 +636,7 @@ export function ListRow(props: ListRowProps) {
         position
           ? { backgroundColor: plain ? palette.canvas : palette.surface }
           : null,
-        position && !plain ? groupedShape(position) : null,
+        position && !plain ? groupedShape(position, geometry.surface) : null,
         props.style,
       ])}
     >
@@ -660,7 +664,7 @@ export function ListRow(props: ListRowProps) {
               contentStyle,
               disabled ? { opacity: StateOpacity.disabled } : null,
               ios && pressed && !disabled
-                ? { backgroundColor: theme.backgroundSelected }
+                ? { backgroundColor: palette.pressed }
                 : null,
             ])
           }
@@ -689,10 +693,12 @@ export function ListRowSeparator({
   testID?: string | undefined
 }) {
   const palette = useListPalette()
+  const { dividerInsetEnd } = useRowGeometry()
   return (
     <Separator
       inset={leadingWidth === undefined ? "leading" : { leadingWidth }}
       color={palette.divider}
+      insetEnd={dividerInsetEnd}
       testID={testID}
     />
   )

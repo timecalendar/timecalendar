@@ -34,6 +34,32 @@ export function drawnPlace(place: string): string {
 const LETTER_WIDTH = 0.58
 
 /**
+ * A title whose first line ends before a symbol of `symbolRoom` points, and whose other
+ * lines have the whole width. Undefined when its first word already reaches the symbol.
+ */
+export function titleBesideSymbol(
+  title: string,
+  width: number,
+  symbolRoom: number,
+  fontSize: number,
+): string | undefined {
+  const room = Math.floor((width - symbolRoom) / (fontSize * LETTER_WIDTH))
+  const words = title.trim().split(/\s+/)
+  let first = ""
+  let count = 0
+  for (const word of words) {
+    const longer = count === 0 ? word : `${first} ${word}`
+    if (longer.length > room) break
+    first = longer
+    count += 1
+  }
+  if (count === 0) return undefined
+  return count === words.length
+    ? first
+    : `${first}\n${words.slice(count).join(" ")}`
+}
+
+/**
  * About how many lines a text takes in `width` points, from its number of letters. It only
  * shares the lines of a tile between the title and the place: each has a limit of its own,
  * so a wrong count moves a line from one to the other and never hides that a text is cut.

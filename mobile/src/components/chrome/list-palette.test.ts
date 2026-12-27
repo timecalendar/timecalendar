@@ -46,6 +46,7 @@ describe.each(["ios", "android"] as const)(
           canvas: Colors[scheme].backgroundGrouped,
           surface: Colors[scheme].surfaceGrouped,
           divider: Colors[scheme].separator,
+          pressed: Colors[scheme].backgroundSelected,
           text: Colors[scheme].text,
           textSecondary: Colors[scheme].textSecondary,
         })
@@ -61,6 +62,38 @@ describe.each(["ios", "android"] as const)(
 
         expect(result.current.canvas).toBe(Colors[scheme].background)
         expect(result.current.surface).toBe(Colors[scheme].backgroundElement)
+        expect(result.current.divider).toBe(Colors[scheme].separator)
+        expect(result.current.pressed).toBe(Colors[scheme].backgroundSelected)
+      },
+    )
+
+    it.each(["light", "dark"] as const)(
+      "paints a %s sheet in its own greys on iPhone, as a grouped page elsewhere",
+      async (scheme) => {
+        mockScheme = scheme
+        const colors = Colors[scheme]
+
+        const { result } = await renderHook(() => useListPalette(), {
+          wrapper: onSurface("sheet"),
+        })
+
+        expect(result.current).toEqual({
+          ...(platform === "ios"
+            ? {
+                canvas: colors.backgroundSheet,
+                surface: colors.surfaceSheet,
+                divider: colors.separatorSheet,
+                pressed: colors.selectedSheet,
+              }
+            : {
+                canvas: colors.backgroundGrouped,
+                surface: colors.surfaceGrouped,
+                divider: colors.separator,
+                pressed: colors.backgroundSelected,
+              }),
+          text: colors.text,
+          textSecondary: colors.textSecondary,
+        })
       },
     )
   },

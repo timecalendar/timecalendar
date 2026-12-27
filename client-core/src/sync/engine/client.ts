@@ -116,13 +116,20 @@ const isAccountDeleted = ({
 }: Pick<Snapshot, "memory" | "setAside">) =>
   memory ? memory.status === "deleted" : setAside !== null
 
-/** The lines that a student reads. A `restored` one has its texts on the screen. */
+const compareText = (a: string, b: string) => Number(a > b) - Number(a < b)
+
+/**
+ * The lines that a student reads. A `restored` one has its texts on the screen. One
+ * deletion can open two lines at the same time. Each storage gives them in an order of
+ * its own, so their ids decide: the website and the phone show the same order.
+ */
 const nameOffers = (offers: Snapshot["offers"]): readonly NamedOffer[] =>
   offers
     .filter(({ restored }) => !restored)
     .sort(
       (a, b) =>
-        Number(a.offeredAt > b.offeredAt) - Number(a.offeredAt < b.offeredAt),
+        compareText(a.offeredAt, b.offeredAt) ||
+        compareText(keyOf(a), keyOf(b)),
     )
     .map((offer) => ({ ...offer, name: getName(offer, offer.fields) }))
 

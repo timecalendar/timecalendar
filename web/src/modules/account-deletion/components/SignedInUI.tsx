@@ -10,6 +10,8 @@ export type SignedInUIProps = {
   lang: DeletionLanguage
   address: string | null
   account: DeletableAccount["status"]
+  /** The page hears a click. */
+  isReady: boolean
   isSigningOut: boolean
   onDelete: () => void
   onSignOut: () => void
@@ -20,6 +22,7 @@ export function SignedInUI({
   lang,
   address,
   account,
+  isReady,
   isSigningOut,
   onDelete,
   onSignOut,
@@ -42,7 +45,7 @@ export function SignedInUI({
             color="error"
             startIcon={<DeleteOutlineRounded />}
             onClick={onDelete}
-            disabled={isSigningOut}
+            disabled={!isReady || isSigningOut}
           >
             {t("action.delete")}
           </AppButton>
@@ -50,6 +53,7 @@ export function SignedInUI({
         <AppButton
           variant="outlined"
           onClick={onSignOut}
+          disabled={!isReady}
           loading={isSigningOut}
         >
           {t("action.signOut")}

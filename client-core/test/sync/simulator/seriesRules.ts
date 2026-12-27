@@ -7,6 +7,7 @@ import type {
   QueueRow,
 } from "../../../src/sync/contract"
 import { getRestoredId } from "../../../src/sync/engine/derivedIds"
+import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
 import { isDateOf, isRepeat } from "../dateParts"
 import type { App } from "./apps"
 import {
@@ -18,7 +19,7 @@ import {
   placeOf,
 } from "./joining"
 import { type Dump, Violation } from "./judge"
-import { markOf } from "./series"
+import { hasFamily, markOf } from "./series"
 import { toText } from "./toText"
 
 // What the judge asks of repeating events, besides what it asks of every field: a
@@ -91,6 +92,8 @@ export class SeriesRules {
   readonly #began = new Set<string>()
   /** The series that a series is when it comes back, by the id that it has then. */
   readonly #cameFrom = new Map<string, string>()
+  /** Those that came back and repeated, on any device. */
+  readonly #backAsSeries = new Set<string>()
   /** The rules of the series of each family, and those that a joining made of them. */
   readonly #rules: { family: string; rule: Repeat; isMoved: boolean }[] = []
   /** What each device held a moment ago. */
@@ -99,8 +102,12 @@ export class SeriesRules {
   readonly met = { series: 0, changedDates: 0, marks: 0 }
 
   /** Whatever a student wrote: the only values that may ever be somewhere. */
-  typed(items: readonly { kind: string; fields?: Fields }[]): void {
-    for (const { kind, fields = {} } of items) {
+  typed(
+    items: readonly { do?: string; kind: string; fields?: Fields }[],
+  ): void {
+    for (const { do: action, kind, fields = {} } of items) {
+      if (action === "create" && fields.partOf && fields.repeat === undefined)
+        fail(`a new ${kind} has a name, and does not say whether it repeats`)
       if (isMark({ kind })) this.met.marks += 1
       else if (fields.repeat) this.met.series += 1
       else if (fields.partOf) this.met.changedDates += 1
@@ -110,6 +117,21 @@ export class SeriesRules {
         if (NAMES.includes(field) && value) this.#name(field, value as DateOf)
       }
     }
+  }
+
+  /**
+   * A line may hold another text of a series, under an id that no device ever had. And a
+   * text comes back under such an id beside another one that is back already.
+   */
+  mayComeBack(offer: LocalRecord): void {
+    const { kind, record, fields } = offer
+    if (kind !== "personalEvent" || !fields.repeat) return
+    const seen = new Set(this.#cameFrom.values())
+    const isOf = (one: string) =>
+      getEarlierId({ ...offer, record: one }) === record
+    const from = [...seen].find(isOf) ?? record
+    for (const one of [record, getEarlierId(offer)])
+      this.#cameFrom.set(getRestoredId({ kind, record: one }), from)
   }
 
   /**
@@ -194,14 +216,18 @@ export class SeriesRules {
     )
   }
 
-  /** A series that came back names the first date of the family that it began. */
+  /**
+   * A series that came back names the first date of the family that it began, also after
+   * "Jamais" on it.
+   */
   #isBack({ record, fields }: LocalRecord): boolean {
-    if (!fields.repeat || !this.#began.has(toText(fields.partOf ?? null)))
-      return false
+    if (!this.#began.has(toText(fields.partOf ?? null))) return false
     const { event } = fields.partOf as DateOf
     let one = this.#cameFrom.get(record)
     while (one !== undefined && one !== event) one = this.#cameFrom.get(one)
-    return one === event
+    if (one !== event) return false
+    if (fields.repeat) this.#backAsSeries.add(record)
+    return this.#backAsSeries.has(record)
   }
 
   /** On a device or in an account, at any moment. */
@@ -235,11 +261,21 @@ export class SeriesRules {
     }
   }
 
-  /** Nobody deletes a mark, so a download or a request never takes one away. */
-  keeps(where: string, before: Dump, after: Dump): void {
-    for (const [key, item] of before)
-      if (isMark(item) && !after.has(key))
-        fail(`${where} had ${key}, and nobody deletes a mark`)
+  /**
+   * Nobody deletes a mark, so a download or a request never takes one away. Only a joining
+   * leaves out those whose family has no event on the device. See `checkAdded`.
+   */
+  keeps(
+    where: string,
+    before: Dump,
+    after: Dump,
+    { isJoining = false } = {},
+  ): void {
+    for (const [key, item] of before) {
+      if (!isMark(item) || after.has(key)) continue
+      if (isJoining && !hasFamily(before, item.fields)) continue
+      fail(`${where} had ${key}, and nobody deletes a mark`)
+    }
   }
 
   /**

@@ -40,6 +40,9 @@ export function SeriesPage({
       <button onClick={() => navigation.goTo(new Date(2026, 9, 15))}>
         {"First week"}
       </button>
+      <button onClick={() => form.openNew(new Date(2026, 9, 15))}>
+        {"New event"}
+      </button>
       <CalendarViewportUI
         weekEvents={weekEvents}
         events={events}
@@ -52,6 +55,7 @@ export function SeriesPage({
         onJumpTo={navigation.goTo}
       />
       <PersonalEventDialogs
+        events={events}
         selection={selection}
         form={form}
         onPlaced={navigation.goTo}

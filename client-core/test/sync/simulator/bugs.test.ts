@@ -1,10 +1,22 @@
 import { readdirSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { BLIND_SPOTS } from "./blindSpotCases"
+import { BOTH_TEXTS_SPOTS } from "./bothTextsCases"
 import { findBug, getOrders, NEW_BUGS, RESEARCH_BUGS } from "./bugs"
 import { getBugsOf, PARTS } from "./playBugs"
 import { TYPED_BETWEEN, WRONG_ORDER } from "./joiningCases"
+import { SHOWN_TASK_SPOTS } from "./shownTaskCases"
+import { WITH_EVENT_SPOTS } from "./withEventCases"
+import { MOVED_LINE_SPOTS } from "./movedTaskCases"
 import { runCase } from "./runCase"
+import { ACCEPTED_LOSS_SPOTS } from "./acceptedLossCases"
+import { SEED_SPOTS } from "./seedCases"
+import { LATER_SEED_SPOTS } from "./laterSeedCases"
+import { COPIED_PHONE_SPOTS } from "./copiedPhoneCases"
+import { DELETED_TEXT_SPOTS } from "./deletedTextCases"
+import { EXCUSE_SPOTS } from "./excuseCases"
+import { FREED_DAY_SPOTS } from "./freedDayCases"
+import { NEVER_SET_SPOTS } from "./neverSetCases"
 import { SERIES_SPOTS } from "./seriesCases"
 import { SERIES_FAMILY_SPOTS } from "./seriesFamilyCases"
 import { SERIES_REPAIR_SPOTS } from "./seriesRepairCases"
@@ -29,7 +41,19 @@ describe("the bugs planted in the engine and in the model", () => {
 
   // Another script may find the same bug: this one must find it too.
   const spots = [
+    ...ACCEPTED_LOSS_SPOTS,
     ...BLIND_SPOTS,
+    ...BOTH_TEXTS_SPOTS,
+    ...COPIED_PHONE_SPOTS,
+    ...DELETED_TEXT_SPOTS,
+    ...SEED_SPOTS,
+    ...LATER_SEED_SPOTS,
+    ...EXCUSE_SPOTS,
+    ...FREED_DAY_SPOTS,
+    ...WITH_EVENT_SPOTS,
+    ...SHOWN_TASK_SPOTS,
+    ...MOVED_LINE_SPOTS,
+    ...NEVER_SET_SPOTS,
     ...SERIES_SPOTS,
     ...SERIES_FAMILY_SPOTS,
     ...SERIES_REPAIR_SPOTS,

@@ -3,10 +3,18 @@
 The app without its screens, on a real server, a real login server and a real database.
 It never runs in the normal test run: it needs `pnpm worker up`.
 
-| File                     | What it proves                                            |
-| ------------------------ | --------------------------------------------------------- |
-| `two-phones.e2e-spec.ts` | two phones share an account (its first lines say how)     |
-| `restore.e2e-spec.ts`    | what is left after the database of the server is restored |
+| File                            | What it proves                                                       |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `two-phones.e2e-spec.ts`        | two phones share an account (its first lines say how)                |
+| `phone-and-browser.e2e-spec.ts` | a phone and a browser, each with a repeating event, share an account |
+| `restore.e2e-spec.ts`           | what is left after the database of the server is restored            |
+
+The first two run each night on `main`, in two jobs of `ci-mobile-e2e.yml`. To see what the
+browser did in a night that failed, download `phone-and-browser` from the run, then:
+
+```sh
+pnpm --filter @timecalendar/web exec playwright show-trace <the .zip>
+```
 
 ## Rehearse a restore of the server
 

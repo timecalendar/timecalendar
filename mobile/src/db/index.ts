@@ -162,6 +162,7 @@ export {
   calendarEvents,
   checklistItems,
   classMarks,
+  dateMarks,
   importedTexts,
   offeredTexts,
   personalEvents,
@@ -185,14 +186,17 @@ export type {
   TaskOwner,
 } from "./record-kinds"
 export {
+  eventOfPartOf,
   ID_PADDING,
   readFields,
+  readJsonObject,
   readTaskOwner,
   trimmedId,
 } from "./record-kinds"
 export { getTaskOrder, setTaskOrder, type TaskOrder } from "./task-order-source"
 export type {
   DeviceWrite,
+  EditOptions,
   StudentEdit,
   Transaction,
   WriteOptions,

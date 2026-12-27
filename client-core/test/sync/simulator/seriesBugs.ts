@@ -267,9 +267,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "const isMissed = (name: string) => isOfferedField(kind, name)\n",
-        `const isMissed = (name: string) =>
-    !["repeat", "until"].includes(name) && isOfferedField(kind, name)\n`,
+        "|| hasTextBeside(kind, own, {})",
+        "|| hasTextBeside(kind, { ...own, repeat: null, until: null }, {})",
       ],
     ],
   },
@@ -389,8 +388,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "...(isRepair && asRepair(field, { position, own, before, leftOut })),",
-        "...(isRepair && { ...asRepair(field, { position, own, before, leftOut }), at: now }),",
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: now,",
       ],
     ],
   },
@@ -401,9 +400,20 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "...(isRepair && asRepair(field, { position, own, before, leftOut })),",
-        `...(isRepair && asRepair(field, { position, own, before, leftOut })),
-        ...(isRepair && getOwnCreation(own) && { at: now }),`,
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: isRepair && !getOwnCreation(own) ? getRepairTime(before) : now,",
+      ],
+    ],
+  },
+  {
+    name: "sentDayBefore",
+    what: "a request says that it was sent a day before, so its edits look typed just now",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/client.ts`,
+        "sentAt: this.#now(),",
+        "sentAt: new Date(Date.parse(this.#now()) - 864e5).toISOString(),",
       ],
     ],
   },
@@ -415,7 +425,7 @@ export const SERIES_BUGS: readonly Bug[] = [
       [
         `${ENGINE}/queueEdit.ts`,
         "Math.min(getSeen(position, own), ",
-        "Math.min(position, ",
+        "Math.min(isRepair ? position : getSeen(position, own), ",
       ],
     ],
   },
@@ -426,8 +436,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "    getOwnVersion(own, field),\n  ),",
-        "  ),",
+        "          getOwnVersion(own, field),\n        ),",
+        "          isRepair ? 0 : getOwnVersion(own, field),\n        ),",
       ],
     ],
   },
@@ -470,8 +480,8 @@ export const SERIES_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
-        "at: null,",
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: isRepair ? null : now,",
       ],
     ],
   },
@@ -593,8 +603,8 @@ import { KINDS } from "../contract"
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "at: before.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
-        "at: own.findLast((row) => isOnlyHere(row) && row.at !== null)?.at ?? null,",
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: isRepair ? getRepairTime(own) : now,",
       ],
     ],
   },
@@ -665,9 +675,9 @@ import { KINDS } from "../contract"
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "const notKept = device.setAside ? plan.differences : []",
+        "const notKept = device.setAside ? differences : []",
         `const notKept = device.setAside
-    ? plan.differences.filter((one) => one.field !== "${field}")
+    ? differences.filter((one) => one.field !== "${field}")
     : []`,
       ],
     ],

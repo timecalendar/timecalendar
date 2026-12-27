@@ -49,6 +49,7 @@ const actions = {
   moveDown: jest.fn(),
   reorder: jest.fn(() => Promise.resolve(true)),
   remove: jest.fn(),
+  unsaved: [] as ChecklistItem[],
   failed: false,
 }
 

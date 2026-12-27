@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react-native"
 import {
-  PHONE_SYNC_FORMAT,
+  SYNC_FORMAT,
   type SyncClient,
   type SyncState,
 } from "@timecalendar/client-core/sync"
@@ -76,7 +76,7 @@ async function openApp() {
     compare,
     server: SIGNED_IN.server,
     whenDeleted: "keepData",
-    format: PHONE_SYNC_FORMAT,
+    format: SYNC_FORMAT,
     platform: {
       now: Date.now,
       newId: () => globalThis.crypto.randomUUID(),

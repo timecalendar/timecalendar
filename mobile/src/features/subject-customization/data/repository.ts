@@ -28,6 +28,10 @@ export async function listSubjectOverrides(): Promise<SubjectOverride[]> {
   return rows.map(rowToSubjectOverride)
 }
 
+/** The same, at once and not with a promise. */
+export const readSubjectOverrides = (): SubjectOverride[] =>
+  db.select().from(subjectOverrides).all().map(rowToSubjectOverride)
+
 /** The edit of a reset. The exam and hidden marks of the subject stay. */
 const reset = (record: string): StudentEdit => ({
   do: "change",

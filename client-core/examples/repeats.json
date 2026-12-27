@@ -3391,6 +3391,27 @@
         },
         "partOf": { "event": "basket", "day": "2026-10-22" }
       },
+      "atlantis22": {
+        "title": "Basket",
+        "color": "#E91E63",
+        "time": {
+          "startsAt": "2026-10-22T16:30:00.000Z",
+          "endsAt": "2026-10-22T18:00:00.000Z"
+        },
+        "location": "Salle B",
+        "description": null,
+        "exam": null,
+        "repeat": {
+          "from": "2026-10-22",
+          "shift": 0,
+          "every": 1,
+          "unit": "week",
+          "weekdays": null,
+          "until": "2026-10-29",
+          "zone": "Europe/Atlantis"
+        },
+        "partOf": { "event": "basket", "day": "2026-10-22" }
+      },
       "twin22": {
         "title": "Training",
         "color": "#E91E63",
@@ -5263,6 +5284,20 @@
           "event": null,
           "writes": [
             {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-22",
+              "by": "student",
+              "fields": { "hidden": false }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-22",
+              "by": "student",
+              "fields": { "hidden": true }
+            },
+            {
               "do": "delete",
               "kind": "personalEvent",
               "record": "task22",
@@ -6839,6 +6874,74 @@
       ]
     },
     {
+      "name": "a changed date of a part that is not understood is only deleted, and its date stays away",
+      "events": ["basket", "atlantis22", "room29"],
+      "marks": [],
+      "tasks": [],
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2026-11-15T00:00:00.000Z",
+      "steps": [
+        {
+          "open": { "event": "room29", "day": null },
+          "edit": {
+            "do": "change",
+            "form": {
+              "opened": {
+                "title": "Basket",
+                "startsAt": "2026-10-29T17:30:00.000Z",
+                "endsAt": "2026-10-29T19:00:00.000Z",
+                "color": "#E91E63",
+                "location": "Salle B",
+                "description": ""
+              },
+              "saved": { "title": "Match" }
+            }
+          },
+          "question": null,
+          "answer": "this",
+          "event": null,
+          "writes": null,
+          "calendar": null
+        },
+        {
+          "open": { "event": "room29", "day": null },
+          "edit": { "do": "delete" },
+          "question": {
+            "ask": "nothing",
+            "answer": "this",
+            "dates": 1,
+            "tasks": 0,
+            "sentence": null
+          },
+          "answer": "this",
+          "event": null,
+          "writes": [
+            {
+              "do": "create",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-29",
+              "by": "student",
+              "fields": {
+                "date": { "event": "basket", "day": "2026-10-29" },
+                "hidden": true
+              }
+            },
+            {
+              "do": "delete",
+              "kind": "personalEvent",
+              "record": "room29",
+              "tasks": []
+            }
+          ],
+          "calendar": [
+            "2026-10-08T16:30Z to 2026-10-08T18:00Z: Basket, Gymnase (basket 2026-10-08)",
+            "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Gymnase (basket 2026-10-15)",
+            "2026-10-22T16:30Z to 2026-10-22T18:00Z: Basket, Salle B (atlantis22)"
+          ]
+        }
+      ]
+    },
+    {
       "name": "a date that shows no more",
       "events": ["basket"],
       "marks": [
@@ -7694,6 +7797,13 @@
               "fields": { "partOf": null }
             },
             {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "twin22",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
               "do": "create",
               "kind": "personalEvent",
               "record": "date of part22 2026-10-29",
@@ -7720,10 +7830,10 @@
               "fields": { "title": "Match" }
             },
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of part22 2026-10-29",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "part22", "day": "2026-10-29" },
                 "hidden": true
@@ -7848,6 +7958,13 @@
               "do": "change",
               "kind": "personalEvent",
               "record": "twin22toNovember",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "part22toNovember",
               "by": "repair",
               "fields": { "partOf": null }
             },
@@ -10851,21 +10968,7 @@
             {
               "do": "change",
               "kind": "dateMark",
-              "record": "mark of basket 2026-10-08",
-              "by": "student",
-              "fields": { "hidden": false }
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
               "record": "mark of basket 2026-10-15",
-              "by": "student",
-              "fields": { "hidden": false }
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
-              "record": "mark of basket 2026-10-22",
               "by": "student",
               "fields": { "hidden": false }
             }
@@ -10878,21 +10981,7 @@
             {
               "do": "change",
               "kind": "dateMark",
-              "record": "mark of basket 2026-10-22",
-              "by": "student",
-              "fields": { "hidden": true }
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
               "record": "mark of basket 2026-10-15",
-              "by": "student",
-              "fields": { "hidden": true }
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
-              "record": "mark of basket 2026-10-08",
               "by": "student",
               "fields": { "hidden": true }
             },
@@ -11275,6 +11364,7 @@
           },
           "answer": "this",
           "event": "dentist",
+          "startsAt": "2026-10-21T07:00:00.000Z",
           "writes": [
             {
               "do": "change",
@@ -12015,6 +12105,13 @@
             {
               "do": "change",
               "kind": "personalEvent",
+              "record": "part22",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
               "record": "friday23",
               "by": "student",
               "fields": { "repeat": null }
@@ -12143,6 +12240,20 @@
           "writes": [
             { "do": "delete", "kind": "task", "record": "shoes" },
             {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-08",
+              "by": "student",
+              "fields": { "hidden": false }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-08",
+              "by": "student",
+              "fields": { "hidden": true }
+            },
+            {
               "do": "delete",
               "kind": "personalEvent",
               "record": "task8",
@@ -12188,6 +12299,20 @@
               "record": "shoes",
               "by": "student",
               "fields": { "owner": { "personalEvent": "task8" } }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-08",
+              "by": "student",
+              "fields": { "hidden": false }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-08",
+              "by": "student",
+              "fields": { "hidden": true }
             },
             {
               "do": "delete",
@@ -12252,10 +12377,17 @@
               "fields": { "partOf": null }
             },
             {
-              "do": "create",
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "twin22",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
               "kind": "dateMark",
               "record": "mark of part22 2026-10-22",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "part22", "day": "2026-10-22" },
                 "hidden": true
@@ -12339,6 +12471,13 @@
               "do": "change",
               "kind": "personalEvent",
               "record": "part22",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "twin22",
               "by": "repair",
               "fields": { "partOf": null }
             },
@@ -14507,7 +14646,7 @@
       ]
     },
     {
-      "name": "a changed date of two parts goes with the one that is changed, and its mark never arrived",
+      "name": "a changed date of two parts starts a series of its own, and its mark never arrived",
       "events": ["basket", "part22", "twin22", "room29"],
       "marks": [],
       "tasks": [],
@@ -14515,7 +14654,7 @@
       "to": "2026-11-15T00:00:00.000Z",
       "steps": [
         {
-          "open": { "event": "room29", "day": "2026-10-29" },
+          "open": { "event": "room29", "day": null },
           "edit": {
             "do": "change",
             "form": {
@@ -14527,66 +14666,30 @@
                 "location": "Salle B",
                 "description": ""
               },
-              "saved": {
-                "startsAt": "2026-10-28T17:30:00.000Z",
-                "endsAt": "2026-10-28T19:00:00.000Z"
-              }
+              "saved": {}
             },
             "repeat": {
-              "weekdays": [3, 4]
+              "every": 1,
+              "unit": "week",
+              "until": "2026-11-12",
+              "zone": "Europe/Paris"
             }
           },
           "question": {
-            "ask": "choose",
-            "answers": [
-              {
-                "answer": "following",
-                "dates": 1,
-                "tasks": 0
-              },
-              {
-                "answer": "all",
-                "dates": 2,
-                "tasks": 0
-              }
-            ],
-            "hasDatesThatStay": false
+            "ask": "nothing",
+            "answer": "this",
+            "dates": 1,
+            "tasks": 0,
+            "sentence": null
           },
-          "answer": "all",
+          "answer": "this",
           "event": "room29",
           "writes": [
             {
-              "do": "create",
-              "kind": "dateMark",
-              "record": "mark of part22 2026-10-29",
-              "by": "student",
-              "fields": {
-                "date": { "event": "part22", "day": "2026-10-29" },
-                "hidden": true
-              }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "basket",
-              "by": "repair",
-              "fields": {
-                "repeat": {
-                  "from": "2026-10-08",
-                  "shift": 0,
-                  "every": 1,
-                  "unit": "week",
-                  "weekdays": null,
-                  "until": "2026-10-21",
-                  "zone": "Europe/Paris"
-                }
-              }
-            },
-            {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of basket 2026-10-29",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "basket", "day": "2026-10-29" },
                 "hidden": true
@@ -14596,55 +14699,16 @@
               "do": "change",
               "kind": "personalEvent",
               "record": "room29",
-              "by": "repair",
-              "fields": {
-                "partOf": { "event": "part22", "day": "2026-10-29" }
-              }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "part22",
-              "by": "repair",
-              "fields": {
-                "partOf": null
-              }
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
-              "record": "mark of part22 2026-10-29",
               "by": "student",
               "fields": {
-                "hidden": false
-              }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "room29",
-              "by": "student",
-              "fields": {
-                "time": {
-                  "startsAt": "2026-10-28T17:30:00.000Z",
-                  "endsAt": "2026-10-28T19:00:00.000Z"
-                },
-                "partOf": { "event": "part22", "day": "2026-10-28" }
-              }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "part22",
-              "by": "student",
-              "fields": {
+                "partOf": null,
                 "repeat": {
-                  "from": "2026-10-22",
+                  "from": "2026-10-29",
                   "shift": 0,
                   "every": 1,
                   "unit": "week",
-                  "weekdays": [3, 4],
-                  "until": "2026-10-29",
+                  "weekdays": null,
+                  "until": "2026-11-12",
                   "zone": "Europe/Paris"
                 }
               }
@@ -14655,8 +14719,9 @@
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Gymnase (basket 2026-10-15)",
             "2026-10-22T16:30Z to 2026-10-22T18:00Z: Basket, Salle B (part22 2026-10-22)",
             "2026-10-22T17:00Z to 2026-10-22T18:00Z: Training, Gymnase (twin22 2026-10-22)",
-            "2026-10-28T17:30Z to 2026-10-28T19:00Z: Basket, Salle B (room29 2026-10-28)",
-            "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Salle B (part22 2026-10-29)"
+            "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Salle B (room29 2026-10-29)",
+            "2026-11-05T17:30Z to 2026-11-05T19:00Z: Basket, Salle B (room29 2026-11-05)",
+            "2026-11-12T17:30Z to 2026-11-12T19:00Z: Basket, Salle B (room29 2026-11-12)"
           ]
         }
       ]
@@ -15836,7 +15901,7 @@
       ]
     },
     {
-      "name": "a day typed while the hour of the series changed elsewhere",
+      "name": "a day typed while the hour of the series changed elsewhere: that day, at the hour of now",
       "events": ["basket"],
       "marks": [],
       "tasks": [],
@@ -15872,49 +15937,9 @@
             "hasDatesThatStay": false
           },
           "answer": "all",
-          "event": "date of basket 2026-10-22",
+          "event": "basket",
+          "startsAt": "2026-10-23T16:30:00.000Z",
           "writes": [
-            {
-              "do": "create",
-              "kind": "personalEvent",
-              "record": "date of basket 2026-10-22",
-              "by": "repair",
-              "fields": {
-                "title": "Basket",
-                "color": "#E91E63",
-                "time": {
-                  "startsAt": "2026-10-22T16:30:00.000Z",
-                  "endsAt": "2026-10-22T18:00:00.000Z"
-                },
-                "location": "Gymnase",
-                "description": null,
-                "exam": null,
-                "repeat": null,
-                "partOf": { "event": "basket", "day": "2026-10-22" }
-              }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "date of basket 2026-10-22",
-              "by": "student",
-              "fields": {
-                "time": {
-                  "startsAt": "2026-10-23T15:00:00.000Z",
-                  "endsAt": "2026-10-23T16:30:00.000Z"
-                }
-              }
-            },
-            {
-              "do": "create",
-              "kind": "dateMark",
-              "record": "mark of basket 2026-10-22",
-              "by": "student",
-              "fields": {
-                "date": { "event": "basket", "day": "2026-10-22" },
-                "hidden": true
-              }
-            },
             {
               "do": "change",
               "kind": "personalEvent",
@@ -15940,8 +15965,85 @@
           "calendar": [
             "2026-10-09T16:30Z to 2026-10-09T18:00Z: Basket, Gymnase (basket 2026-10-08)",
             "2026-10-16T16:30Z to 2026-10-16T18:00Z: Basket, Gymnase (basket 2026-10-15)",
-            "2026-10-23T15:00Z to 2026-10-23T16:30Z: Basket, Gymnase (date of basket 2026-10-22 2026-10-22)",
+            "2026-10-23T16:30Z to 2026-10-23T18:00Z: Basket, Gymnase (basket 2026-10-22)",
             "2026-10-30T17:30Z to 2026-10-30T19:00Z: Basket, Gymnase (basket 2026-10-29)"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "another day typed with days of the week, while the hour changed elsewhere: once on that day, at the hour of now",
+      "events": ["basket"],
+      "marks": [],
+      "tasks": [],
+      "from": "2026-10-01T00:00:00.000Z",
+      "to": "2026-11-15T00:00:00.000Z",
+      "steps": [
+        {
+          "open": { "event": "basket", "day": "2026-10-22" },
+          "edit": {
+            "do": "change",
+            "form": {
+              "opened": {
+                "title": "Basket",
+                "startsAt": "2026-10-22T15:00:00.000Z",
+                "endsAt": "2026-10-22T16:30:00.000Z",
+                "color": "#E91E63",
+                "location": "Gymnase",
+                "description": ""
+              },
+              "saved": {
+                "startsAt": "2026-10-23T15:00:00.000Z",
+                "endsAt": "2026-10-23T16:30:00.000Z"
+              }
+            },
+            "repeat": { "weekdays": [2, 5] }
+          },
+          "question": {
+            "ask": "choose",
+            "answers": [
+              { "answer": "following", "dates": 2, "tasks": 0 },
+              { "answer": "all", "dates": 4, "tasks": 0 }
+            ],
+            "hasDatesThatStay": false
+          },
+          "answer": "following",
+          "event": "new 1",
+          "startsAt": "2026-10-23T16:30:00.000Z",
+          "writes": [
+            {
+              "do": "create",
+              "kind": "personalEvent",
+              "record": "new 1",
+              "by": "student",
+              "fields": {
+                "title": "Basket",
+                "color": "#E91E63",
+                "time": {
+                  "startsAt": "2026-10-23T16:30:00.000Z",
+                  "endsAt": "2026-10-23T18:00:00.000Z"
+                },
+                "location": "Gymnase",
+                "description": null,
+                "exam": null,
+                "repeat": {
+                  "from": "2026-10-23",
+                  "shift": 0,
+                  "every": 1,
+                  "unit": "week",
+                  "weekdays": [2, 5],
+                  "until": "2026-10-29",
+                  "zone": "Europe/Paris"
+                },
+                "partOf": { "event": "basket", "day": "2026-10-22" }
+              }
+            }
+          ],
+          "calendar": [
+            "2026-10-08T16:30Z to 2026-10-08T18:00Z: Basket, Gymnase (basket 2026-10-08)",
+            "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Gymnase (basket 2026-10-15)",
+            "2026-10-23T16:30Z to 2026-10-23T18:00Z: Basket, Gymnase (new 1 2026-10-23)",
+            "2026-10-27T17:30Z to 2026-10-27T19:00Z: Basket, Gymnase (new 1 2026-10-27)"
           ]
         }
       ]
@@ -15991,13 +16093,6 @@
               "record": "basket",
               "by": "student",
               "fields": { "repeat": null }
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
-              "record": "mark of basket 2026-10-29",
-              "by": "student",
-              "fields": { "hidden": false }
             }
           ],
           "calendar": [
@@ -17861,7 +17956,7 @@
       ]
     },
     {
-      "name": "a new room for all, while the hour changed elsewhere: the open date keeps the hour of the form",
+      "name": "a new room for all, while the hour changed elsewhere: every date stays at the hour of now",
       "events": ["basket"],
       "marks": [],
       "tasks": [],
@@ -17894,50 +17989,9 @@
             "hasDatesThatStay": false
           },
           "answer": "all",
-          "event": "date of basket 2026-10-22",
+          "event": "basket",
+          "startsAt": "2026-10-22T16:30:00.000Z",
           "writes": [
-            {
-              "do": "create",
-              "kind": "personalEvent",
-              "record": "date of basket 2026-10-22",
-              "by": "repair",
-              "fields": {
-                "title": "Basket",
-                "color": "#E91E63",
-                "time": {
-                  "startsAt": "2026-10-22T16:30:00.000Z",
-                  "endsAt": "2026-10-22T18:00:00.000Z"
-                },
-                "location": "Gymnase",
-                "description": null,
-                "exam": null,
-                "repeat": null,
-                "partOf": { "event": "basket", "day": "2026-10-22" }
-              }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "date of basket 2026-10-22",
-              "by": "student",
-              "fields": {
-                "location": "Salle B",
-                "time": {
-                  "startsAt": "2026-10-22T15:00:00.000Z",
-                  "endsAt": "2026-10-22T16:30:00.000Z"
-                }
-              }
-            },
-            {
-              "do": "create",
-              "kind": "dateMark",
-              "record": "mark of basket 2026-10-22",
-              "by": "student",
-              "fields": {
-                "date": { "event": "basket", "day": "2026-10-22" },
-                "hidden": true
-              }
-            },
             {
               "do": "change",
               "kind": "personalEvent",
@@ -17949,14 +18003,14 @@
           "calendar": [
             "2026-10-08T16:30Z to 2026-10-08T18:00Z: Basket, Salle B (basket 2026-10-08)",
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Salle B (basket 2026-10-15)",
-            "2026-10-22T15:00Z to 2026-10-22T16:30Z: Basket, Salle B (date of basket 2026-10-22 2026-10-22)",
+            "2026-10-22T16:30Z to 2026-10-22T18:00Z: Basket, Salle B (basket 2026-10-22)",
             "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Salle B (basket 2026-10-29)"
           ]
         }
       ]
     },
     {
-      "name": "a new room for one date, while the hour changed elsewhere: it keeps the hour of the form",
+      "name": "a new room for one date, while the hour changed elsewhere: it has the hour of now",
       "events": ["basket"],
       "marks": [],
       "tasks": [],
@@ -17990,6 +18044,7 @@
           },
           "answer": "this",
           "event": "date of basket 2026-10-22",
+          "startsAt": "2026-10-22T16:30:00.000Z",
           "writes": [
             {
               "do": "create",
@@ -18015,13 +18070,7 @@
               "kind": "personalEvent",
               "record": "date of basket 2026-10-22",
               "by": "student",
-              "fields": {
-                "location": "Salle B",
-                "time": {
-                  "startsAt": "2026-10-22T15:00:00.000Z",
-                  "endsAt": "2026-10-22T16:30:00.000Z"
-                }
-              }
+              "fields": { "location": "Salle B" }
             },
             {
               "do": "create",
@@ -18037,14 +18086,14 @@
           "calendar": [
             "2026-10-08T16:30Z to 2026-10-08T18:00Z: Basket, Gymnase (basket 2026-10-08)",
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Gymnase (basket 2026-10-15)",
-            "2026-10-22T15:00Z to 2026-10-22T16:30Z: Basket, Salle B (date of basket 2026-10-22 2026-10-22)",
+            "2026-10-22T16:30Z to 2026-10-22T18:00Z: Basket, Salle B (date of basket 2026-10-22 2026-10-22)",
             "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Gymnase (basket 2026-10-29)"
           ]
         }
       ]
     },
     {
-      "name": "a new room for a changed date, while its day changed elsewhere: it keeps the day of the form",
+      "name": "a new room for a changed date, while its day changed elsewhere: it stays on the day of now",
       "events": ["basket", "moved22"],
       "marks": [
         { "date": { "event": "basket", "day": "2026-10-22" }, "hidden": true }
@@ -18080,32 +18129,27 @@
           },
           "answer": "this",
           "event": "moved22",
+          "startsAt": "2026-10-23T16:30:00.000Z",
           "writes": [
             {
               "do": "change",
               "kind": "personalEvent",
               "record": "moved22",
               "by": "student",
-              "fields": {
-                "location": "Salle B",
-                "time": {
-                  "startsAt": "2026-10-22T16:30:00.000Z",
-                  "endsAt": "2026-10-22T18:00:00.000Z"
-                }
-              }
+              "fields": { "location": "Salle B" }
             }
           ],
           "calendar": [
             "2026-10-08T16:30Z to 2026-10-08T18:00Z: Basket, Gymnase (basket 2026-10-08)",
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Gymnase (basket 2026-10-15)",
-            "2026-10-22T16:30Z to 2026-10-22T18:00Z: Basket, Salle B (moved22 2026-10-22)",
+            "2026-10-23T16:30Z to 2026-10-23T18:00Z: Basket, Salle B (moved22 2026-10-22)",
             "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Gymnase (basket 2026-10-29)"
           ]
         }
       ]
     },
     {
-      "name": "nothing typed, while the hour changed elsewhere: the date keeps the hour of the form",
+      "name": "nothing typed, while the hour changed elsewhere: nothing is written",
       "events": ["basket"],
       "marks": [],
       "tasks": [],
@@ -18138,54 +18182,13 @@
             "hasDatesThatStay": false
           },
           "answer": "this",
-          "event": "date of basket 2026-10-22",
-          "writes": [
-            {
-              "do": "create",
-              "kind": "personalEvent",
-              "record": "date of basket 2026-10-22",
-              "by": "repair",
-              "fields": {
-                "title": "Basket",
-                "color": "#E91E63",
-                "time": {
-                  "startsAt": "2026-10-22T16:30:00.000Z",
-                  "endsAt": "2026-10-22T18:00:00.000Z"
-                },
-                "location": "Gymnase",
-                "description": null,
-                "exam": null,
-                "repeat": null,
-                "partOf": { "event": "basket", "day": "2026-10-22" }
-              }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "date of basket 2026-10-22",
-              "by": "student",
-              "fields": {
-                "time": {
-                  "startsAt": "2026-10-22T15:00:00.000Z",
-                  "endsAt": "2026-10-22T16:30:00.000Z"
-                }
-              }
-            },
-            {
-              "do": "create",
-              "kind": "dateMark",
-              "record": "mark of basket 2026-10-22",
-              "by": "student",
-              "fields": {
-                "date": { "event": "basket", "day": "2026-10-22" },
-                "hidden": true
-              }
-            }
-          ],
+          "event": "basket",
+          "startsAt": "2026-10-22T16:30:00.000Z",
+          "writes": [],
           "calendar": [
             "2026-10-08T16:30Z to 2026-10-08T18:00Z: Basket, Gymnase (basket 2026-10-08)",
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Gymnase (basket 2026-10-15)",
-            "2026-10-22T15:00Z to 2026-10-22T16:30Z: Basket, Gymnase (date of basket 2026-10-22 2026-10-22)",
+            "2026-10-22T16:30Z to 2026-10-22T18:00Z: Basket, Gymnase (basket 2026-10-22)",
             "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Gymnase (basket 2026-10-29)"
           ]
         }
@@ -18610,6 +18613,13 @@
               "fields": { "partOf": null }
             },
             {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "partB",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
               "do": "create",
               "kind": "personalEvent",
               "record": "date of partA 2026-10-15",
@@ -18636,10 +18646,10 @@
               "fields": { "description": "Apporter les maillots" }
             },
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of partA 2026-10-15",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "partA", "day": "2026-10-15" },
                 "hidden": true
@@ -18801,6 +18811,13 @@
               "fields": { "partOf": null }
             },
             {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "partC",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
               "do": "create",
               "kind": "personalEvent",
               "record": "date of partA 2026-10-15",
@@ -18827,10 +18844,10 @@
               "fields": { "description": "Apporter les maillots" }
             },
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of partA 2026-10-15",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "partA", "day": "2026-10-15" },
                 "hidden": true
@@ -19023,10 +19040,10 @@
           "event": null,
           "writes": [
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of partA 2026-10-15",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "partA", "day": "2026-10-15" },
                 "hidden": true
@@ -19052,7 +19069,31 @@
             {
               "do": "change",
               "kind": "personalEvent",
+              "record": "notesBoth",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
               "record": "partA",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
+              "kind": "dateMark",
+              "record": "mark of partC 2026-10-15",
+              "by": "student",
+              "do": "create",
+              "fields": {
+                "date": { "event": "partC", "day": "2026-10-15" },
+                "hidden": true
+              }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "partC",
               "by": "repair",
               "fields": { "partOf": null }
             },
@@ -19067,14 +19108,14 @@
             "2026-10-05T16:30Z to 2026-10-05T18:00Z: Basket, Gymnase (mondays5 2026-10-05)",
             "2026-10-08T16:30Z to 2026-10-08T18:00Z: Basket, Gymnase (mondays5 2026-10-08)",
             "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Salle B (partC 2026-10-12)",
-            "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Salle B (notesBoth 2026-10-15)",
+            "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Salle B (notesBoth)",
             "2026-10-19T16:30Z to 2026-10-19T18:00Z: Basket, Salle B (partC 2026-10-19)"
           ]
         }
       ]
     },
     {
-      "name": "the open date goes with the part that is deleted, also when the other part has it",
+      "name": "the open date is deleted alone when two parts have it",
       "events": ["mondays5", "partA", "partC", "notesBoth"],
       "marks": [
         { "date": { "event": "mondays5", "day": "2026-10-15" }, "hidden": true }
@@ -19084,73 +19125,31 @@
       "to": "2026-10-31T00:00:00.000Z",
       "steps": [
         {
-          "open": { "event": "notesBoth", "day": "2026-10-15" },
+          "open": { "event": "notesBoth", "day": null },
           "edit": { "do": "delete" },
           "question": {
-            "ask": "choose",
-            "answers": [
-              { "answer": "this", "dates": 1, "tasks": 0 },
-              { "answer": "following", "dates": 2, "tasks": 0 },
-              { "answer": "all", "dates": 3, "tasks": 0 }
-            ],
-            "hasDatesThatStay": false
+            "ask": "nothing",
+            "answer": "this",
+            "dates": 1,
+            "tasks": 0,
+            "sentence": null
           },
-          "answer": "all",
+          "answer": "this",
           "event": null,
           "writes": [
             {
-              "do": "create",
-              "kind": "dateMark",
-              "record": "mark of partA 2026-10-15",
-              "by": "student",
-              "fields": {
-                "date": { "event": "partA", "day": "2026-10-15" },
-                "hidden": true
-              }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "mondays5",
-              "by": "repair",
-              "fields": {
-                "repeat": {
-                  "from": "2026-10-05",
-                  "shift": 0,
-                  "every": 1,
-                  "unit": "week",
-                  "weekdays": [1, 4],
-                  "until": "2026-10-11",
-                  "zone": "Europe/Paris"
-                }
-              }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "notesBoth",
-              "by": "repair",
-              "fields": { "partOf": { "event": "partA", "day": "2026-10-15" } }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "partA",
-              "by": "repair",
-              "fields": { "partOf": null }
-            },
-            {
               "do": "change",
               "kind": "dateMark",
-              "record": "mark of partA 2026-10-15",
+              "record": "mark of mondays5 2026-10-15",
               "by": "student",
               "fields": { "hidden": false }
             },
             {
-              "do": "delete",
-              "kind": "personalEvent",
-              "record": "partA",
-              "tasks": []
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of mondays5 2026-10-15",
+              "by": "student",
+              "fields": { "hidden": true }
             },
             {
               "do": "delete",
@@ -19162,7 +19161,9 @@
           "calendar": [
             "2026-10-05T16:30Z to 2026-10-05T18:00Z: Basket, Gymnase (mondays5 2026-10-05)",
             "2026-10-08T16:30Z to 2026-10-08T18:00Z: Basket, Gymnase (mondays5 2026-10-08)",
+            "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Salle A (partA 2026-10-12)",
             "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Salle B (partC 2026-10-12)",
+            "2026-10-19T16:30Z to 2026-10-19T18:00Z: Basket, Salle A (partA 2026-10-19)",
             "2026-10-19T16:30Z to 2026-10-19T18:00Z: Basket, Salle B (partC 2026-10-19)"
           ]
         }
@@ -19243,6 +19244,30 @@
               "do": "change",
               "kind": "personalEvent",
               "record": "partA",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "partC",
+              "by": "repair",
+              "fields": {
+                "repeat": {
+                  "from": "2026-10-12",
+                  "shift": 0,
+                  "every": 1,
+                  "unit": "week",
+                  "weekdays": [1, 4],
+                  "until": "2026-10-18",
+                  "zone": "Europe/Paris"
+                }
+              }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "partC",
               "by": "repair",
               "fields": { "partOf": null }
             },
@@ -19507,7 +19532,7 @@
       ]
     },
     {
-      "name": "the notes that two parts have stay with the first series when it changes",
+      "name": "the notes that two parts have stay as they are when the first series changes",
       "events": ["fridays12", "partA12", "notes15A", "notes19"],
       "marks": [],
       "tasks": [],
@@ -19534,7 +19559,7 @@
             "ask": "choose",
             "answers": [
               { "answer": "this", "dates": 1, "tasks": 0 },
-              { "answer": "all", "dates": 3, "tasks": 0 }
+              { "answer": "all", "dates": 2, "tasks": 0 }
             ],
             "hasDatesThatStay": false
           },
@@ -19542,30 +19567,30 @@
           "event": "fridays12",
           "writes": [
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of partA12 2026-10-15",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "partA12", "day": "2026-10-15" },
                 "hidden": true
               }
             },
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of partA12 2026-10-19",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "partA12", "day": "2026-10-19" },
                 "hidden": true
               }
             },
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of fridays12 2026-10-15",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "fridays12", "day": "2026-10-15" },
                 "hidden": true
@@ -19581,6 +19606,23 @@
               }
             },
             {
+              "kind": "dateMark",
+              "record": "mark of fridays12 2026-10-19",
+              "by": "student",
+              "do": "create",
+              "fields": {
+                "date": { "event": "fridays12", "day": "2026-10-19" },
+                "hidden": true
+              }
+            },
+            {
+              "do": "change",
+              "kind": "personalEvent",
+              "record": "notes19",
+              "by": "repair",
+              "fields": { "partOf": null }
+            },
+            {
               "do": "change",
               "kind": "personalEvent",
               "record": "partA12",
@@ -19593,13 +19635,6 @@
               "record": "fridays12",
               "by": "student",
               "fields": { "title": "Volley" }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "notes19",
-              "by": "repair",
-              "fields": { "title": "Volley" }
             }
           ],
           "calendar": [
@@ -19607,13 +19642,13 @@
             "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Salle A (partA12 2026-10-12)",
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Salle A (notes15A 2026-10-15)",
             "2026-10-16T16:30Z to 2026-10-16T18:00Z: Volley, Gymnase (fridays12 2026-10-16)",
-            "2026-10-19T16:30Z to 2026-10-19T18:00Z: Volley, Gymnase (notes19 2026-10-19)"
+            "2026-10-19T16:30Z to 2026-10-19T18:00Z: Basket, Gymnase (notes19)"
           ]
         }
       ]
     },
     {
-      "name": "the notes that two parts have go with the other one when the first series is deleted",
+      "name": "the notes that two parts have stay when the first series is deleted",
       "events": ["fridays12", "partA12", "notes19"],
       "marks": [
         {
@@ -19640,10 +19675,10 @@
           "event": null,
           "writes": [
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of partA12 2026-10-19",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "partA12", "day": "2026-10-19" },
                 "hidden": true
@@ -19654,9 +19689,7 @@
               "kind": "personalEvent",
               "record": "notes19",
               "by": "repair",
-              "fields": {
-                "partOf": { "event": "partA12", "day": "2026-10-19" }
-              }
+              "fields": { "partOf": null }
             },
             {
               "do": "change",
@@ -19675,13 +19708,13 @@
           "calendar": [
             "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Salle A (partA12 2026-10-12)",
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Salle A (partA12 2026-10-15)",
-            "2026-10-19T16:30Z to 2026-10-19T18:00Z: Basket, Gymnase (notes19 2026-10-19)"
+            "2026-10-19T16:30Z to 2026-10-19T18:00Z: Basket, Gymnase (notes19)"
           ]
         }
       ]
     },
     {
-      "name": "the tasks of two parts stay on their first date when it goes with the one that is changed",
+      "name": "the tasks of two parts are not on a date that both have, when one of them changes",
       "events": ["thursday15", "room15", "notes15T"],
       "marks": [
         {
@@ -19713,8 +19746,7 @@
             "ask": "choose",
             "answers": [
               { "answer": "this", "dates": 1, "tasks": 0 },
-              { "answer": "following", "dates": 2, "tasks": 0 },
-              { "answer": "all", "dates": 3, "tasks": 0 }
+              { "answer": "all", "dates": 2, "tasks": 0 }
             ],
             "hasDatesThatStay": false
           },
@@ -19722,10 +19754,10 @@
           "event": "room15",
           "writes": [
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of room15 2026-10-15",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "room15", "day": "2026-10-15" },
                 "hidden": true
@@ -19733,24 +19765,10 @@
             },
             {
               "do": "change",
-              "kind": "task",
-              "record": "shoesThursday",
-              "by": "student",
-              "fields": { "owner": { "personalEvent": "notes15T" } }
-            },
-            {
-              "do": "change",
-              "kind": "task",
-              "record": "shirtsRoom",
-              "by": "student",
-              "fields": { "owner": { "personalEvent": "notes15T" } }
-            },
-            {
-              "do": "change",
               "kind": "personalEvent",
               "record": "notes15T",
               "by": "repair",
-              "fields": { "partOf": { "event": "room15", "day": "2026-10-15" } }
+              "fields": { "partOf": null }
             },
             {
               "do": "change",
@@ -19765,26 +19783,19 @@
               "record": "room15",
               "by": "student",
               "fields": { "title": "Volley" }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "notes15T",
-              "by": "repair",
-              "fields": { "title": "Volley" }
             }
           ],
           "calendar": [
-            "2026-10-15T16:30Z to 2026-10-15T18:00Z: Volley, Salle A [Chaussures, Maillots] (notes15T 2026-10-15)",
-            "2026-10-22T16:30Z to 2026-10-22T18:00Z: Volley, Salle A (room15 2026-10-22)",
+            "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Salle A (notes15T)",
+            "2026-10-22T16:30Z to 2026-10-22T18:00Z: Volley, Salle A [Maillots] (room15 2026-10-22)",
             "2026-10-29T17:30Z to 2026-10-29T19:00Z: Volley, Salle A (room15 2026-10-29)",
-            "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Gymnase (thursday15 2026-10-29)"
+            "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Gymnase [Chaussures] (thursday15 2026-10-29)"
           ]
         }
       ]
     },
     {
-      "name": "the tasks of two parts stay on their first date when it stays with the first series",
+      "name": "the tasks of two parts are not on a date that both have, when the first series changes",
       "events": ["thursday15", "room15", "notes15T"],
       "marks": [
         {
@@ -19813,15 +19824,14 @@
             }
           },
           "question": {
-            "ask": "choose",
-            "answers": [
-              { "answer": "this", "dates": 1, "tasks": 0 },
-              { "answer": "all", "dates": 2, "tasks": 0 }
-            ],
-            "hasDatesThatStay": false
+            "ask": "nothing",
+            "answer": "all",
+            "dates": 1,
+            "tasks": 0,
+            "sentence": null
           },
-          "answer": "this",
-          "event": "date of thursday15 2026-10-29",
+          "answer": "all",
+          "event": "thursday15",
           "writes": [
             {
               "do": "create",
@@ -19835,10 +19845,10 @@
             },
             {
               "do": "change",
-              "kind": "task",
-              "record": "shirtsRoom",
-              "by": "student",
-              "fields": { "owner": { "personalEvent": "notes15T" } }
+              "kind": "personalEvent",
+              "record": "notes15T",
+              "by": "repair",
+              "fields": { "partOf": null }
             },
             {
               "do": "change",
@@ -19849,53 +19859,17 @@
             },
             {
               "do": "change",
-              "kind": "task",
-              "record": "shoesThursday",
-              "by": "student",
-              "fields": { "owner": { "personalEvent": "notes15T" } }
-            },
-            {
-              "do": "create",
               "kind": "personalEvent",
-              "record": "date of thursday15 2026-10-29",
-              "by": "repair",
-              "fields": {
-                "title": "Basket",
-                "color": "#E91E63",
-                "time": {
-                  "startsAt": "2026-10-29T17:30:00.000Z",
-                  "endsAt": "2026-10-29T19:00:00.000Z"
-                },
-                "location": "Gymnase",
-                "description": null,
-                "exam": null,
-                "repeat": null,
-                "partOf": { "event": "thursday15", "day": "2026-10-29" }
-              }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "date of thursday15 2026-10-29",
+              "record": "thursday15",
               "by": "student",
               "fields": { "title": "Volley" }
-            },
-            {
-              "do": "create",
-              "kind": "dateMark",
-              "record": "mark of thursday15 2026-10-29",
-              "by": "student",
-              "fields": {
-                "date": { "event": "thursday15", "day": "2026-10-29" },
-                "hidden": true
-              }
             }
           ],
           "calendar": [
-            "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Salle A [Chaussures, Maillots] (notes15T 2026-10-15)",
-            "2026-10-22T16:30Z to 2026-10-22T18:00Z: Basket, Salle A (room15 2026-10-22)",
-            "2026-10-29T17:30Z to 2026-10-29T19:00Z: Volley, Gymnase (date of thursday15 2026-10-29 2026-10-29)",
-            "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Salle A (room15 2026-10-29)"
+            "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Salle A (notes15T)",
+            "2026-10-22T16:30Z to 2026-10-22T18:00Z: Basket, Salle A [Maillots] (room15 2026-10-22)",
+            "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Salle A (room15 2026-10-29)",
+            "2026-10-29T17:30Z to 2026-10-29T19:00Z: Volley, Gymnase [Chaussures] (thursday15 2026-10-29)"
           ]
         }
       ]
@@ -20094,7 +20068,7 @@
       "to": "2026-11-15T00:00:00.000Z",
       "steps": [
         {
-          "open": { "event": "room29", "day": "2026-10-29" },
+          "open": { "event": "room29", "day": null },
           "edit": { "do": "own" },
           "question": {
             "ask": "nothing",
@@ -20111,7 +20085,7 @@
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Gymnase (basket 2026-10-15)",
             "2026-10-22T16:30Z to 2026-10-22T18:00Z: Basket, Salle B (part22 2026-10-22)",
             "2026-10-22T17:00Z to 2026-10-22T18:00Z: Training, Gymnase (twin22 2026-10-22)",
-            "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Salle B (room29 2026-10-29)"
+            "2026-10-29T17:30Z to 2026-10-29T19:00Z: Basket, Salle B (room29)"
           ],
           "undo": []
         }
@@ -20343,6 +20317,20 @@
           "event": null,
           "writes": [
             { "do": "delete", "kind": "task", "record": "shoes" },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-29",
+              "by": "student",
+              "fields": { "hidden": false }
+            },
+            {
+              "do": "change",
+              "kind": "dateMark",
+              "record": "mark of basket 2026-10-29",
+              "by": "student",
+              "fields": { "hidden": true }
+            },
             {
               "do": "delete",
               "kind": "personalEvent",
@@ -21080,13 +21068,6 @@
               "kind": "personalEvent",
               "record": "basket",
               "tasks": []
-            },
-            {
-              "do": "change",
-              "kind": "dateMark",
-              "record": "mark of basket 2026-10-08",
-              "by": "student",
-              "fields": { "hidden": false }
             }
           ],
           "calendar": [
@@ -21096,7 +21077,7 @@
       ]
     },
     {
-      "name": "a moved date that two parts have goes with the one that is changed, and keeps the tasks of the other",
+      "name": "a moved date that two parts have stays as it is when one of them changes",
       "events": ["fridays12", "partA12", "early19"],
       "marks": [
         {
@@ -21128,8 +21109,7 @@
             "ask": "choose",
             "answers": [
               { "answer": "this", "dates": 1, "tasks": 0 },
-              { "answer": "following", "dates": 2, "tasks": 0 },
-              { "answer": "all", "dates": 3, "tasks": 0 }
+              { "answer": "all", "dates": 2, "tasks": 0 }
             ],
             "hasDatesThatStay": false
           },
@@ -21137,10 +21117,10 @@
           "event": "partA12",
           "writes": [
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of partA12 2026-10-19",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "partA12", "day": "2026-10-19" },
                 "hidden": true
@@ -21148,19 +21128,10 @@
             },
             {
               "do": "change",
-              "kind": "task",
-              "record": "shoesFriday",
-              "by": "student",
-              "fields": { "owner": { "personalEvent": "early19" } }
-            },
-            {
-              "do": "change",
               "kind": "personalEvent",
               "record": "early19",
               "by": "repair",
-              "fields": {
-                "partOf": { "event": "partA12", "day": "2026-10-19" }
-              }
+              "fields": { "partOf": null }
             },
             {
               "do": "change",
@@ -21175,18 +21146,11 @@
               "record": "partA12",
               "by": "student",
               "fields": { "title": "Volley" }
-            },
-            {
-              "do": "change",
-              "kind": "personalEvent",
-              "record": "early19",
-              "by": "repair",
-              "fields": { "title": "Volley" }
             }
           ],
           "calendar": [
-            "2026-10-05T16:30Z to 2026-10-05T18:00Z: Volley, Gymnase [Chaussures] (early19 2026-10-19)",
-            "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Gymnase (fridays12 2026-10-12)",
+            "2026-10-05T16:30Z to 2026-10-05T18:00Z: Basket, Gymnase (early19)",
+            "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Gymnase [Chaussures] (fridays12 2026-10-12)",
             "2026-10-12T16:30Z to 2026-10-12T18:00Z: Volley, Salle A (partA12 2026-10-12)",
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Volley, Salle A (partA12 2026-10-15)",
             "2026-10-16T16:30Z to 2026-10-16T18:00Z: Basket, Gymnase (fridays12 2026-10-16)"
@@ -21195,7 +21159,7 @@
       ]
     },
     {
-      "name": "the first series deleted, and its tasks stay on a moved date that the other part has too",
+      "name": "the first series deleted with its tasks, and a moved date that the other part has too stays",
       "events": ["fridays12", "partA12", "early19"],
       "marks": [
         {
@@ -21213,8 +21177,8 @@
           "question": {
             "ask": "choose",
             "answers": [
-              { "answer": "this", "dates": 1, "tasks": 0 },
-              { "answer": "all", "dates": 2, "tasks": 0 }
+              { "answer": "this", "dates": 1, "tasks": 1 },
+              { "answer": "all", "dates": 2, "tasks": 1 }
             ],
             "hasDatesThatStay": false
           },
@@ -21222,10 +21186,10 @@
           "event": null,
           "writes": [
             {
-              "do": "create",
               "kind": "dateMark",
               "record": "mark of partA12 2026-10-19",
               "by": "student",
+              "do": "create",
               "fields": {
                 "date": { "event": "partA12", "day": "2026-10-19" },
                 "hidden": true
@@ -21233,19 +21197,10 @@
             },
             {
               "do": "change",
-              "kind": "task",
-              "record": "shoesFriday",
-              "by": "student",
-              "fields": { "owner": { "personalEvent": "early19" } }
-            },
-            {
-              "do": "change",
               "kind": "personalEvent",
               "record": "early19",
               "by": "repair",
-              "fields": {
-                "partOf": { "event": "partA12", "day": "2026-10-19" }
-              }
+              "fields": { "partOf": null }
             },
             {
               "do": "change",
@@ -21258,11 +21213,11 @@
               "do": "delete",
               "kind": "personalEvent",
               "record": "fridays12",
-              "tasks": []
+              "tasks": ["shoesFriday"]
             }
           ],
           "calendar": [
-            "2026-10-05T16:30Z to 2026-10-05T18:00Z: Basket, Gymnase [Chaussures] (early19 2026-10-19)",
+            "2026-10-05T16:30Z to 2026-10-05T18:00Z: Basket, Gymnase (early19)",
             "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Salle A (partA12 2026-10-12)",
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Salle A (partA12 2026-10-15)"
           ],
@@ -21292,6 +21247,18 @@
                   "zone": "Europe/Paris"
                 },
                 "partOf": { "event": "fridays12", "day": "2026-10-12" }
+              }
+            },
+            {
+              "do": "create",
+              "kind": "task",
+              "record": "new 2",
+              "by": "student",
+              "fields": {
+                "owner": { "personalEvent": "new 1" },
+                "text": "Chaussures",
+                "done": false,
+                "position": "V"
               }
             }
           ]
@@ -21525,7 +21492,7 @@
       ]
     },
     {
-      "name": "a moved date of two parts removed goes with the tasks of both, which it shows",
+      "name": "a moved date of two parts removed alone, and the tasks of both stay on their dates",
       "events": ["fridays12", "partA12", "early19"],
       "marks": [
         {
@@ -21538,38 +21505,32 @@
       "to": "2026-10-31T00:00:00.000Z",
       "steps": [
         {
-          "open": { "event": "early19", "day": "2026-10-19" },
+          "open": { "event": "early19", "day": null },
           "edit": { "do": "delete" },
           "question": {
-            "ask": "choose",
-            "answers": [
-              { "answer": "this", "dates": 1, "tasks": 2 },
-              { "answer": "all", "dates": 3, "tasks": 2 }
-            ],
-            "hasDatesThatStay": false
+            "ask": "nothing",
+            "answer": "this",
+            "dates": 1,
+            "tasks": 0,
+            "sentence": null
           },
           "answer": "this",
           "event": null,
           "writes": [
             {
-              "do": "create",
+              "do": "change",
               "kind": "dateMark",
-              "record": "mark of partA12 2026-10-19",
+              "record": "mark of fridays12 2026-10-19",
               "by": "student",
-              "fields": {
-                "date": { "event": "partA12", "day": "2026-10-19" },
-                "hidden": true
-              }
+              "fields": { "hidden": false }
             },
-            { "do": "delete", "kind": "task", "record": "shirtsA12" },
             {
               "do": "change",
-              "kind": "personalEvent",
-              "record": "partA12",
-              "by": "repair",
-              "fields": { "partOf": null }
+              "kind": "dateMark",
+              "record": "mark of fridays12 2026-10-19",
+              "by": "student",
+              "fields": { "hidden": true }
             },
-            { "do": "delete", "kind": "task", "record": "shoesFriday" },
             {
               "do": "delete",
               "kind": "personalEvent",
@@ -21578,8 +21539,8 @@
             }
           ],
           "calendar": [
-            "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Gymnase (fridays12 2026-10-12)",
-            "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Salle A (partA12 2026-10-12)",
+            "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Gymnase [Chaussures] (fridays12 2026-10-12)",
+            "2026-10-12T16:30Z to 2026-10-12T18:00Z: Basket, Salle A [Maillots] (partA12 2026-10-12)",
             "2026-10-15T16:30Z to 2026-10-15T18:00Z: Basket, Salle A (partA12 2026-10-15)",
             "2026-10-16T16:30Z to 2026-10-16T18:00Z: Basket, Gymnase (fridays12 2026-10-16)"
           ],
@@ -21601,30 +21562,6 @@
                 "exam": null,
                 "repeat": null,
                 "partOf": { "event": "fridays12", "day": "2026-10-19" }
-              }
-            },
-            {
-              "do": "create",
-              "kind": "task",
-              "record": "new 2",
-              "by": "student",
-              "fields": {
-                "owner": { "personalEvent": "new 1" },
-                "text": "Chaussures",
-                "done": false,
-                "position": "V"
-              }
-            },
-            {
-              "do": "create",
-              "kind": "task",
-              "record": "new 3",
-              "by": "student",
-              "fields": {
-                "owner": { "personalEvent": "new 1" },
-                "text": "Maillots",
-                "done": false,
-                "position": "V"
               }
             }
           ]

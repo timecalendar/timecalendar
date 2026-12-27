@@ -9,7 +9,7 @@ import { type DateOf, readRepeat } from "../../events/repeat"
 import type { Fields, Json, LocalRecord } from "../contract"
 import { getDerivedId } from "../engine/derivedIds"
 import type { InAccount, Plan } from "./plan"
-import { isObject, keyOf, knownFieldsOf, textOf } from "./values"
+import { holdsUnknown, isObject, keyOf, knownFieldsOf, textOf } from "./values"
 
 // A family is a first series and all that names it: its later series, its changed dates
 // and the marks of its dates (`src/events/families.ts`).
@@ -114,6 +114,23 @@ export const getFamiliesInAccount = ({ live, deleted }: InAccount) =>
   ])
 
 /**
+ * The marks that only this device has, and whose family has no event left, here or in the
+ * account. Such a mark hides nothing, and it can be about the series of another student.
+ */
+export function dropLostMarks(plan: Plan, { live }: InAccount) {
+  const items = [...plan.records.values(), ...live.values()]
+  const events = items.filter(({ kind }) => kind === EVENT)
+  const ids = events.map(({ record }) => record)
+  const families = new Set([...ids, ...getAllNamed(events)])
+  for (const item of plan.listRecords()) {
+    const key = keyOf(item)
+    if (item.kind !== MARK || live.has(key) || holdsUnknown(item)) continue
+    const family = getNamed(item)
+    if (family !== null && !families.has(family)) plan.remove(key)
+  }
+}
+
+/**
  * What a family of this device is in the account. A date has a name `days` later there
  * when its series was moved by fewer days: both show it on the same day.
  */
@@ -193,6 +210,29 @@ export function keepFamily({ kind, record, fields }: LocalRecord): Fields {
   return day === null ? fields : { ...fields, partOf: { event: record, day } }
 }
 
+type NamedEvent = DatedEvent & { readonly title: string }
+
+/** The events that are a series or a date of one, as `src/events` reads them. */
+export function toDatedEvents(items: Iterable<Stored>): readonly NamedEvent[] {
+  const events: NamedEvent[] = []
+  for (const { kind, record, fields } of items) {
+    if (kind !== EVENT || !(hasRule({ fields }) || isMember({ fields })))
+      continue
+    const time = asObject(fields["time"])
+    events.push({
+      id: record,
+      title: textOf(fields["title"]),
+      time: {
+        startsAt: new Date(textOf(time?.["startsAt"])),
+        endsAt: new Date(textOf(time?.["endsAt"])),
+      },
+      repeat: asObject(fields["repeat"]),
+      partOf: asObject(fields["partOf"]),
+    })
+  }
+  return events
+}
+
 /** Which day a rule gives does not depend on the hour, so any clock will do. */
 const anyClock = () => () => 0
 
@@ -203,21 +243,7 @@ const anyClock = () => () => 0
 export function findDatesOfSeries(
   items: Iterable<Stored>,
 ): ReadonlySet<string> {
-  const events: DatedEvent[] = []
-  for (const { kind, record, fields } of items) {
-    if (kind !== EVENT || !(hasRule({ fields }) || isMember({ fields })))
-      continue
-    const time = asObject(fields["time"])
-    events.push({
-      id: record,
-      time: {
-        startsAt: new Date(textOf(time?.["startsAt"])),
-        endsAt: new Date(textOf(time?.["endsAt"])),
-      },
-      repeat: asObject(fields["repeat"]),
-      partOf: asObject(fields["partOf"]),
-    })
-  }
+  const events = toDatedEvents(items)
   const { series } = openContent({ events, marks: [] }, anyClock)
   return new Set(
     series.flatMap(({ changed }) => changed.map(({ event }) => event.id)),

@@ -664,6 +664,19 @@ describe("the texts offered back", () => {
     ])
   })
 
+  it("of one deletion come in the same order, whatever the storage says", async () => {
+    const lines = ["b", "a", "c"].map((record) => offer({ record, tasks: [] }))
+    const first = offer({ record: "z", tasks: [], offeredAt: iso(NOW - 1) })
+    for (const stored of [[...lines, first], [first, ...lines].toReversed()]) {
+      const { client } = await createDevice([
+        ...joined({}, []),
+        ...stored.map((one) => ({ do: "offer" as const, offer: one })),
+      ])
+      const records = (await client.listOffers()).map(({ record }) => record)
+      expect(records).toEqual(["z", "a", "b", "c"])
+    }
+  })
+
   it("come back whole, under new ids, as repairs that only fill", async () => {
     const device = await withOffer(offer())
     await device.client.restoreOffer(offer())
@@ -875,7 +888,12 @@ describe("the texts offered back", () => {
     ["stay while their text waits for its answer", [], {}, 1],
     ["are forgotten when their text was refused", [FULL], {}, 0],
     ["stay once brought back, while their text waits", [], back, 1],
-    ["are forgotten once brought back and refused", [FULL], back, 0],
+    [
+      "stay once brought back, while the account refuses their text",
+      [FULL],
+      back,
+      1,
+    ],
     ["are forgotten when the student closed them", [], { closed: true }, 0],
   ])("%s, 31 days later", async (_, refused, more, left) => {
     const line = { ...offer(more), ...task("sent"), tasks: [] }

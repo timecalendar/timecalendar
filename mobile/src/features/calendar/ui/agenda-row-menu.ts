@@ -2,6 +2,7 @@ import type { TFunction } from "i18next"
 
 import type { MenuAction } from "@/components/chrome"
 import type { CalendarEvent } from "@/features/calendar/data"
+import { isReadOnly } from "@/features/personal-events/data"
 
 export type AgendaRowAction = "open" | "edit" | "delete" | "hide"
 
@@ -19,6 +20,7 @@ export function agendaRowMenuActions(
     image: "info.circle",
   }
   if (event.identity.source === "personal") {
+    if (isReadOnly(event)) return [open]
     return [
       open,
       { id: "edit", title: t("calendar.agenda.menu.edit"), image: "pencil" },

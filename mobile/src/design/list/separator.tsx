@@ -11,17 +11,27 @@ export type SeparatorProps = {
   // A list card passes its palette divider (M3 outlineVariant on Android);
   // anything else takes the theme separator.
   color?: string | undefined
+  // How far the line stops before the other edge.
+  insetEnd?: number | undefined
   testID?: string | undefined
 }
 
-export function Separator({ inset = "none", color, testID }: SeparatorProps) {
+export function Separator({
+  inset = "none",
+  color,
+  insetEnd,
+  testID,
+}: SeparatorProps) {
   const theme = useTheme()
   return (
     <View
       testID={testID}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ paddingStart: separatorInset(inset) }}
+      style={{
+        paddingStart: separatorInset(inset),
+        ...(insetEnd ? { paddingEnd: insetEnd } : null),
+      }}
     >
       <View
         style={{

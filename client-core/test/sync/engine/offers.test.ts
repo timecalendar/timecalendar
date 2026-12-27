@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type {
+  AnyRecord,
+  ChangeResult,
   Fields,
   LocalRecord,
   OfferedText,
@@ -270,6 +272,114 @@ describe("a change of a task that the account no longer has", () => {
   })
 })
 
+// A copy of the phone sends what the other phone replaced: the account has the item.
+describe("a change that is over, of an item that the account still has", () => {
+  const event = { kind: "personalEvent", record: EVENT }
+  const rowOf = (ref: RecordRef, more: Partial<QueueRow>) =>
+    creationOf(ref, { action: "set", at: NOW, seen: 5, ...more })
+  const answer = (
+    records: readonly LocalRecord[],
+    queue: readonly QueueRow[],
+    gone: readonly QueueRow[],
+    living: readonly Omit<AnyRecord, "version">[],
+  ) => {
+    const operations = applyPage(
+      {
+        revision: 1,
+        memory: null,
+        queue,
+        records,
+        download: null,
+        offers: [],
+        setAside: null,
+      },
+      {
+        changes: gone.map((row) => ({ ...row, set: { text: "typed" } })),
+      },
+      {
+        results: gone.map(({ id }) => ({ id, status: "gone", version: 9 })),
+        records: living.map((one) => ({ ...one, version: 9 })),
+        position: 9,
+        more: false,
+      },
+      { now: NOW, newId: () => "new" },
+    )
+    return {
+      left: operations.flatMap((one) => (one.do === "unqueue" ? one.ids : [])),
+      removed: operations.filter((one) => one.do === "remove"),
+      offered: operations.flatMap((one) =>
+        one.do === "offer" ? [one.offer] : [],
+      ),
+    }
+  }
+
+  it("leaves an event with its tasks and its other changes", () => {
+    const task = { ...TASK, fields: taskOf(EVENT, "on it") }
+    const here = { ...event, fields: { title: "typed", notes: "waits" } }
+    const title = rowOf(event, { id: "title", fields: ["title"] })
+    const notes = rowOf(event, { id: "notes", fields: ["notes"] })
+    const text = rowOf(TASK, { id: "text", fields: ["text"] })
+    const living = { ...event, fields: { title: "Dentist", notes: "" } }
+    expect(
+      answer([here, task], [title, notes, text], [title], [living]),
+    ).toEqual({
+      left: ["title"],
+      removed: [],
+      offered: [
+        expect.objectContaining({ ...event, tasks: [], closed: false }),
+      ],
+    })
+  })
+
+  it("leaves with the others of the same item, its creation too, and one line", () => {
+    const creation = creationOf(TASK, { id: "creation" })
+    const typed = rowOf(TASK, { id: "typed", fields: ["text"] })
+    const moved = rowOf(TASK, { id: "moved", fields: ["owner"] })
+    const here = { ...TASK, fields: taskOf(EVENT, "typed") }
+    const living = { ...TASK, fields: taskOf(EVENT, "old") }
+    const { left, removed, offered } = answer(
+      [here],
+      [creation, typed, moved],
+      [creation, typed],
+      [living],
+    )
+    expect(left.toSorted()).toEqual(["creation", "typed"])
+    expect(removed).toEqual([])
+    expect(offered).toMatchObject([{ fields: { text: "typed" } }])
+  })
+
+  it("makes no line for a text that the item still has", () => {
+    const typed = rowOf(TASK, { id: "typed", fields: ["text"] })
+    const here = { ...TASK, fields: taskOf(EVENT, "typed") }
+    expect(answer([here], [typed], [typed], [here])).toEqual({
+      left: ["typed"],
+      removed: [],
+      offered: [],
+    })
+  })
+
+  it("ends the deletion of a calendar that was merged into another one", () => {
+    const calendar = { kind: "calendar", record: "calendar" }
+    const deletion = rowOf(calendar, { id: "deletion", action: "delete" })
+    const merged = {
+      ...calendar,
+      deleted: true,
+      mergedInto: "other",
+    } as const
+    const { left } = answer([], [deletion], [deletion], [merged])
+    expect(left).toEqual(["deletion"])
+  })
+
+  it("takes the item and all that waits when no record comes with it", () => {
+    const typed = rowOf(TASK, { id: "typed", fields: ["text"] })
+    const moved = rowOf(TASK, { id: "moved", fields: ["owner"] })
+    const here = { ...TASK, fields: taskOf(EVENT, "typed") }
+    const { left, removed } = answer([here], [typed, moved], [moved], [])
+    expect(left.toSorted()).toEqual(["moved", "typed"])
+    expect(removed).toHaveLength(1)
+  })
+})
+
 it.each([
   ["nothing says where they are", undefined],
   ["the account brings them on this event", taskOf(EVENT, "old")],
@@ -353,6 +463,72 @@ describe("a value that this version does not know", () => {
     expect(getTexts({ ...event, fields: { title, location: "" } })).toEqual([
       ["title", title],
     ])
+  })
+})
+
+describe("a text brought back into a task that goes with an event deleted here", () => {
+  // Another phone gave the task another text, and moved it to an event that this device
+  // deletes. The item is not received, so the screen keeps the text that was brought back.
+  const position = 47
+  const ref = { kind: "task", record: restoredTask } as const
+  const asked = backWith("asked")
+  const creation = creationOf(asked)
+  const deletion: QueueRow = {
+    ...creationOf({ kind: "personalEvent", record: "deleted" }),
+    action: "delete",
+    fields: [],
+    at: NOW,
+    accepted: 44,
+  }
+  const waiting = line({ fields: taskOf(EVENT, "asked"), restored: true })
+
+  function readPage(results: readonly ChangeResult[]) {
+    const event = { kind: "personalEvent", record: restoredEvent, fields: {} }
+    return applyPage(
+      {
+        revision: 1,
+        memory: { status: "on" } as Snapshot["memory"],
+        records: [event, asked],
+        queue: [deletion, creation],
+        download: null,
+        offers: [waiting],
+        setAside: null,
+      },
+      {
+        changes: [
+          { id: creation.id, ...ref, at: null, seen: 0, set: asked.fields },
+        ],
+      },
+      {
+        results,
+        records: [
+          {
+            ...ref,
+            version: position,
+            fields: taskOf("deleted", "renamed"),
+          },
+        ],
+        position,
+        more: results.length === 0,
+      },
+      { now: NOW, newId: () => "new" },
+    ).filter((one) => one.do === "offer" || one.do === "dropOffer")
+  }
+
+  it("has a line when the deletion and the text are read on one page", () => {
+    const taken = { id: creation.id, status: "ok", version: 45 } as const
+    const own = {
+      record: getEarlierId({ ...TASK, fields: taskOf(EVENT, "asked") }),
+    }
+    const offer = { ...own, fields: { text: "asked" }, restored: false }
+    expect(readPage([taken])).toMatchObject([
+      { do: "dropOffer", offer: TASK },
+      { do: "offer", offer: { ...offer, closed: false } },
+    ])
+  })
+
+  it("still waits when the account has not answered about it", () => {
+    expect(readPage([])).toEqual([])
   })
 })
 
@@ -517,13 +693,15 @@ describe("the line of a text that came back beside another one", () => {
     tasks,
   })
 
-  it("is one line with the item, deleted again with the same text", () => {
+  it("goes on waiting when the item is deleted again with the same text", () => {
     const deleted = [{ ...ref, discarded: asked.fields }]
     const after = read(bringBack(), () => {}, deleted)
-    // It has the task too, and both are on their way.
+    // The line of the item is about that item: one line too many loses nothing.
     expect(toLines(after)).toEqual([
-      { ...at(EVENT, "asked", ["text"]), restored: false },
+      { ...at(line.record, "asked", ["text"]), restored: true },
+      { ...at(EVENT, "asked", []), restored: false },
     ])
+    // The text is back beside the other one: both go.
     expect(read(after, (draft) => draft.unqueue(draft.queue)).offers).toEqual(
       [],
     )
@@ -558,6 +736,59 @@ describe("the line of a text that came back beside another one", () => {
       expect(toLines(draft)[0]?.restored).toBe(restored)
     },
   )
+
+  it.each([
+    [false, "gives its text to the open line that says it already"],
+    [true, "has a line of its own, when the item of that one is back too"],
+  ])("a text that loses, item back too: %s, %s", (isBackToo) => {
+    const draft = bringBack()
+    const record = getEarlierId({ ...asked, record: line.record })
+    const offeredAt = "2026-10-01T08:00:00.000Z"
+    const there = {
+      ...offerOf(asked.fields, { record, tasks: [], offeredAt }),
+      closed: false,
+    }
+    const open = new Draft({
+      ...toSnapshot(draft),
+      offers: [...draft.offers, there],
+    })
+    const after = read(open, (one) => {
+      one.unqueue(one.queue)
+      one.put(eventOf("theirs", beside))
+      const back = getRestoredId({ kind: "personalEvent", record })
+      if (isBackToo) one.put(eventOf("newer", back))
+    })
+    // Its 30 days are new. The line whose item is back closes by itself.
+    const next = getEarlierId({ ...asked, record })
+    expect(after.offers).toEqual(
+      isBackToo
+        ? [
+            { ...there, closed: true },
+            { ...there, record: next, offeredAt: NOW },
+          ]
+        : [{ ...there, offeredAt: NOW }],
+    )
+  })
+
+  it("takes the open line of the same text along, and that is one line", () => {
+    const draft = bringBack()
+    const next = getEarlierId({ ...asked, record: line.record })
+    const last = getEarlierId({ ...asked, record: next })
+    const open = offerOf(asked.fields, { record: last, closed: false })
+    const both = [...draft.offers, open]
+    const after = read(
+      new Draft({ ...toSnapshot(draft), offers: both }),
+      (one) => {
+        one.unqueue(one.queue)
+        one.put(eventOf("theirs", beside))
+        const back = getRestoredId({ kind: "personalEvent", record: last })
+        one.put(eventOf("newer", back))
+      },
+    )
+    expect(toLines(after)).toEqual([
+      { ...at(next, "asked", ["text"]), restored: false },
+    ])
+  })
 
   it("waits under its own id, when a line that is shown has the other one", () => {
     const another = { ...taskWith("another"), record: "another" }
@@ -615,7 +846,9 @@ describe("the line of a text that came back beside another one", () => {
       const waiting = bringBack()
       const [hidden] = waiting.offers
       if (!hidden) throw new Error("It is in no line")
-      const draft = moveOnto(hidden, toSnapshot(waiting))
+      // The student deletes the event of the one that moves, and has just closed it.
+      const from = { ...present, deletedHere: true, offeredAt: NOW }
+      const draft = moveOnto(hidden, { ...toSnapshot(waiting), from })
       expect(draft.offers[0]).toEqual(hidden)
       const later = Date.parse(NOW) + 31 * 24 * 60 * 60 * 1000
       const memory = { status: "on" } as Snapshot["memory"]
@@ -627,23 +860,31 @@ describe("the line of a text that came back beside another one", () => {
       expect(isExpired([])).toBe(true)
     })
 
-    it.each([false, true])(
-      "is open with the date of the one that moves, restored: %s",
-      (restored) => {
-        const there = { ...line, offeredAt: EARLIER, restored }
-        const draft = moveOnto(offerOf(asked.fields, there), {
-          from: { ...present, closed: false, offeredAt: NOW },
-        })
-        expect(draft.offers[0]).toEqual(
-          offerOf(asked.fields, { ...line, closed: false }),
-        )
-      },
-    )
+    it("is open with the date of the one that moves", () => {
+      const there = { ...line, offeredAt: EARLIER }
+      const draft = moveOnto(offerOf(asked.fields, there), {
+        from: { ...present, closed: false, offeredAt: NOW },
+      })
+      expect(draft.offers[0]).toEqual(
+        offerOf(asked.fields, { ...line, closed: false }),
+      )
+    })
+
+    it("has one more, open, when the one that is there waits", () => {
+      const hidden = offerOf(asked.fields, { ...line, restored: true })
+      const from = { ...present, closed: false, offeredAt: NOW }
+      const draft = moveOnto(hidden, { from })
+      const record = getEarlierId({ ...asked, record: line.record })
+      expect(draft.offers).toEqual([
+        hidden,
+        expect.objectContaining({ record: EVENT }),
+        { ...from, record },
+      ])
+    })
   })
 
   it.each<{ tasks: readonly string[]; more: Partial<OfferedText> }>([
     { tasks: ["text"], more: { closed: false } },
-    { tasks: ["text"], more: { restored: true } },
     // The student closed it: it is not in a line that opens.
     { tasks: [], more: {} },
   ])(

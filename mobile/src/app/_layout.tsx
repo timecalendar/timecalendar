@@ -1,12 +1,6 @@
 // Side-effect import: initializes the single module-scoped i18next instance
 // (synchronous, from bundled catalogs) before any screen renders text.
 import "@/i18n"
-// Side-effect import: registers the FCM background-message handler at module
-// init so it runs before the JS app finishes booting (RNFB drops quit-state
-// messages otherwise — ADR 026). The inverse of Crashlytics, which needs no
-// startup import because it auto-installs natively; the background handler is a
-// JS registration that must run early. Import only — no init logic here.
-import "@/firebase"
 
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client"
 import { Stack, ThemeProvider } from "expo-router"
@@ -24,6 +18,7 @@ import {
   modalRoute,
   pageRoute,
   sheetRoute,
+  statusBarRoute,
 } from "@/components/chrome"
 import { RootErrorBoundary } from "@/components/root-error-boundary"
 import { runMigrations } from "@/db/migrate"
@@ -39,6 +34,7 @@ import {
   saveSubscriptionsAtStart,
   usePendingCalendarDeletesRuntime,
 } from "@/features/calendar-sources"
+import { touchesOfApp } from "@/features/calendar/data"
 import { startClassMarks } from "@/features/class-marks/data"
 import {
   useClassReminderTapRouting,
@@ -203,7 +199,7 @@ function WidgetRuntime() {
 // screen (runtime.md → Native deps).
 function NativeRoot({ children }: { children: ReactNode }) {
   return (
-    <GestureHandlerRootView style={styles.root}>
+    <GestureHandlerRootView style={styles.root} {...touchesOfApp}>
       <KeyboardProvider>{children}</KeyboardProvider>
     </GestureHandlerRootView>
   )
@@ -229,6 +225,7 @@ export default function RootLayout() {
   const rootScreenOptions = {
     ...pageRoute(),
     ...buildCompactRootScreenOptions(Colors[resolvedScheme]),
+    ...statusBarRoute(resolvedScheme),
     // Each screen sets its own title. Until then the bar would show the name of the
     // route, like "account/index".
     title: "",
@@ -332,10 +329,14 @@ export default function RootLayout() {
                       />
                       <Stack.Screen
                         name="personal-event-form"
-                        options={sheetRoute({
-                          detent: "large",
-                          android: "modal",
-                        })}
+                        options={{
+                          ...sheetRoute({
+                            detent: "large",
+                            android: "modal",
+                          }),
+                          // Its own Stack has the bar.
+                          headerShown: false,
+                        }}
                       />
                       {/* The standalone personal-events list, relocated off the Home tab
                 (ADR 022 — the Home tab is now the today view). A Stack sibling of

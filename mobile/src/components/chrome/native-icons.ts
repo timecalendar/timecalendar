@@ -12,6 +12,8 @@ const materialSymbols = {
   check: require("@/assets/icons/material/check.xml") as ImageSourcePropType,
   check_circle:
     require("@/assets/icons/material/check_circle.xml") as ImageSourcePropType,
+  chevron_right:
+    require("@/assets/icons/material/chevron_right.xml") as ImageSourcePropType,
   close: require("@/assets/icons/material/close.xml") as ImageSourcePropType,
   delete: require("@/assets/icons/material/delete.xml") as ImageSourcePropType,
   developer_mode:
@@ -44,6 +46,7 @@ const materialSymbols = {
   privacy_tip:
     require("@/assets/icons/material/privacy_tip.xml") as ImageSourcePropType,
   public: require("@/assets/icons/material/public.xml") as ImageSourcePropType,
+  remove: require("@/assets/icons/material/remove.xml") as ImageSourcePropType,
   search: require("@/assets/icons/material/search.xml") as ImageSourcePropType,
   share: require("@/assets/icons/material/share.xml") as ImageSourcePropType,
   today: require("@/assets/icons/material/today.xml") as ImageSourcePropType,

@@ -5,7 +5,7 @@ import { onOnlineRegained } from "@/api/query-managers"
 import type { CalendarSyncOutcome } from "@/features/calendar/data"
 
 import { type Arrivals, setJoinedClasses, watchArrivals } from "./arrivals"
-import { setAccountCheck } from "./pull"
+import { setAccountRunner } from "./pull"
 import { createSyncRunner, isSyncing } from "./runner"
 import { hasUnsentEdit, onUnsentEdit } from "./unsent"
 
@@ -48,7 +48,7 @@ export function startSync(
   }
 
   followStatus()
-  setAccountCheck(runner.check)
+  setAccountRunner(runner)
   const stops = [
     client.subscribe(followStatus),
     onOnlineRegained(runner.check),
@@ -66,7 +66,7 @@ export function startSync(
     }
   })
   return () => {
-    setAccountCheck(null)
+    setAccountRunner(null)
     runner.stop()
     for (const stop of stops) stop()
     appState.remove()

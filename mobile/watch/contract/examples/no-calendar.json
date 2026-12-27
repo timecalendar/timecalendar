@@ -1,0 +1,33 @@
+{
+  "about": "The iPhone has no calendar, or the student erased its data.",
+  "document": {
+    "version": 1,
+    "revision": 1797000000000,
+    "locale": "fr",
+    "timeZone": "Europe/Paris",
+    "state": "empty",
+    "through": "2026-12-14T08:00:00+01:00",
+    "refreshedAt": null,
+    "events": [],
+    "allDay": []
+  },
+  "face": [
+    {
+      "at": "2026-12-14T08:00:00+01:00",
+      "why": "nothing to show",
+      "rule": "nothingAhead",
+      "rectangle": "Ouvrez TimeCalendar sur l’iPhone",
+      "small": "Ouvrez TimeCalendar sur l’iPhone"
+    }
+  ],
+  "changesFrom": "2026-12-14T08:00:00+01:00",
+  "changes": [],
+  "list": [
+    {
+      "at": "2026-12-14T08:00:00+01:00",
+      "why": "nothing to show",
+      "days": {},
+      "ending": "Ouvrez TimeCalendar sur l’iPhone"
+    }
+  ]
+}

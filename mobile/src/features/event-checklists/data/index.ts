@@ -11,9 +11,11 @@ export { type ImportedTask, importTasks } from "./import"
 export {
   type ChecklistProgress,
   type ChecklistProgressMap,
+  loadChecklistProgress,
   readChecklistProgress,
   useChecklistProgress,
 } from "./progress"
+export { findPickedClass, type PickedClass } from "./picked-class"
 export {
   addTask,
   attachTask,
@@ -21,6 +23,7 @@ export {
   reorderTasks,
   setTaskDone,
   setTaskText,
+  type TaskTarget,
   type TaskUndo,
   undoTaskEdit,
 } from "./repository"

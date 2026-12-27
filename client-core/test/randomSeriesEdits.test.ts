@@ -194,12 +194,12 @@ type Input = {
   answer: SeriesAnswer
 }
 
-function editOf(typed: Typed, shown: Row["date"]) {
+function editOf(typed: Typed, shown: Row["date"], zone: string) {
   if (typed.do !== "change") return typed
   const { texts, time, repeat } = typed
   const opened = dateFormValuesOf(shown)
   const saved = { ...opened, ...texts, ...time?.after }
-  const edit: SeriesEdit = { do: "change", form: { opened, saved } }
+  const edit: SeriesEdit = { do: "change", form: { opened, saved, zone } }
   return repeat === undefined ? edit : { ...edit, repeat }
 }
 
@@ -325,8 +325,11 @@ function drawInput(
   const { content, random } = world
   if (rows.length === 0) return null
   const crossing = random.isTrue(0.25) ? drawCrossing(world, rows) : null
+  const shared = sharedDates(content)
+  const both = rows.filter(({ date }) => shared.includes(date.event))
+  const some = both.length > 0 && random.isTrue(0.7) ? both : rows
   const row =
-    crossing?.row ?? random.pick(random.isTrue(0.3) ? rows.slice(0, 3) : rows)
+    crossing?.row ?? random.pick(random.isTrue(0.3) ? some.slice(0, 3) : some)
   if (row.date.startsAt > LAST_EDIT) return null
   const open = { event: row.date.event.id, day: row.date.day }
   const edit = crossing?.edit ?? drawEdit(world, row)
@@ -334,7 +337,7 @@ function drawInput(
   const question = questionOfSeriesEdit({
     content,
     open,
-    edit: editOf(edit, shown),
+    edit: editOf(edit, shown, world.zone),
     clock,
   })
   if (!question) return null
@@ -344,11 +347,11 @@ function drawInput(
 }
 
 const planOf = (
-  { ids }: World,
+  { ids, zone }: World,
   content: SeriesContent,
   { open, edit, shown, answer }: Omit<Input, "row" | "question">,
 ) => {
-  const input = { content, open, edit: editOf(edit, shown), clock }
+  const input = { content, open, edit: editOf(edit, shown, zone), clock }
   const question = questionOfSeriesEdit(input)
   return question && planSeriesEdit({ ...input, question, answer, ids })
 }
@@ -364,16 +367,16 @@ const startOf = (event: SeriesEvent) => {
   return partOf(event)?.day ?? dayAfter(from, -shift)
 }
 
-/** The series of the open date. Null when this date is an ordinary event. */
+/**
+ * The series of the open date. Null when this date is an ordinary event, and when two parts
+ * give it: it is of neither.
+ */
 function seriesOf(content: SeriesContent, { date }: Row): SeriesEvent | null {
   const { event, day } = date
   if (day === null) return null
   if (event.repeat) return event
-  // Of two that start on the same day, the first by its id.
-  const [first] = allGivenFor(content, event).sort((x, y) =>
-    x.event.id < y.event.id ? -1 : 1,
-  )
-  return first?.event ?? null
+  const [given, ...others] = allGivenFor(content, event)
+  return given && others.length === 0 ? given.event : null
 }
 
 /** Its rule gives nothing before the next part, whatever the marks hide. */
@@ -425,6 +428,23 @@ type Edited = Input & {
   after: SeriesContent
   before: { rows: Row[]; series: SeriesEvent | null }
   rows: Row[]
+}
+
+/** Whatever is done to a date of two parts, nothing says a word of them or touches them. */
+function checkShared({ content, row, answer, plan }: Edited) {
+  const { event, day } = row.date
+  if (!sharedDates(content).includes(event)) return []
+  played.shared += 1
+  const series = new Set(
+    content.events.filter(({ repeat }) => repeat).map(({ id }) => id),
+  )
+  return [
+    ...(day === null ? [] : [`it has the name ${day}`]),
+    ...(answer === "this" ? [] : [`it offers ${answer}`]),
+    ...(plan.writes.some(({ record }) => series.has(record))
+      ? ["it writes to a series"]
+      : []),
+  ]
 }
 
 /** The dates that the edit must not touch show exactly as before. */
@@ -546,6 +566,73 @@ function checkTyped({ content, after, edit, plan, row }: Edited) {
   return faults
 }
 
+const wallTimeOf = (time: EventTime, zone: string) => {
+  const [day, hour] = wallOf(time.startsAt, zone)
+  const [start, end] = [time.startsAt, time.endsAt].map((date) =>
+    Date.parse(`${wallOf(date, zone).join("T")}:00.000Z`),
+  ) as [number, number]
+  const real = time.endsAt.getTime() - time.startsAt.getTime()
+  return { day, hour, length: end - start, real }
+}
+
+/** Another unit, interval or days of the week than the rule has. */
+function isNewRepetition({ repeat }: SeriesEvent, change: RuleChange) {
+  const rule = repeat as Required<RuleChange> & Rule
+  const { unit = rule.unit, every = rule.every } = change
+  if (unit !== rule.unit || every !== rule.every) return true
+  const daysOf = (weekdays: readonly Weekday[] | null) =>
+    [...(weekdays ?? [weekdayOf(rule.from)])].sort((a, b) => a - b).join()
+  return unit === "week" && change.weekdays !== undefined
+    ? daysOf(change.weekdays) !== daysOf(rule.weekdays)
+    : false
+}
+
+/**
+ * Where the open date must show: the day, the start and the length that were typed, and
+ * where nothing was, those that it has now. A new repetition keeps the day of the form,
+ * but for a date that left the others.
+ */
+function timeWanted(
+  { time, repeat }: Change,
+  {
+    shown,
+    now,
+    series,
+  }: Record<"shown" | "now", Row["date"]> & {
+    series: SeriesEvent | null
+  },
+  zone: string,
+): { time: EventTime; isDayKept: boolean } {
+  const typed = time?.after ?? shown
+  const [was, is, at] = [shown, typed, now].map((one) =>
+    wallTimeOf(one, zone),
+  ) as [WallTime, WallTime, WallTime]
+  const isStartTyped = is.hour !== was.hour
+  const isLengthTyped =
+    is.length !== was.length && (isStartTyped || is.real !== was.real)
+  const isDayKept =
+    is.day === was.day &&
+    was.day !== at.day &&
+    !!repeat &&
+    (!series || (now.event === series && isNewRepetition(series, repeat)))
+  const day = is.day !== was.day || isDayKept ? is.day : at.day
+  const hour = isStartTyped ? is.hour : at.hour
+  const isThere = day === at.day && hour === at.hour
+  if (isThere && !isLengthTyped) return { time: now, isDayKept }
+  const startsAt = isThere ? now.startsAt : instantOf(day, hour, zone)
+  const { length, real } = isLengthTyped ? is : at
+  const [endDay, endHour] = new Date(
+    Date.parse(`${day}T${hour}:00.000Z`) + length,
+  )
+    .toISOString()
+    .slice(0, 16)
+    .split("T") as [string, string]
+  const end = instantOf(endDay, endHour, zone)
+  const endsAt = end > startsAt ? end : new Date(startsAt.getTime() + real)
+  return { time: { startsAt, endsAt }, isDayKept }
+}
+type WallTime = ReturnType<typeof wallTimeOf>
+
 /** What the open date shows after a change is what was typed. */
 function checkOpen({
   edit,
@@ -584,9 +671,11 @@ function checkOpen({
     date.event.id === plan.event &&
     (answer !== "this" || !row.date.day || date.day === row.date.day)
   // With a rule, the day of the form can be another date of the series.
-  return shown.some((one) => isTyped(one) && isNamed(one))
+  if (!shown.some((one) => isTyped(one) && isNamed(one)))
+    return ["the open date is not what was typed"]
+  return plan.startsAt?.getTime() === startsAt.getTime()
     ? []
-    : ["the open date is not what was typed"]
+    : ["the plan says another start"]
 }
 
 /** Texts, days and hours go to each date that still had those of the series. */
@@ -1080,44 +1169,50 @@ function checkElsewhere(edited: Edited) {
   const question = questionOfSeriesEdit({
     content: present,
     open,
-    edit: editOf(edit, shown),
+    edit: editOf(edit, shown, world.zone),
     clock,
   })
   if (!row || !question) return []
   const { answer } = world.random.pick(scopesOf(question))
-  const save = (date: Row["date"]) => {
-    const plan = planOf(world, present, { open, edit, shown: date, answer })
+  const save = (typed: Change, date: Row["date"]) => {
+    const input = { open, edit: typed, shown: date, answer }
+    const plan = planOf(world, present, input)
     if (!plan) return null
     const rows = calendarOf(receiveAll(present, plan.writes), RANGE)
     return { plan, rows }
   }
-  const saved = save(shown)
+  const saved = save(edit, shown)
   if (!saved) return ["elsewhere: an answer was offered and writes nothing"]
-  const isTyped = edit.time && !isSameTime(edit.time.before, edit.time.after)
-  const isAlone = row.date.day === null && !edit.repeat
+  const now = row.date
+  const series = seriesOf(present, row)
+  const { time: wanted, isDayKept } = timeWanted(
+    edit,
+    { shown, now, series },
+    world.zone,
+  )
+  // An event that shows once only gets what was typed.
+  const isAlone = now.day === null && !edit.repeat
+  const isTimeTyped = edit.time && !isSameTime(shown, edit.time.after)
+  const alone = isTimeTyped ? edit.time?.after : undefined
+  const after = isAlone ? (alone ?? now) : wanted
+  const time = { before: now, after }
   const faults = checkOpen({
     ...saved,
-    edit: isTyped ? edit : { ...edit, time: undefined },
-    // An event that shows once only gets what was typed.
-    shown: isAlone ? row.date : shown,
+    edit: { ...edit, time },
+    shown: now,
     row,
     answer,
-    before: { rows: old, series: seriesOf(present, row) },
+    before: { rows: old, series },
   })
-  // Only what was typed goes to the other dates.
-  if (!edit.time && edit.repeat === undefined) {
-    const others = (rows: Row[]) =>
-      linesIn(
-        rows.filter(
-          (one) =>
-            one.date.day !== open.day &&
-            (one.date.event.repeat || one.date.event.id !== saved.plan.event),
-        ),
-        dateOf,
-      )
-    const fresh = save(row.date)
-    if (fresh && others(fresh.rows).join() !== others(saved.rows).join())
-      faults.push("another date took what nobody typed")
+  // A form that opened after the other change writes the same, on every date.
+  if (!isDayKept) {
+    const fresh = save({ ...edit, time }, now)
+    if (!fresh) faults.push("a form that opened since writes nothing")
+    else {
+      const [lines, others] = [saved, fresh].map(({ rows }) => linesIn(rows))
+      if (lines!.join() !== others!.join())
+        faults.push("a form that opened since writes something else")
+    }
   }
   return faults.map(
     (fault) =>
@@ -1126,6 +1221,7 @@ function checkElsewhere(edited: Edited) {
 }
 
 const CHECKS = [
+  checkShared,
   checkOthers,
   checkTyped,
   checkOpen,
@@ -1232,8 +1328,30 @@ function checkLeaving(leaving: Leaving) {
   return faults
 }
 
+/** The content without the dates of two parts: their names stay hidden. */
+function withoutShared(content: SeriesContent): SeriesContent {
+  const shared = sharedDates(content)
+  const marks = shared.map((event) => ({
+    date: partOf(event) as { event: string; day: string },
+    hidden: true,
+  }))
+  return {
+    ...content,
+    events: content.events.filter((event) => !shared.includes(event)),
+    marks: [...content.marks, ...marks] as SeriesContent["marks"],
+    tasks: content.tasks.filter(
+      ({ owner }) =>
+        !("personalEvent" in owner) ||
+        shared.every(({ id }) => id !== owner.personalEvent),
+    ),
+  }
+}
+
 /** What a student has who never received the other parts. */
-const withoutTwins = ({ content, twins }: Leaving): SeriesContent => ({
+const withoutTwins = ({
+  content,
+  twins,
+}: Pick<Leaving, "content" | "twins">): SeriesContent => ({
   ...content,
   events: content.events.filter((event) => !twins.includes(event)),
   tasks: content.tasks.filter(
@@ -1251,8 +1369,6 @@ const isLeavingAlready = ({ content, leavers }: Leaving) =>
 
 /** Where an edit of a series of its own is not the one of a part. */
 function isReadOtherwise({ world, content, part }: Leaving, edit: Typed) {
-  // A date that both parts hold stays with the one that is not deleted.
-  if (edit.do === "delete") return sharedDates(content).length > 0
   if (edit.do !== "change" || !edit.repeat) return false
   const { from, shift } = part.repeat as Rule
   const start = dayAfter(startOf(part), shift)
@@ -1276,16 +1392,15 @@ function isReadOtherwise({ world, content, part }: Leaving, edit: Typed) {
 function checkAsAlone(leaving: Leaving) {
   const { world, content, plan, edit, open, shown, answer, twins } = leaving
   if (isLeavingAlready(leaving) || isReadOtherwise(leaving, edit)) return []
-  const isTwin = isIn(twins)
-  const alone = withoutTwins(leaving)
-  const input = { open, edit: editOf(edit, shown), clock }
+  const isLeft = isIn([...twins, ...sharedDates(content)])
+  const alone = withoutTwins({ content: withoutShared(content), twins })
+  const input = { open, edit: editOf(edit, shown, world.zone), clock }
   const [asked, wanted] = [content, alone].map((one) =>
     JSON.stringify(questionOfSeriesEdit({ ...input, content: one })),
   )
   if (asked !== wanted) return [`it asks ${asked}, and alone ${wanted}`]
   const other = planOf(world, alone, { open, edit, shown, answer })
   if (!other) return ["alone, it writes nothing"]
-  // Without the tasks of the other parts, which can show on a date that both hold.
   const kept = new Set(alone.tasks.map(({ id }) => id))
   const writes = plan.writes.filter(
     ({ do: action, kind, record }) =>
@@ -1294,7 +1409,7 @@ function checkAsAlone(leaving: Leaving) {
   const rows = calendarOf(
     receiveAll({ ...content, tasks: alone.tasks }, writes),
     RANGE,
-  ).filter((row) => !isTwin(row))
+  ).filter((row) => !isLeft(row))
   const now = linesIn(rows)
   const then = linesIn(calendarOf(receiveAll(alone, other.writes), RANGE))
   return [
@@ -1313,6 +1428,19 @@ function checkTwins({ content, plan, twins }: Leaving) {
   )
 }
 
+/** A date of two parts stays as it is, with its tasks, and is an ordinary event after. */
+function checkSharedStay({ content, plan }: Leaving) {
+  const shared = sharedDates(content)
+  played.sharedStay += shared.length
+  const after = receiveAll(content, plan.writes)
+  const read = (from: SeriesContent) =>
+    linesIn(calendarOf(from, RANGE).filter(isIn(shared)), shownBy)
+  const [old, now] = [read(content), read(after)]
+  return [...without(old, now), ...without(now, old)].map(
+    (line) => `a date of two parts changed: ${line}`,
+  )
+}
+
 type Both = readonly [SeriesWrite[], SeriesWrite[]]
 
 const inBothOrders = (...[one, two]: Both): Both[] => [
@@ -1327,12 +1455,10 @@ function checkBothAtOnce({ world, content, plan, twins }: Leaving) {
   const other = row && drawInput(world, [row])
   const sent = other && planOf(world, content, other)
   if (!sent) return []
-  // Two devices can both write such a date: the last one wins. And a part that shows
-  // nothing is no longer ended by the next ones when both of them leave.
-  const ignored = isIn([
-    ...sharedDates(content),
-    ...content.events.filter((one) => one.repeat && isSilent(content, one)),
-  ])
+  // A part that shows nothing is no longer ended by the next ones when both of them leave.
+  const ignored = isIn(
+    content.events.filter((one) => one.repeat && isSilent(content, one)),
+  )
   const read = (from: SeriesContent) =>
     linesIn(calendarOf(from, RANGE).filter((one) => !ignored(one)))
   const before = read(content)
@@ -1366,12 +1492,6 @@ function checkSameAtOnce(leaving: Leaving) {
   )
   if (!next) return []
   const inputs = [leaving, next]
-  // Who takes a date that both parts hold depends on the edit.
-  if (
-    sharedDates(content).length > 0 &&
-    inputs.some(({ edit }) => edit.do === "delete")
-  )
-    return []
   // "All" can bring the dates back that the other device deletes, but for its changed ones.
   const hasChanged = content.events.some(
     (event) =>
@@ -1382,10 +1502,17 @@ function checkSameAtOnce(leaving: Leaving) {
   const isGone = ({ edit, answer }: Input) =>
     edit.do === "delete" && answer !== "this"
   if (hasChanged && inputs.some(isGone)) return []
+  // The other device brings back the series that "Jamais" ended, and with it the names that
+  // this device showed again, one of a date of two parts too.
+  const isEnded = ({ edit }: Input) =>
+    edit.do === "change" && edit.repeat === null
+  if (sharedDates(content).length > 0 && inputs.some(isEnded)) return []
   const writesIn = (from: SeriesContent, input: Input) =>
     planIfOffered({ ...world, content: from }, input)?.writes ?? []
-  // The one that has not received them names the family, and only the first series does.
-  const isUnseen = !partOf(part) && world.random.isTrue()
+  // The one that has not received them names the family, and only the first series does. A
+  // date of both is one of its own there.
+  const isUnseen =
+    !partOf(part) && sharedDates(content).length === 0 && world.random.isTrue()
   const apart = receiveAll(content, leavingWrites(plan.writes))
   const one = writesIn(content, leaving)
   const two = writesIn(isUnseen ? withoutTwins(leaving) : content, next)
@@ -1411,6 +1538,7 @@ const LEAVING_CHECKS = [
   checkLeaving,
   checkAsAlone,
   checkTwins,
+  checkSharedStay,
   checkBothAtOnce,
   checkSameAtOnce,
 ]
@@ -1425,7 +1553,7 @@ function planIfOffered(
   const question = questionOfSeriesEdit({
     content,
     open,
-    edit: editOf(edit, shown),
+    edit: editOf(edit, shown, world.zone),
     clock,
   })
   const isOffered =
@@ -1464,6 +1592,20 @@ function giveTask(world: World, event: string) {
   world.content = { ...content, tasks: [...content.tasks, task] }
 }
 
+/** The device that cut the series also changes a date of its part, on a day of both often. */
+function changeOneOf(world: World, { writes, event }: SeriesPlan) {
+  const content = receiveAll(world.content, writes)
+  const rows = calendarOf(content, RANGE).filter(
+    ({ date }) => date.event.id === event && date.day,
+  )
+  if (rows.length === 0) return []
+  const { date } = world.random.pick(rows)
+  const open = { event: date.event.id, day: date.day }
+  const edit: Change = { do: "change", texts: { title: "One of them" } }
+  const input = { open, edit, shown: date, answer: "this" } as const
+  return planIfOffered({ ...world, content }, input)?.writes ?? []
+}
+
 /** Two devices each start a part on the same day, then both sync. */
 function cutTwice(world: World) {
   const { content, random } = world
@@ -1485,7 +1627,9 @@ function cutTwice(world: World) {
     ? moveFirstTo(world, rows, row)
     : cut("Device B")
   if (!one || !two) return
-  world.content = receiveBoth(content, [one.writes, two.writes])
+  const writes = [...one.writes]
+  if (random.isTrue(0.8)) writes.push(...changeOneOf(world, one))
+  world.content = receiveBoth(content, [writes, two.writes])
   // A part keeps tasks of its own once it was deleted and brought back.
   const parts = world.content.events.filter(({ repeat }) => repeat)
   if (random.isTrue(0.3)) giveTask(world, random.pick(parts).id)
@@ -1553,6 +1697,8 @@ const played = {
   edits: 0,
   twins: 0,
   silent: 0,
+  shared: 0,
+  sharedStay: 0,
   leaving: 0,
   first: 0,
   same: 0,
@@ -1568,7 +1714,7 @@ const isShownIn =
 
 function playFamily(seed: number): string[] {
   const world = drawWorld(createRandom(seed))
-  const cutAt = world.random.isTrue(0.3) ? 1 + world.random.upTo(EDITS) : 0
+  const cutAt = world.random.isTrue(0.5) ? 1 + world.random.upTo(EDITS) : 0
   for (let step = 1; step <= EDITS; step += 1) {
     if (step === cutAt) cutTwice(world)
     const input = drawInput(world)
@@ -1643,7 +1789,10 @@ describe("random edits of random series", { timeout: 60_000 }, () => {
   })
 
   it("still draw every kind of edit", () => {
+    console.log(JSON.stringify(played))
     expect(played.edits).toBeGreaterThan(FAMILIES * 2)
+    expect(played.shared).toBeGreaterThan(10)
+    expect(played.sharedStay).toBeGreaterThan(10)
     for (const answer of ["this", "following", "all"])
       for (const action of ["change", "delete"])
         expect(played.answers.get(`${action} ${answer}`)).toBeGreaterThan(20)

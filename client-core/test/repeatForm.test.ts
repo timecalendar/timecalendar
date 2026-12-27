@@ -2,22 +2,26 @@ import { describe, expect, it } from "vitest"
 import {
   choiceOfDraft,
   type Day,
-  defaultRepeatEnd,
   draftOf,
   type EventFormValues,
-  isUsefulRepeatEnd,
+  lastClassStart,
+  offeredLastClass,
   type OpenDate,
   presetOf,
   presetsOn,
+  readDeletedRepeat,
   readRepeatForm,
+  readTriedRepeat,
   type Repeat,
   REPEAT_PRESETS,
   type RepeatChoice,
+  type RepeatEnd,
   type RepeatForm,
   type RepeatValues,
   type SeriesContent,
   type SeriesEvent,
   type Weekday,
+  withEndOfKind,
 } from "../src/events"
 import { faultsOf } from "./repeatForms"
 import { clock } from "./seriesEdits"
@@ -128,7 +132,7 @@ const read = (repeat: RepeatValues, where: Read = {}): RepeatForm =>
 /** The day of a date in Paris, "2026-10-15". */
 const dayOf = (date: Date | null | undefined) =>
   date && new Intl.DateTimeFormat("sv-SE", { timeZone: ZONE }).format(date)
-const until = (day: Day) => ({ by: "date", day }) as const
+const until = (day: Day | null) => ({ by: "date", day }) as const
 const times = (times: number) => ({ by: "times", times }) as const
 
 describe("the choices of the menu", () => {
@@ -180,19 +184,225 @@ describe("the custom panel", () => {
   })
 })
 
-describe("the end that is proposed", () => {
+describe("a kind of end", () => {
+  const never: RepeatEnd = { by: "never" }
+  const until = (day: Day | null): RepeatEnd => ({ by: "date", day })
+  const after = (times: number): RepeatEnd => ({ by: "times", times })
+  type Step =
+    /** Typed in the fields, or a kind that is picked. */
+    | RepeatEnd
+    | RepeatEnd["by"]
+    | { start: Day }
+    /** Another device gives this last day to the event. */
+    | { own: Day | null }
+  /** What the form shows after these steps, from the last day of the event. */
+  const formAfter = (last: Day | null, ...steps: Step[]) => {
+    let own = last
+    let start = "2026-10-15"
+    let values: RepeatValues = {}
+    const shown = () => ({
+      end: values.end ?? (own === null ? never : until(own)),
+      ownEnd: own,
+      start,
+    })
+    for (const step of steps)
+      if (typeof step === "string")
+        values = withEndOfKind(values, step, shown())
+      else if ("start" in step) ({ start } = step)
+      else if ("own" in step) ({ own } = step)
+      else values = { ...values, end: step }
+    return { ...shown(), values }
+  }
+  const endAfter = (...given: Parameters<typeof formAfter>) =>
+    formAfter(...given).end
+
   it.each([
     ["2026-10-15", "2027-01-15"],
     ["2026-11-30", "2027-02-28"],
     ["2027-11-30", "2028-02-29"],
     ["2026-08-31", "2026-11-30"],
-  ])("for %s is %s", (start, end) => {
-    expect(defaultRepeatEnd(start)).toBe(end)
+  ])("proposes three months after %s", (start, end) => {
+    expect(endAfter(null, { start }, "date")).toEqual(until(end))
   })
 
-  it("is the last class only when it is four weeks away", () => {
-    expect(isUsefulRepeatEnd("2026-10-15", "2026-11-12")).toBe(true)
-    expect(isUsefulRepeatEnd("2026-10-15", "2026-11-11")).toBe(false)
+  it("proposes ten times, and nothing for no end", () => {
+    expect(endAfter(null, "times")).toEqual(after(10))
+    expect(endAfter("2026-12-17", "never")).toEqual(never)
+  })
+
+  it("changes nothing when it is picked again", () => {
+    const values = { choice: week }
+    const last = "2026-12-17"
+    const now = { end: until(last), ownEnd: last, start: "2026-10-15" }
+    expect(withEndOfKind(values, "date", now)).toBe(values)
+  })
+
+  it("has again what the student gave it", () => {
+    const day = until("2026-12-18")
+    const times = after(4)
+    expect(endAfter(null, "date", day, "never", "date")).toEqual(day)
+    expect(endAfter(null, "times", times, "never", "times")).toEqual(times)
+    const both = ["date", day, "times", times] as const
+    expect(endAfter(null, ...both, "date")).toEqual(day)
+    expect(endAfter(null, ...both, "never", "date", "times")).toEqual(times)
+  })
+
+  describe("that the event has already", () => {
+    const [own, later] = ["2026-12-17", "2026-12-24"]
+
+    it("is no pick when it comes back: it follows the event", () => {
+      for (const kind of ["never", "times"] as const) {
+        const back = formAfter(own, kind, "date")
+        expect(back.end).toEqual(until(own))
+        expect(back.values).not.toHaveProperty("end")
+        expect(endAfter(own, kind, "date", { own: later })).toEqual(
+          until(later),
+        )
+        // The other device was faster than the way back.
+        expect(endAfter(own, kind, { own: later }, "date")).toEqual(
+          until(later),
+        )
+      }
+      const back = formAfter(null, "date", "never")
+      expect(back.values).not.toHaveProperty("end")
+    })
+
+    it("follows the event also when the student had typed the same one", () => {
+      const typed = [until(later), "times", { own: later }, "date"] as const
+      expect(formAfter(own, ...typed).values).not.toHaveProperty("end")
+      const last = "2027-01-07"
+      expect(endAfter(own, ...typed, { own: last })).toEqual(until(last))
+      expect(endAfter(own, ...typed, { own: last }, "never", "date")).toEqual(
+        until(last),
+      )
+    })
+
+    it("is no pick when the student left it as they had found it", () => {
+      const back = [until("2026-12-10"), until(own), "times"] as const
+      expect(endAfter(own, ...back, { own: later }, "date")).toEqual(
+        until(later),
+      )
+      expect(endAfter(own, ...back, "date", { own: later })).toEqual(
+        until(later),
+      )
+    })
+
+    it("does not take the place of a date that is before the new start", () => {
+      const typed = [until("2026-11-05"), "times"] as const
+      const back = [{ start: "2026-11-06" }, "date"] as const
+      expect(endAfter(own, ...typed, ...back)).toEqual(until("2027-02-06"))
+    })
+
+    it("does not take the place of another one that the student typed", () => {
+      const mine = until("2026-12-10")
+      const back = [mine, "times", "date"] as const
+      expect(endAfter(own, ...back)).toEqual(mine)
+      expect(endAfter(own, ...back, { own: later })).toEqual(mine)
+      expect(endAfter(own, mine, "never", { own: later }, "date")).toEqual(mine)
+      const count = [after(4), "date", "times"] as const
+      expect(endAfter(own, ...count, { own: later })).toEqual(after(4))
+    })
+
+    it("comes back instead of a date that is no end any more", () => {
+      expect(endAfter(own, until(null), "never", "date")).toEqual(until(own))
+      expect(endAfter(own, "never", { start: later }, "date")).toEqual(
+        until("2027-03-24"),
+      )
+    })
+  })
+
+  it("has the last thing that the student gave it", () => {
+    const [day, later] = [until("2026-12-18"), until("2027-02-05")]
+    const twice = ["date", day, "never", "date", later, "never"] as const
+    expect(endAfter(null, ...twice, "date")).toEqual(later)
+  })
+
+  it("proposes a date again when the one it had is no end any more", () => {
+    const back = ["never", "date"] as const
+    expect(endAfter(null, "date", until(null), ...back)).toEqual(
+      until("2027-01-15"),
+    )
+    const moved = (start: Day) =>
+      endAfter(null, "date", until("2026-12-18"), { start }, ...back)
+    expect(moved("2026-12-18")).toEqual(until("2026-12-18"))
+    expect(moved("2026-12-19")).toEqual(until("2027-03-19"))
+  })
+})
+
+describe("the last class", () => {
+  const on = (start: string, parts: object = {}) => ({
+    start,
+    allDay: false,
+    canceled: false,
+    ...parts,
+  })
+
+  it("is the one that starts last, in any order", () => {
+    const last = "2026-12-18T09:00:00.000Z"
+    const classes = [
+      on("2026-10-29T08:00:00.000Z"),
+      on(last),
+      on("2026-11-19T23:30:00.000Z"),
+    ]
+    expect(lastClassStart(classes)).toEqual(new Date(last))
+    expect(lastClassStart([])).toBeNull()
+  })
+
+  it("is not a canceled one, nor a whole day", () => {
+    const last = "2026-12-18T09:00:00.000Z"
+    const classes = [
+      on(last),
+      on("2026-12-19T00:00:00.000Z", { allDay: true }),
+      on("2026-12-21T08:00:00.000Z", { canceled: true }),
+    ]
+    expect(lastClassStart(classes)).toEqual(new Date(last))
+    expect(lastClassStart(classes.slice(1))).toBeNull()
+  })
+
+  const start = "2026-10-15"
+  const january = { by: "date", day: "2027-01-15" } as const
+  const offered = (lastClass: Day | null, end: RepeatEnd) =>
+    offeredLastClass({ end }, { end, start }, lastClass)
+
+  it("is offered from four weeks after the start", () => {
+    expect(offered("2026-11-12", january)).toBe("2026-11-12")
+    expect(offered("2026-11-11", january)).toBeNull()
+    expect(offered(null, january)).toBeNull()
+  })
+
+  it("is offered under a date that the student asked for", () => {
+    const last = "2026-12-18"
+    expect(offered(last, { by: "never" })).toBeNull()
+    expect(offered(last, { by: "times", times: 10 })).toBeNull()
+    expect(offered(last, { by: "date", day: null })).toBe(last)
+    expect(offered(last, { by: "date", day: last })).toBeNull()
+  })
+
+  it("is offered under the end of a series once the student came back to it", () => {
+    const last = "2026-12-18"
+    const own = { end: january, ownEnd: january.day, start }
+    expect(offeredLastClass({}, own, last)).toBeNull()
+    const times = withEndOfKind({}, "times", own)
+    const back = withEndOfKind(times, "date", { ...own, end: times.end! })
+    expect(back.end).toBeUndefined()
+    expect(offeredLastClass(back, own, last)).toBe(last)
+    // Another device takes that end away.
+    expect(
+      offeredLastClass(back, { ...own, end: { by: "never" } }, last),
+    ).toBeNull()
+  })
+
+  it("is not offered when only another device asked for a date", () => {
+    const last = "2026-12-18"
+    const endless = { end: { by: "never" }, ownEnd: null, start } as const
+    const own = { end: january, ownEnd: january.day, start }
+    const times = withEndOfKind({}, "times", endless)
+    const never = withEndOfKind(times, "never", { ...endless, end: times.end! })
+    expect(offeredLastClass(never, own, last)).toBeNull()
+    // The student asks for it too, and gets the one that is there.
+    const date = withEndOfKind(times, "date", { ...own, end: times.end! })
+    expect(date.end).toBeUndefined()
+    expect(offeredLastClass(date, own, last)).toBe(last)
   })
 })
 
@@ -347,6 +557,42 @@ describe("a new event", () => {
   })
 })
 
+describe("a rule that is tried on its page", () => {
+  const tried = (repeat: RepeatValues) =>
+    readTriedRepeat((values) => read(values), repeat)
+  const names = ({ next }: RepeatForm) => next.map(dayOf)
+
+  it("stops with the event, and does not say its end", () => {
+    const form = tried({ choice: week, end: times(2) })
+    expect(names(form)).toEqual(["2026-10-15", "2026-10-22"])
+    expect(form.rule).toMatchObject({ unit: "week", until: null })
+  })
+
+  it.each([
+    ["too many times", times(10)],
+    ["a day before the start", until("2026-10-01")],
+    ["half a day", { by: "date", day: null }],
+  ] as const)("shows its next dates with %s for an end", (_, end) => {
+    const every20 = { ...year, every: 20 }
+    expect(read({ choice: every20, end }).next).toEqual([])
+    const form = tried({ choice: every20, end })
+    expect(names(form)).toEqual(["2026-10-15", "2046-10-15", "2066-10-15"])
+    expect(form.error).toBeNull()
+  })
+
+  it("says that its days leave no date", () => {
+    const choice = { ...week, weekdays: [1] } as const
+    expect(tried({ choice, end: until("2026-10-17") })).toMatchObject({
+      error: "noDates",
+      next: [],
+    })
+  })
+
+  it("is nothing without a choice", () => {
+    expect(tried({})).toMatchObject({ choice: null, rule: null, next: [] })
+  })
+})
+
 const OPEN: OpenDate = { event: "basket", day: "2026-10-15" }
 const onSeries = (repeat: RepeatValues, where: Read = {}) =>
   read(repeat, { content: seriesOf(), open: OPEN, ...where })
@@ -407,6 +653,16 @@ describe("an event that repeats", () => {
       })
   })
 
+  it("says its own end under any that is picked", () => {
+    const ends = [times(3), until("2027-01-07"), until(null)]
+    for (const end of [...ends, { by: "never" } as const])
+      expect(onSeries({ end }).ownEnd).toBe("2026-12-17")
+    expect(onSeries({}).ownEnd).toBe("2026-12-17")
+    const endless = { content: seriesOf({ until: null }) }
+    expect(onSeries({ end: times(3) }, endless).ownEnd).toBeNull()
+    expect(onSeries({}, { saved: "10-16" }).ownEnd).toBe("2026-12-18")
+  })
+
   it("names the day of the others on a date that was moved", () => {
     const where = {
       opened: "11-06",
@@ -416,6 +672,42 @@ describe("an event that repeats", () => {
     expect(form).toMatchObject({ choice: week, day: "2026-11-05" })
     expect(form.rule?.from).toBe("2026-11-05")
     expect(onSeries({ choice: twoWeeks }, where).rule?.from).toBe("2026-11-05")
+  })
+
+  it.each([
+    ["2026-10-21", "2026-10-20"],
+    ["2026-10-23", "2026-10-22"],
+    ["2026-11-04", "2026-11-03"],
+  ] as const)(
+    "ends on %s, where the date was moved, or later",
+    (start, before) => {
+      const where = {
+        opened: "10-22",
+        saved: start.slice(5),
+        open: { event: "basket", day: "2026-10-22" },
+        content: seriesOf({ until: null }),
+      }
+      expect(onSeries({}, where).start).toBe(start)
+      expect(onSeries({ choice: null }, where).start).toBe(start)
+      expect(onSeries({ end: until(start) }, where).error).toBeNull()
+      expect(onSeries({ end: until(before) }, where).error).toBe(
+        "endBeforeStart",
+      )
+    },
+  )
+
+  it("counts the days of the end in the zone of its rule", () => {
+    // 23:30 on Thursday in Paris is Friday in Tokyo.
+    const input = {
+      ...inputOf(
+        { choice: week },
+        { content: seriesOf(), open: OPEN, saved: "10-15 23:30" },
+      ),
+      zone: "Asia/Tokyo",
+    }
+    expect(readRepeatForm(input).start).toBe("2026-10-15")
+    const alone = { ...input, content: NOTHING, open: null }
+    expect(readRepeatForm(alone).start).toBe("2026-10-16")
   })
 
   it("names the day of the form for a new repetition", () => {
@@ -456,6 +748,46 @@ describe("an event that repeats", () => {
     const gone = { content: NOTHING, open: OPEN }
     expect(read({}, gone)).toMatchObject({ choice: null, created: null })
     expect(read({ choice: week }, gone).created?.repeat.from).toBe("2026-10-15")
+  })
+})
+
+describe("an event that is deleted under its form", () => {
+  const onDeleted = (repeat: RepeatValues, where: Read = {}) =>
+    readDeletedRepeat(
+      inputOf(repeat, { content: seriesOf(), open: OPEN, ...where }),
+    )
+
+  it("is a new one, with what the form shows of it", () => {
+    const form = onDeleted({})
+    expect(form).toMatchObject({
+      choice: week,
+      end: until("2026-12-17"),
+      isChanged: false,
+    })
+    expect(form.created?.repeat).toEqual({ ...RULE, from: "2026-10-15" })
+    const picked = onDeleted({ choice: day, end: times(3) })
+    expect(picked).toMatchObject({ choice: day, isChanged: true })
+    expect(picked.created?.repeat).toMatchObject({ until: "2026-10-17" })
+  })
+
+  it("has no end with Jamais, and its own again with a date", () => {
+    const never = withEndOfKind({}, "never", onDeleted({}))
+    expect(onDeleted(never)).toMatchObject({
+      end: { by: "never" },
+      created: { repeat: { until: null } },
+    })
+    const count = withEndOfKind(never, "times", onDeleted(never))
+    const back = withEndOfKind(count, "date", onDeleted(count))
+    expect(onDeleted(back)).toMatchObject({
+      end: until("2026-12-17"),
+      created: { repeat: { until: "2026-12-17" } },
+      isChanged: false,
+    })
+  })
+
+  it("has the end that it had on the new day of the form", () => {
+    const form = onDeleted({ end: times(3) }, { saved: "10-16" })
+    expect(form.ownEnd).toBe("2026-12-18")
   })
 })
 
@@ -813,6 +1145,27 @@ describe("all the events, for a new rule from an earlier day", () => {
       ["10-10", "10-17", "10-24"].map((date) => at(date)),
     )
     expect(faultsOf(input)).toEqual({ faults: [], answers: ["following"] })
+  })
+
+  it("is offered when a date that was moved before still hides its old day", () => {
+    const moved = eventOf("own", "10-13", {
+      partOf: { event: "basket", day: "2026-10-15" },
+    })
+    const where = {
+      content: thursdays({ until: "2026-10-29" }, [moved]),
+      open: { event: "own", day: "2026-10-15" },
+      opened: "10-13",
+      saved: "10-13",
+    }
+    const choice = { ...week, weekdays: [1, 4] } as const
+    const input = inputOf({ choice, end: times(3) }, where)
+    expect(readRepeatForm(input).next).toEqual(
+      ["10-13", "10-19", "10-22"].map((date) => at(date)),
+    )
+    expect(faultsOf(input)).toEqual({
+      faults: [],
+      answers: ["following", "all"],
+    })
   })
 
   it("is offered when both give the same dates", () => {

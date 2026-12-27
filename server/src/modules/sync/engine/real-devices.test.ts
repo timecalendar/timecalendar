@@ -281,6 +281,39 @@ describe("devices with the engine of the apps", () => {
     ])
   })
 
+  // The deletion of a changed date says again that its date is hidden.
+  it.each([
+    { name: "an account", storedBytes: null },
+    { name: "a full account", storedBytes: SYNC_LIMITS.accountBytes },
+  ])(
+    "keeps in $name a value said again after another device replaced it",
+    async ({ storedBytes }) => {
+      const first = await openDevice()
+      const second = await openDevice()
+      await first.save([addEvent("event"), setTitle("event", "Match")])
+      await first.sync()
+      await second.sync()
+      if (storedBytes !== null)
+        await test.db.query(
+          `UPDATE "account" SET "storedBytes" = $1 WHERE "id" = $2`,
+          [storedBytes, student.id],
+        )
+
+      await second.save([setTitle("event", "Club")])
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      // One edit of an app: it saves no value that is there already.
+      await first.save([setTitle("event", "Club"), setTitle("event", "Match")])
+      for (const device of [first, second, first]) await device.sync()
+
+      for (const device of [first, second]) {
+        expect(await itemsOf(device)).toMatchObject([
+          { record: "event", fields: { title: "Match" } },
+        ])
+        expect((await device.read()).queue).toEqual([])
+      }
+    },
+  )
+
   // D02, loss 13, and what support can still do then (`server/README.md`).
   it("gives back a calendar removed on a device that had not received a copy", async () => {
     const { token, id } = await calendarFactory().create()
@@ -329,6 +362,59 @@ describe("devices with the engine of the apps", () => {
           fields: { name: "old", visible: true },
         },
       ])
+  })
+
+  // Support takes the deletion back, and the server still remembers `gone` for that edit.
+  it("keeps an event that support brought back, and offers the text of a copied phone", async () => {
+    const event = { kind: "personalEvent", record: "event" }
+    let typeMeanwhile = () => Promise.resolve()
+    const phone = await openDevice({ beforeAnswer: () => typeMeanwhile() })
+    await phone.save([addEvent("event", { title: "old" })])
+    await phone.sync()
+    const at = new Date().toISOString()
+    const { position } = phone.answers[0]
+    const send = (change: object) =>
+      test.sync(student, [{ ...event, at, seen: position, ...change }])
+
+    await send({ id: "deletion", delete: true })
+    await phone.save([setTitle("event", "first")])
+    const [{ id }] = (await phone.read()).queue as { id: string }[]
+    const copy = { id: "copy", replaces: [id], set: { title: "second" } }
+    expect((await send(copy)).results).toMatchObject([{ status: "gone" }])
+    const { output } = await test.run([
+      "deleted-items",
+      "--account",
+      student.id,
+    ])
+    const [reference] = output.split(", personalEvent, deleted")
+    await test.change("bring-back", student.id, "--item", reference.trim())
+
+    typeMeanwhile = async () => {
+      typeMeanwhile = () => Promise.resolve()
+      const owner = { personalEvent: "event" }
+      const task = { owner, text: "calculator", done: false, position: "a0" }
+      await phone.save([
+        { do: "change", ...event, fields: { color: "#FF0000" } },
+        { do: "create", kind: "task", record: "task", fields: task },
+      ])
+    }
+    await phone.sync()
+    const answer = phone.answers.find(({ results }) =>
+      results.some((one) => one.id === id),
+    )
+    expect(answer).toMatchObject({
+      results: [{ id, status: "gone" }],
+      records: [{ ...event, fields: { title: "old" } }],
+    })
+    await phone.sync()
+    expect(await phone.read()).toMatchObject({
+      queue: [],
+      records: [
+        { ...event, fields: { title: "old", color: "#FF0000" } },
+        { record: "task", fields: { text: "calculator" } },
+      ],
+      offers: [{ ...event, fields: { title: "first" } }],
+    })
   })
 
   describe("the edits of a new item", () => {

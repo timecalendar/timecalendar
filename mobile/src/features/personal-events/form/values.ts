@@ -1,13 +1,18 @@
 import {
   type EventFormValues,
   eventFieldsOf,
-  eventFormValuesOf,
   newEventFormValues,
+  type RepeatForm,
   roundUpToHalfHour,
 } from "@timecalendar/client-core/events"
 import { formatInTimeZone } from "date-fns-tz"
 
-import { newId, type PersonalEvent } from "@/features/personal-events/data"
+import {
+  formValuesOf,
+  newId,
+  type NewPersonalEvent,
+  type PersonalEvent,
+} from "@/features/personal-events/data"
 
 // The rules of the form are those of `client-core`. Here is what only the phone knows:
 // the zone of the student, and the shape of its events.
@@ -29,22 +34,27 @@ export const initialEventFormValues = (
   { now, zone }: { now: Date; zone: string },
 ): EventFormValues =>
   existing
-    ? eventFormValuesOf({
-        title: existing.title,
-        color: existing.color,
-        time: { startsAt: existing.startsAt, endsAt: existing.endsAt },
-        location: existing.location ?? null,
-        description: existing.description ?? null,
-      })
+    ? formValuesOf(existing)
     : newEventFormValues(nextHalfHour(now, zone))
 
-/** The new event of a valid form. An edit only saves `changedEventFields`. */
-export function buildEventFromForm(values: EventFormValues): PersonalEvent {
-  const { time, location, description, ...fields } = eventFieldsOf(values)
+/**
+ * The new event of a valid form, with the rule that the form shows: its first date can be
+ * later than the day that was typed. An edit only saves `changesToSave`.
+ */
+export function buildEventFromForm(
+  values: EventFormValues,
+  created: RepeatForm["created"] = null,
+): NewPersonalEvent {
+  const { location, description, time, repeat, ...fields } = {
+    ...eventFieldsOf(values),
+    repeat: undefined,
+    ...created,
+  }
   return {
     uid: newId(),
     ...fields,
     ...time,
+    ...(repeat && { repeat }),
     exportedAt: new Date(),
     location: location ?? undefined,
     description: description ?? undefined,

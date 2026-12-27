@@ -307,7 +307,9 @@ describe("with an account", () => {
       fields: { text: "Carte Vitale" },
     })
     student({ do: "delete", kind: "personalEvent", record: "event-1" })
-    expect(await readQueue()).toEqual(["delete personalEvent event-1"])
+    expect(await readQueue()).toEqual([
+      "delete personalEvent event-1 task-1+task-2",
+    ])
     expect((await syncStorage.read("all")).records).toEqual([])
   })
 
@@ -535,7 +537,7 @@ describe("an undo", () => {
     expect([event, task]).not.toContain("task-1")
     expect(await owners()).toEqual([{ personalEvent: event }])
     expect(await readQueue()).toEqual([
-      "delete personalEvent event-1",
+      "delete personalEvent event-1 task-1",
       expect.stringContaining(`create personalEvent ${event} `),
       expect.stringContaining(`create task ${task} `),
     ])
@@ -545,7 +547,9 @@ describe("an undo", () => {
     seed()
     await signIn({ status: "kept" })
     expect(undoDeletion()).toEqual(["event-1", "task-1"])
-    expect(await readQueue()).not.toContain("delete personalEvent event-1")
+    expect((await readQueue()).join()).not.toContain(
+      "delete personalEvent event-1",
+    )
   })
 
   it("creates new items after signing out with keep when the deletion was recorded before", async () => {
@@ -750,7 +754,7 @@ describe("an undo", () => {
   })
 
   describe("of an item with fields that this version does not know", () => {
-    const repeat = { every: "week", until: "2027-06-30" }
+    const reminder = { minutesBefore: 15 }
     const copies = () =>
       Object.fromEntries(
         db
@@ -769,7 +773,7 @@ describe("an undo", () => {
           do: "put",
           kind: "personalEvent",
           record: "event-1",
-          fields: { repeat },
+          fields: { reminder },
         },
         {
           do: "put",
@@ -779,7 +783,7 @@ describe("an undo", () => {
         },
       )
     }
-    const BEFORE = { "event-1": { repeat }, "task-2": { priority: "high" } }
+    const BEFORE = { "event-1": { reminder }, "task-2": { priority: "high" } }
 
     it("gives them to the new items, and names them to the account", async () => {
       await receive()
@@ -796,14 +800,14 @@ describe("an undo", () => {
       expect([event, second]).not.toContain("event-1")
       expect([event, second]).not.toContain("task-2")
       expect(copies()).toEqual({
-        [event!]: { repeat },
+        [event!]: { reminder },
         [second]: { priority: "high" },
       })
       const naming = (field: string) =>
         queue.flatMap(({ action, record, fields }) =>
           fields.includes(field) ? [`${action} ${record}`] : [],
         )
-      expect(naming("repeat")).toEqual([`create ${event}`])
+      expect(naming("reminder")).toEqual([`create ${event}`])
       expect(naming("priority")).toEqual([`create ${second}`])
     })
 
@@ -828,14 +832,14 @@ describe("an undo", () => {
     it("gives those of a task that was deleted alone, and takes them again", async () => {
       await receive()
       const { undo } = student({ do: "delete", kind: "task", record: "task-2" })
-      expect(copies()).toEqual({ "event-1": { repeat } })
+      expect(copies()).toEqual({ "event-1": { reminder } })
       const back = writeStudentEdits(undo)
       expect(copies()).toEqual({
-        "event-1": { repeat },
+        "event-1": { reminder },
         [back.records[0]!.record]: { priority: "high" },
       })
       writeStudentEdits(back.undo)
-      expect(copies()).toEqual({ "event-1": { repeat } })
+      expect(copies()).toEqual({ "event-1": { reminder } })
     })
 
     it.each([

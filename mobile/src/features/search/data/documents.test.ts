@@ -128,9 +128,9 @@ describe("buildSearchDocuments", () => {
       sources({
         syncedRows: [syncedRow()],
         checklistRows: [
-          checklistRow({ content: "Rendre le TP", order: 2 }),
-          checklistRow({ content: "Blouse", order: 1, isChecked: true }),
-          checklistRow({ content: "Calculatrice", order: 3 }),
+          checklistRow({ content: "Blouse", isChecked: true }),
+          checklistRow({ content: "Rendre le TP" }),
+          checklistRow({ content: "Calculatrice" }),
           checklistRow({ eventUid: "elsewhere", content: "Autre" }),
         ],
       }),

@@ -81,6 +81,14 @@ import { CalendarScreen } from "./calendar-screen"
 import * as titleFocusModule from "./calendar-screen/use-calendar-title-focus"
 import { useCalendarTitleFocus } from "./calendar-screen/use-calendar-title-focus"
 
+// The question has its own test.
+jest.mock("@/features/personal-events/edits/use-personal-event-edit", () => ({
+  usePersonalEventEdit: () => ({
+    start: jest.fn(),
+    question: null,
+    failure: null,
+  }),
+}))
 jest.mock("@/features/calendar/data", () => {
   const actual = jest.requireActual<typeof import("@/features/calendar/data")>(
     "@/features/calendar/data",
@@ -146,6 +154,7 @@ jest.mock("expo-router", () => {
     router: { push: jest.fn(), setParams: jest.fn() },
     useLocalSearchParams: jest.fn(() => ({})),
     useIsFocused: jest.fn(() => true),
+    useFocusEffect: jest.fn(),
     Stack: {
       Screen: ({
         options,

@@ -8,7 +8,7 @@ import {
 import examples from "@timecalendar/client-core/examples/repeats.json"
 
 // The examples of the package, run again with the tools and the time zones of the
-// phone. No screen shows a series yet.
+// phone.
 
 const eventsOf = (ids: readonly string[]): DatedEvent[] =>
   ids.map((id) => {

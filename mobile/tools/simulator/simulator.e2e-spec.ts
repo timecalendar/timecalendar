@@ -26,11 +26,9 @@ import { runScript } from "../../../client-core/test/sync/simulator/world"
  *
  * FROM and SCRIPTS choose the random scripts, as `pnpm simulate` does in client-core.
  *
- * Every script runs, those about repeating events too. Two things are not the phone yet:
- * - Its new version says format 2. The phone says 1 until it shows repeating events
- *   (`PHONE_SYNC_FORMAT`): it is the version that `upgrade` with `first` gives.
- * - Each version of the app has the storage of today. An older one has its own engine
- *   and its own lists (`vite.ts`), and not its older tables.
+ * Every script runs, those about repeating events too. One thing is not the phone: each
+ * version of the app has the storage of today. An older one has its own engine and its
+ * own lists (`vite.ts`), and not its older tables.
  */
 const FROM = Number(process.env.FROM ?? 1)
 const SCRIPTS = Number(process.env.SCRIPTS ?? 200)

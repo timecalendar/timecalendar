@@ -40,6 +40,7 @@ function Page() {
         </button>
       ))}
       <PersonalEventDialogs
+        events={events}
         selection={selection}
         form={form}
         onPlaced={goTo}
@@ -224,10 +225,8 @@ describe("an event that exists", () => {
         changePersonalEvent(id, { title: "Médecin", location: "Hôpital" }),
       ),
     )
-    expect([value("Titre"), value("Lieu")]).toEqual([
-      "Orthodontiste",
-      "Centre-ville",
-    ])
+    await waitFor(() => expect(value("Lieu")).toBe("Hôpital"))
+    expect(value("Titre")).toBe("Orthodontiste")
     await click("Enregistrer")
     await waitFor(() =>
       expect(rows()).toMatchObject([
@@ -255,7 +254,7 @@ describe("an event that exists", () => {
     const form = await openEditForm()
     set("Titre", "Orthodontiste")
     await act(() => writeWorkspace(otherTab, removePersonalEvent(id)))
-    expect(within(form).getByRole("alert")).toHaveTextContent(
+    expect(await within(form).findByRole("alert")).toHaveTextContent(
       "Cet événement n’existe plus. Enregistrez-le pour l’ajouter de nouveau.",
     )
     await click("Enregistrer")

@@ -2,7 +2,7 @@ import { act, fireEvent, render } from "@testing-library/react-native"
 import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz"
 import * as Localization from "expo-localization"
 import { useState } from "react"
-import { StyleSheet } from "react-native"
+import { Keyboard, StyleSheet } from "react-native"
 
 import { setThemePreference } from "@/features/settings/prefs"
 import { usePlatform } from "@/test-support/platform"
@@ -11,10 +11,10 @@ import { Colors, StateOpacity } from "@/theme"
 import { DateTimeField, type DateTimeFieldProps } from "./date-time-field"
 
 // Overrides the suite-wide picker mock (jest/setup-expo-ui.ts) for this file to
-// mirror the @expo/ui Android Compose contract (DatePickerView.kt): the date
-// dialog confirms UTC midnight of the picked day, the time dialog confirms the
-// received value with its local hour and minute replaced, and either dialog can
-// be dismissed. The iOS field renders the SwiftUI DatePicker from the suite mock.
+// mirror what @expo/ui reports on Android: the date dialog confirms the received
+// value with its local day replaced, the time dialog the same value with its
+// local hour and minute replaced, and either dialog can be dismissed. The iOS
+// field renders the SwiftUI DatePicker from the suite mock.
 jest.mock("@expo/ui/community/datetime-picker", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const React = require("react")
@@ -22,9 +22,9 @@ jest.mock("@expo/ui/community/datetime-picker", () => {
   const { Pressable, Text, View } = require("react-native")
 
   function confirmed(mode: string, value: Date): Date {
-    if (mode === "date") return new Date(Date.UTC(2030, 0, 2))
     const date = new Date(value)
-    date.setHours(9, 41, 0, 0)
+    if (mode === "date") date.setFullYear(2030, 0, 2)
+    else date.setHours(9, 41, 0, 0)
     return date
   }
 
@@ -88,6 +88,7 @@ const INITIAL = new Date("2026-01-01T00:00:00.000Z")
 const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const NOUMEA = "Pacific/Noumea"
 
+const mockDismissKeyboard = jest.spyOn(Keyboard, "dismiss")
 const mockUseCalendars = jest.spyOn(Localization, "useCalendars")
 
 function deviceClock(uses24hourClock: boolean | null) {
@@ -100,6 +101,7 @@ const formatIn = (zone: string) => (date: Date) =>
   formatInTimeZone(date, zone, "yyyy-MM-dd HH:mm")
 
 beforeEach(() => {
+  mockDismissKeyboard.mockClear()
   deviceClock(true)
 })
 
@@ -311,6 +313,12 @@ describe.each([DEVICE_ZONE, NOUMEA])(
       expect(onChange).toHaveBeenCalledTimes(1)
     })
 
+    it("closes the keyboard before it opens a dialog", async () => {
+      const { press } = await renderField()
+      await press("field")
+      expect(mockDismissKeyboard).toHaveBeenCalledTimes(1)
+    })
+
     describe("as two pills when given date and time formatters", () => {
       const pills = {
         variant: "grouped" as const,
@@ -342,6 +350,17 @@ describe.each([DEVICE_ZONE, NOUMEA])(
           expect(minHeight + top + bottom).toBeGreaterThanOrEqual(48)
         }
       })
+
+      it.each(["date", "time"])(
+        "closes the keyboard before the %s dialog",
+        async (part) => {
+          const { getByTestId, press } = await renderField(pills)
+          expect(mockDismissKeyboard).not.toHaveBeenCalled()
+          await press(`field-${part}`)
+          expect(mockDismissKeyboard).toHaveBeenCalledTimes(1)
+          expect(getByTestId(`${part}-confirm`)).toBeOnTheScreen()
+        },
+      )
 
       it("changes only the time through the time dialog", async () => {
         const { getByTestId, queryByTestId, onChange, press } =
@@ -420,13 +439,7 @@ describe.each([DEVICE_ZONE, NOUMEA])(
       await press("field")
       const wallClock = toZonedTime(INITIAL, zone)
       expect(getByTestId("date-confirm")).toHaveTextContent(
-        new Date(
-          Date.UTC(
-            wallClock.getFullYear(),
-            wallClock.getMonth(),
-            wallClock.getDate(),
-          ),
-        ).toISOString(),
+        wallClock.toISOString(),
       )
 
       await press("date-confirm")
@@ -451,20 +464,26 @@ describe.each([DEVICE_ZONE, NOUMEA])(
       expectClosed(queryByTestId)
     })
 
-    it.each([
-      ["date", "invalid"],
-      ["date", "epoch"],
-      ["time", "invalid"],
-      ["time", "epoch"],
-    ])(
-      "ignores an %s dialog confirming an %s date",
-      async (emptyStep, kind) => {
+    it("takes the instant zero for any other day", async () => {
+      const { getByTestId, onChange, press } = await renderField()
+      await press("field")
+      await press("date-confirm-epoch")
+      expect(getByTestId("time-confirm")).toHaveTextContent(
+        new Date(0).toISOString(),
+      )
+      await press("time-confirm-epoch")
+      expect(onChange.mock.calls).toEqual([[fromZonedTime(new Date(0), zone)]])
+    })
+
+    it.each(["date", "time"])(
+      "ignores a %s dialog confirming an invalid date",
+      async (emptyStep) => {
         const { getByTestId, queryByTestId, onChange, press } =
           await renderField()
 
         await press("field")
         if (emptyStep === "time") await press("date-confirm")
-        await press(`${emptyStep}-confirm-${kind}`)
+        await press(`${emptyStep}-confirm-invalid`)
 
         expect(onChange).not.toHaveBeenCalled()
         expectClosed(queryByTestId)

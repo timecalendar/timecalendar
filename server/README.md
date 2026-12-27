@@ -205,16 +205,37 @@ Between the two there is no `problem`: only the date of the last refresh is know
 `src/modules/calendar/helpers/refresh-problem.ts`. `isEmpty` says that the link still opens without any class, which can
 also be the end of the classes.
 
-`calendar_sync_total` has a `host` label for the busiest sites (`WATCHED_UPSTREAM_HOSTS`), `other` for the rest. This
-finds a site that worked and stopped for 12 hours, often because the school cancelled its links:
+`calendar_sync_fetch_outcome_total` has the `host` of each site. This finds a site that worked and stopped for 12 hours,
+often because the school cancelled its links:
 
 ```promql
-sum by (host) (increase(calendar_sync_total{action="update", host!="other", status="error"}[12h]))
-  / sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) > 0.8
-and sum by (host) (increase(calendar_sync_total{action="update", host!="other", status="success"}[7d] offset 12h))
-  / sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[7d] offset 12h)) >= 0.6
-and sum by (host) (increase(calendar_sync_total{action="update", host!="other"}[12h])) >= 30
+sum by (host) (increase(calendar_sync_fetch_outcome_total{action="update", host!="other", classification!~"success|cancelled"}[12h]))
+  / sum by (host) (increase(calendar_sync_fetch_outcome_total{action="update", host!="other", classification!="cancelled"}[12h])) > 0.8
+and sum by (host) (increase(calendar_sync_fetch_outcome_total{action="update", host!="other", classification="success"}[7d] offset 12h))
+  / sum by (host) (increase(calendar_sync_fetch_outcome_total{action="update", host!="other", classification!="cancelled"}[7d] offset 12h)) >= 0.6
+and sum by (host) (increase(calendar_sync_fetch_outcome_total{action="update", host!="other", classification!="cancelled"}[12h])) >= 30
 ```
+
+## Phones that refresh in the background
+
+An app that can refresh without the student says so with `refreshesInBackground: true` on its subscription. With
+`BACKGROUND_REFRESH_ENABLED=true` the server then starts that phone in two ways:
+
+- the alerts about the timetable also have `content-available`;
+- one message a day, spread between 4:00 and 5:00 UTC, shows nothing and has the action `calendar_refresh`. A
+  subscription with notifications off gets none. A message that could not leave before 5:00 is dropped: to miss a day
+  is accepted, to send it twice is not.
+
+The value of the subscription and the setting are read right before each message leaves.
+
+The phone answers with `background: true` on its refresh request. It gets what is stored: no school is asked,
+`lastAccessedAt` does not move, and the student is not counted as active.
+
+The setting is off by default. In a deployment it is `timecalendar.backgroundRefreshEnabled` of the chart, read when the
+server starts: change the value, then restart the server pods, without a new image. Once it is off, the messages that
+still wait are not sent, and the alerts leave without `content-available`.
+
+`push_notifications_sent_total` and the `calendar_sync_batch_*` measures have a `background` label.
 
 ## Why an import failed
 
@@ -499,6 +520,38 @@ It fails when a limit of `design.md` is not met, and the report lists them all. 
   and the most that it held. Where the system does not say it, the report says "not known". Linux does.
 - **`--return-without-imports`** tells what the imports cost the devices that come back. That run always fails: nobody
   measured these imports, so their limits are not met.
+
+## Metrics
+
+The server sends its metrics every minute to the shared collector, when `OTEL_ENABLED` is on. Make a metric with
+`src/config/observability/meter.ts`, never with OpenTelemetry directly.
+
+| Question | Metric | Labels |
+| --- | --- | --- |
+| Do the requests work, and how fast? | `traces_spanmetrics_calls_total`, `traces_spanmetrics_duration_milliseconds` | `http_route`, `http_status_code` |
+| Which school does not answer? | `calendar_sync_fetch_outcome_total` | `host`, `classification`, `disposition`, `action` |
+| Are the calendars saved? | `calendar_sync_total` | `school`, `domain`, `status`, `error_type`, `action` |
+| Do the jobs run? | `queue_jobs_completed_total`, `queue_jobs_failed_total`, `queue_job_duration_seconds` | `queue`, `job` |
+| Does work wait? | `queue_jobs` | `queue`, `state` |
+| Do alerts wait too long? | `notification_outbox_oldest_age_seconds` | `frequency` |
+| Do the push messages leave? | `push_notifications_sent_total` | `result`, `type`, `background` |
+
+Rules for a label:
+
+- Its values come from a list in the code. Never an id, a token, an address, a message or the raw path of a request.
+- `host` is the one exception. A student can paste any address, also the one of a server at home. So a host that is not in
+  `KNOWN_ADE_HOSTS` has its own name only after 3 different links of it worked, and one process keeps 300 at most. The
+  others are `other`.
+- A counter has 1,500 label sets at most in one process. The new ones are then counted together, under
+  `otel_metric_overflow="true"`. For the other kinds, OpenTelemetry does the same at 2,000.
+
+How to read them:
+
+- The collector adds the counters of all pods. It forgets a series after 5 minutes of silence and starts again at 0, so
+  our counters are sent every minute, also when nothing happened. A histogram is not: do not count events with one.
+- The pods share one series for a value that goes up and down (`queue_jobs`, connections, memory): the last pod wins.
+  Read it with `max_over_time(...[5m])`.
+- A job counts once, in the pod that ran it. A job that fails and is tried again counts once too, at its last try.
 
 ## Installed versions
 

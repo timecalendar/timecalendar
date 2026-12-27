@@ -1,6 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { screen } from "storybook/test"
-import type { Contents } from "@timecalendar/client-core/sync"
+import type {
+  Contents,
+  DateDifference,
+  FieldDifference,
+} from "@timecalendar/client-core/sync"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import {
   DIFFERENCES,
   IDENTITIES,
@@ -8,6 +13,7 @@ import {
   STATES,
   type StandInScene,
 } from "@timecalendar/client-core/sync/testing"
+import { BASKET } from "@/modules/calendar/testing/weeklySeries"
 import {
   AccountStory,
   checkLayout,
@@ -188,6 +194,62 @@ export const Compare: Story = arriving(ask("full"), [
 ])
 export const CompareEnglishDark = inEnglishDark(Compare)
 export const ComparePhone = onPhone(Compare)
+
+const markOf = (day: string, date: DateDifference): FieldDifference => ({
+  kind: "dateMark",
+  record: getDerivedId("dateMark", BASKET.id, day),
+  name: "Basket",
+  field: "hidden",
+  onDevice: true,
+  inAccount: false,
+  date,
+})
+
+/**
+ * The dates of two events that repeat: changed on one side, removed on one, changed on one
+ * and removed on the other, and some that can differ.
+ */
+export const CompareDates: Story = {
+  args: {
+    ...Compare.args,
+    scene: {
+      ...Compare.args!.scene,
+      joinResult: {
+        contents: SHEETS.full.inAccount,
+        differences: [
+          markOf("2026-10-22", {
+            startsAt: "2026-10-22T16:30:00.000Z",
+            question: "changed",
+            onDevice: "changed",
+            inAccount: "shown",
+          }),
+          markOf("2026-11-05", {
+            startsAt: "2026-11-05T17:30:00.000Z",
+            question: "removed",
+            onDevice: "removed",
+            inAccount: "shown",
+          }),
+          markOf("2026-11-12", {
+            startsAt: "2026-11-12T17:30:00.000Z",
+            question: null,
+            onDevice: "changed",
+            inAccount: "removed",
+          }),
+          {
+            kind: "personalEvent",
+            record: "badminton",
+            name: "Badminton",
+            field: "partOf",
+            onDevice: null,
+            inAccount: { event: "badminton-2025", day: "2026-10-27" },
+          },
+        ],
+      },
+    },
+  },
+}
+export const CompareDatesEnglishDark = inEnglishDark(CompareDates)
+export const CompareDatesPhone = onPhone(CompareDates)
 
 export const Failed: Story = arriving({ step: "failed", reason: "noSpace" })
 export const FailedEnglishDark = inEnglishDark(Failed)

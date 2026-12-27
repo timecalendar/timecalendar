@@ -69,7 +69,13 @@ const CALENDAR_OFFERED: Bug = {
   name: "calendarOffered",
   what: "a deleted calendar is offered back, and it can never come back",
   research: [],
-  patches: [["src/sync/comparison/values.ts", "texts.length > 0 &&", ""]],
+  patches: [
+    [
+      "src/sync/engine/earlierOffers.ts",
+      "  if (texts.length === 0) return []\n",
+      "",
+    ],
+  ],
 }
 
 it(`a script finds ${CALENDAR_OFFERED.name}: ${CALENDAR_OFFERED.what}`, async () => {

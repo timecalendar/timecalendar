@@ -573,3 +573,8 @@ assert_account_settings_absent --set-string account.oidc.issuer= --set-string ac
 assert_login_server_settings
 
 echo "TimeCalendar chart account settings renders passed"
+
+assert_configmap_line 'BACKGROUND_REFRESH_ENABLED: "false"'
+assert_configmap_line 'BACKGROUND_REFRESH_ENABLED: "true"' --set timecalendar.backgroundRefreshEnabled=true
+
+echo "TimeCalendar chart background refresh renders passed"

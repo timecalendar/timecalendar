@@ -1,3 +1,5 @@
+import { emptyExamOverrides } from "@timecalendar/client-core/exams"
+
 import { isVisibleCalendarEvent } from "@/features/calendar/data"
 import { withSubjectOverride } from "@/features/subject-customization/data"
 import { subjectOverrides } from "@/test-support/search-fixtures"
@@ -6,6 +8,7 @@ import {
   dateOnlyEvent,
   timedEvent,
 } from "@/test-support/tasks-hub-fixtures"
+import { inSeries } from "@/test-support/weekly-series"
 
 import {
   bucketOf,
@@ -16,6 +19,7 @@ import {
   joinTasks,
   MAX_EXAMS,
   MAX_PICKER_EVENTS,
+  selectDismissedUpcomingExams,
   selectPickerEvents,
   selectUpcomingExams,
   summarizeTasks,
@@ -400,6 +404,30 @@ describe("selectUpcomingExams", () => {
   })
 })
 
+describe("selectDismissedUpcomingExams", () => {
+  it("holds a date of a series, not one whose rule is unknown", () => {
+    const at = ["2026-12-15T08:00:00Z", "2026-12-15T09:00:00Z"] as const
+    const title = "Partiel blanc"
+    const events = [
+      timedEvent("once", ...at, { title }),
+      timedEvent("series", ...at, { title, series: inSeries() }),
+      timedEvent("unknown", ...at, { title, series: inSeries({ rule: null }) }),
+    ]
+    const overrides = {
+      ...emptyExamOverrides(),
+      dismissedUids: ["once", "series", "unknown"],
+    }
+    const exams = selectDismissedUpcomingExams(
+      events,
+      new Set(),
+      NOW,
+      ZONE,
+      overrides,
+    )
+    expect(exams.map(({ event }) => event.id)).toEqual(["once", "series"])
+  })
+})
+
 describe("selectPickerEvents", () => {
   it("keeps not-yet-finished, non-canceled events soonest first, then by uid", () => {
     const picked = selectPickerEvents(
@@ -416,6 +444,22 @@ describe("selectPickerEvents", () => {
       ZONE,
     )
     expect(picked.map((event) => event.id)).toEqual(["now", "a", "b"])
+  })
+
+  it("offers a date of a series, not one whose rule is unknown", () => {
+    const at = ["2026-12-15T08:00:00Z", "2026-12-15T09:00:00Z"] as const
+    const picked = selectPickerEvents(
+      [
+        timedEvent("series", ...at, { series: inSeries() }),
+        timedEvent("own", ...at, {
+          series: inSeries({ rule: null, isOwn: true }),
+        }),
+        timedEvent("unknown", ...at, { series: inSeries({ rule: null }) }),
+      ],
+      NOW,
+      ZONE,
+    )
+    expect(picked.map((event) => event.id)).toEqual(["own", "series"])
   })
 
   it("caps the list", () => {

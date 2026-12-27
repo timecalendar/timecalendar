@@ -151,11 +151,15 @@ const LIBRARIES: Record<string, string> = {
   "react-native-screens": NOTHING,
   "react-native-worklets": NOTHING,
 
+  "modules/background-start":
+    "in test builds only, the names and times of its steps",
   "modules/calendar-focus-observer": NOTHING,
   "modules/compose-semantics": NOTHING,
   "modules/layout-metrics": NOTHING,
   "modules/legacy-migration-source": "data of the old app",
   "modules/schedule-widget": "widget",
+  "modules/watch-link":
+    "the last document given to the watch, and nothing gives one yet",
 }
 
 /** Who opens a store. A second one would hold data that no key or table names. */

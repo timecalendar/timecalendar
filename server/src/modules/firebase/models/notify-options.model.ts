@@ -11,4 +11,6 @@ export interface NotifyOptions {
   collapseKey?: string
   /** iOS thread grouping (aps thread-id). */
   threadId?: string
+  /** iOS also starts the app in the background (aps content-available). */
+  wakesApp?: boolean
 }

@@ -1,9 +1,6 @@
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import { type FieldsByKind, KINDS } from "@timecalendar/client-core/sync"
-import {
-  PHONE_SYNC_FORMAT,
-  SYNC_FORMAT,
-} from "@timecalendar/client-core/sync/format"
+import { SYNC_FORMAT } from "@timecalendar/client-core/sync/format"
 import { expect, it } from "vitest"
 
 // What each format knows. The runtime version of the phone app carries the number, and
@@ -129,8 +126,8 @@ emptied, or whether a creation needs it. Another shape is a new optional field, 
 Formats 1 and 2 never change: apps say them. A new field or kind goes out in this order:
 1. The contract, with 1 more in SYNC_FORMAT and the new list and types here under the new
    number, and the server, whose sync-limits.test.ts wants the same list. Each app goes on
-   saying its own number, like the phone with PHONE_SYNC_FORMAT: the website needs a
-   constant like it. In production before the rest.
+   saying the number before, from a constant of its own beside SYNC_FORMAT. In production
+   before the rest.
 2. Each app gets a place for it, and only then says the new number.
 3. For the phone, a new store build: the new number is a new runtime version
    (mobile/RELEASES.md).`
@@ -145,10 +142,6 @@ it("has another number for another list of kinds and fields", () => {
   expect(known, WHAT_TO_DO).toEqual(FORMATS[SYNC_FORMAT])
   const last = Math.max(...Object.keys(FORMATS).map(Number))
   expect(last, WHAT_TO_DO).toBe(SYNC_FORMAT)
-})
-
-it("lets no app say a format that does not exist", () => {
-  expect(FORMATS).toHaveProperty([PHONE_SYNC_FORMAT])
 })
 
 it("only adds to the format before, and nothing that a creation needs", () => {

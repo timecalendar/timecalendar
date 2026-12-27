@@ -1,6 +1,6 @@
 /** @jest-environment ./jest/node-environment.js */
 import {
-  PHONE_SYNC_FORMAT,
+  SYNC_FORMAT,
   type SyncAnswer,
   type SyncRequest,
 } from "@timecalendar/client-core/sync"
@@ -62,7 +62,7 @@ async function startApp(killedAt = Infinity) {
     compare,
     server: SERVER,
     whenDeleted: "keepData",
-    format: PHONE_SYNC_FORMAT,
+    format: SYNC_FORMAT,
     platform: {
       now: Date.now,
       newId: () => globalThis.crypto.randomUUID(),
@@ -102,7 +102,7 @@ it("gets everything at the next start when the app was killed during a download"
         epoch: EPOCH,
         position: 0,
         restores: [],
-        format: 1,
+        format: SYNC_FORMAT,
         lastSyncAt: null,
         stopped: null,
         lastError: null,

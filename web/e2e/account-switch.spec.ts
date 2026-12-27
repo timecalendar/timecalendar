@@ -8,6 +8,7 @@ import { expect, test, type Page } from "@playwright/test"
 // web server has no settings for a sign-in, or our API does not offer it.
 
 const ASSETS = new URL("../.output/public/assets/", import.meta.url)
+const SERVER = new URL("../.output/server/_ssr/", import.meta.url)
 
 /** The built files that hold `text`: names of properties are kept. */
 const filesWith = (text: string) =>
@@ -16,6 +17,18 @@ const filesWith = (text: string) =>
     .filter((name) =>
       readFileSync(new URL(name, ASSETS), "utf8").includes(text),
     )
+
+/** Where the browser asks for a function of our web server, by the name in its file. */
+const pathOfServerFn = (name: string) => {
+  const ids = readdirSync(SERVER).flatMap((file) => {
+    const text = readFileSync(new URL(file, SERVER), "utf8")
+    const [, id] =
+      new RegExp(`id: "(\\w+)",\\s+name: "${name}"`).exec(text) ?? []
+    return id ? [`/_serverFn/${id}`] : []
+  })
+  expect(ids).toHaveLength(1)
+  return ids[0]
+}
 
 /** Opens the empty calendar and its menu; returns the paths it asked for. */
 const openMenu = async (page: Page, origin = "") => {
@@ -55,8 +68,10 @@ test("off, the calendar offers no account and does not load its code", async ({
     await page.evaluate(() => window.__TIMECALENDAR_ENV__),
   ).not.toHaveProperty("VITE_ACCOUNT_SIGN_IN")
   await expectNoAccount(page, loaded)
-  // Nothing was asked of our web server either.
-  expect(loaded.filter((path) => path.includes("_serverFn"))).toEqual([])
+  // Our web server was only asked whether an event may repeat.
+  expect(loaded.filter((path) => path.includes("_serverFn"))).toEqual([
+    pathOfServerFn("readIsRepeatOffered"),
+  ])
 })
 
 test("on without a login server, it says nothing either", async ({

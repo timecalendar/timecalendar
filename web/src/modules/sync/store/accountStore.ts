@@ -372,11 +372,12 @@ export function createAccountStore(
             throw new ClosedCalendarError()
           },
         ),
-      watch: (table, onRows, onError) =>
+      watch: (table, onRows, onError, onRead) =>
         rows.watch(
           sourceOf(table),
           (found) => onRows(rowsForScreens(table, found)),
           onError,
+          onRead,
         ),
       close,
     },

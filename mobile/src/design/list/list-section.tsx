@@ -22,7 +22,12 @@ import { ListGeometry, PageRhythm } from "@/theme"
  */
 export type ListSectionProps = PropsWithChildren<{
   title?: string | undefined
-  footer?: string | undefined
+  /**
+   * A text, or an element when one text is not enough: a sentence with a strong
+   * part, a second line. The section places the element where it writes a text;
+   * the element brings its own words, in the footnote size.
+   */
+  footer?: string | ReactElement | undefined
   testID?: string | undefined
   style?: StyleProp<ButtonLayoutStyle>
 }>
@@ -34,6 +39,7 @@ export function ListSection({
   style,
   children,
 }: ListSectionProps) {
+  const footerTestID = testID ? `${testID}-footer` : undefined
   const rows = Children.toArray(children).filter(
     (child): child is ReactElement => isValidElement(child),
   )
@@ -55,11 +61,12 @@ export function ListSection({
           </ListRowPositionContext.Provider>
         ))}
       </View>
-      {footer ? (
-        <ListSectionFooter
-          text={footer}
-          testID={testID ? `${testID}-footer` : undefined}
-        />
+      {isValidElement(footer) ? (
+        <View testID={footerTestID} style={styles.footer}>
+          {footer}
+        </View>
+      ) : footer ? (
+        <ListSectionFooter text={footer} testID={footerTestID} />
       ) : null}
     </View>
   )

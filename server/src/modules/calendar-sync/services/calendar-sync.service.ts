@@ -1,8 +1,5 @@
 import { HttpException, Injectable } from "@nestjs/common"
-import {
-  classifyUpstreamDomain,
-  watchedUpstreamHost,
-} from "config/observability/upstream-domain"
+import { classifyUpstreamDomain } from "config/observability/upstream-domain"
 import { SpanStatusCode, trace } from "@opentelemetry/api"
 import { addMinutes } from "date-fns"
 import { DetectCalendarChangeService } from "modules/calendar-log/services/detect-calendar-change.service"
@@ -179,11 +176,13 @@ export class CalendarSyncService {
                 this.calendarSyncMetricsService.recordFetchOutcome(
                   "success",
                   "success",
+                  { url: pastedLink?.link ?? url, action },
                 )
               } else {
                 this.calendarSyncMetricsService.recordFetchOutcome(
                   fetchedEvents.classification,
                   finalDispositionOf(fetchedEvents.classification),
+                  { url, action },
                 )
               }
             } catch (error) {
@@ -191,6 +190,7 @@ export class CalendarSyncService {
                 this.calendarSyncMetricsService.recordFetchOutcome(
                   "cancelled",
                   "cancelled",
+                  { url, action },
                 )
               throw error
             } finally {
@@ -212,18 +212,15 @@ export class CalendarSyncService {
             throw error
           }
 
-          const isError = !fetchedEvents.ok
-
-          this.calendarSyncMetricsService.add({
-            school: boundedSchool,
-            domain: upstreamDomain,
-            host: watchedUpstreamHost(url),
-            status: isError ? "error" : "success",
-            error_type: !fetchedEvents.ok
-              ? toErrorType(fetchedEvents.error)
-              : undefined,
-            action,
-          })
+          const count = (failure?: { error: unknown }) =>
+            this.calendarSyncMetricsService.add({
+              school: boundedSchool,
+              domain: upstreamDomain,
+              status: failure ? "error" : "success",
+              error_type: failure && toErrorType(failure.error),
+              action,
+            })
+          if (!fetchedEvents.ok) count(fetchedEvents)
 
           if (!fetchedEvents.ok && pastedLink?.importFailure) {
             // Any thrown value: read the Error-like fields when they exist.
@@ -280,12 +277,12 @@ export class CalendarSyncService {
                 ),
             )
           } catch (error) {
-            if (
-              id &&
-              claimed &&
-              originalSyncPlannedAt &&
-              isCalendarSyncAbort(error, context.signal)
-            ) {
+            const isAbort = isCalendarSyncAbort(error, context.signal)
+            // A calendar that was read and not saved is not refreshed. The
+            // database can also fail after the deadline, so only the error tells.
+            if (fetchedEvents.ok && !isCalendarSyncAbort(error))
+              count({ error })
+            if (id && claimed && originalSyncPlannedAt && isAbort) {
               await this.calendarRepository.restoreSyncPlan(
                 id,
                 originalSyncPlannedAt,
@@ -299,6 +296,7 @@ export class CalendarSyncService {
               fetchedEvents.error,
             )
 
+          count()
           span.setStatus({ code: SpanStatusCode.OK })
           return savedCalendar
         } catch (error) {

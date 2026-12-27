@@ -8,7 +8,7 @@ import {
   taskCountOf,
 } from "@timecalendar/client-core/tasks"
 import type { TaskRow } from "../store/workspaceRows"
-import type { WorkspaceEvent, WorkspaceState } from "../types"
+import type { EventRepeat, WorkspaceEvent, WorkspaceState } from "../types"
 import {
   asSchoolGives,
   type MarkableClass,
@@ -28,6 +28,7 @@ export type TaskTarget = MarkableClass & {
   personalId?: string
   day?: Day
   dateOf?: DateOf
+  repeat?: EventRepeat
 }
 
 const taskOf = ({ owner, ...row }: TaskRow): Task => ({

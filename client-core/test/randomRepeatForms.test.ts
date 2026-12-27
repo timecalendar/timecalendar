@@ -50,6 +50,9 @@ const weekdayOf = (day: number) => (((day + 3) % 7) + 1) as Weekday
 const offsetOf = (date: Date, zone: string) =>
   (clock(zone)?.(date) ?? 0) * 60_000
 
+const dayIn = (date: Date, zone: string) =>
+  Math.floor((date.getTime() + offsetOf(date, zone)) / DAY_MS)
+
 const formOf = (event: SeriesEvent, time = event.time): EventFormValues => ({
   title: event.title,
   color: event.color,
@@ -132,6 +135,7 @@ function movedIn(random: Random, row: Row): EventFormValues {
 function writesIn(
   content: SeriesContent,
   random: Random,
+  zone: string,
   ids: ReturnType<typeof createIds>,
 ): SeriesWrite[] {
   const rows = rowsOf(content)
@@ -142,7 +146,7 @@ function writesIn(
     ? { do: "delete" }
     : {
         do: "change",
-        form: { opened, saved: movedIn(random, row) },
+        form: { opened, saved: movedIn(random, row), zone },
         ...(random.isTrue(0.2) && {
           repeat: { unit: "week", every: 1, weekdays: weekdaysIn(random) },
         }),
@@ -162,11 +166,12 @@ function writesIn(
 function changeSome(
   content: SeriesContent,
   random: Random,
+  zone: string,
   ids: ReturnType<typeof createIds>,
 ): SeriesContent {
-  const writes = writesIn(content, random, ids)
+  const writes = writesIn(content, random, zone, ids)
   const after = random.isTrue(0.25)
-    ? receiveBoth(content, [writes, writesIn(content, random, ids)])
+    ? receiveBoth(content, [writes, writesIn(content, random, zone, ids)])
     : receiveAll(content, writes)
   const own = after.events.find(({ partOf, repeat }) => partOf && !repeat)
   if (!own || random.isTrue(0.85)) return after
@@ -212,8 +217,7 @@ function earlierIn(random: Random, row: Row, zone: string) {
   const move = (date: Date) => new Date(date.getTime() + days * DAY_MS)
   const { startsAt, endsAt } = row
   const time = { startsAt: move(startsAt), endsAt: move(endsAt) }
-  const dayOf = (date: Date) =>
-    weekdayOf(Math.floor((date.getTime() + offsetOf(date, zone)) / DAY_MS))
+  const dayOf = (date: Date) => weekdayOf(dayIn(date, zone))
   const picked = new Set([
     dayOf(time.startsAt),
     random.isTrue() ? dayOf(startsAt) : random.pick(weekdaysIn(random)),
@@ -221,6 +225,42 @@ function earlierIn(random: Random, row: Row, zone: string) {
   const weekdays = [...picked].sort((a, b) => a - b)
   const choice: RepeatChoice = { every: 1, unit: "week", weekdays }
   return { saved: formOf(row.event, time), choice }
+}
+
+/** A date that was moved alone, and opened again to give its series other days. */
+function movedFirst(
+  content: SeriesContent,
+  random: Random,
+  zone: string,
+  ids: ReturnType<typeof createIds>,
+): RepeatFormInput | null {
+  const rows = rowsOf(content)
+  if (rows.length === 0) return null
+  const row = random.pick(rows)
+  const { saved, choice } = earlierIn(random, row, zone)
+  const form = { opened: formOf(row.event, row), saved, zone }
+  const edit = { do: "change", form } as const
+  const asked = { content, open: openOf(row), edit, clock }
+  const question = questionOfSeriesEdit(asked)
+  const plan =
+    question && planSeriesEdit({ ...asked, question, answer: "this", ids })
+  if (!plan?.event || row.day === null) return null
+  const weekdays = random.isTrue()
+    ? choice.weekdays
+    : [...new Set([...weekdaysIn(random), ...(choice.weekdays ?? [])])]
+        .filter((day) => day !== weekdayOf(dayIn(saved.startsAt, zone)))
+        .sort((a, b) => a - b)
+  return {
+    content: receiveAll(content, plan.writes),
+    open: { event: plan.event, day: row.day },
+    form: { opened: saved, saved },
+    repeat: {
+      choice: { ...choice, weekdays: weekdays?.length ? weekdays : null },
+      end: endIn(random, saved.startsAt),
+    },
+    zone,
+    clock,
+  }
 }
 
 /** The end that the form shows already, by its day or by its number of times. */
@@ -293,9 +333,13 @@ describe("random forms", () => {
       tasks: [],
     }
     for (let left = random.upTo(4); left > 0; left -= 1)
-      content = changeSome(content, random, ids)
-    for (let left = FORMS; left > 0; left -= 1) {
-      const input = inputIn(content, random, zone)
+      content = changeSome(content, random, zone, ids)
+    for (let left = FORMS; left >= 0; left -= 1) {
+      // Last, so that the forms of a seed stay the ones that they were.
+      const input =
+        left > 0
+          ? inputIn(content, random, zone)
+          : movedFirst(content, random, zone, ids)
       if (!input) continue
       const found = faultsOf(input)
       const { error } = readRepeatForm(input)

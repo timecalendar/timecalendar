@@ -1,6 +1,6 @@
 {
   "intro": {
-    "kicker": "TIMECALENDAR · VISUAL EXPLORATION",
+    "kicker": "TIMECALENDAR VISUAL EXPLORATION",
     "title": "Calendar Confetti",
     "description": "Pink says “TimeCalendar.” The spectrum says “your day.” Native surfaces keep both of them calm.",
     "legend": {
@@ -51,7 +51,7 @@
     "english": "English"
   },
   "home": {
-    "label": "Home · pastel event surfaces, without decorative borders",
+    "label": "Home: pastel event surfaces, without decorative borders",
     "brand": "TimeCalendar",
     "notifications": "Notifications",
     "date": "THURSDAY, AUGUST 6",
@@ -64,7 +64,7 @@
     "edit": "Edit"
   },
   "agenda": {
-    "label": "Agenda · native action placement changes by platform",
+    "label": "Agenda: native action placement changes by platform",
     "month": "AUGUST 2026",
     "title": "Calendar",
     "options": "Calendar options",
@@ -82,14 +82,14 @@
     "add": "Add an event"
   },
   "details": {
-    "label": "Event details · one contextual pastel, never a rainbow",
+    "label": "Event details: one contextual pastel, never a rainbow",
     "back": "Calendar",
     "more": "More options",
     "next": "NEXT CLASS",
     "description": "A soft color gives the context. The text stays neutral and readable.",
     "time": "Time",
     "place": "Place",
-    "placeValue": "Studio 3 · Creative building",
+    "placeValue": "Studio 3, Creative building",
     "calendar": "Calendar",
     "calendarValue": "Interaction master’s",
     "prepare": "To prepare",
@@ -97,7 +97,7 @@
     "edit": "Edit the event"
   },
   "sources": {
-    "label": "Sources · color identifies content, pink identifies actions",
+    "label": "Sources: color identifies content, pink identifies actions",
     "eyebrow": "MY DATA",
     "title": "Calendars",
     "edit": "Edit",

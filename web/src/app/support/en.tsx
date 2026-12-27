@@ -1,11 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { siteUrl } from "@/lib/env"
 import { canonicalLinks } from "@/lib/seo"
+import { readIsRepeatOffered } from "@/modules/calendar/data/repeatServerFns"
 import { SUPPORT_PATHS } from "@/modules/support/constants"
 import { SupportPage } from "@/modules/support/pages/SupportPage"
 import { HomeLayout } from "@/components/layouts/HomeLayout"
 
 export const Route = createFileRoute("/support/en")({
+  // The page never waits long, and tells of nothing that it is not sure of.
+  loader: () => readIsRepeatOffered().catch(() => false),
   head: () => ({
     meta: [
       { title: "Help and support - TimeCalendar" },
@@ -26,7 +29,7 @@ export const Route = createFileRoute("/support/en")({
 function Page() {
   return (
     <HomeLayout>
-      <SupportPage lang="en" />
+      <SupportPage lang="en" withRepeat={Route.useLoaderData()} />
     </HomeLayout>
   )
 }

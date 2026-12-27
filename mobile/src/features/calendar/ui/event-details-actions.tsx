@@ -1,8 +1,8 @@
 import { normalizeSubjectKey } from "@timecalendar/client-core/subjects"
 import { Stack, useRouter } from "expo-router"
-import { useRef } from "react"
+import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { Alert, Platform, Share } from "react-native"
+import { Platform, Share } from "react-native"
 
 import {
   type HeaderMenuAction,
@@ -23,7 +23,12 @@ import {
   toClassShown,
 } from "@/features/calendar/data"
 import { useHiddenEvents, useHideActions } from "@/features/hidden-events/data"
-import { useDeleteEvent } from "@/features/personal-events"
+import {
+  isReadOnly,
+  type LastShown,
+  toDateOnScreen,
+} from "@/features/personal-events/data"
+import { usePersonalEventDeletion } from "@/features/personal-events/edits"
 import { useDisplayZone } from "@/features/settings/prefs"
 import { useUses24HourClock } from "@/hooks/use-uses-24-hour-clock"
 
@@ -31,7 +36,8 @@ import type { SessionScopeRequest } from "./event-details-scope"
 
 const dateOf = ({ id, day }: EventDetails): EventDate => ({ uid: id, day })
 
-export type EventDetailsFailure = "hide" | "delete"
+/** "changed": the date to delete is not the one of the screen any more. */
+export type EventDetailsFailure = "hide" | "delete" | "changed"
 
 // The resolved event's header chrome (decision 3A): a personal event gets an
 // Edit button, and both kinds get the `•••` native menu — Share, Customize
@@ -47,6 +53,8 @@ export function useEventDetailsToolbar(
     examSection,
     sessions,
     chooseScope,
+    isAway,
+    place,
     onClose,
   }: {
     /** What Share sends — the event as displayed (a customized subject's name). */
@@ -59,12 +67,18 @@ export function useEventDetailsToolbar(
     sessions: number
     /** Asks this session / all sessions (applies at once for a lone one). */
     chooseScope: (request: SessionScopeRequest) => void
+    /** The date is missing: a press does nothing. */
+    isAway: boolean
+    /** Where the date is now, for a question that is open. */
+    place: LastShown | null
     /** Closes the event details pane when presented inline. */
     onClose?: (() => void) | undefined
   },
 ): {
   toolbar: HeaderToolbarProps
   failure: EventDetailsFailure | undefined
+  /** Which dates to delete, on Android. */
+  question: ReactNode
 } {
   const { t } = useTranslation()
   const router = useRouter()
@@ -73,9 +87,9 @@ export function useEventDetailsToolbar(
     pane.presentation === "pane"
       ? () => (onClose ?? pane.onClose)?.()
       : () => router.back()
-  const share = useShareEvent(shown)
+  const share = useShareEvent(shown, isAway)
   const hide = useHideMenu(event, sessions, chooseScope, dismiss)
-  const remove = useDeleteMenu(event, dismiss)
+  const remove = useDeleteMenu(event, { isAway, shown: place }, dismiss)
 
   const shareSection: HeaderMenuSection = {
     id: "share",
@@ -111,7 +125,11 @@ export function useEventDetailsToolbar(
       shareSection,
       ...(subjectSection ? [subjectSection] : []),
       ...(examSection.actions.length > 0 ? [examSection] : []),
-      event.kind === "personal" ? remove.section : hide.section,
+      ...(event.kind !== "personal"
+        ? [hide.section]
+        : isReadOnly(event)
+          ? []
+          : [remove.section]),
     ],
   }
 
@@ -119,8 +137,12 @@ export function useEventDetailsToolbar(
     return {
       toolbar: { menu },
       failure: hide.failed ? "hide" : undefined,
+      question: null,
     }
   }
+
+  if (isReadOnly(event))
+    return { toolbar: { menu }, failure: undefined, question: null }
 
   return {
     toolbar: {
@@ -129,25 +151,33 @@ export function useEventDetailsToolbar(
           icon: { ios: "pencil", android: "edit" },
           accessibilityLabel: t("eventDetails.edit.actionLabel"),
           testID: "event-details-edit",
-          onPress: () =>
+          onPress: () => {
+            if (isAway) return
             router.push(
               personalEventFormRoute(dateOf(event), {
                 origin: "event-details",
               }),
-            ),
+            )
+          },
         },
       ],
       menu,
     },
-    failure: remove.failed ? "delete" : undefined,
+    failure: remove.failure
+      ? remove.failure === "changed"
+        ? "changed"
+        : "delete"
+      : undefined,
+    question: remove.question,
   }
 }
 
-function useShareEvent(event: EventDetails) {
+function useShareEvent(event: EventDetails, isAway: boolean) {
   const { t, i18n } = useTranslation()
   const zone = useDisplayZone()
   const uses24HourClock = useUses24HourClock()
   return () => {
+    if (isAway) return
     const lines = [
       event.canceled ? t("home.agenda.canceled") : undefined,
       displayEventTitle(event.title, t("calendar.event.noTitle")),
@@ -243,52 +273,24 @@ function useHideMenu(
 
 function useDeleteMenu(
   event: EventDetails,
+  options: { isAway: boolean; shown: LastShown | null },
   onDismiss: () => void,
 ): {
   section: HeaderMenuSection
-  failed: boolean
+  failure: ReturnType<typeof usePersonalEventDeletion>["failure"]
+  question: ReactNode
 } {
   const { t } = useTranslation()
-  const deletion = useDeleteEvent()
-  // One prompt at a time: a second tap while the alert is up, or while the
-  // delete is in flight, does nothing.
-  const busy = useRef(false)
+  const { requestDelete, question, failure } = usePersonalEventDeletion(options)
 
-  const confirmDelete = () => {
-    if (busy.current) return
-    busy.current = true
-    haptics.warning()
-    const release = () => {
-      busy.current = false
-    }
-    Alert.alert(
-      t("personalEvents.form.deleteConfirmation.title"),
-      t("personalEvents.form.deleteConfirmation.message"),
-      [
-        {
-          text: t("personalEvents.form.deleteConfirmation.cancel"),
-          style: "cancel",
-          onPress: release,
-        },
-        {
-          text: t("personalEvents.form.deleteConfirmation.confirm"),
-          style: "destructive",
-          onPress: async () => {
-            const removed = await deletion.remove(dateOf(event))
-            release()
-            if (!removed) {
-              haptics.error()
-              return
-            }
-            haptics.success()
-            onDismiss()
-          },
-        },
-      ],
-      Platform.OS === "android"
-        ? { cancelable: true, onDismiss: release }
-        : undefined,
+  const confirmDelete = async () => {
+    if (options.isAway) return
+    const { id: uid, day, series, startsAt, title } = event
+    const outcome = await requestDelete(
+      toDateOnScreen({ uid, day, series, startsAt }),
+      displayEventTitle(title, t("calendar.event.noTitle")),
     )
+    if (outcome === "saved") onDismiss()
   }
 
   return {
@@ -300,11 +302,12 @@ function useDeleteMenu(
           label: t("eventDetails.delete.action"),
           icon: { ios: "trash", android: "delete" },
           destructive: true,
-          onPress: confirmDelete,
+          onPress: () => void confirmDelete(),
         },
       ],
     },
-    failed: deletion.failed,
+    failure,
+    question,
   }
 }
 

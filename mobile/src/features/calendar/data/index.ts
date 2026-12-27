@@ -22,6 +22,7 @@ export {
   type PageStatus,
   selectPageEvents,
 } from "./calendar-window-store"
+export { CalendarShownContext } from "./calendar-shown"
 export { useCalendarClock } from "./clock"
 export {
   addDaysInZone,
@@ -60,6 +61,7 @@ export {
   useEventDetails,
   useSubjectOccurrenceCount,
 } from "./event-details"
+export { eventStateLabel } from "./event-state-label"
 export { displayEventTitle } from "./event-title"
 export {
   type CalendarEventsSnapshot,
@@ -67,34 +69,49 @@ export {
   type DateRange,
   isShownByUser,
   isVisibleCalendarEvent,
+  readCalendarEvents,
   useCalendarEvents,
   useCalendarEventsSnapshot,
 } from "./events"
 export { isExamCalendarEvent, resolveExamCalendarEvent } from "./exam-detection"
+export { dateInText, rankInMonth, repeatText } from "./repeat-words"
 export { encodeExamOverrides, parseExamOverrides } from "./exam-overrides"
 export {
   type ExamOverrideActions,
   useExamOverrideActions,
 } from "./exam-overrides-hooks"
-export { type MarkUndo, useExamOverrides } from "@/features/class-marks/data"
+export {
+  type MarkUndo,
+  readMarkBook,
+  useExamOverrides,
+} from "@/features/class-marks/data"
 export {
   type AppLocale,
   capitalized,
   formatClockTime,
   formatCompactMonthYear,
+  formatDayAs,
   formatDayHeaderParts,
   formatDayMonth,
   formatEventDateRange,
   formatFullDateTime,
   formatFullDay,
   formatHourStartLabel,
+  formatDayOfYear,
+  formatListedDays,
   formatMonthYear,
   formatNarrowWeekday,
+  formatPartOfDay,
   formatShortDateTime,
+  formatShortDay,
   formatTime,
   formatTimeRange,
+  formatWholeDay,
+  inOnePiece,
   resolveLocale,
 } from "./format"
+export { readLastClassDay } from "./last-class"
+export { touchesOfApp } from "./hidden-calendar"
 export { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"
 export {
   type Interval,
@@ -144,12 +161,19 @@ export {
   eventUidFromParam,
   personalEventFormRoute,
 } from "./routes"
-export { toClassShown } from "./shown-class"
+export {
+  toClassShown,
+  toDateShown,
+  toExamTarget,
+  toPickedClass,
+  toTaskTarget,
+} from "./shown-class"
 export {
   type CalendarSyncOptions,
   type CalendarSyncOutcome,
   useStartupSync,
   type UseSyncCalendars,
+  syncCalendars,
   useSyncCalendars,
   useSyncedEventRowsInRange,
   useSyncedEvents,

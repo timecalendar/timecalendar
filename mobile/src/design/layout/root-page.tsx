@@ -32,7 +32,9 @@ type RootPageProps = {
   // `grouped` paints the inset-grouped canvas (iOS systemGroupedBackground)
   // and turns every ListRow / ListCell card below it white (#1C1C1E in dark),
   // matching the SwiftUI Form in Settings. `plain` keeps the white / black
-  // canvas of a form or a detail page.
+  // canvas of a form or a detail page. `sheet` is for a form that an iPhone
+  // shows in a sheet: the greys, the rows and the corners of a sheet of the
+  // system. It is not for a page that fills the screen.
   surface?: PageSurface
 }
 

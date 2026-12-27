@@ -3,7 +3,11 @@ import {
   type ExamResolution,
   type SubjectExamOverride,
 } from "@timecalendar/client-core/exams"
-import type { EventFields } from "@timecalendar/client-core/events"
+import type {
+  EventFields,
+  Repeat,
+  SeenDate,
+} from "@timecalendar/client-core/events"
 import type { SubjectKey } from "@timecalendar/client-core/subjects"
 import { isSameDay } from "date-fns"
 import type { MarkableClass } from "../business/classMarks"
@@ -297,6 +301,9 @@ export const rowTime = ({
   end: endsAt.toISOString(),
 })
 
+/** An event of the form. With a rule, its time is the one of the first date. */
+export type NewEventFields = EventFields & { repeat?: Repeat | null }
+
 /** Adds an event of the student's own, from a valid form. Gives its id. */
 export const addPersonalEvent =
   ({
@@ -305,7 +312,8 @@ export const addPersonalEvent =
     time,
     location,
     description,
-  }: EventFields): WorkspaceWork<string> =>
+    repeat,
+  }: NewEventFields): WorkspaceWork<string> =>
   async (tx) => {
     const id = newId()
     await tx.add("personalEvents", {
@@ -315,6 +323,7 @@ export const addPersonalEvent =
       time: rowTime(time),
       ...(location === null ? {} : { location }),
       ...(description === null ? {} : { description }),
+      ...(repeat ? { repeat, partOf: null } : {}),
     })
     return id
   }
@@ -352,6 +361,17 @@ async function isThere(tx: WorkspaceTransaction, id: string) {
   return (await tx.get("personalEvents", id)) !== undefined
 }
 
+/** An event that shows once, where these hours put it. */
+export const onceAt = (
+  event: string,
+  { start }: PersonalEventRow["time"],
+): SeenDate => ({
+  event,
+  isOnce: true,
+  shownAt: new Date(start),
+  name: null,
+})
+
 /** Changes fields of an event. False when it no longer exists. */
 export const changePersonalEvent =
   (
@@ -360,27 +380,37 @@ export const changePersonalEvent =
   ): WorkspaceWork<boolean> =>
   async (tx) => {
     if (!(await isThere(tx, id))) return false
+    const { time: was } = (await tx.get("personalEvents", id))!
+    const now = time && rowTime(time)
     await tx.set("personalEvents", id, {
       ...changes,
-      ...(time ? { time: rowTime(time) } : {}),
+      ...(now && { time: now }),
     })
+    if (now) tx.moved({ from: onceAt(id, was), to: onceAt(id, now) })
     return true
   }
+
+/** Where the student saw an event, and the ids of the tasks that they saw with it. */
+export type SeenEvent = { shownAt: Date; tasks: readonly string[] }
 
 /**
  * Removes an event with its tasks, in one edit: one undo brings back all of them.
  * False when it no longer exists. Throws when it left the day where the student saw it:
- * the only event left of a series has the id of all its dates.
+ * the only event left of a series has the id of all its dates. Throws too when it has a
+ * task that they did not see, since nothing is asked.
  */
 export const removePersonalEvent =
-  (id: string, shownAt?: Date): WorkspaceWork<boolean> =>
+  (id: string, seen?: SeenEvent): WorkspaceWork<boolean> =>
   async (tx) => {
     if (!(await isThere(tx, id))) return false
     const { time } = (await tx.get("personalEvents", id))!
-    if (shownAt && !isSameDay(time.start, shownAt))
-      throw new EventChangedError()
-    for (const task of await tx.all("tasks"))
-      if (task.owner === id) await tx.remove("tasks", task.id)
+    const tasks = (await tx.all("tasks")).filter(({ owner }) => owner === id)
+    const isAsSeen =
+      !seen ||
+      (isSameDay(time.start, seen.shownAt) &&
+        tasks.every((task) => seen.tasks.includes(task.id)))
+    if (!isAsSeen) throw new EventChangedError()
+    for (const task of tasks) await tx.remove("tasks", task.id)
     await tx.remove("personalEvents", id)
     return true
   }

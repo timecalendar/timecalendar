@@ -1,8 +1,9 @@
 import { Logger } from "@nestjs/common"
 import { NestExpressApplication } from "@nestjs/platform-express"
-import { subMinutes } from "date-fns"
+import { subDays, subMinutes } from "date-fns"
 import request from "lib/supertest"
 import { CalendarSyncModule } from "modules/calendar-sync/calendar-sync.module"
+import { ActiveUsersMetricsService } from "modules/calendar-sync/services/active-users-metrics.service"
 import { calendarEventFactory } from "modules/calendar/factories/calendar-event.factory"
 import { calendarFactory } from "modules/calendar/factories/calendar.factory"
 import { Calendar } from "modules/calendar/models/calendar.entity"
@@ -15,6 +16,13 @@ import { FetchService } from "modules/fetch/services/fetch.service"
 import { CalendarSubject } from "modules/subject/models/calendar-subject.entity"
 import createTestApp from "test-utils/create-test-app"
 import { DataSource } from "typeorm"
+
+// The answers of the server from before `background`. Installed apps read them:
+// never update them to make a test pass.
+const FROZEN_FIRST_ROUTE =
+  '[{"calendar":{"id":"5a0f6f0e-3a51-4c43-9d59-0a7f7f0f5a01","token":"frozen","name":"My Calendar","schoolName":"My School","lastUpdatedAt":"2026-02-03T04:05:06.789Z","createdAt":"2026-01-02T03:04:05.678Z"},"events":[{"uid":"class-1","title":"Cours","allDay":false,"startsAt":"2021-08-30T07:00:00.000Z","endsAt":"2021-08-30T08:00:00.000Z","description":"","location":"Paris","type":"class","teachers":[],"tags":[],"fields":{},"exportedAt":"2020-08-01T07:00:00.000Z","color":"#ff80ff","groupColor":"#ff80ff"}]}]'
+const FROZEN_V1 =
+  '{"calendars":[{"calendar":{"id":"5a0f6f0e-3a51-4c43-9d59-0a7f7f0f5a01","token":"frozen","name":"My Calendar","schoolName":"My School","lastUpdatedAt":"2026-02-03T04:05:06.789Z","createdAt":"2026-01-02T03:04:05.678Z"},"events":[{"uid":"class-1","title":"Cours","allDay":false,"startsAt":"2021-08-30T07:00:00.000Z","endsAt":"2021-08-30T08:00:00.000Z","description":"","location":"Paris","type":"class","teachers":[],"tags":[],"fields":{},"exportedAt":"2020-08-01T07:00:00.000Z","color":"#ff80ff","groupColor":"#ff80ff"}]}],"statuses":[{"token":"frozen","status":"found"}]}'
 
 describe("CalendarSyncV1Controller", () => {
   let app: NestExpressApplication
@@ -140,6 +148,81 @@ describe("CalendarSyncV1Controller", () => {
     ["one token without a list", "abc"],
   ])("rejects %s", async (_case, tokens) => {
     await sync(tokens).expect(400)
+  })
+
+  describe.each([
+    ["/v1/calendars/sync", 200, FROZEN_V1],
+    ["/calendars/sync", 201, FROZEN_FIRST_ROUTE],
+  ])("in the background, on %s", (path, status, frozen) => {
+    const lastAccessedAt = subDays(new Date(), 13)
+    const isDue = { syncPlannedAt: subMinutes(new Date(), 1), lastAccessedAt }
+
+    const refresh = (calendar: Calendar, fields: object) =>
+      request(app)
+        .post(path)
+        .send({ tokens: [calendar.token], ...fields })
+        .set("Accept-Encoding", "identity")
+    const reload = (calendar: Calendar) =>
+      dataSource.getRepository(Calendar).findOneByOrFail({ id: calendar.id })
+
+    it("answers what is saved, asks no school and counts nobody", async () => {
+      const countStudent = jest.spyOn(
+        app.get(ActiveUsersMetricsService),
+        "recordSync",
+      )
+      const calendar = await createCalendar(isDue)
+      const before = await reload(calendar)
+
+      const { body } = await refresh(calendar, { background: true }).expect(
+        status,
+      )
+
+      expect(body.calendars ?? body).toEqual([withItsClass(calendar)])
+      expect(fetchEvents).not.toHaveBeenCalled()
+      expect(countStudent).not.toHaveBeenCalled()
+      expect(await reload(calendar)).toEqual(before)
+    })
+
+    it.each([{}, { background: false }])(
+      "refreshes from the school and counts the student with %j",
+      async (fields) => {
+        const countStudent = jest.spyOn(
+          app.get(ActiveUsersMetricsService),
+          "recordSync",
+        )
+        const calendar = await createCalendar(isDue)
+
+        await refresh(calendar, fields).expect(status)
+
+        expect(fetchEvents).toHaveBeenCalledTimes(1)
+        expect(countStudent).toHaveBeenCalledWith([calendar.token])
+        const { lastAccessedAt } = await reload(calendar)
+        expect(lastAccessedAt!.getTime()).toBeGreaterThan(
+          isDue.lastAccessedAt.getTime(),
+        )
+      },
+    )
+
+    it.each([{}, { background: true }])(
+      "gives the bytes from before the field with %j",
+      async (fields) => {
+        const calendar = await createCalendar({
+          id: "5a0f6f0e-3a51-4c43-9d59-0a7f7f0f5a01",
+          token: "frozen",
+          createdAt: new Date("2026-01-02T03:04:05.678Z"),
+          lastUpdatedAt: new Date("2026-02-03T04:05:06.789Z"),
+        })
+
+        const { text } = await refresh(calendar, fields).expect(status)
+
+        expect(text).toBe(frozen)
+      },
+    )
+
+    it.each(["yes", null])("refuses %j", async (background) => {
+      const calendar = await createCalendar()
+      await refresh(calendar, { background }).expect(400)
+    })
   })
 
   it("compresses the answer like the first route", async () => {

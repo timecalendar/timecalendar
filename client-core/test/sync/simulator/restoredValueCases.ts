@@ -4,15 +4,19 @@ import {
   CALENDAR,
   calendarName,
   type Case,
+  clock,
   define,
   ends,
   EVENT,
+  exam,
   holds,
+  MARK,
   note,
   remove,
   restoreServer,
   script,
   signIn,
+  signOut,
   step,
   sync,
   type,
@@ -362,5 +366,38 @@ export const RESTORED_VALUES: readonly Case[] = [
       { accounts: 2 },
     ),
     { check: holds("calendar", { name: "on the copy" }) },
+  ),
+  define(
+    // Seed 99802690: D02, loss 3. The later title is the one of the backup, so no
+    // device sends it again. The change of device 0 waits until it signs in.
+    "restored value: the title of the backup came back, and a change waits on a device that is signed out",
+    devices([
+      ...start,
+      type(0, "waits"),
+      signOut(0),
+      type(1, "between"),
+      sync(1),
+      type(1, "A"),
+      sync(1),
+      restoreServer,
+      signIn(0),
+      sync(1),
+    ]),
+    { accepts: ["restore"], check: ends("personalEvent", "waits") },
+  ),
+  define(
+    // Seed 1020145: D02, loss 2. The "no" of device 0 has a wrong time and is in
+    // the backup. Device 1 typed "no" as well, and never sent it.
+    "restored value: the clock was put back before the exam mark was sent, and the other device had typed the same",
+    script([MARK], 1, [
+      type(0, "no", exam),
+      type(1, "no", exam),
+      type(1, "yes", exam),
+      clock(0, -1000),
+      sync(0),
+      backUpServer,
+      restoreServer,
+    ]),
+    { accepts: ["clock"], check: holds("classMark", { exam: "no" }) },
   ),
 ]

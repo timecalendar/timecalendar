@@ -10,6 +10,7 @@ import { NotifyFanoutCursor } from "modules/notification-pipeline/models/entitie
 import { SubscriberCalendarLog } from "modules/notification-pipeline/models/entities/subscriber-calendar-log.entity"
 import { NotificationOutboxRepository } from "modules/notification-pipeline/repositories/notification-outbox.repository"
 import { NotificationDrainService } from "modules/notification-pipeline/services/notification-drain.service"
+import { NotificationLagService } from "modules/notification-pipeline/services/notification-lag.service"
 import { NotifierModule } from "modules/notifier/notifier.module"
 
 @Module({
@@ -24,6 +25,7 @@ import { NotifierModule } from "modules/notifier/notifier.module"
     DrainNotificationsDailyJob,
     NotificationDrainService,
     NotificationOutboxRepository,
+    NotificationLagService,
   ],
 })
 export class NotificationPipelineModule {}

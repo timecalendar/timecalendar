@@ -7,7 +7,7 @@ import { useId, useLayoutEffect, useRef, type Ref } from "react"
 import { useTranslation } from "react-i18next"
 import { AppButton, DateField } from "@timecalendar/design/components"
 import { TimeFieldUI } from "./TimeFieldUI"
-import { useEventTimeFields } from "./useEventTimeFields"
+import { type ChangeTime, useEventTimeFields } from "./useEventTimeFields"
 
 type Moment = {
   error: string | undefined
@@ -16,10 +16,13 @@ type Moment = {
 }
 
 export type EventTimeFieldsUIProps = {
-  /** Read once: what is half typed has no time of its own. */
-  initialTime: EventTime
+  /** The one of the event: what the student did not type shows it. */
+  now: EventTime
   /** A start or an end is an invalid date while its fields are incomplete. */
-  onChange: (time: EventTime) => void
+  onChange: ChangeTime
+  /** The student is in one of the fields, or left it. */
+  onEnter: (isHour: boolean) => void
+  onLeave: () => void
   start: Moment
   end: Moment
   /** The second date went away: the end can now be before the start. */
@@ -58,8 +61,10 @@ const widthsOf = (hasEndDate: boolean) =>
  * has its own line.
  */
 export function EventTimeFieldsUI({
-  initialTime,
+  now,
   onChange,
+  onEnter,
+  onLeave,
   start,
   end,
   onEndsSameDay,
@@ -67,7 +72,7 @@ export function EventTimeFieldsUI({
   const { t } = useTranslation("calendar")
   const errorId = useId()
   const buttonRef = useRef<HTMLButtonElement>(null)
-  const times = useEventTimeFields(initialTime, onChange)
+  const times = useEventTimeFields(now, onChange)
   const { hasEndDate } = times
 
   const toggleEndDate = () => {
@@ -101,13 +106,22 @@ export function EventTimeFieldsUI({
 
   return (
     <Box>
-      <Box sx={ROW} onBlur={times.leaveField}>
+      <Box
+        sx={ROW}
+        onFocus={({ target }) =>
+          onEnter(target instanceof HTMLInputElement && target.type === "time")
+        }
+        onBlur={() => {
+          times.leaveField()
+          onLeave()
+        }}
+      >
         <DateField
           {...stateOf(start)}
           label={hasEndDate ? names.startDate : t("personalEvents.form.date")}
           aria-label={names.startDate}
           value={times.start.date}
-          onChange={(date) => times.changeStart({ date })}
+          onChange={(date) => times.changeStartDate(date)}
           inputRef={start.inputRef}
           required
           sx={widths.date}
@@ -120,7 +134,7 @@ export function EventTimeFieldsUI({
             }
             aria-label={names.startTime}
             value={times.start.time}
-            onChange={(time) => times.changeStart({ time })}
+            onChange={(time) => times.changeStartTime(time)}
             sx={widths.time}
           />
           {hasEndDate && (

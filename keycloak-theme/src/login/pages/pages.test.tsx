@@ -39,7 +39,7 @@ describe("every page", () => {
       const french = document.body.textContent
       expect(title).not.toBeEmptyDOMElement()
       await waitFor(() =>
-        expect(document.title).toBe(`${title.textContent} · TimeCalendar`),
+        expect(document.title).toBe(`${title.textContent} - TimeCalendar`),
       )
       expect(french).not.toMatch(
         /keycloak|administrat|courriel|\b(the|your|you|password|sign)\b|\{\d\}/i,

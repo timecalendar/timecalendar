@@ -1,4 +1,9 @@
-import type { calendarEvents, CalendarOnServer, checklistItems } from "@/db"
+import type {
+  calendarEvents,
+  CalendarOnServer,
+  checklistItems,
+  DeviceWrite,
+} from "@/db"
 
 export type ScreenshotLocale = "fr" | "en"
 export type ScreenshotTheme = "light" | "dark"
@@ -17,11 +22,16 @@ const CALENDAR_ID = "screenshot-demo-calendar"
 const CALENDAR_TOKEN = "screenshot-demo-token"
 
 type CalendarEventInsert = typeof calendarEvents.$inferInsert
+type ScreenshotEvent = Pick<
+  Extract<DeviceWrite, { do: "create"; kind: "personalEvent" }>,
+  "record" | "fields"
+>
 type ChecklistItemInsert = typeof checklistItems.$inferInsert
 
 export interface ScreenshotDataset {
   calendars: readonly CalendarOnServer[]
   events: readonly CalendarEventInsert[]
+  personalEvents: readonly ScreenshotEvent[]
   checklistItems: readonly ChecklistItemInsert[]
 }
 
@@ -41,6 +51,7 @@ const PALETTE = {
   networks: "#BF360C",
   operatingSystems: "#283593",
   softwareProject: "#AD1457",
+  basketball: "#00897B",
 } as const
 
 interface LocalizedText {
@@ -281,7 +292,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
   // Friday, Oct 16
   {
     uid: "shot-fri-exam-algebra",
-    title: { fr: "Partiel — Algèbre linéaire", en: "Midterm — Linear Algebra" },
+    title: { fr: "Partiel d’algèbre linéaire", en: "Linear Algebra Midterm" },
     color: PALETTE.linearAlgebra,
     day: 16,
     startHour: 8,
@@ -348,7 +359,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
   },
   {
     uid: "shot-next-tue-exam-db",
-    title: { fr: "TP noté — Bases de données", en: "Lab Exam — Databases" },
+    title: { fr: "TP noté de bases de données", en: "Databases Lab Exam" },
     color: PALETTE.databases,
     day: 20,
     startHour: 10,
@@ -364,7 +375,7 @@ const SCHEDULE_SPECS: readonly RawEventSpec[] = [
   },
   {
     uid: "shot-next-fri-exam-algo",
-    title: { fr: "Partiel — Algo & Graphes", en: "Midterm — Graph Theory" },
+    title: { fr: "Partiel d’algo et graphes", en: "Graph Theory Midterm" },
     color: PALETTE.algorithms,
     day: 23,
     startHour: 9,
@@ -479,11 +490,54 @@ const CHECKLIST_SPECS: readonly RawChecklistSpec[] = [
   },
 ]
 
+const BASKET_UID = "shot-basket"
+
+/**
+ * Basketball every Thursday evening until the winter break. The practice of 22 October is
+ * moved to Friday 23, half an hour later: a changed date for the captures.
+ */
+function buildBasketball(locale: ScreenshotLocale): ScreenshotEvent[] {
+  const basket = {
+    title: pick({ fr: "Basket", en: "Basketball" }, locale),
+    color: PALETTE.basketball,
+    location: pick({ fr: "Gymnase Jean-Bouin", en: "City Gym" }, locale),
+  }
+  return [
+    {
+      record: BASKET_UID,
+      fields: {
+        ...basket,
+        time: { startsAt: parisOctIso(1, 18, 30), endsAt: parisOctIso(1, 20) },
+        repeat: {
+          from: "2026-10-01",
+          shift: 0,
+          every: 1,
+          unit: "week",
+          weekdays: null,
+          until: "2026-12-17",
+          zone: SCREENSHOT_TIMEZONE,
+        },
+      },
+    },
+    {
+      record: "shot-basket-friday",
+      fields: {
+        ...basket,
+        time: {
+          startsAt: parisOctIso(23, 19),
+          endsAt: parisOctIso(23, 20, 30),
+        },
+        partOf: { event: BASKET_UID, day: "2026-10-22" },
+      },
+    },
+  ]
+}
+
 export function buildScreenshotDataset(
   locale: ScreenshotLocale,
 ): ScreenshotDataset {
   const calendarName =
-    locale === "fr" ? "L3 Informatique — Gr. A" : "B.Sc. Computer Science"
+    locale === "fr" ? "L3 Informatique, groupe A" : "B.Sc. Computer Science"
   const schoolName =
     locale === "fr" ? "Université Paris-Saclay" : "University of Science"
 
@@ -531,6 +585,7 @@ export function buildScreenshotDataset(
   return {
     calendars,
     events,
+    personalEvents: buildBasketball(locale),
     checklistItems: checklistRows,
   }
 }

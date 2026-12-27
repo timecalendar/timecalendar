@@ -49,6 +49,7 @@ import {
   placeCalendarPager,
 } from "@/test-support/owned-calendar/pager-driver"
 import { usePlatform } from "@/test-support/platform"
+import { inSeries } from "@/test-support/weekly-series"
 import { Colors, resolveEventAppearance } from "@/theme"
 
 import {
@@ -618,6 +619,64 @@ describe("OwnedCalendarShell", () => {
     const [, second] = screen.getAllByRole("button")
     await fireEvent.press(second!)
     expect(onEventPress.mock.calls).toEqual([[events[1]?.identity]])
+  })
+
+  describe("the symbol of an event that repeats", () => {
+    const practice = (
+      uid: string,
+      from: string,
+      to: string,
+      isInSeries = true,
+    ): TimedCalendarEventV1 => ({
+      ...timedEvent(
+        uid,
+        `2026-06-15T${from}:00.000Z`,
+        `2026-06-15T${to}:00.000Z`,
+        "Basket du jeudi soir",
+      ),
+      identity: { source: "personal", uid },
+      ...(isInSeries && { series: inSeries() }),
+    })
+    const show = (mode: "day" | "week", ...events: TimedCalendarEventV1[]) =>
+      renderPlaced(
+        shell({
+          mode,
+          presentPage: presenter({ mode, events }),
+          onEventPress: jest.fn(),
+        }),
+      )
+    const symbol = (uid: string) =>
+      screen.queryByTestId(`calendar-tile-repeat-personal:${uid}`, HIDDEN)
+
+    it("is on its tile alone, and a screen reader hears it", async () => {
+      await show(
+        "day",
+        practice("weekly", "10:00", "12:00"),
+        practice("once", "14:00", "16:00", false),
+      )
+      expect(symbol("weekly")).toBeOnTheScreen()
+      expect(symbol("once")).toBeNull()
+      const [weekly, once] = screen.getAllByRole("button")
+      expect(weekly?.props.accessibilityLabel).toMatch(/repeats/)
+      expect(once?.props.accessibilityLabel).not.toMatch(/repeats/)
+    })
+
+    it("leaves a tile too short or too narrow to its title, and is still heard", async () => {
+      await show("day", practice("short", "10:00", "10:10"))
+      expect(symbol("short")).toBeNull()
+      expect(
+        screen.getAllByRole("button")[0]?.props.accessibilityLabel,
+      ).toMatch(/repeats/)
+
+      // Two at the same hour, in a week of seven days.
+      await cleanup()
+      await show(
+        "week",
+        practice("weekly", "10:00", "12:00"),
+        practice("other", "10:00", "12:00", false),
+      )
+      expect(symbol("weekly")).toBeNull()
+    })
   })
 
   it("wraps compact title and location text inside a rounded full-column tile", async () => {

@@ -10,7 +10,8 @@ type Translate = TFunction<"calendar">
 export const localeOf = (language: string) =>
   language.startsWith("en") ? "en-US" : "fr-FR"
 
-const nameOf = (
+/** A part of a day of a rule, such as its month. */
+export const partOfDay = (
   day: string,
   language: string,
   options: Intl.DateTimeFormatOptions,
@@ -21,11 +22,21 @@ const nameOf = (
   }).format(new Date(`${day}T12:00:00Z`))
 
 /** 1 January 2024 is a Monday. */
-const weekdayName = (weekday: Weekday, language: string) =>
-  nameOf(`2024-01-0${weekday}`, language, { weekday: "long" })
+export const weekdayName = (
+  weekday: Weekday,
+  language: string,
+  length: "long" | "short" = "long",
+) => partOfDay(`2024-01-0${weekday}`, language, { weekday: length })
+
+export const listOf = (names: readonly string[], language: string) =>
+  new Intl.ListFormat(localeOf(language), { type: "conjunction" }).format(names)
 
 /** "Tous les jeudis", without the end. */
-function summaryText(t: Translate, language: string, rule: Repeat): string {
+export function summaryText(
+  t: Translate,
+  language: string,
+  rule: Repeat,
+): string {
   const summary = summaryOfRepeat(rule)
   const { every } = summary
   switch (summary.sentence) {
@@ -41,10 +52,7 @@ function summaryText(t: Translate, language: string, rule: Repeat): string {
           weekday: weekdayName(weekday, language),
         }),
       )
-      const list = new Intl.ListFormat(localeOf(language), {
-        type: "conjunction",
-      })
-      const weekdays = list.format(names)
+      const weekdays = listOf(names, language)
       return t("personalEvents.repeat.weekdays", { every, weekdays })
     }
     case "mondayToFriday":
@@ -53,7 +61,7 @@ function summaryText(t: Translate, language: string, rule: Repeat): string {
       return t("personalEvents.repeat.months", { every, date: summary.date })
     case "years": {
       const { date } = summary
-      const month = nameOf(rule.from, language, { month: "long" })
+      const month = partOfDay(rule.from, language, { month: "long" })
       return t("personalEvents.repeat.years", { every, date, month })
     }
   }
@@ -72,7 +80,7 @@ export function repeatText(
   if (!rule) return t("personalEvents.repeat.unknown")
   const summary = summaryText(t, language, rule)
   if (rule.until === null) return summary
-  const month = nameOf(rule.until, language, {
+  const month = partOfDay(rule.until, language, {
     month: isShort ? "short" : "long",
   })
   const [year = "", , date] = rule.until.split("-")

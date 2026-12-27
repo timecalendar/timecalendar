@@ -69,7 +69,7 @@ export class CalendarSyncAllService {
   }
 
   async syncAllForUser(
-    { tokens }: SyncCalendarsDto,
+    { tokens, background = false }: SyncCalendarsDto,
     context: CalendarSyncContext = {},
   ) {
     return withCalendarSyncSpan("calendar_sync.batch", async () => {
@@ -77,16 +77,18 @@ export class CalendarSyncAllService {
       let outcome: CalendarSyncOutcome = "success"
       let counts = { selected: 0, started: 0, completed: 0 }
       try {
-        const calendars = await withCalendarSyncSpan(
-          "calendar_sync.candidate_selection",
-          () =>
-            this.metrics.measurePhase("candidate_selection", () =>
-              this.calendarRepository.findDueForSync({
-                syncPlannedBefore: new Date(),
-                filterByTokens: tokens,
-              }),
-            ),
-        )
+        const calendars = background
+          ? []
+          : await withCalendarSyncSpan(
+              "calendar_sync.candidate_selection",
+              () =>
+                this.metrics.measurePhase("candidate_selection", () =>
+                  this.calendarRepository.findDueForSync({
+                    syncPlannedBefore: new Date(),
+                    filterByTokens: tokens,
+                  }),
+                ),
+            )
         counts.selected = calendars.length
         counts = {
           ...counts,
@@ -111,17 +113,19 @@ export class CalendarSyncAllService {
               : "client_cancelled"
         }
         const [, response] = await Promise.all([
-          this.calendarRepository.setCalendarsLastAccessedAt(
-            tokens,
-            new Date(),
-          ),
+          background
+            ? Promise.resolve()
+            : this.calendarRepository.setCalendarsLastAccessedAt(
+                tokens,
+                new Date(),
+              ),
           withCalendarSyncSpan("calendar_sync.response_hydration", () =>
             this.metrics.measurePhase("response_hydration", () =>
               this.calendarService.findCalendarsForPublic(tokens),
             ),
           ),
         ])
-        if (response.length > 0) {
+        if (!background && response.length > 0) {
           void this.activeUsersMetrics?.recordSync(
             response.map((c) => c.calendar.token),
           )
@@ -131,7 +135,12 @@ export class CalendarSyncAllService {
         outcome = "error"
         throw error
       } finally {
-        this.metrics.recordBatch(performance.now() - startedAt, outcome, counts)
+        this.metrics.recordBatch(
+          performance.now() - startedAt,
+          outcome,
+          counts,
+          background,
+        )
       }
     })
   }
@@ -143,9 +152,12 @@ export class CalendarSyncAllService {
    *  2. Only due calendars run upstream fetch/parse/diff/persist.
    *  3. Warm path reuses the already-fetched metadata and serves pre-serialized /
    *     pre-gzipped JSON directly while updating `lastAccessedAt` in parallel.
+   *
+   * With `background`, only the reads: no fetch, no `lastAccessedAt`, and the
+   * student is not counted as active.
    */
   async syncAllForUserSerialized(
-    { tokens }: SyncCalendarsDto,
+    { tokens, background = false }: SyncCalendarsDto,
     context: CalendarSyncContext = {},
     { wantsGzip = false, withStatuses = false } = {},
   ): Promise<SerializedCalendarsPayload> {
@@ -166,7 +178,7 @@ export class CalendarSyncAllService {
         const dueCalendars: Calendar[] = []
         const nowMs = now.getTime()
         for (let i = 0; i < metadata.length; i++) {
-          if (metadata[i].syncPlannedAt.getTime() < nowMs) {
+          if (!background && metadata[i].syncPlannedAt.getTime() < nowMs) {
             dueCalendars.push(metadataRowToSyncCalendar(metadata[i]))
           }
         }
@@ -222,7 +234,7 @@ export class CalendarSyncAllService {
         // `lastUpdatedAt` reflect the newly committed rows. On the warm path
         // (0 due calendars), reuse the metadata we already fetched!
         const [, response] = await Promise.all([
-          tokensNeedingAccessUpdate.length > 0
+          !background && tokensNeedingAccessUpdate.length > 0
             ? this.calendarRepository.setCalendarsLastAccessedAt(
                 tokensNeedingAccessUpdate,
                 accessNow,
@@ -239,7 +251,7 @@ export class CalendarSyncAllService {
             ),
           ),
         ])
-        if (metadata.length > 0) {
+        if (!background && metadata.length > 0) {
           void this.activeUsersMetrics?.recordSync(
             metadata.map((row) => row.token),
           )
@@ -249,7 +261,12 @@ export class CalendarSyncAllService {
         outcome = "error"
         throw error
       } finally {
-        this.metrics.recordBatch(performance.now() - startedAt, outcome, counts)
+        this.metrics.recordBatch(
+          performance.now() - startedAt,
+          outcome,
+          counts,
+          background,
+        )
       }
     })
   }

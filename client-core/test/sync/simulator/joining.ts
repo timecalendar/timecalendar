@@ -13,8 +13,9 @@ import {
   getDerivedId,
   getRestoredId,
 } from "../../../src/sync/engine/derivedIds"
-import { getEarlierId } from "../../../src/sync/engine/earlierOffers"
+import { getEarlierId, getFreeId } from "../../../src/sync/engine/earlierOffers"
 import { type Dump, Violation } from "./judge"
+import { hasFamily } from "./series"
 import { toText as toJson } from "./toText"
 
 // What D04 promises to a device that joins an account, checked at each joining of
@@ -374,7 +375,8 @@ const isInSeries = (item: LocalRecord, all: readonly LocalRecord[]) => {
       ? [{ rule, from: place.day }]
       : []
   })
-  return family.some(({ rule, from }) => {
+  // Two parts of the same day may both give it: it is then a date of neither.
+  const parts = family.filter(({ rule, from }) => {
     const isOfNext = family.some(
       (next) => next.from > from && next.from <= date.day,
     )
@@ -382,6 +384,7 @@ const isInSeries = (item: LocalRecord, all: readonly LocalRecord[]) => {
     const day = moveDay(date, rule.shift)
     return rule.from <= day && day <= (rule.until ?? day)
   })
+  return parts.length === 1
 }
 /**
  * What the sheet says of these items. An emptied one is not counted, nor a date of a
@@ -488,13 +491,22 @@ export function checkQuestion(
   check("in the account", toText(sheet.inAccount), toText(there))
   // D05: a calendar that the server no longer has stays on this device.
   const lacked = new Set(lacking.map((name) => name.replace(/\.\w+$/u, "")))
-  const added = [...before.dump].flatMap(([key, item]) =>
-    lacked.has(key) && item.calendar !== null ? [item] : [],
+  // As the items are once they are added: what the account has stays there (D04).
+  const joined = new Map([...account, ...before.dump])
+  for (const [key, item] of before.dump) {
+    const fields = { ...item.fields, ...account.get(key)?.fields }
+    joined.set(key, { ...item, fields })
+  }
+  const all = [...joined].filter(([key]) => !joining.deleted.has(key))
+  const added = [...joined].filter(
+    ([key, item]) => lacked.has(key) && item.calendar !== null,
   )
-  const all = [...before.dump, ...account].flatMap(([key, item]) =>
-    joining.deleted.has(key) ? [] : [item],
+  const itemsOf = (entries: typeof all) => entries.map(([, item]) => item)
+  check(
+    "to add",
+    toCounts(sheet.added),
+    toCounts(describeContents(itemsOf(added), itemsOf(all))),
   )
-  check("to add", toCounts(sheet.added), toCounts(describeContents(added, all)))
 }
 
 /** Cancelled, failed or killed before the end: both sides are as they were. */
@@ -636,6 +648,11 @@ export function checkOffers(
       ? { ...item.fields, owner: { personalEvent: back } }
       : item.fields
   }
+  // A task that was brought back is in the event that came back with it.
+  const getOwnText = (item: OfferedItem) => {
+    const { owner: _, ...own } = getFieldsNow(item)
+    return encode(own)
+  }
   const list = (offers: readonly OfferedText[]) =>
     offers.flatMap((offer) =>
       [offer, ...offer.tasks].map(({ kind, record, fields }) => {
@@ -644,6 +661,8 @@ export function checkOffers(
           key: `${kind}/${record}`,
           // A text that the account left out has a line of its own.
           moved: `${kind}/${getEarlierId({ kind, record, fields })}`,
+          // And the next id, when a line of the same text waits under that one.
+          movedOn: `${kind}/${getFreeId({ kind, record, fields }, before.offers)}`,
           lineNow: `${kind}/${getLineNow(joining, { kind, record, fields }, fieldsNow)}`,
           // Another device may have brought it back.
           restored: `${kind}/${getRestoredId({ kind, record })}`,
@@ -652,12 +671,7 @@ export function checkOffers(
           movedText: encode(
             getMovedFields({ kind, record, fields: fieldsNow }),
           ),
-          // A task that was brought back is in the event that came back with it.
-          ownText: encode(
-            Object.fromEntries(
-              Object.entries(fieldsNow).filter(([name]) => name !== "owner"),
-            ),
-          ),
+          ownText: getOwnText({ kind, record, fields }),
           closed: offer.closed,
           // Brought back: the student sees it in no list.
           isHidden: offer.restored,
@@ -717,13 +731,14 @@ export function checkOffers(
       .map(({ kind, record }) => `${kind}/${record}`),
   )
   // A live item has an offer of its own when the account deleted it.
-  const earlier = list(before.offers).filter(
+  const listed = list(before.offers)
+  const earlier = listed.filter(
     ({ key }) => !before.dump.has(key) && !settled.has(key),
   )
   for (const was of earlier) {
-    const { key, moved, lineNow, restored } = was
+    const { key, moved, movedOn, lineNow, restored } = was
     const found = now.filter(({ key: one }) =>
-      [key, moved, lineNow].includes(one),
+      [key, moved, movedOn, lineNow].includes(one),
     )
     if (!areKept) {
       if (found.length > 0) fail(`${key} is still offered to somebody else`)
@@ -733,8 +748,12 @@ export function checkOffers(
     const [old, renamed] = [key, lineNow].map((id) =>
       found.find((one) => one.key === id),
     )
-    if (key !== lineNow && old && renamed && old.text === renamed.text)
-      fail(`${key} is offered twice`)
+    // The old one may still have the names of this device.
+    const isTwice =
+      old !== renamed &&
+      old !== undefined &&
+      [old.text, old.textNow].includes(renamed?.text ?? "")
+    if (isTwice) fail(`${key} is offered twice`)
     if (account.has(key) || account.has(restored)) continue
     // The student must see a line that moved, as open or closed as it was. One that
     // was hidden is news.
@@ -744,14 +763,29 @@ export function checkOffers(
         : one.text === was.movedText &&
           !one.isHidden &&
           (was.isHidden || one.closed === was.closed)
+    // The limit of `design.md`: a line that the student closed, or that came back in
+    // part, keeps the text without a notice, once the account took it from the screen.
+    const shown = before.dump.get(restored)
+    const wasClosed =
+      isAdded &&
+      shown !== undefined &&
+      joining.deleted.has(restored) &&
+      !after.dump.has(restored) &&
+      listed.some(
+        (one) =>
+          one.key === restored &&
+          one.ownText === getOwnText(shown) &&
+          one.closed &&
+          !one.isHidden,
+      )
     // Its text was on the screen under this id. The account deleted that item, so
-    // the student sees the text in the line of it (D02).
+    // the student sees in the line of it what they saw last (D02).
     const isLineOfShown = (one: (typeof now)[number]) =>
       was.isHidden &&
-      before.dump.has(restored) &&
+      shown !== undefined &&
       one.key === restored &&
-      one.ownText === was.ownText &&
-      !one.closed &&
+      one.ownText === getOwnText(shown) &&
+      (!one.closed || wasClosed) &&
       !one.isHidden
     if (!found.some(isSameLine) && !now.some(isLineOfShown))
       fail(`${key} is no longer offered`)
@@ -766,6 +800,8 @@ export function checkOffers(
       ({ kind, record }) => kind === was.kind && record === was.record,
     )
     if (!areKept || !line || line.closed === was.closed) continue
+    // The student did not close it: a deletion of this join may open it (`design.md`).
+    if (was.restored) continue
     if (!line.closed || !isBack(was))
       fail(
         `the line of ${was.kind}/${was.record} is no longer as the student left it`,
@@ -913,6 +949,11 @@ export function checkAdded(
       continue
     }
     if (!present) {
+      // Its series is nowhere, so it hides nothing.
+      const isLost = ![before.dump, account].some((dump) =>
+        hasFamily(dump, item.fields),
+      )
+      if (item.kind === "dateMark" && isLost) continue
       fail(`${key} is gone from the device`)
       continue
     }

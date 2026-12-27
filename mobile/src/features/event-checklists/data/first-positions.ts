@@ -96,6 +96,11 @@ const hasOlderOrder = (tx: Transaction): boolean =>
     limit 1
   `) != null
 
+/** For an edit that found a task without a position, in the transaction of that edit. */
+export function placeOlderLists(tx: Transaction): void {
+  if (!wasDone(tx) || hasOlderOrder(tx)) placeEveryList(tx)
+}
+
 /**
  * All the lists once, at the update. After that the positions decide, and `order`
  * follows them: only an older version, when the student went back to it, can make the
@@ -105,7 +110,7 @@ export function saveTaskPositions(): void {
   try {
     db.transaction((tx) => {
       placeLearned(tx)
-      if (!wasDone(tx) || hasOlderOrder(tx)) placeEveryList(tx)
+      placeOlderLists(tx)
     })
     setTaskOrder("position")
   } catch (error) {

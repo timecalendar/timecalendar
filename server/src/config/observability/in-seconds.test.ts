@@ -20,11 +20,16 @@ describe("a duration in seconds", () => {
     const { reportSync } = await import("modules/sync/report/report-sync")
 
     const refreshes = new CalendarSyncMetricsService()
-    refreshes.recordBatch(700, "success", {
-      selected: 1,
-      started: 1,
-      completed: 1,
-    })
+    refreshes.recordBatch(
+      700,
+      "success",
+      {
+        selected: 1,
+        started: 1,
+        completed: 1,
+      },
+      false,
+    )
     await refreshes.measurePhase("calendar_work", async () => undefined)
     const request = { method: "POST", get: () => undefined } as never
     const response = {

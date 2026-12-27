@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, screen, userEvent, waitFor } from "storybook/test"
 import { toast } from "sonner"
+import { getDerivedId } from "@timecalendar/client-core/sync/engine"
 import {
   IDENTITIES,
   NOT_IN_ACCOUNT,
@@ -9,6 +10,11 @@ import {
   STATES,
 } from "@timecalendar/client-core/sync/testing"
 import type { Left } from "@/modules/sync/session/accountSession"
+import {
+  BASKET,
+  hideDate,
+  ON_FRIDAY,
+} from "@/modules/calendar/testing/weeklySeries"
 import {
   AccountStory,
   checkLayout,
@@ -20,7 +26,7 @@ import {
   storyDefaults,
 } from "../testing/accountStories"
 import { NO_REST } from "../testing/fakeAccount"
-import { openUnsentItems } from "../testing/unsentItems"
+import { openStoredSeries, openUnsentItems } from "../testing/unsentItems"
 
 const SIGN_OUT = ["title", "signOut.open"]
 const DELETE = ["title", "delete.open"]
@@ -57,6 +63,34 @@ export const SignOutLosesEdits: Story = {
 }
 export const SignOutLosesEditsEnglishDark = inEnglishDark(SignOutLosesEdits)
 export const SignOutLosesEditsPhone = onPhone(SignOutLosesEdits)
+
+/** A date moved to Friday waits as two edits. Another date was removed. */
+export const SignOutLosesDates: Story = {
+  beforeEach: () =>
+    openStoredSeries({
+      rows: [BASKET, ON_FRIDAY],
+      marks: [hideDate("2026-10-22"), hideDate("2026-11-05")],
+    }),
+  args: {
+    scene: {
+      state: STATES.waiting,
+      notInAccount: {
+        waiting: [
+          { kind: "personalEvent", record: ON_FRIDAY.id },
+          ...["2026-10-22", "2026-11-05"].map((day) => ({
+            kind: "dateMark" as const,
+            record: getDerivedId("dateMark", BASKET.id, day),
+          })),
+        ],
+        refused: [],
+        count: 3,
+      },
+    },
+    path: SIGN_OUT,
+  },
+}
+export const SignOutLosesDatesEnglishDark = inEnglishDark(SignOutLosesDates)
+export const SignOutLosesDatesPhone = onPhone(SignOutLosesDates)
 
 /** Only here can the student read and copy them: there is nothing to send. */
 export const SignOutLosesOffers: Story = {

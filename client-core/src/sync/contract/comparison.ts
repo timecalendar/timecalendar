@@ -47,13 +47,38 @@ export type FieldDifference = {
   readonly kind: KindName
   readonly record: string
   /**
-   * What the student calls the item: a subject, an event, a calendar. Null for a date
-   * of an event that is not here: each app has its own words for it.
+   * What the student calls the item: a subject, an event, a calendar. For a date, the
+   * part of the series that covers it. Null when that part is gone, cannot be told, or has
+   * another title on each side: each app has its own words for it.
    */
   readonly name: string | null
   readonly field: string
   readonly onDevice: Json
   readonly inAccount: Json
+  /** Of the mark of a date: what to say in place of both values. */
+  readonly date?: DateDifference
+}
+
+/** What a side did of a date of a series. */
+export type DateState = "shown" | "removed" | "changed"
+
+/**
+ * What each side did of a date, before the joining. Both can be "changed": each side has an
+ * event of its own for this date, and nobody can say which one to look for.
+ */
+export type DateDifference = {
+  /**
+   * When its series gives it. Null when no series here gives it any more, and when it is
+   * on another day on each side.
+   */
+  readonly startsAt: string | null
+  /**
+   * What happened to the date: each value is yes, or no for "shown". Null when one side
+   * removed it and the other changed it: each value then says its own state.
+   */
+  readonly question: "removed" | "changed" | null
+  readonly onDevice: DateState
+  readonly inAccount: DateState
 }
 
 export type ComparisonInput = {

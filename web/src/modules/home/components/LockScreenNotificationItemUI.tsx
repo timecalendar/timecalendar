@@ -64,9 +64,13 @@ export function LockScreenNotificationItemUI({
               color: "rgba(255,255,255,0.74)",
             }}
           >
-            {t("features.notifications.androidHeader", {
-              time: t(`features.notifications.items.${itemKey}.time`),
-            })}
+            {t("features.notifications.androidApp")}
+          </Typography>
+          <Typography
+            component="span"
+            sx={{ fontSize: "0.75rem", color: "rgba(255,255,255,0.74)" }}
+          >
+            {t(`features.notifications.items.${itemKey}.time`)}
           </Typography>
           <Box sx={{ flex: 1 }} />
           <ExpandMoreRounded

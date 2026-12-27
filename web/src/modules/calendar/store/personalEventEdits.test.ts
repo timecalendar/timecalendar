@@ -1,5 +1,10 @@
-import type { EventFields } from "@timecalendar/client-core/events"
+import type {
+  EventFields,
+  Repeat,
+  SeenDate,
+} from "@timecalendar/client-core/events"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { repeatsOf } from "../business/repeats"
 import { BASKET, ON_FRIDAY } from "../testing/weeklySeries"
 import { openTestWorkspace } from "../testing/workspace"
 import {
@@ -84,6 +89,105 @@ describe("the student's own events", () => {
     ])
   })
 
+  describe("once another tab changed them, and before the screen heard of it", () => {
+    const seen: SeenDate = {
+      event: ON_FRIDAY.id,
+      isOnce: true,
+      shownAt: new Date(ON_FRIDAY.time.start),
+      name: { event: BASKET.id, day: "2026-10-22" },
+    }
+    const FRIDAYS = { ...(BASKET.repeat as Repeat), from: "2026-10-23" }
+    const store = (...events: PersonalEventRow[]) =>
+      writeWorkspace(otherTab, async (tx) => {
+        for (const row of events) await tx.add("personalEvents", row)
+      })
+    const failure = () => useWorkspaceStore.getState().failure
+
+    it("change where the student saw them", async () => {
+      await store(ON_FRIDAY)
+      const title = "Handball"
+      const saved = await workspaceActions.changeOnce(seen, { title })
+      expect(saved?.value).toBe(true)
+      expect(rows()).toMatchObject([{ id: ON_FRIDAY.id, title }])
+    })
+
+    it.each<[string, PersonalEventRow[]]>([
+      ["it repeats from its day", [{ ...ON_FRIDAY, repeat: FRIDAYS }]],
+      ["it repeats on other days", [{ ...ON_FRIDAY, repeat: BASKET.repeat! }]],
+      ["it is gone", [BASKET]],
+    ])("do not change when %s", async (_, events) => {
+      await store(...events)
+      const before = rows()
+      const saved = await workspaceActions.changeOnce(seen, { title: "Judo" })
+      expect(saved?.value).toBe(false)
+      expect(rows()).toEqual(before)
+    })
+
+    it.each<[string, { repeat?: Repeat }]>([
+      ["alone", {}],
+      ["with a rule", { repeat: BASKET.repeat as Repeat }],
+    ])(
+      "are added again only when nothing is left of them, %s",
+      async (_, rule) => {
+        const lost = {
+          seen: { ...seen, event: "older-id" },
+          withItsSeries: "repeat" in rule,
+        }
+        await store(ON_FRIDAY)
+        const again = { ...fields, ...rule }
+        expect(await workspaceActions.addPersonalEvent(again, lost)).toBeNull()
+        expect(rows()).toHaveLength(1)
+        expect(failure()).toEqual({ reason: "eventChanged" })
+        await writeWorkspace(otherTab, removePersonalEvent(ON_FRIDAY.id))
+        expect(
+          await workspaceActions.addPersonalEvent(again, lost),
+        ).not.toBeNull()
+        expect(rows()).toMatchObject([{ title: "Dentiste" }])
+      },
+    )
+
+    it.each<[string, SeenDate]>([
+      ["a date of a series", seen],
+      [
+        "an event that showed once, and repeats since under another id",
+        { ...seen, event: BASKET.id, name: null },
+      ],
+      [
+        "what “Jamais” left alone of an older series, and repeats since",
+        {
+          ...seen,
+          event: BASKET.id,
+          name: { event: "older", day: "2026-10-22" },
+        },
+      ],
+      [
+        "a part of an older series that is a series of its own since",
+        {
+          ...seen,
+          event: BASKET.id,
+          isOnce: false,
+          name: { event: "older", day: "2026-10-22" },
+        },
+      ],
+    ])("are not added again with a rule, as %s", async (_, on) => {
+      await store({
+        ...BASKET,
+        id: "later",
+        time: {
+          start: "2026-11-05T17:30:00.000Z",
+          end: "2026-11-05T19:00:00.000Z",
+        },
+        repeat: { ...(BASKET.repeat as Repeat), from: "2026-11-05" },
+        partOf: { event: BASKET.id, day: "2026-11-05" },
+      })
+      const again = { ...fields, repeat: BASKET.repeat as Repeat }
+      const lost = { seen: on, withItsSeries: true }
+      expect(await workspaceActions.addPersonalEvent(again, lost)).toBeNull()
+      expect(rows()).toHaveLength(1)
+      expect(failure()).toEqual({ reason: "eventChanged" })
+    })
+  })
+
   it("come back as the other tab left them when a removal is undone", async () => {
     const { id } = await add()
     await writeWorkspace(
@@ -120,6 +224,22 @@ describe("the student's own events", () => {
   })
 })
 
+it("the undo of an added event is refused once it has a task", async () => {
+  const { id, undo } = await add()
+  const task = { id: "card", owner: id, text: "Carte vitale", done: false }
+  await writeWorkspace(otherTab, (tx) =>
+    tx.add("tasks", { ...task, position: "V" }),
+  )
+  const reported = vi.spyOn(console, "error").mockReturnValue()
+  await undo()
+  reported.mockRestore()
+  expect(rows()).toMatchObject([{ id }])
+  expect(useWorkspaceStore.getState()).toMatchObject({
+    tasks: [task],
+    failure: { reason: "undoRefused" },
+  })
+})
+
 // The form writes one event: on a date of a series, it would write them all, or take the
 // day out of the family that needs it.
 describe("an event that repeats", () => {
@@ -150,6 +270,46 @@ describe("an event that repeats", () => {
     expect(rows()).toEqual(before)
   })
 
+  it("keeps a moved date of a later part whose zone this browser does not know", async () => {
+    const day = "2026-10-22"
+    const moved = { event: BASKET.id, day: "2026-10-29" }
+    await store(BASKET)
+    await store({
+      ...BASKET,
+      id: "part",
+      repeat: { ...BASKET.repeat, from: day, zone: "Mars/Olympus" },
+      partOf: { event: BASKET.id, day },
+    })
+    await store({ ...ON_FRIDAY, partOf: moved })
+    const repeats = repeatsOf(rows())
+    expect(repeats.get(ON_FRIDAY.id)).toEqual({
+      rule: null,
+      isOwn: true,
+      isChanged: false,
+    })
+    const reported = vi.spyOn(console, "error").mockReturnValue()
+    expect(
+      await workspaceActions.changePersonalEvent(ON_FRIDAY.id, { title }),
+    ).toBeNull()
+    reported.mockRestore()
+
+    // Deleted, it leaves a mark: a device that knows the zone does not show it again.
+    const request = {
+      event: ON_FRIDAY.id,
+      isOnce: true,
+      shownAt: new Date(ON_FRIDAY.time.start),
+      name: null,
+      edit: { do: "delete" as const },
+    }
+    const asked = (await workspaceActions.askSeries(request))?.value
+    expect(asked?.question).toMatchObject({ ask: "nothing", answer: "this" })
+    await workspaceActions.editSeries(request, asked!, "this")
+    expect(rows().map(({ id }) => id)).not.toContain(ON_FRIDAY.id)
+    expect(useWorkspaceStore.getState().dateMarks).toMatchObject([
+      { date: moved, hidden: true },
+    ])
+  })
+
   it("stays when what is left of it is not on the day of the screen", async () => {
     await store(BASKET)
     // "Jamais", on another device: the first date keeps the id.
@@ -158,10 +318,10 @@ describe("an event that repeats", () => {
     )
     const reported = vi.spyOn(console, "error").mockReturnValue()
     const remove = (day: string) =>
-      workspaceActions.removePersonalEvent(
-        BASKET.id,
-        new Date(`${day}T18:30:00`),
-      )
+      workspaceActions.removePersonalEvent(BASKET.id, {
+        shownAt: new Date(`${day}T18:30:00`),
+        tasks: [],
+      })
     expect(await remove("2026-10-29")).toBeNull()
     reported.mockRestore()
     expect(useWorkspaceStore.getState().failure).toEqual({

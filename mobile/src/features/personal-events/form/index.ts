@@ -1,9 +1,4 @@
-export {
-  type EventToEdit,
-  useDeleteEvent,
-  useEventToEdit,
-  useSaveEvent,
-} from "./hooks"
+export { type EventToEdit, useCreateEvent, useEventToEdit } from "./hooks"
 export {
   buildEventFromForm,
   initialEventFormValues,

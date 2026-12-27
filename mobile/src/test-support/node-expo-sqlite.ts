@@ -24,10 +24,26 @@ const listeners = new Set<ChangeListener>()
 
 const WRITTEN_TABLE = /^\s*(?:insert\s+into|update|delete\s+from)\s+"?(\w+)"?/iu
 
+let held: string[] | null = null
+
+function tell(tableName: string): void {
+  if (held) held.push(tableName)
+  else for (const listener of [...listeners]) listener({ tableName })
+}
+
 function announce(source: string, changes: number): void {
   const tableName = WRITTEN_TABLE.exec(source)?.[1]
-  if (tableName && changes > 0)
-    for (const listener of [...listeners]) listener({ tableName })
+  if (tableName && changes > 0) tell(tableName)
+}
+
+/** On a phone the screens hear of a write a moment later: gives what tells them. */
+export function holdChanges(): () => void {
+  const waiting: string[] = []
+  held = waiting
+  return () => {
+    held = null
+    waiting.forEach(tell)
+  }
 }
 
 /** Rows can be read once, as with the real one: it asks for a reset first. */

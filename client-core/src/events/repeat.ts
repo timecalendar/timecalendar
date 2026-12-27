@@ -151,7 +151,7 @@ function turnsOf({ from, every, unit, weekdays }: Repeat): {
 }
 
 /** Without an end, a rule goes on while its days and their names have four digits. */
-const lastDayOf = ({ until, shift }: Repeat) =>
+export const lastDayOf = ({ until, shift }: Repeat) =>
   until ? numberOfDay(until) : LAST_DAY + Math.min(shift, 0)
 
 /**

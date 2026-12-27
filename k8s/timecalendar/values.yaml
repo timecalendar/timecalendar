@@ -64,6 +64,10 @@ timecalendar:
   # Cron for the background calendar-sync fan-out; "" disables it. Opt-in by
   # design — the fan-out hits third-party university servers.
   syncCalendarsCron: ""
+  # Starts the iPhones that can refresh in the background: content-available on
+  # the alerts about the timetable, and one message a day that shows nothing.
+  # The way to stop it at once: false, then new server pods.
+  backgroundRefreshEnabled: false
   smtpFrom: ""
   s3PublicBucketClientUrl: ""
   # Feedback-screen delivery uses COTTO_FEEDBACK_WEBHOOK_URL from

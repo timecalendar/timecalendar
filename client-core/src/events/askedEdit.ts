@@ -1,8 +1,16 @@
 import { type AnswerDates, datesDeleted, datesOfAnswer } from "./answerDates"
-import { datesBetween, findDate } from "./dates"
+import { datesBetween } from "./dates"
 import type { ShownDate } from "./families"
+import {
+  findAgain,
+  findShown,
+  isOnDay,
+  openOf,
+  type SeenDate,
+  seenOf,
+  type StudentClock,
+} from "./seenDate"
 import type {
-  OpenDate,
   SeriesAnswer,
   SeriesContent,
   SeriesEdit,
@@ -11,24 +19,25 @@ import type {
   SeriesPlan,
 } from "./seriesEdit"
 import { planSeriesEdit } from "./seriesPlan"
-import { questionOfSeriesEdit, type SeriesQuestion } from "./seriesQuestion"
+import {
+  questionOfSeriesEdit,
+  type SeriesQuestion,
+  tasksOfAnswer,
+} from "./seriesQuestion"
+import { isSame } from "./seriesWrites"
 import type { ZoneClock } from "./zones"
 
 // From the date on screen to an edit that can be written. The content can change at any
 // moment: before the question, and while it is open.
 
-/** How an app reads the clock, and the days that the student sees. */
-export type StudentClock = {
-  clock: ZoneClock
-  isSameDay: (a: Date, b: Date) => boolean
-}
-
 /** What the student does, and on which date. */
-export type SeriesRequest = {
-  open: OpenDate
-  /** When this date started on the screen. */
-  shownAt: Date
+export type SeriesRequest = SeenDate & {
   edit: SeriesEdit
+  /**
+   * The tasks that the student saw with the date, for an app that deletes it without a
+   * word: no other task goes with it.
+   */
+  seenTasks?: readonly string[]
 }
 
 /** A question and all that it says, from the same content. */
@@ -42,6 +51,8 @@ export type AskedQuestion = {
   dates: Partial<Record<SeriesAnswer, AnswerDates>>
   /** What "Jamais" deletes, without the open date nor those that stay. */
   deleted: AnswerDates | null
+  /** The tasks that each answer deletes. */
+  tasks: Partial<Record<SeriesAnswer, readonly string[]>>
 }
 
 const ANSWERS = ["this", "following", "all"] as const
@@ -51,30 +62,6 @@ const answersOf = (question: SeriesQuestion): readonly SeriesAnswer[] =>
     ? question.answers.map(({ answer }) => answer)
     : [question.answer]
 
-/**
- * The date of the screen, where it is now. A series that repeats no more keeps its id, and
- * its only event can be on another day: that is not the date that was open.
- */
-export function findShown(
-  content: SeriesContent,
-  { open, shownAt }: Pick<SeriesRequest, "open" | "shownAt">,
-  { clock, isSameDay }: StudentClock,
-): ShownDate<SeriesEvent> | null {
-  const date = findDate(content, open, clock)
-  const isElsewhere =
-    open.day !== null &&
-    date?.day === null &&
-    !isSameDay(date.startsAt, shownAt)
-  return date && !isElsewhere ? date : null
-}
-
-/** The date can be in another series since, when its own was cut elsewhere. */
-export const followDate = (
-  open: OpenDate,
-  { event, day }: ShownDate<SeriesEvent>,
-): OpenDate =>
-  open.day !== null && day !== null ? { event: event.id, day } : open
-
 /** Null when the edit cannot be written: often, the date shows no more. */
 export function askAbout(
   content: SeriesContent,
@@ -82,29 +69,38 @@ export function askAbout(
   student: StudentClock,
   at: Date,
 ): AskedQuestion | null {
-  const { clock, isSameDay } = student
+  const { clock } = student
   const shown = findShown(content, request, student)
   if (!shown) return null
-  const open = followDate(request.open, shown)
-  const input = { open, edit: request.edit, content, clock }
+  const input = { open: openOf(shown), edit: request.edit, content, clock }
   const question = questionOfSeriesEdit(input)
   if (!question) return null
   const date = shown.startsAt
   // Deleted without a word, it must be on the day that the student saw.
   const isUnseen = request.edit.do === "delete" && question.ask === "nothing"
-  if (isUnseen && !isSameDay(date, request.shownAt)) return null
+  if (isUnseen && !isOnDay(shown, request, student)) return null
   const dates: AskedQuestion["dates"] = {}
+  const tasks: AskedQuestion["tasks"] = {}
   for (const answer of answersOf(question)) {
     const about = datesOfAnswer({ ...input, now: at }, answer)
     if (about) dates[answer] = about
+    tasks[answer] = tasksOfAnswer(input, answer)
   }
+  const { seenTasks } = request
+  const hasUnseenTask =
+    question.ask === "nothing" &&
+    tasks[question.answer]?.some((task) => seenTasks?.includes(task) === false)
+  if (hasUnseenTask) return null
   const isStop =
     question.ask === "confirm" && question.sentence === "deleteFollowing"
   const deleted = isStop ? datesDeleted({ ...input, now: at }) : null
-  return { question, at, date, dates, deleted }
+  return { question, at, date, dates, deleted, tasks }
 }
 
-/** Whether both name the same days. `planSeriesEdit` compares the questions themselves. */
+/**
+ * Whether both name the same days and tasks. `planSeriesEdit` compares the questions
+ * themselves, which only count the tasks: another one can be in the place of one.
+ */
 export function saysSameDates(
   a: AskedQuestion,
   b: AskedQuestion,
@@ -127,7 +123,11 @@ export function saysSameDates(
   return (
     isSameDay(a.date, b.date) &&
     isSameAnswer(a.deleted, b.deleted) &&
-    ANSWERS.every((answer) => isSameAnswer(a.dates[answer], b.dates[answer]))
+    ANSWERS.every(
+      (answer) =>
+        isSameAnswer(a.dates[answer], b.dates[answer]) &&
+        isSame(a.tasks[answer], b.tasks[answer]),
+    )
   )
 }
 
@@ -150,7 +150,7 @@ export function planAnswer(
   const now = askAbout(content, request, student, asked.at)
   if (!date || !now || !saysSameDates(asked, now, student)) return null
   const plan = planSeriesEdit({
-    open: followDate(request.open, date),
+    open: openOf(date),
     edit: request.edit,
     content,
     clock: student.clock,
@@ -163,36 +163,63 @@ export function planAnswer(
 
 /**
  * Makes an event of its own of a date that a series gives, for a task: the tasks of a
- * series show on its first date. Null when the date shows no more.
+ * series show on its first date. Null when the date is no longer on the day on screen:
+ * nothing is asked before a task is added.
  */
 export function planOwnDate(
   content: SeriesContent,
-  open: OpenDate,
-  { clock, ids }: { clock: ZoneClock; ids: SeriesIds },
+  seen: SeenDate,
+  student: StudentClock,
+  ids: SeriesIds,
 ): SeriesPlan | null {
-  const date = findDate(content, open, clock)
-  if (!date) return null
+  const date = findShown(content, seen, student)
+  if (!date || !isOnDay(date, seen, student)) return null
   const edit = { do: "own" } as const
-  const input = { open: followDate(open, date), edit, content, clock }
+  const input = { open: openOf(date), edit, content, clock: student.clock }
   const question = questionOfSeriesEdit(input)
   return question?.ask === "nothing"
     ? planSeriesEdit({ ...input, question, answer: question.answer, ids })
     : null
 }
 
-/** The date that an edit leaves open, by the `event` of its plan that holds it now. */
-export function shownAfter(
+/** The date of this event that starts at this very moment. */
+const findAt = (
   content: SeriesContent,
   event: string,
-  { open, edit }: Pick<SeriesRequest, "open" | "edit">,
+  from: Date,
   clock: ZoneClock,
-): OpenDate {
-  if (edit.do !== "change") return { ...open, event }
-  const { startsAt, endsAt } = edit.form.saved
-  const range = { from: startsAt, to: new Date(endsAt.getTime() + 1) }
-  const date = datesBetween(content, range, clock).find(
+) =>
+  datesBetween(content, { from, to: new Date(from.getTime() + 1) }, clock).find(
     (one) =>
-      one.event.id === event && one.startsAt.getTime() === startsAt.getTime(),
+      one.event.id === event && one.startsAt.getTime() === from.getTime(),
   )
-  return { event, day: date ? date.day : open.day }
+
+/**
+ * The date that an edit of this device leaves open, by its plan. Read it from the content
+ * that the plan was just written to. Null when it shows no more.
+ */
+export function shownAfter(
+  content: SeriesContent,
+  { event, startsAt }: Pick<SeriesPlan, "event" | "startsAt">,
+  clock: ZoneClock,
+): SeenDate | null {
+  const date = event && startsAt && findAt(content, event, startsAt, clock)
+  return date ? seenOf(date) : null
+}
+
+/**
+ * Where the undo of an edit of this device puts the date again: `before`, or the `event`
+ * that the plan of the edit named. A date that got an event of its own keeps it after the
+ * undo, with what the series gives. Null when neither shows at that very moment.
+ */
+export function shownAfterUndo(
+  content: SeriesContent,
+  before: SeenDate,
+  event: string,
+  student: StudentClock,
+): SeenDate | null {
+  const again = findAgain(content, before, student)
+  if (again) return seenOf(again)
+  const held = findAt(content, event, before.shownAt, student.clock)
+  return held ? seenOf(held) : null
 }

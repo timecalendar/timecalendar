@@ -159,7 +159,7 @@ export async function openDatabase<Rows>(
       })
       return run.finally(() => window.removeEventListener("pagehide", abort))
     },
-    watch: (name, onRows, onError) => {
+    watch: (name, onRows, onError, onRead) => {
       let isRead = false
       const notRead = (inner: unknown) =>
         Object.assign(new Error("Not read"), { inner })
@@ -178,9 +178,10 @@ export async function openDatabase<Rows>(
               .catch(() => undefined)
               .then(() => read(attempts - 1))
           })
-      const subscription = liveQuery(
-        () => read(READ_ATTEMPTS) as PromiseExtended<never[]>,
-      ).subscribe({
+      const subscription = liveQuery(() => {
+        onRead?.()
+        return read(READ_ATTEMPTS) as PromiseExtended<never[]>
+      }).subscribe({
         next: (rows) => {
           isRead = true
           onRows(rows)

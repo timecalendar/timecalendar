@@ -44,6 +44,8 @@ export const closeLine = (d: number): Action => ({ a: "closeOffer", d, n: 0 })
  * was never sent, and device 0 has brought the same task back alone.
  */
 export const deletedUnsent = (...after: readonly Action[]) =>
+  deletedAfter([typeTask(1, "10")], ...after)
+const deletedAfter = (typed: readonly Action[], ...after: readonly Action[]) =>
   script([EVENT, TASK], 2, [
     typeTask(0, "9"),
     sync(0),
@@ -54,7 +56,7 @@ export const deletedUnsent = (...after: readonly Action[]) =>
     remove(0),
     sync(0),
     bringBack(0),
-    typeTask(1, "10"),
+    ...typed,
     remove(1),
     ...after,
   ])
@@ -991,6 +993,12 @@ const DELETED_UNSENT = define(
   deletedUnsent(),
   { check: all(holds("task", { text: "9" }), offersNothing(0, 1)) },
 )
+/** Of `--lines`, seed 41000278. */
+const TWICE_UNSENT = define(
+  "line: a task is typed twice, then deleted here with its event before it is sent, and stays on another device",
+  deletedAfter([typeTask(1, "10"), typeTask(1, "11")]),
+  { check: all(holds("task", { text: "9" }), offersNothing(0, 1)) },
+)
 const REFUSED_UNSENT = define(
   "line: a full account refuses a task, which is deleted here with its event after",
   fullForTask(),
@@ -1014,5 +1022,6 @@ export const LINE_CASES: readonly Case[] = [
   ...CLOCK,
   ...TWICE,
   DELETED_UNSENT,
+  TWICE_UNSENT,
   REFUSED_UNSENT,
 ]

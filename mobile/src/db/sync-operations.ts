@@ -18,6 +18,7 @@ import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core"
 import {
   type Fields,
   KIND_TABLES,
+  NATURAL_KINDS,
   readJsonObject,
   type RecordKind,
   trimmedId,
@@ -26,6 +27,7 @@ import {
   calendarEvents,
   checklistItems,
   classMarks,
+  dateMarks,
   offeredTexts,
   personalEvents,
   setAsideRows,
@@ -60,6 +62,7 @@ const RECORD_TABLES = [
   userCalendars,
   calendarEvents,
   personalEvents,
+  dateMarks,
   checklistItems,
   subjectOverrides,
   classMarks,
@@ -316,7 +319,7 @@ export function createSyncOperationWriter({
       // What comes is newer than what waits.
       for (const name of Object.keys(known)) delete others[name]
       writes.push({
-        do: isHere || REQUIRED[kind].length === 0 ? "change" : "create",
+        do: isHere || NATURAL_KINDS.has(kind) ? "change" : "create",
         kind,
         record,
         fields: known,

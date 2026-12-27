@@ -117,6 +117,9 @@ export const bringBack = (d: number, n = 0): Action => ({
   d,
   n,
 })
+/** Brings the line back that says this text. */
+export const bringBackText = (d: number, text: string) =>
+  ({ a: "restoreOffer", d, n: 0, text }) satisfies Action
 export const sync = (d: number): Action => ({ a: "sync", d, fates: [] })
 export const step = (
   d: number,
@@ -139,11 +142,8 @@ export const clock = (d: number, minutes: number): Action => ({
   d,
   minutes,
 })
-export const signOut = (d: number): Action => ({
-  a: "signOut",
-  d,
-  mode: "keep",
-})
+export const signOut = (d: number) =>
+  ({ a: "signOut", d, mode: "keep" }) satisfies Action
 export const signIn = (
   d: number,
   account = 0,
@@ -178,7 +178,16 @@ export const slow = (
   minutes: number,
   field = title,
   fate: "ok" | "loseAnswer" | "twice" = "ok",
-): Action => ({ a: "slow", d, e, minutes, kind: 0, n: 0, field, fate })
+): Extract<Action, { a: "slow" }> => ({
+  a: "slow",
+  d,
+  e,
+  minutes,
+  kind: 0,
+  n: 0,
+  field,
+  fate,
+})
 /** The student deletes an item while a request of the same device is on its way. */
 export const removeDuring = (
   d: number,
@@ -227,7 +236,7 @@ export function demand(isTrue: boolean, what: string, found: unknown): void {
       `expected ${what}, found ${JSON.stringify(found)}`,
     )
 }
-const ofKind = (records: readonly LocalRecord[], kind: string) =>
+export const ofKind = (records: readonly LocalRecord[], kind: string) =>
   records.filter((one) => one.kind === kind)
 
 /** The account holds exactly these items of a kind, in any order. */
@@ -306,7 +315,7 @@ const keepsLastLink = ({ accounts: [account = []], requests }: End) => {
   )
 }
 
-const offersOf = ({ devices }: End, d: number, isClosed = false) =>
+export const offersOf = ({ devices }: End, d: number, isClosed = false) =>
   (devices[d]?.offers ?? []).filter(({ closed }) => closed === isClosed)
 const textsOf = (offers: readonly OfferedText[]) => JSON.stringify(offers)
 
@@ -2630,7 +2639,7 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { page: 2, isSpread: true, devices: 3 },
     ),
-    { check: offers(1, "personalEvent", 1, "typed here") },
+    { check: offers(1, "personalEvent", 2, "older", "typed here") },
   ),
   define(
     "between pages: a page with results brings a merge, and not the calendar that stays",
@@ -2665,14 +2674,18 @@ const FROM_RANDOM: readonly Case[] = [
         sync(2),
         sync(0),
         sync(1),
-        bringBack(1),
+        bringBackText(1, "typed first"),
         sync(1),
         sync(0),
       ],
       { devices: 3 },
     ),
     {
-      check: all(hasTitle("personalEvent", "typed first"), canRead(0, "later")),
+      check: all(
+        hasTitle("personalEvent", "typed first"),
+        canRead(0, "typed later"),
+        canRead(1, "typed later"),
+      ),
     },
   ),
   define(
@@ -3362,7 +3375,7 @@ const FROM_RANDOM: readonly Case[] = [
       ],
       { page: 1, devices: 3 },
     ),
-    { check: offers(1, "personalEvent", 1, "typed here") },
+    { check: offers(1, "personalEvent", 2, "older", "typed here") },
   ),
   define(
     "random: a restore takes a second yes, and its only device removes its data",
@@ -3763,7 +3776,7 @@ const FROM_RANDOM: readonly Case[] = [
       sync(0),
       sync(1),
     ]),
-    { accepts: ["damaged"], check: holds("task") },
+    { accepts: [], check: holds("task") },
   ),
   define(
     "damaged: a device that lost its tasks is copied, and the copy deletes their event before its repair",
@@ -3779,7 +3792,7 @@ const FROM_RANDOM: readonly Case[] = [
       sync(2),
       sync(1),
     ]),
-    { accepts: ["damaged"], check: holds("task") },
+    { accepts: [], check: holds("task") },
   ),
   define(
     "restored: an item is deleted on two devices, and the second finishes a download of before the restore",
@@ -3830,7 +3843,7 @@ export const calendarName = 0
 /** Another edit of the calendar, so that a page brings it without a calendar. */
 const RENAMED_ELSEWHERE = [type(1, "elsewhere", calendarName), sync(1)]
 /** The student adds the calendar again while a page is on its way. */
-const addAgainDuring = (d: number): Action => ({
+export const addAgainDuring = (d: number): Action => ({
   a: "slow",
   d,
   e: d,
@@ -4449,7 +4462,7 @@ const COPIED_PHONE: readonly Case[] = [
           ...slow(3, 2, 1, 2),
           n: 1,
           fate: "loseRequest",
-        } as Action,
+        },
         step(3),
         {
           ...removeDuring(2, 0, 1),

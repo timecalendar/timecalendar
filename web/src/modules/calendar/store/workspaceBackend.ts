@@ -31,9 +31,9 @@ export type TableAccess<Rows = WorkspaceRows> = {
    */
   assumed?: (table: TableOf<Rows>, key: string) => readonly string[]
   /**
-   * The last thing a transaction does. Asks for every write at once: a page that
-   * closes leaves all or nothing. `writes` is the outcome, and `edits` say how it came:
-   * without them, it is one edit.
+   * The last write of a transaction, which can only read after it. Asks for every write
+   * at once: a page that closes leaves all or nothing. `writes` is the outcome, and
+   * `edits` say how it came: without them, it is one edit.
    */
   save: (
     writes: TableWrites<Rows>,
@@ -49,11 +49,15 @@ export type Backend<Rows> = {
   transaction: <R>(
     work: (tables: TableAccess<Rows>) => Promise<R>,
   ) => Promise<R>
-  /** Calls back with a table's rows now, then after every change of any tab. */
+  /**
+   * Calls back with a table's rows now, then after every change of any tab. `onRead` is
+   * called when the read of these rows starts.
+   */
   watch: <T extends TableOf<Rows>>(
     table: T,
     onRows: (rows: Rows[T][]) => void,
     onError: (error: Error) => void,
+    onRead?: () => void,
   ) => () => void
   close: () => void
 }
@@ -132,8 +136,12 @@ export function createMemoryBackend<Rows = WorkspaceRows>(): Backend<Rows> {
       previous = next.catch(() => undefined)
       return next
     },
-    watch: (table, onRows) => {
-      const watcher = { table, notify: () => onRows(rowsOf(table)) }
+    watch: (table, onRows, _onError, onRead) => {
+      const notify = () => {
+        onRead?.()
+        onRows(rowsOf(table))
+      }
+      const watcher = { table, notify }
       watchers.add(watcher)
       watcher.notify()
       return () => watchers.delete(watcher)

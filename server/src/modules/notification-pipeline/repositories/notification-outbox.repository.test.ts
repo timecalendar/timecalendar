@@ -39,6 +39,31 @@ describe("NotificationOutboxRepository", () => {
   const outboxRows = () =>
     dataSource.getRepository(SubscriberCalendarLog).find()
 
+  it("tells how long the oldest alert of each frequency waits", async () => {
+    const ages = async () =>
+      Object.fromEntries(await repository.findOldestAges())
+    expect(await ages()).toEqual({ immediately: 0, hourly: 0, daily: 0 })
+
+    const calendar = await calendarFactory().create()
+    await notificationSubscriptionFactory()
+      .withCalendars([calendar])
+      .create({ frequency: NotificationFrequency.HOURLY })
+    await calendarLogFactory().calendar(calendar.id).createList(2)
+    await setCursor(new Date(0))
+    await repository.fanOut(0)
+    const [oldest] = await outboxRows()
+    await dataSource.query(
+      `UPDATE "subscriber_calendar_log" SET "createdAt" = now() - interval '2 hours'
+       WHERE "id" = $1`,
+      [oldest.id],
+    )
+
+    const { hourly, ...others } = await ages()
+    expect(hourly).toBeGreaterThanOrEqual(7_200)
+    expect(hourly).toBeLessThan(7_260)
+    expect(others).toEqual({ immediately: 0, daily: 0 })
+  })
+
   describe("fanOut", () => {
     it("inserts one outbox row per (subscription, log) pair", async () => {
       const calendar = await calendarFactory().create()

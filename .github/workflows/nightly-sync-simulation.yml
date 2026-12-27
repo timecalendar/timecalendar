@@ -81,6 +81,20 @@ jobs:
         pnpm --filter @timecalendar/client-core run simulate
         --held --minutes 10 --failures "$RUNNER_TEMP/failures"
 
+    # The same seeds each night: a new one can still meet a case that the design of the
+    # repeating events has not settled.
+    - name: Run the scripts about dates that several devices change
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      run: >-
+        pnpm --filter @timecalendar/client-core run simulate
+        --edits --from 1 --scripts 4000 --failures "$RUNNER_TEMP/failures"
+
+    - name: Run the scripts about tasks that go to another event
+      if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      run: >-
+        pnpm --filter @timecalendar/client-core run simulate
+        --moves --from 1 --scripts 20000 --failures "$RUNNER_TEMP/failures"
+
     - name: Open an issue for each broken rule
       if: failure()
       env:

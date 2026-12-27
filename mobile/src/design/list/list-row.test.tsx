@@ -16,6 +16,7 @@ import {
   type TextStyle,
 } from "react-native"
 
+import { PageSurfaceContext } from "@/components/chrome"
 import { Button } from "@/design/button/button"
 import { usePlatform } from "@/test-support/platform"
 import { Colors, ListGeometry, Spacing, StateOpacity } from "@/theme"
@@ -135,6 +136,18 @@ describe.each(["ios", "android"] as const)("ListRow on %s", (platform) => {
     await fireEvent.press(view.getByTestId("go"))
     expect(onPress).toHaveBeenCalledTimes(1)
     expect(router.push).toHaveBeenCalledWith("/about")
+  })
+
+  it("presses in the greys of a sheet on iPhone only", async () => {
+    await render(
+      <PageSurfaceContext.Provider value="sheet">
+        <ListRow label="Press" onPress={jest.fn()} testID="row" />
+      </PageSurfaceContext.Provider>,
+    )
+    expect(pressableStyle("row", true).backgroundColor).toBe(
+      ios ? theme.selectedSheet : undefined,
+    )
+    expect(pressableStyle("row", false).backgroundColor).toBeUndefined()
   })
 
   it("gives press feedback in the platform idiom", async () => {

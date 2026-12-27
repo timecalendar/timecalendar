@@ -1,6 +1,9 @@
 import { useState } from "react"
 
-import { useCalendarSyncV1ControllerSyncCalendarsWithStatuses } from "@/api/generated/calendars/calendars"
+import {
+  calendarSyncV1ControllerSyncCalendarsWithStatuses,
+  useCalendarSyncV1ControllerSyncCalendarsWithStatuses,
+} from "@/api/generated/calendars/calendars"
 import { isScreenshotDemoActive } from "@/config/screenshot-mode"
 import { refreshNewestPage } from "@/features/activity"
 import {
@@ -111,13 +114,14 @@ function failed(
   return { status: "failed", reason }
 }
 
-export function useSyncCalendars(): UseSyncCalendars {
-  const { mutateAsync, reset: resetMutation } =
-    useCalendarSyncV1ControllerSyncCalendarsWithStatuses()
-  const [isSyncing, setIsSyncing] = useState(false)
-  const [isError, setIsError] = useState(false)
+type AskServer = ReturnType<
+  typeof useCalendarSyncV1ControllerSyncCalendarsWithStatuses
+>["mutateAsync"]
 
-  const runPass = async (): Promise<CalendarSyncOutcome> => {
+/** One refresh: the same steps for a screen and without one. */
+const passThatAsks =
+  (askServer: AskServer): SyncPass =>
+  async () => {
     if (isScreenshotDemoActive()) {
       return {
         status: "events-ready",
@@ -131,7 +135,7 @@ export function useSyncCalendars(): UseSyncCalendars {
       if (tokens.length === 0) return { status: "no-calendars" }
 
       const answer = readRefreshAnswer(
-        await mutateAsync({ data: { tokens } }),
+        await askServer({ data: { tokens } }),
         new Map(calendars.map(({ id, token }) => [token, id])),
       )
 
@@ -203,12 +207,32 @@ export function useSyncCalendars(): UseSyncCalendars {
     }
   }
 
+/**
+ * The refresh of `useSyncCalendars` without React. It never waits for the network: the
+ * one of a screen does, when the phone is offline.
+ */
+export const syncCalendars = (
+  options: CalendarSyncOptions = {},
+): Promise<CalendarSyncOutcome> =>
+  coordinateSync(
+    passThatAsks(({ data }) =>
+      calendarSyncV1ControllerSyncCalendarsWithStatuses(data),
+    ),
+    options,
+  )
+
+export function useSyncCalendars(): UseSyncCalendars {
+  const { mutateAsync, reset: resetMutation } =
+    useCalendarSyncV1ControllerSyncCalendarsWithStatuses()
+  const [isSyncing, setIsSyncing] = useState(false)
+  const [isError, setIsError] = useState(false)
+
   const sync = async (
     options: CalendarSyncOptions = {},
   ): Promise<CalendarSyncOutcome> => {
     setIsSyncing(true)
     setIsError(false)
-    return coordinateSync(runPass, options).then(
+    return coordinateSync(passThatAsks(mutateAsync), options).then(
       (outcome) => {
         setIsError(
           outcome.status === "failed" ||

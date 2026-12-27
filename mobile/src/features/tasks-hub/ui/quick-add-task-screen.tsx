@@ -34,15 +34,16 @@ import {
 import {
   type CalendarEvent,
   displayEventTitle,
-  type EventDate,
   eventKey,
   eventUidFromParam,
   resolveLocale,
+  toTaskTarget,
 } from "@/features/calendar/data"
 import {
   eventWhen,
   joinParts,
   useTask,
+  type TaskActions,
   useTaskActions,
   useTasksHub,
 } from "@/features/tasks-hub/data"
@@ -51,6 +52,7 @@ import { ColorDotSize, Spacing } from "@/theme"
 
 import { announceAttachedTask } from "./attached-task"
 import { groupPickerDays, type PickerDay } from "./picker-days"
+import { usePickedEvent } from "./use-picked-event"
 
 // The quick-add sheet (a compose sheet, like Feedback): Cancel / title / Add in
 // the native header, the task text in a grouped field, then the upcoming
@@ -80,6 +82,17 @@ async function whileSaving(
   }
 }
 
+/** Why the sheet is still there, once the student saved, or why nothing is picked. */
+function failureKey(
+  { failed, hasChanged }: Pick<TaskActions, "failed" | "hasChanged">,
+  { isEdit, hasPickChanged }: { isEdit: boolean; hasPickChanged: boolean },
+) {
+  if (failed && hasChanged) return "personalEvents.scope.eventChanged"
+  if (failed)
+    return isEdit ? "tasksHub.error.write" : "tasksHub.quickAdd.failure"
+  return hasPickChanged ? "personalEvents.changedElsewhere" : undefined
+}
+
 export function QuickAddTaskScreen() {
   const { t, i18n } = useTranslation()
   const locale = resolveLocale(i18n.language)
@@ -90,53 +103,60 @@ export function QuickAddTaskScreen() {
   }>()
   const isEdit = params.task !== undefined
   const edited = useTask(params.task)
-  const [selected, setSelected] = useState<EventDate | undefined>(() => {
-    const uid = eventUidFromParam(params.eventUid)
-    return uid === undefined ? undefined : { uid }
-  })
+  const pinnedEventUid = eventUidFromParam(params.eventUid)
   // The preselected event stays pickable even past the picker's cap.
-  const { pickerEvents, now, zone } = useTasksHub({
-    pinnedEventUid: eventUidFromParam(params.eventUid),
-  })
-  const { addTask, changeTask, failed } = useTaskActions()
+  const { pickerEvents, now, zone } = useTasksHub({ pinnedEventUid })
+  const { event, isGone, hasChanged, pick } = usePickedEvent(
+    pickerEvents,
+    pinnedEventUid,
+    zone,
+  )
+  const actions = useTaskActions()
+  const { addTask, changeTask } = actions
+  const failure = failureKey(actions, { isEdit, hasPickChanged: hasChanged })
   const [draft, setDraft] = useState<string>()
   const saved = edited?.content ?? ""
   const content = draft ?? saved
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
+  /** The sheet closes: nothing more is taken until it is gone. */
+  const isDone = useRef(false)
 
   const hasNewText = cleanTaskText(content) !== cleanTaskText(saved)
   const problem = validateTaskText(content)
   // Without a word on a long text that was already there: it is never cut, and the
   // task can still go to a class.
   const isTooLong = hasNewText && problem === "textTooLong"
-  // Opened for an event that repeats, without a day: its next date is the one ticked.
-  const event = pickerEvents.find(
-    ({ identity: { uid, day } }) =>
-      uid === selected?.uid &&
-      (selected.day === undefined || selected.day === day),
-  )
   const hasEvent = event !== undefined
   // A task that never had a text can still be attached.
-  const ready = isEdit
+  const isComplete = isEdit
     ? edited !== undefined &&
       (!problem || !hasNewText) &&
       (hasNewText || hasEvent)
     : !problem && hasEvent
+  // The text alone is not saved without a word: the student picks again.
+  const ready = isComplete && !isGone
 
   const write = async (): Promise<boolean> => {
-    if (!edited) return event !== undefined && addTask(event.id, content)
+    const target = event && toTaskTarget(event, zone)
+    if (!edited) return target !== undefined && addTask(target, content)
     const undo = await changeTask(edited.uuid, {
       content: hasNewText ? content : undefined,
-      eventUid: event?.id,
+      target,
     })
     if (undo && event !== undefined)
       announceAttachedTask({ uuid: edited.uuid, undo })
     return undo !== undefined
   }
 
+  const close = () => {
+    if (isDone.current) return
+    isDone.current = true
+    router.back()
+  }
+
   const save = async () => {
-    if (!ready || savingRef.current) return
+    if (!ready || savingRef.current || isDone.current) return
     const ok = await whileSaving(savingRef, setSaving, write)
     if (!ok) {
       haptics.error()
@@ -146,7 +166,7 @@ export function QuickAddTaskScreen() {
     AccessibilityInfo.announceForAccessibility(
       t(isEdit ? "tasksHub.edit.success" : "tasksHub.quickAdd.success"),
     )
-    router.back()
+    close()
   }
 
   const days = groupPickerDays(pickerEvents, now, zone, locale)
@@ -166,7 +186,7 @@ export function QuickAddTaskScreen() {
         testID="task-add"
         cancel={{
           label: t("tasksHub.quickAdd.cancel"),
-          onPress: () => router.back(),
+          onPress: close,
           disabled: saving,
         }}
         save={{
@@ -205,14 +225,10 @@ export function QuickAddTaskScreen() {
             contentContainerStyle={[laneStyle, styles.content]}
             ListHeaderComponent={
               <>
-                {failed ? (
+                {failure ? (
                   <ErrorNotice
                     testID="task-add-error"
-                    message={t(
-                      isEdit
-                        ? "tasksHub.error.write"
-                        : "tasksHub.quickAdd.failure",
-                    )}
+                    message={t(failure)}
                     compact
                     style={styles.notice}
                   />
@@ -299,7 +315,7 @@ export function QuickAddTaskScreen() {
                   disabled={saving}
                   onPress={() => {
                     haptics.selection()
-                    setSelected(item.identity)
+                    pick(item)
                   }}
                 />
               )

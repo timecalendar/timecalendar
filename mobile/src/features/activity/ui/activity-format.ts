@@ -1,17 +1,12 @@
 import { formatInTimeZone } from "date-fns-tz"
-import { enUS, fr } from "date-fns/locale"
 
 import { dayKey, shiftDayKey } from "@/features/calendar/data/day-key"
 import {
   type AppLocale,
   formatClockTime,
+  formatDayAs,
   formatTimeRange,
 } from "@/features/calendar/data/format"
-
-const LOCALES = {
-  fr,
-  en: enUS,
-} as const
 
 export interface ActivitySyncTimeLabels {
   today: (time: string) => string
@@ -54,7 +49,7 @@ export function formatActivityDay(
   const sameYear =
     formatInTimeZone(date, zone, "yyyy") === formatInTimeZone(now, zone, "yyyy")
   const pattern = sameYear ? "EEE d MMM" : "EEE d MMM yyyy"
-  return formatInTimeZone(date, zone, pattern, { locale: LOCALES[locale] })
+  return formatDayAs(date, pattern, locale, zone)
 }
 
 /**

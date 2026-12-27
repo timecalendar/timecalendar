@@ -2,6 +2,11 @@ import { DEFAULT_EVENT_COLOR } from "./colors"
 import type { DatedEvent, ShownDate } from "./families"
 import type { EventFields, EventFormValues } from "./form"
 
+/** What an event has on the screen. A place or a note that nobody ever set is absent. */
+type ShownFields = Pick<EventFields, "title" | "color" | "time"> & {
+  [Name in "location" | "description"]?: EventFields[Name] | undefined
+}
+
 const MINUTE_MS = 60 * 1000
 const STEP_MS = 30 * MINUTE_MS
 
@@ -39,7 +44,7 @@ export const eventFormValuesOf = ({
   location,
   description,
   ...fields
-}: EventFields & { repeat?: never }): EventFormValues => ({
+}: ShownFields & { repeat?: never }): EventFormValues => ({
   ...fields,
   ...time,
   location: location ?? "",
@@ -51,7 +56,7 @@ export const dateFormValuesOf = ({
   event: { title, color, location, description },
   startsAt,
   endsAt,
-}: ShownDate<DatedEvent & EventFields>): EventFormValues =>
+}: ShownDate<DatedEvent & ShownFields>): EventFormValues =>
   eventFormValuesOf({
     title,
     color,

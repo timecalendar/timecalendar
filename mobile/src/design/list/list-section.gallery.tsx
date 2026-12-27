@@ -80,6 +80,36 @@ function TitledFixture() {
   return <Page>{(onPress) => <TitledRows onPress={onPress} />}</Page>
 }
 
+function ElementFooterFixture() {
+  const { t } = useTranslation()
+  return (
+    <Page>
+      {(onPress) => (
+        <ListSection
+          testID="gallery-list-section-element-footer"
+          footer={
+            <View style={styles.footerLines}>
+              <ThemedText type="label">
+                {t("gallery.listSection.footerStrong")}
+              </ThemedText>
+              <ThemedText type="footnote" tone="secondary">
+                {t("gallery.listSection.footerDetail")}
+              </ThemedText>
+            </View>
+          }
+        >
+          <ListRow
+            label={t("gallery.listRow.label")}
+            trailing="chevron"
+            onPress={onPress}
+            testID="gallery-list-section-element-footer-row"
+          />
+        </ListSection>
+      )}
+    </Page>
+  )
+}
+
 function SingleFixture() {
   const { t } = useTranslation()
   return (
@@ -272,6 +302,7 @@ function HeaderDetailFixture() {
 }
 
 const styles = StyleSheet.create({
+  footerLines: { gap: Spacing.half },
   headerGap: { marginTop: Spacing.four },
   scroll: { paddingTop: Spacing.four },
   fill: { flex: 1 },
@@ -284,6 +315,7 @@ const meta: GalleryMeta<ListSectionProps> = {
   component: ListSection,
   stories: [
     "Titled",
+    "ElementFooter",
     "Single",
     "LoneAction",
     "SeamComparison",
@@ -297,6 +329,11 @@ export default meta
 export const Titled: Story = {
   name: "gallery.listSection.story.titled",
   render: () => <TitledFixture />,
+}
+
+export const ElementFooter: Story = {
+  name: "gallery.listSection.story.elementFooter",
+  render: () => <ElementFooterFixture />,
 }
 
 export const Single: Story = {

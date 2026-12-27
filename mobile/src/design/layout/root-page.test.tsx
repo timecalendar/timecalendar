@@ -143,6 +143,8 @@ describe("RootPage surface", () => {
     ["light", "plain", Colors.light.background],
     ["light", "grouped", Colors.light.backgroundGrouped],
     ["dark", "grouped", Colors.dark.backgroundGrouped],
+    ["light", "sheet", Colors.light.backgroundSheet],
+    ["dark", "sheet", Colors.dark.backgroundSheet],
   ] as const)(
     "paints the %s %s canvas",
     async (scheme, surface, background) => {

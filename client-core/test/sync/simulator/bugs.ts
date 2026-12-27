@@ -1,7 +1,14 @@
 import { type Plugin, runnerImport } from "vite"
 import { type App, loadOldApp } from "./apps"
+import { ASKED_AGAIN_BUGS } from "./askedAgainBugs"
+import { GONE_WITH_EVENT_BUGS } from "./goneWithEventBugs"
+import { BOTH_TEXTS_BUGS } from "./bothTextsBugs"
+import { EXCUSE_BUGS } from "./excuseBugs"
+import { SHOWN_TASK_BUGS } from "./shownTaskBugs"
+import { WITH_EVENT_BUGS } from "./withEventBugs"
 import { MOVED_TO_DELETED_BUGS } from "./movedToDeletedBugs"
 import { SERIES_BUGS } from "./seriesBugs"
+import { SERIES_EDIT_BUGS } from "./seriesEditBugs"
 import type { WorldOptions } from "./world"
 
 // The 54 bugs of the research (X06, `sim/x06-mutants.ts`), planted again in the
@@ -85,8 +92,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "seen: Math.max(position, getOwnVersion(rows, field))",
-        "seen: position",
+        "          getOwnVersion(own, field),\n        ),",
+        "          isRepair ? getOwnVersion(own, field) : 0,\n        ),",
       ],
     ],
   },
@@ -277,7 +284,11 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     name: "movedTask",
     what: "an event is deleted with a task that was moved to it, and nobody says so",
     research: [],
-    patches: [[SERVER, '...(item === items[0] ? [] : ["owner"]),', ""]],
+    patches: [
+      [SERVER, '...(item === items[0] ? [] : ["owner"]),', ""],
+      // The list of tasks says so too.
+      [SERVER, "        isNotShown(item) ||\n", ""],
+    ],
   },
   {
     name: "creation",
@@ -339,8 +350,8 @@ export const RESEARCH_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "        at: now,\n        seen: Math.max",
-        "        at: rows.find((row) => isAbout(row, field))?.at ?? now,\n        seen: Math.max",
+        "at: isRepair ? getRepairTime(before) : now,",
+        "at: isRepair ? getRepairTime(before) : (rows.find((row) => isAbout(row, field))?.at ?? now),",
       ],
     ],
   },
@@ -420,8 +431,63 @@ export const RESEARCH_BUGS: readonly Bug[] = [
 
 /** Rules that are newer than the research: the contract, and what was found here. */
 export const NEW_BUGS: readonly Bug[] = [
+  {
+    name: "replacedIsOlder",
+    what: "a copied phone hears that a newer text won, although the item is deleted",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        'const isGone = change.delete || result.status === "gone"',
+        "const isGone = change.delete",
+      ],
+    ],
+  },
   ...SERIES_BUGS,
+  ...SERIES_EDIT_BUGS,
   ...MOVED_TO_DELETED_BUGS,
+  ...WITH_EVENT_BUGS,
+  ...SHOWN_TASK_BUGS,
+  ...ASKED_AGAIN_BUGS,
+  ...GONE_WITH_EVENT_BUGS,
+  ...EXCUSE_BUGS,
+  ...BOTH_TEXTS_BUGS,
+  {
+    name: "saysNothingNew",
+    what: "a device that hears of a restore offers nothing that it did not offer before",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/compare.ts",
+        "    now,\n  })\n  return {\n    sheet: null,",
+        "    now,\n  })\n  if (isRestored) for (const one of plan.offers) if (!device.offers.some((old) => keyOf(old) === keyOf(one))) plan.dropOffer(one)\n  return {\n    sheet: null,",
+      ],
+    ],
+  },
+  {
+    name: "oldLineTakesNewOne",
+    what: "a text that the student asked for loses, and its new line ends with the first one, after 30 days",
+    research: [],
+    patches: [
+      [
+        "src/sync/engine/offers.ts",
+        "      if (!isAwaited(items, getSending(queue))) draft.dropOffer(offer)\n",
+        "      if (!isAwaited(items, getSending(queue))) {\n        draft.dropOffer(offer)\n        if (Date.parse(before.now) - Date.parse(offer.offeredAt) > DAYS_OFFERED * DAY) for (const one of draft.offers) if (!one.restored) draft.dropOffer(one)\n      }\n",
+      ],
+    ],
+  },
+  {
+    name: "forgetsAfterRestore",
+    what: "a device forgets a text it was told of, because the server was restored since",
+    research: [],
+    patches: [
+      [
+        "src/sync/comparison/compare.ts",
+        "  })\n  sendMissing(plan, account)\n",
+        "  })\n  sendMissing(plan, account)\n  if (isRestored) for (const one of device.offers) plan.dropOffer(one)\n",
+      ],
+    ],
+  },
   {
     name: "stateNotRead",
     what: "a tab reads the queue again, and goes on saying what it said before",
@@ -587,8 +653,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "(isFull || plan.differences.length > 0) && !device.setAside",
-        "isFull || plan.differences.length > 0",
+        "(isFull || differences.length > 0) && !device.setAside",
+        "isFull || differences.length > 0",
       ],
     ],
   },
@@ -635,8 +701,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "  const local = draft.record(ref)?.fields\n  const rows",
-        "  discarded = undefined\n  const local = draft.record(ref)?.fields\n  const rows",
+        "  const { kind, record, discarded } = marker\n",
+        "  const { kind, record, discarded } = (marker = { ...marker, discarded: undefined })\n",
       ],
     ],
   },
@@ -671,8 +737,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(isLeftOut(ref, name) && !isOffered(item, ref))",
-        "false",
+        "return isLeftOut(ref, text[0]) && !isOffered",
+        "return false",
       ],
     ],
   },
@@ -683,8 +749,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(isLeftOut(ref, name) && !isOffered(item, ref))",
-        "!isOffered(item, ref)",
+        "return isLeftOut(ref, text[0]) && !isOffered",
+        "return !isOffered",
       ],
     ],
   },
@@ -710,8 +776,8 @@ export const NEW_BUGS: readonly Bug[] = [
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(isLeftOut(ref, name) && !isOffered(item, ref))",
-        "isLeftOut(ref, name)",
+        "return isLeftOut(ref, text[0]) && !isOffered",
+        "return isLeftOut(ref, text[0])",
       ],
     ],
   },
@@ -842,6 +908,18 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "addedAgainNow",
+    what: "a calendar added again sends its waiting creation with the time of now",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/queueEdit.ts`,
+        "  if (creation)\n    return [\n      ...createAgain(creation, rows,",
+        "  if (creation)\n    return [\n      ...createAgain({ ...creation, at: now }, rows,",
+      ],
+    ],
+  },
+  {
     name: "leftBehind",
     what: "an edit refused with its creation stays refused when that one goes again",
     research: [],
@@ -901,9 +979,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     name: "ownText",
     what: "a text not sent yet is not offered back when its item is deleted",
     research: [],
-    patches: [
-      [`${ENGINE}/offers.ts`, "Object.keys(own).some(isMissed)", "false"],
-    ],
+    patches: [[`${ENGINE}/offers.ts`, "|| hasTextBeside(kind, own, {})", ""]],
   },
   {
     name: "forgetsOwn",
@@ -924,8 +1000,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         SERVER,
-        "        (name) =>\n          (item.fields[name]?.version ?? 0) >",
-        '        (name) =>\n          name !== "location" &&\n          (item.fields[name]?.version ?? 0) >',
+        "(name) =>\n            (item.fields[name]?.version ?? 0) >",
+        '(name) =>\n            name !== "location" &&\n            (item.fields[name]?.version ?? 0) >',
       ],
     ],
   },
@@ -1095,8 +1171,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "row.fields.every((field) => fields.includes(field))",
-        "row.fields.length >= 0",
+        "rows.filter((row) => isWithin(row, fields))",
+        "rows.filter((row) => row.fields.length >= 0)",
       ],
     ],
   },
@@ -1524,8 +1600,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "closed: !isNew && olds.every(({ closed }) => closed)",
-        "closed: olds.every(({ closed }) => closed)",
+        "closed: !isNew && olds.every(isShut)",
+        "closed: olds.every(isShut)",
       ],
     ],
   },
@@ -1546,7 +1622,11 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     what: "a new text of a task has the days that are left of its line",
     research: [],
     patches: [
-      [`${ENGINE}/earlierOffers.ts`, "offeredAt: isNew", "offeredAt: false"],
+      [
+        `${ENGINE}/earlierOffers.ts`,
+        "isNew || isAsked || isLost\n",
+        "isAsked || isLost\n",
+      ],
     ],
   },
   {
@@ -1568,12 +1648,12 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/earlierOffers.ts`,
-        "const record = getEarlierId(present)",
-        "const record = crypto.randomUUID()",
+        "? getEarlierId(present)\n      : getFreeId(present, offers)",
+        "? crypto.randomUUID()\n      : crypto.randomUUID()",
       ],
       [
         `${ENGINE}/earlierOffers.ts`,
-        "const record = getEarlierId(item)",
+        "const record = getFreeId(item, others)",
         "const record = crypto.randomUUID()",
       ],
     ],
@@ -1633,7 +1713,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "isFull || plan.differences.length > 0",
+        "isFull || differences.length > 0",
         "isFull",
       ],
     ],
@@ -1663,8 +1743,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "(isFull || plan.differences.length > 0) && !device.setAside",
-        "isFull && plan.differences.length === 0 && !device.setAside",
+        "(isFull || differences.length > 0) && !device.setAside",
+        "isFull && differences.length === 0 && !device.setAside",
       ],
     ],
   },
@@ -1819,8 +1899,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/queueEdit.ts`,
-        "seen: Math.max(position, getOwnVersion(rows, field))",
-        "seen: getOwnVersion(rows, field)",
+        "Math.min(getSeen(position, own), ",
+        "Math.min(isRepair ? getSeen(position, own) : 0, ",
       ],
     ],
   },
@@ -2062,8 +2142,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "      record: getEarlierId(item),\n      fields: {",
-        "      record: getEarlierId({ ...item, record: offer.record }),\n      fields: {",
+        "record: getFreeId(item, offers, isTaken)",
+        "record: getFreeId({ ...item, record: offer.record }, offers, isTaken)",
       ],
     ],
   },
@@ -2366,14 +2446,26 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "refusedBackExpires",
+    what: "the line of a text that was brought back ends after 30 days, while the account refuses it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "!isAwaited(getItems(offer), awaited)",
+        "!isAwaited(getItems(offer), refs)",
+      ],
+    ],
+  },
+  {
     name: "orphanWithoutText",
     what: "an event is gone, and its line has its task without the text typed here",
     research: [],
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "...discarded, ...typed }",
-        "...discarded, ...typed, ...(!discarded && rows.length > 1 && { text: null }) }",
+        "...discarded, ...replacing }",
+        "...discarded, ...replacing, ...(!discarded && rows.length > 1 && { text: null }) }",
       ],
     ],
   },
@@ -2500,6 +2592,40 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "oldTaskLines",
+    what: "a comparison ends the line of a task that got a newer text meanwhile",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        "const joined = plan.offers.filter(",
+        "const joined = linesBefore.filter(",
+      ],
+      [
+        `${COMPARISON}/deletions.ts`,
+        "  const offered = new Set<string>()\n",
+        `  const linesBefore = plan.offers
+  const offered = new Set<string>()
+`,
+      ],
+    ],
+  },
+  {
+    name: "oldLineDate",
+    what: "a comparison gives a new text the date of a line that is over",
+    research: [],
+    patches: [
+      [
+        `${COMPARISON}/deletions.ts`,
+        `  const findOffer = (key: string): OfferedText | undefined =>
+    plan.offers.find(`,
+        `  const once = plan.offers
+  const findOffer = (key: string): OfferedText | undefined =>
+    once.find(`,
+      ],
+    ],
+  },
+  {
     name: "mixedWithLine",
     what: "a comparison puts the note of an earlier line into the line of the other text",
     research: [],
@@ -2518,8 +2644,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "(name) => isMissed(name) && !(name in typed)",
-        "(name) => isMissed(name) && !(name in typed) && discarded[name] !== undefined",
+        "hasTextBeside(kind, own, replacing)",
+        "Object.keys(own).some((name) => !(name in replacing) && discarded[name] !== undefined)",
       ],
       [
         `${ENGINE}/offers.ts`,
@@ -2820,8 +2946,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "device.setAside ? plan.differences : []",
-        "plan.differences",
+        "device.setAside ? differences : []",
+        "differences",
       ],
     ],
   },
@@ -3230,7 +3356,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
       ],
       [
         WORLD,
-        `          this.#applyOf(device, process, operations, revision),
+        `          this.#applyOf(device, process, { operations, revision, decidedAt }),
         )`,
         `          (async () => {
             if (this.#saving.get(disk) < 2 || process.isStudent) return operations
@@ -3241,7 +3367,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
               .filter((one) => deleted.some((row) => keyOf(row) === keyOf(one)))
               .map(({ kind, record, fields }) => ({ do: "put", kind, record, fields }))
             return [...operations, ...back]
-          })().then((all) => this.#applyOf(device, process, all, revision)),
+          })().then((all) => this.#applyOf(device, process, { operations: all, revision, decidedAt })),
         ).finally(() => this.#saving.set(disk, this.#saving.get(disk) - 1))`,
       ],
     ],
@@ -3367,8 +3493,8 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${COMPARISON}/compare.ts`,
-        "followMergedCalendars(plan, account)\n  applyDeletions",
-        "applyDeletions",
+        "followMergedCalendars(plan, account)\n  plan.keepSides(account)\n  applyDeletions",
+        "plan.keepSides(account)\n  applyDeletions",
       ],
     ],
   },
@@ -3597,6 +3723,30 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     ],
   },
   {
+    name: "comesBackWithoutNote",
+    what: "[Restaurer] brings an event back without its note",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "  draft.put({ ...ref, fields })",
+        "  const { description, ...rest } = fields\n  draft.put({ ...ref, fields: description ? { ...rest, description: null } : fields })",
+      ],
+    ],
+  },
+  {
+    name: "comesBackAlone",
+    what: "[Restaurer] brings the first item of a line back, and leaves the others in it",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/offers.ts`,
+        "for (const item of missing) restore(item, getRestoredId(item))",
+        "for (const item of missing.slice(0, 1)) restore(item, getRestoredId(item))",
+      ],
+    ],
+  },
+  {
     name: "partHidden",
     what: "a line is in no list, although a part of it could not come back",
     research: [],
@@ -3611,7 +3761,7 @@ import { getEarlierId } from "../engine/earlierOffers"`,
     patches: [
       [
         `${ENGINE}/offers.ts`,
-        "if (offer.restored) return !isAwaited(getItems(offer), refs)",
+        "if (offer.restored) return !isAwaited(getItems(offer), awaited)",
         "if (offer.restored) return true",
       ],
     ],
@@ -3649,6 +3799,11 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/offers.ts`,
         "snapshot.queue.filter(({ refused }) => refused.length === 0)",
         "snapshot.queue.filter(\n      ({ refused, accepted }) => refused.length === 0 && accepted === null,\n    )",
+      ],
+      [
+        `${ENGINE}/offers.ts`,
+        "getSending(hasAccount(snapshot.memory) ? snapshot.queue : [])",
+        "getSending(\n    (hasAccount(snapshot.memory) ? snapshot.queue : []).filter(\n      ({ accepted }) => accepted === null,\n    ),\n  )",
       ],
     ],
   },
@@ -3701,6 +3856,20 @@ import { getEarlierId } from "../engine/earlierOffers"`,
         `${ENGINE}/offers.ts`,
         "else if (left !== offer)",
         "else if (left === offer)",
+      ],
+    ],
+  },
+  {
+    name: "noteIsTitle",
+    what: "a note that is sent takes the place of the title too",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/request.ts`,
+        "return value === undefined ? [] : [[field, value] as const]",
+        `if (value && field === "description")
+        return [[field, value] as const, ["title", value] as const]
+      return value === undefined ? [] : [[field, value] as const]`,
       ],
     ],
   },
@@ -3791,6 +3960,44 @@ import { getEarlierId } from "../engine/earlierOffers"`,
       ],
     ],
   },
+  {
+    name: "signInDrops",
+    what: "a device that signs in again to the same account throws away the edits that waited",
+    research: [],
+    patches: [
+      [
+        `${ENGINE}/fullDownload.ts`,
+        "    ? { device: input.device, operations: [] }",
+        `    ? memory.status === "on"
+      ? { device: input.device, operations: [] }
+      : {
+          device: { ...input.device, queue: [] },
+          operations: [
+            {
+              do: "unqueue" as const,
+              ids: input.device.queue.map(({ id }) => id),
+            },
+          ],
+        }`,
+      ],
+    ],
+  },
+  {
+    name: "eventNotKept",
+    what: "the account says that it took an event whose task came first, and does not keep it",
+    research: [],
+    patches: [
+      [
+        SERVER,
+        "    const isSeveral = Object.keys(fields).length > 1 && older.length > 0",
+        `    const isOnIt = (one: Stored) =>
+      isLive(one) && ownerEventOf(valuesOf(one)) === record
+    if (!present && [...this.#account.records.values()].some(isOnIt))
+      this.#account.records.delete(keyOf(kind, record))
+    const isSeveral = Object.keys(fields).length > 1 && older.length > 0`,
+      ],
+    ],
+  },
 ]
 
 /** Puts the bug in the code while it is loaded. The files stay as they are. */
@@ -3816,6 +4023,8 @@ export function plant({ name, patches }: Bug) {
   return { plugin, check }
 }
 
+const OTHER_BUGS: readonly Bug[] = []
+
 /** The scripts that see the bug: the first one, or all of these. */
 export async function findBug(
   bug: Bug,
@@ -3833,8 +4042,16 @@ export async function findBug(
   const getOldApp = () => (oldApp ??= loadOldApp([plugin]))
   // The scripts written for one bug are the last ones. Those of repeating events load an
   // older app too: they go first for their own bugs, and last for the others.
-  const isFirst = ({ name }: { name: string }) =>
-    name.startsWith("series:") === SERIES_BUGS.includes(bug)
+  const getGroup = ({ name }: { name: string }) =>
+    name.startsWith("dates:")
+      ? SERIES_EDIT_BUGS
+      : name.startsWith("series:")
+        ? SERIES_BUGS
+        : OTHER_BUGS
+  const own =
+    [SERIES_EDIT_BUGS, SERIES_BUGS].find((bugs) => bugs.includes(bug)) ??
+    OTHER_BUGS
+  const isFirst = (one: { name: string }) => getGroup(one) === own
   const all = ALL_CASES.toReversed()
   const last = all.filter((one) => !isFirst(one))
   const scripts = [...all.filter(isFirst), ...last]

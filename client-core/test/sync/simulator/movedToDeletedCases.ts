@@ -68,22 +68,28 @@ const devices = (
   name: string,
   actions: readonly Action[],
   { check, ...more }: Partial<Omit<Case, "name" | "script">>,
+  settings: Partial<Script> = {},
 ) =>
   define(
     `move to a deleted event: ${name}`,
-    script([EVENT, TASK], 0, [
-      add(0, event),
-      add(0, event),
-      add(0, event),
-      named(HERE, "Here"),
-      named(THERE, "There"),
-      named(ELSEWHERE, "Elsewhere"),
-      add(0, task, HERE),
-      write(0, "old"),
-      sync(0),
-      sync(1),
-      ...actions,
-    ]),
+    script(
+      [EVENT, TASK],
+      0,
+      [
+        add(0, event),
+        add(0, event),
+        add(0, event),
+        named(HERE, "Here"),
+        named(THERE, "There"),
+        named(ELSEWHERE, "Elsewhere"),
+        add(0, task, HERE),
+        write(0, "old"),
+        sync(0),
+        sync(1),
+        ...actions,
+      ],
+      settings,
+    ),
     { check: check ?? null, ...more },
   )
 
@@ -130,7 +136,7 @@ const deletedSinceTheBackUp = (...others: readonly Action[]) => [
 ]
 
 /** The task is live in this account and on these devices, on an event that nobody has. */
-const isAlone =
+export const isAlone =
   (account: number, ...on: readonly number[]) =>
   ({ accounts, devices: shown }: End): void => {
     for (const records of [
@@ -321,6 +327,22 @@ export const MOVED_TO_DELETED: readonly Case[] = [
       sync(1),
     ],
     { check: bothOffer("old") },
+  ),
+  devices(
+    "a move sent again after a restore by a phone that only received it",
+    [
+      backUpServer,
+      moveTo(0, THERE),
+      sync(0),
+      sync(2),
+      restoreServer,
+      ...deletedThere,
+      sync(2),
+      sync(0),
+      sync(1),
+    ],
+    { check: bothOffer("old") },
+    { devices: 3 },
   ),
   devices(
     "a move sent again after a restore loses to one of another device",

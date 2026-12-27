@@ -9,6 +9,7 @@ import {
   dayShown,
   isShownBy,
   moveRule,
+  newNameOf,
   readChange,
   type TypedChange,
   withParts,
@@ -112,10 +113,12 @@ function seriesAfter(
  * that is counted from the day of the form, from that day on.
  */
 function isSameOnForm(
-  { series, day }: DateOfSeries,
-  { onForm, day: from }: TypedChange,
+  opened: DateOfSeries,
+  typed: TypedChange,
   { rest, all }: Record<"rest" | "all", Series<SeriesEvent>>,
 ): boolean {
+  const { series, day, own } = opened
+  const { onForm, day: from } = typed
   if (!gives(all, nameOf(all.repeat, numberOfDay(rest.repeat.from))))
     return false
   // Between the day of the form and the open date, only one that starts by then has dates.
@@ -123,8 +126,11 @@ function isSameOnForm(
   if (rest.first <= shown) return true
   // The open date is the one of the series on the day of the form, or shows beside it.
   const isOne = from === shown && isShownBy(all, onForm)
+  // An event of its own that keeps its old name still hides the old day.
+  const isKept = own !== null && newNameOf(opened, typed, all) === null
   for (const number of daysOfRule(all.repeat, shown, numberOf(series, day))) {
     const name = nameOf(all.repeat, number)
+    if (isKept && name === day) continue
     // The open date leaves its old day, which "all" gives again.
     const isOpen = isOne && number === shown
     const isGiven = !isOpen && !all.hidden.has(name)

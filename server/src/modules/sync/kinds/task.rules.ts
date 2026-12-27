@@ -50,6 +50,15 @@ export const taskRules: KindRules<TaskFields> = {
         })
         return { status: "gone", version }
       },
+
+      // The student deleted its event, and never saw that another device had moved the
+      // task elsewhere later. The change has the time of its own move to that event.
+      insteadOfDeletion: ({ isWithEvent }, present, { win }) => {
+        const { owner } = present.fields
+        if (!isWithEvent || "owner" in win(present, { owner })) return null
+        const { version } = present.fieldVersions.owner
+        return { status: "older", version }
+      },
     }
   },
 }

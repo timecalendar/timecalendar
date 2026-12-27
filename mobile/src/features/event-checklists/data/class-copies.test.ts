@@ -5,13 +5,13 @@ import {
   commitSync,
   replaceAll,
 } from "@/features/calendar/data/sync/repository"
-import { remove } from "@/features/personal-events/data"
 import {
   clearAppDatabase,
   dump,
   migrateAppDatabase,
 } from "@/test-support/app-database"
 import type { NodeExpoDatabase } from "@/test-support/node-expo-sqlite"
+import { deleteEvent } from "@/test-support/personal-event-edits"
 import {
   classRow,
   insertCalendars,
@@ -206,7 +206,7 @@ describe("the tasks of the old app", () => {
   it("still wait for it after the student removed one and took that back", async () => {
     insertCalendars("cal-1")
     importOne()
-    undoTaskEdit(removeTask("t1"))
+    undoTaskEdit(removeTask("t1"), "Europe/Paris")
     await commitSync([algebra])
     expect(placeOf("t1")).toBe(1)
   })
@@ -232,7 +232,7 @@ describe("the tasks of the old app", () => {
     expect(ownerOf("t1")).toBeNull()
     expect(placeOf("t1")).toBe("personalEvent")
     await commitSync([algebra])
-    await remove("C-1")
+    await deleteEvent({ uid: "C-1" })
     expect(ownerOf("t1")).toMatchObject({ class: { uid: "C-1" } })
     expect(placeOf("t1")).toBe(1)
   })
@@ -272,7 +272,7 @@ it("leaves the task where the student put it, and undo brings the old class back
   await commitSync([chemistry("C-2"), algebra])
   expect(readTasks().byEvent.get("C-2")?.[0]?.item.uuid).toBe("t1")
 
-  undoTaskEdit(undo)
+  undoTaskEdit(undo, "Europe/Paris")
   expect(readTasks().byEvent.get("C-1")?.[0]?.item.uuid).toBe("t1")
 })
 
@@ -306,7 +306,7 @@ describe("an old task whose id is the one of a class and of an event", () => {
     insertClasses(algebra)
     insertPersonalEvent("C-1")
     insertOldTask("t1", "C-1")
-    await remove("C-1")
+    await deleteEvent({ uid: "C-1" })
     expect(readTaskRows().has("t1")).toBe(true)
   })
 })

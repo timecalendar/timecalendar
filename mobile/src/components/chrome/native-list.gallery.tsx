@@ -2,6 +2,9 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import {
+  AndroidDateButtonContent,
+  AndroidIconTextButtonContent,
+  AndroidNumberFieldContent,
   NativeList,
   NativeListAlert,
   NativeListChoiceRow,
@@ -243,6 +246,88 @@ function RadioDialogFixture() {
   )
 }
 
+/** An answer with a field of its own, which shows while it is picked. */
+function DialogFieldsFixture() {
+  const { t } = useTranslation()
+  const [isOpen, setOpen] = useState(true)
+  const [kind, setKind] = useState<"date" | "times">("times")
+  const [times, setTimes] = useState(10)
+  const date = t("gallery.nativeList.navigation.value")
+  return (
+    <>
+      <NativeList>
+        <NativeListSection>
+          <NativeListRow
+            kind="action"
+            label={t("gallery.nativeList.action.label")}
+            onPress={() => setOpen(true)}
+            testID="gallery-native-list-fields-open"
+          />
+        </NativeListSection>
+      </NativeList>
+      <NativeListRadioDialog
+        visible={isOpen}
+        title={t("personalEvents.repeat.end.label")}
+        cancelLabel={t("gallery.nativeList.dialog.cancel")}
+        confirmLabel={t("personalEvents.repeat.end.apply")}
+        value={kind}
+        options={[
+          {
+            value: "date",
+            label: t("personalEvents.repeat.end.date"),
+            hint: [
+              {
+                text: t("personalEvents.repeat.end.endBeforeStart"),
+                isError: true,
+              },
+            ],
+            content: (
+              <>
+                <AndroidDateButtonContent
+                  label={t("personalEvents.repeat.end.until")}
+                  value={date}
+                  onPress={() => setOpen(false)}
+                  testID="gallery-native-list-fields-day"
+                />
+                <AndroidIconTextButtonContent
+                  icon="today"
+                  label={t("personalEvents.repeat.end.lastClass", { date })}
+                  onPress={() => setOpen(false)}
+                  testID="gallery-native-list-fields-last-class"
+                />
+              </>
+            ),
+          },
+          {
+            value: "times",
+            label: t("personalEvents.repeat.end.times"),
+            hint: [{ text: t("personalEvents.repeat.end.last"), strong: date }],
+            content: (
+              <AndroidNumberFieldContent
+                label={t("personalEvents.repeat.end.times")}
+                value={times}
+                onChange={setTimes}
+                min={1}
+                max={365}
+                format={(count) =>
+                  t("personalEvents.repeat.end.count", { count })
+                }
+                decreaseLabel={t("personalEvents.repeat.end.decrease")}
+                increaseLabel={t("personalEvents.repeat.end.increase")}
+                testID="gallery-native-list-fields-count"
+              />
+            ),
+          },
+        ]}
+        testID="gallery-native-list-fields"
+        onPick={setKind}
+        onDismiss={() => setOpen(false)}
+        onSelect={() => setOpen(false)}
+      />
+    </>
+  )
+}
+
 function LongStringsFixture() {
   const { t } = useTranslation()
   const [switchOn, setSwitchOn] = useState(true)
@@ -307,6 +392,7 @@ const meta: GalleryMeta<NativeListRowProps> = {
     "Choices",
     "HeaderAndAlert",
     "RadioDialog",
+    "DialogFields",
     "LongStrings",
   ],
 }
@@ -342,6 +428,12 @@ export const RadioDialog: Story = {
   name: "gallery.nativeList.story.radioDialog",
   platforms: ["android"],
   render: () => <RadioDialogFixture />,
+}
+
+export const DialogFields: Story = {
+  name: "gallery.nativeList.story.dialogFields",
+  platforms: ["android"],
+  render: () => <DialogFieldsFixture />,
 }
 
 export const LongStrings: Story = {
