@@ -1,13 +1,12 @@
 import Typography from "@mui/material/Typography"
 import type { ReactNode } from "react"
 
-type PageTextProps = { muted?: boolean; children: ReactNode }
-
-export const PageText = ({ muted, children }: PageTextProps) => (
+/** A quiet line in the middle of the page. */
+export const PageText = ({ children }: { children: ReactNode }) => (
   <Typography
-    variant={muted ? "body2" : "body1"}
-    color={muted ? "fg.muted" : undefined}
-    sx={{ overflowWrap: "anywhere" }}
+    component="div"
+    color="fg.muted"
+    sx={{ textAlign: "center", overflowWrap: "anywhere" }}
   >
     {children}
   </Typography>

@@ -2,7 +2,6 @@ import type { PageProps } from "../KcContext"
 import { CancelAction } from "../components/CancelAction"
 import { Field } from "../components/Field"
 import { PageLayout } from "../components/PageLayout"
-import { PageText } from "../components/PageText"
 import { PostForm } from "../components/PostForm"
 import { ServerMessage } from "../components/ServerMessage"
 import { SignOutOthers } from "../components/SignOutOthers"
@@ -34,8 +33,8 @@ export const EmailAddressPage = ({
     <PageLayout
       i18n={i18n}
       title={msgStr(changes ? "updateEmailTitle" : "tcEmailTitle")}
+      text={!changes && msgStr("tcEmailBody")}
     >
-      {!changes && <PageText>{msgStr("tcEmailBody")}</PageText>}
       {!error && <ServerMessage kcContext={kcContext} />}
       <PostForm action={kcContext.url.loginAction}>
         <Field

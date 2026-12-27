@@ -17,7 +17,7 @@ export const PageLink = ({ href, onClick, children }: PageLinkProps) => {
       sx={{
         display: "inline-flex",
         alignItems: "center",
-        alignSelf: "flex-start",
+        alignSelf: "center",
         minHeight: 44,
         typography: "body1",
         fontWeight: 600,

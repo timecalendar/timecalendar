@@ -55,18 +55,20 @@ export const RegisterPage = ({
           errorId={taken ? "address-taken" : undefined}
           autoFocus={Boolean(error)}
         />
-        <PageText muted>
-          <Link
-            href={msgStr("tcPrivacyPolicyUrl")}
-            target="_blank"
-            rel="noopener"
-          >
-            {msgStr("tcPrivacyPolicy")}
-          </Link>
-        </PageText>
         <SubmitButton>{msgStr("tcSendLink")}</SubmitButton>
       </PostForm>
       <PageLink href={url.loginUrl}>{msgStr("tcHaveAccount")}</PageLink>
+      <PageText>
+        <Link
+          href={msgStr("tcPrivacyPolicyUrl")}
+          target="_blank"
+          rel="noopener"
+          variant="body2"
+          color="inherit"
+        >
+          {msgStr("tcPrivacyPolicy")}
+        </Link>
+      </PageText>
     </PageLayout>
   )
 }

@@ -1,10 +1,10 @@
-import Box from "@mui/material/Box"
 import type { PageProps } from "../KcContext"
 import { Field } from "../components/Field"
 import { PageLink } from "../components/PageLink"
 import { PageText } from "../components/PageText"
 import { PasswordField } from "../components/PasswordField"
 import { PostForm } from "../components/PostForm"
+import { QuietLine } from "../components/QuietLine"
 import { SubmitButton } from "../components/SubmitButton"
 import { forget, recall, remember } from "../lib/tabMemory"
 
@@ -58,12 +58,12 @@ export const LoginForm = ({
       />
       <SubmitButton>{msgStr("tcSignIn")}</SubmitButton>
       {resetLink && (
-        <Box>
+        <QuietLine>
           {backFromEmail && <PageText>{msgStr("tcNotChosenYet")}</PageText>}
           <PageLink href={resetLink}>
             {msgStr(backFromEmail ? "tcChoosePassword" : "tcForgotPassword")}
           </PageLink>
-        </Box>
+        </QuietLine>
       )}
     </PostForm>
   )

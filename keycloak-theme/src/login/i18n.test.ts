@@ -19,7 +19,12 @@ const { fr, en } = written
 const holes = (text: string) => (text.match(/\{\d\}/g) ?? []).toSorted()
 
 // A name or a hole to fill reads the same in both languages.
-const SAME = ["loginTitle", "loginTitleHtml", "confirmEmailAddressVerification"]
+const SAME = [
+  "loginTitle",
+  "loginTitleHtml",
+  "confirmEmailAddressVerification",
+  "federatedIdentityConfirmLinkMessage",
+]
 
 it("has every text in French and in English", () => {
   expect(Object.keys(fr).length).toBeGreaterThan(150)

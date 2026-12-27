@@ -3,17 +3,32 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { type ReactNode, useEffect } from "react"
 import type { I18n } from "../i18n"
+import {
+  SymbolTile,
+  type SymbolTileProps,
+} from "@timecalendar/design/components"
 import { Brand } from "./Brand"
 import { LanguageLinks } from "./LanguageLinks"
+import { PageText } from "./PageText"
 
 type PageLayoutProps = {
   i18n: I18n
+  /** On a page that says one thing: how it went, before any word. */
+  symbol?: Pick<SymbolTileProps, "icon" | "tone">
   title: string
+  /** One short sentence, or whose account this is. */
+  text?: ReactNode
   children?: ReactNode
 }
 
 /** The page itself on a phone, a card in the middle of a larger screen. */
-export const PageLayout = ({ i18n, title, children }: PageLayoutProps) => {
+export const PageLayout = ({
+  i18n,
+  symbol,
+  title,
+  text,
+  children,
+}: PageLayoutProps) => {
   useEffect(() => {
     document.title = `${title} - TimeCalendar`
   }, [title])
@@ -44,14 +59,30 @@ export const PageLayout = ({ i18n, title, children }: PageLayoutProps) => {
         }}
       >
         <Brand />
-        <Stack useFlexGap spacing={5} sx={{ mt: 7 }}>
-          <Typography
-            component="h1"
-            variant="h2"
-            sx={{ fontSize: "1.5rem", overflowWrap: "anywhere" }}
+        <Stack useFlexGap spacing={5} sx={{ mt: 8 }}>
+          <Stack
+            useFlexGap
+            spacing={2}
+            sx={{ alignItems: "center", textAlign: "center" }}
           >
-            {title}
-          </Typography>
+            {symbol && (
+              <Box sx={{ mb: 2 }}>
+                <SymbolTile {...symbol} />
+              </Box>
+            )}
+            <Typography
+              component="h1"
+              variant="h2"
+              sx={{
+                fontSize: "1.5rem",
+                textWrap: "balance",
+                overflowWrap: "anywhere",
+              }}
+            >
+              {title}
+            </Typography>
+            {text && <PageText>{text}</PageText>}
+          </Stack>
           {children}
         </Stack>
       </Box>

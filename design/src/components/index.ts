@@ -43,6 +43,7 @@ export {
   type Provider,
   type ProviderButtonProps,
 } from "./ProviderLogos/ProviderButton"
+export { AppleLogo } from "./ProviderLogos/AppleLogo"
 export { GoogleLogo } from "./ProviderLogos/GoogleLogo"
 export { RowCard, type RowCardProps } from "./RowCard/RowCard"
 export { RowItem, type RowItemProps } from "./RowCard/RowItem"
