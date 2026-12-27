@@ -16,8 +16,9 @@ it("sets the background handler before the router, and records its call", async 
   const setHandler = jest.mocked(setBackgroundMessageHandler)
   setHandler.mockImplementation(() => void mockOrder.push("handler set"))
 
+  const { main } = jest.requireActual<{ main: string }>("../../../package.json")
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("../../../index")
+  require(`../../../${main}`)
 
   expect(mockOrder).toEqual(["JavaScript started", "handler set", "router"])
   await setHandler.mock.lastCall![1]({} as never)

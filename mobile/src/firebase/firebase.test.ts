@@ -249,8 +249,17 @@ describe("firebase messaging wrapper", () => {
     expect(result).toBe(unsubscribe)
   })
 
-  it("sets the background handler only when asked", () => {
-    expect(setBackgroundMessageHandler).not.toHaveBeenCalled()
+  it("sets no background handler when it is imported", () => {
+    jest.isolateModules(() => {
+      const messaging = jest.requireMock<
+        typeof import("@react-native-firebase/messaging")
+      >("@react-native-firebase/messaging")
+      jest.requireActual("@/firebase")
+      expect(messaging.setBackgroundMessageHandler).not.toHaveBeenCalled()
+    })
+  })
+
+  it("sets the background handler when asked", () => {
     const handler = jest.fn(() => Promise.resolve())
     setBackgroundMessageListener(handler)
     expect(setBackgroundMessageHandler).toHaveBeenCalledWith(
