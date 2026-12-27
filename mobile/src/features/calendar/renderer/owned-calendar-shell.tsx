@@ -15,6 +15,7 @@ import { Platform, StyleSheet, useWindowDimensions, View } from "react-native"
 import { GestureDetector } from "react-native-gesture-handler"
 import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 
+import { useFloatingTabBarCover } from "@/components/chrome"
 import {
   type AppLocale,
   type CalendarTimelineMode,
@@ -154,6 +155,7 @@ export function OwnedCalendarShell({
   const safeInsets = useContext(SafeAreaInsetsContext)
   const leftInset = safeInsets?.left ?? 0
   const rightInset = safeInsets?.right ?? 0
+  const tabBarCover = useFloatingTabBarCover()
   const space = { mode, firstWeekday }
   const anchorIndex = pageIndexOfInstant(space, anchor, displayZone)
   // The canvas reads its initial offset once, on mount: passing every settle's
@@ -167,6 +169,7 @@ export function OwnedCalendarShell({
     initialVerticalOffset,
     preserveInitialVerticalOffset,
     initialPixelsPerHour,
+    tabBarCover,
     onVerticalOffsetSettled,
     onZoomSettled,
     onTimelineAwayFromNowChange,

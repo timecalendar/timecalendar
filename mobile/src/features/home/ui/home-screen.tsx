@@ -1,12 +1,13 @@
 import { Stack } from "expo-router"
 import type { TFunction } from "i18next"
-import { useContext, useState } from "react"
+import { useContext, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Animated,
   Platform,
   Pressable,
   RefreshControl,
+  type ScrollView,
   StyleSheet,
   type StyleProp,
   View,
@@ -17,7 +18,9 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context"
 import {
   type HeaderToolbarAction,
   PaneHeader,
+  useFloatingTabBarCover,
   useHeaderActions,
+  useTabReselect,
 } from "@/components/chrome"
 import {
   ErrorNotice,
@@ -143,6 +146,9 @@ export function HomeScreen() {
   const fillsPage = isSetupAlone(home, accountLines)
   const tasks = useHomeTaskUndo()
   const pageInsets = pageContentInsets("largeTitle")
+  const tabBarCover = useFloatingTabBarCover()
+  const scroll = useRef<ScrollView>(null)
+  useTabReselect("home", () => scroll.current?.scrollTo({ y: 0 }))
   const ios = Platform.OS === "ios"
   const appTitle = t("app.name")
   const compactHeight = !isPane && heightClass === "short"
@@ -189,6 +195,7 @@ export function HomeScreen() {
           <>
             <Animated.ScrollView
               {...headerScrollProps(scrollsUnderHeader)}
+              ref={scroll}
               testID="home-scroll"
               style={styles.scroll}
               scrollEnabled={!fillsPage}
@@ -197,7 +204,7 @@ export function HomeScreen() {
               scrollEventThrottle={16}
               contentContainerStyle={[
                 styles.content,
-                { paddingBottom: pageInsets.paddingBottom },
+                { paddingBottom: pageInsets.paddingBottom + tabBarCover },
               ]}
               refreshControl={
                 home.mode === "agenda" ? (

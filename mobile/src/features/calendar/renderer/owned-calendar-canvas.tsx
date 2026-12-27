@@ -16,6 +16,7 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated"
 
+import { useFloatingTabBarCover } from "@/components/chrome"
 import { ThemedText } from "@/design"
 import {
   type AppLocale,
@@ -24,7 +25,7 @@ import {
   fullDayMinorMinutes,
   HOURS_COLUMN_WIDTH,
 } from "@/features/calendar/data"
-import { Layout, TypeRamp, useTheme } from "@/theme"
+import { TypeRamp, useTheme } from "@/theme"
 
 import {
   dayRowHeight,
@@ -33,6 +34,7 @@ import {
   useMinutePositionStyle,
 } from "./owned-calendar-geometry"
 import { PagerSlotsContext } from "./owned-calendar-pager-slot"
+import { SCROLL_CONTENT_BOTTOM_CLEARANCE } from "./owned-calendar-zoom"
 import { cappedLineHeight } from "./tile-text"
 
 // `00:00` is drawn once, by the date header's bottom border across both the
@@ -87,6 +89,7 @@ export const OwnedCalendarCanvas = memo(function OwnedCalendarCanvas({
   pager: HorizontalPager
 }) {
   const theme = useTheme()
+  const tabBarCover = useFloatingTabBarCover()
   const fullDayRowStyle = useAnimatedStyle(() => ({
     height: dayRowHeight(pixelsPerHour.get()),
   }))
@@ -151,7 +154,7 @@ export const OwnedCalendarCanvas = memo(function OwnedCalendarCanvas({
           )}
         </Animated.View>
         {Platform.OS === "android" && (
-          // Android's FAB floats over the canvas: a seamless clearance footer
+          // Android's FAB and tab bar float over the canvas: a seamless clearance footer
           // keeps late evening scrollable out from under it without exposing
           // an unstyled strip below midnight.
           <View
@@ -160,7 +163,10 @@ export const OwnedCalendarCanvas = memo(function OwnedCalendarCanvas({
             importantForAccessibility="no-hide-descendants"
             style={[
               styles.fabClearanceRow,
-              { backgroundColor: theme.calendarCanvas },
+              {
+                height: SCROLL_CONTENT_BOTTOM_CLEARANCE + tabBarCover,
+                backgroundColor: theme.calendarCanvas,
+              },
             ]}
           >
             <View
@@ -369,7 +375,6 @@ const styles = StyleSheet.create({
   viewport: { flex: 1 },
   scrollContent: { flexGrow: 1 },
   fabClearanceRow: {
-    height: Layout.fabClearance,
     flexDirection: "row",
   },
   fabClearanceGutter: {

@@ -1,27 +1,111 @@
+import { useRouter, useSegments } from "expo-router"
+import { type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { type ImageSourcePropType, Platform } from "react-native"
 
-import { NativeTabs } from "@/components/chrome"
+import { FloatingTabsHost, NativeTabs } from "@/components/chrome"
 
+const TABS = [
+  {
+    key: "home",
+    segment: "(home)",
+    href: "/",
+    label: "home.tab.label",
+    icon: {
+      outline:
+        require("@/assets/icons/tab-bar/home.png") as ImageSourcePropType,
+      filled:
+        require("@/assets/icons/tab-bar/home_filled.png") as ImageSourcePropType,
+    },
+  },
+  {
+    key: "calendar",
+    segment: "calendar",
+    href: "/calendar",
+    label: "calendar.tab.label",
+    icon: {
+      outline:
+        require("@/assets/icons/tab-bar/calendar_month.png") as ImageSourcePropType,
+      filled:
+        require("@/assets/icons/tab-bar/calendar_month_filled.png") as ImageSourcePropType,
+    },
+  },
+  {
+    key: "settings",
+    segment: "settings",
+    href: "/settings",
+    label: "settingsHub.tab.label",
+    icon: {
+      outline:
+        require("@/assets/icons/tab-bar/settings.png") as ImageSourcePropType,
+      filled:
+        require("@/assets/icons/tab-bar/settings_filled.png") as ImageSourcePropType,
+    },
+  },
+] as const
+
+/** The open tab. A page pushed over the tabs leaves it as it was. */
+function useOpenTab(): number {
+  const segments: readonly string[] = useSegments()
+  const [open, setOpen] = useState(0)
+  const current =
+    segments[0] === "(tabs)"
+      ? TABS.findIndex((tab) => tab.segment === segments[1])
+      : -1
+  if (current === -1 || current === open) return open
+  setOpen(current)
+  return current
+}
+
+function AndroidTabs({ children }: { children: ReactNode }) {
+  const { t } = useTranslation()
+  const router = useRouter()
+  const openTab = useOpenTab()
+  return (
+    <FloatingTabsHost
+      tabs={TABS.map(({ key, label, icon }) => ({
+        key,
+        label: t(label),
+        icon,
+        testID: `tab-${key}`,
+      }))}
+      activeIndex={openTab}
+      onSelect={(index) => {
+        const tab = TABS[index]
+        if (tab) router.navigate(tab.href)
+      }}
+    >
+      {children}
+    </FloatingTabsHost>
+  )
+}
+
+// iOS keeps its own bar, which floats and is made of glass. Android's own bar is
+// an opaque band: it is hidden there, its pages run to the bottom of the screen
+// and a floating bar is drawn over them.
 export default function AppTabs() {
   const { t } = useTranslation()
+  const isAndroid = Platform.OS === "android"
+  const barProps = isAndroid ? { hidden: true } : {}
+  const pageProps = isAndroid ? { disableAutomaticContentInsets: true } : {}
 
-  return (
-    <NativeTabs>
-      <NativeTabs.Trigger name="(home)">
+  const tabs = (
+    <NativeTabs {...barProps}>
+      <NativeTabs.Trigger name="(home)" {...pageProps}>
         <NativeTabs.Trigger.Label>
           {t("home.tab.label")}
         </NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="house" md="home" />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="calendar" disableScrollToTop>
+      <NativeTabs.Trigger name="calendar" disableScrollToTop {...pageProps}>
         <NativeTabs.Trigger.Label>
           {t("calendar.tab.label")}
         </NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="settings">
+      <NativeTabs.Trigger name="settings" {...pageProps}>
         <NativeTabs.Trigger.Label>
           {t("settingsHub.tab.label")}
         </NativeTabs.Trigger.Label>
@@ -29,4 +113,6 @@ export default function AppTabs() {
       </NativeTabs.Trigger>
     </NativeTabs>
   )
+
+  return isAndroid ? <AndroidTabs>{tabs}</AndroidTabs> : tabs
 }

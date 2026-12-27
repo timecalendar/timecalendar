@@ -19,8 +19,8 @@ import { Layout, Spacing } from "@/theme"
 // themselves natively), so the lane pads by the screen's own safe area — the
 // floating iOS 26 tab bar and the home indicator included — read natively by
 // react-native-screens' SafeAreaView rather than a hard-coded bar height.
-// Android: native tabs already end the page above the Material navigation
-// bar; the lane lifts its content over the page's FloatingAction when asked
+// Android: the page runs under the floating tab bar, which counts as its
+// bottom safe area; the lane lifts its content over the page's FloatingAction when asked
 // (the same clearance NativeList reserves), so the two never overlap.
 export function TabBarOverlay({
   children,
