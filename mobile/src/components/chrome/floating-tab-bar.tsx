@@ -1,5 +1,5 @@
 import { Image, type ImageSource } from "expo-image"
-import { type RefObject, useEffect } from "react"
+import { type RefObject, useEffect, useEffectEvent, useState } from "react"
 import { StyleSheet, useWindowDimensions, View } from "react-native"
 import { Gesture, GestureDetector } from "react-native-gesture-handler"
 import Animated, {
@@ -49,6 +49,8 @@ const TRAIL = { mass: 1, stiffness: 260, damping: 29 }
 const GRAB = { mass: 1, stiffness: 500, damping: 30 }
 
 const NONE = -1
+/** How long the highlight waits for the page that was asked for. */
+const PAGE_WAIT_MS = 600
 
 /** How much of the tab at `index` a highlight at `position` covers, 0 to 1. */
 function share(position: number, index: number) {
@@ -101,7 +103,10 @@ function Tab({
       <Animated.View style={[StyleSheet.absoluteFill, styles.face, off]}>
         <Face label={tab.label} icon={tab.icon.outline} color="text" />
       </Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.face, on]}>
+      <Animated.View
+        testID={`${tab.testID}-selected`}
+        style={[StyleSheet.absoluteFill, styles.face, on]}
+      >
         <Face label={tab.label} icon={tab.icon.filled} color="onPrimarySoft" />
       </Animated.View>
     </Animated.View>
@@ -160,7 +165,7 @@ export function FloatingTabBar({
   const pressed = useSharedValue(NONE)
   const grabbed = useSharedValue(0)
   /** The tab under a sliding finger. */
-  const over = useSharedValue(activeIndex)
+  const over = useSharedValue(NONE)
   /** The tab the finger asked for, until its page is there. */
   const asked = useSharedValue(NONE)
 
@@ -174,9 +179,9 @@ export function FloatingTabBar({
     return Math.min(last, Math.max(0, (x - PAD) / cell - 0.5))
   }
 
+  const [request, setRequest] = useState<{ index: number }>()
   const select = (index: number) => {
-    // The open tab again: no page is coming that would settle the request.
-    if (index === activeIndex) asked.set(NONE)
+    setRequest({ index })
     onSelect(index)
   }
   const choose = (index: number) => {
@@ -193,9 +198,22 @@ export function FloatingTabBar({
     const wanted = asked.get()
     if (wanted !== NONE && wanted !== activeIndex) return
     asked.set(NONE)
+    if (over.get() !== NONE) return
     lead.set(reduced ? activeIndex : withSpring(activeIndex, LEAD))
     trail.set(reduced ? activeIndex : withSpring(activeIndex, TRAIL))
-  }, [activeIndex, asked, lead, reduced, trail])
+  }, [activeIndex, asked, lead, over, reduced, trail])
+
+  // The page that was asked for may never come: another one won, or the
+  // navigation failed. The highlight then returns to the open tab.
+  const settle = useEffectEvent(() => {
+    asked.set(NONE)
+    if (over.get() === NONE) moveTo(activeIndex)
+  })
+  useEffect(() => {
+    if (!request) return
+    const wait = setTimeout(() => settle(), PAGE_WAIT_MS)
+    return () => clearTimeout(wait)
+  }, [request])
 
   const tap = Gesture.Tap()
     .withTestId("floating-tab-bar-tap")
@@ -210,27 +228,34 @@ export function FloatingTabBar({
     .onFinalize(() => {
       pressed.set(NONE)
     })
+  const reach = (index: number) => {
+    "worklet"
+    if (index === over.get()) return
+    over.set(index)
+    scheduleOnRN(haptics.segmentTick)
+  }
   const slide = Gesture.Pan()
     .withTestId("floating-tab-bar-slide")
     .activeOffsetX([-Spacing.two, Spacing.two])
     .failOffsetY([-Spacing.four, Spacing.four])
-    .onStart(() => {
-      over.set(Math.round(lead.get()))
+    .onStart((event) => {
+      over.set(Math.round(positionAt(event.x)))
       if (!reduced) grabbed.set(withSpring(1, GRAB))
     })
     .onUpdate((event) => {
       const position = positionAt(event.x)
-      const next = Math.round(position)
-      moveTo(reduced ? next : position)
-      if (next === over.get()) return
-      over.set(next)
-      scheduleOnRN(haptics.segmentTick)
+      moveTo(reduced ? Math.round(position) : position)
+      reach(Math.round(position))
     })
-    .onEnd((_event, success) => {
-      if (success && over.get() !== activeIndex) choose(over.get())
+    .onEnd((event, success) => {
+      // The finger can lift further than the last update.
+      const index = Math.round(positionAt(event.x))
+      if (success) reach(index)
+      if (success && index !== activeIndex) choose(index)
       else moveTo(activeIndex)
     })
     .onFinalize(() => {
+      over.set(NONE)
       grabbed.set(reduced ? 0 : withSpring(0, GRAB))
     })
 

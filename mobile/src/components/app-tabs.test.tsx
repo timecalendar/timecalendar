@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler"
 
 import AppTabs from "@/components/app-tabs"
 import { usePlatform } from "@/test-support/platform"
+import { Colors } from "@/theme"
 
 const PLACES = {
   _layout: () => (
@@ -20,7 +21,7 @@ const PLACES = {
   "(tabs)/calendar/index": () => <Text>calendar page</Text>,
   "(tabs)/settings/_layout": Stack,
   "(tabs)/settings/index": () => <Text>settings page</Text>,
-  event: () => <Text>event page</Text>,
+  about: () => <Text>about page</Text>,
 }
 
 const openTab = () =>
@@ -42,18 +43,36 @@ describe("AppTabs on android", () => {
     await renderRouter(PLACES, { initialUrl: "/" })
     await act(async () => router.navigate("/calendar"))
     expect(openTab()).toBe("tab-calendar")
-    await act(async () => router.push("/event"))
-    expect(screen).toHavePathname("/event")
+    await act(async () => router.push("/about"))
+    expect(screen).toHavePathname("/about")
     expect(openTab()).toBe("tab-calendar")
+  })
+
+  it("goes back to the first page of a tab that is chosen again", async () => {
+    await renderRouter(PLACES, { initialUrl: "/" })
+    await fireEvent(screen.getByTestId("tab-calendar"), "click")
+    // A notification does this while Calendar is open.
+    await act(async () => router.push("/calendar"))
+    const pages = () =>
+      screen.getAllByText("calendar page", { includeHiddenElements: true })
+    expect(pages()).toHaveLength(2)
+    await fireEvent(screen.getByTestId("tab-calendar"), "click")
+    expect(pages()).toHaveLength(1)
+    // With one page, nothing under the tabs may go.
+    await fireEvent(screen.getByTestId("tab-calendar"), "click")
+    expect(screen).toHavePathname("/calendar")
   })
 })
 
 describe("AppTabs on ios", () => {
   usePlatform("ios")
 
-  it("keeps the system's own bar", async () => {
+  it("keeps the system's own bar, tinted and nothing more", async () => {
     await renderRouter(PLACES, { initialUrl: "/" })
-    expect(screen.queryByTestId("floating-tab-bar")).toBeNull()
-    expect(screen.queryByTestId("tab-home")).toBeNull()
+    const [bar] = screen.container.queryAll(
+      (node) => "navStateRequest" in node.props,
+    )
+    expect(bar?.props).toMatchObject({ tabBarTintColor: Colors.light.primary })
+    expect(bar?.props.tabBarHidden).toBeUndefined()
   })
 })

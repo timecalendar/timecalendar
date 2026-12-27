@@ -1,5 +1,6 @@
 import type { ImageSource } from "expo-image"
-import { useRouter, useSegments } from "expo-router"
+import { useNavigationContainerRef, useRouter, useSegments } from "expo-router"
+import { StackActions } from "expo-router/react-navigation"
 import { type ReactNode, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Platform } from "react-native"
@@ -42,6 +43,13 @@ const TABS = [
   },
 ] as const
 
+type NestedState = {
+  type?: string | undefined
+  key?: string | undefined
+  index?: number | undefined
+  routes: readonly { state?: NestedState | undefined }[]
+}
+
 /** The open tab. A page pushed over the tabs leaves it as it was. */
 function useOpenTab(): number {
   const segments: readonly string[] = useSegments()
@@ -55,9 +63,25 @@ function useOpenTab(): number {
   return current
 }
 
+/** Back to the first page of the open tab, which a notification can cover. */
+function popOpenTab(navigation: ReturnType<typeof useNavigationContainerRef>) {
+  let state: NestedState | undefined = navigation.getRootState()
+  let isInTab = false
+  while (state) {
+    if (isInTab && state.type === "stack") {
+      if (state.key && state.routes.length > 1)
+        navigation.dispatch({ ...StackActions.popToTop(), target: state.key })
+      return
+    }
+    isInTab ||= state.type === "tab"
+    state = state.routes[state.index ?? 0]?.state
+  }
+}
+
 function AndroidTabs({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const router = useRouter()
+  const navigation = useNavigationContainerRef()
   const openTab = useOpenTab()
   return (
     <FloatingTabsHost
@@ -70,7 +94,8 @@ function AndroidTabs({ children }: { children: ReactNode }) {
       activeIndex={openTab}
       onSelect={(index) => {
         const tab = TABS[index]
-        if (tab) router.navigate(tab.href)
+        if (index === openTab) popOpenTab(navigation)
+        else if (tab) router.navigate(tab.href)
       }}
     >
       {children}

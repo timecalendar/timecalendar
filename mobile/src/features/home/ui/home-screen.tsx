@@ -7,7 +7,7 @@ import {
   Platform,
   Pressable,
   RefreshControl,
-  type ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   type StyleProp,
   View,
@@ -26,7 +26,6 @@ import {
   ErrorNotice,
   headerScrollProps,
   Icon,
-  pageContentInsets,
   RootPage,
   Separator,
   ThemedText,
@@ -44,6 +43,7 @@ import { type HubTask, useTasksHub } from "@/features/tasks-hub/data"
 import {
   IconSize,
   MinTouchTarget,
+  PageRhythm,
   Radii,
   Spacing,
   StateOpacity,
@@ -145,9 +145,8 @@ export function HomeScreen() {
   const accountLines = useHomeAccountLines()
   const fillsPage = isSetupAlone(home, accountLines)
   const tasks = useHomeTaskUndo()
-  const pageInsets = pageContentInsets("largeTitle")
   const tabBarCover = useFloatingTabBarCover()
-  const scroll = useRef<ScrollView>(null)
+  const scroll = useRef<ScrollViewInstance>(null)
   useTabReselect("home", () => scroll.current?.scrollTo({ y: 0 }))
   const ios = Platform.OS === "ios"
   const appTitle = t("app.name")
@@ -204,7 +203,7 @@ export function HomeScreen() {
               scrollEventThrottle={16}
               contentContainerStyle={[
                 styles.content,
-                { paddingBottom: pageInsets.paddingBottom + tabBarCover },
+                { paddingBottom: PageRhythm.contentBottom + tabBarCover },
               ]}
               refreshControl={
                 home.mode === "agenda" ? (

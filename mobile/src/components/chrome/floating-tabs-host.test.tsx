@@ -103,7 +103,7 @@ describe("FloatingTabsHost", () => {
     expect(onSelect).toHaveBeenCalledWith(1)
   })
 
-  it("ticks at each tab a finger reaches, and opens the last one once", async () => {
+  it("ticks at each tab a finger reaches, and opens the one it lifts from", async () => {
     const tick = jest.spyOn(haptics, "segmentTick").mockReturnValue(undefined)
     await render(host(0, 24))
     await act(async () => {
@@ -113,12 +113,26 @@ describe("FloatingTabsHost", () => {
       expect(tick).not.toHaveBeenCalled()
       slide.onUpdate({ x: middle(1) })
       slide.onUpdate({ x: middle(1) + 5 })
-      slide.onUpdate({ x: middle(2) })
       expect(onSelect).not.toHaveBeenCalled()
+      // Android gives the last position with the end, not in an update.
       slide.onEnd({ x: middle(2) }, true)
       slide.onFinalize({ x: middle(2) }, true)
     })
     expect(tick).toHaveBeenCalledTimes(2)
+    expect(onSelect.mock.calls).toEqual([[2]])
+    tick.mockRestore()
+  })
+
+  it("does not tick for a finger that stays on a closed tab", async () => {
+    const tick = jest.spyOn(haptics, "segmentTick").mockReturnValue(undefined)
+    await render(host(0, 24))
+    await act(async () => {
+      const slide = gesture("slide")
+      slide.onStart({ x: middle(2) })
+      slide.onUpdate({ x: middle(2) + 10 })
+      slide.onEnd({ x: middle(2) + 10 }, true)
+    })
+    expect(tick).not.toHaveBeenCalled()
     expect(onSelect.mock.calls).toEqual([[2]])
     tick.mockRestore()
   })
@@ -137,6 +151,60 @@ describe("FloatingTabsHost", () => {
     })
     expect(onSelect).not.toHaveBeenCalled()
     expect(onReselectHome).not.toHaveBeenCalled()
+  })
+
+  describe("the highlight", () => {
+    beforeEach(() => jest.useFakeTimers())
+    afterEach(() => jest.useRealTimers())
+
+    const pass = (ms: number) => act(async () => jest.advanceTimersByTime(ms))
+    const tap = (index: number) =>
+      act(async () => {
+        gesture("tap").onEnd({ x: middle(index) }, true)
+        // From the UI thread to JavaScript.
+        jest.advanceTimersByTime(1)
+      })
+    /** The tab drawn as selected. The mocked styles are read at a render, so the
+     * bar moves by one point to get one. */
+    const highlighted = async (openTab: number) => {
+      await screen.rerender(host(openTab, 25))
+      return TABS.filter(
+        ({ testID }) =>
+          StyleSheet.flatten(
+            screen.getByTestId(`${testID}-selected`).props.style,
+          ).opacity === 1,
+      ).map(({ key }) => key)
+    }
+
+    it("stays on the second of two quick taps when the page of the first comes", async () => {
+      await render(host(0, 24))
+      await tap(1)
+      await tap(2)
+      await screen.rerender(host(1, 24))
+      expect(await highlighted(1)).toEqual(["settings"])
+      await screen.rerender(host(2, 24))
+      await pass(2_000)
+      expect(await highlighted(2)).toEqual(["settings"])
+    })
+
+    it("joins the open tab when another page won over the one of the tap", async () => {
+      await render(host(0, 24))
+      await tap(2)
+      await screen.rerender(host(1, 24))
+      await pass(2_000)
+      expect(await highlighted(1)).toEqual(["calendar"])
+      await screen.rerender(host(0, 24))
+      expect(await highlighted(0)).toEqual(["home"])
+    })
+
+    it("returns when no page comes", async () => {
+      await render(host(0, 24))
+      await tap(2)
+      expect(await highlighted(0)).toEqual(["settings"])
+      await screen.rerender(host(0, 24))
+      await pass(2_000)
+      expect(await highlighted(0)).toEqual(["home"])
+    })
   })
 })
 
