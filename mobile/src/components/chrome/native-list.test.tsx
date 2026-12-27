@@ -416,6 +416,39 @@ describe("native list rows with subtitles and destructive actions on ios", () =>
     ).toBe(Colors.dark.destructiveAction)
   })
 
+  it("shows the subtitle of a value row, with a value and without one, and says it once", async () => {
+    const view = await render(
+      <NativeList>
+        <NativeListSection>
+          <NativeListRow
+            kind="value"
+            label="Server"
+            subtitle="In Europe"
+            value="Main"
+            testID="with-value"
+          />
+          <NativeListRow
+            kind="value"
+            label="Server"
+            subtitle="In Europe, all of it"
+            testID="text-only"
+          />
+        </NativeListSection>
+      </NativeList>,
+    )
+    expect(view.getByText("In Europe")).toBeOnTheScreen()
+    expect(view.getByTestId("with-value").props.accessibilityLabel).toBe(
+      "Server, In Europe",
+    )
+    expect(view.getByTestId("text-only").props.accessibilityLabel).toBe(
+      "Server, In Europe, all of it",
+    )
+    expect(
+      view.getByText("In Europe, all of it", { includeHiddenElements: true })
+        .props.accessibilityElementsHidden,
+    ).toBe(true)
+  })
+
   describe("an action alone in its section", () => {
     const centered = {
       textAlign: "center",

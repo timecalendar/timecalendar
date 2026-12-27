@@ -543,6 +543,7 @@ function SwiftRowLabel({
   subtitle,
   destructive = false,
   titleModifiers = [],
+  subtitleHidden = false,
   detail,
 }: {
   label: string
@@ -550,6 +551,7 @@ function SwiftRowLabel({
   subtitle?: string | undefined
   destructive?: boolean | undefined
   titleModifiers?: SwiftModifierConfig[] | undefined
+  subtitleHidden?: boolean
   detail?: React.ReactNode
 }) {
   const theme = useTheme()
@@ -575,6 +577,7 @@ function SwiftRowLabel({
             modifiers={[
               font({ textStyle: "subheadline" }),
               foregroundStyle(theme.textSecondary),
+              ...(subtitleHidden ? [accessibilityHidden()] : []),
             ]}
           >
             {subtitle}
@@ -717,6 +720,7 @@ function SwiftStackedRowLabel({
       subtitle={subtitle}
       destructive={destructive}
       titleModifiers={titleModifiers}
+      subtitleHidden={valueHidden}
       detail={
         <HStack spacing={6}>
           <SwiftRowValue value={value} badge={badge} hidden={valueHidden} />
@@ -812,6 +816,60 @@ function rowName(
   return props.accessibilityLabel ?? joinRowName([props.label, props.subtitle])
 }
 
+function SwiftValueRow({
+  content,
+  modifiers,
+  stacked,
+}: {
+  content: SwiftRowContentProps
+  modifiers: SwiftModifierConfig[]
+  stacked: boolean
+}) {
+  if (stacked) {
+    // LabeledContent gives its label under half the row, so the stacked value
+    // row is plain text: the title carries the row's accessibility and the
+    // visible value is hidden, so VoiceOver reads the label and value once.
+    return (
+      <SwiftStackedRowLabel
+        {...content}
+        titleModifiers={modifiers}
+        valueHidden
+      />
+    )
+  }
+  if (content.subtitle && !content.value) {
+    // A text to read has the whole width, which LabeledContent would share with
+    // an empty value. The title says the text too, so VoiceOver reads it once.
+    return (
+      <SwiftRowLabel
+        label={content.label}
+        icon={content.icon}
+        subtitle={content.subtitle}
+        titleModifiers={modifiers}
+        subtitleHidden
+      />
+    )
+  }
+  return (
+    <LabeledContent
+      label={
+        content.icon || content.subtitle ? (
+          <SwiftRowLabel
+            label={content.label}
+            icon={content.icon}
+            subtitle={content.subtitle}
+          />
+        ) : (
+          content.label
+        )
+      }
+      modifiers={modifiers}
+    >
+      <SwiftText>{content.value}</SwiftText>
+    </LabeledContent>
+  )
+}
+
 function SwiftListRow(props: NativeListRowProps) {
   const stacked = useIsAccessibilityTextSize() && Boolean(props.value)
   const lone = isLoneAction(props, useContext(AloneInSectionContext))
@@ -830,32 +888,13 @@ function SwiftListRow(props: NativeListRowProps) {
     destructive: props.destructive,
     accessory: props.kind === "action" ? props.accessory : undefined,
   }
-  if (props.kind === "value" && stacked) {
-    // LabeledContent gives its label under half the row, so the stacked value
-    // row is plain text: the title carries the row's accessibility and the
-    // visible value is hidden, so VoiceOver reads the label and value once.
-    return (
-      <SwiftStackedRowLabel
-        {...content}
-        titleModifiers={modifiers}
-        valueHidden
-      />
-    )
-  }
   if (props.kind === "value") {
     return (
-      <LabeledContent
-        label={
-          props.icon ? (
-            <SwiftRowLabel label={props.label} icon={props.icon} />
-          ) : (
-            props.label
-          )
-        }
+      <SwiftValueRow
+        content={content}
         modifiers={modifiers}
-      >
-        <SwiftText>{props.value}</SwiftText>
-      </LabeledContent>
+        stacked={stacked}
+      />
     )
   }
   const Content =

@@ -266,6 +266,11 @@ describe("the help about the watch", () => {
     for (const id of LINES) expect(view.queryByTestId(id)).toBeNull()
     await act(async () => falseWatch.tell({ isAppInstalled: true }))
     for (const id of LINES) expect(view.getByTestId(id)).toBeOnTheScreen()
+    // The name of the row says the text, so VoiceOver does not say it again.
+    for (const words of [/^Touch and hold/, /^If you swipe/])
+      expect(
+        view.getByText(words, { includeHiddenElements: true }),
+      ).toBeTruthy()
     // A session that is not ready says nothing about the app.
     await act(async () => falseWatch.tell({ isSettled: false, ...NO_APP }))
     expect(view.getByTestId(LINES[0]!)).toBeOnTheScreen()
