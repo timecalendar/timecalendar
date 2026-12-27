@@ -1,8 +1,11 @@
+import CloudOutlined from "@mui/icons-material/CloudOutlined"
+import LaptopRounded from "@mui/icons-material/LaptopRounded"
+import Link from "@mui/material/Link"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import type { JoiningSheet } from "@timecalendar/client-core/sync"
 import { useTranslation } from "react-i18next"
-import { AppButton } from "@timecalendar/design/components"
+import { AppButton, RowCard, RowItem } from "@timecalendar/design/components"
 import { keepsNothing } from "../business/accountState"
 import { hasOnlyValues, isEmptySheet } from "../business/joiningSheet"
 import { dayOf } from "../business/moments"
@@ -15,18 +18,17 @@ import { ContentsLineUI } from "./ContentsLineUI"
 import { IdentityLineUI } from "./IdentityLineUI"
 import { NotKept } from "./NotKept"
 
-export type JoinQuestionProps = {
-  sheet: JoiningSheet
-  join: Join
-  /** Nothing changes. */
-  onCancel: () => void
-}
+export type JoinQuestionProps = { sheet: JoiningSheet; join: Join }
 
-/** Whether the data of this browser goes into the account. */
-export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
+/**
+ * Whether the data of this browser goes into the account. Closing the sheet is
+ * the third answer: nothing changes.
+ */
+export function JoinQuestion({ sheet, join }: JoinQuestionProps) {
   const { t, i18n } = useTranslation("account")
   const { state, session, choosing } = useAccount()
   const { isRunning, run } = useAction()
+  const tryAnother = () => void run(() => choosing.begin(join.cancel))
   const { replaces, notKept } = sheet
   const onlyValues = hasOnlyValues(sheet)
   const replaced =
@@ -42,39 +44,70 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
         : "joining.doNotAddHintBefore",
     )
   }
+  const isEmpty = isEmptySheet(sheet)
   return (
-    <Stack spacing={4}>
-      <Stack spacing={2}>
-        {session.identity && <IdentityLineUI identity={session.identity} />}
-        {!isEmptySheet(sheet) && (
-          <ContentsLineUI
-            title={t("joining.onDevice")}
-            contents={sheet.onDevice}
-          />
-        )}
-        {sheet.account === "full" ? (
-          <ContentsLineUI
-            title={t("joining.inAccount")}
-            contents={sheet.inAccount}
-          />
-        ) : (
-          <Typography>
-            {t(
-              join.isJoinedBefore && !isEmptySheet(sheet)
-                ? "joining.accountLost"
-                : "joining.accountEmpty",
-            )}
+    <Stack spacing={5}>
+      {session.identity && (
+        <IdentityLineUI
+          identity={session.identity}
+          action={
+            !isEmpty &&
+            !join.isJoinedBefore && (
+              <Link
+                component="button"
+                variant="body2"
+                disabled={isRunning}
+                onClick={tryAnother}
+              >
+                {t("joining.change")}
+              </Link>
+            )
+          }
+        />
+      )}
+      {isEmpty ? (
+        <>
+          <Typography sx={{ color: "text.secondary", textAlign: "center" }}>
+            {t("joining.emptyHelp")}
           </Typography>
-        )}
-        {notKept.length > 0 && <NotKept differences={notKept} />}
-        {isEmptySheet(sheet) && <CalendarOfBefore />}
-        {!isEmptySheet(sheet) && (
-          <Typography sx={{ fontStyle: "italic" }}>
-            {t("joining.shared")}
-          </Typography>
-        )}
-      </Stack>
-      {isEmptySheet(sheet) ? (
+          <CalendarOfBefore />
+        </>
+      ) : (
+        <Stack spacing={3}>
+          <RowCard>
+            <RowItem
+              icon={<LaptopRounded />}
+              title={t("joining.onDevice")}
+              hint={
+                <ContentsLineUI
+                  contents={sheet.onDevice}
+                  empty={t("joining.nothing")}
+                />
+              }
+            />
+            <RowItem
+              icon={<CloudOutlined />}
+              title={t("joining.inAccount")}
+              hint={
+                sheet.account === "full" ? (
+                  <ContentsLineUI
+                    contents={sheet.inAccount}
+                    empty={t("joining.empty")}
+                  />
+                ) : (
+                  t(
+                    join.isJoinedBefore
+                      ? "joining.accountLost"
+                      : "joining.empty",
+                  )
+                )
+              }
+            />
+          </RowCard>
+          {notKept.length > 0 && <NotKept differences={notKept} />}
+        </Stack>
+      )}
+      {isEmpty ? (
         <Stack spacing={2}>
           <AppButton
             fullWidth
@@ -88,7 +121,7 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
               fullWidth
               variant="outlined"
               disabled={isRunning}
-              onClick={() => void run(() => choosing.begin(join.cancel))}
+              onClick={tryAnother}
             >
               {t("joining.tryAnother")}
             </AppButton>
@@ -98,7 +131,7 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
         <Stack spacing={3}>
           <ChoiceUI
             hint={t(
-              notKept.length > 0 ? "joining.addHintNotKept" : "joining.addHint",
+              notKept.length > 0 ? "joining.addErases" : "joining.addHint",
             )}
             disabled={isRunning}
             onClick={() => void join.answer("add")}
@@ -117,18 +150,6 @@ export function JoinQuestion({ sheet, join, onCancel }: JoinQuestionProps) {
                 ? "joining.setAside"
                 : "joining.doNotAdd",
             )}
-          </ChoiceUI>
-          <ChoiceUI
-            variant="text"
-            hint={t(
-              join.isJoinedBefore
-                ? "joining.nothingChanges"
-                : "joining.cancelHint",
-            )}
-            disabled={isRunning}
-            onClick={onCancel}
-          >
-            {t("cancel")}
           </ChoiceUI>
         </Stack>
       )}

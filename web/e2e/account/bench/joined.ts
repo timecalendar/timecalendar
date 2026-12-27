@@ -8,12 +8,12 @@ export const JOINED =
   "Vos calendriers et vos modifications sont sur cet appareil."
 /** The box unticked: the browser keeps nothing. */
 export const JOINED_HERE =
-  "Les données de votre compte sont affichées sur cette page. Elles ne sont pas gardées sur cet ordinateur."
+  "Les données de votre compte ne sont pas gardées sur cet ordinateur."
 export const JOINED_NOTHING =
-  "Votre compte est vide pour le moment. Ce que vous ajouterez ici y sera enregistré."
+  "Ce que vous ajouterez ici sera enregistré dans votre compte."
 export const SIGNED_OUT = "Vous êtes déconnecté."
 /** For a page that did not ask for it. */
-export const DELETED = /^Ce compte a été supprimé\./
+export const DELETED = "Compte supprimé"
 export const LOST_EDIT =
   "1 modification n’avait pas été envoyée. Elle est perdue."
 /** The line under the calendars, of a browser that keeps nothing. */
@@ -26,7 +26,7 @@ export const sheetOf = (page: Page, title: string) =>
 export const accountSheet = (page: Page) =>
   sheetOf(page, "Compte et synchronisation")
 export const question = (page: Page) =>
-  sheetOf(page, "Ajouter les données de ce navigateur à votre compte ?")
+  sheetOf(page, "Ajouter les données de ce navigateur ?")
 
 export const openAccountSheet = async (page: Page) => {
   await page.getByRole("button", { name: "Menu", exact: true }).click()
@@ -45,13 +45,13 @@ export const signInHere = async (
   await openAccountSheet(page)
   const sheet = accountSheet(page)
   if (stays) await sheet.getByRole("checkbox", { name: /^Rester/ }).check()
-  await sheet.getByRole("link", { name: /une adresse e-mail/ }).click()
+  await sheet.getByRole("link", { name: /par e-mail/ }).click()
   await fillPassword(page, email)
 }
 
 export const answer = (
   page: Page,
-  choice: "Ajouter" | "Ne pas ajouter" | "Annuler",
+  choice: "Ajouter à mon compte" | "Ne pas ajouter" | "Fermer",
 ) => question(page).getByRole("button", { name: choice, exact: true }).click()
 
 export const finishJoining = async (page: Page) => {
@@ -82,12 +82,11 @@ export const joinEmpty = async (
  */
 export const joinAndAdd = async (page: Page, email: string) => {
   await signInHere(page, email, { stays: true })
-  await answer(page, "Ajouter")
+  await answer(page, "Ajouter à mon compte")
   await finishJoining(page)
 }
 
-export const signOutQuestion = (page: Page) =>
-  sheetOf(page, "Se déconnecter de ce navigateur ?")
+export const signOutQuestion = (page: Page) => sheetOf(page, "Se déconnecter ?")
 
 /** From the account sheet to the page that replaces the calendar. */
 export const signOutHere = async (page: Page) => {

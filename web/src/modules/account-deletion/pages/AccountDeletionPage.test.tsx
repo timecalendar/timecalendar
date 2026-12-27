@@ -119,8 +119,9 @@ describe("AccountDeletionPage", () => {
       const items = within(section)
         .getAllByRole("listitem")
         .map((item) => item.textContent)
-      expect(items).toHaveLength(5)
-      expect([items[0], items[2]]).toEqual([erased, stays])
+      expect(items).toHaveLength(4)
+      expect(items[0]).toContain(erased)
+      expect(items[2]).toContain(stays)
       cleanup()
 
       await open({ status: "notOffered" }, { lang })
@@ -158,7 +159,7 @@ describe("AccountDeletionPage", () => {
     expect(deleteAccountFn).toHaveBeenCalledExactlyOnceWith({
       data: { person: PERSON, account: ACCOUNT, withApple: false },
     })
-    const done = (await screen.findByText("Compte supprimé.")).closest(
+    const done = (await screen.findByText("Compte supprimé")).closest(
       "[role=alert]",
     )
     expect(done).toHaveTextContent("Si vous avez utilisé Apple")
@@ -183,7 +184,7 @@ describe("AccountDeletionPage", () => {
     expect(deleteAccountFn).toHaveBeenCalledWith({
       data: { person: PERSON, account: ACCOUNT, withApple: true },
     })
-    expect(await screen.findByText("Compte supprimé.")).toBeInTheDocument()
+    expect(await screen.findByText("Compte supprimé")).toBeInTheDocument()
     expect(screen.queryByText(/Si vous avez utilisé Apple/)).toBeNull()
   })
 
@@ -220,7 +221,7 @@ describe("AccountDeletionPage", () => {
     const user = await open(signedIn(undefined, true))
     await user.click(dialog().getByText("Supprimer mon compte"))
     expect(await screen.findByText(new RegExp(text))).toBeInTheDocument()
-    expect(screen.queryByText("Compte supprimé.")).not.toBeInTheDocument()
+    expect(screen.queryByText("Compte supprimé")).not.toBeInTheDocument()
   })
 
   it("closes the question when there is no account to delete", async () => {
@@ -230,7 +231,7 @@ describe("AccountDeletionPage", () => {
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     )
-    expect(screen.queryByText("Compte supprimé.")).not.toBeInTheDocument()
+    expect(screen.queryByText("Compte supprimé")).not.toBeInTheDocument()
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
@@ -243,7 +244,7 @@ describe("AccountDeletionPage", () => {
     const user = await open(signedIn(undefined, true))
     await user.click(dialog().getByText("Supprimer mon compte"))
     expect(await screen.findByText(/Nous ne savons pas/)).toBeInTheDocument()
-    expect(screen.queryByText("Compte supprimé.")).not.toBeInTheDocument()
+    expect(screen.queryByText("Compte supprimé")).not.toBeInTheDocument()
   })
 
   it("does not know the outcome when the answer is lost", async () => {
@@ -297,29 +298,19 @@ describe("AccountDeletionPage", () => {
 
 describe("Whose account it is", () => {
   it.each([
-    [
-      "fr",
-      "lea@example.test",
-      "Vous êtes connecté avec l’adresse lea@example.test.",
-      "Compte : lea@example.test",
-    ],
-    [
-      "en",
-      "lea@example.test",
-      "You are signed in with the address lea@example.test.",
-      "Account: lea@example.test",
-    ],
+    ["fr", "lea@example.test", "lea@example.test", "lea@example.test"],
+    ["en", "lea@example.test", "lea@example.test", "lea@example.test"],
     [
       "fr",
       "noreply@privaterelay.appleid.com",
       "Vous êtes connecté avec Apple (adresse masquée).",
-      "Compte : Apple (adresse masquée)",
+      "Apple (adresse masquée)",
     ],
     [
       "en",
       "noreply@privaterelay.appleid.com",
       "You are signed in with Apple (hidden address).",
-      "Account: Apple (hidden address)",
+      "Apple (hidden address)",
     ],
     ["fr", null, "Vous êtes connecté.", null],
     ["en", null, "You are signed in.", null],
@@ -330,7 +321,7 @@ describe("Whose account it is", () => {
       button(lang === "fr" ? "Supprimer mon compte" : "Delete my account"),
     )
     if (line) expect(dialog().getByText(line)).toBeInTheDocument()
-    else expect(dialog().queryByText(/^(Compte|Account)/)).toBeNull()
+    else expect(dialog().queryByText(/@|Apple/)).toBeNull()
   })
 })
 
@@ -430,7 +421,7 @@ describe("The step about Apple", () => {
     })
     await afterDoublePress()
     await user.click(dialog().getByText("Supprimer sans cette étape"))
-    expect(await screen.findByText("Compte supprimé.")).toBeInTheDocument()
+    expect(await screen.findByText("Compte supprimé")).toBeInTheDocument()
     expect(deleteAccountFn).toHaveBeenLastCalledWith({
       data: { person: PERSON, account: ACCOUNT, withApple: false },
     })

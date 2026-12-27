@@ -4,9 +4,15 @@ import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton, SheetAnswers } from "@timecalendar/design/components"
+import {
+  AppButton,
+  ProviderButton,
+  SheetAnswers,
+} from "@timecalendar/design/components"
 import type { DeleteAccount } from "../business/useDeleteAccount"
 import { useAccount } from "../data/accountContext"
+import { IdentityLineUI } from "./IdentityLineUI"
+import { WhatIsDeletedUI } from "./WhatIsDeletedUI"
 
 export type DeleteAccountQuestionProps = {
   deletion: DeleteAccount
@@ -44,11 +50,19 @@ export function DeleteAccountQuestion({
       <Stack ref={text} tabIndex={-1} spacing={2}>
         {step === "question" ? (
           <>
-            <Typography>{t("delete.servers")}</Typography>
-            <Typography>{t("delete.devices")}</Typography>
+            {session.identity && <IdentityLineUI identity={session.identity} />}
+            <WhatIsDeletedUI />
+            <Typography
+              variant="body2"
+              sx={{ color: "text.secondary", textAlign: "center" }}
+            >
+              {t("delete.final")}
+            </Typography>
           </>
         ) : (
-          <Typography>{t("delete.apple")}</Typography>
+          <Typography sx={{ color: "text.secondary", textAlign: "center" }}>
+            {t("delete.apple")}
+          </Typography>
         )}
       </Stack>
       {problem && (
@@ -59,6 +73,7 @@ export function DeleteAccountQuestion({
         </Alert>
       )}
       <SheetAnswers
+        stacked
         cancel={
           <AppButton variant="text" disabled={isRunning} onClick={onClose}>
             {t("cancel")}
@@ -66,9 +81,13 @@ export function DeleteAccountQuestion({
         }
       >
         {step === "apple" && (
-          <AppButton href={session.appleHref} disabled={isRunning}>
+          <ProviderButton
+            provider="apple"
+            href={session.appleHref}
+            disabled={isRunning}
+          >
             {t("signIn.with.apple")}
-          </AppButton>
+          </ProviderButton>
         )}
         {step === "question" && needsApple ? (
           <AppButton

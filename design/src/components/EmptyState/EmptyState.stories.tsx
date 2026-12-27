@@ -1,3 +1,4 @@
+import CloudDoneOutlined from "@mui/icons-material/CloudDoneOutlined"
 import SchoolRounded from "@mui/icons-material/SchoolRounded"
 import SearchOffRounded from "@mui/icons-material/SearchOffRounded"
 import Button from "@mui/material/Button"
@@ -33,6 +34,10 @@ export const WithAction: Story = {
 
 export const Compact: Story = {
   args: { size: "compact", icon: <SchoolRounded /> },
+}
+
+export const InSheet: Story = {
+  args: { size: "sheet", tone: "success", icon: <CloudDoneOutlined /> },
 }
 
 export const TitleOnly: Story = {

@@ -1,6 +1,9 @@
+import CheckRounded from "@mui/icons-material/CheckRounded"
 import Alert, { type AlertColor } from "@mui/material/Alert"
+import Box from "@mui/material/Box"
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
+import { EmptyState } from "@timecalendar/design/components"
 import type { DeletionLanguage } from "../constants"
 
 /** What just happened, after a deletion, a sign-out or a sign-in. */
@@ -46,6 +49,22 @@ export function OutcomeUI({ lang, outcome }: OutcomeUIProps) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => ref.current?.focus(), [outcome])
   const [severity, ...texts] = OUTCOMES[outcome]
+  const [title, ...rest] = texts
+  if (severity === "success")
+    return (
+      <Box ref={ref} role="alert" tabIndex={-1} sx={{ outline: "none", py: 4 }}>
+        <EmptyState
+          size="sheet"
+          icon={<CheckRounded />}
+          tone="success"
+          title={t(title)}
+          titleComponent="p"
+          description={rest.map((text) => (
+            <p key={text}>{t(text)}</p>
+          ))}
+        />
+      </Box>
+    )
   return (
     <Alert
       ref={ref}

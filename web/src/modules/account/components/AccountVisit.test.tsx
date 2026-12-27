@@ -86,7 +86,7 @@ describe("what a person leaves on the page", () => {
     ["signedOut", "Vous êtes déconnecté."],
     ["otherAccount", "Un autre compte est connecté"],
     ["sessionOver", "Vous êtes déconnecté."],
-    ["deleted", "Compte et synchronisation"],
+    ["deleted", "Compte supprimé"],
   ] as const)("goes when it is empty (%s)", async (because, title) => {
     const { account, answer, queryClient } = setUp({ state: STATES.upToDate })
     await leaveTraces()

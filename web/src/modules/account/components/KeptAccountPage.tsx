@@ -1,4 +1,5 @@
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
+import PeopleAltRounded from "@mui/icons-material/PeopleAltRounded"
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
@@ -34,6 +35,8 @@ export function KeptAccountPage({
   }
   return (
     <AccountPageUI
+      icon={<PeopleAltRounded />}
+      tone="warning"
       title={t("keptAccount.title")}
       action={
         <Stack spacing={3} sx={{ alignSelf: "stretch" }}>

@@ -1,20 +1,17 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded"
-import CloseRounded from "@mui/icons-material/CloseRounded"
 import Box from "@mui/material/Box"
 import DialogActions from "@mui/material/DialogActions"
 import DialogContent from "@mui/material/DialogContent"
-import DialogTitle from "@mui/material/DialogTitle"
 import Drawer from "@mui/material/Drawer"
-import IconButton from "@mui/material/IconButton"
 import Slide from "@mui/material/Slide"
 import { useTheme } from "@mui/material/styles"
 import Typography from "@mui/material/Typography"
 import useMediaQuery from "@mui/material/useMediaQuery"
 import { useForkRef } from "@mui/material/utils"
 import { useId, useState, type ReactNode, type Ref } from "react"
-import { useTranslation } from "react-i18next"
 import { useMessageHeight } from "../Toaster/messageHeight"
+import type { SymbolTileProps } from "../SymbolTile/SymbolTile"
 import { DialogFade } from "./DialogFade"
+import { SheetTitle } from "./SheetTitle"
 import {
   keptInView,
   lineAbove,
@@ -46,6 +43,8 @@ export type ResponsiveSheetProps = {
   width?: number
   /** The title only names the sheet: the first thing to read is in its body. */
   quietTitle?: boolean
+  /** Over the title, which is then centred: the sheet asks or says one thing. */
+  symbol?: Pick<SymbolTileProps, "icon" | "tone">
   /** Hides the close button and ignores backdrop clicks: the caller decides when it closes. */
   dismissDisabled?: boolean
 }
@@ -79,9 +78,9 @@ export const ResponsiveSheet = ({
   closeLabel,
   width = 480,
   quietTitle = false,
+  symbol,
   dismissDisabled = false,
 }: ResponsiveSheetProps) => {
-  const { t } = useTranslation("design")
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true })
   const [sheet, setSheet] = useState<HTMLElement | null>(null)
@@ -137,52 +136,28 @@ export const ResponsiveSheet = ({
           />
         )}
         {/* The handle has a space of its own over it. */}
-        <DialogTitle
+        <SheetTitle
           id={titleId}
-          component="h2"
-          sx={phone ? { pt: 2 } : undefined}
-        >
-          {onBack && (
-            <IconButton
-              aria-label={t("sheet.back")}
-              onClick={onBack}
-              size="small"
-              sx={{ ml: -2 }}
-            >
-              <ArrowBackRounded fontSize="small" />
-            </IconButton>
-          )}
-          <Box
-            component="span"
-            sx={{
-              flex: 1,
-              minWidth: 0,
-              textWrap: "balance",
-              ...(quietTitle && {
-                typography: "label",
-                color: "text.secondary",
-              }),
-            }}
-          >
-            {title}
-          </Box>
-          {headerActions}
-          {!dismissDisabled && (
-            <IconButton
-              aria-label={closeLabel ?? t("sheet.close")}
-              onClick={onClose}
-              size="small"
-              sx={{ mr: -2 }}
-            >
-              <CloseRounded fontSize="small" />
-            </IconButton>
-          )}
-        </DialogTitle>
+          title={title}
+          phone={phone}
+          quiet={quietTitle}
+          symbol={symbol}
+          onBack={onBack}
+          headerActions={headerActions}
+          onClose={dismissDisabled ? undefined : onClose}
+          closeLabel={closeLabel}
+        />
         {subtitle && (
           <Typography
             id={subtitleId}
             variant="body2"
-            sx={{ mt: -1.5, mb: 1, px: 6, color: "text.secondary" }}
+            sx={{
+              mt: -1.5,
+              mb: 1,
+              px: 6,
+              color: "text.secondary",
+              ...(symbol && { textAlign: "center" }),
+            }}
           >
             {subtitle}
           </Typography>

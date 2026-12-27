@@ -117,7 +117,7 @@ test("signs in, deletes the account after two questions, and is signed out", asy
   const deletions = deletionsOf(site).length
   await signIn(page, student.email)
   await deleteWithoutApple(page)
-  await expect(page.getByText("Compte supprimé.")).toBeVisible()
+  await expect(page.getByText("Compte supprimé")).toBeVisible()
   expect(deletionsOf(site)).toHaveLength(deletions + 1)
   expect(deletionsOf(site).at(-1)?.body).toContain('"appleConfirmation":null')
   expect(await phone.readAccount()).toMatchObject({
@@ -246,13 +246,9 @@ test("a tab that stayed open neither signs out nor deletes the next student", as
   // Both tabs now show the next student, on the page and in the dialog.
   for (const tab of [page, oldTab]) {
     await tab.reload()
-    await expect(
-      tab.getByText(`Vous êtes connecté avec l’adresse ${next.email}.`),
-    ).toBeVisible()
+    await expect(tab.getByText(next.email)).toBeVisible()
     await deleteButton(tab).click()
-    await expect(
-      tab.getByRole("dialog").getByText(`Compte : ${next.email}`),
-    ).toBeVisible()
+    await expect(tab.getByRole("dialog").getByText(next.email)).toBeVisible()
     await expect(tab.getByText(student.email)).toHaveCount(0)
   }
 })
@@ -289,7 +285,7 @@ test("asks Apple, then waits for the student before deleting", async ({
     answer: { status: "open" },
   })
   await dialog.getByRole("button", { name: "Supprimer mon compte" }).click()
-  await expect(page.getByText("Compte supprimé.")).toBeVisible()
+  await expect(page.getByText("Compte supprimé")).toBeVisible()
   // Our server compares who confirmed with who is signed in.
   expect(deletionsOf(site).at(-1)?.body).toMatch(/"appleConfirmation":"eyJ/)
   expect(await phone.readAccount()).toMatchObject({
@@ -367,9 +363,7 @@ for (const method of ["a password", "Apple"])
     // "Utiliser un autre compte" in our theme, which this login server lacks.
     await page.locator("#reset-login").click()
     await fillPassword(page, bob.email)
-    await expect(
-      page.getByText(`Vous êtes connecté avec l’adresse ${bob.email}.`),
-    ).toBeVisible()
+    await expect(page.getByText(bob.email)).toBeVisible()
     await expect(page.getByText(alice)).toHaveCount(0)
   })
 

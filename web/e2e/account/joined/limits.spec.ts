@@ -38,7 +38,7 @@ test("14: thousands of items go in parts, each once", async ({
   const from = site.server.way.passed("POST /v1/sync").length
   await openWith(page, { subjects: Object.fromEntries(subjects) as object })
   await signInHere(page, student.email, { stays: true })
-  await answer(page, "Ajouter")
+  await answer(page, "Ajouter à mon compte")
   await finishJoining(page)
   const count = async () => (await phone.read()).of("subject").length
   await expect.poll(count, { timeout: 30_000 }).toBe(COUNT)
@@ -77,14 +77,14 @@ test("15: past 30 calendars the account refuses one, which stays here and is tol
     })),
   })
   await signInHere(page, student.email, { stays: true })
-  await answer(page, "Ajouter")
+  await answer(page, "Ajouter à mon compte")
   await finishJoining(page)
   await expect
     .poll(async () => (await phone.read()).of("calendar").length)
     .toBe(LIMIT)
   await openAccountSheet(page)
   await expect(accountSheet(page)).toContainText(
-    "1 élément n’est pas synchronisé.",
+    "1 élément n’est pas synchronisé",
   )
   for (const { fields } of made)
     await expectStored(page, fields["name"] as string)

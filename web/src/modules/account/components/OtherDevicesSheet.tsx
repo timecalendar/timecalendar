@@ -1,9 +1,14 @@
+import DevicesRounded from "@mui/icons-material/DevicesRounded"
 import Alert from "@mui/material/Alert"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { AppButton, ResponsiveSheet } from "@timecalendar/design/components"
+import {
+  AppButton,
+  ResponsiveSheet,
+  SheetAnswers,
+} from "@timecalendar/design/components"
 import { useToast } from "@/lib/useToast"
 import { useAction } from "../business/useAction"
 import { useAccount } from "../data/accountContext"
@@ -38,24 +43,29 @@ export function OtherDevicesSheet({ open, onClose }: OtherDevicesSheetProps) {
       open={open}
       onClose={close}
       dismissDisabled={isRunning}
-      title={t("otherDevices.open")}
+      title={t("otherDevices.title")}
+      symbol={{ icon: <DevicesRounded /> }}
       width={420}
-      actions={
-        <>
-          <AppButton variant="text" disabled={isRunning} onClick={close}>
-            {t("cancel")}
-          </AppButton>
-          <AppButton loading={isRunning} onClick={confirm}>
-            {t("otherDevices.open")}
-          </AppButton>
-        </>
-      }
     >
-      <Stack spacing={3}>
-        <Typography>{t("otherDevices.body")}</Typography>
+      <Stack spacing={4}>
+        <Typography sx={{ color: "text.secondary", textAlign: "center" }}>
+          {t("otherDevices.body")}
+        </Typography>
         {hasFailed && (
           <Alert severity="error">{t("otherDevices.failed")}</Alert>
         )}
+        <SheetAnswers
+          stacked
+          cancel={
+            <AppButton variant="text" disabled={isRunning} onClick={close}>
+              {t("cancel")}
+            </AppButton>
+          }
+        >
+          <AppButton loading={isRunning} onClick={confirm}>
+            {t("otherDevices.open")}
+          </AppButton>
+        </SheetAnswers>
       </Stack>
     </ResponsiveSheet>
   )

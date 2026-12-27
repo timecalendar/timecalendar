@@ -6,6 +6,8 @@ export type SheetAnswersProps = {
   cancel: ReactNode
   /** One button that acts, or several with the main one first. */
   children: ReactNode
+  /** One under the other, also for one action: under a centred question. */
+  stacked?: boolean
 }
 
 /**
@@ -13,9 +15,13 @@ export type SheetAnswersProps = {
  * right, or over cancel when their labels do not fit. Several actions: a column,
  * cancel last.
  */
-export const SheetAnswers = ({ cancel, children }: SheetAnswersProps) => {
+export const SheetAnswers = ({
+  cancel,
+  children,
+  stacked = false,
+}: SheetAnswersProps) => {
   const actions = Children.toArray(children)
-  const isRow = actions.length < 2
+  const isRow = !stacked && actions.length < 2
   // Keyed: a button that keeps the focus keeps it when the others change.
   const last = <Fragment key="cancel">{cancel}</Fragment>
   return (

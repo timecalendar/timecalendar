@@ -1,20 +1,24 @@
-import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import type { ElementType, ReactNode } from "react"
+import { SymbolTile, type SymbolTone } from "../SymbolTile/SymbolTile"
 
 export type EmptyStateProps = {
   icon?: ReactNode
+  /** How things are: the colour of the icon. */
+  tone?: SymbolTone
   title: string
   description?: ReactNode
   /** A call to action, usually an AppButton. */
   action?: ReactNode
   titleComponent?: ElementType
-  size?: "default" | "compact"
+  /** `sheet` opens a sheet: no space of its own around it. */
+  size?: "default" | "compact" | "sheet"
 }
 
 export const EmptyState = ({
   icon,
+  tone,
   title,
   description,
   action,
@@ -30,31 +34,18 @@ export const EmptyState = ({
         textAlign: "center",
         maxWidth: compact ? 360 : 480,
         marginInline: "auto",
-        paddingBlock: compact ? 6 : 12,
-        paddingInline: compact ? 4 : 6,
+        ...(size !== "sheet" && {
+          paddingBlock: compact ? 6 : 12,
+          paddingInline: compact ? 4 : 6,
+        }),
       }}
     >
       {icon && (
-        <Box
-          aria-hidden
-          sx={(theme) => {
-            const { palette } = theme.vars ?? theme
-            const tile = compact ? 40 : 56
-            return {
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: tile,
-              height: tile,
-              borderRadius: `${theme.design.radius.lg}px`,
-              backgroundColor: palette.accent.subtle,
-              color: palette.accent.fg,
-              "& > svg": { fontSize: compact ? 20 : 28 },
-            }
-          }}
-        >
-          {icon}
-        </Box>
+        <SymbolTile
+          icon={icon}
+          tone={tone}
+          size={compact ? "compact" : "default"}
+        />
       )}
       <Stack spacing={compact ? 1 : 2}>
         <Typography

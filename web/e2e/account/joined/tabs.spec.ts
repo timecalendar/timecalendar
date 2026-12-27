@@ -163,7 +163,7 @@ for (const choice of ["Annuler", "Retirer quand même"] as const)
     await fillPassword(page, second.email)
     await expect(
       page.getByRole("heading", {
-        name: "Ce navigateur garde déjà un autre compte",
+        name: "Un autre compte est déjà ici",
       }),
     ).toBeVisible()
     await expect(

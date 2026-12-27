@@ -70,7 +70,7 @@ for (const stays of [true, false]) {
     await site.server.pause("account-sync")
     await createEvent(page, "Dentiste")
     await page.clock.runFor(3000)
-    await expectState(page, "La synchronisation n’a pas abouti.")
+    await expectState(page, "La synchronisation n’a pas abouti")
     await site.server.resume()
     await page.clock.fastForward(HOUR)
     await expect.poll(() => eventsOf(phone)).toEqual(BOTH)
@@ -100,9 +100,7 @@ for (const stays of [true, false]) {
         }
         await deleteHere(page)
         await expect(
-          page.getByText(
-            "Compte supprimé. Vos données ont été retirées de ce navigateur.",
-          ),
+          page.getByText("Vos données ont été retirées de ce navigateur."),
         ).toBeVisible()
       }
       await expect(page.getByText("Révisions")).toHaveCount(0)
@@ -186,7 +184,7 @@ test("the login server is away: the student stays signed in, and the edit goes l
   await site.setLoginServerAway(true)
   await createEvent(page, "Dentiste")
   await page.clock.runFor(3000)
-  await expectState(page, "La synchronisation n’a pas abouti.")
+  await expectState(page, "La synchronisation n’a pas abouti")
   await site.setLoginServerAway(false)
   await page.clock.fastForward(HOUR)
   await expect.poll(() => eventsOf(phone)).toEqual(BOTH)
@@ -236,7 +234,7 @@ test("without network the edits wait, and go when it is back", async ({
   await joinEmpty(page, student.email, { stays: true })
   await context.setOffline(true)
   await createEvent(page, "Dentiste")
-  await expectState(page, "Hors ligne.")
+  await expectState(page, "Hors ligne")
   await context.setOffline(false)
   await expect.poll(() => eventsOf(phone)).toEqual(BOTH)
 })

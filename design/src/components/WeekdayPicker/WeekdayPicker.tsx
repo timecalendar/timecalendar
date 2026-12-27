@@ -20,7 +20,10 @@ const nameOf = (
 ) => {
   const name = new Intl.DateTimeFormat(
     language?.startsWith("en") ? "en-US" : "fr-FR",
-    { weekday, timeZone: "UTC" },
+    {
+      weekday,
+      timeZone: "UTC",
+    },
   ).format(Date.UTC(2024, 0, day)) // 1 January 2024 was a Monday.
   return name.charAt(0).toUpperCase() + name.slice(1).replace(".", "")
 }

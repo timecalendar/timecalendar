@@ -1,3 +1,6 @@
+import CheckRounded from "@mui/icons-material/CheckRounded"
+import ErrorOutlineRounded from "@mui/icons-material/ErrorOutlineRounded"
+import PeopleAltRounded from "@mui/icons-material/PeopleAltRounded"
 import Stack from "@mui/material/Stack"
 import Typography from "@mui/material/Typography"
 import { useTranslation } from "react-i18next"
@@ -49,7 +52,7 @@ export function AccountGonePageUI({
   const isOther = because === "otherAccount"
 
   const title = () => {
-    if (isDeleted) return t("title")
+    if (isDeleted) return t("delete.doneTitle")
     if (isOther) return t("otherAccount.title")
     return t(isCleaned === false ? "signOut.unfinished" : "signOut.done")
   }
@@ -57,10 +60,20 @@ export function AccountGonePageUI({
   const deletion = () => {
     if (isRunning) return t("delete.removing")
     if (!isCleaned) return t("delete.removalFailed")
-    return t(because === "deleted" ? "delete.elsewhere" : "delete.done")
+    return t("delete.done")
   }
   return (
     <AccountPageUI
+      icon={
+        isCleaned === false ? (
+          <ErrorOutlineRounded />
+        ) : isOther ? (
+          <PeopleAltRounded />
+        ) : (
+          <CheckRounded />
+        )
+      }
+      tone={isCleaned === false ? "danger" : isOther ? "warning" : "success"}
       title={title()}
       action={
         isCleaned === false ? (

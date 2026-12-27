@@ -1,4 +1,6 @@
+import CloudOffOutlined from "@mui/icons-material/CloudOffOutlined"
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded"
+import DevicesRounded from "@mui/icons-material/DevicesRounded"
 import Alert from "@mui/material/Alert"
 import Box from "@mui/material/Box"
 import Stack from "@mui/material/Stack"
@@ -7,7 +9,10 @@ import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import {
   AppButton,
+  ProviderButton,
   ResponsiveSheet,
+  RowCard,
+  RowItem,
   SheetAnswers,
 } from "@timecalendar/design/components"
 import {
@@ -71,9 +76,12 @@ export function DeletionDialogUI({
           {t(isApple ? "dialog.appleTitle" : "dialog.title")}
         </span>
       }
+      symbol={{ icon: <DeleteOutlineRounded />, tone: "danger" }}
+      width={420}
       actions={
         <Box lang={lang} sx={{ width: "100%" }}>
           <SheetAnswers
+            stacked
             cancel={
               <AppButton
                 variant="text"
@@ -85,12 +93,13 @@ export function DeletionDialogUI({
             }
           >
             {isApple && (
-              <AppButton
+              <ProviderButton
+                provider="apple"
                 href={signInAddress(lang, session)}
                 disabled={isDeleting}
               >
                 {t("dialog.appleContinue")}
-              </AppButton>
+              </ProviderButton>
             )}
             <AppButton
               color="error"
@@ -115,19 +124,43 @@ export function DeletionDialogUI({
           <Alert severity="info">{t("dialog.appleConfirmed")}</Alert>
         )}
         {address && (
-          <Typography sx={{ overflowWrap: "anywhere" }}>
-            {isHiddenAddress(address)
-              ? t("dialog.accountWithApple")
-              : t("dialog.account", { address })}
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              overflowWrap: "anywhere",
+              textAlign: "center",
+            }}
+          >
+            {isHiddenAddress(address) ? t("dialog.accountWithApple") : address}
           </Typography>
         )}
-        <Typography
-          ref={text}
-          tabIndex={-1}
-          sx={{ color: "text.secondary", outline: "none" }}
-        >
-          {t(isApple ? "dialog.appleBody" : "dialog.body")}
-        </Typography>
+        {isApple ? (
+          <Typography
+            ref={text}
+            tabIndex={-1}
+            sx={{
+              color: "text.secondary",
+              outline: "none",
+              textAlign: "center",
+            }}
+          >
+            {t("dialog.appleBody")}
+          </Typography>
+        ) : (
+          <RowCard>
+            <RowItem
+              icon={<CloudOffOutlined />}
+              title={t("effect.titles.servers")}
+              hint={t("effect.items.backups")}
+            />
+            <RowItem
+              icon={<DevicesRounded />}
+              title={t("effect.titles.devices")}
+              hint={t("effect.items.devices")}
+            />
+          </RowCard>
+        )}
       </Stack>
     </ResponsiveSheet>
   )
