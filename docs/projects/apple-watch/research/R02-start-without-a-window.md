@@ -35,14 +35,17 @@ server, with a certificate made for the test: the code of the update ran each ti
 | iOS connects a window by itself | The window starts JavaScript, once. The native part does nothing |
 | App in memory, message 10 s after it left the screen | The handler runs in the JavaScript that is already there, while the app stays in the background (shown on iOS 26 only) |
 | Then a press on a link, as a widget does | The right screen |
-| Then a press on a notification | PENDING |
+| Then a press on a notification | The calendar, as without a message before. On iOS 26, when no window had come, the app was already gone at the press, so this shows a new start. On iOS 27 it is the same JavaScript |
 
-**JavaScript can come too late.** In 9 of 59 starts, with a window as well as without, it needed 13 to 35 s. In two more, it
-never started: iOS stopped one app because its time in the background was over, and the other was gone without a known reason. After 25 s, React Native Firebase gives up on
+**JavaScript can come too late.** In 12 of 69 starts, with a window as well as without, it needed 13 to 70 s. In three more, it
+never started: iOS stopped one app because its time in the background was over, and the two others were gone later, without a crash report. After 25 s, React Native Firebase gives up on
 the message: the handler is never called, and the student finds the usual screen. In the two starts looked at closely, no thread waits for another. The
 app has the lowest priority of the system, and each read of the disk is very slow, also those of its own code. In the one with a complete log, JavaScript starts when iOS raises the
 priority, just before the end of the time it gives. In the longest series, the late starts were among the first five. The eleven that followed took less than 1 s, even with the
 processor overloaded, probably because the code was in memory by then. A real iPhone may give more to an app that has a message to handle: only the trial can tell.
+
+On a fresh install, the welcome journey covers the screen that a notification opens, with or without a message before. The tests leave the
+welcome first.
 
 A mistake to remember: in a release build, `RCTDevMenuConfiguration.defaultConfiguration` returns nil, although React Native declares that it never does. A
 plain Swift call then stops the app at the start of the host. Each new version of Expo or React Native must pass these tests again.
