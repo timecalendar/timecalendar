@@ -712,10 +712,7 @@ describe("OwnedCalendarShell", () => {
         await placeCalendarPager({ width })
         const [weekly, once] = ["weekly", "once"].map((uid) =>
           within(
-            screen.getByTestId(
-              `owned-calendar-visual-${eventKey({ source: "personal", uid })}`,
-              HIDDEN,
-            ),
+            screen.getByTestId(`owned-calendar-visual-${uid}`, HIDDEN),
           ).getByText(title.split(" ")[0] ?? title, {
             ...HIDDEN,
             exact: false,
