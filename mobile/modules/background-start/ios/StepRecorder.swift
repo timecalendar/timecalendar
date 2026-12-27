@@ -41,7 +41,8 @@ enum StepRecorder {
     guard let data = try? Data(contentsOf: file) else {
       return []
     }
-    return (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+    let steps = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+    return steps.filter { $0["name"] is String && $0["at"] is Double }
   }
 
   private static func append(_ name: String, at date: Date) {
