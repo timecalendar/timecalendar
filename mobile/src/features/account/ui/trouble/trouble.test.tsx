@@ -270,33 +270,35 @@ describe("the refused items", () => {
       "Your account is full. Delete other items, then edit this one to try again."
     afterEach(() => mockMarkedDays.clear())
 
-    it.each<[string, MarkedDay | null, string, string]>([
+    it.each<[string, MarkedDay | null, string[], string]>([
       [
         "deleted",
         REMOVED,
-        "Basket · Deleted date: Thu, Nov 5, 2026",
+        ["Basket", "Deleted date: Thu, Nov 5, 2026"],
         ELSEWHERE,
       ],
       [
         "deleted, on a day that nothing gives",
         { ...REMOVED, startsAt: null },
-        "Basket · Deleted date",
+        ["Basket", "Deleted date"],
         ELSEWHERE,
       ],
-      ["of an event that is gone", null, "Date of an event", ELSEWHERE],
+      ["of an event that is gone", null, ["Date of an event"], ELSEWHERE],
       [
         "changed",
         { ...REMOVED, isReplaced: true },
-        "Basket · Changed date: Thu, Nov 5, 2026",
+        ["Basket", "Changed date: Thu, Nov 5, 2026"],
         NOWHERE,
       ],
       // It shows again, and a change of it sends the mark.
-      ["back", { ...REMOVED, isHidden: false }, "Date of an event", HERE],
-    ])("says what to do about one %s", async (_, marked, name, text) => {
+      ["back", { ...REMOVED, isHidden: false }, ["Date of an event"], HERE],
+    ])("says what to do about one %s", async (_, marked, names, text) => {
       const mark = { ...refusedFor("account_full", "dateMark"), name: "" }
       if (marked) mockMarkedDays.set(mark.record, marked)
       await open(<RefusedContent />, withRefused([mark]))
-      expect(screen.getByText(name)).toBeOnTheScreen()
+      for (const name of names) {
+        expect(screen.getByText(name)).toBeOnTheScreen()
+      }
       expect(screen.getByText(text)).toBeOnTheScreen()
     })
   })
@@ -416,7 +418,8 @@ describe("the line of Home about the pause", () => {
       <Home updatedText="Updated 08:12" />,
       homeWith(STATES.sessionEnded),
     )
-    expect(screen.getByText("Updated 08:12 · Sync paused")).toBeOnTheScreen()
+    expect(screen.getByText("Updated 08:12")).toBeOnTheScreen()
+    expect(screen.getByText("Sync paused")).toBeOnTheScreen()
     const line = screen.getByRole("link", {
       name: "Updated 08:12. Sync paused",
     })

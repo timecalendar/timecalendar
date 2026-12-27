@@ -3,7 +3,7 @@ import type { TFunction } from "i18next"
 
 import { effectiveCalendarName } from "@/features/calendar-sources/data"
 
-/** "L3 Info, Anglais B2 · 14 personal events, 22 tasks". */
+/** The calendars on a line, and under them "14 personal events, 22 tasks". */
 export function getContentsText(contents: Contents, t: TFunction): string {
   const { calendars, personalEvents, tasks, subjects, classMarks } = contents
   const counts = [
@@ -23,5 +23,5 @@ export function getContentsText(contents: Contents, t: TFunction): string {
   )
   return [names.join(", "), counts.join(", ")]
     .filter((text) => text !== "")
-    .join(" · ")
+    .join("\n")
 }

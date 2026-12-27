@@ -13,6 +13,7 @@ import {
 } from "@/modules/calendar/business/useRepeatWords"
 import { type DateLabel, dateText } from "../business/markedDates"
 import { DifferenceValueUI } from "./DifferenceValueUI"
+import { ItemHeadingUI } from "./ItemHeadingUI"
 
 const FIELDS = [
   "name",
@@ -116,13 +117,10 @@ export function DifferencesSheetUI({
               : label === "other" && t("compare.other")
           return (
             <li key={key}>
-              <Typography
-                component="h3"
-                variant="label"
-                sx={{ overflowWrap: "anywhere" }}
-              >
-                {`${name ?? t("compare.dateOfEvent")} · ${labelText(line)}`}
-              </Typography>
+              <ItemHeadingUI
+                name={name ?? t("compare.dateOfEvent")}
+                detail={labelText(line)}
+              />
               {sentence ? (
                 <Typography>{sentence}</Typography>
               ) : (

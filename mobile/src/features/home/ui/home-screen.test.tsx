@@ -869,17 +869,22 @@ describe("what Home says about the account", () => {
   }
 
   it.each([
-    ["en", "sessionEnded", "Updated 09:12 · Sync paused"],
-    ["en", "updateRequired", "Updated 09:12 · Sync paused"],
-    ["fr", "sessionEnded", "Mis à jour à 09:12 · Synchronisation en pause"],
-    ["fr", "updateRequired", "Mis à jour à 09:12 · Synchronisation en pause"],
+    ["en", "sessionEnded", ["Updated 09:12", "Sync paused"]],
+    ["en", "updateRequired", ["Updated 09:12", "Sync paused"]],
+    ["fr", "sessionEnded", ["Mis à jour à 09:12", "Synchronisation en pause"]],
+    [
+      "fr",
+      "updateRequired",
+      ["Mis à jour à 09:12", "Synchronisation en pause"],
+    ],
   ] as const)(
     "in %s, says that sync is paused: %s",
-    async (language, status, text) => {
+    async (language, status, texts) => {
       await i18n.changeLanguage(language)
       setDay()
       await openHome({ state: STATES[status] })
-      expect(screen.getByTestId("home-sync-paused")).toHaveTextContent(text)
+      const line = within(screen.getByTestId("home-sync-paused"))
+      for (const text of texts) expect(line.getByText(text)).toBeOnTheScreen()
       await fireEvent.press(screen.getByTestId("home-sync-paused"))
       expect(mockPush).toHaveBeenCalledWith("/account")
     },

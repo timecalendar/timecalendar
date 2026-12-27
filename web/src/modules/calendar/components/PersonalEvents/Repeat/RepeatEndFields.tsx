@@ -145,21 +145,25 @@ export function RepeatEndFields({
           dates && (
             <FormHelperText sx={{ mx: "14px", fontSize: "0.8125rem" }}>
               {end.by === "date" && (
-                <Trans
-                  t={t}
-                  i18nKey="end.events"
-                  values={{ count: dates.count }}
-                  components={strong}
-                />
+                <Box component="span" sx={{ display: "block" }}>
+                  <Trans
+                    t={t}
+                    i18nKey="end.events"
+                    values={{ count: dates.count }}
+                    components={strong}
+                  />
+                </Box>
               )}
-              {end.by === "date" && isLastSaid && " · "}
+              {end.by === "date" && isLastSaid && " "}
               {isLastSaid && (
-                <Trans
-                  t={t}
-                  i18nKey="end.last"
-                  values={{ date: wholeDate(dates.last, language) }}
-                  components={strong}
-                />
+                <Box component="span" sx={{ display: "block" }}>
+                  <Trans
+                    t={t}
+                    i18nKey="end.last"
+                    values={{ date: wholeDate(dates.last, language) }}
+                    components={strong}
+                  />
+                </Box>
               )}
             </FormHelperText>
           )

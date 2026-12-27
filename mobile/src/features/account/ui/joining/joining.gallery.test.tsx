@@ -114,7 +114,7 @@ describe("for a screen reader", () => {
     const view = await open("question")
     const side = within(view.getByTestId("joining-question-device"))
     expect(
-      side.getByText("On this phone: L3 Info · 4 personal events, 7 tasks"),
+      side.getByText("On this phone: L3 Info\n4 personal events, 7 tasks"),
     ).toBeOnTheScreen()
   })
 

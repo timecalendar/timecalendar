@@ -27,7 +27,7 @@ These places, and no others. An automated test holds this list.
 | --- | --- | --- |
 | Phone, Settings, section "Calendriers", last row | Everyone | "Compte et synchronisation". No value when signed out. Then "Connecté" / "Signed in", "En cours" / "In progress" while the account is joined, or "En pause" / "Paused" |
 | Phone, first launch only, school picker, under "Je ne trouve pas mon établissement" | A fresh install | "J'ai déjà un compte TimeCalendar" / "I already have a TimeCalendar account" |
-| Phone, Home, next to the last update time | Signed in, and the student must act: session ended, or app too old | "Mis à jour à 8:12 · Synchronisation en pause" / "Updated 8:12 · Sync paused" |
+| Phone, Home, next to the last update time | Signed in, and the student must act: session ended, or app too old | On two lines: "Mis à jour à 8:12", "Synchronisation en pause" / "Updated 8:12", "Sync paused" |
 | Phone and web, calendar deletion | Signed in | The sentence about the other devices |
 | Phone and web, one line at the next opening | The device still offers the text: signed in, or on a phone or tablet that kept its data after a sign-out or after the account was deleted | A text thrown away by a deletion, with [Restaurer] |
 | Phone and web, on the item itself | Signed in | "Trop long pour être synchronisé" |
@@ -128,8 +128,8 @@ device, and nothing in the account changes, before this is settled.**
 
 > **Ajouter les données de ce téléphone à votre compte ?**
 > Vous êtes connecté avec Apple : lea.m@example.fr
-> **Sur ce téléphone :** L3 Info · 4 événements personnels, 7 tâches
-> **Dans votre compte :** L3 Info, Anglais B2 · 14 événements personnels, 22 tâches
+> **Sur ce téléphone :** L3 Info<br>4 événements personnels, 7 tâches
+> **Dans votre compte :** L3 Info, Anglais B2<br>14 événements personnels, 22 tâches
 > *Vous partagez cet appareil ? Vérifiez que ces calendriers sont les vôtres.*
 > [Ajouter] Rien n'est supprimé.
 > [Ne pas ajouter] Ces données sont mises de côté sur ce téléphone pendant 30 jours, puis effacées.
@@ -137,8 +137,8 @@ device, and nothing in the account changes, before this is settled.**
 
 > **Add this phone's data to your account?**
 > You are signed in with Apple: lea.m@example.com
-> **On this phone:** L3 Info · 4 personal events, 7 tasks
-> **In your account:** L3 Info, Anglais B2 · 14 personal events, 22 tasks
+> **On this phone:** L3 Info<br>4 personal events, 7 tasks
+> **In your account:** L3 Info, Anglais B2<br>14 personal events, 22 tasks
 > *Do you share this device? Check that these calendars are yours.*
 > [Add] Nothing is deleted.
 > [Do not add] This data is set aside on this phone for 30 days, then erased.

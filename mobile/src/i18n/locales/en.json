@@ -862,7 +862,6 @@
   "account.trouble.refused.title": "Items not synced",
   "account.trouble.nothingRefused": "Every item is synced.",
   "account.trouble.home": "Sync paused",
-  "account.trouble.home.updated": "{{updated}} · Sync paused",
   "account.trouble.home.hint": "Opens Account and sync",
   "account.trouble.offers": "Deleted texts",
   "account.trouble.offers.kept": "Kept for 30 days on {{device}}.",

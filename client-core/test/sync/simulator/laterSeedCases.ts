@@ -7,10 +7,13 @@ import {
   CALENDAR,
   calendarColor,
   type Case,
+  clock,
   clone,
   define,
   edit,
+  ends,
   EVENT,
+  exam,
   loseCalendar,
   MARK,
   remove,
@@ -265,6 +268,47 @@ const ticks = (
     { accepts },
   )
 
+/** These marks begin as "yes". */
+const mark = (d: number, value: "yes" | "no" | null) => type(d, value, exam)
+const isNo = ends("classMark", "no", "exam")
+
+/**
+ * B types "no", and its clock is changed before that goes. The answer is lost, the
+ * student types over it, and a restore makes the server forget it. Then B is lost, and
+ * its backup, which still sends the "no", goes on.
+ */
+const goesAgain = (name: string, minutes: number, rest: Partial<Case> = {}) =>
+  define(
+    `the mark of a class, sent again by a copy after a restore: ${name}`,
+    script([MARK], 1, [
+      mark(B, "no"),
+      clock(B, minutes),
+      { a: "backUp", d: B },
+      step(B, "loseAnswer"),
+      mark(B, "yes"),
+      restoreServer,
+      mark(A, "no"),
+      mark(A, "yes"),
+      { a: "fromBackup", d: B, lost: true },
+      sync(A),
+      sync(C),
+    ]),
+    rest,
+  )
+
+/** The clock of B is put back before its "no" goes, and A clears the mark. */
+const isCleared = (
+  name: string,
+  minutes: number,
+  actions: readonly Action[],
+  rest: Partial<Case> = {},
+) =>
+  define(
+    `the mark of a class, cleared before a restore: ${name}`,
+    script([MARK], 1, [mark(B, "no"), clock(B, minutes), ...actions]),
+    rest,
+  )
+
 /** The student cut a series twice on the same day, and changed that date. */
 const [aSeries, aDate] = [0, 1]
 const [cutOnSecond, onSecond] = [3, 2]
@@ -472,6 +516,42 @@ const ACCEPTED: readonly Case[] = [
     {},
     ["clock"],
   ),
+  // Seed 357699687, D02, loss 2. No loss without the clock, the copy or the restore.
+  goesAgain("its clock was put back for longer", -2415, {
+    accepts: ["clock", "lostDevice"],
+    check: isNo,
+  }),
+  // Seed 357781158, D02, loss 2. The clock alone does it: the restore comes later.
+  isCleared(
+    "a wrong time had won by then",
+    -1524,
+    [mark(A, null), sync(B), sync(A), restoreServer],
+    { accepts: ["clock"], check: isNo },
+  ),
+  isCleared(
+    "the same without the restore",
+    -1524,
+    [mark(A, null), sync(B), sync(A)],
+    { accepts: ["clock"], check: isNo },
+  ),
+  // Seed 358279596, D02, loss 3. B has the first "no", which "yes" had replaced.
+  define(
+    "the mark of a class, and a restore from a newer backup than the one before: a device has the value of long before",
+    script([MARK], 1, [
+      mark(A, "no"),
+      sync(A),
+      sync(B),
+      restoreServer,
+      mark(A, "yes"),
+      sync(A),
+      backUpServer,
+      { a: "restoreServer", back: 1 },
+      mark(A, "no"),
+      sync(A),
+      restoreServer,
+    ]),
+    { accepts: ["wrongOrder"], check: ends("classMark", "yes", "exam") },
+  ),
   // `--series` 640101735, then 895400947.
   twoParts,
   isDateAgain,
@@ -611,6 +691,74 @@ export const LATER_SEED_SPOTS: readonly { bug: string; one: Case }[] = [
         sync(C),
       ],
       three,
+    ),
+  },
+  // Not any clock that was put back: for less than the time between the two, it did
+  // nothing.
+  {
+    bug: "lastArrivalWins",
+    one: goesAgain("its clock was put back for less", -1),
+  },
+  {
+    bug: "clearingIgnored",
+    one: isCleared("its time was a minute too late", -1, [
+      mark(A, null),
+      sync(B),
+      sync(A),
+      restoreServer,
+    ]),
+  },
+  // Nor a value that B had the answer for, and gives back after a restore: it has a new
+  // id then, and no time.
+  {
+    bug: "repairTimed",
+    one: define(
+      "the mark of a class, given back after a restore: the clock was put back after the answer",
+      script([MARK], 1, [
+        backUpServer,
+        mark(B, "no"),
+        sync(B),
+        mark(A, null),
+        clock(B, -300),
+        restoreServer,
+        sync(B),
+        sync(A),
+      ]),
+    ),
+  },
+  // Nor any time, once the device had received the "no" that the student clears there.
+  ...[
+    ["its clock is a day ahead", 0] as const,
+    ["both clocks are wrong", -1524] as const,
+  ].map(([name, minutes]) => ({
+    bug: "clearingIgnored",
+    one: isCleared(`the "no" had arrived there, and ${name}`, minutes, [
+      sync(B),
+      sync(A),
+      mark(A, null),
+      clock(A, 1440),
+      sync(A),
+      restoreServer,
+    ]),
+  })),
+  // Not the same value typed after the one that stays: B can still give it back.
+  {
+    bug: "noRepair",
+    one: define(
+      "the mark of a class, and a restore from a newer backup than the one before: a device can give the last value back",
+      script([MARK], 1, [
+        mark(A, null),
+        sync(A),
+        backUpServer,
+        mark(A, "no"),
+        sync(A),
+        sync(B),
+        { a: "restoreServer", back: 1 },
+        mark(A, "yes"),
+        mark(A, "no"),
+        sync(A),
+        restoreServer,
+      ]),
     ),
   },
   // Not a date that one part gives, and not left out when two of them do.

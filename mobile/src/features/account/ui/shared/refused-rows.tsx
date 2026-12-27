@@ -46,22 +46,28 @@ function Rows({
     locale: resolveLocale(i18n.language),
     zone: useDisplayZone(),
   }
-  const getLabel = (item: RefusedItem) => {
-    if (!isMark(item)) return item.name
+  /** Its name and, for a date, what happened to it. */
+  const getTexts = (item: RefusedItem): { label: string; said?: string } => {
+    if (!isMark(item)) return { label: item.name }
     const marked = markedDays.get(item.record)
     // A date that is back shows like the others: neither removed nor changed.
     if (!marked?.isHidden || marked.name === null)
-      return t("account.joining.dateOfEvent")
+      return { label: t("account.joining.dateOfEvent") }
     const what = marked.isReplaced ? "changed" : "removed"
-    const said = getMarkText({ what, day: marked.startsAt }, format)
-    return `${marked.name} · ${said}`
+    return {
+      label: marked.name,
+      said: getMarkText({ what, day: marked.startsAt }, format),
+    }
   }
   return (
     <ListSection>
       {items.map((item) => {
+        const { label, said } = getTexts(item)
+        const refused = t(getRefusedText(item, markedDays.get(item.record)))
         const row = {
-          label: getLabel(item),
-          subtitle: t(getRefusedText(item, markedDays.get(item.record))),
+          label,
+          subtitle: said ?? refused,
+          details: said ? [refused] : undefined,
           testID: `${testID}-${item.record}`,
         }
         const href = getHref?.(item)

@@ -501,6 +501,17 @@ jobs:
     - name: Test retention workflow contract
       run: node --test ci/check-ghcr-retention.test.mjs && node ci/check-ghcr-retention.mjs
 
+  check-visible-text:
+    name: Check visible texts
+    runs-on: ubuntu-latest
+    steps:
+
+    - name: Checkout main
+      uses: actions/checkout@v7
+
+    - name: Check that no visible text has a mid dot or an em dash
+      run: node --test ci/check-visible-text.test.mjs && node ci/check-visible-text.mjs
+
   test-chart:
     name: Test Helm chart
     needs: scope
@@ -831,6 +842,7 @@ jobs:
       - web-account-e2e
       - web-storybook
       - test-ghcr-retention
+      - check-visible-text
       - test-chart
       - test-hooks
       - test-e2e-server

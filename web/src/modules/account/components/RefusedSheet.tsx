@@ -7,6 +7,7 @@ import { useWorkspaceStore } from "@/modules/calendar/store/calendarStore"
 import { dateText, markLabel, useMarkedDates } from "../business/markedDates"
 import { refusalOf, refusedTitle } from "../business/refusedItems"
 import { readRefused, useClientList } from "../business/useClientList"
+import { ItemHeadingUI } from "./ItemHeadingUI"
 
 export type RefusedSheetProps = { open: boolean; onClose: () => void }
 
@@ -20,14 +21,17 @@ export function RefusedSheet({ open, onClose }: RefusedSheetProps) {
   const isMissing = ({ kind, record }: (typeof items)[number]) =>
     kind === "calendar" &&
     calendars.some(({ id, missingAt }) => id === record && missingAt)
-  const nameOf = ({ kind, record, name }: (typeof items)[number]) => {
-    if (kind !== "dateMark") return name
+  const headingOf = ({ kind, record, name }: (typeof items)[number]) => {
+    if (kind !== "dateMark") return { name }
     const marked = dates.get(record)
     // A date that is back shows like the others: neither removed nor changed.
-    if (!marked?.event || !marked.isHidden) return t("compare.dateOfEvent")
+    if (!marked?.event || !marked.isHidden)
+      return { name: t("compare.dateOfEvent") }
     const day = marked.date?.startsAt ?? null
-    const said = dateText({ label: markLabel(marked), day }, say, i18n.language)
-    return `${marked.event.row.title} · ${said}`
+    return {
+      name: marked.event.row.title,
+      detail: dateText({ label: markLabel(marked), day }, say, i18n.language),
+    }
   }
   return (
     <ResponsiveSheet
@@ -39,13 +43,7 @@ export function RefusedSheet({ open, onClose }: RefusedSheetProps) {
       <Stack component="ul" spacing={3} sx={{ listStyle: "none", m: 0, p: 0 }}>
         {items.map((item) => (
           <li key={`${item.kind} ${item.record}`}>
-            <Typography
-              component="h3"
-              variant="label"
-              sx={{ overflowWrap: "anywhere" }}
-            >
-              {nameOf(item)}
-            </Typography>
+            <ItemHeadingUI {...headingOf(item)} />
             <Typography>
               {t(refusalOf(item, { isMissing: isMissing(item), dates }), {
                 limit: ACCOUNT_LIMITS.calendars,

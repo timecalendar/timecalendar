@@ -862,7 +862,6 @@
   "account.trouble.refused.title": "Éléments non synchronisés",
   "account.trouble.nothingRefused": "Tous les éléments sont synchronisés.",
   "account.trouble.home": "Synchronisation en pause",
-  "account.trouble.home.updated": "{{updated}} · Synchronisation en pause",
   "account.trouble.home.hint": "Ouvre Compte et synchronisation",
   "account.trouble.offers": "Textes supprimés",
   "account.trouble.offers.kept": "Gardés 30 jours sur {{device}}.",
