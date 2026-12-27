@@ -51,7 +51,7 @@ class PublicHttpAgent extends http.Agent {
       {
         signal: this.signal,
         host: options.host,
-        lookup: lookupPublicAddress,
+        lookup: (...query) => lookupPublicAddress(...query, this.signal),
         open: (lookup) => super.createConnection({ ...options, lookup })!,
         readyEvent: "connect",
       },
@@ -90,7 +90,7 @@ class PublicHttpsAgent extends https.Agent {
       {
         signal: this.signal,
         host: options.host,
-        lookup: lookupPublicAddress,
+        lookup: (...query) => lookupPublicAddress(...query, this.signal),
         open: (lookup) => super.createConnection({ ...connection, lookup })!,
         // A blocked path can still let the first packets through.
         readyEvent: "secureConnect",
