@@ -413,6 +413,7 @@
   "gallery.listRow.disabledValue": "Indisponible",
   "gallery.listRow.selected": "Paris",
   "gallery.listRow.selectedValue": "UTC+01:00",
+  "gallery.listRow.action": "Ajouter un calendrier",
   "gallery.listRow.destructive": "Supprimer le calendrier",
   "gallery.listRow.collapsed": "1re année, repliée",
   "gallery.listRow.expanded": "2e année, dépliée",

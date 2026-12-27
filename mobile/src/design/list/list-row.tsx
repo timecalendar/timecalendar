@@ -75,6 +75,8 @@ type ListRowBase = {
   leading?: ListRowLeading | undefined
   /** Deletes or loses something: the label takes the red of such an action. */
   destructive?: boolean | undefined
+  /** Does something here, where a row says or opens something: the label is pink. */
+  action?: boolean | undefined
   // A withdrawn item (a cancelled event): the label is struck through and
   // muted to the secondary color so it reads as void at a glance.
   struck?: boolean | undefined
@@ -323,7 +325,10 @@ function useRowModel(props: ListRowProps, place: RowPlace): RowModel {
 }
 
 function RowLabel({ row, model }: { row: ListRowProps; model: RowModel }) {
+  const theme = useTheme()
   const destructiveColor = useDestructiveTextColor()
+  // `actionText` is too weak for words on the card of a dark sheet.
+  const actionColor = row.action ? theme.onPrimarySoft : model.textColor
   const accessibilitySize = useIsAccessibilityTextSize()
   const unbreakable = accessibilitySize && !/\s/.test(row.label.trim())
   return (
@@ -339,7 +344,7 @@ function RowLabel({ row, model }: { row: ListRowProps; model: RowModel }) {
         row.struck
           ? { color: model.secondaryColor, textDecorationLine: "line-through" }
           : [
-              { color: row.destructive ? destructiveColor : model.textColor },
+              { color: row.destructive ? destructiveColor : actionColor },
               model.centered && styles.centered,
             ]
       }

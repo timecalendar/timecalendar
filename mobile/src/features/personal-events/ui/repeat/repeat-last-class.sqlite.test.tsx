@@ -30,6 +30,7 @@ import {
   saveEvents,
 } from "@/test-support/task-database"
 import { BASKET, otherRule } from "@/test-support/weekly-series"
+import { Colors } from "@/theme"
 
 // "Jusqu'au dernier cours" and the ends that come back, on the real form.
 
@@ -411,6 +412,10 @@ describe("on an iPhone", () => {
     await pickEnd(view, "date")
     const row = () => view.getByTestId(endId("last-class"))
     expect(row()).toHaveStyle({ minHeight: 52 })
+    // It is something to press, and says so by its color.
+    expect(within(row()).getByText(NAMES.en)).toHaveStyle({
+      color: Colors.light.onPrimarySoft,
+    })
     const width = () => row().children.length
     const withIcon = width()
     mockWindow.mockReturnValue({ ...PHONE, fontScale: 3 })
