@@ -320,9 +320,10 @@ const zoneOffsetTrapImportPattern = {
 }
 
 // The safe area moves a SwiftUI control that sits among React Native views (see
-// swift-control-host.tsx). The bare host is for what is SwiftUI on its own.
+// swift-control-host.tsx). The bare host is for what is SwiftUI on its own. The
+// universal one is the same host on iPhone.
 const bareSwiftHostImportPattern = {
-  regex: "^@expo/ui/swift-ui$",
+  regex: "^@expo/ui(/swift-ui)?$",
   importNames: ["Host"],
   message:
     "Use SwiftControlHost from @/components/chrome/swift-control-host: the bare Host draws a control in the wrong place once it goes under the title bar.",
