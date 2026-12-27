@@ -14,7 +14,8 @@ shoot() {
 while IFS=$'\t' read -r -a scene; do
   name="${scene[0]}" region="${scene[1]}"
   [[ "$name" == *"$only"* ]] || continue
-  variables=("${scene[@]:2}")
+  drawn="$documents/$name.drawn"
+  variables=("${scene[@]:2}" "PICTURE_DRAWN=$drawn")
   # A busy simulator refuses a launch now and then.
   for attempt in 1 2 3; do
     # `simctl` gives the app each variable that begins with SIMCTL_CHILD_.
@@ -26,8 +27,14 @@ while IFS=$'\t' read -r -a scene; do
     [[ "$attempt" != 3 ]]
     sleep 5
   done
-  sleep "${PICTURE_WAIT:-3}"
-  # The app is drawn when two pictures are the same: before that, its icon turns.
+  # A slow simulator shows the face, then a turning icon, before the app.
+  for ((second = 0; second < 60; second++)); do
+    [[ ! -e "$drawn" ]] || break
+    sleep 1
+  done
+  [[ -e "$drawn" ]] || { echo "The app did not show $name"; exit 1; }
+  sleep 2
+  # Two equal pictures: nothing moves any more.
   shoot "$screens/$name.png"
   for attempt in 1 2 3 4 5 6; do
     sleep 1

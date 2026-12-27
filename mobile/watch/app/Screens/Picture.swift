@@ -12,6 +12,8 @@
     private let textSize: DynamicTypeSize?
     private let isDimmed: Bool
     private let isPrivate: Bool
+    /// The file that tells `take.sh` that the screen is there.
+    private let drawn: String?
 
     /// The screen that `simctl` asks for, or null for the real app.
     static let asked = Picture(ProcessInfo.processInfo.environment)
@@ -40,6 +42,7 @@
       textSize = asked["PICTURE_LARGEST_TEXT"] == nil ? nil : .accessibility3
       isDimmed = asked["PICTURE_DIMMED"] != nil
       isPrivate = asked["PICTURE_PRIVATE"] != nil
+      drawn = asked["PICTURE_DRAWN"]
     }
 
     var body: some View {
@@ -47,6 +50,9 @@
         holding: holding, now: now, isDimmed: isDimmed, path: path, top: top
       )
       .redacted(reason: isPrivate ? .privacy : [])
+      .onAppear {
+        if let drawn { FileManager.default.createFile(atPath: drawn, contents: nil) }
+      }
       if let textSize { screen.dynamicTypeSize(textSize) } else { screen }
     }
   }
