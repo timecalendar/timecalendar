@@ -16,23 +16,22 @@ while IFS=$'\t' read -r -a scene; do
   [[ "$name" == *"$only"* ]] || continue
   drawn="$documents/$name.drawn"
   variables=("${scene[@]:2}" "PICTURE_DRAWN=$drawn")
-  # A busy simulator refuses a launch now and then.
+  # A busy simulator refuses a launch now and then, or accepts it and never shows the app.
   for attempt in 1 2 3; do
     # `simctl` gives the app each variable that begins with SIMCTL_CHILD_.
     if env "${variables[@]/#/SIMCTL_CHILD_}" \
       xcrun simctl launch --terminate-running-process "$watch" "$id" \
       -AppleLanguages "(${region%_*})" -AppleLocale "$region" > /dev/null < /dev/null; then
-      break
+      # A slow simulator shows the face, then a turning icon, before the app.
+      for ((second = 0; second < 60; second++)); do
+        [[ ! -e "$drawn" ]] || break 2
+        sleep 1
+      done
     fi
-    [[ "$attempt" != 3 ]]
+    echo "The app did not show $name (attempt $attempt)"
     sleep 5
   done
-  # A slow simulator shows the face, then a turning icon, before the app.
-  for ((second = 0; second < 60; second++)); do
-    [[ ! -e "$drawn" ]] || break
-    sleep 1
-  done
-  [[ -e "$drawn" ]] || { echo "The app did not show $name"; exit 1; }
+  [[ -e "$drawn" ]]
   sleep 2
   # Two equal pictures: nothing moves any more.
   shoot "$screens/$name.png"
