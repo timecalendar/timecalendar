@@ -427,7 +427,7 @@ describe("the end", () => {
   })
 
   describe("with the classes of the student", () => {
-    const LAST = "Jusqu’au dernier cours, le 18 déc. 2026"
+    const LAST = "Jusqu’au dernier cours, le 18\u00a0déc.\u00a02026"
     const syncUntil = (start: string) =>
       act(() =>
         workspaceActions.applySyncResults(

@@ -198,9 +198,17 @@ export const CustomOnASmallPhone: Story = {
   play: openCustom,
 }
 
+/** With the longest day that a last class can have: its button is still on one line. */
 export const UntilADateInDarkOnAPhone: Story = {
+  args: { repeating: { ...repeatingWith(), lastClass: "2027-09-30" } },
   globals: { scheme: "dark", ...phone },
-  play: UntilADate.play!,
+  play: async (context) => {
+    await UntilADate.play?.(context)
+    const button = screen.getByRole("button", {
+      name: /^Jusqu’au dernier cours/,
+    })
+    await expect(button.getBoundingClientRect().height).toBe(32)
+  },
 }
 
 export const InEnglish: Story = {

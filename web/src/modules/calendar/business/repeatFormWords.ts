@@ -38,9 +38,18 @@ export const wholeDate = (date: Date, language: string) =>
     year: "numeric",
   })
 
+/** A date in the middle of a text: no line ends between "lun. 26" and "oct.". */
+const inOnePiece = (date: string) => date.replaceAll(" ", "\u00a0")
+
 /** "18 déc. 2026" or "Dec 18, 2026". */
 export const dateOfYear = (date: Date, language: string) =>
-  written(date, language, { day: "numeric", month: "short", year: "numeric" })
+  inOnePiece(
+    written(date, language, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }),
+  )
 
 const nearDate = (date: Date, language: string, year?: "numeric") =>
   written(date, language, {
@@ -61,7 +70,9 @@ export const shortDate = (date: Date, language: string) =>
 export function listedDates(dates: readonly Date[], language: string): string {
   const years = new Set(dates.map((date) => date.getFullYear()))
   const year = years.size > 1 ? "numeric" : undefined
-  return dates.map((date) => nearDate(date, language, year)).join(", ")
+  return dates
+    .map((date) => inOnePiece(nearDate(date, language, year)))
+    .join(", ")
 }
 
 /** What a choice of the menu means from this day on: "jeudi", "le 15" or "15 octobre". */
