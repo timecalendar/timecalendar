@@ -9,6 +9,7 @@ import type { HiddenEventsSet } from "@/features/class-marks/data"
 import { useHiddenEvents } from "@/features/hidden-events/data"
 import {
   readPersonalEventRowsInRange,
+  readWrongPersonalEventRowsInRange,
   type StoredEvents,
   usePersonalEventRowsInRange,
 } from "@/features/personal-events"
@@ -26,12 +27,14 @@ import {
   type CalendarEventRejectionCounts,
   decodePersonalEventRows,
   decodeSyncedEventRows,
+  type DecodeOptions,
 } from "./event-decoder"
 import { type HiddenEventFilter, isHiddenByUser } from "./hidden-filter"
 import { createCalendarRejectionReporter } from "./rejection-diagnostics"
 import {
   selectSyncedDateOnlyRowsInRange,
   selectSyncedTimedRowsInRange,
+  selectSyncedWrongRowsInRange,
   useSyncedEventRowsInRange,
 } from "./sync/hooks"
 import { type CalendarEvent } from "./types"
@@ -136,6 +139,11 @@ function eventIntersectsRange(
   range: DateRange,
   civil: { fromDay: string; toDay: string },
 ): boolean {
+  // One that ends before it starts, for who asked for it: one of its two days is enough.
+  if (event.kind === "date-only" && event.endDay <= event.startDay)
+    return event.endDay < civil.toDay && event.startDay >= civil.fromDay
+  if (event.endsAt < event.startsAt)
+    return event.endsAt < range.to && event.startsAt >= range.from
   return event.kind === "date-only"
     ? event.startDay < civil.toDay && event.endDay > civil.fromDay
     : event.startsAt.getTime() === event.endsAt.getTime()
@@ -235,11 +243,13 @@ function selectShownEvents(
 
 /**
  * The events that `useCalendarEventsSnapshot` gives, read once and without React. It
- * throws when the database cannot be read. Never call it while a screen draws.
+ * throws when the database cannot be read. Never call it while a screen draws. With
+ * `withWrongHours`, the events that end before they start are there too, as they are.
  */
 export function readCalendarEvents(
   range: DateRange,
   hidden: HiddenEventsSet,
+  { withWrongHours = false }: DecodeOptions = {},
 ): readonly CalendarEvent[] {
   const fromDay = range.civilFromDay ?? utcDayKey(range.from)
   const toDay = range.civilToDay ?? utcDayKey(range.to)
@@ -247,10 +257,21 @@ export function readCalendarEvents(
     uniqueByUid([
       ...selectSyncedTimedRowsInRange(range).all(),
       ...selectSyncedDateOnlyRowsInRange({ fromDay, toDay }).all(),
+      ...(withWrongHours
+        ? selectSyncedWrongRowsInRange({
+            instant: range,
+            civil: { fromDay, toDay },
+          }).all()
+        : []),
     ]),
+    { withWrongHours },
   )
   const personal = decodePersonalEventRows(
-    uniqueByUid(readPersonalEventRowsInRange(range)),
+    uniqueByUid([
+      ...readPersonalEventRowsInRange(range),
+      ...(withWrongHours ? readWrongPersonalEventRowsInRange(range) : []),
+    ]),
+    { withWrongHours },
   )
   return selectShownEvents([...synced.accepted, ...personal.accepted], {
     ...hidden,

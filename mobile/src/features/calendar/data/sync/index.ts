@@ -5,6 +5,7 @@
 export {
   selectSyncedDateOnlyRowsInRange,
   selectSyncedTimedRowsInRange,
+  selectSyncedWrongRowsInRange,
   type SyncedEventRowRange,
   useSyncedEventRowsInRange,
   useSyncedEvents,

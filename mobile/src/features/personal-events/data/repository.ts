@@ -9,6 +9,7 @@ import {
   gte,
   inArray,
   isNotNull,
+  isNull,
   lt,
   or,
   personalEvents,
@@ -191,3 +192,25 @@ export const readPersonalEventRowsInRange = (range: { from: Date; to: Date }) =>
     withMarks(selectPersonalEventRowsInRange(range).all()),
     range,
   )
+
+/**
+ * The events that end before they start, while one of their two days is in the range. The
+ * app does not write one, but an import can.
+ */
+export const readWrongPersonalEventRowsInRange = (range: {
+  from: Date
+  to: Date
+}): PersonalEventRow[] =>
+  db
+    .select()
+    .from(personalEvents)
+    .where(
+      and(
+        gt(personalEvents.startsAt, personalEvents.endsAt),
+        gte(personalEvents.startsAt, range.from.toISOString()),
+        lt(personalEvents.endsAt, range.to.toISOString()),
+        isNull(personalEvents.repeat),
+        isNull(personalEvents.partOf),
+      ),
+    )
+    .all()

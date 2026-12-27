@@ -11,16 +11,13 @@
 // events are filtered at that seam, never re-implemented downstream). The
 // builder only selects, caps and projects.
 
-import type { ExamOverridesInput } from "@timecalendar/client-core/exams"
-
 import {
   type CalendarEvent,
   type EventDate,
-  eventKey,
-  isExamCalendarEvent,
   startOfDayInZone,
 } from "@/features/calendar/data"
-import type { ChecklistProgressMap } from "@/features/event-checklists"
+
+import { describeEvent, type EventMarks } from "./shown-events"
 
 export const WIDGET_SNAPSHOT_VERSION = 1
 /** Events beyond this cap are dropped (payload size and reload cost). */
@@ -60,13 +57,10 @@ export interface WidgetSnapshotV1 {
   events: WidgetSnapshotEventV1[]
 }
 
-export interface BuildWidgetSnapshotInput {
+export interface BuildWidgetSnapshotInput extends EventMarks {
   now: Date
   /** Seam-filtered events (cancelled, hidden and invisible-calendar removed). */
   events: readonly CalendarEvent[]
-  checklistProgress: ChecklistProgressMap
-  examUids: ReadonlySet<string>
-  examOverrides?: ExamOverridesInput | undefined
   locale: "fr" | "en"
   timeZone: string
   /** Builds the deep-link path for an event (the event-details route). */
@@ -114,12 +108,10 @@ export function selectWidgetEvents(
 export function buildWidgetSnapshot({
   now,
   events,
-  checklistProgress,
-  examUids,
-  examOverrides,
   locale,
   timeZone,
   eventPath,
+  ...marks
 }: BuildWidgetSnapshotInput): WidgetSnapshotV1 {
   return {
     version: WIDGET_SNAPSHOT_VERSION,
@@ -127,22 +119,19 @@ export function buildWidgetSnapshot({
     locale,
     timeZone,
     events: selectWidgetEvents(events, now).map((event) => {
-      const progress = checklistProgress.get(eventKey(event.identity))
+      const { uid, title, location, color, isExam, tasksLeft } = describeEvent(
+        event,
+        marks,
+      )
       return {
-        uid: eventKey(event.identity),
-        title: event.title ?? null,
-        location: event.location ?? null,
+        uid,
+        title,
+        location,
         startsAt: event.startsAt.getTime(),
         endsAt: event.endsAt.getTime(),
-        color: event.color,
-        // The event carries its subject override, so the canonical detector
-        // badges a course renamed "Partiel Algo" as Search, the Tasks hub and
-        // reminders do. A personal event is never badged on the widget.
-        isExam:
-          event.identity.source === "synced" &&
-          isExamCalendarEvent(event, examUids, examOverrides),
-        pendingTasksCount:
-          progress === undefined ? 0 : progress.total - progress.completed,
+        color,
+        isExam,
+        pendingTasksCount: tasksLeft,
         kind: event.identity.source,
         path: eventPath(event.identity),
       }

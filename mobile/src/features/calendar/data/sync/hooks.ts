@@ -71,6 +71,38 @@ export interface SyncedEventRowRange {
   civil: { fromDay: string; toDay: string }
 }
 
+/**
+ * The rows that end before they start, while one of their two days is in the range. The two
+ * reads above miss some: a class that begins a year late by mistake, and ends today.
+ */
+export function selectSyncedWrongRowsInRange({
+  instant,
+  civil,
+}: SyncedEventRowRange) {
+  const isAround = (allDay: boolean, from: string, to: string) =>
+    and(
+      eq(calendarEvents.allDay, allDay),
+      gte(calendarEvents.startsAt, from),
+      lt(calendarEvents.endsAt, to),
+    )
+  return db
+    .select()
+    .from(calendarEvents)
+    .where(
+      and(
+        gte(calendarEvents.startsAt, calendarEvents.endsAt),
+        or(
+          isAround(false, instant.from.toISOString(), instant.to.toISOString()),
+          isAround(
+            true,
+            `${civil.fromDay}T00:00:00.000Z`,
+            `${civil.toDay}T00:00:00.000Z`,
+          ),
+        ),
+      ),
+    )
+}
+
 export function useSyncedEventRowsInRange(range: SyncedEventRowRange) {
   const fromIso = range.instant.from.toISOString()
   const toIso = range.instant.to.toISOString()

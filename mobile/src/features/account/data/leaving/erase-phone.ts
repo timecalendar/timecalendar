@@ -9,6 +9,7 @@ import {
 } from "@/features/class-reminders/data"
 import { getLegacyMigrationSource } from "@/features/legacy-migration/data/native-source"
 import { resetNotificationRuntimeState } from "@/features/notifications/data"
+import { clearWatch } from "@/features/watch/data"
 import { clearWidgetSnapshot } from "@/features/widgets/data"
 import { recordUnknownError } from "@/firebase"
 import {
@@ -64,6 +65,7 @@ const COPIES: readonly PhoneCopy[] = [
  */
 const ENDED_BY_START: readonly PhoneStore[] = [
   { name: "widget", erase: clearWidgetSnapshot },
+  { name: "watch", erase: clearWatch },
   { name: "scheduled notifications", erase: cancelAllClassReminders },
   { name: "query cache", erase: clearQueryRuntime },
   { name: "push registration", erase: resetNotificationRuntimeState },

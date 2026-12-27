@@ -28,6 +28,7 @@ import {
   scheduled,
   secrets,
   tray,
+  watch,
   widget,
 } from "@/test-support/phone-stores"
 import { restartApp } from "@/updates/restart-app"
@@ -56,6 +57,7 @@ jest.mock(
   "../../../../../modules/schedule-widget",
   () => mockFakes().scheduleWidget,
 )
+jest.mock("../../../../../modules/watch-link", () => mockFakes().watchLink)
 jest.mock("../../../../../modules/legacy-migration-source", () => ({
   getLegacyMigrationSource: () =>
     Promise.resolve({ database: { uri: "file:///simple_database.db" } }),
@@ -100,6 +102,9 @@ const STAYS: Record<string, string> = {
   "key notifications.permissionRequestedInstallId": "the phone was asked once",
   "key notifications.registrationToEnd":
     "the push registration, until the server has ended it",
+
+  "key watch.lastRevision":
+    "the number of the last document for the watch: the next one must be higher",
 
   "secret leavingAccount.sessionsToEnd":
     "the session, until the login server has ended it",
@@ -158,8 +163,7 @@ const LIBRARIES: Record<string, string> = {
   "modules/layout-metrics": NOTHING,
   "modules/legacy-migration-source": "data of the old app",
   "modules/schedule-widget": "widget",
-  "modules/watch-link":
-    "the last document given to the watch, and nothing gives one yet",
+  "modules/watch-link": "watch",
 }
 
 /** Who opens a store. A second one would hold data that no key or table names. */
@@ -237,6 +241,7 @@ function fillPhone(): void {
   for (const key of Object.values(SECURE_KEYS)) secrets.set(key, "filled")
   queryClient.setQueryData(["timetable"], "filled")
   widget.snapshot = "filled"
+  watch.document = "filled"
   scheduled.add("tc-class-reminder:maths")
   tray.add("Maths moved to 10:00")
   pictures.add("guide.png")
@@ -254,6 +259,8 @@ function whatIsLeft(): string[] {
     ...[...secrets.keys()].map((key) => `secret ${key}`),
     ...(queryClient.getQueryCache().getAll().length > 0 ? ["query cache"] : []),
     ...(widget.snapshot === null ? [] : ["widget"]),
+    // The empty one replaces it, on the watch too.
+    ...(watch.document?.includes('"state":"empty"') ? [] : ["watch"]),
     ...[...scheduled, ...tray].map((id) => `notification ${id}`),
     ...[...pictures, ...files].map((file) => `file ${file}`),
   ]
