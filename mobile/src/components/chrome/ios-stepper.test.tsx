@@ -8,6 +8,11 @@ import { StepperStyle } from "@/theme"
 import { IosStepper } from "./ios-stepper"
 import * as fixture from "./ios-stepper.gallery"
 
+let mockScheme: "light" | "dark" = "light"
+jest.mock("@/hooks/use-color-scheme", () => ({
+  useColorScheme: () => mockScheme,
+}))
+
 const change = jest.fn<void, [number]>()
 
 function Row({
@@ -60,6 +65,7 @@ describe("the buttons of a number on iPhone", () => {
   beforeEach(() => {
     jest.useFakeTimers()
     change.mockClear()
+    mockScheme = "light"
   })
   afterEach(() => jest.useRealTimers())
 
@@ -147,6 +153,26 @@ describe("the buttons of a number on iPhone", () => {
       await wait(1000)
       expect(last()).toBe(limit)
       expect(values()).toHaveLength(Math.abs(limit - start))
+    },
+  )
+
+  it.each(["light", "dark"] as const)(
+    "get darker under the finger in %s, except at the limit",
+    async (scheme) => {
+      mockScheme = scheme
+      const darker = { backgroundColor: StepperStyle.pressed[scheme] }
+      await render(<Row start={1} />)
+      expect(button("increase")).not.toHaveStyle(darker)
+      await down("increase")
+      await wait(200)
+      expect(button("increase")).toHaveStyle(darker)
+      expect(button("decrease")).not.toHaveStyle(darker)
+      await touch("increase", "responderTerminate")
+      await wait(200)
+      expect(button("increase")).not.toHaveStyle(darker)
+      await down("decrease")
+      await wait(200)
+      expect(button("decrease")).not.toHaveStyle(darker)
     },
   )
 

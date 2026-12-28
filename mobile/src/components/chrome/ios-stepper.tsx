@@ -92,7 +92,7 @@ export function IosStepper({
       style={({ pressed }) => [
         styles.half,
         pressed &&
-          canStep(by) && { backgroundColor: StepperStyle.fill[scheme] },
+          canStep(by) && { backgroundColor: StepperStyle.pressed[scheme] },
       ]}
     >
       <Sign by={by} isEnabled={canStep(by)} />

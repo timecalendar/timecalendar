@@ -479,6 +479,8 @@ export const StepperStyle = {
   // Of the sign that can go no further.
   disabledOpacity: 0.3,
   fill: { light: "rgba(118,118,128,0.12)", dark: "rgba(255,255,255,0.07)" },
+  // Over the fill, on the half under the finger: iOS makes it darker in dark too.
+  pressed: { light: "rgba(0,0,0,0.09)", dark: "rgba(0,0,0,0.41)" },
   divider: { light: "#B9B9BC", dark: "#6F6F74" },
 } as const
 

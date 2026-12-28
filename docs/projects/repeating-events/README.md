@@ -19,7 +19,7 @@ every date, on the phone and on the website. Today they type it again every week
 - Product: `approved`, decision `go`
 - Technical design: `approved`, with D01 to D05
 - Roadmap: `approved`
-- Readiness: `shipped`. The twelve tickets are on `main` and checked. One display fault on iPhone is left ([#1073](https://github.com/timecalendar/timecalendar/issues/1073)). Three screens of the phones stay behind their reference: [P03](product.md#p03-it-feels-like-the-phone-it-runs-on)
+- Readiness: `shipped`. The twelve tickets are on `main` and checked. Three screens of the phones stay behind their reference: [P03](product.md#p03-it-feels-like-the-phone-it-runs-on)
 
 ## Delivery
 

@@ -53,9 +53,8 @@ for 0.5 to 1.5 seconds, then goes to the right day. J6 does not apply. J5 and J1
 | iPhone: with the keyboard open, the line "Répéter" could be drawn out of its place and look empty | #1061 |
 | iPhone: the sign of the repetition cut a short title of the week ("Escalad / e") | #1065 |
 | iPhone: the name of the − / + control was read twice | #1061 |
-
-Left as it is, new, on `e04fd95f4`: on iPhone, with the keyboard open, the − / + control is drawn too low while it passes just under the title bar. At the normal text it is 8 to 12 points too low, whole and
-inside its card. At the largest text it left its card in 3 tries of 4, and the row showed no buttons until the next small scroll. No value changes. It is repaired before the phone opens ([#1073](https://github.com/timecalendar/timecalendar/issues/1073)).
+| iPhone: with the keyboard open, the − / + control was drawn out of its row during a scroll | #1082 |
+| iPhone: at the largest texts, "Nombre de fois" was cut inside a word | #1082 |
 
 Left as they are, older than this project: on the website, the buttons of the details cannot be reached with the keyboard while a message shows, about 5 seconds. On iPhone, the week can open at midnight
 after a calendar link. On both phones, "À venir" can stand on a far date in the agenda.
