@@ -1,4 +1,4 @@
-import type { SyncMemory } from "@timecalendar/client-core/sync"
+import type { SyncClient, SyncMemory } from "@timecalendar/client-core/sync"
 
 import { quiesceQueryRuntime } from "@/api/query-client"
 import { getDataRemoval, setDataRemoval } from "@/config/data-removal"
@@ -29,6 +29,16 @@ const readJournal = (): string | undefined =>
 const writeJournal = (value: Journal): void =>
   setString(STORAGE_KEYS.accountLeaving, value)
 const clearJournal = (): void => remove(STORAGE_KEYS.accountLeaving)
+/** Another step can have begun since this one wrote its word: that word stays. */
+function clearOwnWord(word: string): void {
+  if (readJournal() === word) clearJournal()
+}
+/** On a full phone the word can stay, without an error. */
+function clearJournalOrThrow(): void {
+  clearJournal()
+  if (readJournal() !== undefined)
+    throw new Error("The word of the leaving was not removed")
+}
 
 /** What this phone remembers of the account whose data is here, null without one. */
 export function getAccountHere(): Partial<SyncMemory> | null {
@@ -47,15 +57,16 @@ export function getAccountHere(): Partial<SyncMemory> | null {
  */
 export async function eraseEverything(): Promise<void> {
   if (getDataRemoval() === "running") return
-  writeJournal("erasing")
   setDataRemoval("running")
   try {
+    // At the next try it is there, and a full phone could refuse to write it again.
+    if (readJournal() !== "erasing") writeJournal("erasing")
     // At once: a sign-in that is being kept now is undone, and none begins any more.
     await Promise.all([quiesceQueryRuntime(), endPhoneSession()])
     rememberRegistrationToEnd()
     await erasePhone()
     // Before the restart, or it would begin again without end.
-    clearJournal()
+    clearJournalOrThrow()
     await restartApp("data-removal")
   } catch (error) {
     recordUnknownError(error, "account/remove-data")
@@ -76,11 +87,11 @@ export async function removeData<Answer extends Step>(
   try {
     answer = await askEngine()
   } catch (error) {
-    clearJournal()
+    clearOwnWord("removing")
     throw error
   }
   if (answer.step === "done") await eraseEverything()
-  else clearJournal()
+  else clearOwnWord("removing")
   return answer
 }
 
@@ -89,12 +100,13 @@ export async function leaveData<Answer extends Step>(
   askEngine: () => Promise<Answer>,
 ): Promise<Answer> {
   const signIn = getSignIn()
-  writeJournal(toSigningOut(signIn))
+  const word = toSigningOut(signIn)
+  writeJournal(word)
   let answer: Answer
   try {
     answer = await askEngine()
   } catch (error) {
-    clearJournal()
+    clearOwnWord(word)
     throw error
   }
   // Whoever signed in meanwhile stays: this end is not theirs.
@@ -107,8 +119,20 @@ export async function leaveData<Answer extends Step>(
       return answer
     }
   }
-  clearJournal()
+  clearOwnWord(word)
   return answer
+}
+
+/**
+ * "This account was deleted" was read: the phone forgets the account, and keeps the data.
+ * A "removing" left by a removal that did not happen goes first: without an account, the
+ * next start would take it for a removal to finish, and erase everything.
+ */
+export async function closeAccountDeleted(
+  client: Pick<SyncClient, "closeAccountDeleted">,
+): Promise<void> {
+  if (readJournal() === "removing") clearJournalOrThrow()
+  await client.closeAccountDeleted()
 }
 
 /** Whether something waits for `mustEraseAtStart`. It does not read the database. */
@@ -130,7 +154,7 @@ export function mustEraseAtStart(): boolean {
     journal === "signingOut"
   if (isSigningOut && account?.status !== "on")
     void endPhoneSession()
-      .then(clearJournal)
+      .then(() => clearOwnWord(journal))
       .catch((error: unknown) =>
         recordUnknownError(error, "account/sign-out-at-start"),
       )

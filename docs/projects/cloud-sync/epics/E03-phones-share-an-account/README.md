@@ -23,8 +23,8 @@ end of E01. Everything reaches production switched off, so the owner can still d
    A new iPhone signs in and shows the same.
 2. Both go offline. Each edits another field of one event, and one deletes another event the other has just
    edited. Back online, both show the same, and the discarded text is offered back.
-3. A classmate's tablet with the same school timetable signs in by mistake. It asks, and [Annuler] leaves
-   both sides unchanged.
+3. A classmate's tablet with the same school timetable signs in by mistake. It asks, and the
+   cross at the top of the question leaves both sides unchanged.
 4. Sync is paused from the server. Nothing changes on the phones, edits leave when it resumes.
 5. The account is deleted on one phone. The other keeps its data and says why.
 

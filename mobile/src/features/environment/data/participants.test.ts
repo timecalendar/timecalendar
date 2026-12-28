@@ -4,12 +4,14 @@ import {
   type NotificationRequest,
 } from "expo-notifications"
 
+import { rebuildDatabaseFile } from "@/db"
 import { resetClassReminderRuntimeState } from "@/features/class-reminders/data"
 import { clearWatch } from "@/features/watch/data"
 import { clearSnapshot } from "@/features/widgets/data/native-bridge"
 import { recordUnknownError } from "@/firebase"
+import { overwriteRemovedValues } from "@/storage"
 
-import { resetDeviceScheduleSurfaces } from "./participants"
+import { resetDeviceScheduleSurfaces, wipeRemovedText } from "./participants"
 
 // Only the two native edges are faked: the class-reminder namespace filter and
 // the widget bridge run for real, so these cases prove what a switch actually
@@ -31,6 +33,14 @@ jest.mock("@/features/widgets/data/native-bridge", () => ({
   setSnapshot: jest.fn(() => Promise.resolve()),
 }))
 jest.mock("@/features/watch/data", () => ({ clearWatch: jest.fn() }))
+jest.mock("@/db", () => ({
+  ...jest.requireActual("@/db"),
+  rebuildDatabaseFile: jest.fn(),
+}))
+jest.mock("@/storage", () => ({
+  ...jest.requireActual("@/storage"),
+  overwriteRemovedValues: jest.fn(),
+}))
 jest.mock("@/firebase", () => ({
   ...jest.requireActual("@/firebase"),
   recordUnknownError: jest.fn(),
@@ -89,4 +99,18 @@ it("still clears the widgets when the notification center cannot be read", async
 
   expect(clearSnapshot).toHaveBeenCalledTimes(1)
   expect(recordUnknownError).toHaveBeenCalledTimes(1)
+})
+
+it("writes both files again, and never strands the switch when one cannot be", () => {
+  jest.mocked(rebuildDatabaseFile).mockImplementationOnce(() => {
+    throw new Error("disk full")
+  })
+
+  wipeRemovedText()
+
+  expect(overwriteRemovedValues).toHaveBeenCalledTimes(1)
+  expect(recordUnknownError).toHaveBeenCalledWith(
+    new Error("disk full"),
+    "environment/wipe-removed-text",
+  )
 })

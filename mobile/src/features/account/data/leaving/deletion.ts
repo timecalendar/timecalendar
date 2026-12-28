@@ -8,7 +8,7 @@ import { recordUnknownError } from "@/firebase"
 
 import type { AccountServer } from "./account-server"
 import { createFlow, type Flow } from "./flow"
-import { getAccountHere, leaveData } from "./leaving"
+import { closeAccountDeleted, getAccountHere, leaveData } from "./leaving"
 import { endPhoneSession, whenNobodySignsIn } from "./phone-session"
 import { openQuestion } from "./question"
 import { createWaiting, type SheetExits } from "./waiting"
@@ -239,7 +239,7 @@ export function createDeletion({
       // The sheet has said it: "This account was deleted" is for the other devices.
       // Refused while the data is being removed, and nothing is left to say then.
       if (flow.getState().step === "done")
-        void client.closeAccountDeleted().catch(() => undefined)
+        void closeAccountDeleted(client).catch(() => undefined)
     },
   }
 }

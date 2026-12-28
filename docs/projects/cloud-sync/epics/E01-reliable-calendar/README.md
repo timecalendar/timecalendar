@@ -47,7 +47,7 @@ CELCAT files must behave as before.
 
 - The four demonstrations work: 1 and 2 on a local environment, 3 and 4 on preprod with a preview build.
 - The privacy policy and `mobile/store/data-safety.md` describe the removal of a calendar as the server does it.
-- The nightly phone journeys passed on the last five nights.
+- The phone journeys of the night passed twice in full, and once more in full on `main` after the last repair.
 - The journeys of the Flutter app still pass against the server.
 - No edit is lost in an update from the Flutter app, or from the previous preview build, with a full database.
 

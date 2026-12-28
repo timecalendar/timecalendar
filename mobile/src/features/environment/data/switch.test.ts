@@ -38,6 +38,7 @@ jest.mock("./participants", () => ({
   resetCalendarRuntimeState: jest.fn(),
   resetDeviceScheduleSurfaces: jest.fn(),
   resetNotificationRuntimeState: jest.fn(),
+  wipeRemovedText: jest.fn(),
 }))
 jest.mock("./runtime", () => ({
   getBackendEnvironmentCapability: jest.fn(),

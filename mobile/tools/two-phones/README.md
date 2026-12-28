@@ -18,7 +18,9 @@ pnpm --filter @timecalendar/web exec playwright show-trace <the .zip>
 
 ## Rehearse a restore of the server
 
-It needs `psql`, `pg_dump` and `pg_restore`. From the root of the repository:
+It needs `psql`, `pg_dump` and `pg_restore` of Postgres 14, the version of the server (`pg_dump --version`
+says which one you have). A copy made by a newer `pg_dump` does not go back into this server: it sets
+`transaction_timeout`, which Postgres 14 does not know. From the root of the repository:
 
 ```sh
 pnpm worker up

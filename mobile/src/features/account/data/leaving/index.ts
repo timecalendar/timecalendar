@@ -15,6 +15,7 @@ export {
 export { eraseCopiesLeft, hasCopiesLeft } from "./erase-phone"
 export { useFlowState } from "./flow"
 export {
+  closeAccountDeleted,
   eraseEverything,
   leaveData,
   mustEraseAtStart,

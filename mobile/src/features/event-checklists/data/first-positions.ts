@@ -50,8 +50,10 @@ function groupLost(tasks: readonly Task[], isDone: boolean): Task[][] {
 // again after an older version still knows that it did this once.
 const DONE = 1
 
+// `all`, here and below: with `get` the statement stays open on a phone, and SQLite then
+// refuses to write its file again (`rebuildDatabaseFile`).
 const wasDone = (tx: Transaction): boolean =>
-  tx.get<{ user_version: number }>(sql`pragma user_version`).user_version >=
+  tx.all<{ user_version: number }>(sql`pragma user_version`)[0]!.user_version >=
   DONE
 
 /** Gives positions to each list that does not have them in the order it was seen. */
@@ -81,7 +83,7 @@ function placeEveryList(tx: Transaction): void {
 
 /** Did an older version write since: a task without position, or another `order`? */
 const hasOlderOrder = (tx: Transaction): boolean =>
-  tx.get(sql`
+  tx.all(sql`
     select 1 as found from (
       select ${checklistItems.position} as position, ${checklistItems.uuid} as uuid,
         lag(${checklistItems.position}) over list as last_position,
@@ -94,7 +96,7 @@ const hasOlderOrder = (tx: Transaction): boolean =>
     )
     where position is null or (last_position, last_uuid) > (position, uuid)
     limit 1
-  `) != null
+  `).length > 0
 
 /** For an edit that found a task without a position, in the transaction of that edit. */
 export function placeOlderLists(tx: Transaction): void {

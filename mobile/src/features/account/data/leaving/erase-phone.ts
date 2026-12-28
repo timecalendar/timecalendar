@@ -2,7 +2,7 @@ import { File } from "expo-file-system"
 import { Image } from "expo-image"
 
 import { clearQueryRuntime } from "@/api/query-client"
-import { emptyAndCloseDatabase } from "@/db"
+import { emptyAndCloseDatabase, rebuildDatabaseFile } from "@/db"
 import {
   cancelAllClassReminders,
   clearNotificationTray,
@@ -16,6 +16,7 @@ import {
   clearBackendBoundStorage,
   getString,
   isStringArray,
+  overwriteRemovedValues,
   parseJsonArray,
   remove,
   setString,
@@ -75,6 +76,19 @@ export const PHONE_STORES = [...DATA, ...COPIES, ...ENDED_BY_START].map(
   ({ name }) => name,
 )
 
+/**
+ * What was erased is still readable in the database file until it is written again. A
+ * failure keeps nobody here: a next start can do it, even with the data of the next
+ * student, as SQLite keeps the old file until the new one is complete.
+ */
+const DATABASE_WIPE: PhoneStore = {
+  name: "text removed from the database",
+  erase: rebuildDatabaseFile,
+}
+
+/** What the next starts try again, when it fails. */
+const TRIED_AGAIN: readonly PhoneCopy[] = [...COPIES, DATABASE_WIPE]
+
 const COPIES_TIMEOUT_MS = 10_000
 /** The student looks at the splash screen, at each start until it succeeds. */
 const COPIES_LEFT_TIMEOUT_MS = 3_000
@@ -87,7 +101,10 @@ async function clearPictures(): Promise<void> {
   if (cleared.includes(false)) throw new Error("The pictures were not cleared")
 }
 
-/** The file that the Flutter app left, whose content was imported once. */
+/**
+ * The file that the Flutter app left, whose content was imported once, and the copy
+ * beside it that stays when that app was killed while it wrote the file again.
+ */
 async function deleteOldDatabase(): Promise<void> {
   const source = await getLegacyMigrationSource().catch((error: unknown) => {
     // Only the store app can hold one.
@@ -98,6 +115,9 @@ async function deleteOldDatabase(): Promise<void> {
   if (!source?.database) return
   const file = new File(source.database.uri)
   try {
+    // First: the next try finds the folder by the other file.
+    const copy = new File(file.parentDirectory, `~${file.name}`)
+    if (copy.exists) copy.delete()
     file.delete()
   } catch (error) {
     // The backup of the phone takes the file as it is: empty, it says nothing.
@@ -109,22 +129,21 @@ async function deleteOldDatabase(): Promise<void> {
 const readCopiesLeft = (): string[] =>
   parseJsonArray(getString(STORAGE_KEYS.copiesLeft), isStringArray)
 
-/** Never throws: on a full phone, the student can still use the app. */
 function writeCopiesLeft(names: readonly string[]): void {
-  try {
-    if (names.length === 0) remove(STORAGE_KEYS.copiesLeft)
-    else setString(STORAGE_KEYS.copiesLeft, JSON.stringify(names))
-  } catch (error) {
-    recordUnknownError(error, "account/erase: copies left")
-  }
+  if (names.length === 0) remove(STORAGE_KEYS.copiesLeft)
+  else setString(STORAGE_KEYS.copiesLeft, JSON.stringify(names))
 }
 
-/** Never rejects. Returns the names of those that failed or did not answer in time. */
+/**
+ * Never rejects. Returns the names of those that failed or did not answer in time, with
+ * those of the step before.
+ */
 async function eraseEach(
   stores: readonly PhoneStore[],
   timeoutMs: number,
+  leftBefore: ReadonlySet<string> = new Set(),
 ): Promise<ReadonlySet<string>> {
-  const left = new Set(stores.map(({ name }) => name))
+  const left = new Set([...leftBefore, ...stores.map(({ name }) => name)])
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([
     Promise.all(
@@ -145,25 +164,40 @@ async function eraseEach(
   return left
 }
 
+/** Rejects when something is still here that no next start would erase. */
 export async function erasePhone(): Promise<void> {
   await Promise.all(DATA.map(async ({ erase }) => erase()))
   const left = await eraseEach(
     [...COPIES, ...ENDED_BY_START],
     COPIES_TIMEOUT_MS,
   )
-  writeCopiesLeft(COPIES.flatMap(({ name }) => (left.has(name) ? [name] : [])))
+  // After all the others: what they erase or write goes through the same files.
+  const allLeft = await eraseEach([DATABASE_WIPE], COPIES_TIMEOUT_MS, left)
+  // Before the last step: the list outlives an app that is killed there.
+  writeCopiesLeft(
+    TRIED_AGAIN.flatMap(({ name }) => (allLeft.has(name) ? [name] : [])),
+  )
+  // The same for the key-value storage, but now or never. A death in the middle can make
+  // MMKV lose the whole file, so no next start does it: the next student has values in it.
+  // A failure is shown, and the student tries again.
+  overwriteRemovedValues()
 }
 
 export const hasCopiesLeft = (): boolean => readCopiesLeft().length > 0
 
 /** When the app starts, before anything is shown, drawn or planned. Never rejects. */
 export async function eraseCopiesLeft(): Promise<void> {
-  const names = readCopiesLeft()
-  const copies = COPIES.filter(({ name }) => names.includes(name))
+  const names = new Set(readCopiesLeft())
+  const copies = TRIED_AGAIN.filter(({ name }) => names.has(name))
   const left = await eraseEach(copies, COPIES_LEFT_TIMEOUT_MS)
-  writeCopiesLeft(
-    copies.flatMap(({ name, isTriedOnce }) =>
-      left.has(name) && !isTriedOnce ? [name] : [],
-    ),
-  )
+  try {
+    writeCopiesLeft(
+      copies.flatMap(({ name, isTriedOnce }) =>
+        left.has(name) && !isTriedOnce ? [name] : [],
+      ),
+    )
+  } catch (error) {
+    // On a full phone, the student can still use the app.
+    recordUnknownError(error, "account/erase: copies left")
+  }
 }

@@ -1,8 +1,10 @@
+import { rebuildDatabaseFile } from "@/db"
 import { resetPendingServerCalendarDeletesState } from "@/features/calendar-sources/data"
 import { cancelAllClassReminders } from "@/features/class-reminders/data"
 import { clearWatch } from "@/features/watch/data"
 import { clearWidgetSnapshot } from "@/features/widgets/data"
 import { recordUnknownError } from "@/firebase"
+import { overwriteRemovedValues } from "@/storage"
 
 // Calendar mutation/sync state is owned by TanStack Query or component-local
 // hooks. The root unmounts those hooks while resetting; QueryClient clearing
@@ -33,6 +35,17 @@ export async function resetDeviceScheduleSurfaces(): Promise<void> {
   for (const result of results) {
     if (result.status === "rejected") {
       recordUnknownError(result.reason, "environment/reset-device-surfaces")
+    }
+  }
+}
+
+/** Both files keep what was removed until they are written again. */
+export function wipeRemovedText(): void {
+  for (const wipe of [rebuildDatabaseFile, overwriteRemovedValues]) {
+    try {
+      wipe()
+    } catch (error) {
+      recordUnknownError(error, "environment/wipe-removed-text")
     }
   }
 }
