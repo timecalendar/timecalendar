@@ -88,6 +88,9 @@ const WIPES: readonly PhoneCopy[] = [
   },
 ]
 
+/** What the next starts try again, when it fails. */
+const TRIED_AGAIN: readonly PhoneCopy[] = [...COPIES, ...WIPES]
+
 const COPIES_TIMEOUT_MS = 10_000
 /** The student looks at the splash screen, at each start until it succeeds. */
 const COPIES_LEFT_TIMEOUT_MS = 3_000
@@ -132,12 +135,16 @@ function writeCopiesLeft(names: readonly string[]): void {
   }
 }
 
-/** Never rejects. Returns the names of those that failed or did not answer in time. */
+/**
+ * Never rejects. Returns the names of those that failed or did not answer in time, with
+ * those of the step before.
+ */
 async function eraseEach(
   stores: readonly PhoneStore[],
   timeoutMs: number,
+  leftBefore: ReadonlySet<string> = new Set(),
 ): Promise<ReadonlySet<string>> {
-  const left = new Set(stores.map(({ name }) => name))
+  const left = new Set([...leftBefore, ...stores.map(({ name }) => name)])
   let timer: ReturnType<typeof setTimeout> | undefined
   await Promise.race([
     Promise.all(
@@ -165,21 +172,18 @@ export async function erasePhone(): Promise<void> {
     COPIES_TIMEOUT_MS,
   )
   // After all the others: what they erase or write goes through the same files.
-  const unwiped = await eraseEach(WIPES, COPIES_TIMEOUT_MS)
-  writeCopiesLeft([
-    ...COPIES.flatMap(({ name }) => (left.has(name) ? [name] : [])),
-    ...unwiped,
-  ])
+  const allLeft = await eraseEach(WIPES, COPIES_TIMEOUT_MS, left)
+  writeCopiesLeft(
+    TRIED_AGAIN.flatMap(({ name }) => (allLeft.has(name) ? [name] : [])),
+  )
 }
 
 export const hasCopiesLeft = (): boolean => readCopiesLeft().length > 0
 
 /** When the app starts, before anything is shown, drawn or planned. Never rejects. */
 export async function eraseCopiesLeft(): Promise<void> {
-  const names = readCopiesLeft()
-  const copies = [...COPIES, ...WIPES].filter(({ name }) =>
-    names.includes(name),
-  )
+  const names = new Set(readCopiesLeft())
+  const copies = TRIED_AGAIN.filter(({ name }) => names.has(name))
   const left = await eraseEach(copies, COPIES_LEFT_TIMEOUT_MS)
   writeCopiesLeft(
     copies.flatMap(({ name, isTriedOnce }) =>
