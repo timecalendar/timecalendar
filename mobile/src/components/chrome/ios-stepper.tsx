@@ -77,6 +77,8 @@ export function IosStepper({
 
   const half = (by: Direction) => (
     <Pressable
+      // For the finger only: VoiceOver has the element around both.
+      accessible={false}
       accessibilityRole="button"
       testID={`${testID}-${by < 0 ? "decrease" : "increase"}`}
       onPress={() => step(by)}
@@ -102,7 +104,8 @@ export function IosStepper({
       accessibilityRole="adjustable"
       accessibilityLabel={label}
       accessibilityValue={{ min, max, now: value, text: valueLabel }}
-      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      // Up and down come here for this role. `accessibilityActions` would add two actions to
+      // the ones of VoiceOver, read with their English names.
       onAccessibilityAction={onAccessibilityAction}
       // Without it, a double tap of VoiceOver touches the middle, which is a button.
       onAccessibilityTap={() => {}}

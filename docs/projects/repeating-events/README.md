@@ -186,4 +186,6 @@ every date, on the phone and on the website. Today they type it again every week
   `revise`, text of the advisor applied; mandate: "hey can we go further and auto until the end this project"; evidence `decisions/D05-native-controls.md` body sha256 `ed86732e0ed8`
 - Roadmap, epic and the end of the project (one display fault on iPhone left to #1073, what "done" asks of the journeys): approved by advisor (Claude Opus 5.6 xhigh, task repeat-gate-last-date, round 12), 2026-12-27, verdict
   `approve` for the end, texts of the advisor applied; mandate: "hey can we go further and auto until the end this project"
+- D05, amendment (the two buttons of a number are drawn by the app on iPhone): approved by advisor (Claude Opus 5.6 xhigh, task cloud-sync-phone-1-adv-d05-r1, round 1), 2026-12-28, verdict
+  `approve_with_edits`, all edits applied; mandate: "hey can we go further and auto until the end this project"; evidence e2b4d127b
 - Autonomy mandate `end`: finished on 2026-12-27. Opening "Répéter" in production stays with the owner

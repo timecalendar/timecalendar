@@ -172,6 +172,8 @@ describe("the buttons of a number on iPhone", () => {
     expect(stepper().props.accessible).toBe(true)
     expect(stepper()).toHaveAccessibleName("Number of times")
     expect(stepper()).toHaveAccessibilityValue({ text: "5 times", now: 5 })
+    // An iPhone would read them aloud, in English, next to the swipes up and down.
+    expect(stepper().props.accessibilityActions).toBeUndefined()
     await swipe("increment")
     expect(stepper()).toHaveAccessibilityValue({ text: "6 times", now: 6 })
     await swipe("increment")
